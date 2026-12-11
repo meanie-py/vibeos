@@ -7,11 +7,6 @@ use crate::mshtml::dispex::remove_attribute;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-    fn debugstr_variant(v: *const VARIANT) -> *const core::ffi::c_char;
-}
-
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut aW: [WCHAR; 2] = ['A' as i32 as WCHAR, 0 as ::core::ffi::c_int as WCHAR];
@@ -700,6 +695,7 @@ pub struct tag_desc_t {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLFiltersCollection {
     pub dispex: DispatchEx,
     pub IHTMLFiltersCollection_iface: IHTMLFiltersCollection,
@@ -707,6 +703,7 @@ pub struct HTMLFiltersCollection {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLRect {
     pub dispex: DispatchEx,
     pub IHTMLRect_iface: IHTMLRect,
@@ -1819,7 +1816,7 @@ unsafe extern "system" fn HTMLElement_scrollIntoView(iface: *mut IHTMLElement, m
     }
 
     nsres = nsIDOMHTMLElement_ScrollIntoView((*This).nselem, start, 1);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     return S_OK;
 }
@@ -1849,7 +1846,7 @@ unsafe extern "system" fn HTMLElement_contains(
             (*child).node.nsnode,
             core::ptr::addr_of_mut!(result),
         );
-        assert(nsres == NS_OK);
+        assert!(nsres == NS_OK);
     }
 
     *pfResult = if ((result) != 0) { VARIANT_TRUE } else { VARIANT_FALSE };
@@ -3047,7 +3044,7 @@ unsafe extern "system" fn HTMLElement2_get_clientHeight(iface: *mut IHTMLElement
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLElement_GetClientHeight((*This).nselem, p);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
     return S_OK;
 }
 
@@ -3056,7 +3053,7 @@ unsafe extern "system" fn HTMLElement2_get_clientWidth(iface: *mut IHTMLElement2
     let mut nsres: nsresult;
 
     nsres = nsIDOMHTMLElement_GetClientWidth((*This).nselem, p);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
     return S_OK;
 }
 
@@ -3068,7 +3065,7 @@ unsafe extern "system" fn HTMLElement2_get_clientTop(
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLElement_GetClientTop((*This).nselem, p);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     return S_OK;
 }
@@ -3078,7 +3075,7 @@ unsafe extern "system" fn HTMLElement2_get_clientLeft(iface: *mut IHTMLElement2,
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLElement_GetClientLeft((*This).nselem, p);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     return S_OK;
 }
@@ -3241,7 +3238,7 @@ unsafe extern "system" fn HTMLElement2_get_scrollWidth(
     let mut nsres: nsresult = 0;
     WINE_TRACE!("(%p)->(%p)\n", This, p);
     nsres = nsIDOMHTMLElement_GetScrollWidth((*This).nselem, p);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
     WINE_TRACE!("*p = %d\n", *p);
     return S_OK;
 }
@@ -3291,7 +3288,7 @@ unsafe extern "system" fn HTMLElement2_get_scrollLeft(iface: *mut IHTMLElement2,
     }
 
     nsres = nsIDOMHTMLElement_GetScrollLeft((*This).nselem, p);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     return S_OK;
 }

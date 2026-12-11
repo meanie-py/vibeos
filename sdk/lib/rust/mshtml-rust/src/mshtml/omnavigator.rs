@@ -1,8 +1,7 @@
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -64,7 +63,7 @@ static mut OmNavigator_dispex: dispex_static_data_t = unsafe {
     }
 };
 
-unsafe extern "system" fn LCIDToLocaleName_(lcid: LCID, name: LPWSTR, count: INT, flags: DWORD) -> INT {
+pub unsafe extern "system" fn LCIDToLocaleName_(lcid: LCID, name: LPWSTR, count: INT, flags: DWORD) -> INT {
     if flags != 0 {
         FIXME!("unsupported flags %x\n", flags);
     }
@@ -79,7 +78,7 @@ unsafe extern "C" fn impl_from_IHTMLDOMImplementation(
 unsafe extern "system" fn HTMLDOMImplementation_QueryInterface(iface: *mut IHTMLDOMImplementation, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLDOMImplementation = impl_from_IHTMLDOMImplementation(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 || IsEqualGUID(core::ptr::addr_of!(IID_IHTMLDOMImplementation), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 || IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLDOMImplementation), riid) != 0 {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMImplementation_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -106,24 +105,7 @@ unsafe extern "system" fn HTMLDOMImplementation_Release(
     let This: *mut HTMLDOMImplementation = impl_from_IHTMLDOMImplementation(iface);
     let mut ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_) as *mut LONG) as LONG;
 
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/omnavigator.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"HTMLDOMImplementation_Release\0" as *const u8 as *const core::ffi::c_char,
-            92 as core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     if ref_0 == 0 {
         release_dispex(core::ptr::addr_of_mut!((*This).dispex));
         heap_free(This as *mut core::ffi::c_void);
@@ -201,9 +183,9 @@ unsafe extern "C" fn impl_from_IOmHistory(iface: *mut IOmHistory) -> *mut OmHist
 unsafe extern "system" fn OmHistory_QueryInterface(iface: *mut IOmHistory, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut OmHistory = impl_from_IOmHistory(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
         *ppv = core::ptr::addr_of_mut!((*This).IOmHistory_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IOmHistory), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IOmHistory), riid) != 0 {
         *ppv = core::ptr::addr_of_mut!((*This).IOmHistory_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -219,24 +201,7 @@ unsafe extern "system" fn OmHistory_QueryInterface(iface: *mut IOmHistory, riid:
 unsafe extern "system" fn OmHistory_AddRef(iface: *mut IOmHistory) -> ULONG {
     let mut This: *mut OmHistory = impl_from_IOmHistory(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/omnavigator.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"OmHistory_AddRef\0" as *const u8 as *const ::core::ffi::c_char,
-            219 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as ULONG;
 }
 
@@ -311,24 +276,7 @@ unsafe extern "system" fn OmHistory_get_length(
     mut p: *mut ::core::ffi::c_short,
 ) -> HRESULT {
     let mut This: *mut OmHistory = impl_from_IOmHistory(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/omnavigator.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"OmHistory_get_length\0" as *const u8 as *const ::core::ffi::c_char,
-            276 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     if (*This).window.is_null()
         || (*(*(*This).window).base.outer_window).doc_obj.is_null()
         || (*(*(*(*This).window).base.outer_window).doc_obj)
@@ -352,24 +300,7 @@ unsafe extern "system" fn OmHistory_back(iface: *mut IOmHistory, pvargdistance: 
 }
 unsafe extern "system" fn OmHistory_forward(iface: *mut IOmHistory, pvargdistance: *mut VARIANT) -> HRESULT {
     let mut This: *mut OmHistory = impl_from_IOmHistory(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/omnavigator.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"OmHistory_forward\0" as *const u8 as *const ::core::ffi::c_char,
-            298 as ::core::ffi::c_int,
-            b"(%p)->(%s)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            debugstr_variant(pvargdistance),
-        );
-    }
+    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(pvargdistance));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn OmHistory_go(iface: *mut IOmHistory, pvargdistance: *mut VARIANT) -> HRESULT {
@@ -408,9 +339,9 @@ unsafe extern "C" fn impl_from_IHTMLPluginsCollection(
 unsafe extern "system" fn HTMLPluginsCollection_QueryInterface(iface: *mut IHTMLPluginsCollection, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut HTMLPluginsCollection = impl_from_IHTMLPluginsCollection(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLPluginsCollection_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IHTMLPluginsCollection), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLPluginsCollection), riid) != 0 {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLPluginsCollection_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -553,9 +484,9 @@ unsafe extern "C" fn impl_from_IHTMLMimeTypesCollection(
 unsafe extern "system" fn HTMLMimeTypesCollection_QueryInterface(iface: *mut IHTMLMimeTypesCollection, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLMimeTypesCollection = impl_from_IHTMLMimeTypesCollection(iface);
 
-    if IsEqualGUID(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != 0 {
         *ppv = &raw mut (*This).IHTMLMimeTypesCollection_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(&raw const IID_IHTMLMimeTypesCollection, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLMimeTypesCollection, riid) != 0 {
         *ppv = &raw mut (*This).IHTMLMimeTypesCollection_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -683,9 +614,9 @@ unsafe extern "C" fn impl_from_IOmNavigator(
 unsafe extern "system" fn OmNavigator_QueryInterface(iface: *mut IOmNavigator, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut OmNavigator = impl_from_IOmNavigator(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
         *ppv = core::ptr::addr_of_mut!((*This).IOmNavigator_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_IOmNavigator), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IOmNavigator), riid) != 0 {
         *ppv = core::ptr::addr_of_mut!((*This).IOmNavigator_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() {

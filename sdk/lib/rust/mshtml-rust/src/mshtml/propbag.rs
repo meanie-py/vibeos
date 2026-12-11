@@ -3,6 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct PropertyBag {
     pub IPropertyBag_iface: IPropertyBag,
     pub IPropertyBag2_iface: IPropertyBag2,
@@ -11,6 +12,7 @@ pub struct PropertyBag {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct param_prop_t {
     pub entry: list,
     pub name: *mut WCHAR,

@@ -4,10 +4,7 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlelem::create_nselem;
 use crate::mshtml::dispex::dispex_query_interface;
-use crate::mshtml::htmlevent::fire_event;
-use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
 use crate::prelude::*;
@@ -354,7 +351,7 @@ unsafe extern "system" fn HTMLOptionElement_get_form(iface: *mut IHTMLOptionElem
         core::ptr::addr_of_mut!(form_node) as *mut *mut core::ffi::c_void,
     );
     nsIDOMHTMLFormElement_Release(nsform);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     hres = get_node(
         (*This).element.node.doc,
@@ -437,7 +434,7 @@ pub unsafe extern "C" fn HTMLOptionElement_Create(doc: *mut HTMLDocumentNode, ns
     (*ret).element.node.vtbl = core::ptr::addr_of!(HTMLOptionElementImplVtbl);
     HTMLElement_Init(core::ptr::addr_of_mut!((*ret).element), doc, nselem, core::ptr::addr_of_mut!(HTMLOptionElement_dispex));
     nsres = nsIDOMHTMLElement_QueryInterface(nselem, core::ptr::addr_of!(IID_nsIDOMHTMLOptionElement), core::ptr::addr_of_mut!((*ret).nsoption) as *mut *mut core::ffi::c_void);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;
 }

@@ -2,10 +2,8 @@ use crate::mshtml::htmlelem::HTMLElement_Create;
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::dispex_traverse;
 use crate::mshtml::dispex::dispex_unlink;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use crate::mshtml::htmlevent::release_event_target;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -62,6 +60,7 @@ static mut HTMLDOMNode_cpc: [cpc_entry_t; 1] = [cpc_entry_t {
 }];
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLDOMChildrenCollection {
     pub dispex: DispatchEx,
     pub IHTMLDOMChildrenCollection_iface: IHTMLDOMChildrenCollection,
@@ -73,6 +72,7 @@ pub struct HTMLDOMChildrenCollection {
 pub type PHTMLDOMChildrenCollection = *mut HTMLDOMChildrenCollection;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLDOMChildrenCollectionEnum {
     pub IEnumVARIANT_iface: IEnumVARIANT,
     pub ref_: LONG,
@@ -153,7 +153,7 @@ unsafe extern "system" fn HTMLDOMChildrenCollectionEnum_Next(
             ((*This).iter as UINT32).wrapping_add(fetched as UINT32),
             core::ptr::addr_of_mut!(nsnode),
         );
-        assert(nsres == NS_OK);
+        assert!(nsres == NS_OK);
 
         hres = get_node(
             (*(*This).col).doc,

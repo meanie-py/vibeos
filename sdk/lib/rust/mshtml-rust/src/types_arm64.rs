@@ -19447,26 +19447,14 @@ pub struct _OLESTREAM {
     pub lpstbl: LPOLESTREAMVTBL,
 }
 pub type OLESTREAM = _OLESTREAM;
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLCurrentStyle {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLDOMTextNode {
-    _unused: [u8; 0],
-}
+use crate::mshtml::htmlcurstyle::HTMLCurrentStyle; // whole in the TU that defines it (port resolve)
+use crate::mshtml::htmltextnode::HTMLDOMTextNode; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 #[derive(Debug)]
 pub struct HTMLStyleSheetRule {
     _unused: [u8; 0],
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLStyleSheetRulesCollection {
-    _unused: [u8; 0],
-}
+use crate::mshtml::htmlstylesheet::HTMLStyleSheetRulesCollection; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 #[derive(Debug)]
 pub struct HTMLStyleSheetPage {
@@ -19477,31 +19465,15 @@ pub struct HTMLStyleSheetPage {
 pub struct HTMLStyleSheetPagesCollection {
     _unused: [u8; 0],
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLStyleSheet {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLStyleSheetsCollection {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLFormElement {
-    _unused: [u8; 0],
-}
+use crate::mshtml::htmlstylesheet::HTMLStyleSheet; // whole in the TU that defines it (port resolve)
+use crate::mshtml::htmlstylesheet::HTMLStyleSheetsCollection; // whole in the TU that defines it (port resolve)
+use crate::mshtml::htmlform::HTMLFormElement; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 #[derive(Debug)]
 pub struct HTMLBody {
     _unused: [u8; 0],
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLOptionElement {
-    _unused: [u8; 0],
-}
+use crate::mshtml::htmloption::HTMLOptionElement; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 #[derive(Debug)]
 pub struct HTMLHistory {
@@ -19537,16 +19509,8 @@ pub struct HTMLWindowProxy {
 pub struct Scriptlet {
     _unused: [u8; 0],
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLCommentElement {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLTable {
-    _unused: [u8; 0],
-}
+use crate::mshtml::htmlcomment::HTMLCommentElement; // whole in the TU that defines it (port resolve)
+use crate::mshtml::htmltable::HTMLTable; // whole in the TU that defines it (port resolve)
 pub type LPSERVICEPROVIDER = *mut IServiceProvider;
 unsafe extern "C" {
     pub static IID_IServiceProvider: GUID;
@@ -44670,11 +44634,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub static __wine_dbch___default: *mut __wine_debug_channel;
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct event_target_t {
-    _unused: [u8; 0],
-}
+use crate::mshtml::htmlevent::event_target_t; // whole in the TU that defines it (port resolve)
 pub const tid_t_NULL_tid: tid_t = 0;
 pub const tid_t_DispCEventObj_tid: tid_t = 1;
 pub const tid_t_DispCPlugins_tid: tid_t = 2;
@@ -44817,16 +44777,8 @@ pub const tid_t_IOmHistory_tid: tid_t = 138;
 pub const tid_t_IOmNavigator_tid: tid_t = 139;
 pub const tid_t_LAST_tid: tid_t = 140;
 pub type tid_t = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug)]
-pub struct dispex_data_t {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct dispex_dynamic_data_t {
-    _unused: [u8; 0],
-}
+use crate::mshtml::dispex::dispex_data_t; // whole in the TU that defines it (port resolve)
+use crate::mshtml::dispex::dispex_dynamic_data_t; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct dispex_static_data_vtbl_t {
@@ -44935,11 +44887,7 @@ pub type dispex_prop_type_t = ::core::ffi::c_uint;
 pub const SCRIPTMODE_SCRIPTMODE_GECKO: SCRIPTMODE = 0;
 pub const SCRIPTMODE_SCRIPTMODE_ACTIVESCRIPT: SCRIPTMODE = 1;
 pub type SCRIPTMODE = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug)]
-pub struct ScriptHost {
-    _unused: [u8; 0],
-}
+use crate::mshtml::script::ScriptHost; // whole in the TU that defines it (port resolve)
 pub const global_prop_type_t_GLOBAL_SCRIPTVAR: global_prop_type_t = 0;
 pub const global_prop_type_t_GLOBAL_ELEMENTVAR: global_prop_type_t = 1;
 pub const global_prop_type_t_GLOBAL_DISPEXVAR: global_prop_type_t = 2;
@@ -45197,11 +45145,7 @@ pub struct HTMLDocumentObj {
     pub mime: LPWSTR,
     pub update: DWORD,
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct nsWeakReference {
-    _unused: [u8; 0],
-}
+use crate::mshtml::nsembed::nsWeakReference; // whole in the TU that defines it (port resolve)
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct NSContainer {
@@ -45296,11 +45240,7 @@ pub struct HTMLFrameBase {
     pub nsframe: *mut nsIDOMHTMLFrameElement,
     pub nsiframe: *mut nsIDOMHTMLIFrameElement,
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct nsDocumentEventListener {
-    _unused: [u8; 0],
-}
+use crate::mshtml::nsevents::nsDocumentEventListener; // whole in the TU that defines it (port resolve)
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct HTMLDocumentNode {
@@ -45420,11 +45360,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub static mut hInst: HINSTANCE;
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct nsWineURI {
-    _unused: [u8; 0],
-}
+use crate::mshtml::nsio::nsWineURI; // whole in the TU that defines it (port resolve)
 pub const REQUEST_METHOD_METHOD_GET: REQUEST_METHOD = 0;
 pub const REQUEST_METHOD_METHOD_PUT: REQUEST_METHOD = 1;
 pub const REQUEST_METHOD_METHOD_POST: REQUEST_METHOD = 2;
@@ -45485,11 +45421,7 @@ pub struct BSCallback {
     pub window: *mut HTMLInnerWindow,
     pub entry: list,
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct nsProtocolStream {
-    _unused: [u8; 0],
-}
+use crate::mshtml::navigate::nsProtocolStream; // whole in the TU that defines it (port resolve)
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct nsChannelBSC {
@@ -45553,11 +45485,7 @@ pub const eventid_t_EVENTID_SELECTSTART: eventid_t = 28;
 pub const eventid_t_EVENTID_SUBMIT: eventid_t = 29;
 pub const eventid_t_EVENTID_LAST: eventid_t = 30;
 pub type eventid_t = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug)]
-pub struct HTMLEventObj {
-    _unused: [u8; 0],
-}
+use crate::mshtml::htmlevent::HTMLEventObj; // whole in the TU that defines it (port resolve)
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct HTMLScriptElement {
@@ -45676,11 +45604,7 @@ pub const styleid_t_STYLEID_WORD_WRAP: styleid_t = 83;
 pub const styleid_t_STYLEID_Z_INDEX: styleid_t = 84;
 pub const styleid_t_STYLEID_MAX_VALUE: styleid_t = 85;
 pub type styleid_t = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug)]
-pub struct PHEventSink {
-    _unused: [u8; 0],
-}
+use crate::mshtml::pluginhost::PHEventSink; // whole in the TU that defines it (port resolve)
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct PluginHost {

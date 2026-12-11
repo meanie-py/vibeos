@@ -4,14 +4,9 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlanchor::handle_link_click_event;
 use crate::prelude::*;
 use core::ffi::c_void;
-
-extern "C" {
-    fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const i8, func: *const i8, line: i32, fmt: *const i8, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -457,7 +452,7 @@ pub unsafe extern "C" fn HTMLAreaElement_Create(mut doc: *mut HTMLDocumentNode, 
         core::ptr::addr_of!(IID_nsIDOMHTMLAreaElement),
         core::ptr::addr_of_mut!((*ret).nsarea) as *mut *mut ::core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;
 }

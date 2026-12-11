@@ -1,5 +1,4 @@
 use crate::mshtml::dispex::dispex_query_interface;
-use crate::mshtml::htmlelem::get_elem_attr_value;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
 use crate::prelude::*;
@@ -46,6 +45,7 @@ static mut HTMLElementCollection_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLElementCollection {
     pub dispex: DispatchEx,
     pub IHTMLElementCollection_iface: IHTMLElementCollection,
@@ -57,6 +57,7 @@ pub struct HTMLElementCollection {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLElementCollectionEnum {
     pub IEnumVARIANT_iface: IEnumVARIANT,
 
@@ -67,6 +68,7 @@ pub struct HTMLElementCollectionEnum {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct elem_vector_t {
     pub buf: *mut *mut HTMLElement,
     pub len: DWORD,
@@ -899,13 +901,13 @@ pub unsafe extern "C" fn get_elem_source_index(elem: *mut HTMLElement, ret: *mut
     while 1 != 0 {
         nsres = nsIDOMNode_GetParentNode(iter, core::ptr::addr_of_mut!(parent_node));
         nsIDOMNode_Release(iter);
-        assert(nsres == NS_OK);
+        assert!(nsres == NS_OK);
         if parent_node.is_null() {
             break;
         }
 
         nsres = nsIDOMNode_GetNodeType(parent_node, core::ptr::addr_of_mut!(parent_type));
-        assert(nsres == NS_OK);
+        assert!(nsres == NS_OK);
 
         if (parent_type) as u32 != ELEMENT_NODE {
             if (parent_type) as u32 != DOCUMENT_NODE && (parent_type) as u32 != DOCUMENT_FRAGMENT_NODE {

@@ -53,12 +53,14 @@ static mut cs_install_list: CRITICAL_SECTION = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct sink_entry_t {
     pub id: DISPID,
     pub disp: *mut IDispatch,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct PHEventSink {
     pub IDispatch_iface: IDispatch,
     pub ref_: i32,
@@ -81,6 +83,7 @@ pub struct InstallCallback {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct install_entry_t {
     pub entry: list,
     pub uri: *mut IUri,
@@ -739,7 +742,7 @@ unsafe extern "system" fn PHEventSink_Release(iface: *mut IDispatch) -> ULONG {
     if ref_0 == 0 {
         let mut i: u32 = 0;
 
-        assert((*This).host.is_null());
+        assert!((*This).host.is_null());
 
         while i < (*This).handlers_cnt {
             if !(*(*This).handlers.add(i as usize)).disp.is_null() {
@@ -1998,7 +2001,7 @@ pub unsafe extern "C" fn create_plugin_host(doc: *mut HTMLDocumentNode, containe
     let mut unk: *mut IUnknown = core::ptr::null_mut();
     let mut clsid: CLSID = core::mem::zeroed();
 
-    assert((*container).plugin_host.is_null());
+    assert!((*container).plugin_host.is_null());
 
     unk = create_activex_object(doc, (*container).element.nselem, &raw mut clsid);
     if unk.is_null() {

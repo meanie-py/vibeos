@@ -441,6 +441,7 @@ pub static mut CLSID_TridentAPI: GUID = _GUID {
 pub type CreateInstanceFunc = Option<unsafe extern "C" fn(*mut IUnknown, REFIID, *mut LPVOID) -> HRESULT>;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ClassFactory {
     pub IClassFactory_iface: IClassFactory,
     pub ref_: LONG,

@@ -4,7 +4,6 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -186,7 +185,7 @@ unsafe extern "system" fn HTMLStyleElement_get_styleSheet(iface: *mut IHTMLStyle
         let mut nsres: nsresult = 0;
 
         nsres = nsIDOMHTMLStyleElement_GetDOMStyleSheet((*This).nsstyle, core::ptr::addr_of_mut!(ss));
-        assert(nsres == NS_OK);
+        assert!(nsres == NS_OK);
 
         if !ss.is_null() {
             (*This).style_sheet = HTMLStyleSheet_Create(ss);
@@ -314,7 +313,7 @@ pub unsafe extern "C" fn HTMLStyleElement_Create(doc: *mut HTMLDocumentNode, nse
     HTMLElement_Init(core::ptr::addr_of_mut!((*ret).element), doc, nselem, core::ptr::addr_of_mut!(HTMLStyleElement_dispex));
 
     nsres = nsIDOMHTMLElement_QueryInterface(nselem, core::ptr::addr_of!(IID_nsIDOMHTMLStyleElement), core::ptr::addr_of_mut!((*ret).nsstyle) as *mut *mut core::ffi::c_void);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;

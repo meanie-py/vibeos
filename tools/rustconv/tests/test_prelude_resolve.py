@@ -734,6 +734,30 @@ def test_a_delay_imported_library_is_an_export_authority(tmp_path):
     assert names is not None and {"Sleep", "SelectPartition"} <= names
 
 
+def test_a_cargo_cell_delay_import_is_an_export_authority(tmp_path):
+    # mshtml's cargo cell links wininet with `.delay_import_lib`; the cell reader took only
+    # `.import_lib(`, so InternetCrackUrlW & co. were refused as "no import library exports it".
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "lib").mkdir()
+    (repo / "sdk" / "lib" / "rust" / "app-cargo").mkdir(parents=True)
+    (repo / "app" / "CMakeLists.txt").write_text(
+        "add_cargo_module(app app-cargo app.dll KIND win32dll)\n"
+    )
+    (repo / "sdk" / "lib" / "rust" / "app-cargo" / "build.rs").write_text(
+        '.import_lib("lib/kernel32.spec", "kernel32.dll", "kernel32")\n'
+        '.delay_import_lib("lib/wininet.spec", "wininet.dll", "wininet")\n'
+    )
+    (repo / "lib" / "kernel32.spec").write_text("@ stdcall Sleep(long)\n")
+    (repo / "lib" / "wininet.spec").write_text("@ stdcall InternetCrackUrlW(wstr long long ptr)\n")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    names = pr.module_exports(repo / "app", repo)
+    assert names is not None and {"Sleep", "InternetCrackUrlW"} <= names
+
+
 def test_a_consensus_copy_nothing_names_is_not_live(tmp_path):
     from rustconv.prelude_resolve import BEGIN, END, Item, live_copies
 

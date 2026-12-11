@@ -1,20 +1,9 @@
-use crate::mshtml::htmlelem::create_nselem;
 use crate::mshtml::dispex::dispex_query_interface;
-use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::dispex::init_dispex;
-use crate::mshtml::nsembed::nsAString_Finish;
-use crate::mshtml::nsembed::nsAString_GetData;
-use crate::mshtml::nsembed::nsAString_Init;
-use crate::mshtml::nsembed::nsAString_InitDepend;
-use crate::mshtml::nsembed::nsnode_to_nsstring;
 use crate::mshtml::dispex::release_dispex;
 use crate::mshtml::htmlelem::unsafe_impl_from_IHTMLElement;
 use crate::prelude::*;
 use core::ffi::c_void;
-
-extern "C" {
-    fn ros_dbg_log( cls: i32, ch: *mut core::ffi::c_void, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: i32, fmt: *const core::ffi::c_char, ... ) -> i32;
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -42,6 +31,7 @@ static mut HTMLTxtRange_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLTxtRange {
     pub dispex: DispatchEx,
     pub IHTMLTxtRange_iface: IHTMLTxtRange,
@@ -57,6 +47,7 @@ pub struct HTMLTxtRange {
 pub type PHTMLTxtRange = *mut HTMLTxtRange;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wstrbuf_t {
     pub buf: *mut WCHAR,
     pub len: DWORD,
@@ -65,6 +56,7 @@ pub struct wstrbuf_t {
 pub type Pwstrbuf_t = *mut wstrbuf_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct rangepoint_t {
     pub type_: UINT16,
     pub node: *mut nsIDOMNode,
@@ -167,7 +159,7 @@ unsafe extern "C" fn get_text_node_data(node: *mut nsIDOMNode, nsstr: *mut nsASt
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMNode_QueryInterface(node, core::ptr::addr_of!(IID_nsIDOMText), &raw mut nstext as *mut *mut ::core::ffi::c_void);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     nsAString_Init(nsstr, core::ptr::null());
     nsres = nsIDOMText_GetData(nstext, nsstr);
@@ -196,11 +188,11 @@ unsafe extern "C" fn get_child_index(mut parent: *mut nsIDOMNode, mut child: *mu
     let mut nsres: nsresult;
 
     nsres = nsIDOMNode_GetChildNodes(parent, core::ptr::addr_of_mut!(node_list));
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     while 1 != 0 {
         nsres = nsIDOMNodeList_Item(node_list, ret as UINT32, core::ptr::addr_of_mut!(node));
-        assert(nsres == NS_OK && !node.is_null());
+        assert!(nsres == NS_OK && !node.is_null());
         if node == child {
             nsIDOMNode_Release(node);
             break;
@@ -282,11 +274,11 @@ unsafe extern "C" fn get_text_length(node: *mut nsIDOMNode) -> UINT32 {
         core::ptr::addr_of!(IID_nsIDOMText),
         core::ptr::addr_of_mut!(nstext) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     nsres = nsIDOMText_GetLength(nstext, core::ptr::addr_of_mut!(ret));
     nsIDOMText_Release(nstext);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     return ret;
 }
@@ -1563,7 +1555,7 @@ unsafe extern "system" fn HTMLTxtRange_pasteHTML(iface: *mut IHTMLTxtRange, html
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMRange_Collapse((*This).nsrange, TRUE);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     nsAString_InitDepend(&mut nsstr, html);
     nsres = nsIDOMRange_CreateContextualFragment((*This).nsrange, &mut nsstr, &mut doc_frag);
@@ -1581,7 +1573,7 @@ unsafe extern "system" fn HTMLTxtRange_pasteHTML(iface: *mut IHTMLTxtRange, html
     }
 
     nsres = nsIDOMRange_Collapse((*This).nsrange, FALSE);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
     return S_OK;
 }
 
@@ -1635,19 +1627,19 @@ unsafe extern "system" fn HTMLTxtRange_setEndPoint(
     match (how_type) as u32 {
         NS_START_TO_START | NS_END_TO_START => {
             nsres = nsIDOMRange_GetStartContainer((*src_range).nsrange, core::ptr::addr_of_mut!(ref_node));
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
 
             nsres = nsIDOMRange_GetStartOffset((*src_range).nsrange, core::ptr::addr_of_mut!(ref_offset));
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
 
             set_start = (how_type == (NS_START_TO_START as i32)) as i32;
         }
         NS_END_TO_END | NS_START_TO_END => {
             nsres = nsIDOMRange_GetEndContainer((*src_range).nsrange, core::ptr::addr_of_mut!(ref_node));
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
 
             nsres = nsIDOMRange_GetEndOffset((*src_range).nsrange, core::ptr::addr_of_mut!(ref_offset));
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
 
             set_start = (how_type == (NS_START_TO_END as i32)) as i32;
         }
@@ -1662,14 +1654,14 @@ unsafe extern "system" fn HTMLTxtRange_setEndPoint(
         ref_offset as i32,
         core::ptr::addr_of_mut!(cmp),
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     if set_start != 0 {
         if (cmp as i32) <= 0 {
             nsres = nsIDOMRange_SetStart((*This).nsrange, ref_node, ref_offset as i32);
         } else {
             nsres = nsIDOMRange_Collapse((*This).nsrange, FALSE);
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
 
             nsres = nsIDOMRange_SetEnd((*This).nsrange, ref_node, ref_offset as i32);
         }
@@ -1678,12 +1670,12 @@ unsafe extern "system" fn HTMLTxtRange_setEndPoint(
             nsres = nsIDOMRange_SetEnd((*This).nsrange, ref_node, ref_offset as i32);
         } else {
             nsres = nsIDOMRange_Collapse((*This).nsrange, TRUE);
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
 
             nsres = nsIDOMRange_SetStart((*This).nsrange, ref_node, ref_offset as i32);
         }
     }
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     nsIDOMNode_Release(ref_node);
     return S_OK;

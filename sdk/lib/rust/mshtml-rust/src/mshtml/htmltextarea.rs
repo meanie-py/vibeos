@@ -4,8 +4,6 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
-use crate::mshtml::htmlnode::get_node;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -212,7 +210,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_form(
     WINE_TRACE!("(%p)->(%p)\n", This, p);
 
     nsres = nsIDOMHTMLTextAreaElement_GetForm((*This).nstextarea, core::ptr::addr_of_mut!(nsform));
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     if nsform.is_null() {
         *p = core::ptr::null_mut();
@@ -225,7 +223,7 @@ unsafe extern "system" fn HTMLTextAreaElement_get_form(
         core::ptr::addr_of_mut!(nsnode) as *mut *mut core::ffi::c_void,
     );
     nsIDOMHTMLFormElement_Release(nsform);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     hres = get_node(
         (*This).element.node.doc,
@@ -479,7 +477,7 @@ pub unsafe extern "C" fn HTMLTextAreaElement_Create(doc: *mut HTMLDocumentNode, 
         core::ptr::addr_of!(IID_nsIDOMHTMLTextAreaElement),
         core::ptr::addr_of_mut!((*ret).nstextarea) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;

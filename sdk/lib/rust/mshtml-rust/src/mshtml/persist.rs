@@ -4,25 +4,18 @@ use crate::mshtml::conpoint::call_property_onchanged;
 use crate::mshtml::nsio::create_doc_uri;
 use crate::mshtml::htmlwindow::create_pending_window;
 use crate::mshtml::editor::editor_is_dirty;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::oleobj::get_client_disp_property;
 use crate::mshtml::nsio::get_uri_nofrag;
 use crate::mshtml::nsio::load_nsuri;
-use crate::mshtml::nsembed::nsAString_Finish;
-use crate::mshtml::nsembed::nsAString_GetData;
-use crate::mshtml::nsembed::nsAString_Init;
-use crate::mshtml::nsembed::nsnode_to_nsstring;
 use crate::mshtml::task::push_task;
-use crate::mshtml::task::remove_target_tasks;
 use crate::mshtml::editor::set_dirty;
-use crate::mshtml::main::set_statustext;
 use crate::prelude::*;
 use core::ffi::c_void;
 
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub const SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
+pub static mut SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
     '{' as i32 as WCHAR,
     'd' as i32 as WCHAR,
     '4' as i32 as WCHAR,
@@ -82,6 +75,7 @@ static mut about_blankW: [WCHAR; 12] = [
 pub const CMDID_EXPLORER_UPDATEHISTORY: u32 = 38;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct download_proc_task_t {
     pub header: task_t,
     pub doc: *mut HTMLDocumentObj,
@@ -499,14 +493,7 @@ pub unsafe extern "C" fn prepare_for_binding(mut This: *mut HTMLDocument, mut mo
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn set_moniker(
-    window: *mut HTMLOuterWindow,
-    mon: *mut IMoniker,
-    nav_uri: *mut IUri,
-    pibc: *mut IBindCtx,
-    async_bsc: *mut nsChannelBSC,
-    set_download: BOOL,
-) -> HRESULT {
+pub unsafe extern "C" fn set_moniker(window: *mut HTMLOuterWindow, mon: *mut IMoniker, nav_uri: *mut IUri, pibc: *mut IBindCtx, async_bsc: *mut nsChannelBSC, set_download: BOOL) -> HRESULT {
     let mut download_task: *mut download_proc_task_t = core::ptr::null_mut();
     let mut doc_obj: *mut HTMLDocumentObj = core::ptr::null_mut();
     let mut bscallback: *mut nsChannelBSC = core::ptr::null_mut();

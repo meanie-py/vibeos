@@ -1,14 +1,7 @@
 use crate::mshtml::pluginhost::bind_activex_event;
 use crate::mshtml::htmlevent::bind_target_event;
-use crate::mshtml::persist::create_uri;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmldoc::get_doc_elem_by_id;
 use crate::mshtml::htmldoc::get_document_charset;
-use crate::mshtml::htmlelem::get_elem_attr_value;
-use crate::mshtml::nsembed::nsAString_Finish;
-use crate::mshtml::nsembed::nsAString_GetData;
-use crate::mshtml::nsembed::nsAString_Init;
-use crate::mshtml::nsembed::nsAString_InitDepend;
 use crate::mshtml::task::push_task;
 use crate::mshtml::htmlscript::script_elem_from_nsscript;
 use crate::prelude::*;
@@ -105,6 +98,7 @@ pub struct fire_readystatechange_task_t {
 pub type Pfire_readystatechange_task_t = *mut fire_readystatechange_task_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ScriptBSC {
     pub bsc: BSCallback,
 
@@ -1273,7 +1267,7 @@ unsafe extern "C" fn get_script_guid(window: *mut HTMLInnerWindow, nsscript: *mu
         core::ptr::addr_of!(IID_nsIDOMHTMLElement),
         core::ptr::addr_of_mut!(nselem) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     nsres = get_elem_attr_value(
         nselem,
@@ -1697,7 +1691,7 @@ pub unsafe extern "C" fn bind_event_scripts(doc: *mut HTMLDocumentNode) {
     }
 
     nsres = nsIDOMNodeList_GetLength(node_list, core::ptr::addr_of_mut!(length));
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     i = 0;
     while i < length {
@@ -1713,7 +1707,7 @@ pub unsafe extern "C" fn bind_event_scripts(doc: *mut HTMLDocumentNode) {
                 core::ptr::addr_of!(IID_nsIDOMHTMLScriptElement),
                 core::ptr::addr_of_mut!(nsscript) as *mut *mut core::ffi::c_void,
             );
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
             nsIDOMNode_Release(script_node);
 
             hres = script_elem_from_nsscript(doc, nsscript, core::ptr::addr_of_mut!(script_elem));

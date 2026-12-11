@@ -4,7 +4,6 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -385,7 +384,7 @@ pub unsafe extern "C" fn HTMLLinkElement_Create(doc: *mut HTMLDocumentNode, nsel
         core::ptr::addr_of!(IID_nsIDOMHTMLLinkElement),
         core::ptr::addr_of_mut!((*ret).nslink) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;

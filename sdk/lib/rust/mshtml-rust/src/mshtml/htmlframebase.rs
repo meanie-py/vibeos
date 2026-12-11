@@ -1,8 +1,6 @@
 use crate::mshtml::htmlelem::HTMLElement_Init;
 use crate::mshtml::htmlelem::HTMLElement_QI;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
-use crate::mshtml::htmlwindow::HTMLOuterWindow_Create;
-use crate::mshtml::htmlwindow::nswindow_to_window;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -712,7 +710,7 @@ pub unsafe extern "C" fn HTMLFrameBase_Init(This: *mut HTMLFrameBase, doc: *mut 
             core::ptr::addr_of!(IID_nsIDOMHTMLIFrameElement),
             core::ptr::addr_of_mut!((*This).nsiframe) as *mut *mut core::ffi::c_void,
         );
-        assert(nsres == NS_OK);
+        assert!(nsres == NS_OK);
     } else {
         (*This).nsiframe = core::ptr::null_mut();
     }

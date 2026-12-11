@@ -15,13 +15,8 @@ use crate::mshtml::oleobj::set_document_navigation;
 use crate::mshtml::nsio::set_http_header;
 use crate::mshtml::persist::set_moniker;
 use crate::mshtml::htmlwindow::update_window_doc;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
-
-extern "C" {
-    fn ros_dbg_log( dbcl: __wine_debug_class, dbch: *mut __wine_debug_channel, file: *const i8, func: *const i8, line: i32, fmt: *const i8, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -48,16 +43,10 @@ static mut text_htmlW: [WCHAR; 10] = [
 
 pub const CONTENT_LENGTH: *const i8 = b"Content-Length\0".as_ptr() as *const i8;
 
-#[repr(C)]
-pub struct nsProtocolStream {
-    pub nsIInputStream_iface: nsIInputStream,
-    pub ref_: LONG,
-    pub buf: [i8; 1024],
-    pub buf_size: DWORD,
-}
 pub type PnsProtocolStream = *mut nsProtocolStream;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct nsRedirectCallback {
     pub nsIAsyncVerifyRedirectCallback_iface: nsIAsyncVerifyRedirectCallback,
     pub ref_: LONG,
@@ -67,6 +56,7 @@ pub struct nsRedirectCallback {
 pub type PnsRedirectCallback = *mut nsRedirectCallback;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct stop_request_task_t {
     pub header: task_t,
     pub bsc: *mut nsChannelBSC,
@@ -74,6 +64,7 @@ pub struct stop_request_task_t {
 pub type Pstop_request_task_t = *mut stop_request_task_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct start_doc_binding_task_t {
     pub header: task_t,
     pub window: *mut HTMLOuterWindow,
@@ -82,6 +73,7 @@ pub struct start_doc_binding_task_t {
 pub type Pstart_doc_binding_task_t = *mut start_doc_binding_task_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct navigate_javascript_task_t {
     pub header: task_t,
     pub window: *mut HTMLOuterWindow,
@@ -90,6 +82,7 @@ pub struct navigate_javascript_task_t {
 pub type Pnavigate_javascript_task_t = *mut navigate_javascript_task_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct navigate_task_t {
     pub header: task_t,
     pub window: *mut HTMLOuterWindow,
@@ -99,7 +92,7 @@ pub struct navigate_task_t {
     pub uri: *mut IUri,
 }
 pub type Pnavigate_task_t = *mut navigate_task_t;
-unsafe extern "C" fn nsInputStream_QueryInterface(
+unsafe extern "system" fn nsInputStream_QueryInterface(
     iface: *mut nsIInputStream,
     riid: nsIIDRef,
     result: *mut *mut core::ffi::c_void,
@@ -108,10 +101,10 @@ unsafe extern "C" fn nsInputStream_QueryInterface(
 
     *result = core::ptr::null_mut();
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_nsISupports), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_nsISupports), riid) != 0 {
         TRACE!("(%p)->(IID_nsISupports %p)\n", This, result);
         *result = core::ptr::addr_of_mut!((*This).nsIInputStream_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_nsIInputStream), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_nsIInputStream), riid) != 0 {
         TRACE!("(%p)->(IID_nsIInputStream %p)\n", This, result);
         *result = core::ptr::addr_of_mut!((*This).nsIInputStream_iface) as *mut core::ffi::c_void;
     }
@@ -125,48 +118,17 @@ unsafe extern "C" fn nsInputStream_QueryInterface(
     return NS_NOINTERFACE;
 }
 
-unsafe extern "C" fn nsInputStream_AddRef(mut iface: *mut nsIInputStream) -> nsrefcnt {
+unsafe extern "system" fn nsInputStream_AddRef(mut iface: *mut nsIInputStream) -> nsrefcnt {
     let mut This: *mut nsProtocolStream = impl_from_nsIInputStream(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"nsInputStream_AddRef\0" as *const u8 as *const ::core::ffi::c_char,
-            74 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as nsrefcnt;
 }
-unsafe extern "C" fn nsInputStream_Release(iface: *mut nsIInputStream) -> nsrefcnt {
+unsafe extern "system" fn nsInputStream_Release(iface: *mut nsIInputStream) -> nsrefcnt {
     let This: *mut nsProtocolStream = impl_from_nsIInputStream(iface);
     let ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_));
 
-    if ((*__wine_dbch___default).flags as i32) & ((1i32) << (__WINE_DBCL_TRACE as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                .as_ptr() as *const i8,
-            b"nsInputStream_Release\0".as_ptr() as *const i8,
-            85i32,
-            b"(%p) ref=%d\n\0".as_ptr() as *const i8,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
 
     if ref_0 == 0 {
         heap_free(This as *mut core::ffi::c_void);
@@ -175,34 +137,18 @@ unsafe extern "C" fn nsInputStream_Release(iface: *mut nsIInputStream) -> nsrefc
     return ref_0 as nsrefcnt;
 }
 
-unsafe extern "C" fn nsInputStream_Close(mut iface: *mut nsIInputStream) -> nsresult {
+unsafe extern "system" fn nsInputStream_Close(mut iface: *mut nsIInputStream) -> nsresult {
     let mut This: *mut nsProtocolStream = impl_from_nsIInputStream(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << (__WINE_DBCL_FIXME as ::core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"nsInputStream_Close\0" as *const u8 as *const ::core::ffi::c_char,
-            96 as ::core::ffi::c_int,
-            b"(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-        );
-    }
+    WINE_FIXME!("(%p)\n", This);
     return NS_ERROR_NOT_IMPLEMENTED;
 }
 
-unsafe extern "C" fn nsInputStream_Available(iface: *mut nsIInputStream, _retval: *mut UINT64) -> nsresult {
+unsafe extern "system" fn nsInputStream_Available(iface: *mut nsIInputStream, _retval: *mut UINT64) -> nsresult {
     let This: *mut nsProtocolStream = impl_from_nsIInputStream(iface);
     return NS_ERROR_NOT_IMPLEMENTED;
 }
 
-unsafe extern "C" fn nsInputStream_Read(
+unsafe extern "system" fn nsInputStream_Read(
     iface: *mut nsIInputStream,
     aBuf: *mut core::ffi::c_char,
     aCount: UINT32,
@@ -236,7 +182,7 @@ unsafe extern "C" fn nsInputStream_Read(
     return NS_OK;
 }
 
-unsafe extern "C" fn nsInputStream_ReadSegments(
+unsafe extern "system" fn nsInputStream_ReadSegments(
     iface: *mut nsIInputStream,
     aWriter: Option<
         unsafe extern "C" fn(
@@ -272,7 +218,7 @@ unsafe extern "C" fn nsInputStream_ReadSegments(
         aCount,
         &raw mut written,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         TRACE!("aWriter failed: %08x\n", nsres);
     } else if written != (*This).buf_size {
         FIXME!("written %d != buf_size %d\n", written, (*This).buf_size);
@@ -284,7 +230,7 @@ unsafe extern "C" fn nsInputStream_ReadSegments(
     return nsres;
 }
 
-unsafe extern "C" fn nsInputStream_IsNonBlocking(iface: *mut nsIInputStream, _retval: *mut cpp_bool) -> nsresult {
+unsafe extern "system" fn nsInputStream_IsNonBlocking(iface: *mut nsIInputStream, _retval: *mut cpp_bool) -> nsresult {
     let mut This: *mut nsProtocolStream = impl_from_nsIInputStream(iface);
     return NS_ERROR_NOT_IMPLEMENTED;
 }
@@ -324,145 +270,43 @@ unsafe extern "system" fn BindStatusCallback_QueryInterface(
 ) -> HRESULT {
     let mut This: *mut BSCallback = impl_from_IBindStatusCallback(iface);
     *ppv = core::ptr::null_mut();
-    if IsEqualGUID(&raw const IID_IUnknown as *const ::core::ffi::c_void, riid as *const ::core::ffi::c_void) != 0 {
-        if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-            & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/navigate.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"BindStatusCallback_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                211 as ::core::ffi::c_int,
-                b"(%p)->(IID_IUnknown, %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    if IsEqualGUID!(&raw const IID_IUnknown as *const ::core::ffi::c_void, riid as *const ::core::ffi::c_void) != 0 {
+        WINE_TRACE!("(%p)->(IID_IUnknown, %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IBindStatusCallback_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(
+    } else if IsEqualGUID!(
         &raw const IID_IBindStatusCallback as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
     ) != 0
     {
-        if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-            & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/navigate.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"BindStatusCallback_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                214 as ::core::ffi::c_int,
-                b"(%p)->(IID_IBindStatusCallback, %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+        WINE_TRACE!("(%p)->(IID_IBindStatusCallback, %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IBindStatusCallback_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(
+    } else if IsEqualGUID!(
         &raw const IID_IServiceProvider as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
     ) != 0
     {
-        if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-            & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/win32/mshtml/navigate.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"BindStatusCallback_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                217 as ::core::ffi::c_int,
-                b"(%p)->(IID_IServiceProvider %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+        WINE_TRACE!("(%p)->(IID_IServiceProvider %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IServiceProvider_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(
+    } else if IsEqualGUID!(
         &raw const IID_IHttpNegotiate as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
     ) != 0
     {
-        if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-            & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-            != 0
-        {
-            let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_2: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_2,
-                __dbch_2,
-                b"dll/win32/mshtml/navigate.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"BindStatusCallback_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                220 as ::core::ffi::c_int,
-                b"(%p)->(IID_IHttpNegotiate %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+        WINE_TRACE!("(%p)->(IID_IHttpNegotiate %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHttpNegotiate2_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(
+    } else if IsEqualGUID!(
         &raw const IID_IHttpNegotiate2 as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
     ) != 0
     {
-        if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-            & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-            != 0
-        {
-            let __dbch_3: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_3: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_3,
-                __dbch_3,
-                b"dll/win32/mshtml/navigate.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"BindStatusCallback_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                223 as ::core::ffi::c_int,
-                b"(%p)->(IID_IHttpNegotiate2 %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+        WINE_TRACE!("(%p)->(IID_IHttpNegotiate2 %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHttpNegotiate2_iface) as *mut ::core::ffi::c_void;
-    } else if IsEqualGUID(
+    } else if IsEqualGUID!(
         &raw const IID_IInternetBindInfo as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
     ) != 0
     {
-        if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-            & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-            != 0
-        {
-            let __dbch_4: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_4: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_4,
-                __dbch_4,
-                b"dll/win32/mshtml/navigate.c\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                b"BindStatusCallback_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-                226 as ::core::ffi::c_int,
-                b"(%p)->(IID_IInternetBindInfo %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+        WINE_TRACE!("(%p)->(IID_IInternetBindInfo %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IInternetBindInfo_iface) as *mut ::core::ffi::c_void;
     }
 
@@ -471,23 +315,7 @@ unsafe extern "system" fn BindStatusCallback_QueryInterface(
         return S_OK;
     }
 
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch_5: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_5: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_5,
-            __dbch_5,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"BindStatusCallback_QueryInterface\0" as *const u8 as *const ::core::ffi::c_char,
-            235 as ::core::ffi::c_int,
-            b"Unsupported riid = %s\n\0" as *const u8 as *const ::core::ffi::c_char,
-            debugstr_guid(riid as *const _GUID),
-        );
-    }
+    WINE_TRACE!("Unsupported riid = %s\n", debugstr_guid(riid as *const _GUID));
     return E_NOINTERFACE;
 }
 
@@ -515,7 +343,7 @@ unsafe extern "system" fn BindStatusCallback_Release(iface: *mut IBindStatusCall
         list_remove(core::ptr::addr_of_mut!((*This).entry));
         list_init(core::ptr::addr_of_mut!((*This).entry));
 
-        (*(*This).vtbl).destroy.expect("non-null function pointer")(This);
+        (*(*This).vtbl).destroy.unwrap_unchecked()(This);
     }
 
     return ref_0 as ULONG;
@@ -527,22 +355,7 @@ unsafe extern "system" fn BindStatusCallback_OnStartBinding(
     pbind: *mut IBinding,
 ) -> HRESULT {
     let This: *mut BSCallback = impl_from_IBindStatusCallback(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const i8,
-            b"BindStatusCallback_OnStartBinding\0" as *const u8 as *const i8,
-            276i32,
-            b"(%p)->(%d %p)\n\0" as *const u8 as *const i8,
-            This,
-            dwReserved,
-            pbind,
-        );
-    }
+    WINE_TRACE!("(%p)->(%d %p)\n", This, dwReserved, pbind);
     IBinding_AddRef(pbind);
     (*This).binding = pbind;
 
@@ -555,7 +368,7 @@ unsafe extern "system" fn BindStatusCallback_OnStartBinding(
 
     return (*(*This).vtbl)
         .start_binding
-        .expect("non-null function pointer")(This);
+        .unwrap_unchecked()(This);
 }
 
 unsafe extern "system" fn BindStatusCallback_GetPriority(iface: *mut IBindStatusCallback, pnPriority: *mut LONG) -> HRESULT {
@@ -565,20 +378,7 @@ unsafe extern "system" fn BindStatusCallback_GetPriority(iface: *mut IBindStatus
 
 unsafe extern "system" fn BindStatusCallback_OnLowResource(iface: *mut IBindStatusCallback, reserved: DWORD) -> HRESULT {
     let mut This: *mut BSCallback = impl_from_IBindStatusCallback(iface);
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0".as_ptr() as *const i8,
-            b"BindStatusCallback_OnLowResource\0".as_ptr() as *const i8,
-            297 as i32,
-            b"(%p)->(%d)\n\0".as_ptr() as *const i8,
-            This,
-            reserved,
-        );
-    }
+    WINE_FIXME!("(%p)->(%d)\n", This, reserved);
     return E_NOTIMPL;
 }
 
@@ -590,26 +390,9 @@ unsafe extern "system" fn BindStatusCallback_OnProgress(
     szStatusText: LPCWSTR,
 ) -> HRESULT {
     let This: *mut BSCallback = impl_from_IBindStatusCallback(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_TRACE as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                .as_ptr() as *const i8,
-            b"BindStatusCallback_OnProgress\0".as_ptr() as *const i8,
-            307i32,
-            b"%p)->(%u %u %u %s)\n\0".as_ptr() as *const i8,
-            This,
-            ulProgress,
-            ulProgressMax,
-            ulStatusCode,
-            debugstr_w(szStatusText as *const WCHAR),
-        );
-    }
+    WINE_TRACE!("%p)->(%u %u %u %s)\n", This, ulProgress, ulProgressMax, ulStatusCode, debugstr_w(szStatusText as *const WCHAR));
     return ((*(*This).vtbl).on_progress)
-        .expect("non-null function pointer")(This, ulStatusCode, szStatusText);
+        .unwrap_unchecked()(This, ulStatusCode, szStatusText);
 }
 
 unsafe extern "system" fn BindStatusCallback_OnStopBinding(
@@ -620,7 +403,7 @@ unsafe extern "system" fn BindStatusCallback_OnStopBinding(
     let This: *mut BSCallback = impl_from_IBindStatusCallback(iface);
     let mut hres: HRESULT;
 
-    hres = ((*(*This).vtbl).stop_binding).expect("non-null function pointer")(This, hresult);
+    hres = ((*(*This).vtbl).stop_binding).unwrap_unchecked()(This, hresult);
 
     if !(*This).binding.is_null() {
         IBinding_Release((*This).binding);
@@ -650,7 +433,7 @@ unsafe extern "system" fn BindStatusCallback_GetBindInfo(
     if (*This).bindinfo_ready == 0 {
         let mut hres: HRESULT;
 
-        hres = ((*(*This).vtbl).init_bindinfo.expect("non-null function pointer"))(This);
+        hres = ((*(*This).vtbl).init_bindinfo.unwrap_unchecked())(This);
         if hres < 0 {
             return hres;
         }
@@ -733,7 +516,7 @@ unsafe extern "system" fn HttpNegotiate_BeginningTransaction(
 
     *pszAdditionalHeaders = core::ptr::null_mut();
 
-    hres = ((*(*This).vtbl).beginning_transaction.expect("non-null function pointer"))(
+    hres = ((*(*This).vtbl).beginning_transaction.unwrap_unchecked())(
         This,
         pszAdditionalHeaders,
     );
@@ -767,30 +550,10 @@ unsafe extern "system" fn HttpNegotiate_OnResponse(
     mut pszAdditionalRequestHeaders: *mut LPWSTR,
 ) -> HRESULT {
     let mut This: *mut BSCallback = impl_from_IHttpNegotiate2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HttpNegotiate_OnResponse\0" as *const u8 as *const ::core::ffi::c_char,
-            471 as ::core::ffi::c_int,
-            b"(%p)->(%d %s %s %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            dwResponseCode,
-            debugstr_w(szResponseHeaders as *const WCHAR),
-            debugstr_w(szRequestHeaders as *const WCHAR),
-            pszAdditionalRequestHeaders,
-        );
-    }
+    WINE_TRACE!("(%p)->(%d %s %s %p)\n", This, dwResponseCode, debugstr_w(szResponseHeaders as *const WCHAR), debugstr_w(szRequestHeaders as *const WCHAR), pszAdditionalRequestHeaders);
     return (*(*This).vtbl)
         .on_response
-        .expect("non-null function pointer")(This, dwResponseCode, szResponseHeaders);
+        .unwrap_unchecked()(This, dwResponseCode, szResponseHeaders);
 }
 
 unsafe extern "system" fn HttpNegotiate_GetRootSecurityId(
@@ -800,26 +563,7 @@ unsafe extern "system" fn HttpNegotiate_GetRootSecurityId(
     mut dwReserved: DWORD_PTR,
 ) -> HRESULT {
     let mut This: *mut BSCallback = impl_from_IHttpNegotiate2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"HttpNegotiate_GetRootSecurityId\0" as *const u8 as *const ::core::ffi::c_char,
-            480 as ::core::ffi::c_int,
-            b"(%p)->(%p %p %ld)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pbSecurityId,
-            pcbSecurityId,
-            dwReserved,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p %ld)\n", This, pbSecurityId, pcbSecurityId, dwReserved);
     return E_NOTIMPL;
 }
 
@@ -857,25 +601,7 @@ unsafe extern "system" fn InternetBindInfo_GetBindInfo(
     pbindinfo: *mut BINDINFO,
 ) -> HRESULT {
     let This: *mut BSCallback = impl_from_IInternetBindInfo(iface);
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"InternetBindInfo_GetBindInfo\0" as *const u8 as *const core::ffi::c_char,
-            521 as core::ffi::c_int,
-            b"(%p)->(%p %p)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            grfBINDF,
-            pbindinfo,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p %p)\n", This, grfBINDF, pbindinfo);
     return E_NOTIMPL;
 }
 
@@ -887,7 +613,7 @@ unsafe extern "system" fn InternetBindInfo_GetBindString(
     pcElFetched: *mut ULONG,
 ) -> HRESULT {
     let mut This: *mut BSCallback = impl_from_IInternetBindInfo(iface);
-    DPRINT1!(
+    FIXME!(
         "(%p)->(%u %p %u %p)\n",
         This,
         ulStringType,
@@ -930,7 +656,7 @@ unsafe extern "system" fn BSCServiceProvider_QueryService(
     let This: *mut BSCallback = impl_from_IServiceProvider(iface);
 
     if !(*This).window.is_null()
-        && IsEqualGUID(guidService, core::ptr::addr_of!(IID_IWindowForBindingUI)) != 0
+        && IsEqualGUID!(guidService, core::ptr::addr_of!(IID_IWindowForBindingUI)) != 0
     {
         return IServiceProvider_QueryService(
             core::ptr::addr_of_mut!((*(*This).window).base.IServiceProvider_iface),
@@ -1046,7 +772,7 @@ unsafe extern "C" fn parse_content_type(This: *mut nsChannelBSC, value: *const W
         ptr = ptr.add(core::mem::size_of::<[WCHAR; 8]>() / core::mem::size_of::<WCHAR>());
 
         if *ptr == '\'' as WCHAR {
-            DPRINT1!("Quoted value\n");
+            FIXME!("Quoted value\n");
             return;
         } else {
             charset = ptr;
@@ -1091,7 +817,7 @@ unsafe extern "C" fn parse_content_type(This: *mut nsChannelBSC, value: *const W
         nsACString_Finish(core::ptr::addr_of_mut!(charset_str));
         heap_free(charseta as *mut core::ffi::c_void);
     } else {
-        DPRINT1!(
+        FIXME!(
             "unhandled: %s\n",
             debugstr_wn(
                 ptr,
@@ -1231,11 +957,7 @@ unsafe extern "C" fn query_http_info(This: *mut nsChannelBSC, wininet_info: *mut
     heap_free(buf as *mut core::ffi::c_void);
 }
 #[no_mangle]
-pub unsafe extern "C" fn start_binding(
-    inner_window: *mut HTMLInnerWindow,
-    bscallback: *mut BSCallback,
-    mut bctx: *mut IBindCtx,
-) -> HRESULT {
+pub unsafe extern "C" fn start_binding(inner_window: *mut HTMLInnerWindow, bscallback: *mut BSCallback, mut bctx: *mut IBindCtx) -> HRESULT {
     let mut str: *mut IStream = core::ptr::null_mut();
     let mut hres: HRESULT;
 
@@ -1307,7 +1029,7 @@ unsafe extern "C" fn read_post_data_stream(
     }
 
     nsres = nsIInputStream_Available(stream, &mut available);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         return E_FAIL;
     }
 
@@ -1318,7 +1040,7 @@ unsafe extern "C" fn read_post_data_stream(
     }
 
     nsres = nsIInputStream_Read(stream, data, available as UINT32, &mut data_len);
-    if NS_FAILED(nsres) != 0 {
+    if NS_FAILED!(nsres) != 0 {
         GlobalFree(data as HGLOBAL);
         return E_FAIL;
     }
@@ -1429,14 +1151,14 @@ unsafe extern "C" fn read_post_data_stream(
         core::ptr::addr_of!(IID_nsISeekableStream),
         core::ptr::addr_of_mut!(seekable_stream) as *mut *mut c_void,
     );
-    assert(nsres == NS_OK as nsresult);
+    assert!(nsres == NS_OK as nsresult);
 
     nsres = nsISeekableStream_Seek(
         seekable_stream,
         NS_SEEK_SET as LONG,
         0 as INT64,
     );
-    assert(nsres == NS_OK as nsresult);
+    assert!(nsres == NS_OK as nsresult);
 
     nsISeekableStream_Release(seekable_stream);
 
@@ -1459,7 +1181,7 @@ unsafe extern "C" fn on_start_nsrequest(This: *mut nsChannelBSC) -> HRESULT {
         &raw mut (*(*This).nschannel).nsIHttpChannel_iface as *mut nsIRequest,
         (*This).nscontext,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -1499,7 +1221,7 @@ unsafe extern "C" fn on_stop_nsrequest(This: *mut nsChannelBSC, result: HRESULT)
             (*This).nscontext,
             request_result,
         );
-        if NS_FAILED(nsres) != 0 {
+        if NS_FAILED!(nsres) != 0 {
             WARN!("OnStopRequest failed: %08x\n", nsres);
         }
     }
@@ -1511,7 +1233,7 @@ unsafe extern "C" fn on_stop_nsrequest(This: *mut nsChannelBSC, result: HRESULT)
             core::ptr::null_mut(),
             request_result,
         );
-        if NS_FAILED(nsres) != 0 {
+        if NS_FAILED!(nsres) != 0 {
             ERR!("RemoveRequest failed: %08x\n", nsres);
         }
     }
@@ -1639,7 +1361,7 @@ unsafe extern "C" fn read_stream_data(This: *mut nsChannelBSC, stream: *mut IStr
             ((*This).bsc.readed as DWORD).wrapping_sub((*(*This).nsstream).buf_size) as UINT64,
             (*(*This).nsstream).buf_size as UINT32,
         );
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             WARN!("OnDataAvailable failed: %08lx\n", nsres);
             return map_nsresult(nsres);
         }
@@ -1665,16 +1387,16 @@ unsafe extern "C" fn impl_from_nsIAsyncVerifyRedirectCallback(
     (iface as *mut u8).sub(core::mem::offset_of!(nsRedirectCallback, nsIAsyncVerifyRedirectCallback_iface)) as *mut nsRedirectCallback
 }
 
-unsafe extern "C" fn nsAsyncVerifyRedirectCallback_QueryInterface(
+unsafe extern "system" fn nsAsyncVerifyRedirectCallback_QueryInterface(
     iface: *mut nsIAsyncVerifyRedirectCallback,
     riid: nsIIDRef,
     result: *mut *mut core::ffi::c_void,
 ) -> nsresult {
     let This: *mut nsRedirectCallback = impl_from_nsIAsyncVerifyRedirectCallback(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_nsISupports), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_nsISupports), riid) != 0 {
         *result = core::ptr::addr_of_mut!((*This).nsIAsyncVerifyRedirectCallback_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID(core::ptr::addr_of!(IID_nsIAsyncVerifyRedirectCallback), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_nsIAsyncVerifyRedirectCallback), riid) != 0 {
         *result = core::ptr::addr_of_mut!((*This).nsIAsyncVerifyRedirectCallback_iface) as *mut core::ffi::c_void;
     } else {
         *result = core::ptr::null_mut();
@@ -1686,14 +1408,14 @@ unsafe extern "C" fn nsAsyncVerifyRedirectCallback_QueryInterface(
     return NS_OK;
 }
 
-unsafe extern "C" fn nsAsyncVerifyRedirectCallback_AddRef(iface: *mut nsIAsyncVerifyRedirectCallback) -> nsrefcnt {
+unsafe extern "system" fn nsAsyncVerifyRedirectCallback_AddRef(iface: *mut nsIAsyncVerifyRedirectCallback) -> nsrefcnt {
     let mut This: *mut nsRedirectCallback = impl_from_nsIAsyncVerifyRedirectCallback(iface);
     let mut ref_: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_) as *mut LONG) as LONG;
 
     return ref_ as nsrefcnt;
 }
 
-unsafe extern "C" fn nsAsyncVerifyRedirectCallback_Release(
+unsafe extern "system" fn nsAsyncVerifyRedirectCallback_Release(
     mut iface: *mut nsIAsyncVerifyRedirectCallback,
 ) -> nsrefcnt {
     let mut This: *mut nsRedirectCallback = impl_from_nsIAsyncVerifyRedirectCallback(iface);
@@ -1708,7 +1430,7 @@ unsafe extern "C" fn nsAsyncVerifyRedirectCallback_Release(
     return ref_0 as nsrefcnt;
 }
 
-unsafe extern "C" fn nsAsyncVerifyRedirectCallback_OnRedirectVerifyCallback(
+unsafe extern "system" fn nsAsyncVerifyRedirectCallback_OnRedirectVerifyCallback(
     mut iface: *mut nsIAsyncVerifyRedirectCallback,
     mut result: nsresult,
 ) -> nsresult {
@@ -1726,7 +1448,7 @@ unsafe extern "C" fn nsAsyncVerifyRedirectCallback_OnRedirectVerifyCallback(
             core::ptr::addr_of_mut!((*(*This).nschannel).nsIHttpChannel_iface) as *mut nsIRequest,
             core::ptr::null_mut(),
         );
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             ERR!("AddRequest failed: %08x\n", nsres);
         }
     }
@@ -1750,7 +1472,7 @@ unsafe extern "C" fn nsAsyncVerifyRedirectCallback_OnRedirectVerifyCallback(
                 core::ptr::null_mut(),
                 NS_OK,
             );
-            if NS_FAILED(nsres) {
+            if NS_FAILED!(nsres) {
                 ERR!("RemoveRequest failed: %08x\n", nsres);
             }
         }
@@ -2056,7 +1778,7 @@ unsafe extern "C" fn handle_redirect(This: *mut nsChannelBSC, new_url: *const WC
         core::ptr::addr_of!(IID_nsIChannelEventSink),
         core::ptr::addr_of_mut!(sink) as *mut *mut core::ffi::c_void,
     );
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         return S_OK;
     }
 
@@ -2077,7 +1799,7 @@ unsafe extern "C" fn handle_redirect(This: *mut nsChannelBSC, new_url: *const WC
             core::ptr::addr_of_mut!((*callback).nsIAsyncVerifyRedirectCallback_iface),
         );
 
-        if NS_FAILED(nsres) {
+        if NS_FAILED!(nsres) {
             FIXME!("AsyncOnChannelRedirect failed: %08x\n", hres);
         } else if (*This).nschannel != (*callback).nschannel {
             FIXME!("nschannel not updated\n");
@@ -2127,22 +1849,7 @@ unsafe extern "C" fn get_moniker_uri(mut mon: *mut IMoniker) -> *mut IUri {
         if hres < 0 {
             return ::core::ptr::null_mut::<IUri>();
         }
-    } else if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"get_moniker_uri\0" as *const u8 as *const ::core::ffi::c_char,
-            1469 as ::core::ffi::c_int,
-            b"No IUriContainer\n\0" as *const u8 as *const ::core::ffi::c_char,
-        );
-    }
+    } else { WINE_FIXME!("No IUriContainer\n"); }
     return ret;
 }
 
@@ -2542,23 +2249,7 @@ pub unsafe extern "C" fn async_start_doc_binding(
 ) -> HRESULT {
     let mut task: *mut start_doc_binding_task_t =
         ::core::ptr::null_mut::<start_doc_binding_task_t>();
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/navigate.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"async_start_doc_binding\0" as *const u8 as *const ::core::ffi::c_char,
-            1769 as ::core::ffi::c_int,
-            b"%p\n\0" as *const u8 as *const ::core::ffi::c_char,
-            pending_window,
-        );
-    }
+    WINE_TRACE!("%p\n", pending_window);
     task = heap_alloc(::core::mem::size_of::<start_doc_binding_task_t>() as size_t)
         as *mut start_doc_binding_task_t;
     if task.is_null() {
@@ -2589,7 +2280,7 @@ pub unsafe extern "C" fn abort_window_bindings(window: *mut HTMLInnerWindow) {
         if !(*iter).binding.is_null() {
             IBinding_Abort((*iter).binding);
         } else {
-            (*(*iter).vtbl).stop_binding.expect("non-null function pointer")(
+            (*(*iter).vtbl).stop_binding.unwrap_unchecked()(
                 iter,
                 E_ABORT,
             );
@@ -2707,7 +2398,7 @@ unsafe extern "C" fn navigate_javascript_proc(_task: *mut task_t) {
 
     set_download_state((*window).doc_obj, 1);
 
-    *V_VT(core::ptr::addr_of_mut!(v)) = VT_EMPTY;
+    *V_VT!(core::ptr::addr_of_mut!(v)) = VT_EMPTY;
     hres = exec_script(
         (*window).base.inner_window,
         code,
@@ -2715,7 +2406,7 @@ unsafe extern "C" fn navigate_javascript_proc(_task: *mut task_t) {
         core::ptr::addr_of_mut!(v),
     );
     SysFreeString(code);
-    if hres >= 0 && *V_VT(core::ptr::addr_of_mut!(v)) != VT_EMPTY {
+    if hres >= 0 && *V_VT!(core::ptr::addr_of_mut!(v)) != VT_EMPTY {
         VariantClear(core::ptr::addr_of_mut!(v));
     }
 
@@ -2786,7 +2477,7 @@ unsafe extern "C" fn navigate_fragment(window: *mut HTMLOuterWindow, uri: *mut I
     nsres = nsIDOMLocation_SetHash(nslocation, &mut nsfrag_str);
     nsAString_Finish(&mut nsfrag_str);
     nsIDOMLocation_Release(nslocation);
-    if NS_FAILED(nsres) {
+    if NS_FAILED!(nsres) {
         ERR!("SetHash failed: %08x\n", nsres);
     }
 
@@ -2813,7 +2504,7 @@ unsafe extern "C" fn navigate_fragment(window: *mut HTMLOuterWindow, uri: *mut I
         );
         nsAString_Finish(&mut selector_str);
         heap_free(selector);
-        if NS_SUCCEEDED(nsres) && !nselem.is_null() {
+        if NS_SUCCEEDED!(nsres) && !nselem.is_null() {
             let mut html_elem: *mut nsIDOMHTMLElement = core::ptr::null_mut();
 
             nsres = nsIDOMElement_QueryInterface(
@@ -2822,7 +2513,7 @@ unsafe extern "C" fn navigate_fragment(window: *mut HTMLOuterWindow, uri: *mut I
                 &mut html_elem as *mut *mut nsIDOMHTMLElement as *mut *mut core::ffi::c_void,
             );
             nsIDOMElement_Release(nselem);
-            if NS_SUCCEEDED(nsres) {
+            if NS_SUCCEEDED!(nsres) {
                 nsIDOMHTMLElement_ScrollIntoView(html_elem, TRUE, 1);
                 nsIDOMHTMLElement_Release(html_elem);
             }
@@ -2876,24 +2567,22 @@ pub unsafe extern "C" fn super_navigate(
         );
         if hres >= 0 {
             let mut in_: VARIANT = tagVARIANT {
-                n1: C2RustUnnamed_11 {
-                    n2: __tagVARIANT {
+                n1: tagVARIANT__bindgen_ty_1 { n2: __tagVARIANT {
                         vt: 0,
                         wReserved1: 0,
                         wReserved2: 0,
                         wReserved3: 0,
-                        n3: C2RustUnnamed_12 { cVal: 0 },
+                        n3: tagVARIANT__bindgen_ty_1___tagVARIANT__bindgen_ty_1 { cVal: 0 },
                     },
                 },
             };
             let mut out: VARIANT = tagVARIANT {
-                n1: C2RustUnnamed_11 {
-                    n2: __tagVARIANT {
+                n1: tagVARIANT__bindgen_ty_1 { n2: __tagVARIANT {
                         vt: 0,
                         wReserved1: 0,
                         wReserved2: 0,
                         wReserved3: 0,
-                        n3: C2RustUnnamed_12 { cVal: 0 },
+                        n3: tagVARIANT__bindgen_ty_1___tagVARIANT__bindgen_ty_1 { cVal: 0 },
                     },
                 },
             };
@@ -2936,22 +2625,7 @@ pub unsafe extern "C" fn super_navigate(
         );
         if hres >= 0 && eq != 0 {
             IUri_Release(uri_nofrag);
-            if (*__wine_dbch___default).flags as core::ffi::c_int
-                & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/mshtml/navigate.c\0"
-                        as *const u8 as *const core::ffi::c_char,
-                    b"super_navigate\0" as *const u8 as *const core::ffi::c_char,
-                    2064 as core::ffi::c_int,
-                    b"fragment navigate\n\0" as *const u8 as *const core::ffi::c_char,
-                );
-            }
+            WINE_TRACE!("fragment navigate\n");
             return navigate_fragment(window, uri);
         }
     }

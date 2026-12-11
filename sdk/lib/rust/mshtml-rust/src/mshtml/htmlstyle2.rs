@@ -5,11 +5,6 @@ use crate::mshtml::htmlstyle::set_nsstyle_attr_var;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int;
-}
-
-
 unsafe extern "system" fn HTMLStyle2_QueryInterface(iface: *mut IHTMLStyle2, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut HTMLStyle = impl_from_IHTMLStyle2(iface);
 

@@ -3,21 +3,43 @@
 **Status: QUEST (2026-07-10, lane `conformance-ratchet`, worktree
 `~/Projects/os-playground/vibeos-conformance`). Handoff doc — read fully before starting.**
 
-## RESUME HERE (parked 2026-12-06, weekly-usage pause)
+## RESUME HERE (parked 2026-12-10 evening, fleet wind-down until 12-11 evening)
 
-- **This lane** (`conformance-ratchet`, tip after this commit): NOT submitted. It holds tool fixes, the jscript/wininet/urlmon crates, the winhttp/uxtheme/winmm flips (`f34fb7498d7`) and two lints (`scan_const_vs_clang`, `scan_com_vtbl_c_abi`). `check-tooling` PASSED; `check` was clean except uncommitted mshtml/avifil32 and the build-freshness checks.
-- **Next:** merge `vibeos-iecells` @ `74d6e59988c` (grader: oracle wiring, payloads, regenerated shim recipes, winmm HEAP_ZERO hardening), then finish grading:
-  - winhttp: Rust crashes on a NULL `netconn` at `net.rs:609`. No C grade yet.
-  - uxtheme: no C run yet.
-  - winmm arm64: needs a valid oracle.
-  Then `check`, and send merge-integrator one request for the batch.
-- **winedlls3** @ `d4e617f9f65`: graded at the old tip and fixed since (`ef98ce940fe`, `4af50f4adfe`). Re-run the gdiplus/windowscodecs/dbghelp winetests and modrun on 3 arches, then `check`, then submit. The mlang crate being stale breaks gdiplus font/graphics in Rust AND C.
-- **Paid, not landed:** mshtml + avifil32 are untracked here. Copies at ref `refs/wip/conformance-ratchet-20261206` and `~/vibeos-rust-staging/translate/crates-20261205/`. Both still need repair to compile.
-- **Stashes:**
-  - `a9c8b376604` (vibeos-lint crate-wide cargo fmt, not ours to land);
-  - `7e778cf5a70` (superseded derived-const replacement).
-  Drop both when convenient.
-- **Spend:** ~$0.07 Haiku this weekend.
+**With the integrator (master f3dd48a92f5 when this was written):**
+- 330: the 289 batch, gating.
+- Next, winedlls3 @ `cd5c8d4e4c3` together with drop-mwq-waiver @ `81a77f8f2e8`.
+- Then winedlls4 @ `79152ef6c3a` (SOLO).
+- Then winedlls6 @ `138e3389c09`, before dx. The integrator takes dx's side in crypt32 chain.rs and unions prelude_resolve.py.
+- Check with `./vibeos-cli land-status --tip <sha>`. On landing, remove each worktree; their .responses are banked in `~/vibeos-rust-staging/banks/`.
+
+**Landed today:**
+- cvc-base-fallback (318).
+- cvc-cmake-include (329, after two bounces). The amd64 MI_MAX_ZERO_BITS stays a raw-count cap of 21: Windows x64 adds 32 to the count before checking it against 53.
+
+**Porting lanes:** each is parked by its own subagent; read the lane doc's RESUME HERE.
+- vibeos-winedlls5: rsaenh/cryptui/qmgr/odbccp32. Grading; qmgr `job` needs the C comparison.
+- vibeos-winedlls7: combase/uiautomationcore/mscoree/atl.
+  - mscoree/atl are flipped. combase and uiautomationcore are compile-only crates, unbuilt by owner decision (upstream-sync-merge-decisions.md row 9).
+  - `winedlls7-crates` still has to be merged into `winedlls7`, then that worktree removed.
+  - fex's fusion baseline is in its doc.
+- vibeos-iedlls: ieframe/shdocvw. Translated for $0.355. ieframe's winetest is disabled (Gecko).
+- Haiku spend today: groups 1-5 total $2.37.
+
+**This lane (mshtml):**
+- The WIP commit after this note holds the post-resolve mshtml crate state plus two tool fixes, with tests:
+  - prelude_resolve `_CELL_IMPORT` accepts delay_import_lib;
+  - port.py `round_stalled()` stops when a resolve round makes less than 1% progress.
+- Its subagent ended mid-census. Next:
+  - re-run the census;
+  - fix the remaining root classes;
+  - merge master;
+  - submit;
+  - then grade avifil32.
+
+**Owed:**
+- Grade research's polarity fixes (401508ab1db, LANDED) with the wininet and msi winetests, Rust vs C on 3 arches, from vibeos-iecells. That worktree is idle on branch drop-mwq-waiver; switch to a fresh branch from master first.
+- ieframe+shdocvw grading. When vbscript lands (rustconv-speedrun's), watch the mshtml script subtests.
+- Stashes `a9c8b376604` and `7e778cf5a70`: drop when convenient.
 
 
 Today the project's entire correctness signal is "boots to a desktop" (+28 serial kernel

@@ -615,6 +615,7 @@ static mut wrapper_vtbl: [*const ::core::ffi::c_void; 100] = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct iface_wrapper_t {
     pub IUnknown_iface: IUnknown,
     pub iface: *mut IUnknown,

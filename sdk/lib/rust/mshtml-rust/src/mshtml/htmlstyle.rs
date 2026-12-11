@@ -5,10 +5,6 @@ use crate::mshtml::dispex::remove_attribute;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int;
-}
-
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut attrBackground: [WCHAR; 11] = [
@@ -1814,6 +1810,7 @@ static mut HTMLStyle_dispex: dispex_static_data_t = unsafe {
 
 #[allow(non_camel_case_types)]
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct style_tbl_entry_t {
     pub name: *const WCHAR,
     pub dispid: DISPID,
@@ -4658,7 +4655,7 @@ unsafe extern "C" fn get_style_from_elem(
         core::ptr::addr_of!(IID_nsIDOMElementCSSInlineStyle),
         core::ptr::addr_of_mut!(nselemstyle) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     nsres = nsIDOMElementCSSInlineStyle_GetStyle(nselemstyle, ret);
     nsIDOMElementCSSInlineStyle_Release(nselemstyle);

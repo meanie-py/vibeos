@@ -6,137 +6,137 @@ use core::ffi::c_void;
 pub static NSCMD_ALIGN: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"cmd_align\0") };
 
-pub const NSCMD_BEGINLINE: [::core::ffi::c_char; 14] =
+pub static NSCMD_BEGINLINE: [::core::ffi::c_char; 14] =
     unsafe { ::core::mem::transmute::<[u8; 14], [::core::ffi::c_char; 14]>(*b"cmd_beginLine\0") };
 
 pub static NSCMD_BOLD: [::core::ffi::c_char; 9] =
     unsafe { ::core::mem::transmute::<[u8; 9], [::core::ffi::c_char; 9]>(*b"cmd_bold\0") };
 
-pub const NSCMD_CHARNEXT: [::core::ffi::c_char; 13] =
+pub static NSCMD_CHARNEXT: [::core::ffi::c_char; 13] =
     unsafe { ::core::mem::transmute::<[u8; 13], [::core::ffi::c_char; 13]>(*b"cmd_charNext\0") };
 
-pub const NSCMD_CHARPREVIOUS: [::core::ffi::c_char; 17] = unsafe {
+pub static NSCMD_CHARPREVIOUS: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"cmd_charPrevious\0")
 };
 
-pub const NSCMD_COPY: [::core::ffi::c_char; 9] =
+pub static NSCMD_COPY: [::core::ffi::c_char; 9] =
     unsafe { ::core::mem::transmute::<[u8; 9], [::core::ffi::c_char; 9]>(*b"cmd_copy\0") };
 
-pub const NSCMD_CUT: [::core::ffi::c_char; 8] =
+pub static NSCMD_CUT: [::core::ffi::c_char; 8] =
     unsafe { ::core::mem::transmute::<[u8; 8], [::core::ffi::c_char; 8]>(*b"cmd_cut\0") };
 
 pub static NSCMD_DELETECHARFORWARD: [::core::ffi::c_char; 22] = unsafe {
     ::core::mem::transmute::<[u8; 22], [::core::ffi::c_char; 22]>(*b"cmd_deleteCharForward\0")
 };
 
-pub const NSCMD_DELETEWORDFORWARD: [::core::ffi::c_char; 22] = unsafe {
+pub static NSCMD_DELETEWORDFORWARD: [::core::ffi::c_char; 22] = unsafe {
     ::core::mem::transmute::<[u8; 22], [::core::ffi::c_char; 22]>(*b"cmd_deleteWordForward\0")
 };
 
-pub const NSCMD_ENDLINE: [::core::ffi::c_char; 12] =
+pub static NSCMD_ENDLINE: [::core::ffi::c_char; 12] =
     unsafe { ::core::mem::transmute::<[u8; 12], [::core::ffi::c_char; 12]>(*b"cmd_endLine\0") };
 
-pub const NSCMD_FONTCOLOR: [::core::ffi::c_char; 14] =
+pub static NSCMD_FONTCOLOR: [::core::ffi::c_char; 14] =
     unsafe { ::core::mem::transmute::<[u8; 14], [::core::ffi::c_char; 14]>(*b"cmd_fontColor\0") };
 
-pub const NSCMD_FONTFACE: [::core::ffi::c_char; 13] =
+pub static NSCMD_FONTFACE: [::core::ffi::c_char; 13] =
     unsafe { ::core::mem::transmute::<[u8; 13], [::core::ffi::c_char; 13]>(*b"cmd_fontFace\0") };
 
-pub const NSCMD_INDENT: [::core::ffi::c_char; 11] =
+pub static NSCMD_INDENT: [::core::ffi::c_char; 11] =
     unsafe { ::core::mem::transmute::<[u8; 11], [::core::ffi::c_char; 11]>(*b"cmd_indent\0") };
 
 pub static NSCMD_INSERTHR: [::core::ffi::c_char; 13] =
     unsafe { ::core::mem::transmute::<[u8; 13], [::core::ffi::c_char; 13]>(*b"cmd_insertHR\0") };
 
-pub const NSCMD_ITALIC: [::core::ffi::c_char; 11] =
+pub static NSCMD_ITALIC: [::core::ffi::c_char; 11] =
     unsafe { ::core::mem::transmute::<[u8; 11], [::core::ffi::c_char; 11]>(*b"cmd_italic\0") };
 
-pub const NSCMD_LINENEXT: [::core::ffi::c_char; 13] =
+pub static NSCMD_LINENEXT: [::core::ffi::c_char; 13] =
     unsafe { ::core::mem::transmute::<[u8; 13], [::core::ffi::c_char; 13]>(*b"cmd_lineNext\0") };
 
-pub const NSCMD_LINEPREVIOUS: [::core::ffi::c_char; 17] = unsafe {
+pub static NSCMD_LINEPREVIOUS: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"cmd_linePrevious\0")
 };
 
-pub const NSCMD_MOVEBOTTOM: [::core::ffi::c_char; 15] =
+pub static NSCMD_MOVEBOTTOM: [::core::ffi::c_char; 15] =
     unsafe { ::core::mem::transmute::<[u8; 15], [::core::ffi::c_char; 15]>(*b"cmd_moveBottom\0") };
 
-pub const NSCMD_MOVEPAGEDOWN: [::core::ffi::c_char; 17] = unsafe {
+pub static NSCMD_MOVEPAGEDOWN: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"cmd_movePageDown\0")
 };
 
-pub const NSCMD_MOVEPAGEUP: [::core::ffi::c_char; 15] =
+pub static NSCMD_MOVEPAGEUP: [::core::ffi::c_char; 15] =
     unsafe { ::core::mem::transmute::<[u8; 15], [::core::ffi::c_char; 15]>(*b"cmd_movePageUp\0") };
 
-pub const NSCMD_MOVETOP: [::core::ffi::c_char; 12] =
+pub static NSCMD_MOVETOP: [::core::ffi::c_char; 12] =
     unsafe { ::core::mem::transmute::<[u8; 12], [::core::ffi::c_char; 12]>(*b"cmd_moveTop\0") };
 
-pub const NSCMD_OL: [::core::ffi::c_char; 7] =
+pub static NSCMD_OL: [::core::ffi::c_char; 7] =
     unsafe { ::core::mem::transmute::<[u8; 7], [::core::ffi::c_char; 7]>(*b"cmd_ol\0") };
 
-pub const NSCMD_OUTDENT: [::core::ffi::c_char; 12] =
+pub static NSCMD_OUTDENT: [::core::ffi::c_char; 12] =
     unsafe { ::core::mem::transmute::<[u8; 12], [::core::ffi::c_char; 12]>(*b"cmd_outdent\0") };
 
-pub const NSCMD_PASTE: [::core::ffi::c_char; 10] =
+pub static NSCMD_PASTE: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"cmd_paste\0") };
 
-pub const NSCMD_SELECTBEGINLINE: [::core::ffi::c_char; 20] = unsafe {
+pub static NSCMD_SELECTBEGINLINE: [::core::ffi::c_char; 20] = unsafe {
     ::core::mem::transmute::<[u8; 20], [::core::ffi::c_char; 20]>(*b"cmd_selectBeginLine\0")
 };
 
-pub const NSCMD_SELECTBOTTOM: [::core::ffi::c_char; 17] = unsafe {
+pub static NSCMD_SELECTBOTTOM: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"cmd_selectBottom\0")
 };
 
-pub const NSCMD_SELECTCHARNEXT: [::core::ffi::c_char; 19] = unsafe {
+pub static NSCMD_SELECTCHARNEXT: [::core::ffi::c_char; 19] = unsafe {
     ::core::mem::transmute::<[u8; 19], [::core::ffi::c_char; 19]>(*b"cmd_selectCharNext\0")
 };
 
-pub const NSCMD_SELECTCHARPREVIOUS: [::core::ffi::c_char; 23] = unsafe {
+pub static NSCMD_SELECTCHARPREVIOUS: [::core::ffi::c_char; 23] = unsafe {
     ::core::mem::transmute::<[u8; 23], [::core::ffi::c_char; 23]>(*b"cmd_selectCharPrevious\0")
 };
 
-pub const NSCMD_SELECTENDLINE: [::core::ffi::c_char; 18] = unsafe {
+pub static NSCMD_SELECTENDLINE: [::core::ffi::c_char; 18] = unsafe {
     ::core::mem::transmute::<[u8; 18], [::core::ffi::c_char; 18]>(*b"cmd_selectEndLine\0")
 };
 
-pub const NSCMD_SELECTLINENEXT: [::core::ffi::c_char; 19] = unsafe {
+pub static NSCMD_SELECTLINENEXT: [::core::ffi::c_char; 19] = unsafe {
     ::core::mem::transmute::<[u8; 19], [::core::ffi::c_char; 19]>(*b"cmd_selectLineNext\0")
 };
 
-pub const NSCMD_SELECTLINEPREVIOUS: [::core::ffi::c_char; 23] = unsafe {
+pub static NSCMD_SELECTLINEPREVIOUS: [::core::ffi::c_char; 23] = unsafe {
     ::core::mem::transmute::<[u8; 23], [::core::ffi::c_char; 23]>(*b"cmd_selectLinePrevious\0")
 };
 
-pub const NSCMD_SELECTPAGEDOWN: [::core::ffi::c_char; 19] = unsafe {
+pub static NSCMD_SELECTPAGEDOWN: [::core::ffi::c_char; 19] = unsafe {
     ::core::mem::transmute::<[u8; 19], [::core::ffi::c_char; 19]>(*b"cmd_selectPageDown\0")
 };
 
-pub const NSCMD_SELECTPAGEUP: [::core::ffi::c_char; 17] = unsafe {
+pub static NSCMD_SELECTPAGEUP: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"cmd_selectPageUp\0")
 };
 
-pub const NSCMD_SELECTTOP: [::core::ffi::c_char; 14] =
+pub static NSCMD_SELECTTOP: [::core::ffi::c_char; 14] =
     unsafe { ::core::mem::transmute::<[u8; 14], [::core::ffi::c_char; 14]>(*b"cmd_selectTop\0") };
 
-pub const NSCMD_SELECTWORDNEXT: [::core::ffi::c_char; 19] = unsafe {
+pub static NSCMD_SELECTWORDNEXT: [::core::ffi::c_char; 19] = unsafe {
     ::core::mem::transmute::<[u8; 19], [::core::ffi::c_char; 19]>(*b"cmd_selectWordNext\0")
 };
 
-pub const NSCMD_SELECTWORDPREVIOUS: [::core::ffi::c_char; 23] = unsafe {
+pub static NSCMD_SELECTWORDPREVIOUS: [::core::ffi::c_char; 23] = unsafe {
     ::core::mem::transmute::<[u8; 23], [::core::ffi::c_char; 23]>(*b"cmd_selectWordPrevious\0")
 };
 
-pub const NSCMD_UL: [::core::ffi::c_char; 7] =
+pub static NSCMD_UL: [::core::ffi::c_char; 7] =
     unsafe { ::core::mem::transmute::<[u8; 7], [::core::ffi::c_char; 7]>(*b"cmd_ul\0") };
 
-pub const NSCMD_UNDERLINE: [::core::ffi::c_char; 14] =
+pub static NSCMD_UNDERLINE: [::core::ffi::c_char; 14] =
     unsafe { ::core::mem::transmute::<[u8; 14], [::core::ffi::c_char; 14]>(*b"cmd_underline\0") };
 
-pub const NSCMD_WORDNEXT: [::core::ffi::c_char; 13] =
+pub static NSCMD_WORDNEXT: [::core::ffi::c_char; 13] =
     unsafe { ::core::mem::transmute::<[u8; 13], [::core::ffi::c_char; 13]>(*b"cmd_wordNext\0") };
 
-pub const NSCMD_WORDPREVIOUS: [::core::ffi::c_char; 17] = unsafe {
+pub static NSCMD_WORDPREVIOUS: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"cmd_wordPrevious\0")
 };
 
@@ -146,13 +146,13 @@ pub static NSSTATE_ATTRIBUTE: [::core::ffi::c_char; 16] =
 pub static NSSTATE_ALL: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"state_all\0") };
 
-pub const NSALIGN_CENTER: [::core::ffi::c_char; 7] =
+pub static NSALIGN_CENTER: [::core::ffi::c_char; 7] =
     unsafe { ::core::mem::transmute::<[u8; 7], [::core::ffi::c_char; 7]>(*b"center\0") };
 
-pub const NSALIGN_LEFT: [::core::ffi::c_char; 5] =
+pub static NSALIGN_LEFT: [::core::ffi::c_char; 5] =
     unsafe { ::core::mem::transmute::<[u8; 5], [::core::ffi::c_char; 5]>(*b"left\0") };
 
-pub const NSALIGN_RIGHT: [::core::ffi::c_char; 6] =
+pub static NSALIGN_RIGHT: [::core::ffi::c_char; 6] =
     unsafe { ::core::mem::transmute::<[u8; 6], [::core::ffi::c_char; 6]>(*b"right\0") };
 
 static mut fontW: [WCHAR; 5] = [

@@ -5,7 +5,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub const TOOLTIPS_CLASSW: [::core::ffi::c_ushort; 17] = unsafe {
+pub static TOOLTIPS_CLASSW: [::core::ffi::c_ushort; 17] = unsafe {
     ::core::mem::transmute::<[u8; 34], [::core::ffi::c_ushort; 17]>(
         *b"t\0o\0o\0l\0t\0i\0p\0s\0_\0c\0l\0a\0s\0s\x003\x002\0\0\0",
     )
@@ -60,6 +60,7 @@ static mut serverwnd_class: ATOM = 0 as ATOM;
 const TIMER_ID: i32 = 0x1000; // view.c: file-local
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct tooltip_data {
     pub doc: *mut HTMLDocumentObj,
     pub proc_: WNDPROC,

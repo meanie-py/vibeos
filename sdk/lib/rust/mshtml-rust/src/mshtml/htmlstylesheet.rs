@@ -44,6 +44,7 @@ static mut HTMLStyleSheet_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLStyleSheet {
     pub dispex: DispatchEx,
     pub IHTMLStyleSheet_iface: IHTMLStyleSheet,
@@ -52,6 +53,7 @@ pub struct HTMLStyleSheet {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLStyleSheetsCollection {
     pub dispex: DispatchEx,
     pub IHTMLStyleSheetsCollection_iface: IHTMLStyleSheetsCollection,
@@ -60,6 +62,7 @@ pub struct HTMLStyleSheetsCollection {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLStyleSheetRulesCollection {
     pub dispex: DispatchEx,
     pub IHTMLStyleSheetRulesCollection_iface: IHTMLStyleSheetRulesCollection,
@@ -712,7 +715,7 @@ unsafe extern "system" fn HTMLStyleSheet_get_cssText(iface: *mut IHTMLStyleSheet
     }
 
     nsres = nsIDOMCSSRuleList_GetLength(nslist, core::ptr::addr_of_mut!(len));
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     if len != 0 {
         nsres = nsIDOMCSSRuleList_Item(nslist, 0, core::ptr::addr_of_mut!(nsrule));

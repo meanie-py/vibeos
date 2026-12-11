@@ -1,9 +1,9 @@
-use crate::mshtml::main::debugstr_mshtml_guid;
 use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct load_opt {
     pub option: DWORD,
     pub buffer: PVOID,
@@ -12,6 +12,7 @@ pub struct load_opt {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLLoadOptions {
     pub IHtmlLoadOptions_iface: IHtmlLoadOptions,
     pub ref_: LONG,

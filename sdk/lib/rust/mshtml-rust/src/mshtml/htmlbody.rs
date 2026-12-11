@@ -3,7 +3,6 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlstyle::get_elem_style;
 use crate::mshtml::htmlstyle::set_elem_style;
 use crate::prelude::*;
@@ -336,6 +335,7 @@ pub struct HTMLBodyElement {
 pub type PHTMLBodyElement = *mut HTMLBodyElement;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct KeywordTableEntry {
     pub keyword: LPCWSTR,
     pub rgb: DWORD,

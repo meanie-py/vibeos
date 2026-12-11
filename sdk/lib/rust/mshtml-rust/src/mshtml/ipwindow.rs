@@ -3,6 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct InPlaceFrame {
     pub IOleInPlaceFrame_iface: IOleInPlaceFrame,
     pub ref_: LONG,
@@ -10,6 +11,7 @@ pub struct InPlaceFrame {
 pub type PInPlaceFrame = *mut InPlaceFrame;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct InPlaceUIWindow {
     pub IOleInPlaceUIWindow_iface: IOleInPlaceUIWindow,
     pub ref_: LONG,

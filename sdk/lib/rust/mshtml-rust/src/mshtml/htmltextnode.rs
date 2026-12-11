@@ -1,8 +1,3 @@
-use crate::mshtml::htmlnode::HTMLDOMNode_Init;
-use crate::mshtml::htmlnode::HTMLDOMNode_QI;
-use crate::mshtml::htmlnode::HTMLDOMNode_destructor;
-use crate::mshtml::htmlevent::fire_event;
-use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::dispex::init_dispex;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -349,7 +344,7 @@ pub unsafe extern "C" fn HTMLDOMTextNode_Create(
         core::ptr::addr_of!(IID_nsIDOMText),
         core::ptr::addr_of_mut!((*ret).nstext) as *mut *mut core::ffi::c_void,
     );
-    assert(
+    assert!(
         nsres == NS_OK
             && ((*ret).nstext as *mut nsIDOMNode == (*ret).node.nsnode),
     );

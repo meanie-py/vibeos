@@ -1,7 +1,6 @@
 use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlwindow::search_window_props;
 use crate::prelude::*;
 use core::ffi::c_void;

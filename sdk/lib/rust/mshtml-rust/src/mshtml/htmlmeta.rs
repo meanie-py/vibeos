@@ -6,13 +6,8 @@ use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
 use crate::mshtml::htmlelem::elem_string_attr_getter;
 use crate::mshtml::htmlelem::elem_string_attr_setter;
-use crate::mshtml::htmlevent::fire_event;
 use crate::prelude::*;
 use core::ffi::c_void;
-
-extern "system" {
-    fn debugstr_w(s: *const WCHAR) -> *const ::core::ffi::c_char;
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)

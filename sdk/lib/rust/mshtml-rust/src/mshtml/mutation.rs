@@ -1,6 +1,5 @@
 use crate::mshtml::conpoint::call_property_onchanged;
 use crate::mshtml::htmlevent::check_event_attr;
-use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::editor::init_editor;
 use crate::mshtml::htmlelem::replace_node_by_html;
 use crate::mshtml::htmlscript::script_elem_from_nsscript;
@@ -39,6 +38,7 @@ pub type runnable_proc_t = Option<
 >;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct nsRunnable {
     pub nsIRunnable_iface: nsIRunnable,
     pub ref_: LONG,

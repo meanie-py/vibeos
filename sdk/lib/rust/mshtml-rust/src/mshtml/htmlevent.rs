@@ -3,7 +3,6 @@ use crate::mshtml::nsevents::detach_nsevent;
 use crate::mshtml::dispex::dispex_get_dprop_ref;
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::get_dispids;
-use crate::mshtml::htmlelem::get_elem_attr_value;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::nsevents::init_nsevents;
 use crate::mshtml::dispex::release_dispex;
@@ -1046,6 +1045,7 @@ static mut HTMLEventObj_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct handler_vector_t {
     pub handler_prop: *mut IDispatch,
     pub handler_cnt: DWORD,
@@ -1065,6 +1065,7 @@ pub const EVENTT_KEY: i32 = 2;
 pub const EVENTT_MOUSE: i32 = 3;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct event_info_t {
     pub name: LPCWSTR,
     pub attr_name: LPCWSTR,
@@ -1081,6 +1082,7 @@ pub const EVENT_CANCELABLE: u32 = 0x0010;
 pub const EVENT_HASDEFAULTHANDLERS: u32 = 0x0020;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLEventObj {
     pub dispex: DispatchEx,
     pub IHTMLEventObj_iface: IHTMLEventObj,
@@ -1525,7 +1527,7 @@ unsafe extern "system" fn HTMLEventObj_get_x(iface: *mut IHTMLEventObj, p: *mut 
         if NS_SUCCEEDED!(nsres) {
             /* NOTE: pageX is not exactly right here. */
             nsres = nsIDOMUIEvent_GetPageX(ui_event, core::ptr::addr_of_mut!(x));
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
             nsIDOMUIEvent_Release(ui_event);
         }
     }
@@ -1550,7 +1552,7 @@ unsafe extern "system" fn HTMLEventObj_get_y(iface: *mut IHTMLEventObj, p: *mut 
         if NS_SUCCEEDED!(nsres) {
             /* NOTE: pageY is not exactly right here. */
             nsres = nsIDOMUIEvent_GetPageY(ui_event, core::ptr::addr_of_mut!(y));
-            assert(nsres == NS_OK);
+            assert!(nsres == NS_OK);
             nsIDOMUIEvent_Release(ui_event);
         }
     }

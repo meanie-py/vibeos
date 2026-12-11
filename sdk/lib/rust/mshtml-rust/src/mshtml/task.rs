@@ -7,6 +7,7 @@ pub const WM_PROCESSTASK: u32 = 0x8008;
 const TIMER_ID: u32 = 0x3000; // task.c: file-local
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct task_timer_t {
     pub window: *mut HTMLInnerWindow,
     pub id: u32,
@@ -278,7 +279,7 @@ unsafe extern "C" fn process_timer() -> LRESULT {
     let mut last_timer: *mut task_timer_t;
 
     thread_data = get_thread_data((FALSE) as BOOL);
-    assert(!thread_data.is_null());
+    assert!(!thread_data.is_null());
 
     if list_empty(&raw mut (*thread_data).timer_list) != 0 {
         KillTimer((*thread_data).thread_hwnd, (TIMER_ID) as UINT_PTR);

@@ -1835,7 +1835,9 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
 
 
 _CARGO_CELL = re.compile(r"\badd_cargo_module\(\s*\S+\s+([\w-]+-cargo)\b")
-_CELL_IMPORT = re.compile(r'\.import_lib\(\s*"([^"]+\.spec)"')
+# A cell links its delay-imported libraries too (mshtml's wininet is `.delay_import_lib`). Reading
+# only `.import_lib(` dropped wininet, and resolve refused InternetCrackUrlW & co. as unexported.
+_CELL_IMPORT = re.compile(r'\.(?:delay_)?import_lib\(\s*"([^"]+\.spec)"')
 
 
 def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:

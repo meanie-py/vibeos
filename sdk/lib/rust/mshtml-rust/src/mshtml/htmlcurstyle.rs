@@ -28,6 +28,7 @@ static mut HTMLCurrentStyle_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLCurrentStyle {
     pub dispex: DispatchEx,
     pub IHTMLCurrentStyle_iface: IHTMLCurrentStyle,

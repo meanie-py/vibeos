@@ -1,6 +1,5 @@
 use crate::mshtml::htmlevent::call_event_handlers;
 use crate::mshtml::nsembed::create_nsxhr;
-use crate::mshtml::main::debugstr_mshtml_guid;
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::htmlevent::get_event_handler;
 use crate::mshtml::dispex::init_dispex;
@@ -8,11 +7,7 @@ use crate::mshtml::nsembed::nsACString_Finish;
 use crate::mshtml::nsembed::nsACString_GetData;
 use crate::mshtml::nsembed::nsACString_Init;
 use crate::mshtml::nsembed::nsACString_InitDepend;
-use crate::mshtml::nsembed::nsAString_Finish;
-use crate::mshtml::nsembed::nsAString_Init;
-use crate::mshtml::nsembed::nsAString_InitDepend;
 use crate::mshtml::dispex::release_dispex;
-use crate::mshtml::nsembed::return_nsstr;
 use crate::mshtml::htmlevent::set_event_handler;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -59,6 +54,7 @@ static mut HTMLXMLHttpRequestFactory_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct XMLHttpReqEventListener {
     pub nsIDOMEventListener_iface: nsIDOMEventListener,
     pub ref_: LONG,
@@ -66,6 +62,7 @@ pub struct XMLHttpReqEventListener {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLXMLHttpRequest {
     pub event_target: EventTarget,
     pub IHTMLXMLHttpRequest_iface: IHTMLXMLHttpRequest,
@@ -152,7 +149,7 @@ unsafe extern "C" fn detach_xhr_event_listener(event_listener: *mut XMLHttpReqEv
 ];
 
     nsres = nsIXMLHttpRequest_QueryInterface((*(*event_listener).xhr).nsxhr, core::ptr::addr_of!(IID_nsIDOMEventTarget), core::ptr::addr_of_mut!(event_target) as *mut *mut core::ffi::c_void);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     nsAString_InitDepend(core::ptr::addr_of_mut!(str), core::ptr::addr_of!(readystatechangeW) as *const u16);
     nsres = nsIDOMEventTarget_RemoveEventListener(event_target, core::ptr::addr_of_mut!(str), core::ptr::addr_of_mut!((*event_listener).nsIDOMEventListener_iface), FALSE);
@@ -201,7 +198,7 @@ unsafe extern "system" fn XMLHttpReqEventListener_Release(iface: *mut nsIDOMEven
     let mut ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_));
 
     if ref_0 == 0 {
-        assert((*This).xhr.is_null());
+        assert!((*This).xhr.is_null());
         heap_free(This as *mut core::ffi::c_void);
     }
 

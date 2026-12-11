@@ -248,6 +248,7 @@ static mut function_dispex: dispex_static_data_t = unsafe {
 pub const MAX_ARGS: i32 = 16;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct func_info_t {
     pub id: DISPID,
     pub name: BSTR,
@@ -262,6 +263,7 @@ pub struct func_info_t {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct dispex_data_t {
     pub func_cnt: DWORD,
     pub funcs: *mut func_info_t,
@@ -271,6 +273,7 @@ pub struct dispex_data_t {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct dynamic_prop_t {
     pub var: VARIANT,
     pub name: LPWSTR,
@@ -280,6 +283,7 @@ pub struct dynamic_prop_t {
 pub const DYNPROP_DELETED: u32 = 0x01;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct func_disp_t {
     pub dispex: DispatchEx,
     pub IUnknown_iface: IUnknown,
@@ -296,6 +300,7 @@ pub struct func_obj_entry_t {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct dispex_dynamic_data_t {
     pub buf_size: DWORD,
     pub prop_cnt: DWORD,
@@ -474,8 +479,8 @@ unsafe extern "C" fn add_func_info(
         info_set_func_disp(data, info);
         (*info).argc = (*desc).cParams as USHORT;
 
-        assert(((*info).argc as u32) < (MAX_ARGS as u32));
-        assert((*desc).funckind as u32 == FUNC_DISPATCH);
+        assert!(((*info).argc as u32) < (MAX_ARGS as u32));
+        assert!((*desc).funckind as u32 == FUNC_DISPATCH);
 
         (*info).arg_types = heap_alloc(
             core::mem::size_of::<VARTYPE>() * (*info).argc as usize,
@@ -520,8 +525,8 @@ unsafe extern "C" fn add_func_info(
             i += 1;
         }
 
-        assert(((*info).argc as u32) <= (MAX_ARGS as u32));
-        assert((*desc).callconv as u32 == CC_STDCALL);
+        assert!(((*info).argc as u32) <= (MAX_ARGS as u32));
+        assert!((*desc).callconv as u32 == CC_STDCALL);
 
         (*info).call_vtbl_off =
             ((*desc).oVft as usize / core::mem::size_of::<*mut core::ffi::c_void>()) as SHORT;
@@ -534,13 +539,13 @@ unsafe extern "C" fn add_func_info(
                 ((*desc).oVft as usize / core::mem::size_of::<*mut core::ffi::c_void>()) as SHORT;
         }
         if ((*desc).invkind as u32 & DISPATCH_PROPERTYPUT) != 0 {
-            assert((*desc).cParams as i32 == 1);
+            assert!((*desc).cParams as i32 == 1);
             vt = (*(*desc).lprgelemdescParam).tdesc.vt;
             (*info).put_vtbl_off =
                 ((*desc).oVft as usize / core::mem::size_of::<*mut core::ffi::c_void>()) as SHORT;
         }
 
-        assert((*info).prop_vt as i32 == VT_EMPTY || vt == (*info).prop_vt);
+        assert!((*info).prop_vt as i32 == VT_EMPTY || vt == (*info).prop_vt);
         (*info).prop_vt = vt;
     }
 }
@@ -951,7 +956,7 @@ unsafe extern "system" fn Function_Release(iface: *mut IUnknown) -> ULONG {
     let ref_: LONG = InterlockedDecrement(&raw mut (*This).ref_ as *mut LONG);
 
     if ref_ == 0 {
-        assert((*This).obj.is_null());
+        assert!((*This).obj.is_null());
         release_dispex(&raw mut (*This).dispex);
         heap_free(This as *mut core::ffi::c_void);
     }
@@ -1321,7 +1326,7 @@ unsafe extern "C" fn builtin_propget(
         return E_NOTIMPL;
     }
 
-    assert((*func).get_vtbl_off != 0);
+    assert!((*func).get_vtbl_off != 0);
 
     hres = IUnknown_QueryInterface(
         (*This).outer,
@@ -1749,7 +1754,7 @@ unsafe extern "C" fn invoke_builtin_function(
                     ret_ref.n1.n2.n3.byref = &raw mut retv.n1.n2.n3.pdispVal as PVOID;
                 }
                 _ => {
-                    assert(0);
+                    assert!(0);
                 }
             }
         }
@@ -2068,7 +2073,7 @@ pub unsafe extern "C" fn remove_attribute(This: *mut DispatchEx, id: DISPID, suc
             return S_OK;
         }
         _ => {
-            assert(0);
+            assert!(0);
             return E_FAIL;
         }
     }
@@ -2275,7 +2280,7 @@ unsafe extern "system" fn DispatchEx_InvokeEx(
             return invoke_builtin_prop(This, id, lcid, wFlags, pdp, pvarRes, pei, pspCaller);
         }
         _ => {
-            assert(0);
+            assert!(0);
             return E_FAIL;
         }
     }

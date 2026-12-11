@@ -4,10 +4,6 @@ use crate::mshtml::dispex::release_dispex;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "system" {
-    fn debugstr_w(s: *const WCHAR) -> *const i8;
-}
-
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
@@ -23,6 +19,7 @@ static mut HTMLStorage_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLStorage {
     pub dispex: DispatchEx,
     pub IHTMLStorage_iface: IHTMLStorage,

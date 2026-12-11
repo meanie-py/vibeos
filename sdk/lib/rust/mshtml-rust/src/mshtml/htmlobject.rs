@@ -4,10 +4,7 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::pluginhost::create_plugin_host;
-use crate::mshtml::pluginhost::detach_plugin_host;
 use crate::mshtml::htmlelem::elem_string_attr_setter;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::pluginhost::get_plugin_disp;
 use crate::mshtml::pluginhost::get_plugin_dispid;
 use crate::mshtml::pluginhost::invoke_plugin_prop;
@@ -15,10 +12,6 @@ use crate::mshtml::pluginhost::notif_container_change;
 use crate::mshtml::ifacewrap::wrap_iface;
 use crate::prelude::*;
 use core::ffi::c_void;
-
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -837,7 +830,7 @@ pub unsafe extern "C" fn HTMLObjectElement_Create(doc: *mut HTMLDocumentNode, ns
         core::ptr::addr_of!(IID_nsIDOMHTMLObjectElement),
         core::ptr::addr_of_mut!((*ret).nsobject) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = core::ptr::addr_of_mut!((*ret).plugin_container.element);
     return S_OK;

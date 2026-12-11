@@ -1,8 +1,4 @@
-use crate::mshtml::nsembed::nsAString_Finish;
-use crate::mshtml::nsembed::nsAString_GetData;
-use crate::mshtml::nsembed::nsAString_Init;
 use crate::mshtml::nsembed::nsalloc;
-use crate::mshtml::htmlwindow::nswindow_to_window;
 use crate::prelude::*;
 use core::ffi::c_void;
 

@@ -1,93 +1,37 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use crate::prelude::__WINE_DBCL_FIXME;
-use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
-
-extern "C" {
-    static __wine_dbch___default: *mut core::ffi::c_void;
-    fn ros_dbg_log( dbcl: u32, dbch: *mut core::ffi::c_void, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: i32, fmt: *const core::ffi::c_char, ... );
-}
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct UndoManager {
     pub IOleUndoManager_iface: IOleUndoManager,
-    pub r#ref: LONG,
+    pub ref_: LONG,
 }
 
 pub type PUndoManager = *mut UndoManager;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct editsvcs {
     pub IHTMLEditServices_iface: IHTMLEditServices,
-    pub r#ref: LONG,
+    pub ref_: LONG,
 }
 
 
 unsafe extern "system" fn OleUndoManager_QueryInterface(iface: *mut IOleUndoManager, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
 
-    if IsEqualGUID(riid, &raw const IID_IUnknown) != 0 {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-            != 0
-        {
-            let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl,
-                __dbch,
-                b"dll/win32/mshtml/service.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"OleUndoManager_QueryInterface\0" as *const u8 as *const core::ffi::c_char,
-                37 as core::ffi::c_int,
-                b"(%p)->(IID_IUnknown %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0 {
+        WINE_TRACE!("(%p)->(IID_IUnknown %p)\n", This, ppv);
         *ppv = &raw mut (*This).IOleUndoManager_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(riid, &raw const IID_IOleUndoManager) != 0 {
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-            != 0
-        {
-            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-            ros_dbg_log(
-                __dbcl_0,
-                __dbch_0,
-                b"dll/win32/mshtml/service.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"OleUndoManager_QueryInterface\0" as *const u8 as *const core::ffi::c_char,
-                40 as core::ffi::c_int,
-                b"(%p)->(IID_IOleUndoManager %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                ppv,
-            );
-        }
+    } else if IsEqualGUID!(riid, &raw const IID_IOleUndoManager) != 0 {
+        WINE_TRACE!("(%p)->(IID_IOleUndoManager %p)\n", This, ppv);
         *ppv = &raw mut (*This).IOleUndoManager_iface as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
-        if (*__wine_dbch___default).flags as core::ffi::c_int
-            & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
-            != 0
-        {
-            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-            let __dbcl_1: __wine_debug_class = __WINE_DBCL_FIXME;
-            ros_dbg_log(
-                __dbcl_1,
-                __dbch_1,
-                b"dll/win32/mshtml/service.c\0"
-                    as *const u8 as *const core::ffi::c_char,
-                b"OleUndoManager_QueryInterface\0" as *const u8 as *const core::ffi::c_char,
-                44 as core::ffi::c_int,
-                b"(%p)->(%s %p)\n\0" as *const u8 as *const core::ffi::c_char,
-                This,
-                debugstr_guid(riid as *const _GUID),
-                ppv,
-            );
-        }
+        WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_guid(riid as *const _GUID), ppv);
         return E_NOINTERFACE;
     }
 
@@ -97,24 +41,7 @@ unsafe extern "system" fn OleUndoManager_QueryInterface(iface: *mut IOleUndoMana
 unsafe extern "system" fn OleUndoManager_AddRef(iface: *mut IOleUndoManager) -> ULONG {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
     let mut ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
-    if ((*__wine_dbch___default).flags as core::ffi::c_int
-        & ((1 as core::ffi::c_int) << (__WINE_DBCL_TRACE as core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"OleUndoManager_AddRef\0" as *const u8 as *const core::ffi::c_char,
-            57 as core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     return ref_0 as ULONG;
 }
 
@@ -171,7 +98,7 @@ unsafe extern "system" fn OleUndoManager_GetOpenParentState(
     mut pdwState: *mut DWORD,
 ) -> HRESULT {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pdwState);
+    FIXME!("(%p)->(%p)\n", This, pdwState);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn OleUndoManager_DiscardFrom(
@@ -179,49 +106,19 @@ unsafe extern "system" fn OleUndoManager_DiscardFrom(
     mut pUU: *mut IOleUndoUnit,
 ) -> HRESULT {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pUU);
+    FIXME!("(%p)->(%p)\n", This, pUU);
     return S_OK;
 }
 
 unsafe extern "system" fn OleUndoManager_UndoTo(iface: *mut IOleUndoManager, pUU: *mut IOleUndoUnit) -> HRESULT {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
-    if ((*__wine_dbch___default).flags as i32) & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0".as_ptr() as *const i8,
-            b"OleUndoManager_UndoTo\0".as_ptr() as *const i8,
-            114 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            pUU,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, pUU);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn OleUndoManager_RedoTo(iface: *mut IOleUndoManager, pUU: *mut IOleUndoUnit) -> HRESULT {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"OleUndoManager_RedoTo\0" as *const u8 as *const ::core::ffi::c_char,
-            121 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pUU,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, pUU);
     return E_NOTIMPL;
 }
 
@@ -243,26 +140,13 @@ unsafe extern "system" fn OleUndoManager_EnumRedoable(
 
 unsafe extern "system" fn OleUndoManager_GetLastUndoDescription(iface: *mut IOleUndoManager, pBstr: *mut BSTR) -> HRESULT {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0".as_ptr() as *const i8,
-            b"OleUndoManager_GetLastUndoDescription\0".as_ptr() as *const i8,
-            144i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            pBstr,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, pBstr);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn OleUndoManager_GetLastRedoDescription(iface: *mut IOleUndoManager, pBstr: *mut BSTR) -> HRESULT {
     let This: *mut UndoManager = impl_from_IOleUndoManager(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pBstr);
+    FIXME!("(%p)->(%p)\n", This, pBstr);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn OleUndoManager_Enable(
@@ -270,21 +154,7 @@ unsafe extern "system" fn OleUndoManager_Enable(
     fEnable: BOOL,
 ) -> HRESULT {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
-    if (*__wine_dbch___default).flags as i32 & (1i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"OleUndoManager_Enable\0" as *const u8 as *const core::ffi::c_char,
-            158i32,
-            b"(%p)->(%x)\n\0" as *const u8 as *const core::ffi::c_char,
-            This,
-            fEnable,
-        );
-    }
+    WINE_FIXME!("(%p)->(%x)\n", This, fEnable);
     return E_NOTIMPL;
 }
 
@@ -311,9 +181,9 @@ unsafe extern "C" fn impl_from_IHTMLEditServices(
 unsafe extern "system" fn editsvcs_QueryInterface(iface: *mut IHTMLEditServices, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut editsvcs = impl_from_IHTMLEditServices(iface);
     TRACE!("(%p)->(%s %p)\n", This, debugstr_mshtml_guid(riid), ppv);
-    if IsEqualGUID(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0 {
         *ppv = &raw mut (*This).IHTMLEditServices_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID(riid, &raw const IID_IHTMLEditServices) != 0 {
+    } else if IsEqualGUID!(riid, &raw const IID_IHTMLEditServices) != 0 {
         *ppv = &raw mut (*This).IHTMLEditServices_iface as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -352,24 +222,7 @@ unsafe extern "system" fn editsvcs_AddRef(iface: *mut IHTMLEditServices) -> ULON
 unsafe extern "system" fn editsvcs_Release(iface: *mut IHTMLEditServices) -> ULONG {
     let mut This: *mut editsvcs = impl_from_IHTMLEditServices(iface);
     let mut ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_));
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"editsvcs_Release\0" as *const u8 as *const ::core::ffi::c_char,
-            236 as ::core::ffi::c_int,
-            b"(%p) ref=%d\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("(%p) ref=%d\n", This, ref_0);
     if ref_0 == 0 {
         heap_free(This as *mut ::core::ffi::c_void);
     }
@@ -381,7 +234,7 @@ unsafe extern "system" fn editsvcs_AddDesigner(
     pIDesigner: *mut IHTMLEditDesigner,
 ) -> HRESULT {
     let mut This: *mut editsvcs = impl_from_IHTMLEditServices(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pIDesigner);
+    FIXME!("(%p)->(%p)\n", This, pIDesigner);
     return E_NOTIMPL;
 }
 
@@ -390,7 +243,7 @@ unsafe extern "system" fn editsvcs_RemoveDesigner(
     pIDesigner: *mut IHTMLEditDesigner,
 ) -> HRESULT {
     let mut This: *mut editsvcs = impl_from_IHTMLEditServices(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pIDesigner);
+    FIXME!("(%p)->(%p)\n", This, pIDesigner);
     return E_NOTIMPL;
 }
 
@@ -400,25 +253,7 @@ unsafe extern "system" fn editsvcs_GetSelectionServices(
     mut ppSelSvc: *mut *mut ISelectionServices,
 ) -> HRESULT {
     let mut This: *mut editsvcs = impl_from_IHTMLEditServices(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"editsvcs_GetSelectionServices\0" as *const u8 as *const ::core::ffi::c_char,
-            264 as ::core::ffi::c_int,
-            b"(%p)->(%p,%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pIContainer,
-            ppSelSvc,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p,%p)\n", This, pIContainer, ppSelSvc);
     return E_NOTIMPL;
 }
 
@@ -435,24 +270,7 @@ unsafe extern "system" fn editsvcs_MoveToSelectionEnd(
     mut pIEndAnchor: *mut IMarkupPointer,
 ) -> HRESULT {
     let mut This: *mut editsvcs = impl_from_IHTMLEditServices(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"editsvcs_MoveToSelectionEnd\0" as *const u8 as *const ::core::ffi::c_char,
-            280 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pIEndAnchor,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, pIEndAnchor);
     return E_NOTIMPL;
 }
 
@@ -463,26 +281,7 @@ unsafe extern "system" fn editsvcs_SelectRange(
     eType: SELECTION_TYPE,
 ) -> HRESULT {
     let mut This: *mut editsvcs = impl_from_IHTMLEditServices(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mshtml/service.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"editsvcs_SelectRange\0" as *const u8 as *const ::core::ffi::c_char,
-            288 as ::core::ffi::c_int,
-            b"(%p)->(%p,%p,%#x)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            pStart,
-            pEnd,
-            eType as ::core::ffi::c_uint,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p,%p,%#x)\n", This, pStart, pEnd, eType as ::core::ffi::c_uint);
     return E_NOTIMPL;
 }
 
@@ -525,11 +324,11 @@ unsafe extern "system" fn ServiceProvider_QueryService(
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IServiceProvider(iface);
 
-    if IsEqualGUID(core::ptr::addr_of!(CLSID_CMarkup), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(CLSID_CMarkup), guidService) != 0 {
         return E_NOINTERFACE;
     }
 
-    if IsEqualGUID(core::ptr::addr_of!(SID_SOleUndoManager), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(SID_SOleUndoManager), guidService) != 0 {
         if (*(*This).doc_obj).undomgr.is_null() {
             (*(*This).doc_obj).undomgr = create_undomgr();
         }
@@ -541,11 +340,11 @@ unsafe extern "system" fn ServiceProvider_QueryService(
         return IOleUndoManager_QueryInterface((*(*This).doc_obj).undomgr, riid, ppv);
     }
 
-    if IsEqualGUID(core::ptr::addr_of!(SID_SContainerDispatch), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(SID_SContainerDispatch), guidService) != 0 {
         return IHTMLDocument2_QueryInterface(core::ptr::addr_of_mut!((*This).IHTMLDocument2_iface), riid, ppv);
     }
 
-    if IsEqualGUID(core::ptr::addr_of!(IID_IWindowForBindingUI), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IWindowForBindingUI), guidService) != 0 {
         return IWindowForBindingUI_QueryInterface(
             core::ptr::addr_of_mut!((*(*This).doc_obj).IWindowForBindingUI_iface),
             riid,
@@ -553,7 +352,7 @@ unsafe extern "system" fn ServiceProvider_QueryService(
         );
     }
 
-    if IsEqualGUID(core::ptr::addr_of!(SID_SHTMLEditServices), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(SID_SHTMLEditServices), guidService) != 0 {
         if (*(*This).doc_obj).editsvcs.is_null() {
             (*(*This).doc_obj).editsvcs = create_editsvcs();
         }

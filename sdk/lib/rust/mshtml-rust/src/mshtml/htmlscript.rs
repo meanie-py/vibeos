@@ -4,9 +4,6 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
-use crate::mshtml::htmlnode::get_node;
-use crate::mshtml::htmlelem::get_readystate_string;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -373,7 +370,7 @@ pub unsafe extern "C" fn script_elem_from_nsscript(doc: *mut HTMLDocumentNode, n
         core::ptr::addr_of!(IID_nsIDOMNode),
         core::ptr::addr_of_mut!(nsnode) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     hres = get_node(
         doc,
@@ -386,7 +383,7 @@ pub unsafe extern "C" fn script_elem_from_nsscript(doc: *mut HTMLDocumentNode, n
         return hres;
     }
 
-    assert((*node).vtbl == core::ptr::addr_of!(HTMLScriptElementImplVtbl));
+    assert!((*node).vtbl == core::ptr::addr_of!(HTMLScriptElementImplVtbl));
     *ret = impl_from_HTMLDOMNode(node);
     return S_OK;
 }
@@ -406,7 +403,7 @@ pub unsafe extern "C" fn HTMLScriptElement_Create(doc: *mut HTMLDocumentNode, ns
     HTMLElement_Init(core::ptr::addr_of_mut!((*ret).element), doc, nselem, core::ptr::addr_of_mut!(HTMLScriptElement_dispex));
 
     nsres = nsIDOMHTMLElement_QueryInterface(nselem, core::ptr::addr_of!(IID_nsIDOMHTMLScriptElement), core::ptr::addr_of_mut!((*ret).nsscript) as *mut *mut core::ffi::c_void);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;

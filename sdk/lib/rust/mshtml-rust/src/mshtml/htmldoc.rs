@@ -2,21 +2,15 @@ use crate::mshtml::conpoint::ConnectionPointContainer_Destroy;
 use crate::mshtml::conpoint::ConnectionPointContainer_Init;
 use crate::mshtml::hlink::HTMLDocument_Hlink_Init;
 use crate::mshtml::conpoint::call_property_onchanged;
-use crate::mshtml::pluginhost::detach_plugin_host;
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::dispex::get_htmldoc_classinfo;
 use crate::mshtml::task::get_task_target_magic;
 use crate::mshtml::task::get_thread_hwnd;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use crate::mshtml::task::remove_target_tasks;
 use crate::mshtml::editor::setup_edit_mode;
 use crate::prelude::*;
 use core::ffi::c_void;
-
-extern "system" {
-    fn debugstr_mshtml_guid(riid: *const GUID) -> *const ::core::ffi::c_char;
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -1973,7 +1967,7 @@ unsafe extern "system" fn HTMLDocument_createStyleSheet(
             core::ptr::addr_of_mut!(head_node) as *mut *mut core::ffi::c_void,
         );
         nsIDOMHTMLHeadElement_Release(head_elem);
-        assert(nsres == NS_OK);
+        assert!(nsres == NS_OK);
 
         nsres = nsIDOMNode_AppendChild(
             head_node,
@@ -1995,7 +1989,7 @@ unsafe extern "system" fn HTMLDocument_createStyleSheet(
         core::ptr::addr_of!(IID_IHTMLStyleElement),
         core::ptr::addr_of_mut!(style_elem) as *mut *mut core::ffi::c_void,
     );
-    assert(hres == S_OK);
+    assert!(hres == S_OK);
     IHTMLElement_Release(core::ptr::addr_of_mut!((*elem).IHTMLElement_iface));
 
     hres = IHTMLStyleElement_get_styleSheet(style_elem, ppnewStyleSheet);

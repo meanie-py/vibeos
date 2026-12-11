@@ -1,13 +1,10 @@
-use crate::mshtml::main::cp_from_charset_string;
 use crate::mshtml::nsembed::create_nsfile;
 use crate::mshtml::htmlwindow::create_pending_window;
-use crate::mshtml::nsembed::get_nsinterface;
 use crate::mshtml::nsembed::is_gecko_path;
 use crate::mshtml::nsembed::nsACString_Finish;
 use crate::mshtml::nsembed::nsACString_GetData;
 use crate::mshtml::nsembed::nsACString_InitDepend;
 use crate::mshtml::nsembed::nsACString_SetData;
-use crate::mshtml::htmlwindow::nswindow_to_window;
 use crate::mshtml::task::push_task;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -85,6 +82,7 @@ static mut nsIOServiceFactory: nsIFactory = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct nsWineURI {
     pub nsIFileURL_iface: nsIFileURL, /* For non-file URL objects, it's just nsIURL */
     pub nsIStandardURL_iface: nsIStandardURL,
@@ -112,6 +110,7 @@ pub struct start_binding_task_t {
 pub type Pstart_binding_task_t = *mut start_binding_task_t;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct nsProtocolHandler {
     pub nsIProtocolHandler_iface: nsIProtocolHandler,
 
@@ -527,7 +526,7 @@ unsafe extern "C" fn get_channel_http_header(
     return NS_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn set_http_header(headers: *mut list, name: *const WCHAR, name_len: c_int, value: *const WCHAR, value_len: c_int) -> HRESULT {
+pub unsafe extern "C" fn set_http_header(headers: *mut list, name: *const WCHAR, name_len: ::core::ffi::c_int, value: *const WCHAR, value_len: ::core::ffi::c_int) -> HRESULT {
     let mut header: *mut http_header_t = core::ptr::null_mut();
 
     TRACE!("%s: %s\n", debugstr_wn(name, name_len), debugstr_wn(value, value_len));
@@ -3853,7 +3852,7 @@ unsafe extern "system" fn nsIOService_NewChannelFromURI2(
             aContentPolicyType,
             core::ptr::addr_of_mut!(load_info),
         );
-        assert(nsres == NS_OK);
+        assert!(nsres == NS_OK);
     }
     nsres = new_channel_from_uri(aURI, load_info, _retval);
     if !load_info.is_null() {

@@ -1,8 +1,6 @@
 use crate::mshtml::editor::editor_exec_copy;
 use crate::mshtml::editor::editor_exec_cut;
 use crate::mshtml::editor::editor_exec_paste;
-use crate::mshtml::nsembed::get_nsinterface;
-use crate::mshtml::main::get_shdoclc;
 use crate::mshtml::task::push_task;
 use crate::mshtml::nsembed::set_viewer_zoom;
 use crate::mshtml::editor::setup_edit_mode;
@@ -20,10 +18,10 @@ pub struct C2RustUnnamed_18 {
     >,
 }
 
-pub const NSCMD_COPY: [::core::ffi::c_char; 9] =
+pub static NSCMD_COPY: [::core::ffi::c_char; 9] =
     unsafe { ::core::mem::transmute::<[u8; 9], [::core::ffi::c_char; 9]>(*b"cmd_copy\0") };
 
-pub const NSCMD_SELECTALL: [::core::ffi::c_char; 14] =
+pub static NSCMD_SELECTALL: [::core::ffi::c_char; 14] =
     unsafe { ::core::mem::transmute::<[u8; 14], [::core::ffi::c_char; 14]>(*b"cmd_selectAll\0") };
 
 static mut exec_table: [C2RustUnnamed_18; 64] = unsafe {

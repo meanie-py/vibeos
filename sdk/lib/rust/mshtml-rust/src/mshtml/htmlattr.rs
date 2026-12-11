@@ -64,7 +64,7 @@ unsafe extern "system" fn HTMLDOMAttribute_Release(iface: *mut IHTMLDOMAttribute
     let ref_: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_));
 
     if ref_ == 0 {
-        assert((*This).elem.is_null());
+        assert!((*This).elem.is_null());
         release_dispex(core::ptr::addr_of_mut!((*This).dispex));
         heap_free(((*This).name).cast());
         heap_free((This).cast());
@@ -302,7 +302,7 @@ unsafe extern "system" fn HTMLDOMAttribute2_get_value(iface: *mut IHTMLDOMAttrib
         return hres;
     }
 
-    assert(V_VT!(core::ptr::addr_of_mut!(val)) == (VT_BSTR as u16));
+    assert!(V_VT!(core::ptr::addr_of_mut!(val)) == (VT_BSTR as u16));
     *p = V_BSTR!(core::ptr::addr_of_mut!(val));
     if (*p).is_null() && {
         *p = SysAllocStringLen(core::ptr::null(), 0);

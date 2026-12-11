@@ -1,16 +1,11 @@
-use crate::mshtml::htmlevent::attach_event;
 use crate::mshtml::task::clear_task_timer;
 use crate::mshtml::htmldoc::create_doc_from_nsdoc;
-use crate::mshtml::htmlevent::detach_event;
-use crate::mshtml::htmlevent::detach_events;
-use crate::mshtml::pluginhost::detach_plugin_host;
 use crate::mshtml::dispex::dispex_get_dynid;
 use crate::mshtml::dispex::dispex_query_interface;
 use crate::mshtml::htmlevent::get_event_handler;
 use crate::mshtml::task::get_task_target_magic;
 use crate::mshtml::dispex::init_dispex;
 use crate::mshtml::dispex::release_dispex;
-use crate::mshtml::task::remove_target_tasks;
 use crate::mshtml::htmlevent::set_event_handler;
 use crate::mshtml::task::set_task_timer;
 use crate::prelude::*;
@@ -228,7 +223,7 @@ unsafe extern "system" fn HTMLWindow2_QueryInterface(
         ppv,
     ) != 0
     {
-        assert((*ppv).is_null());
+        assert!((*ppv).is_null());
         return E_NOINTERFACE;
     } else {
         *ppv = core::ptr::null_mut();
@@ -388,7 +383,7 @@ unsafe extern "C" fn get_frame_by_index(This: *mut HTMLOuterWindow, index: UINT3
     }
 
     nsres = nsIDOMWindowCollection_GetLength(nsframes, core::ptr::addr_of_mut!(length));
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     if index >= length {
         nsIDOMWindowCollection_Release(nsframes);
@@ -3156,7 +3151,7 @@ pub unsafe extern "C" fn update_window_doc(window: *mut HTMLInnerWindow) -> HRES
     let mut nsres: nsresult = 0;
     let mut hres: HRESULT = 0;
 
-    assert((*window).doc.is_null());
+    assert!((*window).doc.is_null());
 
     if outer_window.is_null() {
         ERR!("NULL outer window\n");

@@ -1,4 +1,3 @@
-use crate::mshtml::main::do_query_service;
 use crate::mshtml::nsembed::set_viewer_zoom;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -8,6 +7,7 @@ use core::ffi::c_void;
 pub const DOCHOST_DOCCANNAVIGATE: i32 = 0;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct EnumUnknown {
     pub IEnumUnknown_iface: IEnumUnknown,
     pub ref_: LONG,

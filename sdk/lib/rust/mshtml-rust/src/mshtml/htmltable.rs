@@ -4,17 +4,10 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlelemcol::create_collection_from_htmlcol;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlbody::nscolor_to_str;
 use crate::mshtml::htmlbody::variant_to_nscolor;
 use crate::prelude::*;
 use core::ffi::c_void;
-
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const i8, func: *const i8, line: i32, fmt: *const i8, ... );
-    fn debugstr_variant(v: *const VARIANT) -> *const i8;
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -988,7 +981,7 @@ pub unsafe extern "C" fn HTMLTable_Create(doc: *mut HTMLDocumentNode, nselem: *m
     HTMLElement_Init(&raw mut (*ret).element, doc, nselem, &raw mut HTMLTable_dispex);
 
     nsres = nsIDOMHTMLElement_QueryInterface(nselem, &raw const IID_nsIDOMHTMLTableElement, &raw mut (*ret).nstable as *mut *mut core::ffi::c_void);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = &raw mut (*ret).element;
     return S_OK;

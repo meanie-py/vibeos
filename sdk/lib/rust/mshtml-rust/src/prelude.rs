@@ -78,7 +78,7 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, assert, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, assert, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
@@ -96,6 +96,7 @@ pub const DISPID_EVMETH_ONMOUSEWHEEL: i32 = 0x409; // clang, htmlevent.c
 pub const DISPID_EVMETH_ONRESIZE: i32 = 0x3F8; // clang, htmlevent.c
 pub const DISPID_EVMETH_ONSCROLL: i32 = 0x3F6; // clang, htmlevent.c
 pub const DISPID_EVMETH_ONSUBMIT: i32 = 0x3EF; // clang, htmlevent.c
+pub const E_ABORT: HRESULT = 0x80004004_u32 as HRESULT; // clang, navigate.c
 pub const NS_BINDING_ABORTED: nsresult = -2142568446; // clang, navigate.c
 pub const NS_ERROR_FAILURE: nsresult = -2147467259; // clang, mutation.c
 pub const NS_ERROR_INVALID_ARG: nsresult = -2147024809; // clang, nsembed.c
@@ -110,6 +111,7 @@ pub const NS_OK: nsresult = 0; // clang, htmlanchor.c
 pub const OLECMDERR_E_CANCELED: i32 = 0x80040103_u32 as i32; // clang, editor.c
 pub const OLECMDERR_E_NOTSUPPORTED: i32 = 0x80040100_u32 as i32; // clang, htmldoc.c
 pub const OLECMDERR_E_UNKNOWNGROUP: i32 = 0x80040104_u32 as i32; // clang, olecmd.c
+pub const S_OK: HRESULT = 0; // clang, conpoint.c
 pub const VT_ARRAY: i32 = 0x2000; // clang, htmlwindow.c
 pub const VT_BOOL: i32 = 0xB; // clang, dispex.c
 pub const VT_BSTR: i32 = 8; // clang, dispex.c
@@ -158,7 +160,17 @@ pub(crate) use NS_SUCCEEDED;
 pub const ADVF_PRIMEFIRST: tagADVF = tagADVF_ADVF_PRIMEFIRST; // island enum // gen:4db239551a17
 pub const ATTRIBUTE_NODE: NSNODETYPE = NSNODETYPE_ATTRIBUTE_NODE; // island enum // gen:0e975a112611
 pub const BINDF_ASYNCHRONOUS: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_ASYNCHRONOUS; // island enum // gen:c9173e59ac65
+pub const BINDF_ASYNCSTORAGE: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_ASYNCSTORAGE; // island enum // gen:5873db9b69c7
+pub const BINDF_FORMS_SUBMIT: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_FORMS_SUBMIT; // island enum // gen:b1a3141bf0f1
+pub const BINDF_GETNEWESTVERSION: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_GETNEWESTVERSION; // island enum // gen:11b4ee8de27f
+pub const BINDF_HYPERLINK: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_HYPERLINK; // island enum // gen:85d3c684934b
+pub const BINDF_PRAGMA_NO_CACHE: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_PRAGMA_NO_CACHE; // island enum // gen:6d34aefb66cf
+pub const BINDF_PULLDATA: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_PULLDATA; // island enum // gen:307f468057a5
+pub const BINDSTATUS_BEGINDOWNLOADDATA: BINDSTATUS = BINDSTATUS_BINDSTATUS_BEGINDOWNLOADDATA; // island enum // gen:95158e908733
 pub const BINDSTATUS_MIMETYPEAVAILABLE: BINDSTATUS = BINDSTATUS_BINDSTATUS_MIMETYPEAVAILABLE; // island enum // gen:7e128dce3f96
+pub const BINDSTATUS_REDIRECTING: BINDSTATUS = BINDSTATUS_BINDSTATUS_REDIRECTING; // island enum // gen:81a71ccccfbf
+pub const BINDVERB_POST: __WIDL_urlmon_generated_name_0000000D = __WIDL_urlmon_generated_name_0000000D_BINDVERB_POST; // island enum // gen:7ee9cf4baf3b
+pub const BOM_NONE: binding_bom_t = binding_bom_t_BOM_NONE; // island enum // gen:b5c374ac6f11
 pub const BOM_UTF16: binding_bom_t = binding_bom_t_BOM_UTF16; // island enum // gen:11bfafa32bb6
 pub const BOM_UTF8: binding_bom_t = binding_bom_t_BOM_UTF8; // island enum // gen:04396d093e78
 pub const BROWSEMODE: USERMODE = USERMODE_BROWSEMODE; // island enum // gen:bdacbe692b43
@@ -184,6 +196,7 @@ pub const DOCUMENT_NODE: NSNODETYPE = NSNODETYPE_DOCUMENT_NODE; // island enum /
 pub const DOCUMENT_TYPE_NODE: NSNODETYPE = NSNODETYPE_DOCUMENT_TYPE_NODE; // island enum // gen:fddc21508844
 pub const DVASPECT_CONTENT: DWORD = 1; // acppage-rust/src/prelude.rs // gen:1b9ff62c6837
 pub const DispCEventObj_tid: tid_t = tid_t_DispCEventObj_tid; // island enum // gen:9c98ca9ab486
+pub const DispCPlugins_tid: tid_t = tid_t_DispCPlugins_tid; // island enum // gen:72999b52fed2
 pub const DispDOMChildrenCollection_tid: tid_t = tid_t_DispDOMChildrenCollection_tid; // island enum // gen:89fc57f75686
 pub const DispHTMLAnchorElement_tid: tid_t = tid_t_DispHTMLAnchorElement_tid; // island enum // gen:3f7204746eff
 pub const DispHTMLAreaElement_tid: tid_t = tid_t_DispHTMLAreaElement_tid; // island enum // gen:807861644ed9
@@ -201,6 +214,7 @@ pub const DispHTMLFormElement_tid: tid_t = tid_t_DispHTMLFormElement_tid; // isl
 pub const DispHTMLFrameElement_tid: tid_t = tid_t_DispHTMLFrameElement_tid; // island enum // gen:0efef4bdcaca
 pub const DispHTMLGenericElement_tid: tid_t = tid_t_DispHTMLGenericElement_tid; // island enum // gen:2aa350138128
 pub const DispHTMLHeadElement_tid: tid_t = tid_t_DispHTMLHeadElement_tid; // island enum // gen:aff318034ecf
+pub const DispHTMLHistory_tid: tid_t = tid_t_DispHTMLHistory_tid; // island enum // gen:0ed8ecedd5bc
 pub const DispHTMLIFrame_tid: tid_t = tid_t_DispHTMLIFrame_tid; // island enum // gen:1850577e3155
 pub const DispHTMLImg_tid: tid_t = tid_t_DispHTMLImg_tid; // island enum // gen:c6f6a1402596
 pub const DispHTMLInputElement_tid: tid_t = tid_t_DispHTMLInputElement_tid; // island enum // gen:829a27495f0c
@@ -208,6 +222,7 @@ pub const DispHTMLLabelElement_tid: tid_t = tid_t_DispHTMLLabelElement_tid; // i
 pub const DispHTMLLinkElement_tid: tid_t = tid_t_DispHTMLLinkElement_tid; // island enum // gen:968db77968b8
 pub const DispHTMLLocation_tid: tid_t = tid_t_DispHTMLLocation_tid; // island enum // gen:4604e1e5b636
 pub const DispHTMLMetaElement_tid: tid_t = tid_t_DispHTMLMetaElement_tid; // island enum // gen:5ac9c18c566d
+pub const DispHTMLNavigator_tid: tid_t = tid_t_DispHTMLNavigator_tid; // island enum // gen:12eaa05b8ddc
 pub const DispHTMLObjectElement_tid: tid_t = tid_t_DispHTMLObjectElement_tid; // island enum // gen:501b93f50bb6
 pub const DispHTMLOptionElement_tid: tid_t = tid_t_DispHTMLOptionElement_tid; // island enum // gen:5a4e60a6f893
 pub const DispHTMLScreen_tid: tid_t = tid_t_DispHTMLScreen_tid; // island enum // gen:62d8dfdb17d0
@@ -264,6 +279,8 @@ pub const GLOBAL_DISPEXVAR: global_prop_type_t = global_prop_type_t_GLOBAL_DISPE
 pub const GLOBAL_ELEMENTVAR: global_prop_type_t = global_prop_type_t_GLOBAL_ELEMENTVAR; // island enum // gen:8e69628637ab
 pub const GLOBAL_FRAMEVAR: global_prop_type_t = global_prop_type_t_GLOBAL_FRAMEVAR; // island enum // gen:c7281f4cdf70
 pub const GLOBAL_SCRIPTVAR: global_prop_type_t = global_prop_type_t_GLOBAL_SCRIPTVAR; // island enum // gen:b45a941bbe64
+pub const HLINKSETF_TARGET: __WIDL_hlink_generated_name_00000021 = __WIDL_hlink_generated_name_00000021_HLINKSETF_TARGET; // island enum // gen:7733245f7371
+pub const HLNF_OPENINNEWWINDOW: __WIDL_hlink_generated_name_0000001D = __WIDL_hlink_generated_name_0000001D_HLNF_OPENINNEWWINDOW; // island enum // gen:ad8a4383af4c
 pub const HTMLDocumentEvents_tid: tid_t = tid_t_HTMLDocumentEvents_tid; // island enum // gen:ecf19993826e
 pub const HTMLElementEvents2_tid: tid_t = tid_t_HTMLElementEvents2_tid; // island enum // gen:ac2c74af4b9c
 pub const IHTMLAnchorElement_tid: tid_t = tid_t_IHTMLAnchorElement_tid; // island enum // gen:7786890784e0
@@ -282,6 +299,7 @@ pub const IHTMLCurrentStyle_tid: tid_t = tid_t_IHTMLCurrentStyle_tid; // island 
 pub const IHTMLDOMAttribute2_tid: tid_t = tid_t_IHTMLDOMAttribute2_tid; // island enum // gen:4f9c90c23fcf
 pub const IHTMLDOMAttribute_tid: tid_t = tid_t_IHTMLDOMAttribute_tid; // island enum // gen:5921930f023d
 pub const IHTMLDOMChildrenCollection_tid: tid_t = tid_t_IHTMLDOMChildrenCollection_tid; // island enum // gen:651e5d85f4c0
+pub const IHTMLDOMImplementation_tid: tid_t = tid_t_IHTMLDOMImplementation_tid; // island enum // gen:62b6b698ce6e
 pub const IHTMLDOMNode2_tid: tid_t = tid_t_IHTMLDOMNode2_tid; // island enum // gen:25a756260041
 pub const IHTMLDOMNode_tid: tid_t = tid_t_IHTMLDOMNode_tid; // island enum // gen:8f32f1a4372a
 pub const IHTMLDOMTextNode2_tid: tid_t = tid_t_IHTMLDOMTextNode2_tid; // island enum // gen:95b22792e658
@@ -314,10 +332,12 @@ pub const IHTMLLabelElement_tid: tid_t = tid_t_IHTMLLabelElement_tid; // island 
 pub const IHTMLLinkElement_tid: tid_t = tid_t_IHTMLLinkElement_tid; // island enum // gen:80f6ff898adc
 pub const IHTMLLocation_tid: tid_t = tid_t_IHTMLLocation_tid; // island enum // gen:65bb3a4cb5a0
 pub const IHTMLMetaElement_tid: tid_t = tid_t_IHTMLMetaElement_tid; // island enum // gen:2036940f2b35
+pub const IHTMLMimeTypesCollection_tid: tid_t = tid_t_IHTMLMimeTypesCollection_tid; // island enum // gen:fcb6337db3d9
 pub const IHTMLObjectElement2_tid: tid_t = tid_t_IHTMLObjectElement2_tid; // island enum // gen:00c381a65c2d
 pub const IHTMLObjectElement_tid: tid_t = tid_t_IHTMLObjectElement_tid; // island enum // gen:acf5aca71fa7
 pub const IHTMLOptionElementFactory_tid: tid_t = tid_t_IHTMLOptionElementFactory_tid; // island enum // gen:60e3ddfec64c
 pub const IHTMLOptionElement_tid: tid_t = tid_t_IHTMLOptionElement_tid; // island enum // gen:a2c0dcf88f52
+pub const IHTMLPluginsCollection_tid: tid_t = tid_t_IHTMLPluginsCollection_tid; // island enum // gen:a56f719682be
 pub const IHTMLRect_tid: tid_t = tid_t_IHTMLRect_tid; // island enum // gen:fea310437e80
 pub const IHTMLScreen_tid: tid_t = tid_t_IHTMLScreen_tid; // island enum // gen:0bfca8d71d35
 pub const IHTMLScriptElement_tid: tid_t = tid_t_IHTMLScriptElement_tid; // island enum // gen:0a4f62cd9c8c
@@ -358,6 +378,8 @@ pub const INTERNET_SCHEME_FTP: INTERNET_SCHEME = INTERNET_SCHEME_INTERNET_SCHEME
 pub const INTERNET_SCHEME_HTTP: INTERNET_SCHEME = INTERNET_SCHEME_INTERNET_SCHEME_HTTP; // island enum // gen:f5af22e2414b
 pub const INTERNET_SCHEME_HTTPS: INTERNET_SCHEME = INTERNET_SCHEME_INTERNET_SCHEME_HTTPS; // island enum // gen:bb568959197c
 pub const INT_MAX: u32 = 2147483647; // comctl32-rust/src/prelude.rs // gen:e4589e538318
+pub const IOmHistory_tid: tid_t = tid_t_IOmHistory_tid; // island enum // gen:fd929467a584
+pub const IOmNavigator_tid: tid_t = tid_t_IOmNavigator_tid; // island enum // gen:69e9b2777f8a
 pub const METHOD_GET: REQUEST_METHOD = REQUEST_METHOD_METHOD_GET; // island enum // gen:29a3ae0fb860
 pub const METHOD_POST: REQUEST_METHOD = REQUEST_METHOD_METHOD_POST; // island enum // gen:2f4be35ba354
 pub const MIMETYPEPROP: __WIDL_urlmon_generated_name_00000016 = __WIDL_urlmon_generated_name_00000016_MIMETYPEPROP; // island enum // gen:7cc92458f5da
@@ -502,18 +524,14 @@ pub const TKIND_COCLASS: tagTYPEKIND = tagTYPEKIND_TKIND_COCLASS; // island enum
 pub const TKIND_DISPATCH: tagTYPEKIND = tagTYPEKIND_TKIND_DISPATCH; // island enum // gen:10d973a9eaa4
 pub const TKIND_INTERFACE: tagTYPEKIND = tagTYPEKIND_TKIND_INTERFACE; // island enum // gen:58b5676aa132
 pub const TLS_OUT_OF_INDEXES: DWORD = 0xFFFF_FFFF; // comdlg32-rust/src/prelude.rs // gen:a6cc0b016cdf
-pub const TTM_ACTIVATE: u32 = 1025; // access-rust/src/types_amd64.rs // gen:a451fa7c10d6
-pub const TTM_ADDTOOLW: u32 = 1074; // access-rust/src/types_amd64.rs // gen:a47924caec91
-pub const TTM_DELTOOLW: u32 = 1075; // access-rust/src/types_amd64.rs // gen:1de1ff762784
-pub const TTM_RELAYEVENT: u32 = 1031; // access-rust/src/types_amd64.rs // gen:b21bc9532666
-pub const TTM_WINDOWFROMPOINT: u32 = 1040; // access-rust/src/types_amd64.rs // gen:852cbc52a3e1
-pub const TTS_NOPREFIX: u32 = 2; // access-rust/src/types_amd64.rs // gen:875e0616cb05
+pub const TYMED_HGLOBAL: tagTYMED = tagTYMED_TYMED_HGLOBAL; // island enum // gen:5566862d27f7
 pub const UNKNOWN_USERMODE: USERMODE = USERMODE_UNKNOWN_USERMODE; // island enum // gen:c75884a5aaf9
 pub const URLZONE_UNTRUSTED: tagURLZONE = tagURLZONE_URLZONE_UNTRUSTED; // island enum // gen:3c205b88aa94
 pub const URL_SCHEME_ABOUT: URL_SCHEME = URL_SCHEME_URL_SCHEME_ABOUT; // island enum // gen:e99508888a7e
 pub const URL_SCHEME_FILE: URL_SCHEME = URL_SCHEME_URL_SCHEME_FILE; // island enum // gen:ba297e24a7dc
 pub const URL_SCHEME_HTTP: URL_SCHEME = URL_SCHEME_URL_SCHEME_HTTP; // island enum // gen:e27f8ef8e570
 pub const URL_SCHEME_HTTPS: URL_SCHEME = URL_SCHEME_URL_SCHEME_HTTPS; // island enum // gen:4e2f5656f685
+pub const URL_SCHEME_JAVASCRIPT: URL_SCHEME = URL_SCHEME_URL_SCHEME_JAVASCRIPT; // island enum // gen:63c76d58b0c1
 pub const URL_SCHEME_UNKNOWN: URL_SCHEME = URL_SCHEME_URL_SCHEME_UNKNOWN; // island enum // gen:584e783dd43a
 pub const Uri_PROPERTY_DISPLAY_URI: __WIDL_urlmon_generated_name_0000001A = __WIDL_urlmon_generated_name_0000001A_Uri_PROPERTY_DISPLAY_URI; // island enum // gen:288641e8da89
 pub const Uri_PROPERTY_EXTENSION: __WIDL_urlmon_generated_name_0000001A = __WIDL_urlmon_generated_name_0000001A_Uri_PROPERTY_EXTENSION; // island enum // gen:ca87f3507a60
@@ -531,6 +549,7 @@ pub const VT_VARIANT: u16 = 12; // activeds-rust/src/prelude.rs // gen:3d19dd1e0
 pub const VT_VOID: u16 = 24; // oleaut32-rust/src/consts.rs // gen:7a6d966bb3ce
 pub const __WINE_DBCL_FIXME: __wine_debug_class = 0; // comctl32-rust/src/prelude.rs // gen:2780c6213b17
 pub const __WINE_DBCL_TRACE: __wine_debug_class = 3; // activeds-rust/src/prelude.rs // gen:845fcd2ce5ae
+pub const navHyperlink: BrowserNavConstants = BrowserNavConstants_navHyperlink; // island enum // gen:67d455c51ec8
 pub type __tagVARIANT = tagVARIANT__bindgen_ty_1___tagVARIANT; // island nested // gen:55ad3a256248
 extern "C" {
     pub fn __wine_dbg_get_channel_flags(channel: *mut __wine_debug_channel) -> ::core::ffi::c_uchar; // winegdi-rust/src/types_i386.rs // gen:87d449b869a7
@@ -551,6 +570,7 @@ extern "C" {
     pub static IID_IExternalConnection: GUID; // aclui-rust/src/types_amd64.rs // gen:c7bd43557ccd
     pub static IID_IMarshal: GUID; // aclui-rust/src/types_amd64.rs // gen:0e66a008cc4b
     pub static IID_IStdMarshalInfo: GUID; // aclui-rust/src/types_amd64.rs // gen:c9fe4288f8e7
+    pub static IID_IStream: GUID; // aclui-rust/src/types_amd64.rs // gen:fa5c22881679
 }
 extern "system" {
     pub fn AsyncInstallDistributionUnit(szDistUnit: *const WCHAR, szTYPE: *const WCHAR, szExt: *const WCHAR, dwFileVersionMS: DWORD, dwFileVersionLS: DWORD, szURL: *const WCHAR, pbc: *mut IBindCtx, pvReserved: *mut ::core::ffi::c_void, flags: DWORD,) -> HRESULT; // urlmon-rust/src/urlmon/axinstall.rs // gen:6fd6af2ea0e5
@@ -569,6 +589,7 @@ extern "system" {
     pub fn CoTaskMemFree(ptr: LPVOID); // aclui-rust/src/types_i386.rs // gen:846a5162273d
     pub fn CompareStringW( Locale: LCID, dwCmpFlags: DWORD, lpString1: LPCWSTR, cchCount1: ::core::ffi::c_int, lpString2: LPCWSTR, cchCount2: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:56e947675cd0
     pub fn CreateAsyncBindCtx( _: DWORD, _: *mut IBindStatusCallback, _: *mut IEnumFORMATETC, _: *mut *mut IBindCtx, ) -> HRESULT; // msxml3-rust/src/prelude.rs // gen:15b6739e852e
+    pub fn CreateBindCtx(reserved: DWORD, ppbc: *mut LPBC) -> HRESULT; // aclui-rust/src/types_i386.rs // gen:1679e744220f
     pub fn CreateFileW( arg1: LPCWSTR, arg2: DWORD, arg3: DWORD, arg4: LPSECURITY_ATTRIBUTES, arg5: DWORD, arg6: DWORD, arg7: HANDLE, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:90b2fdf62411
     pub fn CreateICW(arg1: LPCWSTR, arg2: LPCWSTR, arg3: LPCWSTR, arg4: *const DEVMODEW) -> HDC; // aclui-rust/src/types_i386.rs // gen:27573eb0a36e
     pub fn CreateIUriBuilder(_: *mut IUri, _: DWORD, _: DWORD_PTR, _: *mut *mut IUriBuilder) -> HRESULT; // msxml3-rust/src/prelude.rs // gen:296e1dc282be
@@ -601,6 +622,7 @@ extern "system" {
     pub fn GetFocus() -> HWND; // aclui-rust/src/types_i386.rs // gen:000a8244204a
     pub fn GetLastError() -> DWORD; // aclui-rust/src/types_i386.rs // gen:50e246193424
     pub fn GetLocalTime(arg1: LPSYSTEMTIME); // aclui-rust/src/types_i386.rs // gen:12c71e2e89e2
+    pub fn GetLocaleInfoW( Locale: LCID, LCType: LCTYPE, lpLCData: LPWSTR, cchData: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:89449470c118
     pub fn GetModuleFileNameW(hModule: HINSTANCE, lpFilename: LPWSTR, nSize: DWORD) -> DWORD; // aclui-rust/src/types_i386.rs // gen:43bdbe105f12
     pub fn GetParent(arg1: HWND) -> HWND; // aclui-rust/src/types_i386.rs // gen:b32eec491703
     pub fn GetProcAddress(arg1: HINSTANCE, arg2: LPCSTR) -> FARPROC; // aclui-rust/src/types_i386.rs // gen:2f213353c565
@@ -611,13 +633,20 @@ extern "system" {
     pub fn GetSystemMetrics(arg1: ::core::ffi::c_int) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:33a0dab07dca
     pub fn GetTickCount() -> DWORD; // aclui-rust/src/types_i386.rs // gen:f624a448a1f6
     pub fn GetUserDefaultLCID() -> LCID; // desk-rust/src/types_i386.rs // gen:4bcb488108d7
+    pub fn GetUserDefaultUILanguage() -> LANGID; // desk-rust/src/types_i386.rs // gen:0a7a5ee21a72
     #[cfg_attr(target_arch = "x86", link_name = "GetWindowLongW")]
     pub fn GetWindowLongPtrW(hWnd: HWND, nIndex: INT) -> LONG_PTR; // charmap-rust/src/prelude.rs // gen:79545aae4953
     pub fn GetWindowRect(arg1: HWND, arg2: LPRECT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:c643e52829aa
     pub fn GetWindowTextLengthW(arg1: HWND) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:83c4756df742
     pub fn GetWindowTextW( hWnd: HWND, lpString: LPWSTR, nMaxCount: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:26465c0666ad
+    pub fn GlobalAlloc(arg1: UINT, arg2: SIZE_T) -> HGLOBAL; // aclui-rust/src/types_i386.rs // gen:11e043ac3ce1
+    pub fn GlobalFree(arg1: HGLOBAL) -> HGLOBAL; // aclui-rust/src/types_i386.rs // gen:02a360224daf
     pub fn HeapAlloc(arg1: HANDLE, arg2: DWORD, arg3: SIZE_T) -> PVOID; // aclui-rust/src/types_i386.rs // gen:3aaa7317691b
     pub fn HeapFree(arg1: HANDLE, arg2: DWORD, arg3: PVOID) -> BOOL; // aclui-rust/src/types_i386.rs // gen:cd40b76d9b6b
+    pub fn InternetCrackUrlW( lpszUrl: LPCWSTR, dwUrlLength: u32, dwFlags: u32, lpUrlComponents: LPURL_COMPONENTSW, ) -> BOOL; // shell32-rust/src/island_i386.rs // gen:130356d572d6
+    pub fn InternetCreateUrlW( lpUrlComponents: LPURL_COMPONENTSW, dwFlags: u32, lpszUrl: LPWSTR, lpdwUrlLength: LPDWORD, ) -> BOOL; // shell32-rust/src/island_i386.rs // gen:9560171b1892
+    pub fn InternetGetCookieExW( lpszUrl: LPCWSTR, lpszCookieName: LPCWSTR, lpszCookieData: LPWSTR, lpdwSize: LPDWORD, dwFlags: u32, lpReserved: *mut c_void, ) -> BOOL; // shell32-rust/src/island_i386.rs // gen:412cd4aafe5f
+    pub fn InternetSetCookieExW( arg1: LPCWSTR, arg2: LPCWSTR, arg3: LPCWSTR, arg4: u32, arg5: DWORD_PTR, ) -> DWORD; // shell32-rust/src/island_i386.rs // gen:7249fd4fb5c4
     pub fn InvalidateRect(arg1: HWND, arg2: LPCRECT, arg3: BOOL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:614a217ea4ab
     pub fn IsWindowVisible(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:284c2890a15a
     pub fn KillTimer(arg1: HWND, arg2: UINT_PTR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:ba76aa7174f9
@@ -631,6 +660,7 @@ extern "system" {
     pub fn LoadTypeLibEx(arg1: LPCOLESTR, arg2: REGKIND, arg3: *mut *mut ITypeLib) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:1171548468b3
     pub fn MessageBoxW( hWnd: HWND, lpText: LPCWSTR, lpCaption: LPCWSTR, uType: UINT, ) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:b02599d26998
     pub fn MultiByteToWideChar( arg1: UINT, arg2: DWORD, arg3: LPCSTR, arg4: ::core::ffi::c_int, arg5: LPWSTR, arg6: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:364345b52ec2
+    pub fn ObtainUserAgentString(option: DWORD, ret: *mut CHAR, ret_size: *mut DWORD) -> HRESULT; // urlmon-rust/src/urlmon/session.rs // gen:647cb7ebdf8b
     pub fn PostMessageW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> BOOL; // aclui-rust/src/types_i386.rs // gen:0a9a5cfcc4a2
     pub fn ReadFile( arg1: HANDLE, arg2: PVOID, arg3: DWORD, arg4: PDWORD, arg5: LPOVERLAPPED, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:49bda6930c6d
     pub fn RedrawWindow(arg1: HWND, arg2: LPCRECT, arg3: HRGN, arg4: UINT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:64f80ad809d1
@@ -640,9 +670,13 @@ extern "system" {
     pub fn RegOpenKeyW(arg1: HKEY, arg2: LPCWSTR, arg3: PHKEY) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:e1e8c8c8bfe6
     pub fn RegQueryValueExA( hKey: HKEY, lpValueName: LPCSTR, lpReserved: LPDWORD, lpType: LPDWORD, lpData: LPBYTE, lpcbData: LPDWORD, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:6bcb7f4421b5
     pub fn RegQueryValueExW( hKey: HKEY, lpValueName: LPCWSTR, lpReserved: LPDWORD, lpType: LPDWORD, lpData: LPBYTE, lpcbData: LPDWORD, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:cef016468a4f
+    pub fn RegisterBindStatusCallback( pbc: *mut IBindCtx, pbsc: *mut IBindStatusCallback, ppbsc: *mut *mut IBindStatusCallback, dwReserved: DWORD, ) -> HRESULT; // hlink-rust/src/prelude.rs // gen:be75c07a5eb9
     pub fn RegisterClassExW(arg1: *const WNDCLASSEXW) -> ATOM; // aclui-rust/src/types_i386.rs // gen:e47f01fe05d8
     pub fn SHGetFolderPathW( hwnd: HWND, nFolder: ::core::ffi::c_int, hToken: HANDLE, dwFlags: DWORD, pszPath: LPWSTR, ) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:540c4cbc1403
     pub fn SafeArrayAccessData( arg1: *mut SAFEARRAY, arg2: *mut *mut ::core::ffi::c_void, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:a317d39637f0
+    pub fn SafeArrayCreate(arg1: ::core::ffi::c_ushort, arg2: UINT, arg3: *mut SAFEARRAYBOUND) -> *mut SAFEARRAY; // msctf-rust/src/types_i386.rs // gen:0be7f8c96e97
+    pub fn SafeArrayDestroy(arg1: *mut SAFEARRAY) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:4de9b7305497
+    pub fn SafeArrayPutElement( arg1: *mut SAFEARRAY, arg2: *mut LONG, arg3: *mut ::core::ffi::c_void, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:1d9ade71e88e
     pub fn SafeArrayUnaccessData(arg1: *mut SAFEARRAY) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:ba1bb9061edb
     pub fn SearchPathW( lpPath: LPCWSTR, lpFileName: LPCWSTR, lpExtension: LPCWSTR, nBufferLength: DWORD, lpBuffer: LPWSTR, lpFilePart: *mut LPWSTR, ) -> DWORD; // aclui-rust/src/types_i386.rs // gen:48975d036414
     pub fn SendMessageW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT; // aclui-rust/src/types_i386.rs // gen:9028b9ea3245
@@ -702,6 +736,7 @@ pub use crate::mshtml::secmgr::HTMLDocumentNode_SecMgr_Init;
 pub use crate::mshtml::olecmd::HTMLDocument_OleCmd_Init;
 pub use crate::mshtml::oleobj::HTMLDocument_OleObj_Init;
 pub use crate::mshtml::persist::HTMLDocument_Persist_Init;
+pub use crate::mshtml::service::HTMLDocument_Service_Init;
 pub use crate::mshtml::view::HTMLDocument_View_Init;
 pub use crate::mshtml::olewnd::HTMLDocument_Window_Init;
 pub use crate::mshtml::htmlelem::HTMLElement_cpc;
@@ -745,19 +780,28 @@ pub use crate::mshtml::htmlhead::HTMLTitleElement_Create;
 pub use crate::mshtml::txtrange::HTMLTxtRange_Create;
 pub use crate::mshtml::xmlhttprequest::HTMLXMLHttpRequestFactory_Create;
 pub use crate::mshtml::nsembed::NSContainer_Release;
+pub use crate::mshtml::omnavigator::OmNavigator_Create;
+pub use crate::mshtml::script::ScriptHost;
 pub use crate::mshtml::oleobj::TargetContainer_Init;
+pub use crate::mshtml::navigate::abort_window_bindings;
+pub use crate::mshtml::navigate::async_start_doc_binding;
 pub use crate::mshtml::htmlevent::attach_event;
 pub use crate::mshtml::script::bind_event_scripts;
 pub use crate::mshtml::htmlevent::call_fire_event;
 pub use crate::mshtml::view::call_set_active_object;
+pub use crate::mshtml::navigate::channelbsc_load_stream;
+pub use crate::mshtml::navigate::channelbsc_set_channel;
 pub use crate::mshtml::nsembed::close_gecko;
 pub use crate::mshtml::script::connect_scripts;
 pub use crate::mshtml::main::cp_from_charset_string;
 pub use crate::mshtml::htmlelemcol::create_all_collection;
+pub use crate::mshtml::navigate::create_channelbsc;
 pub use crate::mshtml::htmlelemcol::create_collection_from_htmlcol;
 pub use crate::mshtml::htmlelemcol::create_collection_from_nodelist;
+pub use crate::mshtml::omnavigator::create_dom_implementation;
 pub use crate::mshtml::htmlelem::create_element;
 pub use crate::mshtml::htmlevent::create_event_obj;
+pub use crate::mshtml::omnavigator::create_history;
 pub use crate::mshtml::nsembed::create_nscommand_params;
 pub use crate::mshtml::nsembed::create_nscontainer;
 pub use crate::mshtml::htmlelem::create_nselem;
@@ -774,12 +818,14 @@ pub use crate::mshtml::pluginhost::detach_plugin_host;
 pub use crate::mshtml::txtrange::detach_ranges;
 pub use crate::mshtml::selection::detach_selection;
 pub use crate::mshtml::htmlevent::dispatch_event;
+pub use crate::mshtml::dispex::dispex_data_t;
 pub use crate::mshtml::olecmd::do_ns_command;
 pub use crate::mshtml::main::do_query_service;
 pub use crate::mshtml::htmlevent::doc_init_events;
 pub use crate::mshtml::script::doc_insert_script;
 pub use crate::mshtml::editor::editmode_cmds;
 pub use crate::mshtml::htmlevent::ensure_doc_nsevent_handler;
+pub use crate::mshtml::htmlevent::event_target_t;
 pub use crate::mshtml::script::exec_script;
 pub use crate::mshtml::script::find_global_prop;
 pub use crate::mshtml::htmlevent::fire_event;
@@ -797,20 +843,27 @@ pub use crate::mshtml::htmlelem::get_readystate_string;
 pub use crate::mshtml::script::get_script_disp;
 pub use crate::mshtml::main::get_shdoclc;
 pub use crate::mshtml::view::hide_tooltip;
+pub use crate::mshtml::navigate::hlink_frame_navigate;
 pub use crate::mshtml::view::init_binding_ui;
+pub use crate::mshtml::navigate::init_bscallback;
 pub use crate::mshtml::mutation::init_document_mutation;
 pub use crate::mshtml::nsio::init_nsio;
 pub use crate::mshtml::nsembed::load_gecko;
+pub use crate::mshtml::navigate::load_uri;
+pub use crate::mshtml::navigate::navigate_new_window;
+pub use crate::mshtml::navigate::navigate_url;
 pub use crate::mshtml::view::notif_focus;
 pub use crate::mshtml::nsembed::nsAString_Finish;
 pub use crate::mshtml::nsembed::nsAString_GetData;
 pub use crate::mshtml::nsembed::nsAString_Init;
 pub use crate::mshtml::nsembed::nsAString_InitDepend;
+pub use crate::mshtml::nsio::nsWineURI;
 pub use crate::mshtml::nsembed::nsfree;
 pub use crate::mshtml::nsembed::nsnode_to_nsstring;
 pub use crate::mshtml::nsio::nsuri_to_url;
 pub use crate::mshtml::htmlwindow::nswindow_to_window;
 pub use crate::mshtml::nsio::on_start_uri_open;
+pub use crate::mshtml::navigate::read_stream;
 pub use crate::mshtml::nsservice::register_nsservice;
 pub use crate::mshtml::mutation::release_document_mutation;
 pub use crate::mshtml::htmlevent::release_event_target;
@@ -827,26 +880,63 @@ pub use crate::mshtml::script::set_script_mode;
 pub use crate::mshtml::main::set_statustext;
 pub use crate::mshtml::olecmd::show_context_menu;
 pub use crate::mshtml::view::show_tooltip;
+pub use crate::mshtml::navigate::start_binding;
 pub use crate::mshtml::htmlevent::str_to_eid;
+pub use crate::mshtml::navigate::submit_form;
+pub use crate::mshtml::navigate::super_navigate;
 pub use crate::mshtml::view::update_doc;
 pub use crate::mshtml::htmlevent::update_doc_cp_events;
 pub use crate::mshtml::pluginhost::update_plugin_window;
 pub use crate::mshtml::view::update_title;
 // ==== end cross-TU definitions ====
-pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
-pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
+pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
+pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCbLengthW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
 pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPrintfV, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPrintfV, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};
 pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add_tail, list_count, list_empty, list_head, list_init, list_move_head, list_move_tail, list_next, list_prev, list_remove, list_tail};
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
+// HTMLDOMImplementation: c2rust, omnavigator.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct HTMLDOMImplementation {
+    pub dispex: DispatchEx,
+    pub IHTMLDOMImplementation_iface: IHTMLDOMImplementation,
+    pub ref_: LONG,
+}
+// HTMLMimeTypesCollection: c2rust, omnavigator.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct HTMLMimeTypesCollection {
+    pub dispex: DispatchEx,
+    pub IHTMLMimeTypesCollection_iface: IHTMLMimeTypesCollection,
+    pub ref_: LONG,
+    pub navigator: *mut OmNavigator,
+}
+// HTMLPluginsCollection: c2rust, omnavigator.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct HTMLPluginsCollection {
+    pub dispex: DispatchEx,
+    pub IHTMLPluginsCollection_iface: IHTMLPluginsCollection,
+    pub ref_: LONG,
+    pub navigator: *mut OmNavigator,
+}
 // IClientSecurity: c2rust, pluginhost.c
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct IClientSecurity {
     pub lpVtbl: *const IClientSecurityVtbl,
 }
-// TTTOOLINFOW: c2rust, view.c
-pub type TTTOOLINFOW = tagTOOLINFOW;
+// OmNavigator: c2rust, omnavigator.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct OmNavigator {
+    pub dispex: DispatchEx,
+    pub IOmNavigator_iface: IOmNavigator,
+    pub ref_: LONG,
+    pub plugins: *mut HTMLPluginsCollection,
+    pub mime_types: *mut HTMLMimeTypesCollection,
+}
 // nsProtocolStream: c2rust, navigate.c
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -883,10 +973,13 @@ extern "system" {
 }
 pub use win32macros_rust::WINE_ERR as ERR; // sdk alias
 pub use win32macros_rust::WINE_FIXME as FIXME; // sdk alias
+pub use crate::mshtml::omnavigator::LCIDToLocaleName_ as LCIDToLocaleName; // dll/win32/mshtml/omnavigator.c:29
 pub use crate::prelude::wine_dbg_printf as MESSAGE; // sdk alias
 pub use crate::types::IID_IBindHost as SID_SBindHost; // sdk alias
+pub use crate::types::IID_IHTMLWindow2 as SID_SHTMLWindow; // sdk alias
 pub use crate::types::IID_IInternetHostSecurityManager as SID_SInternetHostSecurityManager; // sdk alias
 pub use crate::types::IID_INewWindowManager as SID_SNewWindowManager; // sdk alias
+pub use crate::types::IID_IOleUndoManager as SID_SOleUndoManager; // sdk alias
 pub use win32macros_rust::WINE_TRACE as TRACE; // sdk alias
 pub use win32macros_rust::WINE_WARN as WARN; // sdk alias
 pub use crate::prelude::_snwprintf as snprintfW; // sdk alias
@@ -915,11 +1008,15 @@ pub static CATID_ActiveScriptParse: GUID = GUID { Data1: 0xf0b7a1a2, Data2: 0x98
 #[no_mangle]
 pub static IID_nsCycleCollectionISupports: GUID = GUID { Data1: 0xc61eac14, Data2: 0x5f7a, Data3: 0x4481, Data4: [0x96, 0x5e, 0x7e, 0xaa, 0x6e, 0xff, 0xa8, 0x5f] };
 #[no_mangle]
+pub static IID_nsIAsyncVerifyRedirectCallback: GUID = GUID { Data1: 0x8d171460, Data2: 0xa716, Data3: 0x41f1, Data4: [0x92, 0xbe, 0x8c, 0x65, 0x9d, 0xb3, 0x9b, 0x45] };
+#[no_mangle]
 pub static IID_nsIBaseWindow: GUID = GUID { Data1: 0x9da319f3, Data2: 0xeee6, Data3: 0x4504, Data4: [0x81, 0xa5, 0x6a, 0x19, 0xcf, 0x62, 0x15, 0xbf] };
 #[no_mangle]
 pub static IID_nsICategoryManager: GUID = GUID { Data1: 0x3275b2cd, Data2: 0xaf6d, Data3: 0x429a, Data4: [0x80, 0xd7, 0xf0, 0xc5, 0x12, 0x03, 0x42, 0xac] };
 #[no_mangle]
 pub static IID_nsIChannel: GUID = GUID { Data1: 0x1bc48693, Data2: 0xc45d, Data3: 0x45f4, Data4: [0x8a, 0xb1, 0x46, 0xe3, 0x23, 0x03, 0x7f, 0xe1] };
+#[no_mangle]
+pub static IID_nsIChannelEventSink: GUID = GUID { Data1: 0x0197720d, Data2: 0x37ed, Data3: 0x4e75, Data4: [0x89, 0x56, 0xd0, 0xd2, 0x96, 0xe4, 0xd8, 0xa6] };
 #[no_mangle]
 pub static IID_nsIClipboardCommands: GUID = GUID { Data1: 0xb8100c90, Data2: 0x73be, Data3: 0x11d2, Data4: [0x92, 0xa5, 0x00, 0x10, 0x5a, 0x1b, 0x0d, 0x64] };
 #[no_mangle]
@@ -1039,6 +1136,8 @@ pub static IID_nsIHttpChannelInternal: GUID = GUID { Data1: 0x26833ec7, Data2: 0
 #[no_mangle]
 pub static IID_nsIIOService: GUID = GUID { Data1: 0x4286de5a, Data2: 0xb2ea, Data3: 0x446f, Data4: [0x8f, 0x70, 0xe2, 0xa4, 0x61, 0xf4, 0x26, 0x94] };
 #[no_mangle]
+pub static IID_nsIInputStream: GUID = GUID { Data1: 0x53cdbc97, Data2: 0xc2d7, Data3: 0x4e30, Data4: [0xb2, 0xc3, 0x45, 0xb2, 0xee, 0x79, 0xdb, 0x18] };
+#[no_mangle]
 pub static IID_nsIInterfaceRequestor: GUID = GUID { Data1: 0x033a1470, Data2: 0x8b2a, Data3: 0x11d3, Data4: [0xaf, 0x88, 0x00, 0xa0, 0x24, 0xff, 0xc0, 0x8c] };
 #[no_mangle]
 pub static IID_nsIMutable: GUID = GUID { Data1: 0x321578d0, Data2: 0x03c1, Data3: 0x4d95, Data4: [0x88, 0x21, 0x02, 0x1a, 0xc6, 0x12, 0xd1, 0x8d] };
@@ -1064,6 +1163,8 @@ pub static IID_nsIRunnable: GUID = GUID { Data1: 0x4a2abaf0, Data2: 0x6886, Data
 pub static IID_nsIScriptSecurityManager: GUID = GUID { Data1: 0xba602ca6, Data2: 0xdc7a, Data3: 0x457e, Data4: [0xa5, 0x7a, 0xee, 0x5b, 0x34, 0x3f, 0xd8, 0x63] };
 #[no_mangle]
 pub static IID_nsIScrollable: GUID = GUID { Data1: 0x3507fc93, Data2: 0x313e, Data3: 0x4a4c, Data4: [0x8c, 0xa8, 0x4d, 0x0e, 0xa0, 0xf9, 0x73, 0x15] };
+#[no_mangle]
+pub static IID_nsISeekableStream: GUID = GUID { Data1: 0x8429d350, Data2: 0x1040, Data3: 0x4661, Data4: [0x8b, 0x71, 0xf2, 0xa6, 0xba, 0x45, 0x59, 0x80] };
 #[no_mangle]
 pub static IID_nsISimpleEnumerator: GUID = GUID { Data1: 0xd1899240, Data2: 0xf9d2, Data3: 0x11d2, Data4: [0xbd, 0xd6, 0x00, 0x00, 0x64, 0x65, 0x73, 0x74] };
 #[no_mangle]

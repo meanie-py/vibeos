@@ -19,6 +19,7 @@ static mut HTMLScreen_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLScreen {
     pub dispex: DispatchEx,
     pub IHTMLScreen_iface: IHTMLScreen,

@@ -46,6 +46,7 @@ pub struct ProtocolFactory {
 pub type PProtocolFactory = *mut ProtocolFactory;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct AboutProtocol {
     pub IInternetProtocol_iface: IInternetProtocol,
     pub ref_: LONG,
@@ -57,6 +58,7 @@ pub struct AboutProtocol {
 pub type PAboutProtocol = *mut AboutProtocol;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ResProtocol {
     pub IInternetProtocol_iface: IInternetProtocol,
     pub ref_: LONG,

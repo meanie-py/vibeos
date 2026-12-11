@@ -1,5 +1,3 @@
-use crate::mshtml::htmlevent::fire_event;
-use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::mutation::init_mutation;
 use crate::mshtml::htmlnode::init_node_cc;
 use crate::prelude::*;
@@ -24,7 +22,7 @@ pub union C2RustUnnamed_3 {
     pub c2rust_unnamed: C2RustUnnamed_4,
 }
 
-pub const GECKO_VERSION: [::core::ffi::c_char; 5] =
+pub static GECKO_VERSION: [::core::ffi::c_char; 5] =
     unsafe { ::core::mem::transmute::<[u8; 5], [::core::ffi::c_char; 5]>(*b"2.40\0") };
 
 pub const NS_WEBBROWSER_CONTRACTID: [::core::ffi::c_char; 46] = unsafe {
@@ -227,6 +225,7 @@ pub type PRUint32 = UINT32;
 // wszNsContainer: defined exactly by c2rust's file-scope data -- do not emit it
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct nsSingletonEnumerator {
     pub nsISimpleEnumerator_iface: nsISimpleEnumerator,
     pub ref_: LONG,
@@ -245,6 +244,7 @@ pub type PnsSingletonEnumerator = *mut nsSingletonEnumerator;
 // cs_load_gecko: defined exactly by c2rust's file-scope data -- do not emit it
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct nsWeakReference {
     pub nsIWeakReference_iface: nsIWeakReference,
 
@@ -452,7 +452,7 @@ unsafe extern "system" fn nsDirectoryServiceProvider2_GetFile(
             }
         }
 
-        assert(!profile_directory.is_null());
+        assert!(!profile_directory.is_null());
         return nsIFile_Clone(profile_directory, _retval);
     }
 
@@ -1235,7 +1235,7 @@ pub unsafe extern "C" fn create_nsvariant() -> *mut nsIWritableVariant {
     return ret;
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_nscategory_entry(category: *const i8, entry: *const i8) -> *mut i8 {
+pub unsafe extern "C" fn get_nscategory_entry(category: *const ::core::ffi::c_char, entry: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char {
     let mut ret: *mut i8 = core::ptr::null_mut();
     let mut nsres: nsresult = 0;
     nsres = nsICategoryManager_GetCategoryEntry(cat_mgr, category, entry, core::ptr::addr_of_mut!(ret));
@@ -1577,7 +1577,7 @@ unsafe extern "system" fn nsWeakReference_Release(iface: *mut nsIWeakReference) 
     let ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
 
     if ref_0 == 0 {
-        assert((*This).nscontainer.is_null() as ::core::ffi::c_int);
+        assert!((*This).nscontainer.is_null() as ::core::ffi::c_int);
         heap_free(This as *mut core::ffi::c_void);
     }
 
@@ -2577,7 +2577,7 @@ pub unsafe extern "C" fn create_nsxhr(nswindow: *mut nsIDOMWindow) -> *mut nsIXM
         core::ptr::addr_of!(IID_nsIGlobalObject),
         core::ptr::addr_of_mut!(nsglo) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     nsres = nsIComponentManager_CreateInstanceByContractID(
         pCompMgr,

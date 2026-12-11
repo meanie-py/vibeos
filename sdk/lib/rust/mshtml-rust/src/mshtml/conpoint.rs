@@ -3,6 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct EnumConnections {
     pub IEnumConnections_iface: IEnumConnections,
     pub ref_: LONG,

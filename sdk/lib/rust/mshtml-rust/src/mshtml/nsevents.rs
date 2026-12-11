@@ -50,6 +50,7 @@ pub struct nsEventListener {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct nsDocumentEventListener {
     pub blur_listener: nsEventListener,
     pub focus_listener: nsEventListener,

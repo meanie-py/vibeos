@@ -4,8 +4,6 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
-use crate::mshtml::htmlnode::get_node;
 use crate::mshtml::htmlelem::unsafe_impl_from_IHTMLElement;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -169,7 +167,7 @@ unsafe extern "system" fn HTMLSelectElement_put_multiple(
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLSelectElement_SetMultiple((*This).nsselect, (v != 0) as cpp_bool);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
     return S_OK;
 }
 
@@ -179,7 +177,7 @@ unsafe extern "system" fn HTMLSelectElement_get_multiple(iface: *mut IHTMLSelect
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLSelectElement_GetMultiple((*This).nsselect, core::ptr::addr_of_mut!(val));
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *p = if val != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
     return S_OK;
@@ -394,7 +392,7 @@ unsafe extern "system" fn HTMLSelectElement_get_form(iface: *mut IHTMLSelectElem
         core::ptr::addr_of_mut!(form_node) as *mut *mut core::ffi::c_void,
     );
     nsIDOMHTMLFormElement_Release(nsform);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     hres = get_node(
         (*This).element.node.doc,
@@ -694,7 +692,7 @@ pub unsafe extern "C" fn HTMLSelectElement_Create(doc: *mut HTMLDocumentNode, ns
         core::ptr::addr_of!(IID_nsIDOMHTMLSelectElement),
         core::ptr::addr_of_mut!((*ret).nsselect) as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;

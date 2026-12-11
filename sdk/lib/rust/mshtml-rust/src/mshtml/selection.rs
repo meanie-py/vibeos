@@ -24,6 +24,7 @@ static mut HTMLSelectionObject_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct HTMLSelectionObject {
     pub dispex: DispatchEx,
     pub IHTMLSelectionObject_iface: IHTMLSelectionObject,

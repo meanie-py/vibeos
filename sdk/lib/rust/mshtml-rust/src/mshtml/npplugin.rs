@@ -21,6 +21,7 @@ pub type NPP_t = _NPP;
 pub type NPP = *mut _NPP;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _NPStream {
     pub pdata: *mut core::ffi::c_void,
     pub ndata: *mut core::ffi::c_void,
@@ -33,6 +34,7 @@ pub struct _NPStream {
 pub type NPStream = _NPStream;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _NPSavedData {
     pub len: INT32,
     pub buf: *mut core::ffi::c_void,
@@ -40,6 +42,7 @@ pub struct _NPSavedData {
 pub type NPSavedData = _NPSavedData;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _NPRect {
     pub top: UINT16,
     pub left: UINT16,
@@ -98,6 +101,7 @@ pub const NPWindowTypeDrawable: i32 = 2;
 pub type NPWindowType = i32;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _NPWindow {
     pub window: *mut core::ffi::c_void,
     pub x: INT32,
@@ -119,6 +123,7 @@ pub struct _NPFullPrint {
 pub type NPFullPrint = _NPFullPrint;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _NPEmbedPrint {
     pub window: NPWindow,
     pub platformPrint: *mut core::ffi::c_void,
@@ -126,12 +131,14 @@ pub struct _NPEmbedPrint {
 pub type NPEmbedPrint = _NPEmbedPrint;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub union _NPPrint_print {
     pub fullPrint: NPFullPrint,
     pub embedPrint: NPEmbedPrint,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _NPPrint {
     pub mode: UINT16,
     pub print: _NPPrint_print,

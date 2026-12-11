@@ -1,11 +1,9 @@
-use crate::mshtml::htmlnode::HTMLDOMNode_Init;
 use crate::mshtml::htmlelem::HTMLElement_Init;
 use crate::mshtml::htmlelem::HTMLElement_QI;
 use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmlevent::fire_event;
 use crate::prelude::*;
 use core::ffi::c_void;
 

@@ -4,9 +4,6 @@ use crate::mshtml::htmlelem::HTMLElement_clone;
 use crate::mshtml::htmlelem::HTMLElement_destructor;
 use crate::mshtml::htmlelem::HTMLElement_get_attr_col;
 use crate::mshtml::htmlelem::HTMLElement_handle_event;
-use crate::mshtml::htmltablecell::HTMLTableCell_Create;
-use crate::mshtml::htmlelemcol::create_collection_from_htmlcol;
-use crate::mshtml::htmlevent::fire_event;
 use crate::mshtml::htmlbody::nscolor_to_str;
 use crate::mshtml::htmlbody::variant_to_nscolor;
 use crate::prelude::*;
@@ -377,7 +374,7 @@ pub unsafe extern "C" fn HTMLTableRow_Create(mut doc: *mut HTMLDocumentNode, mut
     HTMLElement_Init(core::ptr::addr_of_mut!((*ret).element), doc, nselem, core::ptr::addr_of_mut!(HTMLTableRow_dispex));
 
     nsres = nsIDOMHTMLElement_QueryInterface(nselem, core::ptr::addr_of!(IID_nsIDOMHTMLTableRowElement), core::ptr::addr_of_mut!((*ret).nsrow) as *mut *mut core::ffi::c_void);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;

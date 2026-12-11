@@ -8,10 +8,6 @@ use crate::mshtml::htmlelem::elem_string_attr_getter;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const core::ffi::c_char, func: *const core::ffi::c_char, line: core::ffi::c_int, fmt: *const core::ffi::c_char, ... );
-}
-
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut forW: [WCHAR; 4] = [
@@ -354,7 +350,7 @@ unsafe extern "system" fn HTMLInputElement_get_form(iface: *mut IHTMLInputElemen
         core::ptr::addr_of_mut!(form_node) as *mut *mut core::ffi::c_void,
     );
     nsIDOMHTMLFormElement_Release(nsform);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     hres = get_node(
         (*This).element.node.doc,
@@ -1272,7 +1268,7 @@ pub unsafe extern "C" fn HTMLInputElement_Create(doc: *mut HTMLDocumentNode, nse
     HTMLElement_Init(core::ptr::addr_of_mut!((*ret).element), doc, nselem, core::ptr::addr_of_mut!(HTMLInputElement_dispex));
 
     nsres = nsIDOMHTMLElement_QueryInterface(nselem, core::ptr::addr_of!(IID_nsIDOMHTMLInputElement), core::ptr::addr_of_mut!((*ret).nsinput) as *mut *mut core::ffi::c_void);
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = core::ptr::addr_of_mut!((*ret).element);
     return S_OK;
@@ -1775,7 +1771,7 @@ pub unsafe extern "C" fn HTMLButtonElement_Create(doc: *mut HTMLDocumentNode, ns
         &raw const IID_nsIDOMHTMLButtonElement,
         &raw mut (*ret).nsbutton as *mut *mut core::ffi::c_void,
     );
-    assert(nsres == NS_OK);
+    assert!(nsres == NS_OK);
 
     *elem = &raw mut (*ret).element;
     return S_OK;
