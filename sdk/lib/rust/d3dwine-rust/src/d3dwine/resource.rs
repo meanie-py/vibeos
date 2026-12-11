@@ -1,7 +1,6 @@
 use crate::d3dwine::context::context_resource_released;
 use crate::d3dwine::device::device_resource_add;
 use crate::d3dwine::device::device_resource_released;
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
 use crate::d3dwine::cs::wined3d_cs_emit_preload_resource;
 use crate::d3dwine::device::wined3d_device_context_map;
 use crate::d3dwine::device::wined3d_device_context_unmap;
@@ -9,14 +8,6 @@ use crate::d3dwine::device::wined3d_device_get_available_texture_mem;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct C2RustUnnamed_45 {
-    pub type_0: wined3d_resource_type,
-    pub cube_usage: DWORD,
-    pub gl_type: wined3d_gl_resource_type,
-}
 
 unsafe extern "C" fn resource_check_usage(usage: uint32_t, access: ::core::ffi::c_uint) {
     static handled: uint32_t = (WINED3DUSAGE_DYNAMIC
@@ -42,177 +33,148 @@ unsafe extern "C" fn resource_check_usage(usage: uint32_t, access: ::core::ffi::
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn resource_init(mut resource: *mut wined3d_resource, mut device: *mut wined3d_device, mut type_0: wined3d_resource_type, mut format: *const wined3d_format, mut multisample_type: wined3d_multisample_type, mut multisample_quality: ::core::ffi::c_uint, mut usage: ::core::ffi::c_uint, mut bind_flags: ::core::ffi::c_uint, mut access: ::core::ffi::c_uint, mut width: ::core::ffi::c_uint, mut height: ::core::ffi::c_uint, mut depth: ::core::ffi::c_uint, mut size: ::core::ffi::c_uint, mut parent: *mut ::core::ffi::c_void, mut parent_ops: *const wined3d_parent_ops, mut resource_ops: *const wined3d_resource_ops) -> HRESULT {
+pub unsafe extern "C" fn resource_init(resource: *mut wined3d_resource, device: *mut wined3d_device, type_0: wined3d_resource_type, format: *const wined3d_format, multisample_type: wined3d_multisample_type, multisample_quality: ::core::ffi::c_uint, mut usage: ::core::ffi::c_uint, bind_flags: ::core::ffi::c_uint, mut access: ::core::ffi::c_uint, width: ::core::ffi::c_uint, height: ::core::ffi::c_uint, depth: ::core::ffi::c_uint, size: ::core::ffi::c_uint, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, resource_ops: *const wined3d_resource_ops) -> HRESULT {
     let mut base_type: wined3d_gl_resource_type = WINED3D_GL_RES_TYPE_COUNT;
     let mut gl_type: wined3d_gl_resource_type = WINED3D_GL_RES_TYPE_COUNT;
-    let mut i: ::core::ffi::c_uint = 0;
-    static mut resource_types: [C2RustUnnamed_45; 6] = [
-        C2RustUnnamed_45 {
-            type_0: WINED3D_RTYPE_BUFFER,
-            cube_usage: 0,
-            gl_type: WINED3D_GL_RES_TYPE_BUFFER,
-        },
-        C2RustUnnamed_45 {
-            type_0: WINED3D_RTYPE_TEXTURE_1D,
-            cube_usage: 0,
-            gl_type: WINED3D_GL_RES_TYPE_TEX_1D,
-        },
-        C2RustUnnamed_45 {
-            type_0: WINED3D_RTYPE_TEXTURE_2D,
-            cube_usage: 0,
-            gl_type: WINED3D_GL_RES_TYPE_TEX_2D,
-        },
-        C2RustUnnamed_45 {
-            type_0: WINED3D_RTYPE_TEXTURE_2D,
-            cube_usage: 0,
-            gl_type: WINED3D_GL_RES_TYPE_RB,
-        },
-        C2RustUnnamed_45 {
-            type_0: WINED3D_RTYPE_TEXTURE_2D,
-            cube_usage: WINED3DUSAGE_LEGACY_CUBEMAP,
-            gl_type: WINED3D_GL_RES_TYPE_TEX_CUBE,
-        },
-        C2RustUnnamed_45 {
-            type_0: WINED3D_RTYPE_TEXTURE_3D,
-            cube_usage: 0,
-            gl_type: WINED3D_GL_RES_TYPE_TEX_3D,
-        },
+    let mut i: ::core::ffi::c_uint;
+
+    let resource_types: [(wined3d_resource_type, DWORD, wined3d_gl_resource_type); 6] = [
+        (WINED3D_RTYPE_BUFFER, 0, WINED3D_GL_RES_TYPE_BUFFER),
+        (WINED3D_RTYPE_TEXTURE_1D, 0, WINED3D_GL_RES_TYPE_TEX_1D),
+        (WINED3D_RTYPE_TEXTURE_2D, 0, WINED3D_GL_RES_TYPE_TEX_2D),
+        (WINED3D_RTYPE_TEXTURE_2D, 0, WINED3D_GL_RES_TYPE_RB),
+        (WINED3D_RTYPE_TEXTURE_2D, WINED3DUSAGE_LEGACY_CUBEMAP, WINED3D_GL_RES_TYPE_TEX_CUBE),
+        (WINED3D_RTYPE_TEXTURE_3D, 0, WINED3D_GL_RES_TYPE_TEX_3D),
     ];
+
     resource_check_usage(usage, access);
-    if usage & WINED3DUSAGE_SCRATCH as uint32_t != 0
-        && access & WINED3D_RESOURCE_ACCESS_GPU as ::core::ffi::c_uint != 0
-    {
+
+    if (usage & WINED3DUSAGE_SCRATCH) != 0 && (access & WINED3D_RESOURCE_ACCESS_GPU) != 0 {
         ERR!(
-            "Trying to create a scratch resource with access flags %s.\n",
-            wined3d_debug_resource_access(access)
+            b"Trying to create a scratch resource with access flags %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_resource_access(access),
         );
         return WINED3DERR_INVALIDCALL;
     }
-    if bind_flags
-        & (WINED3D_BIND_RENDER_TARGET | WINED3D_BIND_DEPTH_STENCIL) as ::core::ffi::c_uint
-        != 0
-    {
-        if access
-            & (WINED3D_RESOURCE_ACCESS_CPU | WINED3D_RESOURCE_ACCESS_GPU) as ::core::ffi::c_uint
-            != WINED3D_RESOURCE_ACCESS_GPU as ::core::ffi::c_uint
-        {
+
+    if (bind_flags & (WINED3D_BIND_RENDER_TARGET | WINED3D_BIND_DEPTH_STENCIL)) != 0 {
+        if (access & (WINED3D_RESOURCE_ACCESS_CPU | WINED3D_RESOURCE_ACCESS_GPU)) != WINED3D_RESOURCE_ACCESS_GPU {
             WARN!(
-                "Bind flags %s are incompatible with resource access %s.\n",
+                b"Bind flags %s are incompatible with resource access %s.\n\0".as_ptr() as PCHAR,
                 wined3d_debug_bind_flags(bind_flags),
-                wined3d_debug_resource_access(access)
+                wined3d_debug_resource_access(access),
             );
             return WINED3DERR_INVALIDCALL;
         }
+
         /* Dynamic and managed usages are incompatible with GPU writes. */
-        if usage & (WINED3DUSAGE_DYNAMIC | WINED3DUSAGE_MANAGED) as uint32_t != 0 {
+        if (usage & (WINED3DUSAGE_DYNAMIC | WINED3DUSAGE_MANAGED)) != 0 {
             WARN!(
-                "Bind flags %s are incompatible with resource usage %s.\n",
+                b"Bind flags %s are incompatible with resource usage %s.\n\0".as_ptr() as PCHAR,
                 wined3d_debug_bind_flags(bind_flags),
-                debug_d3dusage(usage)
+                debug_d3dusage(usage),
             );
             return WINED3DERR_INVALIDCALL;
         }
     }
+
     if size == 0 {
-        ERR!("Attempting to create a zero-sized resource.\n");
+        ERR!(b"Attempting to create a zero-sized resource.\n\0".as_ptr() as PCHAR);
     }
-    i = 0 as ::core::ffi::c_uint;
-    while (i as usize) < ARRAY_SIZE!(resource_types) as usize {
-        if !(resource_types[i as usize].type_0 as ::core::ffi::c_uint
-            != type_0 as ::core::ffi::c_uint
-            || resource_types[i as usize].cube_usage as uint32_t
-                != usage & WINED3DUSAGE_LEGACY_CUBEMAP as uint32_t)
-        {
-            gl_type = resource_types[i as usize].gl_type;
-            if base_type as ::core::ffi::c_uint
-                == WINED3D_GL_RES_TYPE_COUNT as ::core::ffi::c_uint
+
+    if (usage & WINED3DUSAGE_SHARED) != 0 && (access & WINED3D_RESOURCE_ACCESS_CPU) != 0 {
+        return E_NOTIMPL;
+    }
+
+    i = 0;
+    'outer: while (i as usize) < ARRAY_SIZE!(resource_types) as usize {
+        'body: {
+            if resource_types[i as usize].0 != type_0
+                || resource_types[i as usize].1 != (usage & WINED3DUSAGE_LEGACY_CUBEMAP)
             {
+                break 'body;
+            }
+
+            gl_type = resource_types[i as usize].2;
+            if base_type == WINED3D_GL_RES_TYPE_COUNT {
                 base_type = gl_type;
             }
-            if type_0 as ::core::ffi::c_uint
-                == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint
-            {
-                break;
+
+            if type_0 == WINED3D_RTYPE_BUFFER {
+                break 'outer;
             }
-            if bind_flags & WINED3D_BIND_RENDER_TARGET as ::core::ffi::c_uint != 0
-                && (*format).caps[gl_type as usize]
-                    & WINED3D_FORMAT_CAP_RENDERTARGET as ::core::ffi::c_uint
-                    == 0
+
+            if (bind_flags & WINED3D_BIND_RENDER_TARGET) != 0
+                && ((*format).caps[gl_type as usize] & WINED3D_FORMAT_CAP_RENDERTARGET) == 0
             {
                 WARN!(
-                    "Format %s cannot be used for render targets.\n",
-                    debug_d3dformat((*format).id)
+                    b"Format %s cannot be used for render targets.\n\0".as_ptr() as PCHAR,
+                    debug_d3dformat((*format).id),
                 );
-            } else if bind_flags & WINED3D_BIND_DEPTH_STENCIL as ::core::ffi::c_uint != 0
-                && (*format).caps[gl_type as usize]
-                    & WINED3D_FORMAT_CAP_DEPTH_STENCIL as ::core::ffi::c_uint
-                    == 0
-            {
-                WARN!(
-                    "Format %s cannot be used for depth/stencil buffers.\n",
-                    debug_d3dformat((*format).id)
-                );
-            } else {
-                if !(bind_flags & WINED3D_BIND_SHADER_RESOURCE as ::core::ffi::c_uint != 0
-                    && (*format).caps[gl_type as usize]
-                        & WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint
-                        == 0)
-                {
-                    break;
-                }
-                WARN!(
-                    "Format %s cannot be used for texturing.\n",
-                    debug_d3dformat((*format).id)
-                );
+                break 'body;
             }
+            if (bind_flags & WINED3D_BIND_DEPTH_STENCIL) != 0
+                && ((*format).caps[gl_type as usize] & WINED3D_FORMAT_CAP_DEPTH_STENCIL) == 0
+            {
+                WARN!(
+                    b"Format %s cannot be used for depth/stencil buffers.\n\0".as_ptr() as PCHAR,
+                    debug_d3dformat((*format).id),
+                );
+                break 'body;
+            }
+            if (bind_flags & WINED3D_BIND_SHADER_RESOURCE) != 0
+                && ((*format).caps[gl_type as usize] & WINED3D_FORMAT_CAP_TEXTURE) == 0
+            {
+                WARN!(
+                    b"Format %s cannot be used for texturing.\n\0".as_ptr() as PCHAR,
+                    debug_d3dformat((*format).id),
+                );
+                break 'body;
+            }
+            break 'outer;
         }
         i = i.wrapping_add(1);
     }
-    if base_type as ::core::ffi::c_uint
-        != WINED3D_GL_RES_TYPE_COUNT as ::core::ffi::c_uint
-        && i as usize == ARRAY_SIZE!(resource_types) as usize
-    {
-        if usage & WINED3DUSAGE_SCRATCH as uint32_t != 0 {
+
+    if base_type != WINED3D_GL_RES_TYPE_COUNT && (i as usize) == ARRAY_SIZE!(resource_types) as usize {
+        if (usage & WINED3DUSAGE_SCRATCH) != 0 {
             /* Needed for proper format information. */
             gl_type = base_type;
         } else {
             WARN!(
-                "Did not find a suitable GL resource type for resource type %s.\n",
-                debug_d3dresourcetype(type_0)
+                b"Did not find a suitable GL resource type for resource type %s.\n\0".as_ptr() as PCHAR,
+                debug_d3dresourcetype(type_0),
             );
             return WINED3DERR_INVALIDCALL;
         }
     }
-    if base_type as ::core::ffi::c_uint
-        != WINED3D_GL_RES_TYPE_COUNT as ::core::ffi::c_uint
-        && ((*format).attrs
-            & (WINED3D_FORMAT_ATTR_BLOCKS | WINED3D_FORMAT_ATTR_BLOCKS_NO_VERIFY) as ::core::ffi::c_uint)
-            == WINED3D_FORMAT_ATTR_BLOCKS as ::core::ffi::c_uint
+
+    if base_type != WINED3D_GL_RES_TYPE_COUNT
+        && ((*format).attrs & (WINED3D_FORMAT_ATTR_BLOCKS | WINED3D_FORMAT_ATTR_BLOCKS_NO_VERIFY))
+            == WINED3D_FORMAT_ATTR_BLOCKS
     {
-        let mut width_mask: UINT = (*format).block_width.wrapping_sub(1 as UINT);
-        let mut height_mask: UINT = (*format).block_height.wrapping_sub(1 as UINT);
-        if width as UINT & width_mask != 0 || height as UINT & height_mask != 0 {
+        let width_mask: UINT = (*format).block_width.wrapping_sub(1);
+        let height_mask: UINT = (*format).block_height.wrapping_sub(1);
+        if (width & width_mask) != 0 || (height & height_mask) != 0 {
             return WINED3DERR_INVALIDCALL;
         }
     }
-    (*resource).ref_ = 1 as LONG;
+
+    (*resource).ref_ = 1;
     (*resource).device = device;
     (*resource).type_ = type_0;
     (*resource).gl_type = gl_type;
     (*resource).format = format;
     (*resource).format_attrs = (*format).attrs;
-    if (gl_type as ::core::ffi::c_uint)
-        < WINED3D_GL_RES_TYPE_COUNT as ::core::ffi::c_uint
-    {
+    if (gl_type as ::core::ffi::c_uint) < WINED3D_GL_RES_TYPE_COUNT {
         (*resource).format_caps = (*format).caps[gl_type as usize];
     }
     (*resource).multisample_type = multisample_type;
     (*resource).multisample_quality = multisample_quality as UINT;
     (*resource).usage = usage;
     (*resource).bind_flags = bind_flags;
-    if (*resource).format_attrs & WINED3D_FORMAT_ATTR_MAPPABLE as ::core::ffi::c_uint != 0 {
-        access |= WINED3D_RESOURCE_ACCESS_MAP_R as ::core::ffi::c_uint
-            | WINED3D_RESOURCE_ACCESS_MAP_W as ::core::ffi::c_uint;
+    if ((*resource).format_attrs & WINED3D_FORMAT_ATTR_MAPPABLE) != 0 {
+        access |= WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W;
     }
     (*resource).access = access;
     (*resource).width = width as UINT;
@@ -223,22 +185,23 @@ pub unsafe extern "C" fn resource_init(mut resource: *mut wined3d_resource, mut 
     (*resource).parent = parent;
     (*resource).parent_ops = parent_ops;
     (*resource).resource_ops = resource_ops;
-    (*resource).map_binding = WINED3D_LOCATION_SYSMEM as WORD;
+    (*resource).map_binding = (WINED3D_LOCATION_SYSMEM as u16);
     (*resource).heap_pointer = core::ptr::null_mut();
     (*resource).heap_memory = core::ptr::null_mut();
+
     /* Check that we have enough video ram left */
-    if access & WINED3D_RESOURCE_ACCESS_CPU as ::core::ffi::c_uint == 0
-        && usage & WINED3DUSAGE_VIDMEM_ACCOUNTING as uint32_t != 0
-    {
+    if (access & WINED3D_RESOURCE_ACCESS_CPU) == 0 && (usage & WINED3DUSAGE_VIDMEM_ACCOUNTING) != 0 {
         if size > wined3d_device_get_available_texture_mem(device) {
-            ERR!("Out of adapter memory.\n");
+            ERR!(b"Out of adapter memory.\n\0".as_ptr() as PCHAR);
             return WINED3DERR_OUTOFVIDEOMEMORY;
         }
         adapter_adjust_memory((*device).adapter, size as INT64);
     }
-    if usage & WINED3DUSAGE_CS as uint32_t == 0 {
+
+    if (usage & WINED3DUSAGE_CS) == 0 {
         device_resource_add(device, resource);
     }
+
     return WINED3D_OK;
 }
 
@@ -305,7 +268,7 @@ pub unsafe extern "C" fn wined3d_resource_set_priority(
 pub unsafe extern "C" fn wined3d_resource_get_priority(
     resource: *const wined3d_resource,
 ) -> u32 {
-    // TRACE("resource %p, returning %u.\n", resource, resource->priority);
+    TRACE!("resource %p, returning %u.\n", resource, (*resource).priority);
     (*resource).priority
 }
 
@@ -379,8 +342,8 @@ unsafe extern "C" fn wined3d_resource_allocate_sysmem(resource: *mut wined3d_res
     let mut mem: *mut core::ffi::c_void = core::ptr::null_mut();
 
     mem = calloc(
-        (1 as SIZE_T) as u32,
-        (((*resource).size as SIZE_T).wrapping_add(align)) as u32,
+        ((1 as SIZE_T) as u32) as _,
+        ((((*resource).size as SIZE_T).wrapping_add(align)) as u32) as _,
     );
     if mem.is_null() {
         ERR!("Failed to allocate system memory.\n");
@@ -537,51 +500,55 @@ pub unsafe extern "C" fn wined3d_resource_get_sample_count(mut resource: *const 
     return (*resource).multisample_type as ::core::ffi::c_uint;
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_resource_check_box_dimensions(resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, box_: *const wined3d_box) -> HRESULT {
+pub unsafe extern "C" fn wined3d_resource_check_box_dimensions(resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, box_0: *const wined3d_box) -> HRESULT {
     let format: *const wined3d_format = (*resource).format;
     let mut desc: wined3d_sub_resource_desc = core::mem::zeroed();
-    let mut width_mask: core::ffi::c_uint = 0;
-    let mut height_mask: core::ffi::c_uint = 0;
+    let mut width_mask: ::core::ffi::c_uint;
+    let mut height_mask: ::core::ffi::c_uint;
 
-    wined3d_resource_get_sub_resource_desc(resource, sub_resource_idx, core::ptr::addr_of_mut!(desc));
+    wined3d_resource_get_sub_resource_desc(resource, sub_resource_idx, &mut desc);
 
-    if (*box_).left >= (*box_).right
-        || (*box_).right > desc.width
-        || (*box_).top >= (*box_).bottom
-        || (*box_).bottom > desc.height
-        || (*box_).front >= (*box_).back
-        || (*box_).back > desc.depth
+    if (*box_0).left >= (*box_0).right
+        || (*box_0).right > desc.width
+        || (*box_0).top >= (*box_0).bottom
+        || (*box_0).bottom > desc.height
+        || (*box_0).front >= (*box_0).back
+        || (*box_0).back > desc.depth
     {
-        WARN!("Box %s is invalid.\n", debug_box(box_));
+        WARN!(
+            b"Box %s is invalid.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            debug_box(box_0),
+        );
         return WINEDDERR_INVALIDRECT;
     }
 
-    if ((*resource).format_attrs & WINED3D_FORMAT_ATTR_BLOCKS) != 0 {
-        /* This assumes power of two block sizes, but NPOT block sizes would
-         * be silly anyway.
-         *
-         * This also assumes that the format's block depth is 1. */
-        width_mask = (*format).block_width.wrapping_sub(1);
-        height_mask = (*format).block_height.wrapping_sub(1);
+    if ((*resource).format_attrs & (WINED3D_FORMAT_ATTR_BLOCKS | WINED3D_FORMAT_ATTR_PLANAR)) != 0 {
+        if ((*resource).format_attrs & WINED3D_FORMAT_ATTR_BLOCKS) != 0 {
+            width_mask = (*format).block_width.wrapping_sub(1);
+            height_mask = (*format).block_height.wrapping_sub(1);
+        } else {
+            width_mask = (*format).uv_width.wrapping_sub(1);
+            height_mask = (*format).uv_height.wrapping_sub(1);
+        }
 
-        if (((*box_).left as core::ffi::c_uint & width_mask) != 0)
-            || (((*box_).top as core::ffi::c_uint & height_mask) != 0)
-            || ((((*box_).right as core::ffi::c_uint & width_mask) != 0)
-                && ((*box_).right != desc.width))
-            || ((((*box_).bottom as core::ffi::c_uint & height_mask) != 0)
-                && ((*box_).bottom != desc.height))
+        if ((*box_0).left as ::core::ffi::c_uint & width_mask) != 0
+            || ((*box_0).top as ::core::ffi::c_uint & height_mask) != 0
+            || (((*box_0).right as ::core::ffi::c_uint & width_mask) != 0
+                && (*box_0).right != desc.width)
+            || (((*box_0).bottom as ::core::ffi::c_uint & height_mask) != 0
+                && (*box_0).bottom != desc.height)
         {
             WARN!(
-                "Box %s is misaligned for %ux%u blocks.\n",
-                debug_box(box_),
+                b"Box %s is misaligned for %ux%u blocks.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                debug_box(box_0),
                 (*format).block_width,
-                (*format).block_height
+                (*format).block_height,
             );
             return WINED3DERR_INVALIDCALL;
         }
     }
 
-    return WINED3D_OK;
+    WINED3D_OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn vk_access_mask_from_bind_flags(bind_flags: uint32_t) -> VkAccessFlags {
@@ -808,4 +775,24 @@ pub unsafe extern "C" fn wined3d_resource_memory_colour_fill(resource: *mut wine
         );
         z = z.wrapping_add(1);
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_resource_get_sub_resource_count(
+    resource: *mut wined3d_resource,
+) -> ::core::ffi::c_uint {
+    (*(*resource).resource_ops)
+        .resource_get_sub_resource_count
+        .unwrap_unchecked()(resource)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_resource_get_sub_resource_desc(
+    resource: *mut wined3d_resource,
+    sub_resource_idx: ::core::ffi::c_uint,
+    desc: *mut wined3d_sub_resource_desc,
+) -> HRESULT {
+    (*(*resource).resource_ops)
+        .resource_sub_resource_get_desc
+        .unwrap_unchecked()(resource, sub_resource_idx, desc)
 }

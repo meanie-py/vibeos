@@ -3321,6 +3321,27 @@ def test_flip_cell_keeps_generated_sources_and_a_same_line_close(tmp_path, monke
     assert '.c_from_compile_db("ifl_shims", &["boot/i/rust_cohab_stub.c", "boot/i/fat.c"])' in out
 
 
+def test_a_kept_layout_define_is_found_for_an_unrenamed_module(tmp_path, monkeypatch):
+    """crypt32's `port derive --layout-define CERT_CHAIN_PARA_HAS_EXTRA_FIELDS`: the derive
+    that has to honour it runs before the stem is known (an un-renamed module), so the set is
+    looked up by module_dir -- keyed by stem alone it silently came back empty."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    mod = tmp_path / "dll" / "win32" / "m"
+    mod.mkdir(parents=True)
+    st = {"stem": "m", "module_dir": "dll/win32/m", "target": "m", "stages": [],
+          "layout_keep": ["X_HAS_EXTRA_FIELDS"]}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(st))
+    assert port._layout_keep(mod, None, None) == {"X_HAS_EXTRA_FIELDS"}
+    assert port._layout_keep(mod, "m", None) == {"X_HAS_EXTRA_FIELDS"}
+    assert port._layout_keep(mod, "other", None) == frozenset()
+    assert port._layout_keep(mod, None, "m") == {"X_HAS_EXTRA_FIELDS"}
+    other = tmp_path / "dll" / "win32" / "n"
+    other.mkdir()
+    assert port._layout_keep(other, None, None) == frozenset()
+
+
 def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     old = SCRIPT.replace(
         '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n',

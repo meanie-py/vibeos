@@ -1134,6 +1134,20 @@ d3d12.h, and vkd3d (linked into d3dwine) needs 38 IIDs only that TU defined. **F
 `initguid_storage` also gives storage to the GUIDs the target's linked archives leave undefined
 (`llvm-nm --undefined-only`), alongside the ones the Rust names.
 
+### A flipped `<initguid.h>` TU's GUIDs resolve to dxguid's DIFFERENT values, silently
+**Symptom.** The flipped DLL links and boots; `QueryInterface` answers E_NOINTERFACE for
+an interface it implements. Nothing fails at build time. **Cause.** The C TU (d3dx9's
+main.c) defined every GUID its headers declare as selectany storage, and the cell's own
+objects linked ahead of dxguid, so the module's values won. `dxguid-rust` carries mingw's
+values for the same names, and they differ: `IID_ID3DXMesh` is 0xccae5c3b in dxguid and
+0x4020e5c2 in the Wine header the C compiled against; `IID_ID3DXEffect` differs per SDK
+version and dxguid's matches none of them. A Rust extern, or a body linked behind
+`engine:dxguid`, quietly binds dxguid's. **Fix.** Give the module's GUIDs the precedence its
+C objects had. d3dx9 keeps the version-gated ones in a per-cell C file
+(`sdk_version.c`), and links `"body"` ahead of `engine:dxguid`. The link guard's "two local
+definitions, kept by link order" is what surfaces the strong-definition half of this. Check
+the shipped bytes (`struct.pack('<I', data1) in dll`) and don't trust the link.
+
 ### `raw-dylib` on a stdcall FUNCTION imports the decorated name on i386
 **Symptom:** a boot driver silently missing on i386 only: FreeLDR logs `Did not find export
 'RtlAssert@16'!` then `boot driver not loaded, dropped from the boot driver list`, and boot
@@ -2833,10 +2847,19 @@ Shapes of the same class:
 - **A finding parked in a baseline is hidden, not triaged.** The cross-crate list gates NEW rows only, and userenv's `IDS_PROFILEPATH` (0 in `setup.rs`, 1 in the prelude, resources.h says 1) sat in it while it stopped GUI setup at "InitializeProfiles() failed" on every install. Of 27 names with two values inside ONE crate, the header showed a wrong copy for 17 (se-rust `TOKEN_HAS_ADMIN_GROUP`, cabinet FCI/FDI codes, hal `IDT_INTERNAL`...). Within one crate one copy is wrong by construction, so that half is gated alone: lint rule `const_within_crate` (against only reviewed per-file meanings).
 
 ### A GUID, status code or HRESULT written from memory names the wrong member
-Three shapes, same cause (the island lacked the header or the model recalled the value; same severity/facility/magnitude, so nothing looks wrong):
+Four shapes, same cause (the island lacked the header or the model recalled the value; same severity/facility/magnitude, so nothing looks wrong):
 - **GUID a digit off.** stobject's `IOleCommandTarget::Exec` returned E_FAIL to every OLECMDID_NEW explorer sent, so the tray thread never started (no volume/power/hotplug icons at any boot): the island did not carry shlguid.h, so the model wrote `CGID_ShellServiceObject` itself with Data1 `0x000214D4` for `0x000214D2`. A name the body DEFINES never reaches `port resolve`'s unresolved list. acpi's `GUID_ACPI_INTERFACE_STANDARD` and iomgr's `RAMDISK_BOOTDISK_GUID` were also from memory. Fix: `profile_derive` allowlists a header that `DEFINE_*GUID`s a name the module uses and no allowlisted header declares (`DECLARING_HEADER_ADDED`). Guard: lint rule `guid_values` (empty baseline) fails on a Rust `GUID { Data1, .. }` literal whose name the SDK defines with another value.
 - **A facility's own SUCCESS code as a bare `0`.** hidparser's `HidParser_UsageAndPageListDifference` ended `return HIDP_STATUS_SUCCESS;` in C and `0` in Rust; `HIDP_STATUS_SUCCESS` is `0x00110000`, so kbdhid's check asserted on every keyboard report. `NT_SUCCESS` callers would not notice, which is why it survived. When a subsystem defines its own success status (HIDP_, USBD_, NDIS_, SCARD_...), grep for bare `0` returns in functions whose C returns it.
 - **A bare HRESULT literal that is the right family's WRONG member.** ole32 storage32.rs spelled errors `return 0x80030004u32 as HRESULT;` and seven were wrong (`BlockChainStream_ReadAt`/`WriteAt` returned `STG_E_TOOMANYOPENFILES` for `STG_E_READFAULT`/`STG_E_WRITEFAULT`; `CreateStream` `STG_E_INVALIDHANDLE` for `STG_E_INVALIDNAME` and `E_INVALIDARG` for `STG_E_INVALIDPARAMETER`; the header loader `0x80030001/2` for `STG_E_OLDFORMAT`/`STG_E_INVALIDHEADER`). Guard: lint rule `hresult_literals` holds every bare `0x8xxxxxxx as HRESULT` to the names the same-named C function uses; blind spot: a wrong member the function ALSO returns correctly elsewhere (`STG_E_INVALIDFLAG` for `STG_E_INVALIDFUNCTION` passed). **A NAMED wrong code needs no C oracle:** oleaut32 `olesys.rs` had `TYPE_E_CANTLOADLIBRARY` holding `TYPE_E_AMBIGUOUSNAME`'s value, so `LoadTypeLib` on a PE with no typelib said "ambiguous name"; lint rule `winerror_consts` holds every `const` named after a `winerror.h` code to the header (first run: 4742 checked, 6 real). Flag bit sets as numbers drift the same way: `0x00001012` lost `STGM_DELETEONRELEASE` (a temp file leaked per open), `0x40` stood in for `STGM_SHARE_EXCLUSIVE`, an `IStream_Seek` origin of `1` (CUR) stood in for SET.
+- **All-zero GUID.** A GUID item left as `{0, 0, 0, [0; 8]}`. Its only match is
+  GUID_NULL. mlang's June bank had all 13 IIDs zeroed, so every `QueryInterface` refused every
+  real interface. A clean link proved nothing, since mlang-cargo had dropped libuuid "because
+  nothing references it". c2rust also zeroes a static it cannot fold: usbaudio's 13
+  `DEFINE_USB_TERMINAL_GUID(id)` node types (`0xDFF219E0 + (USHORT)id`) became GUID_NULL, while
+  plain-literal neighbours came through. cdrom shipped two zeroes (`GUID_IO_CDROM_EXCLUSIVE_LOCK`,
+  `DEVPKEY_Device_SessionId`'s fmtid). The same rule also reads `.idl` `uuid()` attributes
+  (mlang's IIDs live nowhere else). That surfaced mlang's `CLSID_CMLangConvertCharset` with a
+  value no header defines. It now flags any zero GUID item not named `*NULL*`/`*NIL*`/`*UNUSED*`.
 
 ### An invented term in a length computation
 usbccgp `USBCCGP_PDOSelectConfiguration` came out as `Hdr.Length - offset_of!(Interface) - 16`; the C is `Hdr.Length - FIELD_OFFSET(..., Interface.Length)`, no 16. The remaining length never reached 0, the loop read an interface record past the URB, and every composite-device function after the first failed with `STATUS_INVALID_PARAMETER` (found on the Pi 4 with a composite HID device). **A bare numeric term in size arithmetic that the C does not have is an invented value; diff the expression, not just the names.**
@@ -3387,6 +3410,28 @@ Display; const PCWSTR Name; } g_CompatModes[]` has no type name, so the model in
 and `layer` the C's `Name`; bodies written against the C compile only by luck of spelling.
 **Fix:** keep the C's field names for an anonymous struct (rename the type only) and check each
 row's strings against the C.
+
+### `size_of::<C2RustUnnamed_N>()` sizes a different anonymous struct
+
+**Symptom:** none at compile time; a heap overrun at run time. d3dwine's
+`wined3d_device_context_emit_set_unordered_access_views` sized its CS packet as
+`offset_of!(.., uavs) + count * size_of::<C2RustUnnamed_45>()` (master, until 2026-12-09). In
+that crate `_45` is utils.c's 8-byte `{ format id; idx }`; the trailing element is
+`wined3d_cs_uav_entry { view pointer; initial_count }`, 16 bytes on 64-bit. Every UAV bind
+wrote past its packet into the CS ring.
+
+**Cause:** c2rust numbers anonymous types per translation unit, and the crate merges units.
+A body bought against one numbering (here a re-translation of cs.c) still compiles against
+another wherever the number happens to exist. The same thing broke loudly in the wine-11.23
+sync (E0560 for every table naming a moved number); this case stayed quiet because `size_of`
+reads no fields.
+
+**Fix:** name the real type (`wined3d_cs_uav_entry`), or declare a local struct from the C
+next to the use. To find more: a `size_of::<C2RustUnnamed_N>()` is suspect when neither the
+enclosing function nor the pointer it allocates for has type `C2RustUnnamed_N`. Of 14 such
+sites on master, cs.rs was the only one: d2d1, d3d10, dinput, pnpprop, psapi, riched20 and
+winegdi size a local of that type; jscript sizes its field's own type; kernel32 aliases it
+explicitly; taskkill sizes the static it allocates.
 
 ### A string macro beside a literal: the model kept the macro and dropped the literal
 **Symptom:** report output loses its text but compiles and runs: drwtsn32's `xfprintf(output,
@@ -4481,6 +4526,14 @@ fixed in the tool:
   E0609). Rewrite removed; crate-repair's `anon_union_field` routes real union accesses from the
   island's own types.
 
+- **A self-referential macro became infinite recursion.** wine/winnt.h's `#define
+  WriteRelease(x, y) WriteRelease((volatile long*)(x), (y))` names the xdk forceinline in its
+  own body; cpp never re-expands a macro inside itself, so the inner name is the FUNCTION. The
+  lowering kept it, and the pass that bangs calls to known macros then made it
+  `WriteRelease!(..)` inside `macro_rules! WriteRelease`: "recursion limit reached" in d3dwine
+  cs.rs (wine-11.23). `port macros` now refuses such a macro (both `render_macro` and the bang
+  pass), and the function goes above the block by hand. The prelude ports `WriteRelease` as a
+  `Release` store via `AtomicI32::from_ptr`.
 ### `thiscall` is not a spelling of `stdcall`, and collapsing it corrupts `this` on i386 only
 
 **Symptom.** A translated C++ method family links clean on all three arches, exports the right

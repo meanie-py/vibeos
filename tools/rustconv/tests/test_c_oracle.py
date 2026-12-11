@@ -178,12 +178,22 @@ add_cargo_module(cs cs-cargo cs.exe
 """
 
 
+def _cell(root, name: str, imports: list[str]) -> None:
+    """The cargo cell's build.rs, which owns a cargo module's import list."""
+    d = root / "sdk/lib/rust" / f"{name}-cargo"
+    d.mkdir(parents=True)
+    (d / "build.rs").write_text(
+        "".join(f'.import_lib("x/{i}.spec", "{i}.dll", "{i}")\n' for i in imports)
+    )
+
+
 def test_a_cargo_module_is_oracled_from_its_pre_cargo_text(tmp_path):
     """cscript: flipped AND moved to cargo in one commit. The cargo text says nothing about
     how cmake built it; the text before that commit is the C build, minus the flip."""
     _git(tmp_path, "init", "-q")
     cml = tmp_path / "CMakeLists.txt"
     cml.write_text(_PLAIN_C)
+    _cell(tmp_path, "cs", ["ole32", "msvcrt", "kernel32", "ntdll"])
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "c")
     cml.write_text(_CARGO)
@@ -418,6 +428,51 @@ target_link_libraries(msctf uuid wine cicero)
     # A library the module defines itself is its own business, oracled or not.
     own = cml + "add_library(cicero STATIC x.c)\n"
     assert "cicero_c" not in co.generate(own, foreign=frozenset({"cicero"}))
+
+
+def test_a_cargo_cells_new_imports_reach_the_oracle_and_nothing_else_moves(tmp_path):
+    # crypt32 at wine-11.19: the sync added ncrypt (import) and rpcrt4 (delay import) to the
+    # cell. The frozen pre-cargo list must gain exactly those, keep its own spelling
+    # (winspool.drv), and ignore what the cell links only for the Rust runtime.
+    (tmp_path / "x-cargo").mkdir()
+    (tmp_path / "x-cargo" / "build.rs").write_text(
+        '.delay_import_lib("dll/win32/cryptnet/cryptnet.spec", "cryptnet.dll", "cryptnet")\n'
+        '.delay_import_lib("dll/win32/rpcrt4/rpcrt4.spec", "rpcrt4.dll", "rpcrt4")\n'
+        '.import_lib("dll/win32/bcrypt/bcrypt.spec", "bcrypt.dll", "bcrypt")\n'
+        '.import_lib("dll/win32/ncrypt/ncrypt.spec", "ncrypt.dll", "ncrypt")\n'
+        '.import_lib("x/winspool.spec", "winspool.drv", "winspool")\n'
+        '.import_lib("dll/ntdll/def/ntdll.spec", "ntdll.dll", "ntdll")\n'
+        '.import_lib("x/kernel32_vista.spec", "kernel32_vista.dll", "kernel32_vista")\n'
+    )
+    cml = "add_cargo_module(x x-cargo x.dll\n    KIND win32dll)\n"
+    target, imports, delay = co.cell_imports(cml, tmp_path)
+    assert (target, delay) == ("x", ["cryptnet", "rpcrt4"])
+    oracle = (
+        "set_module_type(x_c win32dll)\n"
+        "add_delay_importlibs(x_c cryptnet)\n"
+        "add_importlibs(x_c bcrypt winspool.drv)\n"
+    )
+    got = co.apply_cell_imports(oracle, target, imports, delay)
+    assert got == (
+        "set_module_type(x_c win32dll)\n"
+        "add_delay_importlibs(x_c cryptnet rpcrt4)\n"
+        "add_importlibs(x_c bcrypt winspool.drv ncrypt)\n"
+    )
+    # unchanged imports: the oracle is untouched
+    assert (
+        co.apply_cell_imports(oracle, target, ["bcrypt", "winspool", "ntdll"], ["cryptnet"])
+        == oracle
+    )
+
+
+def test_a_first_delay_import_gets_its_own_line_before_the_imports(tmp_path):
+    oracle = "add_importlibs(x_c msvcrt kernel32)\n"
+    got = co.apply_cell_imports(oracle, "x", ["msvcrt", "kernel32"], ["rpcrt4"])
+    assert got == "add_delay_importlibs(x_c rpcrt4)\nadd_importlibs(x_c msvcrt kernel32)\n"
+
+
+def test_a_module_cargo_does_not_link_has_no_cell_imports(tmp_path):
+    assert co.cell_imports("add_library(x OBJECT a.c)\n", tmp_path) is None
 
 
 def test_a_conditional_append_stays_under_its_if():

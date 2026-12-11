@@ -1477,10 +1477,14 @@ members = [
     "wine2ros-rust",
     "tftpd-rust",
     "getopt-rust",
+    "amstream-rust",
+    "qedit-rust",
     "ucx01000-rust",
     "installfreeldr-rust",
     "rshell-rust",
     "shellbars-rust",
+    "qcap-rust",
+    "devenum-rust",
     "dxgi-rust",
     "dpnet-rust",
     "d2d1-rust",
@@ -1509,6 +1513,7 @@ members = [
     "wbemdisp-rust",
     "hnetcfg-rust",
     "inetcomm-rust",
+    "d3dx9_36-rust",
 ]
 resolver = "2"
 

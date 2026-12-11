@@ -440,6 +440,11 @@ def _prune_empty_ifs(lines: list[str]) -> list[str]:
     return lines
 
 
+def _rust_root(module_dir: Path) -> Path:
+    """sdk/lib/rust of the checkout `module_dir` is in."""
+    return Path(_git(module_dir, "rev-parse", "--show-toplevel").strip()) / "sdk/lib/rust"
+
+
 def _git(cwd: Path, *args: str) -> str:
     cp = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
     if cp.returncode:
@@ -585,6 +590,71 @@ def foreign_oracles(module_dir: Path) -> frozenset[str]:
     )
 
 
+_CARGO_MODULE = re.compile(r"add_cargo_module\(\s*(\w+)\s+([\w-]+)")
+_CELL_IMPORT = re.compile(r'\.(delay_)?import_lib\(\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"\s*\)')
+
+
+def cell_imports(cml: str, rust_root: Path) -> tuple[str, list[str], list[str]] | None:
+    """(target, imports, delay imports) as the module's cargo cell links them, or None.
+
+    Once a module is cargo-linked its CMakeLists no longer says what it imports: the cell's
+    build.rs does, and it is the list a Wine sync edits (crypt32 at wine-11.19 gained ncrypt
+    and rpcrt4). The oracle is generated from the pre-cargo CMakeLists, frozen at the flip,
+    so without this it kept the old list and stopped linking the moment the C needed more."""
+    m = _CARGO_MODULE.search(cml)
+    if not m:
+        return None
+    build = rust_root / m.group(2) / "build.rs"
+    if not build.is_file():
+        raise OracleError(f"{m.group(1)}: cargo cell {build} not found")
+    imports: list[str] = []
+    delay: list[str] = []
+    for d, name in _CELL_IMPORT.findall(build.read_text()):
+        (delay if d else imports).append(name)
+    return m.group(1), imports, delay
+
+
+# What a cargo cell links for the RUST side's own runtime, never because the C needed it:
+# 23 cells add ntdll and 12 add kernel32_vista that their pre-flip C link did not name.
+RUST_RUNTIME_IMPORTS = frozenset({"ntdll", "kernel32_vista"})
+
+
+def apply_cell_imports(text: str, target: str, imports: list[str], delay: list[str]) -> str:
+    """`text` with the cell's imports that the oracle `<target>_c` lacks appended to its lines.
+
+    Only additions: the generated lists are how cmake linked this C, and the cell spells some
+    names its own way (`winspool` for `winspool.drv`) and adds RUST_RUNTIME_IMPORTS. So an
+    unchanged module's oracle is unchanged, and a Wine sync that adds an import to the cell
+    reaches the C copy too."""
+    lines = text.split("\n")
+
+    def at(kind: str) -> int | None:
+        pat = re.compile(rf"^\s*{kind}\(\s*{re.escape(target)}_c\b")
+        hits = [i for i, line in enumerate(lines) if pat.match(line)]
+        return hits[0] if hits else None
+
+    have: set[str] = set()
+    for kind in ("add_importlibs", "add_delay_importlibs"):
+        i = at(kind)
+        if i is not None:
+            body = lines[i].split("(", 1)[1].rsplit(")", 1)[0].split()[1:]
+            have |= {w.removesuffix(".drv") for w in body}
+    for kind, names in (("add_importlibs", imports), ("add_delay_importlibs", delay)):
+        extra = [n for n in names if n not in have and n not in RUST_RUNTIME_IMPORTS]
+        if not extra:
+            continue
+        i = at(kind)
+        if i is None:
+            anchor = at("add_importlibs")
+            if anchor is None:
+                raise OracleError(f"{target}_c has no add_importlibs line to extend")
+            lines.insert(anchor, f"{kind}({target}_c {' '.join(extra)})")
+        else:
+            head, tail = lines[i].rsplit(")", 1)
+            lines[i] = f"{head} {' '.join(extra)}){tail}"
+    return "\n".join(lines)
+
+
 def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> bool:
     """Write (or with check, compare) the module's oracle. True when already current.
 
@@ -600,6 +670,9 @@ def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> b
     if unflipped and (pre_flip or f"include({ORACLE_FILE})" in cml):
         text = all_flipped(text)
     want = generate(text, cml, foreign_oracles(module_dir))
+    cell = cell_imports(cml, _rust_root(module_dir)) if _CARGO_MODULE.search(cml) else None
+    if cell:
+        want = apply_cell_imports(want, *cell)
     path = module_dir / ORACLE_FILE
     current = path.is_file() and path.read_text() == want and f"include({ORACLE_FILE})" in cml
     if check or current:

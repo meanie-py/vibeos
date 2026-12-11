@@ -176,6 +176,18 @@ unsafe fn COM_CurrentApt() -> *mut crate::compobj::types::apartment {
     crate::compobj::compobj::COM_CurrentApt()
 }
 
+/// combase's `InternalIsProcessInitialized`, over our own COM runtime: ReactOS's ole32
+/// carries compobj instead of importing combase, so the wine-11.19 checks that call it
+/// resolve here. Same definition: a current apartment, or the process MTA, exists.
+unsafe fn InternalIsProcessInitialized() -> BOOL {
+    let apt = crate::compobj::compobj::apartment_get_current_or_mta();
+    if apt.is_null() {
+        return 0;
+    }
+    crate::compobj::compobj::apartment_release(apt.cast());
+    1
+}
+
 // --- kernel32 / user32 / advapi32 the shared surface does not carry yet ---
 extern "system" {
     // kernel32
@@ -235,6 +247,7 @@ extern "system" {
     fn KillTimer(hWnd: HWND, uIDEvent: UINT_PTR) -> BOOL;
     fn LoadCursorW(hInstance: HINSTANCE, lpCursorName: LPCWSTR) -> HCURSOR;
     fn SetCursor(hCursor: HCURSOR) -> HCURSOR;
+    fn GetCursor() -> HCURSOR;
     fn GetWindowLongW(hWnd: HWND, nIndex: c_int) -> LONG;
 
     // ole32's own still-C exports (defaulthandler.c / storage32.c)
@@ -754,8 +767,9 @@ pub unsafe extern "system" fn RegisterDragDrop(hwnd: HWND, pDropTarget: LPDROPTA
 
     TRACE!(b"(%p,%p)\n\0".as_ptr(), hwnd, pDropTarget);
 
-    if COM_CurrentApt().is_null() {
-        ERR!(b"COM not initialized\n\0".as_ptr());
+    // wine-11.19: OleInitialize, not just CoInitialize, is what drag and drop needs.
+    if (*COM_CurrentInfo()).ole_inits == 0 {
+        ERR!(b"OleInitialize not called\n\0".as_ptr());
         return E_OUTOFMEMORY;
     }
 
@@ -766,6 +780,11 @@ pub unsafe extern "system" fn RegisterDragDrop(hwnd: HWND, pDropTarget: LPDROPTA
     if IsWindow(hwnd) == 0 {
         ERR!(b"invalid hwnd %p\n\0".as_ptr(), hwnd);
         return DRAGDROP_E_INVALIDHWND;
+    }
+
+    if InternalIsProcessInitialized() == 0 {
+        ERR!(b"COM not initialized\n\0".as_ptr());
+        return CO_E_NOTINITIALIZED;
     }
 
     // block register for other processes windows
@@ -976,6 +995,10 @@ pub unsafe extern "system" fn DoDragDrop(
         pdwEffect,
     );
 
+    if (*COM_CurrentInfo()).ole_inits == 0 {
+        return CO_E_NOTINITIALIZED;
+    }
+
     if pDataObject.is_null() || pDropSource.is_null() || pdwEffect.is_null() {
         return E_INVALIDARG;
     }
@@ -1016,6 +1039,9 @@ pub unsafe extern "system" fn DoDragDrop(
         let mut msg: MSG = core::mem::zeroed();
         msg.message = 0;
 
+        // wine-11.19: the drag changes the cursor; put the caller's back afterwards.
+        let cursor: HCURSOR = GetCursor();
+
         // Pump messages. All mouse input should go to the capture window.
         while trackerInfo.trackingDone == 0
             && GetMessageW(
@@ -1050,6 +1076,8 @@ pub unsafe extern "system" fn DoDragDrop(
 
         // Destroy the temporary window.
         DestroyWindow(hwndTrackWindow);
+
+        SetCursor(cursor);
 
         return trackerInfo.returnValue;
     }

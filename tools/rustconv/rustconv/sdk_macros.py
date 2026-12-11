@@ -1045,7 +1045,45 @@ def island_types(crate_src: Path) -> set[str]:
     return out
 
 
+def bang_macro_calls(
+    lowered: dict[str, str], macro_names: set[str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Give a lowered body's calls to known MACROS their `!`; refuse a self-referential one.
+
+    A body calls what the C expansion calls; when that callee is itself a macro here
+    (msctfime's IsEqualIID -> `IsEqualGUID(a, b)`, a `macro_rules!` in win32macros-rust) the
+    call needs its `!` -- crate-repair's macro_call_bang deliberately leaves macro bodies alone.
+    winnt.h `#define WriteRelease(x, y) WriteRelease((volatile long*)(x), (y))`: cpp never
+    re-expands a macro inside itself, so its own name in its body is the FUNCTION; banged, it
+    recursed to rustc's limit (d3dwine cs.rs, wine-11.23). Returns (lowered, refused).
+    """
+    out: dict[str, str] = {}
+    refused: dict[str, str] = {}
+    call = (
+        re.compile(rf"(?<![\w!:])({'|'.join(map(re.escape, sorted(macro_names)))})\(")
+        if macro_names
+        else None
+    )
+    for name, text in lowered.items():
+        head, sep, body = text.partition("=> {")
+        if sep and re.search(rf"(?<![\w!:]){re.escape(name)}\(", body):
+            refused[name] = "self-referential: its inner call is the function; call that"
+            continue
+        if sep and call is not None and call.search(body):
+            # The C callee took typed parameters, so the lowering cast each argument
+            # `as _`; handed to a macro, those casts have nothing to infer from (E0282).
+            body = re.sub(r"\(\(\$p(\d+)\) as _\)", r"($p\1)", call.sub(r"\1!(", body))
+        out[name] = head + sep + body if sep else text
+    return out, refused
+
+
 def render_macro(name: str, arity: int, body: str) -> str:
+    # stddef.h `offsetof(t, m)` -> `__builtin_offsetof(__rcv_p0__, __rcv_p1__)`: the lowering
+    # passed the builtin's TYPE and MEMBER operands through as text, so the probe placeholders
+    # reached the macro (d3d11: `offset_of!(__rcv_p0__, __rcv_p1__)`, E0412). A body still
+    # naming a placeholder did not substitute it; refuse instead of shipping it.
+    if re.search(r"__rcv_p\d+__", body):
+        raise LowerError("a probe placeholder survived the lowering (a type/member operand?)")
     fields = set(re.findall(r"\.\$p(\d+)\b", body))
     for i in fields:
         if len(re.findall(rf"\$p{i}\b", body)) != len(re.findall(rf"\.\$p{i}\b", body)):

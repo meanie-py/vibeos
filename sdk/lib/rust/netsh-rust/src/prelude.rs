@@ -174,7 +174,7 @@ pub type PTCH = LPWSTR;
 
 // ================= netsh hand port (above the generated blocks) ==============================
 // C: #define NETSH_ROOT_GUID {0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}} (sdk/include/psdk/netsh.h)
-pub const NETSH_ROOT_GUID: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
+pub const NETSH_ROOT_GUID: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] }; // nolint: guid-values (netsh.h defines it as zero)
 // conutils (sdk/lib/conutils/outstream.h) V-variants; the C side is linked, not in this crate.
 extern "C" {
     // C: DWORD CDECL PrintError(HANDLE hModule, DWORD dwErrId, ...) -- variadic, defined by the shim.

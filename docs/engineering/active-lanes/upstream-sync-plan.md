@@ -36,7 +36,109 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-12-04, overnight; branch `upstream-sync-2`)
+## RESUME HERE (2026-12-10; branch `upstream-sync-d3dx9`, worktree `vibeos-d3dx9`)
+
+- **d3dx9_36 is FLIPPED at wine-11.23.** All 20 cells (`d3dx9_24`..`d3dx9_43`) link one `d3dx9_36-rust` body. Per-cell behaviour comes from `__d3dx9_sdk_version` in `sdk_version.c`: D3DXCheckVersion, shader compile flags, the vkd3d path, and the effect vtable (`ID3DXEffectVtbl_v24` for versions below 26).
+  - `sdk_version.c` also defines the version-gated IIDs. dxguid's mingw values differ (field manual: "A flipped `<initguid.h>` TU's GUIDs resolve to dxguid's DIFFERENT values"), so the cells link `body` before `engine:dxguid`.
+  - Built on all three arches. Smoke x3 green on each: amd64 `20261210-143130-AtiaEl`, i386 `20261210-143130-SX1KxH`, arm64 `20261210-144521-2xCZDd`.
+  - It sits on top of the DX tip `0bc7723a7da`, still queued at the integrator. If that tip bounces, fix it here: the dxsync worktree's build outputs were pruned 2026-12-10.
+- **Spend:** d3dx9 about $1.55 (Haiku). The DX/msxml3 line stands at about $3.91 of $60.
+- **Tooling done on this lane:**
+  - `port flip` handles template cells (one body, N cells).
+  - `integrate` restores LEADING prints the model dropped: 400 restored.
+  - `win32macros`' `__wine_dprintf` promotes varargs the way C does: f32 becomes f64, narrow ints become c_int.
+- **Owed:**
+  1. msxml3 at 11.23: adds xpath/xmlregexp/entity/notation, drops xmlelem. About $1.10.
+  2. d3dx10_43. The template flip supports it now; watch for the same dxguid GUID trap.
+  3. Mid-body dropped prints: 18 d3dx9 functions are baselined in `scan_dropped_prints.txt`, about 60 prints. Extend `restore_leading_prints` to `if (...) { PRINT; return/goto }` arms, then drop those baseline rows.
+  4. An arm64 build panicked once in host-jobs while running spec2def for amstream ("comparison function does not correctly implement a total order"). The rerun passed. host-jobs has no `sort_by`; the comparator is still unfound.
+
+## RESUME HERE (2026-12-09; branch `upstream-sync-dx`, worktree `vibeos-dxsync`)
+
+- **Landing:** `upstream-sync-dx @ 73b8de1dff2` was sent to merge-integrator on 2026-12-09. It is the DirectX re-intake at wine-11.23: C sync, vkd3d 2.2, and the Rust for d3d8, d3d9, d3d10, d3d11, dxgi, ddraw and d3dwine, with origin/master 12b77dac953 merged in. Check it with `./vibeos-cli land-status --tip 73b8de1dff2`.
+  - Verified on that tip: all seven crates cargo-check clean on i386, amd64 and arm64; `check` WARN (/tmp/vibeos-cli/20261209-192517-RFW9S7-check-all); `check-tooling` OK.
+  - NOT run here: an image build and smoke. The integrator's gate is the first link of the 11.23 code (new: d3dcompiler `linker.c` in all 13 cells; wined3d decoder/texture_gl/texture_vk flipped).
+  - The older `upstream-sync-2 @ 4d813f10aaa` (batch 286) is still queued separately at the integrator.
+- **DX spend: $2.3557 total, Haiku only** ($2.35 for the buys, $0.0044 for d3dwine macros, $0.0013 for an accidental d3d11 re-buy of three hand ports). Everything else was hand-ported or replayed from the bank for $0.
+- **Banks:** every DX Rust file is banked at its 11.23 state, whole-module where the file carries hand fixes (d3dwine 32, dxgi 8, d3d11 device.rs, ddraw.rs). Functions 11.23 deleted are archived under `~/vibeos-rust-staging/port/<stem>/removed-upstream-11.23/`.
+- **After a sync, run** `python3 tools/wine_pin.py residue <module> --rust <crate>/src --base <pre-sync rev>`. It lists the Rust functions the C dropped and the dispatch tables whose order changed; wined3d's CS op table was the case it was built for. It reports 0/0 on all seven modules now.
+- **Next:**
+  1. Watch the integrator's verdict. A smoke or link failure on the DX tip is this lane's to fix.
+  2. d3dx9_36 from `park/d3dx9-11.19-c` (moved to 11.23 with the stack; the prerequisites are in the 12-08 section below), then msxml3, then bump the Wine pin to 11.23 as one step.
+- **Owed (tooling):**
+  - `port resolve d3dwine` takes about 2h (pass 1 alone over 30 min, Python CPU-bound). It needs a profile; py-spy was refused here (ptrace).
+  - `scan_dropped_prints` flagged d3d11's commented-out prints but missed dxgi's 65 of the same shape. Bought bodies comment prints out (`// FIXME("...")`): integrate should restore them or refuse, not leave it to the lint.
+  - Bank keying by (stem, C pin), already noted in `rustconv-pipeline.md`.
+
+## RESUME HERE (2026-12-08; branch `upstream-sync-2`; superseded by 12-09 for the DX lane)
+
+- **Landing:**
+  - Batch 286's tip is `upstream-sync-2 @ 4d813f10aaa` (crypt32, propsys and comdlg32 at wine-11.19, C and Rust, master 156235aab8d merged in, on top of everything before it). The integrator gates it SOLO at the tail. Still owed: merge master once conformance's winedlls3 lands (tests/test_c_oracle.py conflict). Check it with `./vibeos-cli land-status --tip 4d813f10aaa`; a vibeos-cli older than master 14235887d44 wrongly prints NOT LANDED for an accepted tip.
+  - **Owed before it lands:** merge master once cpp-cluster `b387992cfca` lands (a semantic conflict in `tools/rustconv/rustconv/port.py`; run `test_port.py` afterwards) and once conformance `7d027dcd762` lands (`tests/test_c_oracle.py`). Neither had landed at 16:30.
+- **Grading in flight:** `/tmp/claude-1000/s/609209636234/grade-dq.sh` (logs `dq-*.log`) runs Wine's devenum, amstream and qedit suites on the Rust (amd64, `--payload dshowwinetest`). Read the smoke `summary.json`. If devenum fails tests, rerun the same payload on the pre-flip C (`git stash` the flip, or check out `4399152efb2`'s CMake in a scratch worktree) and diff the `[APITEST:...]` lines.
+- **Tier 5 method:** measure each Rust DLL from the Wine tag its RUST follows with `python3 tools/wine_pin.py baseline <module> --rust <crate>/src --c-was <tag>`, not old-C -> pin (the method is in `wine-upstream-intake-plan.md`, Phase 3). Record the verdict in `flipped-drift-queue.md`'s status column.
+  - Done: ole32, oleaut32, mlang (hand ports beat buying for all three); devenum and qcap (fresh buys at 11.19, now flipped); crypt32 (Haiku drafts as references, hand-ported; three upstream msg.c bugs fixed rather than copied); comdlg32 (C by `wine_pin sync --merge`; Rust: printdlg 10 + filedlg 8 bought with Haiku and spliced, colordlg/filedlgbrowser hand-ported, filedlg.rs kept on heap_* end to end because its pointers cross functions); propsys (hand port, $0; Wine's full propkey.h adopted, PKEYs the Rust needs defined locally since our generated libuuid holds 16-byte GUIDs only).
+  - Review every bought body against the C. Haiku's crypt32 `get_cng_sign_alg` came back with every strcmp inverted.
+  - The bought oleaut32 bodies stay in `~/vibeos-rust-staging/oleaut32-tier5/` as references.
+- **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165, crypt32 $0.1325, propsys $0, comdlg32 $0.11.
+- **Next:**
+  1. The rest of Tier 5 at wine-11.19. `python3 tools/wine_pin.py sweep` prints the worklist: every flipped Wine DLL not at the pin, measured from its Rust. Rerun 2026-12-08 16:30, after the baseline-floor fix (the earlier run undercounted):
+     - Real ports, in order: msi 33 + 60, dmusic 27, ddraw 27, sxs 20, rpcrt4 16, wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - **OLDER_THAN_C (REAL):** rpcrt4 `cstub.c`. Same shape as stg_prop: the Rust lacks fixes our C had.
+     - **comdlg32 `itemdlg.c` is NOT owed at 0x502.** The whole file is `#if (DLL_EXPORT_VERSION >= 0x600)`, we build 0x502, so `itemdlg.rs` is only its type preamble and the "22 changed" are compiled out on both sides. Raising the export version makes it a full 4.8k-line translation, not a forward port.
+     - **Between a C sync and its Rust port, C-vs-Rust oracles show SYNC DRIFT, not Rust bugs.** The `<module>_c` oracle builds from the synced C, the shipping DLL is still the older Rust: don't chase a modrun/difftest diff in that window (comdlg32 was in it from 306063417e3 to its port).
+     - **d3d11: 347 changed + 51, real.** Its C (and the Rust translated from it in b619f803169) is the wine-10.0 directx reimport `4513c2d95a3`. The drift follows wined3d's API, and wined3d is untranslated C, also at 10.0. So it needs a wined3d/dxgi/d3d* reimport together, which is control-plane's call. It is not in this queue.
+     - **msxml3: 1233 changed, 223 removed.** Wine replaced its XML stack, so this is a re-intake decision, not a drift port. Ask before spending on it.
+     - Check-lists only (names can't place them): wordpad 47, dinput 24, wbemprox 22, d3d10 10, activeds 10, plus a handful of 1-4.
+     - 19 DLLs are already current.
+     - No upstream C (spec-only in Wine 11): twain_32, usp10.
+     - inetcpl and winmine are not Wine modules here. wined3d DOES have a crate: `d3dwine-rust` (it builds as d3dwine.dll), cohab-flipped over 29 files.
+     **DirectX + msxml3 re-intake (user-approved 2026-12-08, via control-plane).** d3dx9_36 now rides it:
+     - Wine 11 d3dx9 imports `vkd3d_D3DCompile2VKD3D` from wined3d (which bundles vkd3d), so its C cannot link before wined3d moves. The 11.19 C sync is done and PARKED on branch `park/d3dx9-11.19-c` (stash commit 019ed4c059a; includes d3dx_helpers.c/bcdec.h/stb_dxt.h, the 21 cells' source lists, and the D3DX SDK header fixes). Keep `txc_*dxtn.c` on disk: dxtn.dll builds from them.
+     - Priced at $0 (calibrated on the printdlg/filedlg Haiku buys, ~$1.6 per M C chars, a FLOOR): DirectX Rust ~$2.08 at 11.19 / $2.32 at 11.23, msxml3 ~$1.05 / $1.10. 11.23 drags nothing outside the stack (public IDLs unchanged; wine/wined3d.h, wine/vulkan.h and vkd3d 2.2 move with it). Recommended 11.23, awaiting control-plane: pin -> 11.23, vkd3d bump alone (smoke x3 + D3D), C sync + `_c` oracles, then buys wined3d / d3d11+d3d10 / ddraw+d3d8+d3d9, dxgi after research's fsaudit-2 @ 2ea689bf08b lands, d3dx9_36, msxml3.
+     Then d3dx9_36 (ownership confirmed by control-plane 2026-12-08). Before translating it:
+     - Merge dx-d2d1 @ d5eb89aed09, or wait for d2d1 to land. It carries three rustconv fixes a d3dx crate needs: widl struct-return wrappers, widl overload slots, and crate-repair `.as_ref()` inside `offset_of!`.
+     - On i386, LLVM folds `(float)sqrt(x)` into `_sqrtf`, which our ucrtbase does not export, and d3dx9 math will hit it. Ask smp-bringup how d2d1 handled it.
+  2. Then bump the Wine pin to the latest tag (wine-11.23 as of 2026-12-08) as ONE step, and let `wine_pin baseline` count the delta. control-plane asked for this; don't move the pin mid-Tier-5.
+  3. ReactOS upstream 9425bc51790 `[SNDVOL32]` horizontal scrollbar in low-res (#9313, 481+/22-). sndvol32 is Rust-flipped (sndvol32-rust), so this is a drift port, not a plain merge. Take it in the next ReactOS sync.
+- **Owed:**
+  - A VarDecDiv/VarAnd `difftest-contract`.
+  - ole32 ring stg_prop still uses enumx enumerators.
+  - The com-sys PROPVARIANT bindgen is stale (no `cac`).
+  - The usbdex rework, NTUSER keyboard, ARM64 headers and NT5 `*_ALL_ACCESS` (table below).
+  - After lint-rs's `widl-to-rust-native` lands, regenerate size/offset checks with `tools/codegen layout-checks`, not the retired `verify_sizes.py`/`verify_offsets.py`.
+
+## Earlier RESUME HERE (2026-12-07 night; superseded)
+
+- **Landing:** `upstream-sync-2 @ ac35fbdce79` replaced 8b5b16f0781 in integrator batch 286, which the integrator is gating SOLO. It is the amstream/qedit flip plus the ole32/oleaut32 Tier-5 integration. Later commits have NOT been sent yet: 8ec855f25ad (wine_pin baseline), 2398d48780a (mlang C sync), bf459ae60d2 (mlang port + scan_guid_values zero/IDL GUIDs + usbaudio/cdrom GUID fixes). Check `./vibeos-cli land-status --tip ac35fbdce79`.
+- **Tier 5 method (changed tonight):** measure each Rust DLL from the Wine tag its RUST follows with `python3 tools/wine_pin.py baseline <module> --rust <crate>/src --c-was <tag>`, not old-C -> pin (the method is in `wine-upstream-intake-plan.md`, Phase 3). Record the verdict in `flipped-drift-queue.md`'s status column.
+  - Done: ole32, oleaut32 and mlang.
+  - Hand-porting beat buying for all three. The bought oleaut32 bodies are written against accessors the crates don't use; they stay in `~/vibeos-rust-staging/oleaut32-tier5/` as references.
+- **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0 (hand port), qcap $0.2886, devenum $0.1165.
+- **Next:**
+  1. qcap/devenum: their bodies are bought and their crates are untracked WIP in this tree. Fix the 6 `verify_match_consts` DEVICE_* catch-alls and the qcap avimux `.expect()`s, then integrate, flip, gate and send.
+  2. The rest of Tier 5 via `wine_pin baseline`, then d3dx9_36.
+- **Owed:**
+  - A VarDecDiv/VarAnd `difftest-contract`.
+  - ole32 ring stg_prop still uses enumx enumerators.
+  - The com-sys PROPVARIANT bindgen is stale (no `cac`).
+  - The usbdex rework, NTUSER keyboard, ARM64 headers and NT5 `*_ALL_ACCESS` (table below).
+
+## Earlier RESUME HERE (2026-12-06, parked for the weekly usage limit; superseded)
+
+- **Landing:** `upstream-sync-2 @ b30c8a220db` is in the integrator's batch 286: the wine-11.19 syncs of amstream, devenum and qcap; the amstream-rust and qedit-rust crates (built, NOT flipped); the `wine/debug.h` debugstr_fourcc guard; and `tools/flipped_upstream_drift.py` with `flipped-drift-queue.md`, which control-plane is fanning out to lanes. Check `./vibeos-cli land-status --tip b30c8a220db`.
+- **In flight at park:** `/tmp/claude-1000/s/609209636234/grade-ds3.sh`, logs `ds3-*.log` beside it. It builds amd64 with rostests, runs the amstream and qedit winetests on the C (`--payload dshowwinetest`), applies the flip stash, runs them again on the Rust, then sets rostests OFF, builds all 3 arches and smokes all 3.
+- **The flip is NOT committed:** it is stash `d8555db27e9a` ("amstream+qedit flip v2 (body first)"), and the script applies it, so the tree may be flipped right now.
+  - Next: compare the C and Rust winetest counts from the two smoke `summary.json`s.
+  - If the Rust is at least as good, commit the flip plus `tools/codegen cargo-cell --clib-recipes`, which clears `clib_recipes_fresh`, and send it to the integrator.
+- **Grading run finished at 12:08 on 2026-12-06:**
+  - Every rc was 0. The test executables built and the payload built and booted, for both the C (`/tmp/vibeos-cli/20261206-094051-6AxUeZ-smoke-amd64`) and the Rust (`.../20261206-105836-02fnip-smoke-amd64`).
+  - With the flip applied, all 3 arches built and all 3 smokes booted (WARN means a warm build only).
+  - The per-suite test counts are NOT yet read: `grep 'tests executed'` matched nothing in full.log. Look in the run dir for the payload's own log first.
+  - The tree is left FLIPPED and uncommitted (the same content as stash d8555db27e9a).
+- **Next after that:** buy qcap and devenum with Haiku, $5 cap each, at their synced C. Then wine_pin d3dx9_36 to 11.19 and buy it.
+
+## Earlier RESUME HERE (2026-12-04, overnight; branch `upstream-sync-2`)
 
 **The 2026-12 sync.** Merge `f10c6e53844` takes upstream `80dec44f649..539b424a612`
 (2026-10-31..12-02, 163 commits, 66 conflicts; every resolution is in its commit message),

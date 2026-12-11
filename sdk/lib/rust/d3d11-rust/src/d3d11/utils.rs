@@ -221,118 +221,118 @@ pub unsafe extern "C" fn wined3d_primitive_type_from_d3d11_primitive_topology(
 #[no_mangle]
 pub unsafe extern "C" fn dxgi_format_from_wined3dformat(format: wined3d_format_id) -> DXGI_FORMAT {
     match format as ::core::ffi::c_uint {
-        WINED3DFMT_UNKNOWN => return DXGI_FORMAT_UNKNOWN,
-        WINED3DFMT_R32G32B32A32_TYPELESS => return DXGI_FORMAT_R32G32B32A32_TYPELESS,
-        WINED3DFMT_R32G32B32A32_FLOAT => return DXGI_FORMAT_R32G32B32A32_FLOAT,
-        WINED3DFMT_R32G32B32A32_UINT => return DXGI_FORMAT_R32G32B32A32_UINT,
-        WINED3DFMT_R32G32B32A32_SINT => return DXGI_FORMAT_R32G32B32A32_SINT,
-        WINED3DFMT_R32G32B32_TYPELESS => return DXGI_FORMAT_R32G32B32_TYPELESS,
-        WINED3DFMT_R32G32B32_FLOAT => return DXGI_FORMAT_R32G32B32_FLOAT,
-        WINED3DFMT_R32G32B32_UINT => return DXGI_FORMAT_R32G32B32_UINT,
-        WINED3DFMT_R32G32B32_SINT => return DXGI_FORMAT_R32G32B32_SINT,
-        WINED3DFMT_R16G16B16A16_TYPELESS => return DXGI_FORMAT_R16G16B16A16_TYPELESS,
-        WINED3DFMT_R16G16B16A16_FLOAT => return DXGI_FORMAT_R16G16B16A16_FLOAT,
-        WINED3DFMT_R16G16B16A16_UNORM => return DXGI_FORMAT_R16G16B16A16_UNORM,
-        WINED3DFMT_R16G16B16A16_UINT => return DXGI_FORMAT_R16G16B16A16_UINT,
-        WINED3DFMT_R16G16B16A16_SNORM => return DXGI_FORMAT_R16G16B16A16_SNORM,
-        WINED3DFMT_R16G16B16A16_SINT => return DXGI_FORMAT_R16G16B16A16_SINT,
-        WINED3DFMT_R32G32_TYPELESS => return DXGI_FORMAT_R32G32_TYPELESS,
-        WINED3DFMT_R32G32_FLOAT => return DXGI_FORMAT_R32G32_FLOAT,
-        WINED3DFMT_R32G32_UINT => return DXGI_FORMAT_R32G32_UINT,
-        WINED3DFMT_R32G32_SINT => return DXGI_FORMAT_R32G32_SINT,
-        WINED3DFMT_R32G8X24_TYPELESS => return DXGI_FORMAT_R32G8X24_TYPELESS,
-        WINED3DFMT_D32_FLOAT_S8X24_UINT => return DXGI_FORMAT_D32_FLOAT_S8X24_UINT,
-        WINED3DFMT_R32_FLOAT_X8X24_TYPELESS => return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS,
-        WINED3DFMT_X32_TYPELESS_G8X24_UINT => return DXGI_FORMAT_X32_TYPELESS_G8X24_UINT,
-        WINED3DFMT_R10G10B10A2_TYPELESS => return DXGI_FORMAT_R10G10B10A2_TYPELESS,
-        WINED3DFMT_R10G10B10A2_UNORM => return DXGI_FORMAT_R10G10B10A2_UNORM,
-        WINED3DFMT_R10G10B10A2_UINT => return DXGI_FORMAT_R10G10B10A2_UINT,
-        WINED3DFMT_R11G11B10_FLOAT => return DXGI_FORMAT_R11G11B10_FLOAT,
-        WINED3DFMT_R8G8B8A8_TYPELESS => return DXGI_FORMAT_R8G8B8A8_TYPELESS,
-        WINED3DFMT_R8G8B8A8_UNORM => return DXGI_FORMAT_R8G8B8A8_UNORM,
-        WINED3DFMT_R8G8B8A8_UNORM_SRGB => return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
-        WINED3DFMT_R8G8B8A8_UINT => return DXGI_FORMAT_R8G8B8A8_UINT,
-        WINED3DFMT_R8G8B8A8_SNORM => return DXGI_FORMAT_R8G8B8A8_SNORM,
-        WINED3DFMT_R8G8B8A8_SINT => return DXGI_FORMAT_R8G8B8A8_SINT,
-        WINED3DFMT_R16G16_TYPELESS => return DXGI_FORMAT_R16G16_TYPELESS,
-        WINED3DFMT_R16G16_FLOAT => return DXGI_FORMAT_R16G16_FLOAT,
-        WINED3DFMT_R16G16_UNORM => return DXGI_FORMAT_R16G16_UNORM,
-        WINED3DFMT_R16G16_UINT => return DXGI_FORMAT_R16G16_UINT,
-        WINED3DFMT_R16G16_SNORM => return DXGI_FORMAT_R16G16_SNORM,
-        WINED3DFMT_R16G16_SINT => return DXGI_FORMAT_R16G16_SINT,
-        WINED3DFMT_R32_TYPELESS => return DXGI_FORMAT_R32_TYPELESS,
-        WINED3DFMT_D32_FLOAT => return DXGI_FORMAT_D32_FLOAT,
-        WINED3DFMT_R32_FLOAT => return DXGI_FORMAT_R32_FLOAT,
-        WINED3DFMT_R32_UINT => return DXGI_FORMAT_R32_UINT,
-        WINED3DFMT_R32_SINT => return DXGI_FORMAT_R32_SINT,
-        WINED3DFMT_R24G8_TYPELESS => return DXGI_FORMAT_R24G8_TYPELESS,
-        WINED3DFMT_D24_UNORM_S8_UINT => return DXGI_FORMAT_D24_UNORM_S8_UINT,
-        WINED3DFMT_R24_UNORM_X8_TYPELESS => return DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
-        WINED3DFMT_X24_TYPELESS_G8_UINT => return DXGI_FORMAT_X24_TYPELESS_G8_UINT,
-        WINED3DFMT_R8G8_TYPELESS => return DXGI_FORMAT_R8G8_TYPELESS,
-        WINED3DFMT_R8G8_UNORM => return DXGI_FORMAT_R8G8_UNORM,
-        WINED3DFMT_R8G8_UINT => return DXGI_FORMAT_R8G8_UINT,
-        WINED3DFMT_R8G8_SNORM => return DXGI_FORMAT_R8G8_SNORM,
-        WINED3DFMT_R8G8_SINT => return DXGI_FORMAT_R8G8_SINT,
-        WINED3DFMT_R16_TYPELESS => return DXGI_FORMAT_R16_TYPELESS,
-        WINED3DFMT_R16_FLOAT => return DXGI_FORMAT_R16_FLOAT,
-        WINED3DFMT_D16_UNORM => return DXGI_FORMAT_D16_UNORM,
-        WINED3DFMT_R16_UNORM => return DXGI_FORMAT_R16_UNORM,
-        WINED3DFMT_R16_UINT => return DXGI_FORMAT_R16_UINT,
-        WINED3DFMT_R16_SNORM => return DXGI_FORMAT_R16_SNORM,
-        WINED3DFMT_R16_SINT => return DXGI_FORMAT_R16_SINT,
-        WINED3DFMT_R8_TYPELESS => return DXGI_FORMAT_R8_TYPELESS,
-        WINED3DFMT_R8_UNORM => return DXGI_FORMAT_R8_UNORM,
-        WINED3DFMT_R8_UINT => return DXGI_FORMAT_R8_UINT,
-        WINED3DFMT_R8_SNORM => return DXGI_FORMAT_R8_SNORM,
-        WINED3DFMT_R8_SINT => return DXGI_FORMAT_R8_SINT,
-        WINED3DFMT_A8_UNORM => return DXGI_FORMAT_A8_UNORM,
-        WINED3DFMT_R1_UNORM => return DXGI_FORMAT_R1_UNORM,
-        WINED3DFMT_R9G9B9E5_SHAREDEXP => return DXGI_FORMAT_R9G9B9E5_SHAREDEXP,
-        WINED3DFMT_R8G8_B8G8_UNORM => return DXGI_FORMAT_R8G8_B8G8_UNORM,
-        WINED3DFMT_G8R8_G8B8_UNORM => return DXGI_FORMAT_G8R8_G8B8_UNORM,
-        WINED3DFMT_BC1_TYPELESS => return DXGI_FORMAT_BC1_TYPELESS,
-        WINED3DFMT_BC1_UNORM => return DXGI_FORMAT_BC1_UNORM,
-        WINED3DFMT_BC1_UNORM_SRGB => return DXGI_FORMAT_BC1_UNORM_SRGB,
-        WINED3DFMT_BC2_TYPELESS => return DXGI_FORMAT_BC2_TYPELESS,
-        WINED3DFMT_BC2_UNORM => return DXGI_FORMAT_BC2_UNORM,
-        WINED3DFMT_BC2_UNORM_SRGB => return DXGI_FORMAT_BC2_UNORM_SRGB,
-        WINED3DFMT_BC3_TYPELESS => return DXGI_FORMAT_BC3_TYPELESS,
-        WINED3DFMT_BC3_UNORM => return DXGI_FORMAT_BC3_UNORM,
-        WINED3DFMT_BC3_UNORM_SRGB => return DXGI_FORMAT_BC3_UNORM_SRGB,
-        WINED3DFMT_BC4_TYPELESS => return DXGI_FORMAT_BC4_TYPELESS,
-        WINED3DFMT_BC4_UNORM => return DXGI_FORMAT_BC4_UNORM,
-        WINED3DFMT_BC4_SNORM => return DXGI_FORMAT_BC4_SNORM,
-        WINED3DFMT_BC5_TYPELESS => return DXGI_FORMAT_BC5_TYPELESS,
-        WINED3DFMT_BC5_UNORM => return DXGI_FORMAT_BC5_UNORM,
-        WINED3DFMT_BC5_SNORM => return DXGI_FORMAT_BC5_SNORM,
-        WINED3DFMT_B5G6R5_UNORM => return DXGI_FORMAT_B5G6R5_UNORM,
-        WINED3DFMT_B5G5R5A1_UNORM => return DXGI_FORMAT_B5G5R5A1_UNORM,
-        WINED3DFMT_B8G8R8A8_UNORM => return DXGI_FORMAT_B8G8R8A8_UNORM,
-        WINED3DFMT_B8G8R8X8_UNORM => return DXGI_FORMAT_B8G8R8X8_UNORM,
-        WINED3DFMT_R10G10B10_XR_BIAS_A2_UNORM => return DXGI_FORMAT_R10G10B10_XR_BIAS_A2_UNORM,
-        WINED3DFMT_B8G8R8A8_TYPELESS => return DXGI_FORMAT_B8G8R8A8_TYPELESS,
-        WINED3DFMT_B8G8R8A8_UNORM_SRGB => return DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
-        WINED3DFMT_B8G8R8X8_TYPELESS => return DXGI_FORMAT_B8G8R8X8_TYPELESS,
-        WINED3DFMT_B8G8R8X8_UNORM_SRGB => return DXGI_FORMAT_B8G8R8X8_UNORM_SRGB,
-        WINED3DFMT_BC6H_TYPELESS => return DXGI_FORMAT_BC6H_TYPELESS,
-        WINED3DFMT_BC6H_UF16 => return DXGI_FORMAT_BC6H_UF16,
-        WINED3DFMT_BC6H_SF16 => return DXGI_FORMAT_BC6H_SF16,
-        WINED3DFMT_BC7_TYPELESS => return DXGI_FORMAT_BC7_TYPELESS,
-        WINED3DFMT_BC7_UNORM => return DXGI_FORMAT_BC7_UNORM,
-        WINED3DFMT_BC7_UNORM_SRGB => return DXGI_FORMAT_BC7_UNORM_SRGB,
-        WINED3DFMT_NV12 => return DXGI_FORMAT_NV12,
-        WINED3DFMT_YUY2 => return DXGI_FORMAT_YUY2,
-        WINED3DFMT_B4G4R4A4_UNORM => return DXGI_FORMAT_B4G4R4A4_UNORM,
+        WINED3DFMT_UNKNOWN => DXGI_FORMAT_UNKNOWN,
+        WINED3DFMT_R32G32B32A32_TYPELESS => DXGI_FORMAT_R32G32B32A32_TYPELESS,
+        WINED3DFMT_R32G32B32A32_FLOAT => DXGI_FORMAT_R32G32B32A32_FLOAT,
+        WINED3DFMT_R32G32B32A32_UINT => DXGI_FORMAT_R32G32B32A32_UINT,
+        WINED3DFMT_R32G32B32A32_SINT => DXGI_FORMAT_R32G32B32A32_SINT,
+        WINED3DFMT_R32G32B32_TYPELESS => DXGI_FORMAT_R32G32B32_TYPELESS,
+        WINED3DFMT_R32G32B32_FLOAT => DXGI_FORMAT_R32G32B32_FLOAT,
+        WINED3DFMT_R32G32B32_UINT => DXGI_FORMAT_R32G32B32_UINT,
+        WINED3DFMT_R32G32B32_SINT => DXGI_FORMAT_R32G32B32_SINT,
+        WINED3DFMT_R16G16B16A16_TYPELESS => DXGI_FORMAT_R16G16B16A16_TYPELESS,
+        WINED3DFMT_R16G16B16A16_FLOAT => DXGI_FORMAT_R16G16B16A16_FLOAT,
+        WINED3DFMT_R16G16B16A16_UNORM => DXGI_FORMAT_R16G16B16A16_UNORM,
+        WINED3DFMT_R16G16B16A16_UINT => DXGI_FORMAT_R16G16B16A16_UINT,
+        WINED3DFMT_R16G16B16A16_SNORM => DXGI_FORMAT_R16G16B16A16_SNORM,
+        WINED3DFMT_R16G16B16A16_SINT => DXGI_FORMAT_R16G16B16A16_SINT,
+        WINED3DFMT_R32G32_TYPELESS => DXGI_FORMAT_R32G32_TYPELESS,
+        WINED3DFMT_R32G32_FLOAT => DXGI_FORMAT_R32G32_FLOAT,
+        WINED3DFMT_R32G32_UINT => DXGI_FORMAT_R32G32_UINT,
+        WINED3DFMT_R32G32_SINT => DXGI_FORMAT_R32G32_SINT,
+        WINED3DFMT_R32G8X24_TYPELESS => DXGI_FORMAT_R32G8X24_TYPELESS,
+        WINED3DFMT_D32_FLOAT_S8X24_UINT => DXGI_FORMAT_D32_FLOAT_S8X24_UINT,
+        WINED3DFMT_R32_FLOAT_X8X24_TYPELESS => DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS,
+        WINED3DFMT_X32_TYPELESS_G8X24_UINT => DXGI_FORMAT_X32_TYPELESS_G8X24_UINT,
+        WINED3DFMT_R10G10B10A2_TYPELESS => DXGI_FORMAT_R10G10B10A2_TYPELESS,
+        WINED3DFMT_R10G10B10A2_UNORM => DXGI_FORMAT_R10G10B10A2_UNORM,
+        WINED3DFMT_R10G10B10A2_UINT => DXGI_FORMAT_R10G10B10A2_UINT,
+        WINED3DFMT_R11G11B10_FLOAT => DXGI_FORMAT_R11G11B10_FLOAT,
+        WINED3DFMT_R8G8B8A8_TYPELESS => DXGI_FORMAT_R8G8B8A8_TYPELESS,
+        WINED3DFMT_R8G8B8A8_UNORM => DXGI_FORMAT_R8G8B8A8_UNORM,
+        WINED3DFMT_R8G8B8A8_UNORM_SRGB => DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
+        WINED3DFMT_R8G8B8A8_UINT => DXGI_FORMAT_R8G8B8A8_UINT,
+        WINED3DFMT_R8G8B8A8_SNORM => DXGI_FORMAT_R8G8B8A8_SNORM,
+        WINED3DFMT_R8G8B8A8_SINT => DXGI_FORMAT_R8G8B8A8_SINT,
+        WINED3DFMT_R16G16_TYPELESS => DXGI_FORMAT_R16G16_TYPELESS,
+        WINED3DFMT_R16G16_FLOAT => DXGI_FORMAT_R16G16_FLOAT,
+        WINED3DFMT_R16G16_UNORM => DXGI_FORMAT_R16G16_UNORM,
+        WINED3DFMT_R16G16_UINT => DXGI_FORMAT_R16G16_UINT,
+        WINED3DFMT_R16G16_SNORM => DXGI_FORMAT_R16G16_SNORM,
+        WINED3DFMT_R16G16_SINT => DXGI_FORMAT_R16G16_SINT,
+        WINED3DFMT_R32_TYPELESS => DXGI_FORMAT_R32_TYPELESS,
+        WINED3DFMT_D32_FLOAT => DXGI_FORMAT_D32_FLOAT,
+        WINED3DFMT_R32_FLOAT => DXGI_FORMAT_R32_FLOAT,
+        WINED3DFMT_R32_UINT => DXGI_FORMAT_R32_UINT,
+        WINED3DFMT_R32_SINT => DXGI_FORMAT_R32_SINT,
+        WINED3DFMT_R24G8_TYPELESS => DXGI_FORMAT_R24G8_TYPELESS,
+        WINED3DFMT_D24_UNORM_S8_UINT => DXGI_FORMAT_D24_UNORM_S8_UINT,
+        WINED3DFMT_R24_UNORM_X8_TYPELESS => DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
+        WINED3DFMT_X24_TYPELESS_G8_UINT => DXGI_FORMAT_X24_TYPELESS_G8_UINT,
+        WINED3DFMT_R8G8_TYPELESS => DXGI_FORMAT_R8G8_TYPELESS,
+        WINED3DFMT_R8G8_UNORM => DXGI_FORMAT_R8G8_UNORM,
+        WINED3DFMT_R8G8_UINT => DXGI_FORMAT_R8G8_UINT,
+        WINED3DFMT_R8G8_SNORM => DXGI_FORMAT_R8G8_SNORM,
+        WINED3DFMT_R8G8_SINT => DXGI_FORMAT_R8G8_SINT,
+        WINED3DFMT_R16_TYPELESS => DXGI_FORMAT_R16_TYPELESS,
+        WINED3DFMT_R16_FLOAT => DXGI_FORMAT_R16_FLOAT,
+        WINED3DFMT_D16_UNORM => DXGI_FORMAT_D16_UNORM,
+        WINED3DFMT_R16_UNORM => DXGI_FORMAT_R16_UNORM,
+        WINED3DFMT_R16_UINT => DXGI_FORMAT_R16_UINT,
+        WINED3DFMT_R16_SNORM => DXGI_FORMAT_R16_SNORM,
+        WINED3DFMT_R16_SINT => DXGI_FORMAT_R16_SINT,
+        WINED3DFMT_R8_TYPELESS => DXGI_FORMAT_R8_TYPELESS,
+        WINED3DFMT_R8_UNORM => DXGI_FORMAT_R8_UNORM,
+        WINED3DFMT_R8_UINT => DXGI_FORMAT_R8_UINT,
+        WINED3DFMT_R8_SNORM => DXGI_FORMAT_R8_SNORM,
+        WINED3DFMT_R8_SINT => DXGI_FORMAT_R8_SINT,
+        WINED3DFMT_A8_UNORM => DXGI_FORMAT_A8_UNORM,
+        WINED3DFMT_R1_UNORM => DXGI_FORMAT_R1_UNORM,
+        WINED3DFMT_R9G9B9E5_SHAREDEXP => DXGI_FORMAT_R9G9B9E5_SHAREDEXP,
+        WINED3DFMT_R8G8_B8G8_UNORM => DXGI_FORMAT_R8G8_B8G8_UNORM,
+        WINED3DFMT_G8R8_G8B8_UNORM => DXGI_FORMAT_G8R8_G8B8_UNORM,
+        WINED3DFMT_BC1_TYPELESS => DXGI_FORMAT_BC1_TYPELESS,
+        WINED3DFMT_BC1_UNORM => DXGI_FORMAT_BC1_UNORM,
+        WINED3DFMT_BC1_UNORM_SRGB => DXGI_FORMAT_BC1_UNORM_SRGB,
+        WINED3DFMT_BC2_TYPELESS => DXGI_FORMAT_BC2_TYPELESS,
+        WINED3DFMT_BC2_UNORM => DXGI_FORMAT_BC2_UNORM,
+        WINED3DFMT_BC2_UNORM_SRGB => DXGI_FORMAT_BC2_UNORM_SRGB,
+        WINED3DFMT_BC3_TYPELESS => DXGI_FORMAT_BC3_TYPELESS,
+        WINED3DFMT_BC3_UNORM => DXGI_FORMAT_BC3_UNORM,
+        WINED3DFMT_BC3_UNORM_SRGB => DXGI_FORMAT_BC3_UNORM_SRGB,
+        WINED3DFMT_BC4_TYPELESS => DXGI_FORMAT_BC4_TYPELESS,
+        WINED3DFMT_BC4_UNORM => DXGI_FORMAT_BC4_UNORM,
+        WINED3DFMT_BC4_SNORM => DXGI_FORMAT_BC4_SNORM,
+        WINED3DFMT_BC5_TYPELESS => DXGI_FORMAT_BC5_TYPELESS,
+        WINED3DFMT_BC5_UNORM => DXGI_FORMAT_BC5_UNORM,
+        WINED3DFMT_BC5_SNORM => DXGI_FORMAT_BC5_SNORM,
+        WINED3DFMT_B5G6R5_UNORM => DXGI_FORMAT_B5G6R5_UNORM,
+        WINED3DFMT_B5G5R5A1_UNORM => DXGI_FORMAT_B5G5R5A1_UNORM,
+        WINED3DFMT_B8G8R8A8_UNORM => DXGI_FORMAT_B8G8R8A8_UNORM,
+        WINED3DFMT_B8G8R8X8_UNORM => DXGI_FORMAT_B8G8R8X8_UNORM,
+        WINED3DFMT_R10G10B10_XR_BIAS_A2_UNORM => DXGI_FORMAT_R10G10B10_XR_BIAS_A2_UNORM,
+        WINED3DFMT_B8G8R8A8_TYPELESS => DXGI_FORMAT_B8G8R8A8_TYPELESS,
+        WINED3DFMT_B8G8R8A8_UNORM_SRGB => DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
+        WINED3DFMT_B8G8R8X8_TYPELESS => DXGI_FORMAT_B8G8R8X8_TYPELESS,
+        WINED3DFMT_B8G8R8X8_UNORM_SRGB => DXGI_FORMAT_B8G8R8X8_UNORM_SRGB,
+        WINED3DFMT_BC6H_TYPELESS => DXGI_FORMAT_BC6H_TYPELESS,
+        WINED3DFMT_BC6H_UF16 => DXGI_FORMAT_BC6H_UF16,
+        WINED3DFMT_BC6H_SF16 => DXGI_FORMAT_BC6H_SF16,
+        WINED3DFMT_BC7_TYPELESS => DXGI_FORMAT_BC7_TYPELESS,
+        WINED3DFMT_BC7_UNORM => DXGI_FORMAT_BC7_UNORM,
+        WINED3DFMT_BC7_UNORM_SRGB => DXGI_FORMAT_BC7_UNORM_SRGB,
+        WINED3DFMT_NV12_PLANAR => DXGI_FORMAT_NV12,
+        WINED3DFMT_YUY2 => DXGI_FORMAT_YUY2,
+        WINED3DFMT_B4G4R4A4_UNORM => DXGI_FORMAT_B4G4R4A4_UNORM,
         _ => {
             WINE_FIXME!("Unhandled wined3d format %#x.\n", format as ::core::ffi::c_uint);
-            return DXGI_FORMAT_UNKNOWN;
+            DXGI_FORMAT_UNKNOWN
         }
     }
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3dformat_from_dxgi_format(format: DXGI_FORMAT) -> wined3d_format_id {
-    match format {
+    match format as ::core::ffi::c_uint {
         DXGI_FORMAT_UNKNOWN => return WINED3DFMT_UNKNOWN,
         DXGI_FORMAT_R32G32B32A32_TYPELESS => return WINED3DFMT_R32G32B32A32_TYPELESS,
         DXGI_FORMAT_R32G32B32A32_FLOAT => return WINED3DFMT_R32G32B32A32_FLOAT,
@@ -433,7 +433,7 @@ pub unsafe extern "C" fn wined3dformat_from_dxgi_format(format: DXGI_FORMAT) -> 
         DXGI_FORMAT_BC7_TYPELESS => return WINED3DFMT_BC7_TYPELESS,
         DXGI_FORMAT_BC7_UNORM => return WINED3DFMT_BC7_UNORM,
         DXGI_FORMAT_BC7_UNORM_SRGB => return WINED3DFMT_BC7_UNORM_SRGB,
-        DXGI_FORMAT_NV12 => return WINED3DFMT_NV12,
+        DXGI_FORMAT_NV12 => return WINED3DFMT_NV12_PLANAR,
         DXGI_FORMAT_YUY2 => return WINED3DFMT_YUY2,
         DXGI_FORMAT_B4G4R4A4_UNORM => return WINED3DFMT_B4G4R4A4_UNORM,
         _ => {
@@ -455,12 +455,26 @@ pub unsafe extern "C" fn wined3d_getdata_flags_from_d3d11_async_getdata_flags(
     return WINED3DGETDATA_FLUSH as ::core::ffi::c_uint;
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_usage_from_d3d11(usage: D3D11_USAGE) -> DWORD {
+pub unsafe extern "C" fn wined3d_usage_from_d3d11(usage: D3D11_USAGE, misc_flags: UINT) -> uint32_t {
     let mut wined3d_usage: DWORD = 0 as DWORD;
-    if usage as ::core::ffi::c_uint == D3D11_USAGE_DYNAMIC as ::core::ffi::c_uint {
+
+    if usage as UINT == D3D11_USAGE_DYNAMIC as UINT {
         wined3d_usage |= WINED3DUSAGE_DYNAMIC as DWORD;
     }
-    wined3d_usage
+    if misc_flags & D3D11_RESOURCE_MISC_SHARED as UINT != 0 {
+        wined3d_usage |= WINED3DUSAGE_SHARED as DWORD;
+    }
+    if misc_flags & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX as UINT != 0 {
+        wined3d_usage |= (WINED3DUSAGE_SHARED | WINED3DUSAGE_SHARED_KEYED_MUTEX) as DWORD;
+    }
+    if misc_flags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE as UINT != 0 {
+        wined3d_usage |= WINED3DUSAGE_SHARED_NT_HANDLE as DWORD;
+    }
+    if misc_flags & D3D11_RESOURCE_MISC_GENERATE_MIPS as UINT != 0 {
+        wined3d_usage |= WINED3DUSAGE_GENERATE_MIPMAPS as DWORD;
+    }
+
+    wined3d_usage as uint32_t
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d11_usage_from_d3d10_usage(usage: D3D10_USAGE) -> D3D11_USAGE {
@@ -602,73 +616,6 @@ unsafe extern "C" fn d3d11_bind_flags_are_gpu_read_only(bind_flags: UINT) -> BOO
         | D3D11_BIND_SHADER_RESOURCE as BOOL;
 
     ((bind_flags & !(READ_ONLY_BIND_FLAGS as UINT)) == 0) as BOOL
-}
-#[no_mangle]
-pub unsafe extern "C" fn validate_d3d11_resource_access_flags(resource_dimension: D3D11_RESOURCE_DIMENSION, usage: D3D11_USAGE, bind_flags: UINT, cpu_access_flags: UINT, feature_level: D3D_FEATURE_LEVEL) -> BOOL {
-    let is_texture: BOOL = (resource_dimension != D3D11_RESOURCE_DIMENSION_BUFFER) as BOOL;
-    'sw: {
-        match usage {
-            D3D11_USAGE_DEFAULT => {
-                if (bind_flags == D3D11_BIND_SHADER_RESOURCE && feature_level >= D3D_FEATURE_LEVEL_11_0)
-                    || (is_texture != 0 && bind_flags == D3D11_BIND_RENDER_TARGET)
-                    || bind_flags == D3D11_BIND_UNORDERED_ACCESS
-                {
-                    break 'sw;
-                }
-                if cpu_access_flags != 0 {
-                    WARN!(b"Default resources are not CPU accessible.\n\0".as_ptr() as PCHAR);
-                    return (FALSE) as BOOL;
-                }
-                break 'sw;
-            }
-            D3D11_USAGE_IMMUTABLE => {
-                if bind_flags == 0 {
-                    WARN!(b"Bind flags must be non-zero for immutable resources.\n\0".as_ptr() as PCHAR);
-                    return (FALSE) as BOOL;
-                }
-                if d3d11_bind_flags_are_gpu_read_only(bind_flags) == 0 {
-                    WARN!(b"Immutable resources cannot be writable by GPU.\n\0".as_ptr() as PCHAR);
-                    return (FALSE) as BOOL;
-                }
-                if cpu_access_flags != 0 {
-                    WARN!(b"Immutable resources are not CPU accessible.\n\0".as_ptr() as PCHAR);
-                    return (FALSE) as BOOL;
-                }
-                break 'sw;
-            }
-            D3D11_USAGE_DYNAMIC => {
-                if bind_flags == 0 {
-                    WARN!(b"Bind flags must be non-zero for dynamic resources.\n\0".as_ptr() as PCHAR);
-                    return (FALSE) as BOOL;
-                }
-                if d3d11_bind_flags_are_gpu_read_only(bind_flags) == 0 {
-                    WARN!(b"Dynamic resources cannot be writable by GPU.\n\0".as_ptr() as PCHAR);
-                    return (FALSE) as BOOL;
-                }
-                if cpu_access_flags != D3D11_CPU_ACCESS_WRITE {
-                    WARN!(b"CPU access must be D3D11_CPU_ACCESS_WRITE for dynamic resources.\n\0".as_ptr() as PCHAR);
-                    return FALSE as BOOL;
-                }
-                break 'sw;
-            }
-            D3D11_USAGE_STAGING => {
-                if bind_flags != 0 {
-                    WARN!(b"Invalid bind flags %#x for staging resources.\n\0".as_ptr() as PCHAR, bind_flags);
-                    return FALSE as BOOL;
-                }
-                if cpu_access_flags == 0 {
-                    WARN!(b"CPU access must be non-zero for staging resources.\n\0".as_ptr() as PCHAR);
-                    return FALSE as BOOL;
-                }
-                break 'sw;
-            }
-            _ => {
-                WARN!(b"Invalid usage %#x.\n\0".as_ptr() as PCHAR, usage as UINT);
-                return FALSE as BOOL;
-            }
-        }
-    }
-    (TRUE as i32)
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_resource_from_d3d11_resource(mut resource: *mut ID3D11Resource) -> *mut wined3d_resource {
@@ -1766,3 +1713,109 @@ pub unsafe extern "C" fn d3d_set_private_data_interface(store: *mut wined3d_priv
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+#[no_mangle]
+pub unsafe extern "C" fn validate_d3d11_resource_flags(
+    resource_dimension: D3D11_RESOURCE_DIMENSION,
+    usage: D3D11_USAGE,
+    bind_flags: UINT,
+    cpu_access_flags: UINT,
+    misc_flags: UINT,
+    feature_level: D3D_FEATURE_LEVEL,
+) -> bool {
+    let is_texture = resource_dimension != D3D11_RESOURCE_DIMENSION_BUFFER;
+
+    if (misc_flags & D3D11_RESOURCE_MISC_SHARED) != 0 && (misc_flags & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX) != 0 {
+        WARN!(b"D3D11_RESOURCE_MISC_SHARED used with D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX.\n\0".as_ptr() as PCHAR);
+        return ((FALSE) != 0);
+    }
+
+    if (misc_flags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE) != 0
+        && (misc_flags & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)) == 0
+    {
+        WARN!(b"D3D11_RESOURCE_MISC_SHARED_NTHANDLE used without sharing flags.\n\0".as_ptr() as PCHAR);
+        return ((FALSE) != 0);
+    }
+
+    if (misc_flags & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)) != 0 {
+        if usage == D3D11_USAGE_DYNAMIC || usage == D3D11_USAGE_IMMUTABLE {
+            WARN!(b"Resource sharing used with usage %#x.\n\0".as_ptr() as PCHAR, usage);
+            return ((FALSE) != 0);
+        }
+
+        if feature_level < D3D_FEATURE_LEVEL_10_0 {
+            WARN!(b"Resource sharing used with feature level %#x.\n\0".as_ptr() as PCHAR, feature_level);
+            return ((FALSE) != 0);
+        }
+    }
+
+    if (misc_flags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE) != 0 && usage == D3D11_USAGE_STAGING {
+        WARN!(b"D3D11_RESOURCE_MISC_SHARED_NTHANDLE used with D3D11_USAGE_STAGING.\n\0".as_ptr() as PCHAR);
+        return ((FALSE) != 0);
+    }
+
+    match usage {
+        D3D11_USAGE_DEFAULT => {
+            if (bind_flags == D3D11_BIND_SHADER_RESOURCE && feature_level >= D3D_FEATURE_LEVEL_11_0)
+                || (is_texture && bind_flags == D3D11_BIND_RENDER_TARGET)
+                || bind_flags == D3D11_BIND_UNORDERED_ACCESS
+            {
+                // fall through to the end of the switch
+            } else if cpu_access_flags != 0 {
+                WARN!(b"Default resources are not CPU accessible.\n\0".as_ptr() as PCHAR);
+                return ((FALSE) != 0);
+            }
+        }
+
+        D3D11_USAGE_IMMUTABLE => {
+            if bind_flags == 0 {
+                WARN!(b"Bind flags must be non-zero for immutable resources.\n\0".as_ptr() as PCHAR);
+                return ((FALSE) != 0);
+            }
+            if d3d11_bind_flags_are_gpu_read_only(bind_flags) == 0 {
+                WARN!(b"Immutable resources cannot be writable by GPU.\n\0".as_ptr() as PCHAR);
+                return ((FALSE) != 0);
+            }
+
+            if cpu_access_flags != 0 {
+                WARN!(b"Immutable resources are not CPU accessible.\n\0".as_ptr() as PCHAR);
+                return ((FALSE) != 0);
+            }
+        }
+
+        D3D11_USAGE_DYNAMIC => {
+            if bind_flags == 0 {
+                WARN!(b"Bind flags must be non-zero for dynamic resources.\n\0".as_ptr() as PCHAR);
+                return ((FALSE) != 0);
+            }
+            if d3d11_bind_flags_are_gpu_read_only(bind_flags) == 0 {
+                WARN!(b"Dynamic resources cannot be writable by GPU.\n\0".as_ptr() as PCHAR);
+                return ((FALSE) != 0);
+            }
+
+            if cpu_access_flags != D3D11_CPU_ACCESS_WRITE {
+                WARN!(b"CPU access must be D3D11_CPU_ACCESS_WRITE for dynamic resources.\n\0".as_ptr() as PCHAR);
+                return ((FALSE) != 0);
+            }
+        }
+
+        D3D11_USAGE_STAGING => {
+            if bind_flags != 0 {
+                WARN!(b"Invalid bind flags %#x for staging resources.\n\0".as_ptr() as PCHAR, bind_flags);
+                return false;
+            }
+
+            if cpu_access_flags == 0 {
+                WARN!(b"CPU access must be non-zero for staging resources.\n\0".as_ptr() as PCHAR);
+                return false;
+            }
+        }
+
+        _ => {
+            WARN!(b"Invalid usage %#x.\n\0".as_ptr() as PCHAR, usage);
+            return false;
+        }
+    }
+
+    return true;
+}

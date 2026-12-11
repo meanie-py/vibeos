@@ -620,3 +620,9 @@ macro_rules! CONV_LPARAMTOPOINT {
 #[allow(unused_imports)]
 pub(crate) use CONV_LPARAMTOPOINT;
 // ==== end port macros ====
+
+// wine-11.19 bodies (filedlg.c, colordlg.c). WINAPI: on i386 these are stdcall imports.
+extern "system" {
+    pub fn ReleaseStgMedium(pmedium: *mut STGMEDIUM);
+    pub fn MapDialogRect(hDlg: HWND, lpRect: *mut RECT) -> BOOL;
+}

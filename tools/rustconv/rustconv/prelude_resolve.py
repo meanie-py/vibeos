@@ -1908,6 +1908,8 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
 _CARGO_CELL = re.compile(r"\badd_cargo_module\(\s*\S+\s+([\w-]+-cargo)\b")
 # Delay imports count here too: cryptui's cell delay-imports wintrust and urlmon, and resolve
 # refused WinVerifyTrust / HlinkSimpleNavigateToString as "no import library this module links".
+# Delay imports too: devenum's cell delay-imports msvfw32 (the CMake `add_delay_importlibs`
+# it replaced), and resolve refused ICInfo/ICOpen/ICGetInfo/ICClose as "a header inline".
 _CELL_IMPORT = re.compile(r'\.(?:delay_)?import_lib\(\s*"([^"]+\.spec)"')
 
 
@@ -1962,11 +1964,16 @@ def _static_lib_symbols(
     for lib in [*linked, *(extra or [])]:
         if not re.fullmatch(r"[\w-]+", lib):
             continue
-        hits = sorted((repo / f"build-{arch}" / "sdk" / "lib").glob(f"**/lib{lib}.a"))
+        libdir = repo / f"build-{arch}" / "sdk" / "lib"
+        hits = sorted(libdir.glob(f"**/lib{lib}.a"))
         if not hits:
             continue
+        # ...and a cohab-flipped library's Rust half, which the C archive links through
+        # (`target_link_libraries(strmbase ${strmbase_rust_LIB})`). strmbase.a itself is
+        # only the stub, so qcap's strmbase_filter_init & co. read as "a header inline".
+        archives = [hits[0], *(p for p in hits[0].parent.glob(f"lib{lib}_rust.a"))]
         res = subprocess.run(
-            [str(nm), "--defined-only", "--extern-only", str(hits[0])],
+            [str(nm), "--defined-only", "--extern-only", *map(str, archives)],
             capture_output=True,
             text=True,
             check=False,
@@ -1975,8 +1982,11 @@ def _static_lib_symbols(
             parts = line.split()
             if len(parts) == 3:
                 sym = parts[2]
-                # i386 decorates C symbols with one leading underscore.
-                out.add(sym[1:] if arch == "i386" and sym.startswith("_") else sym)
+                # i386 decorates C symbols with one leading underscore, and stdcall ones
+                # with `@<argbytes>` too (`_CopyMediaType@8`); fastcall is `@Name@N`.
+                if arch == "i386":
+                    sym = re.sub(r"^[_@]|@\d+$", "", sym)
+                out.add(sym)
     return out
 
 
@@ -2422,7 +2432,10 @@ def render_facts(facts: dict[str, tuple[str, int | str, str]]) -> str:
         if ty.startswith("*"):
             ty = ty[1:]
             literal = f"0x{value & 0xFFFFFFFFFFFFFFFF:X}usize as {ty}"
-        elif value < 0 and ty in ("i32", "NTSTATUS", "LONG", "HRESULT"):
+        elif ty in ("i32", "NTSTATUS", "LONG", "HRESULT") and (value < 0 or value >= 2**31):
+            # Negative, or a bit-31 value clang read UNSIGNED: wine-11.23's d3dwine got
+            # `NTSTATUS = 0xC000000D` (a TU whose STATUS_INVALID_PARAMETER has no
+            # `(NTSTATUS)` cast), which is out of range for i32 and denies the crate.
             literal = f"0x{value & 0xFFFFFFFF:08X}_u32 as {ty}"
         elif value < 0 and ty in _UNSIGNED_BITS:
             # clang's evaluator answers in a signed 64-bit: calc's `_UI64_MAX`

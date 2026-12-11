@@ -366,22 +366,29 @@ fn StgStreamImpl_CopyTo(
             copySize = cb.u.LowPart;
         }
 
-        IStream_Read(
+        // wine-11.19: a failed Read or Write ends the copy with its HRESULT.
+        hr = IStream_Read(
             iface,
             tmpBuffer.as_mut_ptr() as *mut c_void,
             copySize,
             addr_of_mut!(bytesRead),
         );
+        if FAILED(hr) {
+            break;
+        }
 
         totalBytesRead.QuadPart =
             totalBytesRead.QuadPart.wrapping_add(bytesRead as ULONGLONG);
 
-        IStream_Write(
+        hr = IStream_Write(
             pstm,
             tmpBuffer.as_ptr() as *const c_void,
             bytesRead,
             addr_of_mut!(bytesWritten),
         );
+        if FAILED(hr) {
+            break;
+        }
 
         totalBytesWritten.QuadPart =
             totalBytesWritten.QuadPart.wrapping_add(bytesWritten as ULONGLONG);
