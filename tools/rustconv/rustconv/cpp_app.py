@@ -487,10 +487,12 @@ def _render_module_interface(name: str, slots: list[ComSlot], header: Path | Non
         fields.append(f'    pub {sl.name}: Option<unsafe extern "system" fn({sig}){ret}>,')
         own = ", ".join(f"{a}: {t}" for a, t in sl.params)
         args = ", ".join(["self", *(a for a, _ in sl.params)])
+        # never a parameter's name (com_vtables: IBrowserService2::AllowViewResize(f))
+        slot = "__slot" if any(a == "f" for a, _ in sl.params) else "f"
         calls.append(
             f"    pub unsafe fn {sl.name}(&mut self{', ' if own else ''}{own}){ret} {{\n"
             f"        match (*self.lpVtbl).{sl.name} {{\n"
-            f"            Some(f) => f({args}),\n"
+            f"            Some({slot}) => {slot}({args}),\n"
             f'            None => panic!("{name}::{sl.name}: null vtable slot"),\n'
             "        }\n    }"
         )
@@ -792,9 +794,12 @@ def _ret(m: Method, model: ModuleModel) -> str:
 def drop_generated_statics(text: str, generated: set[str]) -> str:
     """Remove a translated unit's own definition of a static that cpp_classes.rs renders
     (aggregate_static): two definitions are E0428, and the model's copy is the one that
-    guessed the field names."""
+    guessed the field names. The item's attribute lines go with it: rshell's
+    `#[no_mangle]` above CLSID_QuickLaunchBand stayed behind and bound itself to whatever
+    item came next."""
     out, i = [], 0
-    for m in re.finditer(r"^pub static (?:mut )?(\w+)\s*:", text, re.M):
+    item = re.compile(r"^(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*pub static (?:mut )?(\w+)\s*:", re.M)
+    for m in item.finditer(text):
         if m.group(1) not in generated or m.start() < i:
             continue
         depth, j = 0, m.end()
@@ -1403,6 +1408,8 @@ def _render_class(
     lines.append("")
     if cls.com_map is not None:
         lines.append(_render_com_object_glue(cls, h, model))
+    elif (fwd := _forwarding_coclass_base(cls, h)) is not None:
+        lines.append(_render_forwarding_coclass(cls, h, model, *fwd))
     win = atl_window(cls, h)
     if win is not None:
         lines.append(_render_atl_glue(cls, h, model, win))
@@ -2091,6 +2098,10 @@ def _render_com_object_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel) -
             iid, via = e.args[0], e.args[1]
         elif e.macro == "COM_INTERFACE_ENTRY2" and len(e.args) == 2:
             iid, via = f"IID_{e.args[0]}", e.args[1]
+        elif e.macro == "COM_INTERFACE_ENTRY2_IID" and len(e.args) == 3:
+            # static_cast<x*>(static_cast<x2*>(this)): the vptr is x2's, which settles an
+            # ancestor two bases share (rshell: IID_IOleWindow through IDeskBand).
+            iid, via = e.args[0], e.args[2]
         else:
             raise CppAppError(f"{cls.qualified}: COM map entry {e.macro}({', '.join(e.args)})")
         path = _iface_path(h, cls, short(via)) or _iface_upcast_path(h, cls, short(via))
@@ -2107,37 +2118,74 @@ def _render_com_object_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel) -
     if ctor is None:
         raise CppAppError(f"{cls.qualified}: CComObject<T> needs a default constructor")
     (a_riid, t_riid), (a_ppv, t_ppv) = qi.params
-    fc = cls.method("FinalConstruct")
+    construct = _final_construct(cls, "(*p)", root, cls.atl_declares)
     fr = cls.method("FinalRelease")
-    construct = f"(*p).{fc[0].rust_name}() as i32" if fc else "0"
-    if fc and "DECLARE_PROTECT_FINAL_CONSTRUCT" in cls.atl_declares:
-        # InternalFinalConstructAddRef/Release: a FinalConstruct that hands `this` out and
-        # takes it back (AddRef, Release) would otherwise destroy the object it is building.
-        r = f"core::ptr::addr_of_mut!((*p).{root})"
-        construct = (
-            f"{{ atl_rust::com::internal_add_ref({r}); let hr = {construct}; "
-            f"atl_rust::com::internal_release({r}); hr }}"
-        )
     release = f"(*p).{fr[0].rust_name}(); " if fr else ""
-    coclass = _render_coclass_glue(cls, model) if cls.name in object_map_classes(model) else []
+    if cls.name in object_map_classes(model):
+        coclass = _render_coclass_glue(cls, model)
+    elif any(_template_name(b.name) == "CComCoClass" for b in cls.bases):
+        # A CComCoClass in no object map is still created through its `_CreatorClass`:
+        # shellbars' RSHELL_CBandSite_CreateInstance calls it directly (lower_creator_class).
+        # The creator needs CoClass and nothing else; the registry glue is the map's.
+        coclass = _coclass_impl(n)
+        if "DECLARE_AGGREGATABLE" in cls.atl_declares:
+            coclass += _aggregatable_impl(n, ctor, "", root, construct)
+    else:
+        coclass = []
+    map_walk = [
+        f"        let map: [atl_rust::com::ComMapEntry; {len(entries)}] = [{', '.join(entries)}];",
+        "        atl_rust::com::internal_query_interface(self as *mut Self as *mut c_void, "
+        f"&map, {a_riid} as *const c_void, {a_ppv} as *mut *mut c_void) as {qi.ret}",
+    ]
+    add_ref = [f"        atl_rust::com::internal_add_ref(&mut self.{root}) as {unk['AddRef'].ret}"]
+    rel = [
+        f"        let n = atl_rust::com::internal_release(&mut self.{root});",
+        f"        if n == 0 {{ {n}__com_destroy(self); }}",
+        f"        n as {unk['Release'].ret}",
+    ]
+    if n in _aggregated_map_owners(model, h):
+        # CComContainedObject<T>: aggregated (m_pOuterUnknown set by CComAggObject), the
+        # object's IUnknown is the controlling unknown's. The map walk itself stays callable
+        # as __InternalQueryInterface, which is what the aggregate's inner unknown runs.
+        outer = f"        let __outer = self.{root}.m_pOuterUnknown;"
+        qi_body = [
+            outer,
+            "        if !__outer.is_null() { return atl_rust::com::com_query_interface(__outer, "
+            f"{a_riid} as *const c_void, {a_ppv} as *mut *mut c_void) as {qi.ret}; }}",
+            f"        self.__InternalQueryInterface({a_riid}, {a_ppv})",
+            "    }",
+            f"    /// `_InternalQueryInterface`: {n}'s COM map, first match, never the outer's.",
+            f"    pub unsafe fn __InternalQueryInterface(&mut self, {a_riid}: {t_riid}, "
+            f"{a_ppv}: {t_ppv}) -> {qi.ret} {{",
+            *map_walk,
+        ]
+        add_ref = [
+            outer,
+            "        if !__outer.is_null() { return atl_rust::com::com_add_ref(__outer) as "
+            f"{unk['AddRef'].ret}; }}",
+            *add_ref,
+        ]
+        rel = [
+            outer,
+            "        if !__outer.is_null() { return atl_rust::com::com_release(__outer) as "
+            f"{unk['Release'].ret}; }}",
+            *rel,
+        ]
+    else:
+        qi_body = map_walk
     return "\n".join(
         [
             f"impl {n} {{",
             f"    /// `CComObject<{n}>::QueryInterface`: the COM map, first match.",
             f"    pub unsafe fn QueryInterface(&mut self, {a_riid}: {t_riid}, {a_ppv}: {t_ppv})"
             f" -> {qi.ret} {{",
-            f"        let map: [atl_rust::com::ComMapEntry; {len(entries)}] = "
-            f"[{', '.join(entries)}];",
-            "        atl_rust::com::internal_query_interface(self as *mut Self as *mut c_void, "
-            f"&map, {a_riid} as *const c_void, {a_ppv} as *mut *mut c_void) as {qi.ret}",
+            *qi_body,
             "    }",
             f"    pub unsafe fn AddRef(&mut self) -> {unk['AddRef'].ret} {{",
-            f"        atl_rust::com::internal_add_ref(&mut self.{root}) as {unk['AddRef'].ret}",
+            *add_ref,
             "    }",
             f"    pub unsafe fn Release(&mut self) -> {unk['Release'].ret} {{",
-            f"        let n = atl_rust::com::internal_release(&mut self.{root});",
-            f"        if n == 0 {{ {n}__com_destroy(self); }}",
-            f"        n as {unk['Release'].ret}",
+            *rel,
             "    }",
             "}",
             f"/// `delete` of a `CComObject<{n}>`: its destructor's FinalRelease and module "
@@ -2161,6 +2209,149 @@ def _render_com_object_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel) -
     )
 
 
+def _final_construct(cls: ClassModel, recv: str, root: str, declares: dict[str, str]) -> str:
+    """CComCreator's FinalConstruct step on `recv` (`(*p)`, or a base subobject of it), as
+    an i32 expression: 0 without a FinalConstruct."""
+    fc = cls.method("FinalConstruct")
+    construct = f"{recv}.{fc[0].rust_name}() as i32" if fc else "0"
+    if fc and "DECLARE_PROTECT_FINAL_CONSTRUCT" in declares:
+        # InternalFinalConstructAddRef/Release: a FinalConstruct that hands `this` out and
+        # takes it back (AddRef, Release) would otherwise destroy the object it is building.
+        r = f"core::ptr::addr_of_mut!({recv}.{root})"
+        construct = (
+            f"{{ atl_rust::com::internal_add_ref({r}); let hr = {construct}; "
+            f"atl_rust::com::internal_release({r}); hr }}"
+        )
+    return construct
+
+
+def _forwarding_coclass_base(cls: ClassModel, h: Hierarchy) -> tuple[int, ClassModel] | None:
+    """A CComCoClass with no COM map of its own over a direct module base that has one,
+    and nothing else: no data, no destructor, no FinalConstruct/FinalRelease, the base laid
+    out at offset 0. shellbars' `CBandSite : CComCoClass<..>, CBandSiteBase` is the shape:
+    its CComObject<T> is the base's object under the derived class's creator."""
+    if cls.external or cls.com_map is not None:
+        return None
+    if not any(_template_name(b.name) == "CComCoClass" for b in cls.bases):
+        return None
+    owner = next(((i, b) for i, b in h.module_bases(cls) if b.com_map is not None), None)
+    if owner is None:
+        return None
+    if (
+        any(not f.static for f in cls.fields)
+        or any(m.kind == "dtor" and m.body and not _empty_body(m) for m in cls.methods)
+        or cls.method("FinalConstruct")
+        or cls.method("FinalRelease")
+        or _base_layout_order(cls, h)[0] != owner[0]
+    ):
+        return None
+    return owner
+
+
+def _aggregated_map_owners(model: ModuleModel, h: Hierarchy) -> set[str]:
+    """The COM-map classes whose IUnknown must delegate to an outer unknown: each
+    DECLARE_AGGREGATABLE class's own map, or the base map it forwards to. The other
+    aggregating forms are refused (atl_rust::dll has only CComAggObject's creator)."""
+    out = set()
+    for c in model.classes.values():
+        for d in _AGGREGATING_DECLARES[1:]:
+            if d in c.atl_declares:
+                raise CppAppError(f"{c.qualified}: {d} is not ported (atl_rust::dll)")
+        if "DECLARE_AGGREGATABLE" not in c.atl_declares:
+            continue
+        if c.com_map is not None:
+            out.add(c.name)
+            continue
+        fwd = _forwarding_coclass_base(c, h)
+        if fwd is None:
+            raise CppAppError(
+                f"{c.qualified}: DECLARE_AGGREGATABLE with no COM map of its own, and not an "
+                "empty coclass over a base that has one"
+            )
+        out.add(fwd[1].name)
+    return out
+
+
+def _aggregatable_impl(n: str, ctor: int, pre: str, root: str, construct: str) -> list[str]:
+    """`atl_rust::dll::Aggregatable`: CComAggObject<n>'s construction (the outer stored
+    before FinalConstruct) and its inner unknown's map walk. `pre` is the path to the class
+    that owns the map (`__base1.` for a forwarding coclass), `root` its CComObjectRootEx."""
+    return [
+        f"impl atl_rust::dll::Aggregatable for {n} {{",
+        "    unsafe fn create_aggregated(outer: *mut c_void, pp: *mut *mut Self) -> i32 {",
+        "        *pp = core::ptr::null_mut();",
+        f"        let p = {n}__new_{ctor}();",
+        "        if p.is_null() { return atl_rust::com::E_OUTOFMEMORY; }",
+        "        atl_rust::com::module_lock();",
+        f"        (*p).{pre}{root}.m_pOuterUnknown = outer;",
+        f"        let hr: i32 = {construct};",
+        f"        if hr < 0 {{ {n}__com_destroy(p); return hr; }}",
+        "        *pp = p;",
+        "        hr",
+        "    }",
+        "    unsafe fn inner_query_interface(p: *mut Self, riid: *const c_void, "
+        "ppv: *mut *mut c_void) -> i32 {",
+        f"        (*p).{pre}__InternalQueryInterface(riid as _, ppv as _) as i32",
+        "    }",
+        "}",
+    ]
+
+
+def _render_forwarding_coclass(
+    cls: ClassModel, h: Hierarchy, model: ModuleModel, i: int, base: ClassModel
+) -> str:
+    """CComObject<T> for an empty coclass over a map-owning base (_forwarding_coclass_base):
+    the IUnknown is the base's, construction is T's own constructor (which builds the base),
+    and the creator glue (CoClass, Aggregatable) is T's, since `T::_CreatorClass` names T."""
+    n, b = cls.name, base.name
+    root = _root_ex_path(h, base)
+    if root is None:
+        raise CppAppError(f"{base.qualified}: a COM map, but no CComObjectRootEx base")
+    unk = {slot.name: slot for slot in h.com.get("IUnknown", [])}
+    if set(unk) < {"QueryInterface", "AddRef", "Release"}:
+        raise CppAppError(f"{cls.qualified}: the island lays out no IUnknownVtbl")
+    (a_riid, t_riid), (a_ppv, t_ppv) = unk["QueryInterface"].params
+    ctors = [m for m in cls.methods if m.kind == "ctor"]
+    ctor = next((k for k, m in enumerate(ctors) if not m.params), None if ctors else 0)
+    if ctor is None:
+        raise CppAppError(f"{cls.qualified}: CComObject<T> needs a default constructor")
+    declares = {**base.atl_declares, **cls.atl_declares}
+    construct = _final_construct(base, f"(*p).__base{i}", root, declares)
+    fr = base.method("FinalRelease")
+    release = f"(*p).__base{i}.{fr[0].rust_name}(); " if fr else ""
+    lines = [
+        f"impl {n} {{",
+        f"    /// `CComObject<{n}>`'s IUnknown: {b}'s COM map, {n} adds no entry.",
+        f"    pub unsafe fn QueryInterface(&mut self, {a_riid}: {t_riid}, {a_ppv}: {t_ppv})"
+        f" -> {unk['QueryInterface'].ret} {{ self.__base{i}.QueryInterface({a_riid}, {a_ppv}) }}",
+        f"    pub unsafe fn AddRef(&mut self) -> {unk['AddRef'].ret} {{ self.__base{i}.AddRef() }}",
+        f"    pub unsafe fn Release(&mut self) -> {unk['Release'].ret} "
+        f"{{ self.__base{i}.Release() }}",
+        "}",
+        f"// {b}'s Release frees through its own pointer: the same address as {n}'s.",
+        f"const _: () = ::core::assert!(core::mem::offset_of!({n}, __base{i}) == 0);",
+        f"/// `delete` of a `CComObject<{n}>`: FinalRelease, the module Unlock, the destructor.",
+        f"unsafe fn {n}__com_destroy(p: *mut {n}) {{ {release}"
+        f"atl_rust::com::module_unlock(); {n}__delete(p); }}",
+        f"impl atl_rust::com::ComObject for {n} {{",
+        "    unsafe fn create_instance(pp: *mut *mut Self) -> i32 {",
+        "        *pp = core::ptr::null_mut();",
+        f"        let p = {n}__new_{ctor}();",
+        "        if p.is_null() { return atl_rust::com::E_OUTOFMEMORY; }",
+        "        atl_rust::com::module_lock();",
+        f"        let hr: i32 = {construct};",
+        f"        if hr < 0 {{ {n}__com_destroy(p); return hr; }}",
+        "        *pp = p;",
+        "        hr",
+        "    }",
+        "}",
+        *_coclass_impl(n),
+    ]
+    if "DECLARE_AGGREGATABLE" in cls.atl_declares:
+        lines += _aggregatable_impl(n, ctor, f"__base{i}.", root, construct)
+    return "\n".join(lines)
+
+
 # Class-level ATL macros atl_rust::dll does not provide: refused, never approximated.
 _UNPORTED_DECLARES = (
     "DECLARE_AGGREGATABLE",
@@ -2174,6 +2365,26 @@ _UNPORTED_DECLARES = (
     "DECLARE_REGISTRY",
     "DECLARE_REGISTRY_RESOURCE",
 )
+
+
+_AGGREGATING_DECLARES = (
+    "DECLARE_AGGREGATABLE",
+    "DECLARE_ONLY_AGGREGATABLE",
+    "DECLARE_POLY_AGGREGATABLE",
+)
+
+
+def _coclass_impl(n: str) -> list[str]:
+    """`atl_rust::dll::CoClass`: what CComCreator needs of a class past construction."""
+    return [
+        f"impl atl_rust::dll::CoClass for {n} {{",
+        "    unsafe fn query_interface(p: *mut Self, riid: *const c_void, ppv: *mut *mut c_void)"
+        " -> i32 {",
+        "        (*p).QueryInterface(riid as _, ppv as _) as i32",
+        "    }",
+        f"    unsafe fn destroy(p: *mut Self) {{ {n}__com_destroy(p) }}",
+        "}",
+    ]
 
 
 def _render_coclass_glue(cls: ClassModel, model: ModuleModel) -> list[str]:
@@ -2191,15 +2402,7 @@ def _render_coclass_glue(cls: ClassModel, model: ModuleModel) -> list[str]:
     # so. The aggregating DECLARE_* forms stay refused above.
     if cls.method("ObjectMain"):
         raise CppAppError(f"{cls.qualified}: its own ObjectMain is not called by atl_rust::dll")
-    lines = [
-        f"impl atl_rust::dll::CoClass for {n} {{",
-        "    unsafe fn query_interface(p: *mut Self, riid: *const c_void, ppv: *mut *mut c_void)"
-        " -> i32 {",
-        "        (*p).QueryInterface(riid as _, ppv as _) as i32",
-        "    }",
-        f"    unsafe fn destroy(p: *mut Self) {{ {n}__com_destroy(p) }}",
-        "}",
-    ]
+    lines = _coclass_impl(n)
     reg = cls.atl_declares.get("DECLARE_REGISTRY_RESOURCEID")
     if reg is not None:
         rid = model.defines.get(reg, reg)
@@ -2665,6 +2868,14 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
         lines.append("    pub unsafe fn SubclassWindow(&mut self, hwnd: HWND) -> BOOL {")
         lines.append("        atl_rust::win::subclass_window(self as *mut Self, hwnd as _) as BOOL")
         lines.append("    }")
+        if not cls.method("UnsubclassWindow"):
+            # `UnsubclassWindow(BOOL bForce = FALSE)`: the default, which is every call in the
+            # tree (shellbars' CISFBand::OnDestroy). A forcing caller fails to compile.
+            lines.append("    pub unsafe fn UnsubclassWindow(&mut self) -> HWND {")
+            lines.append(
+                "        atl_rust::win::unsubclass_window(self as *mut Self, false) as HWND"
+            )
+            lines.append("    }")
     elif t == "CPropertyPageImpl":
         idd = dict(cls.constants).get("IDD")
         if idd is None:
@@ -4825,6 +5036,9 @@ def c_linkage_statics(rust: str, model: ModuleModel) -> str:
     return rust
 
 
+_SDK_INTERFACE = re.compile(r"I[A-Z][A-Za-z0-9]*")
+
+
 def interface_paths(cls: ClassModel, model: ModuleModel) -> dict[str, str]:
     """Each COM interface `cls` derives from -> the field path of its subobject, as cppapp
     lays bases out (`__baseK` in declaration order, nested through non-interface bases such
@@ -4843,6 +5057,14 @@ def interface_paths(cls: ClassModel, model: ModuleModel) -> dict[str, str]:
     def walk(c: ClassModel, prefix: str, seen: frozenset[str]) -> None:
         for k, b in enumerate(c.bases):
             sub = model.classes.get(short(b.name))
+            if sub is None and "<" not in b.name and _SDK_INTERFACE.fullmatch(short(b.name)):
+                # An SDK interface (the island's IDeskBar): a `__baseK` field like a module
+                # one. shellbars' CBaseBar had `static_cast<IDeskBar *>(this)` spelled as its
+                # IInputObjectSite subobject at three sites, invisible while only module
+                # interfaces were known. Its ancestors are not modelled, so a cast naming one
+                # (IOleWindow) is left as written.
+                out.setdefault(short(b.name), f"{prefix}__base{k}")
+                continue
             if sub is None or sub.name in seen:
                 continue
             path = f"{prefix}__base{k}"
@@ -4931,6 +5153,35 @@ def ccomptr_new_addrefs(rust: str) -> str:
     FRESH `new` to a CComPtr without the AddRef (`Attach` is lowered as `.Attach(..)`), so
     this is rewritten, not flagged."""
     return _FROM_RAW_NEW.sub(r"CComPtr\1from_addref\2", rust)
+
+
+def lower_creator_class(rust: str, model: ModuleModel) -> str:
+    """`X::_CreatorClass::CreateInstance(pUnkOuter, riid, ppv)`: for a class that is not
+    aggregatable (CComCoClass's default here, its DECLARE_AGGREGATABLE being commented out),
+    the creator is `atl_rust::dll::creator::<X>` (an inherent associated type is not Rust,
+    E0223). Its parameters are untyped pointers, so each argument is cast; an argument with
+    its own parentheses is left for review rather than split by guesswork.
+
+    DECLARE_AGGREGATABLE's creator is `atl_rust::dll::agg_creator::<X>`, which builds a
+    CComAggObject when given an outer unknown: shellbars' CBandSite, which explorer's taskbar
+    site aggregates (tbsite.cpp passes itself as the outer), so the non-aggregating creator
+    would answer CLASS_E_NOAGGREGATION on the boot path. DECLARE_ONLY_AGGREGATABLE and
+    DECLARE_POLY_AGGREGATABLE are refused (no creator for them)."""
+
+    def fix(m: re.Match) -> str:
+        cls = model.classes.get(m.group(1))
+        declares = cls.atl_declares if cls is not None else {}
+        for d in _AGGREGATING_DECLARES[1:]:
+            if d in declares:
+                raise CppAppError(f"{m.group(1)}::_CreatorClass: {d} is not ported (atl_rust::dll)")
+        args = [a.strip() for a in m.group(2).split(",")]
+        if len(args) != 3 or not all(args):
+            return m.group(0)
+        cast = ", ".join(f"{a} as _" for a in args)
+        fn = "agg_creator" if "DECLARE_AGGREGATABLE" in declares else "creator"
+        return f"atl_rust::dll::{fn}::<{m.group(1)}>({cast})"
+
+    return re.sub(r"\b(\w+)::_CreatorClass::CreateInstance\(([^()]*)\)", fix, rust)
 
 
 def drop_global_qualifier(rust: str) -> str:

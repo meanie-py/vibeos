@@ -226,7 +226,12 @@ typedef struct _CRYPT_KEY_PROV_INFO {
 
 typedef struct _CERT_KEY_CONTEXT {
     DWORD      cbSize;
-    HCRYPTPROV hCryptProv;
+    union {
+        HCRYPTPROV hCryptProv;
+        /* NCRYPT_KEY_HANDLE, which is ULONG_PTR: ncrypt.h is not included here under
+           __REACTOS__. Same size and offset as hCryptProv, so the layout is unchanged. */
+        ULONG_PTR  hNCryptKey;
+    } DUMMYUNIONNAME;
     DWORD      dwKeySpec;
 } CERT_KEY_CONTEXT, *PCERT_KEY_CONTEXT;
 
@@ -1957,6 +1962,9 @@ typedef const CERT_CRL_CONTEXT_PAIR *PCCERT_CRL_CONTEXT_PAIR;
 #define CRYPT_OID_INFO_ALGID_KEY 3
 #define CRYPT_OID_INFO_SIGN_KEY  4
 
+#define CRYPT_OID_INFO_PUBKEY_ENCRYPT_KEY_FLAG 0x40000000
+#define CRYPT_OID_INFO_PUBKEY_SIGN_KEY_FLAG    0x80000000
+
 /* Algorithm IDs */
 
 #define GET_ALG_CLASS(x)                (x & (7 << 13))
@@ -2238,6 +2246,7 @@ static const WCHAR MS_ENH_RSA_AES_PROV_XP_W[] = { 'M','i','c','r','o','s','o','f
 /* Key Specs*/
 #define AT_KEYEXCHANGE          1
 #define AT_SIGNATURE            2
+#define CERT_NCRYPT_KEY_SPEC    0xffffffff
 
 /* Provider Types */
 #define PROV_RSA_FULL             1
@@ -2889,6 +2898,7 @@ static const WCHAR CERT_PHYSICAL_STORE_AUTH_ROOT_NAME[] =
 #define CERT_CA_DISABLE_CRL_PROP_ID                82
 #define CERT_ROOT_PROGRAM_CERT_POLICIES_PROP_ID    83
 #define CERT_ROOT_PROGRAM_NAME_CONSTRAINTS_PROP_ID 84
+#define CERT_SIGN_HASH_CNG_ALG_PROP_ID             89
 
 #define CERT_FIRST_RESERVED_PROP_ID                85
 #define CERT_LAST_RESERVED_PROP_ID                 0x00007fff
@@ -3793,7 +3803,12 @@ typedef struct _CERT_CHAIN_ENGINE_CONFIG
     DWORD       MaximumCachedCertificates;
     DWORD       CycleDetectionModulus;
     HCERTSTORE  hExclusiveRoot;
-    HCERTSTORE  hExclusiveRootTrustedPeople;
+    HCERTSTORE  hExclusiveTrustedPeople;
+#if (NTDDI_VERSION >= NTDDI_WIN8)
+    /* Gated as in the Windows SDK: callers built for an older NTDDI pass the smaller
+       cbSize, which crypt32 accepts alongside the larger one. */
+    DWORD       dwExclusiveFlags;
+#endif
 } CERT_CHAIN_ENGINE_CONFIG, *PCERT_CHAIN_ENGINE_CONFIG;
 
 /* message-related definitions */

@@ -32,7 +32,7 @@ pub unsafe extern "system" fn NetDfsAdd(
                 .as_ptr() as *const core::ffi::c_char,
             b"NetDfsAdd\0".as_ptr() as *const core::ffi::c_char,
             60,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsAdd\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -60,7 +60,7 @@ pub unsafe extern "system" fn NetDfsAddFtRoot(
                 .as_ptr() as *const i8,
             b"NetDfsAddFtRoot\0".as_ptr() as *const i8,
             74i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"NetDfsAddFtRoot\0".as_ptr() as *const i8,
         );
     }
@@ -83,7 +83,7 @@ pub unsafe extern "system" fn NetDfsAddStdRoot(
                 .as_ptr() as *const core::ffi::c_char,
             b"NetDfsAddStdRoot\0".as_ptr() as *const core::ffi::c_char,
             87i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsAddStdRoot\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -104,7 +104,7 @@ pub unsafe extern "system" fn NetDfsAddStdRootForced(
             b"dfs.c\0".as_ptr() as *const i8,
             b"NetDfsAddStdRootForced\0".as_ptr() as *const i8,
             100i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"NetDfsAddStdRootForced\0".as_ptr() as *const i8,
         );
     }
@@ -132,7 +132,7 @@ pub unsafe extern "system" fn NetDfsEnum(
             b"dll/win32/netapi32/dfs.c\0".as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsEnum\0".as_ptr() as *const ::core::ffi::c_char,
             115i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsEnum\0".as_ptr() as *const ::core::ffi::c_char,
         );
     }
@@ -157,7 +157,7 @@ pub unsafe extern "system" fn NetDfsGetClientInfo(
                 .as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsGetClientInfo\0".as_ptr() as *const ::core::ffi::c_char,
             129i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsGetClientInfo\0".as_ptr() as *const ::core::ffi::c_char,
         );
     }
@@ -182,7 +182,7 @@ pub unsafe extern "system" fn NetDfsGetDcAddress(
                 .as_ptr() as *const core::ffi::c_char,
             b"NetDfsGetDcAddress\0".as_ptr() as *const core::ffi::c_char,
             142i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsGetDcAddress\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -206,7 +206,7 @@ pub unsafe extern "system" fn NetDfsGetFtContainerSecurity(
                 .as_ptr() as *const i8,
             b"NetDfsGetFtContainerSecurity\0".as_ptr() as *const i8,
             155i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"NetDfsGetFtContainerSecurity\0".as_ptr() as *const i8,
         );
     }
@@ -229,7 +229,7 @@ pub unsafe extern "system" fn NetDfsGetInfo(
                 .as_ptr() as *const c_char,
             b"NetDfsGetInfo\0".as_ptr() as *const c_char,
             169i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const c_char,
             b"NetDfsGetInfo\0".as_ptr() as *const c_char,
         );
     }
@@ -253,7 +253,7 @@ pub unsafe extern "system" fn NetDfsGetSecurity(
                 .as_ptr() as *const i8,
             b"NetDfsGetSecurity\0".as_ptr() as *const i8,
             182i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"NetDfsGetSecurity\0".as_ptr() as *const i8,
         );
     }
@@ -277,7 +277,7 @@ pub unsafe extern "system" fn NetDfsGetStdContainerSecurity(
                 .as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsGetStdContainerSecurity\0".as_ptr() as *const ::core::ffi::c_char,
             195 as ::core::ffi::c_int,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsGetStdContainerSecurity\0".as_ptr() as *const ::core::ffi::c_char,
         );
     }
@@ -297,7 +297,7 @@ pub unsafe extern "system" fn NetDfsManagerInitialize(
                 .as_ptr() as *const i8,
             b"NetDfsManagerInitialize\0".as_ptr() as *const i8,
             209i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"NetDfsManagerInitialize\0".as_ptr() as *const i8,
         );
     }
@@ -317,7 +317,7 @@ pub unsafe extern "system" fn NetDfsMove(
             b"dll/win32/netapi32/dfs.c\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsMove\0".as_ptr() as *const core::ffi::c_char,
             224i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsMove\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -338,7 +338,7 @@ pub unsafe extern "system" fn NetDfsRemove(
                 .as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsRemove\0".as_ptr() as *const ::core::ffi::c_char,
             236i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsRemove\0".as_ptr() as *const ::core::ffi::c_char,
         );
     }
@@ -360,7 +360,7 @@ pub unsafe extern "system" fn NetDfsRemoveFtRoot(
                 .as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsRemoveFtRoot\0".as_ptr() as *const ::core::ffi::c_char,
             249i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char,
             b"NetDfsRemoveFtRoot\0".as_ptr() as *const ::core::ffi::c_char,
         );
     }
@@ -382,7 +382,7 @@ pub unsafe extern "system" fn NetDfsRemoveFtRootForced(
             b"dll/win32/netapi32/dfs.c\0".as_ptr() as *const i8,
             b"NetDfsRemoveFtRootForced\0".as_ptr() as *const i8,
             263i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"NetDfsRemoveFtRootForced\0".as_ptr() as *const i8,
         );
     }
@@ -403,7 +403,7 @@ pub unsafe extern "system" fn NetDfsRemoveStdRoot(
                 .as_ptr() as *const i8,
             b"NetDfsRemoveStdRoot\0".as_ptr() as *const i8,
             275i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"NetDfsRemoveStdRoot\0".as_ptr() as *const i8,
         );
     }
@@ -420,7 +420,7 @@ pub unsafe extern "system" fn NetDfsRename(Path: *mut u16, NewPath: *mut u16) ->
                 .as_ptr() as *const core::ffi::c_char,
             b"NetDfsRename\0".as_ptr() as *const core::ffi::c_char,
             286i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsRename\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -442,7 +442,7 @@ pub unsafe extern "system" fn NetDfsSetClientInfo(
             b"dll/win32/netapi32/dfs.c\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsSetClientInfo\0".as_ptr() as *const core::ffi::c_char,
             300i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsSetClientInfo\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -464,7 +464,7 @@ pub unsafe extern "system" fn NetDfsSetFtContainerSecurity(
                 .as_ptr() as *const core::ffi::c_char,
             b"NetDfsSetFtContainerSecurity\0".as_ptr() as *const core::ffi::c_char,
             312i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsSetFtContainerSecurity\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -489,7 +489,7 @@ pub unsafe extern "system" fn NetDfsSetInfo(
                 .as_ptr() as *const core::ffi::c_char,
             b"NetDfsSetInfo\0".as_ptr() as *const core::ffi::c_char,
             326i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsSetInfo\0".as_ptr() as *const core::ffi::c_char,
         );
     }
@@ -510,7 +510,7 @@ pub unsafe extern "system" fn NetDfsSetSecurity(
                 .as_ptr() as *const i8,
             b"NetDfsSetSecurity\0".as_ptr() as *const i8,
             338i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"NetDfsSetSecurity\0".as_ptr() as *const i8,
         );
     }
@@ -531,7 +531,7 @@ pub unsafe extern "system" fn NetDfsSetStdContainerSecurity(
                 .as_ptr() as *const core::ffi::c_char,
             b"NetDfsSetStdContainerSecurity\0".as_ptr() as *const core::ffi::c_char,
             350i32,
-            b"%s is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+            b"%s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
             b"NetDfsSetStdContainerSecurity\0".as_ptr() as *const core::ffi::c_char,
         );
     }

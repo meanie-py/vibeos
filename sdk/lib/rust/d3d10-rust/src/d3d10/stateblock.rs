@@ -268,173 +268,135 @@ unsafe extern "system" fn d3d10_stateblock_Release(iface: *mut ID3D10StateBlock)
 }
 
 unsafe extern "system" fn d3d10_stateblock_Capture(iface: *mut ID3D10StateBlock) -> HRESULT {
-    let mut vp_count: ::core::ffi::c_uint = D3D10_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    let mut stateblock: *mut d3d10_stateblock = impl_from_ID3D10StateBlock(iface);
-    let mut i: ::core::ffi::c_uint = 0;
+    let mut vp_count: UINT = D3D10_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE as UINT;
+    let stateblock: *mut d3d10_stateblock = impl_from_ID3D10StateBlock(iface);
+    let mut i: UINT;
 
     stateblock_cleanup(stateblock);
 
-    if (*stateblock).mask.VS != 0 {
-        ID3D10Device_VSGetShader((*stateblock).device, &raw mut (*stateblock).vs);
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.VS) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_VSGetShader((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).vs));
     }
-    i = 0;
-    while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT {
-        if (*stateblock).mask.VSSamplers[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_VSGetSamplers((*stateblock).device, i, 1, &raw mut (*stateblock).vs_samplers[i as usize]);
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.VSSamplers[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_VSGetSamplers((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).vs_samplers[i as usize]));
         }
         i = i.wrapping_add(1);
     }
-    i = 0;
-    while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT {
-        if (*stateblock).mask.VSShaderResources[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_VSGetShaderResources((*stateblock).device, i, 1, &raw mut (*stateblock).vs_resources[i as usize]);
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.VSShaderResources[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_VSGetShaderResources((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).vs_resources[i as usize]));
         }
         i = i.wrapping_add(1);
     }
-    i = 0;
-    while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT {
-        if (*stateblock).mask.VSConstantBuffers[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_VSGetConstantBuffers((*stateblock).device, i, 1, &raw mut (*stateblock).vs_cbs[i as usize]);
-        }
-        i = i.wrapping_add(1);
-    }
-
-    if (*stateblock).mask.GS != 0 {
-        ID3D10Device_GSGetShader((*stateblock).device, &raw mut (*stateblock).gs);
-    }
-    i = 0;
-    while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT {
-        if (*stateblock).mask.GSSamplers[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_GSGetSamplers((*stateblock).device, i, 1, &raw mut (*stateblock).gs_samplers[i as usize]);
-        }
-        i = i.wrapping_add(1);
-    }
-    i = 0;
-    while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT {
-        if (*stateblock).mask.GSShaderResources[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_GSGetShaderResources((*stateblock).device, i, 1, &raw mut (*stateblock).gs_resources[i as usize]);
-        }
-        i = i.wrapping_add(1);
-    }
-    i = 0;
-    while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT {
-        if (*stateblock).mask.GSConstantBuffers[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_GSGetConstantBuffers((*stateblock).device, i, 1, &raw mut (*stateblock).gs_cbs[i as usize]);
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.VSConstantBuffers[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_VSGetConstantBuffers((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).vs_cbs[i as usize]));
         }
         i = i.wrapping_add(1);
     }
 
-    if (*stateblock).mask.PS != 0 {
-        ID3D10Device_PSGetShader((*stateblock).device, &raw mut (*stateblock).ps);
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.GS) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_GSGetShader((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).gs));
     }
-    i = 0;
-    while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT {
-        if (*stateblock).mask.PSSamplers[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_PSGetSamplers((*stateblock).device, i, 1, &raw mut (*stateblock).ps_samplers[i as usize]);
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.GSSamplers[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_GSGetSamplers((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).gs_samplers[i as usize]));
         }
         i = i.wrapping_add(1);
     }
-    i = 0;
-    while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT {
-        if (*stateblock).mask.PSShaderResources[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_PSGetShaderResources((*stateblock).device, i, 1, &raw mut (*stateblock).ps_resources[i as usize]);
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.GSShaderResources[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_GSGetShaderResources((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).gs_resources[i as usize]));
         }
         i = i.wrapping_add(1);
     }
-    i = 0;
-    while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT {
-        if (*stateblock).mask.PSConstantBuffers[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_PSGetConstantBuffers((*stateblock).device, i, 1, &raw mut (*stateblock).ps_cbs[i as usize]);
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.GSConstantBuffers[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_GSGetConstantBuffers((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).gs_cbs[i as usize]));
         }
         i = i.wrapping_add(1);
     }
 
-    i = 0;
-    while i < D3D10_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT {
-        if (*stateblock).mask.IAVertexBuffers[(i >> 3) as usize] as ::core::ffi::c_uint & (1 << (i & 7)) != 0 {
-            ID3D10Device_IAGetVertexBuffers(
-                (*stateblock).device,
-                i,
-                1,
-                &raw mut (*stateblock).vbs[i as usize],
-                &raw mut (*stateblock).vb_strides[i as usize],
-                &raw mut (*stateblock).vb_offsets[i as usize],
-            );
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.PS) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_PSGetShader((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).ps));
+    }
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.PSSamplers[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_PSGetSamplers((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).ps_samplers[i as usize]));
         }
         i = i.wrapping_add(1);
     }
-    if (*stateblock).mask.IAIndexBuffer != 0 {
-        ID3D10Device_IAGetIndexBuffer(
-            (*stateblock).device,
-            &raw mut (*stateblock).ib,
-            &raw mut (*stateblock).ib_format,
-            &raw mut (*stateblock).ib_offset,
-        );
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.PSShaderResources[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_PSGetShaderResources((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).ps_resources[i as usize]));
+        }
+        i = i.wrapping_add(1);
     }
-    if (*stateblock).mask.IAInputLayout != 0 {
-        ID3D10Device_IAGetInputLayout((*stateblock).device, &raw mut (*stateblock).il);
-    }
-    if (*stateblock).mask.IAPrimitiveTopology != 0 {
-        ID3D10Device_IAGetPrimitiveTopology((*stateblock).device, &raw mut (*stateblock).topology);
-    }
-
-    if (*stateblock).mask.OMRenderTargets != 0 {
-        ID3D10Device_OMGetRenderTargets(
-            (*stateblock).device,
-            D3D10_SIMULTANEOUS_RENDER_TARGET_COUNT,
-            &raw mut (*stateblock).rtvs as *mut *mut ID3D10RenderTargetView,
-            &raw mut (*stateblock).dsv,
-        );
-    }
-    if (*stateblock).mask.OMDepthStencilState != 0 {
-        ID3D10Device_OMGetDepthStencilState(
-            (*stateblock).device,
-            &raw mut (*stateblock).dss,
-            &raw mut (*stateblock).stencil_ref,
-        );
-    }
-    if (*stateblock).mask.OMBlendState != 0 {
-        ID3D10Device_OMGetBlendState(
-            (*stateblock).device,
-            &raw mut (*stateblock).bs,
-            &raw mut (*stateblock).blend_factor as *mut FLOAT,
-            &raw mut (*stateblock).sample_mask,
-        );
+    i = 0 as UINT;
+    while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.PSConstantBuffers[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_PSGetConstantBuffers((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).ps_cbs[i as usize]));
+        }
+        i = i.wrapping_add(1);
     }
 
-    if (*stateblock).mask.RSViewports != 0 {
-        ID3D10Device_RSGetViewports(
-            (*stateblock).device,
-            &raw mut vp_count,
-            &raw mut (*stateblock).vps as *mut D3D10_VIEWPORT,
-        );
+    i = 0 as UINT;
+    while i < D3D10_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT as UINT {
+        if ((*stateblock).mask.IAVertexBuffers[(i >> 3 as UINT) as usize] as UINT & ((1 as UINT) << (i & 7 as UINT))) != 0 {
+            ID3D10Device_IAGetVertexBuffers((*stateblock).device, i, 1 as UINT, core::ptr::addr_of_mut!((*stateblock).vbs[i as usize]),
+                    core::ptr::addr_of_mut!((*stateblock).vb_strides[i as usize]), core::ptr::addr_of_mut!((*stateblock).vb_offsets[i as usize]));
+        }
+        i = i.wrapping_add(1);
     }
-    if (*stateblock).mask.RSScissorRects != 0 {
-        ID3D10Device_RSGetScissorRects(
-            (*stateblock).device,
-            &raw mut vp_count,
-            &raw mut (*stateblock).scissor_rects as *mut D3D10_RECT,
-        );
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.IAIndexBuffer) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_IAGetIndexBuffer((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).ib),
+                core::ptr::addr_of_mut!((*stateblock).ib_format), core::ptr::addr_of_mut!((*stateblock).ib_offset));
     }
-    if (*stateblock).mask.RSRasterizerState != 0 {
-        ID3D10Device_RSGetState((*stateblock).device, &raw mut (*stateblock).rs);
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.IAInputLayout) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_IAGetInputLayout((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).il));
     }
-
-    if (*stateblock).mask.SOBuffers != 0 {
-        ID3D10Device_SOGetTargets(
-            (*stateblock).device,
-            D3D10_SO_BUFFER_SLOT_COUNT,
-            &raw mut (*stateblock).so_buffers as *mut *mut ID3D10Buffer,
-            &raw mut (*stateblock).so_offsets as *mut UINT,
-        );
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.IAPrimitiveTopology) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_IAGetPrimitiveTopology((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).topology));
     }
 
-    if (*stateblock).mask.Predication != 0 {
-        ID3D10Device_GetPredication(
-            (*stateblock).device,
-            &raw mut (*stateblock).predicate,
-            &raw mut (*stateblock).predicate_value,
-        );
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.OMRenderTargets) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_OMGetRenderTargets((*stateblock).device, D3D10_SIMULTANEOUS_RENDER_TARGET_COUNT as UINT,
+                (*stateblock).rtvs.as_mut_ptr(), core::ptr::addr_of_mut!((*stateblock).dsv));
+    }
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.OMDepthStencilState) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_OMGetDepthStencilState((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).dss), core::ptr::addr_of_mut!((*stateblock).stencil_ref));
+    }
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.OMBlendState) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_OMGetBlendState((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).bs),
+                (*stateblock).blend_factor.as_mut_ptr(), core::ptr::addr_of_mut!((*stateblock).sample_mask));
+    }
+
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.RSViewports) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_RSGetViewports((*stateblock).device, core::ptr::addr_of_mut!(vp_count), (*stateblock).vps.as_mut_ptr());
+    }
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.RSScissorRects) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_RSGetScissorRects((*stateblock).device, core::ptr::addr_of_mut!(vp_count), (*stateblock).scissor_rects.as_mut_ptr());
+    }
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.RSRasterizerState) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_RSGetState((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).rs));
+    }
+
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.SOBuffers) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_SOGetTargets((*stateblock).device, D3D10_SO_BUFFER_SLOT_COUNT as UINT,
+                (*stateblock).so_buffers.as_mut_ptr(), (*stateblock).so_offsets.as_mut_ptr());
+    }
+
+    if stateblock_mask_get_bit(core::ptr::addr_of_mut!((*stateblock).mask.Predication) as *mut BYTE, 1 as UINT, 0 as UINT) != 0 {
+        ID3D10Device_GetPredication((*stateblock).device, core::ptr::addr_of_mut!((*stateblock).predicate), core::ptr::addr_of_mut!((*stateblock).predicate_value));
     }
 
     return S_OK;
@@ -444,232 +406,132 @@ unsafe extern "system" fn d3d10_stateblock_Apply(iface: *mut ID3D10StateBlock) -
     let stateblock: *mut d3d10_stateblock = impl_from_ID3D10StateBlock(iface);
     let mut i: UINT;
 
-    if (*stateblock).mask.VS != 0 {
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.VS, 1, 0) != 0 {
         ID3D10Device_VSSetShader((*stateblock).device, (*stateblock).vs);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT {
-        if (*stateblock).mask.VSSamplers[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_VSSetSamplers(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).vs_samplers[i as usize]),
-            );
+        if (*stateblock).mask.VSSamplers[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_VSSetSamplers((*stateblock).device, i, 1, &raw mut (*stateblock).vs_samplers[i as usize]);
         }
         i = i.wrapping_add(1);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT {
-        if (*stateblock).mask.VSShaderResources[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_VSSetShaderResources(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).vs_resources[i as usize]),
-            );
+        if (*stateblock).mask.VSShaderResources[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_VSSetShaderResources((*stateblock).device, i, 1, &raw mut (*stateblock).vs_resources[i as usize]);
         }
         i = i.wrapping_add(1);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT {
-        if (*stateblock).mask.VSConstantBuffers[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_VSSetConstantBuffers(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).vs_cbs[i as usize]),
-            );
+        if (*stateblock).mask.VSConstantBuffers[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_VSSetConstantBuffers((*stateblock).device, i, 1, &raw mut (*stateblock).vs_cbs[i as usize]);
         }
         i = i.wrapping_add(1);
     }
 
-    if (*stateblock).mask.GS != 0 {
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.GS, 1, 0) != 0 {
         ID3D10Device_GSSetShader((*stateblock).device, (*stateblock).gs);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT {
-        if (*stateblock).mask.GSSamplers[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_GSSetSamplers(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).gs_samplers[i as usize]),
-            );
+        if (*stateblock).mask.GSSamplers[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_GSSetSamplers((*stateblock).device, i, 1, &raw mut (*stateblock).gs_samplers[i as usize]);
         }
         i = i.wrapping_add(1);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT {
-        if (*stateblock).mask.GSShaderResources[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_GSSetShaderResources(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).gs_resources[i as usize]),
-            );
+        if (*stateblock).mask.GSShaderResources[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_GSSetShaderResources((*stateblock).device, i, 1, &raw mut (*stateblock).gs_resources[i as usize]);
         }
         i = i.wrapping_add(1);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT {
-        if (*stateblock).mask.GSConstantBuffers[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_GSSetConstantBuffers(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).gs_cbs[i as usize]),
-            );
+        if (*stateblock).mask.GSConstantBuffers[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_GSSetConstantBuffers((*stateblock).device, i, 1, &raw mut (*stateblock).gs_cbs[i as usize]);
         }
         i = i.wrapping_add(1);
     }
 
-    if (*stateblock).mask.PS != 0 {
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.PS, 1, 0) != 0 {
         ID3D10Device_PSSetShader((*stateblock).device, (*stateblock).ps);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_SAMPLER_SLOT_COUNT {
-        if (*stateblock).mask.PSSamplers[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_PSSetSamplers(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).ps_samplers[i as usize]),
-            );
+        if (*stateblock).mask.PSSamplers[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_PSSetSamplers((*stateblock).device, i, 1, &raw mut (*stateblock).ps_samplers[i as usize]);
         }
         i = i.wrapping_add(1);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT {
-        if (*stateblock).mask.PSShaderResources[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_PSSetShaderResources(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).ps_resources[i as usize]),
-            );
+        if (*stateblock).mask.PSShaderResources[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_PSSetShaderResources((*stateblock).device, i, 1, &raw mut (*stateblock).ps_resources[i as usize]);
         }
         i = i.wrapping_add(1);
     }
     i = 0;
     while i < D3D10_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT {
-        if (*stateblock).mask.PSConstantBuffers[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_PSSetConstantBuffers(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).ps_cbs[i as usize]),
-            );
+        if (*stateblock).mask.PSConstantBuffers[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_PSSetConstantBuffers((*stateblock).device, i, 1, &raw mut (*stateblock).ps_cbs[i as usize]);
         }
         i = i.wrapping_add(1);
     }
 
     i = 0;
     while i < D3D10_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT {
-        if (*stateblock).mask.IAVertexBuffers[(i >> 3) as usize] as ::core::ffi::c_int
-            & (1 << (i & 7)) != 0
-        {
-            ID3D10Device_IASetVertexBuffers(
-                (*stateblock).device,
-                i as UINT,
-                1,
-                core::ptr::addr_of_mut!((*stateblock).vbs[i as usize]),
-                core::ptr::addr_of_mut!((*stateblock).vb_strides[i as usize]),
-                core::ptr::addr_of_mut!((*stateblock).vb_offsets[i as usize]),
-            );
+        if (*stateblock).mask.IAVertexBuffers[(i >> 3) as usize] as UINT & (1 << (i & 7)) != 0 {
+            ID3D10Device_IASetVertexBuffers((*stateblock).device, i, 1, &raw mut (*stateblock).vbs[i as usize],
+                    &raw mut (*stateblock).vb_strides[i as usize], &raw mut (*stateblock).vb_offsets[i as usize]);
         }
         i = i.wrapping_add(1);
     }
-    if (*stateblock).mask.IAIndexBuffer != 0 {
-        ID3D10Device_IASetIndexBuffer(
-            (*stateblock).device,
-            (*stateblock).ib,
-            (*stateblock).ib_format,
-            (*stateblock).ib_offset,
-        );
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.IAIndexBuffer, 1, 0) != 0 {
+        ID3D10Device_IASetIndexBuffer((*stateblock).device, (*stateblock).ib,
+                (*stateblock).ib_format, (*stateblock).ib_offset);
     }
-    if (*stateblock).mask.IAInputLayout != 0 {
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.IAInputLayout, 1, 0) != 0 {
         ID3D10Device_IASetInputLayout((*stateblock).device, (*stateblock).il);
     }
-    if (*stateblock).mask.IAPrimitiveTopology != 0 {
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.IAPrimitiveTopology, 1, 0) != 0 {
         ID3D10Device_IASetPrimitiveTopology((*stateblock).device, (*stateblock).topology);
     }
 
-    if (*stateblock).mask.OMRenderTargets != 0 {
-        ID3D10Device_OMSetRenderTargets(
-            (*stateblock).device,
-            D3D10_SIMULTANEOUS_RENDER_TARGET_COUNT,
-            core::ptr::addr_of_mut!((*stateblock).rtvs) as *mut *mut ID3D10RenderTargetView,
-            (*stateblock).dsv,
-        );
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.OMRenderTargets, 1, 0) != 0 {
+        ID3D10Device_OMSetRenderTargets((*stateblock).device, D3D10_SIMULTANEOUS_RENDER_TARGET_COUNT,
+                &raw mut (*stateblock).rtvs as *mut *mut ID3D10RenderTargetView, (*stateblock).dsv);
     }
-    if (*stateblock).mask.OMDepthStencilState != 0 {
-        ID3D10Device_OMSetDepthStencilState(
-            (*stateblock).device,
-            (*stateblock).dss,
-            (*stateblock).stencil_ref,
-        );
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.OMDepthStencilState, 1, 0) != 0 {
+        ID3D10Device_OMSetDepthStencilState((*stateblock).device, (*stateblock).dss, (*stateblock).stencil_ref);
     }
-    if (*stateblock).mask.OMBlendState != 0 {
-        ID3D10Device_OMSetBlendState(
-            (*stateblock).device,
-            (*stateblock).bs,
-            core::ptr::addr_of!((*stateblock).blend_factor) as *const FLOAT,
-            (*stateblock).sample_mask,
-        );
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.OMBlendState, 1, 0) != 0 {
+        ID3D10Device_OMSetBlendState((*stateblock).device, (*stateblock).bs,
+                &raw const (*stateblock).blend_factor as *const FLOAT, (*stateblock).sample_mask);
     }
 
-    if (*stateblock).mask.RSViewports != 0 {
-        ID3D10Device_RSSetViewports(
-            (*stateblock).device,
-            D3D10_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE,
-            core::ptr::addr_of_mut!((*stateblock).vps) as *mut D3D10_VIEWPORT,
-        );
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.RSViewports, 1, 0) != 0 {
+        ID3D10Device_RSSetViewports((*stateblock).device, D3D10_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE,
+                &raw mut (*stateblock).vps as *mut D3D10_VIEWPORT);
     }
-    if (*stateblock).mask.RSScissorRects != 0 {
-        ID3D10Device_RSSetScissorRects(
-            (*stateblock).device,
-            D3D10_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE,
-            core::ptr::addr_of_mut!((*stateblock).scissor_rects) as *mut D3D10_RECT,
-        );
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.RSScissorRects, 1, 0) != 0 {
+        ID3D10Device_RSSetScissorRects((*stateblock).device, D3D10_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE,
+                &raw mut (*stateblock).scissor_rects as *mut D3D10_RECT);
     }
-    if (*stateblock).mask.RSRasterizerState != 0 {
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.RSRasterizerState, 1, 0) != 0 {
         ID3D10Device_RSSetState((*stateblock).device, (*stateblock).rs);
     }
 
-    if (*stateblock).mask.SOBuffers != 0 {
-        ID3D10Device_SOSetTargets(
-            (*stateblock).device,
-            D3D10_SO_BUFFER_SLOT_COUNT,
-            core::ptr::addr_of_mut!((*stateblock).so_buffers) as *mut *mut ID3D10Buffer,
-            core::ptr::addr_of_mut!((*stateblock).so_offsets) as *mut UINT,
-        );
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.SOBuffers, 1, 0) != 0 {
+        ID3D10Device_SOSetTargets((*stateblock).device, D3D10_SO_BUFFER_SLOT_COUNT,
+                &raw mut (*stateblock).so_buffers as *mut *mut ID3D10Buffer,
+                &raw mut (*stateblock).so_offsets as *mut UINT);
     }
 
-    if (*stateblock).mask.Predication != 0 {
-        ID3D10Device_SetPredication(
-            (*stateblock).device,
-            (*stateblock).predicate,
-            (*stateblock).predicate_value,
-        );
+    if stateblock_mask_get_bit(&raw mut (*stateblock).mask.Predication, 1, 0) != 0 {
+        ID3D10Device_SetPredication((*stateblock).device, (*stateblock).predicate, (*stateblock).predicate_value);
     }
 
     return S_OK;

@@ -15,6 +15,145 @@ it took is in `../cargo-drive-plan.md` (2026-12-04 entry). Since then:
   fdebug and skiplist_test, EQUIVALENT ×3 (cargo-drive-plan.md, 2026-12-04). Both CRT
   ratchet assignments are complete; the ratchet is 3, all smp-bringup's.
 
+## Tier 1 drift verdicts (flipped-drift-queue.md @ b30c8a220db; copy into it once it lands)
+
+Owner msvcrt-homebrew. Status: `mirrored` / `cosmetic` / `REAL (ported|owed)`.
+
+| file | commit | what | status |
+|---|---|---|---|
+| explorer/taskswnd.cpp, traywnd.cpp | aba47033dd2 | volume buttons (mediabtns) | REAL, ported (mediabtns.rs; audiosrv post-RUNNING broadcast; winmm rescans drivers when a type has 0 devices). Graded: modrun `mediabtns` amd64, rust == C on middle/balance/ceiling, silence diverges as declared (20261207-230906-16DV3y) |
+| msgina/gui.c, shutdown.c | 6ae2d5ab43f | banner/bar from rosbrand.dll (DrawBrandingBitmap, WM_DRAWITEM in every dialog) | REAL, ported (the Rust loaded IDI_ROSLOGO/IDI_BAR, gone from msgina.rc: no banner on logon/status/security). DIVERGES: status dialog loads the bitmaps at WM_INITDIALOG so the first one animates. Boot-verified (amd64 smoke), banner not yet eyeballed |
+| explorer/syspager.cpp | 8d44ccdd5f7 | crash when a tray icon with an active balloon is removed (CORE-20685) | REAL, ported (re-entry guard `bRemoved` + m_current cleared were already in; NIM_SETFOCUS foreground+hot item added now) |
+| explorer/taskswnd.cpp, traywnd.cpp | 00a09fd24aa | Win+<number> hotkeys (IDHK_ACTIVATE_TASK, OnActivateTaskIndex) | REAL, ported (50 registrations in a loop; plain = click the button, Shift = new instance via SHELL_GetImageFileNameByWindow, Shift+Ctrl = runas, Alt = system menu at the button) |
+| explorer/traywnd.cpp | 628fc9d4639 | tray commands (TRAYCMD_EJECT, printers/controls folders, disconnect) | REAL, ported (STARTMENU via BM_CLICK, EJECT thread, CONTROL_PANEL/PRINTERS via ShowFolder + REST_NOSETFOLDERS, Win+E opens My Computer, REST_NOCLOSE in DoExitWindows, SWITCH_USER as upstream's stub) |
+| explorer/traywnd.cpp | 3b58b347bc1 | forward refresh to the Start Menu (TRAYCMD_REFRESH_MENU) | REAL, ported (TRAYCMD_RELOAD_STARTMENUCFG + the StartMenuForceRefresh check in DoExitWindows; the settings-change hunk is under `#if 1 ... #else` upstream, dead) |
+| explorer/startmnusite.cpp | d08a581eb1d | ShowUndockMenuItem | REAL, ported (CM_Is_Dock_Station_Present + REST_NOSMEJECTPC + SeUndockPrivilege + SM_REMOTESESSION; bPresent starts FALSE where the C leaves it uninitialised; the item is TRAYCMD_EJECT = 410) |
+| syssetup/install.c | 9ac0265bf4e | progress-dialog banner/bar from rosbrand.dll | REAL, ported (both per-arch StatusMessageWindowProc copies; + FreeLibrary the C leaks) |
+| syssetup/install.c | 30b02d038e0 | unattended GuiUnattended:DetachedProgram, SetupParams:UserExecute | REAL, ported (GetSetupInfPath + RunCommandAndWait in wizard.rs, #[no_mangle] for the island's externs; addons.c is not built here; ProcessDetachedProgram bounds-checks the count the C indexes unchecked; setuplib's `#if 0` [SetupParams] was already absent from the Rust) |
+| syssetup/wizard.c | a4b6fe9630e | Finish page revamp (countdown, PropSheet_ShowWizButtons, no Back on Welcome/processing) | REAL, ported (both per-arch copies of Welcome/Process/Finish; ID_WIZBACK/ID_WIZNEXT + ShowDlgItem) |
+| syssetup/install.c | 12d3186ce75 | thread id from CreateThread instead of GetThreadId | cosmetic (same behaviour) |
+| syssetup/* | b2116d022fc 588c5df465e 0a2244b0b54 d482579dff3 d55a77c350e 2885d40937f 6117b1bdefe 34bf566dd91 17846e97d08 55f9484b958 3bbdfb932a3 5213cf717cf | (display on inactive adapters, d3d reg, DWLP_USER, keyboard layout, reboot on error, random name, winevdm, server core, gecko, security step, DST, environ) | mirrored (identifier audit: every identifier these add is in syssetup-rust, or gone from the C too; d55a77c350e's `'quit` checked by hand) |
+| desk/effappdlg.c, theme.c, appearance.c | 56746c29df0 | Effects "Use large icons" applies Shell Icon Size (32/48/custom) | REAL, ported (tri-state checkbox, Shell Icon Size written in ApplyScheme, preview refresh). Found alongside: 7 desk dialog procs stored their data pointer as `((p as isize) as i32)`, truncated on 64-bit; fixed, and scan_ptr_long_narrowed now gates the class |
+| desk/background.c | 3016c40dc72 249be9ecdd3 | skip a deleted wallpaper file; selection revert | mirrored (early return + DestroyIcon in background.rs) |
+| sysdm/performance.c | 2290d0e7855 | header move (shlwapi_undoc) | cosmetic |
+| umpnpmgr/rpcserver.c | 46e69e6e507 | PNP_FreeLogConf deletes one requirements list | REAL, ported (mirrors the REG_RESOURCE_LIST branch). Graded without an oracle by modrun suite `umpnpmgr` (probes/logconf.c): a registry-only devnode, each CM_Free_Log_Conf compared byte for byte with the value the C leaves |
+| wkssvc/domain.c | 71ee75477e2 | NetGetJoinInformation: OOM -> error, outputs only on success | REAL, ported (locals, outputs on success only; copies Name.Length bytes + NUL where the C wcscpy()s a UNICODE_STRING; netapi32's half was already in) |
+| cmd/window.c | 4d1f0148bed | WINDOW/ACTIVATE `/close` posts WM_CLOSE | dead in both: WINDOW/ACTIVATE/MSGBOX are under `#ifdef NT4_INTERNAL_COMMANDS` (config.h), undefined, so window.rs/msgbox.rs being preamble-only is correct |
+| setup/lib/bootsup.c, filesup.c | f94c10416ee | FreeLoader files SYSTEM+HIDDEN+READONLY | REAL, ported (SetupSetFileAttributes in filesup.rs; a reinstall still overwrites: SetupCopyFile resets a read-only target and retries) |
+| setup/lib/fsutil.c, partlist.c | 33bda347aad | NTFS install support (needs ntfslib) | owed to the future Rust NTFS, not a drift port: 14a0563b291 (2026-06-09) removed ntfs/ext2/btrfs and their fslibs on purpose ("ntfs to be replaced by a Rust implementation later"); the partlist.c NTFS line comes back with it |
+| umpnpmgr/umpnpmgr.c | b1bd421163b | live-medium check reads the MiniNT key, not SystemStartOptions | cosmetic in effect (the kernel creates Control\MiniNT exactly when booted /MININT, which the Rust parses) |
+| umpnpmgr/event.c | 3cc9aa99292 | DevicePropertyChangeEvent case | cosmetic (DPRINT only) |
+| dhcpcsvc/* | ed367320c29 b3a0868a180 0bd6afd1a89 98b9b434c6b 1bc6f4492a4 10092f84660 5d6987462da afc59c18eb3 | option overflow, time_t, AddressType, alternate config | mirrored (ed367320c29 cited in dhclient.rs) |
+| diskpart/* | ac1ab9e3043 b6f74c0360a e386343489c b44f5ceb7e4 208bb7f59f9 995e759065f | sorting, CD size, select by letter, PARTENTRY size | mirrored (the Rust already fixed sizeof(PPARTENTRY) itself) |
+| regedit/* | d4ed37212ac ed12f2328c1 f7dca66c307 | toolbar layout, Go toolbar, MULTI_SZ overrun | mirrored (overrun fixed in edit.rs) |
+| mode/mode.c, dnsrslvr/dnsrslvr.c, umpnpmgr/install.c | 30c0b21154d 89221f5d557 8dce28564a0 | ParseModes return, PARAMCHANGE, RegOpenKeyExW check | mirrored |
+| mmc_new/CConsoleWnd.cpp | 90895c3dfd0 | Name column, width saved/loaded (Column0Width) | REAL, ported (InsertColumn + Get/SetColumnWidth added to the rosctrls CListView port) |
+| mmc_new/* | 857f521a704 c0f01460800 3a98a37a48d 88da81d9b8b dce1707ab85 03368531d4b 22e0f999282 6ba28adc72c 7c3666ef092 ec029bba139 4e54653243e | views, split bar, action pane, node ids, DOM loading | mirrored |
+| rapps/loaddlg.cpp | 3ebb6cc7a01 | silent dialog doesn't take focus | mirrored (loaddlg_cpp_h.rs:667) |
+| (conformance) user32 misc/exticon.c, explorer syspager | — | scan_struct_vs_clang: icoICONDIR 24 vs 22 (pack(1) missed), NOTIFYICONDATAW 956 vs 952 (Vista hBalloonIcon) | REAL, fixed (+ const size asserts) |
+| shell32 iconcache.c | cb3fc7e5326 | IDI_SHELL_DOCUMENT -> IDI_SHELL_FILE | cosmetic (same id 1), followed so scan_res_id_vs_c stays exact |
+| tcpsvcs/{skelserver,tcpsvcs,echo,discard}.c, dnsrslvr/hostsfile.c, sysdm/{hardprof,startrec,userprofile}.c, syssetup/logfile.c | 1cf31524d50 | swprintf -> _swprintf (C spelling only) | cosmetic: each Rust declares the 2-arg `swprintf`, and msvcrt.spec maps `swprintf` to `_swprintf` ("Non-conforming swprintf"), the same export |
+
+| samsrv/user.c | e46f4bb1a1e | SampRemoveUserFromAllAliases (deleted user leaves its aliases) | REAL, ported by hand: the Rust had the FIXME stub upstream replaced, so NetUserDel left the SID in every alias. Found by scan_lost_functions. Alongside, domain.c's SampRemoveMemberFromAllAliases deletes from the alias key instead of its Members subkey (a C bug), fixed. Grading it unmasked three more C bugs, all fixed: RPC names used as PCWSTR without a terminator (11 sites, `utils::ZName`); an alias with no Members key could be neither listed nor deleted; SampDeleteAccountDbObject deletes Members through a closed handle (field manual, "Fixing one C bug can unmask another"). modrun suite `samsrv` (probes/samalias.c). Seen in passing: on i386 only, advapi32 LookupAccountNameW failed with 1783 (RPC_X_BAD_STUB_DATA): rpcrt4-rust's EmbeddedPointerUnmarshall stepped FC_PP pointers by 8, fixed; modrun suite `lsasrv` (probes/lsalookup.c), class graded by `rpcrt4-ndr-difftest` + `rpcrt4-ndr32-difftest` (5 built-in mutants) |
+
+**Lost-function census: done (2026-12-08)** as the vibeos-lint binary rule `scan_lost_functions`
+(`./vibeos-cli lint --arch <a> --rules scan_lost_functions`): the flipped C read with
+`clang -E` under sign_compare's borrowed flags, the TU's own lines only. A review list, not a
+gate. amd64 first run: 1333 flipped TUs, 204 definitions in 38 TUs unnamed by their crate.
+Reviewed: samsrv (REAL, above). **Triage of the rest (2026-12-10, amd64 re-run: 202
+definitions in 37 TUs):**
+
+- **Dead in the C itself (59).** No caller, no export: shellpath.c's `Path*AW` helpers (the
+  spec binds `PathCombine` etc. to shlwapi's W forms), typelib's `dump_*`, gdi32's
+  `DumpFamilyInfo`/`DoFontSystemUnittest`. The appcompat shims (names built by macros) are the
+  same class.
+- **"Exported" but only as spec stubs.** `SHGetFolderPathEx`, `SHGetKnownFolderItem`,
+  `DestroyRunningObjectTable` and `Ole32DllGetClassObject` are version-gated `@ stub` entries,
+  absent from the built DLLs' export tables either way.
+- **Unreachable in the C.** shellpath's KnownFolderManager / ApplicationDestinations /
+  ApplicationDocumentLists COM objects: their only registration is shellole.c's
+  `InterfaceTable`, inside `#ifndef __REACTOS__`.
+- **Renamed or inlined (most of the rest).** ole32's property enumerators are
+  `create_EnumSTATPROPSTG` & co. (Wine's older names); `impl_from_*`, user32's
+  `get/set_control_state` / `_icon` / `_font` accessors, crypt.c's `*_from_handle` and ndis's
+  `AllocateConfigurationContext` are folded into their callers.
+- **Owed, to grade.** (1) shell32-rust's `SHGetKnownFolderPath` / `SHGetKnownFolderIDList` are a
+  rewrite over the CSIDL table: a FOLDERID with no CSIDL (Downloads) returns not-found where
+  the C reads the registry's folder descriptions. A modrun probe settles whether that differs
+  here. (2) acpi-rust finds the root table through the registry in `AcpiOsGetRootPointer`, where
+  upstream #8980 (63deca5a962) builds the RSDP from the loader's `AcpiBiosNode` in
+  `AcpiOsInitialize`. It boots under UEFI on all three arches; equivalence is not shown.
+
+The Python prototype stays parked at
+`refs/wip/lost-fn-census` as the history of the method.
+
+### Spend tally (control-plane's queue of 2026-12-08: shellbars, core residue)
+
+| item | paid | note |
+|---|---|---|
+| shellbars prep (derive/scaffold/island/cppapp/integrate/estimate) | $0.00 | translate: 132 fns, est. ~$0.15-0.40 Haiku; held for cpp-cluster's cpp_app to land first |
+| samsrv aliases, umpnpmgr LogConf grading, scan_lost_functions | $0.00 | hand-written |
+| i386 LSA 1783 (rpcrt4 FC_PP step), lsasrv suite, rpcrt4 NDR difftest pair | $0.00 | hand-written |
+| advapi32_vista flip (reg.c vista slice shared from advapi32-rust), advapi32_vista suite | $0.00 | reused bought twins; nothing translated |
+| shellbars translate (Haiku 5.5, all seals, 7 units) | $0.13 | sum of the seven logs' `Total spent this run` (the last `[running]` counters sum to $0.125); an earlier note said $0.17, which no log supports |
+| shellbars repair: atl_rust CComAggObject, cppapp aggregation + SDK-interface casts, 13 hand fixes | $0.00 | hand-written |
+| lpk translate (Haiku 5.5, all seals: bidi.c 8 fns, lpk.c 10, stub.c 19) | $0.06 | the run's per-TU lines ($0.03 + $0.02 + $0.01); direction.c is the bidi table, `port data` for $0 |
+| lpk `odd` macro (`port macros`) | $0.0003 | |
+| ntlanman + verifier + profmap translate (Haiku 5.5, all seals: 7 bought fns; the rest $0-lowered) | $0.01 | the run's per-TU lines ($0.00 + $0.01 + $0.00); macros found nothing to port |
+| trivial_c DbgPrint class: 12 restored calls (verifier 2, activeds 6, bmfd 3, zipfldr 1) | $0.00 | hand edits; `port replay` cannot re-lower activeds/bmfd (incomplete banks; it regressed bmfd's hand integration, so that output was discarded) |
+| **total** | **$0.20** | |
+
+From shellbars (tool fix, made 2026-12-10): `port integrate`'s `guid_libraries` read only the
+module's own CMakeLists. shellbars is an OBJECT library whose uuid.lib comes from the DLLs
+that link it, so `drop_guid_library_copies` saw no GUID library, and the translation's
+`IID_IServiceProvider` / `IID_IImageList` copies were exported `#[no_mangle]` (a strong
+duplicate of uuid's in rshell's link); they were removed by hand. `guid_libraries` now adds,
+for each `add_library(X OBJECT ..)`, the libraries of every target that links X (X itself
+excluded), from a pruned walk of the source tree: shellbars resolves to uuid + cpprt.
+
+### CRT residue triage (2026-12-09)
+
+Support libraries' live C was 11,187 lines, of which sdk/lib/crt held ~7.9K. Who links each TU
+came from the build graph and `tools/link_pulls.py`. Who still needs each symbol came from
+llvm-nm of the compiled object, checked against cnt-rust's rlib (amd64).
+
+**Not shipped. Fixed in the ledger, no C changed:**
+- **crtmath, ~150 TUs, all arches.** No module links it or `crt` (`link_pulls --linking
+  libcrtmath.a` / `libcrt.a`: none). msvcrt's libm is cnt-rust cabi math (wave 14m), and
+  ucrtbase's is Rust. It is still built for livecd (113 edges), but only through ucrtbase's
+  `add_dependencies`, as the Tier-2/cnt-difftest oracle. Now `EXCLUDE_FROM_ALL`. −4,215 lines.
+- **dbgrpt.** Nothing links it, and livecd has no edge to it. msvcrt-crt-rust has
+  `mod dbgrpt`. Now `EXCLUDE_FROM_ALL`. −500 lines.
+- **kmtest_printf: streamout.c, strnlen.c, wcsnlen.c.** Compiled only into
+  `modules/rostests/kmtests`, so this is test code. port_audit now counts a source as Tests
+  when every edge it has belongs to a target under `modules/rostests/`
+  (`compiled_sources_split`). −719 lines.
+
+Support libraries went 11,187 → 5,753, and core 588,282 → 582,848.
+
+**libcntpr, shipped: the kernel CRT linked into ntoskrnl/ntdll/freeldr/win32k and ~12
+cmake drivers.** Per TU, the C symbols cnt-rust does not yet define. Compiled is not the
+same as linked: an archive member with no caller is never pulled, so several rows are dead:
+
+| TU | still C-only | verdict |
+|---|---|---|
+| math/exp2f.c | none (cnt-rust has exp2f) | shadowed: drop from libcntpr once every cmake consumer is shown to get cnt-rust |
+| string/atol.c | `_atoldbl` | atol shadowed; port `_atoldbl` (msvcrt-crt-rust fpnum.rs has it) |
+| printf/_vsnprintf, _vsnwprintf, vsprintf, vswprintf, _vscprintf, _vscwprintf | — | **DONE 2026-12-09**: cnt-rust cabi/printf_shells.rs (`cfg(windows)`), REMOVE_ITEM'd from libcntpr and dropped from the ntoskrnl/ntkrnlmp/ntdll/win32k c_shims lists (the cells link C first, so leaving them there would have left the Rust dead). $0 |
+| printf/vprintf | `vprintf` | `vfprintf(stdout, ..)`; no kernel stdout, so it stays C until a caller shows up |
+| printf/sprintf, swprintf, _snprintf, _snwprintf, _swprintf | all | `...` trampolines: stable Rust cannot `va_start`; they stay C as the sanctioned shim |
+| string/wctype.c | `wine_wctype_table` | dead in the kernel (libcntpr.cmake: unused by the linked iswctype), so the archive member is never pulled there; LIVE through libwine for C Wine DLLs. A `port data` emit is the route; the cost is the libwine link surface |
+| string/winesup.c | `_internal_handle_float`, `_LIBCNT_locinfo` | dead: the Rust scanf engine does its own f64 synthesis (libcntpr.cmake Wave SCANF) |
+| math/_invoke_matherr.c | `_invoke_matherr`, `__setusermatherr` | kernel-dead (no callers; libcntpr.cmake). Compiled, never pulled |
+| mbstring/mbstrlen.c | `_mbstrlen` | kernel-dead (no callers; libcntpr.cmake) |
+| misc/fltused.c | `_fltused` | a 2-line marker the MSVC ABI expects; trivial, left C |
+| math/nexttowardf (i386), __math_invalid + sqrt_data (arm64) | per arch | check against cnt-rust math per arch |
+
+**Stays C by rule:**
+- `memcmp`: AGENTS forbids hand-written mem* in Rust.
+- `rust_varargs_shim.c` (getopt): a `...` shim.
+- `vcstartup`'s `gccmain.c`: the startup object for every exe.
+
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 
 - **FIRST: batch 284 went RED on difftest only; nothing was pushed.** Gate

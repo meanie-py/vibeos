@@ -912,6 +912,9 @@ unsafe extern "C" fn AdjustStatusMessageWindow(hwndDlg: HWND, pDlgData: *mut DLG
     yNew = yOld - (cyNew - cyOld) / 2;
     MoveWindow(hwndDlg, xNew, yNew, cxNew, cyNew, (TRUE) as i32);
 }
+const IDB_BRAND_BANNER: u16 = 100; // reactos/rosbrand.h
+const IDB_BRAND_BANNERLINE: u16 = 101;
+
 #[cfg(target_arch = "x86")]
 unsafe extern "system" fn StatusMessageWindowProc(
     hwndDlg: HWND,
@@ -941,23 +944,29 @@ unsafe extern "system" fn StatusMessageWindowProc(
             if !pDlgData.is_null() {
                 SetWindowLongPtrW(hwndDlg, (DWLP_USER) as c_int, ((pDlgData)) as LONG_PTR);
 
-                (*pDlgData).hLogoBitmap = LoadImageW(
-                    hDllInstance,
-                    MAKEINTRESOURCEW!(IDB_REACTOS),
-                    IMAGE_BITMAP,
-                    0,
-                    0,
-                    LR_DEFAULTCOLOR,
-                ) as HBITMAP;
-
-                (*pDlgData).hBarBitmap = LoadImageW(
-                    hDllInstance,
-                    MAKEINTRESOURCEW!(IDB_LINE),
-                    IMAGE_BITMAP,
-                    0,
-                    0,
-                    LR_DEFAULTCOLOR,
-                ) as HBITMAP;
+                // Upstream 9ac0265bf4e: the banner and its line moved from syssetup's resources
+                // (IDB_REACTOS/IDB_LINE, gone from syssetup.rc) to rosbrand.dll. FreeLibrary too
+                // (the C leaks the module): LoadImageW has copied the bitmaps by then.
+                let hBrand = LoadLibraryExW(w!("rosbrand.dll"), core::ptr::null_mut(), LOAD_LIBRARY_AS_DATAFILE);
+                if !hBrand.is_null() {
+                    (*pDlgData).hLogoBitmap = LoadImageW(
+                        hBrand as HINSTANCE,
+                        MAKEINTRESOURCEW!(IDB_BRAND_BANNER),
+                        IMAGE_BITMAP,
+                        0,
+                        0,
+                        LR_DEFAULTCOLOR,
+                    ) as HBITMAP;
+                    (*pDlgData).hBarBitmap = LoadImageW(
+                        hBrand as HINSTANCE,
+                        MAKEINTRESOURCEW!(IDB_BRAND_BANNERLINE),
+                        IMAGE_BITMAP,
+                        0,
+                        0,
+                        LR_DEFAULTCOLOR,
+                    ) as HBITMAP;
+                    FreeLibrary(hBrand);
+                }
                 GetObject(
                     (*pDlgData).hBarBitmap as HGDIOBJ,
                     core::mem::size_of::<BITMAP>() as i32,
@@ -1012,6 +1021,22 @@ unsafe extern "system" fn StatusMessageWindowProc(
 
         WM_DRAWITEM => {
             let lpDis = lParam as LPDRAWITEMSTRUCT;
+
+            // Upstream 9ac0265bf4e: the banner is an owner-drawn control now too.
+            if (*lpDis).CtlID == IDC_ROSLOGO && !(*pDlgData).hLogoBitmap.is_null() {
+                let mut bm: BITMAP = core::mem::zeroed();
+                let hdcMem = CreateCompatibleDC((*lpDis).hDC);
+                let hOld = SelectObject(hdcMem, (*pDlgData).hLogoBitmap as HGDIOBJ);
+                GetObject(
+                    (*pDlgData).hLogoBitmap as HGDIOBJ,
+                    core::mem::size_of::<BITMAP>() as i32,
+                    &mut bm as *mut _ as LPVOID,
+                );
+                BitBlt((*lpDis).hDC, 0, 0, bm.bmWidth, bm.bmHeight, hdcMem, 0, 0, SRCCOPY);
+                SelectObject(hdcMem, hOld);
+                DeleteDC(hdcMem);
+                return TRUE;
+            }
 
             if (*lpDis).CtlID != IDC_BAR {
                 return FALSE;
@@ -1104,23 +1129,29 @@ unsafe extern "system" fn StatusMessageWindowProc(
             if !pDlgData.is_null() {
                 SetWindowLongPtrW(hwndDlg, (DWLP_USER) as c_int, ((pDlgData as isize)) as LONG_PTR);
 
-                (*pDlgData).hLogoBitmap = LoadImageW(
-                    hDllInstance,
-                    MAKEINTRESOURCEW!(IDB_REACTOS),
-                    (IMAGE_BITMAP) as u32,
-                    0,
-                    0,
-                    (LR_DEFAULTCOLOR) as u32,
-                ) as HBITMAP;
-
-                (*pDlgData).hBarBitmap = LoadImageW(
-                    hDllInstance,
-                    MAKEINTRESOURCEW!(IDB_LINE),
-                    (IMAGE_BITMAP) as u32,
-                    0,
-                    0,
-                    (LR_DEFAULTCOLOR) as u32,
-                ) as HBITMAP;
+                // Upstream 9ac0265bf4e: the banner and its line moved from syssetup's resources
+                // (IDB_REACTOS/IDB_LINE, gone from syssetup.rc) to rosbrand.dll. FreeLibrary too
+                // (the C leaks the module): LoadImageW has copied the bitmaps by then.
+                let hBrand = LoadLibraryExW(w!("rosbrand.dll"), core::ptr::null_mut(), LOAD_LIBRARY_AS_DATAFILE);
+                if !hBrand.is_null() {
+                    (*pDlgData).hLogoBitmap = LoadImageW(
+                        hBrand as HINSTANCE,
+                        MAKEINTRESOURCEW!(IDB_BRAND_BANNER),
+                        (IMAGE_BITMAP) as u32,
+                        0,
+                        0,
+                        (LR_DEFAULTCOLOR) as u32,
+                    ) as HBITMAP;
+                    (*pDlgData).hBarBitmap = LoadImageW(
+                        hBrand as HINSTANCE,
+                        MAKEINTRESOURCEW!(IDB_BRAND_BANNERLINE),
+                        (IMAGE_BITMAP) as u32,
+                        0,
+                        0,
+                        (LR_DEFAULTCOLOR) as u32,
+                    ) as HBITMAP;
+                    FreeLibrary(hBrand);
+                }
                 GetObject(
                     (*pDlgData).hBarBitmap as HGDIOBJ,
                     core::mem::size_of::<BITMAP>() as i32,
@@ -1175,6 +1206,22 @@ unsafe extern "system" fn StatusMessageWindowProc(
 
         WM_DRAWITEM => {
             let lpDis = lParam as LPDRAWITEMSTRUCT;
+
+            // Upstream 9ac0265bf4e: the banner is an owner-drawn control now too.
+            if (*lpDis).CtlID == (IDC_ROSLOGO) as u32 && !(*pDlgData).hLogoBitmap.is_null() {
+                let mut bm: BITMAP = core::mem::zeroed();
+                let hdcMem = CreateCompatibleDC((*lpDis).hDC);
+                let hOld = SelectObject(hdcMem, (*pDlgData).hLogoBitmap as HGDIOBJ);
+                GetObject(
+                    (*pDlgData).hLogoBitmap as HGDIOBJ,
+                    core::mem::size_of::<BITMAP>() as i32,
+                    &mut bm as *mut _ as LPVOID,
+                );
+                BitBlt((*lpDis).hDC, 0, 0, bm.bmWidth, bm.bmHeight, hdcMem, 0, 0, (SRCCOPY) as u32);
+                SelectObject(hdcMem, hOld);
+                DeleteDC(hdcMem);
+                return (TRUE) as i64;
+            }
 
             if (*lpDis).CtlID != (IDC_BAR) as u32 {
                 return (FALSE) as i64;
@@ -1376,8 +1423,7 @@ unsafe extern "C" fn PreprocessUnattend(IsInstall: BOOL) {
     let mut bDefaultThemesOff: BOOL;
 
     if IsInstall != 0 {
-        GetSystemDirectoryW(szPath.as_mut_ptr(), _countof!(szPath));
-        wcscat(szPath.as_mut_ptr(), w!("\\$winnt$.inf") as PCWSTR);
+        GetSetupInfPath(szPath.as_mut_ptr(), _countof!(szPath));
     } else {
         GetWindowsDirectoryW(szPath.as_mut_ptr(), _countof!(szPath));
         wcscat(szPath.as_mut_ptr(), w!("\\unattend.inf") as PCWSTR);
@@ -1417,6 +1463,51 @@ unsafe extern "C" fn PreprocessUnattend(IsInstall: BOOL) {
         core::ptr::null_mut(),
         if bDefaultThemesOff != 0 { core::ptr::null() } else { szValue.as_ptr() }
     );
+
+    if IsInstall != 0 {
+        ProcessDetachedProgram(szPath.as_ptr());
+    }
+}
+
+/// Upstream 30b02d038e0: the INF's [GuiUnattended] DetachedProgram (+ Arguments), started
+/// before installation. Both are environment-expanded and joined with one space.
+unsafe fn ProcessDetachedProgram(pszInf: PCWSTR) {
+    let mut szInfApp: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szInfArg: [WCHAR; MAX_PATH as usize * 3] = [0; MAX_PATH as usize * 3];
+    let mut szCmd: [WCHAR; MAX_PATH as usize * 4] = [0; MAX_PATH as usize * 4];
+
+    if GetPrivateProfileStringW(
+        w!("GuiUnattended") as PCWSTR,
+        w!("DetachedProgram") as PCWSTR,
+        w!("") as PCWSTR,
+        szInfApp.as_mut_ptr(),
+        szInfApp.len() as DWORD,
+        pszInf,
+    ) == 0
+        || szInfApp[0] == 0
+    {
+        return;
+    }
+    // The returned count includes the NUL, so szCmd[cch - 1] is where the space goes.
+    let cch = ExpandEnvironmentStringsW(szInfApp.as_ptr(), szCmd.as_mut_ptr(), (szCmd.len() - 1) as DWORD) as usize;
+    // The C indexes szCmd[cch] unchecked; a count past the buffer means the expansion did not
+    // fit (nothing was written), so append arguments only to one that did.
+    if GetPrivateProfileStringW(
+        w!("GuiUnattended") as PCWSTR,
+        w!("Arguments") as PCWSTR,
+        w!("") as PCWSTR,
+        szInfArg.as_mut_ptr(),
+        szInfArg.len() as DWORD,
+        pszInf,
+    ) != 0
+        && cch != 0
+        && cch < szCmd.len()
+    {
+        szCmd[cch - 1] = b' ' as WCHAR;
+        szCmd[cch] = 0;
+        ExpandEnvironmentStringsW(szInfArg.as_ptr(), szCmd.as_mut_ptr().add(cch), (szCmd.len() - cch) as DWORD);
+    }
+    RunCommandAndWait(szCmd.as_mut_ptr());
 }
 unsafe extern "C" fn CommonInstall() -> BOOL {
     let mut hThread: HANDLE = core::ptr::null_mut();

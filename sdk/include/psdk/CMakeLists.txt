@@ -43,6 +43,7 @@ list(APPEND SOURCE
     d2d1effects.idl
     d3d9on12.idl
     d3d10_1.idl
+    d3d10_1shader.idl
     d3d10.idl
     d3d10effect.idl
     d3d10sdklayers.idl

@@ -1108,7 +1108,7 @@ pub unsafe extern "C" fn USBCCGP_EnumWithUnionFunctionDescriptors(
     mut DeviceObject: PDEVICE_OBJECT,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"USBCCGP_EnumWithUnionFunctionDescriptors\0".as_ptr() as *const i8,
         b"/home/curi/Projects/os-playground/vibeos-wt-filesystems/drivers/usb/usbccgp/function.c\0"
             .as_ptr() as *const i8,

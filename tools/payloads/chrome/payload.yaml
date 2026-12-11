@@ -83,6 +83,10 @@ binaries:
     dest: bin/gdiprobe/gdiprobe32con.exe
   - src: tools/payloads/chrome/hello.html
     dest: bin/chrome-pages/hello.html
+  - src: tools/payloads/chrome/window.html
+    dest: bin/chrome-pages/window.html
+  - src: tools/payloads/chrome/winwatch-{arch}.exe
+    dest: bin/winwatch/winwatch.exe
 binaries_from: tools/payloads/chrome/stage.py
 
 test:

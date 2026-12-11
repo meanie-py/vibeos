@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:wine", "engine:pseh", "engine:oldnames", "import:cryptnet", "import:bcrypt", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32_vista", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
-        "x86_64" => &["body", "engine:wine", "engine:pseh", "engine:oldnames", "import:cryptnet", "import:bcrypt", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32_vista", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
-        "aarch64" => &["body", "engine:wine", "engine:pseh", "engine:oldnames", "import:cryptnet", "import:bcrypt", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32_vista", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
+        "x86" => &["body", "engine:wine", "engine:pseh", "engine:oldnames", "import:cryptnet", "import:rpcrt4", "import:bcrypt", "import:ncrypt", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32_vista", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
+        "x86_64" => &["body", "engine:wine", "engine:pseh", "engine:oldnames", "import:cryptnet", "import:rpcrt4", "import:bcrypt", "import:ncrypt", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32_vista", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "aarch64" => &["body", "engine:wine", "engine:pseh", "engine:oldnames", "import:cryptnet", "import:rpcrt4", "import:bcrypt", "import:ncrypt", "import:user32", "import:advapi32", "import:advapi32_vista", "import:msvcrt", "import:kernel32_vista", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 
@@ -53,7 +53,11 @@ fn main() {
         .spec2def("dll/win32/crypt32/crypt32.spec", "crypt32.dll")
         .spec_stubs()
         .delay_import_lib("dll/win32/cryptnet/cryptnet.spec", "cryptnet.dll", "cryptnet")
+        // wine-11.19 crypt32 delay-imports rpcrt4 (cert.c's UuidCreate/UuidToStringW/RpcStringFreeW)
+        .delay_import_lib("dll/win32/rpcrt4/rpcrt4.spec", "rpcrt4.dll", "rpcrt4")
         .import_lib("dll/win32/bcrypt/bcrypt.spec", "bcrypt.dll", "bcrypt")
+        // ... and imports ncrypt (pfx.c's NCryptExportKey for CNG private keys)
+        .import_lib("dll/win32/ncrypt/ncrypt.spec", "ncrypt.dll", "ncrypt")
         .import_lib("win32ss/user/user32/user32.spec", "user32.dll", "user32")
         .import_lib("dll/win32/advapi32/advapi32.spec", "advapi32.dll", "advapi32")
         .import_lib("dll/win32/advapi32_vista/advapi32_vista.spec", "advapi32_vista.dll", "advapi32_vista")

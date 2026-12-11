@@ -214,7 +214,7 @@ pub unsafe extern "fastcall" fn ClockGetPhysicalTime(
     FileObject: PFILE_OBJECT,
 ) -> LONGLONG {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"ClockGetPhysicalTime\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/clocks.c\0".as_ptr() as *const i8,
         66i32,
@@ -228,7 +228,7 @@ pub unsafe extern "C" fn ClockGetPhysicalTime(
     FileObject: PFILE_OBJECT,
 ) -> LONGLONG {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"ClockGetPhysicalTime\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/clocks.c\0".as_ptr() as *const i8,
         66i32,
@@ -242,7 +242,7 @@ pub unsafe extern "fastcall" fn ClockGetCorrelatedTime(
     SystemTime: PLONGLONG,
 ) -> LONGLONG {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"ClockGetCorrelatedTime\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/clocks.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -258,7 +258,7 @@ pub unsafe extern "C" fn ClockGetCorrelatedTime(
     SystemTime: PLONGLONG,
 ) -> LONGLONG {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"ClockGetCorrelatedTime\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/clocks.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -272,7 +272,7 @@ pub unsafe extern "fastcall" fn ClockGetTime(
     FileObject: PFILE_OBJECT,
 ) -> LONGLONG {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"ClockGetTime\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/clocks.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -287,7 +287,7 @@ pub unsafe extern "C" fn ClockGetTime(
     FileObject: PFILE_OBJECT,
 ) -> LONGLONG {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"ClockGetTime\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/clocks.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -302,7 +302,7 @@ pub unsafe extern "fastcall" fn ClockGetCorrelatedPhysicalTime(
     SystemTime: PLONGLONG,
 ) -> LONGLONG {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"ClockGetCorrelatedPhysicalTime\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/clocks.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -318,7 +318,7 @@ pub unsafe extern "C" fn ClockGetCorrelatedPhysicalTime(
     SystemTime: PLONGLONG,
 ) -> LONGLONG {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"ClockGetCorrelatedPhysicalTime\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/clocks.c\0"
             .as_ptr() as *const ::core::ffi::c_char,

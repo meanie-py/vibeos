@@ -3,8 +3,8 @@
 //! Bridges the gaps between the bindgen `types` island and the c2rust-expanded translation:
 //!   1. the wine debug channel (wine/debug.h) — c2rust expands TRACE/ERR/FIXME to the raw
 //!      `if dbch.flags & (1<<__WINE_DBCL_x) { ros_dbg_log(...) }` form; shimmed here (the
-//!      lsasrv/netapi32 pattern) so it resolves to a release-inert channel + the real variadic
-//!      ros_dbg_log at link.
+//!      lsasrv/netapi32 pattern) so it resolves to the module's channel + the real variadic
+//!      ros_dbg_log (libwine, via `engine:wine`) at link.
 //!   2. CRT (cdecl) + winsock (stdcall) + kernel32/advapi32 (stdcall) functions the translation
 //!      calls but never declared. NEVER hand-write memcpy/memset (LLVM folds to self-call).
 //!   3. cast-#define consts / typedefs bindgen skipped — transcribed with a citation.
@@ -31,11 +31,14 @@ pub const WINE_DBG_DEFAULT_FLAGS: c_uchar = 3;
 
 // The wine default debug channel, defined HERE in Rust rather than imported from a C shim.
 // iphlpapi_main.rs carries 10 c2rust-expanded sites of the inline form
-// `if (*__wine_dbch___default).flags & (1 << CLASS) { ros_dbg_log(...) }`; flags = 0 makes
-// every one of them statically false, which is exactly the non-DBG C build. Defining it in
-// Rust is what let iphlpapi_rust_shims.c be deleted (see the TRACE macros below).
+// `if (*__wine_dbch___default).flags & (1 << CLASS) { ros_dbg_log(...) }`. The C's
+// WINE_DEFAULT_DEBUG_CHANNEL(iphlpapi) initialises flags to `(unsigned char)~0`; libwine's
+// ros_dbg_log then lazily narrows the channel to its default_flags (ERR|FIXME, i.e.
+// WINE_DBG_DEFAULT_FLAGS) unless DEBUGCHANNEL opens more. This was `flags: 0` -- "the non-DBG
+// C build" -- but this tree is DBG=1, and 0 silenced every ERR and FIXME of those sites.
+// Defining it in Rust is what let iphlpapi_rust_shims.c be deleted.
 static mut __WINE_DBCH_DEFAULT_STORAGE: __wine_debug_channel = __wine_debug_channel {
-    flags: 0,
+    flags: !0u8, // (unsigned char)~0
     name: [
         b'i' as c_char, b'p' as c_char, b'h' as c_char, b'l' as c_char, b'p' as c_char,
         b'a' as c_char, b'p' as c_char, b'i' as c_char, 0, 0, 0, 0, 0, 0, 0,
@@ -55,14 +58,9 @@ extern "C" {
         ...
     ) -> c_int;
 }
-#[inline]
-pub fn debugstr_w(_s: *const u16) -> *const i8 {
-    core::ptr::null()
-}
-#[inline]
-pub fn debugstr_a(_s: *const i8) -> *const i8 {
-    core::ptr::null()
-}
+// wine/debug.h's debugstr_w/debugstr_a: the real ones (they were NULL stubs while the
+// channel above could never print).
+pub use win32macros_rust::{debugstr_a, debugstr_w};
 
 // ---- 2a. CRT (cdecl, extern "C") — exported by msvcrt/ntdll, which iphlpapi.dll links. ----
 extern "C" {
@@ -169,17 +167,9 @@ pub unsafe fn ZeroMemory(dst: *mut c_void, len: usize) {
     memset(dst, 0, len);
 }
 
-// ---- 1-bis. wine TRACE/FIXME/ERR/WARN — the DeepSeek output emits BOTH the inline-expanded
-// `if (*__wine_dbch___default).flags & (1<<DBCL) { ros_dbg_log(...) }` form AND bare `TRACE(fmt,
-// ...)` / `FIXME(fmt)` calls. Declare the bare forms as extern "C" variadic (declaring a
-// C-variadic is stable; only DEFINING needs a feature) — a no-op C shim (iphlpapi_rust_shims.c,
-// wired in the cohab-flip) provides the linkable symbols, keeping the debug path release-inert.
-// `__wine_dbch___default` is the default channel pointer the inline form dereferences; the shim
-// also provides it, pointing at a flags=0 channel so the `if` is always false. ----
-extern "C" {
-    // `const char *` in the C shim -> *const c_char (i8), matching the `as *const i8` the
-    // translation casts every format literal to.
-}
+// ---- 1-bis. The bare TRACE!/FIXME!/ERR!/WARN! calls are winedebug-rust's (lib.rs). The C shim
+// that once stubbed them and the default channel (iphlpapi_rust_shims.c) is gone; the channel
+// is section 1's. ----
 
 // ---- 5. bridges added as the cargo-check grind revealed them. ----
 

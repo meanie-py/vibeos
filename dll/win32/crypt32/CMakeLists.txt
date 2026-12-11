@@ -1,5 +1,8 @@
 remove_definitions(-D_WIN32_WINNT=0x502 -DWINVER=0x502)
-add_definitions(-D_WIN32_WINNT=0x600 -DWINVER=0x600)
+#
+# Windows 8 level: since wine-11.x the chain engine reads CERT_CHAIN_ENGINE_CONFIG.dwExclusiveFlags, which
+# wincrypt.h gates at NTDDI_WIN8 as the Windows SDK does.
+add_definitions(-D_WIN32_WINNT=0x602 -DWINVER=0x602)
 
 remove_definitions(-D_CRT_NON_CONFORMING_SWPRINTFS)
 

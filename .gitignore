@@ -61,12 +61,9 @@ qemu/.*.img.partial-*
 qemu/ramdisk.payloads
 qemu/*.qcow2
 qemu/*.fd
-# ...but DO track the canonical UEFI firmware blobs so every worktree boots
-# without manual provisioning (OVMF32 = i386/amd64 UEFI; QEMU_EFI/efivars = arm64).
-!qemu/OVMF32_CODE.fd
-!qemu/OVMF32_VARS.fd
-!qemu/QEMU_EFI.fd
-!qemu/efivars.fd
+qemu/*.fd.partial-*
+# UEFI firmware is NOT tracked: it is provisioned from a store outside the repo, pinned by
+# qemu/firmware.sha256 (tools/vibeos-test/src/firmware.rs, qemu/firmware.sh).
 qemu/*.efi
 qemu/*.map
 qemu/*.png

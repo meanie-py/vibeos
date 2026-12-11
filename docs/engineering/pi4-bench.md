@@ -5,7 +5,9 @@
 > Pico (`picousb5`) and capture card drive the OptiPlex 9020 (`optiplex-bench.md`)
 > since 2026-10-09. The Pi 5 has no bench until it gets its own again.
 > **2026-12-08: that gear is back on the Pi 5** (`pi5-bench.md`'s header): the Pi 4 has no
-> plug (`tools/pi4/power.sh` refuses until `PI4_PLUG` is set) and `picousb` is the Pi 5's.
+> plug and `picousb` is the Pi 5's. `tools/pi4/env.sh` names neither, so `pi4 status` says
+> "no plug wired", `power.sh` refuses, and `pi4 boot` fails before any plug is touched. Set
+> `PI4_PLUG` / `PI4_PICO_HOST` (or edit `env.sh`) when a plug feeds the Pi 4 again.
 > The Pi 4 has no JST debug connector, so its serial is the header's: pin 8 (TXD) to
 > the Pico's GP1, pin 10 (RXD) from GP0, GND to GND (see "Serial" below).
 
@@ -133,7 +135,7 @@ The TFTP and HTTP services are **Windows** processes, started from WSL:
 - **TFTP server** (`serve_tftp.py`, Windows python at `PI4_WINPY`). Read-only,
   serves `<bench>/payload`. It has to run on Windows because WSL2 in NAT mode
   (172.x) is not reachable from the LAN. It needs one inbound firewall rule: UDP
-  69, Private profile, remote 192.168.1.0/24, scoped to that python.exe.
+  69, Private profile, remote <lan>/24, scoped to that python.exe.
 
 The bench directory is `PI4_BENCH` (default `/mnt/d/home/vibeos-rpi4-setup`).
 `bench.sh up` copies the repo's scripts into it before starting them, so the
@@ -228,7 +230,7 @@ created once by the bench owner in an elevated PowerShell (this bench has it):
 
 ```powershell
 New-NetFirewallRule -DisplayName "VibeOS Pi4 sanboot HTTP (bring-up)" -Direction Inbound `
-  -Protocol TCP -LocalPort 8069 -RemoteAddress 192.168.1.0/24 -Profile Private `
+  -Protocol TCP -LocalPort 8069 -RemoteAddress <lan>/24 -Profile Private `
   -Program "C:\Users\Lambda\AppData\Local\Programs\Python\Python313\python.exe" -Action Allow
 ```
 

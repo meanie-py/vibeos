@@ -97,11 +97,30 @@ fn run() -> Result<(), String> {
                 println!("{}", vibeos_lint::diff_check::check(&root, &range, tree.as_deref())?);
                 return Ok(());
             }
+            "--fix-cc-mismatch" => {
+                // tools/fix_cc_mismatch.py --fix, ported. Rewrites sdk/lib/rust in place.
+                let (moved, refused) =
+                    vibeos_lint::rules::cc_mismatch::fix_tree(&std::fs::canonicalize(&root).map_err(|e| e.to_string())?)?;
+                for line in &moved {
+                    println!("{line}");
+                }
+                for line in &refused {
+                    println!("REFUSED {line}");
+                }
+                eprintln!(
+                    "\nmoved {} declaration(s); refused {} in generated islands (their DEFINITION \
+                     is the suspect side — judge against the C header)",
+                    moved.len(),
+                    refused.len()
+                );
+                return Ok(());
+            }
             "--help" | "-h" => {
                 println!("vibeos-lint [--root REPO] [--path SOURCE] (--rules a,b | --all-ported | --list-rules)");
                 println!("vibeos-lint --root REPO --diff-check RANGE [--patch-tree TREE]   (the integrator's content check, JSON)");
                 println!("vibeos-lint --root REPO --binary-rules a,b --arch ARCH [--build-dir PATH] [--path INPUT]");
                 println!("vibeos-lint --list-binary-rules");
+                println!("vibeos-lint --root REPO --fix-cc-mismatch   (move mismatching decls to their definition's convention)");
                 return Ok(());
             }
             _ => return Err(format!("unknown argument: {arg}")),
@@ -235,10 +254,11 @@ fn run() -> Result<(), String> {
         }
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!(
-                "TIMING\tsource_snapshot\t{:.3}\t{} files\t{} bytes",
+                "TIMING\tsource_snapshot\t{:.3}\t{} files\t{} bytes{}",
                 started.elapsed().as_secs_f64(),
                 corpus.files.len(),
-                corpus.files.iter().map(|f| f.bytes().len()).sum::<usize>()
+                corpus.files.iter().map(|f| f.bytes().len()).sum::<usize>(),
+                vibeos_lint::memory_note()
             );
         }
         let started = std::time::Instant::now();

@@ -1,3 +1,4 @@
+const-vs-clang undecidable arch scope: sdk/lib/rust/cnt-rust/src/cabi/printf_shells.rs
 sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_x86_64.rs:80: const-vs-clang dbghelp-rust UWOP_SAVE_XMM128: i32 = 8 (rust) but the C compiles it to 6 (dll/win32/dbghelp/cpu_x86_64.c, defined in dll/win32/dbghelp/cpu_x86_64.c)
 sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_x86_64.rs:81: const-vs-clang dbghelp-rust UWOP_SAVE_XMM128_FAR: i32 = 9 (rust) but the C compiles it to 7 (dll/win32/dbghelp/cpu_x86_64.c, defined in dll/win32/dbghelp/cpu_x86_64.c)
 sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_x86_64.rs:82: const-vs-clang dbghelp-rust UWOP_PUSH_MACHFRAME: i32 = 0xA (rust) but the C compiles it to 8 (dll/win32/dbghelp/cpu_x86_64.c, defined in dll/win32/dbghelp/cpu_x86_64.c)

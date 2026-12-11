@@ -913,7 +913,9 @@ pub unsafe extern "system" fn KiGeneralProtectionFaultHandler(TrapFrame: PKTRAP_
     let Instructions = (*TrapFrame).Rip as *const UCHAR;
     
     if *Instructions == 0x48 && *Instructions.add(1) == 0xCF {
-        core::unimplemented!();
+        // except.c: `UNIMPLEMENTED; ASSERT(FALSE);` -- the notice, then the DBG assert.
+        ::win32macros_rust::UNIMPLEMENTED!();
+        ASSERT!(false);
     }
     
     if *Instructions == 0x0F && (*Instructions.add(1) == 0x30 || *Instructions.add(1) == 0x32) {

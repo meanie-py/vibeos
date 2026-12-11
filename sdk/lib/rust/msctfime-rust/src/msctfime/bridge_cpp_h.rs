@@ -5,7 +5,7 @@ use core::ffi::c_void;
 pub type PENUM_CREATE_DESTROY_IC = *mut ENUM_CREATE_DESTROY_IC;
 
 pub static mut __wine_dbch_msctfime: __wine_debug_channel = __wine_debug_channel {
-    flags: 0,
+    flags: !0u8, // WINE_DEFAULT_DEBUG_CHANNEL: (unsigned char)~0
     name: [b'm' as i8, b's' as i8, b'c' as i8, b't' as i8, b'f' as i8, b'i' as i8, b'm' as i8, b'e' as i8, 0, 0, 0, 0, 0, 0, 0],
 };
 

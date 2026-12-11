@@ -73,6 +73,7 @@ static mut object_creation: [object_creation_info; 3] = unsafe {
 // LIST_INIT is self-referential ({&l, &l}); a static initializer cannot express that directly, so both links start null.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct callback_info {
     pub callback: LPDDENUMCALLBACKA,
     pub context: *mut core::ffi::c_void,
@@ -724,112 +725,134 @@ pub unsafe extern "system" fn DllGetClassObject(
 
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(inst: HINSTANCE, reason: DWORD, reserved: *mut core::ffi::c_void) -> BOOL {
-    'sw: {
-        match reason {
-            DLL_PROCESS_ATTACH => {
-                static mut ddraw_self: HMODULE = core::ptr::null_mut();
-                let mut hkey: HKEY = core::ptr::null_mut();
-                let mut wc: WNDCLASSA = core::mem::zeroed();
+    match reason {
+        DLL_PROCESS_ATTACH => {
+            static mut ddraw_self: HMODULE = core::ptr::null_mut();
+            let mut hkey: HKEY = core::ptr::null_mut();
+            let mut wc: WNDCLASSA = core::mem::zeroed();
 
-                wc.style = CS_HREDRAW | CS_VREDRAW;
-                wc.lpfnWndProc = Some(DefWindowProcA);
-                wc.cbClsExtra = 0;
-                wc.cbWndExtra = 0;
-                wc.hInstance = inst;
-                wc.hIcon = core::ptr::null_mut();
-                wc.hCursor = core::ptr::null_mut();
-                wc.hbrBackground = GetStockObject((BLACK_BRUSH as i32)) as HBRUSH;
-                wc.lpszMenuName = core::ptr::null_mut();
-                wc.lpszClassName = (DDRAW_WINDOW_CLASS_NAME).as_ptr();
-                if RegisterClassA(&raw mut wc) == 0 {
-                    ERR!("Failed to register ddraw window class, last error %#lx.\n", GetLastError());
-                    return (FALSE) as BOOL;
-                }
-
-                if ddraw_handle_table_init(&raw mut global_handle_table, 64) == 0 {
-                    UnregisterClassA((DDRAW_WINDOW_CLASS_NAME).as_ptr(), inst);
-                    return (FALSE) as BOOL;
-                }
-
-                if RegOpenKeyA(HKEY_LOCAL_MACHINE, b"Software\\Microsoft\\DirectDraw\0".as_ptr() as LPCSTR, &raw mut hkey) == 0 {
-                    let mut type_: DWORD = 0;
-                    let mut data: DWORD = 0;
-                    let mut size: DWORD = 0;
-
-                    size = core::mem::size_of::<DWORD>() as DWORD;
-                    if RegQueryValueExA(hkey, b"ForceRefreshRate\0".as_ptr() as LPCSTR, core::ptr::null_mut(), &raw mut type_, &raw mut data as *mut BYTE, &raw mut size) == 0 && type_ == REG_DWORD {
-                        force_refresh_rate = data;
-                    }
-                    RegCloseKey(hkey);
-                }
-
-                if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, &raw mut ddraw_self as LPCWSTR, &raw mut ddraw_self) == 0 {
-                    ERR!("Failed to get own module handle.\n");
-                }
-
-                instance = inst;
-                DisableThreadLibraryCalls(inst);
+            wc.style = (CS_HREDRAW | CS_VREDRAW) as UINT;
+            wc.lpfnWndProc = Some(DefWindowProcA);
+            wc.cbClsExtra = 0 as _;
+            wc.cbWndExtra = 0 as _;
+            wc.hInstance = inst;
+            wc.hIcon = core::ptr::null_mut();
+            wc.hCursor = core::ptr::null_mut();
+            wc.hbrBackground = GetStockObject((BLACK_BRUSH as i32)) as HBRUSH;
+            wc.lpszMenuName = core::ptr::null();
+            wc.lpszClassName = (DDRAW_WINDOW_CLASS_NAME).as_ptr();
+            if RegisterClassA(&mut wc) == 0 {
+                ERR!("Failed to register ddraw window class, last error %#lx.\n", GetLastError());
+                return (FALSE) as BOOL;
             }
 
-            DLL_PROCESS_DETACH => {
-                if WARN_ON!(__wine_dbch_ddraw) != 0 {
-                    let mut ddraw: *mut ddraw = core::ptr::null_mut();
-                    let mut i: UINT = 0;
+            if ddraw_handle_table_init(&raw mut global_handle_table, 64) == 0 {
+                UnregisterClassA((DDRAW_WINDOW_CLASS_NAME).as_ptr(), inst);
+                return (FALSE) as BOOL;
+            }
 
-                    ddraw = ((global_ddraw_list.next as *mut u8).offset(-(core::mem::offset_of!(ddraw, ddraw_list_entry) as isize))) as *mut ddraw;
-                    while &raw mut (*ddraw).ddraw_list_entry != &raw mut global_ddraw_list {
-                        let mut surface: *mut ddraw_surface = core::ptr::null_mut();
+            if RegOpenKeyA(HKEY_LOCAL_MACHINE, b"Software\\Microsoft\\DirectDraw\0".as_ptr() as LPCSTR, &raw mut hkey) == 0 {
+                let mut type_0: DWORD = 0;
+                let mut data: DWORD = 0;
+                let mut size: DWORD = 0;
 
-                        WARN!("DirectDraw object %p has reference counts {%lu, %lu, %lu, %lu, %lu}.\n", ddraw, (*ddraw).ref7, (*ddraw).ref4, (*ddraw).ref3, (*ddraw).ref2, (*ddraw).ref1);
+                size = core::mem::size_of::<DWORD>() as DWORD;
+                if RegQueryValueExA(
+                    hkey,
+                    b"ForceRefreshRate\0".as_ptr() as LPCSTR,
+                    core::ptr::null_mut(),
+                    &raw mut type_0,
+                    &raw mut data as LPBYTE,
+                    &raw mut size,
+                ) == 0
+                    && type_0 == REG_DWORD as DWORD
+                {
+                    force_refresh_rate = data;
+                }
+                RegCloseKey(hkey);
+            }
 
-                        if list_empty(&raw mut (*ddraw).d3ddevice_list) == 0 {
-                            WARN!("DirectDraw object %p has Direct3D device(s) attached.\n", ddraw);
-                        }
+            if GetModuleHandleExW(
+                (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN) as DWORD,
+                &raw mut ddraw_self as LPCWSTR,
+                &raw mut ddraw_self,
+            ) == 0
+            {
+                ERR!("Failed to get own module handle.\n");
+            }
 
-                        surface = ((*ddraw).surface_list.next as *mut u8).offset(-(core::mem::offset_of!(ddraw_surface, surface_list_entry) as isize)) as *mut ddraw_surface;
-                        while &raw mut (*surface).surface_list_entry != &raw mut (*ddraw).surface_list {
-                            WARN!("Surface %p has reference counts {%lu, %lu, %lu, %lu, %lu, %lu}.\n", surface, (*surface).ref7, (*surface).ref4, (*surface).ref3, (*surface).ref2, (*surface).ref1, (*surface).gamma_count);
+            DisableThreadLibraryCalls(inst);
+        }
 
-                            surface = ((*surface).surface_list_entry.next as *mut u8).offset(-(core::mem::offset_of!(ddraw_surface, surface_list_entry) as isize)) as *mut ddraw_surface;
-                        }
+        DLL_PROCESS_DETACH => {
+            if WARN_ON!(__wine_dbch_ddraw) != 0 {
+                let mut ddraw: *mut ddraw = core::ptr::null_mut();
+                let mut i: UINT = 0;
 
-                        ddraw = ((*ddraw).ddraw_list_entry.next as *mut u8).offset(-(core::mem::offset_of!(ddraw, ddraw_list_entry) as isize)) as *mut ddraw;
+                ddraw = (global_ddraw_list.next as *mut u8)
+                    .offset(-(core::mem::offset_of!(ddraw, ddraw_list_entry) as isize))
+                    as *mut ddraw;
+                while core::ptr::addr_of_mut!((*ddraw).ddraw_list_entry) != core::ptr::addr_of_mut!(global_ddraw_list) {
+                    let mut surface: *mut ddraw_surface = core::ptr::null_mut();
+
+                    WARN!("DirectDraw object %p has reference counts {%lu, %lu, %lu, %lu, %lu}.\n",
+                        ddraw, (*ddraw).ref7, (*ddraw).ref4, (*ddraw).ref3, (*ddraw).ref2, (*ddraw).ref1);
+
+                    if list_empty(core::ptr::addr_of_mut!((*ddraw).d3ddevice_list)) == 0 {
+                        WARN!("DirectDraw object %p has Direct3D device(s) attached.\n", ddraw);
                     }
 
-                    i = 0;
-                    while i < global_handle_table.entry_count {
-                        let mut entry: *mut ddraw_handle_entry = global_handle_table.entries.offset(i as isize);
+                    surface = ((*ddraw).surface_list.next as *mut u8)
+                        .offset(-(core::mem::offset_of!(ddraw_surface, surface_list_entry) as isize))
+                        as *mut ddraw_surface;
+                    while core::ptr::addr_of_mut!((*surface).surface_list_entry) != core::ptr::addr_of_mut!((*ddraw).surface_list) {
+                        WARN!("Surface %p has reference counts {%lu, %lu, %lu, %lu, %lu, %lu}.\n",
+                            surface, (*surface).ref7, (*surface).ref4, (*surface).ref3,
+                            (*surface).ref2, (*surface).ref1, (*surface).gamma_count);
 
-                        match (*entry).type_ {
-                            DDRAW_HANDLE_FREE => {}
-                            DDRAW_HANDLE_MATERIAL => {
-                                WARN!("Material handle %#x (%p) not unset properly.\n", i + 1, (*entry).object);
-                            }
-                            DDRAW_HANDLE_SURFACE => {
-                                WARN!("Texture handle %#x (%p) not unset properly.\n", i + 1, (*entry).object);
-                            }
-                            DDRAW_HANDLE_MATRIX => {
-                                WARN!("Leftover matrix handle %#x (%p), deleting.\n", i + 1, (*entry).object);
-                            }
-                            _ => {
-                                WARN!("Handle %#x (%p) has unknown type %#x.\n", i + 1, (*entry).object, (*entry).type_);
-                            }
-                        }
-                        i = i.wrapping_add(1);
+                        surface = ((*surface).surface_list_entry.next as *mut u8)
+                            .offset(-(core::mem::offset_of!(ddraw_surface, surface_list_entry) as isize))
+                            as *mut ddraw_surface;
                     }
-                    ddraw_handle_table_destroy(&raw mut global_handle_table);
+
+                    ddraw = ((*ddraw).ddraw_list_entry.next as *mut u8)
+                        .offset(-(core::mem::offset_of!(ddraw, ddraw_list_entry) as isize))
+                        as *mut ddraw;
                 }
 
-                if !reserved.is_null() {
-                    break 'sw;
+                i = 0;
+                while i < global_handle_table.entry_count {
+                    let entry: *mut ddraw_handle_entry = global_handle_table.entries.offset(i as isize);
+
+                    match (*entry).type_ {
+                        DDRAW_HANDLE_FREE => {}
+                        DDRAW_HANDLE_MATERIAL => {
+                            WARN!("Material handle %#x (%p) not unset properly.\n", i + 1, (*entry).object);
+                        }
+                        DDRAW_HANDLE_SURFACE => {
+                            WARN!("Texture handle %#x (%p) not unset properly.\n", i + 1, (*entry).object);
+                        }
+                        DDRAW_HANDLE_MATRIX => {
+                            WARN!("Leftover matrix handle %#x (%p), deleting.\n", i + 1, (*entry).object);
+                        }
+                        _ => {
+                            WARN!("Handle %#x (%p) has unknown type %#x.\n", i + 1, (*entry).object, (*entry).type_);
+                        }
+                    }
+                    i = i.wrapping_add(1);
                 }
+                ddraw_handle_table_destroy(&raw mut global_handle_table);
+            }
+
+            if reserved.is_null() {
                 UnregisterClassA((DDRAW_WINDOW_CLASS_NAME).as_ptr(), inst);
             }
-
-            _ => {}
         }
+
+        _ => {}
     }
-    return (TRUE) as BOOL;
+
+    (TRUE as i32)
 }
 
 // COM vtable tables — generated from main.c by vtbl_gen.py

@@ -8,7 +8,7 @@
 # vdm.rs by Opus 4.8). This moves only the LINK to cargo via reactos-link
 # ModuleKind::Win32Dll (subsystem console:5.01, entry _DllMain@12), self-hosting
 # the csrsrv/ntdll import libs and compiling the basesrv_rust_stub.c residue +
-# basesrv.rc IN-cargo (c_from_compile_db + resource_from_rc). Retires the legacy
+# basesrv.rc IN-cargo (c_from_compile_db + .rc). Retires the legacy
 # custom-command cargo build.
 #
 # Success criterion: cargo's basesrv.dll boots the livecd to `shell ready` —

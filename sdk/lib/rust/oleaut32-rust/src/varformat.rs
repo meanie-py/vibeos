@@ -187,7 +187,7 @@ pub static szLongTime: [u16; 10] = [b'L' as u16, b'o' as u16, b'n' as u16, b'g' 
 // caught by rustconv's table_audit, which is the only oracle on this file:
 // c2rust panics on varformat.c's AST, so there is no compiler-exact anchor.)
 pub static fmtLongTime: [u8; 0x0d] = [
-    0x0a, FMT_TYPE_DATE, 3,
+    0x0d, FMT_TYPE_DATE, 3, // wine-11.19: byte 0 is the table's own size, 0x0d (was 0x0a)
     0x0, 0x0, 0x0, 0x0, 0x0,
     FMT_DATE_TIME_SYS, FMT_GEN_END,
     0x0, 0x0, 0x0
@@ -526,8 +526,11 @@ pub unsafe extern "system" fn VarTokenizeFormatString(
             pFormat = pFormat.add(2);
             pOut = pOut.add(1);
             *pOut = 0x0;
-            while *pFormat == b'0' as u16 {
-                *pOut = (*pOut).wrapping_add(1);
+            // wine-11.19: `#` digits belong to the exponent too, but only `0` forces one.
+            while *pFormat == b'0' as u16 || *pFormat == b'#' as u16 {
+                if *pFormat == b'0' as u16 {
+                    *pOut = (*pOut).wrapping_add(1);
+                }
                 pFormat = pFormat.add(1);
             }
             pOut = pOut.add(1);
@@ -606,7 +609,9 @@ pub unsafe extern "system" fn VarTokenizeFormatString(
             (*header).type_ = FMT_TYPE_DATE;
             if cbTok < 1 { return TYPE_E_BUFFERTOOSMALL as HRESULT; }
             cbTok -= 1;
-            pFormat = pFormat.add(5);
+            // wine-11.19: `c` is one character; skipping five (a copy of the AM/PM case
+            // above) ran over the rest of the format.
+            pFormat = pFormat.add(1);
             *pOut = FMT_DATE_GENERAL as u8;
             pOut = pOut.add(1);
         } else if (*pFormat == b'd' as u16 || *pFormat == b'D' as u16) && (fmt_number == 0 && (*header).type_ == FMT_TYPE_UNKNOWN || (*header).type_ == FMT_TYPE_DATE) {
@@ -1961,7 +1966,7 @@ unsafe extern "C" fn VARIANT_FormatString(
         bUpper = 1; // TRUE
     }
     blanks_first = (*strHeader).copy_chars as i32 - lstrlenW(pSrc);
-    pToken = (strHeader as *const BYTE).offset(5);
+    pToken = (strHeader as *const BYTE).offset(core::mem::size_of::<FMT_STRING_HEADER>() as isize);
 
     while *pToken != 0x02 {
         let mut dwCount: i32;
@@ -2425,11 +2430,9 @@ pub unsafe extern "system" fn VarFormatPercent(
 
             if SUCCEEDED(hRet) {
                 let dwLen = lstrlenW(*pbstrOut) as DWORD;
-                // NOTE: verbatim from C (varformat.c:2380) — `(*pbstrOut)[dwLen]` indexes the
-                // NUL terminator, so bBracket is effectively always FALSE. Upstream
-                // Wine/ReactOS quirk; preserved deliberately rather than "corrected" to
-                // [dwLen - 1], which would change observable behaviour.
-                let bBracket = *(*pbstrOut).offset(dwLen as isize) == ')' as u16;
+                // wine-11.19 fixed this: it read `(*pbstrOut)[dwLen]`, the NUL terminator, so
+                // a bracketed negative never had its `)` moved after the `%`.
+                let bBracket = dwLen > 0 && *(*pbstrOut).offset(dwLen as isize - 1) == ')' as u16;
 
                 let dwLen = dwLen - bBracket as DWORD;
                 memcpy(

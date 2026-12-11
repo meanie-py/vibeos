@@ -137,6 +137,10 @@ extern "system" {
     pub fn SafeArrayAccessData( arg1: *mut SAFEARRAY, arg2: *mut *mut ::core::ffi::c_void, ) -> HRESULT; // msctf-rust/src/types_i386.rs
     pub fn SafeArrayCreateVector(arg1: ::core::ffi::c_ushort, arg2: LONG, arg3: ULONG) -> *mut SAFEARRAY; // msctf-rust/src/types_i386.rs
     pub fn SafeArrayDestroy(arg1: *mut SAFEARRAY) -> HRESULT; // msctf-rust/src/types_i386.rs
+    // propvar.c PropVariantGetStringElem (wine-11.x)
+    pub fn SafeArrayGetDim(psa: *mut SAFEARRAY) -> UINT;
+    pub fn SafeArrayGetElement(psa: *mut SAFEARRAY, rgIndices: *mut LONG, pv: *mut ::core::ffi::c_void) -> HRESULT;
+    pub fn SysFreeString(bstrString: BSTR);
     pub fn SafeArrayUnaccessData(arg1: *mut SAFEARRAY) -> HRESULT; // msctf-rust/src/types_i386.rs
     pub fn StringFromGUID2(id: *const GUID, str_: LPOLESTR, cmax: INT) -> INT; // aclui-rust/src/types_i386.rs
     pub fn SysAllocString(arg1: *const OLECHAR) -> BSTR; // msctf-rust/src/types_i386.rs
@@ -251,3 +255,7 @@ pub const TYPE_E_ELEMENTNOTFOUND: HRESULT = ((0x8002802Bu32) as HRESULT); // gen
 pub const VARIANT_TRUE: VARIANT_BOOL = 0xffffusize as VARIANT_BOOL; // gen:80f078b25726
 pub use crate::{IsEqualIID, PropVariantInit, V_ARRAY, V_BOOL, V_BSTR, V_BSTRREF, V_DATE, V_I1, V_I2, V_I4, V_I8, V_ISBYREF, V_R4, V_R8, V_UI1, V_UI2, V_UI4, V_UI8, V_VARIANTREF, V_VT};
 // ==== end SDK header macros ====
+
+// propvar.c (wine-11.x); not in the island, which predates the propvarutil.h sync
+pub type PSTIME_FLAGS = ::core::ffi::c_int;
+pub const E_UNEXPECTED: HRESULT = 0x8000FFFFu32 as HRESULT;

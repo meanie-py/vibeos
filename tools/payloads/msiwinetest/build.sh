@@ -24,6 +24,11 @@ ARCHES="${1:-all}"
 
 for A in $ARCHES; do
     echo "[msiwinetest] $A: regenerating sweep lists"
+    # gen_suites reads the suite names out of msi_winetest.exe, and the payload compiler runs
+    # this before the main ninja pass: build it here, or a freshly configured build dir
+    # always fails ("msi not built"), as the winetest-pair build.sh files already know.
+    (cd "$ROOT/build-$A" && bash ../tools/canon-run.sh ninja msi_winetest) >&2 \
+        || { echo "[msiwinetest] ninja msi_winetest failed; fix: ./vibeos-cli build --arch $A --winetests msi" >&2; exit 1; }
     python3 "$ROOT/tools/payloads/olewinetest/gen_suites.py" --arch "$A" --suites msi \
         --register 'X:\reactos\system32\msi' --out-dir "$HERE"
 done

@@ -2,7 +2,7 @@
  * User-mode SEH / fault-delivery boot self-test (arm64-focused) — the FEX
  * bring-up "day-one risk" proof: can vibeos deliver a synthesized fault into a
  * controlled user context and have a handler run? See
- * docs/engineering/fex-bringup-plan.md rung 0e and FEX-ARM-SPIKE-BRIEF.md.
+ * docs/engineering/fex-bringup-plan.md rung 0e and docs/engineering/archive/FEX-ARM-SPIKE-BRIEF.md.
  *
  * This is the user-mode sibling of ntoskrnl/seh_poc.c. Compiled with
  * -fms-extensions so __try/__except are the REAL clang SEH keywords (not the

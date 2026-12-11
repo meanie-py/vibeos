@@ -307,7 +307,7 @@ pub unsafe extern "system" fn PciFdoIrpQueryRemoveDevice(
 ) -> NTSTATUS {
 
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciFdoIrpQueryRemoveDevice\0".as_ptr() as *const i8,
         b"drivers/bus/pcix/fdo.c\0".as_ptr() as *const i8,
         132i32,
@@ -321,7 +321,7 @@ pub unsafe extern "system" fn PciFdoIrpRemoveDevice(
     _DeviceExtension: PPCI_FDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        (b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char).cast(),
+        (b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char).cast(),
         b"PciFdoIrpRemoveDevice\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/fdo.c\0".as_ptr()
             as *const ::core::ffi::c_char,
@@ -338,7 +338,7 @@ pub unsafe extern "system" fn PciFdoIrpCancelRemoveDevice(
     DeviceExtension: PPCI_FDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        (b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const ::core::ffi::c_char).cast(),
+        (b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const ::core::ffi::c_char).cast(),
         b"PciFdoIrpCancelRemoveDevice\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/fdo.c\0".as_ptr()
             as *const ::core::ffi::c_char,
@@ -356,7 +356,7 @@ pub unsafe extern "system" fn PciFdoIrpStopDevice(
 ) -> NTSTATUS {
     let _ = (Irp, IoStackLocation, DeviceExtension);
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr(),
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr(),
         b"PciFdoIrpStopDevice\0".as_ptr(),
         b"drivers/bus/pcix/fdo.c\0".as_ptr(),
         174i32,
@@ -374,7 +374,7 @@ pub unsafe extern "system" fn PciFdoIrpQueryStopDevice(
 ) -> NTSTATUS {
     let _ = (Irp, IoStackLocation, DeviceExtension);
     DbgPrint(
-        (b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const core::ffi::c_char).cast(),
+        (b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const core::ffi::c_char).cast(),
         b"PciFdoIrpQueryStopDevice\0" as *const u8 as *const core::ffi::c_char,
         b"drivers/bus/pcix/fdo.c\0" as *const u8 as *const core::ffi::c_char,
         188 as core::ffi::c_int,
@@ -391,7 +391,7 @@ pub unsafe extern "system" fn PciFdoIrpCancelStopDevice(
     DeviceExtension: PPCI_FDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        (b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR).cast(),
+        (b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR).cast(),
         b"PciFdoIrpCancelStopDevice\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/fdo.c\0" as *const u8
             as *const ::core::ffi::c_char,
@@ -567,7 +567,7 @@ pub unsafe extern "system" fn PciFdoIrpDeviceUsageNotification(
     DeviceExtension: PPCI_FDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciFdoIrpDeviceUsageNotification\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/fdo.c\0".as_ptr() as *const ::core::ffi::c_char,
         345i32,
@@ -586,7 +586,7 @@ pub unsafe extern "system" fn PciFdoIrpSurpriseRemoval(
     // UNREFERENCED_PARAMETER macros are no-ops; parameters ignored.
 
     DbgPrint(
-        (b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char).cast(),
+        (b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char).cast(),
         b"PciFdoIrpSurpriseRemoval\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/fdo.c\0" as *const u8 as *const ::core::ffi::c_char,
         359i32,
@@ -605,7 +605,7 @@ pub unsafe extern "system" fn PciFdoIrpQueryLegacyBusInformation(
     DeviceExtension: PPCI_FDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        (b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const i8).cast(),
+        (b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const i8).cast(),
         b"PciFdoIrpQueryLegacyBusInformation\0" as *const u8 as *const i8,
         b"drivers/bus/pcix/fdo.c\0" as *const u8 as *const i8,
         373 as i32,

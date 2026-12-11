@@ -66,10 +66,10 @@ unsafe extern "system" fn d3d11_texture1d_QueryInterface(iface: *mut ID3D11Textu
 
 unsafe extern "system" fn d3d11_texture1d_AddRef(iface: *mut ID3D11Texture1D) -> ULONG {
     let texture: *mut d3d_texture1d = impl_from_ID3D11Texture1D(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*texture).refcount) as *mut core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*texture).refcount)) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*texture).device);
+        ID3D11Device5_AddRef((*texture).device);
         wined3d_texture_incref((*texture).wined3d_texture);
     }
 
@@ -78,15 +78,15 @@ unsafe extern "system" fn d3d11_texture1d_AddRef(iface: *mut ID3D11Texture1D) ->
 
 unsafe extern "system" fn d3d11_texture1d_Release(iface: *mut ID3D11Texture1D) -> ULONG {
     let texture: *mut d3d_texture1d = impl_from_ID3D11Texture1D(iface);
-    let refcount: ULONG = InterlockedDecrement(&raw mut (*texture).refcount as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*texture).refcount) as *mut core::ffi::c_long) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*texture).device;
+        let device: *mut ID3D11Device5 = (*texture).device;
         wined3d_texture_decref((*texture).wined3d_texture);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
-    return refcount;
+    refcount
 }
 
 unsafe extern "system" fn d3d11_texture1d_GetDevice(iface: *mut ID3D11Texture1D, device: *mut *mut ID3D11Device) {
@@ -199,7 +199,8 @@ unsafe extern "system" fn d3d10_texture1d_Release(iface: *mut ID3D10Texture1D) -
 }
 unsafe extern "system" fn d3d10_texture1d_GetDevice(iface: *mut ID3D10Texture1D, device: *mut *mut ID3D10Device) {
     let texture: *mut d3d_texture1d = impl_from_ID3D10Texture1D(iface);
-    ID3D11Device2_QueryInterface((*texture).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+
+    ID3D11Device5_QueryInterface((*texture).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_texture1d_GetPrivateData(
@@ -356,30 +357,25 @@ pub unsafe extern "C" fn d3d_texture1d_create(
     out: *mut *mut d3d_texture1d,
 ) -> HRESULT {
     let mut wined3d_desc: wined3d_resource_desc = core::mem::zeroed();
-    let mut texture: *mut d3d_texture1d;
-    let mut levels: UINT;
+    let mut texture: *mut d3d_texture1d = core::ptr::null_mut();
+    let mut levels: core::ffi::c_uint;
     let mut needs_surface: BOOL;
     let mut flags: DWORD = 0;
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
-    texture = calloc(
-        (1 as size_t) as _,
-        (core::mem::size_of::<d3d_texture1d>() as size_t) as _,
-    ) as *mut d3d_texture1d;
+    texture = calloc(1, (core::mem::size_of::<d3d_texture1d>()) as _) as *mut d3d_texture1d;
     if texture.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    (*texture).ID3D11Texture1D_iface.lpVtbl =
-        core::ptr::addr_of!(d3d11_texture1d_vtbl) as *const ID3D11Texture1DVtbl;
-    (*texture).ID3D10Texture1D_iface.lpVtbl =
-        core::ptr::addr_of!(d3d10_texture1d_vtbl) as *const ID3D10Texture1DVtbl;
+    (*texture).ID3D11Texture1D_iface.lpVtbl = core::ptr::addr_of!(d3d11_texture1d_vtbl) as *const _;
+    (*texture).ID3D10Texture1D_iface.lpVtbl = core::ptr::addr_of!(d3d10_texture1d_vtbl) as *const _;
     (*texture).refcount = 1;
     (*texture).desc = *desc;
     levels = if (*desc).MipLevels != 0 {
         (*desc).MipLevels
     } else {
-        wined3d_log2i((*desc).Width as UINT).wrapping_add(1)
+        wined3d_log2i((*desc).Width).wrapping_add(1)
     };
     (*texture).desc.MipLevels = levels;
 
@@ -387,7 +383,7 @@ pub unsafe extern "C" fn d3d_texture1d_create(
     wined3d_desc.format = wined3dformat_from_dxgi_format((*desc).Format);
     wined3d_desc.multisample_type = WINED3D_MULTISAMPLE_NONE;
     wined3d_desc.multisample_quality = 0;
-    wined3d_desc.usage = wined3d_usage_from_d3d11((*desc).Usage);
+    wined3d_desc.usage = wined3d_usage_from_d3d11((*desc).Usage, (*desc).MiscFlags);
     wined3d_desc.bind_flags = wined3d_bind_flags_from_d3d11((*desc).BindFlags, (*desc).MiscFlags);
     wined3d_desc.access = wined3d_access_from_d3d11(
         (*desc).Usage,
@@ -405,14 +401,11 @@ pub unsafe extern "C" fn d3d_texture1d_create(
     if (*desc).MiscFlags & D3D11_RESOURCE_MISC_GDI_COMPATIBLE != 0 {
         flags |= WINED3D_TEXTURE_CREATE_GET_DC;
     }
-    if (*desc).MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS != 0 {
-        flags |= WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS;
-    }
 
     wined3d_mutex_lock();
     hr = wined3d_texture_create(
         (*device).wined3d_device,
-        &mut wined3d_desc,
+        core::ptr::addr_of_mut!(wined3d_desc),
         (*desc).ArraySize,
         levels,
         flags,
@@ -422,10 +415,7 @@ pub unsafe extern "C" fn d3d_texture1d_create(
         core::ptr::addr_of_mut!((*texture).wined3d_texture),
     );
     if hr < 0 {
-        WARN!(
-            b"Failed to create wined3d texture, hr %#lx.\n\0".as_ptr() as PCHAR,
-            hr,
-        );
+        WARN!("Failed to create wined3d texture, hr %#lx.\n", hr);
         free(texture as *mut core::ffi::c_void);
         wined3d_mutex_unlock();
         if hr == WINED3DERR_NOTAVAILABLE || hr == WINED3DERR_INVALIDCALL {
@@ -434,8 +424,7 @@ pub unsafe extern "C" fn d3d_texture1d_create(
         return hr;
     }
 
-    needs_surface = ((*desc).MipLevels == 1
-        && (*desc).ArraySize == 1) as BOOL;
+    needs_surface = ((*desc).MipLevels == 1 && (*desc).ArraySize == 1) as BOOL;
     hr = d3d_device_create_dxgi_resource(
         core::ptr::addr_of_mut!((*device).ID3D10Device1_iface) as *mut IUnknown,
         wined3d_texture_get_resource((*texture).wined3d_texture),
@@ -444,22 +433,19 @@ pub unsafe extern "C" fn d3d_texture1d_create(
         core::ptr::addr_of_mut!((*texture).dxgi_resource),
     );
     if hr < 0 {
-        ERR!(
-            b"Failed to create DXGI resource, returning %#.lx\n\0".as_ptr() as PCHAR,
-            hr,
-        );
+        ERR!("Failed to create DXGI resource, returning %#.lx\n", hr);
         wined3d_texture_decref((*texture).wined3d_texture);
         wined3d_mutex_unlock();
         return hr;
     }
     wined3d_mutex_unlock();
 
-    (*texture).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
-    ID3D11Device2_AddRef((*texture).device);
+    (*texture).device = core::ptr::addr_of_mut!((*device).ID3D11Device5_iface);
+    ID3D11Device5_AddRef((*texture).device);
 
     *out = texture;
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "system" fn d3d11_texture2d_QueryInterface(iface: *mut ID3D11Texture2D, riid: REFIID, object: *mut *mut core::ffi::c_void) -> HRESULT {
@@ -497,10 +483,10 @@ unsafe extern "system" fn d3d11_texture2d_QueryInterface(iface: *mut ID3D11Textu
 
 unsafe extern "system" fn d3d11_texture2d_AddRef(iface: *mut ID3D11Texture2D) -> ULONG {
     let texture: *mut d3d_texture2d = impl_from_ID3D11Texture2D(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*texture).refcount)) as ULONG;
+    let mut refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*texture).refcount)) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*texture).device);
+        ID3D11Device5_AddRef((*texture).device);
         wined3d_texture_incref((*texture).wined3d_texture);
         if !(*texture).swapchain.is_null() {
             wined3d_swapchain_incref((*texture).swapchain);
@@ -512,17 +498,15 @@ unsafe extern "system" fn d3d11_texture2d_AddRef(iface: *mut ID3D11Texture2D) ->
 
 unsafe extern "system" fn d3d11_texture2d_Release(iface: *mut ID3D11Texture2D) -> ULONG {
     let texture: *mut d3d_texture2d = impl_from_ID3D11Texture2D(iface);
-    let refcount: ULONG = InterlockedDecrement(
-        core::ptr::addr_of_mut!((*texture).refcount) as *mut core::ffi::c_long,
-    ) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*texture).refcount) as *mut LONG) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*texture).device;
+        let device: *mut ID3D11Device5 = (*texture).device;
         if !(*texture).swapchain.is_null() {
             wined3d_swapchain_decref((*texture).swapchain);
         }
         wined3d_texture_decref((*texture).wined3d_texture);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -667,7 +651,11 @@ unsafe extern "system" fn d3d10_texture2d_Release(iface: *mut ID3D10Texture2D) -
 }
 unsafe extern "system" fn d3d10_texture2d_GetDevice(iface: *mut ID3D10Texture2D, device: *mut *mut ID3D10Device) {
     let texture: *mut d3d_texture2d = impl_from_ID3D10Texture2D(iface);
-    ID3D11Device2_QueryInterface((*texture).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface(
+        (*texture).device,
+        &raw const IID_ID3D10Device,
+        device as *mut *mut core::ffi::c_void,
+    );
 }
 
 unsafe extern "system" fn d3d10_texture2d_GetPrivateData(iface: *mut ID3D10Texture2D, guid: REFGUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -797,19 +785,20 @@ unsafe extern "C" fn is_gdi_compatible_texture(desc: *const D3D11_TEXTURE2D_DESC
     (TRUE as i32)
 }
 unsafe extern "C" fn validate_texture2d_desc(desc: *const D3D11_TEXTURE2D_DESC, feature_level: D3D_FEATURE_LEVEL) -> BOOL {
-    if validate_d3d11_resource_access_flags(
+    if validate_d3d11_resource_flags(
         D3D11_RESOURCE_DIMENSION_TEXTURE2D,
         (*desc).Usage,
         (*desc).BindFlags,
         (*desc).CPUAccessFlags,
+        (*desc).MiscFlags,
         feature_level,
-    ) == 0
+    ) == false
     {
         return (FALSE) as BOOL;
     }
 
-    if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE as UINT) != 0
-        && (*desc).ArraySize < 6 as UINT
+    if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE != 0)
+        && (*desc).ArraySize < 6
     {
         WARN!(
             b"Invalid array size %u for cube texture.\n\0".as_ptr() as PCHAR,
@@ -818,15 +807,15 @@ unsafe extern "C" fn validate_texture2d_desc(desc: *const D3D11_TEXTURE2D_DESC, 
         return (FALSE) as BOOL;
     }
 
-    if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_GDI_COMPATIBLE as UINT) != 0
+    if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_GDI_COMPATIBLE != 0)
         && is_gdi_compatible_texture(desc) == 0
     {
         WARN!(b"Incompatible description used to create GDI compatible texture.\n\0".as_ptr() as PCHAR);
         return (FALSE) as BOOL;
     }
 
-    if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS as UINT) != 0
-        && ((!(*desc).BindFlags) & (D3D11_BIND_RENDER_TARGET as UINT | D3D11_BIND_SHADER_RESOURCE as UINT)) != 0
+    if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS != 0)
+        && (!(*desc).BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE) != 0)
     {
         WARN!(
             b"D3D11_RESOURCE_MISC_GENERATE_MIPS used without D3D11_BIND_RENDER_TARGET and D3D11_BIND_SHADER_RESOURCE.\n\0"
@@ -835,46 +824,34 @@ unsafe extern "C" fn validate_texture2d_desc(desc: *const D3D11_TEXTURE2D_DESC, 
         return (FALSE) as BOOL;
     }
 
-    (TRUE as i32)
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3d_texture2d_create(
-    device: *mut d3d_device,
-    desc: *const D3D11_TEXTURE2D_DESC,
-    wined3d_texture: *mut wined3d_texture,
-    data: *const D3D11_SUBRESOURCE_DATA,
-    out: *mut *mut d3d_texture2d,
-) -> HRESULT {
+pub unsafe extern "C" fn d3d_texture2d_create(device: *mut d3d_device, desc: *const D3D11_TEXTURE2D_DESC, wined3d_texture: *mut wined3d_texture, data: *const D3D11_SUBRESOURCE_DATA, out: *mut *mut d3d_texture2d) -> HRESULT {
     let mut texture: *mut d3d_texture2d = core::ptr::null_mut();
     let mut needs_surface: BOOL = 0;
-    let mut flags: DWORD = 0 as DWORD;
+    let mut flags: DWORD = 0;
     let mut hr: HRESULT = 0;
 
-    if (validate_texture2d_desc(desc, (*(*device).state).feature_level)) == 0 {
+    if validate_texture2d_desc(desc, (*(*device).state).feature_level) == 0 {
         WARN!(b"Failed to validate texture desc.\n\0".as_ptr() as PCHAR);
         return E_INVALIDARG;
     }
 
-    texture = calloc(
-        (1 as size_t) as _,
-        (core::mem::size_of::<d3d_texture2d>() as size_t) as _,
-    ) as *mut d3d_texture2d;
+    texture = calloc((1 as size_t) as _, (core::mem::size_of::<d3d_texture2d>() as size_t) as _) as *mut d3d_texture2d;
     if texture.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    (*texture).ID3D11Texture2D_iface.lpVtbl = &raw const d3d11_texture2d_vtbl as *const ID3D11Texture2DVtbl;
-    (*texture).ID3D10Texture2D_iface.lpVtbl = &raw const d3d10_texture2d_vtbl as *const ID3D10Texture2DVtbl;
-    (*texture).refcount = 1 as LONG;
+    (*texture).ID3D11Texture2D_iface.lpVtbl = core::ptr::addr_of!(d3d11_texture2d_vtbl);
+    (*texture).ID3D10Texture2D_iface.lpVtbl = core::ptr::addr_of!(d3d10_texture2d_vtbl);
+    (*texture).refcount = 1;
     wined3d_mutex_lock();
     (*texture).desc = *desc;
 
     if !wined3d_texture.is_null() {
-        wined3d_resource_set_parent(
-            wined3d_texture_get_resource(wined3d_texture),
-            texture as *mut core::ffi::c_void,
-            &raw const d3d_texture2d_wined3d_parent_ops,
-        );
+        wined3d_resource_set_parent(wined3d_texture_get_resource(wined3d_texture),
+                texture as *mut core::ffi::c_void, core::ptr::addr_of!(d3d_texture2d_wined3d_parent_ops));
         wined3d_texture_incref(wined3d_texture);
         (*texture).wined3d_texture = wined3d_texture;
 
@@ -886,76 +863,59 @@ pub unsafe extern "C" fn d3d_texture2d_create(
         let mut wined3d_desc: wined3d_resource_desc = core::mem::zeroed();
         let mut levels: core::ffi::c_uint = 0;
 
-        wined3d_desc.resource_type = WINED3D_RTYPE_TEXTURE_2D as _;
+        wined3d_desc.resource_type = WINED3D_RTYPE_TEXTURE_2D;
         wined3d_desc.format = wined3dformat_from_dxgi_format((*desc).Format);
-        wined3d_desc.multisample_type = (if (*desc).SampleDesc.Count > 1 as UINT {
+        wined3d_desc.multisample_type = if (*desc).SampleDesc.Count > 1 {
             (*desc).SampleDesc.Count
         } else {
-            WINED3D_MULTISAMPLE_NONE as UINT
-        }) as wined3d_multisample_type;
-        wined3d_desc.multisample_quality = (*desc).SampleDesc.Quality as core::ffi::c_uint;
-        wined3d_desc.usage = wined3d_usage_from_d3d11((*desc).Usage as D3D11_USAGE) as core::ffi::c_uint;
+            WINED3D_MULTISAMPLE_NONE
+        };
+        wined3d_desc.multisample_quality = (*desc).SampleDesc.Quality;
+        wined3d_desc.usage = wined3d_usage_from_d3d11((*desc).Usage, (*desc).MiscFlags);
         wined3d_desc.bind_flags = wined3d_bind_flags_from_d3d11((*desc).BindFlags, (*desc).MiscFlags);
         wined3d_desc.access = wined3d_access_from_d3d11(
             (*desc).Usage,
-            if (*desc).Usage as core::ffi::c_uint == D3D11_USAGE_DEFAULT as core::ffi::c_uint {
-                0 as UINT
-            } else {
-                (*desc).CPUAccessFlags
-            },
+            if (*desc).Usage == D3D11_USAGE_DEFAULT { 0 } else { (*desc).CPUAccessFlags },
         );
-        wined3d_desc.width = (*desc).Width as core::ffi::c_uint;
-        wined3d_desc.height = (*desc).Height as core::ffi::c_uint;
-        wined3d_desc.depth = 1 as core::ffi::c_uint;
-        wined3d_desc.size = 0 as core::ffi::c_uint;
+        wined3d_desc.width = (*desc).Width;
+        wined3d_desc.height = (*desc).Height;
+        wined3d_desc.depth = 1;
+        wined3d_desc.size = 0;
 
         levels = if (*desc).MipLevels != 0 {
-            (*desc).MipLevels as core::ffi::c_uint
+            (*desc).MipLevels
         } else {
-            wined3d_log2i(max!((*desc).Width, (*desc).Height) as core::ffi::c_uint)
-                .wrapping_add(1 as core::ffi::c_uint)
+            wined3d_log2i(max!((*desc).Width, (*desc).Height)) + 1
         };
 
-        if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_GDI_COMPATIBLE as UINT) != 0 {
-            flags |= WINED3D_TEXTURE_CREATE_GET_DC as DWORD;
-        }
-        if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS as UINT) != 0 {
-            flags |= WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS as DWORD;
+        if (*desc).MiscFlags & D3D11_RESOURCE_MISC_GDI_COMPATIBLE != 0 {
+            flags |= WINED3D_TEXTURE_CREATE_GET_DC;
         }
 
-        hr = wined3d_texture_create(
-            (*device).wined3d_device,
-            &raw mut wined3d_desc,
-            (*desc).ArraySize,
-            levels,
-            flags as uint32_t,
-            data as *mut wined3d_sub_resource_data,
-            texture as *mut core::ffi::c_void,
-            &raw const d3d_texture2d_wined3d_parent_ops,
-            &raw mut (*texture).wined3d_texture,
-        );
-        if hr < 0 as HRESULT {
+        hr = wined3d_texture_create((*device).wined3d_device, &mut wined3d_desc,
+                (*desc).ArraySize, levels, flags, data as *mut wined3d_sub_resource_data,
+                texture as *mut core::ffi::c_void, core::ptr::addr_of!(d3d_texture2d_wined3d_parent_ops),
+                core::ptr::addr_of_mut!((*texture).wined3d_texture));
+        if hr < 0 {
             WARN!(b"Failed to create wined3d texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
             free(texture as *mut core::ffi::c_void);
             wined3d_mutex_unlock();
-            if hr == WINED3DERR_NOTAVAILABLE as HRESULT || hr == WINED3DERR_INVALIDCALL as HRESULT {
-                hr = E_INVALIDARG as HRESULT;
+            if hr == WINED3DERR_NOTAVAILABLE || hr == WINED3DERR_INVALIDCALL {
+                hr = E_INVALIDARG;
             }
             return hr;
         }
-        (*texture).desc.MipLevels = levels as UINT;
+        (*texture).desc.MipLevels = levels;
     }
 
-    needs_surface = ((*desc).MipLevels == 1 as UINT
-        && (*desc).ArraySize == 1 as UINT) as BOOL;
+    needs_surface = ((*desc).MipLevels == 1 && (*desc).ArraySize == 1) as BOOL;
     hr = d3d_device_create_dxgi_resource(
-        &raw mut (*device).ID3D10Device1_iface as *mut IUnknown,
-        wined3d_texture_get_resource((*texture).wined3d_texture),
-        &raw mut (*texture).ID3D10Texture2D_iface as *mut IUnknown,
-        needs_surface,
-        &raw mut (*texture).dxgi_resource,
-    );
-    if hr < 0 as HRESULT {
+            core::ptr::addr_of_mut!((*device).ID3D10Device1_iface) as *mut IUnknown,
+            wined3d_texture_get_resource((*texture).wined3d_texture),
+            core::ptr::addr_of_mut!((*texture).ID3D10Texture2D_iface) as *mut IUnknown,
+            needs_surface,
+            core::ptr::addr_of_mut!((*texture).dxgi_resource));
+    if hr < 0 {
         ERR!(b"Failed to create DXGI resource, returning %#.lx\n\0".as_ptr() as PCHAR, hr);
         wined3d_texture_decref((*texture).wined3d_texture);
         wined3d_mutex_unlock();
@@ -963,12 +923,14 @@ pub unsafe extern "C" fn d3d_texture2d_create(
     }
     wined3d_mutex_unlock();
 
-    (*texture).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*texture).device);
+    (*texture).device = core::ptr::addr_of_mut!((*device).ID3D11Device5_iface);
+    ID3D11Device5_AddRef((*texture).device);
 
-    *out = texture;
+    if (*out).is_null() || true {
+        *out = texture;
+    }
 
-    return S_OK as HRESULT;
+    return S_OK;
 }
 unsafe extern "C" fn impl_from_ID3D11Texture3D(iface: *mut ID3D11Texture3D) -> *mut d3d_texture3d {
     (iface as *mut u8).sub(core::mem::offset_of!(d3d_texture3d, ID3D11Texture3D_iface)) as *mut d3d_texture3d
@@ -1009,13 +971,11 @@ unsafe extern "system" fn d3d11_texture3d_QueryInterface(iface: *mut ID3D11Textu
 }
 unsafe extern "system" fn d3d11_texture3d_AddRef(iface: *mut ID3D11Texture3D) -> ULONG {
     let texture: *mut d3d_texture3d = impl_from_ID3D11Texture3D(iface);
-    let mut refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*texture).refcount) as *mut _) as ULONG;
-
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*texture).refcount).cast()) as ULONG;
     if refcount == 1 {
-        ID3D11Device2_AddRef((*texture).device);
+        ID3D11Device5_AddRef((*texture).device);
         wined3d_texture_incref((*texture).wined3d_texture);
     }
-
     refcount
 }
 
@@ -1030,13 +990,13 @@ unsafe extern "system" fn d3d_texture3d_wined3d_object_released(parent: *mut cor
 
 unsafe extern "system" fn d3d11_texture3d_Release(iface: *mut ID3D11Texture3D) -> ULONG {
     let texture: *mut d3d_texture3d = impl_from_ID3D11Texture3D(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*texture).refcount)) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(&raw mut (*texture).refcount as *mut ::core::ffi::c_long) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*texture).device;
+        let device: *mut ID3D11Device5 = (*texture).device;
 
         wined3d_texture_decref((*texture).wined3d_texture);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -1134,7 +1094,7 @@ unsafe extern "system" fn d3d10_texture3d_Release(iface: *mut ID3D10Texture3D) -
 unsafe extern "system" fn d3d10_texture3d_GetDevice(iface: *mut ID3D10Texture3D, device: *mut *mut ID3D10Device) {
     let texture: *mut d3d_texture3d = impl_from_ID3D10Texture3D(iface);
 
-    ID3D11Device2_QueryInterface((*texture).device, &IID_ID3D10Device as *const _, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface((*texture).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_texture3d_GetPrivateData(iface: *mut ID3D10Texture3D, guid: REFGUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -1243,9 +1203,9 @@ unsafe extern "C" fn d3d_texture3d_init(
     data: *const D3D11_SUBRESOURCE_DATA,
 ) -> HRESULT {
     let mut wined3d_desc: wined3d_resource_desc = core::mem::zeroed();
-    let mut levels: core::ffi::c_uint;
+    let mut levels: core::ffi::c_uint = 0;
     let mut flags: DWORD = 0;
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
     if (*desc).MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS != 0
         && (!(*desc).BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE)) != 0
@@ -1254,8 +1214,8 @@ unsafe extern "C" fn d3d_texture3d_init(
         return E_INVALIDARG;
     }
 
-    (*texture).ID3D11Texture3D_iface.lpVtbl = core::ptr::addr_of!(d3d11_texture3d_vtbl);
-    (*texture).ID3D10Texture3D_iface.lpVtbl = core::ptr::addr_of!(d3d10_texture3d_vtbl);
+    (*texture).ID3D11Texture3D_iface.lpVtbl = &raw const d3d11_texture3d_vtbl;
+    (*texture).ID3D10Texture3D_iface.lpVtbl = &raw const d3d10_texture3d_vtbl;
     (*texture).refcount = 1;
     wined3d_mutex_lock();
     (*texture).desc = *desc;
@@ -1264,7 +1224,7 @@ unsafe extern "C" fn d3d_texture3d_init(
     wined3d_desc.format = wined3dformat_from_dxgi_format((*desc).Format);
     wined3d_desc.multisample_type = WINED3D_MULTISAMPLE_NONE;
     wined3d_desc.multisample_quality = 0;
-    wined3d_desc.usage = wined3d_usage_from_d3d11((*desc).Usage);
+    wined3d_desc.usage = wined3d_usage_from_d3d11((*desc).Usage, (*desc).MiscFlags);
     wined3d_desc.bind_flags = wined3d_bind_flags_from_d3d11((*desc).BindFlags, (*desc).MiscFlags);
     wined3d_desc.access = wined3d_access_from_d3d11(
         (*desc).Usage,
@@ -1283,25 +1243,21 @@ unsafe extern "C" fn d3d_texture3d_init(
         (*desc).MipLevels
     } else {
         wined3d_log2i(max!(max!((*desc).Width, (*desc).Height), (*desc).Depth))
-            + 1
+            .wrapping_add(1)
     };
 
-    if (*desc).MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS != 0 {
-        flags |= WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS;
-    }
-
-    hr = wined3d_texture_create(
+    if { hr = wined3d_texture_create(
         (*device).wined3d_device,
-        core::ptr::addr_of_mut!(wined3d_desc),
+        &raw mut wined3d_desc,
         1,
         levels,
         flags,
         data as *mut wined3d_sub_resource_data,
         texture as *mut core::ffi::c_void,
-        core::ptr::addr_of!(d3d_texture3d_wined3d_parent_ops),
-        core::ptr::addr_of_mut!((*texture).wined3d_texture),
-    );
-    if hr < 0 {
+        &raw const d3d_texture3d_wined3d_parent_ops,
+        &raw mut (*texture).wined3d_texture,
+    ); hr } < 0
+    {
         WARN!(b"Failed to create wined3d texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         wined3d_mutex_unlock();
         if hr == WINED3DERR_INVALIDCALL {
@@ -1311,11 +1267,11 @@ unsafe extern "C" fn d3d_texture3d_init(
     }
 
     hr = d3d_device_create_dxgi_resource(
-        core::ptr::addr_of_mut!((*device).ID3D10Device1_iface) as *mut IUnknown,
+        &raw mut (*device).ID3D10Device1_iface as *mut IUnknown,
         wined3d_texture_get_resource((*texture).wined3d_texture),
-        core::ptr::addr_of_mut!((*texture).ID3D10Texture3D_iface) as *mut IUnknown,
+        &raw mut (*texture).ID3D10Texture3D_iface as *mut IUnknown,
         (FALSE) as BOOL,
-        core::ptr::addr_of_mut!((*texture).dxgi_resource),
+        &raw mut (*texture).dxgi_resource,
     );
     if hr < 0 {
         ERR!(b"Failed to create DXGI resource, returning %#.lx\n\0".as_ptr() as PCHAR, hr);
@@ -1326,8 +1282,8 @@ unsafe extern "C" fn d3d_texture3d_init(
     wined3d_mutex_unlock();
     (*texture).desc.MipLevels = levels;
 
-    (*texture).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
-    ID3D11Device2_AddRef((*texture).device);
+    (*texture).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*texture).device);
 
     return S_OK;
 }

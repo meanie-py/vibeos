@@ -25,6 +25,8 @@ crate-type = ["staticlib"]
 wine_debug = []
 
 [dependencies]
+# UNIMPLEMENTED! (debug.h's DBG=1 notice) and __FUNCTION__!.
+win32macros-rust = { path = "../win32macros-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 # Nt*/Rtl* + base Win32 types (HANDLE/UNICODE_STRING/NTSTATUS, the NDK surface).
 ntdll-sys = { path = "../ntdll-sys" }

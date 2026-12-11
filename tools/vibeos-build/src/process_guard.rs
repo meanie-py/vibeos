@@ -113,7 +113,7 @@ pub fn controller(argv: &[String], receipt: &mut File) -> Result<u8> {
         ));
     }
     descriptor_flag(receipt.as_raw_fd(), true)?;
-    let mut cmd = Command::new(std::env::current_exe()?);
+    let mut cmd = Command::new(crate::process::self_exe()?);
     let owner = std::process::id();
     cmd.args([
         "--root",

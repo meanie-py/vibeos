@@ -3482,6 +3482,7 @@ pub const CONTEXT_E_FIRST: u32 = 2147803136;
 pub const CONTEXT_S_LAST: u32 = 319535;
 pub const CONTEXT_E_LAST: u32 = 2147803183;
 pub const SCARD_S_SUCCESS: u32 = 0;
+pub const TIME_ZONE_ID_INVALID: u32 = 4294967295;
 pub const DUPLICATE_SAME_ATTRIBUTES: u32 = 4;
 pub const THREAD_SET_LIMITED_INFORMATION: u32 = 1024;
 pub const RTL_BALANCED_NODE_RESERVED_PARENT_MASK: u32 = 3;
@@ -4138,8 +4139,7 @@ pub const CRYPT_OID_INFO_ECC_PARAMETERS_ALGORITHM: &[u16; 26] = &[0x0043, 0x0072
 pub const CRYPT_OID_INFO_MGF1_PARAMETERS_ALGORITHM: &[u16; 27] = &[0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x004F, 0x0049, 0x0044, 0x0049, 0x006E, 0x0066, 0x006F, 0x004D, 0x0067, 0x0066, 0x0031, 0x0050, 0x0061, 0x0072, 0x0061, 0x006D, 0x0065, 0x0074, 0x0065, 0x0072, 0x0073, 0x0000]; // L"CryptOIDInfoMgf1Parameters"
 pub const CRYPT_OID_INFO_NO_SIGN_ALGORITHM: &[u16; 19] = &[0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x004F, 0x0049, 0x0044, 0x0049, 0x006E, 0x0066, 0x006F, 0x004E, 0x006F, 0x0053, 0x0069, 0x0067, 0x006E, 0x0000]; // L"CryptOIDInfoNoSign"
 pub const CRYPT_OID_INFO_OAEP_PARAMETERS_ALGORITHM: &[u16; 27] = &[0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x004F, 0x0049, 0x0044, 0x0049, 0x006E, 0x0066, 0x006F, 0x004F, 0x0041, 0x0045, 0x0050, 0x0050, 0x0061, 0x0072, 0x0061, 0x006D, 0x0065, 0x0074, 0x0065, 0x0072, 0x0073, 0x0000]; // L"CryptOIDInfoOAEPParameters"
-pub const CRYPT_OID_INFO_ECC_WRAP_PARAMETERS_ALGORITHM: &[u8; 30] =
-    b"CryptOIDInfoECCWrapParameters\0";
+pub const CRYPT_OID_INFO_ECC_WRAP_PARAMETERS_ALGORITHM: &[u16; 30] = &[0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x004F, 0x0049, 0x0044, 0x0049, 0x006E, 0x0066, 0x006F, 0x0045, 0x0043, 0x0043, 0x0057, 0x0072, 0x0061, 0x0070, 0x0050, 0x0061, 0x0072, 0x0061, 0x006D, 0x0065, 0x0074, 0x0065, 0x0072, 0x0073, 0x0000]; // L"CryptOIDInfoECCWrapParameters"
 pub const CRYPT_OID_INFO_NO_PARAMETERS_ALGORITHM: &[u16; 25] = &[0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x004F, 0x0049, 0x0044, 0x0049, 0x006E, 0x0066, 0x006F, 0x004E, 0x006F, 0x0050, 0x0061, 0x0072, 0x0061, 0x006D, 0x0065, 0x0074, 0x0065, 0x0072, 0x0073, 0x0000]; // L"CryptOIDInfoNoParameters"
 pub const CRYPT_MESSAGE_BARE_CONTENT_OUT_FLAG: u32 = 1;
 pub const CRYPT_MESSAGE_ENCAPSULATED_CONTENT_OUT_FLAG: u32 = 2;
@@ -4192,6 +4192,8 @@ pub const CRYPT_OID_INFO_OID_KEY: u32 = 1;
 pub const CRYPT_OID_INFO_NAME_KEY: u32 = 2;
 pub const CRYPT_OID_INFO_ALGID_KEY: u32 = 3;
 pub const CRYPT_OID_INFO_SIGN_KEY: u32 = 4;
+pub const CRYPT_OID_INFO_PUBKEY_ENCRYPT_KEY_FLAG: u32 = 1073741824;
+pub const CRYPT_OID_INFO_PUBKEY_SIGN_KEY_FLAG: u32 = 2147483648;
 pub const ALG_CLASS_ANY: u32 = 0;
 pub const ALG_CLASS_SIGNATURE: u32 = 8192;
 pub const ALG_CLASS_MSG_ENCRYPT: u32 = 16384;
@@ -4330,32 +4332,28 @@ pub const MS_DEF_RSA_SIG_PROV_A: &[u8; 47] = b"Microsoft RSA Signature Cryptogra
 pub const MS_DEF_RSA_SIG_PROV_W: &[u16; 47] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0052, 0x0053, 0x0041, 0x0020, 0x0053, 0x0069, 0x0067, 0x006E, 0x0061, 0x0074, 0x0075, 0x0072, 0x0065, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0000]; // L"Microsoft RSA Signature Cryptographic Provider"
 pub const MS_DEF_RSA_SCHANNEL_PROV_A: &[u8; 46] =
     b"Microsoft RSA SChannel Cryptographic Provider\0";
-pub const MS_DEF_RSA_SCHANNEL_PROV_W: &[u8; 46] =
-    b"Microsoft RSA SChannel Cryptographic Provider\0";
+pub const MS_DEF_RSA_SCHANNEL_PROV_W: &[u16; 46] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0052, 0x0053, 0x0041, 0x0020, 0x0053, 0x0043, 0x0068, 0x0061, 0x006E, 0x006E, 0x0065, 0x006C, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0000]; // L"Microsoft RSA SChannel Cryptographic Provider"
 pub const MS_DEF_DSS_PROV_A: &[u8; 42] = b"Microsoft Base DSS Cryptographic Provider\0";
 pub const MS_DEF_DSS_PROV_W: &[u16; 42] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0042, 0x0061, 0x0073, 0x0065, 0x0020, 0x0044, 0x0053, 0x0053, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0000]; // L"Microsoft Base DSS Cryptographic Provider"
 pub const MS_DEF_DSS_DH_PROV_A: &[u8; 61] =
     b"Microsoft Base DSS and Diffie-Hellman Cryptographic Provider\0";
-pub const MS_DEF_DSS_DH_PROV_W: &[u8; 61] =
-    b"Microsoft Base DSS and Diffie-Hellman Cryptographic Provider\0";
+pub const MS_DEF_DSS_DH_PROV_W: &[u16; 61] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0042, 0x0061, 0x0073, 0x0065, 0x0020, 0x0044, 0x0053, 0x0053, 0x0020, 0x0061, 0x006E, 0x0064, 0x0020, 0x0044, 0x0069, 0x0066, 0x0066, 0x0069, 0x0065, 0x002D, 0x0048, 0x0065, 0x006C, 0x006C, 0x006D, 0x0061, 0x006E, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0000]; // L"Microsoft Base DSS and Diffie-Hellman Cryptographic Provider"
 pub const MS_ENH_DSS_DH_PROV_A: &[u8; 65] =
     b"Microsoft Enhanced DSS and Diffie-Hellman Cryptographic Provider\0";
-pub const MS_ENH_DSS_DH_PROV_W: &[u8; 65] =
-    b"Microsoft Enhanced DSS and Diffie-Hellman Cryptographic Provider\0";
+pub const MS_ENH_DSS_DH_PROV_W: &[u16; 65] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0045, 0x006E, 0x0068, 0x0061, 0x006E, 0x0063, 0x0065, 0x0064, 0x0020, 0x0044, 0x0053, 0x0053, 0x0020, 0x0061, 0x006E, 0x0064, 0x0020, 0x0044, 0x0069, 0x0066, 0x0066, 0x0069, 0x0065, 0x002D, 0x0048, 0x0065, 0x006C, 0x006C, 0x006D, 0x0061, 0x006E, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0000]; // L"Microsoft Enhanced DSS and Diffie-Hellman Cryptographic Provider"
 pub const MS_DEF_DH_SCHANNEL_PROV_A: &[u8; 45] = b"Microsoft DH SChannel Cryptographic Provider\0";
 pub const MS_DEF_DH_SCHANNEL_PROV_W: &[u16; 45] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0044, 0x0048, 0x0020, 0x0053, 0x0043, 0x0068, 0x0061, 0x006E, 0x006E, 0x0065, 0x006C, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0000]; // L"Microsoft DH SChannel Cryptographic Provider"
 pub const MS_SCARD_PROV_A: &[u8; 49] = b"Microsoft Base Smart Card Cryptographic Provider\0";
 pub const MS_SCARD_PROV_W: &[u16; 49] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0042, 0x0061, 0x0073, 0x0065, 0x0020, 0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0020, 0x0043, 0x0061, 0x0072, 0x0064, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0000]; // L"Microsoft Base Smart Card Cryptographic Provider"
 pub const MS_ENH_RSA_AES_PROV_A: &[u8; 54] =
     b"Microsoft Enhanced RSA and AES Cryptographic Provider\0";
-pub const MS_ENH_RSA_AES_PROV_W: &[u8; 54] =
-    b"Microsoft Enhanced RSA and AES Cryptographic Provider\0";
+pub const MS_ENH_RSA_AES_PROV_W: &[u16; 54] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0045, 0x006E, 0x0068, 0x0061, 0x006E, 0x0063, 0x0065, 0x0064, 0x0020, 0x0052, 0x0053, 0x0041, 0x0020, 0x0061, 0x006E, 0x0064, 0x0020, 0x0041, 0x0045, 0x0053, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0000]; // L"Microsoft Enhanced RSA and AES Cryptographic Provider"
 pub const MS_ENH_RSA_AES_PROV_XP_A: &[u8; 66] =
     b"Microsoft Enhanced RSA and AES Cryptographic Provider (Prototype)\0";
-pub const MS_ENH_RSA_AES_PROV_XP_W: &[u8; 66] =
-    b"Microsoft Enhanced RSA and AES Cryptographic Provider (Prototype)\0";
+pub const MS_ENH_RSA_AES_PROV_XP_W: &[u16; 66] = &[0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x0020, 0x0045, 0x006E, 0x0068, 0x0061, 0x006E, 0x0063, 0x0065, 0x0064, 0x0020, 0x0052, 0x0053, 0x0041, 0x0020, 0x0061, 0x006E, 0x0064, 0x0020, 0x0041, 0x0045, 0x0053, 0x0020, 0x0043, 0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0069, 0x0063, 0x0020, 0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0020, 0x0028, 0x0050, 0x0072, 0x006F, 0x0074, 0x006F, 0x0074, 0x0079, 0x0070, 0x0065, 0x0029, 0x0000]; // L"Microsoft Enhanced RSA and AES Cryptographic Provider (Prototype)"
 pub const AT_KEYEXCHANGE: u32 = 1;
 pub const AT_SIGNATURE: u32 = 2;
+pub const CERT_NCRYPT_KEY_SPEC: u32 = 4294967295;
 pub const PROV_RSA_FULL: u32 = 1;
 pub const PROV_RSA_SIG: u32 = 2;
 pub const PROV_DSS: u32 = 3;
@@ -4783,6 +4781,7 @@ pub const CERT_CA_OCSP_AUTHORITY_INFO_ACCESS_PROP_ID: u32 = 81;
 pub const CERT_CA_DISABLE_CRL_PROP_ID: u32 = 82;
 pub const CERT_ROOT_PROGRAM_CERT_POLICIES_PROP_ID: u32 = 83;
 pub const CERT_ROOT_PROGRAM_NAME_CONSTRAINTS_PROP_ID: u32 = 84;
+pub const CERT_SIGN_HASH_CNG_ALG_PROP_ID: u32 = 89;
 pub const CERT_FIRST_RESERVED_PROP_ID: u32 = 85;
 pub const CERT_LAST_RESERVED_PROP_ID: u32 = 32767;
 pub const CERT_FIRST_USER_PROP_ID: u32 = 32768;
@@ -5717,6 +5716,57 @@ pub const WIN_CERT_TYPE_X509: u32 = 1;
 pub const WIN_CERT_TYPE_PKCS_SIGNED_DATA: u32 = 2;
 pub const WIN_CERT_TYPE_RESERVED_1: u32 = 3;
 pub const WIN_CERT_TYPE_TS_STACK_SIGNED: u32 = 4;
+pub const NCRYPT_KEY_STORAGE_INTERFACE: u32 = 65537;
+pub const NCRYPT_SCHANNEL_INTERFACE: u32 = 65538;
+pub const NCRYPT_SCHANNEL_SIGNATURE_INTERFACE: u32 = 65539;
+pub const NCRYPT_KEY_PROTECTION_INTERFACE: u32 = 65540;
+pub const NCRYPT_SILENT_FLAG: u32 = 64;
+pub const NCRYPT_NO_PADDING_FLAG: u32 = 1;
+pub const NCRYPT_PAD_PKCS1_FLAG: u32 = 2;
+pub const NCRYPT_PAD_OAEP_FLAG: u32 = 4;
+pub const NCRYPT_PAD_PSS_FLAG: u32 = 8;
+pub const NCRYPT_ALLOW_DECRYPT_FLAG: u32 = 1;
+pub const NCRYPT_ALLOW_SIGNING_FLAG: u32 = 2;
+pub const NCRYPT_ALLOW_KEY_AGREEMENT_FLAG: u32 = 4;
+pub const NCRYPT_ALLOW_KEY_IMPORT_FLAG: u32 = 8;
+pub const NCRYPT_ALLOW_ALL_USAGES: u32 = 16777215;
+pub const NCRYPT_ALLOW_EXPORT_FLAG: u32 = 1;
+pub const NCRYPT_ALLOW_PLAINTEXT_EXPORT_FLAG: u32 = 2;
+pub const NCRYPT_ALLOW_ARCHIVING_FLAG: u32 = 4;
+pub const NCRYPT_ALLOW_PLAINTEXT_ARCHIVING_FLAG: u32 = 8;
+pub const NCRYPT_NAME_PROPERTY: &[u16; 5] = &[0x004E, 0x0061, 0x006D, 0x0065, 0x0000]; // L"Name"
+pub const NCRYPT_UNIQUE_NAME_PROPERTY: &[u16; 12] = &[0x0055, 0x006E, 0x0069, 0x0071, 0x0075, 0x0065, 0x0020, 0x004E, 0x0061, 0x006D, 0x0065, 0x0000]; // L"Unique Name"
+pub const NCRYPT_ALGORITHM_PROPERTY: &[u16; 15] = &[0x0041, 0x006C, 0x0067, 0x006F, 0x0072, 0x0069, 0x0074, 0x0068, 0x006D, 0x0020, 0x004E, 0x0061, 0x006D, 0x0065, 0x0000]; // L"Algorithm Name"
+pub const NCRYPT_LENGTH_PROPERTY: &[u16; 7] = &[0x004C, 0x0065, 0x006E, 0x0067, 0x0074, 0x0068, 0x0000]; // L"Length"
+pub const NCRYPT_LENGTHS_PROPERTY: &[u16; 8] = &[0x004C, 0x0065, 0x006E, 0x0067, 0x0074, 0x0068, 0x0073, 0x0000]; // L"Lengths"
+pub const NCRYPT_BLOCK_LENGTH_PROPERTY: &[u16; 13] = &[0x0042, 0x006C, 0x006F, 0x0063, 0x006B, 0x0020, 0x004C, 0x0065, 0x006E, 0x0067, 0x0074, 0x0068, 0x0000]; // L"Block Length"
+pub const NCRYPT_UI_POLICY_PROPERTY: &[u16; 10] = &[0x0055, 0x0049, 0x0020, 0x0050, 0x006F, 0x006C, 0x0069, 0x0063, 0x0079, 0x0000]; // L"UI Policy"
+pub const NCRYPT_EXPORT_POLICY_PROPERTY: &[u16; 14] = &[0x0045, 0x0078, 0x0070, 0x006F, 0x0072, 0x0074, 0x0020, 0x0050, 0x006F, 0x006C, 0x0069, 0x0063, 0x0079, 0x0000]; // L"Export Policy"
+pub const NCRYPT_WINDOW_HANDLE_PROPERTY: &[u16; 12] = &[0x0048, 0x0057, 0x004E, 0x0044, 0x0020, 0x0048, 0x0061, 0x006E, 0x0064, 0x006C, 0x0065, 0x0000]; // L"HWND Handle"
+pub const NCRYPT_USE_CONTEXT_PROPERTY: &[u16; 12] = &[0x0055, 0x0073, 0x0065, 0x0020, 0x0043, 0x006F, 0x006E, 0x0074, 0x0065, 0x0078, 0x0074, 0x0000]; // L"Use Context"
+pub const NCRYPT_IMPL_TYPE_PROPERTY: &[u16; 10] = &[0x0049, 0x006D, 0x0070, 0x006C, 0x0020, 0x0054, 0x0079, 0x0070, 0x0065, 0x0000]; // L"Impl Type"
+pub const NCRYPT_KEY_USAGE_PROPERTY: &[u16; 10] = &[0x004B, 0x0065, 0x0079, 0x0020, 0x0055, 0x0073, 0x0061, 0x0067, 0x0065, 0x0000]; // L"Key Usage"
+pub const NCRYPT_KEY_TYPE_PROPERTY: &[u16; 9] = &[0x004B, 0x0065, 0x0079, 0x0020, 0x0054, 0x0079, 0x0070, 0x0065, 0x0000]; // L"Key Type"
+pub const NCRYPT_VERSION_PROPERTY: &[u16; 8] = &[0x0056, 0x0065, 0x0072, 0x0073, 0x0069, 0x006F, 0x006E, 0x0000]; // L"Version"
+pub const NCRYPT_SECURITY_DESCR_SUPPORT_PROPERTY: &[u16; 23] = &[0x0053, 0x0065, 0x0063, 0x0075, 0x0072, 0x0069, 0x0074, 0x0079, 0x0020, 0x0044, 0x0065, 0x0073, 0x0063, 0x0072, 0x0020, 0x0053, 0x0075, 0x0070, 0x0070, 0x006F, 0x0072, 0x0074, 0x0000]; // L"Security Descr Support"
+pub const NCRYPT_SECURITY_DESCR_PROPERTY: &[u16; 15] = &[0x0053, 0x0065, 0x0063, 0x0075, 0x0072, 0x0069, 0x0074, 0x0079, 0x0020, 0x0044, 0x0065, 0x0073, 0x0063, 0x0072, 0x0000]; // L"Security Descr"
+pub const NCRYPT_USE_COUNT_ENABLED_PROPERTY: &[u16; 18] = &[0x0045, 0x006E, 0x0061, 0x0062, 0x006C, 0x0065, 0x0064, 0x0020, 0x0055, 0x0073, 0x0065, 0x0020, 0x0043, 0x006F, 0x0075, 0x006E, 0x0074, 0x0000]; // L"Enabled Use Count"
+pub const NCRYPT_USE_COUNT_PROPERTY: &[u16; 10] = &[0x0055, 0x0073, 0x0065, 0x0020, 0x0043, 0x006F, 0x0075, 0x006E, 0x0074, 0x0000]; // L"Use Count"
+pub const NCRYPT_LAST_MODIFIED_PROPERTY: &[u16; 9] = &[0x004D, 0x006F, 0x0064, 0x0069, 0x0066, 0x0069, 0x0065, 0x0064, 0x0000]; // L"Modified"
+pub const NCRYPT_MAX_NAME_LENGTH_PROPERTY: &[u16; 16] = &[0x004D, 0x0061, 0x0078, 0x0020, 0x004E, 0x0061, 0x006D, 0x0065, 0x0020, 0x004C, 0x0065, 0x006E, 0x0067, 0x0074, 0x0068, 0x0000]; // L"Max Name Length"
+pub const NCRYPT_ALGORITHM_GROUP_PROPERTY: &[u16; 16] = &[0x0041, 0x006C, 0x0067, 0x006F, 0x0072, 0x0069, 0x0074, 0x0068, 0x006D, 0x0020, 0x0047, 0x0072, 0x006F, 0x0075, 0x0070, 0x0000]; // L"Algorithm Group"
+pub const NCRYPT_PROVIDER_HANDLE_PROPERTY: &[u16; 16] = &[0x0050, 0x0072, 0x006F, 0x0076, 0x0069, 0x0064, 0x0065, 0x0072, 0x0020, 0x0048, 0x0061, 0x006E, 0x0064, 0x006C, 0x0065, 0x0000]; // L"Provider Handle"
+pub const NCRYPT_PIN_PROPERTY: &[u16; 13] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0050, 0x0069, 0x006E, 0x0000]; // L"SmartCardPin"
+pub const NCRYPT_READER_PROPERTY: &[u16; 16] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0052, 0x0065, 0x0061, 0x0064, 0x0065, 0x0072, 0x0000]; // L"SmartCardReader"
+pub const NCRYPT_SMARTCARD_GUID_PROPERTY: &[u16; 14] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0047, 0x0075, 0x0069, 0x0064, 0x0000]; // L"SmartCardGuid"
+pub const NCRYPT_CERTIFICATE_PROPERTY: &[u16; 24] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x004B, 0x0065, 0x0079, 0x0043, 0x0065, 0x0072, 0x0074, 0x0069, 0x0066, 0x0069, 0x0063, 0x0061, 0x0074, 0x0065, 0x0000]; // L"SmartCardKeyCertificate"
+pub const NCRYPT_PIN_PROMPT_PROPERTY: &[u16; 19] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0050, 0x0069, 0x006E, 0x0050, 0x0072, 0x006F, 0x006D, 0x0070, 0x0074, 0x0000]; // L"SmartCardPinPrompt"
+pub const NCRYPT_USER_CERTSTORE_PROPERTY: &[u16; 23] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0055, 0x0073, 0x0065, 0x0072, 0x0043, 0x0065, 0x0072, 0x0074, 0x0053, 0x0074, 0x006F, 0x0072, 0x0065, 0x0000]; // L"SmartCardUserCertStore"
+pub const NCRYPT_ROOT_CERTSTORE_PROPERTY: &[u16; 23] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0063, 0x0061, 0x0072, 0x0064, 0x0052, 0x006F, 0x006F, 0x0074, 0x0043, 0x0065, 0x0072, 0x0074, 0x0053, 0x0074, 0x006F, 0x0072, 0x0065, 0x0000]; // L"SmartcardRootCertStore"
+pub const NCRYPT_SECURE_PIN_PROPERTY: &[u16; 19] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0053, 0x0065, 0x0063, 0x0075, 0x0072, 0x0065, 0x0050, 0x0069, 0x006E, 0x0000]; // L"SmartCardSecurePin"
+pub const NCRYPT_ASSOCIATED_ECDH_KEY: &[u16; 27] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0041, 0x0073, 0x0073, 0x006F, 0x0063, 0x0069, 0x0061, 0x0074, 0x0065, 0x0064, 0x0045, 0x0043, 0x0044, 0x0048, 0x004B, 0x0065, 0x0079, 0x0000]; // L"SmartCardAssociatedECDHKey"
+pub const NCRYPT_SCARD_PIN_ID: &[u16; 15] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0050, 0x0069, 0x006E, 0x0049, 0x0064, 0x0000]; // L"SmartCardPinId"
+pub const NCRYPT_SCARD_PIN_INFO: &[u16; 17] = &[0x0053, 0x006D, 0x0061, 0x0072, 0x0074, 0x0043, 0x0061, 0x0072, 0x0064, 0x0050, 0x0069, 0x006E, 0x0049, 0x006E, 0x0066, 0x006F, 0x0000]; // L"SmartCardPinInfo"
 pub const ASN_UNIVERSAL: u32 = 0;
 pub const ASN_APPLICATION: u32 = 64;
 pub const ASN_CONTEXT: u32 = 128;
@@ -6250,6 +6300,11 @@ pub const CAL_SSHORTESTDAYNAME4: u32 = 52;
 pub const CAL_SSHORTESTDAYNAME5: u32 = 53;
 pub const CAL_SSHORTESTDAYNAME6: u32 = 54;
 pub const CAL_SSHORTESTDAYNAME7: u32 = 55;
+pub const CAL_SMONTHDAY: u32 = 56;
+pub const CAL_SABBREVERASTRING: u32 = 57;
+pub const CAL_SRELATIVELONGDATE: u32 = 58;
+pub const CAL_SENGLISHERANAME: u32 = 59;
+pub const CAL_SENGLISHABBREVERANAME: u32 = 60;
 pub const CAL_GREGORIAN: u32 = 1;
 pub const CAL_GREGORIAN_US: u32 = 2;
 pub const CAL_JAPAN: u32 = 3;
@@ -7213,6 +7268,161 @@ pub const IDS_NETSCAPE_SIGN: u32 = 1256;
 pub const IDS_NETSCAPE_SSL_CA: u32 = 1257;
 pub const IDS_NETSCAPE_SMIME_CA: u32 = 1258;
 pub const IDS_NETSCAPE_SIGN_CA: u32 = 1259;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _TP_CALLBACK_ENVIRON_V3 {
+    pub Version: TP_VERSION,
+    pub Pool: PTP_POOL,
+    pub CleanupGroup: PTP_CLEANUP_GROUP,
+    pub CleanupGroupCancelCallback: PTP_CLEANUP_GROUP_CANCEL_CALLBACK,
+    pub RaceDll: PVOID,
+    pub ActivationContext: *mut _ACTIVATION_CONTEXT,
+    pub FinalizationCallback: PTP_SIMPLE_CALLBACK,
+    pub u: _TP_CALLBACK_ENVIRON_V3__bindgen_ty_1,
+    pub CallbackPriority: TP_CALLBACK_PRIORITY,
+    pub Size: DWORD,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _TP_CALLBACK_ENVIRON_V3__bindgen_ty_1 {
+    pub Flags: DWORD,
+    pub s: _TP_CALLBACK_ENVIRON_V3__bindgen_ty_1__bindgen_ty_1,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _TP_CALLBACK_ENVIRON_V3__bindgen_ty_1__bindgen_ty_1 {
+    pub _bindgen_align: [u32; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+impl _TP_CALLBACK_ENVIRON_V3__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn LongFunction(&self) -> DWORD {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_LongFunction(&mut self, val: DWORD) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn LongFunction_raw(this: *const Self) -> DWORD {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_LongFunction_raw(this: *mut Self, val: DWORD) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Persistent(&self) -> DWORD {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Persistent(&mut self, val: DWORD) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Persistent_raw(this: *const Self) -> DWORD {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Persistent_raw(this: *mut Self, val: DWORD) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Private(&self) -> DWORD {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 30u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Private(&mut self, val: DWORD) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 30u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Private_raw(this: *const Self) -> DWORD {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                2usize,
+                30u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Private_raw(this: *mut Self, val: DWORD) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<2usize, 30u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        LongFunction: DWORD,
+        Persistent: DWORD,
+        Private: DWORD,
+    ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let LongFunction: u32 = unsafe { ::core::mem::transmute(LongFunction) };
+            LongFunction as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let Persistent: u32 = unsafe { ::core::mem::transmute(Persistent) };
+            Persistent as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 30u8>({
+            let Private: u32 = unsafe { ::core::mem::transmute(Private) };
+            Private as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
 pub type PEXCEPTION_HANDLER = ::core::option::Option<
     unsafe extern "C" fn(
         arg1: PEXCEPTION_RECORD,
@@ -13148,8 +13358,14 @@ pub type PCRYPT_KEY_PROV_INFO = *mut _CRYPT_KEY_PROV_INFO;
 #[repr(C)]
 pub struct _CERT_KEY_CONTEXT {
     pub cbSize: DWORD,
-    pub hCryptProv: HCRYPTPROV,
+    pub __bindgen_anon_1: _CERT_KEY_CONTEXT__bindgen_ty_1,
     pub dwKeySpec: DWORD,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _CERT_KEY_CONTEXT__bindgen_ty_1 {
+    pub hCryptProv: HCRYPTPROV,
+    pub hNCryptKey: ULONG_PTR,
 }
 pub type CERT_KEY_CONTEXT = _CERT_KEY_CONTEXT;
 pub type PCERT_KEY_CONTEXT = *mut _CERT_KEY_CONTEXT;
@@ -14788,7 +15004,8 @@ pub struct _CERT_CHAIN_ENGINE_CONFIG {
     pub MaximumCachedCertificates: DWORD,
     pub CycleDetectionModulus: DWORD,
     pub hExclusiveRoot: HCERTSTORE,
-    pub hExclusiveRootTrustedPeople: HCERTSTORE,
+    pub hExclusiveTrustedPeople: HCERTSTORE,
+    pub dwExclusiveFlags: DWORD,
 }
 pub type CERT_CHAIN_ENGINE_CONFIG = _CERT_CHAIN_ENGINE_CONFIG;
 pub type PCERT_CHAIN_ENGINE_CONFIG = *mut _CERT_CHAIN_ENGINE_CONFIG;
@@ -15869,6 +16086,66 @@ pub type ASN1decoding_t = *mut ::core::ffi::c_void;
 pub type ASN1encoding_t = *mut ::core::ffi::c_void;
 pub type ASN1module_t = *mut ::core::ffi::c_void;
 pub type HCRYPTASN1MODULE = DWORD;
+pub type SECURITY_STATUS = LONG;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _NCryptAlgorithmName {
+    pub pszName: LPWSTR,
+    pub dwClass: DWORD,
+    pub dwAlgOperations: DWORD,
+    pub dwFlags: DWORD,
+}
+pub type NCryptAlgorithmName = _NCryptAlgorithmName;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _NCryptBuffer {
+    pub cbBuffer: ULONG,
+    pub BufferType: ULONG,
+    pub pvBuffer: PVOID,
+}
+pub type NCryptBuffer = _NCryptBuffer;
+pub type PNCryptBuffer = *mut _NCryptBuffer;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _NCryptBufferDesc {
+    pub ulVersion: ULONG,
+    pub cBuffers: ULONG,
+    pub pBuffers: PNCryptBuffer,
+}
+pub type NCryptBufferDesc = _NCryptBufferDesc;
+pub type PNCryptBufferDesc = *mut _NCryptBufferDesc;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct NCryptKeyName {
+    pub pszName: LPWSTR,
+    pub pszAlgid: LPWSTR,
+    pub dwLegacyKeySpec: DWORD,
+    pub dwFlags: DWORD,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct __NCRYPT_SUPPORTED_LENGTHS {
+    pub dwMinLength: DWORD,
+    pub dwMaxLength: DWORD,
+    pub dwIncrement: DWORD,
+    pub dwDefaultLength: DWORD,
+}
+pub type NCRYPT_SUPPORTED_LENGTHS = __NCRYPT_SUPPORTED_LENGTHS;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct __NCRYPT_UI_POLICY {
+    pub dwVersion: DWORD,
+    pub dwFlags: DWORD,
+    pub pszCreationTitle: LPCWSTR,
+    pub pszFriendlyName: LPCWSTR,
+    pub pszDescription: LPCWSTR,
+}
+pub type NCRYPT_UI_POLICY = __NCRYPT_UI_POLICY;
+pub type NCRYPT_HANDLE = ULONG_PTR;
+pub type NCRYPT_PROV_HANDLE = ULONG_PTR;
+pub type NCRYPT_KEY_HANDLE = ULONG_PTR;
+pub type NCRYPT_HASH_HANDLE = ULONG_PTR;
+pub type NCRYPT_SECRET_HANDLE = ULONG_PTR;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct AsnOctetString {
@@ -16135,6 +16412,8 @@ pub struct _nlsversioninfo {
     pub dwNLSVersionInfoSize: DWORD,
     pub dwNLSVersion: DWORD,
     pub dwDefinedVersion: DWORD,
+    pub dwEffectiveId: DWORD,
+    pub guidCustomVersion: GUID,
 }
 pub type NLSVERSIONINFO = _nlsversioninfo;
 pub type LPNLSVERSIONINFO = *mut _nlsversioninfo;
@@ -16929,6 +17208,7 @@ pub struct context_vtbl_t {
 pub struct _context_t {
     pub vtbl: *const context_vtbl_t,
     pub ref_: LONG,
+    pub deleted_from_store: BOOL,
     pub store: *mut WINE_CRYPTCERTSTORE,
     pub linked: *mut _context_t,
     pub properties: *mut CONTEXT_PROPERTY_LIST,
@@ -17016,8 +17296,19 @@ pub type SerializeElementFunc = ::core::option::Option<
         pcbElement: *mut DWORD,
     ) -> BOOL,
 >;
-pub type DeleteContextFunc =
+pub type DeleteContextFromStoreFunc =
     ::core::option::Option<unsafe extern "system" fn(contex: *const ::core::ffi::c_void) -> BOOL>;
+pub type FindContextByContextFunc = ::core::option::Option<
+    unsafe extern "C" fn(
+        store: HCERTSTORE,
+        context: *const ::core::ffi::c_void,
+    ) -> *const ::core::ffi::c_void,
+>;
+pub type DuplicateContextFunc = ::core::option::Option<
+    unsafe extern "system" fn(context: *const ::core::ffi::c_void) -> *const ::core::ffi::c_void,
+>;
+pub type FreeContextFunc =
+    ::core::option::Option<unsafe extern "system" fn(context: *const ::core::ffi::c_void)>;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _WINE_CONTEXT_INTERFACE {
@@ -17029,7 +17320,10 @@ pub struct _WINE_CONTEXT_INTERFACE {
     pub getProp: GetContextPropertyFunc,
     pub setProp: SetContextPropertyFunc,
     pub serialize: SerializeElementFunc,
-    pub deleteFromStore: DeleteContextFunc,
+    pub deleteFromStore: DeleteContextFromStoreFunc,
+    pub findContextByContext: FindContextByContextFunc,
+    pub duplicateContext: DuplicateContextFunc,
+    pub freeContext: FreeContextFunc,
 }
 pub type WINE_CONTEXT_INTERFACE = _WINE_CONTEXT_INTERFACE;
 unsafe extern "C" {
@@ -17101,6 +17395,7 @@ pub struct open_cert_store_params {
     pub pfx: *mut CRYPT_DATA_BLOB,
     pub password: *const WCHAR,
     pub data_ret: *mut cert_store_data_t,
+    pub key_count_ret: *mut ::core::ffi::c_uint,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -17129,6 +17424,17 @@ pub struct enum_root_certs_params {
     pub size: DWORD,
     pub needed: *mut DWORD,
 }
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct export_cert_store_params {
+    pub cert_data: *const BYTE,
+    pub cert_size: DWORD,
+    pub key_blob: *const BYTE,
+    pub key_blob_size: DWORD,
+    pub password: *const WCHAR,
+    pub pfx_data: *mut BYTE,
+    pub pfx_size: *mut DWORD,
+}
 pub const unix_funcs_unix_process_attach: unix_funcs = 0;
 pub const unix_funcs_unix_process_detach: unix_funcs = 1;
 pub const unix_funcs_unix_open_cert_store: unix_funcs = 2;
@@ -17136,7 +17442,8 @@ pub const unix_funcs_unix_import_store_key: unix_funcs = 3;
 pub const unix_funcs_unix_import_store_cert: unix_funcs = 4;
 pub const unix_funcs_unix_close_cert_store: unix_funcs = 5;
 pub const unix_funcs_unix_enum_root_certs: unix_funcs = 6;
-pub const unix_funcs_unix_funcs_count: unix_funcs = 7;
+pub const unix_funcs_unix_export_cert_store: unix_funcs = 7;
+pub const unix_funcs_unix_funcs_count: unix_funcs = 8;
 pub type unix_funcs = ::core::ffi::c_uint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]

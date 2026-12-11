@@ -2,7 +2,6 @@ use crate::d3dwine::context_gl::context_get_tls_idx;
 use crate::d3dwine::context_gl::context_set_tls_idx;
 use crate::d3dwine::device::device_process_message;
 use crate::d3dwine::context_gl::wined3d_context_gl_set_current;
-use crate::d3dwine::swapchain::wined3d_swapchain_state_set_fullscreen;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -28,10 +27,12 @@ pub struct wined3d_settings_tag {
     pub max_sm_cs: ::core::ffi::c_uint,
     pub renderer: wined3d_renderer,
     pub shader_backend: wined3d_shader_backend,
+    pub decoder_backend: wined3d_decoder_backend,
     pub check_float_constants: bool,
     pub cb_access_map_w: bool,
     pub ffp_hlsl: bool,
 }
+
 
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -49,7 +50,7 @@ pub union C2RustUnnamed_10 {
     pub c2rust_unnamed: C2RustUnnamed_11,
 }
 
-pub const WINED3D_OPENGL_WINDOW_CLASS_NAME: [::core::ffi::c_char; 15] =
+pub static WINED3D_OPENGL_WINDOW_CLASS_NAME: [::core::ffi::c_char; 15] =
     unsafe { ::core::mem::transmute::<[u8; 15], [::core::ffi::c_char; 15]>(*b"WineD3D_OpenGL\0") };
 
 static mut wndproc_table: wined3d_wndproc_table = wined3d_wndproc_table {
@@ -140,7 +141,6 @@ static mut wined3d_command_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRIT
         ContentionCount: 0 as DWORD,
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
-
 #[no_mangle]
 pub static mut wined3d_settings: wined3d_settings_tag = wined3d_settings_tag {
     cs_multithreaded: WINED3D_CSMT_ENABLE as ::core::ffi::c_uint,
@@ -162,6 +162,7 @@ pub static mut wined3d_settings: wined3d_settings_tag = wined3d_settings_tag {
     max_sm_cs: UINT_MAX,
     renderer: WINED3D_RENDERER_AUTO,
     shader_backend: WINED3D_SHADER_BACKEND_AUTO,
+    decoder_backend: WINED3D_DECODER_BACKEND_AUTO,
     check_float_constants: false,
     cb_access_map_w: false,
     ffp_hlsl: false,
@@ -172,6 +173,7 @@ pub static mut wined3d_settings: wined3d_settings_tag = wined3d_settings_tag {
 // expand to debug-channel statics; not emitted here.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_wndproc {
     pub wined3d: *mut wined3d,
     pub window: HWND,
@@ -183,6 +185,7 @@ pub struct wined3d_wndproc {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_wndproc_table {
     pub entries: *mut wined3d_wndproc,
     pub count: SIZE_T,
@@ -190,6 +193,7 @@ pub struct wined3d_wndproc_table {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_window_hook {
     pub hook: HHOOK,
     pub thread_id: DWORD,
@@ -197,12 +201,14 @@ pub struct wined3d_window_hook {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_registered_swapchain_state {
     pub state: *mut wined3d_swapchain_state,
     pub thread_id: DWORD,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_swapchain_state_table {
     pub hooks: *mut wined3d_window_hook,
     pub hooks_size: SIZE_T,
@@ -437,19 +443,18 @@ unsafe extern "C" fn vkd3d_log_callback(fmt: *const ::core::ffi::c_char, args: v
 
 unsafe extern "C" fn wined3d_dll_init(hInstDLL: HINSTANCE) -> BOOL {
     let mut wined3d_context_tls_idx: DWORD;
-    let mut buffer: [::core::ffi::c_char; (MAX_PATH + 10) as _] =
-        [0; (MAX_PATH + 10) as _];
-    let mut size: DWORD = core::mem::size_of::<[::core::ffi::c_char; (MAX_PATH + 10) as _]>() as DWORD;
-    let mut env: *const ::core::ffi::c_char;
+    let mut buffer: [core::ffi::c_char; (MAX_PATH + 10) as _] = [0; (MAX_PATH + 10) as _];
+    let mut size: DWORD = core::mem::size_of_val(&buffer) as DWORD;
+    let mut env: *const core::ffi::c_char;
     let mut hkey: HKEY = core::ptr::null_mut();
     let mut appkey: HKEY = core::ptr::null_mut();
-    let mut tmpvalue: ::core::ffi::c_uint = core::mem::zeroed();
+    let mut tmpvalue: core::ffi::c_uint = 0;
     let mut wc: WNDCLASSA = core::mem::zeroed();
 
     wined3d_context_tls_idx = TlsAlloc();
     if wined3d_context_tls_idx == TLS_OUT_OF_INDEXES {
-        let err: ::core::ffi::c_uint = GetLastError() as ::core::ffi::c_uint;
-        ERR!("Failed to allocate context TLS index, err %#x.\n", err);
+        let err: core::ffi::c_uint = GetLastError() as core::ffi::c_uint;
+        ERR!(b"Failed to allocate context TLS index, err %#x.\n\0".as_ptr() as *const core::ffi::c_char, err);
         return (FALSE) as BOOL;
     }
     context_set_tls_idx(wined3d_context_tls_idx);
@@ -457,22 +462,22 @@ unsafe extern "C" fn wined3d_dll_init(hInstDLL: HINSTANCE) -> BOOL {
     /* We need our own window class for a fake window which we use to retrieve GL capabilities */
     /* We might need CS_OWNDC in the future if we notice strange things on Windows.
      * Various articles/posts about OpenGL problems on Windows recommend this. */
-    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.style = (CS_HREDRAW | CS_VREDRAW) as UINT;
     wc.lpfnWndProc = Some(DefWindowProcA);
     wc.cbClsExtra = 0;
     wc.cbWndExtra = 0;
     wc.hInstance = hInstDLL;
-    wc.hIcon = LoadIconA(core::ptr::null_mut(), IDI_WINLOGO as *const ::core::ffi::c_char);
-    wc.hCursor = LoadCursorA(core::ptr::null_mut(), IDC_ARROW as *const ::core::ffi::c_char);
+    wc.hIcon = LoadIconA(core::ptr::null_mut(), IDI_WINLOGO as LPCSTR);
+    wc.hCursor = LoadCursorA(core::ptr::null_mut(), IDC_ARROW as LPCSTR);
     wc.hbrBackground = core::ptr::null_mut();
     wc.lpszMenuName = core::ptr::null();
     wc.lpszClassName = (WINED3D_OPENGL_WINDOW_CLASS_NAME).as_ptr();
 
-    if RegisterClassA(core::ptr::addr_of_mut!(wc)) == 0 {
-        ERR!("Failed to register window class 'WineD3D_OpenGL'!\n");
+    if RegisterClassA(&raw mut wc) == 0 {
+        ERR!(b"Failed to register window class 'WineD3D_OpenGL'!\n\0".as_ptr() as *const core::ffi::c_char);
         if TlsFree(wined3d_context_tls_idx) == 0 {
-            let err: ::core::ffi::c_uint = GetLastError() as ::core::ffi::c_uint;
-            ERR!("Failed to free context TLS index, err %#x.\n", err);
+            let err: core::ffi::c_uint = GetLastError() as core::ffi::c_uint;
+            ERR!(b"Failed to free context TLS index, err %#x.\n\0".as_ptr() as *const core::ffi::c_char, err);
         }
         return (FALSE) as BOOL;
     }
@@ -482,28 +487,25 @@ unsafe extern "C" fn wined3d_dll_init(hInstDLL: HINSTANCE) -> BOOL {
     /* @@ Wine registry key: HKCU\Software\Wine\Direct3D */
     if RegOpenKeyA(
         HKEY_CURRENT_USER,
-        b"Software\\Wine\\Direct3D\0".as_ptr() as *const ::core::ffi::c_char,
-        core::ptr::addr_of_mut!(hkey),
+        b"Software\\Wine\\Direct3D\0".as_ptr() as *const core::ffi::c_char,
+        &raw mut hkey,
     ) != 0
     {
         hkey = core::ptr::null_mut();
     }
 
-    if wined3d_get_app_name(buffer.as_mut_ptr(), ARRAY_SIZE!(buffer) as ::core::ffi::c_uint) != 0 {
+    if wined3d_get_app_name(buffer.as_mut_ptr(), size as core::ffi::c_uint) != 0 {
         let mut tmpkey: HKEY = core::ptr::null_mut();
         /* @@ Wine registry key: HKCU\Software\Wine\AppDefaults\app.exe\Direct3D */
         if RegOpenKeyA(
             HKEY_CURRENT_USER,
-            b"Software\\Wine\\AppDefaults\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(tmpkey),
+            b"Software\\Wine\\AppDefaults\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut tmpkey,
         ) == 0
         {
-            strcat(
-                buffer.as_mut_ptr(),
-                b"\\Direct3D\0".as_ptr() as *const ::core::ffi::c_char,
-            );
+            strcat(buffer.as_mut_ptr(), b"\\Direct3D\0".as_ptr() as *const core::ffi::c_char);
 
-            if RegOpenKeyA(tmpkey, buffer.as_mut_ptr(), core::ptr::addr_of_mut!(appkey)) != 0 {
+            if RegOpenKeyA(tmpkey, buffer.as_mut_ptr(), &raw mut appkey) != 0 {
                 appkey = core::ptr::null_mut();
             }
             RegCloseKey(tmpkey);
@@ -515,31 +517,31 @@ unsafe extern "C" fn wined3d_dll_init(hInstDLL: HINSTANCE) -> BOOL {
      *
      *     WINE_D3D_CONFIG=csmt=0x1,shader_backend=glsl
      */
-    env = getenv(b"WINE_D3D_CONFIG\0".as_ptr() as *const ::core::ffi::c_char);
+    env = getenv(b"WINE_D3D_CONFIG\0".as_ptr() as *const core::ffi::c_char) as *const core::ffi::c_char;
 
     if !hkey.is_null() || !appkey.is_null() || !env.is_null() {
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"csmt\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.cs_multithreaded),
+            b"csmt\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.cs_multithreaded,
         ) == 0
         {
-            WINE_ERR_!(__wine_dbch_winediag, "Setting multithreaded command stream to %#x.\n", wined3d_settings.cs_multithreaded);
+            WINE_ERR_!(__wine_dbch_winediag, b"Setting multithreaded command stream to %#x.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.cs_multithreaded);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"MaxVersionGL\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(tmpvalue),
+            b"MaxVersionGL\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut tmpvalue,
         ) == 0
         {
             WINE_ERR_!(__wine_dbch_winediag,
-                "Setting maximum allowed wined3d GL version to %u.%u.\n",
+                b"Setting maximum allowed wined3d GL version to %u.%u.\n\0".as_ptr() as *const core::ffi::c_char,
                 tmpvalue >> 16,
-                tmpvalue & 0xffff
+                tmpvalue & 0xffff,
             );
             wined3d_settings.max_gl_version = tmpvalue;
         }
@@ -547,90 +549,109 @@ unsafe extern "C" fn wined3d_dll_init(hInstDLL: HINSTANCE) -> BOOL {
             hkey,
             appkey,
             env,
-            b"shader_backend\0".as_ptr() as *const ::core::ffi::c_char,
+            b"shader_backend\0".as_ptr() as *const core::ffi::c_char,
             buffer.as_mut_ptr(),
             size,
         ) == 0
         {
-            if stricmp(buffer.as_mut_ptr(), b"glsl-vkd3d\0".as_ptr() as *const ::core::ffi::c_char) == 0 {
-                WINE_ERR_!(__wine_dbch_winediag, "Using the vkd3d-shader GLSL shader backend.\n");
+            if stricmp(buffer.as_mut_ptr(), b"glsl-vkd3d\0".as_ptr() as *const core::ffi::c_char) == 0 {
+                WINE_ERR_!(__wine_dbch_winediag, b"Using the vkd3d-shader GLSL shader backend.\n\0".as_ptr() as *const core::ffi::c_char);
                 wined3d_settings.shader_backend = WINED3D_SHADER_BACKEND_GLSL_VKD3D;
             }
-            if stricmp(buffer.as_mut_ptr(), b"glsl\0".as_ptr() as *const ::core::ffi::c_char) == 0 {
-                WINE_ERR_!(__wine_dbch_winediag, "Using the GLSL shader backend.\n");
+            if stricmp(buffer.as_mut_ptr(), b"glsl\0".as_ptr() as *const core::ffi::c_char) == 0 {
+                WINE_ERR_!(__wine_dbch_winediag, b"Using the GLSL shader backend.\n\0".as_ptr() as *const core::ffi::c_char);
                 wined3d_settings.shader_backend = WINED3D_SHADER_BACKEND_GLSL;
             }
         }
+        if get_config_key(
+            hkey,
+            appkey,
+            env,
+            b"decoder_backend\0".as_ptr() as *const core::ffi::c_char,
+            buffer.as_mut_ptr(),
+            size,
+        ) == 0
+        {
+            if stricmp(buffer.as_mut_ptr(), b"vulkan\0".as_ptr() as *const core::ffi::c_char) == 0 {
+                WINE_ERR_!(__wine_dbch_winediag, b"Using the Vulkan video decoder backend.\n\0".as_ptr() as *const core::ffi::c_char);
+                wined3d_settings.decoder_backend = WINED3D_DECODER_BACKEND_VULKAN;
+            } else if stricmp(buffer.as_mut_ptr(), b"va\0".as_ptr() as *const core::ffi::c_char) == 0 {
+                WINE_ERR_!(__wine_dbch_winediag, b"Using the VA video decoder backend.\n\0".as_ptr() as *const core::ffi::c_char);
+                wined3d_settings.decoder_backend = WINED3D_DECODER_BACKEND_VA;
+            } else if stricmp(buffer.as_mut_ptr(), b"none\0".as_ptr() as *const core::ffi::c_char) == 0 {
+                WINE_ERR_!(__wine_dbch_winediag, b"Disabling hardware video decoding support.\n\0".as_ptr() as *const core::ffi::c_char);
+                wined3d_settings.decoder_backend = WINED3D_DECODER_BACKEND_NONE;
+            }
+        }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"VideoPciDeviceID\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(tmpvalue),
+            b"VideoPciDeviceID\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut tmpvalue,
         ) == 0
         {
-            let pci_device_id: ::core::ffi::c_int = tmpvalue as ::core::ffi::c_int;
+            let pci_device_id: core::ffi::c_int = tmpvalue as core::ffi::c_int;
 
             /* A pci device id is 16-bit */
             if pci_device_id > 0xffff {
-                ERR!("Invalid value for VideoPciDeviceID. The value should be smaller or equal to 65535 or 0xffff\n");
+                ERR!(b"Invalid value for VideoPciDeviceID. The value should be smaller or equal to 65535 or 0xffff\n\0".as_ptr() as *const core::ffi::c_char);
             } else {
-                wined3d_settings.pci_device_id = pci_device_id as ::core::ffi::c_ushort;
+                wined3d_settings.pci_device_id = pci_device_id as core::ffi::c_ushort;
             }
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"VideoPciVendorID\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(tmpvalue),
+            b"VideoPciVendorID\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut tmpvalue,
         ) == 0
         {
-            let pci_vendor_id: ::core::ffi::c_int = tmpvalue as ::core::ffi::c_int;
+            let pci_vendor_id: core::ffi::c_int = tmpvalue as core::ffi::c_int;
 
             /* A pci device id is 16-bit */
             if pci_vendor_id > 0xffff {
-                ERR!("Invalid value for VideoPciVendorID. The value should be smaller or equal to 65535 or 0xffff\n");
+                ERR!(b"Invalid value for VideoPciVendorID. The value should be smaller or equal to 65535 or 0xffff\n\0".as_ptr() as *const core::ffi::c_char);
             } else {
-                wined3d_settings.pci_vendor_id = pci_vendor_id as ::core::ffi::c_ushort;
+                wined3d_settings.pci_vendor_id = pci_vendor_id as core::ffi::c_ushort;
             }
         }
         if get_config_key(
             hkey,
             appkey,
             env,
-            b"VideoMemorySize\0".as_ptr() as *const ::core::ffi::c_char,
+            b"VideoMemorySize\0".as_ptr() as *const core::ffi::c_char,
             buffer.as_mut_ptr(),
             size,
         ) == 0
         {
-            let TmpVideoMemorySize: ::core::ffi::c_int = atoi(buffer.as_mut_ptr());
+            let TmpVideoMemorySize: core::ffi::c_int = atoi(buffer.as_mut_ptr());
             if TmpVideoMemorySize > 0 {
-                wined3d_settings.emulated_textureram = (TmpVideoMemorySize as UINT64)
-                    * 1024
-                    * 1024;
+                wined3d_settings.emulated_textureram =
+                    (TmpVideoMemorySize as UINT64) * 1024 * 1024;
             } else {
-                ERR!("VideoMemorySize is %i but must be >0\n", TmpVideoMemorySize);
+                ERR!(b"VideoMemorySize is %i but must be >0\n\0".as_ptr() as *const core::ffi::c_char, TmpVideoMemorySize);
             }
         }
         if get_config_key(
             hkey,
             appkey,
             env,
-            b"WineLogo\0".as_ptr() as *const ::core::ffi::c_char,
+            b"WineLogo\0".as_ptr() as *const core::ffi::c_char,
             buffer.as_mut_ptr(),
             size,
         ) == 0
         {
-            let len: size_t = strlen(buffer.as_mut_ptr()) as size_t + 1 as size_t;
+            let len: size_t = strlen(buffer.as_ptr()) + 1;
 
-            wined3d_settings.logo = malloc(len) as *mut ::core::ffi::c_char;
+            wined3d_settings.logo = malloc(len) as *mut core::ffi::c_char;
             if wined3d_settings.logo.is_null() {
-                ERR!("Failed to allocate logo path memory.\n");
+                ERR!(b"Failed to allocate logo path memory.\n\0".as_ptr() as *const core::ffi::c_char);
             } else {
                 memcpy(
-                    wined3d_settings.logo as *mut ::core::ffi::c_void,
-                    buffer.as_mut_ptr() as *const ::core::ffi::c_void,
+                    wined3d_settings.logo as *mut core::ffi::c_void,
+                    buffer.as_ptr() as *const core::ffi::c_void,
                     len,
                 );
             }
@@ -639,127 +660,127 @@ unsafe extern "C" fn wined3d_dll_init(hInstDLL: HINSTANCE) -> BOOL {
             hkey,
             appkey,
             env,
-            b"MultisampleTextures\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.multisample_textures),
+            b"MultisampleTextures\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.multisample_textures,
         ) == 0
         {
-            WINE_ERR_!(__wine_dbch_winediag, "Setting multisample textures to %#x.\n", wined3d_settings.multisample_textures);
+            WINE_ERR_!(__wine_dbch_winediag, b"Setting multisample textures to %#x.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.multisample_textures);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"SampleCount\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.sample_count),
+            b"SampleCount\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.sample_count,
         ) == 0
         {
             WINE_ERR_!(__wine_dbch_winediag,
-                "Forcing sample count to %u. This may not be compatible with all applications.\n",
-                wined3d_settings.sample_count
+                b"Forcing sample count to %u. This may not be compatible with all applications.\n\0".as_ptr() as *const core::ffi::c_char,
+                wined3d_settings.sample_count,
             );
         }
         if get_config_key(
             hkey,
             appkey,
             env,
-            b"CheckFloatConstants\0".as_ptr() as *const ::core::ffi::c_char,
+            b"CheckFloatConstants\0".as_ptr() as *const core::ffi::c_char,
             buffer.as_mut_ptr(),
             size,
         ) == 0
-            && strcmp(buffer.as_mut_ptr(), b"enabled\0".as_ptr() as *const ::core::ffi::c_char) == 0
+            && strcmp(buffer.as_ptr(), b"enabled\0".as_ptr() as *const core::ffi::c_char) == 0
         {
-            /* Checking relative addressing indices in float constants. */
-            wined3d_settings.check_float_constants = TRUE != 0;
+            TRACE!(b"Checking relative addressing indices in float constants.\n\0".as_ptr() as *const core::ffi::c_char);
+            wined3d_settings.check_float_constants = ((TRUE) != 0);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"strict_shader_math\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.strict_shader_math),
+            b"strict_shader_math\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.strict_shader_math,
         ) == 0
         {
-            WINE_ERR_!(__wine_dbch_winediag, "Setting strict shader math to %#x.\n", wined3d_settings.strict_shader_math);
+            WINE_ERR_!(__wine_dbch_winediag, b"Setting strict shader math to %#x.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.strict_shader_math);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"MaxShaderModelVS\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.max_sm_vs),
+            b"MaxShaderModelVS\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.max_sm_vs,
         ) == 0
         {
-            TRACE!("Limiting VS shader model to %u.\n", wined3d_settings.max_sm_vs);
+            TRACE!(b"Limiting VS shader model to %u.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.max_sm_vs);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"MaxShaderModelHS\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.max_sm_hs),
+            b"MaxShaderModelHS\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.max_sm_hs,
         ) == 0
         {
-            TRACE!("Limiting HS shader model to %u.\n", wined3d_settings.max_sm_hs);
+            TRACE!(b"Limiting HS shader model to %u.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.max_sm_hs);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"MaxShaderModelDS\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.max_sm_ds),
+            b"MaxShaderModelDS\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.max_sm_ds,
         ) == 0
         {
-            TRACE!("Limiting DS shader model to %u.\n", wined3d_settings.max_sm_ds);
+            TRACE!(b"Limiting DS shader model to %u.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.max_sm_ds);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"MaxShaderModelGS\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.max_sm_gs),
+            b"MaxShaderModelGS\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.max_sm_gs,
         ) == 0
         {
-            TRACE!("Limiting GS shader model to %u.\n", wined3d_settings.max_sm_gs);
+            TRACE!(b"Limiting GS shader model to %u.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.max_sm_gs);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"MaxShaderModelPS\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.max_sm_ps),
+            b"MaxShaderModelPS\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.max_sm_ps,
         ) == 0
         {
-            TRACE!("Limiting PS shader model to %u.\n", wined3d_settings.max_sm_ps);
+            TRACE!(b"Limiting PS shader model to %u.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.max_sm_ps);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"MaxShaderModelCS\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(wined3d_settings.max_sm_cs),
+            b"MaxShaderModelCS\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut wined3d_settings.max_sm_cs,
         ) == 0
         {
-            TRACE!("Limiting CS shader model to %u.\n", wined3d_settings.max_sm_cs);
+            TRACE!(b"Limiting CS shader model to %u.\n\0".as_ptr() as *const core::ffi::c_char, wined3d_settings.max_sm_cs);
         }
         if get_config_key(
             hkey,
             appkey,
             env,
-            b"renderer\0".as_ptr() as *const ::core::ffi::c_char,
+            b"renderer\0".as_ptr() as *const core::ffi::c_char,
             buffer.as_mut_ptr(),
             size,
         ) == 0
         {
-            if strcmp(buffer.as_mut_ptr(), b"vulkan\0".as_ptr() as *const ::core::ffi::c_char) == 0 {
-                WINE_ERR_!(__wine_dbch_winediag, "Using the Vulkan renderer.\n");
+            if strcmp(buffer.as_ptr(), b"vulkan\0".as_ptr() as *const core::ffi::c_char) == 0 {
+                WINE_ERR_!(__wine_dbch_winediag, b"Using the Vulkan renderer.\n\0".as_ptr() as *const core::ffi::c_char);
                 wined3d_settings.renderer = WINED3D_RENDERER_VULKAN;
-            } else if strcmp(buffer.as_mut_ptr(), b"gl\0".as_ptr() as *const ::core::ffi::c_char) == 0 {
-                WINE_ERR_!(__wine_dbch_winediag, "Using the OpenGL renderer.\n");
+            } else if strcmp(buffer.as_ptr(), b"gl\0".as_ptr() as *const core::ffi::c_char) == 0 {
+                WINE_ERR_!(__wine_dbch_winediag, b"Using the OpenGL renderer.\n\0".as_ptr() as *const core::ffi::c_char);
                 wined3d_settings.renderer = WINED3D_RENDERER_OPENGL;
-            } else if strcmp(buffer.as_mut_ptr(), b"gdi\0".as_ptr() as *const ::core::ffi::c_char) == 0
-                || strcmp(buffer.as_mut_ptr(), b"no3d\0".as_ptr() as *const ::core::ffi::c_char) == 0
+            } else if strcmp(buffer.as_ptr(), b"gdi\0".as_ptr() as *const core::ffi::c_char) == 0
+                || strcmp(buffer.as_ptr(), b"no3d\0".as_ptr() as *const core::ffi::c_char) == 0
             {
-                WINE_ERR_!(__wine_dbch_winediag, "Disabling 3D support.\n");
+                WINE_ERR_!(__wine_dbch_winediag, b"Disabling 3D support.\n\0".as_ptr() as *const core::ffi::c_char);
                 wined3d_settings.renderer = WINED3D_RENDERER_NO3D;
             }
         }
@@ -767,23 +788,23 @@ unsafe extern "C" fn wined3d_dll_init(hInstDLL: HINSTANCE) -> BOOL {
             hkey,
             appkey,
             env,
-            b"cb_access_map_w\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(tmpvalue),
+            b"cb_access_map_w\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut tmpvalue,
         ) == 0
             && tmpvalue != 0
         {
-            /* Forcing all constant buffers to be write-mappable. */
-            wined3d_settings.cb_access_map_w = TRUE != 0;
+            TRACE!(b"Forcing all constant buffers to be write-mappable.\n\0".as_ptr() as *const core::ffi::c_char);
+            wined3d_settings.cb_access_map_w = ((TRUE) != 0);
         }
         if get_config_key_dword(
             hkey,
             appkey,
             env,
-            b"ffp_hlsl\0".as_ptr() as *const ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(tmpvalue),
+            b"ffp_hlsl\0".as_ptr() as *const core::ffi::c_char,
+            &raw mut tmpvalue,
         ) == 0
         {
-            WINE_ERR_!(__wine_dbch_winediag, "Using the HLSL-based FFP backend.\n");
+            WINE_ERR_!(__wine_dbch_winediag, b"Using the HLSL-based FFP backend.\n\0".as_ptr() as *const core::ffi::c_char);
             wined3d_settings.ffp_hlsl = tmpvalue != 0;
         }
     }
@@ -795,34 +816,34 @@ unsafe extern "C" fn wined3d_dll_init(hInstDLL: HINSTANCE) -> BOOL {
         RegCloseKey(hkey);
     }
 
-    if getenv(b"VKD3D_DEBUG\0".as_ptr() as *const ::core::ffi::c_char).is_null() {
-        if TRACE_ON!(__wine_dbch_vkd3d) != 0 {
-            putenv(b"VKD3D_DEBUG=trace\0".as_ptr() as *const ::core::ffi::c_char);
-        } else if WARN_ON!(__wine_dbch_vkd3d) != 0 {
-            putenv(b"VKD3D_DEBUG=warn\0".as_ptr() as *const ::core::ffi::c_char);
-        } else if FIXME_ON!(__wine_dbch_vkd3d) != 0 {
-            putenv(b"VKD3D_DEBUG=fixme\0".as_ptr() as *const ::core::ffi::c_char);
-        } else if ERR_ON!(__wine_dbch_vkd3d) != 0 {
-            putenv(b"VKD3D_DEBUG=err\0".as_ptr() as *const ::core::ffi::c_char);
+    if getenv(b"VKD3D_DEBUG\0".as_ptr() as *const core::ffi::c_char).is_null() {
+        if ((TRACE_ON!(__wine_dbch_vkd3d)) != 0) {
+            putenv(b"VKD3D_DEBUG=trace\0".as_ptr() as *mut core::ffi::c_char);
+        } else if ((WARN_ON!(__wine_dbch_vkd3d)) != 0) {
+            putenv(b"VKD3D_DEBUG=warn\0".as_ptr() as *mut core::ffi::c_char);
+        } else if ((FIXME_ON!(__wine_dbch_vkd3d)) != 0) {
+            putenv(b"VKD3D_DEBUG=fixme\0".as_ptr() as *mut core::ffi::c_char);
+        } else if ((ERR_ON!(__wine_dbch_vkd3d)) != 0) {
+            putenv(b"VKD3D_DEBUG=err\0".as_ptr() as *mut core::ffi::c_char);
         } else {
-            putenv(b"VKD3D_DEBUG=none\0".as_ptr() as *const ::core::ffi::c_char);
+            putenv(b"VKD3D_DEBUG=none\0".as_ptr() as *mut core::ffi::c_char);
         }
     }
-    if getenv(b"VKD3D_SHADER_DEBUG\0".as_ptr() as *const ::core::ffi::c_char).is_null() {
+    if getenv(b"VKD3D_SHADER_DEBUG\0".as_ptr() as *const core::ffi::c_char).is_null() {
         if TRACE_ON!(__wine_dbch_vkd3d) != 0 {
-            putenv(b"VKD3D_SHADER_DEBUG=trace\0".as_ptr() as *const ::core::ffi::c_char);
+            putenv(b"VKD3D_SHADER_DEBUG=trace\0".as_ptr() as *mut core::ffi::c_char);
         } else if WARN_ON!(__wine_dbch_vkd3d) != 0 {
-            putenv(b"VKD3D_SHADER_DEBUG=warn\0".as_ptr() as *const ::core::ffi::c_char);
+            putenv(b"VKD3D_SHADER_DEBUG=warn\0".as_ptr() as *mut core::ffi::c_char);
         } else if FIXME_ON!(__wine_dbch_vkd3d) != 0 {
-            putenv(b"VKD3D_SHADER_DEBUG=fixme\0".as_ptr() as *const ::core::ffi::c_char);
+            putenv(b"VKD3D_SHADER_DEBUG=fixme\0".as_ptr() as *mut core::ffi::c_char);
         } else if ERR_ON!(__wine_dbch_vkd3d) != 0 {
-            putenv(b"VKD3D_SHADER_DEBUG=err\0".as_ptr() as *const ::core::ffi::c_char);
+            putenv(b"VKD3D_SHADER_DEBUG=err\0".as_ptr() as *mut core::ffi::c_char);
         } else {
-            putenv(b"VKD3D_SHADER_DEBUG=none\0".as_ptr() as *const ::core::ffi::c_char);
+            putenv(b"VKD3D_SHADER_DEBUG=none\0".as_ptr() as *mut core::ffi::c_char);
         }
     }
 
-    vkd3d_set_log_callback(Some(vkd3d_log_callback));
+    vkd3d_utils_set_log_callback(Some(vkd3d_log_callback));
 
     return (TRUE) as BOOL;
 }

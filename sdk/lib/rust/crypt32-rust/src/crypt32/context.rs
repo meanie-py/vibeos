@@ -21,6 +21,7 @@ pub unsafe extern "C" fn Context_CreateDataContext(mut contextSize: size_t, mut 
     }
     (*context).vtbl = vtbl;
     (*context).ref_ = 1 as LONG;
+    (*context).deleted_from_store = FALSE as BOOL;
     (*context).linked = core::ptr::null_mut::<_context_t>();
     (*(*store).vtbl).addref.unwrap_unchecked()(store as *mut WINE_CRYPTCERTSTORE);
     (*context).store = store as *mut WINE_CRYPTCERTSTORE;
@@ -44,6 +45,7 @@ pub unsafe extern "C" fn Context_CreateLinkContext(mut contextSize: ::core::ffi:
     );
     (*context).vtbl = (*linked).vtbl;
     (*context).ref_ = 1 as LONG;
+    (*context).deleted_from_store = FALSE as BOOL;
     (*context).linked = linked as *mut _context_t;
     (*context).properties = (*linked).properties;
     Context_AddRef(linked);
@@ -77,7 +79,11 @@ pub unsafe extern "C" fn Context_Free(context: *mut context_t) {
 pub unsafe extern "C" fn Context_Release(context: *mut context_t) {
     let mut ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*context).ref_));
     WINE_TRACE!("(%p) ref=%ld\n", context, ref_0);
-    assert!(ref_0 >= 0);
+    // wine-11.x: an over-release is logged and ignored, not an assertion (a panic here).
+    if ref_0 < 0 {
+        WINE_ERR!("ref %ld.\n", ref_0);
+        return;
+    }
     if ref_0 == 0 {
         let mut store: *mut WINECRYPT_CERTSTORE = (*context).store as *mut WINECRYPT_CERTSTORE;
         (*(*store).vtbl)

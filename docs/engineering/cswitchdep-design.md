@@ -7,8 +7,8 @@ opt-in tripwire (`vibeos-cli build --cswitchdep`) alongside lockdep/waitdep.
 Post-close follow-ons (subset arming; the stable-everything toolchain program
 that was scouted from this branch; KeGetPcr x18 dedup) are tracked in the
 roadmap Owed-work ledger, not here. Sibling of the lockdep detector
-(`sync-instrumentation-design.md` §4) and the planned shadow-IRQL check (§6).
-The static counterpart is `execution-context-ownership-model.md`.
+(`archive/sync-instrumentation-design.md` §4) and the planned shadow-IRQL check (§6).
+The static counterpart is `archive/execution-context-ownership-model.md`.
 v2 incorporates an adversarial review pass: v1's two headline invariants
 (held-locks==0 at voluntary switch; resume-IRQL==WaitIrql at the resume tap)
 were **false in this kernel as specced** and are corrected below; the mid-swap
@@ -244,7 +244,7 @@ point every ntoskrnl Rust funnel delegates to: the `KxAcquireSpinLock`/
   fail-fast is lifted. (Taps 4/5 remain x86-scoped — arm64 has no
   syscall-path taps yet; taps 1/2/3 + census run everywhere.)
 - Sacred primitives: the taps sit below the `KeAcquireSpinLock`/
-  `KeReleaseSpinLock` named exports (which `verify_sacred_primitives.sh`
+  `KeReleaseSpinLock` named exports (which the `sacred_primitives` lint
   checks), so the named symbols stay intact; the check is re-run on armed
   builds. `KiAcquirePrcbLock` is a UP no-op inline
   (`ntkrnl-sys/src/inline/ke.rs:969`) — the scheduler's own lock is invisible
@@ -434,7 +434,7 @@ side-table framework they should have been, with a decoder and a census.
 ## Validation & relationship to the static model
 
 cswitchdep is the *dynamic* half of a two-layer strategy. The *static* half
-(`execution-context-ownership-model.md`) makes "no sleep with a spinlock," "no
+(`archive/execution-context-ownership-model.md`) makes "no sleep with a spinlock," "no
 per-CPU pointer across a switch," and "IRQL balanced" **compile errors** in the
 Rust-translated paths. cswitchdep:
 1. **Validates the static model's assumptions** on the C/asm remnant the type
@@ -457,7 +457,7 @@ Rust-translated paths. cswitchdep:
    (birth brand + eviction) and the idle-loop skip rule from day one.
 2. **Spinlock taps + `SLEEP_WITH_SPINLOCK`; tap 3 + the arm64
    interrupt-context-depth gate** — folds in the §9.19/§9.24 arm64 leads;
-   re-run `verify_sacred_primitives.sh` with the feature on.
+   re-run the `sacred_primitives` lint with the feature on.
 3. **Taps 4/5 (user↔kernel) + per-frame parity** — all three arches; includes
    the nested-trap shadow save/restore and the NMI exemption; gated on a
    measured boot-overhead delta.
@@ -518,7 +518,7 @@ because the host was oversubscribed on builds — no known defect. Contents:
 through all taps; arm64 first-light fixes (TPIDR `KeGetPcr`, idle STACK_OOB
 exemption, DAIF leaked-masking-only); SwitchSafe rejection + the
 `CTX_CAPTURE_ACROSS_WAIT` lint (`tools/scan_irql_balance.py`); doc updates
-(this file + execution-context-ownership-model.md v3).
+(this file + archive/execution-context-ownership-model.md v3).
 
 Validation state at park time:
 - **amd64: VALIDATED.** Armed boot green; `CSWITCH_SELFTEST` fires with a

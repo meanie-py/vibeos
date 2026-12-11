@@ -38,22 +38,6 @@ fn command(cmd: &mut Command) -> Result<String> {
     }
     String::from_utf8(o.stdout).map_err(|e| e.to_string())
 }
-fn visit_files(p: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    if !p.exists() {
-        return Ok(());
-    }
-    if p.is_file() {
-        out.push(p.to_owned());
-        return Ok(());
-    }
-    for e in fs::read_dir(p).map_err(|e| format!("{}: {e}", p.display()))? {
-        let e = e.map_err(|e| e.to_string())?;
-        if !e.file_type().map_err(|e| e.to_string())?.is_symlink() {
-            visit_files(&e.path(), out)?;
-        }
-    }
-    Ok(())
-}
 fn compiler(root: &Path, arch: &str) -> Result<PathBuf> {
     let cc = match arch {
         "i386" => "i686-w64-mingw32-clang",
@@ -246,7 +230,7 @@ fn renamed(root: &Path, arch: &str, lib: &str, prefixes: &[&str]) -> Result<Hash
     let path = root.join(format!("build-{arch}/{lib}"));
     if !path.is_file() {
         return Err(format!(
-            "{} not found -- run tools/ucrt_tier2_refset.py --arch {arch} first",
+            "{} not found -- run tools/codegen ucrt-refset --arch {arch} first",
             path.display()
         ));
     }
@@ -262,28 +246,6 @@ fn renamed(root: &Path, arch: &str, lib: &str, prefixes: &[&str]) -> Result<Hash
         .map(str::to_owned)
         .collect())
 }
-fn nm(root: &Path, paths: &[PathBuf]) -> Result<HashSet<String>> {
-    if paths.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let mut c = Command::new(root.join(".build-tools/llvm-mingw/bin/llvm-nm"));
-    c.arg("--defined-only");
-    for path in paths {
-        c.arg(crate::probe::local(root, path)?);
-    }
-    let text = command(&mut c)?;
-    Ok(text
-        .lines()
-        .filter_map(|l| {
-            let v: Vec<_> = l.split_whitespace().collect();
-            if v.len() == 3 && ["T", "D", "B", "R"].contains(&v[1]) {
-                Some(v[2].to_owned())
-            } else {
-                None
-            }
-        })
-        .collect())
-}
 fn undecorate(s: &str) -> String {
     s.trim_start_matches('_')
         .split('@')
@@ -291,108 +253,32 @@ fn undecorate(s: &str) -> String {
         .unwrap_or("")
         .to_owned()
 }
+/// The exports Tier 2 can grade and the reference source file defining each, from the
+/// manifest `tools/codegen ucrt-refset` writes beside `libucrt_ref.a`: every ucrtbase.spec
+/// export Microsoft's C at the reference revision defines. Not the burn-down's
+/// still-Microsoft set -- that is empty by design once the takeover finished, and selecting
+/// from it graded nothing.
 fn metadata(root: &Path, arch: &str) -> Result<(HashSet<String>, HashMap<String, String>)> {
-    let build = root.join(format!("build-{arch}"));
-    crate::probe::local(root, &build)?;
-    let ninja = read(&crate::probe::local(root, &build.join("build.ninja"))?)?;
-    let re = Regex::new(r"sdk/lib/ucrt/CMakeFiles/ucrt\.dir/\S+?\.obj").unwrap();
-    let objs: BTreeSet<_> = re
-        .find_iter(&ninja)
-        .map(|m| build.join(m.as_str()))
-        .filter(|p| p.is_file())
-        .collect();
-    let mut ours = Vec::new();
-    for dir in [
-        "dll/win32/msvcrt/CMakeFiles/msvcrt_shared.dir",
-        "sdk/lib/crt/CMakeFiles/crtmath.dir",
-        "sdk/lib/vcruntime/CMakeFiles/vcruntime.dir",
-        "sdk/lib/vcstartup/CMakeFiles/vcstartup.dir",
-        "sdk/lib/crt/CMakeFiles/chkstk.dir",
-        "sdk/lib/libwine/CMakeFiles/wine.dir",
-        "sdk/lib/vcruntime/CMakeFiles/setjmp.dir",
-        "sdk/lib/pseh/CMakeFiles/pseh.dir",
-        "dll/win32/ucrtbase/CMakeFiles/ucrtbase.dir",
-    ] {
-        let mut v = Vec::new();
-        visit_files(&build.join(dir), &mut v)?;
-        ours.extend(
-            v.into_iter()
-                .filter(|p| p.extension().is_some_and(|e| e == "obj")),
-        );
-    }
-    let a = build.join("dll/win32/ucrtbase/libcrt_shared_cargo.a");
-    if a.is_file() {
-        ours.push(a);
-    }
-    let ours: HashSet<_> = nm(root, &ours)?.iter().map(|x| undecorate(x)).collect();
-    let mut ms = HashSet::new();
+    let path = root.join(format!("build-{arch}/libucrt_ref.exports"));
+    // Through the same checkout check as the archives: a manifest symlinked out of the
+    // tree would select another lane's exports.
+    let path = crate::probe::local(root, &path)
+        .map_err(|e| format!("{e} -- run tools/codegen ucrt-refset --arch {arch} first"))?;
+    let text = fs::read_to_string(&path).map_err(|e| {
+        format!("{}: {e} -- run tools/codegen ucrt-refset --arch {arch} first", path.display())
+    })?;
     let mut byfile = HashMap::new();
-    for p in objs {
-        let name = p
-            .strip_prefix(build.join("sdk/lib/ucrt/CMakeFiles/ucrt.dir"))
-            .map_err(|e| e.to_string())?
-            .to_string_lossy()
-            .trim_end_matches(".obj")
-            .to_owned();
-        for s in nm(root, &[p])? {
-            let s = undecorate(&s);
-            ms.insert(s.clone());
-            byfile.insert(s, name.clone());
-        }
+    for l in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let (export, file) = l
+            .split_once('\t')
+            .ok_or_else(|| format!("{}: malformed line {l:?}", path.display()))?;
+        // Keyed as select() looks them up: undecorate() on both sides, as before.
+        byfile.insert(undecorate(export), file.to_owned());
     }
-    let spec = read(&root.join("dll/win32/ucrtbase/ucrtbase.spec"))?;
-    let re =
-        Regex::new(r"^\s*(?:@|\d+)\s+(\S+)((?:\s+-\S+)*)\s+(\S+?)\s*(\(.*\))?(?:\s+(\S+))?\s*$")
-            .unwrap();
-    let want: &[&str] = match arch {
-        "i386" => &["i386", "win32"],
-        "amd64" => &["x86_64", "win64"],
-        "arm64" => &["arm64", "win64"],
-        _ => return Err(format!("unknown arch {arch}")),
-    };
-    let mut exports = HashSet::new();
-    for l in spec.lines() {
-        let l = l.split('#').next().unwrap_or("").trim_end();
-        if let Some(c) = re.captures(l) {
-            let flags = c.get(2).unwrap().as_str();
-            let mut accept = true;
-            for flag in flags
-                .split_whitespace()
-                .filter_map(|f| f.strip_prefix("-arch="))
-            {
-                let mut yes = false;
-                let mut matched = false;
-                for tag in flag.split(',') {
-                    let neg = tag.starts_with('!');
-                    let tag = tag.trim_start_matches('!');
-                    if !["i386", "win32", "x86_64", "win64", "arm64", "arm"].contains(&tag) {
-                        return Err(format!("unknown -arch tag {tag}"));
-                    }
-                    if neg && want.contains(&tag) {
-                        accept = false
-                    }
-                    if !neg {
-                        yes = true;
-                        if want.contains(&tag) {
-                            matched = true;
-                        }
-                    }
-                }
-                if yes && !matched {
-                    accept = false;
-                }
-            }
-            if accept {
-                exports.insert(undecorate(&c[3]));
-            }
-        }
+    if byfile.is_empty() {
+        return Err(format!("{} lists no graded exports", path.display()));
     }
-    let owed = exports
-        .intersection(&ms)
-        .filter(|s| !ours.contains(*s))
-        .cloned()
-        .collect();
-    Ok((owed, byfile))
+    Ok((byfile.keys().cloned().collect(), byfile))
 }
 fn int_type(s: &str) -> bool {
     matches!(
@@ -485,6 +371,38 @@ pub fn select(root: &Path, arch: &str, cache: Option<&Path>) -> Result<Selection
     }
     quarantined.sort();
     Ok(Selection { rows, quarantined })
+}
+/// Where the per-arch FLOOR on the graded-export count lives. A rev bump, a source-list change
+/// or a new generator filter that shrinks the case list must fail here, by number, rather than
+/// quietly grade less. Raise a floor when the count rises; lowering one is a decision to
+/// make in review, with the export list that went away in hand.
+pub const FLOOR_FILE: &str = "tools/payloads/ucrtdiff/graded-floor";
+
+/// The floor for `arch`, from [`FLOOR_FILE`] (`<arch> <count>` per line, `#` comments).
+pub fn floor(root: &Path, arch: &str) -> Result<usize> {
+    let path = root.join(FLOOR_FILE);
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    for l in text.lines().map(|l| l.split('#').next().unwrap_or("").trim()) {
+        if let Some((a, n)) = l.split_once(char::is_whitespace) {
+            if a == arch {
+                return n.trim().parse().map_err(|_| format!("{}: bad count in {l:?}", path.display()));
+            }
+        }
+    }
+    Err(format!("{}: no floor for {arch}", path.display()))
+}
+
+/// Refuse a case list smaller than the arch's floor.
+pub fn check_floor(root: &Path, arch: &str, graded: usize) -> Result<()> {
+    let min = floor(root, arch)?;
+    if graded < min {
+        return Err(format!(
+            "ucrt-cases ({arch}): {graded} graded exports, below the floor of {min} in {FLOOR_FILE} \
+             -- the case list shrank. Compare build-{arch}/libucrt_ref.ungraded with the last \
+             good run before lowering the floor."
+        ));
+    }
+    Ok(())
 }
 pub fn render_rows(rows: &[Row]) -> String {
     let mut o: Vec<String> = vec![
@@ -591,16 +509,20 @@ pub fn render_rows(rows: &[Row]) -> String {
         } else {
             "(x)"
         };
+        // An _ismbc* argument is a 16-bit MBCS character, not a ctype int: ucrtdiff.c's
+        // GRADE_MBC sweeps 0..0xFFFF under the C locale, 932 and 936 (and declares c > 0xFFFF
+        // out of contract). It is three-way, so a row with no Rust side keeps the int sweep.
+        let grader = match (r.name.starts_with("_ismbc") && r.has_rust, m.as_str()) {
+            (true, "I") => "GRADE_MBC".to_owned(),
+            (true, "I_L") => "GRADE_MBC_L".to_owned(),
+            _ => format!("GRADE_{m}{}", if r.has_rust { "" } else { "_NORUST" }),
+        };
         o.extend([
             "#undef NORM".into(),
             format!("#define NORM(x) {norm}"),
             format!("static void ucrtdiff_run_{}(void)", r.name),
             "{".into(),
-            format!(
-                "    GRADE_{m}{}({});",
-                if r.has_rust { "" } else { "_NORUST" },
-                r.name
-            ),
+            format!("    {grader}({});", r.name),
             "}".into(),
             String::new(),
         ]);
@@ -744,5 +666,26 @@ mod ast_tests {
     #[test]
     fn malformed_ast_is_an_error() {
         assert!(serde_json::from_str::<AstNode>(r#"{"kind":"FunctionDecl", "inner":[}"#).is_err());
+    }
+}
+
+#[cfg(test)]
+mod floor_tests {
+    use super::*;
+
+    fn repo() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+    }
+
+    /// Every arch has a real floor, and a case list below it is refused.
+    #[test]
+    fn every_arch_has_a_floor_and_shrinking_below_it_fails() {
+        for arch in ["i386", "amd64", "arm64"] {
+            let min = floor(&repo(), arch).unwrap();
+            assert!(min >= 150, "{arch}: floor {min} is not a real floor");
+            assert!(check_floor(&repo(), arch, min).is_ok());
+            assert!(check_floor(&repo(), arch, min - 1).is_err());
+        }
+        assert!(floor(&repo(), "mips").is_err());
     }
 }

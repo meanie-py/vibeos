@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#
+# post-checkout — after-the-fact half of the BUSY-WORKTREE GUARD (see reference-transaction).
+# A checkout of an existing branch is a symref update that reference-transaction never sees,
+# so it cannot be refused; warn loudly instead, so whoever did it tells the build's owner
+# rather than leaving them to diagnose a BUILD_INPUTS_MOVED nobody admits to.
+[ "${3:-}" = "1" ] || exit 0          # branch checkouts only (not file checkouts)
+[ "${1:-}" = "${2:-}" ] && exit 0     # HEAD did not move
+[ "${VIBEOS_ALLOW_BUSY_CHECKOUT:-}" = "1" ] && exit 0   # deliberate override
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+lockdir="${VIBEOS_HOSTLOCK_DIR:-/tmp/vibeos-qemu-locks/host}"
+[ -d "$lockdir" ] || exit 0
+for d in "$top"/build-*/; do
+    [ -d "$d" ] || continue
+    f="$lockdir/builddir-$(printf '%s' "$(realpath "${d%/}")" | sha1sum | cut -c1-16)"
+    [ -f "$f" ] || continue
+    if ! flock -n -s "$f" true 2>/dev/null; then
+        echo "git-guard: WARNING — you just moved HEAD in $top while a build there holds" >&2
+        echo "           $f. That build will likely die BUILD_INPUTS_MOVED." >&2
+        echo "           If this is not your worktree, check out what you had back and tell its owner." >&2
+        exit 0
+    fi
+done
+exit 0
