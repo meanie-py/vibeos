@@ -1,7 +1,7 @@
-use crate::qmgr::file::BackgroundCopyFileConstructor;
+use crate::prelude::*;
 use crate::qmgr::enum_files::EnumBackgroundCopyFilesConstructor;
 use crate::qmgr::file::processFile;
-use crate::prelude::*;
+use crate::qmgr::file::BackgroundCopyFileConstructor;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -14,7 +14,11 @@ pub struct copy_error {
     pub file: *mut IBackgroundCopyFile2,
 }
 #[no_mangle]
-pub unsafe extern "C" fn transitionJobState(job: *mut BackgroundCopyJobImpl, from: BG_JOB_STATE, to: BG_JOB_STATE) -> BOOL {
+pub unsafe extern "C" fn transitionJobState(
+    job: *mut BackgroundCopyJobImpl,
+    from: BG_JOB_STATE,
+    to: BG_JOB_STATE,
+) -> BOOL {
     let mut ret: BOOL = (FALSE) as BOOL;
 
     EnterCriticalSection(core::ptr::addr_of_mut!(globalMgr.cs));
@@ -26,7 +30,9 @@ pub unsafe extern "C" fn transitionJobState(job: *mut BackgroundCopyJobImpl, fro
     return ret;
 }
 
-unsafe extern "C" fn impl_from_IBackgroundCopyError(iface: *mut IBackgroundCopyError) -> *mut copy_error {
+unsafe extern "C" fn impl_from_IBackgroundCopyError(
+    iface: *mut IBackgroundCopyError,
+) -> *mut copy_error {
     return CONTAINING_RECORD!(iface, copy_error, IBackgroundCopyError_iface);
 }
 unsafe extern "system" fn copy_error_QueryInterface(
@@ -36,12 +42,11 @@ unsafe extern "system" fn copy_error_QueryInterface(
 ) -> HRESULT {
     let error: *mut copy_error = impl_from_IBackgroundCopyError(iface);
 
-    if IsEqualGUID!(riid, &raw const IID_IUnknown) || IsEqualGUID!(riid, &raw const IID_IBackgroundCopyError)
+    if IsEqualGUID!(riid, &raw const IID_IUnknown)
+        || IsEqualGUID!(riid, &raw const IID_IBackgroundCopyError)
     {
         *obj = &raw mut (*error).IBackgroundCopyError_iface as *mut core::ffi::c_void;
-    }
-    else
-    {
+    } else {
         *obj = core::ptr::null_mut();
         WARN!("interface %s not supported\n", debugstr_guid(riid));
         return E_NOINTERFACE;
@@ -52,12 +57,14 @@ unsafe extern "system" fn copy_error_QueryInterface(
 }
 unsafe extern "system" fn copy_error_AddRef(iface: *mut IBackgroundCopyError) -> ULONG {
     let error: *mut copy_error = impl_from_IBackgroundCopyError(iface);
-    let refs: LONG = InterlockedIncrement(&raw mut (*error).refs as *mut ::core::ffi::c_long) as LONG;
+    let refs: LONG =
+        InterlockedIncrement(&raw mut (*error).refs as *mut ::core::ffi::c_long) as LONG;
     return refs as ULONG;
 }
 unsafe extern "system" fn copy_error_Release(iface: *mut IBackgroundCopyError) -> ULONG {
     let error: *mut copy_error = impl_from_IBackgroundCopyError(iface);
-    let refs: LONG = InterlockedDecrement(&raw mut (*error).refs as *mut ::core::ffi::c_long) as LONG;
+    let refs: LONG =
+        InterlockedDecrement(&raw mut (*error).refs as *mut ::core::ffi::c_long) as LONG;
 
     if refs == 0 {
         if !(*error).file.is_null() {
@@ -78,7 +85,11 @@ unsafe extern "system" fn copy_error_GetError(
     WINE_TRACE!("(%p)->(%p %p)\n", error, pContext, pCode);
     *pContext = (*error).context;
     *pCode = (*error).code;
-    WINE_TRACE!("returning context %u error code 0x%08lx\n", (*error).context as u32, (*error).code);
+    WINE_TRACE!(
+        "returning context %u error code 0x%08lx\n",
+        (*error).context as u32,
+        (*error).code
+    );
     return S_OK;
 }
 
@@ -149,13 +160,20 @@ unsafe extern "C" fn create_copy_error(
 }
 
 unsafe extern "C" fn is_job_done(job: *const BackgroundCopyJobImpl) -> BOOL {
-    return ((*job).state == BG_JOB_STATE_CANCELLED || (*job).state == BG_JOB_STATE_ACKNOWLEDGED) as BOOL;
+    return ((*job).state == BG_JOB_STATE_CANCELLED || (*job).state == BG_JOB_STATE_ACKNOWLEDGED)
+        as BOOL;
 }
 
-unsafe extern "C" fn impl_from_IBackgroundCopyJob4(iface: *mut IBackgroundCopyJob4) -> *mut BackgroundCopyJobImpl {
+unsafe extern "C" fn impl_from_IBackgroundCopyJob4(
+    iface: *mut IBackgroundCopyJob4,
+) -> *mut BackgroundCopyJobImpl {
     CONTAINING_RECORD!(iface, BackgroundCopyJobImpl, IBackgroundCopyJob4_iface)
 }
-unsafe extern "system" fn BackgroundCopyJob_QueryInterface(iface: *mut IBackgroundCopyJob4, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_QueryInterface(
+    iface: *mut IBackgroundCopyJob4,
+    riid: *const IID,
+    obj: *mut *mut core::ffi::c_void,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
     if IsEqualGUID!(riid, &raw const IID_IUnknown)
@@ -178,7 +196,8 @@ unsafe extern "system" fn BackgroundCopyJob_QueryInterface(iface: *mut IBackgrou
 }
 unsafe extern "system" fn BackgroundCopyJob_AddRef(iface: *mut IBackgroundCopyJob4) -> ULONG {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
-    let refcount: ULONG = InterlockedIncrement(&raw mut (*job).ref_ as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG =
+        InterlockedIncrement(&raw mut (*job).ref_ as *mut ::core::ffi::c_long) as ULONG;
     return refcount;
 }
 
@@ -186,9 +205,12 @@ unsafe extern "system" fn BackgroundCopyJob_Release(iface: *mut IBackgroundCopyJ
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
     let mut i: ULONG;
     let mut j: ULONG;
-    let ref_: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*job).ref_) as *mut core::ffi::c_long) as ULONG;
+    let ref_: ULONG =
+        InterlockedDecrement(core::ptr::addr_of_mut!((*job).ref_) as *mut core::ffi::c_long)
+            as ULONG;
 
-    if !ref_ == 0 {
+    // C: `if (!ref)`. `!ref_` in Rust is a bitwise NOT, which never freed the job.
+    if ref_ == 0 {
         (*(*job).cs.DebugInfo).__bindgen_anon_1.Spare[0 as usize] = 0 as DWORD_PTR;
         DeleteCriticalSection(core::ptr::addr_of_mut!((*job).cs));
         if !(*job).callback.is_null() {
@@ -202,7 +224,8 @@ unsafe extern "system" fn BackgroundCopyJob_Release(iface: *mut IBackgroundCopyJ
             j = 0 as ULONG;
             while j < BG_AUTH_SCHEME_PASSPORT as ULONG {
                 let cred: *mut BG_AUTH_CREDENTIALS =
-                    (core::ptr::addr_of_mut!((*job).http_options.creds) as *mut BG_AUTH_CREDENTIALS)
+                    (core::ptr::addr_of_mut!((*job).http_options.creds)
+                        as *mut BG_AUTH_CREDENTIALS)
                         .offset(i as isize)
                         .offset(j as isize);
                 free((*cred).Credentials.Basic.UserName as *mut core::ffi::c_void);
@@ -220,7 +243,11 @@ unsafe extern "system" fn BackgroundCopyJob_Release(iface: *mut IBackgroundCopyJ
     ref_
 }
 
-unsafe extern "system" fn BackgroundCopyJob_AddFileSet(iface: *mut IBackgroundCopyJob4, cFileCount: ULONG, pFileSet: *mut BG_FILE_INFO) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_AddFileSet(
+    iface: *mut IBackgroundCopyJob4,
+    cFileCount: ULONG,
+    pFileSet: *mut BG_FILE_INFO,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
     let mut hr: HRESULT = S_OK;
     let mut i: ULONG;
@@ -231,12 +258,20 @@ unsafe extern "system" fn BackgroundCopyJob_AddFileSet(iface: *mut IBackgroundCo
     while i < cFileCount {
         let mut file: *mut BackgroundCopyFileImpl = core::mem::zeroed();
 
-        hr = BackgroundCopyFileConstructor(job, (*pFileSet.offset(i as isize)).RemoteName, (*pFileSet.offset(i as isize)).LocalName, &mut file);
+        hr = BackgroundCopyFileConstructor(
+            job,
+            (*pFileSet.offset(i as isize)).RemoteName,
+            (*pFileSet.offset(i as isize)).LocalName,
+            &mut file,
+        );
         if hr != S_OK {
             break;
         }
 
-        list_add_head(core::ptr::addr_of_mut!((*job).files), core::ptr::addr_of_mut!((*file).entryFromJob));
+        list_add_head(
+            core::ptr::addr_of_mut!((*job).files),
+            core::ptr::addr_of_mut!((*file).entryFromJob),
+        );
         (*job).jobProgress.BytesTotal = BG_SIZE_UNKNOWN;
         (*job).jobProgress.FilesTotal += 1;
         i += 1;
@@ -247,20 +282,25 @@ unsafe extern "system" fn BackgroundCopyJob_AddFileSet(iface: *mut IBackgroundCo
     return hr;
 }
 
-unsafe extern "system" fn BackgroundCopyJob_AddFile(iface: *mut IBackgroundCopyJob4, RemoteUrl: LPCWSTR, LocalName: LPCWSTR) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_AddFile(
+    iface: *mut IBackgroundCopyJob4,
+    RemoteUrl: LPCWSTR,
+    LocalName: LPCWSTR,
+) -> HRESULT {
     let mut file: BG_FILE_INFO = core::mem::zeroed();
     file.RemoteName = RemoteUrl as LPWSTR;
     file.LocalName = LocalName as LPWSTR;
     return IBackgroundCopyJob4_AddFileSet(iface, 1, &mut file);
 }
 
-unsafe extern "system" fn BackgroundCopyJob_EnumFiles(iface: *mut IBackgroundCopyJob4, enum_files: *mut *mut IEnumBackgroundCopyFiles) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_EnumFiles(
+    iface: *mut IBackgroundCopyJob4,
+    enum_files: *mut *mut IEnumBackgroundCopyFiles,
+) -> HRESULT {
     let mut job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
     return EnumBackgroundCopyFilesConstructor(job, enum_files);
 }
-unsafe extern "system" fn BackgroundCopyJob_Suspend(
-    iface: *mut IBackgroundCopyJob4,
-) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_Suspend(iface: *mut IBackgroundCopyJob4) -> HRESULT {
     // FIXME("(%p): stub\n", iface);
     E_NOTIMPL
 }
@@ -274,9 +314,7 @@ unsafe extern "system" fn BackgroundCopyJob_Resume(iface: *mut IBackgroundCopyJo
         hr = (BG_E_INVALID_STATE) as HRESULT;
     } else if (*job).jobProgress.FilesTransferred == (*job).jobProgress.FilesTotal {
         hr = (BG_E_EMPTY) as HRESULT;
-    } else if (*job).state != BG_JOB_STATE_CONNECTING
-        && (*job).state != BG_JOB_STATE_TRANSFERRING
-    {
+    } else if (*job).state != BG_JOB_STATE_CONNECTING && (*job).state != BG_JOB_STATE_TRANSFERRING {
         (*job).state = BG_JOB_STATE_QUEUED;
         (*job).error.context = 0;
         (*job).error.code = S_OK;
@@ -310,9 +348,9 @@ unsafe extern "system" fn BackgroundCopyJob_Cancel(iface: *mut IBackgroundCopyJo
             EnterCriticalSection(&raw mut (*job).cs);
         }
 
-        file = ((*job).files.next as *mut u8).offset(
-            -(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize),
-        ) as *mut BackgroundCopyFileImpl;
+        file = ((*job).files.next as *mut u8)
+            .offset(-(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize))
+            as *mut BackgroundCopyFileImpl;
         while &raw mut (*file).entryFromJob != &raw mut (*job).files {
             if (*file).tempFileName[0] != 0
                 && DeleteFileW(&raw mut (*file).tempFileName as *mut WCHAR) == 0
@@ -324,9 +362,7 @@ unsafe extern "system" fn BackgroundCopyJob_Cancel(iface: *mut IBackgroundCopyJo
                 );
                 hr = BG_S_UNABLE_TO_DELETE_FILES;
             }
-            if !(*file).info.LocalName.is_null()
-                && DeleteFileW((*file).info.LocalName) == 0
-            {
+            if !(*file).info.LocalName.is_null() && DeleteFileW((*file).info.LocalName) == 0 {
                 WARN!(
                     "Couldn't delete %s (%lu)\n",
                     debugstr_w((*file).info.LocalName),
@@ -334,9 +370,9 @@ unsafe extern "system" fn BackgroundCopyJob_Cancel(iface: *mut IBackgroundCopyJo
                 );
                 hr = BG_S_UNABLE_TO_DELETE_FILES;
             }
-            file = ((*file).entryFromJob.next as *mut u8).offset(
-                -(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize),
-            ) as *mut BackgroundCopyFileImpl;
+            file = ((*file).entryFromJob.next as *mut u8)
+                .offset(-(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize))
+                as *mut BackgroundCopyFileImpl;
         }
         (*job).state = BG_JOB_STATE_CANCELLED;
     }
@@ -354,17 +390,17 @@ unsafe extern "system" fn BackgroundCopyJob_Complete(iface: *mut IBackgroundCopy
         hr = (BG_E_INVALID_STATE) as HRESULT;
     } else {
         let mut file: *mut BackgroundCopyFileImpl = core::ptr::null_mut();
-        file = ((*job).files.next as *mut u8).offset(
-            -(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize),
-        ) as *mut BackgroundCopyFileImpl;
-        while core::ptr::addr_of_mut!((*file).entryFromJob) != core::ptr::addr_of_mut!((*job).files) {
+        file = ((*job).files.next as *mut u8)
+            .offset(-(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize))
+            as *mut BackgroundCopyFileImpl;
+        while core::ptr::addr_of_mut!((*file).entryFromJob) != core::ptr::addr_of_mut!((*job).files)
+        {
             if (*file).fileProgress.Completed != 0 {
                 if MoveFileExW(
                     core::ptr::addr_of_mut!((*file).tempFileName) as *mut u16 as LPCWSTR,
                     (*file).info.LocalName as LPCWSTR,
-                    (MOVEFILE_COPY_ALLOWED
-                        | MOVEFILE_REPLACE_EXISTING
-                        | MOVEFILE_WRITE_THROUGH) as DWORD,
+                    (MOVEFILE_COPY_ALLOWED | MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
+                        as DWORD,
                 ) == 0
                 {
                     ERR!(
@@ -377,9 +413,9 @@ unsafe extern "system" fn BackgroundCopyJob_Complete(iface: *mut IBackgroundCopy
             } else {
                 hr = BG_S_PARTIAL_COMPLETE;
             }
-            file = ((*file).entryFromJob.next as *mut u8).offset(
-                -(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize),
-            ) as *mut BackgroundCopyFileImpl;
+            file = ((*file).entryFromJob.next as *mut u8)
+                .offset(-(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize))
+                as *mut BackgroundCopyFileImpl;
         }
     }
 
@@ -388,7 +424,10 @@ unsafe extern "system" fn BackgroundCopyJob_Complete(iface: *mut IBackgroundCopy
 
     hr
 }
-unsafe extern "system" fn BackgroundCopyJob_GetId(iface: *mut IBackgroundCopyJob4, id: *mut GUID) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetId(
+    iface: *mut IBackgroundCopyJob4,
+    id: *mut GUID,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
     *id = (*job).jobId;
@@ -396,7 +435,10 @@ unsafe extern "system" fn BackgroundCopyJob_GetId(iface: *mut IBackgroundCopyJob
     return S_OK;
 }
 
-unsafe extern "system" fn BackgroundCopyJob_GetType(iface: *mut IBackgroundCopyJob4, job_type: *mut BG_JOB_TYPE) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetType(
+    iface: *mut IBackgroundCopyJob4,
+    job_type: *mut BG_JOB_TYPE,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
     if job_type.is_null() {
@@ -407,7 +449,10 @@ unsafe extern "system" fn BackgroundCopyJob_GetType(iface: *mut IBackgroundCopyJ
     return S_OK;
 }
 
-unsafe extern "system" fn BackgroundCopyJob_GetProgress(iface: *mut IBackgroundCopyJob4, progress: *mut BG_JOB_PROGRESS) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetProgress(
+    iface: *mut IBackgroundCopyJob4,
+    progress: *mut BG_JOB_PROGRESS,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
     if progress.is_null() {
@@ -428,7 +473,10 @@ unsafe extern "system" fn BackgroundCopyJob_GetTimes(
     E_NOTIMPL
 }
 
-unsafe extern "system" fn BackgroundCopyJob_GetState(iface: *mut IBackgroundCopyJob4, state: *mut BG_JOB_STATE) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetState(
+    iface: *mut IBackgroundCopyJob4,
+    state: *mut BG_JOB_STATE,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
     if state.is_null() {
@@ -471,13 +519,19 @@ unsafe extern "system" fn BackgroundCopyJob_SetDisplayName(
     // FIXME("%p, %s: stub\n", iface, debugstr_w(name));
     E_NOTIMPL
 }
-unsafe extern "system" fn BackgroundCopyJob_GetDisplayName(iface: *mut IBackgroundCopyJob4, name: *mut LPWSTR) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetDisplayName(
+    iface: *mut IBackgroundCopyJob4,
+    name: *mut LPWSTR,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
     return return_strval((*job).displayName, name);
 }
 
-unsafe extern "system" fn BackgroundCopyJob_SetDescription(iface: *mut IBackgroundCopyJob4, desc: LPCWSTR) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_SetDescription(
+    iface: *mut IBackgroundCopyJob4,
+    desc: LPCWSTR,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
     static mut max_description_len: i32 = 1024;
     let mut hr: HRESULT = S_OK;
@@ -509,7 +563,10 @@ unsafe extern "system" fn BackgroundCopyJob_SetDescription(iface: *mut IBackgrou
     return hr;
 }
 
-unsafe extern "system" fn BackgroundCopyJob_GetDescription(iface: *mut IBackgroundCopyJob4, desc: *mut LPWSTR) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetDescription(
+    iface: *mut IBackgroundCopyJob4,
+    desc: *mut LPWSTR,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
     return_strval((*job).description, desc)
@@ -528,7 +585,10 @@ unsafe extern "system" fn BackgroundCopyJob_GetPriority(
     // FIXME("%p, %p: stub\n", iface, priority);
     E_NOTIMPL
 }
-unsafe extern "system" fn BackgroundCopyJob_SetNotifyFlags(iface: *mut IBackgroundCopyJob4, flags: ULONG) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_SetNotifyFlags(
+    iface: *mut IBackgroundCopyJob4,
+    flags: ULONG,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
     static valid_flags: ULONG = BG_NOTIFY_JOB_TRANSFERRED
         | BG_NOTIFY_JOB_ERROR
@@ -546,7 +606,10 @@ unsafe extern "system" fn BackgroundCopyJob_SetNotifyFlags(iface: *mut IBackgrou
     return S_OK;
 }
 
-unsafe extern "system" fn BackgroundCopyJob_GetNotifyFlags(iface: *mut IBackgroundCopyJob4, flags: *mut ULONG) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetNotifyFlags(
+    iface: *mut IBackgroundCopyJob4,
+    flags: *mut ULONG,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
     if flags.is_null() {
@@ -557,11 +620,16 @@ unsafe extern "system" fn BackgroundCopyJob_GetNotifyFlags(iface: *mut IBackgrou
 
     return S_OK;
 }
-unsafe extern "system" fn BackgroundCopyJob_SetNotifyInterface(iface: *mut IBackgroundCopyJob4, callback: *mut IUnknown) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_SetNotifyInterface(
+    iface: *mut IBackgroundCopyJob4,
+    callback: *mut IUnknown,
+) -> HRESULT {
     let mut job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
     let mut hr: HRESULT = S_OK;
 
-    if is_job_done(job) != 0 { return (BG_E_INVALID_STATE) as HRESULT; }
+    if is_job_done(job) != 0 {
+        return (BG_E_INVALID_STATE) as HRESULT;
+    }
 
     if !(*job).callback.is_null() {
         IBackgroundCopyCallback2_Release((*job).callback);
@@ -570,9 +638,17 @@ unsafe extern "system" fn BackgroundCopyJob_SetNotifyInterface(iface: *mut IBack
     }
 
     if !callback.is_null() {
-        hr = IUnknown_QueryInterface(callback, &raw const IID_IBackgroundCopyCallback2, &raw mut (*job).callback as *mut *mut core::ffi::c_void);
+        hr = IUnknown_QueryInterface(
+            callback,
+            &raw const IID_IBackgroundCopyCallback2,
+            &raw mut (*job).callback as *mut *mut core::ffi::c_void,
+        );
         if ((hr) < 0) {
-            hr = IUnknown_QueryInterface(callback, &raw const IID_IBackgroundCopyCallback, &raw mut (*job).callback as *mut *mut core::ffi::c_void);
+            hr = IUnknown_QueryInterface(
+                callback,
+                &raw const IID_IBackgroundCopyCallback,
+                &raw mut (*job).callback as *mut *mut core::ffi::c_void,
+            );
         } else {
             (*job).callback2 = (TRUE as i32);
         }
@@ -580,10 +656,15 @@ unsafe extern "system" fn BackgroundCopyJob_SetNotifyInterface(iface: *mut IBack
 
     return hr;
 }
-unsafe extern "system" fn BackgroundCopyJob_GetNotifyInterface(iface: *mut IBackgroundCopyJob4, callback: *mut *mut IUnknown) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetNotifyInterface(
+    iface: *mut IBackgroundCopyJob4,
+    callback: *mut *mut IUnknown,
+) -> HRESULT {
     let mut job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
 
-    if callback.is_null() { return E_INVALIDARG; }
+    if callback.is_null() {
+        return E_INVALIDARG;
+    }
 
     *callback = (*job).callback as *mut IUnknown;
     if !(*callback).is_null() {
@@ -600,7 +681,10 @@ unsafe extern "system" fn BackgroundCopyJob_SetMinimumRetryDelay(
     S_OK
 }
 
-unsafe extern "system" fn BackgroundCopyJob_GetMinimumRetryDelay(iface: *mut IBackgroundCopyJob4, delay: *mut ULONG) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetMinimumRetryDelay(
+    iface: *mut IBackgroundCopyJob4,
+    delay: *mut ULONG,
+) -> HRESULT {
     *delay = 30;
     return S_OK;
 }
@@ -612,7 +696,10 @@ unsafe extern "system" fn BackgroundCopyJob_SetNoProgressTimeout(
     S_OK
 }
 
-unsafe extern "system" fn BackgroundCopyJob_GetNoProgressTimeout(iface: *mut IBackgroundCopyJob4, timeout: *mut ULONG) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_GetNoProgressTimeout(
+    iface: *mut IBackgroundCopyJob4,
+    timeout: *mut ULONG,
+) -> HRESULT {
     *timeout = 900;
     return S_OK;
 }
@@ -707,16 +794,23 @@ unsafe extern "C" fn index_from_scheme(scheme: BG_AUTH_SCHEME) -> i32 {
     return (scheme as u32).wrapping_sub(1 as u32) as i32;
 }
 
-unsafe extern "system" fn BackgroundCopyJob_SetCredentials(iface: *mut IBackgroundCopyJob4, cred: *mut BG_AUTH_CREDENTIALS) -> HRESULT {
+unsafe extern "system" fn BackgroundCopyJob_SetCredentials(
+    iface: *mut IBackgroundCopyJob4,
+    cred: *mut BG_AUTH_CREDENTIALS,
+) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJob4(iface);
     let mut new_cred: *mut BG_AUTH_CREDENTIALS;
     let mut idx_target: i32;
     let mut idx_scheme: i32;
 
     idx_target = index_from_target((*cred).Target);
-    if idx_target < 0 { return (BG_E_INVALID_AUTH_TARGET) as HRESULT; }
+    if idx_target < 0 {
+        return (BG_E_INVALID_AUTH_TARGET) as HRESULT;
+    }
     idx_scheme = index_from_scheme((*cred).Scheme);
-    if idx_scheme < 0 { return (BG_E_INVALID_AUTH_SCHEME) as HRESULT; }
+    if idx_scheme < 0 {
+        return (BG_E_INVALID_AUTH_SCHEME) as HRESULT;
+    }
     new_cred = &raw mut (*job).http_options.creds[idx_target as usize][idx_scheme as usize];
 
     EnterCriticalSection(&raw mut (*job).cs);
@@ -755,7 +849,8 @@ unsafe extern "system" fn BackgroundCopyJob_RemoveCredentials(
     if idx_scheme < 0 as ::core::ffi::c_int {
         return BG_E_INVALID_AUTH_SCHEME as HRESULT;
     }
-    new_cred = (&raw mut (*job).http_options.creds as *mut [BG_AUTH_CREDENTIALS; 5] as *mut BG_AUTH_CREDENTIALS)
+    new_cred = (&raw mut (*job).http_options.creds as *mut [BG_AUTH_CREDENTIALS; 5]
+        as *mut BG_AUTH_CREDENTIALS)
         .offset(idx_target as isize)
         .offset(idx_scheme as isize);
 
@@ -861,7 +956,11 @@ unsafe extern "system" fn http_options_QueryInterface(
     ppvObject: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     let job: *mut BackgroundCopyJobImpl = impl_from_IBackgroundCopyJobHttpOptions(iface);
-    return IBackgroundCopyJob4_QueryInterface(core::ptr::addr_of_mut!((*job).IBackgroundCopyJob4_iface), riid, ppvObject);
+    return IBackgroundCopyJob4_QueryInterface(
+        core::ptr::addr_of_mut!((*job).IBackgroundCopyJob4_iface),
+        riid,
+        ppvObject,
+    );
 }
 
 unsafe extern "system" fn http_options_AddRef(iface: *mut IBackgroundCopyJobHttpOptions) -> ULONG {
@@ -976,7 +1075,12 @@ unsafe extern "system" fn http_options_GetSecurityFlags(
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn BackgroundCopyJobConstructor(displayName: LPCWSTR, type_: BG_JOB_TYPE, job_id: *mut GUID, job: *mut *mut BackgroundCopyJobImpl) -> HRESULT {
+pub unsafe extern "C" fn BackgroundCopyJobConstructor(
+    displayName: LPCWSTR,
+    type_: BG_JOB_TYPE,
+    job_id: *mut GUID,
+    job: *mut *mut BackgroundCopyJobImpl,
+) -> HRESULT {
     let mut hr: HRESULT;
     let mut This: *mut BackgroundCopyJobImpl;
 
@@ -987,8 +1091,13 @@ pub unsafe extern "C" fn BackgroundCopyJobConstructor(displayName: LPCWSTR, type
 
     (*This).IBackgroundCopyJob4_iface.lpVtbl = &BackgroundCopyJobVtbl;
     (*This).IBackgroundCopyJobHttpOptions_iface.lpVtbl = &http_options_vtbl;
-    InitializeCriticalSectionEx(&mut (*This).cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
-    (*(*This).cs.DebugInfo).__bindgen_anon_1.Spare[0] = (concat!(file!(), "\0").as_ptr() as DWORD_PTR);
+    InitializeCriticalSectionEx(
+        &mut (*This).cs,
+        0,
+        RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO,
+    );
+    (*(*This).cs.DebugInfo).__bindgen_anon_1.Spare[0] =
+        (concat!(file!(), "\0").as_ptr() as DWORD_PTR);
 
     (*This).ref_ = 1;
     (*This).type_ = type_;
@@ -1027,11 +1136,30 @@ pub unsafe extern "C" fn BackgroundCopyJobConstructor(displayName: LPCWSTR, type
     (*This).error.code = S_OK;
     (*This).error.file = core::ptr::null_mut();
 
-    memset(&mut (*This).http_options as *mut _ as *mut _, 0, core::mem::size_of_val(&(*This).http_options));
+    memset(
+        &mut (*This).http_options as *mut _ as *mut _,
+        0,
+        core::mem::size_of_val(&(*This).http_options),
+    );
 
-    (*This).wait = CreateEventW(core::ptr::null_mut(), (FALSE) as BOOL, (FALSE) as BOOL, core::ptr::null());
-    (*This).cancel = CreateEventW(core::ptr::null_mut(), (FALSE) as BOOL, (FALSE) as BOOL, core::ptr::null());
-    (*This).done = CreateEventW(core::ptr::null_mut(), (FALSE) as BOOL, (FALSE) as BOOL, core::ptr::null());
+    (*This).wait = CreateEventW(
+        core::ptr::null_mut(),
+        (FALSE) as BOOL,
+        (FALSE) as BOOL,
+        core::ptr::null(),
+    );
+    (*This).cancel = CreateEventW(
+        core::ptr::null_mut(),
+        (FALSE) as BOOL,
+        (FALSE) as BOOL,
+        core::ptr::null(),
+    );
+    (*This).done = CreateEventW(
+        core::ptr::null_mut(),
+        (FALSE) as BOOL,
+        (FALSE) as BOOL,
+        core::ptr::null(),
+    );
 
     *job = This;
 
@@ -1044,26 +1172,29 @@ pub unsafe extern "C" fn processJob(job: *mut BackgroundCopyJobImpl) {
         let mut done: BOOL = (TRUE) as BOOL;
 
         EnterCriticalSection(core::ptr::addr_of_mut!((*job).cs));
-        file = ((*job).files.next as *mut u8).offset(
-            -(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize),
-        ) as *mut BackgroundCopyFileImpl;
-        while core::ptr::addr_of_mut!((*file).entryFromJob) != core::ptr::addr_of_mut!((*job).files) {
+        file = ((*job).files.next as *mut u8)
+            .offset(-(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize))
+            as *mut BackgroundCopyFileImpl;
+        while core::ptr::addr_of_mut!((*file).entryFromJob) != core::ptr::addr_of_mut!((*job).files)
+        {
             if (*file).fileProgress.Completed == 0 {
                 done = (FALSE) as BOOL;
                 break;
             } else {
-                file = ((*file).entryFromJob.next as *mut u8).offset(
-                    -(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize),
-                ) as *mut BackgroundCopyFileImpl;
+                file = ((*file).entryFromJob.next as *mut u8)
+                    .offset(-(core::mem::offset_of!(BackgroundCopyFileImpl, entryFromJob) as isize))
+                    as *mut BackgroundCopyFileImpl;
             }
         }
         LeaveCriticalSection(core::ptr::addr_of_mut!((*job).cs));
         if done != 0 {
             transitionJobState(job, BG_JOB_STATE_QUEUED, BG_JOB_STATE_TRANSFERRED);
-            if !(*job).callback.is_null() && ((*job).notify_flags & BG_NOTIFY_JOB_TRANSFERRED) != 0 {
+            if !(*job).callback.is_null() && ((*job).notify_flags & BG_NOTIFY_JOB_TRANSFERRED) != 0
+            {
                 IBackgroundCopyCallback2_JobTransferred(
                     (*job).callback,
-                    core::ptr::addr_of_mut!((*job).IBackgroundCopyJob4_iface) as *mut IBackgroundCopyJob,
+                    core::ptr::addr_of_mut!((*job).IBackgroundCopyJob4_iface)
+                        as *mut IBackgroundCopyJob,
                 );
             }
             return;
@@ -1146,16 +1277,17 @@ pub static BackgroundCopyJobVtbl: IBackgroundCopyJob4Vtbl = IBackgroundCopyJob4V
 };
 
 /// job.c:1120 `static const IBackgroundCopyJobHttpOptionsVtbl http_options_vtbl`  (slot order: rust:types_amd64.rs)
-pub static http_options_vtbl: IBackgroundCopyJobHttpOptionsVtbl = IBackgroundCopyJobHttpOptionsVtbl {
-    QueryInterface: Some(http_options_QueryInterface),
-    AddRef: Some(http_options_AddRef),
-    Release: Some(http_options_Release),
-    SetClientCertificateByID: Some(http_options_SetClientCertificateByID),
-    SetClientCertificateByName: Some(http_options_SetClientCertificateByName),
-    RemoveClientCertificate: Some(http_options_RemoveClientCertificate),
-    GetClientCertificate: Some(http_options_GetClientCertificate),
-    SetCustomHeaders: Some(http_options_SetCustomHeaders),
-    GetCustomHeaders: Some(http_options_GetCustomHeaders),
-    SetSecurityFlags: Some(http_options_SetSecurityFlags),
-    GetSecurityFlags: Some(http_options_GetSecurityFlags),
-};
+pub static http_options_vtbl: IBackgroundCopyJobHttpOptionsVtbl =
+    IBackgroundCopyJobHttpOptionsVtbl {
+        QueryInterface: Some(http_options_QueryInterface),
+        AddRef: Some(http_options_AddRef),
+        Release: Some(http_options_Release),
+        SetClientCertificateByID: Some(http_options_SetClientCertificateByID),
+        SetClientCertificateByName: Some(http_options_SetClientCertificateByName),
+        RemoveClientCertificate: Some(http_options_RemoveClientCertificate),
+        GetClientCertificate: Some(http_options_GetClientCertificate),
+        SetCustomHeaders: Some(http_options_SetCustomHeaders),
+        GetCustomHeaders: Some(http_options_GetCustomHeaders),
+        SetSecurityFlags: Some(http_options_SetSecurityFlags),
+        GetSecurityFlags: Some(http_options_GetSecurityFlags),
+    };

@@ -828,8 +828,7 @@ pub struct IssuerStatement {
     pub userNotice: LPWSTR,
 }
 
-pub type field_format_func =
-    Option<unsafe extern "C" fn(cert: PCCERT_CONTEXT) -> *mut WCHAR>;
+pub type field_format_func = Option<unsafe extern "C" fn(cert: PCCERT_CONTEXT) -> *mut WCHAR>;
 
 pub type create_detailed_value_func =
     Option<unsafe extern "C" fn(cert: PCCERT_CONTEXT, param: *mut core::ffi::c_void) -> *mut WCHAR>;
@@ -841,8 +840,7 @@ pub struct field_value_data {
     pub param: *mut core::ffi::c_void,
 }
 
-pub type add_fields_func =
-    Option<unsafe extern "C" fn(hwnd: HWND, data: *mut detail_data)>;
+pub type add_fields_func = Option<unsafe extern "C" fn(hwnd: HWND, data: *mut detail_data)>;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -975,7 +973,11 @@ pub struct SelectCertParam {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpvReserved: LPVOID) -> BOOL {
+pub unsafe extern "system" fn DllMain(
+    hinstDLL: HINSTANCE,
+    fdwReason: DWORD,
+    lpvReserved: LPVOID,
+) -> BOOL {
     match fdwReason {
         DLL_PROCESS_ATTACH => {
             hInstance = hinstDLL;
@@ -995,9 +997,9 @@ unsafe extern "C" fn strdupAtoW(str: *const ::core::ffi::c_char) -> *mut WCHAR {
         ::core::ptr::null_mut::<WCHAR>(),
         0 as ::core::ffi::c_int,
     ) as DWORD;
-    let ret: *mut WCHAR = malloc(
-        (len as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
-    ) as *mut WCHAR;
+    let ret: *mut WCHAR =
+        malloc((len as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t))
+            as *mut WCHAR;
     if !ret.is_null() {
         MultiByteToWideChar(
             CP_ACP,
@@ -1017,20 +1019,45 @@ unsafe extern "C" fn add_cert_columns(hwnd: HWND) {
     let mut buf: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
     let mut column: LVCOLUMNW = core::mem::zeroed();
 
-    SendMessageW(lv, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LVS_EX_FULLROWSELECT) as LPARAM);
+    SendMessageW(
+        lv,
+        LVM_SETEXTENDEDLISTVIEWSTYLE,
+        0,
+        (LVS_EX_FULLROWSELECT) as LPARAM,
+    );
     GetWindowRect(lv, &raw mut rc);
-    LoadStringW(hInstance, IDS_SUBJECT_COLUMN, buf.as_mut_ptr(), ARRAY_SIZE!(buf) as core::ffi::c_int);
+    LoadStringW(
+        hInstance,
+        IDS_SUBJECT_COLUMN,
+        buf.as_mut_ptr(),
+        ARRAY_SIZE!(buf) as core::ffi::c_int,
+    );
     column.mask = (LVCF_WIDTH | LVCF_TEXT) as UINT;
     column.cx = (((rc.right - rc.left) * 29 / 100) - 2) as core::ffi::c_int;
     column.pszText = buf.as_mut_ptr();
     SendMessageW(lv, LVM_INSERTCOLUMNW, 0, &raw mut column as LPARAM);
-    LoadStringW(hInstance, IDS_ISSUER_COLUMN, buf.as_mut_ptr(), ARRAY_SIZE!(buf) as core::ffi::c_int);
+    LoadStringW(
+        hInstance,
+        IDS_ISSUER_COLUMN,
+        buf.as_mut_ptr(),
+        ARRAY_SIZE!(buf) as core::ffi::c_int,
+    );
     SendMessageW(lv, LVM_INSERTCOLUMNW, 1, &raw mut column as LPARAM);
     column.cx = (((rc.right - rc.left) * 16 / 100) - 2) as core::ffi::c_int;
-    LoadStringW(hInstance, IDS_EXPIRATION_COLUMN, buf.as_mut_ptr(), ARRAY_SIZE!(buf) as core::ffi::c_int);
+    LoadStringW(
+        hInstance,
+        IDS_EXPIRATION_COLUMN,
+        buf.as_mut_ptr(),
+        ARRAY_SIZE!(buf) as core::ffi::c_int,
+    );
     SendMessageW(lv, LVM_INSERTCOLUMNW, 2, &raw mut column as LPARAM);
     column.cx = (((rc.right - rc.left) * 23 / 100) - 1) as core::ffi::c_int;
-    LoadStringW(hInstance, IDS_FRIENDLY_NAME_COLUMN, buf.as_mut_ptr(), ARRAY_SIZE!(buf) as core::ffi::c_int);
+    LoadStringW(
+        hInstance,
+        IDS_FRIENDLY_NAME_COLUMN,
+        buf.as_mut_ptr(),
+        ARRAY_SIZE!(buf) as core::ffi::c_int,
+    );
     SendMessageW(lv, LVM_INSERTCOLUMNW, 3, &raw mut column as LPARAM);
 }
 
@@ -1070,12 +1097,8 @@ unsafe extern "C" fn add_cert_to_view(
     };
     let mut none: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
     item.mask = (LVIF_IMAGE | LVIF_PARAM | LVIF_TEXT) as UINT;
-    item.iItem = SendMessageW(
-        lv,
-        LVM_GETITEMCOUNT as UINT,
-        0 as WPARAM,
-        0 as LPARAM,
-    ) as ::core::ffi::c_int;
+    item.iItem =
+        SendMessageW(lv, LVM_GETITEMCOUNT as UINT, 0 as WPARAM, 0 as LPARAM) as ::core::ffi::c_int;
     item.iSubItem = 0 as ::core::ffi::c_int;
     item.iImage = 0 as ::core::ffi::c_int;
     item.lParam = CertDuplicateCertificateContext(cert) as LPARAM;
@@ -1221,13 +1244,12 @@ unsafe extern "C" fn add_cert_to_view(
 
 unsafe extern "C" fn get_cert_mgr_usages() -> LPSTR {
     static mut keyName: [WCHAR; 51] = [
-    0x0053u16, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x004D,
-    0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x005C, 0x0043,
-    0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068,
-    0x0079, 0x005C, 0x0055, 0x0049, 0x005C, 0x0043, 0x0065, 0x0072, 0x0074, 0x006D,
-    0x0067, 0x0072, 0x005C, 0x0050, 0x0075, 0x0072, 0x0070, 0x006F, 0x0073, 0x0065,
-    0x0000,
-];
+        0x0053u16, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x004D, 0x0069,
+        0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x005C, 0x0043, 0x0072, 0x0079,
+        0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0079, 0x005C, 0x0055,
+        0x0049, 0x005C, 0x0043, 0x0065, 0x0072, 0x0074, 0x006D, 0x0067, 0x0072, 0x005C, 0x0050,
+        0x0075, 0x0072, 0x0070, 0x006F, 0x0073, 0x0065, 0x0000,
+    ];
     let mut str: LPSTR = core::ptr::null_mut();
     let mut key: HKEY = core::ptr::null_mut();
 
@@ -1283,12 +1305,42 @@ unsafe extern "C" fn initialize_purpose_selection(hwnd: HWND) {
     let mut usages: LPSTR;
     let mut index: i32;
 
-    LoadStringW(hInstance, IDS_PURPOSE_ALL, buf.as_mut_ptr(), (ARRAY_SIZE!(buf)) as i32);
-    index = SendMessageW(cb, CB_INSERTSTRING, (-1i32) as WPARAM, buf.as_mut_ptr() as LPARAM) as i32;
-    SendMessageW(cb, CB_SETITEMDATA, index as WPARAM, PurposeFilterShowAll as LPARAM);
-    LoadStringW(hInstance, IDS_PURPOSE_ADVANCED, buf.as_mut_ptr(), (ARRAY_SIZE!(buf)) as i32);
-    index = SendMessageW(cb, CB_INSERTSTRING, (-1i32) as WPARAM, buf.as_mut_ptr() as LPARAM) as i32;
-    SendMessageW(cb, CB_SETITEMDATA, index as WPARAM, PurposeFilterShowAdvanced as LPARAM);
+    LoadStringW(
+        hInstance,
+        IDS_PURPOSE_ALL,
+        buf.as_mut_ptr(),
+        (ARRAY_SIZE!(buf)) as i32,
+    );
+    index = SendMessageW(
+        cb,
+        CB_INSERTSTRING,
+        (-1i32) as WPARAM,
+        buf.as_mut_ptr() as LPARAM,
+    ) as i32;
+    SendMessageW(
+        cb,
+        CB_SETITEMDATA,
+        index as WPARAM,
+        PurposeFilterShowAll as LPARAM,
+    );
+    LoadStringW(
+        hInstance,
+        IDS_PURPOSE_ADVANCED,
+        buf.as_mut_ptr(),
+        (ARRAY_SIZE!(buf)) as i32,
+    );
+    index = SendMessageW(
+        cb,
+        CB_INSERTSTRING,
+        (-1i32) as WPARAM,
+        buf.as_mut_ptr() as LPARAM,
+    ) as i32;
+    SendMessageW(
+        cb,
+        CB_SETITEMDATA,
+        index as WPARAM,
+        PurposeFilterShowAdvanced as LPARAM,
+    );
     SendMessageW(cb, CB_SETCURSEL, 0 as WPARAM, 0 as LPARAM);
     usages = get_cert_mgr_usages();
     if !usages.is_null() {
@@ -1303,13 +1355,26 @@ unsafe extern "C" fn initialize_purpose_selection(hwnd: HWND) {
             if !comma.is_null() {
                 *comma = 0 as i8;
             }
-            info = CryptFindOIDInfo(CRYPT_OID_INFO_OID_KEY as DWORD, ptr as *mut core::ffi::c_void, 0 as DWORD);
+            info = CryptFindOIDInfo(
+                CRYPT_OID_INFO_OID_KEY as DWORD,
+                ptr as *mut core::ffi::c_void,
+                0 as DWORD,
+            );
             if !info.is_null() {
-                index = SendMessageW(cb, CB_INSERTSTRING, 0 as WPARAM, (*info).pwszName as LPARAM) as i32;
+                index = SendMessageW(cb, CB_INSERTSTRING, 0 as WPARAM, (*info).pwszName as LPARAM)
+                    as i32;
                 SendMessageW(cb, CB_SETITEMDATA, index as WPARAM, info as LPARAM);
             }
-            ptr = if !comma.is_null() { comma.add(1) } else { core::ptr::null_mut() };
-            comma = if !ptr.is_null() { strchr(ptr as *const i8, ',' as i32) as LPSTR } else { core::ptr::null_mut() };
+            ptr = if !comma.is_null() {
+                comma.add(1)
+            } else {
+                core::ptr::null_mut()
+            };
+            comma = if !ptr.is_null() {
+                strchr(ptr as *const i8, ',' as i32) as LPSTR
+            } else {
+                core::ptr::null_mut()
+            };
         }
         free(usages as *mut core::ffi::c_void);
     }
@@ -1406,9 +1471,7 @@ unsafe extern "C" fn create_advanced_filter() -> *mut CERT_ENHKEY_USAGE {
                         }
                         ptr = ptr.offset(1);
                     }
-                    free(
-                        (*disabledUsages).rgpszUsageIdentifier as *mut ::core::ffi::c_void,
-                    );
+                    free((*disabledUsages).rgpszUsageIdentifier as *mut ::core::ffi::c_void);
                     free(disabledUsages as *mut ::core::ffi::c_void);
                 }
                 free(disabledUsagesStr as *mut ::core::ffi::c_void);
@@ -1430,19 +1493,10 @@ unsafe extern "C" fn show_store_certs(mut hwnd: HWND, mut store: HCERTSTORE) {
     let mut oid: LPCSTR = core::ptr::null();
     let mut advanced: *mut CERT_ENHKEY_USAGE = core::ptr::null_mut();
 
-    index = SendMessageW(
-        cb,
-        CB_GETCURSEL as UINT,
-        0 as WPARAM,
-        0 as LPARAM,
-    ) as ::core::ffi::c_int;
+    index = SendMessageW(cb, CB_GETCURSEL as UINT, 0 as WPARAM, 0 as LPARAM) as ::core::ffi::c_int;
     if index >= 0 {
-        let mut data: INT_PTR = SendMessageW(
-            cb,
-            CB_GETITEMDATA as UINT,
-            index as WPARAM,
-            0 as LPARAM,
-        ) as INT_PTR;
+        let mut data: INT_PTR =
+            SendMessageW(cb, CB_GETITEMDATA as UINT, index as WPARAM, 0 as LPARAM) as INT_PTR;
 
         if HIWORD!(data as DWORD) == 0 {
             filter = data as PurposeFilter;
@@ -1572,10 +1626,12 @@ unsafe extern "C" fn show_cert_stores(hwnd: HWND, dwFlags: DWORD, data: *mut Cer
 
     if dwFlags & CRYPTUI_CERT_MGR_PUBLISHER_TAB != 0 {
         storeList = core::ptr::addr_of!(publisherStoreList) as *const CertMgrStoreInfo;
-        cStores = (core::mem::size_of::<[CertMgrStoreInfo; 3]>() / core::mem::size_of::<CertMgrStoreInfo>()) as i32;
+        cStores = (core::mem::size_of::<[CertMgrStoreInfo; 3]>()
+            / core::mem::size_of::<CertMgrStoreInfo>()) as i32;
     } else {
         storeList = core::ptr::addr_of!(defaultStoreList) as *const CertMgrStoreInfo;
-        cStores = (core::mem::size_of::<[CertMgrStoreInfo; 6]>() / core::mem::size_of::<CertMgrStoreInfo>()) as i32;
+        cStores = (core::mem::size_of::<[CertMgrStoreInfo; 6]>()
+            / core::mem::size_of::<CertMgrStoreInfo>()) as i32;
     }
     if dwFlags & CRYPTUI_CERT_MGR_SINGLE_TAB_FLAG != 0 {
         cStores = 1;
@@ -1602,7 +1658,14 @@ unsafe extern "C" fn show_cert_stores(hwnd: HWND, dwFlags: DWORD, data: *mut Cer
         item.mask = TCIF_TEXT | TCIF_PARAM;
         item.pszText = name as LPWSTR;
         item.lParam = store as LPARAM;
-        SendMessageW(tab, TCM_INSERTITEMW, i as WPARAM, &mut item as *mut TCITEMW as LPARAM);
+        SendMessageW(
+            tab,
+            TCM_INSERTITEMW,
+            i as WPARAM,
+            &mut item as *mut TCITEMW as LPARAM,
+        );
+        // C: `for (..; i < cStores; i++)`. The step was lost, so the cert manager spun forever.
+        i += 1;
     }
 }
 
@@ -1626,19 +1689,28 @@ unsafe extern "C" fn cert_mgr_index_to_store(tab: HWND, index: i32) -> HCERTSTOR
     let mut item: TCITEMW = core::mem::zeroed();
 
     item.mask = TCIF_PARAM;
-    SendMessageW(tab, TCM_GETITEMW, index as WPARAM, core::ptr::addr_of_mut!(item) as LPARAM);
+    SendMessageW(
+        tab,
+        TCM_GETITEMW,
+        index as WPARAM,
+        core::ptr::addr_of_mut!(item) as LPARAM,
+    );
     return item.lParam as HCERTSTORE;
 }
 
 unsafe extern "C" fn cert_mgr_current_store(hwnd: HWND) -> HCERTSTORE {
     let tab: HWND = GetDlgItem(hwnd, (IDC_MGR_STORES as i32));
 
-    return cert_mgr_index_to_store(tab, SendMessageW(tab, TCM_GETCURSEL, 0, 0) as ::core::ffi::c_int);
+    return cert_mgr_index_to_store(
+        tab,
+        SendMessageW(tab, TCM_GETCURSEL, 0, 0) as ::core::ffi::c_int,
+    );
 }
 
 unsafe extern "C" fn close_stores(tab: HWND) {
     let mut i: ::core::ffi::c_int = 0;
-    let mut tabs: ::core::ffi::c_int = SendMessageW(tab, TCM_GETITEMCOUNT, 0, 0) as ::core::ffi::c_int;
+    let mut tabs: ::core::ffi::c_int =
+        SendMessageW(tab, TCM_GETITEMCOUNT, 0, 0) as ::core::ffi::c_int;
 
     i = 0;
     while i < tabs {
@@ -1678,21 +1750,11 @@ unsafe extern "C" fn add_known_usage(
     item.mask = LVIF_TEXT | LVIF_STATE | LVIF_PARAM;
     item.state = INDEXTOSTATEIMAGEMASK!(state);
     item.stateMask = LVIS_STATEIMAGEMASK;
-    item.iItem = SendMessageW(
-        lv,
-        LVM_GETITEMCOUNT,
-        0,
-        0,
-    ) as ::core::ffi::c_int;
+    item.iItem = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as ::core::ffi::c_int;
     item.iSubItem = 0;
     item.lParam = info as LPARAM;
     item.pszText = (*info).pwszName as LPWSTR;
-    SendMessageW(
-        lv,
-        LVM_INSERTITEMW,
-        0,
-        &raw mut item as LPARAM,
-    );
+    SendMessageW(lv, LVM_INSERTITEMW, 0, &raw mut item as LPARAM);
 }
 
 unsafe extern "C" fn add_known_usages_to_list(mut lv: HWND, mut state: CheckBitmapIndex) {
@@ -1716,18 +1778,23 @@ unsafe extern "C" fn toggle_usage(hwnd: HWND, iItem: ::core::ffi::c_int) {
     item.iItem = iItem;
     item.iSubItem = 0;
     item.stateMask = LVIS_STATEIMAGEMASK;
-    res = SendMessageW(lv, LVM_GETITEMW, 0 as WPARAM, &raw mut item as LPARAM) as ::core::ffi::c_int;
+    res =
+        SendMessageW(lv, LVM_GETITEMW, 0 as WPARAM, &raw mut item as LPARAM) as ::core::ffi::c_int;
     if res != 0 {
         let state: ::core::ffi::c_int = (item.state >> 12) as ::core::ffi::c_int;
 
-        item.state = INDEXTOSTATEIMAGEMASK!(
-            if state == CheckBitmapIndexChecked as ::core::ffi::c_int {
+        item.state =
+            INDEXTOSTATEIMAGEMASK!(if state == CheckBitmapIndexChecked as ::core::ffi::c_int {
                 CheckBitmapIndexUnchecked as ::core::ffi::c_int
             } else {
                 CheckBitmapIndexChecked as ::core::ffi::c_int
-            },
-        ) as UINT;
-        SendMessageW(lv, LVM_SETITEMSTATE as UINT, iItem as WPARAM, &raw mut item as LPARAM);
+            },) as UINT;
+        SendMessageW(
+            lv,
+            LVM_SETITEMSTATE as UINT,
+            iItem as WPARAM,
+            &raw mut item as LPARAM,
+        );
     }
 }
 unsafe extern "C" fn find_oid_in_list(lv: HWND, oid: LPCSTR) -> LONG_PTR {
@@ -1766,13 +1833,12 @@ unsafe extern "C" fn find_oid_in_list(lv: HWND, oid: LPCSTR) -> LONG_PTR {
 
 unsafe extern "C" fn save_cert_mgr_usages(hwnd: HWND) {
     static keyName: [u16; 51] = [
-    0x0053u16, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x004D,
-    0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x005C, 0x0043,
-    0x0072, 0x0079, 0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068,
-    0x0079, 0x005C, 0x0055, 0x0049, 0x005C, 0x0043, 0x0065, 0x0072, 0x0074, 0x006D,
-    0x0067, 0x0072, 0x005C, 0x0050, 0x0075, 0x0072, 0x0070, 0x006F, 0x0073, 0x0065,
-    0x0000,
-];
+        0x0053u16, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x004D, 0x0069,
+        0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x005C, 0x0043, 0x0072, 0x0079,
+        0x0070, 0x0074, 0x006F, 0x0067, 0x0072, 0x0061, 0x0070, 0x0068, 0x0079, 0x005C, 0x0055,
+        0x0049, 0x005C, 0x0043, 0x0065, 0x0072, 0x0074, 0x006D, 0x0067, 0x0072, 0x005C, 0x0050,
+        0x0075, 0x0072, 0x0070, 0x006F, 0x0073, 0x0065, 0x0000,
+    ];
     let mut key: HKEY = core::ptr::null_mut();
     let lv: HWND = GetDlgItem(hwnd, (IDC_CERTIFICATE_USAGES as i32));
     let purposes: i32 = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as i32;
@@ -1796,7 +1862,10 @@ unsafe extern "C" fn save_cert_mgr_usages(hwnd: HWND) {
                 if str.is_null() {
                     str = malloc(strlen((*info).pszOID) + 1) as LPSTR;
                 } else {
-                    str = realloc(str as *mut core::ffi::c_void, strlen(str) + 1 + strlen((*info).pszOID) + 1) as LPSTR;
+                    str = realloc(
+                        str as *mut core::ffi::c_void,
+                        strlen(str) + 1 + strlen((*info).pszOID) + 1,
+                    ) as LPSTR;
                     firstString = (FALSE) as BOOL;
                 }
                 if !str.is_null() {
@@ -1817,12 +1886,27 @@ unsafe extern "C" fn save_cert_mgr_usages(hwnd: HWND) {
         }
         i += 1;
     }
-    if RegCreateKeyExW(HKEY_CURRENT_USER, keyName.as_ptr(), 0, core::ptr::null_mut(), 0, KEY_ALL_ACCESS,
-     core::ptr::null_mut(), &mut key, core::ptr::null_mut()) == 0
+    if RegCreateKeyExW(
+        HKEY_CURRENT_USER,
+        keyName.as_ptr(),
+        0,
+        core::ptr::null_mut(),
+        0,
+        KEY_ALL_ACCESS,
+        core::ptr::null_mut(),
+        &mut key,
+        core::ptr::null_mut(),
+    ) == 0
     {
         if !str.is_null() {
-            RegSetValueExA(key, (b"Purpose\0".as_ptr()).cast(), 0, REG_SZ, str as *const u8,
-             (strlen(str) + 1) as DWORD);
+            RegSetValueExA(
+                key,
+                (b"Purpose\0".as_ptr()).cast(),
+                0,
+                REG_SZ,
+                str as *const u8,
+                (strlen(str) + 1) as DWORD,
+            );
         } else {
             RegDeleteValueA(key, (b"Purpose\0".as_ptr()).cast());
         }
@@ -1831,7 +1915,12 @@ unsafe extern "C" fn save_cert_mgr_usages(hwnd: HWND) {
     free(str as *mut core::ffi::c_void);
 }
 
-unsafe extern "system" fn cert_mgr_advanced_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn cert_mgr_advanced_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     match msg {
         WM_INITDIALOG => {
             let mut rc: RECT = core::mem::zeroed();
@@ -1853,7 +1942,12 @@ unsafe extern "system" fn cert_mgr_advanced_dlg_proc(hwnd: HWND, msg: UINT, wp: 
                 ImageList_AddMasked(imageList, bmp, backColor);
                 DeleteObject((bmp).cast());
                 ImageList_SetBkColor(imageList, CLR_NONE);
-                SendMessageW(lv, LVM_SETIMAGELIST, (LVSIL_STATE) as WPARAM, imageList as LPARAM);
+                SendMessageW(
+                    lv,
+                    LVM_SETIMAGELIST,
+                    (LVSIL_STATE) as WPARAM,
+                    imageList as LPARAM,
+                );
                 SetWindowLongPtrW(hwnd, DWLP_USER, imageList as LPARAM);
             }
             add_known_usages_to_list(lv, (CheckBitmapIndexChecked) as CheckBitmapIndex);
@@ -1874,8 +1968,16 @@ unsafe extern "system" fn cert_mgr_advanced_dlg_proc(hwnd: HWND, msg: UINT, wp: 
                     if index != -1 {
                         toggle_usage(hwnd, (index) as i32);
                     }
-                    ptr = if !comma.is_null() { comma.offset(1) } else { core::ptr::null_mut() };
-                    comma = if !ptr.is_null() { strchr(ptr, ',' as _) as LPSTR } else { core::ptr::null_mut() };
+                    ptr = if !comma.is_null() {
+                        comma.offset(1)
+                    } else {
+                        core::ptr::null_mut()
+                    };
+                    comma = if !ptr.is_null() {
+                        strchr(ptr, ',' as _) as LPSTR
+                    } else {
+                        core::ptr::null_mut()
+                    };
                 }
                 free((disabledUsages).cast());
             }
@@ -1925,15 +2027,22 @@ unsafe extern "C" fn cert_mgr_clear_cert_selection(hwnd: HWND) {
     refresh_store_certs(hwnd);
 }
 
-unsafe extern "C" fn cert_mgr_index_to_cert(hwnd: HWND, index: ::core::ffi::c_int) -> PCCERT_CONTEXT {
+unsafe extern "C" fn cert_mgr_index_to_cert(
+    hwnd: HWND,
+    index: ::core::ffi::c_int,
+) -> PCCERT_CONTEXT {
     let mut cert: PCCERT_CONTEXT = core::ptr::null_mut();
     let mut item: LVITEMW = core::mem::zeroed();
 
     item.mask = LVIF_PARAM;
     item.iItem = index;
     item.iSubItem = 0;
-    if SendMessageW(GetDlgItem(hwnd, (IDC_MGR_CERTS as i32)), LVM_GETITEMW, 0,
-     &mut item as *mut LVITEMW as LPARAM) != 0
+    if SendMessageW(
+        GetDlgItem(hwnd, (IDC_MGR_CERTS as i32)),
+        LVM_GETITEMW,
+        0,
+        &mut item as *mut LVITEMW as LPARAM,
+    ) != 0
     {
         cert = item.lParam as PCCERT_CONTEXT;
     }
@@ -2020,25 +2129,25 @@ unsafe extern "C" fn get_cert_usages(mut cert: PCCERT_CONTEXT, mut str: *mut LPW
                 if !info.is_null() {
                     len = len.wrapping_add(lstrlenW((*info).pwszName) as DWORD);
                 } else {
-                    len = (len as size_t).wrapping_add(strlen(
-                        *(*usage).rgpszUsageIdentifier.offset(i as isize) as *const ::core::ffi::c_char,
-                    )) as DWORD;
+                    len = (len as size_t)
+                        .wrapping_add(strlen(*(*usage).rgpszUsageIdentifier.offset(i as isize)
+                            as *const ::core::ffi::c_char)) as DWORD;
                 }
                 if i < (*usage).cUsageIdentifier.wrapping_sub(1 as DWORD) {
                     len = len.wrapping_add(lstrlenW(&raw const commaSpace as LPCWSTR) as DWORD);
                 }
                 i = i.wrapping_add(1);
             }
-            *str = malloc(
-                (len as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
-            ) as LPWSTR;
+            *str = malloc((len as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t))
+                as LPWSTR;
             if !(*str).is_null() {
                 i = 0 as DWORD;
                 ptr = *str;
                 while i < (*usage).cUsageIdentifier {
                     let mut info_0: PCCRYPT_OID_INFO = CryptFindOIDInfo(
                         CRYPT_OID_INFO_OID_KEY as DWORD,
-                        *(*usage).rgpszUsageIdentifier.offset(i as isize) as *mut ::core::ffi::c_void,
+                        *(*usage).rgpszUsageIdentifier.offset(i as isize)
+                            as *mut ::core::ffi::c_void,
                         CRYPT_ENHKEY_USAGE_OID_GROUP_ID as DWORD,
                     );
                     if !info_0.is_null() {
@@ -2118,13 +2227,7 @@ unsafe extern "C" fn cert_mgr_do_remove(mut hwnd: HWND) {
         let mut title: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
         let mut pTitle: LPCWSTR = ::core::ptr::null::<WCHAR>();
         let mut warningID: ::core::ffi::c_int = 0;
-        if SendMessageW(
-            lv,
-            LVM_GETSELECTEDCOUNT as UINT,
-            0 as WPARAM,
-            0 as LPARAM,
-        ) > 1 as LRESULT
-        {
+        if SendMessageW(lv, LVM_GETSELECTEDCOUNT as UINT, 0 as WPARAM, 0 as LPARAM) > 1 as LRESULT {
             warningID = (*(*data).stores.offset(tabIndex as isize)).removePluralWarning;
         } else {
             warningID = (*(*data).stores.offset(tabIndex as isize)).removeWarning;
@@ -2176,11 +2279,16 @@ unsafe extern "C" fn cert_mgr_do_remove(mut hwnd: HWND) {
 
 unsafe extern "C" fn cert_mgr_do_export(hwnd: HWND) {
     let lv: HWND = GetDlgItem(hwnd, (IDC_MGR_CERTS as i32));
-    let selectionCount: ::core::ffi::c_int = SendMessageW(lv, LVM_GETSELECTEDCOUNT, 0, 0) as ::core::ffi::c_int;
+    let selectionCount: ::core::ffi::c_int =
+        SendMessageW(lv, LVM_GETSELECTEDCOUNT, 0, 0) as ::core::ffi::c_int;
 
     if selectionCount == 1 {
-        let selection: ::core::ffi::c_int = SendMessageW(lv, LVM_GETNEXTITEM, (-1i32) as WPARAM,
-         (LVNI_SELECTED) as LPARAM) as ::core::ffi::c_int;
+        let selection: ::core::ffi::c_int = SendMessageW(
+            lv,
+            LVM_GETNEXTITEM,
+            (-1i32) as WPARAM,
+            (LVNI_SELECTED) as LPARAM,
+        ) as ::core::ffi::c_int;
 
         if selection >= 0 {
             let cert: PCCERT_CONTEXT = cert_mgr_index_to_cert(hwnd, selection);
@@ -2193,12 +2301,23 @@ unsafe extern "C" fn cert_mgr_do_export(hwnd: HWND) {
                 info.dwSubjectChoice = CRYPTUI_WIZ_EXPORT_CERT_CONTEXT;
                 info.__bindgen_anon_1.pCertContext = cert;
                 info.cStores = 0;
-                CryptUIWizExport(0, hwnd, core::ptr::null_mut(), core::ptr::addr_of_mut!(info) as PCCRYPTUI_WIZ_EXPORT_INFO, core::ptr::null_mut());
+                CryptUIWizExport(
+                    0,
+                    hwnd,
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(info) as PCCRYPTUI_WIZ_EXPORT_INFO,
+                    core::ptr::null_mut(),
+                );
             }
         }
     } else if selectionCount > 1 {
-        let store: HCERTSTORE = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0,
-         CERT_STORE_CREATE_NEW_FLAG, core::ptr::null_mut());
+        let store: HCERTSTORE = CertOpenStore(
+            CERT_STORE_PROV_MEMORY,
+            0,
+            0,
+            CERT_STORE_CREATE_NEW_FLAG,
+            core::ptr::null_mut(),
+        );
 
         if !store.is_null() {
             let mut info_0: CRYPTUI_WIZ_EXPORT_INFO = core::mem::zeroed();
@@ -2206,25 +2325,37 @@ unsafe extern "C" fn cert_mgr_do_export(hwnd: HWND) {
 
             info_0.dwSize = core::mem::size_of::<CRYPTUI_WIZ_EXPORT_INFO>() as DWORD;
             info_0.pwszExportFileName = core::ptr::null_mut();
-            info_0.dwSubjectChoice =
-             CRYPTUI_WIZ_EXPORT_CERT_STORE_CERTIFICATES_ONLY;
+            info_0.dwSubjectChoice = CRYPTUI_WIZ_EXPORT_CERT_STORE_CERTIFICATES_ONLY;
             info_0.__bindgen_anon_1.hCertStore = store;
             info_0.cStores = 0;
             loop {
-                selection_0 = SendMessageW(lv, LVM_GETNEXTITEM, selection_0 as WPARAM,
-                 (LVNI_SELECTED) as LPARAM) as ::core::ffi::c_int;
+                selection_0 = SendMessageW(
+                    lv,
+                    LVM_GETNEXTITEM,
+                    selection_0 as WPARAM,
+                    (LVNI_SELECTED) as LPARAM,
+                ) as ::core::ffi::c_int;
                 if selection_0 >= 0 {
-                    let cert_0: PCCERT_CONTEXT = cert_mgr_index_to_cert(hwnd,
-                     selection_0);
+                    let cert_0: PCCERT_CONTEXT = cert_mgr_index_to_cert(hwnd, selection_0);
 
-                    CertAddCertificateContextToStore(store, cert_0,
-                     CERT_STORE_ADD_ALWAYS, core::ptr::null_mut());
+                    CertAddCertificateContextToStore(
+                        store,
+                        cert_0,
+                        CERT_STORE_ADD_ALWAYS,
+                        core::ptr::null_mut(),
+                    );
                 }
                 if !(selection_0 >= 0) {
                     break;
                 }
             }
-            CryptUIWizExport(0, hwnd, core::ptr::null_mut(), core::ptr::addr_of_mut!(info_0) as PCCRYPTUI_WIZ_EXPORT_INFO, core::ptr::null_mut());
+            CryptUIWizExport(
+                0,
+                hwnd,
+                core::ptr::null_mut(),
+                core::ptr::addr_of_mut!(info_0) as PCCRYPTUI_WIZ_EXPORT_INFO,
+                core::ptr::null_mut(),
+            );
             CertCloseStore(store, 0);
         }
     }
@@ -2240,10 +2371,20 @@ unsafe extern "C" fn cert_mgr_sort_by_text(lv: HWND, col: i32, index1: i32, inde
     item.pszText = buf1.as_mut_ptr();
     item.iItem = index1;
     item.iSubItem = col;
-    SendMessageW(lv, LVM_GETITEMW as UINT, 0 as WPARAM, &mut item as *mut _ as LPARAM);
+    SendMessageW(
+        lv,
+        LVM_GETITEMW as UINT,
+        0 as WPARAM,
+        &mut item as *mut _ as LPARAM,
+    );
     item.pszText = buf2.as_mut_ptr();
     item.iItem = index2;
-    SendMessageW(lv, LVM_GETITEMW as UINT, 0 as WPARAM, &mut item as *mut _ as LPARAM);
+    SendMessageW(
+        lv,
+        LVM_GETITEMW as UINT,
+        0 as WPARAM,
+        &mut item as *mut _ as LPARAM,
+    );
     lstrcmpW(buf1.as_ptr(), buf2.as_ptr())
 }
 
@@ -2262,11 +2403,25 @@ unsafe extern "system" fn cert_mgr_sort_by_date(lp1: LPARAM, lp2: LPARAM, lp: LP
         core::ptr::addr_of_mut!((*(*cert2).pCertInfo).NotAfter),
     ) as i32;
 }
-unsafe extern "system" fn cert_mgr_sort_by_friendly_name(lp1: LPARAM, lp2: LPARAM, lp: LPARAM) -> core::ffi::c_int {
-    return cert_mgr_sort_by_text(lp as HWND, 3, lp1 as core::ffi::c_int, lp2 as core::ffi::c_int);
+unsafe extern "system" fn cert_mgr_sort_by_friendly_name(
+    lp1: LPARAM,
+    lp2: LPARAM,
+    lp: LPARAM,
+) -> core::ffi::c_int {
+    return cert_mgr_sort_by_text(
+        lp as HWND,
+        3,
+        lp1 as core::ffi::c_int,
+        lp2 as core::ffi::c_int,
+    );
 }
 
-unsafe extern "system" fn cert_mgr_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn cert_mgr_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut data: *mut CertMgrData = ::core::ptr::null_mut::<CertMgrData>();
 
     match msg {
@@ -2287,11 +2442,7 @@ unsafe extern "system" fn cert_mgr_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, l
             );
             if !(*data).imageList.is_null() {
                 let mut bmp: HBITMAP = ::core::ptr::null_mut::<HBITMAP__>();
-                let backColor: COLORREF = RGB!(
-                    255 as u8,
-                    0 as u8,
-                    255 as u8,
-                );
+                let backColor: COLORREF = RGB!(255 as u8, 0 as u8, 255 as u8,);
 
                 bmp = LoadBitmapW(
                     hInstance,
@@ -2321,10 +2472,7 @@ unsafe extern "system" fn cert_mgr_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, l
                 );
             }
             show_cert_stores(hwnd, (*pCryptUICertMgr).dwFlags, data);
-            show_store_certs(
-                hwnd,
-                cert_mgr_index_to_store(tab, 0 as ::core::ffi::c_int),
-            );
+            show_store_certs(hwnd, cert_mgr_index_to_store(tab, 0 as ::core::ffi::c_int));
         }
         #[cfg(any())]
         WM_DESTROY => {
@@ -2343,12 +2491,9 @@ unsafe extern "system" fn cert_mgr_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, l
                 LVN_ITEMCHANGED => {
                     let nm: *mut NMITEMACTIVATE = lp as *mut NMITEMACTIVATE;
                     let lv: HWND = GetDlgItem(hwnd, (IDC_MGR_CERTS as i32));
-                    let numSelected: ::core::ffi::c_int = SendMessageW(
-                        lv,
-                        LVM_GETSELECTEDCOUNT as UINT,
-                        0 as WPARAM,
-                        0 as LPARAM,
-                    ) as ::core::ffi::c_int;
+                    let numSelected: ::core::ffi::c_int =
+                        SendMessageW(lv, LVM_GETSELECTEDCOUNT as UINT, 0 as WPARAM, 0 as LPARAM)
+                            as ::core::ffi::c_int;
 
                     EnableWindow(
                         GetDlgItem(hwnd, (IDC_MGR_EXPORT as i32)),
@@ -2456,12 +2601,8 @@ unsafe extern "system" fn cert_mgr_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, l
                         let mut len: ::core::ffi::c_int;
                         let mut curString: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
 
-                        index = SendMessageW(
-                            cb,
-                            CB_GETCURSEL as UINT,
-                            0 as WPARAM,
-                            0 as LPARAM,
-                        ) as ::core::ffi::c_int;
+                        index = SendMessageW(cb, CB_GETCURSEL as UINT, 0 as WPARAM, 0 as LPARAM)
+                            as ::core::ffi::c_int;
                         if index >= 0 {
                             len = SendMessageW(
                                 cb,
@@ -2469,10 +2610,12 @@ unsafe extern "system" fn cert_mgr_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, l
                                 index as WPARAM,
                                 0 as LPARAM,
                             ) as ::core::ffi::c_int;
-                            curString = malloc(
-                                ((len + 1) as size_t)
-                                    .wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
-                            ) as LPWSTR;
+                            curString =
+                                malloc(((len + 1) as size_t).wrapping_mul(::core::mem::size_of::<
+                                    WCHAR,
+                                >(
+                                )
+                                    as size_t)) as LPWSTR;
                             SendMessageW(
                                 cb,
                                 CB_GETLBTEXT as UINT,
@@ -2480,12 +2623,7 @@ unsafe extern "system" fn cert_mgr_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, l
                                 curString as LPARAM,
                             );
                         }
-                        SendMessageW(
-                            cb,
-                            CB_RESETCONTENT as UINT,
-                            0 as WPARAM,
-                            0 as LPARAM,
-                        );
+                        SendMessageW(cb, CB_RESETCONTENT as UINT, 0 as WPARAM, 0 as LPARAM);
                         initialize_purpose_selection(hwnd);
                         if !curString.is_null() {
                             index = SendMessageW(
@@ -2540,7 +2678,9 @@ unsafe extern "system" fn cert_mgr_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, l
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn CryptUIDlgCertMgr(pCryptUICertMgr: PCCRYPTUI_CERT_MGR_STRUCT) -> BOOL {
+pub unsafe extern "system" fn CryptUIDlgCertMgr(
+    pCryptUICertMgr: PCCRYPTUI_CERT_MGR_STRUCT,
+) -> BOOL {
     if (*pCryptUICertMgr).dwSize as usize != core::mem::size_of::<CRYPTUI_CERT_MGR_STRUCT>() {
         WARN!("unexpected size %ld\n", (*pCryptUICertMgr).dwSize);
         SetLastError((E_INVALIDARG) as DWORD);
@@ -2710,19 +2850,33 @@ unsafe extern "C" fn selected_item_to_store(tree: HWND, hItem: HTREEITEM) -> HCE
     let mut item: TVITEMW = core::mem::zeroed();
     let mut store: HCERTSTORE;
 
-    memset(&mut item as *mut TVITEMW as *mut core::ffi::c_void, 0, core::mem::size_of::<TVITEMW>());
+    memset(
+        &mut item as *mut TVITEMW as *mut core::ffi::c_void,
+        0,
+        core::mem::size_of::<TVITEMW>(),
+    );
     item.mask = (TVIF_HANDLE | TVIF_PARAM | TVIF_TEXT) as UINT;
     item.hItem = hItem;
     item.cchTextMax = ARRAY_SIZE!(&buf) as core::ffi::c_int;
     item.pszText = buf.as_mut_ptr();
-    SendMessageW(tree, TVM_GETITEMW as UINT, 0 as WPARAM, &mut item as *mut TVITEMW as LPARAM);
+    SendMessageW(
+        tree,
+        TVM_GETITEMW as UINT,
+        0 as WPARAM,
+        &mut item as *mut TVITEMW as LPARAM,
+    );
     if item.lParam != 0 {
         let storeInfo: *mut StoreInfo = item.lParam as *mut StoreInfo;
 
-        if (*storeInfo).type_ as core::ffi::c_uint == StoreHandle as core::ffi::c_int as core::ffi::c_uint {
+        if (*storeInfo).type_ as core::ffi::c_uint
+            == StoreHandle as core::ffi::c_int as core::ffi::c_uint
+        {
             store = (*storeInfo).DUMMYUNIONNAME.store;
         } else {
-            store = CertOpenSystemStoreW(0 as HCRYPTPROV_LEGACY, (*storeInfo).DUMMYUNIONNAME.name as LPCWSTR);
+            store = CertOpenSystemStoreW(
+                0 as HCRYPTPROV_LEGACY,
+                (*storeInfo).DUMMYUNIONNAME.name as LPCWSTR,
+            );
         }
     } else {
         /* It's implicitly a system store */
@@ -2731,7 +2885,12 @@ unsafe extern "C" fn selected_item_to_store(tree: HWND, hItem: HTREEITEM) -> HCE
     return store;
 }
 
-unsafe extern "system" fn select_store_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn select_store_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut selectInfo: *mut SelectStoreInfo = core::ptr::null_mut();
     let mut ret: INT_PTR = 0;
 
@@ -2740,50 +2899,69 @@ unsafe extern "system" fn select_store_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARA
             selectInfo = lp as *mut SelectStoreInfo;
             SetWindowLongPtrW(hwnd, DWLP_USER, lp);
             if !(*(*selectInfo).info).pwszTitle.is_null() {
-                SendMessageW(hwnd, WM_SETTEXT, 0,
-                    (*(*selectInfo).info).pwszTitle as LPARAM);
+                SendMessageW(
+                    hwnd,
+                    WM_SETTEXT,
+                    0,
+                    (*(*selectInfo).info).pwszTitle as LPARAM,
+                );
             }
             if !(*(*selectInfo).info).pwszText.is_null() {
-                SendMessageW(GetDlgItem(hwnd, (IDC_STORE_TEXT as i32)), WM_SETTEXT, 0,
-                    (*(*selectInfo).info).pwszText as LPARAM);
+                SendMessageW(
+                    GetDlgItem(hwnd, (IDC_STORE_TEXT as i32)),
+                    WM_SETTEXT,
+                    0,
+                    (*(*selectInfo).info).pwszText as LPARAM,
+                );
             }
             if (*(*selectInfo).info).dwFlags & CRYPTUI_ENABLE_SHOW_PHYSICAL_STORE == 0 {
-                ShowWindow(GetDlgItem(hwnd, (IDC_SHOW_PHYSICAL_STORES as i32)), (FALSE as i32));
+                ShowWindow(
+                    GetDlgItem(hwnd, (IDC_SHOW_PHYSICAL_STORES as i32)),
+                    (FALSE as i32),
+                );
             }
             enumerate_stores(hwnd, (*(*selectInfo).info).pEnumData);
         }
         WM_COMMAND => match wp {
             __c if __c == IDOK as _ => {
                 let tree: HWND = GetDlgItem(hwnd, (IDC_STORE_LIST as i32));
-                let selection: HTREEITEM = SendMessageW(
-                    tree,
-                    TVM_GETNEXTITEM,
-                    (TVGN_CARET) as WPARAM,
-                    0,
-                ) as HTREEITEM;
+                let selection: HTREEITEM =
+                    SendMessageW(tree, TVM_GETNEXTITEM, (TVGN_CARET) as WPARAM, 0) as HTREEITEM;
 
                 selectInfo = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut SelectStoreInfo;
                 if selection.is_null() {
-                    let mut title: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
-                    let mut error: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
+                    let mut title: [WCHAR; (MAX_STRING_LEN) as usize] =
+                        [0; (MAX_STRING_LEN) as usize];
+                    let mut error: [WCHAR; (MAX_STRING_LEN) as usize] =
+                        [0; (MAX_STRING_LEN) as usize];
                     let pTitle: *mut WCHAR;
 
                     if !(*(*selectInfo).info).pwszTitle.is_null() {
                         pTitle = (*(*selectInfo).info).pwszTitle;
                     } else {
-                        LoadStringW(hInstance, IDS_SELECT_STORE_TITLE, title.as_mut_ptr(), (ARRAY_SIZE!(title)) as i32);
+                        LoadStringW(
+                            hInstance,
+                            IDS_SELECT_STORE_TITLE,
+                            title.as_mut_ptr(),
+                            (ARRAY_SIZE!(title)) as i32,
+                        );
                         pTitle = title.as_mut_ptr();
                     }
-                    LoadStringW(hInstance, IDS_SELECT_STORE, error.as_mut_ptr(), (ARRAY_SIZE!(error)) as i32);
+                    LoadStringW(
+                        hInstance,
+                        IDS_SELECT_STORE,
+                        error.as_mut_ptr(),
+                        (ARRAY_SIZE!(error)) as i32,
+                    );
                     MessageBoxW(hwnd, error.as_ptr(), pTitle, MB_ICONEXCLAMATION | MB_OK);
                 } else {
                     let store: HCERTSTORE = selected_item_to_store(tree, selection);
 
                     if (*(*selectInfo).info).pfnSelectedStoreCallback.is_none()
-                        || (*(*selectInfo).info).pfnSelectedStoreCallback.unwrap_unchecked()(
-                            store,
-                            hwnd,
-                            (*(*selectInfo).info).pvArg,
+                        || (*(*selectInfo).info)
+                            .pfnSelectedStoreCallback
+                            .unwrap_unchecked()(
+                            store, hwnd, (*(*selectInfo).info).pvArg
                         ) != 0
                     {
                         (*selectInfo).store = store;
@@ -2808,8 +2986,13 @@ unsafe extern "system" fn select_store_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARA
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn CryptUIDlgSelectStoreW(info: PCRYPTUI_SELECTSTORE_INFO_W) -> HCERTSTORE {
-    let mut selectInfo = SelectStoreInfo { info, store: core::ptr::null_mut() };
+pub unsafe extern "system" fn CryptUIDlgSelectStoreW(
+    info: PCRYPTUI_SELECTSTORE_INFO_W,
+) -> HCERTSTORE {
+    let mut selectInfo = SelectStoreInfo {
+        info,
+        store: core::ptr::null_mut(),
+    };
 
     if (*info).dwSize != core::mem::size_of::<CRYPTUI_SELECTSTORE_INFO_W>() as DWORD {
         WARN!("unexpected size %ld\n", (*info).dwSize);
@@ -2827,7 +3010,9 @@ pub unsafe extern "system" fn CryptUIDlgSelectStoreW(info: PCRYPTUI_SELECTSTORE_
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn CryptUIDlgSelectStoreA(info: PCRYPTUI_SELECTSTORE_INFO_A) -> HCERTSTORE {
+pub unsafe extern "system" fn CryptUIDlgSelectStoreA(
+    info: PCRYPTUI_SELECTSTORE_INFO_A,
+) -> HCERTSTORE {
     let mut infoW: CRYPTUI_SELECTSTORE_INFO_W = core::mem::zeroed();
     let mut ret: HCERTSTORE = core::ptr::null_mut();
     let mut len: i32;
@@ -2837,16 +3022,48 @@ pub unsafe extern "system" fn CryptUIDlgSelectStoreA(info: PCRYPTUI_SELECTSTORE_
         SetLastError((E_INVALIDARG) as DWORD);
         return core::ptr::null_mut();
     }
-    memcpy(&mut infoW as *mut _ as *mut core::ffi::c_void, info as *const core::ffi::c_void, core::mem::size_of::<CRYPTUI_SELECTSTORE_INFO_A>());
+    memcpy(
+        &mut infoW as *mut _ as *mut core::ffi::c_void,
+        info as *const core::ffi::c_void,
+        core::mem::size_of::<CRYPTUI_SELECTSTORE_INFO_A>(),
+    );
     if !(*info).pszTitle.is_null() {
-        len = MultiByteToWideChar(CP_ACP, 0, (*info).pszTitle as LPCSTR, -(1 as i32), core::ptr::null_mut(), 0 as i32);
+        len = MultiByteToWideChar(
+            CP_ACP,
+            0,
+            (*info).pszTitle as LPCSTR,
+            -(1 as i32),
+            core::ptr::null_mut(),
+            0 as i32,
+        );
         infoW.pwszTitle = malloc(len as usize * core::mem::size_of::<u16>()) as LPWSTR;
-        MultiByteToWideChar(CP_ACP, 0, (*info).pszTitle as LPCSTR, -(1 as i32), infoW.pwszTitle, len);
+        MultiByteToWideChar(
+            CP_ACP,
+            0,
+            (*info).pszTitle as LPCSTR,
+            -(1 as i32),
+            infoW.pwszTitle,
+            len,
+        );
     }
     if !(*info).pszText.is_null() {
-        len = MultiByteToWideChar(CP_ACP, 0, (*info).pszText as LPCSTR, -(1 as i32), core::ptr::null_mut(), 0 as i32);
+        len = MultiByteToWideChar(
+            CP_ACP,
+            0,
+            (*info).pszText as LPCSTR,
+            -(1 as i32),
+            core::ptr::null_mut(),
+            0 as i32,
+        );
         infoW.pwszText = malloc(len as usize * core::mem::size_of::<u16>()) as LPWSTR;
-        MultiByteToWideChar(CP_ACP, 0, (*info).pszText as LPCSTR, -(1 as i32), infoW.pwszText, len);
+        MultiByteToWideChar(
+            CP_ACP,
+            0,
+            (*info).pszText as LPCSTR,
+            -(1 as i32),
+            infoW.pwszText,
+            len,
+        );
     }
     ret = CryptUIDlgSelectStoreW(&mut infoW);
     free(infoW.pwszText as *mut core::ffi::c_void);
@@ -2878,9 +3095,8 @@ pub unsafe extern "system" fn CryptUIDlgViewCertificateA(
                 core::ptr::null_mut::<WCHAR>(),
                 0 as core::ffi::c_int,
             );
-            title = malloc(
-                (len as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t),
-            ) as LPWSTR;
+            title = malloc((len as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t))
+                as LPWSTR;
             if !title.is_null() {
                 MultiByteToWideChar(
                     CP_ACP as UINT,
@@ -2900,10 +3116,7 @@ pub unsafe extern "system" fn CryptUIDlgViewCertificateA(
             WINE_FIXME!("ignoring additional prop sheet pages\n");
             viewInfo.cPropSheetPages = 0 as DWORD;
         }
-        ret = CryptUIDlgViewCertificateW(
-            core::ptr::addr_of_mut!(viewInfo),
-            pfPropertiesChanged,
-        );
+        ret = CryptUIDlgViewCertificateW(core::ptr::addr_of_mut!(viewInfo), pfPropertiesChanged);
         free(title as *mut core::ffi::c_void);
     }
     return ret;
@@ -2973,7 +3186,11 @@ unsafe extern "C" fn add_text_with_paraformat_to_control(
     SendMessageW(hwnd, EM_SETPARAFORMAT, 0, fmt as LPARAM);
 }
 
-unsafe extern "C" fn add_string_resource_with_paraformat_to_control(hwnd: HWND, id: ::core::ffi::c_int, fmt: *const PARAFORMAT2) {
+unsafe extern "C" fn add_string_resource_with_paraformat_to_control(
+    hwnd: HWND,
+    id: ::core::ffi::c_int,
+    fmt: *const PARAFORMAT2,
+) {
     let mut str: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
     let mut len: LONG = 0;
     len = LoadStringW(
@@ -2993,11 +3210,25 @@ unsafe extern "C" fn get_cert_name_string(
     let mut buf: LPWSTR = core::ptr::null_mut();
     let mut len: DWORD;
 
-    len = CertGetNameStringW(pCertContext, dwType, dwFlags, core::ptr::null_mut(), core::ptr::null_mut(), 0);
+    len = CertGetNameStringW(
+        pCertContext,
+        dwType,
+        dwFlags,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        0,
+    );
     if len != 0 {
         buf = malloc(len as usize * core::mem::size_of::<WCHAR>()) as LPWSTR;
         if !buf.is_null() {
-            CertGetNameStringW(pCertContext, dwType, dwFlags, core::ptr::null_mut(), buf, len);
+            CertGetNameStringW(
+                pCertContext,
+                dwType,
+                dwFlags,
+                core::ptr::null_mut(),
+                buf,
+                len,
+            );
         }
     }
     buf
@@ -3059,7 +3290,11 @@ unsafe extern "C" fn add_icon_to_control(hwnd: HWND, id: i32) {
         __cleanup_add_icon(clientSite, dataObject, oleCache, object, richEditOle);
         return;
     }
-    hr = IOleObject_QueryInterface(object, &IID_IOleCache, &mut oleCache as *mut _ as *mut *mut core::ffi::c_void);
+    hr = IOleObject_QueryInterface(
+        object,
+        &IID_IOleCache,
+        &mut oleCache as *mut _ as *mut *mut core::ffi::c_void,
+    );
     if hr < 0 {
         __cleanup_add_icon(clientSite, dataObject, oleCache, object, richEditOle);
         return;
@@ -3074,7 +3309,11 @@ unsafe extern "C" fn add_icon_to_control(hwnd: HWND, id: i32) {
         __cleanup_add_icon(clientSite, dataObject, oleCache, object, richEditOle);
         return;
     }
-    hr = IOleObject_QueryInterface(object, &IID_IDataObject, &mut dataObject as *mut _ as *mut *mut core::ffi::c_void);
+    hr = IOleObject_QueryInterface(
+        object,
+        &IID_IDataObject,
+        &mut dataObject as *mut _ as *mut *mut core::ffi::c_void,
+    );
     if hr < 0 {
         __cleanup_add_icon(clientSite, dataObject, oleCache, object, richEditOle);
         return;
@@ -3269,7 +3508,8 @@ unsafe extern "C" fn add_local_oid_text_to_control(text: HWND, oid: LPCSTR) {
                     text,
                     ptr as LPCWSTR,
                     (len as ::core::ffi::c_longlong
-                        - ptr.offset_from(str) as ::core::ffi::c_longlong) as LONG,
+                        - ptr.offset_from(str) as ::core::ffi::c_longlong)
+                        as LONG,
                     &raw mut parFmt,
                 );
                 add_unformatted_text_to_control(text, &raw mut nl as LPCWSTR, 1 as LONG);
@@ -3284,8 +3524,7 @@ unsafe extern "C" fn add_local_oid_text_to_control(text: HWND, oid: LPCSTR) {
         }
     } else {
         let mut oidW: *mut WCHAR = malloc(
-            (strlen(oid as *const ::core::ffi::c_char) as usize
-                + 1 as usize)
+            (strlen(oid as *const ::core::ffi::c_char) as usize + 1 as usize)
                 .wrapping_mul(::core::mem::size_of::<WCHAR>()) as size_t,
         ) as *mut WCHAR;
 
@@ -3404,24 +3643,13 @@ unsafe extern "C" fn display_cert_usages(
     let mut nl: WCHAR = '\n' as i32 as WCHAR;
     let mut size: DWORD = 0;
     let mut badUsages: BOOL = FALSE as BOOL;
-    if CertGetEnhancedKeyUsage(
-        cert,
-        0 as DWORD,
-        ::core::ptr::null_mut(),
-        &raw mut size,
-    ) != 0
-    {
+    if CertGetEnhancedKeyUsage(cert, 0 as DWORD, ::core::ptr::null_mut(), &raw mut size) != 0 {
         let mut charFmt: CHARFORMATW = core::mem::zeroed();
         static mut any_cert_policy: [::core::ffi::c_char; 12] = szOID_ANY_CERT_POLICY;
-        let mut usage: *mut CERT_ENHKEY_USAGE =
-            malloc(size as size_t) as *mut CERT_ENHKEY_USAGE;
+        let mut usage: *mut CERT_ENHKEY_USAGE = malloc(size as size_t) as *mut CERT_ENHKEY_USAGE;
         if !usage.is_null() {
-            if CertGetEnhancedKeyUsage(
-                cert,
-                0 as DWORD,
-                usage as PCERT_ENHKEY_USAGE,
-                &raw mut size,
-            ) != 0
+            if CertGetEnhancedKeyUsage(cert, 0 as DWORD, usage as PCERT_ENHKEY_USAGE, &raw mut size)
+                != 0
             {
                 let mut i: DWORD = 0;
                 if *anyUsageAdded == 0 {
@@ -3434,11 +3662,7 @@ unsafe extern "C" fn display_cert_usages(
                         IDS_CERT_INFO_PURPOSES as _,
                         &raw mut parFmt,
                     );
-                    add_unformatted_text_to_control(
-                        text,
-                        &raw mut nl as LPCWSTR,
-                        1 as LONG,
-                    );
+                    add_unformatted_text_to_control(text, &raw mut nl as LPCWSTR, 1 as LONG);
                     *anyUsageAdded = TRUE as BOOL;
                 }
                 memset(
@@ -3520,11 +3744,8 @@ unsafe extern "C" fn set_policy_text(
         display_app_usages(text, (*pCertViewInfo).pCertContext, &raw mut anyUsageAdded);
     }
     if includeCertUsages != 0 {
-        badUsages = display_cert_usages(
-            text,
-            (*pCertViewInfo).pCertContext,
-            &raw mut anyUsageAdded,
-        );
+        badUsages =
+            display_cert_usages(text, (*pCertViewInfo).pCertContext, &raw mut anyUsageAdded);
     }
     if badUsages != 0 {
         let mut parFmt: PARAFORMAT2 = core::mem::zeroed();
@@ -3595,9 +3816,9 @@ unsafe extern "C" fn get_cps_str_from_qualifier(qualifier: *const CRYPT_OBJID_BL
             core::ptr::null_mut(),
             0 as DWORD,
         );
-        qualifierStr = malloc(
-            (size as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t),
-        ) as LPWSTR;
+        qualifierStr =
+            malloc((size as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t))
+                as LPWSTR;
         if !qualifierStr.is_null() {
             CertRDNValueToStrW(
                 (*qualifierValue).dwValueType,
@@ -3611,14 +3832,22 @@ unsafe extern "C" fn get_cps_str_from_qualifier(qualifier: *const CRYPT_OBJID_BL
     return qualifierStr as *mut WCHAR;
 }
 
-unsafe extern "C" fn get_user_notice_from_qualifier(qualifier: *const CRYPT_OBJID_BLOB) -> *mut WCHAR {
+unsafe extern "C" fn get_user_notice_from_qualifier(
+    qualifier: *const CRYPT_OBJID_BLOB,
+) -> *mut WCHAR {
     let mut str: LPWSTR = core::ptr::null_mut();
     let mut qualifierValue: *mut CERT_POLICY_QUALIFIER_USER_NOTICE = core::ptr::null_mut();
     let mut size: DWORD = 0;
-    if CryptDecodeObjectEx(X509_ASN_ENCODING,
-     X509_PKIX_POLICY_QUALIFIER_USERNOTICE,
-     (*qualifier).pbData, (*qualifier).cbData, CRYPT_DECODE_ALLOC_FLAG, core::ptr::null_mut(),
-     &raw mut qualifierValue as *mut ::core::ffi::c_void, &raw mut size) != 0
+    if CryptDecodeObjectEx(
+        X509_ASN_ENCODING,
+        X509_PKIX_POLICY_QUALIFIER_USERNOTICE,
+        (*qualifier).pbData,
+        (*qualifier).cbData,
+        CRYPT_DECODE_ALLOC_FLAG,
+        core::ptr::null_mut(),
+        &raw mut qualifierValue as *mut ::core::ffi::c_void,
+        &raw mut size,
+    ) != 0
     {
         str = wcsdup((*qualifierValue).pszDisplayText);
         LocalFree(qualifierValue as HLOCAL);
@@ -3655,10 +3884,8 @@ unsafe extern "C" fn set_issuer_statement(
             let mut qualifier: *mut CRYPT_OBJID_BLOB = ::core::ptr::null_mut::<CRYPT_OBJID_BLOB>();
             let mut cps: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
             let mut userNotice: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
-            qualifier = find_policy_qualifier(
-                policies,
-                szOID_PKIX_POLICY_QUALIFIER_CPS.as_ptr() as LPCSTR,
-            );
+            qualifier =
+                find_policy_qualifier(policies, szOID_PKIX_POLICY_QUALIFIER_CPS.as_ptr() as LPCSTR);
             if !qualifier.is_null() {
                 cps = get_cps_str_from_qualifier(qualifier) as LPWSTR;
             }
@@ -3842,9 +4069,21 @@ unsafe extern "C" fn add_date_string_to_control(hwnd: HWND, fileTime: *const FIL
     let mut date: [WCHAR; 80] = [0; 80];
     let mut sysTime: SYSTEMTIME = core::mem::zeroed();
 
-    GetLocaleInfoW(LOCALE_SYSTEM_DEFAULT, LOCALE_SSHORTDATE, dateFmt.as_mut_ptr(), ARRAY_SIZE!(dateFmt) as core::ffi::c_int);
+    GetLocaleInfoW(
+        LOCALE_SYSTEM_DEFAULT,
+        LOCALE_SSHORTDATE,
+        dateFmt.as_mut_ptr(),
+        ARRAY_SIZE!(dateFmt) as core::ffi::c_int,
+    );
     FileTimeToSystemTime(fileTime, &mut sysTime);
-    GetDateFormatW(LOCALE_SYSTEM_DEFAULT, 0, &mut sysTime, dateFmt.as_ptr(), date.as_mut_ptr(), ARRAY_SIZE!(date) as core::ffi::c_int);
+    GetDateFormatW(
+        LOCALE_SYSTEM_DEFAULT,
+        0,
+        &mut sysTime,
+        dateFmt.as_ptr(),
+        date.as_mut_ptr(),
+        ARRAY_SIZE!(date) as core::ffi::c_int,
+    );
     add_unformatted_text_to_control(hwnd, date.as_ptr(), lstrlenW(date.as_ptr()) as LONG);
 }
 
@@ -3900,14 +4139,13 @@ unsafe extern "C" fn set_cert_validity_period(mut hwnd: HWND, mut cert: PCCERT_C
         core::ptr::addr_of_mut!(charFmt) as LPARAM,
     );
     add_date_string_to_control(text, core::ptr::addr_of!((*(*cert).pCertInfo).NotAfter));
-    add_unformatted_text_to_control(
-        text,
-        core::ptr::addr_of_mut!(nl) as LPCWSTR,
-        1 as LONG,
-    );
+    add_unformatted_text_to_control(text, core::ptr::addr_of_mut!(nl) as LPCWSTR, 1 as LONG);
 }
 
-unsafe extern "C" fn set_general_info(hwnd: HWND, pCertViewInfo: PCCRYPTUI_VIEWCERTIFICATE_STRUCTW) {
+unsafe extern "C" fn set_general_info(
+    hwnd: HWND,
+    pCertViewInfo: PCCRYPTUI_VIEWCERTIFICATE_STRUCTW,
+) {
     set_cert_info(hwnd, pCertViewInfo);
     set_cert_name_string(
         hwnd,
@@ -3924,7 +4162,12 @@ unsafe extern "C" fn set_general_info(hwnd: HWND, pCertViewInfo: PCCRYPTUI_VIEWC
     set_cert_validity_period(hwnd, (*pCertViewInfo).pCertContext);
 }
 
-unsafe extern "system" fn user_notice_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn user_notice_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
     let mut text: HWND;
     let mut issuerStatement: *mut IssuerStatement;
@@ -4000,7 +4243,10 @@ unsafe extern "system" fn general_dlg_proc(
             if (*pCertViewInfo).dwFlags & CRYPTUI_DISABLE_ADDTOSTORE as DWORD != 0 {
                 ShowWindow(GetDlgItem(hwnd, (IDC_ADDTOSTORE as i32)), (FALSE as i32));
             }
-            EnableWindow(GetDlgItem(hwnd, (IDC_ISSUERSTATEMENT as i32)), (FALSE) as BOOL);
+            EnableWindow(
+                GetDlgItem(hwnd, (IDC_ISSUERSTATEMENT as i32)),
+                (FALSE) as BOOL,
+            );
             set_general_info(hwnd, pCertViewInfo);
         }
         WM_COMMAND => match wp {
@@ -4022,10 +4268,7 @@ unsafe extern "system" fn general_dlg_proc(
                         show_user_notice(hwnd, issuerStatement);
                     } else if !(*issuerStatement).cps.is_null() {
                         let mut bctx: *mut IBindCtx = ::core::ptr::null_mut::<IBindCtx>();
-                        CreateBindCtx(
-                            0 as DWORD,
-                            core::ptr::addr_of_mut!(bctx),
-                        );
+                        CreateBindCtx(0 as DWORD, core::ptr::addr_of_mut!(bctx));
                         HlinkSimpleNavigateToString(
                             (*issuerStatement).cps as LPCWSTR,
                             ::core::ptr::null::<WCHAR>(),
@@ -4078,13 +4321,10 @@ unsafe extern "C" fn init_general_page(
     );
     (*page).dwSize = ::core::mem::size_of::<PROPSHEETPAGEW>() as DWORD;
     (*page).dwFlags = PSP_USECALLBACK as DWORD;
-    (*page).pfnCallback = Some(
-        general_callback_proc,
-    );
+    (*page).pfnCallback = Some(general_callback_proc);
     (*page).hInstance = hInstance;
     (*page).__bindgen_anon_1.pszTemplate = MAKEINTRESOURCEW!(IDD_GENERAL);
-    (*page).pfnDlgProc =
-        Some(general_dlg_proc);
+    (*page).pfnDlgProc = Some(general_dlg_proc);
     (*page).lParam = pCertViewInfo as LPARAM;
 }
 
@@ -4099,7 +4339,9 @@ unsafe extern "C" fn field_format_version(cert: PCCERT_CONTEXT) -> *mut WCHAR {
 }
 
 unsafe extern "C" fn format_hex_string(pb: *mut core::ffi::c_void, cb: DWORD) -> *mut WCHAR {
-    let buf: *mut WCHAR = malloc((cb as usize * 3 as usize + 1 as usize) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+    let buf: *mut WCHAR =
+        malloc((cb as usize * 3 as usize + 1 as usize) * core::mem::size_of::<WCHAR>())
+            as *mut WCHAR;
 
     if !buf.is_null() {
         static mut FMT: [u16; 6] = [0x0025u16, 0x0030, 0x0032, 0x0078, 0x0020, 0x0000];
@@ -4109,7 +4351,12 @@ unsafe extern "C" fn format_hex_string(pb: *mut core::ffi::c_void, cb: DWORD) ->
         i = 0;
         ptr = buf;
         while i < cb {
-            swprintf(ptr, 4, core::ptr::addr_of!(FMT) as *const WCHAR, *(pb as *mut BYTE).offset(i as isize) as core::ffi::c_int);
+            swprintf(
+                ptr,
+                4,
+                core::ptr::addr_of!(FMT) as *const WCHAR,
+                *(pb as *mut BYTE).offset(i as isize) as core::ffi::c_int,
+            );
             i = i.wrapping_add(1);
             ptr = ptr.offset(3 as isize);
         }
@@ -4125,7 +4372,8 @@ unsafe extern "C" fn field_format_serial_number(cert: PCCERT_CONTEXT) -> *mut WC
 }
 
 unsafe extern "C" fn field_format_issuer(cert: PCCERT_CONTEXT) -> *mut WCHAR {
-    return get_cert_name_string(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, CERT_NAME_ISSUER_FLAG) as *mut WCHAR;
+    return get_cert_name_string(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, CERT_NAME_ISSUER_FLAG)
+        as *mut WCHAR;
 }
 
 unsafe extern "C" fn field_format_detailed_cert_name(name: PCERT_NAME_BLOB) -> *mut WCHAR {
@@ -4144,7 +4392,8 @@ unsafe extern "C" fn field_format_detailed_cert_name(name: PCERT_NAME_BLOB) -> *
             CertNameToStrW(
                 X509_ASN_ENCODING as DWORD,
                 name,
-                (CERT_X500_NAME_STR | CERT_NAME_STR_CRLF_FLAG | CERT_NAME_STR_NO_QUOTING_FLAG) as DWORD,
+                (CERT_X500_NAME_STR | CERT_NAME_STR_CRLF_FLAG | CERT_NAME_STR_NO_QUOTING_FLAG)
+                    as DWORD,
                 str as LPWSTR,
                 len,
             );
@@ -4153,7 +4402,10 @@ unsafe extern "C" fn field_format_detailed_cert_name(name: PCERT_NAME_BLOB) -> *
     str
 }
 
-unsafe extern "C" fn field_format_detailed_issuer(cert: PCCERT_CONTEXT, param: *mut core::ffi::c_void) -> *mut WCHAR {
+unsafe extern "C" fn field_format_detailed_issuer(
+    cert: PCCERT_CONTEXT,
+    param: *mut core::ffi::c_void,
+) -> *mut WCHAR {
     let _ = param;
     return field_format_detailed_cert_name(core::ptr::addr_of_mut!((*(*cert).pCertInfo).Issuer));
 }
@@ -4175,13 +4427,32 @@ unsafe extern "C" fn format_long_date(fileTime: *const FILETIME) -> *mut WCHAR {
     let mut buf: *mut WCHAR = core::ptr::null_mut();
     let mut sysTime: SYSTEMTIME = core::mem::zeroed();
 
-    GetLocaleInfoW(LOCALE_SYSTEM_DEFAULT, LOCALE_SLONGDATE, dateFmt.as_mut_ptr(), dateFmt.len() as i32);
+    GetLocaleInfoW(
+        LOCALE_SYSTEM_DEFAULT,
+        LOCALE_SLONGDATE,
+        dateFmt.as_mut_ptr(),
+        dateFmt.len() as i32,
+    );
     FileTimeToSystemTime(fileTime, &mut sysTime);
-    len = (GetDateFormatW(LOCALE_SYSTEM_DEFAULT, 0, &sysTime, dateFmt.as_ptr(), core::ptr::null_mut(), 0)) as DWORD;
+    len = (GetDateFormatW(
+        LOCALE_SYSTEM_DEFAULT,
+        0,
+        &sysTime,
+        dateFmt.as_ptr(),
+        core::ptr::null_mut(),
+        0,
+    )) as DWORD;
     if len != 0 {
         buf = malloc(len as usize * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
         if !buf.is_null() {
-            GetDateFormatW(LOCALE_SYSTEM_DEFAULT, 0, &sysTime, dateFmt.as_ptr(), buf, len as i32);
+            GetDateFormatW(
+                LOCALE_SYSTEM_DEFAULT,
+                0,
+                &sysTime,
+                dateFmt.as_ptr(),
+                buf,
+                len as i32,
+            );
         }
     }
     buf
@@ -4199,24 +4470,43 @@ unsafe extern "C" fn field_format_public_key(cert: PCCERT_CONTEXT) -> *mut WCHAR
     let mut oidInfo: PCCRYPT_OID_INFO = core::ptr::null_mut();
     let mut buf: *mut WCHAR = core::ptr::null_mut();
 
-    oidInfo = CryptFindOIDInfo(CRYPT_OID_INFO_OID_KEY,
-     (*(*cert).pCertInfo).SubjectPublicKeyInfo.Algorithm.pszObjId as *mut core::ffi::c_void, 0);
+    oidInfo = CryptFindOIDInfo(
+        CRYPT_OID_INFO_OID_KEY,
+        (*(*cert).pCertInfo).SubjectPublicKeyInfo.Algorithm.pszObjId as *mut core::ffi::c_void,
+        0,
+    );
     if !oidInfo.is_null() {
         let mut fmt: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
 
-        if LoadStringW(hInstance, IDS_FIELD_PUBLIC_KEY_FORMAT, fmt.as_mut_ptr(), ARRAY_SIZE!(fmt) as core::ffi::c_int) != 0 {
+        if LoadStringW(
+            hInstance,
+            IDS_FIELD_PUBLIC_KEY_FORMAT,
+            fmt.as_mut_ptr(),
+            ARRAY_SIZE!(fmt) as core::ffi::c_int,
+        ) != 0
+        {
             let mut len: DWORD;
 
-            len = lstrlenW(fmt.as_ptr()) as DWORD + lstrlenW((*oidInfo).pwszName) as DWORD +
-                (*(*cert).pCertInfo).SubjectPublicKeyInfo.PublicKey.cbData * 8;
+            len = lstrlenW(fmt.as_ptr()) as DWORD
+                + lstrlenW((*oidInfo).pwszName) as DWORD
+                + (*(*cert).pCertInfo).SubjectPublicKeyInfo.PublicKey.cbData * 8;
             buf = malloc(len as usize * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
             if !buf.is_null() {
                 let mut args: [DWORD_PTR; 2] = [0; 2];
                 args[0] = (*oidInfo).pwszName as DWORD_PTR;
-                args[1] = CertGetPublicKeyLength(X509_ASN_ENCODING,
-                              &mut (*(*cert).pCertInfo).SubjectPublicKeyInfo) as DWORD_PTR;
-                FormatMessageW(FORMAT_MESSAGE_FROM_STRING|FORMAT_MESSAGE_ARGUMENT_ARRAY,
-                               fmt.as_ptr() as LPCVOID, 0, 0, buf as LPWSTR, len, args.as_mut_ptr() as *mut va_list);
+                args[1] = CertGetPublicKeyLength(
+                    X509_ASN_ENCODING,
+                    &mut (*(*cert).pCertInfo).SubjectPublicKeyInfo,
+                ) as DWORD_PTR;
+                FormatMessageW(
+                    FORMAT_MESSAGE_FROM_STRING | FORMAT_MESSAGE_ARGUMENT_ARRAY,
+                    fmt.as_ptr() as LPCVOID,
+                    0,
+                    0,
+                    buf as LPWSTR,
+                    len,
+                    args.as_mut_ptr() as *mut va_list,
+                );
             }
         }
     }
@@ -4240,8 +4530,7 @@ unsafe extern "C" fn add_field_value_data(
 ) {
     (*data).fields = realloc(
         (*data).fields as *mut core::ffi::c_void,
-        (((*data).cFields + 1) as usize)
-            .wrapping_mul(core::mem::size_of::<field_value_data>()),
+        (((*data).cFields + 1) as usize).wrapping_mul(core::mem::size_of::<field_value_data>()),
     ) as *mut field_value_data;
     if !(*data).fields.is_null() {
         (*(*data).fields.offset((*data).cFields as isize)).create = create;
@@ -4274,12 +4563,9 @@ unsafe extern "C" fn add_field_and_value_to_list(
         cColumns: 0,
         puColumns: ::core::ptr::null_mut::<::core::ffi::c_uint>(),
     };
-    let mut iItem: ::core::ffi::c_int = SendMessageW(
-        hwnd,
-        LVM_GETITEMCOUNT as UINT,
-        0 as WPARAM,
-        0 as LPARAM,
-    ) as ::core::ffi::c_int;
+    let mut iItem: ::core::ffi::c_int =
+        SendMessageW(hwnd, LVM_GETITEMCOUNT as UINT, 0 as WPARAM, 0 as LPARAM)
+            as ::core::ffi::c_int;
     item.mask = (LVIF_TEXT | LVIF_PARAM) as UINT;
     item.iItem = iItem;
     item.iSubItem = 0 as ::core::ffi::c_int;
@@ -4329,11 +4615,7 @@ unsafe extern "C" fn add_string_id_and_value_to_list(
     );
 }
 
-unsafe extern "C" fn add_v1_field(
-    hwnd: HWND,
-    data: *mut detail_data,
-    field: *const v1_field,
-) {
+unsafe extern "C" fn add_v1_field(hwnd: HWND, data: *mut detail_data, field: *const v1_field) {
     let mut val: *mut WCHAR =
         ((*field).format.unwrap_unchecked())((*(*data).pCertViewInfo).pCertContext);
     if !val.is_null() {
@@ -4370,7 +4652,10 @@ unsafe extern "C" fn add_v1_fields(hwnd: HWND, data: *mut detail_data) {
     }
 }
 
-unsafe extern "C" fn crypt_format_extension(ext: *const CERT_EXTENSION, formatStrType: DWORD) -> *mut WCHAR {
+unsafe extern "C" fn crypt_format_extension(
+    ext: *const CERT_EXTENSION,
+    formatStrType: DWORD,
+) -> *mut WCHAR {
     let mut str: *mut WCHAR = core::ptr::null_mut();
     let mut size: DWORD = 0;
 
@@ -4402,18 +4687,16 @@ unsafe extern "C" fn crypt_format_extension(ext: *const CERT_EXTENSION, formatSt
     return str;
 }
 
-unsafe extern "C" fn field_format_extension_hex_with_ascii(ext: *const CERT_EXTENSION) -> *mut WCHAR {
+unsafe extern "C" fn field_format_extension_hex_with_ascii(
+    ext: *const CERT_EXTENSION,
+) -> *mut WCHAR {
     let mut str: *mut WCHAR = core::ptr::null_mut();
 
     if (*ext).Value.cbData != 0 {
         let lines: DWORD = ((*ext).Value.cbData + 7) / 8;
 
-        str = malloc(
-            ((lines * 8 * 4
-                + lines * 3
-                + 1) as usize)
-                * core::mem::size_of::<WCHAR>(),
-        ) as *mut WCHAR;
+        str = malloc(((lines * 8 * 4 + lines * 3 + 1) as usize) * core::mem::size_of::<WCHAR>())
+            as *mut WCHAR;
         if !str.is_null() {
             static fmt: [u16; 6] = [0x0025u16, 0x0030, 0x0032, 0x0078, 0x0020, 0x0000];
             let mut i: DWORD;
@@ -4438,7 +4721,11 @@ unsafe extern "C" fn field_format_extension_hex_with_ascii(ext: *const CERT_EXTE
                     static pad: [u16; 3] = [0x0020u16, 0x0020, 0x0020];
 
                     while j % 8 != 0 {
-                        memcpy((ptr).cast(), (pad.as_ptr()).cast(), core::mem::size_of_val(&pad));
+                        memcpy(
+                            (ptr).cast(),
+                            (pad.as_ptr()).cast(),
+                            core::mem::size_of_val(&pad),
+                        );
                         j += 1;
                         ptr = ptr.add(pad.len());
                     }
@@ -4572,7 +4859,10 @@ unsafe extern "C" fn add_critical_extensions(hwnd: HWND, data: *mut detail_data)
     }
 }
 
-unsafe extern "C" fn format_enhanced_key_usage_value(mut pb: *mut core::ffi::c_void, mut cb: DWORD) -> *mut WCHAR {
+unsafe extern "C" fn format_enhanced_key_usage_value(
+    mut pb: *mut core::ffi::c_void,
+    mut cb: DWORD,
+) -> *mut WCHAR {
     let mut ext: CERT_EXTENSION = CERT_EXTENSION {
         pszObjId: core::ptr::null_mut::<CHAR>(),
         fCritical: 0,
@@ -4593,7 +4883,13 @@ unsafe extern "C" fn add_properties(mut hwnd: HWND, mut data: *mut detail_data) 
     let mut cert: PCCERT_CONTEXT = (*(*data).pCertViewInfo).pCertContext;
     while (i as usize) < ARRAY_SIZE!(prop_id_map) as usize {
         let mut cb: DWORD = 0;
-        if CertGetCertificateContextProperty(cert, prop_id_map[i as usize].prop, core::ptr::null_mut(), core::ptr::addr_of_mut!(cb)) != 0 {
+        if CertGetCertificateContextProperty(
+            cert,
+            prop_id_map[i as usize].prop,
+            core::ptr::null_mut(),
+            core::ptr::addr_of_mut!(cb),
+        ) != 0
+        {
             let mut pb: *mut BYTE = core::ptr::null_mut::<BYTE>();
             let mut val: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
             /* FIXME: MS adds a separate value for the signature hash
@@ -4601,20 +4897,34 @@ unsafe extern "C" fn add_properties(mut hwnd: HWND, mut data: *mut detail_data) 
              */
             pb = malloc(cb as usize) as *mut BYTE;
             if !pb.is_null() {
-                if CertGetCertificateContextProperty(cert, prop_id_map[i as usize].prop, pb as *mut core::ffi::c_void, core::ptr::addr_of_mut!(cb)) != 0 {
+                if CertGetCertificateContextProperty(
+                    cert,
+                    prop_id_map[i as usize].prop,
+                    pb as *mut core::ffi::c_void,
+                    core::ptr::addr_of_mut!(cb),
+                ) != 0
+                {
                     if prop_id_map[i as usize].prop_is_string != 0 {
                         val = pb as LPWSTR as *mut WCHAR;
                         /* Don't double-free pb */
                         pb = core::ptr::null_mut::<BYTE>();
                     } else {
-                        val = prop_id_map[i as usize]
-                            .prop_to_value
-                            .unwrap_unchecked()(pb as *mut core::ffi::c_void, cb);
+                        val = prop_id_map[i as usize].prop_to_value.unwrap_unchecked()(
+                            pb as *mut core::ffi::c_void,
+                            cb,
+                        );
                     }
                 }
                 free(pb as *mut core::ffi::c_void);
             }
-            add_string_id_and_value_to_list(hwnd, data, prop_id_map[i as usize].id, val as LPWSTR, None, core::ptr::null_mut());
+            add_string_id_and_value_to_list(
+                hwnd,
+                data,
+                prop_id_map[i as usize].id,
+                val as LPWSTR,
+                None,
+                core::ptr::null_mut(),
+            );
         }
         i = i.wrapping_add(1);
     }
@@ -4631,13 +4941,18 @@ unsafe extern "C" fn create_show_list(hwnd: HWND, data: *mut detail_data) {
     let mut buf: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
     let mut i: core::ffi::c_int;
     i = 0 as core::ffi::c_int;
-    while (i as usize) < (core::mem::size_of::<[selection_list_item; 5]>() as usize).wrapping_div(core::mem::size_of::<selection_list_item>() as usize) {
+    while (i as usize)
+        < (core::mem::size_of::<[selection_list_item; 5]>() as usize)
+            .wrapping_div(core::mem::size_of::<selection_list_item>() as usize)
+    {
         let index: core::ffi::c_int;
         LoadStringW(
             hInstance,
             listItems[i as usize].id as UINT,
             buf.as_mut_ptr() as LPWSTR,
-            ((core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() as usize).wrapping_div(core::mem::size_of::<WCHAR>() as usize)) as core::ffi::c_int,
+            ((core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() as usize)
+                .wrapping_div(core::mem::size_of::<WCHAR>() as usize))
+                as core::ffi::c_int,
         );
         index = SendMessageW(
             cb,
@@ -4645,36 +4960,46 @@ unsafe extern "C" fn create_show_list(hwnd: HWND, data: *mut detail_data) {
             (-(1 as core::ffi::c_int)) as WPARAM,
             buf.as_mut_ptr() as LPARAM,
         ) as core::ffi::c_int;
-        SendMessageW(
-            cb,
-            CB_SETITEMDATA as UINT,
-            index as WPARAM,
-            data as LPARAM,
-        );
+        SendMessageW(cb, CB_SETITEMDATA as UINT, index as WPARAM, data as LPARAM);
         i += 1;
     }
-    SendMessageW(
-        cb,
-        CB_SETCURSEL as UINT,
-        0 as WPARAM,
-        0 as LPARAM,
-    );
+    SendMessageW(cb, CB_SETCURSEL as UINT, 0 as WPARAM, 0 as LPARAM);
 }
 
 unsafe extern "C" fn create_listview_columns(hwnd: HWND) {
     let lv: HWND = GetDlgItem(hwnd, (IDC_DETAIL_LIST as i32));
-    let mut rc: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    let mut rc: RECT = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
     let mut buf: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
     let mut column: LVCOLUMNW = core::mem::zeroed();
 
-    SendMessageW(lv, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LVS_EX_FULLROWSELECT) as LPARAM);
+    SendMessageW(
+        lv,
+        LVM_SETEXTENDEDLISTVIEWSTYLE,
+        0,
+        (LVS_EX_FULLROWSELECT) as LPARAM,
+    );
     GetWindowRect(lv, &mut rc);
-    LoadStringW(hInstance, IDS_FIELD, buf.as_mut_ptr(), ARRAY_SIZE!(buf) as i32);
+    LoadStringW(
+        hInstance,
+        IDS_FIELD,
+        buf.as_mut_ptr(),
+        ARRAY_SIZE!(buf) as i32,
+    );
     column.mask = LVCF_WIDTH | LVCF_TEXT;
     column.cx = (rc.right - rc.left) / 2 - 2;
     column.pszText = buf.as_mut_ptr();
     SendMessageW(lv, LVM_INSERTCOLUMNW, 0, &mut column as *mut _ as LPARAM);
-    LoadStringW(hInstance, IDS_VALUE, buf.as_mut_ptr(), ARRAY_SIZE!(buf) as i32);
+    LoadStringW(
+        hInstance,
+        IDS_VALUE,
+        buf.as_mut_ptr(),
+        ARRAY_SIZE!(buf) as i32,
+    );
     SendMessageW(lv, LVM_INSERTCOLUMNW, 1, &mut column as *mut _ as LPARAM);
 }
 
@@ -4695,7 +5020,8 @@ unsafe extern "C" fn create_cert_details_list(hwnd: HWND, data: *mut detail_data
 
 unsafe extern "C" fn add_purpose(hwnd: HWND, oid: LPCSTR) {
     let lv: HWND = GetDlgItem(hwnd, (IDC_CERTIFICATE_USAGES as i32));
-    let info: *mut CRYPT_OID_INFO = calloc(1, core::mem::size_of::<CRYPT_OID_INFO>() as size_t) as *mut CRYPT_OID_INFO;
+    let info: *mut CRYPT_OID_INFO =
+        calloc(1, core::mem::size_of::<CRYPT_OID_INFO>() as size_t) as *mut CRYPT_OID_INFO;
 
     if !info.is_null() {
         let oidCopy: *mut core::ffi::c_char = strdup(oid as *const core::ffi::c_char);
@@ -4706,7 +5032,8 @@ unsafe extern "C" fn add_purpose(hwnd: HWND, oid: LPCSTR) {
             (*info).cbSize = core::mem::size_of::<CRYPT_OID_INFO>() as DWORD;
             (*info).pszOID = oidCopy as LPCSTR;
             item.mask = LVIF_TEXT | LVIF_STATE | LVIF_PARAM;
-            item.state = INDEXTOSTATEIMAGEMASK!(CheckBitmapIndexChecked as ::core::ffi::c_int) as UINT;
+            item.state =
+                INDEXTOSTATEIMAGEMASK!(CheckBitmapIndexChecked as ::core::ffi::c_int) as UINT;
             item.stateMask = LVIS_STATEIMAGEMASK;
             item.iItem = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as ::core::ffi::c_int;
             item.iSubItem = 0;
@@ -4760,9 +5087,15 @@ unsafe extern "C" fn is_oid_in_list(hwnd: HWND, oid: LPCSTR) -> BOOL {
     return (find_oid_in_list(GetDlgItem(hwnd, (IDC_CERTIFICATE_USAGES as i32)), oid)
         != -1 as LONG_PTR) as BOOL;
 }
-unsafe extern "system" fn add_purpose_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn add_purpose_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
-    let mut buf: [::core::ffi::c_char; (MAX_PURPOSE + 1) as usize] = [0; (MAX_PURPOSE + 1) as usize];
+    let mut buf: [::core::ffi::c_char; (MAX_PURPOSE + 1) as usize] =
+        [0; (MAX_PURPOSE + 1) as usize];
 
     match msg {
         WM_INITDIALOG => {
@@ -4779,71 +5112,93 @@ unsafe extern "system" fn add_purpose_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM
             );
             SetWindowLongPtrW(hwnd, DWLP_USER, lp);
         }
-        WM_COMMAND => {
-            match (HIWORD!(wp)) as u32 {
-                EN_CHANGE => {
-                    if LOWORD!(wp) == (IDC_NEW_PURPOSE as u16) {
-                        let description: HWND = GetDlgItem(hwnd, (IDC_NEW_PURPOSE as i32));
-                        let lines: ::core::ffi::c_int = (SendMessageW(
-                            description,
-                            EM_GETLINECOUNT,
-                            0,
-                            0,
-                        )) as i32;
-                        ShowScrollBar(
-                            description,
-                            (SB_VERT as i32),
-                            (lines > 1) as ::core::ffi::c_int,
+        WM_COMMAND => match (HIWORD!(wp)) as u32 {
+            EN_CHANGE => {
+                if LOWORD!(wp) == (IDC_NEW_PURPOSE as u16) {
+                    let description: HWND = GetDlgItem(hwnd, (IDC_NEW_PURPOSE as i32));
+                    let lines: ::core::ffi::c_int =
+                        (SendMessageW(description, EM_GETLINECOUNT, 0, 0)) as i32;
+                    ShowScrollBar(
+                        description,
+                        (SB_VERT as i32),
+                        (lines > 1) as ::core::ffi::c_int,
+                    );
+                }
+            }
+            BN_CLICKED => match (LOWORD!(wp)) as u32 {
+                IDOK => {
+                    SendMessageA(
+                        GetDlgItem(hwnd, (IDC_NEW_PURPOSE as i32)),
+                        WM_GETTEXT,
+                        (ARRAY_SIZE!(buf)) as WPARAM,
+                        buf.as_mut_ptr() as LPARAM,
+                    );
+                    if buf[0] == 0 {
+                        EndDialog(hwnd, (IDCANCEL) as INT_PTR);
+                        ret = (TRUE) as INT_PTR;
+                    } else if is_valid_oid(buf.as_ptr()) == 0 {
+                        let mut title: [WCHAR; (MAX_STRING_LEN) as usize] =
+                            [0; (MAX_STRING_LEN) as usize];
+                        let mut error: [WCHAR; (MAX_STRING_LEN) as usize] =
+                            [0; (MAX_STRING_LEN) as usize];
+
+                        LoadStringW(
+                            hInstance,
+                            IDS_CERTIFICATE_PURPOSE_ERROR,
+                            error.as_mut_ptr(),
+                            (ARRAY_SIZE!(error)) as i32,
                         );
+                        LoadStringW(
+                            hInstance,
+                            IDS_CERTIFICATE_PROPERTIES,
+                            title.as_mut_ptr(),
+                            (ARRAY_SIZE!(title)) as i32,
+                        );
+                        MessageBoxW(hwnd, error.as_ptr(), title.as_ptr(), MB_ICONERROR | MB_OK);
+                    } else if is_oid_in_list(
+                        GetWindowLongPtrW(hwnd, DWLP_USER) as HWND,
+                        buf.as_ptr(),
+                    ) != 0
+                    {
+                        let mut title: [WCHAR; (MAX_STRING_LEN) as usize] =
+                            [0; (MAX_STRING_LEN) as usize];
+                        let mut error: [WCHAR; (MAX_STRING_LEN) as usize] =
+                            [0; (MAX_STRING_LEN) as usize];
+
+                        LoadStringW(
+                            hInstance,
+                            IDS_CERTIFICATE_PURPOSE_EXISTS,
+                            error.as_mut_ptr(),
+                            (ARRAY_SIZE!(error)) as i32,
+                        );
+                        LoadStringW(
+                            hInstance,
+                            IDS_CERTIFICATE_PROPERTIES,
+                            title.as_mut_ptr(),
+                            (ARRAY_SIZE!(title)) as i32,
+                        );
+                        MessageBoxW(
+                            hwnd,
+                            error.as_ptr(),
+                            title.as_ptr(),
+                            MB_ICONEXCLAMATION | MB_OK,
+                        );
+                    } else {
+                        let parent: HWND = GetWindowLongPtrW(hwnd, DWLP_USER) as HWND;
+
+                        add_purpose(parent, buf.as_ptr());
+                        EndDialog(hwnd, (wp) as INT_PTR);
+                        ret = (TRUE) as INT_PTR;
                     }
                 }
-                BN_CLICKED => {
-                    match (LOWORD!(wp)) as u32 {
-                        IDOK => {
-                            SendMessageA(
-                                GetDlgItem(hwnd, (IDC_NEW_PURPOSE as i32)),
-                                WM_GETTEXT,
-                                (ARRAY_SIZE!(buf)) as WPARAM,
-                                buf.as_mut_ptr() as LPARAM,
-                            );
-                            if buf[0] == 0 {
-                                EndDialog(hwnd, (IDCANCEL) as INT_PTR);
-                                ret = (TRUE) as INT_PTR;
-                            } else if is_valid_oid(buf.as_ptr()) == 0 {
-                                let mut title: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
-                                let mut error: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
-
-                                LoadStringW(hInstance, IDS_CERTIFICATE_PURPOSE_ERROR, error.as_mut_ptr(), (ARRAY_SIZE!(error)) as i32);
-                                LoadStringW(hInstance, IDS_CERTIFICATE_PROPERTIES, title.as_mut_ptr(), (ARRAY_SIZE!(title)) as i32);
-                                MessageBoxW(hwnd, error.as_ptr(), title.as_ptr(), MB_ICONERROR | MB_OK);
-                            } else if is_oid_in_list(
-                                GetWindowLongPtrW(hwnd, DWLP_USER) as HWND,
-                                buf.as_ptr(),
-                            ) != 0 {
-                                let mut title: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
-                                let mut error: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
-
-                                LoadStringW(hInstance, IDS_CERTIFICATE_PURPOSE_EXISTS, error.as_mut_ptr(), (ARRAY_SIZE!(error)) as i32);
-                                LoadStringW(hInstance, IDS_CERTIFICATE_PROPERTIES, title.as_mut_ptr(), (ARRAY_SIZE!(title)) as i32);
-                                MessageBoxW(hwnd, error.as_ptr(), title.as_ptr(), MB_ICONEXCLAMATION | MB_OK);
-                            } else {
-                                let parent: HWND = GetWindowLongPtrW(hwnd, DWLP_USER) as HWND;
-
-                                add_purpose(parent, buf.as_ptr());
-                                EndDialog(hwnd, (wp) as INT_PTR);
-                                ret = (TRUE) as INT_PTR;
-                            }
-                        }
-                        IDCANCEL => {
-                            EndDialog(hwnd, (wp) as INT_PTR);
-                            ret = (TRUE) as INT_PTR;
-                        }
-                        _ => {}
-                    }
+                IDCANCEL => {
+                    EndDialog(hwnd, (wp) as INT_PTR);
+                    ret = (TRUE) as INT_PTR;
                 }
                 _ => {}
-            }
-        }
+            },
+            _ => {}
+        },
         _ => {}
     }
     return ret;
@@ -4855,7 +5210,13 @@ unsafe extern "C" fn get_cert_property_as_string(cert: PCCERT_CONTEXT, prop: DWO
     if CertGetCertificateContextProperty(cert, prop, core::ptr::null_mut(), &mut cb) != 0 {
         name = malloc(cb as usize) as *mut WCHAR;
         if !name.is_null() {
-            if CertGetCertificateContextProperty(cert, prop, name as *mut core::ffi::c_void, &mut cb) == 0 {
+            if CertGetCertificateContextProperty(
+                cert,
+                prop,
+                name as *mut core::ffi::c_void,
+                &mut cb,
+            ) == 0
+            {
                 free(name as *mut core::ffi::c_void);
                 name = core::ptr::null_mut();
             }
@@ -4872,7 +5233,12 @@ unsafe extern "C" fn redraw_states(list: HWND, enabled: BOOL) {
         let mut change: BOOL = (FALSE) as BOOL;
         let mut state: i32;
 
-        state = SendMessageW(list, LVM_GETITEMSTATE, i as WPARAM, (LVIS_STATEIMAGEMASK) as LPARAM) as i32;
+        state = SendMessageW(
+            list,
+            LVM_GETITEMSTATE,
+            i as WPARAM,
+            (LVIS_STATEIMAGEMASK) as LPARAM,
+        ) as i32;
         /* This reverses the INDEXTOSTATEIMAGEMASK shift.  There doesn't appear
          * to be a handy macro for it.
          */
@@ -5014,7 +5380,11 @@ unsafe extern "C" fn show_cert_usages(mut hwnd: HWND, mut data: *mut edit_cert_d
             );
 
             if !info.is_null() {
-                add_known_usage(lv, info, (CheckBitmapIndexDisabledChecked) as CheckBitmapIndex);
+                add_known_usage(
+                    lv,
+                    info,
+                    (CheckBitmapIndexDisabledChecked) as CheckBitmapIndex,
+                );
             } else {
                 add_purpose(
                     hwnd,
@@ -5068,11 +5438,7 @@ unsafe extern "C" fn set_general_cert_properties(hwnd: HWND, data: *mut edit_cer
     show_cert_usages(hwnd, data);
 }
 
-unsafe extern "C" fn set_cert_string_property(
-    cert: PCCERT_CONTEXT,
-    prop: DWORD,
-    str: LPWSTR,
-) {
+unsafe extern "C" fn set_cert_string_property(cert: PCCERT_CONTEXT, prop: DWORD, str: LPWSTR) {
     if !str.is_null() && *str != 0 {
         let mut blob: CRYPT_DATA_BLOB = CRYPT_DATA_BLOB {
             cbData: 0,
@@ -5088,12 +5454,7 @@ unsafe extern "C" fn set_cert_string_property(
             &mut blob as *mut CRYPT_DATA_BLOB as *const core::ffi::c_void,
         );
     } else {
-        CertSetCertificateContextProperty(
-            cert,
-            prop,
-            0 as DWORD,
-            core::ptr::null(),
-        );
+        CertSetCertificateContextProperty(cert, prop, 0 as DWORD, core::ptr::null());
     }
 }
 
@@ -5106,13 +5467,30 @@ unsafe extern "system" fn refresh_propsheet_pages(hwnd: HWND, lParam: LPARAM) ->
 
 unsafe extern "C" fn apply_general_changes(hwnd: HWND) {
     let mut buf: [WCHAR; (MAX_DESCRIPTION + 1) as usize] = [0; (MAX_DESCRIPTION + 1) as usize];
-    let data: *mut edit_cert_data =
-        GetWindowLongPtrW(hwnd, DWLP_USER) as *mut edit_cert_data;
+    let data: *mut edit_cert_data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut edit_cert_data;
 
-    SendMessageW(GetDlgItem(hwnd, (IDC_FRIENDLY_NAME as i32)), WM_GETTEXT, (ARRAY_SIZE!(buf)) as WPARAM, &raw mut buf as *mut WCHAR as LPARAM);
-    set_cert_string_property((*data).cert, CERT_FRIENDLY_NAME_PROP_ID, &raw mut buf as LPWSTR);
-    SendMessageW(GetDlgItem(hwnd, (IDC_DESCRIPTION as i32)), WM_GETTEXT, (ARRAY_SIZE!(buf)) as WPARAM, &raw mut buf as *mut WCHAR as LPARAM);
-    set_cert_string_property((*data).cert, CERT_DESCRIPTION_PROP_ID, &raw mut buf as LPWSTR);
+    SendMessageW(
+        GetDlgItem(hwnd, (IDC_FRIENDLY_NAME as i32)),
+        WM_GETTEXT,
+        (ARRAY_SIZE!(buf)) as WPARAM,
+        &raw mut buf as *mut WCHAR as LPARAM,
+    );
+    set_cert_string_property(
+        (*data).cert,
+        CERT_FRIENDLY_NAME_PROP_ID,
+        &raw mut buf as LPWSTR,
+    );
+    SendMessageW(
+        GetDlgItem(hwnd, (IDC_DESCRIPTION as i32)),
+        WM_GETTEXT,
+        (ARRAY_SIZE!(buf)) as WPARAM,
+        &raw mut buf as *mut WCHAR as LPARAM,
+    );
+    set_cert_string_property(
+        (*data).cert,
+        CERT_DESCRIPTION_PROP_ID,
+        &raw mut buf as LPWSTR,
+    );
     if IsDlgButtonChecked(hwnd, (IDC_ENABLE_ALL_PURPOSES as i32)) != 0 {
         /* Setting a NULL usage removes the enhanced key usage property. */
         CertSetEnhancedKeyUsage((*data).cert, core::ptr::null_mut());
@@ -5129,7 +5507,8 @@ unsafe extern "C" fn apply_general_changes(hwnd: HWND) {
             cUsageIdentifier: 0,
             rgpszUsageIdentifier: core::ptr::null_mut(),
         };
-        let purposes: core::ffi::c_int = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as core::ffi::c_int;
+        let purposes: core::ffi::c_int =
+            SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as core::ffi::c_int;
         let mut i: core::ffi::c_int;
         let mut item: LVITEMW = core::mem::zeroed();
 
@@ -5147,7 +5526,8 @@ unsafe extern "C" fn apply_general_changes(hwnd: HWND) {
 
                     usage.rgpszUsageIdentifier = realloc(
                         usage.rgpszUsageIdentifier as *mut core::ffi::c_void,
-                        (usage.cUsageIdentifier + 1) as usize * core::mem::size_of::<*mut core::ffi::c_char>(),
+                        (usage.cUsageIdentifier + 1) as usize
+                            * core::mem::size_of::<*mut core::ffi::c_char>(),
                     ) as *mut LPSTR;
                     if !usage.rgpszUsageIdentifier.is_null() {
                         let idx = usage.cUsageIdentifier as isize;
@@ -5194,39 +5574,23 @@ unsafe extern "system" fn cert_properties_general_dlg_proc(
                 0 as LPARAM,
             );
             ShowScrollBar(description, (SB_VERT as i32), (FALSE) as BOOL);
-            editData = malloc(core::mem::size_of::<edit_cert_data>() as usize)
-                as *mut edit_cert_data;
+            editData =
+                malloc(core::mem::size_of::<edit_cert_data>() as usize) as *mut edit_cert_data;
             if !editData.is_null() {
-                (*editData).imageList = ImageList_Create(
-                    16,
-                    16,
-                    (ILC_COLOR4 | ILC_MASK) as UINT,
-                    4,
-                    0,
-                );
+                (*editData).imageList =
+                    ImageList_Create(16, 16, (ILC_COLOR4 | ILC_MASK) as UINT, 4, 0);
                 if !(*editData).imageList.is_null() {
                     let mut bmp: HBITMAP = core::ptr::null_mut();
-                    let mut backColor: COLORREF = RGB!(
-                        255,
-                        0,
-                        255,
-                    );
+                    let mut backColor: COLORREF = RGB!(255, 0, 255,);
 
-                    bmp = LoadBitmapW(
-                        hInstance,
-                        MAKEINTRESOURCEW!(IDB_CHECKS),
-                    );
+                    bmp = LoadBitmapW(hInstance, MAKEINTRESOURCEW!(IDB_CHECKS));
                     ImageList_AddMasked((*editData).imageList, bmp, backColor);
                     DeleteObject((bmp).cast());
                     ImageList_SetBkColor((*editData).imageList, CLR_NONE);
                 }
                 (*editData).cert = (*(*detailData).pCertViewInfo).pCertContext;
                 (*editData).pfPropertiesChanged = (*detailData).pfPropertiesChanged;
-                SetWindowLongPtrW(
-                    hwnd,
-                    DWLP_USER,
-                    editData as LPARAM,
-                );
+                SetWindowLongPtrW(hwnd, DWLP_USER, editData as LPARAM);
                 set_general_cert_properties(hwnd, editData);
             }
         }
@@ -5264,12 +5628,8 @@ unsafe extern "system" fn cert_properties_general_dlg_proc(
                         // Show/hide scroll bar on description depending on how much
                         // text it has.
                         let mut description: HWND = GetDlgItem(hwnd, (IDC_DESCRIPTION as i32));
-                        let mut lines: ::core::ffi::c_int = (SendMessageW(
-                            description,
-                            EM_GETLINECOUNT,
-                            0,
-                            0,
-                        )) as i32;
+                        let mut lines: ::core::ffi::c_int =
+                            (SendMessageW(description, EM_GETLINECOUNT, 0, 0)) as i32;
 
                         ShowScrollBar(
                             description,
@@ -5278,44 +5638,41 @@ unsafe extern "system" fn cert_properties_general_dlg_proc(
                         );
                     }
                 }
-                BN_CLICKED => {
-                    match (LOWORD!(wp)) as u32 {
-                        IDC_ADD_PURPOSE => {
-                            if DialogBoxParamW(
-                                hInstance,
-                                MAKEINTRESOURCEW!(IDD_ADD_CERT_PURPOSE),
-                                hwnd,
-                                Some(
-                                    add_purpose_dlg_proc,
-                                ),
-                                hwnd as LPARAM,
-                            ) == IDOK as INT_PTR
-                            {
-                                SendMessageW(
-                                    GetParent(hwnd),
-                                    PSM_CHANGED as UINT,
-                                    hwnd as WPARAM,
-                                    0 as LPARAM,
-                                );
-                            }
-                        }
-                        IDC_ENABLE_ALL_PURPOSES
-                        | IDC_DISABLE_ALL_PURPOSES
-                        | IDC_ENABLE_SELECTED_PURPOSES => {
+                BN_CLICKED => match (LOWORD!(wp)) as u32 {
+                    IDC_ADD_PURPOSE => {
+                        if DialogBoxParamW(
+                            hInstance,
+                            MAKEINTRESOURCEW!(IDD_ADD_CERT_PURPOSE),
+                            hwnd,
+                            Some(add_purpose_dlg_proc),
+                            hwnd as LPARAM,
+                        ) == IDOK as INT_PTR
+                        {
                             SendMessageW(
                                 GetParent(hwnd),
                                 PSM_CHANGED as UINT,
                                 hwnd as WPARAM,
                                 0 as LPARAM,
                             );
-                            select_purposes(
-                                hwnd,
-                                (LOWORD!(wp) as ::core::ffi::c_int - (IDC_ENABLE_ALL_PURPOSES as i32)) as PurposeSelection,
-                            );
                         }
-                        _ => {}
                     }
-                }
+                    IDC_ENABLE_ALL_PURPOSES
+                    | IDC_DISABLE_ALL_PURPOSES
+                    | IDC_ENABLE_SELECTED_PURPOSES => {
+                        SendMessageW(
+                            GetParent(hwnd),
+                            PSM_CHANGED as UINT,
+                            hwnd as WPARAM,
+                            0 as LPARAM,
+                        );
+                        select_purposes(
+                            hwnd,
+                            (LOWORD!(wp) as ::core::ffi::c_int - (IDC_ENABLE_ALL_PURPOSES as i32))
+                                as PurposeSelection,
+                        );
+                    }
+                    _ => {}
+                },
                 _ => {}
             }
         }
@@ -5323,7 +5680,11 @@ unsafe extern "system" fn cert_properties_general_dlg_proc(
     }
     return 0 as INT_PTR;
 }
-unsafe extern "system" fn cert_properties_general_callback(mut hwnd: HWND, mut msg: UINT, mut page: *mut PROPSHEETPAGEW) -> UINT {
+unsafe extern "system" fn cert_properties_general_callback(
+    mut hwnd: HWND,
+    mut msg: UINT,
+    mut page: *mut PROPSHEETPAGEW,
+) -> UINT {
     let mut lv: HWND = ::core::ptr::null_mut::<HWND__>();
     let mut cItem: ::core::ffi::c_int = 0;
     let mut i: ::core::ffi::c_int = 0;
@@ -5331,8 +5692,7 @@ unsafe extern "system" fn cert_properties_general_callback(mut hwnd: HWND, mut m
     match msg {
         PSPCB_RELEASE => {
             lv = GetDlgItem(hwnd, (IDC_CERTIFICATE_USAGES as i32));
-            cItem = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0)
-                as ::core::ffi::c_int;
+            cItem = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as ::core::ffi::c_int;
             i = 0 as ::core::ffi::c_int;
             while i < cItem {
                 let mut item: LVITEMW = tagLVITEMW {
@@ -5365,7 +5725,9 @@ unsafe extern "system" fn cert_properties_general_callback(mut hwnd: HWND, mut m
                     if (*info).cbSize as usize == ::core::mem::size_of::<CRYPT_OID_INFO>() as usize
                         && (*info).dwGroupId == 0
                     {
-                        free((*info).pszOID as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void);
+                        free(
+                            (*info).pszOID as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
+                        );
                         free(info as *mut ::core::ffi::c_void);
                     }
                 }
@@ -5458,10 +5820,7 @@ unsafe extern "system" fn detail_dlg_proc(
                 );
             }
             if ((*(*data).pCertViewInfo).dwFlags & CRYPTUI_DISABLE_EXPORT) != 0 {
-                EnableWindow(
-                    GetDlgItem(hwnd, (IDC_EXPORT as i32)),
-                    (FALSE) as BOOL,
-                );
+                EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT as i32)), (FALSE) as BOOL);
             }
         }
         WM_NOTIFY => {
@@ -5473,11 +5832,9 @@ unsafe extern "system" fn detail_dlg_proc(
                 && (*nm).hdr.code == (LVN_ITEMCHANGED) as u32
             {
                 data = (*nm).lParam as *mut detail_data;
-                if (*nm).iItem >= 0
-                    && !data.is_null()
-                    && (*nm).iItem < (*data).cFields
-                {
-                    let mut buf: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
+                if (*nm).iItem >= 0 && !data.is_null() && (*nm).iItem < (*data).cFields {
+                    let mut buf: [WCHAR; (MAX_STRING_LEN) as usize] =
+                        [0; (MAX_STRING_LEN) as usize];
                     let mut val: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
                     let mut valueCtl: HWND = GetDlgItem(hwnd, (IDC_DETAIL_VALUE as i32));
                     if (*(*data).fields.offset((*nm).iItem as isize))
@@ -5498,12 +5855,8 @@ unsafe extern "system" fn detail_dlg_proc(
                         item.pszText = &raw mut buf as *mut WCHAR;
                         item.iItem = (*nm).iItem;
                         item.iSubItem = 1;
-                        res = SendMessageW(
-                            list,
-                            LVM_GETITEMW,
-                            0,
-                            &raw mut item as LPARAM,
-                        ) as ::core::ffi::c_int;
+                        res = SendMessageW(list, LVM_GETITEMW, 0, &raw mut item as LPARAM)
+                            as ::core::ffi::c_int;
                         if res != 0 {
                             val = &raw mut buf as *mut WCHAR;
                         }
@@ -5511,12 +5864,7 @@ unsafe extern "system" fn detail_dlg_proc(
                     /* Select all the text in the control, the next update will
                      * replace it
                      */
-                    SendMessageW(
-                        valueCtl,
-                        EM_SETSEL,
-                        0,
-                        -1,
-                    );
+                    SendMessageW(valueCtl, EM_SETSEL, 0, -1);
                     add_unformatted_text_to_control(
                         valueCtl,
                         val as LPCWSTR,
@@ -5536,43 +5884,22 @@ unsafe extern "system" fn detail_dlg_proc(
             __c if __c == IDC_EXPORT as _ => {
                 let mut cb: HWND = GetDlgItem(hwnd, (IDC_DETAIL_SELECT as i32));
                 let mut info: CRYPTUI_WIZ_EXPORT_INFO = ::core::mem::zeroed();
-                data = SendMessageW(
-                    cb,
-                    CB_GETITEMDATA,
-                    0,
-                    0,
-                ) as *mut detail_data;
+                data = SendMessageW(cb, CB_GETITEMDATA, 0, 0) as *mut detail_data;
                 info.dwSize = ::core::mem::size_of::<CRYPTUI_WIZ_EXPORT_INFO>() as DWORD;
                 info.pwszExportFileName = ::core::ptr::null::<WCHAR>();
                 info.dwSubjectChoice = CRYPTUI_WIZ_EXPORT_CERT_CONTEXT;
                 info.__bindgen_anon_1.pCertContext = (*(*data).pCertViewInfo).pCertContext;
                 info.cStores = 0;
-                CryptUIWizExport(
-                    0,
-                    hwnd,
-                    (NULL).cast_const().cast(),
-                    &raw mut info,
-                    NULL,
-                );
+                CryptUIWizExport(0, hwnd, (NULL).cast_const().cast(), &raw mut info, NULL);
             }
             __c if __c == IDC_EDITPROPERTIES as _ => {
                 let mut cb_0: HWND = GetDlgItem(hwnd, (IDC_DETAIL_SELECT as i32));
                 let mut curSel: ::core::ffi::c_int = 0;
-                curSel = SendMessageW(
-                    cb_0,
-                    CB_GETCURSEL,
-                    0,
-                    0,
-                ) as ::core::ffi::c_int;
+                curSel = SendMessageW(cb_0, CB_GETCURSEL, 0, 0) as ::core::ffi::c_int;
                 /* Actually, any index will do, since they all store the same
                  * data value
                  */
-                data = SendMessageW(
-                    cb_0,
-                    CB_GETITEMDATA,
-                    curSel as WPARAM,
-                    0,
-                ) as *mut detail_data;
+                data = SendMessageW(cb_0, CB_GETITEMDATA, curSel as WPARAM, 0) as *mut detail_data;
                 show_edit_cert_properties_dialog(GetParent(hwnd), data);
             }
             v if v == ((CBN_SELCHANGE << 16) | IDC_DETAIL_SELECT) as WPARAM => {
@@ -5587,7 +5914,11 @@ unsafe extern "system" fn detail_dlg_proc(
     }
     return 0 as INT_PTR;
 }
-unsafe extern "system" fn detail_callback(hwnd: HWND, msg: UINT, page: *mut PROPSHEETPAGEW) -> UINT {
+unsafe extern "system" fn detail_callback(
+    hwnd: HWND,
+    msg: UINT,
+    page: *mut PROPSHEETPAGEW,
+) -> UINT {
     let mut data: *mut detail_data;
 
     match msg {
@@ -5607,8 +5938,7 @@ unsafe extern "C" fn init_detail_page(
     page: *mut PROPSHEETPAGEW,
 ) -> BOOL {
     let mut ret: BOOL;
-    let data: *mut detail_data =
-        malloc(core::mem::size_of::<detail_data>()) as *mut detail_data;
+    let data: *mut detail_data = malloc(core::mem::size_of::<detail_data>()) as *mut detail_data;
 
     if !data.is_null() {
         (*data).pCertViewInfo = pCertViewInfo;
@@ -5661,13 +5991,20 @@ unsafe extern "C" fn lparam_to_index(data: *mut hierarchy_data, lp: LPARAM) -> D
     return (lp >> 1) as DWORD;
 }
 
-unsafe extern "C" fn get_hierarchy_data_from_tree_item(tree: HWND, mut hItem: HTREEITEM) -> *mut hierarchy_data {
+unsafe extern "C" fn get_hierarchy_data_from_tree_item(
+    tree: HWND,
+    mut hItem: HTREEITEM,
+) -> *mut hierarchy_data {
     let mut data: *mut hierarchy_data = core::ptr::null_mut();
     let mut root_local: HTREEITEM = core::ptr::null_mut();
 
     loop {
-        let parent: HTREEITEM = SendMessageW(tree, TVM_GETNEXTITEM,
-         (TVGN_PARENT) as WPARAM, hItem as LPARAM) as HTREEITEM;
+        let parent: HTREEITEM = SendMessageW(
+            tree,
+            TVM_GETNEXTITEM,
+            (TVGN_PARENT) as WPARAM,
+            hItem as LPARAM,
+        ) as HTREEITEM;
 
         if parent.is_null() {
             root_local = hItem;
@@ -5689,7 +6026,8 @@ unsafe extern "C" fn get_hierarchy_data_from_tree_item(tree: HWND, mut hItem: HT
 }
 
 unsafe extern "C" fn get_cert_display_name(cert: PCCERT_CONTEXT) -> *mut WCHAR {
-    let mut name: *mut WCHAR = get_cert_property_as_string(cert, CERT_FRIENDLY_NAME_PROP_ID as DWORD);
+    let mut name: *mut WCHAR =
+        get_cert_property_as_string(cert, CERT_FRIENDLY_NAME_PROP_ID as DWORD);
     if name.is_null() {
         name = get_cert_name_string(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE as DWORD, 0 as DWORD)
             as *mut WCHAR;
@@ -5729,11 +6067,8 @@ unsafe extern "C" fn show_cert_chain(hwnd: HWND, data: *mut hierarchy_data) {
 
             tvis.hParent = parent;
             tvis.hInsertAfter = TVI_LAST;
-            tvis.__bindgen_anon_1.item.mask = (TVIF_TEXT
-                | TVIF_STATE
-                | TVIF_IMAGE
-                | TVIF_SELECTEDIMAGE
-                | TVIF_PARAM) as UINT;
+            tvis.__bindgen_anon_1.item.mask =
+                (TVIF_TEXT | TVIF_STATE | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM) as UINT;
             tvis.__bindgen_anon_1.item.pszText = name;
             tvis.__bindgen_anon_1.item.state = TVIS_EXPANDED as UINT;
             tvis.__bindgen_anon_1.item.stateMask = TVIS_EXPANDED as UINT;
@@ -5775,12 +6110,7 @@ unsafe extern "C" fn show_cert_chain(hwnd: HWND, data: *mut hierarchy_data) {
 }
 
 unsafe extern "C" fn set_certificate_status(mut hwnd: HWND, mut cert: *const CRYPT_PROVIDER_CERT) {
-    SendMessageW(
-        hwnd,
-        EM_SETSEL as UINT,
-        0 as WPARAM,
-        -(1 as LPARAM),
-    );
+    SendMessageW(hwnd, EM_SETSEL as UINT, 0 as WPARAM, -(1 as LPARAM));
     if (*cert).dwConfidence & CERT_CONFIDENCE_SIG as DWORD == 0 {
         add_string_resource_to_control(hwnd, (IDS_CERTIFICATE_BAD_SIGNATURE as i32));
     } else if (*cert).dwConfidence & CERT_CONFIDENCE_TIME as DWORD == 0 {
@@ -5794,7 +6124,10 @@ unsafe extern "C" fn set_certificate_status(mut hwnd: HWND, mut cert: *const CRY
     }
 }
 
-unsafe extern "C" fn set_certificate_status_for_end_cert(mut hwnd: HWND, mut pCertViewInfo: PCCRYPTUI_VIEWCERTIFICATE_STRUCTW) {
+unsafe extern "C" fn set_certificate_status_for_end_cert(
+    mut hwnd: HWND,
+    mut pCertViewInfo: PCCRYPTUI_VIEWCERTIFICATE_STRUCTW,
+) {
     let mut status: HWND = GetDlgItem(hwnd, (IDC_CERTIFICATESTATUSTEXT as i32));
     let mut provSigner: *mut CRYPT_PROVIDER_SGNR = WTHelperGetProvSignerFromChain(
         (*pCertViewInfo).__bindgen_anon_1.pCryptProviderData as *mut CRYPT_PROVIDER_DATA,
@@ -5802,13 +6135,17 @@ unsafe extern "C" fn set_certificate_status_for_end_cert(mut hwnd: HWND, mut pCe
         (*pCertViewInfo).fCounterSigner,
         (*pCertViewInfo).idxCounterSigner,
     );
-    let mut provCert: *mut CRYPT_PROVIDER_CERT = WTHelperGetProvCertFromChain(provSigner, (*pCertViewInfo).idxCert);
+    let mut provCert: *mut CRYPT_PROVIDER_CERT =
+        WTHelperGetProvCertFromChain(provSigner, (*pCertViewInfo).idxCert);
     set_certificate_status(status, provCert);
 }
 
 unsafe extern "C" fn show_cert_hierarchy(hwnd: HWND, data: *mut hierarchy_data) {
     /* Disable view certificate button until a certificate is selected */
-    EnableWindow(GetDlgItem(hwnd, (IDC_VIEWCERTIFICATE as i32)), (FALSE) as BOOL);
+    EnableWindow(
+        GetDlgItem(hwnd, (IDC_VIEWCERTIFICATE as i32)),
+        (FALSE) as BOOL,
+    );
     show_cert_chain(hwnd, data);
     set_certificate_status_for_end_cert(hwnd, (*data).pCertViewInfo);
 }
@@ -5845,7 +6182,8 @@ unsafe extern "C" fn show_dialog_for_selected_cert(hwnd: HWND) {
         let mut changed: BOOL = (FALSE) as BOOL;
 
         provSigner = WTHelperGetProvSignerFromChain(
-            (*(*data).pCertViewInfo).__bindgen_anon_1.pCryptProviderData as *mut CRYPT_PROVIDER_DATA,
+            (*(*data).pCertViewInfo).__bindgen_anon_1.pCryptProviderData
+                as *mut CRYPT_PROVIDER_DATA,
             (*(*data).pCertViewInfo).idxSigner,
             (*(*data).pCertViewInfo).fCounterSigner,
             (*(*data).pCertViewInfo).idxCounterSigner,
@@ -5929,11 +6267,7 @@ unsafe extern "system" fn hierarchy_dlg_proc(
                 }
                 x if x == NM_DBLCLK as i32 => {
                     show_dialog_for_selected_cert(hwnd);
-                    SetWindowLongPtrW(
-                        hwnd,
-                        DWLP_MSGRESULT,
-                        1 as LONG_PTR,
-                    );
+                    SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, 1 as LONG_PTR);
                     ret = 1 as INT_PTR;
                 }
                 _ => {}
@@ -5973,7 +6307,11 @@ unsafe extern "system" fn hierarchy_dlg_proc(
     return ret;
 }
 
-unsafe extern "system" fn hierarchy_callback(hwnd: HWND, msg: UINT, page: *mut PROPSHEETPAGEW) -> UINT {
+unsafe extern "system" fn hierarchy_callback(
+    hwnd: HWND,
+    msg: UINT,
+    page: *mut PROPSHEETPAGEW,
+) -> UINT {
     let mut data: *mut hierarchy_data = core::ptr::null_mut();
     match msg {
         PSPCB_RELEASE => {
@@ -6011,12 +6349,15 @@ unsafe extern "C" fn init_hierarchy_page(
             (*data).selectedCert = 0xffffffff as DWORD;
             bmp = LoadBitmapW(
                 hInstance,
-                (IDB_SMALL_ICONS as DWORD_PTR & 0xffff as DWORD_PTR) as WORD as ULONG_PTR
-                    as LPWSTR as LPCWSTR,
+                (IDB_SMALL_ICONS as DWORD_PTR & 0xffff as DWORD_PTR) as WORD as ULONG_PTR as LPWSTR
+                    as LPCWSTR,
             );
             ImageList_AddMasked((*data).imageList, bmp, backColor);
             DeleteObject(bmp as HGDIOBJ);
-            ImageList_SetBkColor((*data).imageList, (CLR_NONE as ::core::ffi::c_int) as COLORREF);
+            ImageList_SetBkColor(
+                (*data).imageList,
+                (CLR_NONE as ::core::ffi::c_int) as COLORREF,
+            );
             memset(
                 page as *mut ::core::ffi::c_void,
                 0 as ::core::ffi::c_int,
@@ -6025,9 +6366,9 @@ unsafe extern "C" fn init_hierarchy_page(
             (*page).dwSize = ::core::mem::size_of::<PROPSHEETPAGEW>() as DWORD;
             (*page).dwFlags = PSP_USECALLBACK as DWORD;
             (*page).hInstance = hInstance;
-            (*page).__bindgen_anon_1.pszTemplate = (IDD_HIERARCHY as DWORD_PTR
-                & 0xffff as DWORD_PTR) as WORD
-                as ULONG_PTR as LPWSTR as LPCWSTR;
+            (*page).__bindgen_anon_1.pszTemplate =
+                (IDD_HIERARCHY as DWORD_PTR & 0xffff as DWORD_PTR) as WORD as ULONG_PTR as LPWSTR
+                    as LPCWSTR;
             (*page).pfnDlgProc = Some(hierarchy_dlg_proc);
             (*page).lParam = data as LPARAM;
             (*page).pfnCallback = Some(hierarchy_callback);
@@ -6039,14 +6380,23 @@ unsafe extern "C" fn init_hierarchy_page(
     return ret;
 }
 
-unsafe extern "system" fn cert_prop_sheet_proc(hwnd: HWND, msg: UINT, lp: LPARAM) -> core::ffi::c_int {
+unsafe extern "system" fn cert_prop_sheet_proc(
+    hwnd: HWND,
+    msg: UINT,
+    lp: LPARAM,
+) -> core::ffi::c_int {
     let mut rc: RECT = core::mem::zeroed();
 
     match msg {
         PSCB_INITIALIZED => {
             /* Get cancel button's position.. */
             GetWindowRect(GetDlgItem(hwnd, (IDCANCEL as i32)), &mut rc);
-            MapWindowPoints(core::ptr::null_mut(), hwnd, &mut rc as *mut RECT as *mut POINT, 2);
+            MapWindowPoints(
+                core::ptr::null_mut(),
+                hwnd,
+                &mut rc as *mut RECT as *mut POINT,
+                2,
+            );
             /* hide the cancel button.. */
             ShowWindow(GetDlgItem(hwnd, (IDCANCEL as i32)), (FALSE as i32));
             /* and move the OK button to the cancel button's original position. */
@@ -6070,7 +6420,9 @@ unsafe extern "C" fn show_cert_dialog(
     provCert: *mut CRYPT_PROVIDER_CERT,
     pfPropertiesChanged: *mut BOOL,
 ) -> BOOL {
-    static riched: [u16; 9] = [0x0072u16, 0x0069, 0x0063, 0x0068, 0x0065, 0x0064, 0x0032, 0x0030, 0x0000];
+    static riched: [u16; 9] = [
+        0x0072u16, 0x0069, 0x0063, 0x0068, 0x0065, 0x0064, 0x0032, 0x0030, 0x0000,
+    ];
     let mut nPages: DWORD;
     let mut pages: *mut PROPSHEETPAGEW;
     let mut ret: BOOL = FALSE as BOOL;
@@ -6083,9 +6435,9 @@ unsafe extern "C" fn show_cert_dialog(
     if ((*pCertViewInfo).dwFlags & (CRYPTUI_HIDE_HIERARCHYPAGE) as DWORD) == 0 {
         nPages = nPages.wrapping_add(1);
     }
-    pages = malloc(
-        (nPages as size_t).wrapping_mul((core::mem::size_of::<PROPSHEETPAGEW>()) as size_t),
-    ) as *mut PROPSHEETPAGEW;
+    pages =
+        malloc((nPages as size_t).wrapping_mul((core::mem::size_of::<PROPSHEETPAGEW>()) as size_t))
+            as *mut PROPSHEETPAGEW;
     if !pages.is_null() {
         let mut hdr: PROPSHEETHEADERW = core::mem::zeroed();
         let mut init: *mut CRYPTUI_INITDIALOG_STRUCT = core::ptr::null_mut();
@@ -6152,7 +6504,8 @@ unsafe extern "C" fn show_cert_dialog(
                      */
                     hdr.__bindgen_anon_2.nStartPage = (*pCertViewInfo)
                         .nStartPage
-                        .wrapping_add(hdr.nPages as DWORD) as UINT;
+                        .wrapping_add(hdr.nPages as DWORD)
+                        as UINT;
                 } else {
                     hdr.__bindgen_anon_2.nStartPage = (*pCertViewInfo).nStartPage as UINT;
                 }
@@ -6163,7 +6516,8 @@ unsafe extern "C" fn show_cert_dialog(
             }
         } else {
             /* Ignore the relative flag if there aren't any additional pages */
-            hdr.__bindgen_anon_2.nStartPage = ((*pCertViewInfo).nStartPage & (0x7fff) as DWORD) as UINT;
+            hdr.__bindgen_anon_2.nStartPage =
+                ((*pCertViewInfo).nStartPage & (0x7fff) as DWORD) as UINT;
             ret = (TRUE) as BOOL;
         }
         if ret != 0 {
@@ -6295,7 +6649,15 @@ pub unsafe extern "system" fn CryptUIDlgViewContext(
     pvReserved: LPVOID,
 ) -> BOOL {
     let mut ret: BOOL = 0;
-    WINE_TRACE!("(%ld, %p, %p, %s, %08lx, %p)\n", dwContextType, pvContext, hwnd, debugstr_w(pwszTitle as *const WCHAR), dwFlags, pvReserved);
+    WINE_TRACE!(
+        "(%ld, %p, %p, %s, %08lx, %p)\n",
+        dwContextType,
+        pvContext,
+        hwnd,
+        debugstr_w(pwszTitle as *const WCHAR),
+        dwFlags,
+        pvReserved
+    );
     match dwContextType {
         CERT_STORE_CERTIFICATE_CONTEXT => {
             let mut viewInfo: CRYPTUI_VIEWCERTIFICATE_STRUCTW = core::mem::zeroed();
@@ -6498,7 +6860,12 @@ unsafe extern "C" fn import_ctl(ctl: PCCTL_CONTEXT, hDestCertStore: HCERTSTORE) 
 unsafe extern "C" fn check_context_type(dwFlags: DWORD, type_: DWORD) -> BOOL {
     let mut ret: BOOL;
 
-    if dwFlags & (CRYPTUI_WIZ_IMPORT_ALLOW_CERT | CRYPTUI_WIZ_IMPORT_ALLOW_CRL | CRYPTUI_WIZ_IMPORT_ALLOW_CTL) != 0 {
+    if dwFlags
+        & (CRYPTUI_WIZ_IMPORT_ALLOW_CERT
+            | CRYPTUI_WIZ_IMPORT_ALLOW_CRL
+            | CRYPTUI_WIZ_IMPORT_ALLOW_CTL)
+        != 0
+    {
         match type_ {
             CERT_QUERY_CONTENT_CERT | CERT_QUERY_CONTENT_SERIALIZED_CERT => {
                 ret = (dwFlags & CRYPTUI_WIZ_IMPORT_ALLOW_CERT) as BOOL;
@@ -6526,12 +6893,7 @@ unsafe extern "C" fn check_context_type(dwFlags: DWORD, type_: DWORD) -> BOOL {
     return ret;
 }
 
-unsafe extern "C" fn import_warning(
-    dwFlags: DWORD,
-    hwnd: HWND,
-    szTitle: LPCWSTR,
-    warningID: i32,
-) {
+unsafe extern "C" fn import_warning(dwFlags: DWORD, hwnd: HWND, szTitle: LPCWSTR, warningID: i32) {
     if dwFlags & CRYPTUI_WIZ_NO_UI == 0 {
         let mut title: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
         let mut error: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
@@ -6554,12 +6916,7 @@ unsafe extern "C" fn import_warning(
             error.as_mut_ptr(),
             (ARRAY_SIZE!(error)) as i32,
         );
-        MessageBoxW(
-            hwnd,
-            error.as_ptr(),
-            pTitle,
-            MB_ICONERROR | MB_OK,
-        );
+        MessageBoxW(hwnd, error.as_ptr(), pTitle, MB_ICONERROR | MB_OK);
     }
 }
 
@@ -6570,7 +6927,12 @@ unsafe extern "C" fn import_warn_type_mismatch(dwFlags: DWORD, hwnd: HWND, szTit
 unsafe extern "C" fn check_store_context_type(dwFlags: DWORD, store: HCERTSTORE) -> BOOL {
     let mut ret: BOOL;
 
-    if dwFlags & (CRYPTUI_WIZ_IMPORT_ALLOW_CERT | CRYPTUI_WIZ_IMPORT_ALLOW_CRL | CRYPTUI_WIZ_IMPORT_ALLOW_CTL) != 0 {
+    if dwFlags
+        & (CRYPTUI_WIZ_IMPORT_ALLOW_CERT
+            | CRYPTUI_WIZ_IMPORT_ALLOW_CRL
+            | CRYPTUI_WIZ_IMPORT_ALLOW_CTL)
+        != 0
+    {
         let mut cert: PCCERT_CONTEXT;
         let mut crl: PCCRL_CONTEXT;
         let mut ctl: PCCTL_CONTEXT;
@@ -6610,7 +6972,13 @@ unsafe extern "C" fn check_store_context_type(dwFlags: DWORD, store: HCERTSTORE)
     ret
 }
 
-unsafe extern "C" fn import_store(dwFlags: DWORD, hwnd: HWND, szTitle: LPCWSTR, source: HCERTSTORE, dest: HCERTSTORE) -> BOOL {
+unsafe extern "C" fn import_store(
+    dwFlags: DWORD,
+    hwnd: HWND,
+    szTitle: LPCWSTR,
+    source: HCERTSTORE,
+    dest: HCERTSTORE,
+) -> BOOL {
     let mut ret: BOOL;
     ret = check_store_context_type(dwFlags, source);
     if ret != 0 {
@@ -6660,19 +7028,25 @@ unsafe extern "C" fn open_store_from_file(
     let mut expectedContentTypeFlags: DWORD;
 
     if dwFlags
-        & (CRYPTUI_WIZ_IMPORT_ALLOW_CERT | CRYPTUI_WIZ_IMPORT_ALLOW_CRL | CRYPTUI_WIZ_IMPORT_ALLOW_CTL)
+        & (CRYPTUI_WIZ_IMPORT_ALLOW_CERT
+            | CRYPTUI_WIZ_IMPORT_ALLOW_CRL
+            | CRYPTUI_WIZ_IMPORT_ALLOW_CTL)
         != 0
     {
-        expectedContentTypeFlags =
-            CERT_QUERY_CONTENT_FLAG_SERIALIZED_STORE | CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED | CERT_QUERY_CONTENT_FLAG_PFX;
+        expectedContentTypeFlags = CERT_QUERY_CONTENT_FLAG_SERIALIZED_STORE
+            | CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED
+            | CERT_QUERY_CONTENT_FLAG_PFX;
         if dwFlags & CRYPTUI_WIZ_IMPORT_ALLOW_CERT != 0 {
-            expectedContentTypeFlags |= CERT_QUERY_CONTENT_FLAG_CERT | CERT_QUERY_CONTENT_FLAG_SERIALIZED_CERT;
+            expectedContentTypeFlags |=
+                CERT_QUERY_CONTENT_FLAG_CERT | CERT_QUERY_CONTENT_FLAG_SERIALIZED_CERT;
         }
         if dwFlags & CRYPTUI_WIZ_IMPORT_ALLOW_CRL != 0 {
-            expectedContentTypeFlags |= CERT_QUERY_CONTENT_FLAG_SERIALIZED_CRL | CERT_QUERY_CONTENT_FLAG_CRL;
+            expectedContentTypeFlags |=
+                CERT_QUERY_CONTENT_FLAG_SERIALIZED_CRL | CERT_QUERY_CONTENT_FLAG_CRL;
         }
         if dwFlags & CRYPTUI_WIZ_IMPORT_ALLOW_CTL != 0 {
-            expectedContentTypeFlags |= CERT_QUERY_CONTENT_FLAG_CTL | CERT_QUERY_CONTENT_FLAG_SERIALIZED_CTL;
+            expectedContentTypeFlags |=
+                CERT_QUERY_CONTENT_FLAG_CTL | CERT_QUERY_CONTENT_FLAG_SERIALIZED_CTL;
         }
     } else {
         expectedContentTypeFlags = CERT_QUERY_CONTENT_FLAG_CERT
@@ -6705,7 +7079,13 @@ unsafe extern "C" fn open_store_from_file(
     return store;
 }
 
-unsafe extern "C" fn import_file(dwFlags: DWORD, hwnd: HWND, szTitle: LPCWSTR, fileName: LPCWSTR, dest: HCERTSTORE) -> BOOL {
+unsafe extern "C" fn import_file(
+    dwFlags: DWORD,
+    hwnd: HWND,
+    szTitle: LPCWSTR,
+    fileName: LPCWSTR,
+    dest: HCERTSTORE,
+) -> BOOL {
     let mut source: HCERTSTORE;
     let mut ret: BOOL;
     source = open_store_from_file(dwFlags, fileName, core::ptr::null_mut::<DWORD>());
@@ -6814,7 +7194,8 @@ unsafe extern "C" fn make_import_file_filter(mut dwFlags: DWORD) -> *mut WCHAR {
         }
         i = i.wrapping_add(1);
     }
-    filter = malloc((totalLen as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t)) as LPWSTR;
+    filter = malloc((totalLen as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t))
+        as LPWSTR;
     if !filter.is_null() {
         let mut ptr: LPWSTR;
 
@@ -6841,10 +7222,7 @@ unsafe extern "C" fn make_import_file_filter(mut dwFlags: DWORD) -> *mut WCHAR {
                 ptr = ptr.offset(1);
                 *fresh30 = 0;
                 lstrcpyW(ptr, import_filters[i as usize].filter);
-                ptr = ptr.offset(
-                    (lstrlenW(import_filters[i as usize].filter) + 1)
-                        as isize,
-                );
+                ptr = ptr.offset((lstrlenW(import_filters[i as usize].filter) + 1) as isize);
             }
             i = i.wrapping_add(1);
         }
@@ -6891,12 +7269,7 @@ unsafe extern "C" fn import_validate_filename(
             ret = (TRUE) as BOOL;
         }
         if warningID != 0 {
-            import_warning(
-                (*data).dwFlags,
-                hwnd,
-                (*data).pwszWizardTitle,
-                warningID,
-            );
+            import_warning((*data).dwFlags, hwnd, (*data).pwszWizardTitle, warningID);
         }
         CloseHandle(file);
     } else {
@@ -6933,10 +7306,7 @@ unsafe extern "C" fn import_validate_filename(
             core::ptr::null_mut(),
         );
         fullError = malloc(
-            (wcslen(error.as_ptr())
-                + wcslen(fileName)
-                + wcslen(msgBuf)
-                + 3)
+            (wcslen(error.as_ptr()) + wcslen(fileName) + wcslen(msgBuf) + 3)
                 * core::mem::size_of::<WCHAR>(),
         ) as LPWSTR;
         if !fullError.is_null() {
@@ -6951,12 +7321,7 @@ unsafe extern "C" fn import_validate_filename(
             *ptr = '\n' as WCHAR;
             ptr = ptr.add(1);
             lstrcpyW(ptr, msgBuf);
-            MessageBoxW(
-                hwnd,
-                fullError,
-                pTitle,
-                MB_ICONERROR | MB_OK,
-            );
+            MessageBoxW(hwnd, fullError, pTitle, MB_ICONERROR | MB_OK);
             free(fullError as *mut core::ffi::c_void);
         }
         LocalFree(msgBuf as *mut core::ffi::c_void);
@@ -6980,8 +7345,7 @@ unsafe extern "system" fn import_file_dlg_proc(
             data = (*page).lParam as *mut ImportWizData;
             SetWindowLongPtrW(hwnd, DWLP_USER, data as LPARAM);
             if !(*data).fileName.is_null() {
-                let mut fileNameEdit: HWND =
-                    GetDlgItem(hwnd, (IDC_IMPORT_FILENAME as i32));
+                let mut fileNameEdit: HWND = GetDlgItem(hwnd, (IDC_IMPORT_FILENAME as i32));
 
                 SendMessageW(
                     fileNameEdit,
@@ -7006,14 +7370,10 @@ unsafe extern "system" fn import_file_dlg_proc(
                     ret = TRUE as INT_PTR;
                 }
                 PSN_WIZNEXT => {
-                    let mut fileNameEdit_0: HWND =
-                        GetDlgItem(hwnd, (IDC_IMPORT_FILENAME as i32));
-                    let mut len: DWORD = SendMessageW(
-                        fileNameEdit_0,
-                        WM_GETTEXTLENGTH,
-                        0 as WPARAM,
-                        0 as LPARAM,
-                    ) as DWORD;
+                    let mut fileNameEdit_0: HWND = GetDlgItem(hwnd, (IDC_IMPORT_FILENAME as i32));
+                    let mut len: DWORD =
+                        SendMessageW(fileNameEdit_0, WM_GETTEXTLENGTH, 0 as WPARAM, 0 as LPARAM)
+                            as DWORD;
 
                     data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ImportWizData;
                     if len == 0 {
@@ -7023,11 +7383,7 @@ unsafe extern "system" fn import_file_dlg_proc(
                             (*data).pwszWizardTitle,
                             (IDS_IMPORT_EMPTY_FILE as i32),
                         );
-                        SetWindowLongPtrW(
-                            hwnd,
-                            DWLP_MSGRESULT,
-                            1 as LONG_PTR,
-                        );
+                        SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, 1 as LONG_PTR);
                         ret = 1 as INT_PTR;
                     } else {
                         let mut fileName: *mut WCHAR = malloc(
@@ -7044,11 +7400,7 @@ unsafe extern "system" fn import_file_dlg_proc(
                             );
                             if import_validate_filename(hwnd, data, fileName as LPCWSTR) == 0 {
                                 free(fileName as *mut ::core::ffi::c_void);
-                                SetWindowLongPtrW(
-                                    hwnd,
-                                    DWLP_MSGRESULT,
-                                    1 as LONG_PTR,
-                                );
+                                SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, 1 as LONG_PTR);
                                 ret = 1 as INT_PTR;
                             } else {
                                 (*data).fileName = fileName as LPWSTR;
@@ -7063,8 +7415,7 @@ unsafe extern "system" fn import_file_dlg_proc(
         WM_COMMAND => match wp {
             __c if __c == IDC_IMPORT_BROWSE_FILE as _ => {
                 let mut ofn: OPENFILENAMEW = ::core::mem::zeroed();
-                let mut fileBuf: [WCHAR; (MAX_PATH) as _] =
-                    [0 as WCHAR; (MAX_PATH) as _];
+                let mut fileBuf: [WCHAR; (MAX_PATH) as _] = [0 as WCHAR; (MAX_PATH) as _];
 
                 data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ImportWizData;
                 memset(
@@ -7099,7 +7450,12 @@ unsafe extern "system" fn import_file_dlg_proc(
     return ret;
 }
 
-unsafe extern "system" fn import_store_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn import_store_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
     let mut data: *mut ImportWizData;
 
@@ -7110,24 +7466,52 @@ unsafe extern "system" fn import_store_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARA
             data = (*page).lParam as *mut ImportWizData;
             SetWindowLongPtrW(hwnd, DWLP_USER, data as LPARAM);
             if (*data).hDestCertStore.is_null() {
-                SendMessageW(GetDlgItem(hwnd, (IDC_IMPORT_AUTO_STORE as i32)), BM_CLICK,
-                 0, 0);
+                SendMessageW(
+                    GetDlgItem(hwnd, (IDC_IMPORT_AUTO_STORE as i32)),
+                    BM_CLICK,
+                    0,
+                    0,
+                );
                 EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_STORE as i32)), (FALSE) as BOOL);
-                EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_BROWSE_STORE as i32)), (FALSE) as BOOL);
-                EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_SPECIFY_STORE as i32)), (FALSE) as BOOL);
+                EnableWindow(
+                    GetDlgItem(hwnd, (IDC_IMPORT_BROWSE_STORE as i32)),
+                    (FALSE) as BOOL,
+                );
+                EnableWindow(
+                    GetDlgItem(hwnd, (IDC_IMPORT_SPECIFY_STORE as i32)),
+                    (FALSE) as BOOL,
+                );
             } else {
-                let mut storeTitle: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
+                let mut storeTitle: [WCHAR; (MAX_STRING_LEN) as usize] =
+                    [0; (MAX_STRING_LEN) as usize];
 
-                SendMessageW(GetDlgItem(hwnd, (IDC_IMPORT_SPECIFY_STORE as i32)), BM_CLICK,
-                 0, 0);
+                SendMessageW(
+                    GetDlgItem(hwnd, (IDC_IMPORT_SPECIFY_STORE as i32)),
+                    BM_CLICK,
+                    0,
+                    0,
+                );
                 EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_STORE as i32)), (TRUE) as BOOL);
-                EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_BROWSE_STORE as i32)), (TRUE) as BOOL);
-                EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_SPECIFY_STORE as i32)),
-                 !((*data).dwFlags & CRYPTUI_WIZ_IMPORT_NO_CHANGE_DEST_STORE != 0) as i32);
-                LoadStringW(hInstance, IDS_IMPORT_DEST_DETERMINED, storeTitle.as_mut_ptr(),
-                 ARRAY_SIZE!(storeTitle) as i32);
-                SendMessageW(GetDlgItem(hwnd, (IDC_IMPORT_STORE as i32)), WM_SETTEXT,
-                 0, storeTitle.as_mut_ptr() as LPARAM);
+                EnableWindow(
+                    GetDlgItem(hwnd, (IDC_IMPORT_BROWSE_STORE as i32)),
+                    (TRUE) as BOOL,
+                );
+                EnableWindow(
+                    GetDlgItem(hwnd, (IDC_IMPORT_SPECIFY_STORE as i32)),
+                    !((*data).dwFlags & CRYPTUI_WIZ_IMPORT_NO_CHANGE_DEST_STORE != 0) as i32,
+                );
+                LoadStringW(
+                    hInstance,
+                    IDS_IMPORT_DEST_DETERMINED,
+                    storeTitle.as_mut_ptr(),
+                    ARRAY_SIZE!(storeTitle) as i32,
+                );
+                SendMessageW(
+                    GetDlgItem(hwnd, (IDC_IMPORT_STORE as i32)),
+                    WM_SETTEXT,
+                    0,
+                    storeTitle.as_mut_ptr() as LPARAM,
+                );
             }
         }
         WM_NOTIFY => {
@@ -7135,16 +7519,25 @@ unsafe extern "system" fn import_store_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARA
 
             match ((*hdr).code) as i32 {
                 PSN_SETACTIVE => {
-                    PostMessageW(GetParent(hwnd), PSM_SETWIZBUTTONS, 0,
-                     (PSWIZB_BACK | PSWIZB_NEXT) as LPARAM);
+                    PostMessageW(
+                        GetParent(hwnd),
+                        PSM_SETWIZBUTTONS,
+                        0,
+                        (PSWIZB_BACK | PSWIZB_NEXT) as LPARAM,
+                    );
                     ret = (TRUE) as INT_PTR;
                 }
                 PSN_WIZNEXT => {
                     data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ImportWizData;
-                    if IsDlgButtonChecked(hwnd, (IDC_IMPORT_SPECIFY_STORE as i32)) != 0 &&
-                     (*data).hDestCertStore.is_null() {
-                        import_warning((*data).dwFlags, hwnd, (*data).pwszWizardTitle,
-                         (IDS_IMPORT_SELECT_STORE as i32));
+                    if IsDlgButtonChecked(hwnd, (IDC_IMPORT_SPECIFY_STORE as i32)) != 0
+                        && (*data).hDestCertStore.is_null()
+                    {
+                        import_warning(
+                            (*data).dwFlags,
+                            hwnd,
+                            (*data).pwszWizardTitle,
+                            (IDS_IMPORT_SELECT_STORE as i32),
+                        );
                         SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, 1);
                         ret = 1;
                     }
@@ -7157,13 +7550,19 @@ unsafe extern "system" fn import_store_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARA
                 data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ImportWizData;
                 (*data).autoDest = (TRUE as i32);
                 EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_STORE as i32)), (FALSE) as BOOL);
-                EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_BROWSE_STORE as i32)), (FALSE) as BOOL);
+                EnableWindow(
+                    GetDlgItem(hwnd, (IDC_IMPORT_BROWSE_STORE as i32)),
+                    (FALSE) as BOOL,
+                );
             }
             __c if __c == IDC_IMPORT_SPECIFY_STORE as _ => {
                 data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ImportWizData;
                 (*data).autoDest = (FALSE as i32);
                 EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_STORE as i32)), (TRUE) as BOOL);
-                EnableWindow(GetDlgItem(hwnd, (IDC_IMPORT_BROWSE_STORE as i32)), (TRUE) as BOOL);
+                EnableWindow(
+                    GetDlgItem(hwnd, (IDC_IMPORT_BROWSE_STORE as i32)),
+                    (TRUE) as BOOL,
+                );
             }
             __c if __c == IDC_IMPORT_BROWSE_STORE as _ => {
                 let mut enumArgs: CRYPTUI_ENUM_SYSTEM_STORE_ARGS = CRYPTUI_ENUM_SYSTEM_STORE_ARGS {
@@ -7189,12 +7588,21 @@ unsafe extern "system" fn import_store_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARA
                 selectInfo.pfnSelectedStoreCallback = None;
                 store = CryptUIDlgSelectStoreW(core::ptr::addr_of_mut!(selectInfo));
                 if !store.is_null() {
-                    let mut storeTitle: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
+                    let mut storeTitle: [WCHAR; (MAX_STRING_LEN) as usize] =
+                        [0; (MAX_STRING_LEN) as usize];
 
-                    LoadStringW(hInstance, IDS_IMPORT_DEST_DETERMINED, storeTitle.as_mut_ptr(),
-                     ARRAY_SIZE!(storeTitle) as i32);
-                    SendMessageW(GetDlgItem(hwnd, (IDC_IMPORT_STORE as i32)), WM_SETTEXT,
-                     0, storeTitle.as_mut_ptr() as LPARAM);
+                    LoadStringW(
+                        hInstance,
+                        IDS_IMPORT_DEST_DETERMINED,
+                        storeTitle.as_mut_ptr(),
+                        ARRAY_SIZE!(storeTitle) as i32,
+                    );
+                    SendMessageW(
+                        GetDlgItem(hwnd, (IDC_IMPORT_STORE as i32)),
+                        WM_SETTEXT,
+                        0,
+                        storeTitle.as_mut_ptr() as LPARAM,
+                    );
                     (*data).hDestCertStore = store;
                     (*data).freeDest = (TRUE as i32);
                 }
@@ -7214,19 +7622,44 @@ unsafe extern "C" fn show_import_details(lv: HWND, data: *mut ImportWizData) {
     item.mask = LVIF_TEXT;
     item.iItem = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as core::ffi::c_int;
     item.iSubItem = 0;
-    LoadStringW(hInstance, IDS_IMPORT_STORE_SELECTION, text.as_mut_ptr(), ARRAY_SIZE!(text) as core::ffi::c_int);
+    LoadStringW(
+        hInstance,
+        IDS_IMPORT_STORE_SELECTION,
+        text.as_mut_ptr(),
+        ARRAY_SIZE!(text) as core::ffi::c_int,
+    );
     item.pszText = text.as_mut_ptr();
     SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
     item.iSubItem = 1;
     if (*data).autoDest != 0 {
-        LoadStringW(hInstance, IDS_IMPORT_DEST_AUTOMATIC, text.as_mut_ptr(), ARRAY_SIZE!(text) as core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_IMPORT_DEST_AUTOMATIC,
+            text.as_mut_ptr(),
+            ARRAY_SIZE!(text) as core::ffi::c_int,
+        );
     } else {
-        LoadStringW(hInstance, IDS_IMPORT_DEST_DETERMINED, text.as_mut_ptr(), ARRAY_SIZE!(text) as core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_IMPORT_DEST_DETERMINED,
+            text.as_mut_ptr(),
+            ARRAY_SIZE!(text) as core::ffi::c_int,
+        );
     }
-    SendMessageW(lv, LVM_SETITEMTEXTW, item.iItem as WPARAM, &mut item as *mut _ as LPARAM);
+    SendMessageW(
+        lv,
+        LVM_SETITEMTEXTW,
+        item.iItem as WPARAM,
+        &mut item as *mut _ as LPARAM,
+    );
     item.iItem = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as core::ffi::c_int;
     item.iSubItem = 0;
-    LoadStringW(hInstance, IDS_IMPORT_CONTENT, text.as_mut_ptr(), ARRAY_SIZE!(text) as core::ffi::c_int);
+    LoadStringW(
+        hInstance,
+        IDS_IMPORT_CONTENT,
+        text.as_mut_ptr(),
+        ARRAY_SIZE!(text) as core::ffi::c_int,
+    );
     SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
     match (*data).contentType {
         CERT_QUERY_CONTENT_CERT | CERT_QUERY_CONTENT_SERIALIZED_CERT => {
@@ -7248,17 +7681,37 @@ unsafe extern "C" fn show_import_details(lv: HWND, data: *mut ImportWizData) {
             contentID = (IDS_IMPORT_CONTENT_STORE as i32);
         }
     }
-    LoadStringW(hInstance, contentID as UINT, text.as_mut_ptr(), ARRAY_SIZE!(text) as core::ffi::c_int);
+    LoadStringW(
+        hInstance,
+        contentID as UINT,
+        text.as_mut_ptr(),
+        ARRAY_SIZE!(text) as core::ffi::c_int,
+    );
     item.iSubItem = 1;
-    SendMessageW(lv, LVM_SETITEMTEXTW, item.iItem as WPARAM, &mut item as *mut _ as LPARAM);
+    SendMessageW(
+        lv,
+        LVM_SETITEMTEXTW,
+        item.iItem as WPARAM,
+        &mut item as *mut _ as LPARAM,
+    );
     if !(*data).fileName.is_null() {
         item.iItem = SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0) as core::ffi::c_int;
         item.iSubItem = 0;
-        LoadStringW(hInstance, IDS_IMPORT_FILE, text.as_mut_ptr(), ARRAY_SIZE!(text) as core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_IMPORT_FILE,
+            text.as_mut_ptr(),
+            ARRAY_SIZE!(text) as core::ffi::c_int,
+        );
         SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
         item.iSubItem = 1;
         item.pszText = (*data).fileName;
-        SendMessageW(lv, LVM_SETITEMTEXTW, item.iItem as WPARAM, &mut item as *mut _ as LPARAM);
+        SendMessageW(
+            lv,
+            LVM_SETITEMTEXTW,
+            item.iItem as WPARAM,
+            &mut item as *mut _ as LPARAM,
+        );
     }
 }
 
@@ -7314,17 +7767,19 @@ unsafe extern "C" fn do_import(
             );
         }
         _ => {
-            WARN!(
-                "unknown source type: %lu\n",
-                (*pImportSrc).dwSubjectChoice
-            );
+            WARN!("unknown source type: %lu\n", (*pImportSrc).dwSubjectChoice);
             SetLastError(E_INVALIDARG as DWORD);
             ret = FALSE as BOOL;
         }
     }
     return ret;
 }
-unsafe extern "system" fn import_finish_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn import_finish_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
     let mut data: *mut ImportWizData = core::ptr::null_mut();
 
@@ -7368,12 +7823,7 @@ unsafe extern "system" fn import_finish_dlg_proc(hwnd: HWND, msg: UINT, wp: WPAR
                     let lv: HWND = GetDlgItem(hwnd, (IDC_IMPORT_SETTINGS as i32));
 
                     data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ImportWizData;
-                    SendMessageW(
-                        lv,
-                        LVM_DELETEALLITEMS,
-                        0,
-                        0,
-                    );
+                    SendMessageW(lv, LVM_DELETEALLITEMS, 0, 0);
                     show_import_details(lv, data);
                     PostMessageW(
                         GetParent(hwnd),
@@ -7393,8 +7843,10 @@ unsafe extern "system" fn import_finish_dlg_proc(hwnd: HWND, msg: UINT, wp: WPAR
                         (*data).hDestCertStore,
                     );
                     if (*data).success != 0 {
-                        let mut title: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
-                        let mut message: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
+                        let mut title: [WCHAR; (MAX_STRING_LEN) as usize] =
+                            [0; (MAX_STRING_LEN) as usize];
+                        let mut message: [WCHAR; (MAX_STRING_LEN) as usize] =
+                            [0; (MAX_STRING_LEN) as usize];
                         let mut pTitle: LPCWSTR;
 
                         if !(*data).pwszWizardTitle.is_null() {
@@ -7473,8 +7925,7 @@ unsafe extern "C" fn show_import_ui(
         core::mem::size_of::<[PROPSHEETPAGEW; 4]>() as size_t,
     );
 
-    pages[nPages as usize].dwSize =
-        core::mem::size_of_val(&pages[0]) as DWORD;
+    pages[nPages as usize].dwSize = core::mem::size_of::<PROPSHEETPAGEW>() as DWORD;
     pages[nPages as usize].hInstance = hInstance;
     pages[nPages as usize].__bindgen_anon_1.pszTemplate =
         MAKEINTRESOURCEW!(IDD_IMPORT_WELCOME) as LPCWSTR;
@@ -7486,16 +7937,14 @@ unsafe extern "C" fn show_import_ui(
     if pImportSrc.is_null()
         || (*pImportSrc).dwSubjectChoice == CRYPTUI_WIZ_IMPORT_SUBJECT_FILE as DWORD
     {
-        pages[nPages as usize].dwSize =
-            core::mem::size_of_val(&pages[0]) as DWORD;
+        pages[nPages as usize].dwSize = core::mem::size_of::<PROPSHEETPAGEW>() as DWORD;
         pages[nPages as usize].hInstance = hInstance;
         pages[nPages as usize].__bindgen_anon_1.pszTemplate =
             MAKEINTRESOURCEW!(IDD_IMPORT_FILE) as LPCWSTR;
         pages[nPages as usize].pfnDlgProc = Some(import_file_dlg_proc);
         pages[nPages as usize].dwFlags =
             (PSP_USEHEADERTITLE as DWORD | PSP_USEHEADERSUBTITLE as DWORD) as DWORD;
-        pages[nPages as usize].pszHeaderTitle =
-            MAKEINTRESOURCEW!(IDS_IMPORT_FILE_TITLE) as LPCWSTR;
+        pages[nPages as usize].pszHeaderTitle = MAKEINTRESOURCEW!(IDS_IMPORT_FILE_TITLE) as LPCWSTR;
         pages[nPages as usize].pszHeaderSubTitle =
             MAKEINTRESOURCEW!(IDS_IMPORT_FILE_SUBTITLE) as LPCWSTR;
         pages[nPages as usize].lParam = core::ptr::addr_of_mut!(data) as LPARAM;
@@ -7518,23 +7967,20 @@ unsafe extern "C" fn show_import_ui(
         }
     }
 
-    pages[nPages as usize].dwSize =
-        core::mem::size_of_val(&pages[0]) as DWORD;
+    pages[nPages as usize].dwSize = core::mem::size_of::<PROPSHEETPAGEW>() as DWORD;
     pages[nPages as usize].hInstance = hInstance;
     pages[nPages as usize].__bindgen_anon_1.pszTemplate =
         MAKEINTRESOURCEW!(IDD_IMPORT_STORE) as LPCWSTR;
     pages[nPages as usize].pfnDlgProc = Some(import_store_dlg_proc);
     pages[nPages as usize].dwFlags =
         (PSP_USEHEADERTITLE as DWORD | PSP_USEHEADERSUBTITLE as DWORD) as DWORD;
-    pages[nPages as usize].pszHeaderTitle =
-        MAKEINTRESOURCEW!(IDS_IMPORT_STORE_TITLE) as LPCWSTR;
+    pages[nPages as usize].pszHeaderTitle = MAKEINTRESOURCEW!(IDS_IMPORT_STORE_TITLE) as LPCWSTR;
     pages[nPages as usize].pszHeaderSubTitle =
         MAKEINTRESOURCEW!(IDS_IMPORT_STORE_SUBTITLE) as LPCWSTR;
     pages[nPages as usize].lParam = core::ptr::addr_of_mut!(data) as LPARAM;
     nPages += 1;
 
-    pages[nPages as usize].dwSize =
-        core::mem::size_of_val(&pages[0]) as DWORD;
+    pages[nPages as usize].dwSize = core::mem::size_of::<PROPSHEETPAGEW>() as DWORD;
     pages[nPages as usize].hInstance = hInstance;
     pages[nPages as usize].__bindgen_anon_1.pszTemplate =
         MAKEINTRESOURCEW!(IDD_IMPORT_FINISH) as LPCWSTR;
@@ -7563,10 +8009,8 @@ unsafe extern "C" fn show_import_ui(
     hdr.__bindgen_anon_3.ppsp =
         core::ptr::addr_of_mut!(pages) as *mut PROPSHEETPAGEW as LPCPROPSHEETPAGEW;
     hdr.nPages = nPages as UINT;
-    hdr.__bindgen_anon_4.pszbmWatermark =
-        MAKEINTRESOURCEW!(IDB_CERT_WATERMARK) as LPCWSTR;
-    hdr.__bindgen_anon_5.pszbmHeader =
-        MAKEINTRESOURCEW!(IDB_CERT_HEADER) as LPCWSTR;
+    hdr.__bindgen_anon_4.pszbmWatermark = MAKEINTRESOURCEW!(IDB_CERT_WATERMARK) as LPCWSTR;
+    hdr.__bindgen_anon_5.pszbmHeader = MAKEINTRESOURCEW!(IDB_CERT_HEADER) as LPCWSTR;
     PropertySheetW(core::ptr::addr_of_mut!(hdr) as LPCPROPSHEETHEADERW);
     if data.fileName != data.importSrc.__bindgen_anon_1.pwszFileName as LPWSTR {
         free(data.fileName as *mut ::core::ffi::c_void);
@@ -7574,17 +8018,20 @@ unsafe extern "C" fn show_import_ui(
     if data.freeSource != 0
         && data.importSrc.dwSubjectChoice == CRYPTUI_WIZ_IMPORT_SUBJECT_CERT_STORE as DWORD
     {
-        CertCloseStore(
-            data.importSrc.__bindgen_anon_1.hCertStore,
-            0 as DWORD,
-        );
+        CertCloseStore(data.importSrc.__bindgen_anon_1.hCertStore, 0 as DWORD);
     }
     DeleteObject(data.titleFont as HGDIOBJ);
     return data.success;
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn CryptUIWizImport(dwFlags: DWORD, hwndParent: HWND, pwszWizardTitle: LPCWSTR, pImportSrc: PCCRYPTUI_WIZ_IMPORT_SRC_INFO, hDestCertStore: HCERTSTORE) -> BOOL {
+pub unsafe extern "system" fn CryptUIWizImport(
+    dwFlags: DWORD,
+    hwndParent: HWND,
+    pwszWizardTitle: LPCWSTR,
+    pImportSrc: PCCRYPTUI_WIZ_IMPORT_SRC_INFO,
+    hDestCertStore: HCERTSTORE,
+) -> BOOL {
     let mut ret: BOOL;
 
     if !pImportSrc.is_null()
@@ -7595,9 +8042,21 @@ pub unsafe extern "system" fn CryptUIWizImport(dwFlags: DWORD, hwndParent: HWND,
     }
 
     if !((dwFlags & CRYPTUI_WIZ_NO_UI as DWORD) != 0) {
-        ret = show_import_ui(dwFlags, hwndParent, pwszWizardTitle, pImportSrc, hDestCertStore);
+        ret = show_import_ui(
+            dwFlags,
+            hwndParent,
+            pwszWizardTitle,
+            pImportSrc,
+            hDestCertStore,
+        );
     } else if !pImportSrc.is_null() {
-        ret = do_import(dwFlags, hwndParent, pwszWizardTitle, pImportSrc, hDestCertStore);
+        ret = do_import(
+            dwFlags,
+            hwndParent,
+            pwszWizardTitle,
+            pImportSrc,
+            hDestCertStore,
+        );
     } else {
         /* Can't have no UI without specifying source */
         SetLastError(E_INVALIDARG as DWORD);
@@ -7607,7 +8066,12 @@ pub unsafe extern "system" fn CryptUIWizImport(dwFlags: DWORD, hwndParent: HWND,
     return ret;
 }
 
-unsafe extern "system" fn export_welcome_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn export_welcome_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
 
     match msg {
@@ -7619,13 +8083,35 @@ unsafe extern "system" fn export_welcome_dlg_proc(hwnd: HWND, msg: UINT, wp: WPA
             let mut height: core::ffi::c_int;
 
             data = (*page).lParam as *mut ExportWizData;
-            LoadStringW(hInstance, IDS_WIZARD_TITLE_FONT, fontFace.as_mut_ptr(), (ARRAY_SIZE!(fontFace)) as i32);
+            LoadStringW(
+                hInstance,
+                IDS_WIZARD_TITLE_FONT,
+                fontFace.as_mut_ptr(),
+                (ARRAY_SIZE!(fontFace)) as i32,
+            );
             height = -MulDiv(12, GetDeviceCaps(hDC, (LOGPIXELSY as i32)), 72);
-            (*data).titleFont = CreateFontW(height, 0, 0, 0, (FW_BOLD as i32), 0, 0, 0,
-                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, fontFace.as_mut_ptr());
-            SendMessageW(GetDlgItem(hwnd, (IDC_EXPORT_TITLE as i32)), WM_SETFONT,
-                (*data).titleFont as WPARAM, (TRUE) as LPARAM);
+            (*data).titleFont = CreateFontW(
+                height,
+                0,
+                0,
+                0,
+                (FW_BOLD as i32),
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET,
+                OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS,
+                DEFAULT_QUALITY,
+                DEFAULT_PITCH | FF_DONTCARE,
+                fontFace.as_mut_ptr(),
+            );
+            SendMessageW(
+                GetDlgItem(hwnd, (IDC_EXPORT_TITLE as i32)),
+                WM_SETFONT,
+                (*data).titleFont as WPARAM,
+                (TRUE) as LPARAM,
+            );
             ReleaseDC(hwnd, hDC);
         }
         WM_NOTIFY => {
@@ -7633,7 +8119,12 @@ unsafe extern "system" fn export_welcome_dlg_proc(hwnd: HWND, msg: UINT, wp: WPA
 
             match ((*hdr).code) as i32 {
                 PSN_SETACTIVE => {
-                    PostMessageW(GetParent(hwnd), PSM_SETWIZBUTTONS, 0, (PSWIZB_NEXT) as LPARAM);
+                    PostMessageW(
+                        GetParent(hwnd),
+                        PSM_SETWIZBUTTONS,
+                        0,
+                        (PSWIZB_NEXT) as LPARAM,
+                    );
                     ret = (TRUE) as INT_PTR;
                 }
                 _ => {}
@@ -7647,10 +8138,22 @@ unsafe extern "system" fn export_welcome_dlg_proc(hwnd: HWND, msg: UINT, wp: WPA
 unsafe extern "C" fn export_get_private_key_info(cert: PCCERT_CONTEXT) -> PCRYPT_KEY_PROV_INFO {
     let mut info: PCRYPT_KEY_PROV_INFO = core::ptr::null_mut();
     let mut size: DWORD = 0;
-    if CertGetCertificateContextProperty(cert, CERT_KEY_PROV_INFO_PROP_ID, core::ptr::null_mut(), &mut size) != 0 {
+    if CertGetCertificateContextProperty(
+        cert,
+        CERT_KEY_PROV_INFO_PROP_ID,
+        core::ptr::null_mut(),
+        &mut size,
+    ) != 0
+    {
         info = malloc(size as usize) as PCRYPT_KEY_PROV_INFO;
         if !info.is_null() {
-            if CertGetCertificateContextProperty(cert, CERT_KEY_PROV_INFO_PROP_ID, info as LPVOID, &mut size) == 0 {
+            if CertGetCertificateContextProperty(
+                cert,
+                CERT_KEY_PROV_INFO_PROP_ID,
+                info as LPVOID,
+                &mut size,
+            ) == 0
+            {
                 free(info as *mut core::ffi::c_void);
                 info = core::ptr::null_mut();
             }
@@ -7712,7 +8215,12 @@ unsafe extern "C" fn export_is_key_exportable(mut hProv: HCRYPTPROV, mut keySpec
     }
     return ret;
 }
-unsafe extern "system" fn export_private_key_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn export_private_key_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
     let mut data: *mut ExportWizData;
 
@@ -7730,7 +8238,9 @@ unsafe extern "system" fn export_private_key_dlg_proc(hwnd: HWND, msg: UINT, wp:
             info = export_get_private_key_info((*data).exportInfo.__bindgen_anon_1.pCertContext);
             if info.is_null() {
                 errorID = (IDS_EXPORT_PRIVATE_KEY_UNAVAILABLE as i32);
-            } else if export_acquire_private_key(info as *const CRYPT_KEY_PROV_INFO, &raw mut hProv) == 0 {
+            } else if export_acquire_private_key(info as *const CRYPT_KEY_PROV_INFO, &raw mut hProv)
+                == 0
+            {
                 errorID = (IDS_EXPORT_PRIVATE_KEY_UNAVAILABLE as i32);
             } else if export_is_key_exportable(hProv, (*info).dwKeySpec) == 0 {
                 errorID = (IDS_EXPORT_PRIVATE_KEY_NON_EXPORTABLE as i32);
@@ -7739,16 +8249,24 @@ unsafe extern "system" fn export_private_key_dlg_proc(hwnd: HWND, msg: UINT, wp:
             if errorID != 0 {
                 let mut error: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
 
-                LoadStringW(hInstance, errorID as UINT, &raw mut error as LPWSTR,
+                LoadStringW(
+                    hInstance,
+                    errorID as UINT,
+                    &raw mut error as LPWSTR,
                     (::core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() as usize)
-                        .wrapping_div(::core::mem::size_of::<WCHAR>() as usize) as ::core::ffi::c_int);
+                        .wrapping_div(::core::mem::size_of::<WCHAR>() as usize)
+                        as ::core::ffi::c_int,
+                );
                 SendMessageW(
                     GetDlgItem(hwnd, (IDC_EXPORT_PRIVATE_KEY_UNAVAILABLE as i32)),
                     WM_SETTEXT,
                     0 as WPARAM,
                     &raw mut error as *mut WCHAR as LPARAM,
                 );
-                EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_PRIVATE_KEY_YES as i32)), (FALSE) as BOOL);
+                EnableWindow(
+                    GetDlgItem(hwnd, (IDC_EXPORT_PRIVATE_KEY_YES as i32)),
+                    (FALSE) as BOOL,
+                );
             } else {
                 (*data).keyProvInfo = info;
             }
@@ -7840,18 +8358,47 @@ unsafe extern "C" fn export_format_enable_controls(hwnd: HWND, data: *const Expo
         0 as LPARAM,
     );
     if defaultFormatID == IDC_EXPORT_FORMAT_PFX as i32 {
-        EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_DER as i32)), (FALSE) as BOOL);
-        EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_BASE64 as i32)), (FALSE) as BOOL);
-        EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_CMS as i32)), (FALSE) as BOOL);
-        EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_PFX as i32)), (TRUE) as BOOL);
+        EnableWindow(
+            GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_DER as i32)),
+            (FALSE) as BOOL,
+        );
+        EnableWindow(
+            GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_BASE64 as i32)),
+            (FALSE) as BOOL,
+        );
+        EnableWindow(
+            GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_CMS as i32)),
+            (FALSE) as BOOL,
+        );
+        EnableWindow(
+            GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_PFX as i32)),
+            (TRUE) as BOOL,
+        );
     } else {
-        EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_DER as i32)), (TRUE) as BOOL);
-        EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_BASE64 as i32)), (TRUE) as BOOL);
-        EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_CMS as i32)), (TRUE) as BOOL);
-        EnableWindow(GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_PFX as i32)), (FALSE) as BOOL);
+        EnableWindow(
+            GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_DER as i32)),
+            (TRUE) as BOOL,
+        );
+        EnableWindow(
+            GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_BASE64 as i32)),
+            (TRUE) as BOOL,
+        );
+        EnableWindow(
+            GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_CMS as i32)),
+            (TRUE) as BOOL,
+        );
+        EnableWindow(
+            GetDlgItem(hwnd, (IDC_EXPORT_FORMAT_PFX as i32)),
+            (FALSE) as BOOL,
+        );
     }
 }
-unsafe extern "system" fn export_format_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn export_format_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
     let mut data: *mut ExportWizData;
 
@@ -7889,17 +8436,20 @@ unsafe extern "system" fn export_format_dlg_proc(hwnd: HWND, msg: UINT, wp: WPAR
                     } else if IsDlgButtonChecked(hwnd, (IDC_EXPORT_FORMAT_CMS as i32)) != 0 {
                         (*data).contextInfo.dwExportFormat = CRYPTUI_WIZ_EXPORT_FORMAT_PKCS7;
                         if IsDlgButtonChecked(hwnd, (IDC_EXPORT_CMS_INCLUDE_CHAIN as i32)) != 0 {
-                            (*data).contextInfo.fExportChain = (CRYPTUI_WIZ_EXPORT_FORMAT_PKCS7 as i32);
+                            (*data).contextInfo.fExportChain =
+                                (CRYPTUI_WIZ_EXPORT_FORMAT_PKCS7 as i32);
                         }
                     } else {
                         (*data).contextInfo.dwExportFormat = CRYPTUI_WIZ_EXPORT_FORMAT_PFX;
                         if IsDlgButtonChecked(hwnd, (IDC_EXPORT_PFX_INCLUDE_CHAIN as i32)) != 0 {
                             (*data).contextInfo.fExportChain = (TRUE as i32);
                         }
-                        if IsDlgButtonChecked(hwnd, (IDC_EXPORT_PFX_STRONG_ENCRYPTION as i32)) != 0 {
+                        if IsDlgButtonChecked(hwnd, (IDC_EXPORT_PFX_STRONG_ENCRYPTION as i32)) != 0
+                        {
                             (*data).contextInfo.fStrongEncryption = (TRUE as i32);
                         }
-                        if IsDlgButtonChecked(hwnd, (IDC_EXPORT_PFX_DELETE_PRIVATE_KEY as i32)) != 0 {
+                        if IsDlgButtonChecked(hwnd, (IDC_EXPORT_PFX_DELETE_PRIVATE_KEY as i32)) != 0
+                        {
                             (*data).deleteKeys = (TRUE as i32);
                         }
                         skipPasswordPage = (FALSE) as BOOL;
@@ -7907,59 +8457,61 @@ unsafe extern "system" fn export_format_dlg_proc(hwnd: HWND, msg: UINT, wp: WPAR
                     SetWindowLongPtrW(
                         hwnd,
                         DWLP_MSGRESULT,
-                        if skipPasswordPage != 0 { IDD_EXPORT_FILE as LONG_PTR } else { 0 },
+                        if skipPasswordPage != 0 {
+                            IDD_EXPORT_FILE as LONG_PTR
+                        } else {
+                            0
+                        },
                     );
                     ret = 1;
                 }
                 _ => {}
             }
         }
-        WM_COMMAND => {
-            match (HIWORD!(wp)) as u32 {
-                BN_CLICKED => match (LOWORD!(wp)) as u32 {
-                    IDC_EXPORT_FORMAT_DER | IDC_EXPORT_FORMAT_BASE64 => {
-                        EnableWindow(
-                            GetDlgItem(hwnd, (IDC_EXPORT_CMS_INCLUDE_CHAIN as i32)),
-                            (FALSE) as BOOL,
-                        );
-                        EnableWindow(
-                            GetDlgItem(hwnd, (IDC_EXPORT_PFX_INCLUDE_CHAIN as i32)),
-                            (FALSE) as BOOL,
-                        );
-                        EnableWindow(
-                            GetDlgItem(hwnd, (IDC_EXPORT_PFX_STRONG_ENCRYPTION as i32)),
-                            (FALSE) as BOOL,
-                        );
-                        EnableWindow(
-                            GetDlgItem(hwnd, (IDC_EXPORT_PFX_DELETE_PRIVATE_KEY as i32)),
-                            (FALSE) as BOOL,
-                        );
-                    }
-                    IDC_EXPORT_FORMAT_CMS => {
-                        EnableWindow(
-                            GetDlgItem(hwnd, (IDC_EXPORT_CMS_INCLUDE_CHAIN as i32)),
-                            (TRUE) as BOOL,
-                        );
-                    }
-                    IDC_EXPORT_FORMAT_PFX => {
-                        EnableWindow(
-                            GetDlgItem(hwnd, (IDC_EXPORT_PFX_INCLUDE_CHAIN as i32)),
-                            (TRUE) as BOOL,
-                        );
-                        EnableWindow(
-                            GetDlgItem(hwnd, (IDC_EXPORT_PFX_STRONG_ENCRYPTION as i32)),
-                            (TRUE) as BOOL,
-                        );
-                        EnableWindow(
-                            GetDlgItem(hwnd, (IDC_EXPORT_PFX_DELETE_PRIVATE_KEY as i32)),
-                            (TRUE) as BOOL,
-                        );
-                    }
-                    _ => {}
-                },
+        WM_COMMAND => match (HIWORD!(wp)) as u32 {
+            BN_CLICKED => match (LOWORD!(wp)) as u32 {
+                IDC_EXPORT_FORMAT_DER | IDC_EXPORT_FORMAT_BASE64 => {
+                    EnableWindow(
+                        GetDlgItem(hwnd, (IDC_EXPORT_CMS_INCLUDE_CHAIN as i32)),
+                        (FALSE) as BOOL,
+                    );
+                    EnableWindow(
+                        GetDlgItem(hwnd, (IDC_EXPORT_PFX_INCLUDE_CHAIN as i32)),
+                        (FALSE) as BOOL,
+                    );
+                    EnableWindow(
+                        GetDlgItem(hwnd, (IDC_EXPORT_PFX_STRONG_ENCRYPTION as i32)),
+                        (FALSE) as BOOL,
+                    );
+                    EnableWindow(
+                        GetDlgItem(hwnd, (IDC_EXPORT_PFX_DELETE_PRIVATE_KEY as i32)),
+                        (FALSE) as BOOL,
+                    );
+                }
+                IDC_EXPORT_FORMAT_CMS => {
+                    EnableWindow(
+                        GetDlgItem(hwnd, (IDC_EXPORT_CMS_INCLUDE_CHAIN as i32)),
+                        (TRUE) as BOOL,
+                    );
+                }
+                IDC_EXPORT_FORMAT_PFX => {
+                    EnableWindow(
+                        GetDlgItem(hwnd, (IDC_EXPORT_PFX_INCLUDE_CHAIN as i32)),
+                        (TRUE) as BOOL,
+                    );
+                    EnableWindow(
+                        GetDlgItem(hwnd, (IDC_EXPORT_PFX_STRONG_ENCRYPTION as i32)),
+                        (TRUE) as BOOL,
+                    );
+                    EnableWindow(
+                        GetDlgItem(hwnd, (IDC_EXPORT_PFX_DELETE_PRIVATE_KEY as i32)),
+                        (TRUE) as BOOL,
+                    );
+                }
                 _ => {}
-            }
-        }
+            },
+            _ => {}
+        },
         _ => {}
     }
     ret
@@ -7973,15 +8525,30 @@ unsafe extern "C" fn export_password_mismatch(hwnd: HWND, data: *const ExportWiz
     if !(*data).pwszWizardTitle.is_null() {
         pTitle = (*data).pwszWizardTitle;
     } else {
-        LoadStringW(hInstance, IDS_EXPORT_WIZARD, title.as_mut_ptr(), (ARRAY_SIZE!(title)) as i32);
+        LoadStringW(
+            hInstance,
+            IDS_EXPORT_WIZARD,
+            title.as_mut_ptr(),
+            (ARRAY_SIZE!(title)) as i32,
+        );
         pTitle = title.as_ptr();
     }
-    LoadStringW(hInstance, IDS_EXPORT_PASSWORD_MISMATCH, error.as_mut_ptr(), (ARRAY_SIZE!(error)) as i32);
+    LoadStringW(
+        hInstance,
+        IDS_EXPORT_PASSWORD_MISMATCH,
+        error.as_mut_ptr(),
+        (ARRAY_SIZE!(error)) as i32,
+    );
     MessageBoxW(hwnd, error.as_ptr(), pTitle, MB_ICONERROR | MB_OK);
     SetFocus(GetDlgItem(hwnd, (IDC_EXPORT_PASSWORD as i32)));
 }
 
-unsafe extern "system" fn export_password_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn export_password_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
     let mut data: *mut ExportWizData;
 
@@ -7997,17 +8564,27 @@ unsafe extern "system" fn export_password_dlg_proc(hwnd: HWND, msg: UINT, wp: WP
 
             match ((*hdr).code) as i32 {
                 PSN_SETACTIVE => {
-                    PostMessageW(GetParent(hwnd), PSM_SETWIZBUTTONS, 0 as WPARAM,
-                        (PSWIZB_BACK | PSWIZB_NEXT) as LPARAM);
+                    PostMessageW(
+                        GetParent(hwnd),
+                        PSM_SETWIZBUTTONS,
+                        0 as WPARAM,
+                        (PSWIZB_BACK | PSWIZB_NEXT) as LPARAM,
+                    );
                     ret = (TRUE) as INT_PTR;
                 }
                 PSN_WIZNEXT => {
                     let passwordEdit: HWND = GetDlgItem(hwnd, (IDC_EXPORT_PASSWORD as i32));
-                    let passwordConfirmEdit: HWND = GetDlgItem(hwnd, (IDC_EXPORT_PASSWORD_CONFIRM as i32));
-                    let passwordLen: DWORD = SendMessageW(passwordEdit, WM_GETTEXTLENGTH,
-                        0 as WPARAM, 0 as LPARAM) as DWORD;
-                    let passwordConfirmLen: DWORD = SendMessageW(passwordConfirmEdit,
-                        WM_GETTEXTLENGTH, 0 as WPARAM, 0 as LPARAM) as DWORD;
+                    let passwordConfirmEdit: HWND =
+                        GetDlgItem(hwnd, (IDC_EXPORT_PASSWORD_CONFIRM as i32));
+                    let passwordLen: DWORD =
+                        SendMessageW(passwordEdit, WM_GETTEXTLENGTH, 0 as WPARAM, 0 as LPARAM)
+                            as DWORD;
+                    let passwordConfirmLen: DWORD = SendMessageW(
+                        passwordConfirmEdit,
+                        WM_GETTEXTLENGTH,
+                        0 as WPARAM,
+                        0 as LPARAM,
+                    ) as DWORD;
 
                     data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ExportWizData;
                     if passwordLen == 0 && passwordConfirmLen == 0 {
@@ -8017,17 +8594,27 @@ unsafe extern "system" fn export_password_dlg_proc(hwnd: HWND, msg: UINT, wp: WP
                         SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, 1 as LPARAM);
                         ret = 1;
                     } else {
-                        let password: *mut WCHAR = malloc(
-                            (passwordLen as usize + 1) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+                        let password: *mut WCHAR =
+                            malloc((passwordLen as usize + 1) * core::mem::size_of::<WCHAR>())
+                                as *mut WCHAR;
                         let passwordConfirm: *mut WCHAR = malloc(
-                            (passwordConfirmLen as usize + 1) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+                            (passwordConfirmLen as usize + 1) * core::mem::size_of::<WCHAR>(),
+                        ) as *mut WCHAR;
                         let mut freePassword: BOOL = (TRUE) as BOOL;
 
                         if !password.is_null() && !passwordConfirm.is_null() {
-                            SendMessageW(passwordEdit, WM_GETTEXT,
-                                (passwordLen + 1) as WPARAM, password as LPARAM);
-                            SendMessageW(passwordConfirmEdit, WM_GETTEXT,
-                                (passwordConfirmLen + 1) as WPARAM, passwordConfirm as LPARAM);
+                            SendMessageW(
+                                passwordEdit,
+                                WM_GETTEXT,
+                                (passwordLen + 1) as WPARAM,
+                                password as LPARAM,
+                            );
+                            SendMessageW(
+                                passwordConfirmEdit,
+                                WM_GETTEXT,
+                                (passwordConfirmLen + 1) as WPARAM,
+                                passwordConfirm as LPARAM,
+                            );
                             if lstrcmpW(password, passwordConfirm) != 0 {
                                 export_password_mismatch(hwnd, data);
                                 SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, 1 as LPARAM);
@@ -8097,8 +8684,7 @@ unsafe extern "C" fn export_append_extension(
     if appendExtension != 0 {
         fileName = realloc(
             fileName as *mut core::ffi::c_void,
-            (wcslen(fileName) + wcslen(extension) + 1)
-                * core::mem::size_of::<WCHAR>(),
+            (wcslen(fileName) + wcslen(extension) + 1) * core::mem::size_of::<WCHAR>(),
         ) as LPWSTR;
         if !fileName.is_null() {
             lstrcatW(fileName, extension);
@@ -8224,7 +8810,7 @@ unsafe extern "C" fn export_validate_filename(
                     .wrapping_add(wcslen(fileName as *const wchar_t) as size_t)
                     .wrapping_add(wcslen(msgBuf as *const wchar_t) as size_t)
                     .wrapping_add(3 as size_t))
-                    .wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
+                .wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
             ) as LPWSTR;
             if !fullError.is_null() {
                 let mut ptr: LPWSTR = fullError;
@@ -8254,7 +8840,10 @@ unsafe extern "C" fn export_validate_filename(
     return ret;
 }
 
-unsafe extern "C" fn make_export_file_filter(exportFormat: DWORD, subjectChoice: DWORD) -> *mut WCHAR {
+unsafe extern "C" fn make_export_file_filter(
+    exportFormat: DWORD,
+    subjectChoice: DWORD,
+) -> *mut WCHAR {
     let mut baseLen: c_int = 0;
     let mut allLen: c_int = 0;
     let mut totalLen: c_int = 2;
@@ -8297,24 +8886,43 @@ unsafe extern "C" fn make_export_file_filter(exportFormat: DWORD, subjectChoice:
         },
     }
 
-    baseLen = LoadStringW(hInstance, baseID as UINT, &mut baseFilter as *mut LPWSTR as LPWSTR, 0);
+    baseLen = LoadStringW(
+        hInstance,
+        baseID as UINT,
+        &mut baseFilter as *mut LPWSTR as LPWSTR,
+        0,
+    );
     totalLen += baseLen + lstrlenW(filterStr) + 2;
-    allLen = LoadStringW(hInstance, IDS_IMPORT_FILTER_ALL as UINT, &mut all as *mut LPWSTR as LPWSTR, 0);
+    allLen = LoadStringW(
+        hInstance,
+        IDS_IMPORT_FILTER_ALL as UINT,
+        &mut all as *mut LPWSTR as LPWSTR,
+        0,
+    );
     totalLen += allLen + lstrlenW(core::ptr::addr_of!(filter_all) as LPCWSTR) + 2;
 
-    filter = malloc((totalLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t)) as LPWSTR;
+    filter = malloc((totalLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t))
+        as LPWSTR;
     if !filter.is_null() {
         let mut ptr: LPWSTR;
 
         ptr = filter;
-        memcpy(ptr as *mut c_void, baseFilter as *const c_void, (baseLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t));
+        memcpy(
+            ptr as *mut c_void,
+            baseFilter as *const c_void,
+            (baseLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t),
+        );
         ptr = ptr.offset(baseLen as isize);
         let fresh0 = ptr;
         ptr = ptr.offset(1);
         *fresh0 = 0 as WCHAR;
         lstrcpyW(ptr, filterStr);
         ptr = ptr.offset((lstrlenW(filterStr) + 1) as isize);
-        memcpy(ptr as *mut c_void, all as *const c_void, (allLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t));
+        memcpy(
+            ptr as *mut c_void,
+            all as *const c_void,
+            (allLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>() as size_t),
+        );
         ptr = ptr.offset(allLen as isize);
         let fresh1 = ptr;
         ptr = ptr.offset(1);
@@ -8327,7 +8935,12 @@ unsafe extern "C" fn make_export_file_filter(exportFormat: DWORD, subjectChoice:
     }
     filter
 }
-unsafe extern "system" fn export_file_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> INT_PTR {
+unsafe extern "system" fn export_file_dlg_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> INT_PTR {
     let mut ret: INT_PTR = 0;
     let mut data: *mut ExportWizData;
 
@@ -8359,17 +8972,14 @@ unsafe extern "system" fn export_file_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM
                 }
                 PSN_WIZNEXT => {
                     let fileNameEdit: HWND = GetDlgItem(hwnd, (IDC_EXPORT_FILENAME as i32));
-                    let len: DWORD = SendMessageW(
-                        fileNameEdit,
-                        WM_GETTEXTLENGTH,
-                        0,
-                        0,
-                    ) as DWORD;
+                    let len: DWORD = SendMessageW(fileNameEdit, WM_GETTEXTLENGTH, 0, 0) as DWORD;
 
                     data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ExportWizData;
                     if len == 0 {
-                        let mut title: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
-                        let mut error: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
+                        let mut title: [WCHAR; (MAX_STRING_LEN) as usize] =
+                            [0; (MAX_STRING_LEN) as usize];
+                        let mut error: [WCHAR; (MAX_STRING_LEN) as usize] =
+                            [0; (MAX_STRING_LEN) as usize];
                         let pTitle: LPCWSTR;
 
                         if !(*data).pwszWizardTitle.is_null() {
@@ -8389,18 +8999,13 @@ unsafe extern "system" fn export_file_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM
                             error.as_mut_ptr(),
                             (ARRAY_SIZE!(error)) as i32,
                         );
-                        MessageBoxW(
-                            hwnd,
-                            error.as_ptr(),
-                            pTitle,
-                            MB_ICONERROR | MB_OK,
-                        );
+                        MessageBoxW(hwnd, error.as_ptr(), pTitle, MB_ICONERROR | MB_OK);
                         SetWindowLongPtrW(hwnd, DWLP_MSGRESULT, 1);
                         ret = 1;
                     } else {
-                        let mut fileName: *mut WCHAR = malloc(
-                            (len + 1) as usize * core::mem::size_of::<WCHAR>(),
-                        ) as *mut WCHAR;
+                        let mut fileName: *mut WCHAR =
+                            malloc((len + 1) as usize * core::mem::size_of::<WCHAR>())
+                                as *mut WCHAR;
 
                         if !fileName.is_null() {
                             SendMessageW(
@@ -8504,9 +9109,10 @@ unsafe extern "C" fn show_export_details(lv: HWND, data: *const ExportWizData) {
 
     item.pszText = &raw mut text as *mut WCHAR as LPWSTR;
     match (*data).exportInfo.dwSubjectChoice {
-        CRYPTUI_WIZ_EXPORT_CRL_CONTEXT | CRYPTUI_WIZ_EXPORT_CTL_CONTEXT | CRYPTUI_WIZ_EXPORT_CERT_STORE | CRYPTUI_WIZ_EXPORT_CERT_STORE_CERTIFICATES_ONLY => {
-            /* do nothing */
-        }
+        CRYPTUI_WIZ_EXPORT_CRL_CONTEXT
+        | CRYPTUI_WIZ_EXPORT_CTL_CONTEXT
+        | CRYPTUI_WIZ_EXPORT_CERT_STORE
+        | CRYPTUI_WIZ_EXPORT_CERT_STORE_CERTIFICATES_ONLY => { /* do nothing */ }
         _ => {
             item.iItem = SendMessageW(lv, LVM_GETITEMCOUNT as UINT, 0 as WPARAM, 0 as LPARAM)
                 as core::ffi::c_int;
@@ -8576,8 +9182,8 @@ unsafe extern "C" fn show_export_details(lv: HWND, data: *const ExportWizData) {
         }
     }
 
-    item.iItem = SendMessageW(lv, LVM_GETITEMCOUNT as UINT, 0 as WPARAM, 0 as LPARAM)
-        as core::ffi::c_int;
+    item.iItem =
+        SendMessageW(lv, LVM_GETITEMCOUNT as UINT, 0 as WPARAM, 0 as LPARAM) as core::ffi::c_int;
     item.iSubItem = 0 as core::ffi::c_int;
     LoadStringW(
         hInstance,
@@ -8656,8 +9262,7 @@ unsafe extern "C" fn save_base64(mut file: HANDLE, mut pb: *const BYTE, mut cb: 
         core::ptr::addr_of_mut!(size),
     ) as BOOL;
     if ret != 0 {
-        let mut buf: *mut core::ffi::c_char =
-            malloc(size as usize) as *mut core::ffi::c_char;
+        let mut buf: *mut core::ffi::c_char = malloc(size as usize) as *mut core::ffi::c_char;
 
         if !buf.is_null() {
             ret = CryptBinaryToStringA(
@@ -8686,8 +9291,14 @@ unsafe extern "C" fn save_base64(mut file: HANDLE, mut pb: *const BYTE, mut cb: 
 }
 
 unsafe extern "C" fn save_store_as_cms(file: HANDLE, store: HCERTSTORE) -> BOOL {
-    return CertSaveStore(store, PKCS_7_ASN_ENCODING | X509_ASN_ENCODING,
-     CERT_STORE_SAVE_AS_PKCS7, CERT_STORE_SAVE_TO_FILE, file as *mut core::ffi::c_void, 0);
+    return CertSaveStore(
+        store,
+        PKCS_7_ASN_ENCODING | X509_ASN_ENCODING,
+        CERT_STORE_SAVE_AS_PKCS7,
+        CERT_STORE_SAVE_TO_FILE,
+        file as *mut core::ffi::c_void,
+        0,
+    );
 }
 
 unsafe extern "C" fn save_cert_as_cms(
@@ -8696,13 +9307,23 @@ unsafe extern "C" fn save_cert_as_cms(
     includeChain: BOOL,
 ) -> BOOL {
     let mut ret: BOOL;
-    let store: HCERTSTORE = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0,
-        CERT_STORE_CREATE_NEW_FLAG, core::ptr::null_mut());
+    let store: HCERTSTORE = CertOpenStore(
+        CERT_STORE_PROV_MEMORY,
+        0,
+        0,
+        CERT_STORE_CREATE_NEW_FLAG,
+        core::ptr::null_mut(),
+    );
 
     if !store.is_null() {
         if includeChain != 0 {
-            let addlStore: HCERTSTORE = CertOpenStore(CERT_STORE_PROV_COLLECTION,
-                0, 0, CERT_STORE_CREATE_NEW_FLAG, core::ptr::null_mut());
+            let addlStore: HCERTSTORE = CertOpenStore(
+                CERT_STORE_PROV_COLLECTION,
+                0,
+                0,
+                CERT_STORE_CREATE_NEW_FLAG,
+                core::ptr::null_mut(),
+            );
 
             if !addlStore.is_null() {
                 let mut i: DWORD;
@@ -8710,16 +9331,27 @@ unsafe extern "C" fn save_cert_as_cms(
                 ret = (TRUE) as BOOL;
                 i = 0;
                 while ret != 0 && i < (*pExportInfo).cStores {
-                    ret = CertAddStoreToCollection(addlStore,
-                        ((*pExportInfo).rghStores).cast(), 0, 0);
+                    ret = CertAddStoreToCollection(
+                        addlStore,
+                        ((*pExportInfo).rghStores).cast(),
+                        0,
+                        0,
+                    );
                     i = i.wrapping_add(1);
                 }
                 if ret != 0 {
                     let mut chain: PCCERT_CHAIN_CONTEXT = core::ptr::null();
 
-                    ret = CertGetCertificateChain(core::ptr::null_mut(),
-                        (*pExportInfo).__bindgen_anon_1.pCertContext, core::ptr::null_mut(), addlStore, core::ptr::null_mut(), 0,
-                        core::ptr::null_mut(), &mut chain);
+                    ret = CertGetCertificateChain(
+                        core::ptr::null_mut(),
+                        (*pExportInfo).__bindgen_anon_1.pCertContext,
+                        core::ptr::null_mut(),
+                        addlStore,
+                        core::ptr::null_mut(),
+                        0,
+                        core::ptr::null_mut(),
+                        &mut chain,
+                    );
                     if ret != 0 {
                         let mut j: DWORD;
 
@@ -8727,9 +9359,15 @@ unsafe extern "C" fn save_cert_as_cms(
                         while ret != 0 && i < (*chain).cChain {
                             j = 0;
                             while ret != 0 && j < (**(*chain).rgpChain.add(i as usize)).cElement {
-                                ret = CertAddCertificateContextToStore(store,
-                                    (**(**(*chain).rgpChain.add(i as usize)).rgpElement.add(j as usize)).pCertContext,
-                                    CERT_STORE_ADD_ALWAYS, core::ptr::null_mut());
+                                ret = CertAddCertificateContextToStore(
+                                    store,
+                                    (**(**(*chain).rgpChain.add(i as usize))
+                                        .rgpElement
+                                        .add(j as usize))
+                                    .pCertContext,
+                                    CERT_STORE_ADD_ALWAYS,
+                                    core::ptr::null_mut(),
+                                );
                                 j = j.wrapping_add(1);
                             }
                             i = i.wrapping_add(1);
@@ -8738,9 +9376,12 @@ unsafe extern "C" fn save_cert_as_cms(
                     } else {
                         // No chain could be created, just add the individual
                         // cert to the message.
-                        ret = CertAddCertificateContextToStore(store,
-                            (*pExportInfo).__bindgen_anon_1.pCertContext, CERT_STORE_ADD_ALWAYS,
-                            core::ptr::null_mut());
+                        ret = CertAddCertificateContextToStore(
+                            store,
+                            (*pExportInfo).__bindgen_anon_1.pCertContext,
+                            CERT_STORE_ADD_ALWAYS,
+                            core::ptr::null_mut(),
+                        );
                     }
                 }
                 CertCloseStore(addlStore, 0);
@@ -8748,8 +9389,12 @@ unsafe extern "C" fn save_cert_as_cms(
                 ret = (FALSE) as BOOL;
             }
         } else {
-            ret = CertAddCertificateContextToStore(store,
-                (*pExportInfo).__bindgen_anon_1.pCertContext, CERT_STORE_ADD_ALWAYS, core::ptr::null_mut());
+            ret = CertAddCertificateContextToStore(
+                store,
+                (*pExportInfo).__bindgen_anon_1.pCertContext,
+                CERT_STORE_ADD_ALWAYS,
+                core::ptr::null_mut(),
+            );
         }
         if ret != 0 {
             ret = save_store_as_cms(file, store);
@@ -8908,8 +9553,7 @@ unsafe extern "C" fn save_pfx(
             }
         }
         if ret != 0 {
-            let exportFlags: DWORD =
-                REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY | EXPORT_PRIVATE_KEYS;
+            let exportFlags: DWORD = REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY | EXPORT_PRIVATE_KEYS;
 
             ret = PFXExportCertStore(
                 store,
@@ -9014,20 +9658,10 @@ unsafe extern "C" fn do_export(
                 );
             }
             CRYPTUI_WIZ_EXPORT_FORMAT_PKCS7 => {
-                ret = save_cert_as_cms(
-                    file,
-                    pExportInfo,
-                    (*pContextInfo).fExportChain,
-                );
+                ret = save_cert_as_cms(file, pExportInfo, (*pContextInfo).fExportChain);
             }
             CRYPTUI_WIZ_EXPORT_FORMAT_PFX => {
-                ret = save_pfx(
-                    file,
-                    pExportInfo,
-                    pContextInfo,
-                    keyProvInfo,
-                    deleteKeys,
-                );
+                ret = save_pfx(file, pExportInfo, pContextInfo, keyProvInfo, deleteKeys);
             }
             _ => {
                 SetLastError(E_FAIL as DWORD);
@@ -9064,8 +9698,7 @@ unsafe extern "system" fn export_finish_dlg_proc(
             );
             GetWindowRect(lv, core::ptr::addr_of_mut!(rc));
             column.mask = LVCF_WIDTH as UINT;
-            column.cx = ((rc.right - rc.left) / 2 as LONG
-                - 2 as LONG) as core::ffi::c_int;
+            column.cx = ((rc.right - rc.left) / 2 as LONG - 2 as LONG) as core::ffi::c_int;
             SendMessageW(
                 lv,
                 LVM_INSERTCOLUMNW as UINT,
@@ -9088,12 +9721,7 @@ unsafe extern "system" fn export_finish_dlg_proc(
                     let lv: HWND = GetDlgItem(hwnd, (IDC_EXPORT_SETTINGS as i32));
 
                     data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut ExportWizData;
-                    SendMessageW(
-                        lv,
-                        LVM_DELETEALLITEMS as UINT,
-                        0 as WPARAM,
-                        0 as LPARAM,
-                    );
+                    SendMessageW(lv, LVM_DELETEALLITEMS as UINT, 0 as WPARAM, 0 as LPARAM);
                     show_export_details(lv, data);
                     PostMessageW(
                         GetParent(hwnd),
@@ -9105,8 +9733,10 @@ unsafe extern "system" fn export_finish_dlg_proc(
                 }
                 PSN_WIZFINISH => {
                     let mut messageID: core::ffi::c_int;
-                    let mut title: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
-                    let mut message: [WCHAR; (MAX_STRING_LEN) as usize] = [0; (MAX_STRING_LEN) as usize];
+                    let mut title: [WCHAR; (MAX_STRING_LEN) as usize] =
+                        [0; (MAX_STRING_LEN) as usize];
+                    let mut message: [WCHAR; (MAX_STRING_LEN) as usize] =
+                        [0; (MAX_STRING_LEN) as usize];
                     let mut pTitle: LPCWSTR;
                     let mut mbFlags: DWORD;
 
@@ -9114,7 +9744,8 @@ unsafe extern "system" fn export_finish_dlg_proc(
                     (*data).success = do_export(
                         (*data).file,
                         core::ptr::addr_of_mut!((*data).exportInfo) as PCCRYPTUI_WIZ_EXPORT_INFO,
-                        core::ptr::addr_of_mut!((*data).contextInfo) as PCCRYPTUI_WIZ_EXPORT_CERTCONTEXT_INFO,
+                        core::ptr::addr_of_mut!((*data).contextInfo)
+                            as PCCRYPTUI_WIZ_EXPORT_CERTCONTEXT_INFO,
                         (*data).keyProvInfo,
                         (*data).deleteKeys,
                     );
@@ -9169,27 +9800,33 @@ unsafe extern "C" fn show_export_ui(
         dwFlags: 0,
         hwndParent: ::core::ptr::null_mut::<HWND__>(),
         hInstance: ::core::ptr::null_mut::<HINSTANCE__>(),
-        __bindgen_anon_1: _PROPSHEETHEADERW__bindgen_ty_1 { hIcon: ::core::ptr::null_mut::<HICON__>(),
+        __bindgen_anon_1: _PROPSHEETHEADERW__bindgen_ty_1 {
+            hIcon: ::core::ptr::null_mut::<HICON__>(),
         },
         pszCaption: ::core::ptr::null::<WCHAR>(),
         nPages: 0,
         __bindgen_anon_2: _PROPSHEETHEADERW__bindgen_ty_2 { nStartPage: 0 },
-        __bindgen_anon_3: _PROPSHEETHEADERW__bindgen_ty_3 { ppsp: ::core::ptr::null::<PROPSHEETPAGEW>(),
+        __bindgen_anon_3: _PROPSHEETHEADERW__bindgen_ty_3 {
+            ppsp: ::core::ptr::null::<PROPSHEETPAGEW>(),
         },
         pfnCallback: None,
-        __bindgen_anon_4: _PROPSHEETHEADERW__bindgen_ty_4 { hbmWatermark: ::core::ptr::null_mut::<HBITMAP__>(),
+        __bindgen_anon_4: _PROPSHEETHEADERW__bindgen_ty_4 {
+            hbmWatermark: ::core::ptr::null_mut::<HBITMAP__>(),
         },
         hplWatermark: ::core::ptr::null_mut::<HPALETTE__>(),
-        __bindgen_anon_5: _PROPSHEETHEADERW__bindgen_ty_5 { hbmHeader: ::core::ptr::null_mut::<HBITMAP__>(),
+        __bindgen_anon_5: _PROPSHEETHEADERW__bindgen_ty_5 {
+            hbmHeader: ::core::ptr::null_mut::<HBITMAP__>(),
         },
     };
     let mut pages: [PROPSHEETPAGEW; 6 as usize] = [_PROPSHEETPAGEW {
         dwSize: 0,
         dwFlags: 0,
         hInstance: ::core::ptr::null_mut::<HINSTANCE__>(),
-        __bindgen_anon_1: _PROPSHEETPAGEW__bindgen_ty_1 { pszTemplate: ::core::ptr::null::<WCHAR>(),
+        __bindgen_anon_1: _PROPSHEETPAGEW__bindgen_ty_1 {
+            pszTemplate: ::core::ptr::null::<WCHAR>(),
         },
-        __bindgen_anon_2: _PROPSHEETPAGEW__bindgen_ty_2 { hIcon: ::core::ptr::null_mut::<HICON__>(),
+        __bindgen_anon_2: _PROPSHEETPAGEW__bindgen_ty_2 {
+            hIcon: ::core::ptr::null_mut::<HICON__>(),
         },
         pszTitle: ::core::ptr::null::<WCHAR>(),
         pfnDlgProc: None,
@@ -9199,7 +9836,8 @@ unsafe extern "C" fn show_export_ui(
         pszHeaderTitle: ::core::ptr::null::<WCHAR>(),
         pszHeaderSubTitle: ::core::ptr::null::<WCHAR>(),
         hActCtx: ::core::ptr::null_mut::<::core::ffi::c_void>(),
-        __bindgen_anon_3: _PROPSHEETPAGEW__bindgen_ty_3 { hbmHeader: ::core::ptr::null_mut::<HBITMAP__>(),
+        __bindgen_anon_3: _PROPSHEETPAGEW__bindgen_ty_3 {
+            hbmHeader: ::core::ptr::null_mut::<HBITMAP__>(),
         },
     }; 6 as usize];
     let mut data: ExportWizData = ExportWizData {
@@ -9210,7 +9848,8 @@ unsafe extern "C" fn show_export_ui(
             dwSize: 0,
             pwszExportFileName: ::core::ptr::null::<WCHAR>(),
             dwSubjectChoice: 0,
-            __bindgen_anon_1: _CRYPTUI_WIZ_EXPORT_INFO__bindgen_ty_1 { pCertContext: ::core::ptr::null::<CERT_CONTEXT>(),
+            __bindgen_anon_1: _CRYPTUI_WIZ_EXPORT_INFO__bindgen_ty_1 {
+                pCertContext: ::core::ptr::null::<CERT_CONTEXT>(),
             },
             cStores: 0,
             rghStores: ::core::ptr::null_mut::<HCERTSTORE>(),
@@ -9261,7 +9900,9 @@ unsafe extern "C" fn show_export_ui(
     data.contextInfo.fExportPrivateKeys = FALSE as BOOL;
     data.contextInfo.pwszPassword = ::core::ptr::null::<WCHAR>();
     data.freePassword = FALSE as BOOL;
-    if (*pExportInfo).dwSubjectChoice == CRYPTUI_WIZ_EXPORT_CERT_CONTEXT as DWORD && !pvoid.is_null() {
+    if (*pExportInfo).dwSubjectChoice == CRYPTUI_WIZ_EXPORT_CERT_CONTEXT as DWORD
+        && !pvoid.is_null()
+    {
         memcpy(
             &raw mut data.contextInfo as *mut ::core::ffi::c_void,
             pvoid,
@@ -9283,11 +9924,9 @@ unsafe extern "C" fn show_export_ui(
         ::core::mem::size_of::<[PROPSHEETPAGEW; 6 as usize]>() as size_t,
     );
 
-    pages[nPages as usize].dwSize =
-        core::mem::size_of_val(&pages[0 as usize]) as DWORD;
+    pages[nPages as usize].dwSize = core::mem::size_of_val(&pages[0 as usize]) as DWORD;
     pages[nPages as usize].hInstance = hInstance;
-    pages[nPages as usize].__bindgen_anon_1.pszTemplate =
-        MAKEINTRESOURCEW!(IDD_EXPORT_WELCOME);
+    pages[nPages as usize].__bindgen_anon_1.pszTemplate = MAKEINTRESOURCEW!(IDD_EXPORT_WELCOME);
     pages[nPages as usize].pfnDlgProc = Some(export_welcome_dlg_proc);
     pages[nPages as usize].dwFlags = PSP_HIDEHEADER as DWORD;
     pages[nPages as usize].lParam = &raw mut data as LPARAM;
@@ -9301,7 +9940,8 @@ unsafe extern "C" fn show_export_ui(
         }
         CRYPTUI_WIZ_EXPORT_CERT_STORE => {
             showFormatPage = FALSE as BOOL;
-            data.contextInfo.dwExportFormat = CRYPTUI_WIZ_EXPORT_FORMAT_SERIALIZED_CERT_STORE as DWORD;
+            data.contextInfo.dwExportFormat =
+                CRYPTUI_WIZ_EXPORT_FORMAT_SERIALIZED_CERT_STORE as DWORD;
         }
         CRYPTUI_WIZ_EXPORT_CERT_STORE_CERTIFICATES_ONLY => {
             showFormatPage = FALSE as BOOL;
@@ -9311,66 +9951,56 @@ unsafe extern "C" fn show_export_ui(
     }
 
     if hasPrivateKey != 0 && showFormatPage != 0 {
-        pages[nPages as usize].dwSize =
-            core::mem::size_of_val(&pages[0 as usize]) as DWORD;
+        pages[nPages as usize].dwSize = core::mem::size_of_val(&pages[0 as usize]) as DWORD;
         pages[nPages as usize].hInstance = hInstance;
         pages[nPages as usize].__bindgen_anon_1.pszTemplate =
             MAKEINTRESOURCEW!(IDD_EXPORT_PRIVATE_KEY);
         pages[nPages as usize].pfnDlgProc = Some(export_private_key_dlg_proc);
-        pages[nPages as usize].dwFlags =
-            (PSP_USEHEADERTITLE | PSP_USEHEADERSUBTITLE) as DWORD;
+        pages[nPages as usize].dwFlags = (PSP_USEHEADERTITLE | PSP_USEHEADERSUBTITLE) as DWORD;
         pages[nPages as usize].pszHeaderTitle = MAKEINTRESOURCEW!(IDS_EXPORT_PRIVATE_KEY_TITLE);
-        pages[nPages as usize].pszHeaderSubTitle = MAKEINTRESOURCEW!(IDS_EXPORT_PRIVATE_KEY_SUBTITLE);
+        pages[nPages as usize].pszHeaderSubTitle =
+            MAKEINTRESOURCEW!(IDS_EXPORT_PRIVATE_KEY_SUBTITLE);
         pages[nPages as usize].lParam = &raw mut data as LPARAM;
         nPages += 1;
     }
     if showFormatPage != 0 {
-        pages[nPages as usize].dwSize =
-            core::mem::size_of_val(&pages[0 as usize]) as DWORD;
+        pages[nPages as usize].dwSize = core::mem::size_of_val(&pages[0 as usize]) as DWORD;
         pages[nPages as usize].hInstance = hInstance;
-        pages[nPages as usize].__bindgen_anon_1.pszTemplate =
-            MAKEINTRESOURCEW!(IDD_EXPORT_FORMAT);
+        pages[nPages as usize].__bindgen_anon_1.pszTemplate = MAKEINTRESOURCEW!(IDD_EXPORT_FORMAT);
         pages[nPages as usize].pfnDlgProc = Some(export_format_dlg_proc);
-        pages[nPages as usize].dwFlags =
-            (PSP_USEHEADERTITLE | PSP_USEHEADERSUBTITLE) as DWORD;
+        pages[nPages as usize].dwFlags = (PSP_USEHEADERTITLE | PSP_USEHEADERSUBTITLE) as DWORD;
         pages[nPages as usize].pszHeaderTitle = MAKEINTRESOURCEW!(IDS_EXPORT_FORMAT_TITLE);
         pages[nPages as usize].pszHeaderSubTitle = MAKEINTRESOURCEW!(IDS_EXPORT_FORMAT_SUBTITLE);
         pages[nPages as usize].lParam = &raw mut data as LPARAM;
         nPages += 1;
     }
     if hasPrivateKey != 0 && showFormatPage != 0 {
-        pages[nPages as usize].dwSize =
-            core::mem::size_of_val(&pages[0 as usize]) as DWORD;
+        pages[nPages as usize].dwSize = core::mem::size_of_val(&pages[0 as usize]) as DWORD;
         pages[nPages as usize].hInstance = hInstance;
         pages[nPages as usize].__bindgen_anon_1.pszTemplate =
             MAKEINTRESOURCEW!(IDD_EXPORT_PASSWORD);
         pages[nPages as usize].pfnDlgProc = Some(export_password_dlg_proc);
-        pages[nPages as usize].dwFlags =
-            (PSP_USEHEADERTITLE | PSP_USEHEADERSUBTITLE) as DWORD;
+        pages[nPages as usize].dwFlags = (PSP_USEHEADERTITLE | PSP_USEHEADERSUBTITLE) as DWORD;
         pages[nPages as usize].pszHeaderTitle = MAKEINTRESOURCEW!(IDS_EXPORT_PASSWORD_TITLE);
         pages[nPages as usize].pszHeaderSubTitle = MAKEINTRESOURCEW!(IDS_EXPORT_PASSWORD_SUBTITLE);
         pages[nPages as usize].lParam = &raw mut data as LPARAM;
         nPages += 1;
     }
 
-    pages[nPages as usize].dwSize =
-        core::mem::size_of_val(&pages[0 as usize]) as DWORD;
+    pages[nPages as usize].dwSize = core::mem::size_of_val(&pages[0 as usize]) as DWORD;
     pages[nPages as usize].hInstance = hInstance;
     pages[nPages as usize].__bindgen_anon_1.pszTemplate = MAKEINTRESOURCEW!(IDD_EXPORT_FILE);
-    pages[nPages as usize].pfnDlgProc =
-        Some(export_file_dlg_proc);
+    pages[nPages as usize].pfnDlgProc = Some(export_file_dlg_proc);
     pages[nPages as usize].dwFlags = (PSP_USEHEADERTITLE | PSP_USEHEADERSUBTITLE) as DWORD;
     pages[nPages as usize].pszHeaderTitle = MAKEINTRESOURCEW!(IDS_EXPORT_FILE_TITLE);
     pages[nPages as usize].pszHeaderSubTitle = MAKEINTRESOURCEW!(IDS_EXPORT_FILE_SUBTITLE);
     pages[nPages as usize].lParam = &raw mut data as LPARAM;
     nPages += 1;
 
-    pages[nPages as usize].dwSize =
-        core::mem::size_of_val(&pages[0 as usize]) as DWORD;
+    pages[nPages as usize].dwSize = core::mem::size_of_val(&pages[0 as usize]) as DWORD;
     pages[nPages as usize].hInstance = hInstance;
     pages[nPages as usize].__bindgen_anon_1.pszTemplate = MAKEINTRESOURCEW!(IDD_EXPORT_FINISH);
-    pages[nPages as usize].pfnDlgProc =
-        Some(export_finish_dlg_proc);
+    pages[nPages as usize].pfnDlgProc = Some(export_finish_dlg_proc);
     pages[nPages as usize].dwFlags = PSP_HIDEHEADER as DWORD;
     pages[nPages as usize].lParam = &raw mut data as LPARAM;
     nPages += 1;
@@ -9382,10 +10012,7 @@ unsafe extern "C" fn show_export_ui(
     );
     hdr.dwSize = ::core::mem::size_of::<PROPSHEETHEADERW>() as DWORD;
     hdr.hwndParent = hwndParent;
-    hdr.dwFlags = (PSH_PROPSHEETPAGE
-        | PSH_WIZARD97_NEW
-        | PSH_HEADER
-        | PSH_WATERMARK) as DWORD;
+    hdr.dwFlags = (PSH_PROPSHEETPAGE | PSH_WIZARD97_NEW | PSH_HEADER | PSH_WATERMARK) as DWORD;
     hdr.hInstance = hInstance;
     if !pwszWizardTitle.is_null() {
         hdr.pszCaption = pwszWizardTitle;
@@ -9464,45 +10091,116 @@ unsafe extern "C" fn init_columns(lv: HWND, flags: DWORD) {
     let mut column: LVCOLUMNW = core::mem::zeroed();
     let mut i: DWORD = 0;
 
-    SendMessageW(lv, LVM_SETEXTENDEDLISTVIEWSTYLE, 0 as WPARAM, LVS_EX_FULLROWSELECT as LPARAM);
+    SendMessageW(
+        lv,
+        LVM_SETEXTENDEDLISTVIEWSTYLE,
+        0 as WPARAM,
+        LVS_EX_FULLROWSELECT as LPARAM,
+    );
     column.mask = (LVCF_WIDTH | LVCF_TEXT) as UINT;
     column.cx = 90 as ::core::ffi::c_int;
     column.pszText = &raw mut buf as *mut WCHAR as LPWSTR;
     if flags & CRYPTUI_SELECT_ISSUEDTO_COLUMN as DWORD == 0 {
-        LoadStringW(hInstance, IDS_SUBJECT_COLUMN as UINT, &raw mut buf as LPWSTR, (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_SUBJECT_COLUMN as UINT,
+            &raw mut buf as LPWSTR,
+            (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>()
+                / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int,
+        );
         let fresh0 = i;
         i = i.wrapping_add(1);
-        SendMessageW(lv, LVM_INSERTCOLUMNW as UINT, fresh0 as WPARAM, &raw mut column as LPARAM);
+        SendMessageW(
+            lv,
+            LVM_INSERTCOLUMNW as UINT,
+            fresh0 as WPARAM,
+            &raw mut column as LPARAM,
+        );
     }
     if flags & CRYPTUI_SELECT_ISSUEDBY_COLUMN as DWORD == 0 {
-        LoadStringW(hInstance, IDS_ISSUER_COLUMN as UINT, &raw mut buf as LPWSTR, (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_ISSUER_COLUMN as UINT,
+            &raw mut buf as LPWSTR,
+            (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>()
+                / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int,
+        );
         let fresh1 = i;
         i = i.wrapping_add(1);
-        SendMessageW(lv, LVM_INSERTCOLUMNW as UINT, fresh1 as WPARAM, &raw mut column as LPARAM);
+        SendMessageW(
+            lv,
+            LVM_INSERTCOLUMNW as UINT,
+            fresh1 as WPARAM,
+            &raw mut column as LPARAM,
+        );
     }
     if flags & CRYPTUI_SELECT_INTENDEDUSE_COLUMN as DWORD == 0 {
-        LoadStringW(hInstance, IDS_INTENDED_USE_COLUMN as UINT, &raw mut buf as LPWSTR, (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_INTENDED_USE_COLUMN as UINT,
+            &raw mut buf as LPWSTR,
+            (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>()
+                / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int,
+        );
         let fresh2 = i;
         i = i.wrapping_add(1);
-        SendMessageW(lv, LVM_INSERTCOLUMNW as UINT, fresh2 as WPARAM, &raw mut column as LPARAM);
+        SendMessageW(
+            lv,
+            LVM_INSERTCOLUMNW as UINT,
+            fresh2 as WPARAM,
+            &raw mut column as LPARAM,
+        );
     }
     if flags & CRYPTUI_SELECT_FRIENDLYNAME_COLUMN as DWORD == 0 {
-        LoadStringW(hInstance, IDS_FRIENDLY_NAME_COLUMN as UINT, &raw mut buf as LPWSTR, (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_FRIENDLY_NAME_COLUMN as UINT,
+            &raw mut buf as LPWSTR,
+            (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>()
+                / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int,
+        );
         let fresh3 = i;
         i = i.wrapping_add(1);
-        SendMessageW(lv, LVM_INSERTCOLUMNW as UINT, fresh3 as WPARAM, &raw mut column as LPARAM);
+        SendMessageW(
+            lv,
+            LVM_INSERTCOLUMNW as UINT,
+            fresh3 as WPARAM,
+            &raw mut column as LPARAM,
+        );
     }
     if flags & CRYPTUI_SELECT_EXPIRATION_COLUMN as DWORD == 0 {
-        LoadStringW(hInstance, IDS_EXPIRATION_COLUMN as UINT, &raw mut buf as LPWSTR, (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_EXPIRATION_COLUMN as UINT,
+            &raw mut buf as LPWSTR,
+            (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>()
+                / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int,
+        );
         let fresh4 = i;
         i = i.wrapping_add(1);
-        SendMessageW(lv, LVM_INSERTCOLUMNW as UINT, fresh4 as WPARAM, &raw mut column as LPARAM);
+        SendMessageW(
+            lv,
+            LVM_INSERTCOLUMNW as UINT,
+            fresh4 as WPARAM,
+            &raw mut column as LPARAM,
+        );
     }
     if flags & CRYPTUI_SELECT_LOCATION_COLUMN as DWORD == 0 {
-        LoadStringW(hInstance, IDS_LOCATION_COLUMN as UINT, &raw mut buf as LPWSTR, (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>() / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int);
+        LoadStringW(
+            hInstance,
+            IDS_LOCATION_COLUMN as UINT,
+            &raw mut buf as LPWSTR,
+            (core::mem::size_of::<[WCHAR; (MAX_STRING_LEN) as usize]>()
+                / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int,
+        );
         let fresh5 = i;
         i = i.wrapping_add(1);
-        SendMessageW(lv, LVM_INSERTCOLUMNW as UINT, fresh5 as WPARAM, &raw mut column as LPARAM);
+        SendMessageW(
+            lv,
+            LVM_INSERTCOLUMNW as UINT,
+            fresh5 as WPARAM,
+            &raw mut column as LPARAM,
+        );
     }
 }
 
@@ -9532,7 +10230,14 @@ unsafe extern "C" fn add_cert_to_list(
         item.stateMask = (-(1 as i32)) as UINT;
     }
     if (flags & CRYPTUI_SELECT_ISSUEDTO_COLUMN) == 0 {
-        len = CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, core::ptr::null_mut(), core::ptr::null_mut(), 0);
+        len = CertGetNameStringW(
+            cert,
+            CERT_NAME_SIMPLE_DISPLAY_TYPE,
+            0,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            0,
+        );
         if len > *allocatedLen {
             free(*str as *mut core::ffi::c_void);
             *str = malloc((len as usize * core::mem::size_of::<WCHAR>()) as usize) as LPWSTR;
@@ -9541,7 +10246,14 @@ unsafe extern "C" fn add_cert_to_list(
             }
         }
         if !(*str).is_null() {
-            CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, core::ptr::null_mut(), *str, len);
+            CertGetNameStringW(
+                cert,
+                CERT_NAME_SIMPLE_DISPLAY_TYPE,
+                0,
+                core::ptr::null_mut(),
+                *str,
+                len,
+            );
             item.pszText = *str;
             SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
         }
@@ -9549,7 +10261,14 @@ unsafe extern "C" fn add_cert_to_list(
         item.iSubItem += 1;
     }
     if (flags & CRYPTUI_SELECT_ISSUEDBY_COLUMN) == 0 {
-        len = CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, CERT_NAME_ISSUER_FLAG, core::ptr::null_mut(), core::ptr::null_mut(), 0);
+        len = CertGetNameStringW(
+            cert,
+            CERT_NAME_SIMPLE_DISPLAY_TYPE,
+            CERT_NAME_ISSUER_FLAG,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            0,
+        );
         if len > *allocatedLen {
             free(*str as *mut core::ffi::c_void);
             *str = malloc((len as usize * core::mem::size_of::<WCHAR>()) as usize) as LPWSTR;
@@ -9558,12 +10277,24 @@ unsafe extern "C" fn add_cert_to_list(
             }
         }
         if !(*str).is_null() {
-            CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, CERT_NAME_ISSUER_FLAG, core::ptr::null_mut(), *str, len);
+            CertGetNameStringW(
+                cert,
+                CERT_NAME_SIMPLE_DISPLAY_TYPE,
+                CERT_NAME_ISSUER_FLAG,
+                core::ptr::null_mut(),
+                *str,
+                len,
+            );
             item.pszText = *str;
             if item.iSubItem == 0 {
                 SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
             } else {
-                SendMessageW(lv, LVM_SETITEMTEXTW, item.iItem as WPARAM, &mut item as *mut _ as LPARAM);
+                SendMessageW(
+                    lv,
+                    LVM_SETITEMTEXTW,
+                    item.iItem as WPARAM,
+                    &mut item as *mut _ as LPARAM,
+                );
             }
         }
         item.mask = LVIF_TEXT;
@@ -9576,7 +10307,12 @@ unsafe extern "C" fn add_cert_to_list(
             if item.iSubItem == 0 {
                 SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
             } else {
-                SendMessageW(lv, LVM_SETITEMTEXTW, item.iItem as WPARAM, &mut item as *mut _ as LPARAM);
+                SendMessageW(
+                    lv,
+                    LVM_SETITEMTEXTW,
+                    item.iItem as WPARAM,
+                    &mut item as *mut _ as LPARAM,
+                );
             }
             free(usages as *mut core::ffi::c_void);
         }
@@ -9584,8 +10320,19 @@ unsafe extern "C" fn add_cert_to_list(
         item.iSubItem += 1;
     }
     if (flags & CRYPTUI_SELECT_FRIENDLYNAME_COLUMN) == 0 {
-        if CertGetCertificateContextProperty(cert, CERT_FRIENDLY_NAME_PROP_ID, core::ptr::null_mut(), &mut len) == 0 {
-            len = LoadStringW(hInstance, IDS_FRIENDLY_NAME_NONE, &mut none as *mut LPWSTR as LPWSTR, 0) as DWORD;
+        if CertGetCertificateContextProperty(
+            cert,
+            CERT_FRIENDLY_NAME_PROP_ID,
+            core::ptr::null_mut(),
+            &mut len,
+        ) == 0
+        {
+            len = LoadStringW(
+                hInstance,
+                IDS_FRIENDLY_NAME_NONE,
+                &mut none as *mut LPWSTR as LPWSTR,
+                0,
+            ) as DWORD;
         }
         if len > *allocatedLen {
             free(*str as *mut core::ffi::c_void);
@@ -9595,7 +10342,13 @@ unsafe extern "C" fn add_cert_to_list(
             }
         }
         if !(*str).is_null() {
-            if CertGetCertificateContextProperty(cert, CERT_FRIENDLY_NAME_PROP_ID, *str as *mut core::ffi::c_void, &mut len) == 0 {
+            if CertGetCertificateContextProperty(
+                cert,
+                CERT_FRIENDLY_NAME_PROP_ID,
+                *str as *mut core::ffi::c_void,
+                &mut len,
+            ) == 0
+            {
                 item.pszText = none;
             } else {
                 item.pszText = *str;
@@ -9603,21 +10356,43 @@ unsafe extern "C" fn add_cert_to_list(
             if item.iSubItem == 0 {
                 SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
             } else {
-                SendMessageW(lv, LVM_SETITEMTEXTW, item.iItem as WPARAM, &mut item as *mut _ as LPARAM);
+                SendMessageW(
+                    lv,
+                    LVM_SETITEMTEXTW,
+                    item.iItem as WPARAM,
+                    &mut item as *mut _ as LPARAM,
+                );
             }
         }
         item.mask = LVIF_TEXT;
         item.iSubItem += 1;
     }
     if (flags & CRYPTUI_SELECT_EXPIRATION_COLUMN) == 0 {
-        GetLocaleInfoW(LOCALE_SYSTEM_DEFAULT, LOCALE_SSHORTDATE, dateFmt.as_mut_ptr(), dateFmt.len() as _);
+        GetLocaleInfoW(
+            LOCALE_SYSTEM_DEFAULT,
+            LOCALE_SSHORTDATE,
+            dateFmt.as_mut_ptr(),
+            dateFmt.len() as _,
+        );
         FileTimeToSystemTime(&mut (*(*cert).pCertInfo).NotAfter, &mut sysTime);
-        GetDateFormatW(LOCALE_SYSTEM_DEFAULT, 0, &mut sysTime, dateFmt.as_ptr(), buf.as_mut_ptr(), buf.len() as _);
+        GetDateFormatW(
+            LOCALE_SYSTEM_DEFAULT,
+            0,
+            &mut sysTime,
+            dateFmt.as_ptr(),
+            buf.as_mut_ptr(),
+            buf.len() as _,
+        );
         item.pszText = buf.as_mut_ptr();
         if item.iSubItem == 0 {
             SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
         } else {
-            SendMessageW(lv, LVM_SETITEMTEXTW, item.iItem as WPARAM, &mut item as *mut _ as LPARAM);
+            SendMessageW(
+                lv,
+                LVM_SETITEMTEXTW,
+                item.iItem as WPARAM,
+                &mut item as *mut _ as LPARAM,
+            );
         }
         item.mask = LVIF_TEXT;
         item.iSubItem += 1;
@@ -9633,7 +10408,12 @@ unsafe extern "C" fn add_cert_to_list(
         if item.iSubItem == 0 {
             SendMessageW(lv, LVM_INSERTITEMW, 0, &mut item as *mut _ as LPARAM);
         } else {
-            SendMessageW(lv, LVM_SETITEMTEXTW, item.iItem as WPARAM, &mut item as *mut _ as LPARAM);
+            SendMessageW(
+                lv,
+                LVM_SETITEMTEXTW,
+                item.iItem as WPARAM,
+                &mut item as *mut _ as LPARAM,
+            );
         }
     }
 }
@@ -9653,8 +10433,7 @@ unsafe extern "C" fn add_store_certs(
         cert = CertEnumCertificatesInStore(store, cert);
         if !cert.is_null()
             && (filter.is_none()
-                || filter.unwrap_unchecked()(cert, &raw mut select, callback_data)
-                    != 0)
+                || filter.unwrap_unchecked()(cert, &raw mut select, callback_data) != 0)
         {
             add_cert_to_list(lv, cert, flags, &raw mut allocatedLen, &raw mut str);
         }
@@ -9674,7 +10453,12 @@ unsafe extern "C" fn select_cert_get_selected(
     let mut item: LVITEMW = core::mem::zeroed();
 
     if selection < 0 {
-        selection = SendMessageW(lv, LVM_GETNEXTITEM, (-1i32) as WPARAM, LVNI_SELECTED as LPARAM) as ::core::ffi::c_int;
+        selection = SendMessageW(
+            lv,
+            LVM_GETNEXTITEM,
+            (-1i32) as WPARAM,
+            LVNI_SELECTED as LPARAM,
+        ) as ::core::ffi::c_int;
     }
     if selection < 0 {
         return ::core::ptr::null::<CERT_CONTEXT>();
@@ -9692,10 +10476,17 @@ unsafe extern "C" fn select_cert_update_view_button(hwnd: HWND) {
     let lv: HWND = GetDlgItem(hwnd, (IDC_SELECT_CERTS as i32));
     let numSelected: i32 = SendMessageW(lv, LVM_GETSELECTEDCOUNT, 0, 0) as i32;
 
-    EnableWindow(GetDlgItem(hwnd, (IDC_SELECT_VIEW_CERT as i32)), (numSelected == 1) as i32);
+    EnableWindow(
+        GetDlgItem(hwnd, (IDC_SELECT_VIEW_CERT as i32)),
+        (numSelected == 1) as i32,
+    );
 }
 
-unsafe extern "C" fn select_cert_view(mut hwnd: HWND, mut cert: PCCERT_CONTEXT, mut data: *mut SelectCertData) {
+unsafe extern "C" fn select_cert_view(
+    mut hwnd: HWND,
+    mut cert: PCCERT_CONTEXT,
+    mut data: *mut SelectCertData,
+) {
     let mut viewInfo: CRYPTUI_VIEWCERTIFICATE_STRUCTW = core::mem::zeroed();
     if (*data).displayProc.is_some()
         && (*data).displayProc.unwrap_unchecked()(cert, hwnd, (*data).callbackData) != 0
@@ -9738,8 +10529,7 @@ unsafe extern "system" fn select_cert_dlg_proc(
             let mut lv: HWND = GetDlgItem(hwnd, (IDC_SELECT_CERTS as i32));
             let mut i: DWORD = 0 as DWORD;
 
-            data = malloc(core::mem::size_of::<SelectCertData>() as size_t)
-                as *mut SelectCertData;
+            data = malloc(core::mem::size_of::<SelectCertData>() as size_t) as *mut SelectCertData;
             if data.is_null() {
                 return 0 as INT_PTR;
             }
@@ -9755,35 +10545,24 @@ unsafe extern "system" fn select_cert_dlg_proc(
                 } else {
                     0 as ::core::ffi::c_int
                 })
-                - (if ((*pcsc).dwDontUseColumn & (CRYPTUI_SELECT_INTENDEDUSE_COLUMN as DWORD)) != 0 {
+                - (if ((*pcsc).dwDontUseColumn & (CRYPTUI_SELECT_INTENDEDUSE_COLUMN as DWORD)) != 0
+                {
                     1 as ::core::ffi::c_int
                 } else {
                     0 as ::core::ffi::c_int
                 })
-                - (if ((*pcsc).dwDontUseColumn & (CRYPTUI_SELECT_FRIENDLYNAME_COLUMN as DWORD)) != 0 {
+                - (if ((*pcsc).dwDontUseColumn & (CRYPTUI_SELECT_FRIENDLYNAME_COLUMN as DWORD)) != 0
+                {
                     1 as ::core::ffi::c_int
                 } else {
                     0 as ::core::ffi::c_int
                 })) as DWORD;
-            (*data).imageList = ImageList_Create(
-                16,
-                16,
-                (ILC_COLOR4 | ILC_MASK) as UINT,
-                2,
-                0,
-            );
+            (*data).imageList = ImageList_Create(16, 16, (ILC_COLOR4 | ILC_MASK) as UINT, 2, 0);
             if !(*data).imageList.is_null() {
                 let mut bmp: HBITMAP = core::ptr::null_mut::<HBITMAP__>();
-                let mut backColor: COLORREF = RGB!(
-                    255,
-                    0,
-                    255,
-                );
+                let mut backColor: COLORREF = RGB!(255, 0, 255,);
 
-                bmp = LoadBitmapW(
-                    hInstance,
-                    MAKEINTRESOURCEW!(IDB_SMALL_ICONS),
-                );
+                bmp = LoadBitmapW(hInstance, MAKEINTRESOURCEW!(IDB_SMALL_ICONS));
                 ImageList_AddMasked((*data).imageList, bmp, backColor);
                 DeleteObject((bmp).cast());
                 ImageList_SetBkColor((*data).imageList, CLR_NONE);
@@ -9804,12 +10583,7 @@ unsafe extern "system" fn select_cert_dlg_proc(
             SetWindowLongPtrW(hwnd, DWLP_USER, data as LPARAM);
 
             if !(*pcsc).szTitle.is_null() {
-                SendMessageW(
-                    hwnd,
-                    WM_SETTEXT,
-                    0,
-                    (*pcsc).szTitle as LPARAM,
-                );
+                SendMessageW(hwnd, WM_SETTEXT, 0, (*pcsc).szTitle as LPARAM);
             }
             if !(*pcsc).szDisplayString.is_null() {
                 SendMessageW(
@@ -9836,24 +10610,17 @@ unsafe extern "system" fn select_cert_dlg_proc(
         WM_DESTROY => {
             free_certs(GetDlgItem(hwnd, (IDC_SELECT_CERTS as i32)));
             data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut SelectCertData;
-            HeapFree(
-                GetProcessHeap(),
-                0,
-                data as PVOID,
-            );
+            HeapFree(GetProcessHeap(), 0, data as PVOID);
         }
         WM_NOTIFY => {
             let mut hdr: *mut NMHDR = lp as *mut NMHDR;
 
             match ((*hdr).code) as i32 {
                 x if x == NM_DBLCLK as i32 => {
-                    let mut cert: PCCERT_CONTEXT = select_cert_get_selected(
-                        hwnd,
-                        (*(lp as *mut NMITEMACTIVATE)).iItem,
-                    );
+                    let mut cert: PCCERT_CONTEXT =
+                        select_cert_get_selected(hwnd, (*(lp as *mut NMITEMACTIVATE)).iItem);
 
-                    data = GetWindowLongPtrW(hwnd, DWLP_USER)
-                        as *mut SelectCertData;
+                    data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut SelectCertData;
                     if !cert.is_null() {
                         select_cert_view(hwnd, cert, data);
                     }
@@ -9863,8 +10630,7 @@ unsafe extern "system" fn select_cert_dlg_proc(
                     let mut lv: HWND = GetDlgItem(hwnd, (IDC_SELECT_CERTS as i32));
 
                     /* FIXME: doesn't support swapping sort order between ascending and descending. */
-                    data = GetWindowLongPtrW(hwnd, DWLP_USER)
-                        as *mut SelectCertData;
+                    data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut SelectCertData;
                     if (*nmlv).iSubItem as DWORD == (*data).dateColumn {
                         SendMessageW(
                             lv,
@@ -9893,16 +10659,12 @@ unsafe extern "system" fn select_cert_dlg_proc(
         }
         WM_COMMAND => match wp {
             __c if __c == IDOK as _ => {
-                let mut cert: PCCERT_CONTEXT =
-                    select_cert_get_selected(hwnd, -1);
+                let mut cert: PCCERT_CONTEXT = select_cert_get_selected(hwnd, -1);
 
-                data = GetWindowLongPtrW(hwnd, DWLP_USER)
-                    as *mut SelectCertData;
+                data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut SelectCertData;
                 if cert.is_null() {
-                    let mut buf: [WCHAR; 40] =
-                        [0; 40];
-                    let mut title: [WCHAR; 40] =
-                        [0; 40];
+                    let mut buf: [WCHAR; 40] = [0; 40];
+                    let mut title: [WCHAR; 40] = [0; 40];
 
                     LoadStringW(
                         hInstance,
@@ -9940,8 +10702,7 @@ unsafe extern "system" fn select_cert_dlg_proc(
             }
             __c if __c == IDCANCEL as _ => {
                 if false {
-                    data = GetWindowLongPtrW(hwnd, DWLP_USER)
-                        as *mut SelectCertData;
+                    data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut SelectCertData;
                     free_certs(GetDlgItem(hwnd, (IDC_SELECT_CERTS as i32)));
                     ImageList_Destroy((*data).imageList);
                     free((data).cast());
@@ -9949,11 +10710,9 @@ unsafe extern "system" fn select_cert_dlg_proc(
                 EndDialog(hwnd, (IDCANCEL) as INT_PTR);
             }
             __c if __c == IDC_SELECT_VIEW_CERT as _ => {
-                let mut cert: PCCERT_CONTEXT =
-                    select_cert_get_selected(hwnd, -1);
+                let mut cert: PCCERT_CONTEXT = select_cert_get_selected(hwnd, -1);
 
-                data = GetWindowLongPtrW(hwnd, DWLP_USER)
-                    as *mut SelectCertData;
+                data = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut SelectCertData;
                 if !cert.is_null() {
                     select_cert_view(hwnd, cert, data);
                 }
@@ -10005,7 +10764,10 @@ unsafe extern "C" fn free_prop_sheet_pages(pages: *mut PROPSHEETPAGEW, num: DWOR
         if !((*pages.offset(i as isize)).dwFlags & PSP_DLGINDIRECT != 0)
             && !IS_INTRESOURCE!((*pages.offset(i as isize)).__bindgen_anon_1.pszTemplate)
         {
-            free((*pages.offset(i as isize)).__bindgen_anon_1.pszTemplate as *mut ::core::ffi::c_void);
+            free(
+                (*pages.offset(i as isize)).__bindgen_anon_1.pszTemplate
+                    as *mut ::core::ffi::c_void,
+            );
         }
         if ((*pages.offset(i as isize)).dwFlags & PSP_USEICONID != 0)
             && !IS_INTRESOURCE!((*pages.offset(i as isize)).__bindgen_anon_2.pszIcon)
@@ -10020,16 +10782,12 @@ unsafe extern "C" fn free_prop_sheet_pages(pages: *mut PROPSHEETPAGEW, num: DWOR
         if ((*pages.offset(i as isize)).dwFlags & PSP_USEHEADERTITLE != 0)
             && !IS_INTRESOURCE!((*pages.offset(i as isize)).pszHeaderTitle)
         {
-            free(
-                (*pages.offset(i as isize)).pszHeaderTitle as *mut ::core::ffi::c_void,
-            );
+            free((*pages.offset(i as isize)).pszHeaderTitle as *mut ::core::ffi::c_void);
         }
         if ((*pages.offset(i as isize)).dwFlags & PSP_USEHEADERSUBTITLE != 0)
             && !IS_INTRESOURCE!((*pages.offset(i as isize)).pszHeaderSubTitle)
         {
-            free(
-                (*pages.offset(i as isize)).pszHeaderSubTitle as *mut ::core::ffi::c_void,
-            );
+            free((*pages.offset(i as isize)).pszHeaderSubTitle as *mut ::core::ffi::c_void);
         }
         i = i.wrapping_add(1);
     }
@@ -10048,7 +10806,11 @@ unsafe extern "C" fn prop_sheet_pages_AtoW(
     if psp.is_null() {
         return core::ptr::null_mut();
     }
-    memcpy(psp as *mut core::ffi::c_void, pages as *const core::ffi::c_void, size as size_t);
+    memcpy(
+        psp as *mut core::ffi::c_void,
+        pages as *const core::ffi::c_void,
+        size as size_t,
+    );
     i = 0;
     while i < num {
         if (*pages.offset(i as isize)).dwFlags & PSP_DLGINDIRECT == 0
@@ -10088,7 +10850,11 @@ unsafe extern "C" fn prop_sheet_pages_AtoW(
         {
             (*psp.offset(i as isize)).__bindgen_anon_1.pszTemplate =
                 strdupAtoW((*pages.offset(i as isize)).__bindgen_anon_1.pszTemplate);
-            if (*psp.offset(i as isize)).__bindgen_anon_1.pszTemplate.is_null() {
+            if (*psp.offset(i as isize))
+                .__bindgen_anon_1
+                .pszTemplate
+                .is_null()
+            {
                 return error_path(psp, num);
             }
         }
@@ -10104,8 +10870,7 @@ unsafe extern "C" fn prop_sheet_pages_AtoW(
         if (*pages.offset(i as isize)).dwFlags & PSP_USETITLE != 0
             && !IS_INTRESOURCE!((*pages.offset(i as isize)).pszTitle)
         {
-            (*psp.offset(i as isize)).pszTitle =
-                strdupAtoW((*pages.offset(i as isize)).pszTitle);
+            (*psp.offset(i as isize)).pszTitle = strdupAtoW((*pages.offset(i as isize)).pszTitle);
             if (*psp.offset(i as isize)).pszTitle.is_null() {
                 return error_path(psp, num);
             }
@@ -10137,7 +10902,10 @@ unsafe extern "C" fn prop_sheet_pages_AtoW(
 }
 
 unsafe fn error_path(psp: *mut PROPSHEETPAGEW, num: DWORD) -> *mut PROPSHEETPAGEW {
-    free_prop_sheet_pages((psp as *mut core::ffi::c_void).cast(), (num as size_t) as DWORD);
+    free_prop_sheet_pages(
+        (psp as *mut core::ffi::c_void).cast(),
+        (num as size_t) as DWORD,
+    );
     core::ptr::null_mut()
 }
 
@@ -10174,8 +10942,7 @@ pub unsafe extern "system" fn CryptUIDlgSelectCertificateA(
             selCertInfo.szTitle = title as LPCWSTR;
         }
         if !(*pcsc).szDisplayString.is_null() {
-            display_str =
-                strdupAtoW((*pcsc).szDisplayString as *const ::core::ffi::c_char);
+            display_str = strdupAtoW((*pcsc).szDisplayString as *const ::core::ffi::c_char);
             if display_str.is_null() {
                 break 'error;
             }

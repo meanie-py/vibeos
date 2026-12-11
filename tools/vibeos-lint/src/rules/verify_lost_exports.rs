@@ -103,6 +103,32 @@ fn children<'a>(c: &'a Corpus, group: &'a str, p: &Path) -> Vec<&'a SourceFile> 
         .filter(|f| !f.is_directory() && f.path.starts_with(p))
         .collect()
 }
+static BODY_CRATE_ANY: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"\bBODY_CRATES?((?:\s+[\w-]+)+)").unwrap());
+/// The dll dir crate `<name>-rust` serves, among the same-named dirs holding `<name>.spec`. Two
+/// modules can share a basename: odbccp32-rust is dll/win32/odbccp32, while dll/cpl/odbccp32
+/// is odbccp32i.cpl with BODY_CRATE odbccp32i-rust. Pairing the crate with the cpl reported
+/// the cpl's flipped CPlApplet as an export odbccp32 LOST. A dir whose cmake names
+/// `<name>-rust` as a body crate wins; a dir naming only OTHER body crates is never ours.
+fn pick_dll_dir<'a>(name: &str, candidates: &[(&'a Path, &str)]) -> Option<&'a Path> {
+    let ours = format!("{name}-rust");
+    let bodies = |cm: &str| -> Vec<String> {
+        BODY_CRATE_ANY
+            .captures_iter(cm)
+            .flat_map(|m| {
+                m[1].split_whitespace()
+                    .take_while(|t| t.ends_with("-rust"))
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    candidates
+        .iter()
+        .find(|(_, cm)| bodies(cm).contains(&ours))
+        .or_else(|| candidates.iter().find(|(_, cm)| bodies(cm).is_empty()))
+        .map(|(d, _)| *d)
+}
 fn basename(p: &Path) -> String {
     p.file_name()
         .unwrap_or_default()
@@ -259,17 +285,31 @@ impl Rule for VerifyLostExports {
             .collect();
         let mut out = vec![];
         for (name, crdir) in crates {
-            let Some(dd) = dll_dirs.iter().find(|d| basename(&d.path) == name) else {
+            // Every same-named dll dir holding `<name>.spec`, with its CMakeLists text.
+            let candidates: Vec<(&Path, &str)> = dll_dirs
+                .iter()
+                .filter(|d| basename(&d.path) == name)
+                .filter(|d| {
+                    children(c, "lost-dll", &d.path).iter().any(|f| {
+                        f.path
+                            .file_name()
+                            .is_some_and(|x| x.to_string_lossy() == format!("{name}.spec"))
+                    })
+                })
+                .map(|d| {
+                    let cm = children(c, "lost-dll", &d.path)
+                        .into_iter()
+                        .find(|f| {
+                            f.path.parent() == Some(d.path.as_path())
+                                && f.path.ends_with("CMakeLists.txt")
+                        })
+                        .map_or("", |f| f.text.as_str());
+                    (d.path.as_path(), cm)
+                })
+                .collect();
+            let Some(dir) = pick_dll_dir(&name, &candidates) else {
                 continue;
             };
-            let dir = &dd.path;
-            if !children(c, "lost-dll", dir).iter().any(|f| {
-                f.path
-                    .file_name()
-                    .is_some_and(|x| x.to_string_lossy() == format!("{name}.spec"))
-            }) {
-                continue;
-            }
             for (sym, cf) in audit(c, &name, dir, &crdir) {
                 out.push(format!("{name}: LOST export {sym} — implemented in {cf}, which is commented out; no Rust fn"));
             }
@@ -304,6 +344,25 @@ mod tests {
                 .map(|(p, t)| SourceFile::new(cr.join("src").join(p), (*t).into())),
         );
         (Corpus::new(root, fs), dll, cr)
+    }
+    #[test]
+    fn a_same_named_dir_serving_another_crate_is_not_ours() {
+        let cpl = Path::new("dll/cpl/odbccp32");
+        let dll = Path::new("dll/win32/odbccp32");
+        let cpl_cm = "# odbccp32.c\nadd_cargo_module(odbccp32i\n    BODY_CRATE odbccp32i-rust)";
+        let dll_cm = "# odbccp32.c\nadd_cargo_module(odbccp32\n    BODY_CRATE odbccp32-rust)";
+        // Inventory order puts dll/cpl first; the crate still pairs with dll/win32.
+        assert_eq!(
+            pick_dll_dir("odbccp32", &[(cpl, cpl_cm), (dll, dll_cm)]),
+            Some(dll)
+        );
+        // Only the cpl exists: it serves another crate, so nothing is audited.
+        assert_eq!(pick_dll_dir("odbccp32", &[(cpl, cpl_cm)]), None);
+        // An unflipped module (no BODY_CRATE yet) is still audited.
+        assert_eq!(
+            pick_dll_dir("m", &[(dll, "list(APPEND SOURCE m.c)")]),
+            Some(dll)
+        );
     }
     #[test]
     fn a_body_crate_named_in_cmake_counts() {

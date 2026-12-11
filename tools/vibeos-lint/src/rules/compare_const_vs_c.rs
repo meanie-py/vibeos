@@ -54,6 +54,9 @@ static SKIP: LazyLock<Regex> = LazyLock::new(|| {
 static CMP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?P<lpre>[.>*]?)\b(?:[A-Za-z_]\w*::)*(?P<lhs>[A-Za-z_]\w*)\s*(?:\s+as\s+[\w:]+)*\s*\)*\s*(?:[=!]=)\s*(?:\(\s*[A-Za-z_][\w\s*]*\)\s*)?\(*\s*(?P<rpre>[*&]?)(?:[A-Za-z_]\w*::)*(?P<rhs>[A-Za-z_]\w*|\d)(?P<rpost>\s*(?:\.|->|\(|\[|!)?)").unwrap()
 });
+/// The text before a match guard's comparison: `x if ` (the binding the guard compares).
+static GUARD_TAIL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(?P<bind>[A-Za-z_]\w*)\s+if\s+$").unwrap());
 static RUST_CAST_TAIL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\s+as\s+[\w:]+(?:\s+as\s+[\w:]+)*").unwrap());
 static NOLINT: LazyLock<Regex> =
@@ -98,6 +101,18 @@ fn compared(text: &str, rust: bool, camel_ok: &dyn Fn(&str) -> bool) -> BTreeMap
         }
     };
     for c in CMP.captures_iter(&text) {
+        // A match guard `x if x == CONST =>` is the Rust spelling of C's `case CONST:` (a
+        // `match` on an i32 scrutinee whose constants are u32 needs it), and the C side does
+        // not count case labels either.
+        if rust {
+            let start = c.get(0).map_or(0, |m| m.start());
+            let guard = GUARD_TAIL
+                .captures(&text[..start])
+                .is_some_and(|g| g["bind"] == c["lhs"]);
+            if guard {
+                continue;
+            }
+        }
         let rhs = &c["rhs"];
         let rpost = c["rpost"].trim();
         let numeric = rhs.chars().next().is_some_and(|ch| ch.is_ascii_digit());
@@ -296,6 +311,17 @@ mod tests {
             Path::new("sdk/lib/rust/crypt32-rust/src/crypt32/collectionstore.rs"),
             &index(c),
         );
+        assert!(out.is_empty(), "{out:?}");
+    }
+
+    #[test]
+    fn a_match_guard_is_a_case_label_not_a_comparison() {
+        // cryptui's WM_NOTIFY: `switch (hdr->code) { case NM_CLICK: .. }` in the C, a guard arm
+        // `x if x == NM_CLICK as i32` in the Rust; the C's `== IDOK` is on a call result the
+        // Rust splits across lines, so counting the guard read as a swap.
+        let c = "INT_PTR proc(HWND hwnd, UINT msg, LPARAM lp)\n{\n    NMHDR *hdr = (NMHDR *)lp;\n    switch (hdr->code)\n    {\n    case NM_CLICK:\n        break;\n    }\n    if (DialogBoxParamW(hInstance, MAKEINTRESOURCEW(IDD_ADD), hwnd, dlg_proc, (LPARAM)hwnd) == IDOK)\n        return 1;\n    return 0;\n}\n";
+        let rust = "unsafe extern \"system\" fn proc(hwnd: HWND, msg: UINT, lp: LPARAM) -> INT_PTR {\n    let hdr = lp as *mut NMHDR;\n    match ((*hdr).code) as i32 {\n        x if x == NM_CLICK as i32 => {}\n        _ => {}\n    }\n    if DialogBoxParamW(\n        hInstance,\n        IDD_ADD as LPCWSTR,\n        hwnd,\n        Some(dlg_proc),\n        hwnd as LPARAM,\n    ) == IDOK as INT_PTR\n    {\n        return 1;\n    }\n    0\n}\n";
+        let out = scan(rust, Path::new(P), &index(c));
         assert!(out.is_empty(), "{out:?}");
     }
 

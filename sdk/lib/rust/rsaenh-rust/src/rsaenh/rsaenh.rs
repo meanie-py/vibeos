@@ -3137,7 +3137,9 @@ unsafe extern "C" fn create_container_key(
     sam: REGSAM,
     phKey: *mut HKEY,
 ) -> BOOL {
-    let mut szRSABase: [CHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    // C: CHAR szRSABase[sizeof(RSAENH_REGKEY) + MAX_PATH]; MAX_PATH alone overran by 27 bytes.
+    let mut szRSABase: [CHAR; RSAENH_REGKEY.len() + MAX_PATH as usize] =
+        [0; RSAENH_REGKEY.len() + MAX_PATH as usize];
     let mut hRootKey: HKEY;
 
     sprintf(
@@ -3173,7 +3175,9 @@ unsafe extern "C" fn open_container_key(
     access: REGSAM,
     phKey: *mut HKEY,
 ) -> BOOL {
-    let mut szRSABase: [CHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    // C: CHAR szRSABase[sizeof(RSAENH_REGKEY) + MAX_PATH]; MAX_PATH alone overran by 27 bytes.
+    let mut szRSABase: [CHAR; RSAENH_REGKEY.len() + MAX_PATH as usize] =
+        [0; RSAENH_REGKEY.len() + MAX_PATH as usize];
     let mut hRootKey: HKEY;
 
     sprintf(
@@ -3195,7 +3199,9 @@ unsafe extern "C" fn open_container_key(
 }
 
 unsafe extern "C" fn delete_container_key(pszContainerName: LPCSTR, dwFlags: DWORD) -> BOOL {
-    let mut szRegKey: [CHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    // C: CHAR szRegKey[sizeof(RSAENH_REGKEY) + MAX_PATH]; MAX_PATH alone overran by 27 bytes.
+    let mut szRegKey: [CHAR; RSAENH_REGKEY.len() + MAX_PATH as usize] =
+        [0; RSAENH_REGKEY.len() + MAX_PATH as usize];
     let mut hRootKey: HKEY;
 
     sprintf(
@@ -3209,7 +3215,8 @@ unsafe extern "C" fn delete_container_key(pszContainerName: LPCSTR, dwFlags: DWO
     } else {
         hRootKey = HKEY_CURRENT_USER;
     }
-    if RegDeleteKeyA(hRootKey, szRegKey.as_ptr() as LPCSTR) != 0 {
+    // C: `if (!RegDeleteKeyA(..))`: success is ERROR_SUCCESS (0). The test was inverted.
+    if RegDeleteKeyA(hRootKey, szRegKey.as_ptr() as LPCSTR) == 0 {
         SetLastError(ERROR_SUCCESS);
         return (TRUE) as BOOL;
     } else {
