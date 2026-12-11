@@ -35,8 +35,10 @@ edge consumes it.
 - **hhctrl** (worktree `vibeos-hhctrl`, branch `hhctrl`): translated and flipped, with
   commits 54c103ac427 and the flip on top. 0 errors on 3 arches. Spend was $0.23.
   `guid.c` is kept C with `--keep-c` until guid-port (landed in 332) retires it.
-  - Next: build ×3 + smoke ×3 if not yet green, then merge origin/master. That brings the
-    vbscript tool fixes once they land. Then run `check`, `check-tooling` and submit.
+  - Build ×3 + smoke ×3 are green at the flip (i386 69s, amd64 113s, arm64 86s). Not
+    submitted.
+  - Next: run the same Wine-suite before/after as vbscript, since smoke never loads
+    hhctrl. Then merge origin/master, run `check` and `check-tooling`, and submit.
 - **dbgeng, inseng**: not started. Run the cross-tree check first: no bank, staging, crate,
   branch or land-status entry anywhere. Then `port derive`, scaffold, island, translate
   `--dry-run`, then buy.
