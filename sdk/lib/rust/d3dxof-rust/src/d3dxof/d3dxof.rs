@@ -663,7 +663,9 @@ unsafe extern "system" fn IDirectXFileDataImpl_GetType(
     mut pguid: *mut *const GUID,
 ) -> HRESULT {
     let mut This: *mut IDirectXFileDataImpl = impl_from_IDirectXFileData(iface);
-    static mut guid: GUID = GUID {
+    // C: `static GUID guid;`, a scratch copy of pobj->type handed out by pointer; zero is its
+    // initial state, not a placeholder value.
+    static mut guid: GUID = GUID { // nolint: guid-values (C static scratch buffer, overwritten before use)
         Data1: 0,
         Data2: 0,
         Data3: 0,

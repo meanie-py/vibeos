@@ -13,7 +13,8 @@ use core::ffi::c_void;
 pub const DXGI_WINED3D_SWAPCHAIN_FLAGS: u32 = WINED3D_SWAPCHAIN_USE_CLOSEST_MATCHING_MODE
     | WINED3D_SWAPCHAIN_RESTORE_WINDOW_RECT
     | WINED3D_SWAPCHAIN_REGISTER_STATE
-    | WINED3D_SWAPCHAIN_RESTORE_WINDOW_STATE;
+    | WINED3D_SWAPCHAIN_RESTORE_WINDOW_STATE
+    | WINED3D_SWAPCHAIN_REPORT_OCCLUSION;
 
 unsafe extern "C" fn debug_feature_level(
     mut feature_level: D3D_FEATURE_LEVEL,
@@ -171,10 +172,8 @@ pub unsafe extern "C" fn debug_dxgi_format(format: DXGI_FORMAT) -> *const ::core
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn dxgi_format_from_wined3dformat(
-    mut format: wined3d_format_id,
-) -> DXGI_FORMAT {
-    match format as ::core::ffi::c_uint {
+pub unsafe extern "C" fn dxgi_format_from_wined3dformat(format: wined3d_format_id) -> DXGI_FORMAT {
+    match format {
         WINED3DFMT_UNKNOWN => return DXGI_FORMAT_UNKNOWN,
         WINED3DFMT_R32G32B32A32_TYPELESS => return DXGI_FORMAT_R32G32B32A32_TYPELESS,
         WINED3DFMT_R32G32B32A32_FLOAT => return DXGI_FORMAT_R32G32B32A32_FLOAT,
@@ -275,7 +274,7 @@ pub unsafe extern "C" fn dxgi_format_from_wined3dformat(
         WINED3DFMT_BC7_TYPELESS => return DXGI_FORMAT_BC7_TYPELESS,
         WINED3DFMT_BC7_UNORM => return DXGI_FORMAT_BC7_UNORM,
         WINED3DFMT_BC7_UNORM_SRGB => return DXGI_FORMAT_BC7_UNORM_SRGB,
-        WINED3DFMT_NV12 => return DXGI_FORMAT_NV12,
+        WINED3DFMT_NV12_PLANAR => return DXGI_FORMAT_NV12,
         WINED3DFMT_YUY2 => return DXGI_FORMAT_YUY2,
         WINED3DFMT_B4G4R4A4_UNORM => return DXGI_FORMAT_B4G4R4A4_UNORM,
         _ => {
@@ -285,9 +284,7 @@ pub unsafe extern "C" fn dxgi_format_from_wined3dformat(
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3dformat_from_dxgi_format(
-    format: DXGI_FORMAT,
-) -> wined3d_format_id {
+pub unsafe extern "C" fn wined3dformat_from_dxgi_format(format: DXGI_FORMAT) -> wined3d_format_id {
     match format as ::core::ffi::c_uint {
         DXGI_FORMAT_UNKNOWN => return WINED3DFMT_UNKNOWN,
         DXGI_FORMAT_R32G32B32A32_TYPELESS => return WINED3DFMT_R32G32B32A32_TYPELESS,
@@ -389,11 +386,11 @@ pub unsafe extern "C" fn wined3dformat_from_dxgi_format(
         DXGI_FORMAT_BC7_TYPELESS => return WINED3DFMT_BC7_TYPELESS,
         DXGI_FORMAT_BC7_UNORM => return WINED3DFMT_BC7_UNORM,
         DXGI_FORMAT_BC7_UNORM_SRGB => return WINED3DFMT_BC7_UNORM_SRGB,
-        DXGI_FORMAT_NV12 => return WINED3DFMT_NV12,
+        DXGI_FORMAT_NV12 => return WINED3DFMT_NV12_PLANAR,
         DXGI_FORMAT_YUY2 => return WINED3DFMT_YUY2,
         DXGI_FORMAT_B4G4R4A4_UNORM => return WINED3DFMT_B4G4R4A4_UNORM,
         _ => {
-            FIXME!("Unhandled DXGI_FORMAT %#x.\n", format);
+            WINE_FIXME!("Unhandled DXGI_FORMAT %#x.\n", format as ::core::ffi::c_uint);
             return WINED3DFMT_UNKNOWN;
         }
     }
@@ -575,37 +572,42 @@ pub unsafe extern "C" fn wined3d_bind_flags_from_dxgi_usage(
 pub unsafe extern "C" fn dxgi_swapchain_flags_from_wined3d(mut wined3d_flags: ::core::ffi::c_uint) -> ::core::ffi::c_uint {
     let mut flags: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
     wined3d_flags &= !(DXGI_WINED3D_SWAPCHAIN_FLAGS as ::core::ffi::c_uint);
-    if wined3d_flags & (WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH as ::core::ffi::c_uint) != 0 {
+    if (wined3d_flags & (WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH as ::core::ffi::c_uint)) != 0 {
         wined3d_flags &= !(WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH as ::core::ffi::c_uint);
         flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH as ::core::ffi::c_uint;
     }
-    if wined3d_flags & (WINED3D_SWAPCHAIN_GDI_COMPATIBLE as ::core::ffi::c_uint) != 0 {
+    if (wined3d_flags & (WINED3D_SWAPCHAIN_GDI_COMPATIBLE as ::core::ffi::c_uint)) != 0 {
         wined3d_flags &= !(WINED3D_SWAPCHAIN_GDI_COMPATIBLE as ::core::ffi::c_uint);
         flags |= DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE as ::core::ffi::c_uint;
     }
+    if (wined3d_flags & (WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT as ::core::ffi::c_uint)) != 0 {
+        wined3d_flags &= !(WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT as ::core::ffi::c_uint);
+        flags |= DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT as ::core::ffi::c_uint;
+    }
     if wined3d_flags != 0 {
-        FIXME!("Unhandled flags %#x.\n", flags);
+        WINE_FIXME!("Unhandled flags %#x.\n", wined3d_flags);
     }
     return flags;
 }
 
-unsafe extern "C" fn wined3d_swapchain_flags_from_dxgi(mut flags: u32) -> u32 {
-    let mut wined3d_flags: u32 = DXGI_WINED3D_SWAPCHAIN_FLAGS as u32;
-
-    if flags & (DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH as u32) != 0 {
-        flags &= !(DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH as u32);
-        wined3d_flags |= WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH as u32;
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_swapchain_flags_from_dxgi(mut flags: ::core::ffi::c_uint) -> ::core::ffi::c_uint {
+    let mut wined3d_flags: ::core::ffi::c_uint = DXGI_WINED3D_SWAPCHAIN_FLAGS as ::core::ffi::c_uint;
+    if flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH as ::core::ffi::c_uint != 0 {
+        flags &= !(DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH as ::core::ffi::c_uint);
+        wined3d_flags |= WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH as ::core::ffi::c_uint;
     }
-
-    if flags & (DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE as u32) != 0 {
-        flags &= !(DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE as u32);
-        wined3d_flags |= WINED3D_SWAPCHAIN_GDI_COMPATIBLE as u32;
+    if flags & DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE as ::core::ffi::c_uint != 0 {
+        flags &= !(DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE as ::core::ffi::c_uint);
+        wined3d_flags |= WINED3D_SWAPCHAIN_GDI_COMPATIBLE as ::core::ffi::c_uint;
     }
-
+    if flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT as ::core::ffi::c_uint != 0 {
+        flags &= !(DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT as ::core::ffi::c_uint);
+        wined3d_flags |= WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT as ::core::ffi::c_uint;
+    }
     if flags != 0 {
-        FIXME!("Unhandled flags %#x.\n", flags);
+        WINE_FIXME!("Unhandled flags %#x.\n", flags);
     }
-
     return wined3d_flags;
 }
 #[no_mangle]
@@ -616,44 +618,62 @@ pub unsafe extern "C" fn wined3d_swapchain_desc_from_dxgi(
     dxgi_desc: *const DXGI_SWAP_CHAIN_DESC1,
     dxgi_fullscreen_desc: *const DXGI_SWAP_CHAIN_FULLSCREEN_DESC,
 ) -> HRESULT {
-    let dxgi_output: *mut dxgi_output = unsafe_impl_from_IDXGIOutput(dxgi_containing_output);
+    let dxgi_output = unsafe_impl_from_IDXGIOutput(dxgi_containing_output);
+    let mut allow_latency_waitable: bool = false;
 
-    if (*dxgi_desc).Scaling as ::core::ffi::c_uint != DXGI_SCALING_STRETCH as ::core::ffi::c_uint {
-        FIXME!("Ignoring scaling %#x.\n", (*dxgi_desc).Scaling as ::core::ffi::c_uint);
-    }
-    if (*dxgi_desc).AlphaMode as ::core::ffi::c_uint != DXGI_ALPHA_MODE_UNSPECIFIED as ::core::ffi::c_uint
-        && (*dxgi_desc).AlphaMode as ::core::ffi::c_uint != DXGI_ALPHA_MODE_IGNORE as ::core::ffi::c_uint
-    {
-        FIXME!("Ignoring alpha mode %#x.\n", (*dxgi_desc).AlphaMode as ::core::ffi::c_uint);
-    }
-    if !dxgi_fullscreen_desc.is_null()
-        && (*dxgi_fullscreen_desc).ScanlineOrdering as ::core::ffi::c_uint != 0
-    {
+    if (*dxgi_desc).Scaling as ::core::ffi::c_uint != DXGI_SCALING_STRETCH {
         FIXME!(
-            "Unhandled scanline ordering %#x.\n",
-            (*dxgi_fullscreen_desc).ScanlineOrdering as ::core::ffi::c_uint
+            b"Ignoring scaling %#x.\n\0".as_ptr() as PCHAR,
+            (*dxgi_desc).Scaling as ::core::ffi::c_uint,
         );
     }
-    if !dxgi_fullscreen_desc.is_null()
-        && (*dxgi_fullscreen_desc).Scaling as ::core::ffi::c_uint != 0
+    if (*dxgi_desc).AlphaMode as ::core::ffi::c_uint != DXGI_ALPHA_MODE_UNSPECIFIED
+        && (*dxgi_desc).AlphaMode as ::core::ffi::c_uint != DXGI_ALPHA_MODE_IGNORE
     {
         FIXME!(
-            "Unhandled mode scaling %#x.\n",
-            (*dxgi_fullscreen_desc).Scaling as ::core::ffi::c_uint
+            b"Ignoring alpha mode %#x.\n\0".as_ptr() as PCHAR,
+            (*dxgi_desc).AlphaMode as ::core::ffi::c_uint,
+        );
+    }
+    if !dxgi_fullscreen_desc.is_null() && (*dxgi_fullscreen_desc).ScanlineOrdering as ::core::ffi::c_uint != 0 {
+        FIXME!(
+            b"Unhandled scanline ordering %#x.\n\0".as_ptr() as PCHAR,
+            (*dxgi_fullscreen_desc).ScanlineOrdering as ::core::ffi::c_uint,
+        );
+    }
+    if !dxgi_fullscreen_desc.is_null() && (*dxgi_fullscreen_desc).Scaling as ::core::ffi::c_uint != 0 {
+        FIXME!(
+            b"Unhandled mode scaling %#x.\n\0".as_ptr() as PCHAR,
+            (*dxgi_fullscreen_desc).Scaling as ::core::ffi::c_uint,
         );
     }
 
-    let swap_effect_v: ::core::ffi::c_uint = (*dxgi_desc).SwapEffect as ::core::ffi::c_uint;
-    if swap_effect_v == DXGI_SWAP_EFFECT_DISCARD as ::core::ffi::c_uint {
-        (*wined3d_desc).swap_effect = WINED3D_SWAP_EFFECT_DISCARD;
-    } else if swap_effect_v == DXGI_SWAP_EFFECT_SEQUENTIAL as ::core::ffi::c_uint {
-        (*wined3d_desc).swap_effect = WINED3D_SWAP_EFFECT_SEQUENTIAL;
-    } else if swap_effect_v == DXGI_SWAP_EFFECT_FLIP_DISCARD as ::core::ffi::c_uint {
-        (*wined3d_desc).swap_effect = WINED3D_SWAP_EFFECT_FLIP_DISCARD;
-    } else if swap_effect_v == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL as ::core::ffi::c_uint {
-        (*wined3d_desc).swap_effect = WINED3D_SWAP_EFFECT_FLIP_SEQUENTIAL;
-    } else {
-        WARN!("Invalid swap effect %#x.\n", (*dxgi_desc).SwapEffect as ::core::ffi::c_uint);
+    match (*dxgi_desc).SwapEffect as ::core::ffi::c_uint {
+        DXGI_SWAP_EFFECT_DISCARD => {
+            (*wined3d_desc).swap_effect = WINED3D_SWAP_EFFECT_DISCARD;
+        }
+        DXGI_SWAP_EFFECT_SEQUENTIAL => {
+            (*wined3d_desc).swap_effect = WINED3D_SWAP_EFFECT_SEQUENTIAL;
+        }
+        DXGI_SWAP_EFFECT_FLIP_DISCARD => {
+            (*wined3d_desc).swap_effect = WINED3D_SWAP_EFFECT_FLIP_DISCARD;
+            allow_latency_waitable = true;
+        }
+        DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL => {
+            (*wined3d_desc).swap_effect = WINED3D_SWAP_EFFECT_FLIP_SEQUENTIAL;
+            allow_latency_waitable = true;
+        }
+        _ => {
+            WARN!(
+                b"Invalid swap effect %#x.\n\0".as_ptr() as PCHAR,
+                (*dxgi_desc).SwapEffect as ::core::ffi::c_uint,
+            );
+            return DXGI_ERROR_INVALID_CALL;
+        }
+    }
+
+    if !allow_latency_waitable && (*dxgi_desc).Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT != 0 {
+        WARN!(b"Invalid swap effect for frame latency waitable.\n\0".as_ptr() as PCHAR);
         return DXGI_ERROR_INVALID_CALL;
     }
 
@@ -669,21 +689,20 @@ pub unsafe extern "C" fn wined3d_swapchain_desc_from_dxgi(
         &raw const (*dxgi_desc).SampleDesc,
     );
     (*wined3d_desc).device_window = window;
-    (*wined3d_desc).windowed = (if !dxgi_fullscreen_desc.is_null() {
-        (*dxgi_fullscreen_desc).Windowed as ::core::ffi::c_int
+    (*wined3d_desc).windowed = if !dxgi_fullscreen_desc.is_null() {
+        (*dxgi_fullscreen_desc).Windowed
     } else {
-        TRUE as ::core::ffi::c_int
-    }) as BOOL;
-    (*wined3d_desc).enable_auto_depth_stencil = FALSE as BOOL;
+        (TRUE as i32)
+    };
+    (*wined3d_desc).enable_auto_depth_stencil = (FALSE as i32);
     (*wined3d_desc).auto_depth_stencil_format = 0;
-    (*wined3d_desc).flags =
-        wined3d_swapchain_flags_from_dxgi((*dxgi_desc).Flags as ::core::ffi::c_uint) as uint32_t;
+    (*wined3d_desc).flags = wined3d_swapchain_flags_from_dxgi((*dxgi_desc).Flags as ::core::ffi::c_uint) as uint32_t;
     (*wined3d_desc).refresh_rate = if !dxgi_fullscreen_desc.is_null() {
         dxgi_rational_to_uint(&raw const (*dxgi_fullscreen_desc).RefreshRate)
     } else {
-        0 as ::core::ffi::c_uint
+        0
     };
-    (*wined3d_desc).auto_restore_display_mode = TRUE as BOOL;
+    (*wined3d_desc).auto_restore_display_mode = (TRUE as i32);
 
     return S_OK;
 }

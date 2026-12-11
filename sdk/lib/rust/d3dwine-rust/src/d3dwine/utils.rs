@@ -8,13 +8,6 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[derive(Copy, Clone)]
 #[repr(C)]
-pub struct C2RustUnnamed_51 {
-    pub src_format: wined3d_format_id,
-    pub conversion: wined3d_color_key_conversion,
-}
-
-#[derive(Copy, Clone)]
-#[repr(C)]
 pub struct C2RustUnnamed_59 {
     pub id: wined3d_format_id,
     pub fixup: *const ::core::ffi::c_char,
@@ -175,8 +168,7 @@ static mut format_index_remap: [C2RustUnnamed_45; 24] = [
             + 23 as ::core::ffi::c_int) as ::core::ffi::c_uint,
     },
 ];
-
-static mut formats: [wined3d_format_channels; 78] = [
+static mut formats: [wined3d_format_channels; 79] = [
     wined3d_format_channels {
         id: WINED3DFMT_UNKNOWN,
         red_size: 0 as DWORD,
@@ -239,6 +231,21 @@ static mut formats: [wined3d_format_channels; 78] = [
     },
     wined3d_format_channels {
         id: WINED3DFMT_NV12,
+        red_size: 0 as DWORD,
+        green_size: 0 as DWORD,
+        blue_size: 0 as DWORD,
+        alpha_size: 0 as DWORD,
+        red_offset: 0 as DWORD,
+        green_offset: 0 as DWORD,
+        blue_offset: 0 as DWORD,
+        alpha_offset: 0 as DWORD,
+        bpp: 1 as UINT,
+        depth_size: 0 as BYTE,
+        stencil_size: 0 as BYTE,
+        channels: ::core::ptr::null::<::core::ffi::c_char>(),
+    },
+    wined3d_format_channels {
+        id: WINED3DFMT_NV12_PLANAR,
         red_size: 0 as DWORD,
         green_size: 0 as DWORD,
         blue_size: 0 as DWORD,
@@ -2507,7 +2514,6 @@ static mut format_vertex_info: [wined3d_format_vertex_info; 40] = [
         extension: WINED3D_GL_EXT_NONE,
     },
 ];
-
 static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
     [
         wined3d_format_texture_info {
@@ -4374,9 +4380,8 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             gl_format: (GL_DEPTH_COMPONENT as i32),
             gl_type: (GL_UNSIGNED_SHORT as i32),
             conv_byte_count: 0 as ::core::ffi::c_uint,
-            caps: (WINED3D_FORMAT_CAP_TEXTURE
-                | WINED3D_FORMAT_CAP_DEPTH_STENCIL
-                | WINED3D_FORMAT_CAP_SHADOW) as ::core::ffi::c_uint,
+            caps: (WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL)
+                as ::core::ffi::c_uint,
             extension: ARB_DEPTH_TEXTURE,
             upload: None,
             download: None,
@@ -4393,8 +4398,7 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             caps: (WINED3D_FORMAT_CAP_TEXTURE
                 | WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING
                 | WINED3D_FORMAT_CAP_FILTERING
-                | WINED3D_FORMAT_CAP_DEPTH_STENCIL
-                | WINED3D_FORMAT_CAP_SHADOW) as ::core::ffi::c_uint,
+                | WINED3D_FORMAT_CAP_DEPTH_STENCIL) as ::core::ffi::c_uint,
             extension: ARB_DEPTH_TEXTURE,
             upload: None,
             download: None,
@@ -4411,8 +4415,7 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             caps: (WINED3D_FORMAT_CAP_TEXTURE
                 | WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING
                 | WINED3D_FORMAT_CAP_FILTERING
-                | WINED3D_FORMAT_CAP_DEPTH_STENCIL
-                | WINED3D_FORMAT_CAP_SHADOW) as ::core::ffi::c_uint,
+                | WINED3D_FORMAT_CAP_DEPTH_STENCIL) as ::core::ffi::c_uint,
             extension: EXT_PACKED_DEPTH_STENCIL,
             upload: None,
             download: None,
@@ -4469,8 +4472,7 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             caps: (WINED3D_FORMAT_CAP_TEXTURE
                 | WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING
                 | WINED3D_FORMAT_CAP_FILTERING
-                | WINED3D_FORMAT_CAP_DEPTH_STENCIL
-                | WINED3D_FORMAT_CAP_SHADOW) as ::core::ffi::c_uint,
+                | WINED3D_FORMAT_CAP_DEPTH_STENCIL) as ::core::ffi::c_uint,
             extension: ARB_DEPTH_TEXTURE,
             upload: Some(
                 x8_d24_unorm_upload
@@ -4527,8 +4529,7 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             caps: (WINED3D_FORMAT_CAP_TEXTURE
                 | WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING
                 | WINED3D_FORMAT_CAP_FILTERING
-                | WINED3D_FORMAT_CAP_DEPTH_STENCIL
-                | WINED3D_FORMAT_CAP_SHADOW) as ::core::ffi::c_uint,
+                | WINED3D_FORMAT_CAP_DEPTH_STENCIL) as ::core::ffi::c_uint,
             extension: ARB_DEPTH_TEXTURE,
             upload: None,
             download: None,
@@ -4542,9 +4543,8 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             gl_format: (GL_DEPTH_COMPONENT as i32),
             gl_type: (GL_FLOAT as i32),
             conv_byte_count: 0 as ::core::ffi::c_uint,
-            caps: (WINED3D_FORMAT_CAP_TEXTURE
-                | WINED3D_FORMAT_CAP_DEPTH_STENCIL
-                | WINED3D_FORMAT_CAP_SHADOW) as ::core::ffi::c_uint,
+            caps: (WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL)
+                as ::core::ffi::c_uint,
             extension: ARB_DEPTH_BUFFER_FLOAT,
             upload: None,
             download: None,
@@ -4558,9 +4558,8 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             gl_format: (GL_DEPTH_STENCIL as i32),
             gl_type: (GL_FLOAT_32_UNSIGNED_INT_24_8_REV as i32),
             conv_byte_count: 0 as ::core::ffi::c_uint,
-            caps: (WINED3D_FORMAT_CAP_TEXTURE
-                | WINED3D_FORMAT_CAP_DEPTH_STENCIL
-                | WINED3D_FORMAT_CAP_SHADOW) as ::core::ffi::c_uint,
+            caps: (WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL)
+                as ::core::ffi::c_uint,
             extension: ARB_DEPTH_BUFFER_FLOAT,
             upload: None,
             download: None,
@@ -4574,9 +4573,8 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             gl_format: (GL_DEPTH_STENCIL as i32),
             gl_type: (GL_FLOAT_32_UNSIGNED_INT_24_8_REV as i32),
             conv_byte_count: 8 as ::core::ffi::c_uint,
-            caps: (WINED3D_FORMAT_CAP_TEXTURE
-                | WINED3D_FORMAT_CAP_DEPTH_STENCIL
-                | WINED3D_FORMAT_CAP_SHADOW) as ::core::ffi::c_uint,
+            caps: (WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL)
+                as ::core::ffi::c_uint,
             extension: ARB_DEPTH_BUFFER_FLOAT,
             upload: Some(
                 convert_s8_uint_d24_float
@@ -4781,6 +4779,7 @@ pub const WINED3D_FORMAT_FOURCC_BASE: u32 = WINED3DFMT_BC7_UNORM_SRGB as u32 + 1
 pub const WINED3D_FORMAT_COUNT: u32 = WINED3D_FORMAT_FOURCC_BASE + 24; // ARRAY_SIZE(format_index_remap): its type says [_; 24]
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_format_channels {
     pub id: u32,
     pub red_size: u32,
@@ -4798,6 +4797,7 @@ pub struct wined3d_format_channels {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_typed_format_info {
     pub id: u32,
     pub typeless_id: u32,
@@ -4805,6 +4805,7 @@ pub struct wined3d_typed_format_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_typeless_format_depth_stencil_info {
     pub typeless_id: u32,
     pub depth_stencil_id: u32,
@@ -4814,12 +4815,14 @@ pub struct wined3d_typeless_format_depth_stencil_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_format_ddi_info {
     pub id: u32,
     pub ddi_format: u32,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_format_base_flags {
     pub id: u32,
     pub attrs: u32,
@@ -4827,6 +4830,7 @@ pub struct wined3d_format_base_flags {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_format_decompress_info {
     pub id: u32,
     pub decompress: Option<
@@ -4845,6 +4849,7 @@ pub struct wined3d_format_decompress_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_format_block_info {
     pub id: u32,
     pub block_width: u32,
@@ -4854,6 +4859,7 @@ pub struct wined3d_format_block_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_format_vertex_info {
     pub id: u32,
     pub emit_idx: u32,
@@ -4862,6 +4868,7 @@ pub struct wined3d_format_vertex_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_format_texture_info {
     pub id: u32,
     pub gl_internal: i32,
@@ -4914,12 +4921,14 @@ pub struct wined3d_format_texture_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_format_srgb_info {
     pub srgb_format_id: u32,
     pub base_format_id: u32,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct debug_buffer {
     pub str: [i8; 200],
     pub ptr: *mut i8,
@@ -6026,290 +6035,43 @@ unsafe extern "C" fn x8_d24_unorm_download(
     }
 }
 
-unsafe extern "C" fn color_in_range(color_key: *const wined3d_color_key, color: DWORD) -> BOOL {
-    return (color >= (*color_key).color_space_low_value
-        && color <= (*color_key).color_space_high_value) as BOOL;
-}
 
-unsafe extern "C" fn convert_b5g6r5_unorm_b5g5r5a1_unorm_color_key(src: *const BYTE, src_pitch: u32, dst: *mut BYTE, dst_pitch: u32, width: u32, height: u32, color_key: *const wined3d_color_key) {
-    let mut src_row: *const WORD;
-    let mut x: u32;
-    let mut y: u32;
-    let mut dst_row: *mut WORD;
 
-    y = 0;
-    while y < height {
-        src_row = src.add((src_pitch.wrapping_mul(y)) as usize) as *const WORD;
-        dst_row = dst.add((dst_pitch.wrapping_mul(y)) as usize) as *mut WORD;
-        x = 0;
-        while x < width {
-            let src_color: WORD = *src_row.add(x as usize);
-            if color_in_range(color_key, src_color as DWORD) == 0 {
-                *dst_row.add(x as usize) = (0x8000
-                    | ((src_color & 0xffc0) >> 1)
-                    | (src_color & 0x1f)) as WORD;
-            } else {
-                *dst_row.add(x as usize) = (((src_color & 0xffc0) >> 1)
-                    | (src_color & 0x1f)) as WORD;
-            }
-            x = x.wrapping_add(1);
-        }
-        y = y.wrapping_add(1);
-    }
-}
 
-unsafe extern "C" fn convert_b5g5r5x1_unorm_b5g5r5a1_unorm_color_key(
-    mut src: *const BYTE,
-    mut src_pitch: ::core::ffi::c_uint,
-    mut dst: *mut BYTE,
-    mut dst_pitch: ::core::ffi::c_uint,
-    mut width: ::core::ffi::c_uint,
-    mut height: ::core::ffi::c_uint,
-    mut color_key: *const wined3d_color_key,
-) {
-    let mut src_row: *const WORD = ::core::ptr::null::<WORD>();
-    let mut x: ::core::ffi::c_uint = 0;
-    let mut y: ::core::ffi::c_uint = 0;
-    let mut dst_row: *mut WORD = ::core::ptr::null_mut::<WORD>();
-    y = 0 as ::core::ffi::c_uint;
-    while y < height {
-        src_row = src.offset(src_pitch.wrapping_mul(y) as isize) as *const BYTE as *mut WORD;
-        dst_row = dst.offset(dst_pitch.wrapping_mul(y) as isize) as *mut BYTE as *mut WORD;
-        x = 0 as ::core::ffi::c_uint;
-        while x < width {
-            let mut src_color: WORD = *src_row.offset(x as isize);
-            if color_in_range(color_key, src_color as DWORD) != 0 {
-                *dst_row.offset(x as isize) =
-                    (src_color as ::core::ffi::c_int
-                        & !(0x8000 as ::core::ffi::c_int)) as WORD;
-            } else {
-                *dst_row.offset(x as isize) =
-                    (src_color as ::core::ffi::c_int
-                        | 0x8000 as ::core::ffi::c_int) as WORD;
-            }
-            x = x.wrapping_add(1);
-        }
-        y = y.wrapping_add(1);
-    }
-}
 
-unsafe extern "C" fn convert_b8g8r8_unorm_b8g8r8a8_unorm_color_key(src: *const BYTE, src_pitch: u32, dst: *mut BYTE, dst_pitch: u32, width: u32, height: u32, color_key: *const wined3d_color_key) {
-    let mut src_row: *const BYTE;
-    let mut x: u32;
-    let mut y: u32;
-    let mut dst_row: *mut DWORD;
-    y = 0;
-    while y < height {
-        src_row = src.offset(src_pitch.wrapping_mul(y) as isize) as *const BYTE;
-        dst_row = dst.offset(dst_pitch.wrapping_mul(y) as isize) as *mut BYTE as *mut DWORD;
-        x = 0;
-        while x < width {
-            let mut src_color: DWORD = (((*src_row.offset(
-                x.wrapping_mul(3).wrapping_add(2) as isize,
-            ) as DWORD) << 16)
-                | ((*src_row.offset(
-                    x.wrapping_mul(3).wrapping_add(1) as isize,
-                ) as DWORD) << 8)
-                | (*src_row.offset(
-                    x.wrapping_mul(3) as isize,
-                ) as DWORD)) as DWORD;
-            if color_in_range(color_key, src_color) == 0 {
-                *dst_row.offset(x as isize) = src_color | 0xff000000;
-            }
-            x = x.wrapping_add(1);
-        }
-        y = y.wrapping_add(1);
-    }
-}
 
-unsafe extern "C" fn convert_b8g8r8x8_unorm_b8g8r8a8_unorm_color_key(src: *const BYTE, src_pitch: core::ffi::c_uint, dst: *mut BYTE, dst_pitch: core::ffi::c_uint, width: core::ffi::c_uint, height: core::ffi::c_uint, color_key: *const wined3d_color_key) {
-    let mut src_row: *const DWORD;
-    let mut x: core::ffi::c_uint;
-    let mut y: core::ffi::c_uint;
-    let mut dst_row: *mut DWORD;
-
-    y = 0;
-    while y < height {
-        src_row = src.offset(src_pitch.wrapping_mul(y) as isize) as *const BYTE as *mut DWORD;
-        dst_row = dst.offset(dst_pitch.wrapping_mul(y) as isize) as *mut BYTE as *mut DWORD;
-        x = 0;
-        while x < width {
-            let src_color: DWORD = *src_row.offset(x as isize);
-            if color_in_range(color_key, src_color) != 0 {
-                *dst_row.offset(x as isize) = (src_color as core::ffi::c_uint & !(0xff000000 as core::ffi::c_uint)) as DWORD;
-            } else {
-                *dst_row.offset(x as isize) = (src_color as core::ffi::c_uint | 0xff000000 as core::ffi::c_uint) as DWORD;
-            }
-            x = x.wrapping_add(1);
-        }
-        y = y.wrapping_add(1);
-    }
-}
-
-unsafe extern "C" fn convert_b8g8r8a8_unorm_b8g8r8a8_unorm_color_key(
-    src: *const BYTE,
-    src_pitch: ::core::ffi::c_uint,
-    dst: *mut BYTE,
-    dst_pitch: ::core::ffi::c_uint,
-    width: ::core::ffi::c_uint,
-    height: ::core::ffi::c_uint,
-    color_key: *const wined3d_color_key,
-) {
-    let mut src_row: *const DWORD;
-    let mut x: ::core::ffi::c_uint;
-    let mut y: ::core::ffi::c_uint;
-    let mut dst_row: *mut DWORD;
-    y = 0;
-    while y < height {
-        src_row = src.add(src_pitch.wrapping_mul(y) as usize) as *const DWORD;
-        dst_row = dst.add(dst_pitch.wrapping_mul(y) as usize) as *mut DWORD;
-        x = 0;
-        while x < width {
-            let mut src_color: DWORD = *src_row.add(x as usize);
-            if color_in_range(color_key, src_color) != 0 {
-                src_color &= !(0xff000000);
-            }
-            *dst_row.add(x as usize) = src_color;
-            x = x.wrapping_add(1);
-        }
-        y = y.wrapping_add(1);
-    }
-}
-#[no_mangle]
-pub unsafe extern "C" fn wined3d_format_get_color_key_conversion(
-    mut texture: *const wined3d_texture,
-    mut need_alpha_ck: BOOL,
-) -> *const wined3d_color_key_conversion {
-    let mut format: *const wined3d_format = (*texture).resource.format;
-    let mut i: ::core::ffi::c_uint = 0;
-    static mut color_key_info: [C2RustUnnamed_51; 5] = unsafe {
-        [
-            C2RustUnnamed_51 {
-                src_format: WINED3DFMT_B5G6R5_UNORM,
-                conversion: wined3d_color_key_conversion {
-                    dst_format: WINED3DFMT_B5G5R5A1_UNORM,
-                    convert: Some(
-                        convert_b5g6r5_unorm_b5g5r5a1_unorm_color_key
-                            as unsafe extern "C" fn(
-                                *const BYTE,
-                                ::core::ffi::c_uint,
-                                *mut BYTE,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                *const wined3d_color_key,
-                            ) -> (),
-                    ),
-                },
-            },
-            C2RustUnnamed_51 {
-                src_format: WINED3DFMT_B5G5R5X1_UNORM,
-                conversion: wined3d_color_key_conversion {
-                    dst_format: WINED3DFMT_B5G5R5A1_UNORM,
-                    convert: Some(
-                        convert_b5g5r5x1_unorm_b5g5r5a1_unorm_color_key
-                            as unsafe extern "C" fn(
-                                *const BYTE,
-                                ::core::ffi::c_uint,
-                                *mut BYTE,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                *const wined3d_color_key,
-                            ) -> (),
-                    ),
-                },
-            },
-            C2RustUnnamed_51 {
-                src_format: WINED3DFMT_B8G8R8_UNORM,
-                conversion: wined3d_color_key_conversion {
-                    dst_format: WINED3DFMT_B8G8R8A8_UNORM,
-                    convert: Some(
-                        convert_b8g8r8_unorm_b8g8r8a8_unorm_color_key
-                            as unsafe extern "C" fn(
-                                *const BYTE,
-                                ::core::ffi::c_uint,
-                                *mut BYTE,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                *const wined3d_color_key,
-                            ) -> (),
-                    ),
-                },
-            },
-            C2RustUnnamed_51 {
-                src_format: WINED3DFMT_B8G8R8X8_UNORM,
-                conversion: wined3d_color_key_conversion {
-                    dst_format: WINED3DFMT_B8G8R8A8_UNORM,
-                    convert: Some(
-                        convert_b8g8r8x8_unorm_b8g8r8a8_unorm_color_key
-                            as unsafe extern "C" fn(
-                                *const BYTE,
-                                ::core::ffi::c_uint,
-                                *mut BYTE,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                *const wined3d_color_key,
-                            ) -> (),
-                    ),
-                },
-            },
-            C2RustUnnamed_51 {
-                src_format: WINED3DFMT_B8G8R8A8_UNORM,
-                conversion: wined3d_color_key_conversion {
-                    dst_format: WINED3DFMT_B8G8R8A8_UNORM,
-                    convert: Some(
-                        convert_b8g8r8a8_unorm_b8g8r8a8_unorm_color_key
-                            as unsafe extern "C" fn(
-                                *const BYTE,
-                                ::core::ffi::c_uint,
-                                *mut BYTE,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                ::core::ffi::c_uint,
-                                *const wined3d_color_key,
-                            ) -> (),
-                    ),
-                },
-            },
-        ]
-    };
-    if need_alpha_ck != 0
-        && ((*texture).async_.flags & (WINED3D_TEXTURE_ASYNC_COLOR_KEY as uint32_t)) != 0
-    {
-        i = 0 as ::core::ffi::c_uint;
-        while (i as usize) < ARRAY_SIZE!(color_key_info) as usize {
-            if color_key_info[i as usize].src_format as ::core::ffi::c_uint
-                == (*format).id as ::core::ffi::c_uint
-            {
-                return &raw const (*(&raw const color_key_info as *const C2RustUnnamed_51)
-                    .offset(i as isize))
-                .conversion;
-            }
-            i = i.wrapping_add(1);
-        }
-        WINE_FIXME!("Color-keying not supported with format %s.\n", debug_d3dformat((*format).id));
-    }
-    return ::core::ptr::null::<wined3d_color_key_conversion>();
-}
 
 unsafe extern "C" fn get_format_idx(format_id: wined3d_format_id) -> ::core::ffi::c_int {
-    let mut i: ::core::ffi::c_uint;
-    if (format_id as ::core::ffi::c_uint) < WINED3D_FORMAT_FOURCC_BASE {
+    if (format_id as ::core::ffi::c_uint) < (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_uint {
         return format_id as ::core::ffi::c_int;
     }
-    i = 0;
-    while (i as usize) < (ARRAY_SIZE!(format_index_remap) as usize) {
-        if format_index_remap[i as usize].id as ::core::ffi::c_uint
-            == format_id as ::core::ffi::c_uint
-        {
-            return format_index_remap[i as usize].idx as ::core::ffi::c_int;
-        }
-        i += 1;
+    match format_id as ::core::ffi::c_uint {
+        WINED3DFMT_UYVY => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int,
+        WINED3DFMT_YUY2 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (1) as ::core::ffi::c_int,
+        WINED3DFMT_YV12 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (2) as ::core::ffi::c_int,
+        WINED3DFMT_DXT1 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (3) as ::core::ffi::c_int,
+        WINED3DFMT_DXT2 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (4) as ::core::ffi::c_int,
+        WINED3DFMT_DXT3 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (5) as ::core::ffi::c_int,
+        WINED3DFMT_DXT4 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (6) as ::core::ffi::c_int,
+        WINED3DFMT_DXT5 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (7) as ::core::ffi::c_int,
+        WINED3DFMT_MULTI2_ARGB8 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (8) as ::core::ffi::c_int,
+        WINED3DFMT_G8R8_G8B8 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (9) as ::core::ffi::c_int,
+        WINED3DFMT_R8G8_B8G8 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (10) as ::core::ffi::c_int,
+        WINED3DFMT_ATI1N => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (11) as ::core::ffi::c_int,
+        WINED3DFMT_ATI2N => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (12) as ::core::ffi::c_int,
+        WINED3DFMT_INST => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (13) as ::core::ffi::c_int,
+        WINED3DFMT_NVDB => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (14) as ::core::ffi::c_int,
+        WINED3DFMT_NVHU => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (15) as ::core::ffi::c_int,
+        WINED3DFMT_NVHS => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (16) as ::core::ffi::c_int,
+        WINED3DFMT_INTZ => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (17) as ::core::ffi::c_int,
+        WINED3DFMT_RESZ => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (18) as ::core::ffi::c_int,
+        WINED3DFMT_NULL => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (19) as ::core::ffi::c_int,
+        WINED3DFMT_R16 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (20) as ::core::ffi::c_int,
+        WINED3DFMT_AL16 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (21) as ::core::ffi::c_int,
+        WINED3DFMT_NV12 => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (22) as ::core::ffi::c_int,
+        WINED3DFMT_ATOC => (WINED3D_FORMAT_FOURCC_BASE) as ::core::ffi::c_int + (23) as ::core::ffi::c_int,
+        _ => -((1) as ::core::ffi::c_int),
     }
-    return -(1 as ::core::ffi::c_int);
 }
 
 unsafe extern "C" fn wined3d_format_gl_mutable(
@@ -6434,59 +6196,59 @@ unsafe extern "C" fn map_channel_type(t: ::core::ffi::c_char) -> wined3d_channel
     }
 }
 
-unsafe extern "C" fn parse_channel_desc(
-    mut format: *mut wined3d_format,
-    mut channel_desc: *const ::core::ffi::c_char,
-) {
-    let mut component_count: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    let mut attrs: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    let mut j: ::core::ffi::c_uint = 0;
-    j = 0 as ::core::ffi::c_uint;
-    while (j as usize) < strlen(channel_desc) {
-        let mut channel_type: wined3d_channel_type =
-            map_channel_type(*channel_desc.offset(j as isize));
-        if channel_type as ::core::ffi::c_uint
-            == WINED3D_CHANNEL_TYPE_UNORM as ::core::ffi::c_uint
-            || channel_type as ::core::ffi::c_uint
-                == WINED3D_CHANNEL_TYPE_SNORM as ::core::ffi::c_uint
+unsafe extern "C" fn parse_channel_desc(format: *mut wined3d_format, channel_desc: *const core::ffi::c_char) {
+    let mut component_count: core::ffi::c_uint = 0 as core::ffi::c_uint;
+    let mut attrs: core::ffi::c_uint = 0 as core::ffi::c_uint;
+    let mut j: core::ffi::c_uint;
+
+    j = 0 as core::ffi::c_uint;
+    while *channel_desc.offset(j as isize) != 0 {
+        let channel_type = map_channel_type(*channel_desc.offset(j as isize));
+
+        if channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_UNORM as core::ffi::c_uint
+            || channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_SNORM as core::ffi::c_uint
         {
-            attrs |= WINED3D_FORMAT_ATTR_NORMALISED as ::core::ffi::c_uint;
+            attrs |= WINED3D_FORMAT_ATTR_NORMALISED as core::ffi::c_uint;
         }
-        if channel_type as ::core::ffi::c_uint
-            == WINED3D_CHANNEL_TYPE_UINT as ::core::ffi::c_uint
-            || channel_type as ::core::ffi::c_uint
-                == WINED3D_CHANNEL_TYPE_SINT as ::core::ffi::c_uint
+        if channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_UINT as core::ffi::c_uint
+            || channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_SINT as core::ffi::c_uint
         {
-            attrs |= WINED3D_FORMAT_ATTR_INTEGER as ::core::ffi::c_uint;
+            attrs |= WINED3D_FORMAT_ATTR_INTEGER as core::ffi::c_uint;
         }
-        if channel_type as ::core::ffi::c_uint
-            == WINED3D_CHANNEL_TYPE_FLOAT as ::core::ffi::c_uint
+        if channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_UINT as core::ffi::c_uint
+            || channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_UNORM as core::ffi::c_uint
         {
-            attrs |= WINED3D_FORMAT_ATTR_FLOAT as ::core::ffi::c_uint;
+            attrs |= WINED3D_FORMAT_ATTR_UNSIGNED as core::ffi::c_uint;
         }
-        if channel_type as ::core::ffi::c_uint
-            != WINED3D_CHANNEL_TYPE_UNUSED as ::core::ffi::c_uint
-        {
+        if channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_FLOAT as core::ffi::c_uint {
+            attrs |= WINED3D_FORMAT_ATTR_FLOAT as core::ffi::c_uint;
+        }
+        if channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_DEPTH as core::ffi::c_uint {
+            attrs |= WINED3D_FORMAT_ATTR_SHADOW as core::ffi::c_uint;
+        }
+        if channel_type as core::ffi::c_uint != WINED3D_CHANNEL_TYPE_UNUSED as core::ffi::c_uint {
             component_count = component_count.wrapping_add(1);
         }
-        if channel_type as ::core::ffi::c_uint
-            == WINED3D_CHANNEL_TYPE_DEPTH as ::core::ffi::c_uint
+
+        if channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_DEPTH as core::ffi::c_uint
             && (*format).depth_size == 0
         {
             (*format).depth_size = (*format).red_size as BYTE;
             (*format).red_offset = 0 as DWORD;
             (*format).red_size = (*format).red_offset;
         }
-        if channel_type as ::core::ffi::c_uint
-            == WINED3D_CHANNEL_TYPE_STENCIL as ::core::ffi::c_uint
+
+        if channel_type as core::ffi::c_uint == WINED3D_CHANNEL_TYPE_STENCIL as core::ffi::c_uint
             && (*format).stencil_size == 0
         {
             (*format).stencil_size = (*format).green_size as BYTE;
             (*format).green_offset = 0 as DWORD;
             (*format).green_size = (*format).green_offset;
         }
+
         j = j.wrapping_add(1);
     }
+
     (*format).attrs |= attrs;
     (*format).component_count = component_count;
 }
@@ -7946,176 +7708,149 @@ unsafe extern "C" fn query_internal_format(
     }
 }
 
-unsafe extern "C" fn init_format_texture_info(
-    adapter: *mut wined3d_adapter,
-    gl_info: *mut wined3d_gl_info,
-) -> BOOL {
+unsafe extern "C" fn init_format_texture_info(adapter: *mut wined3d_adapter, gl_info: *mut wined3d_gl_info) -> BOOL {
     let mut format: *mut wined3d_format_gl = core::ptr::null_mut();
     let mut srgb_format: *mut wined3d_format_gl = core::ptr::null_mut();
     let mut fragment_caps: fragment_caps = core::mem::zeroed();
     let mut shader_caps: shader_caps = core::mem::zeroed();
-    let mut i: core::ffi::c_uint = 0;
-    let mut j: core::ffi::c_uint = 0;
+    let mut i: usize = 0;
+    let mut j: usize = 0;
 
-    ((*(*adapter).fragment_pipe).get_caps.unwrap_unchecked())(
-        adapter,
-        core::ptr::addr_of_mut!(fragment_caps),
-    );
-    ((*(*adapter).shader_backend).shader_get_caps.unwrap_unchecked())(
-        adapter,
-        core::ptr::addr_of_mut!(shader_caps),
-    );
+    ((*(*adapter).fragment_pipe)
+        .get_caps
+        .unwrap_unchecked())(adapter, &raw mut fragment_caps);
+    ((*(*adapter).shader_backend)
+        .shader_get_caps
+        .unwrap_unchecked())(adapter, &raw mut shader_caps);
 
-    i = 0 as core::ffi::c_uint;
-    while (i as usize) < ARRAY_SIZE!(format_texture_info) as usize {
-        'body: {
-            format = get_format_gl_internal(adapter, format_texture_info[i as usize].id);
-            if format.is_null() {
-                return (FALSE) as BOOL;
+    while i < ARRAY_SIZE!(format_texture_info) as usize {
+        format = get_format_gl_internal(adapter, format_texture_info[i].id);
+        if format.is_null() {
+            return (FALSE) as BOOL;
+        }
+
+        if (*gl_info).supported[format_texture_info[i].extension as usize] == 0 {
+            i += 1;
+            continue;
+        }
+
+        if !((*gl_info).supported[ARB_TEXTURE_FLOAT as usize] == 0
+            && ((*format).f.attrs & WINED3D_FORMAT_ATTR_FLOAT as u32) != 0)
+        {
+        } else {
+            i += 1;
+            continue;
+        }
+
+        if !((*gl_info).supported[EXT_TEXTURE_INTEGER as usize] == 0
+            && ((*format).f.attrs & WINED3D_FORMAT_ATTR_INTEGER as u32) != 0)
+        {
+        } else {
+            i += 1;
+            continue;
+        }
+
+        (*format).internal = format_texture_info[i].gl_internal;
+        (*format).srgb_internal = format_texture_info[i].gl_srgb_internal;
+        (*format).rt_internal = format_texture_info[i].gl_rt_internal;
+        (*format).format = format_texture_info[i].gl_format;
+        (*format).type_ = format_texture_info[i].gl_type;
+        (*format).f.color_fixup = COLOR_FIXUP_IDENTITY;
+        (*format).f.height_scale.numerator = 1;
+        (*format).f.height_scale.denominator = 1;
+
+        (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_1D as usize] |=
+            format_texture_info[i].caps | WINED3D_FORMAT_CAP_BLIT as u32;
+        (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_2D as usize] |=
+            format_texture_info[i].caps | WINED3D_FORMAT_CAP_BLIT as u32;
+        (*format).f.caps[WINED3D_GL_RES_TYPE_BUFFER as usize] |=
+            format_texture_info[i].caps | WINED3D_FORMAT_CAP_BLIT as u32;
+
+        if (*gl_info).supported[EXT_TEXTURE3D as usize] != 0
+            && (format_texture_info[i].caps & WINED3D_FORMAT_CAP_DEPTH_STENCIL as u32) == 0
+        {
+            (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] |=
+                format_texture_info[i].caps | WINED3D_FORMAT_CAP_BLIT as u32;
+        }
+
+        if (*gl_info).supported[ARB_TEXTURE_CUBE_MAP as usize] != 0 {
+            (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_CUBE as usize] |=
+                format_texture_info[i].caps | WINED3D_FORMAT_CAP_BLIT as u32;
+        }
+
+        (*format).f.caps[WINED3D_GL_RES_TYPE_RB as usize] |=
+            format_texture_info[i].caps | WINED3D_FORMAT_CAP_BLIT as u32;
+        (*format).f.caps[WINED3D_GL_RES_TYPE_RB as usize] &= !(WINED3D_FORMAT_CAP_TEXTURE as u32);
+
+        if (*format).srgb_internal != (*format).internal
+            && ((*adapter).d3d_info.wined3d_creation_flags & WINED3D_SRGB_READ_WRITE_CONTROL as u32) == 0
+        {
+            (*format).srgb_internal = (*format).internal;
+            format_clear_caps(
+                &raw mut (*format).f,
+                (WINED3D_FORMAT_CAP_SRGB_READ | WINED3D_FORMAT_CAP_SRGB_WRITE) as u32,
+            );
+        }
+
+        if (*gl_info).supported[ARB_SHADOW as usize] == 0
+            && ((*format).f.attrs & WINED3D_FORMAT_ATTR_SHADOW as u32) != 0
+        {
+            format_clear_caps(&raw mut (*format).f, WINED3D_FORMAT_CAP_TEXTURE as u32);
+        }
+
+        query_internal_format(
+            adapter,
+            format,
+            &raw const format_texture_info[i],
+            gl_info,
+            (FALSE) as BOOL,
+        );
+
+        (*format).f.conv_byte_count = format_texture_info[i].conv_byte_count;
+        (*format).f.upload = format_texture_info[i].upload;
+        (*format).f.download = format_texture_info[i].download;
+
+        srgb_format = core::ptr::null_mut();
+        j = 0;
+        while j < ARRAY_SIZE!(format_srgb_info) as usize {
+            if format_srgb_info[j].base_format_id == (*format).f.id {
+                srgb_format = get_format_gl_internal(adapter, format_srgb_info[j].srgb_format_id);
+                if srgb_format.is_null() {
+                    return (FALSE) as BOOL;
+                }
+                break;
             }
+            j += 1;
+        }
+        if srgb_format.is_null() {
+            i += 1;
+            continue;
+        }
 
-            if (*gl_info).supported[format_texture_info[i as usize].extension as usize] == 0 {
-                break 'body;
-            }
+        copy_format(adapter, &raw mut (*srgb_format).f, &raw mut (*format).f);
 
-            /* ARB_texture_rg defines floating point formats, but only if
-             * ARB_texture_float is also supported. */
-            if (*gl_info).supported[ARB_TEXTURE_FLOAT as usize] == 0
-                && ((*format).f.attrs & (WINED3D_FORMAT_ATTR_FLOAT as u32)) != 0
-            {
-                break 'body;
-            }
-
-            /* ARB_texture_rg defines integer formats if EXT_texture_integer is also supported. */
-            if (*gl_info).supported[EXT_TEXTURE_INTEGER as usize] == 0
-                && ((*format).f.attrs & (WINED3D_FORMAT_ATTR_INTEGER as u32)) != 0
-            {
-                break 'body;
-            }
-
-            (*format).internal = format_texture_info[i as usize].gl_internal;
-            (*format).srgb_internal = format_texture_info[i as usize].gl_srgb_internal;
-            (*format).rt_internal = format_texture_info[i as usize].gl_rt_internal;
-            (*format).format = format_texture_info[i as usize].gl_format;
-            (*format).type_ = format_texture_info[i as usize].gl_type;
-            (*format).f.color_fixup = COLOR_FIXUP_IDENTITY;
-            (*format).f.height_scale.numerator = 1 as UINT;
-            (*format).f.height_scale.denominator = 1 as UINT;
-
-            (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_1D as usize] |=
-                format_texture_info[i as usize].caps | (WINED3D_FORMAT_CAP_BLIT as u32);
-            (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_2D as usize] |=
-                format_texture_info[i as usize].caps | (WINED3D_FORMAT_CAP_BLIT as u32);
-            (*format).f.caps[WINED3D_GL_RES_TYPE_BUFFER as usize] |=
-                format_texture_info[i as usize].caps | (WINED3D_FORMAT_CAP_BLIT as u32);
-
-            /* GL_ARB_depth_texture does not support 3D textures. It also says "cube textures are
-             * problematic", but doesn't explicitly mandate that an error is generated. */
-            if (*gl_info).supported[EXT_TEXTURE3D as usize] != 0
-                && (format_texture_info[i as usize].caps & (WINED3D_FORMAT_CAP_DEPTH_STENCIL as u32)) == 0
-            {
-                (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] |=
-                    format_texture_info[i as usize].caps | (WINED3D_FORMAT_CAP_BLIT as u32);
-            }
-
-            if (*gl_info).supported[ARB_TEXTURE_CUBE_MAP as usize] != 0 {
-                (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_CUBE as usize] |=
-                    format_texture_info[i as usize].caps | (WINED3D_FORMAT_CAP_BLIT as u32);
-            }
-
-            (*format).f.caps[WINED3D_GL_RES_TYPE_RB as usize] |=
-                format_texture_info[i as usize].caps | (WINED3D_FORMAT_CAP_BLIT as u32);
-            (*format).f.caps[WINED3D_GL_RES_TYPE_RB as usize] &= !(WINED3D_FORMAT_CAP_TEXTURE as u32);
-
-            if (*format).srgb_internal != (*format).internal
-                && ((*adapter).d3d_info.wined3d_creation_flags
-                    & (WINED3D_SRGB_READ_WRITE_CONTROL as u32))
-                    == 0
-            {
-                (*format).srgb_internal = (*format).internal;
-                format_clear_caps(
-                    core::ptr::addr_of_mut!((*format).f),
-                    (WINED3D_FORMAT_CAP_SRGB_READ as core::ffi::c_uint)
-                        | (WINED3D_FORMAT_CAP_SRGB_WRITE as core::ffi::c_uint),
-                );
-            }
-
-            if (*gl_info).supported[ARB_SHADOW as usize] == 0
-                && ((*format).f.caps[WINED3D_GL_RES_TYPE_TEX_2D as usize]
-                    & (WINED3D_FORMAT_CAP_SHADOW as u32))
-                    != 0
-            {
-                format_clear_caps(
-                    core::ptr::addr_of_mut!((*format).f),
-                    WINED3D_FORMAT_CAP_TEXTURE as core::ffi::c_uint,
-                );
-            }
-
+        if (*gl_info).supported[EXT_TEXTURE_SRGB as usize] != 0
+            && ((*adapter).d3d_info.wined3d_creation_flags & WINED3D_SRGB_READ_WRITE_CONTROL as u32) == 0
+        {
+            (*srgb_format).internal = format_texture_info[i].gl_srgb_internal;
+            (*srgb_format).srgb_internal = format_texture_info[i].gl_srgb_internal;
+            format_set_caps(
+                &raw mut (*srgb_format).f,
+                (WINED3D_FORMAT_CAP_SRGB_READ | WINED3D_FORMAT_CAP_SRGB_WRITE) as u32,
+            );
             query_internal_format(
                 adapter,
-                format,
-                core::ptr::addr_of!(format_texture_info[i as usize]),
+                srgb_format,
+                &raw const format_texture_info[i],
                 gl_info,
-                (FALSE) as BOOL,
+                (TRUE) as BOOL,
             );
-
-            /* Texture conversion stuff */
-            (*format).f.conv_byte_count = format_texture_info[i as usize].conv_byte_count as UINT;
-            (*format).f.upload = format_texture_info[i as usize].upload;
-            (*format).f.download = format_texture_info[i as usize].download;
-
-            srgb_format = core::ptr::null_mut();
-            j = 0 as core::ffi::c_uint;
-            while (j as usize) < ARRAY_SIZE!(format_srgb_info) as usize {
-                if format_srgb_info[j as usize].base_format_id as core::ffi::c_uint
-                    == (*format).f.id as core::ffi::c_uint
-                {
-                    srgb_format = get_format_gl_internal(
-                        adapter,
-                        format_srgb_info[j as usize].srgb_format_id,
-                    );
-                    if srgb_format.is_null() {
-                        return (FALSE) as BOOL;
-                    }
-                    break;
-                }
-                j = j.wrapping_add(1);
-            }
-            if srgb_format.is_null() {
-                break 'body;
-            }
-
-            copy_format(
-                adapter,
-                core::ptr::addr_of_mut!((*srgb_format).f),
-                core::ptr::addr_of!((*format).f),
-            );
-
-            if (*gl_info).supported[EXT_TEXTURE_SRGB as usize] != 0
-                && ((*adapter).d3d_info.wined3d_creation_flags
-                    & (WINED3D_SRGB_READ_WRITE_CONTROL as u32))
-                    == 0
-            {
-                (*srgb_format).internal = format_texture_info[i as usize].gl_srgb_internal;
-                (*srgb_format).srgb_internal = format_texture_info[i as usize].gl_srgb_internal;
-                format_set_caps(
-                    core::ptr::addr_of_mut!((*srgb_format).f),
-                    (WINED3D_FORMAT_CAP_SRGB_READ as core::ffi::c_uint)
-                        | (WINED3D_FORMAT_CAP_SRGB_WRITE as core::ffi::c_uint),
-                );
-                query_internal_format(
-                    adapter,
-                    srgb_format,
-                    core::ptr::addr_of!(format_texture_info[i as usize]),
-                    gl_info,
-                    (TRUE) as BOOL,
-                );
-            }
         }
-        i = i.wrapping_add(1);
+
+        i += 1;
     }
 
-    return (TRUE) as BOOL;
+    (TRUE as i32)
 }
 
 unsafe extern "C" fn compare_uint(x: u32, y: u32, max_diff: u32) -> i32 {
@@ -8632,247 +8367,84 @@ unsafe extern "C" fn create_color_fixup_desc_from_string(s: *const c_char) -> co
     return fixup;
 }
 
-unsafe extern "C" fn apply_format_fixups(
-    mut adapter: *mut wined3d_adapter,
-    mut gl_info: *mut wined3d_gl_info,
-) {
-    let mut d3d_info: *const wined3d_d3d_info = core::ptr::addr_of_mut!((*adapter).d3d_info);
-    let mut format: *mut wined3d_format_gl = core::ptr::null_mut::<wined3d_format_gl>();
-    let mut use_legacy_fixups: BOOL = 0;
-    let mut i: ::core::ffi::c_uint = 0;
-    static mut fixups: [C2RustUnnamed_59; 35] = [
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R16_FLOAT,
-            fixup: b"X11W\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R32_FLOAT,
-            fixup: b"X11W\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R16G16_UNORM,
-            fixup: b"XY1W\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R16G16_FLOAT,
-            fixup: b"XY1W\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R32G32_FLOAT,
-            fixup: b"XY1W\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R8G8_SNORM,
-            fixup: b"xy11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R8G8_SNORM,
-            fixup: b"XY11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: NV_TEXTURE_SHADER,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R8G8_SNORM,
-            fixup: b"XY11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: EXT_TEXTURE_SNORM,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R16G16_SNORM,
-            fixup: b"xy11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R16G16_SNORM,
-            fixup: b"XY11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: NV_TEXTURE_SHADER,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R16G16_SNORM,
-            fixup: b"XY11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (TRUE as i32),
-            extension: EXT_TEXTURE_SNORM,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R8G8B8A8_SNORM,
-            fixup: b"xyzw\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R8G8B8A8_SNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: NV_TEXTURE_SHADER,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R8G8B8A8_SNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: EXT_TEXTURE_SNORM,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R5G5_SNORM_L6_UNORM,
-            fixup: b"xzY1\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R5G5_SNORM_L6_UNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: NV_TEXTURE_SHADER,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R5G5_SNORM_L6_UNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: EXT_TEXTURE_SNORM,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R8G8_SNORM_L8X8_UNORM,
-            fixup: b"xyZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_R8G8_SNORM_L8X8_UNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: NV_TEXTURE_SHADER,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_ATI1N,
-            fixup: b"XXXX\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: EXT_TEXTURE_COMPRESSION_RGTC,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_ATI1N,
-            fixup: b"XXXX\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: ARB_TEXTURE_COMPRESSION_RGTC,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_ATI2N,
-            fixup: b"XW11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: ATI_TEXTURE_COMPRESSION_3DC,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_ATI2N,
-            fixup: b"YX11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: EXT_TEXTURE_COMPRESSION_RGTC,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_ATI2N,
-            fixup: b"YX11\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: ARB_TEXTURE_COMPRESSION_RGTC,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_A8_UNORM,
-            fixup: b"000X\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_A8_UNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_LEGACY_CONTEXT,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_L8A8_UNORM,
-            fixup: b"XXXY\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_L8A8_UNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_LEGACY_CONTEXT,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_L4A4_UNORM,
-            fixup: b"XXXY\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_L4A4_UNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_LEGACY_CONTEXT,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_L16_UNORM,
-            fixup: b"XXX1\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_L16_UNORM,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_LEGACY_CONTEXT,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_INTZ,
-            fixup: b"XXXX\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_EXT_NONE,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_INTZ,
-            fixup: b"XYZW\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: WINED3D_GL_LEGACY_CONTEXT,
-        },
-        C2RustUnnamed_59 {
-            id: WINED3DFMT_L8_UNORM,
-            fixup: b"XXX1\0" as *const u8 as *const ::core::ffi::c_char,
-            legacy: (FALSE as i32),
-            extension: ARB_TEXTURE_RG,
-        },
+unsafe extern "C" fn apply_format_fixups(adapter: *mut wined3d_adapter, gl_info: *mut wined3d_gl_info) {
+    let d3d_info: *const wined3d_d3d_info = core::ptr::addr_of_mut!((*adapter).d3d_info);
+    let mut format: *mut wined3d_format_gl = core::ptr::null_mut();
+    let mut use_legacy_fixups: BOOL;
+    let mut i: ::core::ffi::c_uint;
+
+    let fixups = [
+        (WINED3DFMT_R16_FLOAT, b"X11W\0".as_ptr() as *const ::core::ffi::c_char, TRUE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R32_FLOAT, b"X11W\0".as_ptr() as *const ::core::ffi::c_char, TRUE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R16G16_UNORM, b"XY1W\0".as_ptr() as *const ::core::ffi::c_char, TRUE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R16G16_FLOAT, b"XY1W\0".as_ptr() as *const ::core::ffi::c_char, TRUE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R32G32_FLOAT, b"XY1W\0".as_ptr() as *const ::core::ffi::c_char, TRUE, WINED3D_GL_EXT_NONE),
+
+        (WINED3DFMT_R8G8_SNORM, b"xy11\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R8G8_SNORM, b"XY11\0".as_ptr() as *const ::core::ffi::c_char, TRUE, NV_TEXTURE_SHADER),
+        (WINED3DFMT_R8G8_SNORM, b"XY11\0".as_ptr() as *const ::core::ffi::c_char, TRUE, EXT_TEXTURE_SNORM),
+
+        (WINED3DFMT_R16G16_SNORM, b"xy11\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R16G16_SNORM, b"XY11\0".as_ptr() as *const ::core::ffi::c_char, TRUE, NV_TEXTURE_SHADER),
+        (WINED3DFMT_R16G16_SNORM, b"XY11\0".as_ptr() as *const ::core::ffi::c_char, TRUE, EXT_TEXTURE_SNORM),
+
+        (WINED3DFMT_R8G8B8A8_SNORM, b"xyzw\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R8G8B8A8_SNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, NV_TEXTURE_SHADER),
+        (WINED3DFMT_R8G8B8A8_SNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, EXT_TEXTURE_SNORM),
+
+        (WINED3DFMT_R5G5_SNORM_L6_UNORM, b"xzY1\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R5G5_SNORM_L6_UNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, NV_TEXTURE_SHADER),
+        (WINED3DFMT_R5G5_SNORM_L6_UNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, EXT_TEXTURE_SNORM),
+
+        (WINED3DFMT_R8G8_SNORM_L8X8_UNORM, b"xyZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_R8G8_SNORM_L8X8_UNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, NV_TEXTURE_SHADER),
+
+        (WINED3DFMT_ATI1N, b"XXXX\0".as_ptr() as *const ::core::ffi::c_char, FALSE, EXT_TEXTURE_COMPRESSION_RGTC),
+        (WINED3DFMT_ATI1N, b"XXXX\0".as_ptr() as *const ::core::ffi::c_char, FALSE, ARB_TEXTURE_COMPRESSION_RGTC),
+
+        (WINED3DFMT_ATI2N, b"XW11\0".as_ptr() as *const ::core::ffi::c_char, FALSE, ATI_TEXTURE_COMPRESSION_3DC),
+        (WINED3DFMT_ATI2N, b"YX11\0".as_ptr() as *const ::core::ffi::c_char, FALSE, EXT_TEXTURE_COMPRESSION_RGTC),
+        (WINED3DFMT_ATI2N, b"YX11\0".as_ptr() as *const ::core::ffi::c_char, FALSE, ARB_TEXTURE_COMPRESSION_RGTC),
+
+        (WINED3DFMT_A8_UNORM, b"000X\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_A8_UNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_LEGACY_CONTEXT),
+
+        (WINED3DFMT_L8A8_UNORM, b"XXXY\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_L8A8_UNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_LEGACY_CONTEXT),
+
+        (WINED3DFMT_L4A4_UNORM, b"XXXY\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_L4A4_UNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_LEGACY_CONTEXT),
+
+        (WINED3DFMT_L16_UNORM, b"XXX1\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_L16_UNORM, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_LEGACY_CONTEXT),
+
+        (WINED3DFMT_INTZ, b"XXXX\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_EXT_NONE),
+        (WINED3DFMT_INTZ, b"XYZW\0".as_ptr() as *const ::core::ffi::c_char, FALSE, WINED3D_GL_LEGACY_CONTEXT),
+
+        (WINED3DFMT_L8_UNORM, b"XXX1\0".as_ptr() as *const ::core::ffi::c_char, FALSE, ARB_TEXTURE_RG),
     ];
-    use_legacy_fixups = ((*d3d_info).wined3d_creation_flags
-        & (WINED3D_LEGACY_UNBOUND_RESOURCE_COLOR as uint32_t)) as BOOL;
-    i = (0) as ::core::ffi::c_uint;
+
+    use_legacy_fixups = ((*d3d_info).wined3d_creation_flags & (WINED3D_LEGACY as ::core::ffi::c_uint)) as BOOL;
+    i = 0 as ::core::ffi::c_uint;
     while (i as usize) < ARRAY_SIZE!(fixups) as usize {
-        if !(fixups[i as usize].legacy != 0 && use_legacy_fixups == 0) {
-            if !((*gl_info).supported[fixups[i as usize].extension as usize] == 0) {
-                format = get_format_gl_internal(adapter, fixups[i as usize].id);
-                (*format).f.color_fixup =
-                    create_color_fixup_desc_from_string(fixups[i as usize].fixup);
+        if !(fixups[i as usize].2 != 0 && use_legacy_fixups == 0) {
+            if !((*gl_info).supported[fixups[i as usize].3 as usize] == 0) {
+                format = get_format_gl_internal(adapter, fixups[i as usize].0);
+                (*format).f.color_fixup = create_color_fixup_desc_from_string(fixups[i as usize].1);
             }
         }
         i = i.wrapping_add(1);
     }
+
     if (*gl_info).supported[APPLE_YCBCR_422 as usize] == 0
         && (*gl_info).supported[APPLE_RGB_422 as usize] == 0
         && ((*gl_info).supported[ARB_FRAGMENT_PROGRAM as usize] != 0
-            || (*gl_info).supported[ARB_FRAGMENT_SHADER as usize] != 0
-                && (*gl_info).supported[ARB_VERTEX_SHADER as usize] != 0)
+            || ((*gl_info).supported[ARB_FRAGMENT_SHADER as usize] != 0
+                && (*gl_info).supported[ARB_VERTEX_SHADER as usize] != 0))
     {
         format = get_format_gl_internal(adapter, WINED3DFMT_YUY2);
         (*format).f.color_fixup = create_complex_fixup_desc(COMPLEX_FIXUP_YUY2);
+
         format = get_format_gl_internal(adapter, WINED3DFMT_UYVY);
         (*format).f.color_fixup = create_complex_fixup_desc(COMPLEX_FIXUP_UYVY);
     } else if (*gl_info).supported[APPLE_YCBCR_422 as usize] == 0
@@ -8880,6 +8452,7 @@ unsafe extern "C" fn apply_format_fixups(
     {
         format = get_format_gl_internal(adapter, WINED3DFMT_YUY2);
         (*format).f.color_fixup = create_complex_fixup_desc(COMPLEX_FIXUP_YUV);
+
         format = get_format_gl_internal(adapter, WINED3DFMT_UYVY);
         (*format).f.color_fixup = create_complex_fixup_desc(COMPLEX_FIXUP_YUV);
     } else if (*gl_info).supported[APPLE_YCBCR_422 as usize] == 0
@@ -8888,76 +8461,62 @@ unsafe extern "C" fn apply_format_fixups(
                 || (*gl_info).supported[ARB_VERTEX_SHADER as usize] == 0))
     {
         format = get_format_gl_internal(adapter, WINED3DFMT_YUY2);
-        format_clear_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_BLIT as ::core::ffi::c_uint,
-        );
-        (*format).internal = (0) as GLint;
+        format_clear_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_BLIT as ::core::ffi::c_uint);
+        (*format).internal = 0;
+
         format = get_format_gl_internal(adapter, WINED3DFMT_UYVY);
-        format_clear_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_BLIT as ::core::ffi::c_uint,
-        );
-        (*format).internal = (0) as GLint;
+        format_clear_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_BLIT as ::core::ffi::c_uint);
+        (*format).internal = 0;
     }
+
     if (*gl_info).supported[ARB_FRAGMENT_PROGRAM as usize] != 0
-        || (*gl_info).supported[ARB_FRAGMENT_SHADER as usize] != 0
-            && (*gl_info).supported[ARB_VERTEX_SHADER as usize] != 0
+        || ((*gl_info).supported[ARB_FRAGMENT_SHADER as usize] != 0
+            && (*gl_info).supported[ARB_VERTEX_SHADER as usize] != 0)
     {
         format = get_format_gl_internal(adapter, WINED3DFMT_YV12);
         (*format).f.attrs |= WINED3D_FORMAT_ATTR_HEIGHT_SCALE as ::core::ffi::c_uint;
-        (*format).f.height_scale.numerator = (3) as UINT;
-        (*format).f.height_scale.denominator = (2) as UINT;
+        (*format).f.height_scale.numerator = 3 as UINT;
+        (*format).f.height_scale.denominator = 2 as UINT;
         (*format).f.color_fixup = create_complex_fixup_desc(COMPLEX_FIXUP_YV12);
+
         format = get_format_gl_internal(adapter, WINED3DFMT_NV12);
         (*format).f.attrs |= WINED3D_FORMAT_ATTR_HEIGHT_SCALE as ::core::ffi::c_uint;
-        (*format).f.height_scale.numerator = (3) as UINT;
-        (*format).f.height_scale.denominator = (2) as UINT;
+        (*format).f.height_scale.numerator = 3 as UINT;
+        (*format).f.height_scale.denominator = 2 as UINT;
         (*format).f.color_fixup = create_complex_fixup_desc(COMPLEX_FIXUP_NV12);
     } else {
         format = get_format_gl_internal(adapter, WINED3DFMT_YV12);
-        format_clear_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_BLIT as ::core::ffi::c_uint,
-        );
-        (*format).internal = (0) as GLint;
+        format_clear_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_BLIT as ::core::ffi::c_uint);
+        (*format).internal = 0;
+
         format = get_format_gl_internal(adapter, WINED3DFMT_NV12);
-        format_clear_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_BLIT as ::core::ffi::c_uint,
-        );
-        (*format).internal = (0) as GLint;
+        format_clear_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_BLIT as ::core::ffi::c_uint);
+        (*format).internal = 0;
     }
+
     if (*gl_info).supported[ARB_FRAGMENT_PROGRAM as usize] != 0
         || (*gl_info).supported[ARB_FRAGMENT_SHADER as usize] != 0
     {
         format = get_format_gl_internal(adapter, WINED3DFMT_P8_UINT);
         (*format).f.color_fixup = create_complex_fixup_desc(COMPLEX_FIXUP_P8);
     }
+
     if (*gl_info).supported[ARB_HALF_FLOAT_PIXEL as usize] == 0 {
         format = get_format_gl_internal(adapter, WINED3DFMT_R16_FLOAT);
-        format_clear_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
-        );
+        format_clear_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
+
         format = get_format_gl_internal(adapter, WINED3DFMT_R16G16_FLOAT);
-        format_clear_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
-        );
+        format_clear_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
+
         format = get_format_gl_internal(adapter, WINED3DFMT_R16G16B16A16_FLOAT);
-        format_clear_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
-        );
+        format_clear_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     }
-    if (*gl_info).quirks & WINED3D_QUIRK_BROKEN_RGBA16 as uint32_t != 0 {
+
+    if ((*gl_info).quirks & (WINED3D_QUIRK_BROKEN_RGBA16 as u32)) != 0 {
         format = get_format_gl_internal(adapter, WINED3DFMT_R16G16B16A16_UNORM);
-        format_clear_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
-        );
+        format_clear_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     }
+
     /* ATI instancing hack: Although ATI cards do not support Shader Model
      * 3.0, they support instancing. To query if the card supports instancing
      * CheckDeviceFormat() with the special format MAKEFOURCC('I','N','S','T')
@@ -8975,11 +8534,9 @@ unsafe extern "C" fn apply_format_fixups(
         || (*gl_info).supported[ARB_VERTEX_SHADER as usize] != 0
     {
         format = get_format_gl_internal(adapter, WINED3DFMT_INST);
-        format_set_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
-        );
+        format_set_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     }
+
     /* Depth bound test. To query if the card supports it CheckDeviceFormat()
      * with the special format MAKEFOURCC('N','V','D','B') is used. It is
      * enabled by setting D3DRS_ADAPTIVETESS_X render state to
@@ -8988,18 +8545,14 @@ unsafe extern "C" fn apply_format_fixups(
      * value. */
     if (*gl_info).supported[EXT_DEPTH_BOUNDS_TEST as usize] != 0 {
         format = get_format_gl_internal(adapter, WINED3DFMT_NVDB);
-        format_set_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
-        );
+        format_set_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     }
+
     if (*gl_info).supported[ARB_MULTISAMPLE as usize] != 0 {
         format = get_format_gl_internal(adapter, WINED3DFMT_ATOC);
-        format_set_caps(
-            core::ptr::addr_of_mut!((*format).f),
-            WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
-        );
+        format_set_caps(core::ptr::addr_of_mut!((*format).f), WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     }
+
     /* RESZ aka AMD DX9-level hack for multisampled depth buffer resolve. You query for RESZ
      * support by checking for availability of MAKEFOURCC('R','E','S','Z') surfaces with
      * RENDERTARGET usage. */
@@ -9010,53 +8563,50 @@ unsafe extern "C" fn apply_format_fixups(
             (WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_RENDERTARGET) as ::core::ffi::c_uint,
         );
     }
-    i = (0) as ::core::ffi::c_uint;
-    while (i as usize) < (WINED3D_FORMAT_COUNT as usize) {
+
+    i = 0 as ::core::ffi::c_uint;
+    while i < (WINED3D_FORMAT_COUNT) as ::core::ffi::c_uint {
         format = get_format_gl_by_idx(adapter, i as ::core::ffi::c_int);
-        if !((*format).f.caps[WINED3D_GL_RES_TYPE_TEX_2D as usize]
-            & WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint
-            == 0)
-        {
-            if !(is_identity_fixup((*format).f.color_fixup) != 0) {
-                WINE_TRACE!("Checking support for fixup:\n");
-                dump_color_fixup_desc((*format).f.color_fixup);
-                if (*(*adapter).shader_backend)
-                    .shader_color_fixup_supported
+
+        if ((*format).f.caps[WINED3D_GL_RES_TYPE_TEX_2D as usize] & (WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint)) == 0 {
+            i = i.wrapping_add(1);
+            continue;
+        }
+
+        if !(is_identity_fixup((*format).f.color_fixup) != 0) {
+            WINE_TRACE!("Checking support for fixup:\n");
+            dump_color_fixup_desc((*format).f.color_fixup);
+            if (*(*adapter).shader_backend)
+                .shader_color_fixup_supported
+                .unwrap_unchecked()((*format).f.color_fixup)
+                == 0
+                || (*(*adapter).fragment_pipe)
+                    .color_fixup_supported
                     .unwrap_unchecked()((*format).f.color_fixup)
                     == 0
-                    || (*(*adapter).fragment_pipe)
-                        .color_fixup_supported
-                        .unwrap_unchecked()(
-                        (*format).f.color_fixup
-                    ) == 0
-                {
-                    WINE_TRACE!("[FAILED]\n");
-                    format_clear_caps(
-                        core::ptr::addr_of_mut!((*format).f),
-                        WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
-                    );
-                } else { WINE_TRACE!("[OK]\n"); }
-            }
+            {
+                WINE_TRACE!("[FAILED]\n");
+                format_clear_caps(
+                    core::ptr::addr_of_mut!((*format).f),
+                    WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint,
+                );
+            } else { WINE_TRACE!("[OK]\n"); }
         }
         i = i.wrapping_add(1);
     }
+
     /* These formats are not supported for 3D textures. See also
      * WINED3D_FORMAT_CAP_DECOMPRESS. */
     format = get_format_gl_internal(adapter, WINED3DFMT_ATI1N);
-    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &=
-        !(WINED3D_FORMAT_CAP_TEXTURE) as ::core::ffi::c_uint;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &= !(WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     format = get_format_gl_internal(adapter, WINED3DFMT_ATI2N);
-    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &=
-        !(WINED3D_FORMAT_CAP_TEXTURE) as ::core::ffi::c_uint;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &= !(WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     format = get_format_gl_internal(adapter, WINED3DFMT_BC4_SNORM);
-    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &=
-        !(WINED3D_FORMAT_CAP_TEXTURE) as ::core::ffi::c_uint;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &= !(WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     format = get_format_gl_internal(adapter, WINED3DFMT_BC5_UNORM);
-    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &=
-        !(WINED3D_FORMAT_CAP_TEXTURE) as ::core::ffi::c_uint;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &= !(WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
     format = get_format_gl_internal(adapter, WINED3DFMT_BC5_SNORM);
-    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &=
-        !(WINED3D_FORMAT_CAP_TEXTURE) as ::core::ffi::c_uint;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] &= !(WINED3D_FORMAT_CAP_TEXTURE as ::core::ffi::c_uint);
 }
 
 unsafe extern "C" fn init_format_vertex_info(
@@ -9754,11 +9304,12 @@ unsafe extern "C" fn init_format_depth_bias_scale(
 }
 
 unsafe extern "C" fn wined3d_adapter_init_format_info(adapter: *mut wined3d_adapter, format_size: size_t) -> BOOL {
-    let mut count: u32 = (WINED3D_FORMAT_COUNT as u32) + (ARRAY_SIZE!(typeless_depth_stencil_formats) as u32);
+    let count: ::core::ffi::c_uint = WINED3D_FORMAT_COUNT as ::core::ffi::c_uint
+        + ARRAY_SIZE!(typeless_depth_stencil_formats) as ::core::ffi::c_uint;
 
     (*adapter).formats = calloc((count as size_t) as _, (format_size) as _);
     if (*adapter).formats.is_null() {
-        ERR!("Failed to allocate memory.\n");
+        ERR!(b"Failed to allocate memory.\n\0".as_ptr() as *const ::core::ffi::c_char);
         return (FALSE) as BOOL;
     }
     (*adapter).format_size = format_size;
@@ -9776,6 +9327,7 @@ unsafe extern "C" fn wined3d_adapter_init_format_info(adapter: *mut wined3d_adap
         if init_srgb_formats(adapter) == 0 {
             break 'fail;
         }
+        init_format_plane_info(adapter);
 
         return (TRUE) as BOOL;
     }
@@ -9862,110 +9414,157 @@ pub unsafe extern "C" fn wined3d_adapter_gl_init_format_info(adapter: *mut wined
 }
 
 unsafe extern "C" fn init_vulkan_format_info(
+    adapter: *mut wined3d_adapter,
     format: *mut wined3d_format_vk,
     vk_info: *const wined3d_vk_info,
     vk_physical_device: VkPhysicalDevice,
 ) {
-    struct VulkanFormatEntry {
-        id: ::core::ffi::c_uint,
+    struct VulkanFormatInfo {
+        id: wined3d_format_id,
         vk_format: VkFormat,
         fixup: *const ::core::ffi::c_char,
+        legacy_fixup: bool,
+        vk_scaled_format: VkFormat,
     }
-    let vulkan_formats: [VulkanFormatEntry; 71] = [
-        VulkanFormatEntry { id: WINED3DFMT_R32G32B32A32_FLOAT, vk_format: VK_FORMAT_R32G32B32A32_SFLOAT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32G32B32A32_UINT, vk_format: VK_FORMAT_R32G32B32A32_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32G32B32A32_SINT, vk_format: VK_FORMAT_R32G32B32A32_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32G32B32_FLOAT, vk_format: VK_FORMAT_R32G32B32_SFLOAT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32G32B32_UINT, vk_format: VK_FORMAT_R32G32B32_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32G32B32_SINT, vk_format: VK_FORMAT_R32G32B32_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16B16A16_FLOAT, vk_format: VK_FORMAT_R16G16B16A16_SFLOAT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16B16A16_UNORM, vk_format: VK_FORMAT_R16G16B16A16_UNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16B16A16_UINT, vk_format: VK_FORMAT_R16G16B16A16_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16B16A16_SNORM, vk_format: VK_FORMAT_R16G16B16A16_SNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16B16A16_SINT, vk_format: VK_FORMAT_R16G16B16A16_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32G32_FLOAT, vk_format: VK_FORMAT_R32G32_SFLOAT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32G32_UINT, vk_format: VK_FORMAT_R32G32_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32G32_SINT, vk_format: VK_FORMAT_R32G32_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R10G10B10A2_UNORM, vk_format: VK_FORMAT_A2B10G10R10_UNORM_PACK32, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R11G11B10_FLOAT, vk_format: VK_FORMAT_B10G11R11_UFLOAT_PACK32, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8_UNORM, vk_format: VK_FORMAT_R8G8_UNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8_UINT, vk_format: VK_FORMAT_R8G8_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8_SNORM, vk_format: VK_FORMAT_R8G8_SNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8_SINT, vk_format: VK_FORMAT_R8G8_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8B8A8_UNORM, vk_format: VK_FORMAT_R8G8B8A8_UNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8B8A8_UNORM_SRGB, vk_format: VK_FORMAT_R8G8B8A8_SRGB, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8B8A8_UINT, vk_format: VK_FORMAT_R8G8B8A8_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8B8A8_SNORM, vk_format: VK_FORMAT_R8G8B8A8_SNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8G8B8A8_SINT, vk_format: VK_FORMAT_R8G8B8A8_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16_FLOAT, vk_format: VK_FORMAT_R16G16_SFLOAT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16_UNORM, vk_format: VK_FORMAT_R16G16_UNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16_UINT, vk_format: VK_FORMAT_R16G16_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16_SNORM, vk_format: VK_FORMAT_R16G16_SNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16G16_SINT, vk_format: VK_FORMAT_R16G16_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_D32_FLOAT, vk_format: VK_FORMAT_D32_SFLOAT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32_FLOAT, vk_format: VK_FORMAT_R32_SFLOAT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32_UINT, vk_format: VK_FORMAT_R32_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32_SINT, vk_format: VK_FORMAT_R32_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16_FLOAT, vk_format: VK_FORMAT_R16_SFLOAT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_D16_UNORM, vk_format: VK_FORMAT_D16_UNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16_UNORM, vk_format: VK_FORMAT_R16_UNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16_UINT, vk_format: VK_FORMAT_R16_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16_SNORM, vk_format: VK_FORMAT_R16_SNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R16_SINT, vk_format: VK_FORMAT_R16_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8_UNORM, vk_format: VK_FORMAT_R8_UNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8_UINT, vk_format: VK_FORMAT_R8_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8_SNORM, vk_format: VK_FORMAT_R8_SNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R8_SINT, vk_format: VK_FORMAT_R8_SINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_A8_UNORM, vk_format: VK_FORMAT_R8_UNORM, fixup: b"000X\0".as_ptr() as *const ::core::ffi::c_char },
-        VulkanFormatEntry { id: WINED3DFMT_B8G8R8A8_UNORM, vk_format: VK_FORMAT_B8G8R8A8_UNORM, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_B8G8R8A8_UNORM_SRGB, vk_format: VK_FORMAT_B8G8R8A8_SRGB, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_B8G8R8X8_UNORM, vk_format: VK_FORMAT_B8G8R8A8_UNORM, fixup: b"XYZ1\0".as_ptr() as *const ::core::ffi::c_char },
-        VulkanFormatEntry { id: WINED3DFMT_B8G8R8X8_UNORM_SRGB, vk_format: VK_FORMAT_B8G8R8A8_SRGB, fixup: b"XYZ1\0".as_ptr() as *const ::core::ffi::c_char },
-        VulkanFormatEntry { id: WINED3DFMT_B5G6R5_UNORM, vk_format: VK_FORMAT_R5G6B5_UNORM_PACK16, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_B5G5R5A1_UNORM, vk_format: VK_FORMAT_A1R5G5B5_UNORM_PACK16, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_B4G4R4A4_UNORM, vk_format: VK_FORMAT_R4G4B4A4_UNORM_PACK16, fixup: b"YZWX\0".as_ptr() as *const ::core::ffi::c_char },
-        VulkanFormatEntry { id: WINED3DFMT_BC1_UNORM, vk_format: VK_FORMAT_BC1_RGBA_UNORM_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC1_UNORM_SRGB, vk_format: VK_FORMAT_BC1_RGBA_SRGB_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC2_UNORM, vk_format: VK_FORMAT_BC2_UNORM_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC2_UNORM_SRGB, vk_format: VK_FORMAT_BC2_SRGB_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC3_UNORM, vk_format: VK_FORMAT_BC3_UNORM_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC3_UNORM_SRGB, vk_format: VK_FORMAT_BC3_SRGB_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC4_UNORM, vk_format: VK_FORMAT_BC4_UNORM_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC4_SNORM, vk_format: VK_FORMAT_BC4_SNORM_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC5_UNORM, vk_format: VK_FORMAT_BC5_UNORM_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC5_SNORM, vk_format: VK_FORMAT_BC5_SNORM_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC6H_UF16, vk_format: VK_FORMAT_BC6H_UFLOAT_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC6H_SF16, vk_format: VK_FORMAT_BC6H_SFLOAT_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC7_UNORM, vk_format: VK_FORMAT_BC7_UNORM_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_BC7_UNORM_SRGB, vk_format: VK_FORMAT_BC7_SRGB_BLOCK, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R9G9B9E5_SHAREDEXP, vk_format: VK_FORMAT_E5B9G9R9_UFLOAT_PACK32, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_D32_FLOAT_S8X24_UINT, vk_format: VK_FORMAT_D32_SFLOAT_S8_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_R32_FLOAT_X8X24_TYPELESS, vk_format: VK_FORMAT_D32_SFLOAT_S8_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_X32_TYPELESS_G8X24_UINT, vk_format: VK_FORMAT_D32_SFLOAT_S8_UINT, fixup: ::core::ptr::null() },
-        VulkanFormatEntry { id: WINED3DFMT_D24_UNORM_S8_UINT, vk_format: VK_FORMAT_D24_UNORM_S8_UINT, fixup: ::core::ptr::null() },
+    static mut VULKAN_FORMATS: [VulkanFormatInfo; 81] = [
+        VulkanFormatInfo { id: WINED3DFMT_R32G32B32A32_FLOAT, vk_format: VK_FORMAT_R32G32B32A32_SFLOAT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32G32B32A32_UINT, vk_format: VK_FORMAT_R32G32B32A32_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32G32B32A32_SINT, vk_format: VK_FORMAT_R32G32B32A32_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32G32B32_FLOAT, vk_format: VK_FORMAT_R32G32B32_SFLOAT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32G32B32_UINT, vk_format: VK_FORMAT_R32G32B32_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32G32B32_SINT, vk_format: VK_FORMAT_R32G32B32_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16B16A16_FLOAT, vk_format: VK_FORMAT_R16G16B16A16_SFLOAT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16B16A16_UNORM, vk_format: VK_FORMAT_R16G16B16A16_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16B16A16_UINT, vk_format: VK_FORMAT_R16G16B16A16_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16B16A16_SNORM, vk_format: VK_FORMAT_R16G16B16A16_SNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16B16A16_SINT, vk_format: VK_FORMAT_R16G16B16A16_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_R16G16B16A16_SSCALED },
+        VulkanFormatInfo { id: WINED3DFMT_R32G32_FLOAT, vk_format: VK_FORMAT_R32G32_SFLOAT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32G32_UINT, vk_format: VK_FORMAT_R32G32_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32G32_SINT, vk_format: VK_FORMAT_R32G32_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R10G10B10A2_UNORM, vk_format: VK_FORMAT_A2B10G10R10_UNORM_PACK32, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R11G11B10_FLOAT, vk_format: VK_FORMAT_B10G11R11_UFLOAT_PACK32, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8_UNORM, vk_format: VK_FORMAT_R8G8_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8_UINT, vk_format: VK_FORMAT_R8G8_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8_SNORM, vk_format: VK_FORMAT_R8G8_SNORM, fixup: b"XY11\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: true, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8_SINT, vk_format: VK_FORMAT_R8G8_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8B8A8_UNORM, vk_format: VK_FORMAT_R8G8B8A8_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8B8A8_UNORM_SRGB, vk_format: VK_FORMAT_R8G8B8A8_SRGB, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8B8A8_UINT, vk_format: VK_FORMAT_R8G8B8A8_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_R8G8B8A8_USCALED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8B8A8_SNORM, vk_format: VK_FORMAT_R8G8B8A8_SNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8G8B8A8_SINT, vk_format: VK_FORMAT_R8G8B8A8_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16_FLOAT, vk_format: VK_FORMAT_R16G16_SFLOAT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16_UNORM, vk_format: VK_FORMAT_R16G16_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16_UINT, vk_format: VK_FORMAT_R16G16_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16_SNORM, vk_format: VK_FORMAT_R16G16_SNORM, fixup: b"XY11\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: true, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16G16_SINT, vk_format: VK_FORMAT_R16G16_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_R16G16_SSCALED },
+        VulkanFormatInfo { id: WINED3DFMT_D32_FLOAT, vk_format: VK_FORMAT_D32_SFLOAT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32_FLOAT, vk_format: VK_FORMAT_R32_SFLOAT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32_UINT, vk_format: VK_FORMAT_R32_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32_SINT, vk_format: VK_FORMAT_R32_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16_FLOAT, vk_format: VK_FORMAT_R16_SFLOAT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_D16_UNORM, vk_format: VK_FORMAT_D16_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16_UNORM, vk_format: VK_FORMAT_R16_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16_UINT, vk_format: VK_FORMAT_R16_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16_SNORM, vk_format: VK_FORMAT_R16_SNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R16_SINT, vk_format: VK_FORMAT_R16_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8_UNORM, vk_format: VK_FORMAT_R8_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8_UINT, vk_format: VK_FORMAT_R8_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8_SNORM, vk_format: VK_FORMAT_R8_SNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R8_SINT, vk_format: VK_FORMAT_R8_SINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_A8_UNORM, vk_format: VK_FORMAT_R8_UNORM, fixup: b"000X\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_L8_UNORM, vk_format: VK_FORMAT_R8_UNORM, fixup: b"XXX1\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_L8A8_UNORM, vk_format: VK_FORMAT_R8G8_UNORM, fixup: b"XXXY\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_L16_UNORM, vk_format: VK_FORMAT_R16_UNORM, fixup: b"XXX1\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_B8G8R8A8_UNORM, vk_format: VK_FORMAT_B8G8R8A8_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_B8G8R8A8_UNORM_SRGB, vk_format: VK_FORMAT_B8G8R8A8_SRGB, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_B8G8R8X8_UNORM, vk_format: VK_FORMAT_B8G8R8A8_UNORM, fixup: b"XYZ1\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_B8G8R8X8_UNORM_SRGB, vk_format: VK_FORMAT_B8G8R8A8_SRGB, fixup: b"XYZ1\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_B5G6R5_UNORM, vk_format: VK_FORMAT_R5G6B5_UNORM_PACK16, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_B5G5R5A1_UNORM, vk_format: VK_FORMAT_A1R5G5B5_UNORM_PACK16, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_B4G4R4A4_UNORM, vk_format: VK_FORMAT_R4G4B4A4_UNORM_PACK16, fixup: b"YZWX\0" as *const u8 as *const ::core::ffi::c_char, legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_DXT1, vk_format: VK_FORMAT_BC1_RGBA_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_DXT2, vk_format: VK_FORMAT_BC2_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_DXT3, vk_format: VK_FORMAT_BC2_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_DXT4, vk_format: VK_FORMAT_BC3_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_DXT5, vk_format: VK_FORMAT_BC3_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC1_UNORM, vk_format: VK_FORMAT_BC1_RGBA_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC1_UNORM_SRGB, vk_format: VK_FORMAT_BC1_RGBA_SRGB_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC2_UNORM, vk_format: VK_FORMAT_BC2_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC2_UNORM_SRGB, vk_format: VK_FORMAT_BC2_SRGB_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC3_UNORM, vk_format: VK_FORMAT_BC3_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC3_UNORM_SRGB, vk_format: VK_FORMAT_BC3_SRGB_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC4_UNORM, vk_format: VK_FORMAT_BC4_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC4_SNORM, vk_format: VK_FORMAT_BC4_SNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC5_UNORM, vk_format: VK_FORMAT_BC5_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC5_SNORM, vk_format: VK_FORMAT_BC5_SNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC6H_UF16, vk_format: VK_FORMAT_BC6H_UFLOAT_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC6H_SF16, vk_format: VK_FORMAT_BC6H_SFLOAT_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC7_UNORM, vk_format: VK_FORMAT_BC7_UNORM_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_BC7_UNORM_SRGB, vk_format: VK_FORMAT_BC7_SRGB_BLOCK, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R9G9B9E5_SHAREDEXP, vk_format: VK_FORMAT_E5B9G9R9_UFLOAT_PACK32, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_D32_FLOAT_S8X24_UINT, vk_format: VK_FORMAT_D32_SFLOAT_S8_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_R32_FLOAT_X8X24_TYPELESS, vk_format: VK_FORMAT_D32_SFLOAT_S8_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_X32_TYPELESS_G8X24_UINT, vk_format: VK_FORMAT_D32_SFLOAT_S8_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_D24_UNORM_S8_UINT, vk_format: VK_FORMAT_D24_UNORM_S8_UINT, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_X8D24_UNORM, vk_format: VK_FORMAT_X8_D24_UNORM_PACK32, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
+        VulkanFormatInfo { id: WINED3DFMT_NV12_PLANAR, vk_format: VK_FORMAT_G8_B8R8_2PLANE_420_UNORM, fixup: ::core::ptr::null(), legacy_fixup: false, vk_scaled_format: VK_FORMAT_UNDEFINED },
     ];
+    let d3d_info = &raw const (*adapter).d3d_info;
     let mut vk_format: VkFormat = VK_FORMAT_UNDEFINED;
-    let mut image_properties: VkImageFormatProperties = core::mem::zeroed();
+    let mut image_properties: VkImageFormatProperties = VkImageFormatProperties {
+        maxExtent: VkExtent3D {
+            width: 0,
+            height: 0,
+            depth: 0,
+        },
+        maxMipLevels: 0,
+        maxArrayLayers: 0,
+        sampleCounts: 0,
+        maxResourceSize: 0,
+    };
     let mut texture_flags: VkFormatFeatureFlags = 0;
-    let mut properties: VkFormatProperties = core::mem::zeroed();
+    let mut properties: VkFormatProperties = VkFormatProperties {
+        linearTilingFeatures: 0,
+        optimalTilingFeatures: 0,
+        bufferFeatures: 0,
+    };
     let mut vk_usage: VkImageUsageFlags = 0;
-    let mut caps: ::core::ffi::c_uint = 0;
     let mut fixup: *const ::core::ffi::c_char = ::core::ptr::null();
-    let mut i: ::core::ffi::c_uint = 0;
-    let mut mask: uint32_t = 0;
-    let mut vr: VkResult = 0;
+    let mut caps: ::core::ffi::c_uint;
+    let mut i: ::core::ffi::c_uint;
+    let mut mask: uint32_t;
+    let mut vr: VkResult;
 
     i = 0;
-    while (i as usize) < ARRAY_SIZE!(vulkan_formats) as usize {
-        if vulkan_formats[i as usize].id == (*format).f.id as ::core::ffi::c_uint {
-            vk_format = vulkan_formats[i as usize].vk_format;
-            fixup = vulkan_formats[i as usize].fixup;
+    while (i as usize) < ARRAY_SIZE!(VULKAN_FORMATS) as usize {
+        if VULKAN_FORMATS[i as usize].id == (*format).f.id {
+            vk_format = VULKAN_FORMATS[i as usize].vk_format;
+            if VULKAN_FORMATS[i as usize].vk_scaled_format != VK_FORMAT_UNDEFINED
+                && ((*d3d_info).wined3d_creation_flags & WINED3D_LEGACY) != 0
+            {
+                vk_format = VULKAN_FORMATS[i as usize].vk_scaled_format;
+            }
+            if !VULKAN_FORMATS[i as usize].legacy_fixup
+                || ((*d3d_info).wined3d_creation_flags & WINED3D_LEGACY) != 0
+            {
+                fixup = VULKAN_FORMATS[i as usize].fixup;
+            }
             break;
         }
         i = i.wrapping_add(1);
     }
-    if vk_format == 0 {
-        WARN!("Unsupported format %s.\n", debug_d3dformat((*format).f.id));
+    if vk_format as u64 == 0 {
+        WARN!(
+            b"Unsupported format %s.\n\0" as *const u8 as *const ::core::ffi::c_char,
+            debug_d3dformat((*format).f.id),
+        );
+        return;
+    }
+
+    if ((*format).f.attrs & WINED3D_FORMAT_ATTR_PLANAR) != 0
+        && (*vk_info).supported[WINED3D_VK_KHR_SAMPLER_YCBCR_CONVERSION as usize] == 0
+        && ((*vk_info).api_version as uint32_t) < VK_API_VERSION_1_1
+    {
         return;
     }
 
@@ -9976,64 +9575,92 @@ unsafe extern "C" fn init_vulkan_format_info(
         (*format).f.color_fixup = COLOR_FIXUP_IDENTITY;
     }
 
-    ((*vk_info).vk_ops.vkGetPhysicalDeviceFormatProperties.unwrap_unchecked())(vk_physical_device, vk_format, core::ptr::addr_of_mut!(properties));
-    if vk_format == VK_FORMAT_D24_UNORM_S8_UINT {
-        if (!properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0 {
+    ((*vk_info).vk_ops.vkGetPhysicalDeviceFormatProperties.unwrap_unchecked())(vk_physical_device, vk_format, &raw mut properties);
+    if (!properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0 {
+        if vk_format == VK_FORMAT_D24_UNORM_S8_UINT {
             /* AMD doesn't support VK_FORMAT_D24_UNORM_S8_UINT. */
-            WARN!("Mapping VK_FORMAT_D24_UNORM_S8_UINT to VK_FORMAT_D32_SFLOAT_S8_UINT.\n");
+            WARN!(b"Mapping VK_FORMAT_D24_UNORM_S8_UINT to VK_FORMAT_D32_SFLOAT_S8_UINT.\n\0" as *const u8 as *const ::core::ffi::c_char);
 
             vk_format = VK_FORMAT_D32_SFLOAT_S8_UINT;
             (*format).vk_format = vk_format;
-            ((*vk_info).vk_ops.vkGetPhysicalDeviceFormatProperties.unwrap_unchecked())(vk_physical_device, vk_format, core::ptr::addr_of_mut!(properties));
-        }
-    }
+            ((*vk_info).vk_ops.vkGetPhysicalDeviceFormatProperties.unwrap_unchecked())(vk_physical_device, vk_format, &raw mut properties);
+        } else if vk_format == VK_FORMAT_X8_D24_UNORM_PACK32 {
+            /* AMD doesn't support VK_FORMAT_X8_D24_UNORM_PACK32 either. */
+            WARN!(b"Mapping VK_FORMAT_X8_D24_UNORM_PACK32 to VK_FORMAT_D32_SFLOAT.\n\0" as *const u8 as *const ::core::ffi::c_char);
 
-    if properties.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT != 0 {
-        (*format).f.caps[(WINED3D_GL_RES_TYPE_BUFFER) as usize] |= WINED3D_FORMAT_CAP_VERTEX_ATTRIBUTE;
-    }
-    if properties.bufferFeatures & VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT != 0 {
-        (*format).f.caps[(WINED3D_GL_RES_TYPE_BUFFER) as usize] |= WINED3D_FORMAT_CAP_TEXTURE;
+            vk_format = VK_FORMAT_D32_SFLOAT;
+            (*format).vk_format = vk_format;
+            ((*vk_info).vk_ops.vkGetPhysicalDeviceFormatProperties.unwrap_unchecked())(vk_physical_device, vk_format, &raw mut properties);
+        }
     }
 
     caps = 0;
     texture_flags = properties.linearTilingFeatures | properties.optimalTilingFeatures;
-    if texture_flags & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT != 0 {
-        caps |= WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_VTF;
-    }
-    if texture_flags & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT != 0 {
-        caps |= WINED3D_FORMAT_CAP_RENDERTARGET;
-    }
-    if texture_flags & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT != 0 {
-        caps |= WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING;
-    }
-    if texture_flags & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT != 0 {
-        caps |= WINED3D_FORMAT_CAP_DEPTH_STENCIL;
-    }
-    if texture_flags & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT != 0 {
-        caps |= WINED3D_FORMAT_CAP_FILTERING;
-    }
-    if texture_flags & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT != 0 {
-        caps |= WINED3D_FORMAT_CAP_UNORDERED_ACCESS;
-    }
-    if (texture_flags & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT != 0)
-        && (texture_flags & VK_FORMAT_FEATURE_TRANSFER_DST_BIT != 0)
+    if (texture_flags & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT) != 0
+        && (texture_flags & VK_FORMAT_FEATURE_TRANSFER_DST_BIT) != 0
     {
         caps |= WINED3D_FORMAT_CAP_BLIT;
     }
 
+    if ((*format).f.attrs & WINED3D_FORMAT_ATTR_PLANAR) != 0 {
+        /* Direct3D only does planar views, without YCbCr conversion.
+         * In order to query whether this is supported on the Vulkan side,
+         * we need to ignore the feature flags for the planar image,
+         * and instead combine the feature flags for the corresponding format
+         * for each plane. */
+        if caps == 0 {
+            return;
+        }
+
+        caps = !0;
+        i = 0;
+        while i < 2 {
+            caps &= (*(*format).f.plane_formats[i as usize]).caps[WINED3D_GL_RES_TYPE_TEX_2D as usize];
+            i = i.wrapping_add(1);
+        }
+        (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_2D as usize] |= caps;
+
+        return;
+    }
+
+    if (properties.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) != 0 {
+        (*format).f.caps[WINED3D_GL_RES_TYPE_BUFFER as usize] |= WINED3D_FORMAT_CAP_VERTEX_ATTRIBUTE;
+    }
+    if (properties.bufferFeatures & VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT) != 0 {
+        (*format).f.caps[WINED3D_GL_RES_TYPE_BUFFER as usize] |= WINED3D_FORMAT_CAP_TEXTURE;
+    }
+
+    if (texture_flags & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0 {
+        caps |= WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_VTF;
+    }
+    if (texture_flags & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) != 0 {
+        caps |= WINED3D_FORMAT_CAP_RENDERTARGET;
+    }
+    if (texture_flags & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) != 0 {
+        caps |= WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING;
+    }
+    if (texture_flags & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0 {
+        caps |= WINED3D_FORMAT_CAP_DEPTH_STENCIL;
+    }
+    if (texture_flags & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0 {
+        caps |= WINED3D_FORMAT_CAP_FILTERING;
+    }
+    if (texture_flags & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0 {
+        caps |= WINED3D_FORMAT_CAP_UNORDERED_ACCESS;
+    }
     if (!caps & (WINED3D_FORMAT_CAP_RENDERTARGET | WINED3D_FORMAT_CAP_FILTERING)) == 0 {
         caps |= WINED3D_FORMAT_CAP_GEN_MIPMAP;
     }
 
-    (*format).f.caps[(WINED3D_GL_RES_TYPE_TEX_1D) as usize] |= caps;
-    (*format).f.caps[(WINED3D_GL_RES_TYPE_TEX_2D) as usize] |= caps;
-    (*format).f.caps[(WINED3D_GL_RES_TYPE_TEX_3D) as usize] |= caps;
-    (*format).f.caps[(WINED3D_GL_RES_TYPE_TEX_CUBE) as usize] |= caps;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_1D as usize] |= caps;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_2D as usize] |= caps;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_3D as usize] |= caps;
+    (*format).f.caps[WINED3D_GL_RES_TYPE_TEX_CUBE as usize] |= caps;
 
     vk_usage = 0;
-    if texture_flags & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT != 0 {
+    if (texture_flags & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) != 0 {
         vk_usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-    } else if texture_flags & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT != 0 {
+    } else if (texture_flags & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0 {
         vk_usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     }
     if vk_usage != 0 {
@@ -10044,53 +9671,54 @@ unsafe extern "C" fn init_vulkan_format_info(
             VK_IMAGE_TILING_OPTIMAL,
             vk_usage,
             0,
-            core::ptr::addr_of_mut!(image_properties),
+            &raw mut image_properties,
         );
         if (vr as ::core::ffi::c_int) < 0 {
-            ERR!("Failed to get image format properties, vr %s.\n", wined3d_debug_vkresult(vr));
+            ERR!(
+                b"Failed to get image format properties, vr %s.\n\0" as *const u8 as *const ::core::ffi::c_char,
+                wined3d_debug_vkresult(vr),
+            );
             return;
         }
 
         mask = (image_properties.sampleCounts & 0x3f) as uint32_t;
         while mask != 0 {
             i = ((1 as ::core::ffi::c_uint)
-                << wined3d_bit_scan(core::ptr::addr_of_mut!(mask)))
+                << wined3d_bit_scan(&raw mut mask))
                 .wrapping_sub(1);
-            (*format).f.multisample_types |= (1 as ::core::ffi::c_uint) << i;
+            (*format).f.multisample_types |= 1 << i;
         }
     }
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_adapter_vk_init_format_info(adapter_vk: *mut wined3d_adapter_vk, vk_info: *const wined3d_vk_info) -> BOOL {
     let vk_physical_device: VkPhysicalDevice = (*adapter_vk).physical_device;
-    let adapter: *mut wined3d_adapter = &raw mut (*adapter_vk).a;
-    let mut format: *mut wined3d_format_vk = core::ptr::null_mut::<wined3d_format_vk>();
-    let mut i: ::core::ffi::c_uint;
+    let adapter: *mut wined3d_adapter = core::ptr::addr_of_mut!((*adapter_vk).a);
+    let mut format: *mut wined3d_format_vk = core::ptr::null_mut();
+    let mut i: c_uint;
 
     if wined3d_adapter_init_format_info(adapter, core::mem::size_of::<wined3d_format_vk>() as size_t) == 0 {
         return (FALSE) as BOOL;
     }
 
-    i = 0;
-    while i < WINED3D_FORMAT_COUNT {
-        format = wined3d_format_vk_mutable(get_format_by_idx(adapter, i as ::core::ffi::c_int));
+    i = 0 as c_uint;
+    while i < WINED3D_FORMAT_COUNT as c_uint {
+        format = wined3d_format_vk_mutable(get_format_by_idx(adapter, i as c_int));
 
         if (*format).f.id as u64 != 0 {
-            init_vulkan_format_info(format, vk_info, vk_physical_device);
+            init_vulkan_format_info(adapter, format, vk_info, vk_physical_device);
         }
-        i += 1;
+
+        i = i.wrapping_add(1);
     }
 
-    'fail: {
-        if init_typeless_formats(adapter) == 0 {
-            break 'fail;
-        }
-        return (TRUE) as BOOL;
+    if init_typeless_formats(adapter) == 0 {
+        free((*adapter).formats as *mut core::ffi::c_void);
+        (*adapter).formats = core::ptr::null_mut();
+        return (FALSE) as BOOL;
     }
 
-    free((*adapter).formats);
-    (*adapter).formats = core::ptr::null_mut();
-    return (FALSE) as BOOL;
+    (TRUE as i32)
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_get_format(adapter: *const wined3d_adapter, format_id: wined3d_format_id, bind_flags: ::core::ffi::c_uint) -> *const wined3d_format {
@@ -10206,21 +9834,49 @@ pub unsafe extern "C" fn wined3d_format_calculate_pitch(format: *const wined3d_f
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_format_calculate_size(format: *const wined3d_format, alignment: UINT, width: UINT, height: UINT, depth: UINT) -> UINT {
-    let mut row_pitch: UINT = 0;
-    let mut slice_pitch: UINT = 0;
+pub unsafe extern "C" fn wined3d_format_calculate_size(
+    format: *const wined3d_format,
+    alignment: UINT,
+    width: UINT,
+    height: UINT,
+    depth: UINT,
+) -> UINT {
+    let mut row_pitch: ::core::ffi::c_uint = 0;
+    let mut slice_pitch: ::core::ffi::c_uint = 0;
 
-    if (*format).id as u32 == WINED3DFMT_UNKNOWN {
-        return 0;
+    if (*format).id as ::core::ffi::c_uint
+        == WINED3DFMT_UNKNOWN as ::core::ffi::c_int as ::core::ffi::c_uint
+    {
+        return 0 as UINT;
     }
 
-    if ((*format).attrs & WINED3D_FORMAT_ATTR_BROKEN_PITCH) != 0 {
-        return width.wrapping_mul(height).wrapping_mul(depth).wrapping_mul((*format).byte_count);
+    if (*format).attrs & WINED3D_FORMAT_ATTR_BROKEN_PITCH as ::core::ffi::c_uint != 0 {
+        return width
+            .wrapping_mul(height)
+            .wrapping_mul(depth)
+            .wrapping_mul((*format).byte_count);
     }
 
-    wined3d_format_calculate_pitch(format, alignment, width, height, core::ptr::addr_of_mut!(row_pitch), core::ptr::addr_of_mut!(slice_pitch));
+    wined3d_format_calculate_pitch(
+        format,
+        alignment as ::core::ffi::c_uint,
+        width as ::core::ffi::c_uint,
+        height as ::core::ffi::c_uint,
+        core::ptr::addr_of_mut!(row_pitch),
+        core::ptr::addr_of_mut!(slice_pitch),
+    );
 
-    return slice_pitch.wrapping_mul(depth);
+    if (*format).attrs & WINED3D_FORMAT_ATTR_PLANAR as ::core::ffi::c_uint != 0 {
+        return (row_pitch as UINT).wrapping_mul(height).wrapping_add(
+            (row_pitch as UINT)
+                .wrapping_mul(2 as UINT)
+                .wrapping_div((*format).uv_width as UINT)
+                .wrapping_mul(height)
+                .wrapping_div((*format).uv_height as UINT),
+        );
+    }
+
+    (slice_pitch as UINT).wrapping_mul(depth)
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_formats_are_srgb_variants(mut format1: wined3d_format_id, mut format2: wined3d_format_id) -> BOOL {
@@ -10426,6 +10082,7 @@ pub unsafe extern "C" fn debug_d3dformat(format_id: wined3d_format_id) -> *const
         WINED3DFMT_R9G9B9E5_SHAREDEXP => return concat!(stringify!(WINED3DFMT_R9G9B9E5_SHAREDEXP), "\0").as_ptr() as *const ::core::ffi::c_char,
         WINED3DFMT_R8G8_B8G8_UNORM => return concat!(stringify!(WINED3DFMT_R8G8_B8G8_UNORM), "\0").as_ptr() as *const ::core::ffi::c_char,
         WINED3DFMT_G8R8_G8B8_UNORM => return concat!(stringify!(WINED3DFMT_G8R8_G8B8_UNORM), "\0").as_ptr() as *const ::core::ffi::c_char,
+        WINED3DFMT_NV12_PLANAR => return concat!(stringify!(WINED3DFMT_NV12_PLANAR), "\0").as_ptr() as *const ::core::ffi::c_char,
         WINED3DFMT_BC1_TYPELESS => return concat!(stringify!(WINED3DFMT_BC1_TYPELESS), "\0").as_ptr() as *const ::core::ffi::c_char,
         WINED3DFMT_BC1_UNORM => return concat!(stringify!(WINED3DFMT_BC1_UNORM), "\0").as_ptr() as *const ::core::ffi::c_char,
         WINED3DFMT_BC1_UNORM_SRGB => return concat!(stringify!(WINED3DFMT_BC1_UNORM_SRGB), "\0").as_ptr() as *const ::core::ffi::c_char,
@@ -10482,9 +10139,9 @@ pub unsafe extern "C" fn debug_d3dformat(format_id: wined3d_format_id) -> *const
         _ => {
             let mut fourcc: [::core::ffi::c_char; 5] = [0; 5];
             fourcc[0 as usize] = format_id as ::core::ffi::c_char;
-            fourcc[1 as usize] = ((format_id as ::core::ffi::c_uint) >> 8) as ::core::ffi::c_char;
-            fourcc[2 as usize] = ((format_id as ::core::ffi::c_uint) >> 16) as ::core::ffi::c_char;
-            fourcc[3 as usize] = ((format_id as ::core::ffi::c_uint) >> 24) as ::core::ffi::c_char;
+            fourcc[1 as usize] = (format_id as ::core::ffi::c_uint >> 8) as ::core::ffi::c_char;
+            fourcc[2 as usize] = (format_id as ::core::ffi::c_uint >> 16) as ::core::ffi::c_char;
+            fourcc[3 as usize] = (format_id as ::core::ffi::c_uint >> 24) as ::core::ffi::c_char;
             fourcc[4 as usize] = 0 as ::core::ffi::c_char;
             if isprint(fourcc[0 as usize] as ::core::ffi::c_int) != 0
                 && isprint(fourcc[1 as usize] as ::core::ffi::c_int) != 0
@@ -10605,91 +10262,45 @@ pub unsafe extern "C" fn wined3d_debug_resource_access(mut access: uint32_t) -> 
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_debug_bind_flags(mut bind_flags: uint32_t) -> *const ::core::ffi::c_char {
-    let mut buffer: debug_buffer = core::mem::zeroed();
-
+    let mut buffer: debug_buffer = debug_buffer {
+        str: [0; 200],
+        ptr: ::core::ptr::null_mut::<::core::ffi::c_char>(),
+        size: 0,
+    };
     init_debug_buffer(
-        core::ptr::addr_of_mut!(buffer),
-        b"0\0".as_ptr() as *const ::core::ffi::c_char,
+        &raw mut buffer,
+        b"0\0" as *const u8 as *const ::core::ffi::c_char,
     );
-    if bind_flags & WINED3D_BIND_VERTEX_BUFFER != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_VERTEX_BUFFER\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_VERTEX_BUFFER;
+    // utils.c's local `#define BIND_FLAG_TO_STR(x)` reads and writes this function's
+    // `bind_flags` and `buffer`: macro_rules! hygiene lets only a macro defined HERE see them.
+    macro_rules! BIND_FLAG_TO_STR {
+        ($x:expr) => {
+            if bind_flags & ($x) != 0 {
+                debug_append(
+                    &raw mut buffer,
+                    concat!(stringify!($x), "\0").as_ptr() as *const ::core::ffi::c_char,
+                    b" | \0".as_ptr() as *const ::core::ffi::c_char,
+                );
+                bind_flags &= !($x);
+            }
+        };
     }
-    if bind_flags & WINED3D_BIND_INDEX_BUFFER != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_INDEX_BUFFER\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_INDEX_BUFFER;
-    }
-    if bind_flags & WINED3D_BIND_CONSTANT_BUFFER != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_CONSTANT_BUFFER\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_CONSTANT_BUFFER;
-    }
-    if bind_flags & WINED3D_BIND_SHADER_RESOURCE != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_SHADER_RESOURCE\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_SHADER_RESOURCE;
-    }
-    if bind_flags & WINED3D_BIND_STREAM_OUTPUT != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_STREAM_OUTPUT\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_STREAM_OUTPUT;
-    }
-    if bind_flags & WINED3D_BIND_RENDER_TARGET != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_RENDER_TARGET\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_RENDER_TARGET;
-    }
-    if bind_flags & WINED3D_BIND_DEPTH_STENCIL != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_DEPTH_STENCIL\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_DEPTH_STENCIL;
-    }
-    if bind_flags & WINED3D_BIND_UNORDERED_ACCESS != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_UNORDERED_ACCESS\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_UNORDERED_ACCESS;
-    }
-    if bind_flags & WINED3D_BIND_INDIRECT_BUFFER != 0 {
-        debug_append(
-            core::ptr::addr_of_mut!(buffer),
-            b"WINED3D_BIND_INDIRECT_BUFFER\0".as_ptr() as *const ::core::ffi::c_char,
-            b" | \0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        bind_flags &= !WINED3D_BIND_INDIRECT_BUFFER;
-    }
+    BIND_FLAG_TO_STR!(WINED3D_BIND_VERTEX_BUFFER);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_INDEX_BUFFER);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_CONSTANT_BUFFER);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_SHADER_RESOURCE);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_STREAM_OUTPUT);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_RENDER_TARGET);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_DEPTH_STENCIL);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_UNORDERED_ACCESS);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_INDIRECT_BUFFER);
+    BIND_FLAG_TO_STR!(WINED3D_BIND_DECODER_OUTPUT);
     if bind_flags != 0 {
-        FIXME!("Unrecognised bind flag(s) %#x.\n", bind_flags);
+        WINE_FIXME!("Unrecognised bind flag(s) %#x.\n", bind_flags);
     }
-
     return wine_dbg_sprintf(
-        b"%s\0".as_ptr() as *const ::core::ffi::c_char,
-        core::ptr::addr_of_mut!(buffer.str) as *mut ::core::ffi::c_char,
+        b"%s\0" as *const u8 as *const ::core::ffi::c_char,
+        &raw mut buffer.str as *mut ::core::ffi::c_char,
     );
 }
 #[no_mangle]
@@ -10802,221 +10413,253 @@ pub unsafe extern "C" fn wined3d_debug_view_desc(d: *const wined3d_view_desc, re
 pub unsafe extern "C" fn debug_d3dusage(mut usage: uint32_t) -> *const ::core::ffi::c_char {
     let mut buffer: debug_buffer = debug_buffer {
         str: [0; 200],
-        ptr: core::ptr::null_mut::<core::ffi::c_char>(),
+        ptr: ::core::ptr::null_mut::<::core::ffi::c_char>(),
         size: 0,
     };
     init_debug_buffer(
         &raw mut buffer,
-        b"0\0" as *const u8 as *const core::ffi::c_char,
+        b"0\0" as *const u8 as *const ::core::ffi::c_char,
     );
-    if usage & WINED3DUSAGE_SOFTWAREPROCESSING as u32 != 0 {
+    if (usage & (WINED3DUSAGE_SHARED as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_SOFTWAREPROCESSING\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_SHARED\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_SOFTWAREPROCESSING as u32);
+        usage &= !(WINED3DUSAGE_SHARED as uint32_t);
     }
-    if usage & WINED3DUSAGE_DONOTCLIP as u32 != 0 {
+    if (usage & (WINED3DUSAGE_SHARED_NT_HANDLE as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_DONOTCLIP\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_SHARED_NT_HANDLE\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_DONOTCLIP as u32);
+        usage &= !(WINED3DUSAGE_SHARED_NT_HANDLE as uint32_t);
     }
-    if usage & WINED3DUSAGE_POINTS as u32 != 0 {
+    if (usage & (WINED3DUSAGE_SHARED_KEYED_MUTEX as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_POINTS\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_SHARED_KEYED_MUTEX\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_POINTS as u32);
+        usage &= !(WINED3DUSAGE_SHARED_KEYED_MUTEX as uint32_t);
     }
-    if usage & WINED3DUSAGE_RTPATCHES as u32 != 0 {
+    if (usage & (WINED3DUSAGE_GENERATE_MIPMAPS as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_RTPATCHES\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_GENERATE_MIPMAPS\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_RTPATCHES as u32);
+        usage &= !(WINED3DUSAGE_GENERATE_MIPMAPS as uint32_t);
     }
-    if usage & WINED3DUSAGE_NPATCHES as u32 != 0 {
+    if (usage & (WINED3DUSAGE_SOFTWAREPROCESSING as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_NPATCHES\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_SOFTWAREPROCESSING\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_NPATCHES as u32);
+        usage &= !(WINED3DUSAGE_SOFTWAREPROCESSING as uint32_t);
     }
-    if usage & WINED3DUSAGE_DYNAMIC as u32 != 0 {
+    if (usage & (WINED3DUSAGE_DONOTCLIP as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_DYNAMIC\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_DONOTCLIP\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_DYNAMIC as u32);
+        usage &= !(WINED3DUSAGE_DONOTCLIP as uint32_t);
     }
-    if usage & WINED3DUSAGE_RESTRICTED_CONTENT as u32 != 0 {
+    if (usage & (WINED3DUSAGE_POINTS as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_RESTRICTED_CONTENT\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_POINTS\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_RESTRICTED_CONTENT as u32);
+        usage &= !(WINED3DUSAGE_POINTS as uint32_t);
     }
-    if usage & WINED3DUSAGE_RESTRICT_SHARED_RESOURCE_DRIVER as u32 != 0 {
+    if (usage & (WINED3DUSAGE_RTPATCHES as uint32_t)) != 0 {
+        debug_append(
+            &raw mut buffer,
+            b"WINED3DUSAGE_RTPATCHES\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
+        );
+        usage &= !(WINED3DUSAGE_RTPATCHES as uint32_t);
+    }
+    if (usage & (WINED3DUSAGE_NPATCHES as uint32_t)) != 0 {
+        debug_append(
+            &raw mut buffer,
+            b"WINED3DUSAGE_NPATCHES\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
+        );
+        usage &= !(WINED3DUSAGE_NPATCHES as uint32_t);
+    }
+    if (usage & (WINED3DUSAGE_DYNAMIC as uint32_t)) != 0 {
+        debug_append(
+            &raw mut buffer,
+            b"WINED3DUSAGE_DYNAMIC\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
+        );
+        usage &= !(WINED3DUSAGE_DYNAMIC as uint32_t);
+    }
+    if (usage & (WINED3DUSAGE_RESTRICTED_CONTENT as uint32_t)) != 0 {
+        debug_append(
+            &raw mut buffer,
+            b"WINED3DUSAGE_RESTRICTED_CONTENT\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
+        );
+        usage &= !(WINED3DUSAGE_RESTRICTED_CONTENT as uint32_t);
+    }
+    if (usage & (WINED3DUSAGE_RESTRICT_SHARED_RESOURCE_DRIVER as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
             b"WINED3DUSAGE_RESTRICT_SHARED_RESOURCE_DRIVER\0" as *const u8
-                as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+                as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_RESTRICT_SHARED_RESOURCE_DRIVER as u32);
+        usage &= !(WINED3DUSAGE_RESTRICT_SHARED_RESOURCE_DRIVER as uint32_t);
     }
-    if usage & WINED3DUSAGE_RESTRICT_SHARED_RESOURCE as u32 != 0 {
+    if (usage & (WINED3DUSAGE_RESTRICT_SHARED_RESOURCE as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_RESTRICT_SHARED_RESOURCE\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_RESTRICT_SHARED_RESOURCE\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_RESTRICT_SHARED_RESOURCE as u32);
+        usage &= !(WINED3DUSAGE_RESTRICT_SHARED_RESOURCE as uint32_t);
     }
-    if usage & WINED3DUSAGE_DMAP as u32 != 0 {
+    if (usage & (WINED3DUSAGE_DMAP as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_DMAP\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_DMAP\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_DMAP as u32);
+        usage &= !(WINED3DUSAGE_DMAP as uint32_t);
     }
-    if usage & WINED3DUSAGE_TEXTAPI as u32 != 0 {
+    if (usage & (WINED3DUSAGE_TEXTAPI as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_TEXTAPI\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_TEXTAPI\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_TEXTAPI as u32);
+        usage &= !(WINED3DUSAGE_TEXTAPI as uint32_t);
     }
-    if usage & WINED3DUSAGE_LEGACY_CUBEMAP as u32 != 0 {
+    if (usage & (WINED3DUSAGE_LEGACY_CUBEMAP as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_LEGACY_CUBEMAP\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_LEGACY_CUBEMAP\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_LEGACY_CUBEMAP as u32);
+        usage &= !(WINED3DUSAGE_LEGACY_CUBEMAP as uint32_t);
     }
-    if usage & WINED3DUSAGE_OWNDC as u32 != 0 {
+    if (usage & (WINED3DUSAGE_OWNDC as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_OWNDC\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_OWNDC\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_OWNDC as u32);
+        usage &= !(WINED3DUSAGE_OWNDC as uint32_t);
     }
-    if usage & WINED3DUSAGE_STATICDECL as u32 != 0 {
+    if (usage & (WINED3DUSAGE_STATICDECL as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_STATICDECL\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_STATICDECL\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_STATICDECL as u32);
+        usage &= !(WINED3DUSAGE_STATICDECL as uint32_t);
     }
-    if usage & WINED3DUSAGE_OVERLAY as u32 != 0 {
+    if (usage & (WINED3DUSAGE_OVERLAY as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_OVERLAY\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_OVERLAY\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_OVERLAY as u32);
+        usage &= !(WINED3DUSAGE_OVERLAY as uint32_t);
     }
-    if usage & WINED3DUSAGE_MANAGED as u32 != 0 {
+    if (usage & (WINED3DUSAGE_MANAGED as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_MANAGED\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_MANAGED\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_MANAGED as u32);
+        usage &= !(WINED3DUSAGE_MANAGED as uint32_t);
     }
-    if usage & WINED3DUSAGE_VIDMEM_ACCOUNTING as u32 != 0 {
+    if (usage & (WINED3DUSAGE_VIDMEM_ACCOUNTING as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_VIDMEM_ACCOUNTING\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_VIDMEM_ACCOUNTING\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_VIDMEM_ACCOUNTING as u32);
+        usage &= !(WINED3DUSAGE_VIDMEM_ACCOUNTING as uint32_t);
     }
-    if usage & WINED3DUSAGE_QUERY_FILTER as u32 != 0 {
+    if (usage & (WINED3DUSAGE_QUERY_FILTER as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_QUERY_FILTER\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_QUERY_FILTER\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_QUERY_FILTER as u32);
+        usage &= !(WINED3DUSAGE_QUERY_FILTER as uint32_t);
     }
-    if usage & WINED3DUSAGE_QUERY_GENMIPMAP as u32 != 0 {
+    if (usage & (WINED3DUSAGE_QUERY_GENMIPMAP as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_QUERY_GENMIPMAP\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_QUERY_GENMIPMAP\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_QUERY_GENMIPMAP as u32);
+        usage &= !(WINED3DUSAGE_QUERY_GENMIPMAP as uint32_t);
     }
-    if usage & WINED3DUSAGE_QUERY_LEGACYBUMPMAP as u32 != 0 {
+    if (usage & (WINED3DUSAGE_QUERY_LEGACYBUMPMAP as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_QUERY_LEGACYBUMPMAP\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_QUERY_LEGACYBUMPMAP\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_QUERY_LEGACYBUMPMAP as u32);
+        usage &= !(WINED3DUSAGE_QUERY_LEGACYBUMPMAP as uint32_t);
     }
-    if usage & WINED3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING as u32 != 0 {
+    if (usage & (WINED3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
             b"WINED3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING\0" as *const u8
-                as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+                as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING as u32);
+        usage &= !(WINED3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING as uint32_t);
     }
-    if usage & WINED3DUSAGE_QUERY_SRGBREAD as u32 != 0 {
+    if (usage & (WINED3DUSAGE_QUERY_SRGBREAD as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_QUERY_SRGBREAD\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_QUERY_SRGBREAD\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_QUERY_SRGBREAD as u32);
+        usage &= !(WINED3DUSAGE_QUERY_SRGBREAD as uint32_t);
     }
-    if usage & WINED3DUSAGE_QUERY_SRGBWRITE as u32 != 0 {
+    if (usage & (WINED3DUSAGE_QUERY_SRGBWRITE as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_QUERY_SRGBWRITE\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_QUERY_SRGBWRITE\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_QUERY_SRGBWRITE as u32);
+        usage &= !(WINED3DUSAGE_QUERY_SRGBWRITE as uint32_t);
     }
-    if usage & WINED3DUSAGE_QUERY_VERTEXTEXTURE as u32 != 0 {
+    if (usage & (WINED3DUSAGE_QUERY_VERTEXTEXTURE as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_QUERY_VERTEXTEXTURE\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_QUERY_VERTEXTEXTURE\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_QUERY_VERTEXTEXTURE as u32);
+        usage &= !(WINED3DUSAGE_QUERY_VERTEXTEXTURE as uint32_t);
     }
-    if usage & WINED3DUSAGE_QUERY_WRAPANDMIP as u32 != 0 {
+    if (usage & (WINED3DUSAGE_QUERY_WRAPANDMIP as uint32_t)) != 0 {
         debug_append(
             &raw mut buffer,
-            b"WINED3DUSAGE_QUERY_WRAPANDMIP\0" as *const u8 as *const core::ffi::c_char,
-            b" | \0" as *const u8 as *const core::ffi::c_char,
+            b"WINED3DUSAGE_QUERY_WRAPANDMIP\0" as *const u8 as *const ::core::ffi::c_char,
+            b" | \0" as *const u8 as *const ::core::ffi::c_char,
         );
-        usage &= !(WINED3DUSAGE_QUERY_WRAPANDMIP as u32);
+        usage &= !(WINED3DUSAGE_QUERY_WRAPANDMIP as uint32_t);
     }
     if usage != 0 {
         WINE_FIXME!("Unrecognized usage flag(s) %#x.\n", usage);
     }
     return wine_dbg_sprintf(
-        b"%s\0" as *const u8 as *const core::ffi::c_char,
-        &raw mut buffer.str as *mut core::ffi::c_char,
+        b"%s\0" as *const u8 as *const ::core::ffi::c_char,
+        &raw mut buffer.str as *mut ::core::ffi::c_char,
     );
 }
 #[no_mangle]
@@ -11544,119 +11187,111 @@ pub unsafe extern "C" fn debug_shader_type(type_: wined3d_shader_type) -> *const
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn debug_d3dstate(state: uint32_t) -> *const ::core::ffi::c_char {
+pub unsafe extern "C" fn debug_d3dstate(state: u32) -> *const core::ffi::c_char {
     if STATE_IS_RENDER!(state) {
         return wine_dbg_sprintf(
-            b"STATE_RENDER(%s)\0".as_ptr() as *const ::core::ffi::c_char,
+            b"STATE_RENDER(%s)\0".as_ptr() as *const core::ffi::c_char,
             debug_d3drenderstate(state.wrapping_sub(STATE_RENDER!(0))),
         );
     }
     if STATE_IS_TEXTURESTAGE!(state) {
-        let texture_stage: ::core::ffi::c_uint = state.wrapping_sub(
-            (STATE_TEXTURESTAGE!(0, 0)) as u32,
-        ) / ((WINED3D_HIGHEST_TEXTURE_STATE + 1)) as u32;
-        let texture_state: uint32_t = state.wrapping_sub((STATE_TEXTURESTAGE!(
-            texture_stage,
-            0,
-        )) as u32);
+        let texture_stage: u32 = state
+            .wrapping_sub(STATE_TEXTURESTAGE!(0, 0))
+            / ((WINED3D_HIGHEST_TEXTURE_STATE + 1)) as u32;
+        let texture_state: u32 =
+            state.wrapping_sub(STATE_TEXTURESTAGE!(texture_stage, 0));
         return wine_dbg_sprintf(
-            b"STATE_TEXTURESTAGE(%#x, %s)\0".as_ptr() as *const ::core::ffi::c_char,
+            b"STATE_TEXTURESTAGE(%#x, %s)\0".as_ptr() as *const core::ffi::c_char,
             texture_stage,
             debug_d3dtexturestate(texture_state),
         );
     }
     if STATE_IS_COMPUTE_SHADER!(state) {
         return wine_dbg_sprintf(
-            b"STATE_SHADER(%s)\0".as_ptr() as *const ::core::ffi::c_char,
+            b"STATE_SHADER(%s)\0".as_ptr() as *const core::ffi::c_char,
             debug_shader_type(WINED3D_SHADER_TYPE_COMPUTE),
         );
     }
     if STATE_IS_GRAPHICS_SHADER!(state) {
         return wine_dbg_sprintf(
-            b"STATE_SHADER(%s)\0".as_ptr() as *const ::core::ffi::c_char,
+            b"STATE_SHADER(%s)\0".as_ptr() as *const core::ffi::c_char,
             debug_shader_type(state.wrapping_sub(STATE_SHADER!(0))),
         );
     }
     if STATE_IS_COMPUTE_CONSTANT_BUFFER!(state) {
         return wine_dbg_sprintf(
-            b"STATE_CONSTANT_BUFFER(%s)\0".as_ptr() as *const ::core::ffi::c_char,
+            b"STATE_CONSTANT_BUFFER(%s)\0".as_ptr() as *const core::ffi::c_char,
             debug_shader_type(WINED3D_SHADER_TYPE_COMPUTE),
         );
     }
     if STATE_IS_GRAPHICS_CONSTANT_BUFFER!(state) {
         return wine_dbg_sprintf(
-            b"STATE_CONSTANT_BUFFER(%s)\0".as_ptr() as *const ::core::ffi::c_char,
+            b"STATE_CONSTANT_BUFFER(%s)\0".as_ptr() as *const core::ffi::c_char,
             debug_shader_type(state.wrapping_sub(STATE_CONSTANT_BUFFER!(0))),
         );
     }
     if STATE_IS_COMPUTE_SHADER_RESOURCE_BINDING!(state) {
-        return b"STATE_COMPUTE_SHADER_RESOURCE_BINDING\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_COMPUTE_SHADER_RESOURCE_BINDING\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_GRAPHICS_SHADER_RESOURCE_BINDING!(state) {
-        return b"STATE_GRAPHICS_SHADER_RESOURCE_BINDING\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_GRAPHICS_SHADER_RESOURCE_BINDING\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING!(state) {
-        return b"STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_COMPUTE_UNORDERED_ACCESS_VIEW_BINDING\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING!(state) {
-        return b"STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_STREAMSRC!(state) {
-        return b"STATE_STREAMSRC\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_STREAMSRC\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_INDEXBUFFER!(state) {
-        return b"STATE_INDEXBUFFER\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_INDEXBUFFER\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_VDECL!(state) {
-        return b"STATE_VDECL\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_VDECL\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_VIEWPORT!(state) {
-        return b"STATE_VIEWPORT\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_VIEWPORT\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_SCISSORRECT!(state) {
-        return b"STATE_SCISSORRECT\0".as_ptr() as *const ::core::ffi::c_char;
-    }
-    if STATE_IS_CLIPPLANE!(state) {
-        return wine_dbg_sprintf(
-            b"STATE_CLIPPLANE(%#x)\0".as_ptr() as *const ::core::ffi::c_char,
-            state.wrapping_sub((STATE_CLIPPLANE!(0)) as u32),
-        );
+        return b"STATE_SCISSORRECT\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_RASTERIZER!(state) {
-        return b"STATE_RASTERIZER\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_RASTERIZER\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_DEPTH_BOUNDS!(state) {
-        return b"STATE_DEPTH_BOUNDS\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_DEPTH_BOUNDS\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_BASEVERTEXINDEX!(state) {
-        return b"STATE_BASEVERTEXINDEX\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_BASEVERTEXINDEX\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_FRAMEBUFFER!(state) {
-        return b"STATE_FRAMEBUFFER\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_FRAMEBUFFER\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_STREAM_OUTPUT!(state) {
-        return b"STATE_STREAM_OUTPUT\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_STREAM_OUTPUT\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_BLEND!(state) {
-        return b"STATE_BLEND\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_BLEND\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_BLEND_FACTOR!(state) {
-        return b"STATE_BLEND_FACTOR\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_BLEND_FACTOR\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_SAMPLE_MASK!(state) {
-        return b"STATE_SAMPLE_MASK\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_SAMPLE_MASK\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_DEPTH_STENCIL!(state) {
-        return b"STATE_DEPTH_STENCIL\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_DEPTH_STENCIL\0".as_ptr() as *const core::ffi::c_char;
     }
     if STATE_IS_STENCIL_REF!(state) {
-        return b"STATE_STENCIL_REF\0".as_ptr() as *const ::core::ffi::c_char;
+        return b"STATE_STENCIL_REF\0".as_ptr() as *const core::ffi::c_char;
     }
 
-    return wine_dbg_sprintf(
-        b"UNKNOWN_STATE(%#x)\0".as_ptr() as *const ::core::ffi::c_char,
+    wine_dbg_sprintf(
+        b"UNKNOWN_STATE(%#x)\0".as_ptr() as *const core::ffi::c_char,
         state,
-    );
+    )
 }
 #[no_mangle]
 pub unsafe extern "C" fn debug_fboattachment(mut attachment: GLenum) -> *const ::core::ffi::c_char {
@@ -11990,142 +11625,98 @@ pub unsafe extern "C" fn get_modelview_matrix(state: *const wined3d_stateblock_s
 unsafe extern "C" fn compute_texture_matrix(
     matrix: *const wined3d_matrix,
     flags: uint32_t,
-    calculated_coords: BOOL,
-    format_id: wined3d_format_id,
+    attrib_count: ::core::ffi::c_uint,
     out_matrix: *mut wined3d_matrix,
 ) {
+    let count: ::core::ffi::c_uint = flags as ::core::ffi::c_uint
+        & !(WINED3D_TTFF_PROJECTED as ::core::ffi::c_int) as ::core::ffi::c_uint;
     let mut mat: wined3d_matrix = core::mem::zeroed();
-
-    if flags == (WINED3D_TTFF_DISABLE) as uint32_t || flags == (WINED3D_TTFF_COUNT1) as uint32_t {
+    if count < 2 as ::core::ffi::c_uint || count > 4 as ::core::ffi::c_uint {
         get_identity_matrix(out_matrix);
-        return;
-    }
-
-    if flags == ((WINED3D_TTFF_COUNT1) as uint32_t | (WINED3D_TTFF_PROJECTED) as uint32_t) {
-        ERR!("Invalid texture transform flags: WINED3D_TTFF_COUNT1 | WINED3D_TTFF_PROJECTED.\n");
+        if attrib_count < 4 as ::core::ffi::c_uint {
+            (*out_matrix)._44 = 0.0f32;
+        }
+        if (flags & (WINED3D_TTFF_PROJECTED as uint32_t)) != 0 {
+            if attrib_count == 1 as ::core::ffi::c_uint {
+                (*out_matrix)._14 = 1.0f32;
+            } else if attrib_count == 2 as ::core::ffi::c_uint {
+                (*out_matrix)._24 = 1.0f32;
+            } else if attrib_count == 3 as ::core::ffi::c_uint {
+                (*out_matrix)._34 = 1.0f32;
+            }
+        }
         return;
     }
 
     mat = *matrix;
 
-    if (flags & (WINED3D_TTFF_PROJECTED) as uint32_t) == 0 && calculated_coords == 0 {
-        match format_id as ::core::ffi::c_uint {
-            WINED3DFMT_R32_FLOAT => {
-                mat._41 = mat._21;
-                mat._42 = mat._22;
-                mat._43 = mat._23;
-                mat._44 = mat._24;
-            }
-            WINED3DFMT_R32G32_FLOAT => {
-                mat._41 = mat._31;
-                mat._42 = mat._32;
-                mat._43 = mat._33;
-                mat._44 = mat._34;
-            }
-            WINED3DFMT_R32G32B32_FLOAT | WINED3DFMT_R32G32B32A32_FLOAT | WINED3DFMT_UNKNOWN => {}
-            _ => {
-                FIXME!("Unexpected fixed function texture coord input\n");
-            }
+    if attrib_count == 1 as ::core::ffi::c_uint {
+        mat._41 = mat._21;
+        mat._42 = mat._22;
+        mat._43 = mat._23;
+        mat._44 = mat._24;
+    } else if attrib_count == 2 as ::core::ffi::c_uint {
+        mat._41 = mat._31;
+        mat._42 = mat._32;
+        mat._43 = mat._33;
+        mat._44 = mat._34;
+    }
+
+    if count < 4 as ::core::ffi::c_uint {
+        mat._14 = 0.0f32;
+        mat._24 = 0.0f32;
+        mat._34 = 0.0f32;
+        mat._44 = 0.0f32;
+    }
+
+    if count < 3 as ::core::ffi::c_uint {
+        mat._13 = 0.0f32;
+        mat._23 = 0.0f32;
+        mat._33 = 0.0f32;
+        mat._43 = 0.0f32;
+    }
+
+    if (flags & (WINED3D_TTFF_PROJECTED as uint32_t)) != 0 {
+        if count == 2 as ::core::ffi::c_uint {
+            mat._14 = mat._12;
+            mat._24 = mat._22;
+            mat._34 = mat._32;
+            mat._44 = mat._42;
+        } else if count == 3 as ::core::ffi::c_uint {
+            mat._14 = mat._13;
+            mat._24 = mat._23;
+            mat._34 = mat._33;
+            mat._44 = mat._43;
         }
     }
 
     *out_matrix = mat;
 }
 
-unsafe extern "C" fn get_texcoord_format(
-    decl: *const wined3d_vertex_declaration,
-    index: ::core::ffi::c_uint,
-) -> wined3d_format_id {
-    let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    while i < (*decl).element_count {
-        if (*(*decl).elements.offset(i as isize)).usage as ::core::ffi::c_int
-            == WINED3D_DECL_USAGE_TEXCOORD as ::core::ffi::c_int
-            && (*(*decl).elements.offset(i as isize)).usage_idx as ::core::ffi::c_uint == index
-        {
-            return (*(*(*decl).elements.offset(i as isize)).format).id;
-        }
-        i = i.wrapping_add(1);
-    }
-
-    return WINED3DFMT_UNKNOWN;
-}
 #[no_mangle]
 pub unsafe extern "C" fn get_texture_matrix(state: *const wined3d_stateblock_state, tex: ::core::ffi::c_uint, mat: *mut wined3d_matrix) {
-    let generated: BOOL = ((*state).texture_states[tex as usize][WINED3D_TSS_TEXCOORD_INDEX as usize]
-        & 0xffff0000 as u32
-        != WINED3DTSS_TCI_PASSTHRU as u32) as ::core::ffi::c_int;
+    let generated: BOOL = ((*state).texture_states[tex as usize]
+        [WINED3D_TSS_TEXCOORD_INDEX as usize]
+        & 0xffff0000
+        != WINED3DTSS_TCI_PASSTHRU) as BOOL;
     let coord_idx: ::core::ffi::c_uint = min!(
         (*state).texture_states[tex as usize][WINED3D_TSS_TEXCOORD_INDEX as usize]
-            & 0x0000ffff as u32,
-        WINED3D_MAX_FFP_TEXTURES as u32 - 1 as u32,
-    );
+            & 0x0000ffff,
+        WINED3D_MAX_FFP_TEXTURES - 1,
+    ) as ::core::ffi::c_uint;
 
     compute_texture_matrix(
-        core::ptr::addr_of!(
-            (*state).transforms[(WINED3D_TS_TEXTURE0 as usize) + tex as usize]
+        (&raw const (*state).transforms as *const wined3d_matrix).offset(
+            (WINED3D_TS_TEXTURE0 as ::core::ffi::c_uint).wrapping_add(tex) as isize,
         ) as *const wined3d_matrix,
         (*state).texture_states[tex as usize][WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as usize],
-        generated,
-        get_texcoord_format((*state).vertex_declaration, coord_idx),
+        if generated != 0 {
+            3
+        } else {
+            get_texcoord_attrib_count((*state).vertex_declaration, coord_idx)
+        },
         mat,
     );
-}
-#[no_mangle]
-pub unsafe extern "C" fn get_pointsize_minmax(context: *const wined3d_context, state: *const wined3d_state, out_min: *mut ::core::ffi::c_float, out_max: *mut ::core::ffi::c_float) {
-    #[repr(C)]
-    union MinMax {
-        d: DWORD,
-        f: f32,
-    }
-    let mut min: MinMax = MinMax { d: 0 };
-    let mut max: MinMax = MinMax { d: 0 };
-    min.d = (*state).render_states[WINED3D_RS_POINTSIZE_MIN as usize] as DWORD;
-    max.d = (*state).render_states[WINED3D_RS_POINTSIZE_MAX as usize] as DWORD;
-
-    if min.f > max.f {
-        min.f = max.f;
-    }
-
-    *out_min = min.f;
-    *out_max = max.f;
-}
-#[no_mangle]
-pub unsafe extern "C" fn get_fog_start_end(context: *const wined3d_context, state: *const wined3d_state, start: *mut ::core::ffi::c_float, end: *mut ::core::ffi::c_float) {
-    #[repr(C)]
-    union TmpValue {
-        d: DWORD,
-        f: f32,
-    }
-    let mut tmpvalue: TmpValue = TmpValue { d: 0 };
-    match (*context).fog_source as ::core::ffi::c_uint {
-        FOGSOURCE_VS => {
-            *start = 1.0f32;
-            *end = 0.0f32;
-        }
-        FOGSOURCE_FFP => {
-            tmpvalue.d = (*state).render_states[WINED3D_RS_FOGSTART as ::core::ffi::c_int as usize] as DWORD;
-            *start = tmpvalue.f;
-            tmpvalue.d = (*state).render_states[WINED3D_RS_FOGEND as ::core::ffi::c_int as usize] as DWORD;
-            *end = tmpvalue.f;
-            /* Special handling for fog_start == fog_end. In d3d with vertex
-             * fog, everything is fogged. With table fog, everything with
-             * fog_coord < fog_start is unfogged, and fog_coord > fog_start
-             * is fogged. Windows drivers disagree when fog_coord == fog_start. */
-            if (*state).render_states[WINED3D_RS_FOGTABLEMODE as ::core::ffi::c_int as usize]
-                == WINED3D_FOG_NONE as ::core::ffi::c_uint
-                && *start == *end
-            {
-                *start = -INFINITY;
-                *end = 0.0f32;
-            }
-        }
-        _ => {
-            /* This should not happen, context->fog_source is set in wined3d, not the app. */
-            ERR!("Unexpected fog coordinate source.\n");
-            *start = 0.0f32;
-            *end = 0.0f32;
-        }
-    }
 }
 
 unsafe extern "C" fn wined3d_get_primary_display(display: *mut WCHAR) -> BOOL {
@@ -12808,67 +12399,66 @@ pub unsafe extern "C" fn multiply_matrix(dst: *mut wined3d_matrix, src1: *const 
 
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_ffp_get_fs_settings(state: *const wined3d_state, d3d_info: *const wined3d_d3d_info, settings: *mut ffp_frag_settings) {
-    static args: [u8; ((WINED3D_TOP_LERP) + (1)) as _] = [
-        (0) as u8,
-        (0) as u8,
-        (ARG1) as u8,
-        (ARG2) as u8,
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8) | ((ARG0) as u8),
-        ((ARG1) as u8) | ((ARG2) as u8) | ((ARG0) as u8),
+    static args: [::core::ffi::c_uchar; (WINED3D_TOP_LERP + 1) as _] = [
+        0,
+        0,
+        (ARG1 as u8),
+        (ARG2 as u8),
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2) as u8,
+        (ARG1 | ARG2 | ARG0) as u8,
+        (ARG1 | ARG2 | ARG0) as u8,
     ];
-    let mut i: u32 = 0;
-    let mut ttff: DWORD = 0;
-    let mut cop: DWORD = 0;
-    let mut aop: DWORD = 0;
-    let mut carg0: DWORD = 0;
-    let mut carg1: DWORD = 0;
-    let mut carg2: DWORD = 0;
-    let mut aarg0: DWORD = 0;
-    let mut aarg1: DWORD = 0;
-    let mut aarg2: DWORD = 0;
-    let mut texture: *mut wined3d_texture = ::core::ptr::null_mut::<wined3d_texture>();
+    let mut i: ::core::ffi::c_uint;
+    let mut cop: u32;
+    let mut aop: u32;
+    let mut carg0: u32;
+    let mut carg1: u32;
+    let mut carg2: u32;
+    let mut aarg0: u32;
+    let mut aarg1: u32;
+    let mut aarg2: u32;
+    let mut texture: *mut wined3d_texture = core::ptr::null_mut();
 
-    (*settings).set_padding((0) as u8);
+    (*settings).set_padding((0 as ::core::ffi::c_uint) as u8);
 
-    i = (0) as u32;
+    i = 0 as ::core::ffi::c_uint;
     while i < (*d3d_info).ffp_fragment_caps.max_blend_stages {
-        (*settings).op[i as usize].set_padding((0) as u32);
-        if (*state).texture_states[i as usize][(WINED3D_TSS_COLOR_OP) as usize]
-            == (WINED3D_TOP_DISABLE) as u32
+        (*settings).op[i as usize].set_padding(0 as ::core::ffi::c_uint);
+        if (*state).texture_states[i as usize][WINED3D_TSS_COLOR_OP as usize]
+            == WINED3D_TOP_DISABLE
         {
-            (*settings).op[i as usize].set_cop((WINED3D_TOP_DISABLE) as u32);
-            (*settings).op[i as usize].set_aop((WINED3D_TOP_DISABLE) as u32);
-            (*settings).op[i as usize].set_carg2((ARG_UNUSED) as u32);
-            (*settings).op[i as usize].set_carg1((ARG_UNUSED) as u32);
-            (*settings).op[i as usize].set_carg0((ARG_UNUSED) as u32);
-            (*settings).op[i as usize].set_aarg2((ARG_UNUSED) as u32);
-            (*settings).op[i as usize].set_aarg1((ARG_UNUSED) as u32);
-            (*settings).op[i as usize].set_aarg0((ARG_UNUSED) as u32);
-            (*settings).op[i as usize].color_fixup = (COLOR_FIXUP_IDENTITY);
-            (*settings).op[i as usize].set_tmp_dst((0) as u32);
-            (*settings).op[i as usize].set_tex_type((WINED3D_GL_RES_TYPE_TEX_1D) as u32);
-            (*settings).op[i as usize].set_projected((WINED3D_PROJECTION_NONE) as u32);
+            (*settings).op[i as usize].set_cop(WINED3D_TOP_DISABLE as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_aop(WINED3D_TOP_DISABLE as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_carg0(ARG_UNUSED as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_carg1(ARG_UNUSED as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_carg2(ARG_UNUSED as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_aarg0(ARG_UNUSED as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_aarg1(ARG_UNUSED as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_aarg2(ARG_UNUSED as ::core::ffi::c_uint);
+            (*settings).op[i as usize].color_fixup = COLOR_FIXUP_IDENTITY;
+            (*settings).op[i as usize].set_tmp_dst(0 as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_tex_type(WINED3D_GL_RES_TYPE_TEX_1D as ::core::ffi::c_uint);
+            (*settings).op[i as usize].set_projected(0 as ::core::ffi::c_uint);
             i = i.wrapping_add(1);
             break;
         }
@@ -12876,52 +12466,53 @@ pub unsafe extern "C" fn wined3d_ffp_get_fs_settings(state: *const wined3d_state
         texture = wined3d_state_get_ffp_texture(state, i);
         if !texture.is_null() {
             if can_use_texture_swizzle(d3d_info, (*texture).resource.format) != 0 {
-                (*settings).op[i as usize].color_fixup = (COLOR_FIXUP_IDENTITY);
+                (*settings).op[i as usize].color_fixup = COLOR_FIXUP_IDENTITY;
             } else {
                 (*settings).op[i as usize].color_fixup =
                     (*(*texture).resource.format).color_fixup;
             }
-            (*settings).op[i as usize].set_tex_type((*texture).resource.gl_type as u32);
+            (*settings).op[i as usize]
+                .set_tex_type((*texture).resource.gl_type as ::core::ffi::c_uint);
         } else {
-            (*settings).op[i as usize].color_fixup = (COLOR_FIXUP_IDENTITY);
-            (*settings).op[i as usize].set_tex_type((WINED3D_GL_RES_TYPE_TEX_1D) as u32);
+            (*settings).op[i as usize].color_fixup = COLOR_FIXUP_IDENTITY;
+            (*settings).op[i as usize].set_tex_type(WINED3D_GL_RES_TYPE_TEX_1D as ::core::ffi::c_uint);
         }
 
-        cop = (*state).texture_states[i as usize][(WINED3D_TSS_COLOR_OP) as usize] as DWORD;
-        aop = (*state).texture_states[i as usize][(WINED3D_TSS_ALPHA_OP) as usize] as DWORD;
+        cop = (*state).texture_states[i as usize][WINED3D_TSS_COLOR_OP as usize];
+        aop = (*state).texture_states[i as usize][WINED3D_TSS_ALPHA_OP as usize];
 
-        carg1 = (if ((args[cop as usize] as u32) & ((ARG1) as u32)) != 0 {
-            (*state).texture_states[i as usize][(WINED3D_TSS_COLOR_ARG1) as usize] as u32
+        carg1 = if args[cop as usize] as ::core::ffi::c_uint & ARG1 as ::core::ffi::c_uint != 0 {
+            (*state).texture_states[i as usize][WINED3D_TSS_COLOR_ARG1 as usize]
         } else {
-            (ARG_UNUSED) as u32
-        }) as DWORD;
-        carg2 = (if ((args[cop as usize] as u32) & ((ARG2) as u32)) != 0 {
-            (*state).texture_states[i as usize][(WINED3D_TSS_COLOR_ARG2) as usize] as u32
+            ARG_UNUSED as u32
+        };
+        carg2 = if args[cop as usize] as ::core::ffi::c_uint & ARG2 as ::core::ffi::c_uint != 0 {
+            (*state).texture_states[i as usize][WINED3D_TSS_COLOR_ARG2 as usize]
         } else {
-            (ARG_UNUSED) as u32
-        }) as DWORD;
-        carg0 = (if ((args[cop as usize] as u32) & ((ARG0) as u32)) != 0 {
-            (*state).texture_states[i as usize][(WINED3D_TSS_COLOR_ARG0) as usize] as u32
+            ARG_UNUSED as u32
+        };
+        carg0 = if args[cop as usize] as ::core::ffi::c_uint & ARG0 as ::core::ffi::c_uint != 0 {
+            (*state).texture_states[i as usize][WINED3D_TSS_COLOR_ARG0 as usize]
         } else {
-            (ARG_UNUSED) as u32
-        }) as DWORD;
+            ARG_UNUSED as u32
+        };
 
         if is_invalid_op(
             state,
-            i as i32,
+            i as ::core::ffi::c_int,
             cop as wined3d_texture_op,
             carg1,
             carg2,
             carg0,
         ) != 0
         {
-            carg0 = (ARG_UNUSED) as DWORD;
-            carg2 = (ARG_UNUSED) as DWORD;
-            carg1 = (WINED3DTA_CURRENT) as DWORD;
-            cop = (WINED3D_TOP_SELECT_ARG1) as DWORD;
+            carg0 = ARG_UNUSED as u32;
+            carg2 = ARG_UNUSED as u32;
+            carg1 = WINED3DTA_CURRENT as u32;
+            cop = WINED3D_TOP_SELECT_ARG1 as u32;
         }
 
-        if cop == (WINED3D_TOP_DOTPRODUCT3) as DWORD {
+        if cop == WINED3D_TOP_DOTPRODUCT3 as u32 {
             /* A dotproduct3 on the colorop overwrites the alphaop operation and replicates
              * the color result to the alpha component of the destination
              */
@@ -12930,172 +12521,131 @@ pub unsafe extern "C" fn wined3d_ffp_get_fs_settings(state: *const wined3d_state
             aarg2 = carg2;
             aarg0 = carg0;
         } else {
-            aarg1 = (if ((args[aop as usize] as u32) & ((ARG1) as u32)) != 0 {
-                (*state).texture_states[i as usize][(WINED3D_TSS_ALPHA_ARG1) as usize] as u32
+            aarg1 = if args[aop as usize] as ::core::ffi::c_uint & ARG1 as ::core::ffi::c_uint != 0 {
+                (*state).texture_states[i as usize][WINED3D_TSS_ALPHA_ARG1 as usize]
             } else {
-                (ARG_UNUSED) as u32
-            }) as DWORD;
-            aarg2 = (if ((args[aop as usize] as u32) & ((ARG2) as u32)) != 0 {
-                (*state).texture_states[i as usize][(WINED3D_TSS_ALPHA_ARG2) as usize] as u32
+                ARG_UNUSED as u32
+            };
+            aarg2 = if args[aop as usize] as ::core::ffi::c_uint & ARG2 as ::core::ffi::c_uint != 0 {
+                (*state).texture_states[i as usize][WINED3D_TSS_ALPHA_ARG2 as usize]
             } else {
-                (ARG_UNUSED) as u32
-            }) as DWORD;
-            aarg0 = (if ((args[aop as usize] as u32) & ((ARG0) as u32)) != 0 {
-                (*state).texture_states[i as usize][(WINED3D_TSS_ALPHA_ARG0) as usize] as u32
+                ARG_UNUSED as u32
+            };
+            aarg0 = if args[aop as usize] as ::core::ffi::c_uint & ARG0 as ::core::ffi::c_uint != 0 {
+                (*state).texture_states[i as usize][WINED3D_TSS_ALPHA_ARG0 as usize]
             } else {
-                (ARG_UNUSED) as u32
-            }) as DWORD;
-        }
-
-        if i == 0
-            && (*state).render_states[(WINED3D_RS_COLORKEYENABLE) as usize] != 0
-            && !texture.is_null()
-            && ((*texture).resource.usage & ((WINED3DUSAGE_LEGACY_CUBEMAP) as u32)) == 0
-            && ((*texture).async_.color_key_flags & ((WINED3D_CKEY_SRC_BLT) as DWORD)) != 0
-            && (*(*texture).resource.format).alpha_size == 0
-        {
-            if aop == (WINED3D_TOP_DISABLE) as DWORD {
-                aarg1 = (WINED3DTA_TEXTURE) as DWORD;
-                aop = (WINED3D_TOP_SELECT_ARG1) as DWORD;
-            } else if aop == (WINED3D_TOP_SELECT_ARG1) as DWORD
-                && aarg1 != (WINED3DTA_TEXTURE) as DWORD
-            {
-                if !(*state).blend_state.is_null()
-                    && (*(*state).blend_state).desc.rt[(0) as usize].enable
-                        != 0
-                {
-                    aarg2 = (WINED3DTA_TEXTURE) as DWORD;
-                    aop = (WINED3D_TOP_MODULATE) as DWORD;
-                } else {
-                    aarg1 = (WINED3DTA_TEXTURE) as DWORD;
-                }
-            } else if aop == (WINED3D_TOP_SELECT_ARG2) as DWORD
-                && aarg2 != (WINED3DTA_TEXTURE) as DWORD
-            {
-                if !(*state).blend_state.is_null()
-                    && (*(*state).blend_state).desc.rt[(0) as usize].enable
-                        != 0
-                {
-                    aarg1 = (WINED3DTA_TEXTURE) as DWORD;
-                    aop = (WINED3D_TOP_MODULATE) as DWORD;
-                } else {
-                    aarg2 = (WINED3DTA_TEXTURE) as DWORD;
-                }
-            }
+                ARG_UNUSED as u32
+            };
         }
 
         if is_invalid_op(
             state,
-            i as i32,
+            i as ::core::ffi::c_int,
             aop as wined3d_texture_op,
             aarg1,
             aarg2,
             aarg0,
         ) != 0
         {
-            aarg0 = (ARG_UNUSED) as DWORD;
-            aarg2 = (ARG_UNUSED) as DWORD;
-            aarg1 = (WINED3DTA_CURRENT) as DWORD;
-            aop = (WINED3D_TOP_SELECT_ARG1) as DWORD;
+            aarg0 = ARG_UNUSED as u32;
+            aarg2 = ARG_UNUSED as u32;
+            aarg1 = WINED3DTA_CURRENT as u32;
+            aop = WINED3D_TOP_SELECT_ARG1 as u32;
         }
 
-        if carg1 == (WINED3DTA_TEXTURE) as DWORD
-            || carg2 == (WINED3DTA_TEXTURE) as DWORD
-            || carg0 == (WINED3DTA_TEXTURE) as DWORD
-            || aarg1 == (WINED3DTA_TEXTURE) as DWORD
-            || aarg2 == (WINED3DTA_TEXTURE) as DWORD
-            || aarg0 == (WINED3DTA_TEXTURE) as DWORD
-        {
-            ttff = (*state).texture_states[i as usize][(WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS) as usize] as DWORD;
-            if ttff
-                == (((WINED3D_TTFF_PROJECTED) as DWORD) | ((WINED3D_TTFF_COUNT3) as DWORD))
-            {
-                (*settings).op[i as usize].set_projected((WINED3D_PROJECTION_COUNT3) as u32);
-            } else if (ttff & ((WINED3D_TTFF_PROJECTED) as DWORD)) != 0 {
-                (*settings).op[i as usize].set_projected((WINED3D_PROJECTION_COUNT4) as u32);
-            } else {
-                (*settings).op[i as usize].set_projected((WINED3D_PROJECTION_NONE) as u32);
-            }
-        } else {
-            (*settings).op[i as usize].set_projected((WINED3D_PROJECTION_NONE) as u32);
-        }
-
-        (*settings).op[i as usize].set_cop(cop as u32);
-        (*settings).op[i as usize].set_aop(aop as u32);
-        (*settings).op[i as usize].set_carg0(carg0 as u32);
-        (*settings).op[i as usize].set_carg1(carg1 as u32);
-        (*settings).op[i as usize].set_carg2(carg2 as u32);
-        (*settings).op[i as usize].set_aarg0(aarg0 as u32);
-        (*settings).op[i as usize].set_aarg1(aarg1 as u32);
-        (*settings).op[i as usize].set_aarg2(aarg2 as u32);
-        (*settings).op[i as usize].set_tmp_dst(
-            (((*state).texture_states[i as usize][(WINED3D_TSS_RESULT_ARG) as usize]
-                == (WINED3DTA_TEMP) as u32) as i32) as u32,
+        (*settings).op[i as usize].set_projected(
+            ((carg1 == WINED3DTA_TEXTURE as u32
+                || carg2 == WINED3DTA_TEXTURE as u32
+                || carg0 == WINED3DTA_TEXTURE as u32
+                || aarg1 == WINED3DTA_TEXTURE as u32
+                || aarg2 == WINED3DTA_TEXTURE as u32
+                || aarg0 == WINED3DTA_TEXTURE as u32)
+                && ((*state).texture_states[i as usize][WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS as usize]
+                    & WINED3D_TTFF_PROJECTED as u32)
+                    != 0) as ::core::ffi::c_uint,
         );
+
+        (*settings).op[i as usize].set_cop(cop as ::core::ffi::c_uint);
+        (*settings).op[i as usize].set_aop(aop as ::core::ffi::c_uint);
+        (*settings).op[i as usize].set_carg0(carg0 as ::core::ffi::c_uint);
+        (*settings).op[i as usize].set_carg1(carg1 as ::core::ffi::c_uint);
+        (*settings).op[i as usize].set_carg2(carg2 as ::core::ffi::c_uint);
+        (*settings).op[i as usize].set_aarg0(aarg0 as ::core::ffi::c_uint);
+        (*settings).op[i as usize].set_aarg1(aarg1 as ::core::ffi::c_uint);
+        (*settings).op[i as usize].set_aarg2(aarg2 as ::core::ffi::c_uint);
+        (*settings).op[i as usize].set_tmp_dst(
+            ((*state).texture_states[i as usize][WINED3D_TSS_RESULT_ARG as usize]
+                == WINED3DTA_TEMP as u32) as ::core::ffi::c_uint,
+        );
+
         i = i.wrapping_add(1);
     }
 
     /* Clear unsupported stages */
-    while i < (WINED3D_MAX_FFP_TEXTURES) as u32 {
+    while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
         memset(
-            core::ptr::addr_of_mut!((*settings).op[i as usize]) as *mut core::ffi::c_void,
-            (0xff) as core::ffi::c_int,
-            core::mem::size_of::<texture_stage_op>() as usize,
+            core::ptr::addr_of_mut!((*settings).op[i as usize]) as *mut ::core::ffi::c_void,
+            0xff,
+            core::mem::size_of::<texture_stage_op>(),
         );
         i = i.wrapping_add(1);
     }
 
-    if (*state).render_states[(WINED3D_RS_FOGENABLE) as usize] == 0 {
-        (*settings).fog = (WINED3D_FFP_PS_FOG_OFF) as u8;
-    } else if (*state).render_states[(WINED3D_RS_FOGTABLEMODE) as usize]
-        == (WINED3D_FOG_NONE) as u32
+    if !(*state).extra_ps_args.fog_enable != false {
+        (*settings).fog = WINED3D_FFP_PS_FOG_OFF as ::core::ffi::c_uchar;
+    } else if (*state).extra_ps_args.fog_mode as ::core::ffi::c_uint
+        == WINED3D_FOG_NONE as ::core::ffi::c_uint
     {
         if use_vs(state) != 0
-            || (*(*state).vertex_declaration).position_transformed as i32 != 0
+            || (*(*state).vertex_declaration).position_transformed as ::core::ffi::c_int != 0
         {
-            (*settings).fog = (WINED3D_FFP_PS_FOG_LINEAR) as u8;
+            (*settings).fog = WINED3D_FFP_PS_FOG_LINEAR as ::core::ffi::c_uchar;
         } else {
-            match (*state).render_states[(WINED3D_RS_FOGVERTEXMODE) as usize] {
+            match (*state).render_states[WINED3D_RS_FOGVERTEXMODE as usize] {
                 WINED3D_FOG_NONE | WINED3D_FOG_LINEAR => {
-                    (*settings).fog = (WINED3D_FFP_PS_FOG_LINEAR) as u8;
+                    (*settings).fog = WINED3D_FFP_PS_FOG_LINEAR as ::core::ffi::c_uchar;
                 }
                 WINED3D_FOG_EXP => {
-                    (*settings).fog = (WINED3D_FFP_PS_FOG_EXP) as u8;
+                    (*settings).fog = WINED3D_FFP_PS_FOG_EXP as ::core::ffi::c_uchar;
                 }
                 WINED3D_FOG_EXP2 => {
-                    (*settings).fog = (WINED3D_FFP_PS_FOG_EXP2) as u8;
+                    (*settings).fog = WINED3D_FFP_PS_FOG_EXP2 as ::core::ffi::c_uchar;
                 }
                 _ => {}
             }
         }
     } else {
-        match (*state).render_states[(WINED3D_RS_FOGTABLEMODE) as usize] {
+        match (*state).extra_ps_args.fog_mode as ::core::ffi::c_uint {
             WINED3D_FOG_LINEAR => {
-                (*settings).fog = (WINED3D_FFP_PS_FOG_LINEAR) as u8;
+                (*settings).fog = WINED3D_FFP_PS_FOG_LINEAR as ::core::ffi::c_uchar;
             }
             WINED3D_FOG_EXP => {
-                (*settings).fog = (WINED3D_FFP_PS_FOG_EXP) as u8;
+                (*settings).fog = WINED3D_FFP_PS_FOG_EXP as ::core::ffi::c_uchar;
             }
             WINED3D_FOG_EXP2 => {
-                (*settings).fog = (WINED3D_FFP_PS_FOG_EXP2) as u8;
+                (*settings).fog = WINED3D_FFP_PS_FOG_EXP2 as ::core::ffi::c_uchar;
+            }
+            WINED3D_FOG_NONE => {
+                /* unreachable */
             }
             _ => {}
         }
     }
-    (*settings).sRGB_write = (((*d3d_info).srgb_write_control() == 0
-        && needs_srgb_write(d3d_info, state, core::ptr::addr_of!((*state).fb)) != 0)
-        as i32) as u8;
 
-    texture = wined3d_state_get_ffp_texture(state, (0) as u32);
-    if (*state).render_states[(WINED3D_RS_COLORKEYENABLE) as usize] != 0
+    (*settings).sRGB_write = ((*d3d_info).srgb_write_control() == 0
+        && needs_srgb_write(d3d_info, state, core::ptr::addr_of!((*state).fb)) != 0)
+        as ::core::ffi::c_int as ::core::ffi::c_uchar;
+
+    texture = wined3d_state_get_ffp_texture(state, 0);
+    if (*state).render_states[WINED3D_RS_COLORKEYENABLE as usize] != 0
         && !texture.is_null()
-        && ((*texture).async_.color_key_flags & ((WINED3D_CKEY_SRC_BLT) as DWORD)) != 0
-        && (*settings).op[(0) as usize].cop() as i32
-            != (WINED3D_TOP_DISABLE) as i32
+        && ((*texture).async_.color_key_flags & WINED3D_CKEY_SRC_BLT as u32) != 0
+        && (*settings).op[0 as usize].cop()
+            != WINED3D_TOP_DISABLE as ::core::ffi::c_uint
     {
-        (*settings).set_color_key_enabled((1) as u8);
+        (*settings).set_color_key_enabled(1 as ::core::ffi::c_uchar);
     } else {
-        (*settings).set_color_key_enabled((0) as u8);
+        (*settings).set_color_key_enabled(0 as ::core::ffi::c_uchar);
     }
 
     /* texcoords_initialized is set to meaningful values only when GL doesn't
@@ -13106,73 +12656,69 @@ pub unsafe extern "C" fn wined3d_ffp_get_fs_settings(state: *const wined3d_state
      * error while with builtin varyings on legacy contexts you get undefined
      * behavior. */
     if (*d3d_info).limits.varying_count != 0 && (*d3d_info).full_ffp_varyings() == 0 {
-        (*settings).texcoords_initialized = (0) as u8;
-        i = (0) as u32;
-        while i < (WINED3D_MAX_FFP_TEXTURES) as u32 {
+        (*settings).texcoords_initialized = 0 as ::core::ffi::c_uchar;
+        i = 0 as ::core::ffi::c_uint;
+        while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
             if use_vs(state) != 0 {
-                if (((*(*state).shader[(WINED3D_SHADER_TYPE_VERTEX) as usize])
-                    .reg_maps
-                    .output_registers as u32)
-                    & (((1) as u32) << i))
+                if (*(*state).shader[WINED3D_SHADER_TYPE_VERTEX as usize]).reg_maps.output_registers
+                    as ::core::ffi::c_uint
+                    & ((1 as ::core::ffi::c_uint) << i)
                     != 0
                 {
-                    (*settings).texcoords_initialized = (((*settings).texcoords_initialized as u32)
-                        | (((1) as u32) << i))
-                        as u8;
+                    (*settings).texcoords_initialized = ((*settings).texcoords_initialized
+                        as ::core::ffi::c_uint
+                        | ((1 as ::core::ffi::c_uint) << i))
+                        as ::core::ffi::c_uchar;
                 }
             } else {
-                let mut coord_idx: u32 =
-                    (*state).texture_states[i as usize][(WINED3D_TSS_TEXCOORD_INDEX) as usize] as u32;
-                if ((((*state).texture_states[i as usize][(WINED3D_TSS_TEXCOORD_INDEX) as usize]
-                    as u32)
-                    >> ((WINED3D_FFP_TCI_SHIFT) as u32))
-                    & ((WINED3D_FFP_TCI_MASK) as u32))
+                let coord_idx: ::core::ffi::c_uint =
+                    (*state).texture_states[i as usize][WINED3D_TSS_TEXCOORD_INDEX as usize];
+                if ((*state).texture_states[i as usize][WINED3D_TSS_TEXCOORD_INDEX as usize]
+                    >> WINED3D_FFP_TCI_SHIFT)
+                    & WINED3D_FFP_TCI_MASK as u32
                     != 0
-                    || (coord_idx < ((WINED3D_MAX_FFP_TEXTURES) as u32)
-                        && (((*(*state).vertex_declaration).texcoords as u32)
-                            & (((1) as u32) << coord_idx))
+                    || (coord_idx < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint
+                        && ((*(*state).vertex_declaration).texcoords as ::core::ffi::c_uint
+                            & ((1 as ::core::ffi::c_uint) << coord_idx))
                             != 0)
                 {
-                    (*settings).texcoords_initialized = (((*settings).texcoords_initialized as u32)
-                        | (((1) as u32) << i))
-                        as u8;
+                    (*settings).texcoords_initialized = ((*settings).texcoords_initialized
+                        as ::core::ffi::c_uint
+                        | ((1 as ::core::ffi::c_uint) << i))
+                        as ::core::ffi::c_uchar;
                 }
             }
             i = i.wrapping_add(1);
         }
     } else {
         (*settings).texcoords_initialized =
-            wined3d_mask_from_size((WINED3D_MAX_FFP_TEXTURES) as u32) as u8;
+            wined3d_mask_from_size(WINED3D_MAX_FFP_TEXTURES) as ::core::ffi::c_uchar;
     }
 
     (*settings).set_pointsprite(
-        ((*state).render_states[(WINED3D_RS_POINTSPRITEENABLE) as usize] != 0
-            && (*state).primitive_type as u32 == (WINED3D_PT_POINTLIST) as u32) as u8,
+        (((*state).extra_ps_args.point_sprite as ::core::ffi::c_int != 0)
+            && (*state).primitive_type as ::core::ffi::c_uint
+                == WINED3D_PT_POINTLIST as ::core::ffi::c_uint) as ::core::ffi::c_int
+            as ::core::ffi::c_uchar,
     );
 
     if (*d3d_info).ffp_alpha_test() != 0 {
         (*settings).set_alpha_test_func(
-            (((WINED3D_CMP_ALWAYS) as i32) - ((1) as i32)) as u8,
+            ((WINED3D_CMP_ALWAYS - 1) as ::core::ffi::c_uint)
+                as ::core::ffi::c_uchar,
         );
     } else {
         (*settings).set_alpha_test_func(
-            (if (*state).render_states[(WINED3D_RS_ALPHATESTENABLE) as usize] != 0 {
-                wined3d_sanitize_cmp_func((*state).render_states[(WINED3D_RS_ALPHAFUNC) as usize]
-                    as wined3d_cmp_func) as u32
-            } else {
-                (WINED3D_CMP_ALWAYS) as u32
-            })
-            .wrapping_sub((1) as u32) as u8,
+            ((*state).extra_ps_args.alpha_func as ::core::ffi::c_uint)
+                .wrapping_sub(1 as ::core::ffi::c_uint)
+                as ::core::ffi::c_uchar,
         );
     }
 
     if (*d3d_info).emulated_flatshading() != 0 {
-        (*settings).set_flatshading(
-            ((*state).render_states[(WINED3D_RS_SHADEMODE) as usize]
-                == (WINED3D_SHADE_FLAT) as u32) as u8,
-        );
+        (*settings).set_flatshading((*state).extra_ps_args.flat_shading as ::core::ffi::c_uchar);
     } else {
-        (*settings).set_flatshading((FALSE) as u8);
+        (*settings).set_flatshading(FALSE as ::core::ffi::c_uchar);
     }
 }
 #[no_mangle]
@@ -13211,49 +12757,49 @@ pub unsafe extern "C" fn wined3d_ffp_frag_program_key_compare(key: *const ::core
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_ffp_get_vs_settings(mut state: *const wined3d_state, mut si: *const wined3d_stream_info, mut d3d_info: *const wined3d_d3d_info, mut settings: *mut wined3d_ffp_vs_settings) {
+pub unsafe extern "C" fn wined3d_ffp_get_vs_settings(state: *const wined3d_state, si: *const wined3d_stream_info, d3d_info: *const wined3d_d3d_info, settings: *mut wined3d_ffp_vs_settings) {
     let mut diffuse_source: wined3d_material_color_source = WINED3D_MCS_MATERIAL;
     let mut emissive_source: wined3d_material_color_source = WINED3D_MCS_MATERIAL;
     let mut ambient_source: wined3d_material_color_source = WINED3D_MCS_MATERIAL;
     let mut specular_source: wined3d_material_color_source = WINED3D_MCS_MATERIAL;
-    let mut vdecl: *const wined3d_vertex_declaration = (*state).vertex_declaration;
+    let vdecl: *const wined3d_vertex_declaration = (*state).vertex_declaration;
     let mut coord_idx: ::core::ffi::c_uint = 0;
     let mut i: ::core::ffi::c_uint = 0;
+
     memset(
         settings as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
         ::core::mem::size_of::<wined3d_ffp_vs_settings>() as size_t,
     );
+
     if (*vdecl).position_transformed {
-        (*settings).set_transformed(1 as DWORD as DWORD);
+        (*settings).set_transformed(1 as DWORD);
         (*settings).set_point_size(
             ((*state).primitive_type as ::core::ffi::c_uint
-                == WINED3D_PT_POINTLIST as ::core::ffi::c_uint)
-                as ::core::ffi::c_int as DWORD as DWORD,
+                == WINED3D_PT_POINTLIST as ::core::ffi::c_uint) as ::core::ffi::c_int as DWORD,
         );
-        (*settings).set_per_vertex_point_size((*vdecl).point_size as DWORD as DWORD);
-        (*settings).set_diffuse((*vdecl).diffuse as DWORD as DWORD);
+        (*settings).set_per_vertex_point_size((*vdecl).point_size as DWORD);
+        (*settings).set_diffuse((*vdecl).diffuse as DWORD);
         if (*state).render_states[WINED3D_RS_FOGENABLE as usize] == 0 {
-            (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_OFF as DWORD as DWORD);
-        } else if (*state).render_states[WINED3D_RS_FOGTABLEMODE as usize]
-            != WINED3D_FOG_NONE as ::core::ffi::c_uint
-        {
-            (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_DEPTH as DWORD as DWORD);
+            (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_OFF as DWORD);
+        } else if (*state).extra_vs_args.pixel_fog {
+            (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_DEPTH as DWORD);
         } else {
-            (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_FOGCOORD as DWORD as DWORD);
+            (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_FOGCOORD as DWORD);
         }
+
         i = 0 as ::core::ffi::c_uint;
         while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
-            coord_idx = (*state).texture_states[i as usize]
-                [WINED3D_TSS_TEXCOORD_INDEX as usize] as ::core::ffi::c_uint;
+            coord_idx = (*state).texture_states[i as usize][WINED3D_TSS_TEXCOORD_INDEX as usize]
+                as ::core::ffi::c_uint;
             if coord_idx < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint
-                && (*vdecl).texcoords as ::core::ffi::c_uint
-                    & (1 as ::core::ffi::c_uint) << coord_idx
+                && ((*vdecl).texcoords as ::core::ffi::c_uint
+                    & ((1 as ::core::ffi::c_uint) << coord_idx))
                     != 0
             {
                 (*settings).set_texcoords(
                     (*settings).texcoords()
-                        | ((1 as ::core::ffi::c_uint) << i) as DWORD,
+                        | (((1 as ::core::ffi::c_uint) << i) as DWORD),
                 );
             }
             (*settings).texgen[i as usize] = (*state).texture_states[i as usize]
@@ -13261,63 +12807,57 @@ pub unsafe extern "C" fn wined3d_ffp_get_vs_settings(mut state: *const wined3d_s
             i = i.wrapping_add(1);
         }
         if (*d3d_info).full_ffp_varyings() != 0 {
-            (*settings).set_texcoords(wined3d_mask_from_size(
-                WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint,
-            ) as DWORD as DWORD);
-        }
-        if (*d3d_info).emulated_flatshading() != 0 {
-            (*settings).set_flatshading(
-                ((*state).render_states[WINED3D_RS_SHADEMODE as usize]
-                    == WINED3D_SHADE_FLAT as ::core::ffi::c_uint)
-                    as ::core::ffi::c_int as DWORD as DWORD,
+            (*settings).set_texcoords(
+                wined3d_mask_from_size(WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint) as DWORD,
             );
-        } else {
-            (*settings).set_flatshading(FALSE as DWORD as DWORD);
         }
+
+        if (*d3d_info).emulated_flatshading() != 0 {
+            (*settings).set_flatshading((*state).extra_vs_args.flat_shading as DWORD);
+        } else {
+            (*settings).set_flatshading(FALSE as DWORD);
+        }
+
         (*settings).swizzle_map = (*si).swizzle_map;
+
         return;
     }
-    match (*state).render_states[WINED3D_RS_VERTEXBLEND as usize] {
-        WINED3D_VBF_DISABLE | WINED3D_VBF_1WEIGHTS | WINED3D_VBF_2WEIGHTS
-        | WINED3D_VBF_3WEIGHTS => {
-            (*settings).set_vertexblends(
-                (*state).render_states[WINED3D_RS_VERTEXBLEND as usize] as DWORD as DWORD,
-            );
-        }
-        _ => {
-            WINE_FIXME!("Unsupported vertex blending: %d\n", (*state).render_states[WINED3D_RS_VERTEXBLEND as usize]);
-        }
+
+    let vb_state = (*state).render_states[WINED3D_RS_VERTEXBLEND as usize] as ::core::ffi::c_uint;
+    if vb_state == WINED3D_VBF_DISABLE as ::core::ffi::c_uint
+        || vb_state == WINED3D_VBF_1WEIGHTS as ::core::ffi::c_uint
+        || vb_state == WINED3D_VBF_2WEIGHTS as ::core::ffi::c_uint
+        || vb_state == WINED3D_VBF_3WEIGHTS as ::core::ffi::c_uint
+    {
+        (*settings).set_vertexblends(
+            (*state).render_states[WINED3D_RS_VERTEXBLEND as usize] as DWORD,
+        );
+    } else {
+        WINE_FIXME!("Unsupported vertex blending: %d\n", (*state).render_states[WINED3D_RS_VERTEXBLEND as usize]);
     }
-    (*settings).set_clipping(
-        ((*state).render_states[WINED3D_RS_CLIPPING as usize] != 0
-            && (*state).render_states[WINED3D_RS_CLIPPLANEENABLE as usize] != 0)
-            as ::core::ffi::c_int as DWORD as DWORD,
-    );
-    (*settings).set_diffuse((*vdecl).diffuse as DWORD as DWORD);
-    (*settings).set_normal((*vdecl).normal as DWORD as DWORD);
+
+    (*settings).set_clipping(((*state).extra_vs_args.clip_planes != 0) as ::core::ffi::c_int as DWORD);
+    (*settings).set_diffuse((*vdecl).diffuse as DWORD);
+    (*settings).set_normal((*vdecl).normal as DWORD);
     (*settings).set_normalize(
-        ((*settings).normal() as ::core::ffi::c_int != 0
-            && (*state).render_states[WINED3D_RS_NORMALIZENORMALS as usize] != 0)
-            as ::core::ffi::c_int as DWORD as DWORD,
+        (((*settings).normal() as ::core::ffi::c_int != 0)
+            && ((*state).render_states[WINED3D_RS_NORMALIZENORMALS as usize] != 0))
+            as ::core::ffi::c_int as DWORD,
     );
     (*settings).set_lighting(
-        ((*state).render_states[WINED3D_RS_LIGHTING as usize] != 0)
-            as ::core::ffi::c_int as DWORD as DWORD,
+        ((*state).render_states[WINED3D_RS_LIGHTING as usize] != 0) as ::core::ffi::c_int as DWORD,
     );
     (*settings).set_localviewer(
-        ((*state).render_states[WINED3D_RS_LOCALVIEWER as usize] != 0)
-            as ::core::ffi::c_int as DWORD as DWORD,
+        ((*state).render_states[WINED3D_RS_LOCALVIEWER as usize] != 0) as ::core::ffi::c_int as DWORD,
     );
     (*settings).set_specular_enable(
-        ((*state).render_states[WINED3D_RS_SPECULARENABLE as usize] != 0)
-            as ::core::ffi::c_int as DWORD as DWORD,
+        ((*state).render_states[WINED3D_RS_SPECULARENABLE as usize] != 0) as ::core::ffi::c_int as DWORD,
     );
     (*settings).set_point_size(
         ((*state).primitive_type as ::core::ffi::c_uint
-            == WINED3D_PT_POINTLIST as ::core::ffi::c_uint) as ::core::ffi::c_int as DWORD
-            as DWORD,
+            == WINED3D_PT_POINTLIST as ::core::ffi::c_uint) as ::core::ffi::c_int as DWORD,
     );
-    (*settings).set_per_vertex_point_size((*vdecl).point_size as DWORD as DWORD);
+    (*settings).set_per_vertex_point_size((*vdecl).point_size as DWORD);
 
     wined3d_get_material_colour_source(
         &raw mut diffuse_source,
@@ -13326,23 +12866,23 @@ pub unsafe extern "C" fn wined3d_ffp_get_vs_settings(mut state: *const wined3d_s
         &raw mut specular_source,
         state,
     );
-    (*settings).set_diffuse_source(diffuse_source as DWORD as DWORD);
-    (*settings).set_emissive_source(emissive_source as DWORD as DWORD);
-    (*settings).set_ambient_source(ambient_source as DWORD as DWORD);
-    (*settings).set_specular_source(specular_source as DWORD as DWORD);
+    (*settings).set_diffuse_source(diffuse_source as DWORD);
+    (*settings).set_emissive_source(emissive_source as DWORD);
+    (*settings).set_ambient_source(ambient_source as DWORD);
+    (*settings).set_specular_source(specular_source as DWORD);
 
     i = 0 as ::core::ffi::c_uint;
     while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
-        coord_idx = (*state).texture_states[i as usize]
-            [WINED3D_TSS_TEXCOORD_INDEX as usize] as ::core::ffi::c_uint;
+        coord_idx = (*state).texture_states[i as usize][WINED3D_TSS_TEXCOORD_INDEX as usize]
+            as ::core::ffi::c_uint;
         if coord_idx < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint
-            && (*vdecl).texcoords as ::core::ffi::c_uint
-                & (1 as ::core::ffi::c_uint) << coord_idx
+            && ((*vdecl).texcoords as ::core::ffi::c_uint
+                & ((1 as ::core::ffi::c_uint) << coord_idx))
                 != 0
         {
             (*settings).set_texcoords(
                 (*settings).texcoords()
-                    | ((1 as ::core::ffi::c_uint) << i) as DWORD,
+                    | (((1 as ::core::ffi::c_uint) << i) as DWORD),
             );
         }
         (*settings).texgen[i as usize] = (*state).texture_states[i as usize]
@@ -13350,74 +12890,55 @@ pub unsafe extern "C" fn wined3d_ffp_get_vs_settings(mut state: *const wined3d_s
         i = i.wrapping_add(1);
     }
     if (*d3d_info).full_ffp_varyings() != 0 {
-        (*settings).set_texcoords(wined3d_mask_from_size(
-            WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint,
-        ) as DWORD as DWORD);
+        (*settings).set_texcoords(
+            wined3d_mask_from_size(WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint) as DWORD,
+        );
     }
 
     i = 0 as ::core::ffi::c_uint;
     while i < WINED3D_MAX_ACTIVE_LIGHTS as ::core::ffi::c_uint {
         if !(*state).light_state.lights[i as usize].is_null() {
-            match (*(*state).light_state.lights[i as usize])
+            let light_type = (*(*state).light_state.lights[i as usize])
                 .OriginalParms
-                .type_ as ::core::ffi::c_uint
-            {
-                WINED3D_LIGHT_POINT => {
-                    (*settings).set_point_light_count((*settings).point_light_count() + 1 as DWORD);
-                }
-                WINED3D_LIGHT_SPOT => {
-                    (*settings).set_spot_light_count((*settings).spot_light_count() + 1 as DWORD);
-                }
-                WINED3D_LIGHT_DIRECTIONAL => {
-                    (*settings).set_directional_light_count(
-                        (*settings).directional_light_count() + 1 as DWORD,
-                    );
-                }
-                WINED3D_LIGHT_PARALLELPOINT => {
-                    (*settings).set_parallel_point_light_count(
-                        (*settings).parallel_point_light_count() + 1 as DWORD,
-                    );
-                }
-                _ => {
-                    WINE_FIXME!("Unhandled light type %#x.\n", (*(*state).light_state.lights[i as usize]) .OriginalParms .type_ as ::core::ffi::c_uint);
-                }
+                .type_ as ::core::ffi::c_uint;
+            if light_type == WINED3D_LIGHT_POINT as ::core::ffi::c_uint {
+                (*settings).set_point_light_count((*settings).point_light_count() + 1 as DWORD);
+            } else if light_type == WINED3D_LIGHT_SPOT as ::core::ffi::c_uint {
+                (*settings).set_spot_light_count((*settings).spot_light_count() + 1 as DWORD);
+            } else if light_type == WINED3D_LIGHT_DIRECTIONAL as ::core::ffi::c_uint {
+                (*settings)
+                    .set_directional_light_count((*settings).directional_light_count() + 1 as DWORD);
+            } else if light_type == WINED3D_LIGHT_PARALLELPOINT as ::core::ffi::c_uint {
+                (*settings).set_parallel_point_light_count(
+                    (*settings).parallel_point_light_count() + 1 as DWORD,
+                );
+            } else {
+                WINE_FIXME!("Unhandled light type %#x.\n", light_type);
             }
         }
         i = i.wrapping_add(1);
     }
 
     if (*state).render_states[WINED3D_RS_FOGENABLE as usize] == 0 {
-        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_OFF as DWORD as DWORD);
-    } else if (*state).render_states[WINED3D_RS_FOGTABLEMODE as usize]
-        != WINED3D_FOG_NONE as ::core::ffi::c_uint
-    {
-        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_DEPTH as DWORD as DWORD);
-
-        if (*state).transforms[WINED3D_TS_PROJECTION as usize]._14 == 0.0f32
-            && (*state).transforms[WINED3D_TS_PROJECTION as usize]._24 == 0.0f32
-            && (*state).transforms[WINED3D_TS_PROJECTION as usize]._34 == 0.0f32
-            && (*state).transforms[WINED3D_TS_PROJECTION as usize]._44 == 1.0f32
-        {
-            (*settings).set_ortho_fog(1 as DWORD as DWORD);
-        }
+        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_OFF as DWORD);
+    } else if (*state).extra_vs_args.pixel_fog {
+        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_DEPTH as DWORD);
+        (*settings).set_ortho_fog((*state).extra_vs_args.ortho_fog as DWORD);
     } else if (*state).render_states[WINED3D_RS_FOGVERTEXMODE as usize]
+        as ::core::ffi::c_uint
         == WINED3D_FOG_NONE as ::core::ffi::c_uint
     {
-        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_FOGCOORD as DWORD as DWORD);
+        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_FOGCOORD as DWORD);
     } else if (*state).render_states[WINED3D_RS_RANGEFOGENABLE as usize] != 0 {
-        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_RANGE as DWORD as DWORD);
+        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_RANGE as DWORD);
     } else {
-        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_DEPTH as DWORD as DWORD);
+        (*settings).set_fog_mode(WINED3D_FFP_VS_FOG_DEPTH as DWORD);
     }
 
     if (*d3d_info).emulated_flatshading() != 0 {
-        (*settings).set_flatshading(
-            ((*state).render_states[WINED3D_RS_SHADEMODE as usize]
-                == WINED3D_SHADE_FLAT as ::core::ffi::c_uint)
-                as ::core::ffi::c_int as DWORD as DWORD,
-        );
+        (*settings).set_flatshading((*state).extra_vs_args.flat_shading as DWORD);
     } else {
-        (*settings).set_flatshading(FALSE as DWORD as DWORD);
+        (*settings).set_flatshading(FALSE as DWORD);
     }
 
     (*settings).swizzle_map = (*si).swizzle_map;
@@ -14398,3 +13919,52 @@ pub unsafe extern "C" fn wined3d_allocator_init(allocator: *mut wined3d_allocato
 
     return true;
 }
+
+unsafe extern "C" fn init_format_plane_info(adapter: *mut wined3d_adapter) {
+    let mut i: core::ffi::c_uint = 0 as core::ffi::c_uint;
+    while (i as usize) < ARRAY_SIZE!(format_plane_info) as usize {
+        let format: *mut wined3d_format = get_format_internal(adapter, format_plane_info[i as usize].id);
+
+        (*format).attrs |= WINED3D_FORMAT_ATTR_PLANAR;
+        (*format).plane_formats[0 as usize] = get_format_internal(adapter, format_plane_info[i as usize].plane_formats[0 as usize]);
+        (*format).plane_formats[1 as usize] = get_format_internal(adapter, format_plane_info[i as usize].plane_formats[1 as usize]);
+        (*format).uv_width = format_plane_info[i as usize].uv_width;
+        (*format).uv_height = format_plane_info[i as usize].uv_height;
+        i = i.wrapping_add(1);
+    }
+}
+
+unsafe extern "C" fn get_texcoord_attrib_count(
+    decl: *const wined3d_vertex_declaration,
+    index: ::core::ffi::c_uint,
+) -> ::core::ffi::c_uint {
+    let mut i: ::core::ffi::c_uint = 0;
+    while i < (*decl).element_count {
+        if (*(*decl).elements.offset(i as isize)).usage as ::core::ffi::c_int
+            == WINED3D_DECL_USAGE_TEXCOORD as ::core::ffi::c_int
+            && (*(*decl).elements.offset(i as isize)).usage_idx as ::core::ffi::c_uint == index
+        {
+            return (*(*(*decl).elements.offset(i as isize)).format).component_count;
+        }
+        i = i.wrapping_add(1);
+    }
+    return 0;
+}
+
+// wine-11.23 file-scope item (c2rust)
+// utils.c's file-scope `static const struct { enum wined3d_format_id id; enum
+// wined3d_format_id plane_formats[2]; unsigned int uv_width, uv_height; } format_plane_info[]`.
+#[derive(Copy, Clone)]
+#[repr(C)]
+struct FormatPlaneInfo {
+    id: wined3d_format_id,
+    plane_formats: [wined3d_format_id; 2],
+    uv_width: core::ffi::c_uint,
+    uv_height: core::ffi::c_uint,
+}
+static mut format_plane_info: [FormatPlaneInfo; 1] = [FormatPlaneInfo {
+    id: WINED3DFMT_NV12_PLANAR,
+    plane_formats: [WINED3DFMT_R8_UINT, WINED3DFMT_R8G8_UINT],
+    uv_width: 2 as ::core::ffi::c_uint,
+    uv_height: 2 as ::core::ffi::c_uint,
+}];

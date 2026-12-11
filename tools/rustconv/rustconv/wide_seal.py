@@ -847,6 +847,14 @@ def unseal_wide_literals(
             lambda m, t=wide.rust_type: m.group(1) + t,
             rust,
         )
+        # Likewise a turbofish: `sizeof(L"mhtml:")` came back as `size_of::<TOKEN>()`, and the
+        # value there (`size_of::<[0x006Du16, ..]>()`) does not parse -- inetcomm's
+        # MimeOleObjectFromMoniker was rejected for it and bought twice.
+        rust = re.sub(
+            rf"(::<\s*){re.escape(wide.placeholder)}(?=\s*>)",
+            lambda m, t=wide.rust_type: m.group(1) + t,
+            rust,
+        )
         rust = rust.replace(wide.placeholder, wide.restore)
     return rust
 

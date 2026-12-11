@@ -654,7 +654,7 @@ pub unsafe extern "system" fn SetEnvironmentStringsA(
 ) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"dll/win32/kernel32/client/environ.c\0"
             as *const u8 as *const ::core::ffi::c_char,
         553 as ::core::ffi::c_int,
@@ -674,7 +674,7 @@ pub unsafe extern "system" fn SetEnvironmentStringsA(
 pub unsafe extern "system" fn SetEnvironmentStringsW(NewEnvironment: LPWCH) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/client/environ.c\0"
             .as_ptr() as *const i8,
         564i32,

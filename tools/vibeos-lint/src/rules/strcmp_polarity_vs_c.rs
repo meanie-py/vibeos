@@ -120,6 +120,30 @@ struct Tally {
     ne: usize,
 }
 
+impl Tally {
+    fn add(&mut self, eq: bool) {
+        if eq {
+            self.eq += 1;
+        } else {
+            self.ne += 1;
+        }
+    }
+}
+
+/// One literal's classed compares: as written (`raw`), with a `continue`/`break` guard counted
+/// inverted (`norm`), and whether any went through a `!(f(..) == 0)` (`wrapped`).
+#[derive(Default, Clone, Copy, PartialEq, Debug)]
+struct Seen {
+    raw: Tally,
+    norm: Tally,
+    wrapped: bool,
+}
+
+/// The rest of an `if` condition, then a body that is only `continue;`/`break;` -- labelled
+/// too: a translated do-while spells C's `continue` as `break 'body;` (tree's HasSubFolder).
+static GUARD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[^;{}]*\{?\s*(?:continue|break)(?:\s+'\w+)?\s*;").unwrap());
+
 /// The literal (NUL stripped) of each classed compare call in `raw`, with its polarity.
 /// `blanked` is `raw` with strings and comments blanked (same byte offsets), used to find calls
 /// and parentheses outside literals.
@@ -128,8 +152,8 @@ fn polarities(
     blanked: &str,
     c: bool,
     wide: &BTreeMap<String, String>,
-) -> BTreeMap<String, Tally> {
-    let mut out: BTreeMap<String, Tally> = BTreeMap::new();
+) -> BTreeMap<String, Seen> {
+    let mut out: BTreeMap<String, Seen> = BTreeMap::new();
     for m in CALL.find_iter(blanked) {
         let open = m.end() - 1;
         let Some(close) = match_paren(blanked, open) else {
@@ -153,20 +177,23 @@ fn polarities(
         let before = &blanked[..m.start()];
         let after = &blanked[close + 1..];
         let negated = before.trim_end().ends_with('!') && !before.trim_end().ends_with("!=");
-        // A zero test wrapped in a negated group, `!(f(..) == 0)`, is not classed. It is either
-        // a negated test (wbemprox's eval_boolcmp writes `!wcsicmp(v, L"True")` as
-        // `!(wcsicmp(..) != 0)`) or c2rust's inverted branch (quartz lowers
-        // `if (!wcscmp(k, L"Extensions")) continue;` to `if !(wcscmp(..) == 0) { rest }`), and
-        // a polarity count cannot tell the two apart.
+        // A zero test wrapped in a negated group, `!(f(..) == 0)`, is classed with the `!`
+        // applied. It is either a negated test (wbemprox's eval_boolcmp writes
+        // `!wcsicmp(v, L"True")` as `!(wcsicmp(..) != 0)`) or c2rust's inverted branch (quartz
+        // lowers `if (!wcscmp(k, L"Extensions")) continue;` to `if !(wcscmp(..) == 0) { rest }`).
+        // The guard normalization below tells those apart; leaving the shape unclassed instead
+        // hid a real inversion, fusion's `!(strcmp(v, "v4.0.30319") == 0)` for the C's `!strcmp`.
         let wrapped = {
             let b = before.trim_end();
             b.ends_with("!(") && !b.ends_with("!=(")
         };
+        let mut wrapped_exactly = false;
         let eq = if negated {
             Some(true)
         } else if let Some(z) = EQ_ZERO.captures(after) {
             let closes = after[z.get(0).map_or(0, |m| m.end())..].trim_start().starts_with(')');
-            (!(wrapped && closes)).then(|| &z[1] == "==")
+            wrapped_exactly = wrapped && closes;
+            Some((&z[1] == "==") != wrapped_exactly)
         } else if ORDERED.is_match(after) {
             None
         } else if c && TRUTHY_BEFORE.is_match(before) && TRUTHY_AFTER.is_match(after) {
@@ -174,13 +201,16 @@ fn polarities(
         } else {
             None
         };
+        // A guard (`if (!wcscmp(..)) continue;`) is the same control flow as a body on the
+        // opposite test (`if !(wcscmp(..) == 0) { .. }`), so `norm` counts a guard inverted.
+        // Only a literal compared through the `!(` is judged on `norm` (quartz get_media_type,
+        // usetup InitializeFileSystemList): guard-ness hangs on spelling, and judging every
+        // literal on it misread a dozen dot-dir skips and whoami.
         if let Some(eq) = eq {
-            let t = out.entry(lit).or_default();
-            if eq {
-                t.eq += 1;
-            } else {
-                t.ne += 1;
-            }
+            let seen = out.entry(lit).or_default();
+            seen.raw.add(eq);
+            seen.norm.add(eq != GUARD.is_match(after));
+            seen.wrapped |= wrapped_exactly;
         }
     }
     out
@@ -250,11 +280,12 @@ fn scan(
             continue;
         };
         let c = polarities(c_raw, &twin.body, true, wide);
-        for (lit, r) in &rust {
-            let Some(ct) = c.get(lit) else { continue };
+        for (lit, rs) in &rust {
+            let Some(cs) = c.get(lit) else { continue };
+            let (r, ct) = if rs.wrapped { (rs.norm, cs.norm) } else { (rs.raw, cs.raw) };
             if r.eq + r.ne == ct.eq + ct.ne && r != ct {
                 out.push(format!(
-                    "{}: [STRCMP_POLARITY] {}: \"{lit}\" compared equal {}x / not-equal {}x, the C ({}:{}) equal {}x / not-equal {}x -- an inverted `!strcmp`",
+                    "{}: [STRCMP_POLARITY] {}: \"{lit}\" compared equal {}x / not-equal {}x, the C ({}:{}) equal {}x / not-equal {}x -- an inverted `!strcmp`{}",
                     fun.line,
                     fun.name,
                     r.eq,
@@ -262,7 +293,8 @@ fn scan(
                     twin.path.display(),
                     twin.line,
                     ct.eq,
-                    ct.ne
+                    ct.ne,
+                    if rs.wrapped { " (a `continue`/`break` guard counted inverted)" } else { "" }
                 ));
             }
         }
@@ -274,13 +306,19 @@ fn scan(
 mod tests {
     use super::*;
 
-    fn pol(raw: &str, c: bool) -> BTreeMap<String, Tally> {
+    fn seen(raw: &str, c: bool, wide: &BTreeMap<String, String>) -> BTreeMap<String, Seen> {
         let blanked = if c {
             twins::blank_c(raw)
         } else {
             twins::blank_rust(raw)
         };
-        polarities(raw, &blanked, c, &BTreeMap::new())
+        polarities(raw, &blanked, c, wide)
+    }
+    fn pol(raw: &str, c: bool) -> BTreeMap<String, Tally> {
+        seen(raw, c, &BTreeMap::new()).into_iter().map(|(k, v)| (k, v.raw)).collect()
+    }
+    fn norm(raw: &str, c: bool) -> BTreeMap<String, Tally> {
+        seen(raw, c, &BTreeMap::new()).into_iter().map(|(k, v)| (k, v.norm)).collect()
     }
 
     #[test]
@@ -292,22 +330,18 @@ mod tests {
         let c = r#"if (get(pid) && !lstrcmpW(L"conf.exe", process_name)) return TRUE;"#;
         let bad = "if get(pid) != 0 && lstrcmpW(RUSTCONV_WSTR_12405FF30F2B.as_ptr(), name) != 0 { return 1; }";
         let good = bad.replace(") != 0 {", ") == 0 {");
-        let p = |raw: &str, c: bool| {
-            let b = if c { twins::blank_c(raw) } else { twins::blank_rust(raw) };
-            polarities(raw, &b, c, &wide)
+        let p = |raw: &str, c: bool| -> BTreeMap<String, Tally> {
+            seen(raw, c, &wide).into_iter().map(|(k, v)| (k, v.raw)).collect()
         };
         let ct = p(c, true)["conf.exe"];
         assert_eq!(ct, Tally { eq: 1, ne: 0 });
         assert_ne!(p(bad, false)["conf.exe"], ct);
         assert_eq!(p(&good, false)["conf.exe"], ct);
-        // `!(f(..) != 0)` (a negated test) and `!(f(..) == 0)` (c2rust's inverted `continue`)
-        // are not classed either way.
-        for wrapped in [
-            "lval = if !(wcsicmp(v, RUSTCONV_WSTR_12405FF30F2B.as_ptr()) != 0) { -1 } else { 0 };",
-            "if !(wcscmp(k, RUSTCONV_WSTR_12405FF30F2B.as_ptr()) == 0) { rest(); }",
-        ] {
-            assert!(p(wrapped, false).is_empty(), "{wrapped}");
-        }
+        // `!(f(..) != 0)` is a negated test: EQUAL, as wbemprox's eval_boolcmp means it.
+        let neg = "lval = if !(wcsicmp(v, RUSTCONV_WSTR_12405FF30F2B.as_ptr()) != 0) { -1 } else { 0 };";
+        assert_eq!(p(neg, false)["conf.exe"], Tally { eq: 1, ne: 0 });
+        let s = seen(neg, false, &wide);
+        assert!(s["conf.exe"].wrapped);
         // A sealed name with no definition in the corpus is not keyed at all.
         let unknown = "if lstrcmpW(RUSTCONV_WSTR_DEADBEEF.as_ptr(), n) != 0 { f(); }";
         assert!(p(unknown, false).is_empty());
@@ -333,5 +367,38 @@ mod tests {
         assert!(!p.contains_key("y") && !p.contains_key("z"));
         let r = r#"if lstrcmpiA(a, b"x\0".as_ptr()) != 0 { f(); }"#;
         assert_eq!(pol(r, false)["x"], Tally { eq: 0, ne: 1 });
+    }
+
+    #[test]
+    fn a_guard_and_a_body_on_the_opposite_test_agree() {
+        // quartz: C guards, the Rust wraps the rest in the opposite test.
+        let c = norm(r#"if (!wcscmp(t, L"Extensions")) continue; open(t);"#, true);
+        let r = norm(r#"if !(wcscmp(t, w!("Extensions")) == 0) { open(t); }"#, false);
+        assert_eq!(c["Extensions"], r["Extensions"]);
+        // usetup: the reverse.
+        let c = norm(r#"if (_wcsicmp(n, L"FAT") == 0) { fat = 1; break; }"#, true);
+        let r = norm(r#"if !(_wcsicmp(n, w!("FAT")) == 0) { continue; } fat = 1; break;"#, false);
+        assert_eq!(c["FAT"], r["FAT"]);
+        // fusion's real inversion: the same body under the opposite test still differs.
+        let c = norm(r#"if (!strcmp(v, "v4.0.30319")) { a(); }"#, true);
+        let r = norm(r#"if !(strcmp(v, b"v4.0.30319\0".as_ptr()) == 0) { a(); }"#, false);
+        assert_ne!(c["v4.0.30319"], r["v4.0.30319"]);
+        let w = |r: &str| seen(r, false, &BTreeMap::new())["x"].wrapped;
+        assert!(w(r#"if !(strcmp(v, b"x\0".as_ptr()) == 0) {}"#));
+        assert!(!w(r#"if strcmp(v, b"x\0".as_ptr()) != 0 {}"#));
+        assert!(!w(r#"if !(a && strcmp(v, b"x\0".as_ptr()) == 0) {}"#), "not exactly wrapped");
+    }
+
+    #[test]
+    fn a_dot_dot_skip_is_a_guard_in_either_spelling() {
+        let c = norm(r#"if (!wcscmp(n, L".") || !wcscmp(n, L"..")) continue;"#, true);
+        for r in [
+            r#"if wcscmp(n, w!(".")) == 0 || wcscmp(n, w!("..")) == 0 { continue; }"#,
+            r#"if wcscmp(n, w!(".")) == 0 || wcscmp(n, w!("..")) == 0 { break 'body; }"#,
+        ] {
+            let r = norm(r, false);
+            assert_eq!(c["."], r["."]);
+            assert_eq!(c[".."], r[".."]);
+        }
     }
 }

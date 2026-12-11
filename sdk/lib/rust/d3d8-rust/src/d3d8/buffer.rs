@@ -178,16 +178,9 @@ unsafe extern "system" fn d3d8_vertexbuffer_GetType(
     D3DRTYPE_VERTEXBUFFER
 }
 
-unsafe extern "system" fn d3d8_vertexbuffer_Lock(
-    iface: *mut IDirect3DVertexBuffer8,
-    offset: UINT,
-    size: UINT,
-    data: *mut *mut BYTE,
-    mut flags: DWORD,
-) -> HRESULT {
-    TRACE!("iface %p, offset %u, size %u, data %p, flags %#lx.\n", iface, offset, size, data, flags);
+unsafe extern "system" fn d3d8_vertexbuffer_Lock(iface: *mut IDirect3DVertexBuffer8, offset: UINT, size: UINT, data: *mut *mut BYTE, mut flags: DWORD) -> HRESULT {
     let buffer: *mut d3d8_vertexbuffer = impl_from_IDirect3DVertexBuffer8(iface);
-    let mut wined3d_resource: *mut wined3d_resource;
+    let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_map_desc: wined3d_map_desc = core::mem::zeroed();
     let mut wined3d_box: wined3d_box = core::mem::zeroed();
     let mut hr: HRESULT;
@@ -196,23 +189,30 @@ unsafe extern "system" fn d3d8_vertexbuffer_Lock(
         WARN!("Filtering out redundant discard of %p.\n", buffer);
         flags = (flags & !D3DLOCK_DISCARD) | D3DLOCK_NOOVERWRITE;
     }
-    if (flags & D3DLOCK_DISCARD) != 0 {
+    if flags & D3DLOCK_DISCARD != 0 {
         (*buffer).discarded = true;
     }
 
-    wined3d_box.left = offset;
-    wined3d_box.right = offset.wrapping_add(size);
+    wined3d_box_set(
+        core::ptr::addr_of_mut!(wined3d_box),
+        offset,
+        0,
+        offset.wrapping_add(size),
+        1,
+        0,
+        1,
+    );
     wined3d_resource = wined3d_buffer_get_resource((*buffer).wined3d_buffer);
     hr = wined3d_resource_map(
         wined3d_resource,
         0,
         core::ptr::addr_of_mut!(wined3d_map_desc),
         core::ptr::addr_of_mut!(wined3d_box),
-        wined3dmapflags_from_d3dmapflags(flags, (*buffer).usage),
+        wined3dmapflags_from_d3dmapflags(flags, (*buffer).usage) as uint32_t,
     );
     *data = wined3d_map_desc.data as *mut BYTE;
 
-    return hr;
+    hr
 }
 unsafe extern "system" fn d3d8_vertexbuffer_Unlock(mut iface: *mut IDirect3DVertexBuffer8) -> HRESULT {
     let mut buffer: *mut d3d8_vertexbuffer = impl_from_IDirect3DVertexBuffer8(iface);
@@ -514,7 +514,7 @@ unsafe extern "system" fn d3d8_indexbuffer_GetType(
 }
 unsafe extern "system" fn d3d8_indexbuffer_Lock(iface: *mut IDirect3DIndexBuffer8, offset: UINT, size: UINT, data: *mut *mut BYTE, mut flags: DWORD) -> HRESULT {
     let buffer: *mut d3d8_indexbuffer = impl_from_IDirect3DIndexBuffer8(iface);
-    let mut wined3d_resource: *mut wined3d_resource;
+    let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_map_desc: wined3d_map_desc = core::mem::zeroed();
     let mut wined3d_box: wined3d_box = core::mem::zeroed();
     let mut hr: HRESULT;
@@ -523,20 +523,14 @@ unsafe extern "system" fn d3d8_indexbuffer_Lock(iface: *mut IDirect3DIndexBuffer
         WARN!("Filtering out redundant discard of %p.\n", buffer);
         flags = (flags & !D3DLOCK_DISCARD) | D3DLOCK_NOOVERWRITE;
     }
-    if (flags & D3DLOCK_DISCARD) != 0 {
+    if flags & D3DLOCK_DISCARD != 0 {
         (*buffer).discarded = true;
     }
 
-    wined3d_box.left = offset;
-    wined3d_box.right = offset.wrapping_add(size);
+    wined3d_box_set(&raw mut wined3d_box, offset, 0, offset + size, 1, 0, 1);
     wined3d_resource = wined3d_buffer_get_resource((*buffer).wined3d_buffer);
-    hr = wined3d_resource_map(
-        wined3d_resource,
-        0,
-        core::ptr::addr_of_mut!(wined3d_map_desc),
-        core::ptr::addr_of_mut!(wined3d_box),
-        wined3dmapflags_from_d3dmapflags(flags, (*buffer).usage),
-    );
+    hr = wined3d_resource_map(wined3d_resource, 0, &raw mut wined3d_map_desc, &raw mut wined3d_box,
+            wined3dmapflags_from_d3dmapflags(flags, (*buffer).usage));
     *data = wined3d_map_desc.data as *mut BYTE;
 
     return hr;

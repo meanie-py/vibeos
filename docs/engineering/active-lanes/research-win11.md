@@ -3,7 +3,7 @@
 Worktree `vibeos-research`. Lane owner: the `research` session. The queues this lane works
 from live in the docs below; this file holds only the lane's state.
 
-- [../version-flip-audit.md](../version-flip-audit.md): the NT 5.2 -> 10.0 flip. **Closed
+- [../version-flip-audit.md](../archive/version-flip-audit.md): the NT 5.2 -> 10.0 flip. **Closed
   2026-10-31.** The flip (NT 10.0 build 22631, Win8 handle biasing, kmtest floors re-seeded)
   landed as master `558865d4c44`, gate `20261031-231411-lh1fopt3`.
 - [../modern-windows-compat-roadmap.md](../modern-windows-compat-roadmap.md): the API
@@ -107,7 +107,7 @@ every `same=` (identity) value and every error code (hostapps `20261129-195501-g
 
 **adns is retired** (user decision 2026-12-04): dnsapi resolves through `dns-wire` in Rust.
 Plan, clean-room record and the remaining owed items (NXDOMAIN/NODATA on a networked winref,
-AAAA if ever): [../dns-resolver-plan.md](../dns-resolver-plan.md).
+AAAA if ever): [../dns-resolver-plan.md](dns-resolver-plan.md).
 
 **Next, after it:**
 0. The amd64 in-page 0x1E (registry): closed as not reproducing. 180/180 overnight without a

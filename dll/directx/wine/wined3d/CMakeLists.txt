@@ -27,6 +27,7 @@ include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_or
 # context_gl.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/context_gl.rs)
 # context_vk.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/context_vk.rs)
 # cs.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/cs.rs)
+# decoder.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/decoder.rs)
 # device.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/device.rs)
 # directx.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/directx.rs)
 # ffp_gl.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/ffp_gl.rs)
@@ -45,6 +46,8 @@ include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_or
 # surface.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/surface.rs)
 # swapchain.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/swapchain.rs)
 # texture.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/texture.rs)
+# texture_gl.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/texture_gl.rs)
+# texture_vk.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/texture_vk.rs)
 # utils.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/utils.rs)
 # vertexdeclaration.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/vertexdeclaration.rs)
 # view.c  # replaced by Rust (sdk/lib/rust/d3dwine-rust/src/d3dwine/view.rs)
@@ -53,7 +56,7 @@ include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_or
 # How cmake compiled the target's sources, now on the OBJECT libraries.
 # Generated inputs those compiles read, ordered before them.
 add_library(d3dwine_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)
-target_link_libraries(d3dwine_shims PRIVATE wine vkd3d dxguid oldnames libopengl32 libuser32 libgdi32_vista libgdi32 libadvapi32 libkernel32_vista libmsvcrt libkernel32 libntdll)
+target_link_libraries(d3dwine_shims PRIVATE wine vkd3d dxguid oldnames libopengl32 libuser32 libgdi32_vista libgdi32 libadvapi32 libkernel32_vista libmsvcrt libucrtbase libkernel32 libntdll)
 set_wine_module(d3dwine_shims)
 add_dependencies(d3dwine_shims wineheaders d3d_idl_headers)
 add_cargo_module(d3dwine d3dwine-cargo d3dwine.dll

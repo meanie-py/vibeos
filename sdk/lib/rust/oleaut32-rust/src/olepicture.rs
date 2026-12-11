@@ -3921,161 +3921,234 @@ fn OLEPictureImpl_IsDirty(
     E_NOTIMPL
 }
 }
+// wine-11.19 olepicture.c: decode to the source's own pixel format when a DIB can hold it
+// (indexed formats keep their palette), else to 32bpp BGRA, whose alpha drives the mask.
+struct WICFORMAT {
+    guid: *const GUID,
+    bpp: UINT,
+    indexed: bool,
+}
+unsafe impl Sync for WICFORMAT {}
+
+static wicformats: [WICFORMAT; 5] = [
+    WICFORMAT { guid: &raw const GUID_WICPixelFormat1bppIndexed, bpp: 1, indexed: true },
+    WICFORMAT { guid: &raw const GUID_WICPixelFormat4bppIndexed, bpp: 4, indexed: true },
+    WICFORMAT { guid: &raw const GUID_WICPixelFormat8bppIndexed, bpp: 8, indexed: true },
+    WICFORMAT { guid: &raw const GUID_WICPixelFormat24bppBGR, bpp: 24, indexed: false },
+    WICFORMAT { guid: &raw const GUID_WICPixelFormat32bppBGR, bpp: 32, indexed: false },
+];
+
+const WINCODEC_SDK_VERSION: UINT = 0x0236; // wincodec.idl:24
+
+#[inline]
+fn get_dib_stride(width: i32, bpp: i32) -> i32 {
+    ((width.wrapping_mul(bpp) + 31) >> 3) & !3
+}
+
 unsafe extern "C" fn OLEPictureImpl_LoadWICSource(
     This: *mut OLEPictureImpl,
+    factory: *mut IWICImagingFactory,
     src: *mut IWICBitmapSource,
 ) -> HRESULT {
     let mut hr: HRESULT;
     let mut bih: BITMAPINFOHEADER = core::mem::zeroed();
+    let info: *mut c_void;
+    let mut dyn_info: *mut u8 = core::ptr::null_mut();
     let mut width: UINT = 0;
     let mut height: UINT = 0;
-    let stride: UINT;
-    let buffersize: UINT;
     let mut bits: *mut BYTE = core::ptr::null_mut();
     let mut mask: *mut BYTE = core::ptr::null_mut();
     let mut rc: WICRect = core::mem::zeroed();
+    let mut guid: GUID = core::mem::zeroed();
     let mut real_source: *mut IWICBitmapSource = core::ptr::null_mut();
     let mut x: UINT;
     let mut y: UINT;
     let white: COLORREF = RGB(255, 255, 255);
     let black: COLORREF = RGB(0, 0, 0);
     let mut has_alpha: BOOL = FALSE;
+    let mut indexed = false;
 
-    hr = WICConvertBitmapSource(
-        &raw const GUID_WICPixelFormat32bppBGRA,
-        src,
-        &mut real_source,
-    );
+    hr = IWICBitmapSource_GetPixelFormat(src, &mut guid);
     if FAILED(hr) {
         return hr;
     }
 
-    hr = IWICBitmapSource_GetSize(real_source, &mut width, &mut height);
-    if FAILED(hr) {
-        HeapFree(GetProcessHeap(), 0, mask as LPVOID);
-        IWICBitmapSource_Release(real_source);
-        return hr;
-    }
-
-    bih.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
-    bih.biWidth = width as i32;
-    bih.biHeight = -(height as i32);
-    bih.biPlanes = 1;
-    bih.biBitCount = 32;
-    bih.biCompression = 0;
-    bih.biSizeImage = 0;
-    bih.biXPelsPerMeter = 4085;
-    bih.biYPelsPerMeter = 4085;
-    bih.biClrUsed = 0;
-    bih.biClrImportant = 0;
-
-    stride = 4 * width;
-    buffersize = stride * height;
-
-    mask = HeapAlloc(GetProcessHeap(), 0, buffersize as SIZE_T) as *mut BYTE;
-    if mask.is_null() {
-        hr = 0x8007000Eu32 as HRESULT;
-        HeapFree(GetProcessHeap(), 0, mask as LPVOID);
-        IWICBitmapSource_Release(real_source);
-        return hr;
-    }
-
-    (*This).desc.__bindgen_anon_1.bmp.as_mut().hbitmap = CreateDIBSection(
-        core::ptr::null_mut(),
-        &mut bih as *mut _ as *mut _,
-        0,
-        &mut bits as *mut _ as *mut _,
-        core::ptr::null_mut(),
-        0,
-    );
-    if (*This).desc.__bindgen_anon_1.bmp.as_ref().hbitmap.is_null() {
-        hr = 0x80004005u32 as HRESULT;
-        HeapFree(GetProcessHeap(), 0, mask as LPVOID);
-        IWICBitmapSource_Release(real_source);
-        return hr;
-    }
-
-    rc.X = 0;
-    rc.Y = 0;
-    rc.Width = width as i32;
-    rc.Height = height as i32;
-    hr = IWICBitmapSource_CopyPixels(real_source, &mut rc, stride, buffersize, bits);
-    if FAILED(hr) {
-        DeleteObject((*This).desc.__bindgen_anon_1.bmp.as_ref().hbitmap as *mut _);
-        HeapFree(GetProcessHeap(), 0, mask as LPVOID);
-        IWICBitmapSource_Release(real_source);
-        return hr;
-    }
-
-    (*This).desc.picType = 1;
-    OLEPictureImpl_SetBitmap(This);
-
-    y = 0;
-    while y < height {
-        x = 0;
-        while x < width {
-            let pixel: *mut u32 = bits.offset((stride * y + 4 * x) as isize) as *mut u32;
-            if (*pixel & 0x80000000) == 0 {
-                has_alpha = TRUE;
-                *(mask.offset((stride * y + 4 * x) as isize) as *mut u32) = black;
-            } else {
-                *(mask.offset((stride * y + 4 * x) as isize) as *mut u32) = white;
-            }
-            x = x.wrapping_add(1);
+    match wicformats.iter().find(|f| IsEqualGUID(&guid, f.guid)) {
+        Some(f) => {
+            bih.biBitCount = f.bpp as _;
+            indexed = f.indexed;
         }
-        y = y.wrapping_add(1);
+        None => {
+            guid = GUID_WICPixelFormat32bppBGRA;
+            bih.biBitCount = 32;
+        }
     }
 
-    if has_alpha != 0 {
-        let hdcref: HDC;
-        let hdcBmp: HDC;
-        let hdcXor: HDC;
-        let hdcMask: HDC;
-        let hbmoldBmp: HBITMAP;
-        let hbmoldXor: HBITMAP;
-        let hbmoldMask: HBITMAP;
+    hr = WICConvertBitmapSource(&guid, src, &mut real_source);
+    if FAILED(hr) {
+        return hr;
+    }
 
-        hdcref = GetDC(core::ptr::null_mut());
+    // One exit, as the C's `end:` label.
+    'end: {
+        hr = IWICBitmapSource_GetSize(real_source, &mut width, &mut height);
+        if FAILED(hr) {
+            break 'end;
+        }
 
-        (*This).hbmXor = CreateDIBitmap(
-            hdcref,
-            &bih as *const BITMAPINFOHEADER as *const core::ffi::c_void,
-            4,
-            mask as *const _,
-            &bih as *const _ as *const _,
+        bih.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bih.biWidth = width as i32;
+        bih.biHeight = -(height as i32);
+        bih.biPlanes = 1;
+        bih.biCompression = 0; // BI_RGB
+        bih.biSizeImage = 0;
+        bih.biXPelsPerMeter = 4085; // olepicture ignores the stored resolution
+        bih.biYPelsPerMeter = 4085;
+        bih.biClrUsed = 0;
+        bih.biClrImportant = 0;
+
+        let stride = get_dib_stride(width as i32, bih.biBitCount as i32) as UINT;
+        let buffersize = stride.wrapping_mul(height);
+
+        mask = HeapAlloc(GetProcessHeap(), 0, buffersize as SIZE_T) as *mut BYTE;
+        if mask.is_null() {
+            hr = E_OUTOFMEMORY;
+            break 'end;
+        }
+
+        if indexed {
+            let palette_size: UINT = 1 << bih.biBitCount;
+            let mut source_colors: UINT = 0;
+            let hdr = core::mem::size_of::<BITMAPINFOHEADER>();
+
+            // FIELD_OFFSET(BITMAPINFO, bmiColors[palette_size])
+            dyn_info = HeapAlloc(GetProcessHeap(), 0, (hdr + 4 * palette_size as usize) as SIZE_T) as *mut u8;
+            if dyn_info.is_null() {
+                hr = E_OUTOFMEMORY;
+                break 'end;
+            }
+            core::ptr::copy_nonoverlapping(&bih, dyn_info as *mut BITMAPINFOHEADER, 1);
+            let colors = dyn_info.add(hdr);
+
+            let mut palette: *mut IWICPalette = core::ptr::null_mut();
+            hr = IWICImagingFactory_CreatePalette(factory, &mut palette);
+            if SUCCEEDED(hr) {
+                hr = IWICBitmapSource_CopyPalette(real_source, palette);
+                if SUCCEEDED(hr) {
+                    hr = IWICPalette_GetColors(palette, palette_size, colors as *mut WICColor, &mut source_colors);
+                }
+                IWICPalette_Release(palette);
+            }
+            if FAILED(hr) {
+                break 'end;
+            }
+
+            if source_colors < palette_size {
+                core::ptr::write_bytes(colors.add(4 * source_colors as usize), 0, 4 * (palette_size - source_colors) as usize);
+            }
+            info = dyn_info as *mut c_void;
+        } else {
+            info = &mut bih as *mut BITMAPINFOHEADER as *mut c_void;
+        }
+
+        (*This).desc.__bindgen_anon_1.bmp.as_mut().hbitmap = CreateDIBSection(
+            core::ptr::null_mut(),
+            info,
+            0, // DIB_RGB_COLORS
+            &mut bits as *mut _ as *mut _,
+            core::ptr::null_mut(),
             0,
         );
+        if (*This).desc.__bindgen_anon_1.bmp.as_ref().hbitmap.is_null() {
+            hr = E_FAIL;
+            break 'end;
+        }
 
-        (*This).hbmMask = CreateBitmap(width as i32, -(height as i32), 1, 1, core::ptr::null());
-        hdcBmp = CreateCompatibleDC(core::ptr::null_mut());
-        hdcXor = CreateCompatibleDC(core::ptr::null_mut());
-        hdcMask = CreateCompatibleDC(core::ptr::null_mut());
+        rc.X = 0;
+        rc.Y = 0;
+        rc.Width = width as i32;
+        rc.Height = height as i32;
+        hr = IWICBitmapSource_CopyPixels(real_source, &mut rc, stride, buffersize, bits);
+        if FAILED(hr) {
+            DeleteObject((*This).desc.__bindgen_anon_1.bmp.as_ref().hbitmap as *mut _);
+            break 'end;
+        }
 
-        hbmoldBmp = SelectObject(hdcBmp, (*This).desc.__bindgen_anon_1.bmp.as_ref().hbitmap as *mut _) as HBITMAP;
-        hbmoldXor = SelectObject(hdcXor, (*This).hbmXor as *mut _) as HBITMAP;
-        hbmoldMask = SelectObject(hdcMask, (*This).hbmMask as *mut _) as HBITMAP;
+        (*This).desc.picType = 1; // PICTYPE_BITMAP
+        OLEPictureImpl_SetBitmap(This);
 
-        SetBkColor(hdcXor, black);
-        BitBlt(hdcMask, 0, 0, width as i32, height as i32, hdcXor, 0, 0, 0x00CC0020);
-        BitBlt(hdcXor, 0, 0, width as i32, height as i32, hdcBmp, 0, 0, 0x008800C6);
+        if IsEqualGUID(&guid, &raw const GUID_WICPixelFormat32bppBGRA) {
+            /* set transparent pixels to black, all others to white */
+            y = 0;
+            while y < height {
+                x = 0;
+                while x < width {
+                    let off = (stride * y + 4 * x) as usize;
+                    let pixel: *mut u32 = bits.add(off) as *mut u32;
+                    if (*pixel & 0x80000000) == 0 {
+                        has_alpha = TRUE;
+                        *(mask.add(off) as *mut u32) = black;
+                    } else {
+                        *(mask.add(off) as *mut u32) = white;
+                    }
+                    x = x.wrapping_add(1);
+                }
+                y = y.wrapping_add(1);
+            }
+        }
 
-        SelectObject(hdcBmp, hbmoldBmp as *mut _);
-        SelectObject(hdcXor, hbmoldXor as *mut _);
-        SelectObject(hdcMask, hbmoldMask as *mut _);
+        if has_alpha != 0 {
+            let hdcref: HDC;
+            let hdcBmp: HDC;
+            let hdcXor: HDC;
+            let hdcMask: HDC;
+            let hbmoldBmp: HBITMAP;
+            let hbmoldXor: HBITMAP;
+            let hbmoldMask: HBITMAP;
 
-        DeleteDC(hdcBmp);
-        DeleteDC(hdcXor);
-        DeleteDC(hdcMask);
-        ReleaseDC(core::ptr::null_mut(), hdcref);
+            hdcref = GetDC(core::ptr::null_mut());
+
+            (*This).hbmXor = CreateDIBitmap(
+                hdcref,
+                &bih as *const BITMAPINFOHEADER as *const core::ffi::c_void,
+                4,
+                mask as *const _,
+                &bih as *const _ as *const _,
+                0,
+            );
+
+            (*This).hbmMask = CreateBitmap(width as i32, -(height as i32), 1, 1, core::ptr::null());
+            hdcBmp = CreateCompatibleDC(core::ptr::null_mut());
+            hdcXor = CreateCompatibleDC(core::ptr::null_mut());
+            hdcMask = CreateCompatibleDC(core::ptr::null_mut());
+
+            hbmoldBmp = SelectObject(hdcBmp, (*This).desc.__bindgen_anon_1.bmp.as_ref().hbitmap as *mut _) as HBITMAP;
+            hbmoldXor = SelectObject(hdcXor, (*This).hbmXor as *mut _) as HBITMAP;
+            hbmoldMask = SelectObject(hdcMask, (*This).hbmMask as *mut _) as HBITMAP;
+
+            SetBkColor(hdcXor, black);
+            BitBlt(hdcMask, 0, 0, width as i32, height as i32, hdcXor, 0, 0, 0x00CC0020);
+            BitBlt(hdcXor, 0, 0, width as i32, height as i32, hdcBmp, 0, 0, 0x008800C6);
+
+            SelectObject(hdcBmp, hbmoldBmp as *mut _);
+            SelectObject(hdcXor, hbmoldXor as *mut _);
+            SelectObject(hdcMask, hbmoldMask as *mut _);
+
+            DeleteDC(hdcBmp);
+            DeleteDC(hdcXor);
+            DeleteDC(hdcMask);
+            ReleaseDC(core::ptr::null_mut(), hdcref);
+        }
     }
 
     HeapFree(GetProcessHeap(), 0, mask as LPVOID);
+    HeapFree(GetProcessHeap(), 0, dyn_info as LPVOID);
     IWICBitmapSource_Release(real_source);
     hr
 }
 unsafe extern "C" fn OLEPictureImpl_LoadWICDecoder(
     This: *mut OLEPictureImpl,
-    decoder_clsid: *const CLSID,
+    format_guid: *const GUID,
     xbuf: *mut BYTE,
     xread: ULONG,
 ) -> HRESULT {
@@ -4085,31 +4158,25 @@ unsafe extern "C" fn OLEPictureImpl_LoadWICDecoder(
     let mut framedecode: *mut IWICBitmapFrameDecode = core::ptr::null_mut();
     let mut stream: *mut IWICStream = core::ptr::null_mut();
 
-    let initresult = CoInitialize(core::ptr::null_mut());
-
-    hr = CoCreateInstance(
-        &raw const CLSID_WICImagingFactory,
-        core::ptr::null_mut(),
-        CLSCTX_INPROC_SERVER,
-        &raw const IID_IWICImagingFactory,
-        &mut factory as *mut _ as *mut LPVOID,
-    );
-
-    if SUCCEEDED(hr) {
-        hr = IWICImagingFactory_CreateStream(factory, &mut stream);
-        IWICImagingFactory_Release(factory);
+    // wine-11.19: the factory comes straight from windowscodecs, so decoding no longer
+    // needs COM initialised on the calling thread, and the decoder is chosen by container
+    // format among the built-in codecs rather than CoCreateInstance'd by CLSID.
+    hr = WICCreateImagingFactory_Proxy(WINCODEC_SDK_VERSION, &mut factory);
+    if FAILED(hr) {
+        return hr;
     }
+
+    hr = IWICImagingFactory_CreateStream(factory, &mut stream);
 
     if SUCCEEDED(hr) {
         hr = IWICStream_InitializeFromMemory(stream, xbuf, xread);
 
         if SUCCEEDED(hr) {
-            hr = CoCreateInstance(
-                decoder_clsid,
-                core::ptr::null_mut(),
-                CLSCTX_INPROC_SERVER,
-                &raw const IID_IWICBitmapDecoder,
-                &mut decoder as *mut _ as *mut LPVOID,
+            hr = IWICImagingFactory_CreateDecoder(
+                factory,
+                format_guid,
+                &raw const GUID_VendorMicrosoftBuiltIn,
+                &mut decoder,
             );
 
             if SUCCEEDED(hr) {
@@ -4127,13 +4194,11 @@ unsafe extern "C" fn OLEPictureImpl_LoadWICDecoder(
     }
 
     if SUCCEEDED(hr) {
-        hr = OLEPictureImpl_LoadWICSource(This, framedecode as *mut IWICBitmapSource);
+        hr = OLEPictureImpl_LoadWICSource(This, factory, framedecode as *mut IWICBitmapSource);
         IWICBitmapFrameDecode_Release(framedecode);
     }
 
-    if SUCCEEDED(initresult) {
-        CoUninitialize();
-    }
+    IWICImagingFactory_Release(factory);
 
     hr
 }
@@ -4470,16 +4535,16 @@ fn OLEPictureImpl_Load(
 
     match magic as i32 {
         0x4947 => {
-            hr = OLEPictureImpl_LoadWICDecoder(This, &raw const CLSID_WICGifDecoder, xbuf, xread);
+            hr = OLEPictureImpl_LoadWICDecoder(This, &raw const GUID_ContainerFormatGif, xbuf, xread);
         }
         0xd8ff => {
-            hr = OLEPictureImpl_LoadWICDecoder(This, &raw const CLSID_WICJpegDecoder, xbuf, xread);
+            hr = OLEPictureImpl_LoadWICDecoder(This, &raw const GUID_ContainerFormatJpeg, xbuf, xread);
         }
         0x4d42 => {
-            hr = OLEPictureImpl_LoadWICDecoder(This, &raw const CLSID_WICBmpDecoder, xbuf, xread);
+            hr = OLEPictureImpl_LoadWICDecoder(This, &raw const GUID_ContainerFormatBmp, xbuf, xread);
         }
         0x5089 => {
-            hr = OLEPictureImpl_LoadWICDecoder(This, &raw const CLSID_WICPngDecoder, xbuf, xread);
+            hr = OLEPictureImpl_LoadWICDecoder(This, &raw const GUID_ContainerFormatPng, xbuf, xread);
         }
         0xcdd7 => {
             hr = OLEPictureImpl_LoadAPM(This, xbuf, xread);
@@ -4887,23 +4952,28 @@ struct RGBQUAD {
     rgbRed: u8,
     rgbReserved: u8,
 }
+// wine-11.19: an HRESULT, and the buffer is freed when the second GetEnhMetaFileBits fails
+// (the old BOOL version leaked it).
 unsafe extern "C" fn serializeEMF(
     hemf: HENHMETAFILE,
     buf: *mut *mut ::core::ffi::c_void,
     size: *mut ::core::ffi::c_uint,
-) -> ::core::ffi::c_int {
-
+) -> HRESULT {
     *size = GetEnhMetaFileBits(hemf, 0, core::ptr::null_mut());
     if *size == 0 {
-        return 0;
+        return E_FAIL;
     }
 
     *buf = HeapAlloc(GetProcessHeap(), 0, *size as SIZE_T);
     if (*buf).is_null() {
-        return 0;
+        return E_OUTOFMEMORY;
     }
 
-    return (GetEnhMetaFileBits(hemf, *size, *buf as LPBYTE) != 0) as ::core::ffi::c_int;
+    if GetEnhMetaFileBits(hemf, *size, *buf as LPBYTE) == 0 {
+        HeapFree(GetProcessHeap(), 0, *buf);
+        return E_FAIL;
+    }
+    S_OK
 }
 stdmethod! {
 fn OLEPictureImpl_Save(
@@ -5060,13 +5130,12 @@ fn OLEPictureImpl_Save(
         }
         4 => {
             if (*This).bIsDirty != 0 || (*This).data.is_null() {
-                serializeResult = serializeEMF(
+                hResult = serializeEMF(
                     (*This).desc.__bindgen_anon_1.emf.as_ref().hemf,
                     core::ptr::addr_of_mut!(pIconData),
                     core::ptr::addr_of_mut!(iDataSize),
                 );
-                if serializeResult == 0 {
-                    hResult = E_FAIL;
+                if hResult != S_OK {
                     current_block_72 = 54079586644752974;
                 } else {
                     HeapFree(GetProcessHeap(), 0, (*This).data);
@@ -5274,13 +5343,13 @@ fn OLEPictureImpl_SaveAsFile(
                 return 0x80004005u32 as i32;
             }
             if (*This).bIsDirty != 0 || (*This).data.is_null() {
-                if serializeEMF(
+                let hr = serializeEMF(
                     (*This).desc.__bindgen_anon_1.emf.as_ref().hemf,
                     core::ptr::addr_of_mut!(data),
                     core::ptr::addr_of_mut!(data_size),
-                ) == 0
-                {
-                    return 0x80004005u32 as i32;
+                );
+                if hr != S_OK {
+                    return hr;
                 }
                 HeapFree(GetProcessHeap(), 0, (*This).data);
                 (*This).data = data;
@@ -5964,7 +6033,8 @@ pub unsafe extern "system" fn OleLoadPicturePath(
         file_candidate = szURLorPath as *mut WCHAR;
     }
 
-    if *file_candidate.offset(1) as ::core::ffi::c_int == ':' as i32 {
+    // wine-11.19: an empty candidate no longer reads past its terminator.
+    if *file_candidate.offset(0) != 0 && *file_candidate.offset(1) as ::core::ffi::c_int == ':' as i32 {
         hRes = create_stream(file_candidate, core::ptr::addr_of_mut!(stream));
         if hRes < 0 {
             return INET_E_RESOURCE_NOT_FOUND;

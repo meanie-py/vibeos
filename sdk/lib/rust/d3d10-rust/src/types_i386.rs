@@ -5,7 +5,6 @@
 // base field types resolved via the sibling -sys glob below (kernel: private
 // ntkrnl_sys::ddk; usermode: public ntdll_sys::nt — see USERMODE in the script).
 pub use ntdll_sys::nt::*;
-pub use winelist_rust::*;
 
 #[repr(C)]
 pub struct __BindgenUnionField<T>(::core::marker::PhantomData<T>);
@@ -72,111 +71,6 @@ pub const STGFMT_STORAGE: u32 = 0;
 pub const STGFMT_FILE: u32 = 3;
 pub const STGFMT_ANY: u32 = 4;
 pub const STGFMT_DOCFILE: u32 = 5;
-pub const D3D_FL9_1_REQ_TEXTURE1D_U_DIMENSION: u32 = 2048;
-pub const D3D_FL9_3_REQ_TEXTURE1D_U_DIMENSION: u32 = 4096;
-pub const D3D_FL9_1_REQ_TEXTURE2D_U_OR_V_DIMENSION: u32 = 2048;
-pub const D3D_FL9_3_REQ_TEXTURE2D_U_OR_V_DIMENSION: u32 = 4096;
-pub const D3D_FL9_1_REQ_TEXTURECUBE_DIMENSION: u32 = 512;
-pub const D3D_FL9_3_REQ_TEXTURECUBE_DIMENSION: u32 = 4096;
-pub const D3D_FL9_1_REQ_TEXTURE3D_U_V_OR_W_DIMENSION: u32 = 256;
-pub const D3D_FL9_1_DEFAULT_MAX_ANISOTROPY: u32 = 2;
-pub const D3D_FL9_1_IA_PRIMITIVE_MAX_COUNT: u32 = 65535;
-pub const D3D_FL9_2_IA_PRIMITIVE_MAX_COUNT: u32 = 1048575;
-pub const D3D_FL9_1_SIMULTANEOUS_RENDER_TARGET_COUNT: u32 = 1;
-pub const D3D_FL9_3_SIMULTANEOUS_RENDER_TARGET_COUNT: u32 = 4;
-pub const D3D_FL9_1_MAX_TEXTURE_REPEAT: u32 = 128;
-pub const D3D_FL9_2_MAX_TEXTURE_REPEAT: u32 = 2048;
-pub const D3D_FL9_3_MAX_TEXTURE_REPEAT: u32 = 8192;
-pub const D3D_SHADER_REQUIRES_DOUBLES: u32 = 1;
-pub const D3D_SHADER_REQUIRES_EARLY_DEPTH_STENCIL: u32 = 2;
-pub const D3D_SHADER_REQUIRES_UAVS_AT_EVERY_STAGE: u32 = 4;
-pub const D3D_SHADER_REQUIRES_64_UAVS: u32 = 8;
-pub const D3D_SHADER_REQUIRES_MINIMUM_PRECISION: u32 = 16;
-pub const D3D_SHADER_REQUIRES_11_1_DOUBLE_EXTENSIONS: u32 = 32;
-pub const D3D_SHADER_REQUIRES_11_1_SHADER_EXTENSIONS: u32 = 64;
-pub const D3D_SHADER_REQUIRES_LEVEL_9_COMPARISON_FILTERING: u32 = 128;
-pub const D3D_SHADER_REQUIRES_TILED_RESOURCES: u32 = 256;
-pub const D3DCOMPILER_DLL_W: &[u16; 19] = &[0x0064, 0x0033, 0x0064, 0x0063, 0x006F, 0x006D, 0x0070, 0x0069, 0x006C, 0x0065, 0x0072, 0x005F, 0x0034, 0x0037, 0x002E, 0x0064, 0x006C, 0x006C, 0x0000]; // L"d3dcompiler_47.dll"
-pub const D3DCOMPILER_DLL_A: &[u8; 19] = b"d3dcompiler_47.dll\0";
-pub const D3DCOMPILE_DEBUG: u32 = 1;
-pub const D3DCOMPILE_SKIP_VALIDATION: u32 = 2;
-pub const D3DCOMPILE_SKIP_OPTIMIZATION: u32 = 4;
-pub const D3DCOMPILE_PACK_MATRIX_ROW_MAJOR: u32 = 8;
-pub const D3DCOMPILE_PACK_MATRIX_COLUMN_MAJOR: u32 = 16;
-pub const D3DCOMPILE_PARTIAL_PRECISION: u32 = 32;
-pub const D3DCOMPILE_FORCE_VS_SOFTWARE_NO_OPT: u32 = 64;
-pub const D3DCOMPILE_FORCE_PS_SOFTWARE_NO_OPT: u32 = 128;
-pub const D3DCOMPILE_NO_PRESHADER: u32 = 256;
-pub const D3DCOMPILE_AVOID_FLOW_CONTROL: u32 = 512;
-pub const D3DCOMPILE_PREFER_FLOW_CONTROL: u32 = 1024;
-pub const D3DCOMPILE_ENABLE_STRICTNESS: u32 = 2048;
-pub const D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY: u32 = 4096;
-pub const D3DCOMPILE_IEEE_STRICTNESS: u32 = 8192;
-pub const D3DCOMPILE_OPTIMIZATION_LEVEL0: u32 = 16384;
-pub const D3DCOMPILE_OPTIMIZATION_LEVEL1: u32 = 0;
-pub const D3DCOMPILE_OPTIMIZATION_LEVEL2: u32 = 49152;
-pub const D3DCOMPILE_OPTIMIZATION_LEVEL3: u32 = 32768;
-pub const D3DCOMPILE_RESERVED16: u32 = 65536;
-pub const D3DCOMPILE_RESERVED17: u32 = 131072;
-pub const D3DCOMPILE_WARNINGS_ARE_ERRORS: u32 = 262144;
-pub const D3DCOMPILE_RESOURCES_MAY_ALIAS: u32 = 524288;
-pub const D3DCOMPILE_ENABLE_UNBOUNDED_DESCRIPTOR_TABLES: u32 = 1048576;
-pub const D3DCOMPILE_ALL_RESOURCES_BOUND: u32 = 2097152;
-pub const D3DCOMPILE_DEBUG_NAME_FOR_SOURCE: u32 = 4194304;
-pub const D3DCOMPILE_DEBUG_NAME_FOR_BINARY: u32 = 8388608;
-pub const D3DCOMPILE_EFFECT_CHILD_EFFECT: u32 = 1;
-pub const D3DCOMPILE_EFFECT_ALLOW_SLOW_OPS: u32 = 2;
-pub const D3DCOMPILE_FLAGS2_FORCE_ROOT_SIGNATURE_LATEST: u32 = 0;
-pub const D3DCOMPILE_FLAGS2_FORCE_ROOT_SIGNATURE_1_0: u32 = 16;
-pub const D3DCOMPILE_FLAGS2_FORCE_ROOT_SIGNATURE_1_1: u32 = 32;
-pub const D3D_DISASM_ENABLE_COLOR_CODE: u32 = 1;
-pub const D3D_DISASM_ENABLE_DEFAULT_VALUE_PRINTS: u32 = 2;
-pub const D3D_DISASM_ENABLE_INSTRUCTION_NUMBERING: u32 = 4;
-pub const D3D_DISASM_ENABLE_INSTRUCTION_CYCLE: u32 = 8;
-pub const D3D_DISASM_DISABLE_DEBUG_INFO: u32 = 16;
-pub const D3D_DISASM_ENABLE_INSTRUCTION_OFFSET: u32 = 32;
-pub const D3D_DISASM_INSTRUCTION_ONLY: u32 = 64;
-pub const D3D_DISASM_PRINT_HEX_LITERALS: u32 = 128;
-pub const VKD3D_SHADER_DUMMY_SAMPLER_INDEX: i32 = -1;
-pub const VKD3D_SHADER_SWIZZLE_MASK: u32 = 255;
-pub const D3DERR_INVALIDCALL: u32 = 2289436780;
-pub const MAX_SRC_REGS: u32 = 4;
-pub const MESSAGEBUFFER_INITIAL_SIZE: u32 = 256;
-pub const SWIZZLE_ERR: i32 = -1;
-pub const BWRITERSP_WRITEMASK_0: u32 = 1;
-pub const BWRITERSP_WRITEMASK_1: u32 = 2;
-pub const BWRITERSP_WRITEMASK_2: u32 = 4;
-pub const BWRITERSP_WRITEMASK_3: u32 = 8;
-pub const BWRITERSP_WRITEMASK_ALL: u32 = 15;
-pub const BWRITERSI_TEXLD_PROJECT: u32 = 1;
-pub const BWRITERSI_TEXLD_BIAS: u32 = 2;
-pub const BWRITER_SM1_VS: u32 = 65534;
-pub const BWRITER_SM1_PS: u32 = 65535;
-pub const BWRITERVS_X_X: u32 = 0;
-pub const BWRITERVS_X_Y: u32 = 1;
-pub const BWRITERVS_X_Z: u32 = 2;
-pub const BWRITERVS_X_W: u32 = 3;
-pub const BWRITERVS_Y_X: u32 = 0;
-pub const BWRITERVS_Y_Y: u32 = 4;
-pub const BWRITERVS_Y_Z: u32 = 8;
-pub const BWRITERVS_Y_W: u32 = 12;
-pub const BWRITERVS_Z_X: u32 = 0;
-pub const BWRITERVS_Z_Y: u32 = 16;
-pub const BWRITERVS_Z_Z: u32 = 32;
-pub const BWRITERVS_Z_W: u32 = 48;
-pub const BWRITERVS_W_X: u32 = 0;
-pub const BWRITERVS_W_Y: u32 = 64;
-pub const BWRITERVS_W_Z: u32 = 128;
-pub const BWRITERVS_W_W: u32 = 192;
-pub const BWRITERVS_NOSWIZZLE: u32 = 228;
-pub const BWRITERVS_SWIZZLE_X: u32 = 0;
-pub const BWRITERVS_SWIZZLE_Y: u32 = 85;
-pub const BWRITERVS_SWIZZLE_Z: u32 = 170;
-pub const BWRITERVS_SWIZZLE_W: u32 = 255;
-pub const T0_REG: u32 = 2;
-pub const T1_REG: u32 = 3;
-pub const T2_REG: u32 = 4;
-pub const T3_REG: u32 = 5;
 pub const DXGI_FORMAT_DEFINED: u32 = 1;
 pub const _FACDXGI: u32 = 2170;
 pub const DXGI_CPU_ACCESS_NONE: u32 = 0;
@@ -206,6 +100,21 @@ pub const DXGI_MWA_NO_WINDOW_CHANGES: u32 = 1;
 pub const DXGI_MWA_NO_ALT_ENTER: u32 = 2;
 pub const DXGI_MWA_NO_PRINT_SCREEN: u32 = 4;
 pub const DXGI_MWA_VALID: u32 = 7;
+pub const D3D_FL9_1_REQ_TEXTURE1D_U_DIMENSION: u32 = 2048;
+pub const D3D_FL9_3_REQ_TEXTURE1D_U_DIMENSION: u32 = 4096;
+pub const D3D_FL9_1_REQ_TEXTURE2D_U_OR_V_DIMENSION: u32 = 2048;
+pub const D3D_FL9_3_REQ_TEXTURE2D_U_OR_V_DIMENSION: u32 = 4096;
+pub const D3D_FL9_1_REQ_TEXTURECUBE_DIMENSION: u32 = 512;
+pub const D3D_FL9_3_REQ_TEXTURECUBE_DIMENSION: u32 = 4096;
+pub const D3D_FL9_1_REQ_TEXTURE3D_U_V_OR_W_DIMENSION: u32 = 256;
+pub const D3D_FL9_1_DEFAULT_MAX_ANISOTROPY: u32 = 2;
+pub const D3D_FL9_1_IA_PRIMITIVE_MAX_COUNT: u32 = 65535;
+pub const D3D_FL9_2_IA_PRIMITIVE_MAX_COUNT: u32 = 1048575;
+pub const D3D_FL9_1_SIMULTANEOUS_RENDER_TARGET_COUNT: u32 = 1;
+pub const D3D_FL9_3_SIMULTANEOUS_RENDER_TARGET_COUNT: u32 = 4;
+pub const D3D_FL9_1_MAX_TEXTURE_REPEAT: u32 = 128;
+pub const D3D_FL9_2_MAX_TEXTURE_REPEAT: u32 = 2048;
+pub const D3D_FL9_3_MAX_TEXTURE_REPEAT: u32 = 8192;
 pub const D3D10_DEFAULT_BLEND_FACTOR_ALPHA: f64 = 1.0;
 pub const D3D10_DEFAULT_BLEND_FACTOR_BLUE: f64 = 1.0;
 pub const D3D10_DEFAULT_BLEND_FACTOR_GREEN: f64 = 1.0;
@@ -425,31 +334,56 @@ pub const _FACD3D10: u32 = 2169;
 pub const _FACD3D10DEBUG: u32 = 2170;
 pub const D3D10_FILTER_TYPE_MASK: u32 = 3;
 pub const D3D10_SDK_VERSION: u32 = 29;
-pub const D3D10_SHADER_DEBUG: u32 = 1;
-pub const D3D10_SHADER_SKIP_VALIDATION: u32 = 2;
-pub const D3D10_SHADER_SKIP_OPTIMIZATION: u32 = 4;
-pub const D3D10_SHADER_PACK_MATRIX_ROW_MAJOR: u32 = 8;
-pub const D3D10_SHADER_PACK_MATRIX_COLUMN_MAJOR: u32 = 16;
-pub const D3D10_SHADER_PARTIAL_PRECISION: u32 = 32;
-pub const D3D10_SHADER_FORCE_VS_SOFTWARE_NO_OPT: u32 = 64;
-pub const D3D10_SHADER_FORCE_PS_SOFTWARE_NO_OPT: u32 = 128;
-pub const D3D10_SHADER_NO_PRESHADER: u32 = 256;
-pub const D3D10_SHADER_AVOID_FLOW_CONTROL: u32 = 512;
-pub const D3D10_SHADER_PREFER_FLOW_CONTROL: u32 = 1024;
-pub const D3D10_SHADER_ENABLE_STRICTNESS: u32 = 2048;
-pub const D3D10_SHADER_ENABLE_BACKWARDS_COMPATIBILITY: u32 = 4096;
-pub const D3D10_SHADER_IEEE_STRICTNESS: u32 = 8192;
-pub const D3D10_SHADER_WARNINGS_ARE_ERRORS: u32 = 262144;
-pub const D3D10_SHADER_OPTIMIZATION_LEVEL0: u32 = 16384;
-pub const D3D10_SHADER_OPTIMIZATION_LEVEL1: u32 = 0;
-pub const D3D10_SHADER_OPTIMIZATION_LEVEL2: u32 = 49152;
-pub const D3D10_SHADER_OPTIMIZATION_LEVEL3: u32 = 32768;
 pub const D3D10_EFFECT_VARIABLE_POOLED: u32 = 1;
 pub const D3D10_EFFECT_VARIABLE_ANNOTATION: u32 = 2;
 pub const D3D10_EFFECT_VARIABLE_EXPLICIT_BIND_POINT: u32 = 4;
 pub const D3D10_EFFECT_COMPILE_CHILD_EFFECT: u32 = 1;
 pub const D3D10_EFFECT_COMPILE_ALLOW_SLOW_OPS: u32 = 2;
 pub const D3D10_EFFECT_SINGLE_THREADED: u32 = 8;
+pub const D3DCOMPILER_DLL_W: &[u16; 19] = &[0x0064, 0x0033, 0x0064, 0x0063, 0x006F, 0x006D, 0x0070, 0x0069, 0x006C, 0x0065, 0x0072, 0x005F, 0x0034, 0x0037, 0x002E, 0x0064, 0x006C, 0x006C, 0x0000]; // L"d3dcompiler_47.dll"
+pub const D3DCOMPILER_DLL_A: &[u8; 19] = b"d3dcompiler_47.dll\0";
+pub const D3DCOMPILE_DEBUG: u32 = 1;
+pub const D3DCOMPILE_SKIP_VALIDATION: u32 = 2;
+pub const D3DCOMPILE_SKIP_OPTIMIZATION: u32 = 4;
+pub const D3DCOMPILE_PACK_MATRIX_ROW_MAJOR: u32 = 8;
+pub const D3DCOMPILE_PACK_MATRIX_COLUMN_MAJOR: u32 = 16;
+pub const D3DCOMPILE_PARTIAL_PRECISION: u32 = 32;
+pub const D3DCOMPILE_FORCE_VS_SOFTWARE_NO_OPT: u32 = 64;
+pub const D3DCOMPILE_FORCE_PS_SOFTWARE_NO_OPT: u32 = 128;
+pub const D3DCOMPILE_NO_PRESHADER: u32 = 256;
+pub const D3DCOMPILE_AVOID_FLOW_CONTROL: u32 = 512;
+pub const D3DCOMPILE_PREFER_FLOW_CONTROL: u32 = 1024;
+pub const D3DCOMPILE_ENABLE_STRICTNESS: u32 = 2048;
+pub const D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY: u32 = 4096;
+pub const D3DCOMPILE_IEEE_STRICTNESS: u32 = 8192;
+pub const D3DCOMPILE_OPTIMIZATION_LEVEL0: u32 = 16384;
+pub const D3DCOMPILE_OPTIMIZATION_LEVEL1: u32 = 0;
+pub const D3DCOMPILE_OPTIMIZATION_LEVEL2: u32 = 49152;
+pub const D3DCOMPILE_OPTIMIZATION_LEVEL3: u32 = 32768;
+pub const D3DCOMPILE_RESERVED16: u32 = 65536;
+pub const D3DCOMPILE_RESERVED17: u32 = 131072;
+pub const D3DCOMPILE_WARNINGS_ARE_ERRORS: u32 = 262144;
+pub const D3DCOMPILE_RESOURCES_MAY_ALIAS: u32 = 524288;
+pub const D3DCOMPILE_ENABLE_UNBOUNDED_DESCRIPTOR_TABLES: u32 = 1048576;
+pub const D3DCOMPILE_ALL_RESOURCES_BOUND: u32 = 2097152;
+pub const D3DCOMPILE_DEBUG_NAME_FOR_SOURCE: u32 = 4194304;
+pub const D3DCOMPILE_DEBUG_NAME_FOR_BINARY: u32 = 8388608;
+pub const D3DCOMPILE_EFFECT_CHILD_EFFECT: u32 = 1;
+pub const D3DCOMPILE_EFFECT_ALLOW_SLOW_OPS: u32 = 2;
+pub const D3DCOMPILE_FLAGS2_FORCE_ROOT_SIGNATURE_LATEST: u32 = 0;
+pub const D3DCOMPILE_FLAGS2_FORCE_ROOT_SIGNATURE_1_0: u32 = 16;
+pub const D3DCOMPILE_FLAGS2_FORCE_ROOT_SIGNATURE_1_1: u32 = 32;
+pub const D3D_DISASM_ENABLE_COLOR_CODE: u32 = 1;
+pub const D3D_DISASM_ENABLE_DEFAULT_VALUE_PRINTS: u32 = 2;
+pub const D3D_DISASM_ENABLE_INSTRUCTION_NUMBERING: u32 = 4;
+pub const D3D_DISASM_ENABLE_INSTRUCTION_CYCLE: u32 = 8;
+pub const D3D_DISASM_DISABLE_DEBUG_INFO: u32 = 16;
+pub const D3D_DISASM_ENABLE_INSTRUCTION_OFFSET: u32 = 32;
+pub const D3D_DISASM_INSTRUCTION_ONLY: u32 = 64;
+pub const D3D_DISASM_PRINT_HEX_LITERALS: u32 = 128;
+pub const D3DERR_INVALIDCALL: u32 = 2289436780;
+pub const VKD3D_SHADER_DUMMY_SAMPLER_INDEX: i32 = -1;
+pub const VKD3D_SHADER_SWIZZLE_MASK: u32 = 255;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct rb_entry {
@@ -1148,6 +1082,644 @@ pub struct tagSTGOPTIONS {
     pub pwcsTemplateFile: *const WCHAR,
 }
 pub type STGOPTIONS = tagSTGOPTIONS;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_SAMPLE_DESC {
+    pub Count: UINT,
+    pub Quality: UINT,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_RATIONAL {
+    pub Numerator: UINT,
+    pub Denominator: UINT,
+}
+pub const DXGI_FORMAT_DXGI_FORMAT_UNKNOWN: DXGI_FORMAT = 0;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32A32_TYPELESS: DXGI_FORMAT = 1;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32A32_FLOAT: DXGI_FORMAT = 2;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32A32_UINT: DXGI_FORMAT = 3;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32A32_SINT: DXGI_FORMAT = 4;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32_TYPELESS: DXGI_FORMAT = 5;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32_FLOAT: DXGI_FORMAT = 6;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32_UINT: DXGI_FORMAT = 7;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32_SINT: DXGI_FORMAT = 8;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_TYPELESS: DXGI_FORMAT = 9;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_FLOAT: DXGI_FORMAT = 10;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_UNORM: DXGI_FORMAT = 11;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_UINT: DXGI_FORMAT = 12;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_SNORM: DXGI_FORMAT = 13;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_SINT: DXGI_FORMAT = 14;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32_TYPELESS: DXGI_FORMAT = 15;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32_FLOAT: DXGI_FORMAT = 16;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32_UINT: DXGI_FORMAT = 17;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G32_SINT: DXGI_FORMAT = 18;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32G8X24_TYPELESS: DXGI_FORMAT = 19;
+pub const DXGI_FORMAT_DXGI_FORMAT_D32_FLOAT_S8X24_UINT: DXGI_FORMAT = 20;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS: DXGI_FORMAT = 21;
+pub const DXGI_FORMAT_DXGI_FORMAT_X32_TYPELESS_G8X24_UINT: DXGI_FORMAT = 22;
+pub const DXGI_FORMAT_DXGI_FORMAT_R10G10B10A2_TYPELESS: DXGI_FORMAT = 23;
+pub const DXGI_FORMAT_DXGI_FORMAT_R10G10B10A2_UNORM: DXGI_FORMAT = 24;
+pub const DXGI_FORMAT_DXGI_FORMAT_R10G10B10A2_UINT: DXGI_FORMAT = 25;
+pub const DXGI_FORMAT_DXGI_FORMAT_R11G11B10_FLOAT: DXGI_FORMAT = 26;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_TYPELESS: DXGI_FORMAT = 27;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_UNORM: DXGI_FORMAT = 28;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: DXGI_FORMAT = 29;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_UINT: DXGI_FORMAT = 30;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_SNORM: DXGI_FORMAT = 31;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_SINT: DXGI_FORMAT = 32;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_TYPELESS: DXGI_FORMAT = 33;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_FLOAT: DXGI_FORMAT = 34;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_UNORM: DXGI_FORMAT = 35;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_UINT: DXGI_FORMAT = 36;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_SNORM: DXGI_FORMAT = 37;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_SINT: DXGI_FORMAT = 38;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32_TYPELESS: DXGI_FORMAT = 39;
+pub const DXGI_FORMAT_DXGI_FORMAT_D32_FLOAT: DXGI_FORMAT = 40;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32_FLOAT: DXGI_FORMAT = 41;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32_UINT: DXGI_FORMAT = 42;
+pub const DXGI_FORMAT_DXGI_FORMAT_R32_SINT: DXGI_FORMAT = 43;
+pub const DXGI_FORMAT_DXGI_FORMAT_R24G8_TYPELESS: DXGI_FORMAT = 44;
+pub const DXGI_FORMAT_DXGI_FORMAT_D24_UNORM_S8_UINT: DXGI_FORMAT = 45;
+pub const DXGI_FORMAT_DXGI_FORMAT_R24_UNORM_X8_TYPELESS: DXGI_FORMAT = 46;
+pub const DXGI_FORMAT_DXGI_FORMAT_X24_TYPELESS_G8_UINT: DXGI_FORMAT = 47;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_TYPELESS: DXGI_FORMAT = 48;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_UNORM: DXGI_FORMAT = 49;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_UINT: DXGI_FORMAT = 50;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_SNORM: DXGI_FORMAT = 51;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_SINT: DXGI_FORMAT = 52;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16_TYPELESS: DXGI_FORMAT = 53;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16_FLOAT: DXGI_FORMAT = 54;
+pub const DXGI_FORMAT_DXGI_FORMAT_D16_UNORM: DXGI_FORMAT = 55;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16_UNORM: DXGI_FORMAT = 56;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16_UINT: DXGI_FORMAT = 57;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16_SNORM: DXGI_FORMAT = 58;
+pub const DXGI_FORMAT_DXGI_FORMAT_R16_SINT: DXGI_FORMAT = 59;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8_TYPELESS: DXGI_FORMAT = 60;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8_UNORM: DXGI_FORMAT = 61;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8_UINT: DXGI_FORMAT = 62;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8_SNORM: DXGI_FORMAT = 63;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8_SINT: DXGI_FORMAT = 64;
+pub const DXGI_FORMAT_DXGI_FORMAT_A8_UNORM: DXGI_FORMAT = 65;
+pub const DXGI_FORMAT_DXGI_FORMAT_R1_UNORM: DXGI_FORMAT = 66;
+pub const DXGI_FORMAT_DXGI_FORMAT_R9G9B9E5_SHAREDEXP: DXGI_FORMAT = 67;
+pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_B8G8_UNORM: DXGI_FORMAT = 68;
+pub const DXGI_FORMAT_DXGI_FORMAT_G8R8_G8B8_UNORM: DXGI_FORMAT = 69;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC1_TYPELESS: DXGI_FORMAT = 70;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC1_UNORM: DXGI_FORMAT = 71;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC1_UNORM_SRGB: DXGI_FORMAT = 72;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC2_TYPELESS: DXGI_FORMAT = 73;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC2_UNORM: DXGI_FORMAT = 74;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC2_UNORM_SRGB: DXGI_FORMAT = 75;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC3_TYPELESS: DXGI_FORMAT = 76;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC3_UNORM: DXGI_FORMAT = 77;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC3_UNORM_SRGB: DXGI_FORMAT = 78;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC4_TYPELESS: DXGI_FORMAT = 79;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC4_UNORM: DXGI_FORMAT = 80;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC4_SNORM: DXGI_FORMAT = 81;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC5_TYPELESS: DXGI_FORMAT = 82;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC5_UNORM: DXGI_FORMAT = 83;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC5_SNORM: DXGI_FORMAT = 84;
+pub const DXGI_FORMAT_DXGI_FORMAT_B5G6R5_UNORM: DXGI_FORMAT = 85;
+pub const DXGI_FORMAT_DXGI_FORMAT_B5G5R5A1_UNORM: DXGI_FORMAT = 86;
+pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8A8_UNORM: DXGI_FORMAT = 87;
+pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8X8_UNORM: DXGI_FORMAT = 88;
+pub const DXGI_FORMAT_DXGI_FORMAT_R10G10B10_XR_BIAS_A2_UNORM: DXGI_FORMAT = 89;
+pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8A8_TYPELESS: DXGI_FORMAT = 90;
+pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: DXGI_FORMAT = 91;
+pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8X8_TYPELESS: DXGI_FORMAT = 92;
+pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8X8_UNORM_SRGB: DXGI_FORMAT = 93;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC6H_TYPELESS: DXGI_FORMAT = 94;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC6H_UF16: DXGI_FORMAT = 95;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC6H_SF16: DXGI_FORMAT = 96;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC7_TYPELESS: DXGI_FORMAT = 97;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC7_UNORM: DXGI_FORMAT = 98;
+pub const DXGI_FORMAT_DXGI_FORMAT_BC7_UNORM_SRGB: DXGI_FORMAT = 99;
+pub const DXGI_FORMAT_DXGI_FORMAT_AYUV: DXGI_FORMAT = 100;
+pub const DXGI_FORMAT_DXGI_FORMAT_Y410: DXGI_FORMAT = 101;
+pub const DXGI_FORMAT_DXGI_FORMAT_Y416: DXGI_FORMAT = 102;
+pub const DXGI_FORMAT_DXGI_FORMAT_NV12: DXGI_FORMAT = 103;
+pub const DXGI_FORMAT_DXGI_FORMAT_P010: DXGI_FORMAT = 104;
+pub const DXGI_FORMAT_DXGI_FORMAT_P016: DXGI_FORMAT = 105;
+pub const DXGI_FORMAT_DXGI_FORMAT_420_OPAQUE: DXGI_FORMAT = 106;
+pub const DXGI_FORMAT_DXGI_FORMAT_YUY2: DXGI_FORMAT = 107;
+pub const DXGI_FORMAT_DXGI_FORMAT_Y210: DXGI_FORMAT = 108;
+pub const DXGI_FORMAT_DXGI_FORMAT_Y216: DXGI_FORMAT = 109;
+pub const DXGI_FORMAT_DXGI_FORMAT_NV11: DXGI_FORMAT = 110;
+pub const DXGI_FORMAT_DXGI_FORMAT_AI44: DXGI_FORMAT = 111;
+pub const DXGI_FORMAT_DXGI_FORMAT_IA44: DXGI_FORMAT = 112;
+pub const DXGI_FORMAT_DXGI_FORMAT_P8: DXGI_FORMAT = 113;
+pub const DXGI_FORMAT_DXGI_FORMAT_A8P8: DXGI_FORMAT = 114;
+pub const DXGI_FORMAT_DXGI_FORMAT_B4G4R4A4_UNORM: DXGI_FORMAT = 115;
+pub const DXGI_FORMAT_DXGI_FORMAT_P208: DXGI_FORMAT = 130;
+pub const DXGI_FORMAT_DXGI_FORMAT_V208: DXGI_FORMAT = 131;
+pub const DXGI_FORMAT_DXGI_FORMAT_V408: DXGI_FORMAT = 132;
+pub const DXGI_FORMAT_DXGI_FORMAT_FORCE_UINT: DXGI_FORMAT = 4294967295;
+pub type DXGI_FORMAT = ::core::ffi::c_uint;
+pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_UNSPECIFIED: DXGI_MODE_ROTATION = 0;
+pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_IDENTITY: DXGI_MODE_ROTATION = 1;
+pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_ROTATE90: DXGI_MODE_ROTATION = 2;
+pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_ROTATE180: DXGI_MODE_ROTATION = 3;
+pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_ROTATE270: DXGI_MODE_ROTATION = 4;
+pub type DXGI_MODE_ROTATION = ::core::ffi::c_uint;
+pub const DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED: DXGI_MODE_SCANLINE_ORDER =
+    0;
+pub const DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_PROGRESSIVE: DXGI_MODE_SCANLINE_ORDER =
+    1;
+pub const DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_UPPER_FIELD_FIRST:
+    DXGI_MODE_SCANLINE_ORDER = 2;
+pub const DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_LOWER_FIELD_FIRST:
+    DXGI_MODE_SCANLINE_ORDER = 3;
+pub type DXGI_MODE_SCANLINE_ORDER = ::core::ffi::c_uint;
+pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_UNSPECIFIED: DXGI_MODE_SCALING = 0;
+pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_CENTERED: DXGI_MODE_SCALING = 1;
+pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_STRETCHED: DXGI_MODE_SCALING = 2;
+pub type DXGI_MODE_SCALING = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_MODE_DESC {
+    pub Width: UINT,
+    pub Height: UINT,
+    pub RefreshRate: DXGI_RATIONAL,
+    pub Format: DXGI_FORMAT,
+    pub ScanlineOrdering: DXGI_MODE_SCANLINE_ORDER,
+    pub Scaling: DXGI_MODE_SCALING,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_GAMMA_CONTROL_CAPABILITIES {
+    pub ScaleAndOffsetSupported: BOOL,
+    pub MaxConvertedValue: f32,
+    pub MinConvertedValue: f32,
+    pub NumGammaControlPoints: UINT,
+    pub ControlPointPositions: [f32; 1025usize],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct DXGI_RGB {
+    pub Red: f32,
+    pub Green: f32,
+    pub Blue: f32,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct DXGI_GAMMA_CONTROL {
+    pub Scale: DXGI_RGB,
+    pub Offset: DXGI_RGB,
+    pub GammaCurve: [DXGI_RGB; 1025usize],
+}
+pub type DXGI_USAGE = UINT;
+pub const DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_DISCARD: DXGI_SWAP_EFFECT = 0;
+pub const DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_SEQUENTIAL: DXGI_SWAP_EFFECT = 1;
+pub const DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL: DXGI_SWAP_EFFECT = 3;
+pub const DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_FLIP_DISCARD: DXGI_SWAP_EFFECT = 4;
+pub type DXGI_SWAP_EFFECT = ::core::ffi::c_uint;
+pub const DXGI_RESIDENCY_DXGI_RESIDENCY_FULLY_RESIDENT: DXGI_RESIDENCY = 1;
+pub const DXGI_RESIDENCY_DXGI_RESIDENCY_RESIDENT_IN_SHARED_MEMORY: DXGI_RESIDENCY = 2;
+pub const DXGI_RESIDENCY_DXGI_RESIDENCY_EVICTED_TO_DISK: DXGI_RESIDENCY = 3;
+pub type DXGI_RESIDENCY = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_SURFACE_DESC {
+    pub Width: UINT,
+    pub Height: UINT,
+    pub Format: DXGI_FORMAT,
+    pub SampleDesc: DXGI_SAMPLE_DESC,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_MAPPED_RECT {
+    pub Pitch: INT,
+    pub pBits: *mut BYTE,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_OUTPUT_DESC {
+    pub DeviceName: [WCHAR; 32usize],
+    pub DesktopCoordinates: RECT,
+    pub AttachedToDesktop: BOOL,
+    pub Rotation: DXGI_MODE_ROTATION,
+    pub Monitor: HMONITOR,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_FRAME_STATISTICS {
+    pub PresentCount: UINT,
+    pub PresentRefreshCount: UINT,
+    pub SyncRefreshCount: UINT,
+    pub SyncQPCTime: LARGE_INTEGER,
+    pub SyncGPUTime: LARGE_INTEGER,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_ADAPTER_DESC {
+    pub Description: [WCHAR; 128usize],
+    pub VendorId: UINT,
+    pub DeviceId: UINT,
+    pub SubSysId: UINT,
+    pub Revision: UINT,
+    pub DedicatedVideoMemory: SIZE_T,
+    pub DedicatedSystemMemory: SIZE_T,
+    pub SharedSystemMemory: SIZE_T,
+    pub AdapterLuid: LUID,
+}
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_NONPREROTATED: DXGI_SWAP_CHAIN_FLAG = 1;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH: DXGI_SWAP_CHAIN_FLAG = 2;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE: DXGI_SWAP_CHAIN_FLAG = 4;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_RESTRICTED_CONTENT: DXGI_SWAP_CHAIN_FLAG = 8;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_RESTRICT_SHARED_RESOURCE_DRIVER:
+    DXGI_SWAP_CHAIN_FLAG = 16;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_DISPLAY_ONLY: DXGI_SWAP_CHAIN_FLAG = 32;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT:
+    DXGI_SWAP_CHAIN_FLAG = 64;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_FOREGROUND_LAYER: DXGI_SWAP_CHAIN_FLAG = 128;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_FULLSCREEN_VIDEO: DXGI_SWAP_CHAIN_FLAG = 256;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_YUV_VIDEO: DXGI_SWAP_CHAIN_FLAG = 512;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_HW_PROTECTED: DXGI_SWAP_CHAIN_FLAG = 1024;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING: DXGI_SWAP_CHAIN_FLAG = 2048;
+pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_RESTRICTED_TO_ALL_HOLOGRAPHIC_DISPLAYS:
+    DXGI_SWAP_CHAIN_FLAG = 4096;
+pub type DXGI_SWAP_CHAIN_FLAG = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_SWAP_CHAIN_DESC {
+    pub BufferDesc: DXGI_MODE_DESC,
+    pub SampleDesc: DXGI_SAMPLE_DESC,
+    pub BufferUsage: DXGI_USAGE,
+    pub BufferCount: UINT,
+    pub OutputWindow: HWND,
+    pub Windowed: BOOL,
+    pub SwapEffect: DXGI_SWAP_EFFECT,
+    pub Flags: UINT,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_SHARED_RESOURCE {
+    pub Handle: HANDLE,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIObject: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIObjectVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIObject) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIObject) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIObject {
+    pub lpVtbl: *const IDXGIObjectVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIDeviceSubObject: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIDeviceSubObjectVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDeviceSubObject) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDeviceSubObject) -> ULONG, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIDeviceSubObject {
+    pub lpVtbl: *const IDXGIDeviceSubObjectVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIResource: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIResourceVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIResource) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIResource) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetSharedHandle: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, pSharedHandle: *mut HANDLE) -> HRESULT, >,
+    pub GetUsage: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, pUsage: *mut DXGI_USAGE) -> HRESULT, >,
+    pub SetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, EvictionPriority: UINT) -> HRESULT, >,
+    pub GetEvictionPriority: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, pEvictionPriority: *mut UINT, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIResource {
+    pub lpVtbl: *const IDXGIResourceVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIKeyedMutex: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIKeyedMutexVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIKeyedMutex) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIKeyedMutex) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AcquireSync: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, Key: UINT64, dwMilliseconds: DWORD, ) -> HRESULT, >,
+    pub ReleaseSync: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIKeyedMutex, Key: UINT64) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIKeyedMutex {
+    pub lpVtbl: *const IDXGIKeyedMutexVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGISurface: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGISurfaceVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, desc: *mut DXGI_SURFACE_DESC, ) -> HRESULT, >,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, mapped_rect: *mut DXGI_MAPPED_RECT, flags: UINT, ) -> HRESULT, >,
+    pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> HRESULT>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGISurface {
+    pub lpVtbl: *const IDXGISurfaceVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGISurface1: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGISurface1Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, desc: *mut DXGI_SURFACE_DESC, ) -> HRESULT, >,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, mapped_rect: *mut DXGI_MAPPED_RECT, flags: UINT, ) -> HRESULT, >,
+    pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> HRESULT>,
+    pub GetDC: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, discard: BOOL, hdc: *mut HDC, ) -> HRESULT, >,
+    pub ReleaseDC: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISurface1, dirty_rect: *mut RECT) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGISurface1 {
+    pub lpVtbl: *const IDXGISurface1Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIOutput: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIOutputVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, desc: *mut DXGI_OUTPUT_DESC) -> HRESULT, >,
+    pub GetDisplayModeList: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, format: DXGI_FORMAT, flags: UINT, mode_count: *mut UINT, desc: *mut DXGI_MODE_DESC, ) -> HRESULT, >,
+    pub FindClosestMatchingMode: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, mode: *const DXGI_MODE_DESC, closest_match: *mut DXGI_MODE_DESC, device: *mut IUnknown, ) -> HRESULT, >,
+    pub WaitForVBlank: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> HRESULT>,
+    pub TakeOwnership: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, device: *mut IUnknown, exclusive: BOOL, ) -> HRESULT, >,
+    pub ReleaseOwnership: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput)>,
+    pub GetGammaControlCapabilities: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_caps: *mut DXGI_GAMMA_CONTROL_CAPABILITIES, ) -> HRESULT, >,
+    pub SetGammaControl: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_control: *const DXGI_GAMMA_CONTROL, ) -> HRESULT, >,
+    pub GetGammaControl: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_control: *mut DXGI_GAMMA_CONTROL, ) -> HRESULT, >,
+    pub SetDisplaySurface: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, surface: *mut IDXGISurface) -> HRESULT, >,
+    pub GetDisplaySurfaceData: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, surface: *mut IDXGISurface) -> HRESULT, >,
+    pub GetFrameStatistics: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, stats: *mut DXGI_FRAME_STATISTICS, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIOutput {
+    pub lpVtbl: *const IDXGIOutputVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIAdapter: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIAdapterVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub EnumOutputs: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, output_idx: UINT, output: *mut *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, desc: *mut DXGI_ADAPTER_DESC, ) -> HRESULT, >,
+    pub CheckInterfaceSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, umd_version: *mut LARGE_INTEGER, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIAdapter {
+    pub lpVtbl: *const IDXGIAdapterVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGISwapChain: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGISwapChainVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISwapChain) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISwapChain) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub Present: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, sync_interval: UINT, flags: UINT, ) -> HRESULT, >,
+    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, buffer_idx: UINT, riid: *const IID, surface: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetFullscreenState: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, fullscreen: BOOL, target: *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetFullscreenState: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, fullscreen: *mut BOOL, target: *mut *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, desc: *mut DXGI_SWAP_CHAIN_DESC, ) -> HRESULT, >,
+    pub ResizeBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, buffer_count: UINT, width: UINT, height: UINT, format: DXGI_FORMAT, flags: UINT, ) -> HRESULT, >,
+    pub ResizeTarget: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, target_mode_desc: *const DXGI_MODE_DESC, ) -> HRESULT, >,
+    pub GetContainingOutput: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, output: *mut *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetFrameStatistics: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, stats: *mut DXGI_FRAME_STATISTICS, ) -> HRESULT, >,
+    pub GetLastPresentCount: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, last_present_count: *mut UINT, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGISwapChain {
+    pub lpVtbl: *const IDXGISwapChainVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIFactory: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIFactoryVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub EnumAdapters: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, adapter_idx: UINT, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+    pub MakeWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory, window: HWND, flags: UINT) -> HRESULT, >,
+    pub GetWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory, window: *mut HWND) -> HRESULT, >,
+    pub CreateSwapChain: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, device: *mut IUnknown, desc: *mut DXGI_SWAP_CHAIN_DESC, swapchain: *mut *mut IDXGISwapChain, ) -> HRESULT, >,
+    pub CreateSoftwareAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, swrast: HMODULE, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIFactory {
+    pub lpVtbl: *const IDXGIFactoryVtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIDevice: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIDeviceVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+    pub CreateSurface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, desc: *const DXGI_SURFACE_DESC, surface_count: UINT, usage: DXGI_USAGE, shared_resource: *const DXGI_SHARED_RESOURCE, surface: *mut *mut IDXGISurface, ) -> HRESULT, >,
+    pub QueryResourceResidency: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, resources: *const *mut IUnknown, residency: *mut DXGI_RESIDENCY, resource_count: UINT, ) -> HRESULT, >,
+    pub SetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice, priority: INT) -> HRESULT, >,
+    pub GetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice, priority: *mut INT) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIDevice {
+    pub lpVtbl: *const IDXGIDeviceVtbl,
+}
+pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_NONE: DXGI_ADAPTER_FLAG = 0;
+pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_REMOTE: DXGI_ADAPTER_FLAG = 1;
+pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_SOFTWARE: DXGI_ADAPTER_FLAG = 2;
+pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_FORCE_DWORD: DXGI_ADAPTER_FLAG = 4294967295;
+pub type DXGI_ADAPTER_FLAG = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_ADAPTER_DESC1 {
+    pub Description: [WCHAR; 128usize],
+    pub VendorId: UINT,
+    pub DeviceId: UINT,
+    pub SubSysId: UINT,
+    pub Revision: UINT,
+    pub DedicatedVideoMemory: SIZE_T,
+    pub DedicatedSystemMemory: SIZE_T,
+    pub SharedSystemMemory: SIZE_T,
+    pub AdapterLuid: LUID,
+    pub Flags: UINT,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct DXGI_DISPLAY_COLOR_SPACE {
+    pub PrimaryCoordinates: [[FLOAT; 2usize]; 8usize],
+    pub WhitePoints: [[FLOAT; 2usize]; 16usize],
+}
+unsafe extern "C" {
+    pub static IID_IDXGIAdapter1: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIAdapter1Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter1) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter1) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub EnumOutputs: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, output_idx: UINT, output: *mut *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, desc: *mut DXGI_ADAPTER_DESC, ) -> HRESULT, >,
+    pub CheckInterfaceSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, umd_version: *mut LARGE_INTEGER, ) -> HRESULT, >,
+    pub GetDesc1: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, pDesc: *mut DXGI_ADAPTER_DESC1, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIAdapter1 {
+    pub lpVtbl: *const IDXGIAdapter1Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIDevice1: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIDevice1Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice1) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice1) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+    pub CreateSurface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, desc: *const DXGI_SURFACE_DESC, surface_count: UINT, usage: DXGI_USAGE, shared_resource: *const DXGI_SHARED_RESOURCE, surface: *mut *mut IDXGISurface, ) -> HRESULT, >,
+    pub QueryResourceResidency: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, resources: *const *mut IUnknown, residency: *mut DXGI_RESIDENCY, resource_count: UINT, ) -> HRESULT, >,
+    pub SetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, priority: INT) -> HRESULT, >,
+    pub GetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, priority: *mut INT) -> HRESULT, >,
+    pub SetMaximumFrameLatency: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, MaxLatency: UINT) -> HRESULT, >,
+    pub GetMaximumFrameLatency: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, pMaxLatency: *mut UINT) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIDevice1 {
+    pub lpVtbl: *const IDXGIDevice1Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_IDXGIFactory1: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IDXGIFactory1Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub EnumAdapters: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, adapter_idx: UINT, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+    pub MakeWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory1, window: HWND, flags: UINT) -> HRESULT, >,
+    pub GetWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory1, window: *mut HWND) -> HRESULT, >,
+    pub CreateSwapChain: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, device: *mut IUnknown, desc: *mut DXGI_SWAP_CHAIN_DESC, swapchain: *mut *mut IDXGISwapChain, ) -> HRESULT, >,
+    pub CreateSoftwareAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, swrast: HMODULE, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+    pub EnumAdapters1: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, Adapter: UINT, ppAdapter: *mut *mut IDXGIAdapter1, ) -> HRESULT, >,
+    pub IsCurrent: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> BOOL>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IDXGIFactory1 {
+    pub lpVtbl: *const IDXGIFactory1Vtbl,
+}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _D3D_SHADER_MACRO {
@@ -1911,2849 +2483,6 @@ pub type _D3D_INTERPOLATION_MODE = ::core::ffi::c_uint;
 pub use self::_D3D_INTERPOLATION_MODE as D3D_INTERPOLATION_MODE;
 unsafe extern "C" {
     pub static WKPDID_D3DDebugObjectName: GUID;
-}
-pub use self::D3D_CBUFFER_TYPE as D3D11_CBUFFER_TYPE;
-pub use self::D3D_RESOURCE_RETURN_TYPE as D3D11_RESOURCE_RETURN_TYPE;
-pub use self::D3D_TESSELLATOR_DOMAIN as D3D11_TESSELLATOR_DOMAIN;
-pub use self::D3D_TESSELLATOR_OUTPUT_PRIMITIVE as D3D11_TESSELLATOR_OUTPUT_PRIMITIVE;
-pub use self::D3D_TESSELLATOR_PARTITIONING as D3D11_TESSELLATOR_PARTITIONING;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D11_SHADER_DESC {
-    pub Version: UINT,
-    pub Creator: *const ::core::ffi::c_char,
-    pub Flags: UINT,
-    pub ConstantBuffers: UINT,
-    pub BoundResources: UINT,
-    pub InputParameters: UINT,
-    pub OutputParameters: UINT,
-    pub InstructionCount: UINT,
-    pub TempRegisterCount: UINT,
-    pub TempArrayCount: UINT,
-    pub DefCount: UINT,
-    pub DclCount: UINT,
-    pub TextureNormalInstructions: UINT,
-    pub TextureLoadInstructions: UINT,
-    pub TextureCompInstructions: UINT,
-    pub TextureBiasInstructions: UINT,
-    pub TextureGradientInstructions: UINT,
-    pub FloatInstructionCount: UINT,
-    pub IntInstructionCount: UINT,
-    pub UintInstructionCount: UINT,
-    pub StaticFlowControlCount: UINT,
-    pub DynamicFlowControlCount: UINT,
-    pub MacroInstructionCount: UINT,
-    pub ArrayInstructionCount: UINT,
-    pub CutInstructionCount: UINT,
-    pub EmitInstructionCount: UINT,
-    pub GSOutputTopology: D3D_PRIMITIVE_TOPOLOGY,
-    pub GSMaxOutputVertexCount: UINT,
-    pub InputPrimitive: D3D_PRIMITIVE,
-    pub PatchConstantParameters: UINT,
-    pub cGSInstanceCount: UINT,
-    pub cControlPoints: UINT,
-    pub HSOutputPrimitive: D3D_TESSELLATOR_OUTPUT_PRIMITIVE,
-    pub HSPartitioning: D3D_TESSELLATOR_PARTITIONING,
-    pub TessellatorDomain: D3D_TESSELLATOR_DOMAIN,
-    pub cBarrierInstructions: UINT,
-    pub cInterlockedInstructions: UINT,
-    pub cTextureStoreInstructions: UINT,
-}
-pub type D3D11_SHADER_DESC = _D3D11_SHADER_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D11_SHADER_VARIABLE_DESC {
-    pub Name: *const ::core::ffi::c_char,
-    pub StartOffset: UINT,
-    pub Size: UINT,
-    pub uFlags: UINT,
-    pub DefaultValue: *mut ::core::ffi::c_void,
-    pub StartTexture: UINT,
-    pub TextureSize: UINT,
-    pub StartSampler: UINT,
-    pub SamplerSize: UINT,
-}
-pub type D3D11_SHADER_VARIABLE_DESC = _D3D11_SHADER_VARIABLE_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D11_SHADER_TYPE_DESC {
-    pub Class: D3D_SHADER_VARIABLE_CLASS,
-    pub Type: D3D_SHADER_VARIABLE_TYPE,
-    pub Rows: UINT,
-    pub Columns: UINT,
-    pub Elements: UINT,
-    pub Members: UINT,
-    pub Offset: UINT,
-    pub Name: *const ::core::ffi::c_char,
-}
-pub type D3D11_SHADER_TYPE_DESC = _D3D11_SHADER_TYPE_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D11_SHADER_BUFFER_DESC {
-    pub Name: *const ::core::ffi::c_char,
-    pub Type: D3D_CBUFFER_TYPE,
-    pub Variables: UINT,
-    pub Size: UINT,
-    pub uFlags: UINT,
-}
-pub type D3D11_SHADER_BUFFER_DESC = _D3D11_SHADER_BUFFER_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D11_SHADER_INPUT_BIND_DESC {
-    pub Name: *const ::core::ffi::c_char,
-    pub Type: D3D_SHADER_INPUT_TYPE,
-    pub BindPoint: UINT,
-    pub BindCount: UINT,
-    pub uFlags: UINT,
-    pub ReturnType: D3D_RESOURCE_RETURN_TYPE,
-    pub Dimension: D3D_SRV_DIMENSION,
-    pub NumSamples: UINT,
-}
-pub type D3D11_SHADER_INPUT_BIND_DESC = _D3D11_SHADER_INPUT_BIND_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D11_SIGNATURE_PARAMETER_DESC {
-    pub SemanticName: *const ::core::ffi::c_char,
-    pub SemanticIndex: UINT,
-    pub Register: UINT,
-    pub SystemValueType: D3D_NAME,
-    pub ComponentType: D3D_REGISTER_COMPONENT_TYPE,
-    pub Mask: BYTE,
-    pub ReadWriteMask: BYTE,
-    pub Stream: UINT,
-}
-pub type D3D11_SIGNATURE_PARAMETER_DESC = _D3D11_SIGNATURE_PARAMETER_DESC;
-unsafe extern "C" {
-    pub static IID_ID3D11ShaderReflectionType: GUID;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D11ShaderReflectionType {
-    pub lpVtbl: *const ID3D11ShaderReflectionTypeVtbl,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D11ShaderReflectionTypeVtbl {
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, desc: *mut D3D11_SHADER_TYPE_DESC, ) -> HRESULT, >,
-    pub GetMemberTypeByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, index: UINT, ) -> *mut ID3D11ShaderReflectionType, >,
-    pub GetMemberTypeByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, name: *const ::core::ffi::c_char, ) -> *mut ID3D11ShaderReflectionType, >,
-    pub GetMemberTypeName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, index: UINT, ) -> *const ::core::ffi::c_char, >,
-    pub IsEqual: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, type_: *mut ID3D11ShaderReflectionType, ) -> HRESULT, >,
-    pub GetSubType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, ) -> *mut ID3D11ShaderReflectionType, >,
-    pub GetBaseClass: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, ) -> *mut ID3D11ShaderReflectionType, >,
-    pub GetNumInterfaces: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflectionType) -> UINT, >,
-    pub GetInterfaceByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, index: UINT, ) -> *mut ID3D11ShaderReflectionType, >,
-    pub IsOfType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, type_: *mut ID3D11ShaderReflectionType, ) -> HRESULT, >,
-    pub ImplementsInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, base: *mut ID3D11ShaderReflectionType, ) -> HRESULT, >,
-}
-unsafe extern "C" {
-    pub static IID_ID3D11ShaderReflectionVariable: GUID;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D11ShaderReflectionVariable {
-    pub lpVtbl: *const ID3D11ShaderReflectionVariableVtbl,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D11ShaderReflectionVariableVtbl {
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionVariable, desc: *mut D3D11_SHADER_VARIABLE_DESC, ) -> HRESULT, >,
-    pub GetType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionVariable, ) -> *mut ID3D11ShaderReflectionType, >,
-    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionVariable, ) -> *mut ID3D11ShaderReflectionConstantBuffer, >,
-    pub GetInterfaceSlot: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflectionVariable, index: UINT) -> UINT, >,
-}
-unsafe extern "C" {
-    pub static IID_ID3D11ShaderReflectionConstantBuffer: GUID;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D11ShaderReflectionConstantBuffer {
-    pub lpVtbl: *const ID3D11ShaderReflectionConstantBufferVtbl,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D11ShaderReflectionConstantBufferVtbl {
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionConstantBuffer, desc: *mut D3D11_SHADER_BUFFER_DESC, ) -> HRESULT, >,
-    pub GetVariableByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionConstantBuffer, index: UINT, ) -> *mut ID3D11ShaderReflectionVariable, >,
-    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionConstantBuffer, name: *const ::core::ffi::c_char, ) -> *mut ID3D11ShaderReflectionVariable, >,
-}
-unsafe extern "C" {
-    pub static IID_ID3D11ShaderReflection: GUID;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D11ShaderReflection {
-    pub lpVtbl: *const ID3D11ShaderReflectionVtbl,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D11ShaderReflectionVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, riid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> ULONG, >,
-    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> ULONG, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, desc: *mut D3D11_SHADER_DESC, ) -> HRESULT, >,
-    pub GetConstantBufferByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, ) -> *mut ID3D11ShaderReflectionConstantBuffer, >,
-    pub GetConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D11ShaderReflectionConstantBuffer, >,
-    pub GetResourceBindingDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, desc: *mut D3D11_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
-    pub GetInputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, desc: *mut D3D11_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
-    pub GetOutputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, desc: *mut D3D11_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
-    pub GetPatchConstantParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, desc: *mut D3D11_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
-    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D11ShaderReflectionVariable, >,
-    pub GetResourceBindingDescByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, name: *const ::core::ffi::c_char, desc: *mut D3D11_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
-    pub GetMovInstructionCount: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT, >,
-    pub GetMovcInstructionCount: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT, >,
-    pub GetConversionInstructionCount: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT, >,
-    pub GetBitwiseInstructionCount: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT, >,
-    pub GetGSInputPrimitive: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> D3D_PRIMITIVE, >,
-    pub IsSampleFrequencyShader: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> BOOL, >,
-    pub GetNumInterfaceSlots: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT, >,
-    pub GetMinFeatureLevel: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, level: *mut D3D_FEATURE_LEVEL, ) -> HRESULT, >,
-    pub GetThreadGroupSize: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, sizex: *mut UINT, sizey: *mut UINT, sizez: *mut UINT, ) -> UINT, >,
-    pub GetRequiresFlags: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT64, >,
-}
-unsafe extern "C" {
-    pub static IID_ID3D11ModuleInstance: GUID;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D11ModuleInstance {
-    pub lpVtbl: *const ID3D11ModuleInstanceVtbl,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D11ModuleInstanceVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ModuleInstance) -> ULONG, >,
-    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ModuleInstance) -> ULONG, >,
-    pub BindConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, dstoffset: UINT, ) -> HRESULT, >,
-    pub BindConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, dstoffset: UINT, ) -> HRESULT, >,
-    pub BindResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
-    pub BindResourceByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
-    pub BindSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
-    pub BindSamplerByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
-    pub BindUnorderedAccessView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
-    pub BindUnorderedAccessViewByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
-    pub BindResourceAsUnorderedAccessView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
-    pub BindResourceAsUnorderedAccessViewByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
-}
-unsafe extern "C" {
-    pub static IID_ID3D11Module: GUID;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D11Module {
-    pub lpVtbl: *const ID3D11ModuleVtbl,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D11ModuleVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Module, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Module) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Module) -> ULONG>,
-    pub CreateInstance: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Module, instnamespace: *const ::core::ffi::c_char, moduleinstance: *mut *mut ID3D11ModuleInstance, ) -> HRESULT, >,
-}
-unsafe extern "C" {
-    pub static IID_ID3D11Linker: GUID;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D11Linker {
-    pub lpVtbl: *const ID3D11LinkerVtbl,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D11LinkerVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Linker) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Linker) -> ULONG>,
-    pub Link: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, instance: *mut ID3D11ModuleInstance, instname: LPCSTR, targetname: LPCSTR, flags: UINT, shader: *mut *mut ID3DBlob, error: *mut *mut ID3DBlob, ) -> HRESULT, >,
-    pub UseLibrary: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, libinstance: *mut ID3D11ModuleInstance, ) -> HRESULT, >,
-    pub AddClipPlaneFromCBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, bufferslot: UINT, bufferentry: UINT, ) -> HRESULT, >,
-}
-pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_PIXEL_SHADER: D3D12_SHADER_VERSION_TYPE = 0;
-pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_VERTEX_SHADER: D3D12_SHADER_VERSION_TYPE = 1;
-pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_GEOMETRY_SHADER: D3D12_SHADER_VERSION_TYPE = 2;
-pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_HULL_SHADER: D3D12_SHADER_VERSION_TYPE = 3;
-pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_DOMAIN_SHADER: D3D12_SHADER_VERSION_TYPE = 4;
-pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_COMPUTE_SHADER: D3D12_SHADER_VERSION_TYPE = 5;
-pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_RESERVED0: D3D12_SHADER_VERSION_TYPE = 65520;
-pub type D3D12_SHADER_VERSION_TYPE = ::core::ffi::c_uint;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_SHADER_DESC {
-    pub Version: UINT,
-    pub Creator: *const ::core::ffi::c_char,
-    pub Flags: UINT,
-    pub ConstantBuffers: UINT,
-    pub BoundResources: UINT,
-    pub InputParameters: UINT,
-    pub OutputParameters: UINT,
-    pub InstructionCount: UINT,
-    pub TempRegisterCount: UINT,
-    pub TempArrayCount: UINT,
-    pub DefCount: UINT,
-    pub DclCount: UINT,
-    pub TextureNormalInstructions: UINT,
-    pub TextureLoadInstructions: UINT,
-    pub TextureCompInstructions: UINT,
-    pub TextureBiasInstructions: UINT,
-    pub TextureGradientInstructions: UINT,
-    pub FloatInstructionCount: UINT,
-    pub IntInstructionCount: UINT,
-    pub UintInstructionCount: UINT,
-    pub StaticFlowControlCount: UINT,
-    pub DynamicFlowControlCount: UINT,
-    pub MacroInstructionCount: UINT,
-    pub ArrayInstructionCount: UINT,
-    pub CutInstructionCount: UINT,
-    pub EmitInstructionCount: UINT,
-    pub GSOutputTopology: D3D_PRIMITIVE_TOPOLOGY,
-    pub GSMaxOutputVertexCount: UINT,
-    pub InputPrimitive: D3D_PRIMITIVE,
-    pub PatchConstantParameters: UINT,
-    pub cGSInstanceCount: UINT,
-    pub cControlPoints: UINT,
-    pub HSOutputPrimitive: D3D_TESSELLATOR_OUTPUT_PRIMITIVE,
-    pub HSPartitioning: D3D_TESSELLATOR_PARTITIONING,
-    pub TessellatorDomain: D3D_TESSELLATOR_DOMAIN,
-    pub cBarrierInstructions: UINT,
-    pub cInterlockedInstructions: UINT,
-    pub cTextureStoreInstructions: UINT,
-}
-pub type D3D12_SHADER_DESC = _D3D12_SHADER_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_SHADER_VARIABLE_DESC {
-    pub Name: *const ::core::ffi::c_char,
-    pub StartOffset: UINT,
-    pub Size: UINT,
-    pub uFlags: UINT,
-    pub DefaultValue: *mut ::core::ffi::c_void,
-    pub StartTexture: UINT,
-    pub TextureSize: UINT,
-    pub StartSampler: UINT,
-    pub SamplerSize: UINT,
-}
-pub type D3D12_SHADER_VARIABLE_DESC = _D3D12_SHADER_VARIABLE_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_SHADER_TYPE_DESC {
-    pub Class: D3D_SHADER_VARIABLE_CLASS,
-    pub Type: D3D_SHADER_VARIABLE_TYPE,
-    pub Rows: UINT,
-    pub Columns: UINT,
-    pub Elements: UINT,
-    pub Members: UINT,
-    pub Offset: UINT,
-    pub Name: *const ::core::ffi::c_char,
-}
-pub type D3D12_SHADER_TYPE_DESC = _D3D12_SHADER_TYPE_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_SHADER_BUFFER_DESC {
-    pub Name: *const ::core::ffi::c_char,
-    pub Type: D3D_CBUFFER_TYPE,
-    pub Variables: UINT,
-    pub Size: UINT,
-    pub uFlags: UINT,
-}
-pub type D3D12_SHADER_BUFFER_DESC = _D3D12_SHADER_BUFFER_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_SHADER_INPUT_BIND_DESC {
-    pub Name: *const ::core::ffi::c_char,
-    pub Type: D3D_SHADER_INPUT_TYPE,
-    pub BindPoint: UINT,
-    pub BindCount: UINT,
-    pub uFlags: UINT,
-    pub ReturnType: D3D_RESOURCE_RETURN_TYPE,
-    pub Dimension: D3D_SRV_DIMENSION,
-    pub NumSamples: UINT,
-    pub Space: UINT,
-    pub uID: UINT,
-}
-pub type D3D12_SHADER_INPUT_BIND_DESC = _D3D12_SHADER_INPUT_BIND_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_SIGNATURE_PARAMETER_DESC {
-    pub SemanticName: *const ::core::ffi::c_char,
-    pub SemanticIndex: UINT,
-    pub Register: UINT,
-    pub SystemValueType: D3D_NAME,
-    pub ComponentType: D3D_REGISTER_COMPONENT_TYPE,
-    pub Mask: BYTE,
-    pub ReadWriteMask: BYTE,
-    pub Stream: UINT,
-    pub MinPrecision: D3D_MIN_PRECISION,
-}
-pub type D3D12_SIGNATURE_PARAMETER_DESC = _D3D12_SIGNATURE_PARAMETER_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_PARAMETER_DESC {
-    pub Name: *const ::core::ffi::c_char,
-    pub SemanticName: *const ::core::ffi::c_char,
-    pub Type: D3D_SHADER_VARIABLE_TYPE,
-    pub Class: D3D_SHADER_VARIABLE_CLASS,
-    pub Rows: UINT,
-    pub Columns: UINT,
-    pub InterpolationMode: D3D_INTERPOLATION_MODE,
-    pub Flags: D3D_PARAMETER_FLAGS,
-    pub FirstInRegister: UINT,
-    pub FirstInComponent: UINT,
-    pub FirstOutRegister: UINT,
-    pub FirstOutComponent: UINT,
-}
-pub type D3D12_PARAMETER_DESC = _D3D12_PARAMETER_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_FUNCTION_DESC {
-    pub Version: UINT,
-    pub Creator: *const ::core::ffi::c_char,
-    pub Flags: UINT,
-    pub ConstantBuffers: UINT,
-    pub BoundResources: UINT,
-    pub InstructionCount: UINT,
-    pub TempRegisterCount: UINT,
-    pub TempArrayCount: UINT,
-    pub DefCount: UINT,
-    pub DclCount: UINT,
-    pub TextureNormalInstructions: UINT,
-    pub TextureLoadInstructions: UINT,
-    pub TextureCompInstructions: UINT,
-    pub TextureBiasInstructions: UINT,
-    pub TextureGradientInstructions: UINT,
-    pub FloatInstructionCount: UINT,
-    pub IntInstructionCount: UINT,
-    pub UintInstructionCount: UINT,
-    pub StaticFlowControlCount: UINT,
-    pub DynamicFlowControlCount: UINT,
-    pub MacroInstructionCount: UINT,
-    pub ArrayInstructionCount: UINT,
-    pub MovInstructionCount: UINT,
-    pub MovcInstructionCount: UINT,
-    pub ConversionInstructionCount: UINT,
-    pub BitwiseInstructionCount: UINT,
-    pub MinFeatureLevel: D3D_FEATURE_LEVEL,
-    pub RequiredFeatureFlags: UINT64,
-    pub Name: *const ::core::ffi::c_char,
-    pub FunctionParameterCount: INT,
-    pub HasReturn: BOOL,
-    pub Has10Level9VertexShader: BOOL,
-    pub Has10Level9PixelShader: BOOL,
-}
-pub type D3D12_FUNCTION_DESC = _D3D12_FUNCTION_DESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct _D3D12_LIBRARY_DESC {
-    pub Creator: *const ::core::ffi::c_char,
-    pub Flags: UINT,
-    pub FunctionCount: UINT,
-}
-pub type D3D12_LIBRARY_DESC = _D3D12_LIBRARY_DESC;
-unsafe extern "C" {
-    pub static IID_ID3D12ShaderReflectionType: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D12ShaderReflectionTypeVtbl {
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, desc: *mut D3D12_SHADER_TYPE_DESC, ) -> HRESULT, >,
-    pub GetMemberTypeByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, index: UINT, ) -> *mut ID3D12ShaderReflectionType, >,
-    pub GetMemberTypeByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionType, >,
-    pub GetMemberTypeName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, index: UINT, ) -> *const ::core::ffi::c_char, >,
-    pub IsEqual: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, type_: *mut ID3D12ShaderReflectionType, ) -> HRESULT, >,
-    pub GetSubType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, ) -> *mut ID3D12ShaderReflectionType, >,
-    pub GetBaseClass: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, ) -> *mut ID3D12ShaderReflectionType, >,
-    pub GetNumInterfaces: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflectionType) -> UINT, >,
-    pub GetInterfaceByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, index: UINT, ) -> *mut ID3D12ShaderReflectionType, >,
-    pub IsOfType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, type_: *mut ID3D12ShaderReflectionType, ) -> HRESULT, >,
-    pub ImplementsInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, base: *mut ID3D12ShaderReflectionType, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D12ShaderReflectionType {
-    pub lpVtbl: *const ID3D12ShaderReflectionTypeVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ID3D12ShaderReflectionVariable: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D12ShaderReflectionVariableVtbl {
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionVariable, desc: *mut D3D12_SHADER_VARIABLE_DESC, ) -> HRESULT, >,
-    pub GetType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionVariable, ) -> *mut ID3D12ShaderReflectionType, >,
-    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionVariable, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
-    pub GetInterfaceSlot: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflectionVariable, index: UINT) -> UINT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D12ShaderReflectionVariable {
-    pub lpVtbl: *const ID3D12ShaderReflectionVariableVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ID3D12ShaderReflectionConstantBuffer: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D12ShaderReflectionConstantBufferVtbl {
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionConstantBuffer, desc: *mut D3D12_SHADER_BUFFER_DESC, ) -> HRESULT, >,
-    pub GetVariableByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionConstantBuffer, index: UINT, ) -> *mut ID3D12ShaderReflectionVariable, >,
-    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionConstantBuffer, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionVariable, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D12ShaderReflectionConstantBuffer {
-    pub lpVtbl: *const ID3D12ShaderReflectionConstantBufferVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ID3D12ShaderReflection: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D12ShaderReflectionVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> ULONG, >,
-    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> ULONG, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, desc: *mut D3D12_SHADER_DESC, ) -> HRESULT, >,
-    pub GetConstantBufferByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
-    pub GetConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
-    pub GetResourceBindingDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, desc: *mut D3D12_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
-    pub GetInputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, desc: *mut D3D12_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
-    pub GetOutputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, desc: *mut D3D12_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
-    pub GetPatchConstantParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, desc: *mut D3D12_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
-    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionVariable, >,
-    pub GetResourceBindingDescByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, name: *const ::core::ffi::c_char, desc: *mut D3D12_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
-    pub GetMovInstructionCount: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT, >,
-    pub GetMovcInstructionCount: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT, >,
-    pub GetConversionInstructionCount: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT, >,
-    pub GetBitwiseInstructionCount: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT, >,
-    pub GetGSInputPrimitive: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> D3D_PRIMITIVE, >,
-    pub IsSampleFrequencyShader: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> BOOL, >,
-    pub GetNumInterfaceSlots: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT, >,
-    pub GetMinFeatureLevel: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, level: *mut D3D_FEATURE_LEVEL, ) -> HRESULT, >,
-    pub GetThreadGroupSize: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, sizex: *mut UINT, sizey: *mut UINT, sizez: *mut UINT, ) -> UINT, >,
-    pub GetRequiresFlags: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT64, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D12ShaderReflection {
-    pub lpVtbl: *const ID3D12ShaderReflectionVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ID3D12FunctionParameterReflection: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D12FunctionParameterReflectionVtbl {
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionParameterReflection, desc: *mut D3D12_PARAMETER_DESC, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D12FunctionParameterReflection {
-    pub lpVtbl: *const ID3D12FunctionParameterReflectionVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ID3D12FunctionReflection: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D12FunctionReflectionVtbl {
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, desc: *mut D3D12_FUNCTION_DESC, ) -> HRESULT, >,
-    pub GetConstantBufferByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, index: UINT, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
-    pub GetConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
-    pub GetResourceBindingDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, index: UINT, desc: *mut D3D12_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
-    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionVariable, >,
-    pub GetResourceBindingDescByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, name: *const ::core::ffi::c_char, desc: *mut D3D12_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
-    pub GetFunctionParameter: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, index: INT, ) -> *mut ID3D12FunctionParameterReflection, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D12FunctionReflection {
-    pub lpVtbl: *const ID3D12FunctionReflectionVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ID3D12LibraryReflection: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct ID3D12LibraryReflectionVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12LibraryReflection, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12LibraryReflection) -> ULONG, >,
-    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12LibraryReflection) -> ULONG, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12LibraryReflection, desc: *mut D3D12_LIBRARY_DESC, ) -> HRESULT, >,
-    pub GetFunctionByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12LibraryReflection, index: INT, ) -> *mut ID3D12FunctionReflection, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ID3D12LibraryReflection {
-    pub lpVtbl: *const ID3D12LibraryReflectionVtbl,
-}
-pub type pD3DCompile = ::core::option::Option<
-    unsafe extern "system" fn(
-        data: *const ::core::ffi::c_void,
-        data_size: SIZE_T,
-        filename: *const ::core::ffi::c_char,
-        defines: *const D3D_SHADER_MACRO,
-        include: *mut ID3DInclude,
-        entrypoint: *const ::core::ffi::c_char,
-        target: *const ::core::ffi::c_char,
-        sflags: UINT,
-        eflags: UINT,
-        shader: *mut *mut ID3DBlob,
-        error_messages: *mut *mut ID3DBlob,
-    ) -> HRESULT,
->;
-pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_REFLECTION_DATA: D3DCOMPILER_STRIP_FLAGS = 1;
-pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_DEBUG_INFO: D3DCOMPILER_STRIP_FLAGS = 2;
-pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_TEST_BLOBS: D3DCOMPILER_STRIP_FLAGS = 4;
-pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_PRIVATE_DATA: D3DCOMPILER_STRIP_FLAGS = 8;
-pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_ROOT_SIGNATURE: D3DCOMPILER_STRIP_FLAGS = 16;
-pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_FORCE_DWORD: D3DCOMPILER_STRIP_FLAGS =
-    2147483647;
-pub type D3DCOMPILER_STRIP_FLAGS = ::core::ffi::c_uint;
-pub const D3D_BLOB_PART_D3D_BLOB_INPUT_SIGNATURE_BLOB: D3D_BLOB_PART = 0;
-pub const D3D_BLOB_PART_D3D_BLOB_OUTPUT_SIGNATURE_BLOB: D3D_BLOB_PART = 1;
-pub const D3D_BLOB_PART_D3D_BLOB_INPUT_AND_OUTPUT_SIGNATURE_BLOB: D3D_BLOB_PART = 2;
-pub const D3D_BLOB_PART_D3D_BLOB_PATCH_CONSTANT_SIGNATURE_BLOB: D3D_BLOB_PART = 3;
-pub const D3D_BLOB_PART_D3D_BLOB_ALL_SIGNATURE_BLOB: D3D_BLOB_PART = 4;
-pub const D3D_BLOB_PART_D3D_BLOB_DEBUG_INFO: D3D_BLOB_PART = 5;
-pub const D3D_BLOB_PART_D3D_BLOB_LEGACY_SHADER: D3D_BLOB_PART = 6;
-pub const D3D_BLOB_PART_D3D_BLOB_XNA_PREPASS_SHADER: D3D_BLOB_PART = 7;
-pub const D3D_BLOB_PART_D3D_BLOB_XNA_SHADER: D3D_BLOB_PART = 8;
-pub const D3D_BLOB_PART_D3D_BLOB_PDB: D3D_BLOB_PART = 9;
-pub const D3D_BLOB_PART_D3D_BLOB_PRIVATE_DATA: D3D_BLOB_PART = 10;
-pub const D3D_BLOB_PART_D3D_BLOB_ROOT_SIGNATURE: D3D_BLOB_PART = 11;
-pub const D3D_BLOB_PART_D3D_BLOB_DEBUG_NAME: D3D_BLOB_PART = 12;
-pub const D3D_BLOB_PART_D3D_BLOB_TEST_ALTERNATE_SHADER: D3D_BLOB_PART = 32768;
-pub const D3D_BLOB_PART_D3D_BLOB_TEST_COMPILE_DETAILS: D3D_BLOB_PART = 32769;
-pub const D3D_BLOB_PART_D3D_BLOB_TEST_COMPILE_PERF: D3D_BLOB_PART = 32770;
-pub const D3D_BLOB_PART_D3D_BLOB_TEST_COMPILE_REPORT: D3D_BLOB_PART = 32771;
-pub type D3D_BLOB_PART = ::core::ffi::c_uint;
-pub type pD3DDisassemble = ::core::option::Option<
-    unsafe extern "system" fn(
-        data: *const ::core::ffi::c_void,
-        data_size: SIZE_T,
-        flags: UINT,
-        comments: *const ::core::ffi::c_char,
-        disassembly: *mut *mut ID3DBlob,
-    ) -> HRESULT,
->;
-pub type pD3DPreprocess = ::core::option::Option<
-    unsafe extern "system" fn(
-        data: *const ::core::ffi::c_void,
-        size: SIZE_T,
-        filename: *const ::core::ffi::c_char,
-        defines: *const D3D_SHADER_MACRO,
-        include: *mut ID3DInclude,
-        shader: *mut *mut ID3DBlob,
-        error_messages: *mut *mut ID3DBlob,
-    ) -> HRESULT,
->;
-pub type PFN_vkd3d_log =
-    ::core::option::Option<unsafe extern "C" fn(format: *const ::core::ffi::c_char, args: va_list)>;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_0: vkd3d_shader_api_version = 0;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_1: vkd3d_shader_api_version = 1;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_2: vkd3d_shader_api_version = 2;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_3: vkd3d_shader_api_version = 3;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_4: vkd3d_shader_api_version = 4;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_5: vkd3d_shader_api_version = 5;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_6: vkd3d_shader_api_version = 6;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_7: vkd3d_shader_api_version = 7;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_8: vkd3d_shader_api_version = 8;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_9: vkd3d_shader_api_version = 9;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_10: vkd3d_shader_api_version = 10;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_11: vkd3d_shader_api_version = 11;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_12: vkd3d_shader_api_version = 12;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_13: vkd3d_shader_api_version = 13;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_14: vkd3d_shader_api_version = 14;
-pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_FORCE_32BIT: vkd3d_shader_api_version =
-    2147483647;
-pub type vkd3d_shader_api_version = ::core::ffi::c_uint;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO:
-    vkd3d_shader_structure_type = 0;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_INTERFACE_INFO:
-    vkd3d_shader_structure_type = 1;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_DESCRIPTOR_INFO:
-    vkd3d_shader_structure_type = 2;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SPIRV_DOMAIN_SHADER_TARGET_INFO : vkd3d_shader_structure_type = 3 ;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SPIRV_TARGET_INFO:
-    vkd3d_shader_structure_type = 4;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_TRANSFORM_FEEDBACK_INFO:
-    vkd3d_shader_structure_type = 5;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO:
-    vkd3d_shader_structure_type = 6;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_PREPROCESS_INFO:
-    vkd3d_shader_structure_type = 7;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_DESCRIPTOR_OFFSET_INFO:
-    vkd3d_shader_structure_type = 8;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_SIGNATURE_INFO:
-    vkd3d_shader_structure_type = 9;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_VARYING_MAP_INFO:
-    vkd3d_shader_structure_type = 10;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_COMBINED_RESOURCE_SAMPLER_INFO : vkd3d_shader_structure_type = 11 ;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_PARAMETER_INFO:
-    vkd3d_shader_structure_type = 12;
-pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_FORCE_32BIT:
-    vkd3d_shader_structure_type = 2147483647;
-pub type vkd3d_shader_structure_type = ::core::ffi::c_uint;
-pub const vkd3d_shader_compile_option_buffer_uav_VKD3D_SHADER_COMPILE_OPTION_BUFFER_UAV_STORAGE_TEXEL_BUFFER : vkd3d_shader_compile_option_buffer_uav = 0 ;
-pub const vkd3d_shader_compile_option_buffer_uav_VKD3D_SHADER_COMPILE_OPTION_BUFFER_UAV_STORAGE_BUFFER : vkd3d_shader_compile_option_buffer_uav = 1 ;
-pub const vkd3d_shader_compile_option_buffer_uav_VKD3D_SHADER_COMPILE_OPTION_BUFFER_UAV_FORCE_32BIT : vkd3d_shader_compile_option_buffer_uav = 2147483647 ;
-pub type vkd3d_shader_compile_option_buffer_uav = ::core::ffi::c_uint;
-pub const vkd3d_shader_compile_option_typed_uav_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_R32 : vkd3d_shader_compile_option_typed_uav = 0 ;
-pub const vkd3d_shader_compile_option_typed_uav_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_UNKNOWN : vkd3d_shader_compile_option_typed_uav = 1 ;
-pub const vkd3d_shader_compile_option_typed_uav_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_FORCE_32BIT : vkd3d_shader_compile_option_typed_uav = 2147483647 ;
-pub type vkd3d_shader_compile_option_typed_uav = ::core::ffi::c_uint;
-pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_NONE : vkd3d_shader_compile_option_formatting_flags = 0 ;
-pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_COLOUR : vkd3d_shader_compile_option_formatting_flags = 1 ;
-pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_INDENT : vkd3d_shader_compile_option_formatting_flags = 2 ;
-pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_OFFSETS : vkd3d_shader_compile_option_formatting_flags = 4 ;
-pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_HEADER : vkd3d_shader_compile_option_formatting_flags = 8 ;
-pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_RAW_IDS : vkd3d_shader_compile_option_formatting_flags = 16 ;
-pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_IO_SIGNATURES : vkd3d_shader_compile_option_formatting_flags = 32 ;
-pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_FLAGS_FORCE_32BIT : vkd3d_shader_compile_option_formatting_flags = 2147483647 ;
-pub type vkd3d_shader_compile_option_formatting_flags = ::core::ffi::c_uint;
-pub const vkd3d_shader_compile_option_pack_matrix_order_VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_ROW_MAJOR : vkd3d_shader_compile_option_pack_matrix_order = 1 ;
-pub const vkd3d_shader_compile_option_pack_matrix_order_VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_COLUMN_MAJOR : vkd3d_shader_compile_option_pack_matrix_order = 2 ;
-pub const vkd3d_shader_compile_option_pack_matrix_order_VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_ORDER_FORCE_32BIT : vkd3d_shader_compile_option_pack_matrix_order = 2147483647 ;
-pub type vkd3d_shader_compile_option_pack_matrix_order = ::core::ffi::c_uint;
-pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_MAP_SEMANTIC_NAMES : vkd3d_shader_compile_option_backward_compatibility = 1 ;
-pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_DOUBLE_AS_FLOAT_ALIAS : vkd3d_shader_compile_option_backward_compatibility = 2 ;
-pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKWARD_COMPATIBILITY_FORCE_32BIT : vkd3d_shader_compile_option_backward_compatibility = 2147483647 ;
-pub type vkd3d_shader_compile_option_backward_compatibility = ::core::ffi::c_uint;
-pub const vkd3d_shader_compile_option_fragment_coordinate_origin_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN_UPPER_LEFT : vkd3d_shader_compile_option_fragment_coordinate_origin = 0 ;
-pub const vkd3d_shader_compile_option_fragment_coordinate_origin_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN_LOWER_LEFT : vkd3d_shader_compile_option_fragment_coordinate_origin = 1 ;
-pub const vkd3d_shader_compile_option_fragment_coordinate_origin_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN_FORCE_32BIT : vkd3d_shader_compile_option_fragment_coordinate_origin = 2147483647 ;
-pub type vkd3d_shader_compile_option_fragment_coordinate_origin = ::core::ffi::c_uint;
-pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_INT64:
-    vkd3d_shader_compile_option_feature_flags = 1;
-pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_FLOAT64:
-    vkd3d_shader_compile_option_feature_flags = 2;
-pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_WAVE_OPS:
-    vkd3d_shader_compile_option_feature_flags = 4;
-pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_FLAGS_FORCE_32BIT : vkd3d_shader_compile_option_feature_flags = 2147483647 ;
-pub type vkd3d_shader_compile_option_feature_flags = ::core::ffi::c_uint;
-pub const vkd3d_shader_parse_dxbc_flags_VKD3D_SHADER_PARSE_DXBC_IGNORE_CHECKSUM:
-    vkd3d_shader_parse_dxbc_flags = 1;
-pub const vkd3d_shader_parse_dxbc_flags_VKD3D_SHADER_PARSE_DXBC_FLAGS_FORCE_32BIT:
-    vkd3d_shader_parse_dxbc_flags = 2147483647;
-pub type vkd3d_shader_parse_dxbc_flags = ::core::ffi::c_uint;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_STRIP_DEBUG:
-    vkd3d_shader_compile_option_name = 1;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_BUFFER_UAV:
-    vkd3d_shader_compile_option_name = 2;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_FORMATTING:
-    vkd3d_shader_compile_option_name = 3;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_API_VERSION:
-    vkd3d_shader_compile_option_name = 4;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV:
-    vkd3d_shader_compile_option_name = 5;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_WRITE_TESS_GEOM_POINT_SIZE : vkd3d_shader_compile_option_name = 6 ;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_ORDER:
-    vkd3d_shader_compile_option_name = 7;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_BACKWARD_COMPATIBILITY:
-    vkd3d_shader_compile_option_name = 8;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN : vkd3d_shader_compile_option_name = 9 ;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_FEATURE:
-    vkd3d_shader_compile_option_name = 10;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_CHILD_EFFECT:
-    vkd3d_shader_compile_option_name = 11;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_WARN_IMPLICIT_TRUNCATION:
-    vkd3d_shader_compile_option_name = 12;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_INCLUDE_EMPTY_BUFFERS_IN_EFFECTS : vkd3d_shader_compile_option_name = 13 ;
-pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_NAME_FORCE_32BIT:
-    vkd3d_shader_compile_option_name = 2147483647;
-pub type vkd3d_shader_compile_option_name = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_compile_option {
-    pub name: vkd3d_shader_compile_option_name,
-    pub value: ::core::ffi::c_uint,
-}
-pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_ALL: vkd3d_shader_visibility = 0;
-pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_VERTEX: vkd3d_shader_visibility = 1;
-pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_HULL: vkd3d_shader_visibility = 2;
-pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_DOMAIN: vkd3d_shader_visibility = 3;
-pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_GEOMETRY: vkd3d_shader_visibility = 4;
-pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_PIXEL: vkd3d_shader_visibility = 5;
-pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_COMPUTE: vkd3d_shader_visibility =
-    1000000000;
-pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_FORCE_32BIT: vkd3d_shader_visibility =
-    2147483647;
-pub type vkd3d_shader_visibility = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_code {
-    pub code: *const ::core::ffi::c_void,
-    pub size: usize,
-}
-pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_SRV:
-    vkd3d_shader_descriptor_type = 0;
-pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_UAV:
-    vkd3d_shader_descriptor_type = 1;
-pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_CBV:
-    vkd3d_shader_descriptor_type = 2;
-pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_SAMPLER:
-    vkd3d_shader_descriptor_type = 3;
-pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_FORCE_32BIT:
-    vkd3d_shader_descriptor_type = 2147483647;
-pub type vkd3d_shader_descriptor_type = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_descriptor_binding {
-    pub set: ::core::ffi::c_uint,
-    pub binding: ::core::ffi::c_uint,
-    pub count: ::core::ffi::c_uint,
-}
-pub const vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_BUFFER: vkd3d_shader_binding_flag = 1;
-pub const vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_IMAGE: vkd3d_shader_binding_flag = 2;
-pub const vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_FORCE_32BIT:
-    vkd3d_shader_binding_flag = 2147483647;
-pub type vkd3d_shader_binding_flag = ::core::ffi::c_uint;
-pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_UNKNOWN:
-    vkd3d_shader_parameter_type = 0;
-pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT:
-    vkd3d_shader_parameter_type = 1;
-pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_SPECIALIZATION_CONSTANT:
-    vkd3d_shader_parameter_type = 2;
-pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_BUFFER:
-    vkd3d_shader_parameter_type = 3;
-pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_FORCE_32BIT:
-    vkd3d_shader_parameter_type = 2147483647;
-pub type vkd3d_shader_parameter_type = ::core::ffi::c_uint;
-pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_UNKNOWN:
-    vkd3d_shader_parameter_data_type = 0;
-pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32:
-    vkd3d_shader_parameter_data_type = 1;
-pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32:
-    vkd3d_shader_parameter_data_type = 2;
-pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32_VEC4:
-    vkd3d_shader_parameter_data_type = 3;
-pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_FORCE_32BIT:
-    vkd3d_shader_parameter_data_type = 2147483647;
-pub type vkd3d_shader_parameter_data_type = ::core::ffi::c_uint;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_UNKNOWN:
-    vkd3d_shader_parameter_name = 0;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_RASTERIZER_SAMPLE_COUNT:
-    vkd3d_shader_parameter_name = 1;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_FUNC:
-    vkd3d_shader_parameter_name = 2;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_REF:
-    vkd3d_shader_parameter_name = 3;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FLAT_INTERPOLATION:
-    vkd3d_shader_parameter_name = 4;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_MASK:
-    vkd3d_shader_parameter_name = 5;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_0:
-    vkd3d_shader_parameter_name = 6;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_1:
-    vkd3d_shader_parameter_name = 7;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_2:
-    vkd3d_shader_parameter_name = 8;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_3:
-    vkd3d_shader_parameter_name = 9;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_4:
-    vkd3d_shader_parameter_name = 10;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_5:
-    vkd3d_shader_parameter_name = 11;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_6:
-    vkd3d_shader_parameter_name = 12;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_7:
-    vkd3d_shader_parameter_name = 13;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE:
-    vkd3d_shader_parameter_name = 14;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MIN:
-    vkd3d_shader_parameter_name = 15;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MAX:
-    vkd3d_shader_parameter_name = 16;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SPRITE:
-    vkd3d_shader_parameter_name = 17;
-pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FORCE_32BIT:
-    vkd3d_shader_parameter_name = 2147483647;
-pub type vkd3d_shader_parameter_name = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct vkd3d_shader_parameter_immediate_constant {
-    pub u: vkd3d_shader_parameter_immediate_constant__bindgen_ty_1,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union vkd3d_shader_parameter_immediate_constant__bindgen_ty_1 {
-    pub u32_: u32,
-    pub f32_: f32,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct vkd3d_shader_parameter_immediate_constant1 {
-    pub u: vkd3d_shader_parameter_immediate_constant1__bindgen_ty_1,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union vkd3d_shader_parameter_immediate_constant1__bindgen_ty_1 {
-    pub u32_: u32,
-    pub f32_: f32,
-    pub f32_vec4: [f32; 4usize],
-    pub _pointer_pad: *mut ::core::ffi::c_void,
-    pub _pad: [u32; 4usize],
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_parameter_specialization_constant {
-    pub id: u32,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_parameter_buffer {
-    pub set: ::core::ffi::c_uint,
-    pub binding: ::core::ffi::c_uint,
-    pub offset: u32,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct vkd3d_shader_parameter {
-    pub name: vkd3d_shader_parameter_name,
-    pub type_: vkd3d_shader_parameter_type,
-    pub data_type: vkd3d_shader_parameter_data_type,
-    pub u: vkd3d_shader_parameter__bindgen_ty_1,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union vkd3d_shader_parameter__bindgen_ty_1 {
-    pub immediate_constant: vkd3d_shader_parameter_immediate_constant,
-    pub specialization_constant: vkd3d_shader_parameter_specialization_constant,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct vkd3d_shader_parameter1 {
-    pub name: vkd3d_shader_parameter_name,
-    pub type_: vkd3d_shader_parameter_type,
-    pub data_type: vkd3d_shader_parameter_data_type,
-    pub u: vkd3d_shader_parameter1__bindgen_ty_1,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union vkd3d_shader_parameter1__bindgen_ty_1 {
-    pub immediate_constant: vkd3d_shader_parameter_immediate_constant1,
-    pub specialization_constant: vkd3d_shader_parameter_specialization_constant,
-    pub buffer: vkd3d_shader_parameter_buffer,
-    pub _pointer_pad: *mut ::core::ffi::c_void,
-    pub _pad: [u32; 4usize],
-}
-pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_FLOAT_CONSTANT_REGISTER:
-    vkd3d_shader_d3dbc_constant_register = 0;
-pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_INT_CONSTANT_REGISTER:
-    vkd3d_shader_d3dbc_constant_register = 1;
-pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_BOOL_CONSTANT_REGISTER:
-    vkd3d_shader_d3dbc_constant_register = 2;
-pub type vkd3d_shader_d3dbc_constant_register = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_resource_binding {
-    pub type_: vkd3d_shader_descriptor_type,
-    pub register_space: ::core::ffi::c_uint,
-    pub register_index: ::core::ffi::c_uint,
-    pub shader_visibility: vkd3d_shader_visibility,
-    pub flags: ::core::ffi::c_uint,
-    pub binding: vkd3d_shader_descriptor_binding,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_combined_resource_sampler {
-    pub resource_space: ::core::ffi::c_uint,
-    pub resource_index: ::core::ffi::c_uint,
-    pub sampler_space: ::core::ffi::c_uint,
-    pub sampler_index: ::core::ffi::c_uint,
-    pub shader_visibility: vkd3d_shader_visibility,
-    pub flags: ::core::ffi::c_uint,
-    pub binding: vkd3d_shader_descriptor_binding,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_uav_counter_binding {
-    pub register_space: ::core::ffi::c_uint,
-    pub register_index: ::core::ffi::c_uint,
-    pub shader_visibility: vkd3d_shader_visibility,
-    pub binding: vkd3d_shader_descriptor_binding,
-    pub offset: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_push_constant_buffer {
-    pub register_space: ::core::ffi::c_uint,
-    pub register_index: ::core::ffi::c_uint,
-    pub shader_visibility: vkd3d_shader_visibility,
-    pub offset: ::core::ffi::c_uint,
-    pub size: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_interface_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub bindings: *const vkd3d_shader_resource_binding,
-    pub binding_count: ::core::ffi::c_uint,
-    pub push_constant_buffers: *const vkd3d_shader_push_constant_buffer,
-    pub push_constant_buffer_count: ::core::ffi::c_uint,
-    pub combined_samplers: *const vkd3d_shader_combined_resource_sampler,
-    pub combined_sampler_count: ::core::ffi::c_uint,
-    pub uav_counters: *const vkd3d_shader_uav_counter_binding,
-    pub uav_counter_count: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_transform_feedback_element {
-    pub stream_index: ::core::ffi::c_uint,
-    pub semantic_name: *const ::core::ffi::c_char,
-    pub semantic_index: ::core::ffi::c_uint,
-    pub component_index: u8,
-    pub component_count: u8,
-    pub output_slot: u8,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_transform_feedback_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub elements: *const vkd3d_shader_transform_feedback_element,
-    pub element_count: ::core::ffi::c_uint,
-    pub buffer_strides: *const ::core::ffi::c_uint,
-    pub buffer_stride_count: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_descriptor_offset {
-    pub static_offset: ::core::ffi::c_uint,
-    pub dynamic_offset_index: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_descriptor_offset_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub descriptor_table_offset: ::core::ffi::c_uint,
-    pub descriptor_table_count: ::core::ffi::c_uint,
-    pub binding_offsets: *const vkd3d_shader_descriptor_offset,
-    pub uav_counter_offsets: *const vkd3d_shader_descriptor_offset,
-}
-pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_NONE: vkd3d_shader_source_type = 0;
-pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_DXBC_TPF: vkd3d_shader_source_type = 1;
-pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_HLSL: vkd3d_shader_source_type = 2;
-pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_D3D_BYTECODE: vkd3d_shader_source_type = 3;
-pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_DXBC_DXIL: vkd3d_shader_source_type = 4;
-pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_FX: vkd3d_shader_source_type = 5;
-pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_TYPE_FORCE_32BIT: vkd3d_shader_source_type =
-    2147483647;
-pub type vkd3d_shader_source_type = ::core::ffi::c_uint;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_NONE: vkd3d_shader_target_type = 0;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_SPIRV_BINARY: vkd3d_shader_target_type = 1;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_SPIRV_TEXT: vkd3d_shader_target_type = 2;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_D3D_ASM: vkd3d_shader_target_type = 3;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_D3D_BYTECODE: vkd3d_shader_target_type = 4;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_DXBC_TPF: vkd3d_shader_target_type = 5;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_GLSL: vkd3d_shader_target_type = 6;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_FX: vkd3d_shader_target_type = 7;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_MSL: vkd3d_shader_target_type = 8;
-pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_TYPE_FORCE_32BIT: vkd3d_shader_target_type =
-    2147483647;
-pub type vkd3d_shader_target_type = ::core::ffi::c_uint;
-pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_NONE: vkd3d_shader_log_level = 0;
-pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_ERROR: vkd3d_shader_log_level = 1;
-pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_WARNING: vkd3d_shader_log_level = 2;
-pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_INFO: vkd3d_shader_log_level = 3;
-pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_LEVEL_FORCE_32BIT: vkd3d_shader_log_level =
-    2147483647;
-pub type vkd3d_shader_log_level = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_compile_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub source: vkd3d_shader_code,
-    pub source_type: vkd3d_shader_source_type,
-    pub target_type: vkd3d_shader_target_type,
-    pub options: *const vkd3d_shader_compile_option,
-    pub option_count: ::core::ffi::c_uint,
-    pub log_level: vkd3d_shader_log_level,
-    pub source_name: *const ::core::ffi::c_char,
-}
-pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_NONE:
-    vkd3d_shader_spirv_environment = 0;
-pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_OPENGL_4_5:
-    vkd3d_shader_spirv_environment = 1;
-pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_0:
-    vkd3d_shader_spirv_environment = 2;
-pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_1:
-    vkd3d_shader_spirv_environment = 3;
-pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_FORCE_32BIT:
-    vkd3d_shader_spirv_environment = 2147483647;
-pub type vkd3d_shader_spirv_environment = ::core::ffi::c_uint;
-pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_NONE:
-    vkd3d_shader_spirv_extension = 0;
-pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_DEMOTE_TO_HELPER_INVOCATION : vkd3d_shader_spirv_extension = 1 ;
-pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_DESCRIPTOR_INDEXING:
-    vkd3d_shader_spirv_extension = 2;
-pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_STENCIL_EXPORT:
-    vkd3d_shader_spirv_extension = 3;
-pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_VIEWPORT_INDEX_LAYER:
-    vkd3d_shader_spirv_extension = 4;
-pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_FRAGMENT_SHADER_INTERLOCK : vkd3d_shader_spirv_extension = 5 ;
-pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_FORCE_32BIT:
-    vkd3d_shader_spirv_extension = 2147483647;
-pub type vkd3d_shader_spirv_extension = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_spirv_target_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub entry_point: *const ::core::ffi::c_char,
-    pub environment: vkd3d_shader_spirv_environment,
-    pub extensions: *const vkd3d_shader_spirv_extension,
-    pub extension_count: ::core::ffi::c_uint,
-    pub parameters: *const vkd3d_shader_parameter,
-    pub parameter_count: ::core::ffi::c_uint,
-    pub dual_source_blending: bool,
-    pub output_swizzles: *const ::core::ffi::c_uint,
-    pub output_swizzle_count: ::core::ffi::c_uint,
-}
-pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_POINT:
-    vkd3d_shader_tessellator_output_primitive = 1;
-pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_LINE:
-    vkd3d_shader_tessellator_output_primitive = 2;
-pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_TRIANGLE_CW:
-    vkd3d_shader_tessellator_output_primitive = 3;
-pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_TRIANGLE_CCW:
-    vkd3d_shader_tessellator_output_primitive = 4;
-pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_PRIMITIVE_FORCE_32BIT : vkd3d_shader_tessellator_output_primitive = 2147483647 ;
-pub type vkd3d_shader_tessellator_output_primitive = ::core::ffi::c_uint;
-pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_INTEGER:
-    vkd3d_shader_tessellator_partitioning = 1;
-pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_POW2:
-    vkd3d_shader_tessellator_partitioning = 2;
-pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_FRACTIONAL_ODD : vkd3d_shader_tessellator_partitioning = 3 ;
-pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_FRACTIONAL_EVEN : vkd3d_shader_tessellator_partitioning = 4 ;
-pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_FORCE_32BIT : vkd3d_shader_tessellator_partitioning = 2147483647 ;
-pub type vkd3d_shader_tessellator_partitioning = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_spirv_domain_shader_target_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub output_primitive: vkd3d_shader_tessellator_output_primitive,
-    pub partitioning: vkd3d_shader_tessellator_partitioning,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_macro {
-    pub name: *const ::core::ffi::c_char,
-    pub value: *const ::core::ffi::c_char,
-}
-pub type PFN_vkd3d_shader_open_include = ::core::option::Option<
-    unsafe extern "C" fn(
-        filename: *const ::core::ffi::c_char,
-        local: bool,
-        parent_data: *const ::core::ffi::c_char,
-        context: *mut ::core::ffi::c_void,
-        out: *mut vkd3d_shader_code,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_close_include = ::core::option::Option<
-    unsafe extern "C" fn(code: *const vkd3d_shader_code, context: *mut ::core::ffi::c_void),
->;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_preprocess_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub macros: *const vkd3d_shader_macro,
-    pub macro_count: ::core::ffi::c_uint,
-    pub pfn_open_include: PFN_vkd3d_shader_open_include,
-    pub pfn_close_include: PFN_vkd3d_shader_close_include,
-    pub include_context: *mut ::core::ffi::c_void,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_hlsl_source_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub entry_point: *const ::core::ffi::c_char,
-    pub secondary_code: vkd3d_shader_code,
-    pub profile: *const ::core::ffi::c_char,
-}
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_MAG_MIP_POINT: vkd3d_shader_filter = 0;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_MAG_POINT_MIP_LINEAR: vkd3d_shader_filter = 1;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_POINT_MAG_LINEAR_MIP_POINT:
-    vkd3d_shader_filter = 4;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_POINT_MAG_MIP_LINEAR: vkd3d_shader_filter = 5;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_LINEAR_MAG_MIP_POINT: vkd3d_shader_filter =
-    16;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_LINEAR_MAG_POINT_MIP_LINEAR:
-    vkd3d_shader_filter = 17;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_MAG_LINEAR_MIP_POINT: vkd3d_shader_filter =
-    20;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_MAG_MIP_LINEAR: vkd3d_shader_filter = 21;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_ANISOTROPIC: vkd3d_shader_filter = 85;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_MAG_MIP_POINT:
-    vkd3d_shader_filter = 128;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_MAG_POINT_MIP_LINEAR:
-    vkd3d_shader_filter = 129;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_POINT_MAG_LINEAR_MIP_POINT:
-    vkd3d_shader_filter = 132;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_POINT_MAG_MIP_LINEAR:
-    vkd3d_shader_filter = 133;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_LINEAR_MAG_MIP_POINT:
-    vkd3d_shader_filter = 144;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_LINEAR_MAG_POINT_MIP_LINEAR:
-    vkd3d_shader_filter = 145;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT:
-    vkd3d_shader_filter = 148;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_MAG_MIP_LINEAR:
-    vkd3d_shader_filter = 149;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_ANISOTROPIC: vkd3d_shader_filter = 213;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_MAG_MIP_POINT: vkd3d_shader_filter =
-    256;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_MAG_POINT_MIP_LINEAR:
-    vkd3d_shader_filter = 257;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_POINT_MAG_LINEAR_MIP_POINT:
-    vkd3d_shader_filter = 260;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_POINT_MAG_MIP_LINEAR:
-    vkd3d_shader_filter = 261;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_LINEAR_MAG_MIP_POINT:
-    vkd3d_shader_filter = 272;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_LINEAR_MAG_POINT_MIP_LINEAR:
-    vkd3d_shader_filter = 273;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_MAG_LINEAR_MIP_POINT:
-    vkd3d_shader_filter = 276;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_MAG_MIP_LINEAR: vkd3d_shader_filter =
-    277;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_ANISOTROPIC: vkd3d_shader_filter = 341;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_MAG_MIP_POINT: vkd3d_shader_filter =
-    384;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_MAG_POINT_MIP_LINEAR:
-    vkd3d_shader_filter = 385;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_POINT_MAG_LINEAR_MIP_POINT:
-    vkd3d_shader_filter = 388;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_POINT_MAG_MIP_LINEAR:
-    vkd3d_shader_filter = 389;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_LINEAR_MAG_MIP_POINT:
-    vkd3d_shader_filter = 400;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_LINEAR_MAG_POINT_MIP_LINEAR:
-    vkd3d_shader_filter = 401;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_MAG_LINEAR_MIP_POINT:
-    vkd3d_shader_filter = 404;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_MAG_MIP_LINEAR: vkd3d_shader_filter =
-    405;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_ANISOTROPIC: vkd3d_shader_filter = 469;
-pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_FORCE_32BIT: vkd3d_shader_filter = 2147483647;
-pub type vkd3d_shader_filter = ::core::ffi::c_uint;
-pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_WRAP:
-    vkd3d_shader_texture_address_mode = 1;
-pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_MIRROR:
-    vkd3d_shader_texture_address_mode = 2;
-pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_CLAMP:
-    vkd3d_shader_texture_address_mode = 3;
-pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_BORDER:
-    vkd3d_shader_texture_address_mode = 4;
-pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_MIRROR_ONCE:
-    vkd3d_shader_texture_address_mode = 5;
-pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_FORCE_32BIT:
-    vkd3d_shader_texture_address_mode = 2147483647;
-pub type vkd3d_shader_texture_address_mode = ::core::ffi::c_uint;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_NEVER:
-    vkd3d_shader_comparison_func = 1;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_LESS:
-    vkd3d_shader_comparison_func = 2;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_EQUAL:
-    vkd3d_shader_comparison_func = 3;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_LESS_EQUAL:
-    vkd3d_shader_comparison_func = 4;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_GREATER:
-    vkd3d_shader_comparison_func = 5;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_NOT_EQUAL:
-    vkd3d_shader_comparison_func = 6;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_GREATER_EQUAL:
-    vkd3d_shader_comparison_func = 7;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_ALWAYS:
-    vkd3d_shader_comparison_func = 8;
-pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_FORCE_32BIT:
-    vkd3d_shader_comparison_func = 2147483647;
-pub type vkd3d_shader_comparison_func = ::core::ffi::c_uint;
-pub const vkd3d_shader_static_border_colour_VKD3D_SHADER_STATIC_BORDER_COLOUR_TRANSPARENT_BLACK:
-    vkd3d_shader_static_border_colour = 0;
-pub const vkd3d_shader_static_border_colour_VKD3D_SHADER_STATIC_BORDER_COLOUR_OPAQUE_BLACK:
-    vkd3d_shader_static_border_colour = 1;
-pub const vkd3d_shader_static_border_colour_VKD3D_SHADER_STATIC_BORDER_COLOUR_OPAQUE_WHITE:
-    vkd3d_shader_static_border_colour = 2;
-pub const vkd3d_shader_static_border_colour_VKD3D_SHADER_STATIC_BORDER_COLOUR_FORCE_32BIT:
-    vkd3d_shader_static_border_colour = 2147483647;
-pub type vkd3d_shader_static_border_colour = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_static_sampler_desc {
-    pub filter: vkd3d_shader_filter,
-    pub address_u: vkd3d_shader_texture_address_mode,
-    pub address_v: vkd3d_shader_texture_address_mode,
-    pub address_w: vkd3d_shader_texture_address_mode,
-    pub mip_lod_bias: f32,
-    pub max_anisotropy: ::core::ffi::c_uint,
-    pub comparison_func: vkd3d_shader_comparison_func,
-    pub border_colour: vkd3d_shader_static_border_colour,
-    pub min_lod: f32,
-    pub max_lod: f32,
-    pub shader_register: ::core::ffi::c_uint,
-    pub register_space: ::core::ffi::c_uint,
-    pub shader_visibility: vkd3d_shader_visibility,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_descriptor_range {
-    pub range_type: vkd3d_shader_descriptor_type,
-    pub descriptor_count: ::core::ffi::c_uint,
-    pub base_shader_register: ::core::ffi::c_uint,
-    pub register_space: ::core::ffi::c_uint,
-    pub descriptor_table_offset: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_root_descriptor_table {
-    pub descriptor_range_count: ::core::ffi::c_uint,
-    pub descriptor_ranges: *const vkd3d_shader_descriptor_range,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_root_constants {
-    pub shader_register: ::core::ffi::c_uint,
-    pub register_space: ::core::ffi::c_uint,
-    pub value_count: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_root_descriptor {
-    pub shader_register: ::core::ffi::c_uint,
-    pub register_space: ::core::ffi::c_uint,
-}
-pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE:
-    vkd3d_shader_root_parameter_type = 0;
-pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS:
-    vkd3d_shader_root_parameter_type = 1;
-pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_CBV:
-    vkd3d_shader_root_parameter_type = 2;
-pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_SRV:
-    vkd3d_shader_root_parameter_type = 3;
-pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_UAV:
-    vkd3d_shader_root_parameter_type = 4;
-pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_FORCE_32BIT:
-    vkd3d_shader_root_parameter_type = 2147483647;
-pub type vkd3d_shader_root_parameter_type = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct vkd3d_shader_root_parameter {
-    pub parameter_type: vkd3d_shader_root_parameter_type,
-    pub u: vkd3d_shader_root_parameter__bindgen_ty_1,
-    pub shader_visibility: vkd3d_shader_visibility,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union vkd3d_shader_root_parameter__bindgen_ty_1 {
-    pub descriptor_table: vkd3d_shader_root_descriptor_table,
-    pub constants: vkd3d_shader_root_constants,
-    pub descriptor: vkd3d_shader_root_descriptor,
-}
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_NONE:
-    vkd3d_shader_root_signature_flags = 0;
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT : vkd3d_shader_root_signature_flags = 1 ;
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 2 ;
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 4 ;
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 8 ;
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 16 ;
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 32 ;
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_ALLOW_STREAM_OUTPUT:
-    vkd3d_shader_root_signature_flags = 64;
-pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAGS_FORCE_32BIT:
-    vkd3d_shader_root_signature_flags = 2147483647;
-pub type vkd3d_shader_root_signature_flags = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_root_signature_desc {
-    pub parameter_count: ::core::ffi::c_uint,
-    pub parameters: *const vkd3d_shader_root_parameter,
-    pub static_sampler_count: ::core::ffi::c_uint,
-    pub static_samplers: *const vkd3d_shader_static_sampler_desc,
-    pub flags: vkd3d_shader_root_signature_flags,
-}
-pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAG_NONE:
-    vkd3d_shader_root_descriptor_flags = 0;
-pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE:
-    vkd3d_shader_root_descriptor_flags = 2;
-pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE : vkd3d_shader_root_descriptor_flags = 4 ;
-pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAG_DATA_STATIC:
-    vkd3d_shader_root_descriptor_flags = 8;
-pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAGS_FORCE_32BIT:
-    vkd3d_shader_root_descriptor_flags = 2147483647;
-pub type vkd3d_shader_root_descriptor_flags = ::core::ffi::c_uint;
-pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_NONE:
-    vkd3d_shader_descriptor_range_flags = 0;
-pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE : vkd3d_shader_descriptor_range_flags = 1 ;
-pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE:
-    vkd3d_shader_descriptor_range_flags = 2;
-pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE : vkd3d_shader_descriptor_range_flags = 4 ;
-pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DATA_STATIC:
-    vkd3d_shader_descriptor_range_flags = 8;
-pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS : vkd3d_shader_descriptor_range_flags = 65536 ;
-pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAGS_FORCE_32BIT:
-    vkd3d_shader_descriptor_range_flags = 2147483647;
-pub type vkd3d_shader_descriptor_range_flags = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_descriptor_range1 {
-    pub range_type: vkd3d_shader_descriptor_type,
-    pub descriptor_count: ::core::ffi::c_uint,
-    pub base_shader_register: ::core::ffi::c_uint,
-    pub register_space: ::core::ffi::c_uint,
-    pub flags: vkd3d_shader_descriptor_range_flags,
-    pub descriptor_table_offset: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_root_descriptor_table1 {
-    pub descriptor_range_count: ::core::ffi::c_uint,
-    pub descriptor_ranges: *const vkd3d_shader_descriptor_range1,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_root_descriptor1 {
-    pub shader_register: ::core::ffi::c_uint,
-    pub register_space: ::core::ffi::c_uint,
-    pub flags: vkd3d_shader_root_descriptor_flags,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct vkd3d_shader_root_parameter1 {
-    pub parameter_type: vkd3d_shader_root_parameter_type,
-    pub u: vkd3d_shader_root_parameter1__bindgen_ty_1,
-    pub shader_visibility: vkd3d_shader_visibility,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union vkd3d_shader_root_parameter1__bindgen_ty_1 {
-    pub descriptor_table: vkd3d_shader_root_descriptor_table1,
-    pub constants: vkd3d_shader_root_constants,
-    pub descriptor: vkd3d_shader_root_descriptor1,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_root_signature_desc1 {
-    pub parameter_count: ::core::ffi::c_uint,
-    pub parameters: *const vkd3d_shader_root_parameter1,
-    pub static_sampler_count: ::core::ffi::c_uint,
-    pub static_samplers: *const vkd3d_shader_static_sampler_desc,
-    pub flags: vkd3d_shader_root_signature_flags,
-}
-pub const vkd3d_shader_root_signature_version_VKD3D_SHADER_ROOT_SIGNATURE_VERSION_1_0:
-    vkd3d_shader_root_signature_version = 1;
-pub const vkd3d_shader_root_signature_version_VKD3D_SHADER_ROOT_SIGNATURE_VERSION_1_1:
-    vkd3d_shader_root_signature_version = 2;
-pub const vkd3d_shader_root_signature_version_VKD3D_SHADER_ROOT_SIGNATURE_VERSION_FORCE_32BIT:
-    vkd3d_shader_root_signature_version = 2147483647;
-pub type vkd3d_shader_root_signature_version = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct vkd3d_shader_versioned_root_signature_desc {
-    pub version: vkd3d_shader_root_signature_version,
-    pub u: vkd3d_shader_versioned_root_signature_desc__bindgen_ty_1,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union vkd3d_shader_versioned_root_signature_desc__bindgen_ty_1 {
-    pub v_1_0: vkd3d_shader_root_signature_desc,
-    pub v_1_1: vkd3d_shader_root_signature_desc1,
-}
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_NONE: vkd3d_shader_resource_type = 0;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_BUFFER: vkd3d_shader_resource_type = 1;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_1D: vkd3d_shader_resource_type =
-    2;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2D: vkd3d_shader_resource_type =
-    3;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2DMS:
-    vkd3d_shader_resource_type = 4;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_3D: vkd3d_shader_resource_type =
-    5;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_CUBE:
-    vkd3d_shader_resource_type = 6;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_1DARRAY:
-    vkd3d_shader_resource_type = 7;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2DARRAY:
-    vkd3d_shader_resource_type = 8;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2DMSARRAY:
-    vkd3d_shader_resource_type = 9;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_CUBEARRAY:
-    vkd3d_shader_resource_type = 10;
-pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TYPE_FORCE_32BIT:
-    vkd3d_shader_resource_type = 2147483647;
-pub type vkd3d_shader_resource_type = ::core::ffi::c_uint;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_UNORM:
-    vkd3d_shader_resource_data_type = 1;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_SNORM:
-    vkd3d_shader_resource_data_type = 2;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_INT:
-    vkd3d_shader_resource_data_type = 3;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_UINT:
-    vkd3d_shader_resource_data_type = 4;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_FLOAT:
-    vkd3d_shader_resource_data_type = 5;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_MIXED:
-    vkd3d_shader_resource_data_type = 6;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_DOUBLE:
-    vkd3d_shader_resource_data_type = 7;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_CONTINUED:
-    vkd3d_shader_resource_data_type = 8;
-pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_TYPE_FORCE_32BIT:
-    vkd3d_shader_resource_data_type = 2147483647;
-pub type vkd3d_shader_resource_data_type = ::core::ffi::c_uint;
-pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_UAV_COUNTER:
-    vkd3d_shader_descriptor_info_flag = 1;
-pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_UAV_READ:
-    vkd3d_shader_descriptor_info_flag = 2;
-pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_SAMPLER_COMPARISON_MODE : vkd3d_shader_descriptor_info_flag = 4 ;
-pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_UAV_ATOMICS:
-    vkd3d_shader_descriptor_info_flag = 8;
-pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_RAW_BUFFER:
-    vkd3d_shader_descriptor_info_flag = 16;
-pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_FORCE_32BIT:
-    vkd3d_shader_descriptor_info_flag = 2147483647;
-pub type vkd3d_shader_descriptor_info_flag = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_descriptor_info {
-    pub type_: vkd3d_shader_descriptor_type,
-    pub register_space: ::core::ffi::c_uint,
-    pub register_index: ::core::ffi::c_uint,
-    pub resource_type: vkd3d_shader_resource_type,
-    pub resource_data_type: vkd3d_shader_resource_data_type,
-    pub flags: ::core::ffi::c_uint,
-    pub count: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_scan_descriptor_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub descriptors: *mut vkd3d_shader_descriptor_info,
-    pub descriptor_count: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_combined_resource_sampler_info {
-    pub resource_space: ::core::ffi::c_uint,
-    pub resource_index: ::core::ffi::c_uint,
-    pub sampler_space: ::core::ffi::c_uint,
-    pub sampler_index: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_scan_combined_resource_sampler_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub combined_samplers: *mut vkd3d_shader_combined_resource_sampler_info,
-    pub combined_sampler_count: ::core::ffi::c_uint,
-}
-pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_VOID: vkd3d_shader_component_type = 0;
-pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_UINT: vkd3d_shader_component_type = 1;
-pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_INT: vkd3d_shader_component_type = 2;
-pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_FLOAT: vkd3d_shader_component_type = 3;
-pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_BOOL: vkd3d_shader_component_type = 4;
-pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_DOUBLE: vkd3d_shader_component_type =
-    5;
-pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_UINT64: vkd3d_shader_component_type =
-    6;
-pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_TYPE_FORCE_32BIT:
-    vkd3d_shader_component_type = 2147483647;
-pub type vkd3d_shader_component_type = ::core::ffi::c_uint;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_NONE: vkd3d_shader_sysval_semantic = 0;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_POSITION: vkd3d_shader_sysval_semantic = 1;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_CLIP_DISTANCE: vkd3d_shader_sysval_semantic =
-    2;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_CULL_DISTANCE: vkd3d_shader_sysval_semantic =
-    3;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_RENDER_TARGET_ARRAY_INDEX:
-    vkd3d_shader_sysval_semantic = 4;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_VIEWPORT_ARRAY_INDEX:
-    vkd3d_shader_sysval_semantic = 5;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_VERTEX_ID: vkd3d_shader_sysval_semantic = 6;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_PRIMITIVE_ID: vkd3d_shader_sysval_semantic =
-    7;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_INSTANCE_ID: vkd3d_shader_sysval_semantic =
-    8;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_IS_FRONT_FACE: vkd3d_shader_sysval_semantic =
-    9;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_SAMPLE_INDEX: vkd3d_shader_sysval_semantic =
-    10;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_QUADEDGE:
-    vkd3d_shader_sysval_semantic = 11;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_QUADINT:
-    vkd3d_shader_sysval_semantic = 12;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_TRIEDGE:
-    vkd3d_shader_sysval_semantic = 13;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_TRIINT:
-    vkd3d_shader_sysval_semantic = 14;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_LINEDET:
-    vkd3d_shader_sysval_semantic = 15;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_LINEDEN:
-    vkd3d_shader_sysval_semantic = 16;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TARGET: vkd3d_shader_sysval_semantic = 64;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_DEPTH: vkd3d_shader_sysval_semantic = 65;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_COVERAGE: vkd3d_shader_sysval_semantic = 66;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_DEPTH_GREATER_EQUAL:
-    vkd3d_shader_sysval_semantic = 67;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_DEPTH_LESS_EQUAL:
-    vkd3d_shader_sysval_semantic = 68;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_STENCIL_REF: vkd3d_shader_sysval_semantic =
-    69;
-pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SYSVAL_SEMANTIC_FORCE_32BIT:
-    vkd3d_shader_sysval_semantic = 2147483647;
-pub type vkd3d_shader_sysval_semantic = ::core::ffi::c_uint;
-pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_NONE:
-    vkd3d_shader_minimum_precision = 0;
-pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_FLOAT_16:
-    vkd3d_shader_minimum_precision = 1;
-pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_FIXED_8_2:
-    vkd3d_shader_minimum_precision = 2;
-pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_INT_16:
-    vkd3d_shader_minimum_precision = 4;
-pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_UINT_16:
-    vkd3d_shader_minimum_precision = 5;
-pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_FORCE_32BIT:
-    vkd3d_shader_minimum_precision = 2147483647;
-pub type vkd3d_shader_minimum_precision = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_signature_element {
-    pub semantic_name: *const ::core::ffi::c_char,
-    pub semantic_index: ::core::ffi::c_uint,
-    pub stream_index: ::core::ffi::c_uint,
-    pub sysval_semantic: vkd3d_shader_sysval_semantic,
-    pub component_type: vkd3d_shader_component_type,
-    pub register_index: ::core::ffi::c_uint,
-    pub mask: ::core::ffi::c_uint,
-    pub used_mask: ::core::ffi::c_uint,
-    pub min_precision: vkd3d_shader_minimum_precision,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_signature {
-    pub elements: *mut vkd3d_shader_signature_element,
-    pub element_count: ::core::ffi::c_uint,
-}
-pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_X: vkd3d_shader_swizzle_component = 0;
-pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_Y: vkd3d_shader_swizzle_component = 1;
-pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_Z: vkd3d_shader_swizzle_component = 2;
-pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_W: vkd3d_shader_swizzle_component = 3;
-pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_COMPONENT_FORCE_32BIT:
-    vkd3d_shader_swizzle_component = 2147483647;
-pub type vkd3d_shader_swizzle_component = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_dxbc_section_desc {
-    pub tag: u32,
-    pub data: vkd3d_shader_code,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_dxbc_desc {
-    pub tag: u32,
-    pub checksum: [u32; 4usize],
-    pub version: ::core::ffi::c_uint,
-    pub size: usize,
-    pub section_count: usize,
-    pub sections: *mut vkd3d_shader_dxbc_section_desc,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_scan_signature_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub input: vkd3d_shader_signature,
-    pub output: vkd3d_shader_signature,
-    pub patch_constant: vkd3d_shader_signature,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_varying_map {
-    pub output_signature_index: ::core::ffi::c_uint,
-    pub input_register_index: ::core::ffi::c_uint,
-    pub input_mask: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_varying_map_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub varying_map: *const vkd3d_shader_varying_map,
-    pub varying_count: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct vkd3d_shader_parameter_info {
-    pub type_: vkd3d_shader_structure_type,
-    pub next: *const ::core::ffi::c_void,
-    pub parameters: *const vkd3d_shader_parameter1,
-    pub parameter_count: ::core::ffi::c_uint,
-}
-pub type PFN_vkd3d_shader_get_version = ::core::option::Option<
-    unsafe extern "C" fn(
-        major: *mut ::core::ffi::c_uint,
-        minor: *mut ::core::ffi::c_uint,
-    ) -> *const ::core::ffi::c_char,
->;
-pub type PFN_vkd3d_shader_get_supported_source_types = ::core::option::Option<
-    unsafe extern "C" fn(count: *mut ::core::ffi::c_uint) -> *const vkd3d_shader_source_type,
->;
-pub type PFN_vkd3d_shader_get_supported_target_types = ::core::option::Option<
-    unsafe extern "C" fn(
-        source_type: vkd3d_shader_source_type,
-        count: *mut ::core::ffi::c_uint,
-    ) -> *const vkd3d_shader_target_type,
->;
-pub type PFN_vkd3d_shader_compile = ::core::option::Option<
-    unsafe extern "C" fn(
-        compile_info: *const vkd3d_shader_compile_info,
-        out: *mut vkd3d_shader_code,
-        messages: *mut *mut ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_free_messages =
-    ::core::option::Option<unsafe extern "C" fn(messages: *mut ::core::ffi::c_char)>;
-pub type PFN_vkd3d_shader_free_shader_code =
-    ::core::option::Option<unsafe extern "C" fn(code: *mut vkd3d_shader_code)>;
-pub type PFN_vkd3d_shader_parse_root_signature = ::core::option::Option<
-    unsafe extern "C" fn(
-        dxbc: *const vkd3d_shader_code,
-        root_signature: *mut vkd3d_shader_versioned_root_signature_desc,
-        messages: *mut *mut ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_free_root_signature = ::core::option::Option<
-    unsafe extern "C" fn(root_signature: *mut vkd3d_shader_versioned_root_signature_desc),
->;
-pub type PFN_vkd3d_shader_serialize_root_signature = ::core::option::Option<
-    unsafe extern "C" fn(
-        root_signature: *const vkd3d_shader_versioned_root_signature_desc,
-        dxbc: *mut vkd3d_shader_code,
-        messages: *mut *mut ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_convert_root_signature = ::core::option::Option<
-    unsafe extern "C" fn(
-        dst: *mut vkd3d_shader_versioned_root_signature_desc,
-        version: vkd3d_shader_root_signature_version,
-        src: *const vkd3d_shader_versioned_root_signature_desc,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_scan = ::core::option::Option<
-    unsafe extern "C" fn(
-        compile_info: *const vkd3d_shader_compile_info,
-        messages: *mut *mut ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_free_scan_descriptor_info = ::core::option::Option<
-    unsafe extern "C" fn(scan_descriptor_info: *mut vkd3d_shader_scan_descriptor_info),
->;
-pub type PFN_vkd3d_shader_parse_input_signature = ::core::option::Option<
-    unsafe extern "C" fn(
-        dxbc: *const vkd3d_shader_code,
-        signature: *mut vkd3d_shader_signature,
-        messages: *mut *mut ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_find_signature_element = ::core::option::Option<
-    unsafe extern "C" fn(
-        signature: *const vkd3d_shader_signature,
-        semantic_name: *const ::core::ffi::c_char,
-        semantic_index: ::core::ffi::c_uint,
-        stream_index: ::core::ffi::c_uint,
-    ) -> *mut vkd3d_shader_signature_element,
->;
-pub type PFN_vkd3d_shader_free_shader_signature =
-    ::core::option::Option<unsafe extern "C" fn(signature: *mut vkd3d_shader_signature)>;
-pub type PFN_vkd3d_shader_preprocess = ::core::option::Option<
-    unsafe extern "C" fn(
-        compile_info: *mut vkd3d_shader_compile_info,
-        out: *mut vkd3d_shader_code,
-        messages: *mut *mut ::core::ffi::c_char,
-    ),
->;
-pub type PFN_vkd3d_shader_set_log_callback =
-    ::core::option::Option<unsafe extern "C" fn(callback: PFN_vkd3d_log)>;
-pub type PFN_vkd3d_shader_free_dxbc =
-    ::core::option::Option<unsafe extern "C" fn(dxbc: *mut vkd3d_shader_dxbc_desc)>;
-pub type PFN_vkd3d_shader_parse_dxbc = ::core::option::Option<
-    unsafe extern "C" fn(
-        dxbc: *const vkd3d_shader_code,
-        flags: u32,
-        desc: *mut vkd3d_shader_dxbc_desc,
-        messages: *mut *mut ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_serialize_dxbc = ::core::option::Option<
-    unsafe extern "C" fn(
-        section_count: usize,
-        sections: *const vkd3d_shader_dxbc_section_desc,
-        dxbc: *mut vkd3d_shader_code,
-        messages: *mut *mut ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int,
->;
-pub type PFN_vkd3d_shader_build_varying_map = ::core::option::Option<
-    unsafe extern "C" fn(
-        output_signature: *const vkd3d_shader_signature,
-        input_signature: *const vkd3d_shader_signature,
-        count: *mut ::core::ffi::c_uint,
-        varyings: *mut vkd3d_shader_varying_map,
-    ),
->;
-pub type PFN_vkd3d_shader_free_scan_signature_info =
-    ::core::option::Option<unsafe extern "C" fn(info: *mut vkd3d_shader_scan_signature_info)>;
-pub type PFN_vkd3d_shader_free_scan_combined_resource_sampler_info = ::core::option::Option<
-    unsafe extern "C" fn(info: *mut vkd3d_shader_scan_combined_resource_sampler_info),
->;
-pub const shader_type_ST_UNKNOWN: shader_type = 0;
-pub const shader_type_ST_VERTEX: shader_type = 1;
-pub const shader_type_ST_PIXEL: shader_type = 2;
-pub type shader_type = ::core::ffi::c_uint;
-pub const bwriter_comparison_type_BWRITER_COMPARISON_NONE: bwriter_comparison_type = 0;
-pub const bwriter_comparison_type_BWRITER_COMPARISON_GT: bwriter_comparison_type = 1;
-pub const bwriter_comparison_type_BWRITER_COMPARISON_EQ: bwriter_comparison_type = 2;
-pub const bwriter_comparison_type_BWRITER_COMPARISON_GE: bwriter_comparison_type = 3;
-pub const bwriter_comparison_type_BWRITER_COMPARISON_LT: bwriter_comparison_type = 4;
-pub const bwriter_comparison_type_BWRITER_COMPARISON_NE: bwriter_comparison_type = 5;
-pub const bwriter_comparison_type_BWRITER_COMPARISON_LE: bwriter_comparison_type = 6;
-pub type bwriter_comparison_type = ::core::ffi::c_uint;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct constant {
-    pub regnum: ::core::ffi::c_uint,
-    pub value: [constant__bindgen_ty_1; 4usize],
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub union constant__bindgen_ty_1 {
-    pub f: f32,
-    pub i: ::core::ffi::c_int,
-    pub b: BOOL,
-    pub d: u32,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct shader_reg {
-    pub type_: u32,
-    pub regnum: ::core::ffi::c_uint,
-    pub rel_reg: *mut shader_reg,
-    pub srcmod: u32,
-    pub __bindgen_anon_1: shader_reg__bindgen_ty_1,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union shader_reg__bindgen_ty_1 {
-    pub swizzle: u32,
-    pub writemask: u32,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct instruction {
-    pub opcode: u32,
-    pub dstmod: u32,
-    pub shift: u32,
-    pub comptype: bwriter_comparison_type,
-    pub has_dst: BOOL,
-    pub dst: shader_reg,
-    pub src: *mut shader_reg,
-    pub num_srcs: ::core::ffi::c_uint,
-    pub has_predicate: BOOL,
-    pub predicate: shader_reg,
-    pub coissue: BOOL,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct declaration {
-    pub usage: u32,
-    pub usage_idx: u32,
-    pub regnum: u32,
-    pub mod_: u32,
-    pub writemask: u32,
-    pub builtin: BOOL,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct samplerdecl {
-    pub type_: u32,
-    pub regnum: u32,
-    pub mod_: u32,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct bwriter_shader {
-    pub type_: shader_type,
-    pub major_version: ::core::ffi::c_uchar,
-    pub minor_version: ::core::ffi::c_uchar,
-    pub constF: *mut *mut constant,
-    pub constI: *mut *mut constant,
-    pub constB: *mut *mut constant,
-    pub num_cf: ::core::ffi::c_uint,
-    pub num_ci: ::core::ffi::c_uint,
-    pub num_cb: ::core::ffi::c_uint,
-    pub inputs: *mut declaration,
-    pub outputs: *mut declaration,
-    pub num_inputs: ::core::ffi::c_uint,
-    pub num_outputs: ::core::ffi::c_uint,
-    pub samplers: *mut samplerdecl,
-    pub num_samplers: ::core::ffi::c_uint,
-    pub vPos: BOOL,
-    pub vFace: BOOL,
-    pub instr: *mut *mut instruction,
-    pub num_instrs: ::core::ffi::c_uint,
-    pub instr_alloc_size: ::core::ffi::c_uint,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct rel_reg {
-    pub has_rel_reg: BOOL,
-    pub type_: u32,
-    pub additional_offset: u32,
-    pub rel_regnum: u32,
-    pub swizzle: u32,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct src_regs {
-    pub reg: [shader_reg; 4usize],
-    pub count: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct asmparser_backend {
-    pub constF: ::core::option::Option< unsafe extern "C" fn(This: *mut asm_parser, reg: u32, x: f32, y: f32, z: f32, w: f32), >,
-    pub constI: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, reg: u32, x: ::core::ffi::c_int, y: ::core::ffi::c_int, z: ::core::ffi::c_int, w: ::core::ffi::c_int, ), >,
-    pub constB: ::core::option::Option<unsafe extern "C" fn(This: *mut asm_parser, reg: u32, x: BOOL)>,
-    pub dstreg: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, instr: *mut instruction, dst: *const shader_reg, ), >,
-    pub srcreg: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, instr: *mut instruction, num: ::core::ffi::c_int, src: *const shader_reg, ), >,
-    pub predicate: ::core::option::Option< unsafe extern "C" fn(This: *mut asm_parser, predicate: *const shader_reg), >,
-    pub coissue: ::core::option::Option<unsafe extern "C" fn(This: *mut asm_parser)>,
-    pub dcl_output: ::core::option::Option< unsafe extern "C" fn(This: *mut asm_parser, usage: u32, num: u32, reg: *const shader_reg), >,
-    pub dcl_input: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, usage: u32, num: u32, mod_: u32, reg: *const shader_reg, ), >,
-    pub dcl_sampler: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, samptype: u32, mod_: u32, regnum: u32, line_no: ::core::ffi::c_uint, ), >,
-    pub end: ::core::option::Option<unsafe extern "C" fn(This: *mut asm_parser)>,
-    pub instr: ::core::option::Option< unsafe extern "C" fn( parser: *mut asm_parser, opcode: u32, mod_: u32, shift: u32, comp: bwriter_comparison_type, dst: *const shader_reg, srcs: *const src_regs, expectednsrcs: ::core::ffi::c_int, ), >,
-}
-pub const parse_status_PARSE_SUCCESS: parse_status = 0;
-pub const parse_status_PARSE_WARN: parse_status = 1;
-pub const parse_status_PARSE_ERR: parse_status = 2;
-pub type parse_status = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct compilation_messages {
-    pub string: *mut ::core::ffi::c_char,
-    pub size: ::core::ffi::c_uint,
-    pub capacity: ::core::ffi::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct asm_parser {
-    pub funcs: *const asmparser_backend,
-    pub shader: *mut bwriter_shader,
-    pub m3x3pad_count: ::core::ffi::c_uint,
-    pub status: parse_status,
-    pub messages: compilation_messages,
-    pub line_no: ::core::ffi::c_uint,
-}
-unsafe extern "C" {
-    pub static mut asm_ctx: asm_parser;
-}
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_NOP:
-    bwritershader_instruction_opcode_type = 0;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_MOV:
-    bwritershader_instruction_opcode_type = 1;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_ADD:
-    bwritershader_instruction_opcode_type = 2;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_SUB:
-    bwritershader_instruction_opcode_type = 3;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_MAD:
-    bwritershader_instruction_opcode_type = 4;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_MUL:
-    bwritershader_instruction_opcode_type = 5;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_RCP:
-    bwritershader_instruction_opcode_type = 6;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_RSQ:
-    bwritershader_instruction_opcode_type = 7;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DP3:
-    bwritershader_instruction_opcode_type = 8;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DP4:
-    bwritershader_instruction_opcode_type = 9;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_MIN:
-    bwritershader_instruction_opcode_type = 10;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_MAX:
-    bwritershader_instruction_opcode_type = 11;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_SLT:
-    bwritershader_instruction_opcode_type = 12;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_SGE:
-    bwritershader_instruction_opcode_type = 13;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_EXP:
-    bwritershader_instruction_opcode_type = 14;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_LOG:
-    bwritershader_instruction_opcode_type = 15;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_LIT:
-    bwritershader_instruction_opcode_type = 16;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DST:
-    bwritershader_instruction_opcode_type = 17;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_LRP:
-    bwritershader_instruction_opcode_type = 18;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_FRC:
-    bwritershader_instruction_opcode_type = 19;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_M4x4:
-    bwritershader_instruction_opcode_type = 20;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_M4x3:
-    bwritershader_instruction_opcode_type = 21;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_M3x4:
-    bwritershader_instruction_opcode_type = 22;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_M3x3:
-    bwritershader_instruction_opcode_type = 23;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_M3x2:
-    bwritershader_instruction_opcode_type = 24;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_CALL:
-    bwritershader_instruction_opcode_type = 25;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_CALLNZ:
-    bwritershader_instruction_opcode_type = 26;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_LOOP:
-    bwritershader_instruction_opcode_type = 27;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_RET:
-    bwritershader_instruction_opcode_type = 28;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_ENDLOOP:
-    bwritershader_instruction_opcode_type = 29;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_LABEL:
-    bwritershader_instruction_opcode_type = 30;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DCL:
-    bwritershader_instruction_opcode_type = 31;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_POW:
-    bwritershader_instruction_opcode_type = 32;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_CRS:
-    bwritershader_instruction_opcode_type = 33;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_SGN:
-    bwritershader_instruction_opcode_type = 34;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_ABS:
-    bwritershader_instruction_opcode_type = 35;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_NRM:
-    bwritershader_instruction_opcode_type = 36;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_SINCOS:
-    bwritershader_instruction_opcode_type = 37;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_REP:
-    bwritershader_instruction_opcode_type = 38;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_ENDREP:
-    bwritershader_instruction_opcode_type = 39;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_IF:
-    bwritershader_instruction_opcode_type = 40;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_IFC:
-    bwritershader_instruction_opcode_type = 41;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_ELSE:
-    bwritershader_instruction_opcode_type = 42;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_ENDIF:
-    bwritershader_instruction_opcode_type = 43;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_BREAK:
-    bwritershader_instruction_opcode_type = 44;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_BREAKC:
-    bwritershader_instruction_opcode_type = 45;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_MOVA:
-    bwritershader_instruction_opcode_type = 46;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DEFB:
-    bwritershader_instruction_opcode_type = 47;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DEFI:
-    bwritershader_instruction_opcode_type = 48;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXCOORD:
-    bwritershader_instruction_opcode_type = 49;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXKILL:
-    bwritershader_instruction_opcode_type = 50;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEX:
-    bwritershader_instruction_opcode_type = 51;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXBEM:
-    bwritershader_instruction_opcode_type = 52;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXBEML:
-    bwritershader_instruction_opcode_type = 53;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXREG2AR:
-    bwritershader_instruction_opcode_type = 54;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXREG2GB:
-    bwritershader_instruction_opcode_type = 55;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXM3x2PAD:
-    bwritershader_instruction_opcode_type = 56;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXM3x2TEX:
-    bwritershader_instruction_opcode_type = 57;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXM3x3PAD:
-    bwritershader_instruction_opcode_type = 58;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXM3x3TEX:
-    bwritershader_instruction_opcode_type = 59;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXM3x3SPEC:
-    bwritershader_instruction_opcode_type = 60;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXM3x3VSPEC:
-    bwritershader_instruction_opcode_type = 61;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_EXPP:
-    bwritershader_instruction_opcode_type = 62;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_LOGP:
-    bwritershader_instruction_opcode_type = 63;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_CND:
-    bwritershader_instruction_opcode_type = 64;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DEF:
-    bwritershader_instruction_opcode_type = 65;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXREG2RGB:
-    bwritershader_instruction_opcode_type = 66;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXDP3TEX:
-    bwritershader_instruction_opcode_type = 67;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXM3x2DEPTH:
-    bwritershader_instruction_opcode_type = 68;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXDP3:
-    bwritershader_instruction_opcode_type = 69;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXM3x3:
-    bwritershader_instruction_opcode_type = 70;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXDEPTH:
-    bwritershader_instruction_opcode_type = 71;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_CMP:
-    bwritershader_instruction_opcode_type = 72;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_BEM:
-    bwritershader_instruction_opcode_type = 73;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DP2ADD:
-    bwritershader_instruction_opcode_type = 74;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DSX:
-    bwritershader_instruction_opcode_type = 75;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_DSY:
-    bwritershader_instruction_opcode_type = 76;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXLDD:
-    bwritershader_instruction_opcode_type = 77;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_SETP:
-    bwritershader_instruction_opcode_type = 78;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXLDL:
-    bwritershader_instruction_opcode_type = 79;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_BREAKP:
-    bwritershader_instruction_opcode_type = 80;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXLDP:
-    bwritershader_instruction_opcode_type = 81;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_TEXLDB:
-    bwritershader_instruction_opcode_type = 82;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_PHASE:
-    bwritershader_instruction_opcode_type = 83;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_COMMENT:
-    bwritershader_instruction_opcode_type = 84;
-pub const bwritershader_instruction_opcode_type_BWRITERSIO_END:
-    bwritershader_instruction_opcode_type = 85;
-pub type bwritershader_instruction_opcode_type = ::core::ffi::c_uint;
-pub const bwritershader_param_register_type_BWRITERSPR_TEMP: bwritershader_param_register_type = 0;
-pub const bwritershader_param_register_type_BWRITERSPR_INPUT: bwritershader_param_register_type = 1;
-pub const bwritershader_param_register_type_BWRITERSPR_CONST: bwritershader_param_register_type = 2;
-pub const bwritershader_param_register_type_BWRITERSPR_ADDR: bwritershader_param_register_type = 3;
-pub const bwritershader_param_register_type_BWRITERSPR_TEXTURE: bwritershader_param_register_type =
-    4;
-pub const bwritershader_param_register_type_BWRITERSPR_RASTOUT: bwritershader_param_register_type =
-    5;
-pub const bwritershader_param_register_type_BWRITERSPR_ATTROUT: bwritershader_param_register_type =
-    6;
-pub const bwritershader_param_register_type_BWRITERSPR_TEXCRDOUT:
-    bwritershader_param_register_type = 7;
-pub const bwritershader_param_register_type_BWRITERSPR_OUTPUT: bwritershader_param_register_type =
-    8;
-pub const bwritershader_param_register_type_BWRITERSPR_CONSTINT: bwritershader_param_register_type =
-    9;
-pub const bwritershader_param_register_type_BWRITERSPR_COLOROUT: bwritershader_param_register_type =
-    10;
-pub const bwritershader_param_register_type_BWRITERSPR_DEPTHOUT: bwritershader_param_register_type =
-    11;
-pub const bwritershader_param_register_type_BWRITERSPR_SAMPLER: bwritershader_param_register_type =
-    12;
-pub const bwritershader_param_register_type_BWRITERSPR_CONSTBOOL:
-    bwritershader_param_register_type = 13;
-pub const bwritershader_param_register_type_BWRITERSPR_LOOP: bwritershader_param_register_type = 14;
-pub const bwritershader_param_register_type_BWRITERSPR_MISCTYPE: bwritershader_param_register_type =
-    15;
-pub const bwritershader_param_register_type_BWRITERSPR_LABEL: bwritershader_param_register_type =
-    16;
-pub const bwritershader_param_register_type_BWRITERSPR_PREDICATE:
-    bwritershader_param_register_type = 17;
-pub type bwritershader_param_register_type = ::core::ffi::c_uint;
-pub const bwritervs_rastout_offsets_BWRITERSRO_POSITION: bwritervs_rastout_offsets = 0;
-pub const bwritervs_rastout_offsets_BWRITERSRO_FOG: bwritervs_rastout_offsets = 1;
-pub const bwritervs_rastout_offsets_BWRITERSRO_POINT_SIZE: bwritervs_rastout_offsets = 2;
-pub type bwritervs_rastout_offsets = ::core::ffi::c_uint;
-pub const bwritershader_param_dstmod_type_BWRITERSPDM_NONE: bwritershader_param_dstmod_type = 0;
-pub const bwritershader_param_dstmod_type_BWRITERSPDM_SATURATE: bwritershader_param_dstmod_type = 1;
-pub const bwritershader_param_dstmod_type_BWRITERSPDM_PARTIALPRECISION:
-    bwritershader_param_dstmod_type = 2;
-pub const bwritershader_param_dstmod_type_BWRITERSPDM_MSAMPCENTROID:
-    bwritershader_param_dstmod_type = 4;
-pub type bwritershader_param_dstmod_type = ::core::ffi::c_uint;
-pub const bwritersampler_texture_type_BWRITERSTT_UNKNOWN: bwritersampler_texture_type = 0;
-pub const bwritersampler_texture_type_BWRITERSTT_1D: bwritersampler_texture_type = 1;
-pub const bwritersampler_texture_type_BWRITERSTT_2D: bwritersampler_texture_type = 2;
-pub const bwritersampler_texture_type_BWRITERSTT_CUBE: bwritersampler_texture_type = 3;
-pub const bwritersampler_texture_type_BWRITERSTT_VOLUME: bwritersampler_texture_type = 4;
-pub type bwritersampler_texture_type = ::core::ffi::c_uint;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_NONE: bwritershader_param_srcmod_type = 0;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_NEG: bwritershader_param_srcmod_type = 1;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_BIAS: bwritershader_param_srcmod_type = 2;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_BIASNEG: bwritershader_param_srcmod_type = 3;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_SIGN: bwritershader_param_srcmod_type = 4;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_SIGNNEG: bwritershader_param_srcmod_type = 5;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_COMP: bwritershader_param_srcmod_type = 6;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_X2: bwritershader_param_srcmod_type = 7;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_X2NEG: bwritershader_param_srcmod_type = 8;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_DZ: bwritershader_param_srcmod_type = 9;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_DW: bwritershader_param_srcmod_type = 10;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_ABS: bwritershader_param_srcmod_type = 11;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_ABSNEG: bwritershader_param_srcmod_type = 12;
-pub const bwritershader_param_srcmod_type_BWRITERSPSM_NOT: bwritershader_param_srcmod_type = 13;
-pub type bwritershader_param_srcmod_type = ::core::ffi::c_uint;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_POSITION: bwriterdeclusage = 0;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_BLENDWEIGHT: bwriterdeclusage = 1;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_BLENDINDICES: bwriterdeclusage = 2;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_NORMAL: bwriterdeclusage = 3;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_PSIZE: bwriterdeclusage = 4;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_TEXCOORD: bwriterdeclusage = 5;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_TANGENT: bwriterdeclusage = 6;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_BINORMAL: bwriterdeclusage = 7;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_TESSFACTOR: bwriterdeclusage = 8;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_POSITIONT: bwriterdeclusage = 9;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_COLOR: bwriterdeclusage = 10;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_FOG: bwriterdeclusage = 11;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_DEPTH: bwriterdeclusage = 12;
-pub const bwriterdeclusage_BWRITERDECLUSAGE_SAMPLE: bwriterdeclusage = 13;
-pub type bwriterdeclusage = ::core::ffi::c_uint;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_SAMPLE_DESC {
-    pub Count: UINT,
-    pub Quality: UINT,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_RATIONAL {
-    pub Numerator: UINT,
-    pub Denominator: UINT,
-}
-pub const DXGI_FORMAT_DXGI_FORMAT_UNKNOWN: DXGI_FORMAT = 0;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32A32_TYPELESS: DXGI_FORMAT = 1;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32A32_FLOAT: DXGI_FORMAT = 2;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32A32_UINT: DXGI_FORMAT = 3;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32A32_SINT: DXGI_FORMAT = 4;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32_TYPELESS: DXGI_FORMAT = 5;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32_FLOAT: DXGI_FORMAT = 6;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32_UINT: DXGI_FORMAT = 7;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32B32_SINT: DXGI_FORMAT = 8;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_TYPELESS: DXGI_FORMAT = 9;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_FLOAT: DXGI_FORMAT = 10;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_UNORM: DXGI_FORMAT = 11;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_UINT: DXGI_FORMAT = 12;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_SNORM: DXGI_FORMAT = 13;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16B16A16_SINT: DXGI_FORMAT = 14;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32_TYPELESS: DXGI_FORMAT = 15;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32_FLOAT: DXGI_FORMAT = 16;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32_UINT: DXGI_FORMAT = 17;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G32_SINT: DXGI_FORMAT = 18;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32G8X24_TYPELESS: DXGI_FORMAT = 19;
-pub const DXGI_FORMAT_DXGI_FORMAT_D32_FLOAT_S8X24_UINT: DXGI_FORMAT = 20;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS: DXGI_FORMAT = 21;
-pub const DXGI_FORMAT_DXGI_FORMAT_X32_TYPELESS_G8X24_UINT: DXGI_FORMAT = 22;
-pub const DXGI_FORMAT_DXGI_FORMAT_R10G10B10A2_TYPELESS: DXGI_FORMAT = 23;
-pub const DXGI_FORMAT_DXGI_FORMAT_R10G10B10A2_UNORM: DXGI_FORMAT = 24;
-pub const DXGI_FORMAT_DXGI_FORMAT_R10G10B10A2_UINT: DXGI_FORMAT = 25;
-pub const DXGI_FORMAT_DXGI_FORMAT_R11G11B10_FLOAT: DXGI_FORMAT = 26;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_TYPELESS: DXGI_FORMAT = 27;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_UNORM: DXGI_FORMAT = 28;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: DXGI_FORMAT = 29;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_UINT: DXGI_FORMAT = 30;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_SNORM: DXGI_FORMAT = 31;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8B8A8_SINT: DXGI_FORMAT = 32;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_TYPELESS: DXGI_FORMAT = 33;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_FLOAT: DXGI_FORMAT = 34;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_UNORM: DXGI_FORMAT = 35;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_UINT: DXGI_FORMAT = 36;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_SNORM: DXGI_FORMAT = 37;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16G16_SINT: DXGI_FORMAT = 38;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32_TYPELESS: DXGI_FORMAT = 39;
-pub const DXGI_FORMAT_DXGI_FORMAT_D32_FLOAT: DXGI_FORMAT = 40;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32_FLOAT: DXGI_FORMAT = 41;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32_UINT: DXGI_FORMAT = 42;
-pub const DXGI_FORMAT_DXGI_FORMAT_R32_SINT: DXGI_FORMAT = 43;
-pub const DXGI_FORMAT_DXGI_FORMAT_R24G8_TYPELESS: DXGI_FORMAT = 44;
-pub const DXGI_FORMAT_DXGI_FORMAT_D24_UNORM_S8_UINT: DXGI_FORMAT = 45;
-pub const DXGI_FORMAT_DXGI_FORMAT_R24_UNORM_X8_TYPELESS: DXGI_FORMAT = 46;
-pub const DXGI_FORMAT_DXGI_FORMAT_X24_TYPELESS_G8_UINT: DXGI_FORMAT = 47;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_TYPELESS: DXGI_FORMAT = 48;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_UNORM: DXGI_FORMAT = 49;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_UINT: DXGI_FORMAT = 50;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_SNORM: DXGI_FORMAT = 51;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_SINT: DXGI_FORMAT = 52;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16_TYPELESS: DXGI_FORMAT = 53;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16_FLOAT: DXGI_FORMAT = 54;
-pub const DXGI_FORMAT_DXGI_FORMAT_D16_UNORM: DXGI_FORMAT = 55;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16_UNORM: DXGI_FORMAT = 56;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16_UINT: DXGI_FORMAT = 57;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16_SNORM: DXGI_FORMAT = 58;
-pub const DXGI_FORMAT_DXGI_FORMAT_R16_SINT: DXGI_FORMAT = 59;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8_TYPELESS: DXGI_FORMAT = 60;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8_UNORM: DXGI_FORMAT = 61;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8_UINT: DXGI_FORMAT = 62;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8_SNORM: DXGI_FORMAT = 63;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8_SINT: DXGI_FORMAT = 64;
-pub const DXGI_FORMAT_DXGI_FORMAT_A8_UNORM: DXGI_FORMAT = 65;
-pub const DXGI_FORMAT_DXGI_FORMAT_R1_UNORM: DXGI_FORMAT = 66;
-pub const DXGI_FORMAT_DXGI_FORMAT_R9G9B9E5_SHAREDEXP: DXGI_FORMAT = 67;
-pub const DXGI_FORMAT_DXGI_FORMAT_R8G8_B8G8_UNORM: DXGI_FORMAT = 68;
-pub const DXGI_FORMAT_DXGI_FORMAT_G8R8_G8B8_UNORM: DXGI_FORMAT = 69;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC1_TYPELESS: DXGI_FORMAT = 70;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC1_UNORM: DXGI_FORMAT = 71;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC1_UNORM_SRGB: DXGI_FORMAT = 72;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC2_TYPELESS: DXGI_FORMAT = 73;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC2_UNORM: DXGI_FORMAT = 74;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC2_UNORM_SRGB: DXGI_FORMAT = 75;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC3_TYPELESS: DXGI_FORMAT = 76;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC3_UNORM: DXGI_FORMAT = 77;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC3_UNORM_SRGB: DXGI_FORMAT = 78;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC4_TYPELESS: DXGI_FORMAT = 79;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC4_UNORM: DXGI_FORMAT = 80;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC4_SNORM: DXGI_FORMAT = 81;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC5_TYPELESS: DXGI_FORMAT = 82;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC5_UNORM: DXGI_FORMAT = 83;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC5_SNORM: DXGI_FORMAT = 84;
-pub const DXGI_FORMAT_DXGI_FORMAT_B5G6R5_UNORM: DXGI_FORMAT = 85;
-pub const DXGI_FORMAT_DXGI_FORMAT_B5G5R5A1_UNORM: DXGI_FORMAT = 86;
-pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8A8_UNORM: DXGI_FORMAT = 87;
-pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8X8_UNORM: DXGI_FORMAT = 88;
-pub const DXGI_FORMAT_DXGI_FORMAT_R10G10B10_XR_BIAS_A2_UNORM: DXGI_FORMAT = 89;
-pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8A8_TYPELESS: DXGI_FORMAT = 90;
-pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: DXGI_FORMAT = 91;
-pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8X8_TYPELESS: DXGI_FORMAT = 92;
-pub const DXGI_FORMAT_DXGI_FORMAT_B8G8R8X8_UNORM_SRGB: DXGI_FORMAT = 93;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC6H_TYPELESS: DXGI_FORMAT = 94;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC6H_UF16: DXGI_FORMAT = 95;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC6H_SF16: DXGI_FORMAT = 96;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC7_TYPELESS: DXGI_FORMAT = 97;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC7_UNORM: DXGI_FORMAT = 98;
-pub const DXGI_FORMAT_DXGI_FORMAT_BC7_UNORM_SRGB: DXGI_FORMAT = 99;
-pub const DXGI_FORMAT_DXGI_FORMAT_AYUV: DXGI_FORMAT = 100;
-pub const DXGI_FORMAT_DXGI_FORMAT_Y410: DXGI_FORMAT = 101;
-pub const DXGI_FORMAT_DXGI_FORMAT_Y416: DXGI_FORMAT = 102;
-pub const DXGI_FORMAT_DXGI_FORMAT_NV12: DXGI_FORMAT = 103;
-pub const DXGI_FORMAT_DXGI_FORMAT_P010: DXGI_FORMAT = 104;
-pub const DXGI_FORMAT_DXGI_FORMAT_P016: DXGI_FORMAT = 105;
-pub const DXGI_FORMAT_DXGI_FORMAT_420_OPAQUE: DXGI_FORMAT = 106;
-pub const DXGI_FORMAT_DXGI_FORMAT_YUY2: DXGI_FORMAT = 107;
-pub const DXGI_FORMAT_DXGI_FORMAT_Y210: DXGI_FORMAT = 108;
-pub const DXGI_FORMAT_DXGI_FORMAT_Y216: DXGI_FORMAT = 109;
-pub const DXGI_FORMAT_DXGI_FORMAT_NV11: DXGI_FORMAT = 110;
-pub const DXGI_FORMAT_DXGI_FORMAT_AI44: DXGI_FORMAT = 111;
-pub const DXGI_FORMAT_DXGI_FORMAT_IA44: DXGI_FORMAT = 112;
-pub const DXGI_FORMAT_DXGI_FORMAT_P8: DXGI_FORMAT = 113;
-pub const DXGI_FORMAT_DXGI_FORMAT_A8P8: DXGI_FORMAT = 114;
-pub const DXGI_FORMAT_DXGI_FORMAT_B4G4R4A4_UNORM: DXGI_FORMAT = 115;
-pub const DXGI_FORMAT_DXGI_FORMAT_P208: DXGI_FORMAT = 130;
-pub const DXGI_FORMAT_DXGI_FORMAT_V208: DXGI_FORMAT = 131;
-pub const DXGI_FORMAT_DXGI_FORMAT_V408: DXGI_FORMAT = 132;
-pub const DXGI_FORMAT_DXGI_FORMAT_FORCE_UINT: DXGI_FORMAT = 4294967295;
-pub type DXGI_FORMAT = ::core::ffi::c_uint;
-pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_UNSPECIFIED: DXGI_MODE_ROTATION = 0;
-pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_IDENTITY: DXGI_MODE_ROTATION = 1;
-pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_ROTATE90: DXGI_MODE_ROTATION = 2;
-pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_ROTATE180: DXGI_MODE_ROTATION = 3;
-pub const DXGI_MODE_ROTATION_DXGI_MODE_ROTATION_ROTATE270: DXGI_MODE_ROTATION = 4;
-pub type DXGI_MODE_ROTATION = ::core::ffi::c_uint;
-pub const DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED: DXGI_MODE_SCANLINE_ORDER =
-    0;
-pub const DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_PROGRESSIVE: DXGI_MODE_SCANLINE_ORDER =
-    1;
-pub const DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_UPPER_FIELD_FIRST:
-    DXGI_MODE_SCANLINE_ORDER = 2;
-pub const DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_LOWER_FIELD_FIRST:
-    DXGI_MODE_SCANLINE_ORDER = 3;
-pub type DXGI_MODE_SCANLINE_ORDER = ::core::ffi::c_uint;
-pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_UNSPECIFIED: DXGI_MODE_SCALING = 0;
-pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_CENTERED: DXGI_MODE_SCALING = 1;
-pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_STRETCHED: DXGI_MODE_SCALING = 2;
-pub type DXGI_MODE_SCALING = ::core::ffi::c_uint;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_MODE_DESC {
-    pub Width: UINT,
-    pub Height: UINT,
-    pub RefreshRate: DXGI_RATIONAL,
-    pub Format: DXGI_FORMAT,
-    pub ScanlineOrdering: DXGI_MODE_SCANLINE_ORDER,
-    pub Scaling: DXGI_MODE_SCALING,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_GAMMA_CONTROL_CAPABILITIES {
-    pub ScaleAndOffsetSupported: BOOL,
-    pub MaxConvertedValue: f32,
-    pub MinConvertedValue: f32,
-    pub NumGammaControlPoints: UINT,
-    pub ControlPointPositions: [f32; 1025usize],
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct DXGI_RGB {
-    pub Red: f32,
-    pub Green: f32,
-    pub Blue: f32,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct DXGI_GAMMA_CONTROL {
-    pub Scale: DXGI_RGB,
-    pub Offset: DXGI_RGB,
-    pub GammaCurve: [DXGI_RGB; 1025usize],
-}
-pub type DXGI_USAGE = UINT;
-pub const DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_DISCARD: DXGI_SWAP_EFFECT = 0;
-pub const DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_SEQUENTIAL: DXGI_SWAP_EFFECT = 1;
-pub const DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL: DXGI_SWAP_EFFECT = 3;
-pub const DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_FLIP_DISCARD: DXGI_SWAP_EFFECT = 4;
-pub type DXGI_SWAP_EFFECT = ::core::ffi::c_uint;
-pub const DXGI_RESIDENCY_DXGI_RESIDENCY_FULLY_RESIDENT: DXGI_RESIDENCY = 1;
-pub const DXGI_RESIDENCY_DXGI_RESIDENCY_RESIDENT_IN_SHARED_MEMORY: DXGI_RESIDENCY = 2;
-pub const DXGI_RESIDENCY_DXGI_RESIDENCY_EVICTED_TO_DISK: DXGI_RESIDENCY = 3;
-pub type DXGI_RESIDENCY = ::core::ffi::c_uint;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_SURFACE_DESC {
-    pub Width: UINT,
-    pub Height: UINT,
-    pub Format: DXGI_FORMAT,
-    pub SampleDesc: DXGI_SAMPLE_DESC,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_MAPPED_RECT {
-    pub Pitch: INT,
-    pub pBits: *mut BYTE,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_OUTPUT_DESC {
-    pub DeviceName: [WCHAR; 32usize],
-    pub DesktopCoordinates: RECT,
-    pub AttachedToDesktop: BOOL,
-    pub Rotation: DXGI_MODE_ROTATION,
-    pub Monitor: HMONITOR,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_FRAME_STATISTICS {
-    pub PresentCount: UINT,
-    pub PresentRefreshCount: UINT,
-    pub SyncRefreshCount: UINT,
-    pub SyncQPCTime: LARGE_INTEGER,
-    pub SyncGPUTime: LARGE_INTEGER,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_ADAPTER_DESC {
-    pub Description: [WCHAR; 128usize],
-    pub VendorId: UINT,
-    pub DeviceId: UINT,
-    pub SubSysId: UINT,
-    pub Revision: UINT,
-    pub DedicatedVideoMemory: SIZE_T,
-    pub DedicatedSystemMemory: SIZE_T,
-    pub SharedSystemMemory: SIZE_T,
-    pub AdapterLuid: LUID,
-}
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_NONPREROTATED: DXGI_SWAP_CHAIN_FLAG = 1;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH: DXGI_SWAP_CHAIN_FLAG = 2;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE: DXGI_SWAP_CHAIN_FLAG = 4;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_RESTRICTED_CONTENT: DXGI_SWAP_CHAIN_FLAG = 8;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_RESTRICT_SHARED_RESOURCE_DRIVER:
-    DXGI_SWAP_CHAIN_FLAG = 16;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_DISPLAY_ONLY: DXGI_SWAP_CHAIN_FLAG = 32;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT:
-    DXGI_SWAP_CHAIN_FLAG = 64;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_FOREGROUND_LAYER: DXGI_SWAP_CHAIN_FLAG = 128;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_FULLSCREEN_VIDEO: DXGI_SWAP_CHAIN_FLAG = 256;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_YUV_VIDEO: DXGI_SWAP_CHAIN_FLAG = 512;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_HW_PROTECTED: DXGI_SWAP_CHAIN_FLAG = 1024;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING: DXGI_SWAP_CHAIN_FLAG = 2048;
-pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_RESTRICTED_TO_ALL_HOLOGRAPHIC_DISPLAYS:
-    DXGI_SWAP_CHAIN_FLAG = 4096;
-pub type DXGI_SWAP_CHAIN_FLAG = ::core::ffi::c_uint;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_SWAP_CHAIN_DESC {
-    pub BufferDesc: DXGI_MODE_DESC,
-    pub SampleDesc: DXGI_SAMPLE_DESC,
-    pub BufferUsage: DXGI_USAGE,
-    pub BufferCount: UINT,
-    pub OutputWindow: HWND,
-    pub Windowed: BOOL,
-    pub SwapEffect: DXGI_SWAP_EFFECT,
-    pub Flags: UINT,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_SHARED_RESOURCE {
-    pub Handle: HANDLE,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIObject: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIObjectVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIObject) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIObject) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIObject {
-    pub lpVtbl: *const IDXGIObjectVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIDeviceSubObject: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIDeviceSubObjectVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDeviceSubObject) -> ULONG, >,
-    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDeviceSubObject) -> ULONG, >,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIDeviceSubObject {
-    pub lpVtbl: *const IDXGIDeviceSubObjectVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIResource: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIResourceVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIResource) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIResource) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetSharedHandle: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, pSharedHandle: *mut HANDLE) -> HRESULT, >,
-    pub GetUsage: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, pUsage: *mut DXGI_USAGE) -> HRESULT, >,
-    pub SetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, EvictionPriority: UINT) -> HRESULT, >,
-    pub GetEvictionPriority: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, pEvictionPriority: *mut UINT, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIResource {
-    pub lpVtbl: *const IDXGIResourceVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIKeyedMutex: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIKeyedMutexVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIKeyedMutex) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIKeyedMutex) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AcquireSync: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, Key: UINT64, dwMilliseconds: DWORD, ) -> HRESULT, >,
-    pub ReleaseSync: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIKeyedMutex, Key: UINT64) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIKeyedMutex {
-    pub lpVtbl: *const IDXGIKeyedMutexVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGISurface: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGISurfaceVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, desc: *mut DXGI_SURFACE_DESC, ) -> HRESULT, >,
-    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, mapped_rect: *mut DXGI_MAPPED_RECT, flags: UINT, ) -> HRESULT, >,
-    pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> HRESULT>,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGISurface {
-    pub lpVtbl: *const IDXGISurfaceVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGISurface1: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGISurface1Vtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, desc: *mut DXGI_SURFACE_DESC, ) -> HRESULT, >,
-    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, mapped_rect: *mut DXGI_MAPPED_RECT, flags: UINT, ) -> HRESULT, >,
-    pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> HRESULT>,
-    pub GetDC: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, discard: BOOL, hdc: *mut HDC, ) -> HRESULT, >,
-    pub ReleaseDC: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISurface1, dirty_rect: *mut RECT) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGISurface1 {
-    pub lpVtbl: *const IDXGISurface1Vtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIOutput: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIOutputVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, desc: *mut DXGI_OUTPUT_DESC) -> HRESULT, >,
-    pub GetDisplayModeList: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, format: DXGI_FORMAT, flags: UINT, mode_count: *mut UINT, desc: *mut DXGI_MODE_DESC, ) -> HRESULT, >,
-    pub FindClosestMatchingMode: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, mode: *const DXGI_MODE_DESC, closest_match: *mut DXGI_MODE_DESC, device: *mut IUnknown, ) -> HRESULT, >,
-    pub WaitForVBlank: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> HRESULT>,
-    pub TakeOwnership: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, device: *mut IUnknown, exclusive: BOOL, ) -> HRESULT, >,
-    pub ReleaseOwnership: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput)>,
-    pub GetGammaControlCapabilities: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_caps: *mut DXGI_GAMMA_CONTROL_CAPABILITIES, ) -> HRESULT, >,
-    pub SetGammaControl: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_control: *const DXGI_GAMMA_CONTROL, ) -> HRESULT, >,
-    pub GetGammaControl: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_control: *mut DXGI_GAMMA_CONTROL, ) -> HRESULT, >,
-    pub SetDisplaySurface: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, surface: *mut IDXGISurface) -> HRESULT, >,
-    pub GetDisplaySurfaceData: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, surface: *mut IDXGISurface) -> HRESULT, >,
-    pub GetFrameStatistics: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, stats: *mut DXGI_FRAME_STATISTICS, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIOutput {
-    pub lpVtbl: *const IDXGIOutputVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIAdapter: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIAdapterVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub EnumOutputs: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, output_idx: UINT, output: *mut *mut IDXGIOutput, ) -> HRESULT, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, desc: *mut DXGI_ADAPTER_DESC, ) -> HRESULT, >,
-    pub CheckInterfaceSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, umd_version: *mut LARGE_INTEGER, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIAdapter {
-    pub lpVtbl: *const IDXGIAdapterVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGISwapChain: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGISwapChainVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISwapChain) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISwapChain) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub Present: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, sync_interval: UINT, flags: UINT, ) -> HRESULT, >,
-    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, buffer_idx: UINT, riid: *const IID, surface: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetFullscreenState: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, fullscreen: BOOL, target: *mut IDXGIOutput, ) -> HRESULT, >,
-    pub GetFullscreenState: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, fullscreen: *mut BOOL, target: *mut *mut IDXGIOutput, ) -> HRESULT, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, desc: *mut DXGI_SWAP_CHAIN_DESC, ) -> HRESULT, >,
-    pub ResizeBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, buffer_count: UINT, width: UINT, height: UINT, format: DXGI_FORMAT, flags: UINT, ) -> HRESULT, >,
-    pub ResizeTarget: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, target_mode_desc: *const DXGI_MODE_DESC, ) -> HRESULT, >,
-    pub GetContainingOutput: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, output: *mut *mut IDXGIOutput, ) -> HRESULT, >,
-    pub GetFrameStatistics: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, stats: *mut DXGI_FRAME_STATISTICS, ) -> HRESULT, >,
-    pub GetLastPresentCount: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, last_present_count: *mut UINT, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGISwapChain {
-    pub lpVtbl: *const IDXGISwapChainVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIFactory: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIFactoryVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub EnumAdapters: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, adapter_idx: UINT, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
-    pub MakeWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory, window: HWND, flags: UINT) -> HRESULT, >,
-    pub GetWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory, window: *mut HWND) -> HRESULT, >,
-    pub CreateSwapChain: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, device: *mut IUnknown, desc: *mut DXGI_SWAP_CHAIN_DESC, swapchain: *mut *mut IDXGISwapChain, ) -> HRESULT, >,
-    pub CreateSoftwareAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, swrast: HMODULE, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIFactory {
-    pub lpVtbl: *const IDXGIFactoryVtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIDevice: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIDeviceVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
-    pub CreateSurface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, desc: *const DXGI_SURFACE_DESC, surface_count: UINT, usage: DXGI_USAGE, shared_resource: *const DXGI_SHARED_RESOURCE, surface: *mut *mut IDXGISurface, ) -> HRESULT, >,
-    pub QueryResourceResidency: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, resources: *const *mut IUnknown, residency: *mut DXGI_RESIDENCY, resource_count: UINT, ) -> HRESULT, >,
-    pub SetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice, priority: INT) -> HRESULT, >,
-    pub GetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice, priority: *mut INT) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIDevice {
-    pub lpVtbl: *const IDXGIDeviceVtbl,
-}
-pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_NONE: DXGI_ADAPTER_FLAG = 0;
-pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_REMOTE: DXGI_ADAPTER_FLAG = 1;
-pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_SOFTWARE: DXGI_ADAPTER_FLAG = 2;
-pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_FORCE_DWORD: DXGI_ADAPTER_FLAG = 4294967295;
-pub type DXGI_ADAPTER_FLAG = ::core::ffi::c_uint;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_ADAPTER_DESC1 {
-    pub Description: [WCHAR; 128usize],
-    pub VendorId: UINT,
-    pub DeviceId: UINT,
-    pub SubSysId: UINT,
-    pub Revision: UINT,
-    pub DedicatedVideoMemory: SIZE_T,
-    pub DedicatedSystemMemory: SIZE_T,
-    pub SharedSystemMemory: SIZE_T,
-    pub AdapterLuid: LUID,
-    pub Flags: UINT,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct DXGI_DISPLAY_COLOR_SPACE {
-    pub PrimaryCoordinates: [[FLOAT; 2usize]; 8usize],
-    pub WhitePoints: [[FLOAT; 2usize]; 16usize],
-}
-unsafe extern "C" {
-    pub static IID_IDXGIAdapter1: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIAdapter1Vtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter1) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter1) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub EnumOutputs: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, output_idx: UINT, output: *mut *mut IDXGIOutput, ) -> HRESULT, >,
-    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, desc: *mut DXGI_ADAPTER_DESC, ) -> HRESULT, >,
-    pub CheckInterfaceSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, umd_version: *mut LARGE_INTEGER, ) -> HRESULT, >,
-    pub GetDesc1: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, pDesc: *mut DXGI_ADAPTER_DESC1, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIAdapter1 {
-    pub lpVtbl: *const IDXGIAdapter1Vtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIDevice1: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIDevice1Vtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice1) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice1) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
-    pub CreateSurface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, desc: *const DXGI_SURFACE_DESC, surface_count: UINT, usage: DXGI_USAGE, shared_resource: *const DXGI_SHARED_RESOURCE, surface: *mut *mut IDXGISurface, ) -> HRESULT, >,
-    pub QueryResourceResidency: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, resources: *const *mut IUnknown, residency: *mut DXGI_RESIDENCY, resource_count: UINT, ) -> HRESULT, >,
-    pub SetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, priority: INT) -> HRESULT, >,
-    pub GetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, priority: *mut INT) -> HRESULT, >,
-    pub SetMaximumFrameLatency: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, MaxLatency: UINT) -> HRESULT, >,
-    pub GetMaximumFrameLatency: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, pMaxLatency: *mut UINT) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIDevice1 {
-    pub lpVtbl: *const IDXGIDevice1Vtbl,
-}
-unsafe extern "C" {
-    pub static IID_IDXGIFactory1: GUID;
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IDXGIFactory1Vtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
-    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub EnumAdapters: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, adapter_idx: UINT, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
-    pub MakeWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory1, window: HWND, flags: UINT) -> HRESULT, >,
-    pub GetWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory1, window: *mut HWND) -> HRESULT, >,
-    pub CreateSwapChain: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, device: *mut IUnknown, desc: *mut DXGI_SWAP_CHAIN_DESC, swapchain: *mut *mut IDXGISwapChain, ) -> HRESULT, >,
-    pub CreateSoftwareAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, swrast: HMODULE, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
-    pub EnumAdapters1: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, Adapter: UINT, ppAdapter: *mut *mut IDXGIAdapter1, ) -> HRESULT, >,
-    pub IsCurrent: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> BOOL>,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDXGIFactory1 {
-    pub lpVtbl: *const IDXGIFactory1Vtbl,
 }
 pub const D3D10_BLEND_D3D10_BLEND_ZERO: D3D10_BLEND = 1;
 pub const D3D10_BLEND_D3D10_BLEND_ONE: D3D10_BLEND = 2;
@@ -6045,21 +3774,14 @@ pub const D3D10_DRIVER_TYPE_D3D10_DRIVER_TYPE_SOFTWARE: D3D10_DRIVER_TYPE = 3;
 pub const D3D10_DRIVER_TYPE_D3D10_DRIVER_TYPE_WARP: D3D10_DRIVER_TYPE = 5;
 pub type D3D10_DRIVER_TYPE = ::core::ffi::c_uint;
 pub type D3D10_SHADER_MACRO = D3D_SHADER_MACRO;
-pub type LPD3D10_SHADER_MACRO = *mut D3D_SHADER_MACRO;
-pub type D3D10_SHADER_VARIABLE_CLASS = D3D_SHADER_VARIABLE_CLASS;
-pub type LPD3D10_SHADER_VARIABLE_CLASS = *mut D3D_SHADER_VARIABLE_CLASS;
 pub use self::D3D_CBUFFER_TYPE as D3D10_CBUFFER_TYPE;
-pub type LPD3D10_CBUFFER_TYPE = *mut D3D_CBUFFER_TYPE;
 pub use self::D3D_NAME as D3D10_NAME;
 pub use self::D3D_REGISTER_COMPONENT_TYPE as D3D10_REGISTER_COMPONENT_TYPE;
 pub use self::D3D_RESOURCE_RETURN_TYPE as D3D10_RESOURCE_RETURN_TYPE;
 pub type D3D10_SHADER_INPUT_TYPE = D3D_SHADER_INPUT_TYPE;
-pub type LPD3D10_SHADER_INPUT_TYPE = *mut D3D_SHADER_INPUT_TYPE;
+pub type D3D10_SHADER_VARIABLE_CLASS = D3D_SHADER_VARIABLE_CLASS;
 pub type D3D10_SHADER_VARIABLE_TYPE = D3D_SHADER_VARIABLE_TYPE;
-pub type LPD3D10_SHADER_VARIABLE_TYPE = *mut D3D_SHADER_VARIABLE_TYPE;
-pub type D3D10_INCLUDE_TYPE = D3D_INCLUDE_TYPE;
 pub type ID3D10Include = ID3DInclude;
-pub type LPD3D10INCLUDE = *mut ID3DInclude;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_SHADER_INPUT_BIND_DESC {
@@ -6150,9 +3872,6 @@ pub struct _D3D10_SHADER_TYPE_DESC {
     pub Offset: UINT,
 }
 pub type D3D10_SHADER_TYPE_DESC = _D3D10_SHADER_TYPE_DESC;
-unsafe extern "C" {
-    pub static IID_ID3D10ShaderReflectionType: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ID3D10ShaderReflectionTypeVtbl {
@@ -6166,9 +3885,6 @@ pub struct ID3D10ShaderReflectionTypeVtbl {
 pub struct ID3D10ShaderReflectionType {
     pub lpVtbl: *const ID3D10ShaderReflectionTypeVtbl,
 }
-unsafe extern "C" {
-    pub static IID_ID3D10ShaderReflectionVariable: GUID;
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ID3D10ShaderReflectionVariableVtbl {
@@ -6179,9 +3895,6 @@ pub struct ID3D10ShaderReflectionVariableVtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ShaderReflectionVariable {
     pub lpVtbl: *const ID3D10ShaderReflectionVariableVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ID3D10ShaderReflectionConstantBuffer: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -6194,9 +3907,6 @@ pub struct ID3D10ShaderReflectionConstantBufferVtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ShaderReflectionConstantBuffer {
     pub lpVtbl: *const ID3D10ShaderReflectionConstantBufferVtbl,
-}
-unsafe extern "C" {
-    pub static IID_ID3D10ShaderReflection: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -7051,6 +4761,166 @@ pub struct ID3D10StateBlockVtbl {
 pub struct ID3D10StateBlock {
     pub lpVtbl: *const ID3D10StateBlockVtbl,
 }
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _D3D11_PARAMETER_DESC {
+    pub Name: LPCSTR,
+    pub SemanticName: LPCSTR,
+    pub Type: D3D_SHADER_VARIABLE_TYPE,
+    pub Class: D3D_SHADER_VARIABLE_CLASS,
+    pub Rows: UINT,
+    pub Columns: UINT,
+    pub InterpolationMode: D3D_INTERPOLATION_MODE,
+    pub Flags: D3D_PARAMETER_FLAGS,
+    pub FirstInRegister: UINT,
+    pub FirstInComponent: UINT,
+    pub FirstOutRegister: UINT,
+    pub FirstOutComponent: UINT,
+}
+pub type D3D11_PARAMETER_DESC = _D3D11_PARAMETER_DESC;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ID3D11ModuleInstance {
+    pub lpVtbl: *const ID3D11ModuleInstanceVtbl,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ID3D11ModuleInstanceVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ModuleInstance) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ModuleInstance) -> ULONG, >,
+    pub BindConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, dstoffset: UINT, ) -> HRESULT, >,
+    pub BindConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, dstoffset: UINT, ) -> HRESULT, >,
+    pub BindResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindResourceByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindSamplerByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindUnorderedAccessView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindUnorderedAccessViewByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindResourceAsUnorderedAccessView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindResourceAsUnorderedAccessViewByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ID3D11Module {
+    pub lpVtbl: *const ID3D11ModuleVtbl,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ID3D11ModuleVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Module, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Module) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Module) -> ULONG>,
+    pub CreateInstance: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Module, instnamespace: *const ::core::ffi::c_char, moduleinstance: *mut *mut ID3D11ModuleInstance, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ID3D11Linker {
+    pub lpVtbl: *const ID3D11LinkerVtbl,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ID3D11LinkerVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Linker) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Linker) -> ULONG>,
+    pub Link: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, instance: *mut ID3D11ModuleInstance, instname: LPCSTR, targetname: LPCSTR, flags: UINT, shader: *mut *mut ID3DBlob, error: *mut *mut ID3DBlob, ) -> HRESULT, >,
+    pub UseLibrary: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, libinstance: *mut ID3D11ModuleInstance, ) -> HRESULT, >,
+    pub AddClipPlaneFromCBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, bufferslot: UINT, bufferentry: UINT, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ID3D11LinkingNode {
+    pub lpVtbl: *const ID3D11LinkingNodeVtbl,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ID3D11LinkingNodeVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11LinkingNode, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11LinkingNode) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11LinkingNode) -> ULONG>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ID3D11FunctionLinkingGraph {
+    pub lpVtbl: *const ID3D11FunctionLinkingGraphVtbl,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ID3D11FunctionLinkingGraphVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11FunctionLinkingGraph) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11FunctionLinkingGraph) -> ULONG, >,
+    pub CreateModuleInstance: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, instance: *mut *mut ID3D11ModuleInstance, error: *mut *mut ID3DBlob, ) -> HRESULT, >,
+    pub SetInputSignature: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, parameter_desc: *const D3D11_PARAMETER_DESC, parameter_count: UINT, input_node: *mut *mut ID3D11LinkingNode, ) -> HRESULT, >,
+    pub SetOutputSignature: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, parameter_desc: *const D3D11_PARAMETER_DESC, parameter_count: UINT, output_node: *mut *mut ID3D11LinkingNode, ) -> HRESULT, >,
+    pub CallFunction: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, _namespace: LPCSTR, module: *mut ID3D11Module, function_name: LPCSTR, call_node: *mut *mut ID3D11LinkingNode, ) -> HRESULT, >,
+    pub PassValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, src_node: *mut ID3D11LinkingNode, src_parameter_index: INT, dst_node: *mut ID3D11LinkingNode, dst_parameter_index: INT, ) -> HRESULT, >,
+    pub PassValueWithSwizzle: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, src_node: *mut ID3D11LinkingNode, src_parameter_index: INT, src_swizzle: LPCSTR, dst_node: *mut ID3D11LinkingNode, dst_parameter_index: INT, dst_swizzle: LPCSTR, ) -> HRESULT, >,
+    pub GetLastError: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, error: *mut *mut ID3DBlob, ) -> HRESULT, >,
+    pub GenerateHlsl: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11FunctionLinkingGraph, flags: UINT, buffer: *mut *mut ID3DBlob, ) -> HRESULT, >,
+}
+pub type pD3DCompile = ::core::option::Option<
+    unsafe extern "system" fn(
+        data: *const ::core::ffi::c_void,
+        data_size: SIZE_T,
+        filename: *const ::core::ffi::c_char,
+        defines: *const D3D_SHADER_MACRO,
+        include: *mut ID3DInclude,
+        entrypoint: *const ::core::ffi::c_char,
+        target: *const ::core::ffi::c_char,
+        sflags: UINT,
+        eflags: UINT,
+        shader: *mut *mut ID3DBlob,
+        error_messages: *mut *mut ID3DBlob,
+    ) -> HRESULT,
+>;
+pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_REFLECTION_DATA: D3DCOMPILER_STRIP_FLAGS = 1;
+pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_DEBUG_INFO: D3DCOMPILER_STRIP_FLAGS = 2;
+pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_TEST_BLOBS: D3DCOMPILER_STRIP_FLAGS = 4;
+pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_PRIVATE_DATA: D3DCOMPILER_STRIP_FLAGS = 8;
+pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_ROOT_SIGNATURE: D3DCOMPILER_STRIP_FLAGS = 16;
+pub const D3DCOMPILER_STRIP_FLAGS_D3DCOMPILER_STRIP_FORCE_DWORD: D3DCOMPILER_STRIP_FLAGS =
+    2147483647;
+pub type D3DCOMPILER_STRIP_FLAGS = ::core::ffi::c_uint;
+pub const D3D_BLOB_PART_D3D_BLOB_INPUT_SIGNATURE_BLOB: D3D_BLOB_PART = 0;
+pub const D3D_BLOB_PART_D3D_BLOB_OUTPUT_SIGNATURE_BLOB: D3D_BLOB_PART = 1;
+pub const D3D_BLOB_PART_D3D_BLOB_INPUT_AND_OUTPUT_SIGNATURE_BLOB: D3D_BLOB_PART = 2;
+pub const D3D_BLOB_PART_D3D_BLOB_PATCH_CONSTANT_SIGNATURE_BLOB: D3D_BLOB_PART = 3;
+pub const D3D_BLOB_PART_D3D_BLOB_ALL_SIGNATURE_BLOB: D3D_BLOB_PART = 4;
+pub const D3D_BLOB_PART_D3D_BLOB_DEBUG_INFO: D3D_BLOB_PART = 5;
+pub const D3D_BLOB_PART_D3D_BLOB_LEGACY_SHADER: D3D_BLOB_PART = 6;
+pub const D3D_BLOB_PART_D3D_BLOB_XNA_PREPASS_SHADER: D3D_BLOB_PART = 7;
+pub const D3D_BLOB_PART_D3D_BLOB_XNA_SHADER: D3D_BLOB_PART = 8;
+pub const D3D_BLOB_PART_D3D_BLOB_PDB: D3D_BLOB_PART = 9;
+pub const D3D_BLOB_PART_D3D_BLOB_PRIVATE_DATA: D3D_BLOB_PART = 10;
+pub const D3D_BLOB_PART_D3D_BLOB_ROOT_SIGNATURE: D3D_BLOB_PART = 11;
+pub const D3D_BLOB_PART_D3D_BLOB_DEBUG_NAME: D3D_BLOB_PART = 12;
+pub const D3D_BLOB_PART_D3D_BLOB_TEST_ALTERNATE_SHADER: D3D_BLOB_PART = 32768;
+pub const D3D_BLOB_PART_D3D_BLOB_TEST_COMPILE_DETAILS: D3D_BLOB_PART = 32769;
+pub const D3D_BLOB_PART_D3D_BLOB_TEST_COMPILE_PERF: D3D_BLOB_PART = 32770;
+pub const D3D_BLOB_PART_D3D_BLOB_TEST_COMPILE_REPORT: D3D_BLOB_PART = 32771;
+pub type D3D_BLOB_PART = ::core::ffi::c_uint;
+pub type pD3DDisassemble = ::core::option::Option<
+    unsafe extern "system" fn(
+        data: *const ::core::ffi::c_void,
+        data_size: SIZE_T,
+        flags: UINT,
+        comments: *const ::core::ffi::c_char,
+        disassembly: *mut *mut ID3DBlob,
+    ) -> HRESULT,
+>;
+pub type pD3DPreprocess = ::core::option::Option<
+    unsafe extern "system" fn(
+        data: *const ::core::ffi::c_void,
+        size: SIZE_T,
+        filename: *const ::core::ffi::c_char,
+        defines: *const D3D_SHADER_MACRO,
+        include: *mut ID3DInclude,
+        shader: *mut *mut ID3DBlob,
+        error_messages: *mut *mut ID3DBlob,
+    ) -> HRESULT,
+>;
 pub const d3d10_effect_object_type_flags_D3D10_EOT_FLAG_GS_SO: d3d10_effect_object_type_flags = 1;
 pub type d3d10_effect_object_type_flags = ::core::ffi::c_uint;
 pub const d3d10_effect_object_operation_D3D10_EOO_CONST: d3d10_effect_object_operation = 1;
@@ -7349,4 +5219,1336 @@ pub struct d3d10_effect {
     pub rs_states: d3d10_effect_var_array,
     pub techniques: *mut d3d10_effect_technique,
 }
+pub type PFN_vkd3d_log =
+    ::core::option::Option<unsafe extern "C" fn(format: *const ::core::ffi::c_char, args: va_list)>;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_0: vkd3d_shader_api_version = 0;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_1: vkd3d_shader_api_version = 1;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_2: vkd3d_shader_api_version = 2;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_3: vkd3d_shader_api_version = 3;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_4: vkd3d_shader_api_version = 4;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_5: vkd3d_shader_api_version = 5;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_6: vkd3d_shader_api_version = 6;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_7: vkd3d_shader_api_version = 7;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_8: vkd3d_shader_api_version = 8;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_9: vkd3d_shader_api_version = 9;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_10: vkd3d_shader_api_version = 10;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_11: vkd3d_shader_api_version = 11;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_12: vkd3d_shader_api_version = 12;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_13: vkd3d_shader_api_version = 13;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_14: vkd3d_shader_api_version = 14;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_15: vkd3d_shader_api_version = 15;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_16: vkd3d_shader_api_version = 16;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_17: vkd3d_shader_api_version = 17;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_18: vkd3d_shader_api_version = 18;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_19: vkd3d_shader_api_version = 19;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_2_0: vkd3d_shader_api_version = 20;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_2_1: vkd3d_shader_api_version = 21;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_2_2: vkd3d_shader_api_version = 22;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_FORCE_32BIT: vkd3d_shader_api_version =
+    2147483647;
+pub type vkd3d_shader_api_version = ::core::ffi::c_uint;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO:
+    vkd3d_shader_structure_type = 0;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_INTERFACE_INFO:
+    vkd3d_shader_structure_type = 1;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_DESCRIPTOR_INFO:
+    vkd3d_shader_structure_type = 2;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SPIRV_DOMAIN_SHADER_TARGET_INFO : vkd3d_shader_structure_type = 3 ;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SPIRV_TARGET_INFO:
+    vkd3d_shader_structure_type = 4;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_TRANSFORM_FEEDBACK_INFO:
+    vkd3d_shader_structure_type = 5;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO:
+    vkd3d_shader_structure_type = 6;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_PREPROCESS_INFO:
+    vkd3d_shader_structure_type = 7;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_DESCRIPTOR_OFFSET_INFO:
+    vkd3d_shader_structure_type = 8;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_SIGNATURE_INFO:
+    vkd3d_shader_structure_type = 9;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_VARYING_MAP_INFO:
+    vkd3d_shader_structure_type = 10;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_COMBINED_RESOURCE_SAMPLER_INFO : vkd3d_shader_structure_type = 11 ;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_PARAMETER_INFO:
+    vkd3d_shader_structure_type = 12;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_HULL_SHADER_TESSELLATION_INFO : vkd3d_shader_structure_type = 13 ;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_THREAD_GROUP_SIZE_INFO:
+    vkd3d_shader_structure_type = 14;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_D3DBC_SOURCE_INFO:
+    vkd3d_shader_structure_type = 15;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_DENORMAL_MODE_INFO:
+    vkd3d_shader_structure_type = 16;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_GLOBAL_FLAGS_INFO:
+    vkd3d_shader_structure_type = 17;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_FORCE_32BIT:
+    vkd3d_shader_structure_type = 2147483647;
+pub type vkd3d_shader_structure_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_compile_option_buffer_uav_VKD3D_SHADER_COMPILE_OPTION_BUFFER_UAV_STORAGE_TEXEL_BUFFER : vkd3d_shader_compile_option_buffer_uav = 0 ;
+pub const vkd3d_shader_compile_option_buffer_uav_VKD3D_SHADER_COMPILE_OPTION_BUFFER_UAV_STORAGE_BUFFER : vkd3d_shader_compile_option_buffer_uav = 1 ;
+pub const vkd3d_shader_compile_option_buffer_uav_VKD3D_SHADER_COMPILE_OPTION_BUFFER_UAV_FORCE_32BIT : vkd3d_shader_compile_option_buffer_uav = 2147483647 ;
+pub type vkd3d_shader_compile_option_buffer_uav = ::core::ffi::c_uint;
+pub const vkd3d_shader_compile_option_typed_uav_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_R32 : vkd3d_shader_compile_option_typed_uav = 0 ;
+pub const vkd3d_shader_compile_option_typed_uav_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_UNKNOWN : vkd3d_shader_compile_option_typed_uav = 1 ;
+pub const vkd3d_shader_compile_option_typed_uav_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_FORCE_32BIT : vkd3d_shader_compile_option_typed_uav = 2147483647 ;
+pub type vkd3d_shader_compile_option_typed_uav = ::core::ffi::c_uint;
+pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_NONE : vkd3d_shader_compile_option_formatting_flags = 0 ;
+pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_COLOUR : vkd3d_shader_compile_option_formatting_flags = 1 ;
+pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_INDENT : vkd3d_shader_compile_option_formatting_flags = 2 ;
+pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_OFFSETS : vkd3d_shader_compile_option_formatting_flags = 4 ;
+pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_HEADER : vkd3d_shader_compile_option_formatting_flags = 8 ;
+pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_RAW_IDS : vkd3d_shader_compile_option_formatting_flags = 16 ;
+pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_IO_SIGNATURES : vkd3d_shader_compile_option_formatting_flags = 32 ;
+pub const vkd3d_shader_compile_option_formatting_flags_VKD3D_SHADER_COMPILE_OPTION_FORMATTING_FLAGS_FORCE_32BIT : vkd3d_shader_compile_option_formatting_flags = 2147483647 ;
+pub type vkd3d_shader_compile_option_formatting_flags = ::core::ffi::c_uint;
+pub const vkd3d_shader_compile_option_pack_matrix_order_VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_ROW_MAJOR : vkd3d_shader_compile_option_pack_matrix_order = 1 ;
+pub const vkd3d_shader_compile_option_pack_matrix_order_VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_COLUMN_MAJOR : vkd3d_shader_compile_option_pack_matrix_order = 2 ;
+pub const vkd3d_shader_compile_option_pack_matrix_order_VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_ORDER_FORCE_32BIT : vkd3d_shader_compile_option_pack_matrix_order = 2147483647 ;
+pub type vkd3d_shader_compile_option_pack_matrix_order = ::core::ffi::c_uint;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_MAP_SEMANTIC_NAMES : vkd3d_shader_compile_option_backward_compatibility = 1 ;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_DOUBLE_AS_FLOAT_ALIAS : vkd3d_shader_compile_option_backward_compatibility = 2 ;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_CONST_GLOBAL_UNIFORMS : vkd3d_shader_compile_option_backward_compatibility = 4 ;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_ALLOW_HALF_GLOBALS : vkd3d_shader_compile_option_backward_compatibility = 8 ;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_ALLOW_PACKOFFSET_OVERLAP : vkd3d_shader_compile_option_backward_compatibility = 16 ;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKWARD_COMPATIBILITY_FORCE_32BIT : vkd3d_shader_compile_option_backward_compatibility = 2147483647 ;
+pub type vkd3d_shader_compile_option_backward_compatibility = ::core::ffi::c_uint;
+pub const vkd3d_shader_compile_option_fragment_coordinate_origin_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN_UPPER_LEFT : vkd3d_shader_compile_option_fragment_coordinate_origin = 0 ;
+pub const vkd3d_shader_compile_option_fragment_coordinate_origin_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN_LOWER_LEFT : vkd3d_shader_compile_option_fragment_coordinate_origin = 1 ;
+pub const vkd3d_shader_compile_option_fragment_coordinate_origin_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN_FORCE_32BIT : vkd3d_shader_compile_option_fragment_coordinate_origin = 2147483647 ;
+pub type vkd3d_shader_compile_option_fragment_coordinate_origin = ::core::ffi::c_uint;
+pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_INT64:
+    vkd3d_shader_compile_option_feature_flags = 1;
+pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_FLOAT64:
+    vkd3d_shader_compile_option_feature_flags = 2;
+pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_WAVE_OPS:
+    vkd3d_shader_compile_option_feature_flags = 4;
+pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_ZERO_INITIALIZE_WORKGROUP_MEMORY : vkd3d_shader_compile_option_feature_flags = 8 ;
+pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_FLAGS_FORCE_32BIT : vkd3d_shader_compile_option_feature_flags = 2147483647 ;
+pub type vkd3d_shader_compile_option_feature_flags = ::core::ffi::c_uint;
+pub const vkd3d_shader_parse_dxbc_flags_VKD3D_SHADER_PARSE_DXBC_IGNORE_CHECKSUM:
+    vkd3d_shader_parse_dxbc_flags = 1;
+pub const vkd3d_shader_parse_dxbc_flags_VKD3D_SHADER_PARSE_DXBC_FLAGS_FORCE_32BIT:
+    vkd3d_shader_parse_dxbc_flags = 2147483647;
+pub type vkd3d_shader_parse_dxbc_flags = ::core::ffi::c_uint;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_STRIP_DEBUG:
+    vkd3d_shader_compile_option_name = 1;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_BUFFER_UAV:
+    vkd3d_shader_compile_option_name = 2;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_FORMATTING:
+    vkd3d_shader_compile_option_name = 3;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_API_VERSION:
+    vkd3d_shader_compile_option_name = 4;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV:
+    vkd3d_shader_compile_option_name = 5;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_WRITE_TESS_GEOM_POINT_SIZE : vkd3d_shader_compile_option_name = 6 ;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_PACK_MATRIX_ORDER:
+    vkd3d_shader_compile_option_name = 7;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_BACKWARD_COMPATIBILITY:
+    vkd3d_shader_compile_option_name = 8;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN : vkd3d_shader_compile_option_name = 9 ;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_FEATURE:
+    vkd3d_shader_compile_option_name = 10;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_CHILD_EFFECT:
+    vkd3d_shader_compile_option_name = 11;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_WARN_IMPLICIT_TRUNCATION:
+    vkd3d_shader_compile_option_name = 12;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_INCLUDE_EMPTY_BUFFERS_IN_EFFECTS : vkd3d_shader_compile_option_name = 13 ;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_DENORMAL_MODE_F16:
+    vkd3d_shader_compile_option_name = 14;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_DENORMAL_MODE_F32:
+    vkd3d_shader_compile_option_name = 15;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_DENORMAL_MODE_F64:
+    vkd3d_shader_compile_option_name = 16;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_GLOBAL_FLAGS0_OVERRIDE_MASK : vkd3d_shader_compile_option_name = 17 ;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_GLOBAL_FLAGS0_OVERRIDE_VALUE : vkd3d_shader_compile_option_name = 18 ;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_IEEE_754_FP:
+    vkd3d_shader_compile_option_name = 19;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_NAME_FORCE_32BIT:
+    vkd3d_shader_compile_option_name = 2147483647;
+pub type vkd3d_shader_compile_option_name = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_compile_option {
+    pub name: vkd3d_shader_compile_option_name,
+    pub value: ::core::ffi::c_uint,
+}
+pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_ALL: vkd3d_shader_visibility = 0;
+pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_VERTEX: vkd3d_shader_visibility = 1;
+pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_HULL: vkd3d_shader_visibility = 2;
+pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_DOMAIN: vkd3d_shader_visibility = 3;
+pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_GEOMETRY: vkd3d_shader_visibility = 4;
+pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_PIXEL: vkd3d_shader_visibility = 5;
+pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_COMPUTE: vkd3d_shader_visibility =
+    1000000000;
+pub const vkd3d_shader_visibility_VKD3D_SHADER_VISIBILITY_FORCE_32BIT: vkd3d_shader_visibility =
+    2147483647;
+pub type vkd3d_shader_visibility = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_code {
+    pub code: *const ::core::ffi::c_void,
+    pub size: usize,
+}
+pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_SRV:
+    vkd3d_shader_descriptor_type = 0;
+pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_UAV:
+    vkd3d_shader_descriptor_type = 1;
+pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_CBV:
+    vkd3d_shader_descriptor_type = 2;
+pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_SAMPLER:
+    vkd3d_shader_descriptor_type = 3;
+pub const vkd3d_shader_descriptor_type_VKD3D_SHADER_DESCRIPTOR_TYPE_FORCE_32BIT:
+    vkd3d_shader_descriptor_type = 2147483647;
+pub type vkd3d_shader_descriptor_type = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_descriptor_binding {
+    pub set: ::core::ffi::c_uint,
+    pub binding: ::core::ffi::c_uint,
+    pub count: ::core::ffi::c_uint,
+}
+pub const vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_BUFFER: vkd3d_shader_binding_flag = 1;
+pub const vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_IMAGE: vkd3d_shader_binding_flag = 2;
+pub const vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_FORCE_32BIT:
+    vkd3d_shader_binding_flag = 2147483647;
+pub type vkd3d_shader_binding_flag = ::core::ffi::c_uint;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_NONE:
+    vkd3d_shader_fog_fragment_mode = 0;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_EXP:
+    vkd3d_shader_fog_fragment_mode = 1;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_EXP2:
+    vkd3d_shader_fog_fragment_mode = 2;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_LINEAR:
+    vkd3d_shader_fog_fragment_mode = 3;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_MODE_FORCE_32BIT:
+    vkd3d_shader_fog_fragment_mode = 2147483647;
+pub type vkd3d_shader_fog_fragment_mode = ::core::ffi::c_uint;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_FOG: vkd3d_shader_fog_source = 0;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_FOG_OR_SPECULAR_W:
+    vkd3d_shader_fog_source = 1;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_Z: vkd3d_shader_fog_source = 2;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_W: vkd3d_shader_fog_source = 3;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_FORCE_32BIT: vkd3d_shader_fog_source =
+    2147483647;
+pub type vkd3d_shader_fog_source = ::core::ffi::c_uint;
+pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_UNKNOWN:
+    vkd3d_shader_parameter_type = 0;
+pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT:
+    vkd3d_shader_parameter_type = 1;
+pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_SPECIALIZATION_CONSTANT:
+    vkd3d_shader_parameter_type = 2;
+pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_BUFFER:
+    vkd3d_shader_parameter_type = 3;
+pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_FORCE_32BIT:
+    vkd3d_shader_parameter_type = 2147483647;
+pub type vkd3d_shader_parameter_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_UNKNOWN:
+    vkd3d_shader_parameter_data_type = 0;
+pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32:
+    vkd3d_shader_parameter_data_type = 1;
+pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32:
+    vkd3d_shader_parameter_data_type = 2;
+pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32_VEC4:
+    vkd3d_shader_parameter_data_type = 3;
+pub const vkd3d_shader_parameter_data_type_VKD3D_SHADER_PARAMETER_DATA_TYPE_FORCE_32BIT:
+    vkd3d_shader_parameter_data_type = 2147483647;
+pub type vkd3d_shader_parameter_data_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_UNKNOWN:
+    vkd3d_shader_parameter_name = 0;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_RASTERIZER_SAMPLE_COUNT:
+    vkd3d_shader_parameter_name = 1;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_FUNC:
+    vkd3d_shader_parameter_name = 2;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_REF:
+    vkd3d_shader_parameter_name = 3;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FLAT_INTERPOLATION:
+    vkd3d_shader_parameter_name = 4;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_MASK:
+    vkd3d_shader_parameter_name = 5;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_0:
+    vkd3d_shader_parameter_name = 6;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_1:
+    vkd3d_shader_parameter_name = 7;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_2:
+    vkd3d_shader_parameter_name = 8;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_3:
+    vkd3d_shader_parameter_name = 9;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_4:
+    vkd3d_shader_parameter_name = 10;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_5:
+    vkd3d_shader_parameter_name = 11;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_6:
+    vkd3d_shader_parameter_name = 12;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_7:
+    vkd3d_shader_parameter_name = 13;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE:
+    vkd3d_shader_parameter_name = 14;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MIN:
+    vkd3d_shader_parameter_name = 15;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MAX:
+    vkd3d_shader_parameter_name = 16;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SPRITE:
+    vkd3d_shader_parameter_name = 17;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_FRAGMENT_MODE:
+    vkd3d_shader_parameter_name = 18;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_COLOUR:
+    vkd3d_shader_parameter_name = 19;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_END:
+    vkd3d_shader_parameter_name = 20;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_SCALE:
+    vkd3d_shader_parameter_name = 21;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_SOURCE:
+    vkd3d_shader_parameter_name = 22;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_0:
+    vkd3d_shader_parameter_name = 23;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_1:
+    vkd3d_shader_parameter_name = 24;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_2:
+    vkd3d_shader_parameter_name = 25;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_3:
+    vkd3d_shader_parameter_name = 26;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_4:
+    vkd3d_shader_parameter_name = 27;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_5:
+    vkd3d_shader_parameter_name = 28;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_0:
+    vkd3d_shader_parameter_name = 29;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_1:
+    vkd3d_shader_parameter_name = 30;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_2:
+    vkd3d_shader_parameter_name = 31;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_3:
+    vkd3d_shader_parameter_name = 32;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_4:
+    vkd3d_shader_parameter_name = 33;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_5:
+    vkd3d_shader_parameter_name = 34;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_0:
+    vkd3d_shader_parameter_name = 35;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_1:
+    vkd3d_shader_parameter_name = 36;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_2:
+    vkd3d_shader_parameter_name = 37;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_3:
+    vkd3d_shader_parameter_name = 38;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_4:
+    vkd3d_shader_parameter_name = 39;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_5:
+    vkd3d_shader_parameter_name = 40;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_PROJECTED_TEXTURE_MASK:
+    vkd3d_shader_parameter_name = 41;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FORCE_32BIT:
+    vkd3d_shader_parameter_name = 2147483647;
+pub type vkd3d_shader_parameter_name = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct vkd3d_shader_parameter_immediate_constant {
+    pub u: vkd3d_shader_parameter_immediate_constant__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union vkd3d_shader_parameter_immediate_constant__bindgen_ty_1 {
+    pub u32_: u32,
+    pub f32_: f32,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct vkd3d_shader_parameter_immediate_constant1 {
+    pub u: vkd3d_shader_parameter_immediate_constant1__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union vkd3d_shader_parameter_immediate_constant1__bindgen_ty_1 {
+    pub u32_: u32,
+    pub f32_: f32,
+    pub f32_vec4: [f32; 4usize],
+    pub _pointer_pad: *mut ::core::ffi::c_void,
+    pub _pad: [u32; 4usize],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_parameter_specialization_constant {
+    pub id: u32,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_parameter_buffer {
+    pub set: ::core::ffi::c_uint,
+    pub binding: ::core::ffi::c_uint,
+    pub offset: u32,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct vkd3d_shader_parameter {
+    pub name: vkd3d_shader_parameter_name,
+    pub type_: vkd3d_shader_parameter_type,
+    pub data_type: vkd3d_shader_parameter_data_type,
+    pub u: vkd3d_shader_parameter__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union vkd3d_shader_parameter__bindgen_ty_1 {
+    pub immediate_constant: vkd3d_shader_parameter_immediate_constant,
+    pub specialization_constant: vkd3d_shader_parameter_specialization_constant,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct vkd3d_shader_parameter1 {
+    pub name: vkd3d_shader_parameter_name,
+    pub type_: vkd3d_shader_parameter_type,
+    pub data_type: vkd3d_shader_parameter_data_type,
+    pub u: vkd3d_shader_parameter1__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union vkd3d_shader_parameter1__bindgen_ty_1 {
+    pub immediate_constant: vkd3d_shader_parameter_immediate_constant1,
+    pub specialization_constant: vkd3d_shader_parameter_specialization_constant,
+    pub buffer: vkd3d_shader_parameter_buffer,
+    pub _pointer_pad: *mut ::core::ffi::c_void,
+    pub _pad: [u32; 4usize],
+}
+pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_FLOAT_CONSTANT_REGISTER:
+    vkd3d_shader_d3dbc_constant_register = 0;
+pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_INT_CONSTANT_REGISTER:
+    vkd3d_shader_d3dbc_constant_register = 1;
+pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_BOOL_CONSTANT_REGISTER:
+    vkd3d_shader_d3dbc_constant_register = 2;
+pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_CONSTANT_REGISTER_FORCE_32BIT:
+    vkd3d_shader_d3dbc_constant_register = 2147483647;
+pub type vkd3d_shader_d3dbc_constant_register = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_resource_binding {
+    pub type_: vkd3d_shader_descriptor_type,
+    pub register_space: ::core::ffi::c_uint,
+    pub register_index: ::core::ffi::c_uint,
+    pub shader_visibility: vkd3d_shader_visibility,
+    pub flags: ::core::ffi::c_uint,
+    pub binding: vkd3d_shader_descriptor_binding,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_combined_resource_sampler {
+    pub resource_space: ::core::ffi::c_uint,
+    pub resource_index: ::core::ffi::c_uint,
+    pub sampler_space: ::core::ffi::c_uint,
+    pub sampler_index: ::core::ffi::c_uint,
+    pub shader_visibility: vkd3d_shader_visibility,
+    pub flags: ::core::ffi::c_uint,
+    pub binding: vkd3d_shader_descriptor_binding,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_uav_counter_binding {
+    pub register_space: ::core::ffi::c_uint,
+    pub register_index: ::core::ffi::c_uint,
+    pub shader_visibility: vkd3d_shader_visibility,
+    pub binding: vkd3d_shader_descriptor_binding,
+    pub offset: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_push_constant_buffer {
+    pub register_space: ::core::ffi::c_uint,
+    pub register_index: ::core::ffi::c_uint,
+    pub shader_visibility: vkd3d_shader_visibility,
+    pub offset: ::core::ffi::c_uint,
+    pub size: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_interface_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub bindings: *const vkd3d_shader_resource_binding,
+    pub binding_count: ::core::ffi::c_uint,
+    pub push_constant_buffers: *const vkd3d_shader_push_constant_buffer,
+    pub push_constant_buffer_count: ::core::ffi::c_uint,
+    pub combined_samplers: *const vkd3d_shader_combined_resource_sampler,
+    pub combined_sampler_count: ::core::ffi::c_uint,
+    pub uav_counters: *const vkd3d_shader_uav_counter_binding,
+    pub uav_counter_count: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_transform_feedback_element {
+    pub stream_index: ::core::ffi::c_uint,
+    pub semantic_name: *const ::core::ffi::c_char,
+    pub semantic_index: ::core::ffi::c_uint,
+    pub component_index: u8,
+    pub component_count: u8,
+    pub output_slot: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_transform_feedback_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub elements: *const vkd3d_shader_transform_feedback_element,
+    pub element_count: ::core::ffi::c_uint,
+    pub buffer_strides: *const ::core::ffi::c_uint,
+    pub buffer_stride_count: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_descriptor_offset {
+    pub static_offset: ::core::ffi::c_uint,
+    pub dynamic_offset_index: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_descriptor_offset_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub descriptor_table_offset: ::core::ffi::c_uint,
+    pub descriptor_table_count: ::core::ffi::c_uint,
+    pub binding_offsets: *const vkd3d_shader_descriptor_offset,
+    pub uav_counter_offsets: *const vkd3d_shader_descriptor_offset,
+}
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_NONE: vkd3d_shader_source_type = 0;
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_DXBC_TPF: vkd3d_shader_source_type = 1;
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_HLSL: vkd3d_shader_source_type = 2;
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_D3D_BYTECODE: vkd3d_shader_source_type = 3;
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_DXBC_DXIL: vkd3d_shader_source_type = 4;
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_FX: vkd3d_shader_source_type = 5;
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_TX: vkd3d_shader_source_type = 6;
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_TYPE_FORCE_32BIT: vkd3d_shader_source_type =
+    2147483647;
+pub type vkd3d_shader_source_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_NONE: vkd3d_shader_target_type = 0;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_SPIRV_BINARY: vkd3d_shader_target_type = 1;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_SPIRV_TEXT: vkd3d_shader_target_type = 2;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_D3D_ASM: vkd3d_shader_target_type = 3;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_D3D_BYTECODE: vkd3d_shader_target_type = 4;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_DXBC_TPF: vkd3d_shader_target_type = 5;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_GLSL: vkd3d_shader_target_type = 6;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_FX: vkd3d_shader_target_type = 7;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_MSL: vkd3d_shader_target_type = 8;
+pub const vkd3d_shader_target_type_VKD3D_SHADER_TARGET_TYPE_FORCE_32BIT: vkd3d_shader_target_type =
+    2147483647;
+pub type vkd3d_shader_target_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_NONE: vkd3d_shader_log_level = 0;
+pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_ERROR: vkd3d_shader_log_level = 1;
+pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_WARNING: vkd3d_shader_log_level = 2;
+pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_INFO: vkd3d_shader_log_level = 3;
+pub const vkd3d_shader_log_level_VKD3D_SHADER_LOG_LEVEL_FORCE_32BIT: vkd3d_shader_log_level =
+    2147483647;
+pub type vkd3d_shader_log_level = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_compile_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub source: vkd3d_shader_code,
+    pub source_type: vkd3d_shader_source_type,
+    pub target_type: vkd3d_shader_target_type,
+    pub options: *const vkd3d_shader_compile_option,
+    pub option_count: ::core::ffi::c_uint,
+    pub log_level: vkd3d_shader_log_level,
+    pub source_name: *const ::core::ffi::c_char,
+}
+pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_NONE:
+    vkd3d_shader_spirv_environment = 0;
+pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_OPENGL_4_5:
+    vkd3d_shader_spirv_environment = 1;
+pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_0:
+    vkd3d_shader_spirv_environment = 2;
+pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_1:
+    vkd3d_shader_spirv_environment = 3;
+pub const vkd3d_shader_spirv_environment_VKD3D_SHADER_SPIRV_ENVIRONMENT_FORCE_32BIT:
+    vkd3d_shader_spirv_environment = 2147483647;
+pub type vkd3d_shader_spirv_environment = ::core::ffi::c_uint;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_NONE:
+    vkd3d_shader_spirv_extension = 0;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_DEMOTE_TO_HELPER_INVOCATION : vkd3d_shader_spirv_extension = 1 ;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_DESCRIPTOR_INDEXING:
+    vkd3d_shader_spirv_extension = 2;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_STENCIL_EXPORT:
+    vkd3d_shader_spirv_extension = 3;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_VIEWPORT_INDEX_LAYER:
+    vkd3d_shader_spirv_extension = 4;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_FRAGMENT_SHADER_INTERLOCK : vkd3d_shader_spirv_extension = 5 ;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_KHR_FLOAT_CONTROLS:
+    vkd3d_shader_spirv_extension = 6;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_FORCE_32BIT:
+    vkd3d_shader_spirv_extension = 2147483647;
+pub type vkd3d_shader_spirv_extension = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_spirv_target_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub entry_point: *const ::core::ffi::c_char,
+    pub environment: vkd3d_shader_spirv_environment,
+    pub extensions: *const vkd3d_shader_spirv_extension,
+    pub extension_count: ::core::ffi::c_uint,
+    pub parameters: *const vkd3d_shader_parameter,
+    pub parameter_count: ::core::ffi::c_uint,
+    pub dual_source_blending: bool,
+    pub output_swizzles: *const ::core::ffi::c_uint,
+    pub output_swizzle_count: ::core::ffi::c_uint,
+}
+pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_POINT:
+    vkd3d_shader_tessellator_output_primitive = 1;
+pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_LINE:
+    vkd3d_shader_tessellator_output_primitive = 2;
+pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_TRIANGLE_CW:
+    vkd3d_shader_tessellator_output_primitive = 3;
+pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_TRIANGLE_CCW:
+    vkd3d_shader_tessellator_output_primitive = 4;
+pub const vkd3d_shader_tessellator_output_primitive_VKD3D_SHADER_TESSELLATOR_OUTPUT_PRIMITIVE_FORCE_32BIT : vkd3d_shader_tessellator_output_primitive = 2147483647 ;
+pub type vkd3d_shader_tessellator_output_primitive = ::core::ffi::c_uint;
+pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_INTEGER:
+    vkd3d_shader_tessellator_partitioning = 1;
+pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_POW2:
+    vkd3d_shader_tessellator_partitioning = 2;
+pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_FRACTIONAL_ODD : vkd3d_shader_tessellator_partitioning = 3 ;
+pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_FRACTIONAL_EVEN : vkd3d_shader_tessellator_partitioning = 4 ;
+pub const vkd3d_shader_tessellator_partitioning_VKD3D_SHADER_TESSELLATOR_PARTITIONING_FORCE_32BIT : vkd3d_shader_tessellator_partitioning = 2147483647 ;
+pub type vkd3d_shader_tessellator_partitioning = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_spirv_domain_shader_target_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub output_primitive: vkd3d_shader_tessellator_output_primitive,
+    pub partitioning: vkd3d_shader_tessellator_partitioning,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_macro {
+    pub name: *const ::core::ffi::c_char,
+    pub value: *const ::core::ffi::c_char,
+}
+pub type PFN_vkd3d_shader_open_include = ::core::option::Option<
+    unsafe extern "C" fn(
+        filename: *const ::core::ffi::c_char,
+        local: bool,
+        parent_data: *const ::core::ffi::c_char,
+        context: *mut ::core::ffi::c_void,
+        out: *mut vkd3d_shader_code,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_close_include = ::core::option::Option<
+    unsafe extern "C" fn(code: *const vkd3d_shader_code, context: *mut ::core::ffi::c_void),
+>;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_preprocess_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub macros: *const vkd3d_shader_macro,
+    pub macro_count: ::core::ffi::c_uint,
+    pub pfn_open_include: PFN_vkd3d_shader_open_include,
+    pub pfn_close_include: PFN_vkd3d_shader_close_include,
+    pub include_context: *mut ::core::ffi::c_void,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_hlsl_source_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub entry_point: *const ::core::ffi::c_char,
+    pub secondary_code: vkd3d_shader_code,
+    pub profile: *const ::core::ffi::c_char,
+}
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_MAG_MIP_POINT: vkd3d_shader_filter = 0;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_MAG_POINT_MIP_LINEAR: vkd3d_shader_filter = 1;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_POINT_MAG_LINEAR_MIP_POINT:
+    vkd3d_shader_filter = 4;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_POINT_MAG_MIP_LINEAR: vkd3d_shader_filter = 5;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_LINEAR_MAG_MIP_POINT: vkd3d_shader_filter =
+    16;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_LINEAR_MAG_POINT_MIP_LINEAR:
+    vkd3d_shader_filter = 17;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_MAG_LINEAR_MIP_POINT: vkd3d_shader_filter =
+    20;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MIN_MAG_MIP_LINEAR: vkd3d_shader_filter = 21;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_ANISOTROPIC: vkd3d_shader_filter = 85;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_MAG_MIP_POINT:
+    vkd3d_shader_filter = 128;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_MAG_POINT_MIP_LINEAR:
+    vkd3d_shader_filter = 129;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_POINT_MAG_LINEAR_MIP_POINT:
+    vkd3d_shader_filter = 132;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_POINT_MAG_MIP_LINEAR:
+    vkd3d_shader_filter = 133;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_LINEAR_MAG_MIP_POINT:
+    vkd3d_shader_filter = 144;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_LINEAR_MAG_POINT_MIP_LINEAR:
+    vkd3d_shader_filter = 145;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT:
+    vkd3d_shader_filter = 148;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_MIN_MAG_MIP_LINEAR:
+    vkd3d_shader_filter = 149;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_COMPARISON_ANISOTROPIC: vkd3d_shader_filter = 213;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_MAG_MIP_POINT: vkd3d_shader_filter =
+    256;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_MAG_POINT_MIP_LINEAR:
+    vkd3d_shader_filter = 257;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_POINT_MAG_LINEAR_MIP_POINT:
+    vkd3d_shader_filter = 260;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_POINT_MAG_MIP_LINEAR:
+    vkd3d_shader_filter = 261;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_LINEAR_MAG_MIP_POINT:
+    vkd3d_shader_filter = 272;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_LINEAR_MAG_POINT_MIP_LINEAR:
+    vkd3d_shader_filter = 273;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_MAG_LINEAR_MIP_POINT:
+    vkd3d_shader_filter = 276;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_MIN_MAG_MIP_LINEAR: vkd3d_shader_filter =
+    277;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MINIMUM_ANISOTROPIC: vkd3d_shader_filter = 341;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_MAG_MIP_POINT: vkd3d_shader_filter =
+    384;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_MAG_POINT_MIP_LINEAR:
+    vkd3d_shader_filter = 385;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_POINT_MAG_LINEAR_MIP_POINT:
+    vkd3d_shader_filter = 388;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_POINT_MAG_MIP_LINEAR:
+    vkd3d_shader_filter = 389;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_LINEAR_MAG_MIP_POINT:
+    vkd3d_shader_filter = 400;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_LINEAR_MAG_POINT_MIP_LINEAR:
+    vkd3d_shader_filter = 401;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_MAG_LINEAR_MIP_POINT:
+    vkd3d_shader_filter = 404;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_MIN_MAG_MIP_LINEAR: vkd3d_shader_filter =
+    405;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_MAXIMUM_ANISOTROPIC: vkd3d_shader_filter = 469;
+pub const vkd3d_shader_filter_VKD3D_SHADER_FILTER_FORCE_32BIT: vkd3d_shader_filter = 2147483647;
+pub type vkd3d_shader_filter = ::core::ffi::c_uint;
+pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_WRAP:
+    vkd3d_shader_texture_address_mode = 1;
+pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_MIRROR:
+    vkd3d_shader_texture_address_mode = 2;
+pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_CLAMP:
+    vkd3d_shader_texture_address_mode = 3;
+pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_BORDER:
+    vkd3d_shader_texture_address_mode = 4;
+pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_MIRROR_ONCE:
+    vkd3d_shader_texture_address_mode = 5;
+pub const vkd3d_shader_texture_address_mode_VKD3D_SHADER_TEXTURE_ADDRESS_MODE_FORCE_32BIT:
+    vkd3d_shader_texture_address_mode = 2147483647;
+pub type vkd3d_shader_texture_address_mode = ::core::ffi::c_uint;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_NEVER:
+    vkd3d_shader_comparison_func = 1;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_LESS:
+    vkd3d_shader_comparison_func = 2;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_EQUAL:
+    vkd3d_shader_comparison_func = 3;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_LESS_EQUAL:
+    vkd3d_shader_comparison_func = 4;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_GREATER:
+    vkd3d_shader_comparison_func = 5;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_NOT_EQUAL:
+    vkd3d_shader_comparison_func = 6;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_GREATER_EQUAL:
+    vkd3d_shader_comparison_func = 7;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_ALWAYS:
+    vkd3d_shader_comparison_func = 8;
+pub const vkd3d_shader_comparison_func_VKD3D_SHADER_COMPARISON_FUNC_FORCE_32BIT:
+    vkd3d_shader_comparison_func = 2147483647;
+pub type vkd3d_shader_comparison_func = ::core::ffi::c_uint;
+pub const vkd3d_shader_static_border_colour_VKD3D_SHADER_STATIC_BORDER_COLOUR_TRANSPARENT_BLACK:
+    vkd3d_shader_static_border_colour = 0;
+pub const vkd3d_shader_static_border_colour_VKD3D_SHADER_STATIC_BORDER_COLOUR_OPAQUE_BLACK:
+    vkd3d_shader_static_border_colour = 1;
+pub const vkd3d_shader_static_border_colour_VKD3D_SHADER_STATIC_BORDER_COLOUR_OPAQUE_WHITE:
+    vkd3d_shader_static_border_colour = 2;
+pub const vkd3d_shader_static_border_colour_VKD3D_SHADER_STATIC_BORDER_COLOUR_FORCE_32BIT:
+    vkd3d_shader_static_border_colour = 2147483647;
+pub type vkd3d_shader_static_border_colour = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_static_sampler_desc {
+    pub filter: vkd3d_shader_filter,
+    pub address_u: vkd3d_shader_texture_address_mode,
+    pub address_v: vkd3d_shader_texture_address_mode,
+    pub address_w: vkd3d_shader_texture_address_mode,
+    pub mip_lod_bias: f32,
+    pub max_anisotropy: ::core::ffi::c_uint,
+    pub comparison_func: vkd3d_shader_comparison_func,
+    pub border_colour: vkd3d_shader_static_border_colour,
+    pub min_lod: f32,
+    pub max_lod: f32,
+    pub shader_register: ::core::ffi::c_uint,
+    pub register_space: ::core::ffi::c_uint,
+    pub shader_visibility: vkd3d_shader_visibility,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_descriptor_range {
+    pub range_type: vkd3d_shader_descriptor_type,
+    pub descriptor_count: ::core::ffi::c_uint,
+    pub base_shader_register: ::core::ffi::c_uint,
+    pub register_space: ::core::ffi::c_uint,
+    pub descriptor_table_offset: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_root_descriptor_table {
+    pub descriptor_range_count: ::core::ffi::c_uint,
+    pub descriptor_ranges: *const vkd3d_shader_descriptor_range,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_root_constants {
+    pub shader_register: ::core::ffi::c_uint,
+    pub register_space: ::core::ffi::c_uint,
+    pub value_count: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_root_descriptor {
+    pub shader_register: ::core::ffi::c_uint,
+    pub register_space: ::core::ffi::c_uint,
+}
+pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE:
+    vkd3d_shader_root_parameter_type = 0;
+pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS:
+    vkd3d_shader_root_parameter_type = 1;
+pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_CBV:
+    vkd3d_shader_root_parameter_type = 2;
+pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_SRV:
+    vkd3d_shader_root_parameter_type = 3;
+pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_UAV:
+    vkd3d_shader_root_parameter_type = 4;
+pub const vkd3d_shader_root_parameter_type_VKD3D_SHADER_ROOT_PARAMETER_TYPE_FORCE_32BIT:
+    vkd3d_shader_root_parameter_type = 2147483647;
+pub type vkd3d_shader_root_parameter_type = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct vkd3d_shader_root_parameter {
+    pub parameter_type: vkd3d_shader_root_parameter_type,
+    pub u: vkd3d_shader_root_parameter__bindgen_ty_1,
+    pub shader_visibility: vkd3d_shader_visibility,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union vkd3d_shader_root_parameter__bindgen_ty_1 {
+    pub descriptor_table: vkd3d_shader_root_descriptor_table,
+    pub constants: vkd3d_shader_root_constants,
+    pub descriptor: vkd3d_shader_root_descriptor,
+}
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_NONE:
+    vkd3d_shader_root_signature_flags = 0;
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT : vkd3d_shader_root_signature_flags = 1 ;
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 2 ;
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 4 ;
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 8 ;
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 16 ;
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS : vkd3d_shader_root_signature_flags = 32 ;
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAG_ALLOW_STREAM_OUTPUT:
+    vkd3d_shader_root_signature_flags = 64;
+pub const vkd3d_shader_root_signature_flags_VKD3D_SHADER_ROOT_SIGNATURE_FLAGS_FORCE_32BIT:
+    vkd3d_shader_root_signature_flags = 2147483647;
+pub type vkd3d_shader_root_signature_flags = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_root_signature_desc {
+    pub parameter_count: ::core::ffi::c_uint,
+    pub parameters: *const vkd3d_shader_root_parameter,
+    pub static_sampler_count: ::core::ffi::c_uint,
+    pub static_samplers: *const vkd3d_shader_static_sampler_desc,
+    pub flags: vkd3d_shader_root_signature_flags,
+}
+pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAG_NONE:
+    vkd3d_shader_root_descriptor_flags = 0;
+pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE:
+    vkd3d_shader_root_descriptor_flags = 2;
+pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE : vkd3d_shader_root_descriptor_flags = 4 ;
+pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAG_DATA_STATIC:
+    vkd3d_shader_root_descriptor_flags = 8;
+pub const vkd3d_shader_root_descriptor_flags_VKD3D_SHADER_ROOT_DESCRIPTOR_FLAGS_FORCE_32BIT:
+    vkd3d_shader_root_descriptor_flags = 2147483647;
+pub type vkd3d_shader_root_descriptor_flags = ::core::ffi::c_uint;
+pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_NONE:
+    vkd3d_shader_descriptor_range_flags = 0;
+pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE : vkd3d_shader_descriptor_range_flags = 1 ;
+pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE:
+    vkd3d_shader_descriptor_range_flags = 2;
+pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE : vkd3d_shader_descriptor_range_flags = 4 ;
+pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DATA_STATIC:
+    vkd3d_shader_descriptor_range_flags = 8;
+pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_STATIC_KEEPING_BUFFER_BOUNDS_CHECKS : vkd3d_shader_descriptor_range_flags = 65536 ;
+pub const vkd3d_shader_descriptor_range_flags_VKD3D_SHADER_DESCRIPTOR_RANGE_FLAGS_FORCE_32BIT:
+    vkd3d_shader_descriptor_range_flags = 2147483647;
+pub type vkd3d_shader_descriptor_range_flags = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_descriptor_range1 {
+    pub range_type: vkd3d_shader_descriptor_type,
+    pub descriptor_count: ::core::ffi::c_uint,
+    pub base_shader_register: ::core::ffi::c_uint,
+    pub register_space: ::core::ffi::c_uint,
+    pub flags: vkd3d_shader_descriptor_range_flags,
+    pub descriptor_table_offset: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_root_descriptor_table1 {
+    pub descriptor_range_count: ::core::ffi::c_uint,
+    pub descriptor_ranges: *const vkd3d_shader_descriptor_range1,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_root_descriptor1 {
+    pub shader_register: ::core::ffi::c_uint,
+    pub register_space: ::core::ffi::c_uint,
+    pub flags: vkd3d_shader_root_descriptor_flags,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct vkd3d_shader_root_parameter1 {
+    pub parameter_type: vkd3d_shader_root_parameter_type,
+    pub u: vkd3d_shader_root_parameter1__bindgen_ty_1,
+    pub shader_visibility: vkd3d_shader_visibility,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union vkd3d_shader_root_parameter1__bindgen_ty_1 {
+    pub descriptor_table: vkd3d_shader_root_descriptor_table1,
+    pub constants: vkd3d_shader_root_constants,
+    pub descriptor: vkd3d_shader_root_descriptor1,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_root_signature_desc1 {
+    pub parameter_count: ::core::ffi::c_uint,
+    pub parameters: *const vkd3d_shader_root_parameter1,
+    pub static_sampler_count: ::core::ffi::c_uint,
+    pub static_samplers: *const vkd3d_shader_static_sampler_desc,
+    pub flags: vkd3d_shader_root_signature_flags,
+}
+pub const vkd3d_shader_root_signature_version_VKD3D_SHADER_ROOT_SIGNATURE_VERSION_1_0:
+    vkd3d_shader_root_signature_version = 1;
+pub const vkd3d_shader_root_signature_version_VKD3D_SHADER_ROOT_SIGNATURE_VERSION_1_1:
+    vkd3d_shader_root_signature_version = 2;
+pub const vkd3d_shader_root_signature_version_VKD3D_SHADER_ROOT_SIGNATURE_VERSION_FORCE_32BIT:
+    vkd3d_shader_root_signature_version = 2147483647;
+pub type vkd3d_shader_root_signature_version = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct vkd3d_shader_versioned_root_signature_desc {
+    pub version: vkd3d_shader_root_signature_version,
+    pub u: vkd3d_shader_versioned_root_signature_desc__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union vkd3d_shader_versioned_root_signature_desc__bindgen_ty_1 {
+    pub v_1_0: vkd3d_shader_root_signature_desc,
+    pub v_1_1: vkd3d_shader_root_signature_desc1,
+}
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_NONE: vkd3d_shader_resource_type = 0;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_BUFFER: vkd3d_shader_resource_type = 1;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_1D: vkd3d_shader_resource_type =
+    2;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2D: vkd3d_shader_resource_type =
+    3;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2DMS:
+    vkd3d_shader_resource_type = 4;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_3D: vkd3d_shader_resource_type =
+    5;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_CUBE:
+    vkd3d_shader_resource_type = 6;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_1DARRAY:
+    vkd3d_shader_resource_type = 7;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2DARRAY:
+    vkd3d_shader_resource_type = 8;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_2DMSARRAY:
+    vkd3d_shader_resource_type = 9;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_CUBEARRAY:
+    vkd3d_shader_resource_type = 10;
+pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TYPE_FORCE_32BIT:
+    vkd3d_shader_resource_type = 2147483647;
+pub type vkd3d_shader_resource_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_NONE:
+    vkd3d_shader_resource_data_type = 0;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_UNORM:
+    vkd3d_shader_resource_data_type = 1;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_SNORM:
+    vkd3d_shader_resource_data_type = 2;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_INT:
+    vkd3d_shader_resource_data_type = 3;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_UINT:
+    vkd3d_shader_resource_data_type = 4;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_FLOAT:
+    vkd3d_shader_resource_data_type = 5;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_MIXED:
+    vkd3d_shader_resource_data_type = 6;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_DOUBLE:
+    vkd3d_shader_resource_data_type = 7;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_CONTINUED:
+    vkd3d_shader_resource_data_type = 8;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_TYPE_FORCE_32BIT:
+    vkd3d_shader_resource_data_type = 2147483647;
+pub type vkd3d_shader_resource_data_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_UAV_COUNTER:
+    vkd3d_shader_descriptor_info_flag = 1;
+pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_UAV_READ:
+    vkd3d_shader_descriptor_info_flag = 2;
+pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_SAMPLER_COMPARISON_MODE : vkd3d_shader_descriptor_info_flag = 4 ;
+pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_UAV_ATOMICS:
+    vkd3d_shader_descriptor_info_flag = 8;
+pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_RAW_BUFFER:
+    vkd3d_shader_descriptor_info_flag = 16;
+pub const vkd3d_shader_descriptor_info_flag_VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_FORCE_32BIT:
+    vkd3d_shader_descriptor_info_flag = 2147483647;
+pub type vkd3d_shader_descriptor_info_flag = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_descriptor_info {
+    pub type_: vkd3d_shader_descriptor_type,
+    pub register_space: ::core::ffi::c_uint,
+    pub register_index: ::core::ffi::c_uint,
+    pub resource_type: vkd3d_shader_resource_type,
+    pub resource_data_type: vkd3d_shader_resource_data_type,
+    pub flags: ::core::ffi::c_uint,
+    pub count: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_descriptor_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub descriptors: *mut vkd3d_shader_descriptor_info,
+    pub descriptor_count: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_combined_resource_sampler_info {
+    pub resource_space: ::core::ffi::c_uint,
+    pub resource_index: ::core::ffi::c_uint,
+    pub sampler_space: ::core::ffi::c_uint,
+    pub sampler_index: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_combined_resource_sampler_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub combined_samplers: *mut vkd3d_shader_combined_resource_sampler_info,
+    pub combined_sampler_count: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_hull_shader_tessellation_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub output_primitive: vkd3d_shader_tessellator_output_primitive,
+    pub partitioning: vkd3d_shader_tessellator_partitioning,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_thread_group_size_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub x: ::core::ffi::c_uint,
+    pub y: ::core::ffi::c_uint,
+    pub z: ::core::ffi::c_uint,
+}
+pub const vkd3d_shader_denormal_mode_VKD3D_SHADER_DENORMAL_MODE_ANY: vkd3d_shader_denormal_mode = 0;
+pub const vkd3d_shader_denormal_mode_VKD3D_SHADER_DENORMAL_MODE_PRESERVE:
+    vkd3d_shader_denormal_mode = 1;
+pub const vkd3d_shader_denormal_mode_VKD3D_SHADER_DENORMAL_MODE_FLUSH_TO_ZERO:
+    vkd3d_shader_denormal_mode = 2;
+pub const vkd3d_shader_denormal_mode_VKD3D_SHADER_DENORMAL_MODE_FORCE_32BIT:
+    vkd3d_shader_denormal_mode = 2147483647;
+pub type vkd3d_shader_denormal_mode = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_denormal_mode_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub f16_denormal_mode: vkd3d_shader_denormal_mode,
+    pub f32_denormal_mode: vkd3d_shader_denormal_mode,
+    pub f64_denormal_mode: vkd3d_shader_denormal_mode,
+}
+pub const vkd3d_shader_global_flags0_VKD3D_SHADER_GLOBAL_FLAGS0_REFACTORING_ALLOWED:
+    vkd3d_shader_global_flags0 = 1;
+pub const vkd3d_shader_global_flags0_VKD3D_SHADER_GLOBAL_FLAGS0_FORCE_32BIT:
+    vkd3d_shader_global_flags0 = 2147483647;
+pub type vkd3d_shader_global_flags0 = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_global_flags_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub flags0: u32,
+    pub flags1: u32,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_d3dbc_source_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub texture_dimensions: [vkd3d_shader_resource_type; 6usize],
+    pub shadow_samplers: u32,
+}
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_VOID: vkd3d_shader_component_type = 0;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_UINT: vkd3d_shader_component_type = 1;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_INT: vkd3d_shader_component_type = 2;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_FLOAT: vkd3d_shader_component_type = 3;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_BOOL: vkd3d_shader_component_type = 4;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_DOUBLE: vkd3d_shader_component_type =
+    5;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_UINT64: vkd3d_shader_component_type =
+    6;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_INT64: vkd3d_shader_component_type = 7;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_FLOAT16: vkd3d_shader_component_type =
+    8;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_UINT16: vkd3d_shader_component_type =
+    9;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_INT16: vkd3d_shader_component_type =
+    10;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_TYPE_FORCE_32BIT:
+    vkd3d_shader_component_type = 2147483647;
+pub type vkd3d_shader_component_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_NONE: vkd3d_shader_sysval_semantic = 0;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_POSITION: vkd3d_shader_sysval_semantic = 1;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_CLIP_DISTANCE: vkd3d_shader_sysval_semantic =
+    2;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_CULL_DISTANCE: vkd3d_shader_sysval_semantic =
+    3;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_RENDER_TARGET_ARRAY_INDEX:
+    vkd3d_shader_sysval_semantic = 4;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_VIEWPORT_ARRAY_INDEX:
+    vkd3d_shader_sysval_semantic = 5;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_VERTEX_ID: vkd3d_shader_sysval_semantic = 6;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_PRIMITIVE_ID: vkd3d_shader_sysval_semantic =
+    7;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_INSTANCE_ID: vkd3d_shader_sysval_semantic =
+    8;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_IS_FRONT_FACE: vkd3d_shader_sysval_semantic =
+    9;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_SAMPLE_INDEX: vkd3d_shader_sysval_semantic =
+    10;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_QUADEDGE:
+    vkd3d_shader_sysval_semantic = 11;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_QUADINT:
+    vkd3d_shader_sysval_semantic = 12;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_TRIEDGE:
+    vkd3d_shader_sysval_semantic = 13;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_TRIINT:
+    vkd3d_shader_sysval_semantic = 14;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_LINEDET:
+    vkd3d_shader_sysval_semantic = 15;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TESS_FACTOR_LINEDEN:
+    vkd3d_shader_sysval_semantic = 16;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_TARGET: vkd3d_shader_sysval_semantic = 64;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_DEPTH: vkd3d_shader_sysval_semantic = 65;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_COVERAGE: vkd3d_shader_sysval_semantic = 66;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_DEPTH_GREATER_EQUAL:
+    vkd3d_shader_sysval_semantic = 67;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_DEPTH_LESS_EQUAL:
+    vkd3d_shader_sysval_semantic = 68;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SV_STENCIL_REF: vkd3d_shader_sysval_semantic =
+    69;
+pub const vkd3d_shader_sysval_semantic_VKD3D_SHADER_SYSVAL_SEMANTIC_FORCE_32BIT:
+    vkd3d_shader_sysval_semantic = 2147483647;
+pub type vkd3d_shader_sysval_semantic = ::core::ffi::c_uint;
+pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_NONE:
+    vkd3d_shader_minimum_precision = 0;
+pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_FLOAT_16:
+    vkd3d_shader_minimum_precision = 1;
+pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_FIXED_8_2:
+    vkd3d_shader_minimum_precision = 2;
+pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_INT_16:
+    vkd3d_shader_minimum_precision = 4;
+pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_UINT_16:
+    vkd3d_shader_minimum_precision = 5;
+pub const vkd3d_shader_minimum_precision_VKD3D_SHADER_MINIMUM_PRECISION_FORCE_32BIT:
+    vkd3d_shader_minimum_precision = 2147483647;
+pub type vkd3d_shader_minimum_precision = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_signature_element {
+    pub semantic_name: *const ::core::ffi::c_char,
+    pub semantic_index: ::core::ffi::c_uint,
+    pub stream_index: ::core::ffi::c_uint,
+    pub sysval_semantic: vkd3d_shader_sysval_semantic,
+    pub component_type: vkd3d_shader_component_type,
+    pub register_index: ::core::ffi::c_uint,
+    pub mask: ::core::ffi::c_uint,
+    pub used_mask: ::core::ffi::c_uint,
+    pub min_precision: vkd3d_shader_minimum_precision,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_signature {
+    pub elements: *mut vkd3d_shader_signature_element,
+    pub element_count: ::core::ffi::c_uint,
+}
+pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_X: vkd3d_shader_swizzle_component = 0;
+pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_Y: vkd3d_shader_swizzle_component = 1;
+pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_Z: vkd3d_shader_swizzle_component = 2;
+pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_W: vkd3d_shader_swizzle_component = 3;
+pub const vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_COMPONENT_FORCE_32BIT:
+    vkd3d_shader_swizzle_component = 2147483647;
+pub type vkd3d_shader_swizzle_component = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_dxbc_section_desc {
+    pub tag: u32,
+    pub data: vkd3d_shader_code,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_dxbc_desc {
+    pub tag: u32,
+    pub checksum: [u32; 4usize],
+    pub version: ::core::ffi::c_uint,
+    pub size: usize,
+    pub section_count: usize,
+    pub sections: *mut vkd3d_shader_dxbc_section_desc,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_signature_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub input: vkd3d_shader_signature,
+    pub output: vkd3d_shader_signature,
+    pub patch_constant: vkd3d_shader_signature,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_varying_map {
+    pub output_signature_index: ::core::ffi::c_uint,
+    pub input_register_index: ::core::ffi::c_uint,
+    pub input_mask: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_varying_map_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub varying_map: *const vkd3d_shader_varying_map,
+    pub varying_count: ::core::ffi::c_uint,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_parameter_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub parameters: *const vkd3d_shader_parameter1,
+    pub parameter_count: ::core::ffi::c_uint,
+}
+pub type PFN_vkd3d_shader_get_version = ::core::option::Option<
+    unsafe extern "C" fn(
+        major: *mut ::core::ffi::c_uint,
+        minor: *mut ::core::ffi::c_uint,
+    ) -> *const ::core::ffi::c_char,
+>;
+pub type PFN_vkd3d_shader_get_supported_source_types = ::core::option::Option<
+    unsafe extern "C" fn(count: *mut ::core::ffi::c_uint) -> *const vkd3d_shader_source_type,
+>;
+pub type PFN_vkd3d_shader_get_supported_target_types = ::core::option::Option<
+    unsafe extern "C" fn(
+        source_type: vkd3d_shader_source_type,
+        count: *mut ::core::ffi::c_uint,
+    ) -> *const vkd3d_shader_target_type,
+>;
+pub type PFN_vkd3d_shader_compile = ::core::option::Option<
+    unsafe extern "C" fn(
+        compile_info: *const vkd3d_shader_compile_info,
+        out: *mut vkd3d_shader_code,
+        messages: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_free_messages =
+    ::core::option::Option<unsafe extern "C" fn(messages: *mut ::core::ffi::c_char)>;
+pub type PFN_vkd3d_shader_free_shader_code =
+    ::core::option::Option<unsafe extern "C" fn(code: *mut vkd3d_shader_code)>;
+pub type PFN_vkd3d_shader_parse_root_signature = ::core::option::Option<
+    unsafe extern "C" fn(
+        dxbc: *const vkd3d_shader_code,
+        root_signature: *mut vkd3d_shader_versioned_root_signature_desc,
+        messages: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_free_root_signature = ::core::option::Option<
+    unsafe extern "C" fn(root_signature: *mut vkd3d_shader_versioned_root_signature_desc),
+>;
+pub type PFN_vkd3d_shader_serialize_root_signature = ::core::option::Option<
+    unsafe extern "C" fn(
+        root_signature: *const vkd3d_shader_versioned_root_signature_desc,
+        dxbc: *mut vkd3d_shader_code,
+        messages: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_convert_root_signature = ::core::option::Option<
+    unsafe extern "C" fn(
+        dst: *mut vkd3d_shader_versioned_root_signature_desc,
+        version: vkd3d_shader_root_signature_version,
+        src: *const vkd3d_shader_versioned_root_signature_desc,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_scan = ::core::option::Option<
+    unsafe extern "C" fn(
+        compile_info: *const vkd3d_shader_compile_info,
+        messages: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_free_scan_descriptor_info = ::core::option::Option<
+    unsafe extern "C" fn(scan_descriptor_info: *mut vkd3d_shader_scan_descriptor_info),
+>;
+pub type PFN_vkd3d_shader_parse_input_signature = ::core::option::Option<
+    unsafe extern "C" fn(
+        dxbc: *const vkd3d_shader_code,
+        signature: *mut vkd3d_shader_signature,
+        messages: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_find_signature_element = ::core::option::Option<
+    unsafe extern "C" fn(
+        signature: *const vkd3d_shader_signature,
+        semantic_name: *const ::core::ffi::c_char,
+        semantic_index: ::core::ffi::c_uint,
+        stream_index: ::core::ffi::c_uint,
+    ) -> *mut vkd3d_shader_signature_element,
+>;
+pub type PFN_vkd3d_shader_free_shader_signature =
+    ::core::option::Option<unsafe extern "C" fn(signature: *mut vkd3d_shader_signature)>;
+pub type PFN_vkd3d_shader_preprocess = ::core::option::Option<
+    unsafe extern "C" fn(
+        compile_info: *mut vkd3d_shader_compile_info,
+        out: *mut vkd3d_shader_code,
+        messages: *mut *mut ::core::ffi::c_char,
+    ),
+>;
+pub type PFN_vkd3d_shader_set_log_callback =
+    ::core::option::Option<unsafe extern "C" fn(callback: PFN_vkd3d_log)>;
+pub type PFN_vkd3d_shader_free_dxbc =
+    ::core::option::Option<unsafe extern "C" fn(dxbc: *mut vkd3d_shader_dxbc_desc)>;
+pub type PFN_vkd3d_shader_parse_dxbc = ::core::option::Option<
+    unsafe extern "C" fn(
+        dxbc: *const vkd3d_shader_code,
+        flags: u32,
+        desc: *mut vkd3d_shader_dxbc_desc,
+        messages: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_serialize_dxbc = ::core::option::Option<
+    unsafe extern "C" fn(
+        section_count: usize,
+        sections: *const vkd3d_shader_dxbc_section_desc,
+        dxbc: *mut vkd3d_shader_code,
+        messages: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int,
+>;
+pub type PFN_vkd3d_shader_build_varying_map = ::core::option::Option<
+    unsafe extern "C" fn(
+        output_signature: *const vkd3d_shader_signature,
+        input_signature: *const vkd3d_shader_signature,
+        count: *mut ::core::ffi::c_uint,
+        varyings: *mut vkd3d_shader_varying_map,
+    ),
+>;
+pub type PFN_vkd3d_shader_free_scan_signature_info =
+    ::core::option::Option<unsafe extern "C" fn(info: *mut vkd3d_shader_scan_signature_info)>;
+pub type PFN_vkd3d_shader_free_scan_combined_resource_sampler_info = ::core::option::Option<
+    unsafe extern "C" fn(info: *mut vkd3d_shader_scan_combined_resource_sampler_info),
+>;
 use crate::d3d10::effect::d3d10_effect_prop_dependency; // whole in the TU that defines it (port resolve)

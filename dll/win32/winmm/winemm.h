@@ -160,6 +160,7 @@ BOOL LoadRegistryMMEDrivers(char* key);
 BOOL		MMDRV_Init(void);
 void            MMDRV_Exit(void);
 UINT		MMDRV_GetNum(UINT);
+UINT		MMDRV_GetNumRescan(UINT);
 LPWINE_MLD	MMDRV_Alloc(UINT size, UINT type, LPHANDLE hndl, DWORD* dwFlags,
                             DWORD_PTR* dwCallback, DWORD_PTR* dwInstance);
 void		MMDRV_Free(HANDLE hndl, LPWINE_MLD mld);

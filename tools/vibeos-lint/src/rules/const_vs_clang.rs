@@ -79,11 +79,13 @@ impl Rule for ConstVsClang {
                 t1.elapsed().as_secs_f64()
             );
         }
+        // By value: each crate's lazily parsed bindgen islands drop as soon as it is checked
+        // rather than all ~567 living to the end (~0.9G of peak on 2026-12-10).
         let reports: Vec<UnitReport> = units
-            .par_iter()
+            .into_par_iter()
             .map(|u| {
                 let t = std::time::Instant::now();
-                let r = check_unit(u, &dbs);
+                let r = check_unit(&u, &dbs);
                 if timings {
                     eprintln!(
                         "TIMING\tscan_const_vs_clang:{}\t{:.3}",
@@ -899,11 +901,17 @@ static SYS_TABLES: LazyLock<
 
 /// A `-sys` crate's consts for `arch` (its `*_<arch>.rs` files plus the arch-neutral ones),
 /// parsed once per run and shared by every crate that depends on it.
+///
+/// Keyed by the CANONICAL dir: each dependent names it as `<crate>-rust/../<x>-sys/src`, and
+/// keying by that spelling parsed one table per dependent instead. On 2026-12-10 that was 429
+/// tables for 42 distinct (win32k-sys once each for win32k, user32 and gdi32; the most-shared
+/// table 84 times), 4.8M consts held for the whole run: ~3.5G of the rule's 5.0G peak.
 fn sys_table(src: &Path, arch: &'static str) -> std::sync::Arc<std::sync::OnceLock<Table>> {
+    let key = std::fs::canonicalize(src).unwrap_or_else(|_| src.to_path_buf());
     let cell = SYS_TABLES
         .lock()
         .unwrap()
-        .entry((src.to_path_buf(), arch))
+        .entry((key, arch))
         .or_default()
         .clone();
     cell.get_or_init(|| {
@@ -3419,6 +3427,18 @@ mod tests {
             !t.contains("nope.cmake"),
             "a commented include is not followed"
         );
+    }
+
+    #[test]
+    fn a_sys_crate_reached_by_two_spellings_is_parsed_once() {
+        let d = std::env::temp_dir().join(format!("cvc-sys-key-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("a-rust")).unwrap();
+        std::fs::create_dir_all(d.join("x-sys/src")).unwrap();
+        std::fs::write(d.join("x-sys/src/lib.rs"), "pub const X: u32 = 1;\n").unwrap();
+        let direct = sys_table(&d.join("x-sys/src"), "amd64");
+        let via = sys_table(&d.join("a-rust/../x-sys/src"), "amd64");
+        assert!(std::sync::Arc::ptr_eq(&direct, &via), "one table per sys crate, not per dependent");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

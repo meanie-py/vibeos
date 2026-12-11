@@ -117,7 +117,7 @@ number: `ucrt`'s 17 `rust` hits are mostly doc comments in `ucrt-rust`.
    `sdk/lib/rust/reactos-link/cflags/*.flags` (the cmake-off fallbacks), and the
    queue rejected batches 2a+2b as `LINT_FAIL` on `committed_drift`. After changing
    any global include directory, run `python3 tools/gen_cflags.py` (all arches) and
-   confirm `python3 tools/check_committed_drift.py` shows 0 DRIFT before `land`.
+   confirm `./vibeos-cli check --strict --arch <a>` (the `committed_drift` lint) shows 0 DRIFT before `land`.
 9. **Registry follow-through.** After each move: update `path`/`headers`/`license_*`/
    `version.file` in vendor.yaml, `--write-stamps`, `--notices`, and make the new
    directory a `containers:` entry. Once everything has moved, the three containers

@@ -24,7 +24,11 @@ set -u
 BENCH=${PI4_BENCH:-/mnt/d/home/vibeos-rpi4-setup}
 . "$(dirname "${BASH_SOURCE[0]}")/lease.sh"
 pi4_lease
-HOST_IP=${PI4_HOST_IP:-192.168.1.183}
+# The bench host's LAN IP is machine-local, not in the repo (same lookup as bench_host_ip in
+# tools/vibeos-test/src/bench_readonly.rs).
+HOST_IP_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/vibeos/bench-host-ip"
+HOST_IP=${PI4_HOST_IP:-$(head -1 "$HOST_IP_FILE" 2>/dev/null | tr -d '[:space:]')}
+[ -n "$HOST_IP" ] || { echo "netboot: bench host IP unknown; set PI4_HOST_IP or: echo <LAN IP> > $HOST_IP_FILE" >&2; exit 1; }
 # RFC 7440 window: blocks sent per ACK. 1 = classic lockstep TFTP.
 TFTP_WINDOW=${PI4_TFTP_WINDOW:-32}
 TFTP_BLKSIZE=${PI4_TFTP_BLKSIZE:-1468}

@@ -8,7 +8,52 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (2026-12-08, overnight 4a run)
+## RESUME HERE (parked 2026-12-10 evening; fleet resumes Friday 12-11 evening)
+
+Nothing uncommitted, nothing only in /tmp, no loops running. Branches, and where each stood
+when parked (confirm with `./vibeos-cli land-status --tip <sha>`, not this list):
+- In the integrator's queue: `noop-check` c16b7c7c401 (gating as 335), then `dispatch-sort`
+  d545c2654c6 (solo; host-jobs total-order sort panic), then `interop-handoff` fabd25e2a07
+  (winedlls3 batch; the bench Windows-launcher handoff now uses retry_interop). If one
+  bounced, fix it and resend.
+- Landed today: 330 (cvc-memory, lint-mem-timings), 331 (oversize-stale + cache-observation),
+  332 (owed-small: `--takeover-from` removed, CRT's call), 333 (kept-only: job-metrics-kept
+  keeps material moves plus compiled cache misses).
+- Parked, KEEP: `memory-scopes` / `memory-scopes-merge` (see the PARKED entry below).
+
+**Next: the 4 GiB rust-floor proposal.** The cache-observation data has been accumulating
+in `/tmp/vibeos-qemu-locks/host/job-metrics-kept.jsonl` (+ `.previous`) since 333 landed
+(~17:00 on 12-10), so Thursday-to-Friday gives the day control-plane asked for. Each
+worktree writes with its own host-jobs, so only lanes that merged master after 333 keep the
+compiled-miss records. Read the per-unit rustc records whose `cache_observation` is
+worker/exited/none_long, take their sampled peaks (server-side rustc included) against
+the 4 GiB floor in admission.rs `estimate_with`, and bring the floor change to
+control-plane as a separate step with that data. Don't touch the floor before then.
+
+**Also next (integrator's mechanism request, 2026-12-11):** give `scan_silent_unimplemented`
+a `--fix` (or a `tools/codegen` command) that rewrites a stale prelude's silent
+`UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }` pair into the form profile_derive emits since
+c680425cb6c: `WINE_UNIMPLEMENTED` for wine/debug.h modules, else `UNIMPLEMENTED`, plus the
+once-guarded `_ONCE` line. Choose Wine vs ReactOS the way profile_derive does. Lanes
+branched before c680425cb6c are red on it (winedlls3/4/6, fex vfw, d3dx9), and the
+integrator is hand-fixing each batch (c0a5b0deb7a, 4c8b1c37b0d) with a one-off script
+(/tmp/claude-1000/s/240783192009/scratchpad/fix_silent_unimpl.py; ask for it if /tmp lost it).
+
+**Also next (integrator bug report, 2026-12-11): `guid_libs_fresh` judges against a
+STALE archive.** In 347 (upstream-sync-d3dx9) `check` called dx10guid-rust/src/defs.rs
+stale against build-*/sdk/lib/dxguid/libdx10guid_c.a built at the PREVIOUS master (check
+only reconfigures). Its fix line (`tools/codegen guid-lib --all --write`) would have
+regenerated 447 → 440 and dropped 7 IIDs the branch's own headers define
+(/tmp/vibeos-cli/20261211-040145-9lmp5h-check-all; fresh after `ninja dx10guid_c`:
+20261211-041337-VsMz4j). Fix: the rule and `guid-lib --write` must REFUSE when the
+reference archive is older than its headers/sources (hard fail "build <lib>_c first",
+or build it), the same class as smoke's stale-media guard. A stale reference must never
+produce a fix instruction.
+
+Still owed and blocked: the MCFG-skip reason row in flipped-drift-queue.md waits on
+upstream-sync-2 landing (the file is not on master).
+
+## Earlier RESUME (2026-12-08, overnight 4a run)
 
 Quest order (user, via control-plane): **4a** = finish the homegrown Python (tests/qemu/cli +
 tools/*.py, not rustconv; pi4/pi5 deferred). Then **4b** = sdk/tools one at a time, each
@@ -193,8 +238,20 @@ against the Python on a real corpus before the Python was deleted.
   rustc and records RUSAGE_CHILDREN maxrss by request marker, proven not to perturb
   sccache's cache key. The profile store itself is fine (bounded, pruned at 7 days), and
   argv near-duplicates only cost ~0.3 points of hit rate.
-- **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
-  is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
+- **PARKED 2026-12-10: per-job MemoryMax scopes** (conformance's idea; control-plane's
+  call). Built on branch `memory-scopes` (e6c45913f24; KEEP it, do not delete), which
+  uses `sudo -n systemd-run --scope` + `setpriv --init-groups`, with a fail-loud preflight.
+  It works outside builds. It cannot reach the jobs it exists for: every build runs
+  under `tools/canon-run.sh`'s `unshare --map-root-user` user namespace (uid_map
+  `0 1000 1`; root files show as uid 65534), where sudo cannot run, so every build job
+  was refused. Options: (a) a helper OUTSIDE the namespace, started by vibeos-cli before
+  canon-run, that scopes a job's pid over a unix socket via `sudo busctl …
+  StartTransientUnit PIDs=[pid]` (canon-run does not unshare PIDs, so the pid is the
+  same). Per-job, no host change, but a privileged daemon on the hot path. (b) one scope
+  around the whole canon-run per build: easy, but a runaway kills the build unattributed.
+  Neither bounds the sccache server's rustc. **Reopen when** earlyoom's journal shows
+  kills of innocent jobs; control-plane is putting (a) to the user.
+- Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
   flipped-drift-queue.md.
 
@@ -254,8 +311,8 @@ Validation evidence:
   final smoke variants. The gate stamp records tree
   `b9fc5dcb2baad142099235f1206cb2322471e548`.
 
-Details: [QEMU/testing ownership and evidence](../qemu-testing-rust-port.md),
-[build migration](../build-infra-rust-plan.md),
+Details: [QEMU/testing ownership and evidence](../qemu-execution-layer.md#native-test-infrastructure-mechanisms),
+[build migration](../build-infra-native.md),
 [native build library](../../../tools/vibeos-build/README.md).
 
 ## Outstanding work, in proposed order

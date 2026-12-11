@@ -49,7 +49,8 @@ pub unsafe extern "system" fn CcMdlRead(
     let FileOffset = opaque_ptr(FileOffset);
     let MdlChain = opaque_ptr(MdlChain);
     let IoStatus = opaque_ptr(IoStatus);
-    unimplemented!();
+    // mdl.c: UNIMPLEMENTED, a DBG=1 notice; the C returns. `unimplemented!()` panicked.
+    ::win32macros_rust::UNIMPLEMENTED!();
 }
 
 #[no_mangle]
@@ -116,7 +117,8 @@ pub unsafe extern "system" fn CcMdlWriteAbort(
 ) {
     let FileObject = opaque_ptr(FileObject);
     let MdlChain = opaque_ptr(MdlChain);
-    unimplemented!();
+    // mdl.c: UNIMPLEMENTED, a DBG=1 notice; the C returns. `unimplemented!()` panicked.
+    ::win32macros_rust::UNIMPLEMENTED!();
 }
 
 #[no_mangle]
@@ -131,7 +133,8 @@ pub unsafe extern "system" fn CcPrepareMdlWrite(
     let FileOffset = opaque_ptr(FileOffset);
     let MdlChain = opaque_ptr(MdlChain);
     let IoStatus = opaque_ptr(IoStatus);
-    unimplemented!();
+    // mdl.c: UNIMPLEMENTED, a DBG=1 notice; the C returns. `unimplemented!()` panicked.
+    ::win32macros_rust::UNIMPLEMENTED!();
 }
 
 

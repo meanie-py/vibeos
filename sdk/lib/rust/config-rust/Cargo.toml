@@ -27,5 +27,7 @@ default = ["dbg"]
 dbg = ["ntkrnl-sys/dbg"]
 
 [dependencies]
+# UNIMPLEMENTED! (debug.h's DBG=1 notice) and __FUNCTION__!.
+win32macros-rust = { path = "../win32macros-rust" }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 dbgprint-rust = { path = "../dbgprint-rust" }

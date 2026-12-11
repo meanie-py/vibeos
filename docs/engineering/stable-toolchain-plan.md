@@ -143,7 +143,7 @@ floating channel). Meanwhile upstream had **already removed** the `VaListImpl` /
   and read by `sdk/cmake/gcc.cmake`, `reactos-link`, `cargo_orchestrate.py`, `lints.py`,
   `verify_offsets_win32k.py`, and the 10 `build-and-test.sh` dev scripts. **Bump it there.**
 * Pin what works; a version bump is its own deliberate lane (it must re-run the
-  miscompile-tripwire battery — `scan_ud2`, `scan_captures`, `verify_sacred_primitives` —
+  miscompile-tripwire battery — `scan_ud2`, `scan_captures`, `sacred_primitives` —
   and 1.97 turns on v0 symbol mangling by default, which touches the symbolication tooling).
   We are on 1.92 while current stable is **1.97**.
 

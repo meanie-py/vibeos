@@ -419,8 +419,23 @@ pub fn render_jobs(state: &Value) -> String {
             1 => String::new(),
             n => format!(" cpus={n}"),
         };
+        // The head the whole queue is draining for (host-jobs marks it), and a learned profile
+        // discounted because a different build of the tool wrote it: the two facts that
+        // explain a long stall without reading ticket files.
+        let gib_of = |k: &str| row[k].as_f64().map(|v| v / 1_048_576.0);
+        let mut why = String::new();
+        if row["oversize_head"] == true {
+            why.push_str(&format!(
+                " OVERSIZE-HEAD {:.1}G, the fleet drains for it (profile {})",
+                gib_of("memory_kib").unwrap_or(0.0),
+                py_str(&row["profile"]),
+            ));
+        }
+        if let Some(old) = gib_of("stale_profile_kib") {
+            why.push_str(&format!(" stale-tool profile {old:.1}G discounted"));
+        }
         lines.push(format!(
-            "  {} {}{cpus} pid={} owner={} {} {}",
+            "  {} {}{cpus} pid={} owner={} {} {}{why}",
             py_str(&row["state"]),
             py_str(&row["kind"]),
             py_str(&row["pid"]),
@@ -2167,6 +2182,25 @@ mod tests {
         assert_eq!(out["arches"], json!(["i386"]));
         let listed = untag_paths(&json!({"worktree": [{"path": "/a"}, {"path": "/b"}]}));
         assert_eq!(listed["worktree"], json!(["/a", "/b"]));
+    }
+
+    #[test]
+    fn an_oversize_head_and_a_discounted_profile_are_named() {
+        let state = json!({
+            "cpu_slots": 8, "link_slots": 2, "legacy_adjusted_cpu_slots": 8,
+            "jobs": [
+                {"state":"waiting","kind":"lint","pid":11,"owner_pid":9,"job_class":"integration",
+                 "repo":"/r","memory_kib": 15_623_782,"profile":"5cb77dd9","oversize_head":true},
+                {"state":"waiting","kind":"lint","pid":12,"owner_pid":9,"job_class":"integration",
+                 "repo":"/r","memory_kib": 6_291_456,"stale_profile_kib": 15_623_782},
+            ],
+        });
+        let text = render_jobs(&state);
+        assert!(
+            text.contains("OVERSIZE-HEAD 14.9G, the fleet drains for it (profile 5cb77dd9)"),
+            "{text}"
+        );
+        assert!(text.contains("pid=12 owner=9 integration /r stale-tool profile 14.9G discounted"), "{text}");
     }
 
     #[test]

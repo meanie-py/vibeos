@@ -1,5 +1,11 @@
 use win32k_sys::win32k::*;
 
+// The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
+// until 2026-12-10. They forward to the crate's single Rust port of each header inline.
+#[inline(always)] unsafe fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(pdc as _, ppt as _, count as _) as _ }
+#[inline(always)] unsafe fn w32r_RECTL_vSetRect(prcl: *mut RECTL, left: INT, top: INT, right: INT, bottom: INT) { crate::dib_helpers::RECTL_vSetRect(prcl as _, left as _, top as _, right as _, bottom as _); }
+#[inline(always)] unsafe fn w32r_DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX { crate::coord::DC_pmxWorldToDevice(pdc as _) as _ }
+
 // Not in ntkrnl_sys::base; declared per-file, as the rest of the crate does.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 // Shadow the bindgen extern `gajBitsPerFormat: [UCHAR; 0]` (flexible-array decl —
@@ -17,13 +23,10 @@ extern "system" {
     fn EXLATEOBJ_vInitXlateFromDCsEx(pexlo: *mut EXLATEOBJ, pdcSrc: PDC, pdcDest: PDC, Color: DWORD);
 }
 
-// CDECL helpers — _TranslateCOLORREF (cdecl) + FORCEINLINE coord/rect helpers already
-// shimmed cdecl by path_rust_shims.c (w32r_IntLPtoDP / w32r_RECTL_vSetRect).
+// CDECL helper _TranslateCOLORREF. The FORCEINLINE coord/rect helpers (w32r_IntLPtoDP /
+// w32r_RECTL_vSetRect) forward to crate::coord / crate::dib_helpers at the top of the file.
 extern "C" {
     fn TranslateCOLORREF(pdc: PDC, crColor: COLORREF) -> ULONG;
-    fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL;
-    fn w32r_RECTL_vSetRect(prcl: *mut RECTL, left: INT, top: INT, right: INT, bottom: INT);
-    fn w32r_DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX;
 }
 
 // FASTCALL helper — @RECTL_vMakeWellOrdered@4 on i386.

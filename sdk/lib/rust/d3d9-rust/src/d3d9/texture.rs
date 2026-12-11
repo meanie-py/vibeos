@@ -1158,15 +1158,22 @@ unsafe extern "system" fn d3d9_texture_wined3d_object_destroyed(parent: *mut ::c
     free(texture as *mut ::core::ffi::c_void);
 }
 
-unsafe extern "C" fn d3d9_texture_init(texture: *mut d3d9_texture, device: *mut d3d9_device, desc: *const wined3d_resource_desc, pool: D3DPOOL, usage: DWORD, layer_count: ::core::ffi::c_uint, level_count: ::core::ffi::c_uint) -> HRESULT {
+unsafe extern "C" fn d3d9_texture_init(
+    texture: *mut d3d9_texture,
+    device: *mut d3d9_device,
+    desc: *mut wined3d_resource_desc,
+    pool: D3DPOOL,
+    usage: DWORD,
+    layer_count: core::ffi::c_uint,
+    mut level_count: core::ffi::c_uint,
+) -> HRESULT {
     let mut wined3d_adapter: *mut wined3d_adapter = core::ptr::null_mut();
-    let mut output_idx: ::core::ffi::c_uint;
-    let mut flags: ::core::ffi::c_uint = 0;
-    let mut hr: HRESULT;
-    let mut level_count = level_count;
+    let mut output_idx: core::ffi::c_uint = 0;
+    let mut flags: core::ffi::c_uint = 0;
+    let mut hr: HRESULT = 0;
 
     if pool == D3DPOOL_MANAGED && (*(*device).d3d_parent).extended != 0 {
-        WARN!("Managed resources are not supported by d3d9ex devices.\n");
+        WARN!(b"Managed resources are not supported by d3d9ex devices.\n\0".as_ptr() as PCHAR);
         return D3DERR_INVALIDCALL;
     }
 
@@ -1181,23 +1188,23 @@ unsafe extern "C" fn d3d9_texture_init(texture: *mut d3d9_texture, device: *mut 
         flags |= WINED3D_TEXTURE_CREATE_RECORD_DIRTY_REGIONS;
     }
 
-    if (usage & (D3DUSAGE_WRITEONLY as DWORD)) != 0 {
-        WARN!("Texture can't be created with the D3DUSAGE_WRITEONLY flags, returning D3DERR_INVALIDCALL.\n");
+    if usage & (D3DUSAGE_WRITEONLY as DWORD) != 0 {
+        WARN!(b"Texture can't be created with the D3DUSAGE_WRITEONLY flags, returning D3DERR_INVALIDCALL.\n\0".as_ptr() as PCHAR);
         return D3DERR_INVALIDCALL;
     }
-    if (usage & (D3DUSAGE_AUTOGENMIPMAP as DWORD)) != 0 {
+    if usage & (D3DUSAGE_AUTOGENMIPMAP as DWORD) != 0 {
         if (*desc).resource_type == WINED3D_RTYPE_TEXTURE_3D {
-            WARN!("Texture can't be created with the D3DUSAGE_WRITEONLY flags, returning D3DERR_INVALIDCALL.\n");
+            WARN!(b"Texture can't be created with the D3DUSAGE_WRITEONLY flags, returning D3DERR_INVALIDCALL.\n\0".as_ptr() as PCHAR);
             return D3DERR_INVALIDCALL;
         }
 
         if pool == D3DPOOL_SYSTEMMEM {
-            WARN!("D3DUSAGE_AUTOGENMIPMAP texture can't be in D3DPOOL_SYSTEMMEM, returning D3DERR_INVALIDCALL.\n");
+            WARN!(b"D3DUSAGE_AUTOGENMIPMAP texture can't be in D3DPOOL_SYSTEMMEM, returning D3DERR_INVALIDCALL.\n\0".as_ptr() as PCHAR);
             return D3DERR_INVALIDCALL;
         }
 
         if level_count != 0 && level_count != 1 {
-            WARN!("D3DUSAGE_AUTOGENMIPMAP texture with %u level_count, returning D3DERR_INVALIDCALL.\n", level_count);
+            WARN!(b"D3DUSAGE_AUTOGENMIPMAP texture with %u level_count, returning D3DERR_INVALIDCALL.\n\0".as_ptr() as PCHAR, level_count);
             return D3DERR_INVALIDCALL;
         }
         wined3d_mutex_lock();
@@ -1217,16 +1224,17 @@ unsafe extern "C" fn d3d9_texture_init(texture: *mut d3d9_texture, device: *mut 
         );
         wined3d_mutex_unlock();
         if hr == D3D_OK {
-            flags |= WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS;
+            (*desc).usage |= WINED3DUSAGE_GENERATE_MIPMAPS;
             level_count = 0;
         } else {
-            WARN!("Mipmap autogeneration is not supported on wined3d format %#x, creating a texture with a single level.\n", (*desc).format);
+            WARN!(b"Mipmap autogeneration is not supported on wined3d format %#x, creating a texture with a single level.\n\0".as_ptr() as PCHAR, (*desc).format);
             level_count = 1;
         }
         (*texture).autogen_filter_type = D3DTEXF_LINEAR;
     } else {
         (*texture).autogen_filter_type = D3DTEXF_NONE;
     }
+
     if level_count == 0 {
         level_count = wined3d_log2i(max!(max!((*desc).width, (*desc).height), (*desc).depth)) + 1;
     }
@@ -1250,19 +1258,18 @@ unsafe extern "C" fn d3d9_texture_init(texture: *mut d3d9_texture, device: *mut 
         );
         if hr < 0 {
             wined3d_mutex_unlock();
-            WARN!("Failed to create sysmem texture, hr %#lx.\n", hr);
+            WARN!(b"Failed to create sysmem texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
             return hr;
         }
 
         managed_desc.access = WINED3D_RESOURCE_ACCESS_GPU;
         managed_desc.bind_flags = (*desc).bind_flags;
-        flags &= WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS;
         hr = wined3d_texture_create(
             (*device).wined3d_device,
             &raw mut managed_desc,
             layer_count,
             level_count,
-            flags,
+            0,
             core::ptr::null_mut(),
             (texture).cast(),
             &raw const d3d9_texture_wined3d_parent_ops,
@@ -1271,7 +1278,7 @@ unsafe extern "C" fn d3d9_texture_init(texture: *mut d3d9_texture, device: *mut 
         if hr < 0 {
             wined3d_texture_decref((*texture).wined3d_texture);
             wined3d_mutex_unlock();
-            WARN!("Failed to create draw texture, hr %#lx.\n", hr);
+            WARN!(b"Failed to create draw texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
             return hr;
         }
     } else {
@@ -1288,7 +1295,7 @@ unsafe extern "C" fn d3d9_texture_init(texture: *mut d3d9_texture, device: *mut 
         );
         if hr < 0 {
             wined3d_mutex_unlock();
-            WARN!("Failed to create wined3d texture, hr %#lx.\n", hr);
+            WARN!(b"Failed to create wined3d texture, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
             return hr;
         }
     }

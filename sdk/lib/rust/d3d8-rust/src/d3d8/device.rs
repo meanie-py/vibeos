@@ -227,12 +227,14 @@ static mut d3d8_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
 // Dangling "static HRESULT WINAPI" fragment in the C preamble has no declarator; nothing emitted.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub union tss_lookup_u {
     pub texture_state: wined3d_texture_stage_state,
     pub sampler_state: wined3d_sampler_state,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct tss_lookup {
     pub sampler_state: BOOL,
     pub u: tss_lookup_u,
@@ -488,16 +490,14 @@ unsafe extern "C" fn wined3d_multisample_type_from_d3d(type_: D3DMULTISAMPLE_TYP
 }
 
 unsafe extern "C" fn wined3d_swapchain_desc_from_d3d8(
-    mut swapchain_desc: *mut wined3d_swapchain_desc,
-    mut output: *mut wined3d_output,
-    mut present_parameters: *const D3DPRESENT_PARAMETERS,
+    swapchain_desc: *mut wined3d_swapchain_desc,
+    output: *mut wined3d_output,
+    present_parameters: *const D3DPRESENT_PARAMETERS,
 ) -> BOOL {
-    if (*present_parameters).SwapEffect == 0
-        || (*present_parameters).SwapEffect > D3DSWAPEFFECT_COPY_VSYNC
-    {
+    if (*present_parameters).SwapEffect == 0 || (*present_parameters).SwapEffect > D3DSWAPEFFECT_COPY_VSYNC {
         WARN!(
-            "Invalid swap effect %u passed.\n",
-            (*present_parameters).SwapEffect
+            b"Invalid swap effect %u passed.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            (*present_parameters).SwapEffect as ::core::ffi::c_uint,
         );
         return (FALSE) as BOOL;
     }
@@ -507,8 +507,8 @@ unsafe extern "C" fn wined3d_swapchain_desc_from_d3d8(
             && (*present_parameters).BackBufferCount > 1)
     {
         WARN!(
-            "Invalid backbuffer count %u.\n",
-            (*present_parameters).BackBufferCount
+            b"Invalid backbuffer count %u.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            (*present_parameters).BackBufferCount as ::core::ffi::c_uint,
         );
         return (FALSE) as BOOL;
     }
@@ -521,8 +521,8 @@ unsafe extern "C" fn wined3d_swapchain_desc_from_d3d8(
         | D3DPRESENT_INTERVAL_IMMEDIATE => {}
         _ => {
             WARN!(
-                "Invalid presentation interval %#x.\n",
-                (*present_parameters).FullScreen_PresentationInterval
+                b"Invalid presentation interval %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                (*present_parameters).FullScreen_PresentationInterval as ::core::ffi::c_uint,
             );
             return (FALSE) as BOOL;
         }
@@ -531,32 +531,27 @@ unsafe extern "C" fn wined3d_swapchain_desc_from_d3d8(
     (*swapchain_desc).output = output;
     (*swapchain_desc).backbuffer_width = (*present_parameters).BackBufferWidth;
     (*swapchain_desc).backbuffer_height = (*present_parameters).BackBufferHeight;
-    (*swapchain_desc).backbuffer_format =
-        wined3dformat_from_d3dformat((*present_parameters).BackBufferFormat);
-    (*swapchain_desc).backbuffer_count = max!(
-        1,
-        (*present_parameters).BackBufferCount,
-    );
+    (*swapchain_desc).backbuffer_format = wined3dformat_from_d3dformat((*present_parameters).BackBufferFormat);
+    (*swapchain_desc).backbuffer_count = max!(1, (*present_parameters).BackBufferCount);
     (*swapchain_desc).backbuffer_bind_flags = WINED3D_BIND_RENDER_TARGET;
-    (*swapchain_desc).multisample_type =
-        wined3d_multisample_type_from_d3d((*present_parameters).MultiSampleType);
-    (*swapchain_desc).multisample_quality = 0; /* d3d9 only */
-    (*swapchain_desc).swap_effect =
-        wined3dswapeffect_from_d3dswapeffect((*present_parameters).SwapEffect);
+    (*swapchain_desc).multisample_type = wined3d_multisample_type_from_d3d((*present_parameters).MultiSampleType);
+    (*swapchain_desc).multisample_quality = 0;
+    (*swapchain_desc).swap_effect = wined3dswapeffect_from_d3dswapeffect((*present_parameters).SwapEffect);
     (*swapchain_desc).device_window = (*present_parameters).hDeviceWindow;
     (*swapchain_desc).windowed = (*present_parameters).Windowed;
     (*swapchain_desc).enable_auto_depth_stencil = (*present_parameters).EnableAutoDepthStencil;
     (*swapchain_desc).auto_depth_stencil_format =
         wined3dformat_from_d3dformat((*present_parameters).AutoDepthStencilFormat);
-    (*swapchain_desc).flags = ((*present_parameters).Flags & D3DPRESENTFLAGS_MASK)
-        | WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH;
+    (*swapchain_desc).flags = (((*present_parameters).Flags & D3DPRESENTFLAGS_MASK)
+        | WINED3D_SWAPCHAIN_ALLOW_MODE_SWITCH
+        | WINED3D_SWAPCHAIN_ALLOW_MS_LOCKABLE_BACKBUFFER) as uint32_t;
     (*swapchain_desc).refresh_rate = (*present_parameters).FullScreen_RefreshRateInHz;
     (*swapchain_desc).auto_restore_display_mode = (TRUE as i32);
 
     if (*present_parameters).Flags & !D3DPRESENTFLAGS_MASK != 0 {
         FIXME!(
-            "Unhandled flags %#lx.\n",
-            (*present_parameters).Flags & !D3DPRESENTFLAGS_MASK
+            b"Unhandled flags %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            (*present_parameters).Flags & !D3DPRESENTFLAGS_MASK,
         );
     }
 
@@ -2514,44 +2509,42 @@ unsafe extern "system" fn d3d8_device_GetClipPlane(iface: *mut IDirect3DDevice8,
     return D3D_OK;
 }
 
-unsafe extern "C" fn resolve_depth_buffer(mut device: *mut d3d8_device) {
-    let mut state: *const wined3d_stateblock_state = (*device).stateblock_state;
-    let mut wined3d_dsv: *mut wined3d_rendertarget_view =
-        ::core::ptr::null_mut::<wined3d_rendertarget_view>();
-    let mut dst_resource: *mut wined3d_resource = ::core::ptr::null_mut::<wined3d_resource>();
-    let mut dst_texture: *mut wined3d_texture = ::core::ptr::null_mut::<wined3d_texture>();
-    let mut desc: wined3d_resource_desc = core::mem::zeroed::<wined3d_resource_desc>();
-    let mut d3d8_dsv: *mut d3d8_surface = ::core::ptr::null_mut::<d3d8_surface>();
+unsafe extern "C" fn resolve_depth_buffer(device: *mut d3d8_device) {
+    let state: *const wined3d_stateblock_state = (*device).stateblock_state;
+    let mut wined3d_dsv: *mut wined3d_rendertarget_view = core::ptr::null_mut();
+    let mut dst_resource: *mut wined3d_resource = core::ptr::null_mut();
+    let mut dst_texture: *mut wined3d_texture = core::ptr::null_mut();
+    let mut desc: wined3d_resource_desc = core::mem::zeroed();
+    let mut d3d8_dsv: *mut d3d8_surface = core::ptr::null_mut();
+
     dst_texture = (*state).textures[0 as usize] as *mut wined3d_texture;
     if dst_texture.is_null() {
         return;
     }
     dst_resource = wined3d_texture_get_resource(dst_texture);
-    wined3d_resource_get_desc(dst_resource, &raw mut desc);
-    if desc.format as ::core::ffi::c_uint
-        != WINED3DFMT_D24_UNORM_S8_UINT as ::core::ffi::c_uint
-        && desc.format as ::core::ffi::c_uint
-            != WINED3DFMT_X8D24_UNORM as ::core::ffi::c_uint
-        && desc.format as ::core::ffi::c_uint
-            != WINED3DFMT_DF16 as ::core::ffi::c_uint
-        && desc.format as ::core::ffi::c_uint
-            != WINED3DFMT_DF24 as ::core::ffi::c_uint
-        && desc.format as ::core::ffi::c_uint
-            != WINED3DFMT_INTZ as ::core::ffi::c_uint
+    wined3d_resource_get_desc(dst_resource, &mut desc);
+    if desc.format != WINED3DFMT_D24_UNORM_S8_UINT
+        && desc.format != WINED3DFMT_X8D24_UNORM
+        && desc.format != WINED3DFMT_DF16
+        && desc.format != WINED3DFMT_DF24
+        && desc.format != WINED3DFMT_INTZ
     {
         return;
     }
+
     wined3d_dsv = wined3d_device_context_get_depth_stencil_view((*device).immediate_context);
     if wined3d_dsv.is_null() {
         return;
     }
     d3d8_dsv = wined3d_rendertarget_view_get_sub_resource_parent(wined3d_dsv) as *mut d3d8_surface;
+
     wined3d_device_context_resolve_sub_resource(
         (*device).immediate_context,
         dst_resource,
-        0 as ::core::ffi::c_uint,
+        0,
         wined3d_rendertarget_view_get_resource(wined3d_dsv),
         (*d3d8_dsv).sub_resource_idx,
+        0,
         desc.format,
     );
 }
@@ -4424,8 +4417,8 @@ pub unsafe extern "C" fn device_init(
     (*device).adapter_ordinal = adapter;
     (*device).ref_ = 1 as LONG;
     (*device).handle_table.entries = calloc(
-        D3D8_INITIAL_HANDLE_TABLE_SIZE,
-        (core::mem::size_of::<d3d8_handle_entry>()) as _,
+        D3D8_INITIAL_HANDLE_TABLE_SIZE as usize,
+        core::mem::size_of::<d3d8_handle_entry>(),
     ) as *mut d3d8_handle_entry;
     if (*device).handle_table.entries.is_null() {
         ERR!("Failed to allocate handle table memory.\n");

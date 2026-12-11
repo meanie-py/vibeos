@@ -103,7 +103,6 @@ pub struct CCPRIVATE {
     pub fullsize: RECT,
     pub msetrgb: UINT,
     pub old3angle: RECT,
-    pub oldcross: RECT,
     pub updating: BOOL,
     pub h: i32,
     pub s: i32,
@@ -566,66 +565,45 @@ unsafe extern "C" fn CC_PaintCross(infoPtr: *mut CCPRIV) {
     let hwnd: HWND = GetDlgItem((*infoPtr).hwndSelf, (COLOR_RAINBOW as i32));
 
     if IsWindowVisible(hwnd) != 0 {   /* if full size */
-        let mut hDC: HDC = core::ptr::null_mut();
-        let w: core::ffi::c_int;
-        let wc: core::ffi::c_int;
-        // __REACTOS__ branch selected; non-REACTOS branch kept as dead code so its callees stay in the body
-        if true {
-            w = 8;
-            wc = 6;
-        } else {
-            w = GetDialogBaseUnits() - 1;
-            wc = GetDialogBaseUnits() * 3 / 4;
-        }
-        let mut rect: RECT = core::mem::zeroed();
-        let mut point: POINT = core::mem::zeroed();
-        let mut p: POINT = core::mem::zeroed();
-        let mut region: HRGN = core::ptr::null_mut();
-        let mut hPen: HPEN = core::ptr::null_mut();
-        let x: core::ffi::c_int;
-        let y: core::ffi::c_int;
+        // wine-11.x: the cross is sized in dialog units and drawn with FillRect; the caller
+        // repaints the color graph first, so there is no saved patch (oldcross) to restore
+        let mut rect: RECT = RECT { left: 6, top: 1, right: 2, bottom: 0 };
+        MapDialogRect((*infoPtr).hwndSelf, &mut rect);
+        let w = rect.left;
+        let wc = rect.right;
+        let width = rect.top;
 
-        x = (*infoPtr).h;
-        y = (*infoPtr).s;
-
-        GetClientRect(hwnd, core::ptr::addr_of_mut!(rect));
-        hDC = GetDC(hwnd);
-        region = CreateRectRgnIndirect(core::ptr::addr_of_mut!(rect));
+        GetClientRect(hwnd, &mut rect);
+        let hDC: HDC = GetDC(hwnd);
+        let region: HRGN = CreateRectRgnIndirect(&rect);
         SelectClipRgn(hDC, region);
-        DeleteObject((region).cast());
+        DeleteObject(region.cast());
 
-        point.x = (rect.right * x) / MAXHORI;
-        point.y = rect.bottom - (rect.bottom * y) / MAXVERT;
-        if (*infoPtr).oldcross.left != (*infoPtr).oldcross.right {
-            BitBlt(
-                hDC,
-                (*infoPtr).oldcross.left,
-                (*infoPtr).oldcross.top,
-                (*infoPtr).oldcross.right - (*infoPtr).oldcross.left,
-                (*infoPtr).oldcross.bottom - (*infoPtr).oldcross.top,
-                (*infoPtr).hdcMem,
-                (*infoPtr).oldcross.left,
-                (*infoPtr).oldcross.top,
-                SRCCOPY,
-            );
-        }
+        let point = POINT {
+            x: (rect.right * (*infoPtr).h) / MAXHORI,
+            y: rect.bottom - (rect.bottom * (*infoPtr).s) / MAXVERT,
+        };
+        let black = GetStockObject(BLACK_BRUSH as _) as HBRUSH;
 
-        (*infoPtr).oldcross.left = point.x - w - 3;
-        (*infoPtr).oldcross.right = point.x + w + 3;
-        (*infoPtr).oldcross.top = point.y - w - 3;
-        (*infoPtr).oldcross.bottom = point.y + w + 3;
+        rect.left = point.x - w;
+        rect.right = point.x - wc;
+        rect.top = point.y - width;
+        rect.bottom = point.y + width;
+        FillRect(hDC, &rect, black);
 
-        hPen = CreatePen((PS_SOLID as i32), 3, RGB!(0, 0, 0)); /* -black- color */
-        hPen = (SelectObject(hDC, (hPen).cast())).cast();
-        MoveToEx(hDC, point.x - w, point.y, core::ptr::addr_of_mut!(p));
-        LineTo(hDC, point.x - wc, point.y);
-        MoveToEx(hDC, point.x + wc, point.y, core::ptr::addr_of_mut!(p));
-        LineTo(hDC, point.x + w, point.y);
-        MoveToEx(hDC, point.x, point.y - w, core::ptr::addr_of_mut!(p));
-        LineTo(hDC, point.x, point.y - wc);
-        MoveToEx(hDC, point.x, point.y + wc, core::ptr::addr_of_mut!(p));
-        LineTo(hDC, point.x, point.y + w);
-        DeleteObject(SelectObject(hDC, (hPen).cast()));
+        rect.left = point.x + wc;
+        rect.right = point.x + w;
+        FillRect(hDC, &rect, black);
+
+        rect.left = point.x - width;
+        rect.right = point.x + width;
+        rect.top = point.y - w;
+        rect.bottom = point.y - wc;
+        FillRect(hDC, &rect, black);
+
+        rect.top = point.y + wc;
+        rect.bottom = point.y + w;
+        FillRect(hDC, &rect, black);
 
         ReleaseDC(hwnd, hDC);
     }
@@ -952,7 +930,7 @@ unsafe extern "C" fn CC_HookCallChk(lpcc: *const CHOOSECOLORW) -> BOOL {
 unsafe extern "C" fn CC_WMInitDialog(hDlg: HWND, wParam: WPARAM, lParam: LPARAM) -> LRESULT {
     let cc: *mut CHOOSECOLORW = lParam as *mut CHOOSECOLORW;
     let mut i: i32 = 0;
-    let mut res: i32 = 0;
+    let mut res: LRESULT = 0; // wine-11.x: LRESULT, not int
     let mut r: i32 = 0;
     let mut g: i32 = 0;
     let mut b: i32 = 0;
@@ -991,7 +969,7 @@ unsafe extern "C" fn CC_WMInitDialog(hDlg: HWND, wParam: WPARAM, lParam: LPARAM)
         || ((*(*lpp).lpcc).Flags & ((CC_PREVENTFULLOPEN) as DWORD)) != 0
     {
         rect = (*lpp).fullsize;
-        res = (rect.bottom - rect.top) as i32;
+        res = (rect.bottom - rect.top) as LRESULT;
         hwnd = GetDlgItem(hDlg, (COLOR_RAINBOW) as i32); /* cut at left border */
         point.y = (0) as LONG;
         point.x = point.y;
@@ -1005,7 +983,7 @@ unsafe extern "C" fn CC_WMInitDialog(hDlg: HWND, wParam: WPARAM, lParam: LPARAM)
             (0) as i32,
             (0) as i32,
             point.x as i32,
-            res,
+            res as i32,
             ((SWP_NOMOVE) | (SWP_NOZORDER)) as UINT,
         );
 
@@ -1048,7 +1026,7 @@ unsafe extern "C" fn CC_WMInitDialog(hDlg: HWND, wParam: WPARAM, lParam: LPARAM)
     } else {
         CC_SwitchToFullSize(lpp, core::ptr::null::<RECT>());
     }
-    res = (TRUE) as i32;
+    res = TRUE as LRESULT;
     i = COLOR_HUE as i32;
     while i <= COLOR_BLUE as i32 {
         SendMessageA(
@@ -1066,7 +1044,7 @@ unsafe extern "C" fn CC_WMInitDialog(hDlg: HWND, wParam: WPARAM, lParam: LPARAM)
             (WM_INITDIALOG) as UINT,
             wParam,
             lParam,
-        ) as i32;
+        ) as LRESULT;
     }
 
     /* Set the initial values of the color chooser dialog */
@@ -1090,7 +1068,7 @@ unsafe extern "C" fn CC_WMInitDialog(hDlg: HWND, wParam: WPARAM, lParam: LPARAM)
     CC_PaintCross(lpp);
     CC_PaintTriangle(lpp);
 
-    return res as LRESULT;
+    return res;
 }
 
 unsafe extern "C" fn CC_WMCommand(
@@ -1306,6 +1284,7 @@ unsafe extern "C" fn CC_WMLButtonUp(infoPtr: *mut CCPRIV) -> LRESULT {
         ClipCursor(core::ptr::null());
         (*infoPtr).capturedGraph = 0;
         ReleaseCapture();
+        CC_PaintColorGraph(infoPtr); // wine-11.x: repaint under the cross
         CC_PaintCross(infoPtr);
         return 1;
     }
@@ -1332,6 +1311,7 @@ unsafe extern "C" fn CC_WMMouseMove(infoPtr: *mut CCPRIV, lParam: LPARAM) -> LRE
                 CC_HSLtoRGB((*infoPtr).h, (*infoPtr).s, (*infoPtr).l);
             CC_EditSetRGB(infoPtr);
             CC_EditSetHSL(infoPtr);
+            CC_PaintColorGraph(infoPtr); // wine-11.x: repaint under the cross
             CC_PaintCross(infoPtr);
             CC_PaintTriangle(infoPtr);
             CC_PaintSelectedColor(infoPtr);
@@ -1397,6 +1377,7 @@ unsafe extern "C" fn CC_WMLButtonDown(infoPtr: *mut CCPRIV, lParam: LPARAM) -> L
         }
         CC_EditSetRGB(infoPtr);
         CC_EditSetHSL(infoPtr);
+        CC_PaintColorGraph(infoPtr); // wine-11.x: repaint under the cross
         CC_PaintCross(infoPtr);
         CC_PaintTriangle(infoPtr);
         CC_PaintSelectedColor(infoPtr);
@@ -1411,14 +1392,14 @@ unsafe extern "system" fn ColorDlgProc(
     wParam: WPARAM,
     lParam: LPARAM,
 ) -> INT_PTR {
-    let mut res: ::core::ffi::c_int;
+    let mut res: INT_PTR; // wine-11.x: INT_PTR, a hook result no longer truncated to int
     let mut lpp: *mut CCPRIV = GetPropW(hDlg, RUSTCONV_WSTR_98D72BBBAEA6.as_ptr()) as *mut CCPRIV;
 
     if message != WM_INITDIALOG as UINT {
         if lpp.is_null() {
             return FALSE as INT_PTR;
         }
-        res = 0 as ::core::ffi::c_int;
+        res = 0;
         if CC_HookCallChk((*lpp).lpcc as *const CHOOSECOLORW) != 0 {
             res = CallWindowProcA(
                 ::core::mem::transmute::<LPCCHOOKPROC, WNDPROC>((*(*lpp).lpcc).lpfnHook),
@@ -1426,10 +1407,10 @@ unsafe extern "system" fn ColorDlgProc(
                 message,
                 wParam,
                 lParam,
-            ) as ::core::ffi::c_int;
+            ) as INT_PTR;
         }
         if res != 0 {
-            return res as INT_PTR;
+            return res;
         }
     }
 

@@ -71,6 +71,7 @@ pub mod pdo;
 pub mod power;
 pub mod utils;
 pub mod usage; // usage.c, Haiku 5.5
+pub mod guid_data; // generated: tools/codegen guid-port pcix-cargo
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {

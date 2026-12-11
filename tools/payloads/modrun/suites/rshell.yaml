@@ -1,0 +1,28 @@
+# rshell (base/shell/rshell -> rshell-rust, `port cppapp`): misc.cpp's DLL plumbing and class
+# factory, and CQuickLaunchBand's registration. Smoke reaches none of it: explorer only probes
+# rshell.dll for exports. The `bandsite` lines are shellbars (shellbars-rust in rshell.dll, the
+# C++ in the oracle), plain and AGGREGATED as explorer's taskbar site makes it: the contained
+# interfaces must count on the outer and answer IID_IUnknown with it (atl_rust's CComAggObject).
+# One probe (probes/rshell.c), staged twice:
+# as rshell_c.exe it loads the pre-flip C (rshell_c.dll, c_oracle.cmake) beside it, otherwise
+# the system rshell.dll. Both print values only, so the outputs must match byte for byte.
+module: rshell
+variants:
+  c: '%SystemRoot%\bin\modrun\rshell_c.exe'
+  rust: '%SystemRoot%\bin\modrun\rshell_probe.exe'
+ninja: [rshell_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/rshell-{arch}.exe', dest: bin/modrun/rshell_c.exe}
+  - {src: 'tools/payloads/modrun/probes/rshell-{arch}.exe', dest: bin/modrun/rshell_probe.exe}
+  - {src: 'build-{arch}/base/shell/rshell/rshell_c.dll', dest: bin/modrun/rshell_c.dll}
+cases:
+  - id: com
+    expect: ['bandsite 00000000 object', 'bandsitemenu 00000000 object',
+             'aggregated bandsite 00000000 inner outer refs 1',
+             'inner qi ibandsite 00000000 outer refs 2',
+             'contained qi iunknown 00000000 outer outer refs 3',
+             'contained qi iolewindow 00000000 object outer refs 3',
+             'contained release -> 1', 'aggregate released, outer refs 1',
+             'class object null ppv 80070057', 'lockserver 80004001', 'register 00000000',
+             'unregister 00000000', 'probe done']
+    timeout: 120

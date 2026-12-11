@@ -96,3 +96,15 @@ def test_the_suite_name_a_testlist_points_at_is_spared():
         assert out[0x409:0x40F] == b"usp1c\x00", "the module lookup must be renamed"
         assert b"usp1c.dll" in out
         assert counts["ascii usp10"] == 1
+
+
+def test_nothing_to_rename_fails_unless_allow_none(tmp_path):
+    """A COM suite (itss, msxml3) may never name its module: --allow-none copies it as is.
+    Without it, no reference is still an error: the oracle would test the shipping module."""
+    src, dst = tmp_path / "in.exe", tmp_path / "out.exe"
+    src.write_bytes(b"\x00nothing here\x00")
+    assert rmr.main(["x", str(src), str(dst), "itss", "itsc"]) == 1
+    assert not dst.exists()
+    assert rmr.main(["x", "--allow-none", str(src), str(dst), "itss", "itsc"]) == 0
+    assert dst.read_bytes() == src.read_bytes()
+    assert rmr.main(["x", "--keep-bare", str(src), str(dst), "itss", "itsc"]) == 2

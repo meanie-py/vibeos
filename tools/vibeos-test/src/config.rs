@@ -406,6 +406,7 @@ fn boot_args(
     let arm = arch.starts_with("arm64");
     let hazards = hostile_hazards(env)?;
     let mut machine = machine_args(arch, env)?;
+    crate::firmware::ensure_for(root, arch)?;
     let image = media_for(root, arch, work, env)?;
     let mem = if hazards.contains("mem") && (arm || arch.starts_with("amd64-uefi")) {
         "6G".into()

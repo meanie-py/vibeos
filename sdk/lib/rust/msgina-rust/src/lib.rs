@@ -72,8 +72,13 @@ macro_rules! GET_X_LPARAM { ($lp:expr) => { (($lp as usize & 0xffff) as i16) as 
 macro_rules! GET_Y_LPARAM { ($lp:expr) => { ((($lp as usize >> 16) & 0xffff) as i16) as core::ffi::c_int } }
 macro_rules! PRIMARYLANGID { ($l:expr) => { (($l as usize) & 0x3ff) as $crate::prelude::WORD } }
 macro_rules! UNREFERENCED_PARAMETER { ($x:expr) => { { let _ = &$x; } } }
-// UNIMPLEMENTED() — DPRINT1-class no-op in this translation.
-macro_rules! UNIMPLEMENTED { () => { {} } }
+// wine/debug.h's UNIMPLEMENTED (msgina includes only <wine/debug.h>):
+// `WINE_FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`, through msgina's own FIXME.
+macro_rules! UNIMPLEMENTED { () => {{
+    let mut __unimpl_fn = [0u8; 128];
+    let __unimpl_name = ::win32macros_rust::__FUNCTION__!(&mut __unimpl_fn);
+    FIXME!(b"%s is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR, __unimpl_name);
+}} }
 // A/W function-name macros (winuser.h/wingdi.h): the translation uses the generic
 // names; map them to the W-suffixed link symbols in crate::msgina_externs.
 macro_rules! SetWindowText { ($($a:expr),* $(,)?) => { $crate::msgina_externs::SetWindowTextW($($a),*) } }
