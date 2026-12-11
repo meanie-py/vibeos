@@ -101,7 +101,8 @@ const THREAD_ALERT_INCREMENT: KPRIORITY = 0x2;
 const IO_NO_INCREMENT: KPRIORITY = 0;
 const MUTANT_INCREMENT: KPRIORITY = 1;
 
-const MaximumWorkQueue: usize = 3; // nolint: const-vs-clang (extypes.h adds 4 queues only at NTDDI >= WIN8; ntos.cmake builds ntoskrnl at NTDDI_VERSION=0x05020400, so 3. The 7 comes from a derived argv missing ntos.cmake's define)
+// extypes.h adds 4 queues only at NTDDI >= WIN8; ntos.cmake builds ntoskrnl at 0x05020400.
+const MaximumWorkQueue: usize = 3;
 const HyperCriticalWorkQueue: usize = 2;
 
 const OriginalApcEnvironment: usize = 0;
