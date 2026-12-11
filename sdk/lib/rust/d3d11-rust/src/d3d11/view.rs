@@ -100,32 +100,32 @@ unsafe extern "C" fn get_resource_properties(
 unsafe extern "C" fn set_dsv_desc_from_resource(desc: *mut D3D11_DEPTH_STENCIL_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
     let mut dimension: D3D11_RESOURCE_DIMENSION = core::mem::zeroed();
 
-    ID3D11Resource_GetType(resource, core::ptr::addr_of_mut!(dimension));
+    ID3D11Resource_GetType(resource, &mut dimension);
 
     (*desc).Flags = 0;
 
-    match dimension as ::core::ffi::c_uint {
+    match dimension {
         D3D11_RESOURCE_DIMENSION_TEXTURE1D => {
             let mut texture_desc: D3D11_TEXTURE1D_DESC = core::mem::zeroed();
             let mut texture: *mut ID3D11Texture1D = core::ptr::null_mut();
 
-            if ID3D11Resource_QueryInterface(resource, core::ptr::addr_of!(IID_ID3D11Texture1D), core::ptr::addr_of_mut!(texture) as *mut *mut core::ffi::c_void) < 0 {
+            if (ID3D11Resource_QueryInterface(resource, &IID_ID3D11Texture1D, core::ptr::addr_of_mut!(texture) as *mut *mut core::ffi::c_void)) < 0 {
                 ERR!(b"Resource of type TEXTURE1D doesn't implement ID3D11Texture1D.\n\0".as_ptr() as PCHAR);
                 return E_INVALIDARG;
             }
 
-            ID3D11Texture1D_GetDesc(texture, core::ptr::addr_of_mut!(texture_desc));
+            ID3D11Texture1D_GetDesc(texture, &mut texture_desc);
             ID3D11Texture1D_Release(texture);
 
             (*desc).Format = texture_desc.Format;
             if texture_desc.ArraySize == 1 {
                 (*desc).ViewDimension = D3D11_DSV_DIMENSION_TEXTURE1D;
-                (*desc).u.Texture1D.MipSlice = 0;
+                (*desc).__bindgen_anon_1.Texture1D.MipSlice = 0;
             } else {
                 (*desc).ViewDimension = D3D11_DSV_DIMENSION_TEXTURE1DARRAY;
-                (*desc).u.Texture1DArray.MipSlice = 0;
-                (*desc).u.Texture1DArray.FirstArraySlice = 0;
-                (*desc).u.Texture1DArray.ArraySize = texture_desc.ArraySize;
+                (*desc).__bindgen_anon_1.Texture1DArray.MipSlice = 0;
+                (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice = 0;
+                (*desc).__bindgen_anon_1.Texture1DArray.ArraySize = texture_desc.ArraySize;
             }
 
             return S_OK;
@@ -135,32 +135,32 @@ unsafe extern "C" fn set_dsv_desc_from_resource(desc: *mut D3D11_DEPTH_STENCIL_V
             let mut texture_desc: D3D11_TEXTURE2D_DESC = core::mem::zeroed();
             let mut texture: *mut ID3D11Texture2D = core::ptr::null_mut();
 
-            if ID3D11Resource_QueryInterface(resource, core::ptr::addr_of!(IID_ID3D11Texture2D), core::ptr::addr_of_mut!(texture) as *mut *mut core::ffi::c_void) < 0 {
+            if (ID3D11Resource_QueryInterface(resource, &IID_ID3D11Texture2D, core::ptr::addr_of_mut!(texture) as *mut *mut core::ffi::c_void)) < 0 {
                 ERR!(b"Resource of type TEXTURE2D doesn't implement ID3D11Texture2D.\n\0".as_ptr() as PCHAR);
                 return E_INVALIDARG;
             }
 
-            ID3D11Texture2D_GetDesc(texture, core::ptr::addr_of_mut!(texture_desc));
+            ID3D11Texture2D_GetDesc(texture, &mut texture_desc);
             ID3D11Texture2D_Release(texture);
 
             (*desc).Format = texture_desc.Format;
             if texture_desc.ArraySize == 1 {
                 if texture_desc.SampleDesc.Count == 1 {
                     (*desc).ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
-                    (*desc).u.Texture2D.MipSlice = 0;
+                    (*desc).__bindgen_anon_1.Texture2D.MipSlice = 0;
                 } else {
                     (*desc).ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMS;
                 }
             } else {
                 if texture_desc.SampleDesc.Count == 1 {
                     (*desc).ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DARRAY;
-                    (*desc).u.Texture2DArray.MipSlice = 0;
-                    (*desc).u.Texture2DArray.FirstArraySlice = 0;
-                    (*desc).u.Texture2DArray.ArraySize = texture_desc.ArraySize;
+                    (*desc).__bindgen_anon_1.Texture2DArray.MipSlice = 0;
+                    (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice = 0;
+                    (*desc).__bindgen_anon_1.Texture2DArray.ArraySize = texture_desc.ArraySize;
                 } else {
                     (*desc).ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY;
-                    (*desc).u.Texture2DMSArray.FirstArraySlice = 0;
-                    (*desc).u.Texture2DMSArray.ArraySize = texture_desc.ArraySize;
+                    (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice = 0;
+                    (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize = texture_desc.ArraySize;
                 }
             }
 
@@ -168,118 +168,92 @@ unsafe extern "C" fn set_dsv_desc_from_resource(desc: *mut D3D11_DEPTH_STENCIL_V
         }
 
         D3D11_RESOURCE_DIMENSION_BUFFER | D3D11_RESOURCE_DIMENSION_TEXTURE3D | _ => {
-            WARN!(b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR, dimension as ::core::ffi::c_uint);
+            WARN!(b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR, dimension as UINT);
             return E_INVALIDARG;
         }
     }
 }
-unsafe extern "C" fn normalize_dsv_desc(
-    desc: *mut D3D11_DEPTH_STENCIL_VIEW_DESC,
-    resource: *mut ID3D11Resource,
-) -> HRESULT {
-    let mut dimension: D3D11_RESOURCE_DIMENSION = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-    let mut layer_count: core::ffi::c_uint = 0;
-    let mut format: DXGI_FORMAT = DXGI_FORMAT_UNKNOWN;
-    let mut hr: HRESULT = 0;
+unsafe extern "C" fn normalize_dsv_desc(desc: *mut D3D11_DEPTH_STENCIL_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
+    let mut dimension: D3D11_RESOURCE_DIMENSION = 0 as _;
+    let mut layer_count: u32 = 0;
+    let mut format: DXGI_FORMAT = 0 as _;
+    let mut hr: HRESULT;
 
-    hr = get_resource_properties(
-        resource,
-        &raw mut dimension,
-        &raw mut format,
-        core::ptr::null_mut(),
-        &raw mut layer_count,
-    );
+    hr = get_resource_properties(resource, &mut dimension, &mut format, core::ptr::null_mut(), &mut layer_count);
     if hr < 0 {
         return hr;
     }
-
-    match dimension as core::ffi::c_uint {
+    match dimension as u32 {
         D3D11_RESOURCE_DIMENSION_TEXTURE1D => {
-            if (*desc).ViewDimension as core::ffi::c_uint != D3D11_DSV_DIMENSION_TEXTURE1D as core::ffi::c_uint
-                && (*desc).ViewDimension as core::ffi::c_uint != D3D11_DSV_DIMENSION_TEXTURE1DARRAY as core::ffi::c_uint
+            if (*desc).ViewDimension as u32 != D3D11_DSV_DIMENSION_TEXTURE1D
+                && (*desc).ViewDimension as u32 != D3D11_DSV_DIMENSION_TEXTURE1DARRAY
             {
-                WARN!(
-                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
-                    dimension as core::ffi::c_uint,
-                    (*desc).ViewDimension as core::ffi::c_uint,
-                );
+                WARN!("Incompatible dimensions %#x, %#x.\n", dimension, (*desc).ViewDimension);
                 return E_INVALIDARG;
             }
         }
-
         D3D11_RESOURCE_DIMENSION_TEXTURE2D => {
-            if (*desc).ViewDimension as core::ffi::c_uint != D3D11_DSV_DIMENSION_TEXTURE2D as core::ffi::c_uint
-                && (*desc).ViewDimension as core::ffi::c_uint != D3D11_DSV_DIMENSION_TEXTURE2DARRAY as core::ffi::c_uint
-                && (*desc).ViewDimension as core::ffi::c_uint != D3D11_DSV_DIMENSION_TEXTURE2DMS as core::ffi::c_uint
-                && (*desc).ViewDimension as core::ffi::c_uint != D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY as core::ffi::c_uint
+            if (*desc).ViewDimension as u32 != D3D11_DSV_DIMENSION_TEXTURE2D
+                && (*desc).ViewDimension as u32 != D3D11_DSV_DIMENSION_TEXTURE2DARRAY
+                && (*desc).ViewDimension as u32 != D3D11_DSV_DIMENSION_TEXTURE2DMS
+                && (*desc).ViewDimension as u32 != D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY
             {
-                WARN!(
-                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
-                    dimension as core::ffi::c_uint,
-                    (*desc).ViewDimension as core::ffi::c_uint,
-                );
+                WARN!("Incompatible dimensions %#x, %#x.\n", dimension, (*desc).ViewDimension);
                 return E_INVALIDARG;
             }
         }
-
         D3D11_RESOURCE_DIMENSION_BUFFER | D3D11_RESOURCE_DIMENSION_TEXTURE3D | _ => {
-            WARN!(
-                b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR,
-                dimension as core::ffi::c_uint,
-            );
+            WARN!("Invalid resource dimension %#x.\n", dimension);
             return E_INVALIDARG;
         }
     }
 
-    if (*desc).Format as core::ffi::c_uint == DXGI_FORMAT_UNKNOWN as core::ffi::c_uint {
+    if (*desc).Format == DXGI_FORMAT_UNKNOWN {
         (*desc).Format = format;
     }
 
-    match (*desc).ViewDimension as core::ffi::c_uint {
+    match (*desc).ViewDimension as u32 {
         D3D11_DSV_DIMENSION_TEXTURE1DARRAY => {
-            if (*desc).u.Texture1DArray.ArraySize == !(0 as core::ffi::c_uint)
-                && (*desc).u.Texture1DArray.FirstArraySlice < layer_count
+            if (*desc).__bindgen_anon_1.Texture1DArray.ArraySize == !0
+                && (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice < layer_count
             {
-                (*desc).u.Texture1DArray.ArraySize =
-                    (layer_count as UINT).wrapping_sub((*desc).u.Texture1DArray.FirstArraySlice);
+                (*desc).__bindgen_anon_1.Texture1DArray.ArraySize =
+                    layer_count - (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice;
             }
         }
-
         D3D11_DSV_DIMENSION_TEXTURE2DARRAY => {
-            if (*desc).u.Texture2DArray.ArraySize == !(0 as core::ffi::c_uint)
-                && (*desc).u.Texture2DArray.FirstArraySlice < layer_count
+            if (*desc).__bindgen_anon_1.Texture2DArray.ArraySize == !0
+                && (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice < layer_count
             {
-                (*desc).u.Texture2DArray.ArraySize =
-                    (layer_count as UINT).wrapping_sub((*desc).u.Texture2DArray.FirstArraySlice);
+                (*desc).__bindgen_anon_1.Texture2DArray.ArraySize =
+                    layer_count - (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice;
             }
         }
-
         D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY => {
-            if (*desc).u.Texture2DMSArray.ArraySize == !(0 as core::ffi::c_uint)
-                && (*desc).u.Texture2DMSArray.FirstArraySlice < layer_count
+            if (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize == !0
+                && (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice < layer_count
             {
-                (*desc).u.Texture2DMSArray.ArraySize =
-                    (layer_count as UINT).wrapping_sub((*desc).u.Texture2DMSArray.FirstArraySlice);
+                (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize =
+                    layer_count - (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice;
             }
         }
-
         _ => {}
     }
 
-    return S_OK;
+    S_OK
 }
 unsafe extern "C" fn set_rtv_desc_from_resource(desc: *mut D3D11_RENDER_TARGET_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
-    let mut dimension: D3D11_RESOURCE_DIMENSION = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-    let mut hr: HRESULT;
+    let mut dimension: D3D11_RESOURCE_DIMENSION = core::mem::zeroed();
+    let mut hr: HRESULT = 0;
 
     ID3D11Resource_GetType(resource, &raw mut dimension);
 
-    match dimension as core::ffi::c_uint {
+    match dimension as ::core::ffi::c_uint {
         D3D11_RESOURCE_DIMENSION_TEXTURE1D => {
             let mut texture: *mut ID3D11Texture1D = core::ptr::null_mut();
             let mut texture_desc: D3D11_TEXTURE1D_DESC = core::mem::zeroed();
 
-            hr = ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture1D, &raw mut texture as *mut *mut core::ffi::c_void);
+            hr = ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture1D, &raw mut texture as *mut *mut ::core::ffi::c_void);
             if hr < 0 {
                 ERR!(b"Resource of type TEXTURE1D doesn't implement ID3D11Texture1D?\n\0".as_ptr() as PCHAR);
                 return E_INVALIDARG;
@@ -291,12 +265,12 @@ unsafe extern "C" fn set_rtv_desc_from_resource(desc: *mut D3D11_RENDER_TARGET_V
             (*desc).Format = texture_desc.Format;
             if texture_desc.ArraySize == 1 {
                 (*desc).ViewDimension = D3D11_RTV_DIMENSION_TEXTURE1D;
-                (*desc).u.Texture1D.MipSlice = 0;
+                (*desc).__bindgen_anon_1.Texture1D.MipSlice = 0;
             } else {
                 (*desc).ViewDimension = D3D11_RTV_DIMENSION_TEXTURE1DARRAY;
-                (*desc).u.Texture1DArray.MipSlice = 0;
-                (*desc).u.Texture1DArray.FirstArraySlice = 0;
-                (*desc).u.Texture1DArray.ArraySize = texture_desc.ArraySize;
+                (*desc).__bindgen_anon_1.Texture1DArray.MipSlice = 0;
+                (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice = 0;
+                (*desc).__bindgen_anon_1.Texture1DArray.ArraySize = texture_desc.ArraySize;
             }
 
             return S_OK;
@@ -306,7 +280,7 @@ unsafe extern "C" fn set_rtv_desc_from_resource(desc: *mut D3D11_RENDER_TARGET_V
             let mut texture: *mut ID3D11Texture2D = core::ptr::null_mut();
             let mut texture_desc: D3D11_TEXTURE2D_DESC = core::mem::zeroed();
 
-            hr = ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture2D, &raw mut texture as *mut *mut core::ffi::c_void);
+            hr = ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture2D, &raw mut texture as *mut *mut ::core::ffi::c_void);
             if hr < 0 {
                 ERR!(b"Resource of type TEXTURE2D doesn't implement ID3D11Texture2D?\n\0".as_ptr() as PCHAR);
                 return E_INVALIDARG;
@@ -319,20 +293,20 @@ unsafe extern "C" fn set_rtv_desc_from_resource(desc: *mut D3D11_RENDER_TARGET_V
             if texture_desc.ArraySize == 1 {
                 if texture_desc.SampleDesc.Count == 1 {
                     (*desc).ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
-                    (*desc).u.Texture2D.MipSlice = 0;
+                    (*desc).__bindgen_anon_1.Texture2D.MipSlice = 0;
                 } else {
                     (*desc).ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DMS;
                 }
             } else {
                 if texture_desc.SampleDesc.Count == 1 {
                     (*desc).ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
-                    (*desc).u.Texture2DArray.MipSlice = 0;
-                    (*desc).u.Texture2DArray.FirstArraySlice = 0;
-                    (*desc).u.Texture2DArray.ArraySize = texture_desc.ArraySize;
+                    (*desc).__bindgen_anon_1.Texture2DArray.MipSlice = 0;
+                    (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice = 0;
+                    (*desc).__bindgen_anon_1.Texture2DArray.ArraySize = texture_desc.ArraySize;
                 } else {
                     (*desc).ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY;
-                    (*desc).u.Texture2DMSArray.FirstArraySlice = 0;
-                    (*desc).u.Texture2DMSArray.ArraySize = texture_desc.ArraySize;
+                    (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice = 0;
+                    (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize = texture_desc.ArraySize;
                 }
             }
 
@@ -343,7 +317,7 @@ unsafe extern "C" fn set_rtv_desc_from_resource(desc: *mut D3D11_RENDER_TARGET_V
             let mut texture: *mut ID3D11Texture3D = core::ptr::null_mut();
             let mut texture_desc: D3D11_TEXTURE3D_DESC = core::mem::zeroed();
 
-            hr = ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture3D, &raw mut texture as *mut *mut core::ffi::c_void);
+            hr = ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture3D, &raw mut texture as *mut *mut ::core::ffi::c_void);
             if hr < 0 {
                 ERR!(b"Resource of type TEXTURE3D doesn't implement ID3D11Texture3D?\n\0".as_ptr() as PCHAR);
                 return E_INVALIDARG;
@@ -354,447 +328,453 @@ unsafe extern "C" fn set_rtv_desc_from_resource(desc: *mut D3D11_RENDER_TARGET_V
 
             (*desc).Format = texture_desc.Format;
             (*desc).ViewDimension = D3D11_RTV_DIMENSION_TEXTURE3D;
-            (*desc).u.Texture3D.MipSlice = 0;
-            (*desc).u.Texture3D.FirstWSlice = 0;
-            (*desc).u.Texture3D.WSize = texture_desc.Depth;
+            (*desc).__bindgen_anon_1.Texture3D.MipSlice = 0;
+            (*desc).__bindgen_anon_1.Texture3D.FirstWSlice = 0;
+            (*desc).__bindgen_anon_1.Texture3D.WSize = texture_desc.Depth;
 
             return S_OK;
         }
 
         _ => {
-            FIXME!(b"Unhandled resource dimension %#x.\n\0".as_ptr() as PCHAR, dimension as core::ffi::c_uint);
+            FIXME!(b"Unhandled resource dimension %#x.\n\0".as_ptr() as PCHAR, dimension as ::core::ffi::c_uint);
             return E_INVALIDARG;
         }
     }
 }
-unsafe extern "C" fn normalize_rtv_desc(desc: *mut D3D11_RENDER_TARGET_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
-    let mut dimension: D3D11_RESOURCE_DIMENSION = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-    let mut layer_count: ::core::ffi::c_uint = 0;
-    let mut format: DXGI_FORMAT = DXGI_FORMAT_UNKNOWN;
-    let mut hr: HRESULT = 0;
-    hr = get_resource_properties(
-        resource,
-        &raw mut dimension,
-        &raw mut format,
-        core::ptr::null_mut::<::core::ffi::c_uint>(),
-        &raw mut layer_count,
-    );
-    if hr < 0 {
-        return hr;
-    }
-    let dim = dimension as ::core::ffi::c_uint;
-    if dim == D3D11_RESOURCE_DIMENSION_BUFFER as ::core::ffi::c_uint {
-        if (*desc).ViewDimension as ::core::ffi::c_uint != D3D11_RTV_DIMENSION_BUFFER as ::core::ffi::c_uint {
-            WARN!(
-                b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
-                dim,
-                (*desc).ViewDimension as ::core::ffi::c_uint,
-            );
-            return E_INVALIDARG;
-        }
-        return S_OK;
-    } else if dim == D3D11_RESOURCE_DIMENSION_TEXTURE1D as ::core::ffi::c_uint {
-        if (*desc).ViewDimension as ::core::ffi::c_uint != D3D11_RTV_DIMENSION_TEXTURE1D as ::core::ffi::c_uint
-            && (*desc).ViewDimension as ::core::ffi::c_uint != D3D11_RTV_DIMENSION_TEXTURE1DARRAY as ::core::ffi::c_uint
-        {
-            WARN!(
-                b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
-                dim,
-                (*desc).ViewDimension as ::core::ffi::c_uint,
-            );
-            return E_INVALIDARG;
-        }
-    } else if dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D as ::core::ffi::c_uint {
-        if (*desc).ViewDimension as ::core::ffi::c_uint != D3D11_RTV_DIMENSION_TEXTURE2D as ::core::ffi::c_uint
-            && (*desc).ViewDimension as ::core::ffi::c_uint != D3D11_RTV_DIMENSION_TEXTURE2DARRAY as ::core::ffi::c_uint
-            && (*desc).ViewDimension as ::core::ffi::c_uint != D3D11_RTV_DIMENSION_TEXTURE2DMS as ::core::ffi::c_uint
-            && (*desc).ViewDimension as ::core::ffi::c_uint != D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY as ::core::ffi::c_uint
-        {
-            WARN!(
-                b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
-                dim,
-                (*desc).ViewDimension as ::core::ffi::c_uint,
-            );
-            return E_INVALIDARG;
-        }
-    } else if dim == D3D11_RESOURCE_DIMENSION_TEXTURE3D as ::core::ffi::c_uint {
-        if (*desc).ViewDimension as ::core::ffi::c_uint != D3D11_RTV_DIMENSION_TEXTURE3D as ::core::ffi::c_uint {
-            WARN!(
-                b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
-                dim,
-                (*desc).ViewDimension as ::core::ffi::c_uint,
-            );
-            return E_INVALIDARG;
-        }
-    } else {
-        WARN!(
-            b"Invalid resource dimension %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
-            dim,
-        );
-        return E_INVALIDARG;
-    }
-
-    if (*desc).Format as ::core::ffi::c_uint == DXGI_FORMAT_UNKNOWN as ::core::ffi::c_uint {
-        (*desc).Format = format;
-    }
-
-    let view_dim = (*desc).ViewDimension as ::core::ffi::c_uint;
-    if view_dim == D3D11_RTV_DIMENSION_TEXTURE1DARRAY as ::core::ffi::c_uint {
-        if (*desc).u.Texture1DArray.ArraySize == !(0 as ::core::ffi::c_uint)
-            && (*desc).u.Texture1DArray.FirstArraySlice < layer_count
-        {
-            (*desc).u.Texture1DArray.ArraySize =
-                (layer_count as UINT).wrapping_sub((*desc).u.Texture1DArray.FirstArraySlice);
-        }
-    } else if view_dim == D3D11_RTV_DIMENSION_TEXTURE2DARRAY as ::core::ffi::c_uint {
-        if (*desc).u.Texture2DArray.ArraySize == !(0 as ::core::ffi::c_uint)
-            && (*desc).u.Texture2DArray.FirstArraySlice < layer_count
-        {
-            (*desc).u.Texture2DArray.ArraySize =
-                (layer_count as UINT).wrapping_sub((*desc).u.Texture2DArray.FirstArraySlice);
-        }
-    } else if view_dim == D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY as ::core::ffi::c_uint {
-        if (*desc).u.Texture2DMSArray.ArraySize == !(0 as ::core::ffi::c_uint)
-            && (*desc).u.Texture2DMSArray.FirstArraySlice < layer_count
-        {
-            (*desc).u.Texture2DMSArray.ArraySize =
-                (layer_count as UINT).wrapping_sub((*desc).u.Texture2DMSArray.FirstArraySlice);
-        }
-    } else if view_dim == D3D11_RTV_DIMENSION_TEXTURE3D as ::core::ffi::c_uint {
-        layer_count = max!(
-            1 as ::core::ffi::c_uint,
-            layer_count >> (*desc).u.Texture3D.MipSlice,
-        );
-        if (*desc).u.Texture3D.WSize == !(0 as ::core::ffi::c_uint)
-            && (*desc).u.Texture3D.FirstWSlice < layer_count
-        {
-            (*desc).u.Texture3D.WSize =
-                (layer_count as UINT).wrapping_sub((*desc).u.Texture3D.FirstWSlice);
-        }
-    }
-
-    return S_OK;
-}
-unsafe extern "C" fn set_srv_desc_from_resource(desc: *mut D3D11_SHADER_RESOURCE_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
-    let mut dimension: D3D11_RESOURCE_DIMENSION = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-
-    ID3D11Resource_GetType(resource, &raw mut dimension);
-
-    match dimension as core::ffi::c_uint {
-        D3D11_RESOURCE_DIMENSION_BUFFER => {
-            let mut buffer_desc: D3D11_BUFFER_DESC = core::mem::zeroed();
-            let mut buffer: *mut ID3D11Buffer = core::ptr::null_mut();
-
-            if (ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Buffer, &raw mut buffer as *mut *mut core::ffi::c_void)) < 0 {
-                ERR!(b"Resource of type BUFFER doesn't implement ID3D11Buffer.\n\0".as_ptr() as PCHAR);
-                return E_INVALIDARG;
-            }
-
-            ID3D11Buffer_GetDesc(buffer, &raw mut buffer_desc);
-            ID3D11Buffer_Release(buffer);
-
-            if (buffer_desc.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED) != 0 {
-                (*desc).Format = DXGI_FORMAT_UNKNOWN;
-                (*desc).ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-                (*desc).u.Buffer.u1.FirstElement = 0;
-                (*desc).u.Buffer.u2.NumElements = buffer_desc.ByteWidth.wrapping_div(buffer_desc.StructureByteStride);
-                return S_OK;
-            }
-
-            return E_INVALIDARG;
-        }
-
-        D3D11_RESOURCE_DIMENSION_TEXTURE1D => {
-            let mut texture_desc: D3D11_TEXTURE1D_DESC = core::mem::zeroed();
-            let mut texture: *mut ID3D11Texture1D = core::ptr::null_mut();
-
-            if (ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture1D, &raw mut texture as *mut *mut core::ffi::c_void)) < 0 {
-                ERR!(b"Resource of type TEXTURE1D doesn't implement ID3D11Texture1D.\n\0".as_ptr() as PCHAR);
-                return E_INVALIDARG;
-            }
-
-            ID3D11Texture1D_GetDesc(texture, &raw mut texture_desc);
-            ID3D11Texture1D_Release(texture);
-
-            (*desc).Format = texture_desc.Format;
-            if texture_desc.ArraySize == 1 {
-                (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE1D;
-                (*desc).u.Texture1D.MostDetailedMip = 0;
-                (*desc).u.Texture1D.MipLevels = texture_desc.MipLevels;
-            } else {
-                (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE1DARRAY;
-                (*desc).u.Texture1DArray.MostDetailedMip = 0;
-                (*desc).u.Texture1DArray.MipLevels = texture_desc.MipLevels;
-                (*desc).u.Texture1DArray.FirstArraySlice = 0;
-                (*desc).u.Texture1DArray.ArraySize = texture_desc.ArraySize;
-            }
-
-            return S_OK;
-        }
-
-        D3D11_RESOURCE_DIMENSION_TEXTURE2D => {
-            let mut texture_desc: D3D11_TEXTURE2D_DESC = core::mem::zeroed();
-            let mut texture: *mut ID3D11Texture2D = core::ptr::null_mut();
-
-            if (ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture2D, &raw mut texture as *mut *mut core::ffi::c_void)) < 0 {
-                ERR!(b"Resource of type TEXTURE2D doesn't implement ID3D11Texture2D.\n\0".as_ptr() as PCHAR);
-                return E_INVALIDARG;
-            }
-
-            ID3D11Texture2D_GetDesc(texture, &raw mut texture_desc);
-            ID3D11Texture2D_Release(texture);
-
-            (*desc).Format = texture_desc.Format;
-            if (texture_desc.MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE) != 0 {
-                if texture_desc.ArraySize >= 12 {
-                    (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBEARRAY;
-                    (*desc).u.TextureCubeArray.MostDetailedMip = 0;
-                    (*desc).u.TextureCubeArray.MipLevels = texture_desc.MipLevels;
-                    (*desc).u.TextureCubeArray.First2DArrayFace = 0;
-                    (*desc).u.TextureCubeArray.NumCubes = texture_desc.ArraySize.wrapping_div(6);
-                } else {
-                    (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
-                    (*desc).u.TextureCube.MostDetailedMip = 0;
-                    (*desc).u.TextureCube.MipLevels = texture_desc.MipLevels;
-                }
-            } else if texture_desc.ArraySize == 1 {
-                if texture_desc.SampleDesc.Count == 1 {
-                    (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-                    (*desc).u.Texture2D.MostDetailedMip = 0;
-                    (*desc).u.Texture2D.MipLevels = texture_desc.MipLevels;
-                } else {
-                    (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-                }
-            } else {
-                if texture_desc.SampleDesc.Count == 1 {
-                    (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
-                    (*desc).u.Texture2DArray.MostDetailedMip = 0;
-                    (*desc).u.Texture2DArray.MipLevels = texture_desc.MipLevels;
-                    (*desc).u.Texture2DArray.FirstArraySlice = 0;
-                    (*desc).u.Texture2DArray.ArraySize = texture_desc.ArraySize;
-                } else {
-                    (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY;
-                    (*desc).u.Texture2DMSArray.FirstArraySlice = 0;
-                    (*desc).u.Texture2DMSArray.ArraySize = texture_desc.ArraySize;
-                }
-            }
-
-            return S_OK;
-        }
-
-        D3D11_RESOURCE_DIMENSION_TEXTURE3D => {
-            let mut texture_desc: D3D11_TEXTURE3D_DESC = core::mem::zeroed();
-            let mut texture: *mut ID3D11Texture3D = core::ptr::null_mut();
-
-            if (ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture3D, &raw mut texture as *mut *mut core::ffi::c_void)) < 0 {
-                ERR!(b"Resource of type TEXTURE3D doesn't implement ID3D11Texture3D.\n\0".as_ptr() as PCHAR);
-                return E_INVALIDARG;
-            }
-
-            ID3D11Texture3D_GetDesc(texture, &raw mut texture_desc);
-            ID3D11Texture3D_Release(texture);
-
-            (*desc).Format = texture_desc.Format;
-            (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
-            (*desc).u.Texture3D.MostDetailedMip = 0;
-            (*desc).u.Texture3D.MipLevels = texture_desc.MipLevels;
-
-            return S_OK;
-        }
-
-        _ => {
-            WARN!(b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR, dimension as core::ffi::c_uint);
-            return E_INVALIDARG;
-        }
-    }
-}
-unsafe extern "C" fn normalize_srv_desc(
-    desc: *mut D3D11_SHADER_RESOURCE_VIEW_DESC,
+unsafe extern "C" fn normalize_rtv_desc(
+    desc: *mut D3D11_RENDER_TARGET_VIEW_DESC,
     resource: *mut ID3D11Resource,
 ) -> HRESULT {
-    let mut miplevel_count: core::ffi::c_uint = 0;
-    let mut layer_count: core::ffi::c_uint = 0;
-    let mut dimension: D3D11_RESOURCE_DIMENSION = core::mem::zeroed();
-    let mut format: DXGI_FORMAT = core::mem::zeroed();
+    let mut dimension: D3D11_RESOURCE_DIMENSION = 0;
+    let mut layer_count: ::core::ffi::c_uint = 0;
+    let mut format: DXGI_FORMAT = 0;
     let mut hr: HRESULT = 0;
 
     hr = get_resource_properties(
         resource,
         &mut dimension,
         &mut format,
-        &mut miplevel_count,
+        core::ptr::null_mut(),
         &mut layer_count,
     );
     if hr < 0 {
         return hr;
     }
 
-    if dimension == D3D11_RESOURCE_DIMENSION_BUFFER {
-        if (*desc).ViewDimension != D3D11_SRV_DIMENSION_BUFFER
-            && (*desc).ViewDimension != D3D11_SRV_DIMENSION_BUFFEREX
-        {
+    match dimension as ::core::ffi::c_uint {
+        D3D11_RESOURCE_DIMENSION_BUFFER => {
+            if (*desc).ViewDimension as ::core::ffi::c_uint
+                != (D3D11_RTV_DIMENSION_BUFFER as ::core::ffi::c_uint)
+            {
+                WARN!(
+                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
+                    dimension as ::core::ffi::c_uint,
+                    (*desc).ViewDimension as ::core::ffi::c_uint,
+                );
+                return E_INVALIDARG;
+            }
+            return S_OK;
+        }
+
+        D3D11_RESOURCE_DIMENSION_TEXTURE1D => {
+            if (*desc).ViewDimension as ::core::ffi::c_uint
+                != (D3D11_RTV_DIMENSION_TEXTURE1D as ::core::ffi::c_uint)
+                && (*desc).ViewDimension as ::core::ffi::c_uint
+                    != (D3D11_RTV_DIMENSION_TEXTURE1DARRAY as ::core::ffi::c_uint)
+            {
+                WARN!(
+                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
+                    dimension as ::core::ffi::c_uint,
+                    (*desc).ViewDimension as ::core::ffi::c_uint,
+                );
+                return E_INVALIDARG;
+            }
+        }
+
+        D3D11_RESOURCE_DIMENSION_TEXTURE2D => {
+            if (*desc).ViewDimension as ::core::ffi::c_uint
+                != (D3D11_RTV_DIMENSION_TEXTURE2D as ::core::ffi::c_uint)
+                && (*desc).ViewDimension as ::core::ffi::c_uint
+                    != (D3D11_RTV_DIMENSION_TEXTURE2DARRAY as ::core::ffi::c_uint)
+                && (*desc).ViewDimension as ::core::ffi::c_uint
+                    != (D3D11_RTV_DIMENSION_TEXTURE2DMS as ::core::ffi::c_uint)
+                && (*desc).ViewDimension as ::core::ffi::c_uint
+                    != (D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY as ::core::ffi::c_uint)
+            {
+                WARN!(
+                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
+                    dimension as ::core::ffi::c_uint,
+                    (*desc).ViewDimension as ::core::ffi::c_uint,
+                );
+                return E_INVALIDARG;
+            }
+        }
+
+        D3D11_RESOURCE_DIMENSION_TEXTURE3D => {
+            if (*desc).ViewDimension as ::core::ffi::c_uint
+                != (D3D11_RTV_DIMENSION_TEXTURE3D as ::core::ffi::c_uint)
+            {
+                WARN!(
+                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
+                    dimension as ::core::ffi::c_uint,
+                    (*desc).ViewDimension as ::core::ffi::c_uint,
+                );
+                return E_INVALIDARG;
+            }
+        }
+
+        _ => {
             WARN!(
-                b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as *const core::ffi::c_char,
-                dimension as core::ffi::c_uint,
-                (*desc).ViewDimension as core::ffi::c_uint,
+                b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR,
+                dimension as ::core::ffi::c_uint,
             );
             return E_INVALIDARG;
         }
-        if (*desc).u.Buffer.u2.NumElements == 0 {
-            WARN!(b"Zero sized buffer view.\n\0".as_ptr() as *const core::ffi::c_char);
-            return E_INVALIDARG;
+    }
+
+    if (*desc).Format as ::core::ffi::c_uint
+        == (DXGI_FORMAT_UNKNOWN as ::core::ffi::c_uint)
+    {
+        (*desc).Format = format;
+    }
+
+    match (*desc).ViewDimension as ::core::ffi::c_uint {
+        D3D11_RTV_DIMENSION_TEXTURE1DARRAY => {
+            if (*desc).__bindgen_anon_1.Texture1DArray.ArraySize
+                == !(0 as ::core::ffi::c_uint)
+                && (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture1DArray.ArraySize = (layer_count as UINT)
+                    .wrapping_sub((*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice);
+            }
         }
-        return S_OK;
-    } else if dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D {
-        if (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE1D
-            && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE1DARRAY
-        {
-            WARN!(
-                b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as *const core::ffi::c_char,
-                dimension as core::ffi::c_uint,
-                (*desc).ViewDimension as core::ffi::c_uint,
+
+        D3D11_RTV_DIMENSION_TEXTURE2DARRAY => {
+            if (*desc).__bindgen_anon_1.Texture2DArray.ArraySize
+                == !(0 as ::core::ffi::c_uint)
+                && (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture2DArray.ArraySize = (layer_count as UINT)
+                    .wrapping_sub((*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice);
+            }
+        }
+
+        D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY => {
+            if (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize
+                == !(0 as ::core::ffi::c_uint)
+                && (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize = (layer_count as UINT)
+                    .wrapping_sub((*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice);
+            }
+        }
+
+        D3D11_RTV_DIMENSION_TEXTURE3D => {
+            layer_count = max!(
+                1 as ::core::ffi::c_uint,
+                layer_count >> (*desc).__bindgen_anon_1.Texture3D.MipSlice,
             );
+            if (*desc).__bindgen_anon_1.Texture3D.WSize
+                == !(0 as ::core::ffi::c_uint)
+                && (*desc).__bindgen_anon_1.Texture3D.FirstWSlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture3D.WSize = (layer_count as UINT)
+                    .wrapping_sub((*desc).__bindgen_anon_1.Texture3D.FirstWSlice);
+            }
+        }
+
+        _ => {
+        }
+    }
+
+    return S_OK;
+}
+unsafe extern "C" fn set_srv_desc_from_resource(desc: *mut D3D11_SHADER_RESOURCE_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
+    let mut dimension: D3D11_RESOURCE_DIMENSION = core::mem::zeroed();
+
+    ID3D11Resource_GetType(resource, &mut dimension);
+
+    if dimension as ::core::ffi::c_uint == D3D11_RESOURCE_DIMENSION_BUFFER {
+        let mut buffer_desc: D3D11_BUFFER_DESC = core::mem::zeroed();
+        let mut buffer: *mut ID3D11Buffer = core::ptr::null_mut();
+
+        if (ID3D11Resource_QueryInterface(resource, &IID_ID3D11Buffer, &mut buffer as *mut _ as *mut *mut core::ffi::c_void)) < 0 {
+            ERR!(b"Resource of type BUFFER doesn't implement ID3D11Buffer.\n\0".as_ptr() as PCHAR);
             return E_INVALIDARG;
         }
-    } else if dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D {
-        if (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2D
-            && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2DARRAY
-            && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2DMS
-            && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY
-            && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURECUBE
-            && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURECUBEARRAY
-        {
-            WARN!(
-                b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as *const core::ffi::c_char,
-                dimension as core::ffi::c_uint,
-                (*desc).ViewDimension as core::ffi::c_uint,
-            );
-            return E_INVALIDARG;
+
+        ID3D11Buffer_GetDesc(buffer, &mut buffer_desc);
+        ID3D11Buffer_Release(buffer);
+
+        if buffer_desc.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED != 0 {
+            (*desc).Format = DXGI_FORMAT_UNKNOWN;
+            (*desc).ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+            (*desc).__bindgen_anon_1.Buffer.__bindgen_anon_1.FirstElement = 0;
+            (*desc).__bindgen_anon_1.Buffer.__bindgen_anon_2.NumElements = buffer_desc.ByteWidth / buffer_desc.StructureByteStride;
+            return S_OK;
         }
-    } else if dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D {
-        if (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE3D {
-            WARN!(
-                b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as *const core::ffi::c_char,
-                dimension as core::ffi::c_uint,
-                (*desc).ViewDimension as core::ffi::c_uint,
-            );
-            return E_INVALIDARG;
-        }
-    } else {
-        WARN!(
-            b"Invalid resource dimension %#x.\n\0".as_ptr() as *const core::ffi::c_char,
-            dimension as core::ffi::c_uint,
-        );
+
         return E_INVALIDARG;
+    } else if dimension as ::core::ffi::c_uint == D3D11_RESOURCE_DIMENSION_TEXTURE1D {
+        let mut texture_desc: D3D11_TEXTURE1D_DESC = core::mem::zeroed();
+        let mut texture: *mut ID3D11Texture1D = core::ptr::null_mut();
+
+        if (ID3D11Resource_QueryInterface(resource, &IID_ID3D11Texture1D, &mut texture as *mut _ as *mut *mut core::ffi::c_void)) < 0 {
+            ERR!(b"Resource of type TEXTURE1D doesn't implement ID3D11Texture1D.\n\0".as_ptr() as PCHAR);
+            return E_INVALIDARG;
+        }
+
+        ID3D11Texture1D_GetDesc(texture, &mut texture_desc);
+        ID3D11Texture1D_Release(texture);
+
+        (*desc).Format = texture_desc.Format;
+        if texture_desc.ArraySize == 1 {
+            (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE1D;
+            (*desc).__bindgen_anon_1.Texture1D.MostDetailedMip = 0;
+            (*desc).__bindgen_anon_1.Texture1D.MipLevels = texture_desc.MipLevels;
+        } else {
+            (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE1DARRAY;
+            (*desc).__bindgen_anon_1.Texture1DArray.MostDetailedMip = 0;
+            (*desc).__bindgen_anon_1.Texture1DArray.MipLevels = texture_desc.MipLevels;
+            (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice = 0;
+            (*desc).__bindgen_anon_1.Texture1DArray.ArraySize = texture_desc.ArraySize;
+        }
+
+        return S_OK;
+    } else if dimension as ::core::ffi::c_uint == D3D11_RESOURCE_DIMENSION_TEXTURE2D {
+        let mut texture_desc: D3D11_TEXTURE2D_DESC = core::mem::zeroed();
+        let mut texture: *mut ID3D11Texture2D = core::ptr::null_mut();
+
+        if (ID3D11Resource_QueryInterface(resource, &IID_ID3D11Texture2D, &mut texture as *mut _ as *mut *mut core::ffi::c_void)) < 0 {
+            ERR!(b"Resource of type TEXTURE2D doesn't implement ID3D11Texture2D.\n\0".as_ptr() as PCHAR);
+            return E_INVALIDARG;
+        }
+
+        ID3D11Texture2D_GetDesc(texture, &mut texture_desc);
+        ID3D11Texture2D_Release(texture);
+
+        (*desc).Format = texture_desc.Format;
+        if texture_desc.MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE != 0 {
+            if texture_desc.ArraySize >= 12 {
+                (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBEARRAY;
+                (*desc).__bindgen_anon_1.TextureCubeArray.MostDetailedMip = 0;
+                (*desc).__bindgen_anon_1.TextureCubeArray.MipLevels = texture_desc.MipLevels;
+                (*desc).__bindgen_anon_1.TextureCubeArray.First2DArrayFace = 0;
+                (*desc).__bindgen_anon_1.TextureCubeArray.NumCubes = texture_desc.ArraySize / 6;
+            } else {
+                (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+                (*desc).__bindgen_anon_1.TextureCube.MostDetailedMip = 0;
+                (*desc).__bindgen_anon_1.TextureCube.MipLevels = texture_desc.MipLevels;
+            }
+        } else if texture_desc.ArraySize == 1 {
+            if texture_desc.SampleDesc.Count == 1 {
+                (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+                (*desc).__bindgen_anon_1.Texture2D.MostDetailedMip = 0;
+                (*desc).__bindgen_anon_1.Texture2D.MipLevels = texture_desc.MipLevels;
+            } else {
+                (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
+            }
+        } else {
+            if texture_desc.SampleDesc.Count == 1 {
+                (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+                (*desc).__bindgen_anon_1.Texture2DArray.MostDetailedMip = 0;
+                (*desc).__bindgen_anon_1.Texture2DArray.MipLevels = texture_desc.MipLevels;
+                (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice = 0;
+                (*desc).__bindgen_anon_1.Texture2DArray.ArraySize = texture_desc.ArraySize;
+            } else {
+                (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY;
+                (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice = 0;
+                (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize = texture_desc.ArraySize;
+            }
+        }
+
+        return S_OK;
+    } else if dimension as ::core::ffi::c_uint == D3D11_RESOURCE_DIMENSION_TEXTURE3D {
+        let mut texture_desc: D3D11_TEXTURE3D_DESC = core::mem::zeroed();
+        let mut texture: *mut ID3D11Texture3D = core::ptr::null_mut();
+
+        if (ID3D11Resource_QueryInterface(resource, &IID_ID3D11Texture3D, &mut texture as *mut _ as *mut *mut core::ffi::c_void)) < 0 {
+            ERR!(b"Resource of type TEXTURE3D doesn't implement ID3D11Texture3D.\n\0".as_ptr() as PCHAR);
+            return E_INVALIDARG;
+        }
+
+        ID3D11Texture3D_GetDesc(texture, &mut texture_desc);
+        ID3D11Texture3D_Release(texture);
+
+        (*desc).Format = texture_desc.Format;
+        (*desc).ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
+        (*desc).__bindgen_anon_1.Texture3D.MostDetailedMip = 0;
+        (*desc).__bindgen_anon_1.Texture3D.MipLevels = texture_desc.MipLevels;
+
+        return S_OK;
+    } else {
+        WARN!(b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR, dimension as ::core::ffi::c_uint);
+        return E_INVALIDARG;
+    }
+}
+unsafe extern "C" fn normalize_srv_desc(desc: *mut D3D11_SHADER_RESOURCE_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
+    let mut miplevel_count: UINT = 0;
+    let mut layer_count: UINT = 0;
+    let mut dimension: D3D11_RESOURCE_DIMENSION = 0;
+    let mut format: DXGI_FORMAT = 0;
+    let mut hr: HRESULT;
+
+    hr = get_resource_properties(resource, &mut dimension, &mut format, &mut miplevel_count, &mut layer_count);
+    if hr < 0 {
+        return hr;
+    }
+    match dimension {
+        D3D11_RESOURCE_DIMENSION_BUFFER => {
+            if (*desc).ViewDimension != D3D11_SRV_DIMENSION_BUFFER
+                && (*desc).ViewDimension != D3D11_SRV_DIMENSION_BUFFEREX
+            {
+                WARN!(b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR, dimension as UINT, (*desc).ViewDimension as UINT);
+                return E_INVALIDARG;
+            }
+            if (*desc).__bindgen_anon_1.Buffer.__bindgen_anon_2.NumElements == 0 {
+                WARN!(b"Zero sized buffer view.\n\0".as_ptr() as PCHAR);
+                return E_INVALIDARG;
+            }
+            return S_OK;
+        }
+        D3D11_RESOURCE_DIMENSION_TEXTURE1D => {
+            if (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE1D
+                && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE1DARRAY
+            {
+                WARN!(b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR, dimension as UINT, (*desc).ViewDimension as UINT);
+                return E_INVALIDARG;
+            }
+        }
+        D3D11_RESOURCE_DIMENSION_TEXTURE2D => {
+            if (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2D
+                && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2DARRAY
+                && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2DMS
+                && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY
+                && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURECUBE
+                && (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURECUBEARRAY
+            {
+                WARN!(b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR, dimension as UINT, (*desc).ViewDimension as UINT);
+                return E_INVALIDARG;
+            }
+        }
+        D3D11_RESOURCE_DIMENSION_TEXTURE3D => {
+            if (*desc).ViewDimension != D3D11_SRV_DIMENSION_TEXTURE3D {
+                WARN!(b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR, dimension as UINT, (*desc).ViewDimension as UINT);
+                return E_INVALIDARG;
+            }
+        }
+        _ => {
+            WARN!(b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR, dimension as UINT);
+            return E_INVALIDARG;
+        }
     }
 
     if (*desc).Format == DXGI_FORMAT_UNKNOWN {
         (*desc).Format = format;
     }
 
-    if (*desc).ViewDimension == D3D11_SRV_DIMENSION_TEXTURE1D {
-        if (*desc).u.Texture1D.MipLevels == !0
-            && (*desc).u.Texture1D.MostDetailedMip < miplevel_count
-        {
-            (*desc).u.Texture1D.MipLevels =
-                (miplevel_count as UINT).wrapping_sub((*desc).u.Texture1D.MostDetailedMip);
+    match (*desc).ViewDimension {
+        D3D11_SRV_DIMENSION_TEXTURE1D => {
+            if (*desc).__bindgen_anon_1.Texture1D.MipLevels == !0
+                && (*desc).__bindgen_anon_1.Texture1D.MostDetailedMip < miplevel_count
+            {
+                (*desc).__bindgen_anon_1.Texture1D.MipLevels = miplevel_count - (*desc).__bindgen_anon_1.Texture1D.MostDetailedMip;
+            }
         }
-    } else if (*desc).ViewDimension == D3D11_SRV_DIMENSION_TEXTURE1DARRAY {
-        if (*desc).u.Texture1DArray.MipLevels == !0
-            && (*desc).u.Texture1DArray.MostDetailedMip < miplevel_count
-        {
-            (*desc).u.Texture1DArray.MipLevels =
-                (miplevel_count as UINT).wrapping_sub((*desc).u.Texture1DArray.MostDetailedMip);
+        D3D11_SRV_DIMENSION_TEXTURE1DARRAY => {
+            if (*desc).__bindgen_anon_1.Texture1DArray.MipLevels == !0
+                && (*desc).__bindgen_anon_1.Texture1DArray.MostDetailedMip < miplevel_count
+            {
+                (*desc).__bindgen_anon_1.Texture1DArray.MipLevels = miplevel_count - (*desc).__bindgen_anon_1.Texture1DArray.MostDetailedMip;
+            }
+            if (*desc).__bindgen_anon_1.Texture1DArray.ArraySize == !0
+                && (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice < miplevel_count
+            {
+                (*desc).__bindgen_anon_1.Texture1DArray.ArraySize = layer_count - (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice;
+            }
         }
-        if (*desc).u.Texture1DArray.ArraySize == !0
-            && (*desc).u.Texture1DArray.FirstArraySlice < miplevel_count
-        {
-            (*desc).u.Texture1DArray.ArraySize =
-                (layer_count as UINT).wrapping_sub((*desc).u.Texture1DArray.FirstArraySlice);
+        D3D11_SRV_DIMENSION_TEXTURE2D => {
+            if (*desc).__bindgen_anon_1.Texture2D.MipLevels == !0
+                && (*desc).__bindgen_anon_1.Texture2D.MostDetailedMip < miplevel_count
+            {
+                (*desc).__bindgen_anon_1.Texture2D.MipLevels = miplevel_count - (*desc).__bindgen_anon_1.Texture2D.MostDetailedMip;
+            }
         }
-    } else if (*desc).ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D {
-        if (*desc).u.Texture2D.MipLevels == !0
-            && (*desc).u.Texture2D.MostDetailedMip < miplevel_count
-        {
-            (*desc).u.Texture2D.MipLevels =
-                (miplevel_count as UINT).wrapping_sub((*desc).u.Texture2D.MostDetailedMip);
+        D3D11_SRV_DIMENSION_TEXTURE2DARRAY => {
+            if (*desc).__bindgen_anon_1.Texture2DArray.MipLevels == !0
+                && (*desc).__bindgen_anon_1.Texture2DArray.MostDetailedMip < miplevel_count
+            {
+                (*desc).__bindgen_anon_1.Texture2DArray.MipLevels = miplevel_count - (*desc).__bindgen_anon_1.Texture2DArray.MostDetailedMip;
+            }
+            if (*desc).__bindgen_anon_1.Texture2DArray.ArraySize == !0
+                && (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture2DArray.ArraySize = layer_count - (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice;
+            }
         }
-    } else if (*desc).ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2DARRAY {
-        if (*desc).u.Texture2DArray.MipLevels == !0
-            && (*desc).u.Texture2DArray.MostDetailedMip < miplevel_count
-        {
-            (*desc).u.Texture2DArray.MipLevels =
-                (miplevel_count as UINT).wrapping_sub((*desc).u.Texture2DArray.MostDetailedMip);
+        D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY => {
+            if (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize == !0
+                && (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize = layer_count - (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice;
+            }
         }
-        if (*desc).u.Texture2DArray.ArraySize == !0
-            && (*desc).u.Texture2DArray.FirstArraySlice < layer_count
-        {
-            (*desc).u.Texture2DArray.ArraySize =
-                (layer_count as UINT).wrapping_sub((*desc).u.Texture2DArray.FirstArraySlice);
+        D3D11_SRV_DIMENSION_TEXTURE3D => {
+            if (*desc).__bindgen_anon_1.Texture3D.MipLevels == !0
+                && (*desc).__bindgen_anon_1.Texture3D.MostDetailedMip < miplevel_count
+            {
+                (*desc).__bindgen_anon_1.Texture3D.MipLevels = miplevel_count - (*desc).__bindgen_anon_1.Texture3D.MostDetailedMip;
+            }
         }
-    } else if (*desc).ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2DMSARRAY {
-        if (*desc).u.Texture2DMSArray.ArraySize == !0
-            && (*desc).u.Texture2DMSArray.FirstArraySlice < layer_count
-        {
-            (*desc).u.Texture2DMSArray.ArraySize =
-                (layer_count as UINT).wrapping_sub((*desc).u.Texture2DMSArray.FirstArraySlice);
+        D3D11_SRV_DIMENSION_TEXTURECUBE => {
+            if (*desc).__bindgen_anon_1.TextureCube.MipLevels == !0
+                && (*desc).__bindgen_anon_1.TextureCube.MostDetailedMip < miplevel_count
+            {
+                (*desc).__bindgen_anon_1.TextureCube.MipLevels = miplevel_count - (*desc).__bindgen_anon_1.TextureCube.MostDetailedMip;
+            }
         }
-    } else if (*desc).ViewDimension == D3D11_SRV_DIMENSION_TEXTURE3D {
-        if (*desc).u.Texture3D.MipLevels == !0
-            && (*desc).u.Texture3D.MostDetailedMip < miplevel_count
-        {
-            (*desc).u.Texture3D.MipLevels =
-                (miplevel_count as UINT).wrapping_sub((*desc).u.Texture3D.MostDetailedMip);
+        D3D11_SRV_DIMENSION_TEXTURECUBEARRAY => {
+            if (*desc).__bindgen_anon_1.TextureCubeArray.MipLevels == !0
+                && (*desc).__bindgen_anon_1.TextureCubeArray.MostDetailedMip < miplevel_count
+            {
+                (*desc).__bindgen_anon_1.TextureCubeArray.MipLevels = miplevel_count - (*desc).__bindgen_anon_1.TextureCubeArray.MostDetailedMip;
+            }
+            if (*desc).__bindgen_anon_1.TextureCubeArray.NumCubes == !0
+                && (*desc).__bindgen_anon_1.TextureCubeArray.First2DArrayFace < layer_count
+            {
+                (*desc).__bindgen_anon_1.TextureCubeArray.NumCubes =
+                    (layer_count - (*desc).__bindgen_anon_1.TextureCubeArray.First2DArrayFace) / 6;
+            }
         }
-    } else if (*desc).ViewDimension == D3D11_SRV_DIMENSION_TEXTURECUBE {
-        if (*desc).u.TextureCube.MipLevels == !0
-            && (*desc).u.TextureCube.MostDetailedMip < miplevel_count
-        {
-            (*desc).u.TextureCube.MipLevels =
-                (miplevel_count as UINT).wrapping_sub((*desc).u.TextureCube.MostDetailedMip);
-        }
-    } else if (*desc).ViewDimension == D3D11_SRV_DIMENSION_TEXTURECUBEARRAY {
-        if (*desc).u.TextureCubeArray.MipLevels == !0
-            && (*desc).u.TextureCubeArray.MostDetailedMip < miplevel_count
-        {
-            (*desc).u.TextureCubeArray.MipLevels =
-                (miplevel_count as UINT).wrapping_sub((*desc).u.TextureCubeArray.MostDetailedMip);
-        }
-        if (*desc).u.TextureCubeArray.NumCubes == !0
-            && (*desc).u.TextureCubeArray.First2DArrayFace < layer_count
-        {
-            (*desc).u.TextureCubeArray.NumCubes =
-                (layer_count as UINT).wrapping_sub((*desc).u.TextureCubeArray.First2DArrayFace)
-                    / 6;
-        }
+        _ => {}
     }
 
     return S_OK;
 }
 unsafe extern "C" fn set_uav_desc_from_resource(desc: *mut D3D11_UNORDERED_ACCESS_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
-    let mut dimension: D3D11_RESOURCE_DIMENSION = D3D11_RESOURCE_DIMENSION_UNKNOWN;
+    let mut dimension: D3D11_RESOURCE_DIMENSION = core::mem::zeroed();
 
-    ID3D11Resource_GetType(resource, &raw mut dimension);
+    ID3D11Resource_GetType(resource, &mut dimension);
 
     match dimension as ::core::ffi::c_uint {
         D3D11_RESOURCE_DIMENSION_BUFFER => {
             let mut buffer_desc: D3D11_BUFFER_DESC = core::mem::zeroed();
             let mut buffer: *mut ID3D11Buffer = core::ptr::null_mut();
 
-            if (ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Buffer, &raw mut buffer as *mut *mut core::ffi::c_void) < 0) {
+            if (ID3D11Resource_QueryInterface(resource, core::ptr::addr_of!(IID_ID3D11Buffer), &mut buffer as *mut *mut ID3D11Buffer as *mut *mut core::ffi::c_void)) < 0 {
                 ERR!(b"Resource of type BUFFER doesn't implement ID3D11Buffer.\n\0".as_ptr() as PCHAR);
                 return E_INVALIDARG;
             }
 
-            ID3D11Buffer_GetDesc(buffer, &raw mut buffer_desc);
+            ID3D11Buffer_GetDesc(buffer, &mut buffer_desc);
             ID3D11Buffer_Release(buffer);
 
-            if buffer_desc.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED != 0 {
+            if (buffer_desc.MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED) != 0 {
                 (*desc).Format = DXGI_FORMAT_UNKNOWN;
                 (*desc).ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-                (*desc).u.Buffer.FirstElement = 0;
-                (*desc).u.Buffer.NumElements = buffer_desc.ByteWidth / buffer_desc.StructureByteStride;
-                (*desc).u.Buffer.Flags = 0;
+                (*desc).__bindgen_anon_1.Buffer.FirstElement = 0;
+                (*desc).__bindgen_anon_1.Buffer.NumElements = buffer_desc.ByteWidth / buffer_desc.StructureByteStride;
+                (*desc).__bindgen_anon_1.Buffer.Flags = 0;
                 return S_OK;
             }
 
@@ -805,12 +785,12 @@ unsafe extern "C" fn set_uav_desc_from_resource(desc: *mut D3D11_UNORDERED_ACCES
             let mut texture_desc: D3D11_TEXTURE2D_DESC = core::mem::zeroed();
             let mut texture: *mut ID3D11Texture2D = core::ptr::null_mut();
 
-            if (ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture2D, &raw mut texture as *mut *mut core::ffi::c_void) < 0) {
+            if (ID3D11Resource_QueryInterface(resource, core::ptr::addr_of!(IID_ID3D11Texture2D), &mut texture as *mut *mut ID3D11Texture2D as *mut *mut core::ffi::c_void)) < 0 {
                 ERR!(b"Resource of type TEXTURE2D doesn't implement ID3D11Texture2D.\n\0".as_ptr() as PCHAR);
                 return E_INVALIDARG;
             }
 
-            ID3D11Texture2D_GetDesc(texture, &raw mut texture_desc);
+            ID3D11Texture2D_GetDesc(texture, &mut texture_desc);
             ID3D11Texture2D_Release(texture);
 
             if texture_desc.SampleDesc.Count != 1 {
@@ -821,12 +801,12 @@ unsafe extern "C" fn set_uav_desc_from_resource(desc: *mut D3D11_UNORDERED_ACCES
             (*desc).Format = texture_desc.Format;
             if texture_desc.ArraySize == 1 {
                 (*desc).ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
-                (*desc).u.Texture2D.MipSlice = 0;
+                (*desc).__bindgen_anon_1.Texture2D.MipSlice = 0;
             } else {
                 (*desc).ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2DARRAY;
-                (*desc).u.Texture2DArray.MipSlice = 0;
-                (*desc).u.Texture2DArray.FirstArraySlice = 0;
-                (*desc).u.Texture2DArray.ArraySize = texture_desc.ArraySize;
+                (*desc).__bindgen_anon_1.Texture2DArray.MipSlice = 0;
+                (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice = 0;
+                (*desc).__bindgen_anon_1.Texture2DArray.ArraySize = texture_desc.ArraySize;
             }
 
             return S_OK;
@@ -836,19 +816,19 @@ unsafe extern "C" fn set_uav_desc_from_resource(desc: *mut D3D11_UNORDERED_ACCES
             let mut texture_desc: D3D11_TEXTURE3D_DESC = core::mem::zeroed();
             let mut texture: *mut ID3D11Texture3D = core::ptr::null_mut();
 
-            if (ID3D11Resource_QueryInterface(resource, &raw const IID_ID3D11Texture3D, &raw mut texture as *mut *mut core::ffi::c_void) < 0) {
+            if (ID3D11Resource_QueryInterface(resource, core::ptr::addr_of!(IID_ID3D11Texture3D), &mut texture as *mut *mut ID3D11Texture3D as *mut *mut core::ffi::c_void)) < 0 {
                 ERR!(b"Resource of type TEXTURE3D doesn't implement ID3D11Texture3D.\n\0".as_ptr() as PCHAR);
                 return E_INVALIDARG;
             }
 
-            ID3D11Texture3D_GetDesc(texture, &raw mut texture_desc);
+            ID3D11Texture3D_GetDesc(texture, &mut texture_desc);
             ID3D11Texture3D_Release(texture);
 
             (*desc).Format = texture_desc.Format;
             (*desc).ViewDimension = D3D11_UAV_DIMENSION_TEXTURE3D;
-            (*desc).u.Texture3D.MipSlice = 0;
-            (*desc).u.Texture3D.FirstWSlice = 0;
-            (*desc).u.Texture3D.WSize = texture_desc.Depth;
+            (*desc).__bindgen_anon_1.Texture3D.MipSlice = 0;
+            (*desc).__bindgen_anon_1.Texture3D.FirstWSlice = 0;
+            (*desc).__bindgen_anon_1.Texture3D.WSize = texture_desc.Depth;
 
             return S_OK;
         }
@@ -861,77 +841,108 @@ unsafe extern "C" fn set_uav_desc_from_resource(desc: *mut D3D11_UNORDERED_ACCES
 }
 unsafe extern "C" fn normalize_uav_desc(desc: *mut D3D11_UNORDERED_ACCESS_VIEW_DESC, resource: *mut ID3D11Resource) -> HRESULT {
     let mut dimension: D3D11_RESOURCE_DIMENSION = core::mem::zeroed();
-    let mut layer_count: core::ffi::c_uint = 0;
+    let mut layer_count: u32 = 0;
     let mut format: DXGI_FORMAT = core::mem::zeroed();
     let mut hr: HRESULT;
-
     hr = get_resource_properties(
         resource,
-        &raw mut dimension,
-        &raw mut format,
+        &mut dimension,
+        &mut format,
         core::ptr::null_mut(),
-        &raw mut layer_count,
+        &mut layer_count,
     );
     if hr < 0 {
         return hr;
     }
-
-    if dimension == D3D11_RESOURCE_DIMENSION_BUFFER {
-        if (*desc).ViewDimension != D3D11_UAV_DIMENSION_BUFFER {
-            WARN!(b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR, dimension, (*desc).ViewDimension);
+    match dimension {
+        D3D11_RESOURCE_DIMENSION_BUFFER => {
+            if (*desc).ViewDimension != D3D11_UAV_DIMENSION_BUFFER {
+                WARN!(
+                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
+                    dimension,
+                    (*desc).ViewDimension,
+                );
+                return E_INVALIDARG;
+            }
+            return S_OK;
+        }
+        D3D11_RESOURCE_DIMENSION_TEXTURE1D => {
+            if (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE1D
+                && (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE1DARRAY
+            {
+                WARN!(
+                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
+                    dimension,
+                    (*desc).ViewDimension,
+                );
+                return E_INVALIDARG;
+            }
+        }
+        D3D11_RESOURCE_DIMENSION_TEXTURE2D => {
+            if (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE2D
+                && (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE2DARRAY
+            {
+                WARN!(
+                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
+                    dimension,
+                    (*desc).ViewDimension,
+                );
+                return E_INVALIDARG;
+            }
+        }
+        D3D11_RESOURCE_DIMENSION_TEXTURE3D => {
+            if (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE3D {
+                WARN!(
+                    b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR,
+                    dimension,
+                    (*desc).ViewDimension,
+                );
+                return E_INVALIDARG;
+            }
+        }
+        _ => {
+            WARN!(
+                b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR,
+                dimension,
+            );
             return E_INVALIDARG;
         }
-        return S_OK;
-    } else if dimension == D3D11_RESOURCE_DIMENSION_TEXTURE1D {
-        if (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE1D
-            && (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE1DARRAY
-        {
-            WARN!(b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR, dimension, (*desc).ViewDimension);
-            return E_INVALIDARG;
-        }
-    } else if dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D {
-        if (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE2D
-            && (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE2DARRAY
-        {
-            WARN!(b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR, dimension, (*desc).ViewDimension);
-            return E_INVALIDARG;
-        }
-    } else if dimension == D3D11_RESOURCE_DIMENSION_TEXTURE3D {
-        if (*desc).ViewDimension != D3D11_UAV_DIMENSION_TEXTURE3D {
-            WARN!(b"Incompatible dimensions %#x, %#x.\n\0".as_ptr() as PCHAR, dimension, (*desc).ViewDimension);
-            return E_INVALIDARG;
-        }
-    } else {
-        WARN!(b"Invalid resource dimension %#x.\n\0".as_ptr() as PCHAR, dimension);
-        return E_INVALIDARG;
     }
 
     if (*desc).Format == DXGI_FORMAT_UNKNOWN {
         (*desc).Format = format;
     }
 
-    if (*desc).ViewDimension == D3D11_UAV_DIMENSION_TEXTURE1DARRAY {
-        if (*desc).u.Texture1DArray.ArraySize == !0
-            && (*desc).u.Texture1DArray.FirstArraySlice < layer_count
-        {
-            (*desc).u.Texture1DArray.ArraySize =
-                layer_count.wrapping_sub((*desc).u.Texture1DArray.FirstArraySlice);
+    match (*desc).ViewDimension {
+        D3D11_UAV_DIMENSION_TEXTURE1DARRAY => {
+            if (*desc).__bindgen_anon_1.Texture1DArray.ArraySize == !0
+                && (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture1DArray.ArraySize =
+                    layer_count - (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice;
+            }
         }
-    } else if (*desc).ViewDimension == D3D11_UAV_DIMENSION_TEXTURE2DARRAY {
-        if (*desc).u.Texture2DArray.ArraySize == !0
-            && (*desc).u.Texture2DArray.FirstArraySlice < layer_count
-        {
-            (*desc).u.Texture2DArray.ArraySize =
-                layer_count.wrapping_sub((*desc).u.Texture2DArray.FirstArraySlice);
+        D3D11_UAV_DIMENSION_TEXTURE2DARRAY => {
+            if (*desc).__bindgen_anon_1.Texture2DArray.ArraySize == !0
+                && (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture2DArray.ArraySize =
+                    layer_count - (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice;
+            }
         }
-    } else if (*desc).ViewDimension == D3D11_UAV_DIMENSION_TEXTURE3D {
-        layer_count = max!(1, layer_count >> (*desc).u.Texture3D.MipSlice);
-        if (*desc).u.Texture3D.WSize == !0
-            && (*desc).u.Texture3D.FirstWSlice < layer_count
-        {
-            (*desc).u.Texture3D.WSize =
-                layer_count.wrapping_sub((*desc).u.Texture3D.FirstWSlice);
+        D3D11_UAV_DIMENSION_TEXTURE3D => {
+            layer_count = max!(
+                1,
+                layer_count >> (*desc).__bindgen_anon_1.Texture3D.MipSlice,
+            );
+            if (*desc).__bindgen_anon_1.Texture3D.WSize == !0
+                && (*desc).__bindgen_anon_1.Texture3D.FirstWSlice < layer_count
+            {
+                (*desc).__bindgen_anon_1.Texture3D.WSize =
+                    layer_count - (*desc).__bindgen_anon_1.Texture3D.FirstWSlice;
+            }
         }
+        _ => {}
     }
 
     return S_OK;
@@ -968,7 +979,7 @@ unsafe extern "system" fn d3d11_depthstencil_view_AddRef(iface: *mut ID3D11Depth
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*view).refcount) as *mut core::ffi::c_long) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*view).device);
+        ID3D11Device5_AddRef((*view).device);
         wined3d_rendertarget_view_incref((*view).wined3d_view);
     }
 
@@ -976,12 +987,14 @@ unsafe extern "system" fn d3d11_depthstencil_view_AddRef(iface: *mut ID3D11Depth
 }
 unsafe extern "system" fn d3d11_depthstencil_view_Release(iface: *mut ID3D11DepthStencilView) -> ULONG {
     let view: *mut d3d_depthstencil_view = impl_from_ID3D11DepthStencilView(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*view).refcount) as *mut LONG) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*view).refcount) as *mut ::core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*view).device;
+        let device: *mut ID3D11Device5 = (*view).device;
         wined3d_rendertarget_view_decref((*view).wined3d_view);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -1044,7 +1057,8 @@ unsafe extern "system" fn d3d10_depthstencil_view_Release(iface: *mut ID3D10Dept
 
 unsafe extern "system" fn d3d10_depthstencil_view_GetDevice(iface: *mut ID3D10DepthStencilView, device: *mut *mut ID3D10Device) {
     let view: *mut d3d_depthstencil_view = impl_from_ID3D10DepthStencilView(iface);
-    ID3D11Device2_QueryInterface((*view).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+
+    ID3D11Device5_QueryInterface((*view).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_depthstencil_view_GetPrivateData(iface: *mut ID3D10DepthStencilView, guid: REFGUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -1070,19 +1084,17 @@ unsafe extern "system" fn d3d10_depthstencil_view_GetResource(iface: *mut ID3D10
     ID3D11Resource_QueryInterface((*view).resource, &IID_ID3D10Resource, resource as *mut *mut core::ffi::c_void);
 }
 
-unsafe extern "system" fn d3d10_depthstencil_view_GetDesc(
-    iface: *mut ID3D10DepthStencilView,
-    desc: *mut D3D10_DEPTH_STENCIL_VIEW_DESC,
-) {
+unsafe extern "system" fn d3d10_depthstencil_view_GetDesc(iface: *mut ID3D10DepthStencilView, desc: *mut D3D10_DEPTH_STENCIL_VIEW_DESC) {
     let view: *mut d3d_depthstencil_view = impl_from_ID3D10DepthStencilView(iface);
     let d3d11_desc: *const D3D11_DEPTH_STENCIL_VIEW_DESC = core::ptr::addr_of!((*view).desc);
 
     (*desc).Format = (*d3d11_desc).Format;
     (*desc).ViewDimension = (*d3d11_desc).ViewDimension as D3D10_DSV_DIMENSION;
     memcpy(
-        core::ptr::addr_of_mut!((*desc).u) as *mut ::core::ffi::c_void,
-        core::ptr::addr_of!((*d3d11_desc).u) as *const ::core::ffi::c_void,
-        core::mem::size_of_val(&(*desc).u) as size_t,
+        core::ptr::addr_of_mut!((*desc).__bindgen_anon_1.Texture1DArray) as *mut core::ffi::c_void,
+        core::ptr::addr_of!((*d3d11_desc).__bindgen_anon_1.Texture1DArray) as *const core::ffi::c_void,
+        core::mem::size_of::<D3D10_DEPTH_STENCIL_VIEW_DESC>()
+            .wrapping_sub(core::mem::offset_of!(D3D10_DEPTH_STENCIL_VIEW_DESC, __bindgen_anon_1)),
     );
 }
 unsafe extern "system" fn d3d_depth_stencil_view_wined3d_object_destroyed(parent: *mut core::ffi::c_void) {
@@ -1105,28 +1117,36 @@ unsafe extern "C" fn wined3d_depth_stencil_view_desc_from_d3d11(
     }
 
     (*wined3d_desc).u.texture.level_count = 1;
-    match (*desc).ViewDimension {
+    match (*desc).ViewDimension as ::core::ffi::c_uint {
         D3D11_DSV_DIMENSION_TEXTURE1D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture1D.MipSlice;
+            (*wined3d_desc).u.texture.level_idx =
+                (*desc).__bindgen_anon_1.Texture1D.MipSlice as ::core::ffi::c_uint;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
         D3D11_DSV_DIMENSION_TEXTURE1DARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture1DArray.MipSlice;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture1DArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture1DArray.ArraySize;
+            (*wined3d_desc).u.texture.level_idx =
+                (*desc).__bindgen_anon_1.Texture1DArray.MipSlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_idx =
+                (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_count =
+                (*desc).__bindgen_anon_1.Texture1DArray.ArraySize as ::core::ffi::c_uint;
         }
         D3D11_DSV_DIMENSION_TEXTURE2D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture2D.MipSlice;
+            (*wined3d_desc).u.texture.level_idx =
+                (*desc).__bindgen_anon_1.Texture2D.MipSlice as ::core::ffi::c_uint;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
         D3D11_DSV_DIMENSION_TEXTURE2DARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture2DArray.MipSlice;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture2DArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture2DArray.ArraySize;
+            (*wined3d_desc).u.texture.level_idx =
+                (*desc).__bindgen_anon_1.Texture2DArray.MipSlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_idx =
+                (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_count =
+                (*desc).__bindgen_anon_1.Texture2DArray.ArraySize as ::core::ffi::c_uint;
         }
         D3D11_DSV_DIMENSION_TEXTURE2DMS => {
             (*wined3d_desc).u.texture.level_idx = 0;
@@ -1136,8 +1156,10 @@ unsafe extern "C" fn wined3d_depth_stencil_view_desc_from_d3d11(
         D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
             (*wined3d_desc).u.texture.level_idx = 0;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture2DMSArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture2DMSArray.ArraySize;
+            (*wined3d_desc).u.texture.layer_idx =
+                (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_count =
+                (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize as ::core::ffi::c_uint;
         }
         _ => {
             WINE_FIXME!("Unhandled view dimension %#x.\n", (*desc).ViewDimension as ::core::ffi::c_uint);
@@ -1147,20 +1169,13 @@ unsafe extern "C" fn wined3d_depth_stencil_view_desc_from_d3d11(
         }
     }
 }
-unsafe extern "C" fn d3d_depthstencil_view_init(
-    view: *mut d3d_depthstencil_view,
-    device: *mut d3d_device,
-    resource: *mut ID3D11Resource,
-    desc: *const D3D11_DEPTH_STENCIL_VIEW_DESC,
-) -> HRESULT {
+unsafe extern "C" fn d3d_depthstencil_view_init(view: *mut d3d_depthstencil_view, device: *mut d3d_device, resource: *mut ID3D11Resource, desc: *const D3D11_DEPTH_STENCIL_VIEW_DESC) -> HRESULT {
     let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_desc: wined3d_view_desc = core::mem::zeroed();
     let mut hr: HRESULT;
 
-    (*view).ID3D11DepthStencilView_iface.lpVtbl =
-        &raw const d3d11_depthstencil_view_vtbl as *const ID3D11DepthStencilViewVtbl;
-    (*view).ID3D10DepthStencilView_iface.lpVtbl =
-        &raw const d3d10_depthstencil_view_vtbl as *const ID3D10DepthStencilViewVtbl;
+    (*view).ID3D11DepthStencilView_iface.lpVtbl = core::ptr::addr_of!(d3d11_depthstencil_view_vtbl) as *const ID3D11DepthStencilViewVtbl;
+    (*view).ID3D10DepthStencilView_iface.lpVtbl = core::ptr::addr_of!(d3d10_depthstencil_view_vtbl) as *const ID3D10DepthStencilViewVtbl;
     (*view).refcount = 1 as LONG;
 
     if desc.is_null() {
@@ -1177,10 +1192,7 @@ unsafe extern "C" fn d3d_depthstencil_view_init(
     wined3d_resource = wined3d_resource_from_d3d11_resource(resource);
     if wined3d_resource.is_null() {
         wined3d_mutex_unlock();
-        ERR!(
-            b"Failed to get wined3d resource for d3d11 resource %p.\n\0".as_ptr() as PCHAR,
-            resource,
-        );
+        ERR!("Failed to get wined3d resource for d3d11 resource %p.\n", resource);
         return E_FAIL;
     }
 
@@ -1189,23 +1201,20 @@ unsafe extern "C" fn d3d_depthstencil_view_init(
         &raw mut wined3d_desc,
         wined3d_resource,
         view as *mut core::ffi::c_void,
-        &raw const d3d_depth_stencil_view_wined3d_parent_ops,
+        core::ptr::addr_of!(d3d_depth_stencil_view_wined3d_parent_ops),
         &raw mut (*view).wined3d_view,
     );
     if hr < 0 {
         wined3d_mutex_unlock();
-        WARN!(
-            b"Failed to create a wined3d rendertarget view, hr %#lx.\n\0".as_ptr() as PCHAR,
-            hr,
-        );
+        WARN!("Failed to create a wined3d rendertarget view, hr %#lx.\n", hr);
         return hr;
     }
 
     wined3d_private_store_init(&raw mut (*view).private_store);
     wined3d_mutex_unlock();
     (*view).resource = resource;
-    (*view).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*view).device);
+    (*view).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*view).device);
 
     S_OK
 }
@@ -1287,26 +1296,28 @@ unsafe extern "system" fn d3d11_rendertarget_view_QueryInterface(iface: *mut ID3
 
 unsafe extern "system" fn d3d11_rendertarget_view_AddRef(iface: *mut ID3D11RenderTargetView) -> ULONG {
     let view: *mut d3d_rendertarget_view = impl_from_ID3D11RenderTargetView(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*view).refcount) as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*view).refcount) as *mut _) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*view).device);
+        ID3D11Device5_AddRef((*view).device);
         wined3d_rendertarget_view_incref((*view).wined3d_view);
     }
 
-    return refcount;
+    refcount
 }
 
-unsafe extern "system" fn d3d11_rendertarget_view_Release(iface: *mut ID3D11RenderTargetView) -> ULONG {
+unsafe extern "system" fn d3d11_rendertarget_view_Release(
+    iface: *mut ID3D11RenderTargetView,
+) -> ULONG {
     let view: *mut d3d_rendertarget_view = impl_from_ID3D11RenderTargetView(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*view).refcount)) as ULONG;
-
+    let refcount: ULONG = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*view).refcount) as *mut ::core::ffi::c_long,
+    ) as ULONG;
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*view).device;
+        let device: *mut ID3D11Device5 = (*view).device;
         wined3d_rendertarget_view_decref((*view).wined3d_view);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
-
     refcount
 }
 
@@ -1368,7 +1379,7 @@ unsafe extern "system" fn d3d10_rendertarget_view_Release(iface: *mut ID3D10Rend
 
 unsafe extern "system" fn d3d10_rendertarget_view_GetDevice(iface: *mut ID3D10RenderTargetView, device: *mut *mut ID3D10Device) {
     let view: *mut d3d_rendertarget_view = impl_from_ID3D10RenderTargetView(iface);
-    ID3D11Device2_QueryInterface((*view).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface((*view).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_rendertarget_view_GetPrivateData(iface: *mut ID3D10RenderTargetView, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -1412,49 +1423,57 @@ unsafe extern "C" fn wined3d_rendertarget_view_desc_from_d3d11(
     (*wined3d_desc).u.texture.level_count = 1;
     match (*desc).ViewDimension {
         D3D11_RTV_DIMENSION_BUFFER => {
-            (*wined3d_desc).u.buffer.start_idx = (*desc).u.Buffer.u1.FirstElement;
-            (*wined3d_desc).u.buffer.count = (*desc).u.Buffer.u2.NumElements;
+            (*wined3d_desc).u.buffer.start_idx = (*desc).__bindgen_anon_1.Buffer.__bindgen_anon_1.FirstElement;
+            (*wined3d_desc).u.buffer.count = (*desc).__bindgen_anon_1.Buffer.__bindgen_anon_2.NumElements;
         }
+
         D3D11_RTV_DIMENSION_TEXTURE1D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture1D.MipSlice;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture1D.MipSlice;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
+
         D3D11_RTV_DIMENSION_TEXTURE1DARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture1DArray.MipSlice;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture1DArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture1DArray.ArraySize;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture1DArray.MipSlice;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture1DArray.ArraySize;
         }
+
         D3D11_RTV_DIMENSION_TEXTURE2D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture2D.MipSlice;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture2D.MipSlice;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
+
         D3D11_RTV_DIMENSION_TEXTURE2DARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture2DArray.MipSlice;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture2DArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture2DArray.ArraySize;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture2DArray.MipSlice;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture2DArray.ArraySize;
         }
+
         D3D11_RTV_DIMENSION_TEXTURE2DMS => {
             (*wined3d_desc).u.texture.level_idx = 0;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
+
         D3D11_RTV_DIMENSION_TEXTURE2DMSARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
             (*wined3d_desc).u.texture.level_idx = 0;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture2DMSArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture2DMSArray.ArraySize;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize;
         }
+
         D3D11_RTV_DIMENSION_TEXTURE3D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture3D.MipSlice;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture3D.FirstWSlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture3D.WSize;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture3D.MipSlice;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture3D.FirstWSlice;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture3D.WSize;
         }
+
         _ => {
-            WINE_FIXME!("Unhandled view dimension %#x.\n", (*desc).ViewDimension as core::ffi::c_uint);
+            WINE_FIXME!("Unhandled view dimension %#x.\n", (*desc).ViewDimension as ::core::ffi::c_uint);
             (*wined3d_desc).u.texture.level_idx = 0;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
@@ -1469,17 +1488,19 @@ unsafe extern "C" fn d3d_rendertarget_view_init(
 ) -> HRESULT {
     let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_desc: wined3d_view_desc = core::mem::zeroed();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
-    (*view).ID3D11RenderTargetView_iface.lpVtbl = &d3d11_rendertarget_view_vtbl as *const _;
-    (*view).ID3D10RenderTargetView_iface.lpVtbl = &d3d10_rendertarget_view_vtbl as *const _;
-    (*view).refcount = 1;
+    (*view).ID3D11RenderTargetView_iface.lpVtbl =
+        &raw const d3d11_rendertarget_view_vtbl as *const ID3D11RenderTargetViewVtbl;
+    (*view).ID3D10RenderTargetView_iface.lpVtbl =
+        &raw const d3d10_rendertarget_view_vtbl as *const ID3D10RenderTargetViewVtbl;
+    (*view).refcount = 1 as LONG;
 
     if desc.is_null() {
-        hr = set_rtv_desc_from_resource(&mut (*view).desc, resource);
+        hr = set_rtv_desc_from_resource(&raw mut (*view).desc, resource);
     } else {
         (*view).desc = *desc;
-        hr = normalize_rtv_desc(&mut (*view).desc, resource);
+        hr = normalize_rtv_desc(&raw mut (*view).desc, resource);
     }
     if hr < 0 {
         return hr;
@@ -1489,31 +1510,31 @@ unsafe extern "C" fn d3d_rendertarget_view_init(
     wined3d_resource = wined3d_resource_from_d3d11_resource(resource);
     if wined3d_resource.is_null() {
         wined3d_mutex_unlock();
-        ERR!("Failed to get wined3d resource for d3d11 resource %p.\n", resource);
+        ERR!(b"Failed to get wined3d resource for d3d11 resource %p.\n\0".as_ptr() as PCHAR, resource);
         return E_FAIL;
     }
 
-    wined3d_rendertarget_view_desc_from_d3d11(&mut wined3d_desc, &mut (*view).desc);
+    wined3d_rendertarget_view_desc_from_d3d11(&raw mut wined3d_desc, &raw mut (*view).desc);
     hr = wined3d_rendertarget_view_create(
-        &mut wined3d_desc,
+        &raw mut wined3d_desc,
         wined3d_resource,
         view as *mut core::ffi::c_void,
-        &d3d_render_target_view_wined3d_parent_ops,
-        &mut (*view).wined3d_view,
+        &raw const d3d_render_target_view_wined3d_parent_ops,
+        &raw mut (*view).wined3d_view,
     );
     if hr < 0 {
         wined3d_mutex_unlock();
-        WARN!("Failed to create a wined3d rendertarget view, hr %#lx.\n", hr);
+        WARN!(b"Failed to create a wined3d rendertarget view, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         return hr;
     }
 
-    wined3d_private_store_init(&mut (*view).private_store);
+    wined3d_private_store_init(&raw mut (*view).private_store);
     wined3d_mutex_unlock();
     (*view).resource = resource;
-    (*view).device = &mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*view).device);
+    (*view).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*view).device);
 
-    S_OK
+    return S_OK;
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d_rendertarget_view_create(
@@ -1600,26 +1621,24 @@ unsafe extern "system" fn d3d11_shader_resource_view_QueryInterface(iface: *mut 
 
 unsafe extern "system" fn d3d11_shader_resource_view_AddRef(iface: *mut ID3D11ShaderResourceView) -> ULONG {
     let view: *mut d3d_shader_resource_view = impl_from_ID3D11ShaderResourceView(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*view).refcount).cast::<i32>()) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*view).refcount) as *mut _) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*view).device);
+        ID3D11Device5_AddRef((*view).device);
         wined3d_shader_resource_view_incref((*view).wined3d_view);
     }
 
-    refcount
+    return refcount;
 }
 
 unsafe extern "system" fn d3d11_shader_resource_view_Release(iface: *mut ID3D11ShaderResourceView) -> ULONG {
     let view: *mut d3d_shader_resource_view = impl_from_ID3D11ShaderResourceView(iface);
-    let mut refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*view).refcount) as *mut core::ffi::c_long) as ULONG;
-
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*view).refcount) as *mut core::ffi::c_long) as ULONG;
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*view).device;
+        let device: *mut ID3D11Device5 = (*view).device;
         wined3d_shader_resource_view_decref((*view).wined3d_view);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
-
     return refcount;
 }
 unsafe extern "system" fn d3d11_shader_resource_view_GetDevice(iface: *mut ID3D11ShaderResourceView, device: *mut *mut ID3D11Device) {
@@ -1679,7 +1698,7 @@ unsafe extern "system" fn d3d10_shader_resource_view_Release(iface: *mut ID3D10S
 
 unsafe extern "system" fn d3d10_shader_resource_view_GetDevice(iface: *mut ID3D10ShaderResourceView1, device: *mut *mut ID3D10Device) {
     let view: *mut d3d_shader_resource_view = impl_from_ID3D10ShaderResourceView(iface);
-    ID3D11Device2_QueryInterface((*view).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface((*view).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_shader_resource_view_GetPrivateData(iface: *mut ID3D10ShaderResourceView1, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -1739,34 +1758,34 @@ unsafe extern "C" fn wined3d_shader_resource_view_desc_from_d3d11(
 
     match (*desc).ViewDimension {
         D3D11_SRV_DIMENSION_BUFFER => {
-            (*wined3d_desc).u.buffer.start_idx = (*desc).u.Buffer.u1.FirstElement;
-            (*wined3d_desc).u.buffer.count = (*desc).u.Buffer.u2.NumElements;
+            (*wined3d_desc).u.buffer.start_idx = (*desc).__bindgen_anon_1.Buffer.__bindgen_anon_1.FirstElement;
+            (*wined3d_desc).u.buffer.count = (*desc).__bindgen_anon_1.Buffer.__bindgen_anon_2.NumElements;
         }
         D3D11_SRV_DIMENSION_TEXTURE1D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture1D.MostDetailedMip;
-            (*wined3d_desc).u.texture.level_count = (*desc).u.Texture1D.MipLevels;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture1D.MostDetailedMip;
+            (*wined3d_desc).u.texture.level_count = (*desc).__bindgen_anon_1.Texture1D.MipLevels;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
         D3D11_SRV_DIMENSION_TEXTURE1DARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture1DArray.MostDetailedMip;
-            (*wined3d_desc).u.texture.level_count = (*desc).u.Texture1DArray.MipLevels;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture1DArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture1DArray.ArraySize;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture1DArray.MostDetailedMip;
+            (*wined3d_desc).u.texture.level_count = (*desc).__bindgen_anon_1.Texture1DArray.MipLevels;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture1DArray.ArraySize;
         }
         D3D11_SRV_DIMENSION_TEXTURE2D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture2D.MostDetailedMip;
-            (*wined3d_desc).u.texture.level_count = (*desc).u.Texture2D.MipLevels;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture2D.MostDetailedMip;
+            (*wined3d_desc).u.texture.level_count = (*desc).__bindgen_anon_1.Texture2D.MipLevels;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
         D3D11_SRV_DIMENSION_TEXTURE2DARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture2DArray.MostDetailedMip;
-            (*wined3d_desc).u.texture.level_count = (*desc).u.Texture2DArray.MipLevels;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture2DArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture2DArray.ArraySize;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture2DArray.MostDetailedMip;
+            (*wined3d_desc).u.texture.level_count = (*desc).__bindgen_anon_1.Texture2DArray.MipLevels;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture2DArray.ArraySize;
         }
         D3D11_SRV_DIMENSION_TEXTURE2DMS => {
             (*wined3d_desc).u.texture.level_idx = 0;
@@ -1778,35 +1797,34 @@ unsafe extern "C" fn wined3d_shader_resource_view_desc_from_d3d11(
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
             (*wined3d_desc).u.texture.level_idx = 0;
             (*wined3d_desc).u.texture.level_count = 1;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture2DMSArray.FirstArraySlice;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture2DMSArray.ArraySize;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture2DMSArray.FirstArraySlice;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture2DMSArray.ArraySize;
         }
         D3D11_SRV_DIMENSION_TEXTURE3D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture3D.MostDetailedMip;
-            (*wined3d_desc).u.texture.level_count = (*desc).u.Texture3D.MipLevels;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture3D.MostDetailedMip;
+            (*wined3d_desc).u.texture.level_count = (*desc).__bindgen_anon_1.Texture3D.MipLevels;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
         D3D11_SRV_DIMENSION_TEXTURECUBE => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_CUBE;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.TextureCube.MostDetailedMip;
-            (*wined3d_desc).u.texture.level_count = (*desc).u.TextureCube.MipLevels;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.TextureCube.MostDetailedMip;
+            (*wined3d_desc).u.texture.level_count = (*desc).__bindgen_anon_1.TextureCube.MipLevels;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 6;
         }
         D3D11_SRV_DIMENSION_TEXTURECUBEARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_CUBE | WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.TextureCubeArray.MostDetailedMip;
-            (*wined3d_desc).u.texture.level_count = (*desc).u.TextureCubeArray.MipLevels;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.TextureCubeArray.First2DArrayFace;
-            (*wined3d_desc).u.texture.layer_count =
-                6 * (*desc).u.TextureCubeArray.NumCubes;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.TextureCubeArray.MostDetailedMip;
+            (*wined3d_desc).u.texture.level_count = (*desc).__bindgen_anon_1.TextureCubeArray.MipLevels;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.TextureCubeArray.First2DArrayFace;
+            (*wined3d_desc).u.texture.layer_count = (6 as UINT)
+                .wrapping_mul((*desc).__bindgen_anon_1.TextureCubeArray.NumCubes);
         }
         D3D11_SRV_DIMENSION_BUFFEREX => {
-            (*wined3d_desc).flags =
-                wined3d_view_flags_from_d3d11_bufferex_flags((*desc).u.BufferEx.Flags as ::core::ffi::c_uint);
-            (*wined3d_desc).u.buffer.start_idx = (*desc).u.BufferEx.FirstElement;
-            (*wined3d_desc).u.buffer.count = (*desc).u.BufferEx.NumElements;
+            (*wined3d_desc).flags = wined3d_view_flags_from_d3d11_bufferex_flags((*desc).__bindgen_anon_1.BufferEx.Flags);
+            (*wined3d_desc).u.buffer.start_idx = (*desc).__bindgen_anon_1.BufferEx.FirstElement;
+            (*wined3d_desc).u.buffer.count = (*desc).__bindgen_anon_1.BufferEx.NumElements;
         }
         _ => {
             WARN!(
@@ -1819,21 +1837,14 @@ unsafe extern "C" fn wined3d_shader_resource_view_desc_from_d3d11(
 
     return S_OK;
 }
-unsafe extern "C" fn d3d_shader_resource_view_init(
-    view: *mut d3d_shader_resource_view,
-    device: *mut d3d_device,
-    resource: *mut ID3D11Resource,
-    desc: *const D3D11_SHADER_RESOURCE_VIEW_DESC,
-) -> HRESULT {
-    let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
+unsafe extern "C" fn d3d_shader_resource_view_init(view: *mut d3d_shader_resource_view, device: *mut d3d_device, resource: *mut ID3D11Resource, desc: *const D3D11_SHADER_RESOURCE_VIEW_DESC) -> HRESULT {
+    let mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_desc: wined3d_view_desc = core::mem::zeroed();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
-    (*view).ID3D11ShaderResourceView_iface.lpVtbl =
-        &raw const d3d11_shader_resource_view_vtbl as *const ID3D11ShaderResourceViewVtbl;
-    (*view).ID3D10ShaderResourceView1_iface.lpVtbl =
-        &raw const d3d10_shader_resource_view_vtbl as *const ID3D10ShaderResourceView1Vtbl;
-    (*view).refcount = 1 as LONG;
+    (*view).ID3D11ShaderResourceView_iface.lpVtbl = &raw const d3d11_shader_resource_view_vtbl as *const _;
+    (*view).ID3D10ShaderResourceView1_iface.lpVtbl = &raw const d3d10_shader_resource_view_vtbl as *const _;
+    (*view).refcount = 1;
 
     if desc.is_null() {
         hr = set_srv_desc_from_resource(&raw mut (*view).desc, resource);
@@ -1874,8 +1885,8 @@ unsafe extern "C" fn d3d_shader_resource_view_init(
     wined3d_private_store_init(&raw mut (*view).private_store);
     wined3d_mutex_unlock();
     (*view).resource = resource;
-    (*view).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*view).device);
+    (*view).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*view).device);
 
     return S_OK;
 }
@@ -1958,27 +1969,27 @@ unsafe extern "system" fn d3d11_unordered_access_view_QueryInterface(
 
 unsafe extern "system" fn d3d11_unordered_access_view_AddRef(iface: *mut ID3D11UnorderedAccessView) -> ULONG {
     let view: *mut d3d11_unordered_access_view = impl_from_ID3D11UnorderedAccessView(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*view).refcount) as *mut core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*view).refcount) as *mut ::core::ffi::c_long) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*view).device);
+        ID3D11Device5_AddRef((*view).device);
         wined3d_unordered_access_view_incref((*view).wined3d_view);
     }
 
-    refcount
+    return refcount;
 }
 
 unsafe extern "system" fn d3d11_unordered_access_view_Release(iface: *mut ID3D11UnorderedAccessView) -> ULONG {
     let view: *mut d3d11_unordered_access_view = impl_from_ID3D11UnorderedAccessView(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*view).refcount) as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*view).refcount) as *mut core::ffi::c_long) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*view).device;
+        let device: *mut ID3D11Device5 = (*view).device;
         wined3d_unordered_access_view_decref((*view).wined3d_view);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
-    return refcount;
+    refcount
 }
 
 unsafe extern "system" fn d3d11_unordered_access_view_GetDevice(iface: *mut ID3D11UnorderedAccessView, device: *mut *mut ID3D11Device) {
@@ -2038,47 +2049,50 @@ unsafe extern "C" fn wined3d_view_flags_from_d3d11_buffer_uav_flags(mut d3d11_fl
     }
     return wined3d_flags;
 }
-unsafe extern "C" fn wined3d_unordered_access_view_desc_from_d3d11(wined3d_desc: *mut wined3d_view_desc, desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC) -> HRESULT {
+unsafe extern "C" fn wined3d_unordered_access_view_desc_from_d3d11(
+    wined3d_desc: *mut wined3d_view_desc,
+    desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC,
+) -> HRESULT {
     (*wined3d_desc).format_id = wined3dformat_from_dxgi_format((*desc).Format);
 
     (*wined3d_desc).flags = 0;
     (*wined3d_desc).u.texture.level_count = 1;
     match (*desc).ViewDimension as ::core::ffi::c_uint {
         D3D11_UAV_DIMENSION_BUFFER => {
-            (*wined3d_desc).flags = wined3d_view_flags_from_d3d11_buffer_uav_flags((*desc).u.Buffer.Flags as ::core::ffi::c_uint);
-            (*wined3d_desc).u.buffer.start_idx = (*desc).u.Buffer.FirstElement as ::core::ffi::c_uint;
-            (*wined3d_desc).u.buffer.count = (*desc).u.Buffer.NumElements as ::core::ffi::c_uint;
+            (*wined3d_desc).flags = wined3d_view_flags_from_d3d11_buffer_uav_flags((*desc).__bindgen_anon_1.Buffer.Flags as ::core::ffi::c_uint);
+            (*wined3d_desc).u.buffer.start_idx = (*desc).__bindgen_anon_1.Buffer.FirstElement as ::core::ffi::c_uint;
+            (*wined3d_desc).u.buffer.count = (*desc).__bindgen_anon_1.Buffer.NumElements as ::core::ffi::c_uint;
         }
         D3D11_UAV_DIMENSION_TEXTURE1D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture1D.MipSlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture1D.MipSlice as ::core::ffi::c_uint;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
         D3D11_UAV_DIMENSION_TEXTURE1DARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture1DArray.MipSlice as ::core::ffi::c_uint;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture1DArray.FirstArraySlice as ::core::ffi::c_uint;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture1DArray.ArraySize as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture1DArray.MipSlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture1DArray.FirstArraySlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture1DArray.ArraySize as ::core::ffi::c_uint;
         }
         D3D11_UAV_DIMENSION_TEXTURE2D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture2D.MipSlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture2D.MipSlice as ::core::ffi::c_uint;
             (*wined3d_desc).u.texture.layer_idx = 0;
             (*wined3d_desc).u.texture.layer_count = 1;
         }
         D3D11_UAV_DIMENSION_TEXTURE2DARRAY => {
             (*wined3d_desc).flags = WINED3D_VIEW_TEXTURE_ARRAY;
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture2DArray.MipSlice as ::core::ffi::c_uint;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture2DArray.FirstArraySlice as ::core::ffi::c_uint;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture2DArray.ArraySize as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture2DArray.MipSlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture2DArray.FirstArraySlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture2DArray.ArraySize as ::core::ffi::c_uint;
         }
         D3D11_UAV_DIMENSION_TEXTURE3D => {
-            (*wined3d_desc).u.texture.level_idx = (*desc).u.Texture3D.MipSlice as ::core::ffi::c_uint;
-            (*wined3d_desc).u.texture.layer_idx = (*desc).u.Texture3D.FirstWSlice as ::core::ffi::c_uint;
-            (*wined3d_desc).u.texture.layer_count = (*desc).u.Texture3D.WSize as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.level_idx = (*desc).__bindgen_anon_1.Texture3D.MipSlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture3D.FirstWSlice as ::core::ffi::c_uint;
+            (*wined3d_desc).u.texture.layer_count = (*desc).__bindgen_anon_1.Texture3D.WSize as ::core::ffi::c_uint;
         }
         _ => {
             WARN!(
-                b"Unrecognized view dimension %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"Unrecognized view dimension %#x.\n\0".as_ptr() as PCHAR,
                 (*desc).ViewDimension as ::core::ffi::c_uint,
             );
             return E_FAIL;
@@ -2087,12 +2101,18 @@ unsafe extern "C" fn wined3d_unordered_access_view_desc_from_d3d11(wined3d_desc:
 
     S_OK
 }
-unsafe extern "C" fn d3d11_unordered_access_view_init(view: *mut d3d11_unordered_access_view, device: *mut d3d_device, resource: *mut ID3D11Resource, desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC) -> HRESULT {
+unsafe extern "C" fn d3d11_unordered_access_view_init(
+    view: *mut d3d11_unordered_access_view,
+    device: *mut d3d_device,
+    resource: *mut ID3D11Resource,
+    desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC,
+) -> HRESULT {
     let mut wined3d_resource: *mut wined3d_resource = core::ptr::null_mut();
     let mut wined3d_desc: wined3d_view_desc = core::mem::zeroed();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = 0;
 
-    (*view).ID3D11UnorderedAccessView_iface.lpVtbl = &d3d11_unordered_access_view_vtbl;
+    (*view).ID3D11UnorderedAccessView_iface.lpVtbl =
+        core::ptr::addr_of!(d3d11_unordered_access_view_vtbl) as *const ID3D11UnorderedAccessViewVtbl;
     (*view).refcount = 1;
 
     if desc.is_null() {
@@ -2105,7 +2125,10 @@ unsafe extern "C" fn d3d11_unordered_access_view_init(view: *mut d3d11_unordered
         return hr;
     }
 
-    hr = wined3d_unordered_access_view_desc_from_d3d11(&mut wined3d_desc, core::ptr::addr_of!((*view).desc));
+    hr = wined3d_unordered_access_view_desc_from_d3d11(
+        core::ptr::addr_of_mut!(wined3d_desc),
+        core::ptr::addr_of_mut!((*view).desc),
+    );
     if hr < 0 {
         return hr;
     }
@@ -2114,30 +2137,36 @@ unsafe extern "C" fn d3d11_unordered_access_view_init(view: *mut d3d11_unordered
     wined3d_resource = wined3d_resource_from_d3d11_resource(resource);
     if wined3d_resource.is_null() {
         wined3d_mutex_unlock();
-        ERR!(b"Failed to get wined3d resource for d3d11 resource %p.\n\0".as_ptr() as PCHAR, resource);
+        ERR!(
+            b"Failed to get wined3d resource for d3d11 resource %p.\n\0".as_ptr() as PCHAR,
+            resource,
+        );
         return E_FAIL;
     }
 
     hr = wined3d_unordered_access_view_create(
-        &mut wined3d_desc,
+        core::ptr::addr_of_mut!(wined3d_desc),
         wined3d_resource,
         view as *mut core::ffi::c_void,
-        &d3d11_unordered_access_view_wined3d_parent_ops,
+        core::ptr::addr_of!(d3d11_unordered_access_view_wined3d_parent_ops),
         core::ptr::addr_of_mut!((*view).wined3d_view),
     );
     if hr < 0 {
         wined3d_mutex_unlock();
-        WARN!(b"Failed to create wined3d unordered access view, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+        WARN!(
+            b"Failed to create wined3d unordered access view, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         return hr;
     }
 
     wined3d_private_store_init(core::ptr::addr_of_mut!((*view).private_store));
     wined3d_mutex_unlock();
     (*view).resource = resource;
-    (*view).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
-    ID3D11Device2_AddRef((*view).device);
+    (*view).device = core::ptr::addr_of_mut!((*device).ID3D11Device5_iface);
+    ID3D11Device5_AddRef((*view).device);
 
-    return S_OK;
+    S_OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d11_unordered_access_view_create(device: *mut d3d_device, resource: *mut ID3D11Resource, desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC, view: *mut *mut d3d11_unordered_access_view) -> HRESULT {
@@ -2202,7 +2231,8 @@ unsafe extern "system" fn d3d11_video_decoder_output_view_Release(iface: *mut ID
     let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*view).refcount) as *mut ::core::ffi::c_long) as ULONG;
 
     if refcount == 0 {
-        ID3D11Device2_Release(core::ptr::addr_of_mut!((*(*view).device).ID3D11Device2_iface));
+        wined3d_decoder_output_view_decref((*view).wined3d_view);
+        ID3D11Device5_Release(core::ptr::addr_of_mut!((*(*view).device).ID3D11Device5_iface));
         wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*view).private_store));
         free(view as *mut ::core::ffi::c_void);
     }
@@ -2260,16 +2290,53 @@ unsafe extern "C" fn d3d_video_decoder_output_view_init(
     resource: *mut ID3D11Resource,
     desc: *const D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC,
 ) -> HRESULT {
-    (*view).ID3D11VideoDecoderOutputView_iface.lpVtbl =
-        &d3d11_video_decoder_output_view_vtbl as *const _ as *const ID3D11VideoDecoderOutputViewVtbl;
+    let mut wined3d_desc: wined3d_view_desc = core::mem::zeroed();
+    let mut dimension: D3D11_RESOURCE_DIMENSION = core::mem::zeroed();
+    let mut texture: *mut d3d_texture2d = core::ptr::null_mut();
+    let mut hr: HRESULT;
+
+    (*view).ID3D11VideoDecoderOutputView_iface.lpVtbl = &d3d11_video_decoder_output_view_vtbl;
     (*view).refcount = 1;
+    (*view).desc = *desc;
+
+    if (*desc).ViewDimension != D3D11_VDOV_DIMENSION_TEXTURE2D {
+        WARN!("Invalid view dimension %#x.\n", (*desc).ViewDimension);
+        return E_INVALIDARG;
+    }
+
+    ID3D11Resource_GetType(resource, &mut dimension);
+    if dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D {
+        WARN!("Invalid resource dimension %#x.\n", dimension);
+        return E_INVALIDARG;
+    }
+
+    texture = unsafe_impl_from_ID3D11Texture2D(resource as *mut ID3D11Texture2D);
+    if texture.is_null() {
+        ERR!("Cannot get implementation from ID3D11Texture2D.\n");
+        return E_FAIL;
+    }
+
+    wined3d_vdov_desc_from_d3d11(&mut wined3d_desc, core::ptr::addr_of_mut!((*view).desc), (*texture).desc.Format);
 
     wined3d_mutex_lock();
+    hr = wined3d_decoder_output_view_create(
+        &mut wined3d_desc,
+        (*texture).wined3d_texture,
+        core::ptr::null_mut(),
+        &d3d_null_wined3d_parent_ops,
+        core::ptr::addr_of_mut!((*view).wined3d_view),
+    );
+    if hr < 0 {
+        wined3d_mutex_unlock();
+        WARN!("Failed to create a wined3d video decoder output view, hr %#lx.\n", hr);
+        return hr;
+    }
+
     wined3d_private_store_init(core::ptr::addr_of_mut!((*view).private_store));
     wined3d_mutex_unlock();
     (*view).resource = resource;
     (*view).device = device;
-    ID3D11Device2_AddRef(core::ptr::addr_of_mut!((*device).ID3D11Device2_iface));
+    ID3D11Device5_AddRef(core::ptr::addr_of_mut!((*device).ID3D11Device5_iface));
 
     return S_OK;
 }
@@ -2283,8 +2350,10 @@ pub unsafe extern "C" fn d3d_video_decoder_output_view_create(
     let mut object: *mut d3d_video_decoder_output_view = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    object = calloc(1, (core::mem::size_of::<d3d_video_decoder_output_view>() as size_t) as _)
-        as *mut d3d_video_decoder_output_view;
+    object = calloc(
+        1,
+        (core::mem::size_of::<d3d_video_decoder_output_view>()) as _,
+    ) as *mut d3d_video_decoder_output_view;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -2292,16 +2361,16 @@ pub unsafe extern "C" fn d3d_video_decoder_output_view_create(
     hr = d3d_video_decoder_output_view_init(object, device, resource, desc);
     if hr < 0 {
         WARN!(
-            b"Failed to initialise video decoder output view, hr %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"Failed to initialise video decoder output view, hr %#lx.\n\0".as_ptr() as *const i8,
             hr,
         );
-        free(object as *mut ::core::ffi::c_void);
+        free(object as *mut core::ffi::c_void);
         return hr;
     }
 
     *view = object;
 
-    return S_OK;
+    S_OK
 }
 
 // COM vtable tables — generated from view.c by vtbl_gen.py
@@ -5170,3 +5239,64 @@ pub static d3d11_video_decoder_output_view_vtbl: ID3D11VideoDecoderOutputViewVtb
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+unsafe extern "C" fn wined3d_vdov_desc_from_d3d11(
+    wined3d_desc: *mut wined3d_view_desc,
+    desc: *const D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC,
+    format: DXGI_FORMAT,
+) {
+    (*wined3d_desc).format_id = wined3dformat_from_dxgi_format(format);
+
+    (*wined3d_desc).flags = 0;
+    (*wined3d_desc).u.texture.level_idx = 0;
+    (*wined3d_desc).u.texture.level_count = 1;
+    (*wined3d_desc).u.texture.layer_idx = (*desc).__bindgen_anon_1.Texture2D.ArraySlice;
+    (*wined3d_desc).u.texture.layer_count = 1;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn unsafe_impl_from_ID3D11VideoDecoderOutputView(iface: *mut ID3D11VideoDecoderOutputView) -> *mut d3d_video_decoder_output_view {
+    if iface.is_null() {
+        return core::ptr::null_mut();
+    }
+    assert!((*iface).lpVtbl == &raw const d3d11_video_decoder_output_view_vtbl);
+
+    impl_from_ID3D11VideoDecoderOutputView(iface)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_view_desc_from_d3d11_view(iface: *mut ID3D11View, desc: *mut wined3d_view_desc) {
+    if (*iface).lpVtbl
+        == &raw const d3d11_depthstencil_view_vtbl as *mut ID3D11ViewVtbl as *const ID3D11ViewVtbl
+    {
+        let view: *mut d3d_depthstencil_view =
+            impl_from_ID3D11DepthStencilView(iface as *mut ID3D11DepthStencilView);
+
+        wined3d_depth_stencil_view_desc_from_d3d11(desc, &raw mut (*view).desc);
+    } else if (*iface).lpVtbl
+        == &raw const d3d11_rendertarget_view_vtbl as *mut ID3D11ViewVtbl as *const ID3D11ViewVtbl
+    {
+        let view: *mut d3d_rendertarget_view =
+            impl_from_ID3D11RenderTargetView(iface as *mut ID3D11RenderTargetView);
+
+        wined3d_rendertarget_view_desc_from_d3d11(desc, &raw mut (*view).desc);
+    } else if (*iface).lpVtbl
+        == &raw const d3d11_shader_resource_view_vtbl as *mut ID3D11ViewVtbl
+            as *const ID3D11ViewVtbl
+    {
+        let view: *mut d3d_shader_resource_view =
+            impl_from_ID3D11ShaderResourceView(iface as *mut ID3D11ShaderResourceView);
+
+        wined3d_shader_resource_view_desc_from_d3d11(desc, &raw mut (*view).desc);
+    } else if (*iface).lpVtbl
+        == &raw const d3d11_video_decoder_output_view_vtbl as *mut ID3D11ViewVtbl
+            as *const ID3D11ViewVtbl
+    {
+        let view: *mut d3d_video_decoder_output_view =
+            impl_from_ID3D11VideoDecoderOutputView(iface as *mut ID3D11VideoDecoderOutputView);
+        let texture: *mut d3d_texture2d =
+            unsafe_impl_from_ID3D11Texture2D((*view).resource as *mut ID3D11Texture2D);
+
+        wined3d_vdov_desc_from_d3d11(desc, &raw mut (*view).desc, (*texture).desc.Format);
+    }
+}

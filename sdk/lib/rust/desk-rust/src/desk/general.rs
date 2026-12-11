@@ -117,7 +117,7 @@ pub unsafe extern "system" fn AdvGeneralPageProc(
     match uMsg {
         WM_INITDIALOG => {
             DispDevice = ((*(lParam as LPPROPSHEETPAGE)).lParam) as PDISPLAY_DEVICE_ENTRY;
-            SetWindowLongPtr(hwndDlg, DWLP_USER, ((DispDevice as isize) as i32) as LPARAM);
+            SetWindowLongPtr(hwndDlg, DWLP_USER, DispDevice as LPARAM);
 
             InitFontSizeList(hwndDlg);
             InitRadioButtons(hwndDlg);

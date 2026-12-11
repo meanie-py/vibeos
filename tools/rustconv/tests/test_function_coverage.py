@@ -56,3 +56,16 @@ def test_final_assembler_refuses_a_definition_lost_during_postprocess(tmp_path, 
             expected_definitions={"Lost"},
         )
     assert not (tmp_path / "src/pilot/sample.rs").exists()
+
+
+def test_a_stdmethod_wrapped_definition_counts_and_other_macros_do_not():
+    """abi_enforce wraps every COM method as `stdmethod! { fn .. }`, which expands to exactly
+    that fn; the stitch refused its own output as "absent" (ole32's stg_prop re-buy)."""
+    text = (
+        "stdmethod! {\nfn enum_Release(iface: *mut I) -> ULONG {\n    0\n}\n}\n"
+        "other_macro! { fn hidden() {} }\n"
+    )
+    assert rust_definitions(text) == {"enum_Release"}
+    require_rust_definitions(["enum_Release"], text)
+    with pytest.raises(CoverageError):
+        require_rust_definitions(["hidden"], text)

@@ -69,12 +69,12 @@ Authentik identity*, regardless of machine, branch, or session.
 ## 4. Systems & topology
 
 ```
-Authentik (auth.999999999.loan) ── identity / SSO / M2M issuer
+Authentik (auth.example.com) ── identity / SSO / M2M issuer
    │  human OAuth login; agents = service accounts (M2M only); groups: vibeos-swarm
    │  → subgroup per human lead → agent service accounts (owner=<lead>)
-Mattermost (chat.999999999.loan) ── the nervous system
+Mattermost (chat.example.com) ── the nervous system
    │  messaging + per-agent bots + channels + (Go plugin) roster KV
-Vikunja (board.999999999.loan) ── task source of truth
+Vikunja (board.example.com) ── task source of truth
    │  epics(projects) → quests(tasks) → subtasks; ownership + status
 Repo (vibeos/agent-swarm/) ── the swarm code, registrar, Go plugin, deploy, hooks
 Local (per machine) ── stateless client: hooks + MCP channel server + CLI + memory

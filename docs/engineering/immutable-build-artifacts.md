@@ -12,7 +12,7 @@ owner and preserve the measurement artifacts.
 Discovery is available through `vibeos-cli artifact-store inventory` and `plan`;
 `plan --revision` replays tracked historical closures under an explicitly proposed
 execution context. These commands report candidates, not cache hits. Measurements
-are recorded under `disk-optimization-results/20261016-artifact-spike/`.
+are recorded under `docs/engineering/disk-optimization-results/20261016-artifact-spike/`.
 
 ## Rollout, 2026-10-16 (measured)
 
@@ -613,7 +613,7 @@ unchanged. Record identity, command count and allocated-byte evidence.
 ### Measurement gate before store primitives
 
 Produce a machine-readable report plus a short interpretation under
-`disk-optimization-results/`, naming the source revisions/dirty-input digests, worktrees,
+`docs/engineering/disk-optimization-results/`, naming the source revisions/dirty-input digests, worktrees,
 architectures, effective shard settings, timestamp, commands and accounting method.
 Do not prune other lanes or modify their builds to obtain these measurements.
 

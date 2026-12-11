@@ -435,6 +435,15 @@ unsafe extern "system" fn GplDlgProc(
 
     (FALSE) as i64
 }
+// precomp.h (upstream a4b6fe9630e): the property sheet's own button ids (MFC/Spy++ values,
+// Windows-compatible) and the ShowDlgItem macro.
+const ID_WIZBACK: c_int = 0x3023;
+const ID_WIZNEXT: c_int = 0x3024;
+#[inline(always)]
+unsafe fn ShowDlgItem(hDlg: HWND, nID: c_int, nCmdShow: u32) -> BOOL {
+    ShowWindow(GetDlgItem(hDlg, nID), nCmdShow as c_int)
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "system" fn WelcomeDlgProc(
     hwndDlg: HWND,
@@ -480,11 +489,17 @@ unsafe extern "system" fn WelcomeDlgProc(
             match ((*lpnm).code) as i32 {
                 PSN_SETACTIVE => {
                     LogItem!(w!("BEGIN") as LPCWSTR, w!("WelcomePage") as LPCWSTR);
+                    // Only "Next" for the first page, and no "Back" (upstream a4b6fe9630e).
                     PropSheet_SetWizButtons!(GetParent(hwndDlg), PSWIZB_NEXT);
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_HIDE);
                     if (*pSetupData).UnattendSetup != 0 {
                         SetWindowLongPtr(hwndDlg, (DWLP_MSGRESULT) as c_int, (IDD_ACKPAGE) as LONG_PTR);
                         return TRUE;
                     }
+                }
+
+                PSN_KILLACTIVE => {
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_SHOW);
                 }
 
                 PSN_WIZNEXT => {
@@ -550,11 +565,17 @@ unsafe extern "system" fn WelcomeDlgProc(
             match ((*lpnm).code) as i32 {
                 PSN_SETACTIVE => {
                     LogItem!(w!("BEGIN") as LPCWSTR, w!("WelcomePage") as LPCWSTR);
+                    // Only "Next" for the first page, and no "Back" (upstream a4b6fe9630e).
                     PropSheet_SetWizButtons!(GetParent(hwndDlg), PSWIZB_NEXT);
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_HIDE);
                     if (*pSetupData).UnattendSetup != 0 {
                         SetWindowLongPtr(hwndDlg, ((DWLP_MSGRESULT)) as c_int, ((IDD_ACKPAGE)) as LONG_PTR);
                         return (TRUE) as i64;
                     }
+                }
+
+                PSN_KILLACTIVE => {
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_SHOW);
                 }
 
                 PSN_WIZNEXT => {
@@ -3410,6 +3431,7 @@ unsafe extern "system" fn ProcessPageDlgProc(
                 PSN_SETACTIVE => {
                     LogItem!(w!("BEGIN") as LPCWSTR, w!("ProcessPage") as LPCWSTR);
                     PropSheet_SetWizButtons!(GetParent(hwndDlg), 0);
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_HIDE);
                     RunItemCompletionThread(hwndDlg);
                 }
 
@@ -3517,6 +3539,7 @@ unsafe extern "system" fn ProcessPageDlgProc(
                 PSN_SETACTIVE => {
                     LogItem!(w!("BEGIN") as LPCWSTR, w!("ProcessPage") as LPCWSTR);
                     PropSheet_SetWizButtons!(GetParent(hwndDlg), 0);
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_HIDE);
                     RunItemCompletionThread(hwndDlg);
                 }
 
@@ -3582,20 +3605,52 @@ unsafe extern "system" fn ProcessPageDlgProc(
 
     (FALSE) as i64
 }
-unsafe extern "C" fn SetInstallationCompleted() {
+/// globals.h (upstream 30b02d038e0): %SystemRoot%\system32\$winnt$.inf, the setup INF.
+#[no_mangle]
+pub unsafe extern "C" fn GetSetupInfPath(szPath: PWSTR, cchMax: UINT) {
+    GetSystemDirectoryW(szPath, cchMax);
+    wcscat(szPath, w!("\\$winnt$.inf") as LPCWSTR);
+}
+
+/// addons.c's RunCommandAndWait. addons.c is not built here (its only C caller, install.c,
+/// is Rust), so the unattended hooks below get their own copy.
+#[no_mangle]
+pub unsafe extern "C" fn RunCommandAndWait(Command: PWCHAR) -> HRESULT {
+    let mut si: STARTUPINFOW = core::mem::zeroed();
+    si.cb = core::mem::size_of::<STARTUPINFOW>() as DWORD;
+    let mut pi: PROCESS_INFORMATION = core::mem::zeroed();
+    let mut ExitCode: DWORD = 0;
+
+    if CreateProcessW(
+        core::ptr::null_mut(),
+        Command,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        (FALSE) as i32,
+        0,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        &mut si,
+        &mut pi,
+    ) != 0
+    {
+        WaitForSingleObject(pi.hProcess, INFINITE as DWORD);
+        GetExitCodeProcess(pi.hProcess, &mut ExitCode);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        if ExitCode == 0 {
+            return 0; // S_OK
+        }
+    }
+    ::win32macros_rust::HRESULT_FROM_WIN32!(GetLastError()) as HRESULT
+}
+
+/// Upstream 30b02d038e0: InstallDate first, then (unattended only) the INF's
+/// [SetupParams] UserExecute command, and only then clear SystemSetupInProgress.
+unsafe extern "C" fn SetInstallationCompleted(Unattended: BOOL) {
     let mut hKey: HKEY = core::ptr::null_mut();
     let InProgress: DWORD = 0;
-    let mut InstallDate: DWORD;
-
-    if RegOpenKeyExW(HKEY_LOCAL_MACHINE,
-                       w!("SYSTEM\\Setup") as LPCWSTR,
-                       0,
-                       KEY_WRITE,
-                       &mut hKey) == (ERROR_SUCCESS) as i32
-    {
-        RegSetValueExW(hKey, w!("SystemSetupInProgress") as LPCWSTR, 0, (REG_DWORD) as u32, (&InProgress as *const DWORD) as LPBYTE, core::mem::size_of::<DWORD>() as DWORD);
-        RegCloseKey(hKey);
-    }
+    let InstallDate: DWORD;
 
     if RegOpenKeyExW(HKEY_LOCAL_MACHINE,
                        w!("Software\\Microsoft\\Windows NT\\CurrentVersion") as LPCWSTR,
@@ -3605,6 +3660,37 @@ unsafe extern "C" fn SetInstallationCompleted() {
     {
         InstallDate = time(core::ptr::null_mut()) as DWORD;
         RegSetValueExW(hKey, w!("InstallDate") as LPCWSTR, 0, (REG_DWORD) as u32, (&InstallDate as *const DWORD) as LPBYTE, core::mem::size_of::<DWORD>() as DWORD);
+        RegCloseKey(hKey);
+    }
+
+    if Unattended != 0 {
+        let mut szInf: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        let mut szInfCmd: [WCHAR; MAX_PATH as usize * 4] = [0; MAX_PATH as usize * 4];
+        let mut szCmd: [WCHAR; MAX_PATH as usize * 4] = [0; MAX_PATH as usize * 4];
+
+        GetSetupInfPath(szInf.as_mut_ptr(), szInf.len() as UINT);
+        if GetPrivateProfileStringW(
+            w!("SetupParams") as LPCWSTR,
+            w!("UserExecute") as LPCWSTR,
+            w!("") as LPCWSTR,
+            szInfCmd.as_mut_ptr(),
+            szInfCmd.len() as DWORD,
+            szInf.as_ptr(),
+        ) != 0
+            && szInfCmd[0] != 0
+        {
+            ExpandEnvironmentStringsW(szInfCmd.as_ptr(), szCmd.as_mut_ptr(), szCmd.len() as DWORD);
+            RunCommandAndWait(szCmd.as_mut_ptr());
+        }
+    }
+
+    if RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                       w!("SYSTEM\\Setup") as LPCWSTR,
+                       0,
+                       KEY_WRITE,
+                       &mut hKey) == (ERROR_SUCCESS) as i32
+    {
+        RegSetValueExW(hKey, w!("SystemSetupInProgress") as LPCWSTR, 0, (REG_DWORD) as u32, (&InProgress as *const DWORD) as LPBYTE, core::mem::size_of::<DWORD>() as DWORD);
         RegCloseKey(hKey);
     }
 }
@@ -3630,13 +3716,17 @@ unsafe extern "system" fn FinishDlgProc(
             );
             if (*SetupData).UnattendSetup != 0 {
                 KillTimer(hwndDlg, 1);
-                SetInstallationCompleted();
+                SetInstallationCompleted(TRUE);
                 PostQuitMessage(0);
             }
+
+            // Upstream a4b6fe9630e: make sure the wizard is visible and in front.
+            ShowWindow(GetParent(hwndDlg), SW_SHOW as c_int);
+            SwitchToThisWindow(GetParent(hwndDlg), TRUE);
         }
 
         WM_DESTROY => {
-            SetInstallationCompleted();
+            SetInstallationCompleted(FALSE);
             PostQuitMessage(0);
             return TRUE;
         }
@@ -3668,7 +3758,12 @@ unsafe extern "system" fn FinishDlgProc(
 
             match ((*lpnm).code) as i32 {
                 PSN_SETACTIVE => {
-                    PropSheet_SetWizButtons!(GetParent(hwndDlg), PSWIZB_FINISH);
+                    let hWndParent = GetParent(hwndDlg);
+
+                    // Only "Finish"; hide "Back" and "Next". 300 steps of 50 ms: a 15 s countdown.
+                    PropSheet_SetWizButtons!(hWndParent, PSWIZB_FINISH);
+                    ShowDlgItem(hWndParent, ID_WIZBACK, SW_HIDE);
+                    ShowDlgItem(hWndParent, ID_WIZNEXT, SW_HIDE);
 
                     SendDlgItemMessage(
                         hwndDlg,
@@ -3728,13 +3823,17 @@ unsafe extern "system" fn FinishDlgProc(
             );
             if (*SetupData).UnattendSetup != 0 {
                 KillTimer(hwndDlg, 1);
-                SetInstallationCompleted();
+                SetInstallationCompleted(TRUE);
                 PostQuitMessage(0);
             }
+
+            // Upstream a4b6fe9630e: make sure the wizard is visible and in front.
+            ShowWindow(GetParent(hwndDlg), SW_SHOW as c_int);
+            SwitchToThisWindow(GetParent(hwndDlg), TRUE);
         }
 
         WM_DESTROY => {
-            SetInstallationCompleted();
+            SetInstallationCompleted(FALSE);
             PostQuitMessage(0);
             return (TRUE) as i64;
         }
@@ -3766,7 +3865,12 @@ unsafe extern "system" fn FinishDlgProc(
 
             match ((*lpnm).code) as i32 {
                 PSN_SETACTIVE => {
-                    PropSheet_SetWizButtons!(GetParent(hwndDlg), PSWIZB_FINISH);
+                    let hWndParent = GetParent(hwndDlg);
+
+                    // Only "Finish"; hide "Back" and "Next". 300 steps of 50 ms: a 15 s countdown.
+                    PropSheet_SetWizButtons!(hWndParent, PSWIZB_FINISH);
+                    ShowDlgItem(hWndParent, ID_WIZBACK, SW_HIDE);
+                    ShowDlgItem(hWndParent, ID_WIZNEXT, SW_HIDE);
 
                     SendDlgItemMessage(
                         hwndDlg,
@@ -4635,8 +4739,7 @@ pub unsafe extern "C" fn ProcessSetupInf(
 
     (*pSetupData).hSetupInf = INVALID_HANDLE_VALUE;
 
-    GetSystemDirectoryW(szPath.as_mut_ptr(), _countof!(szPath));
-    wcscat(szPath.as_mut_ptr(), w!("\\$winnt$.inf") as LPCWSTR);
+    GetSetupInfPath(szPath.as_mut_ptr(), _countof!(szPath));
 
     (*pSetupData).hSetupInf = SetupOpenInfFileW(
         szPath.as_ptr(),

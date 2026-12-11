@@ -52,35 +52,19 @@ fn HandleToUlong(h: *mut core::ffi::c_void) -> u32 {
 
 extern "system" {
     pub fn RtlUnicodeStringToAnsiSize(SourceString: *const _UNICODE_STRING) -> u32;
-    pub fn RtlStringCbCopyNW( pszDest: *mut u16, cbDest: usize, pszSrc: *const u16, cbSrc: usize, ) -> i32;
 }
 
 extern "C" {
     pub fn _wcsnicmp(s1: *const u16, s2: *const u16, n: usize) -> i32;
 }
 
-// `RtlStringCbPrintfW` and `RtlStringCbPrintfExW` are NTAPI-cdecl
-// variadic (C va_list). Rust stable disallows user-defined variadic
-// `extern "C" fn` definitions, so we declare them WITH the `...`
-// inside `extern "C" {}` blocks (which IS stable for IMPORTS, not
-// definitions). The call sites pack up to 5 ULONG_PTR-sized args.
-extern "C" {
-    pub fn RtlStringCbPrintfW(
-        pszDest: PWSTR,
-        cbDest: usize,
-        pszFormat: PCWSTR,
-        ...
-    ) -> i32;
-    pub fn RtlStringCbPrintfExW(
-        pszDest: PWSTR,
-        cbDest: usize,
-        ppszDestEnd: *mut PWSTR,
-        pcbRemaining: *mut usize,
-        dwFlags: u32,
-        pszFormat: PCWSTR,
-        ...
-    ) -> i32;
-}
+// ntstrsafe.h and ntddk.h's RtlInitEmptyUnicodeString are FORCEINLINE, so no object defines
+// them. They were a hand C shim (usersrv_rust_strsafe_shim.c) until 2026-12-10, whose printf
+// forms ignored dwFlags and misreported the remainder on truncation; strsafe-rust's port of the
+// header is the faithful one, and its printf forms are macros, so no variadic definition is needed.
+use strsafe_rust::ntstrsafe::RtlStringCbCopyNW;
+use strsafe_rust::{RtlStringCbPrintfExW, RtlStringCbPrintfW};
+use winsrv_sys::nt::RtlInitEmptyUnicodeString;
 
 // `_scwprintf(fmt, ...)` returns the wide-char count that would be
 // written for the formatted string. Rust stable can't host variadic
@@ -664,7 +648,7 @@ unsafe fn UserpFormatMessages(
     (*CaptionStringU).Length = 0;
     (*CaptionStringU).Buffer.write(0);
 
-    RtlStringCbPrintfW(
+    RtlStringCbPrintfW!(
         (*CaptionStringU).Buffer,
         (*CaptionStringU).MaximumLength as usize,
         w!("%wZ%wZ - %wZ").as_ptr() as PCWSTR,
@@ -711,7 +695,7 @@ unsafe fn UserpFormatMessages(
             pszBuffer = (*TextStringU).Buffer;
             cszBuffer = (*TextStringU).MaximumLength as usize;
 
-            RtlStringCbPrintfW(
+            RtlStringCbPrintfW!(
                 pszBuffer,
                 cszBuffer,
                 pszUnknownHardError.as_ptr(),
@@ -853,7 +837,7 @@ unsafe fn UserpFormatMessages(
         cszBuffer = (*TextStringU).MaximumLength as usize;
 
         if FormatString.is_null() {
-            RtlStringCbPrintfW(
+            RtlStringCbPrintfW!(
                 pszBuffer,
                 cszBuffer,
                 pszUnknownHardError.as_ptr(),
@@ -864,7 +848,7 @@ unsafe fn UserpFormatMessages(
                 Parameters[3],
             );
         } else {
-            RtlStringCbPrintfExW(
+            RtlStringCbPrintfExW!(
                 pszBuffer,
                 cszBuffer,
                 &mut pszBuffer,
@@ -879,7 +863,7 @@ unsafe fn UserpFormatMessages(
 
             if (*Message).Status == STATUS_UNHANDLED_EXCEPTION {
                 if (*Message).ValidResponseOptions == OptionOk || (*Message).ValidResponseOptions == OptionOkCancel {
-                    RtlStringCbPrintfExW(
+                    RtlStringCbPrintfExW!(
                         pszBuffer,
                         cszBuffer,
                         &mut pszBuffer,
@@ -890,7 +874,7 @@ unsafe fn UserpFormatMessages(
                     );
                 }
                 if (*Message).ValidResponseOptions == OptionOkCancel {
-                    RtlStringCbPrintfExW(
+                    RtlStringCbPrintfExW!(
                         pszBuffer,
                         cszBuffer,
                         &mut pszBuffer,
@@ -908,7 +892,7 @@ unsafe fn UserpFormatMessages(
                 .as_ptr() as *const i8,
             code,
         );
-        RtlStringCbPrintfW(
+        RtlStringCbPrintfW!(
             (*TextStringU).Buffer,
             (*TextStringU).MaximumLength as usize,
             pszExceptionHardError.as_ptr(),

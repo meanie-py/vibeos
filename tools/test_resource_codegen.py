@@ -2,9 +2,7 @@
 
 import hashlib
 import json
-import shlex
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -122,79 +120,6 @@ def test_later_arch_failure_leaves_all_destinations_untouched(project):
     assert not (first.parent / "ntdll-amd64.rc.res").exists()
 
 
-def database(root, *, arguments=True, canonical=True):
-    rows = []
-    for stem, source in [
-        ("basesrv", "subsystems/win/basesrv/basesrv.rc"),
-        ("services", "base/system/services/services.rc"),
-        ("userinit", "base/system/userinit/userinit.rc"),
-        ("winlogon", "base/system/winlogon/winlogon.rc"),
-    ]:
-        put(root, source, "resource source")
-        prefix = "/tmp/vibeos" if canonical else str(root)
-        command = [
-            f"{prefix}/.build-tools/llvm-mingw/bin/i686-w64-mingw32-windres",
-            f"{stem}_res.dir/unused",
-            f"{prefix}/{source}",
-            "old-output.res",
-        ]
-        row: dict[str, object] = {"file": source, "directory": prefix}
-        row["arguments" if arguments else "command"] = command if arguments else shlex.join(command)
-        rows.append(row)
-    put(root, "build-i386/compile_commands.json", json.dumps(rows))
-    return rows
-
-
-@pytest.mark.parametrize("arguments,canonical", [(True, True), (False, True), (False, False)])
-def test_committed_replay_rebases_to_local_checkout_and_preserves_argv(
-    project, arguments, canonical
-):
-    database(project, arguments=arguments, canonical=canonical)
-    result = run(project, "committed-res", "--arch", "i386")
-    assert result.returncode == 0, result.stderr
-    for stem in ["basesrv", "services", "userinit", "winlogon"]:
-        target = project / f"sdk/lib/rust/{stem}-cargo/data/{stem}-i386.rc.res"
-        assert target.read_bytes() == b"\0RESOURCE\0"
-
-
-def test_incomplete_database_is_diagnostic_json_but_generation_fails(project):
-    put(project, "build-i386/compile_commands.json", "[]")
-    result = run(project, "committed-res", "--arch", "i386", "--jobs-json")
-    assert result.returncode == 0, result.stderr
-    data = json.loads(result.stdout)
-    assert data["jobs"] == [] and data["messages"].count("NO compile_commands entry") == 4
-    assert run(project, "committed-res", "--arch", "i386").returncode == 2
-
-
-def test_absent_database_reports_null_and_generation_fails(project):
-    result = run(project, "committed-res", "--arch", "i386", "--jobs-json")
-    assert result.returncode == 0 and json.loads(result.stdout)["jobs"] is None
-    assert run(project, "committed-res", "--arch", "i386").returncode == 2
-
-
-def test_foreign_working_directory_is_rejected(project, tmp_path):
-    rows = database(project)
-    foreign = tmp_path / "sibling"
-    foreign.mkdir()
-    for row in rows:
-        row["directory"] = str(foreign)
-    put(project, "build-i386/compile_commands.json", json.dumps(rows))
-    result = run(project, "committed-res", "--arch", "i386")
-    assert result.returncode == 2 and b"not in this checkout" in result.stderr
-
-
-def test_foreign_source_is_rejected(project, tmp_path):
-    rows = database(project)
-    foreign = put(tmp_path, "other-lane/source.rc", "foreign")
-    for row in rows:
-        argv = row["arguments"]
-        assert isinstance(argv, list)
-        argv[-2] = str(foreign)
-    put(project, "build-i386/compile_commands.json", json.dumps(rows))
-    result = run(project, "committed-res", "--arch", "i386")
-    assert result.returncode == 2 and b"source resolves outside checkout" in result.stderr
-
-
 def test_foreign_generated_include_is_rejected(project, tmp_path):
     build = project / "build-i386"
     foreign = tmp_path / "other-lane-build"
@@ -212,18 +137,6 @@ def test_foreign_message_sidecar_is_rejected(project, tmp_path):
     assert result.returncode == 2 and b"message sidecar resolves outside" in result.stderr
 
 
-def test_legacy_committed_recipe_query_uses_callers_checkout(project):
-    rows = database(project)
-    result = subprocess.run(
-        [sys.executable, str(REPO / "tools/gen_committed_res.py"), "--arch", "i386", "--jobs-json"],
-        cwd=project,
-        capture_output=True,
-    )
-    assert result.returncode == 0, result.stderr
-    jobs = json.loads(result.stdout)["jobs"]
-    assert len(jobs) == 4 and jobs[0][2] == rows[0]["arguments"]
-
-
 @pytest.mark.parametrize(
     "args",
     [
@@ -232,7 +145,6 @@ def test_legacy_committed_recipe_query_uses_callers_checkout(project):
         ["ntdll-res", "--arch", "invalid"],
         ["win32k-res", "--arch", "i386", "--module", "ntdll"],
         ["ntdll-res", "--arch", "i386", "--module", "invalid"],
-        ["committed-res", "--arch", "i386", "--module", "ntdll"],
     ],
 )
 def test_invalid_resource_selection_fails(project, args):

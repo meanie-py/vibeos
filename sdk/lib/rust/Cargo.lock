@@ -119,6 +119,7 @@ dependencies = [
  "acpica-sys",
  "ntkrnl-sys",
  "panic-common",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -216,11 +217,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "advapi32_vista-rust"
+version = "0.1.0"
+dependencies = [
+ "advapi32-sys",
+ "ntdll-sys",
+ "panic-common",
+ "winedebug-rust",
+]
+
+[[package]]
 name = "advpack-cargo"
 version = "0.1.0"
 dependencies = [
  "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "advpack-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -254,6 +276,18 @@ version = "0.1.0"
 dependencies = [
  "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "amstream-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -595,8 +629,19 @@ dependencies = [
 name = "bcrypt-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "bcrypt-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -773,6 +818,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "win32macros-rust",
  "winedebug-rust",
 ]
 
@@ -964,6 +1010,7 @@ version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
  "ntkrnl-sys",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -1330,6 +1377,7 @@ version = "0.1.0"
 dependencies = [
  "libm",
  "musl-math",
+ "varargs-rust",
 ]
 
 [[package]]
@@ -1456,6 +1504,7 @@ version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
  "ntkrnl-sys",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -2143,7 +2192,7 @@ dependencies = [
 name = "d3dx9_24-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2151,7 +2200,7 @@ dependencies = [
 name = "d3dx9_25-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2159,7 +2208,7 @@ dependencies = [
 name = "d3dx9_26-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2167,7 +2216,7 @@ dependencies = [
 name = "d3dx9_27-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2175,7 +2224,7 @@ dependencies = [
 name = "d3dx9_28-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2183,7 +2232,7 @@ dependencies = [
 name = "d3dx9_29-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2191,7 +2240,7 @@ dependencies = [
 name = "d3dx9_30-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2199,7 +2248,7 @@ dependencies = [
 name = "d3dx9_31-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2207,7 +2256,7 @@ dependencies = [
 name = "d3dx9_32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2215,7 +2264,7 @@ dependencies = [
 name = "d3dx9_33-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2223,7 +2272,7 @@ dependencies = [
 name = "d3dx9_34-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2231,7 +2280,7 @@ dependencies = [
 name = "d3dx9_35-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2239,15 +2288,28 @@ dependencies = [
 name = "d3dx9_36-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "d3dx9_36-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
 ]
 
 [[package]]
 name = "d3dx9_37-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2255,7 +2317,7 @@ dependencies = [
 name = "d3dx9_38-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2263,7 +2325,7 @@ dependencies = [
 name = "d3dx9_39-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2271,7 +2333,7 @@ dependencies = [
 name = "d3dx9_40-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2279,7 +2341,7 @@ dependencies = [
 name = "d3dx9_41-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2287,7 +2349,7 @@ dependencies = [
 name = "d3dx9_42-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2295,7 +2357,7 @@ dependencies = [
 name = "d3dx9_43-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2305,6 +2367,17 @@ version = "0.1.0"
 dependencies = [
  "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "d3dxof-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -2583,6 +2656,17 @@ version = "0.1.0"
 dependencies = [
  "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "devenum-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -3028,6 +3112,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dpvoice-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "dpwsockx-cargo"
 version = "0.1.0"
 dependencies = [
@@ -3052,8 +3147,16 @@ dependencies = [
 name = "drmk-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "drmk-rust"
+version = "0.1.0"
+dependencies = [
+ "ntkrnl-sys",
+ "panic-common",
 ]
 
 [[package]]
@@ -3199,8 +3302,20 @@ dependencies = [
 name = "dxdiagn-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "dxdiagn-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -3461,6 +3576,7 @@ dependencies = [
  "explorer-sys",
  "ntdll-sys",
  "panic-common",
+ "win32macros-rust",
  "winsrv-sys",
 ]
 
@@ -3815,6 +3931,7 @@ dependencies = [
  "cmboot-rust",
  "ntkrnl-sys",
  "va-slots-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -3913,6 +4030,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "fusion-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -4264,8 +4393,19 @@ dependencies = [
 name = "hnetcfg-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "hnetcfg-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -4507,8 +4647,20 @@ dependencies = [
 name = "inetcomm-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "inetcomm-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -5027,6 +5179,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "unorm-rust",
+ "win32macros-rust",
  "winedebug-rust",
  "winelist-rust",
  "winetrace-shim",
@@ -5106,6 +5259,7 @@ dependencies = [
  "ntkrnl-sys",
  "panic-common",
  "slist",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -5211,7 +5365,7 @@ dependencies = [
 name = "lfbbvid-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -5431,6 +5585,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lpk-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "lsa-stub"
 version = "0.1.0"
 dependencies = [
@@ -5559,8 +5724,20 @@ checksum = "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d"
 name = "mapi32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "mapi32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -5584,8 +5761,19 @@ dependencies = [
 name = "mciavi32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "mciavi32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -6072,8 +6260,19 @@ dependencies = [
 name = "mpr-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "mpr-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -6097,8 +6296,19 @@ dependencies = [
 name = "msacm32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "msacm32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -6273,6 +6483,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "win32macros-rust",
  "winlogon-sys",
 ]
 
@@ -6646,8 +6857,20 @@ dependencies = [
 name = "msvfw32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "msvfw32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -7334,8 +7557,19 @@ dependencies = [
 name = "ntlanman-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "ntlanman-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -7391,6 +7625,7 @@ dependencies = [
  "ntkrnl-sys",
  "ntprintf",
  "ntprintf_w",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -8030,8 +8265,19 @@ dependencies = [
 name = "profmap-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "profmap-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -8130,11 +8376,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "qcap-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "qedit-cargo"
 version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "qedit-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -8593,6 +8861,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpcrt4-ndr-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "win32macros-rust",
+]
+
+[[package]]
+name = "rpcrt4-ndr32-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "rpcrt4-rust"
 version = "0.1.0"
 dependencies = [
@@ -8658,6 +8942,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "rshell-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -9119,8 +9415,20 @@ dependencies = [
 name = "scrrun-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "scrrun-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -9564,6 +9872,18 @@ dependencies = [
  "va-slots-rust",
  "win32macros-rust",
  "winedebug-rust",
+]
+
+[[package]]
+name = "shellbars-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -11038,6 +11358,7 @@ version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
  "panic-common",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -11451,8 +11772,19 @@ dependencies = [
 name = "verifier-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "verifier-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -11596,8 +11928,19 @@ dependencies = [
 name = "wbemdisp-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "wbemdisp-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -11839,6 +12182,7 @@ dependencies = [
  "ntkrnl-sys",
  "ntprintf",
  "ntprintf_w",
+ "strsafe-rust",
  "win32k-sys",
  "win32macros-rust",
 ]
@@ -12183,6 +12527,7 @@ dependencies = [
  "concfg-rust",
  "ntdll-sys",
  "panic-common",
+ "strsafe-rust",
  "wcwidth-rust",
  "winsrv-sys",
 ]
@@ -12273,6 +12618,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "win32macros-rust",
  "winedebug-rust",
 ]
 
@@ -12290,6 +12636,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "win32macros-rust",
  "winedebug-rust",
 ]
 

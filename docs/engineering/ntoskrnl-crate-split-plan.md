@@ -129,7 +129,7 @@ runtime-assembly pattern is what made config (and the core generally) severable 
 Several tools hardcode `sdk/lib/rust/ntoskrnl-rust/src` as their sole root; extracting a
 subsystem silently DROPS it from coverage (a silent-degradation regression). Fixed via a
 single source of truth, **`tools/kernel_crate_roots.py`** (`KERNEL_CRATE_SRC_ROOTS`),
-consumed by `lint_kernel.py` / `verify_signatures.py` (`verify_ffi.py` already globs every
+consumed by the `lint_kernel` lint / `verify_signatures` (the `verify_ffi` lint already globs every
 `*/src`). When you extract, add the new `src` there AND to
 `scan_duplicate_symbols.py::KERNEL_LINK_CRATES`. Also re-check the **full** lint suite after
 each extraction — findings just *relocate* (e.g. `scan_ob_refcount` OBREF_LEAK_RETURN moved

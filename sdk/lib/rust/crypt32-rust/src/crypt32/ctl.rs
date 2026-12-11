@@ -1,3 +1,4 @@
+use crate::crypt32::store::CertControlStore;
 use crate::crypt32::proplist::ContextPropertyList_EnumPropIDs;
 use crate::crypt32::proplist::ContextPropertyList_FindProperty;
 use crate::crypt32::proplist::ContextPropertyList_RemoveProperty;
@@ -206,8 +207,17 @@ pub unsafe extern "system" fn CertAddCTLContextToStore(
                 },
                 (TRUE as i32),
             );
-            if ret != 0 && !ppStoreContext.is_null() {
-                *ppStoreContext = context_ptr(ret_ctx) as PCCTL_CONTEXT;
+            if ret != 0 {
+                // wine-11.x: a persisted store (registry/file) writes the change now
+                CertControlStore(
+                    hCertStore,
+                    CERT_STORE_CTRL_COMMIT_FORCE_FLAG,
+                    CERT_STORE_CTRL_COMMIT,
+                    core::ptr::null(),
+                );
+                if !ppStoreContext.is_null() {
+                    *ppStoreContext = context_ptr(ret_ctx) as PCCTL_CONTEXT;
+                }
             }
         } else if !ppStoreContext.is_null() {
             *ppStoreContext = CertDuplicateCTLContext(toAdd);
@@ -474,6 +484,13 @@ pub unsafe extern "system" fn CertDeleteCTLFromStore(pCtlContext: PCCTL_CONTEXT)
         core::ptr::addr_of_mut!((*ctl).base),
     );
     if ret != 0 {
+        // wine-11.x: a persisted store (registry/file) writes the deletion now
+        CertControlStore(
+            hcs as HCERTSTORE,
+            CERT_STORE_CTRL_COMMIT_FORCE_FLAG,
+            CERT_STORE_CTRL_COMMIT,
+            core::ptr::null(),
+        );
         ret = CertFreeCTLContext(pCtlContext);
     }
     return ret;

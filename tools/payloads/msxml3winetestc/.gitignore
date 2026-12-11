@@ -1,6 +1,8 @@
 msxml3_c-*.dll
 msxml3_winetest_c-*.exe
-regsvr32-*.exe
 msxmlb-*.dll
 msxmld-*.dll
 msxmlf-*.dll
+regsvr32-*.exe
+winetest-suites-*.txt
+winetest-skip-*.txt

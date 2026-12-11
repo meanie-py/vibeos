@@ -52,6 +52,20 @@ _TEMPLATE = (
     r"(?P<args>[^;]*?)\); \}"
 )
 _BLOCK = re.compile(_TEMPLATE.replace(" ", r"\s*"), re.S)
+# ...and it may drop the two locals altogether, passing the class and the channel straight to
+# the call: `ros_dbg_log(__WINE_DBCL_TRACE, __wine_dbch___default, ..)` (ole32's wine-11.19
+# stg_prop re-buy, three blocks the template above left as unresolved names).
+_INLINE_TEMPLATE = (
+    r"\bif (?P<cond>[^{};]*?) \{ "
+    r"ros_dbg_log\( __WINE_DBCL_(?P<cls>TRACE|WARN|FIXME|ERR)(?: as \w+)?, "
+    r"(?:&raw mut |addr_of_mut!\()?__wine_dbch___default\)?, "
+    rf"{_CSTR}, "
+    rf"{_CSTR}, "
+    rf"\d+(?: as {_C}|i32)?, "
+    rf"b\"(?P<fmt>(?:\\.|[^\"\\])*)\\0\"{_PTR},?"
+    r"(?P<args>[^;]*?)\); \}"
+)
+_BLOCK_INLINE = re.compile(_INLINE_TEMPLATE.replace(" ", r"\s*"), re.S)
 
 
 def _cond_ok(cond: str, cls: str) -> bool:
@@ -87,7 +101,8 @@ def fold(text: str) -> tuple[str, int]:
             return "{ " + call + " }"
         return call
 
-    return _BLOCK.sub(one, text), count
+    text = _BLOCK.sub(one, text)
+    return _BLOCK_INLINE.sub(one, text), count
 
 
 # The scaffolding a translated module declares for the expanded blocks: the enum value as a

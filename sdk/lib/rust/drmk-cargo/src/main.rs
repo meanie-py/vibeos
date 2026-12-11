@@ -1,8 +1,5 @@
-//! Empty bin shell: the PE's entry (the CRT startup, DllMain, DriverEntry) is in the
-//! linked body, and nothing here runs. Cargo needs a `main.rs` to drive the link.
-//!
-//! The handler is panic_common only where cmake's link carried the body's handler;
-//! elsewhere panic-lean, which keeps all of `core` out of a module that cannot panic.
+//! Empty bin shell: drmk.sys has no code of its own beyond the seven drmk.spec exports,
+//! which come from libdrmk_rust.a. Cargo needs a `main.rs` to drive the link.
 
 #![no_std]
 #![no_main]
@@ -10,6 +7,5 @@
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
-    let _ = info;
-    panic_lean::panic_fastfail()
+    panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }

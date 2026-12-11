@@ -223,16 +223,9 @@ fn main() {
     // same guard) + the scanf trampoline (stdarg/stddef only). Each verified
     // disasm-identical vs the header build (WS1 harness). Moving them empties
     // cntpr_residue → ntdll drops c_from_compile_db entirely.
+    // The printf shells, va_list and `...` alike, are Rust now: cnt-rust
+    // cabi/printf_shells.rs (the `...` ones as varargs-rust va_entry! thunks, 2026-12-10).
     ndll_shims.extend_from_slice(&[
-        "sdk/lib/crt/printf/sprintf.c",
-        "sdk/lib/crt/printf/swprintf.c",
-        "sdk/lib/crt/printf/_swprintf.c",
-        "sdk/lib/crt/printf/vsprintf.c",
-        "sdk/lib/crt/printf/_snprintf.c",
-        "sdk/lib/crt/printf/_snwprintf.c",
-        "sdk/lib/crt/printf/_vsnprintf.c",
-        "sdk/lib/crt/printf/_vsnwprintf.c",
-        "sdk/lib/crt/printf/_vscwprintf.c",
         "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
     ]);
 

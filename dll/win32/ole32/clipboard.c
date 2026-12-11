@@ -1903,6 +1903,9 @@ static inline HRESULT get_clipbrd_window(ole_clipbrd *clipbrd, HWND *wnd)
     /* The clipboard window can get destroyed if the  thread that created it dies so we may need to create it again */
     if (!IsWindow(clipbrd->window))
         clipbrd->window = create_clipbrd_window();
+#else
+    if ( clipbrd->window && !IsWindow(clipbrd->window) )
+        clipbrd->window = NULL;
 #endif
 
     if ( !clipbrd->window )

@@ -98,6 +98,20 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
     if arch not in _OVMF:
         return []
     code, template = _OVMF[arch]
+    if code.parent == QEMU_DIR:
+        # Our firmware is not in git; provision it from the pinned store (qemu/firmware.sh).
+        for blob in (code, template):
+            subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    'source "$1" && ensure_firmware "$2"',
+                    "_",
+                    str(QEMU_DIR / "firmware.sh"),
+                    blob.name,
+                ],
+                check=True,
+            )
     raw, vars_ = work_dir / "ovmf_vars.fd", work_dir / "ovmf_vars.qcow2"
     shutil.copy2(template, raw)
     subprocess.run(

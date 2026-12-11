@@ -47,7 +47,7 @@ pub unsafe extern "system" fn locintrf_Constructor(
     Interface: PINTERFACE,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"locintrf_Constructor\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/bus/pcix/intrface/locintrf.c\0".as_ptr()
             as *const core::ffi::c_char,

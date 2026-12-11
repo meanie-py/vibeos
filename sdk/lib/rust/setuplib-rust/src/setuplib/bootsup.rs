@@ -1258,6 +1258,9 @@ unsafe extern "C" fn InstallMbrBootCodeToDisk(
     );
 }
 
+/// SYSTEM | HIDDEN | READONLY for the FreeLoader files (upstream f94c10416ee).
+const PROTECT_ATTRIBS: ULONG = FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_READONLY;
+
 unsafe extern "C" fn InstallBootloaderFiles(
     SystemRootPath: PCUNICODE_STRING,
     SourceRootPath: PCUNICODE_STRING,
@@ -1299,6 +1302,9 @@ unsafe extern "C" fn InstallBootloaderFiles(
         return Status;
     }
 
+    // Upstream f94c10416ee: protect the file; optional, so errors are ignored.
+    crate::setuplib::filesup::SetupSetFileAttributes(DstPath.as_ptr(), PROTECT_ATTRIBS);
+
     CombinePaths(
         SrcPath.as_mut_ptr(),
         (ARRAYSIZE!(SrcPath)) as _,
@@ -1331,6 +1337,9 @@ unsafe extern "C" fn InstallBootloaderFiles(
         );
         return Status;
     }
+
+    // Upstream f94c10416ee: protect the file; optional, so errors are ignored.
+    crate::setuplib::filesup::SetupSetFileAttributes(DstPath.as_ptr(), PROTECT_ATTRIBS);
 
     return STATUS_SUCCESS;
 }

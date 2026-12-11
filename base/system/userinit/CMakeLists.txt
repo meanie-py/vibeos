@@ -7,17 +7,13 @@
 # runs. Keep both .c on disk (never delete the C — translation philosophy).
 
 # userinit.rc is LOAD-BEARING (application manifest + IDB_ROSLOGO logo bitmaps +
-# localized dialogs), so unlike lsass it cannot be omitted. Keep cmake compiling
-# it via a resource-only OBJECT library; the cargo link reuses the .res through
-# reactos-link .resource_built(). (This is the reusable .res pattern for the GUI
-# spine binaries.)
+# localized dialogs), so unlike lsass it cannot be omitted. userinit-cargo compiles
+# it in-cargo through reactos-link's .rc(); there is no cmake resource target and
+# no committed .res.
 
 # The CRT statics + libwine.a the cargo link reuses live in sdk/lib,
 # which configure after base/, so DEPENDS on their .a FILE paths for
 # parallel-build ordering. The 7 import libs are generated in-cargo from .spec.
-# The .rc is now compiled IN-cargo (resource_from_rc replays the userinit_res
-# windres command), so the .res is no longer reused — but the userinit_res
-# OBJECT lib stays (EXTRA_DEPENDS below) to populate compile_commands.json.
 
 add_cargo_module(userinit userinit-cargo userinit.exe
     KIND win32exe

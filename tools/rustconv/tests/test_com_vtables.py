@@ -120,3 +120,16 @@ def test_a_capitalized_parameter_cannot_be_read_as_a_constant_pattern():
     impls = com_vtables.methods(island)
     assert "pub unsafe fn Help(&mut self, Unknown_: ULONG) -> HRESULT {" in impls
     assert "Some(f) => f(self, Unknown_)," in impls
+
+
+def test_a_parameter_named_f_does_not_shadow_the_slot():
+    island = (
+        "#[repr(C)]\npub struct IFoo {\n    pub lpVtbl: *mut IFooVtbl,\n}\n"
+        "#[repr(C)]\npub struct IFooVtbl {\n"
+        "    pub QueryInterface: ::core::option::Option<unsafe extern \"system\" fn(This: *mut IFoo, riid: *const IID, ppvObject: *mut *mut c_void) -> HRESULT>,\n"
+        "    pub AllowViewResize: ::core::option::Option<unsafe extern \"system\" fn(This: *mut IFoo, f: BOOL) -> HRESULT>,\n"
+        "}\n"
+    )
+    impls = com_vtables.methods(island)
+    assert "Some(__slot) => __slot(self, f)," in impls
+    assert "Some(f) => f(self, riid, ppvObject)," in impls

@@ -30,18 +30,18 @@ pub type ptrdiff_t = isize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -84,7 +84,7 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
 // <assert.h>-style `assert!`: win32macros_rust's, forwarded so it beats core's prelude `assert!`.
 macro_rules! assert {
     ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };
@@ -219,7 +219,9 @@ pub const DXGI_FORMAT_X32_TYPELESS_G8X24_UINT: DXGI_FORMAT = DXGI_FORMAT_DXGI_FO
 pub const DXGI_FORMAT_YUY2: DXGI_FORMAT = DXGI_FORMAT_DXGI_FORMAT_YUY2; // island enum // gen:546ebe0b0df7
 pub const DXGI_FRAME_LATENCY_MAX: dxgi_frame_latency = dxgi_frame_latency_DXGI_FRAME_LATENCY_MAX; // island enum // gen:146267b713bd
 pub const DXGI_GPU_PREFERENCE_UNSPECIFIED: DXGI_GPU_PREFERENCE = DXGI_GPU_PREFERENCE_DXGI_GPU_PREFERENCE_UNSPECIFIED; // island enum // gen:03b006c729cb
+pub const DXGI_MODE_SCALING_STRETCHED: DXGI_MODE_SCALING = DXGI_MODE_SCALING_DXGI_MODE_SCALING_STRETCHED; // island enum // gen:b6205c2df574
 pub const DXGI_MODE_SCALING_UNSPECIFIED: DXGI_MODE_SCALING = DXGI_MODE_SCALING_DXGI_MODE_SCALING_UNSPECIFIED; // island enum // gen:2a2757c8455c
+pub const DXGI_MODE_SCANLINE_ORDER_LOWER_FIELD_FIRST: DXGI_MODE_SCANLINE_ORDER = DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_LOWER_FIELD_FIRST; // island enum // gen:b2e84174275c
 pub const DXGI_MODE_SCANLINE_ORDER_PROGRESSIVE: DXGI_MODE_SCANLINE_ORDER = DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_PROGRESSIVE; // island enum // gen:092dd8cf0590
 pub const DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED: DXGI_MODE_SCANLINE_ORDER = DXGI_MODE_SCANLINE_ORDER_DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED; // island enum // gen:b422afff7ca2
 pub const DXGI_SCALING_NONE: DXGI_SCALING = DXGI_SCALING_DXGI_SCALING_NONE; // island enum // gen:9813c54d8f9d
@@ -232,6 +234,7 @@ pub const DXGI_SWAP_EFFECT_DISCARD: DXGI_SWAP_EFFECT = DXGI_SWAP_EFFECT_DXGI_SWA
 pub const DXGI_SWAP_EFFECT_FLIP_DISCARD: DXGI_SWAP_EFFECT = DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_FLIP_DISCARD; // island enum // gen:66df43b7dcf3
 pub const DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL: DXGI_SWAP_EFFECT = DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL; // island enum // gen:521407dac0ed
 pub const DXGI_SWAP_EFFECT_SEQUENTIAL: DXGI_SWAP_EFFECT = DXGI_SWAP_EFFECT_DXGI_SWAP_EFFECT_SEQUENTIAL; // island enum // gen:a4b0188fd09f
+pub const LONG_MAX: u32 = 2147483647; // msi-rust/src/types_amd64.rs // gen:a76c5752b9d5
 pub const VKD3D_STRUCTURE_TYPE_IMAGE_RESOURCE_CREATE_INFO: vkd3d_structure_type = vkd3d_structure_type_VKD3D_STRUCTURE_TYPE_IMAGE_RESOURCE_CREATE_INFO; // island enum // gen:ee2f738f6d85
 pub const VK_ACCESS_TRANSFER_WRITE_BIT: VkAccessFlagBits = VkAccessFlagBits_VK_ACCESS_TRANSFER_WRITE_BIT; // island enum // gen:5bad8884f2b0
 pub const VK_COLOR_SPACE_SRGB_NONLINEAR_KHR: VkColorSpaceKHR = VkColorSpaceKHR_VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; // island enum // gen:310b92705522
@@ -319,6 +322,7 @@ pub const WINED3DFMT_D32_FLOAT: wined3d_format_id = wined3d_format_id_WINED3DFMT
 pub const WINED3DFMT_D32_FLOAT_S8X24_UINT: wined3d_format_id = wined3d_format_id_WINED3DFMT_D32_FLOAT_S8X24_UINT; // island enum // gen:8e1b483ba3ab
 pub const WINED3DFMT_G8R8_G8B8_UNORM: wined3d_format_id = wined3d_format_id_WINED3DFMT_G8R8_G8B8_UNORM; // island enum // gen:e7643f36a3b2
 pub const WINED3DFMT_NV12: wined3d_format_id = wined3d_format_id_WINED3DFMT_NV12; // island enum // gen:740135c26db6
+pub const WINED3DFMT_NV12_PLANAR: wined3d_format_id = wined3d_format_id_WINED3DFMT_NV12_PLANAR; // island enum // gen:cef99188db40
 pub const WINED3DFMT_R10G10B10A2_TYPELESS: wined3d_format_id = wined3d_format_id_WINED3DFMT_R10G10B10A2_TYPELESS; // island enum // gen:8c03a133429c
 pub const WINED3DFMT_R10G10B10A2_UINT: wined3d_format_id = wined3d_format_id_WINED3DFMT_R10G10B10A2_UINT; // island enum // gen:efd52b485d52
 pub const WINED3DFMT_R10G10B10A2_UNORM: wined3d_format_id = wined3d_format_id_WINED3DFMT_R10G10B10A2_UNORM; // island enum // gen:1c4034896072
@@ -391,6 +395,7 @@ pub const WINED3D_MULTISAMPLE_NONE: wined3d_multisample_type = wined3d_multisamp
 pub const WINED3D_RTYPE_BUFFER: wined3d_resource_type = wined3d_resource_type_WINED3D_RTYPE_BUFFER; // island enum // gen:8443940bf9c4
 pub const WINED3D_RTYPE_TEXTURE_1D: wined3d_resource_type = wined3d_resource_type_WINED3D_RTYPE_TEXTURE_1D; // island enum // gen:cfcea9995bc2
 pub const WINED3D_RTYPE_TEXTURE_2D: wined3d_resource_type = wined3d_resource_type_WINED3D_RTYPE_TEXTURE_2D; // island enum // gen:de40c3024d68
+pub const WINED3D_RTYPE_TEXTURE_3D: wined3d_resource_type = wined3d_resource_type_WINED3D_RTYPE_TEXTURE_3D; // island enum // gen:7752a0d240c9
 pub const WINED3D_SCANLINE_ORDERING_PROGRESSIVE: wined3d_scanline_ordering = wined3d_scanline_ordering_WINED3D_SCANLINE_ORDERING_PROGRESSIVE; // island enum // gen:c1eaa2460a37
 pub const WINED3D_SCANLINE_ORDERING_UNKNOWN: wined3d_scanline_ordering = wined3d_scanline_ordering_WINED3D_SCANLINE_ORDERING_UNKNOWN; // island enum // gen:7774b8a98afe
 pub const WINED3D_SWAP_EFFECT_DISCARD: wined3d_swap_effect = wined3d_swap_effect_WINED3D_SWAP_EFFECT_DISCARD; // island enum // gen:7f0e42311775
@@ -404,60 +409,10 @@ extern "C" {
     pub fn qsort( _Base: *mut ::core::ffi::c_void, _NumOfElements: usize, _SizeOfElements: usize, _PtFuncCompare: ::core::option::Option< unsafe extern "C" fn( arg1: *const ::core::ffi::c_void, arg2: *const ::core::ffi::c_void, ) -> ::core::ffi::c_int, >, ); // tftpd-rust/src/types_i386.rs // gen:d097b5aa8efd
     pub fn realloc(_Memory: *mut ::core::ffi::c_void, _NewSize: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:005a307f30f1
     pub fn wine_dbg_sprintf(format: *const ::core::ffi::c_char, ...) -> *const ::core::ffi::c_char; // winegdi-rust/src/types_i386.rs // gen:64f2d13938b7
-    pub fn wined3d_adapter_get_identifier( adapter: *const wined3d_adapter, flags: u32, identifier: *mut wined3d_adapter_identifier, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:c047dcc117b8
-    pub fn wined3d_adapter_get_output( adapter: *const wined3d_adapter, idx: ::core::ffi::c_uint, ) -> *mut wined3d_output; // d3d8-rust/src/types_i386.rs // gen:59be8e891288
-    pub fn wined3d_adapter_get_output_count(adapter: *const wined3d_adapter) -> ::core::ffi::c_uint; // d3d8-rust/src/types_i386.rs // gen:8c615b29402e
-    pub fn wined3d_adapter_get_video_memory_info( adapter: *const wined3d_adapter, node_idx: ::core::ffi::c_uint, group: ::core::ffi::c_uint, info: *mut wined3d_video_memory_info, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:13388e7a27d0
-    pub fn wined3d_adapter_register_budget_change_notification( adapter: *const wined3d_adapter, event: HANDLE, cookie: *mut DWORD, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:b279953e8edc
-    pub fn wined3d_adapter_unregister_budget_change_notification(cookie: DWORD) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:96c4bca0a71d
-    pub fn wined3d_buffer_decref(buffer: *mut wined3d_buffer) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:0dd95e15951a
-    pub fn wined3d_create(flags: u32) -> *mut wined3d; // d3d8-rust/src/types_i386.rs // gen:4c851633f340
-    pub fn wined3d_decref(wined3d: *mut wined3d) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:60605da98333
-    pub fn wined3d_device_create( wined3d: *mut wined3d, adapter: *mut wined3d_adapter, device_type: ::core::ffi::c_uint, focus_window: HWND, behaviour_flags: ::core::ffi::c_uint, surface_alignment: BYTE, feature_levels: *const wined3d_feature_level, feature_level_count: ::core::ffi::c_uint, device_parent: *mut wined3d_device_parent, device: *mut *mut wined3d_device, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:6ef4b7efa4d1
-    pub fn wined3d_device_decref(device: *mut wined3d_device) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:3021ece9ac98
-    pub fn wined3d_device_get_max_frame_latency( device: *const wined3d_device, ) -> ::core::ffi::c_uint; // d3d8-rust/src/types_i386.rs // gen:c353f79c9520
-    pub fn wined3d_device_set_max_frame_latency( device: *mut wined3d_device, max_frame_latency: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:3f73a0d1fc94
-    pub fn wined3d_get_adapter( wined3d: *const wined3d, idx: ::core::ffi::c_uint, ) -> *mut wined3d_adapter; // d3d8-rust/src/types_i386.rs // gen:2fae16d76138
-    pub fn wined3d_get_adapter_count(wined3d: *const wined3d) -> UINT; // d3d8-rust/src/types_i386.rs // gen:78fdd90df36c
-    pub fn wined3d_get_device_caps( adapter: *const wined3d_adapter, device_type: ::core::ffi::c_uint, caps: *mut wined3d_caps, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:c10ad99b2eeb
-    pub fn wined3d_output_find_closest_matching_mode( output: *mut wined3d_output, mode: *mut wined3d_display_mode, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:28b63c0ac3f2
-    pub fn wined3d_output_get_desc( output: *const wined3d_output, desc: *mut wined3d_output_desc, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:437657060194
-    pub fn wined3d_output_get_display_mode( output: *const wined3d_output, mode: *mut wined3d_display_mode, rotation: *mut wined3d_display_rotation, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:3179584b66ca
-    pub fn wined3d_output_get_mode( output: *mut wined3d_output, format_id: ::core::ffi::c_uint, scanline_ordering: ::core::ffi::c_uint, mode_idx: ::core::ffi::c_uint, mode: *mut wined3d_display_mode, cached: bool, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:daf8f9f0d8c1
-    pub fn wined3d_output_get_mode_count( output: *mut wined3d_output, format_id: ::core::ffi::c_uint, scanline_ordering: ::core::ffi::c_uint, cached: bool, ) -> ::core::ffi::c_uint; // d3d8-rust/src/types_i386.rs // gen:c8a471cccd16
-    pub fn wined3d_output_release_ownership(output: *const wined3d_output); // d3d8-rust/src/types_i386.rs // gen:40c1300f2374
-    pub fn wined3d_output_set_gamma_ramp( output: *mut wined3d_output, ramp: *const wined3d_gamma_ramp, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:03e10d071c20
-    pub fn wined3d_output_take_ownership(output: *const wined3d_output, exclusive: BOOL) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:7bb45ede0beb
-    pub fn wined3d_register_window( wined3d: *mut wined3d, window: HWND, device: *mut wined3d_device, flags: ::core::ffi::c_uint, ) -> BOOL; // d3d8-rust/src/types_i386.rs // gen:f23bfc386a8d
-    pub fn wined3d_resource_get_desc( resource: *const wined3d_resource, desc: *mut wined3d_resource_desc, ); // d3d8-rust/src/types_i386.rs // gen:02528e4f66e3
-    pub fn wined3d_resource_map( resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, map_desc: *mut wined3d_map_desc, box_: *const wined3d_box, flags: u32, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:1a84f6f13fa9
-    pub fn wined3d_resource_unmap( resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:e66bfbfba521
-    pub fn wined3d_swapchain_create( device: *mut wined3d_device, desc: *const wined3d_swapchain_desc, state_parent: *mut wined3d_swapchain_state_parent, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, swapchain: *mut *mut wined3d_swapchain, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:a7b41c3e5a55
-    pub fn wined3d_swapchain_decref(swapchain: *mut wined3d_swapchain) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:97553d3ddbe8
-    pub fn wined3d_swapchain_get_back_buffer( swapchain: *const wined3d_swapchain, backbuffer_idx: UINT, ) -> *mut wined3d_texture; // d3d8-rust/src/types_i386.rs // gen:cdaa54b07ae3
-    pub fn wined3d_swapchain_get_desc( swapchain: *const wined3d_swapchain, desc: *mut wined3d_swapchain_desc, ); // d3d8-rust/src/types_i386.rs // gen:6497db422cd5
-    pub fn wined3d_swapchain_get_state( swapchain: *mut wined3d_swapchain, ) -> *mut wined3d_swapchain_state; // d3d8-rust/src/types_i386.rs // gen:c4cacc26ed03
-    pub fn wined3d_swapchain_incref(swapchain: *mut wined3d_swapchain) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:949daf494c02
-    pub fn wined3d_swapchain_present( swapchain: *mut wined3d_swapchain, src_rect: *const RECT, dst_rect: *const RECT, dst_window_override: HWND, swap_interval: ::core::ffi::c_uint, flags: u32, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:95e74f3bc282
-    pub fn wined3d_swapchain_resize_buffers( swapchain: *mut wined3d_swapchain, buffer_count: ::core::ffi::c_uint, width: ::core::ffi::c_uint, height: ::core::ffi::c_uint, format_id: ::core::ffi::c_uint, multisample_type: ::core::ffi::c_uint, multisample_quality: ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:a0d4715c5d3a
-    pub fn wined3d_swapchain_state_create( desc: *const wined3d_swapchain_desc, window: HWND, wined3d: *mut wined3d, state_parent: *mut wined3d_swapchain_state_parent, state: *mut *mut wined3d_swapchain_state, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:a524108ad980
-    pub fn wined3d_swapchain_state_destroy(state: *mut wined3d_swapchain_state); // d3d8-rust/src/types_i386.rs // gen:87ccf910080a
-    pub fn wined3d_swapchain_state_get_size( state: *const wined3d_swapchain_state, width: *mut ::core::ffi::c_uint, height: *mut ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:631bfeec3ba3
-    pub fn wined3d_swapchain_state_is_windowed(state: *const wined3d_swapchain_state) -> BOOL; // d3d8-rust/src/types_i386.rs // gen:424bb73dcf96
-    pub fn wined3d_swapchain_state_resize_target( state: *mut wined3d_swapchain_state, mode: *const wined3d_display_mode, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:ba107f5d244b
-    pub fn wined3d_swapchain_state_set_fullscreen( state: *mut wined3d_swapchain_state, desc: *const wined3d_swapchain_desc, mode: *const wined3d_display_mode, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:5cceec44a1ea
-    pub fn wined3d_texture_create( device: *mut wined3d_device, desc: *const wined3d_resource_desc, layer_count: UINT, level_count: ::core::ffi::c_uint, flags: u32, data: *const wined3d_sub_resource_data, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, texture: *mut *mut wined3d_texture, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:44757943c1f2
-    pub fn wined3d_texture_decref(texture: *mut wined3d_texture) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:caa7739976ed
-    pub fn wined3d_texture_from_resource(resource: *mut wined3d_resource) -> *mut wined3d_texture; // d3d8-rust/src/types_i386.rs // gen:d24a7771b229
-    pub fn wined3d_texture_get_dc( texture: *mut wined3d_texture, sub_resource_idx: ::core::ffi::c_uint, dc: *mut HDC, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:8bd96b4f4ff7
-    pub fn wined3d_texture_get_parent(texture: *const wined3d_texture) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:b4ebb4181add
-    pub fn wined3d_texture_get_swapchain(texture: *mut wined3d_texture) -> *mut wined3d_swapchain; // d3d8-rust/src/types_i386.rs // gen:2fa3a01265d6
-    pub fn wined3d_texture_release_dc( texture: *mut wined3d_texture, sub_resource_idx: ::core::ffi::c_uint, dc: HDC, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:de9a242f85a1
-    pub fn wined3d_unregister_windows(wined3d: *mut wined3d); // d3d8-rust/src/types_i386.rs // gen:691a8ef6ffaa
 }
 extern "system" {
     pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
-    pub fn CreateEventW( arg1: LPSECURITY_ATTRIBUTES, bManualReset: BOOL, bInitialState: BOOL, lpName: LPCWSTR, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:f162982b6326
+    pub fn CreateSemaphoreW( arg1: LPSECURITY_ATTRIBUTES, arg2: LONG, arg3: LONG, arg4: LPCWSTR, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:a8f0a29b02d6
     pub fn CreateThread( arg1: LPSECURITY_ATTRIBUTES, arg2: DWORD, arg3: LPTHREAD_START_ROUTINE, arg4: PVOID, arg5: DWORD, arg6: PDWORD, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:29214eec4ab3
     pub fn CreateWindowExA( dwExStyle: DWORD, lpClassName: LPCSTR, lpWindowName: LPCSTR, dwStyle: DWORD, X: ::core::ffi::c_int, Y: ::core::ffi::c_int, nWidth: ::core::ffi::c_int, nHeight: ::core::ffi::c_int, hWndParent: HWND, hMenu: HMENU, hInstance: HINSTANCE, lpParam: LPVOID, ) -> HWND; // aclui-rust/src/types_i386.rs // gen:2a5bd341d50b
     pub fn DeleteCriticalSection(arg1: PCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:7893eb6ab4e4
@@ -473,7 +428,7 @@ extern "system" {
     pub fn GetModuleHandleA(arg1: LPCSTR) -> HMODULE; // aclui-rust/src/types_i386.rs // gen:f6b080237bcc
     pub fn GetModuleHandleExA(arg1: DWORD, arg2: LPCSTR, arg3: *mut HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:43d97743191d
     pub fn GetProcAddress(arg1: HINSTANCE, arg2: LPCSTR) -> FARPROC; // aclui-rust/src/types_i386.rs // gen:2f213353c565
-    pub fn InitializeConditionVariable(ConditionVariable: PRTL_CONDITION_VARIABLE); // kernel32-vista-rust/src/sync.rs // gen:2e9ad6da207d
+    pub fn InitializeConditionVariable(ConditionVariable: PRTL_CONDITION_VARIABLE); // amstream-rust/src/prelude.rs // gen:4c84e5f85b18
     pub fn InitializeCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:4cc9a88dd118
     pub fn IsIconic(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:5d7ff7f90413
     pub fn IsRectEmpty(arg1: LPCRECT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:56044909b2d0
@@ -481,34 +436,78 @@ extern "system" {
     pub fn LoadLibraryA(arg1: LPCSTR) -> HINSTANCE; // aclui-rust/src/types_i386.rs // gen:fd1cf5811182
     pub fn MonitorFromWindow(arg1: HWND, arg2: DWORD) -> HMONITOR; // aclui-rust/src/types_i386.rs // gen:a7d129f06074
     pub fn MultiByteToWideChar( arg1: UINT, arg2: DWORD, arg3: LPCSTR, arg4: ::core::ffi::c_int, arg5: LPWSTR, arg6: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:364345b52ec2
-    pub fn SleepConditionVariableCS(ConditionVariable: PRTL_CONDITION_VARIABLE, CriticalSection: PRTL_CRITICAL_SECTION, Timeout: DWORD,) -> BOOL; // dmime-rust/src/prelude.rs // gen:90d8c855b8c4
+    pub fn ReleaseSemaphore(arg1: HANDLE, arg2: LONG, arg3: LPLONG) -> BOOL; // aclui-rust/src/types_i386.rs // gen:1ea006080465
+    pub fn SetWindowPos( arg1: HWND, arg2: HWND, arg3: ::core::ffi::c_int, arg4: ::core::ffi::c_int, arg5: ::core::ffi::c_int, arg6: ::core::ffi::c_int, arg7: UINT, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:bbf7b4058eae
+    pub fn SleepConditionVariableCS(ConditionVariable: PRTL_CONDITION_VARIABLE, CriticalSection: PRTL_CRITICAL_SECTION, Timeout: DWORD,) -> BOOL; // amstream-rust/src/prelude.rs // gen:d0a9313aa91a
     pub fn WaitForSingleObject(hHandle: HANDLE, dwMilliseconds: DWORD) -> DWORD; // aclui-rust/src/types_i386.rs // gen:0d4f240a125e
-    pub fn WakeAllConditionVariable(ConditionVariable: PRTL_CONDITION_VARIABLE); // kernel32-vista-rust/src/sync.rs // gen:e164de514767
-    pub fn wined3d_mutex_lock(); // d3d8-rust/src/types_i386.rs // gen:c8cd90ece7be
-    pub fn wined3d_mutex_unlock(); // d3d8-rust/src/types_i386.rs // gen:1e8141aff84a
+    pub fn WakeAllConditionVariable(ConditionVariable: PRTL_CONDITION_VARIABLE); // amstream-rust/src/prelude.rs // gen:a8616d18f046
 }
 // ==== end port resolve ====
 
 // ==== port resolve: cross-TU definitions (generated) ====
+pub use crate::dxgi::swapchain::d3d11_swapchain_GetFrameLatencyWaitableObject;
+pub use crate::dxgi::swapchain::d3d11_swapchain_GetFullscreenDesc;
+pub use crate::dxgi::swapchain::d3d11_swapchain_GetFullscreenState;
+pub use crate::dxgi::swapchain::d3d11_swapchain_GetMaximumFrameLatency;
+pub use crate::dxgi::swapchain::d3d11_swapchain_ResizeBuffers;
+pub use crate::dxgi::swapchain::d3d11_swapchain_SetMaximumFrameLatency;
 pub use crate::dxgi::swapchain::d3d11_swapchain_init;
+pub use crate::dxgi::swapchain::d3d12_swapchain_GetFrameLatencyWaitableObject;
+pub use crate::dxgi::swapchain::d3d12_swapchain_SetMaximumFrameLatency;
 pub use crate::dxgi::swapchain::d3d12_swapchain_create;
 pub use crate::dxgi::utils::debug_dxgi_format;
 pub use crate::dxgi::utils::debug_dxgi_mode;
 pub use crate::dxgi::utils::debug_dxgi_mode1;
 pub use crate::dxgi::utils::dump_feature_levels;
+pub use crate::dxgi::device::dxgi_device_CreateSurface;
+pub use crate::dxgi::device::dxgi_device_create_resource;
+pub use crate::dxgi::factory::dxgi_factory_CreateSwapChainForHwnd;
+pub use crate::dxgi::factory::dxgi_factory_EnumWarpAdapter;
 pub use crate::dxgi::factory::dxgi_factory_create;
 pub use crate::dxgi::factory::dxgi_factory_get_device_window;
 pub use crate::dxgi::utils::dxgi_format_from_wined3dformat;
 pub use crate::dxgi::swapchain::dxgi_get_output_from_window;
 pub use crate::dxgi::utils::dxgi_get_private_data;
 pub use crate::dxgi::output::dxgi_output_create;
+pub use crate::dxgi::resource::dxgi_resource_AddRef;
+pub use crate::dxgi::resource::dxgi_resource_CreateSharedHandle;
+pub use crate::dxgi::resource::dxgi_resource_CreateSubresourceSurface;
+pub use crate::dxgi::resource::dxgi_resource_GetDevice;
+pub use crate::dxgi::resource::dxgi_resource_GetEvictionPriority;
+pub use crate::dxgi::resource::dxgi_resource_GetParent;
+pub use crate::dxgi::resource::dxgi_resource_GetPrivateData;
+pub use crate::dxgi::resource::dxgi_resource_GetSharedHandle;
+pub use crate::dxgi::resource::dxgi_resource_GetUsage;
+pub use crate::dxgi::resource::dxgi_resource_QueryInterface;
+pub use crate::dxgi::resource::dxgi_resource_Release;
+pub use crate::dxgi::resource::dxgi_resource_SetEvictionPriority;
+pub use crate::dxgi::resource::dxgi_resource_SetPrivateData;
+pub use crate::dxgi::resource::dxgi_resource_SetPrivateDataInterface;
 pub use crate::dxgi::resource::dxgi_resource_init;
+pub use crate::dxgi::resource::dxgi_resource_inner_QueryInterface;
+pub use crate::dxgi::resource::dxgi_resource_inner_Release;
 pub use crate::dxgi::utils::dxgi_sample_desc_from_wined3d;
 pub use crate::dxgi::utils::dxgi_set_private_data;
 pub use crate::dxgi::utils::dxgi_set_private_data_interface;
+pub use crate::dxgi::resource::dxgi_surface_AddRef;
+pub use crate::dxgi::resource::dxgi_surface_GetDC;
+pub use crate::dxgi::resource::dxgi_surface_GetDesc;
+pub use crate::dxgi::resource::dxgi_surface_GetDevice;
+pub use crate::dxgi::resource::dxgi_surface_GetParent;
+pub use crate::dxgi::resource::dxgi_surface_GetPrivateData;
+pub use crate::dxgi::resource::dxgi_surface_GetResource;
+pub use crate::dxgi::resource::dxgi_surface_Map;
+pub use crate::dxgi::resource::dxgi_surface_QueryInterface;
+pub use crate::dxgi::resource::dxgi_surface_Release;
+pub use crate::dxgi::resource::dxgi_surface_ReleaseDC;
+pub use crate::dxgi::resource::dxgi_surface_SetPrivateData;
+pub use crate::dxgi::resource::dxgi_surface_SetPrivateDataInterface;
+pub use crate::dxgi::resource::dxgi_surface_Unmap;
+pub use crate::dxgi::device::dxgi_swapchain_factory_create_swapchain;
 pub use crate::dxgi::utils::dxgi_swapchain_flags_from_wined3d;
 pub use crate::dxgi::utils::dxgi_usage_from_wined3d_bind_flags;
 pub use crate::dxgi::swapchain::dxgi_validate_swapchain_desc;
+pub use crate::dxgi::swapchain::dxgi_validate_swapchain_fullscreen_desc;
 pub use crate::dxgi::factory::unsafe_impl_from_IDXGIFactory;
 pub use crate::dxgi::output::unsafe_impl_from_IDXGIOutput;
 pub use crate::dxgi::utils::wined3d_bind_flags_from_dxgi_usage;
@@ -516,14 +515,17 @@ pub use crate::dxgi::utils::wined3d_display_mode_from_dxgi;
 pub use crate::dxgi::utils::wined3d_display_mode_from_dxgi1;
 pub use crate::dxgi::utils::wined3d_sample_desc_from_dxgi;
 pub use crate::dxgi::utils::wined3d_swapchain_desc_from_dxgi;
+pub use crate::dxgi::utils::wined3d_swapchain_flags_from_dxgi;
 pub use crate::dxgi::utils::wined3dformat_from_dxgi_format;
 // ==== end cross-TU definitions ====
-pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
-pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
+pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
+pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCbLengthW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
 pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPrintfV, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPrintfV, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};
 pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add_tail, list_count, list_empty, list_head, list_init, list_move_head, list_move_tail, list_next, list_prev, list_remove, list_tail};
 
 // ==== port facts: constants evaluated by clang from the C headers (generated -- `rustconv port resolve`) ====
+pub const D3D11_CREATE_DEVICE_VIDEO_SUPPORT: i32 = 0x800; // clang, device.c
+pub const DXGI_PRESENT_ALLOW_TEARING: u32 = 0x200; // clang, swapchain.c
 pub const DXGI_PRESENT_TEST: u32 = 1; // clang, swapchain.c
 // ==== end port facts ====
 
@@ -567,9 +569,235 @@ extern "C" {
     pub fn vkd3d_get_vk_queue_family_index(queue: *mut ID3D12CommandQueue) -> uint32_t; // swapchain.c
     pub fn vkd3d_instance_from_device(device: *mut ID3D12Device) -> *mut vkd3d_instance; // swapchain.c
     pub fn vkd3d_instance_get_vk_instance(instance: *mut vkd3d_instance) -> VkInstance; // swapchain.c
+    pub fn vkd3d_queue_signal_on_cpu(
+        queue: *mut ID3D12CommandQueue,
+        fence: *mut ID3D12Fence,
+        value: uint64_t,
+    ) -> HRESULT; // swapchain.c
     pub fn vkd3d_release_vk_queue(queue: *mut ID3D12CommandQueue); // swapchain.c
     pub fn vkd3d_resource_decref(resource: *mut ID3D12Resource) -> ULONG; // swapchain.c
     pub fn vkd3d_resource_incref(resource: *mut ID3D12Resource) -> ULONG; // swapchain.c
+    pub fn wined3d_adapter_get_decode_profile_count(
+        adapter: *mut wined3d_adapter,
+    ) -> ::core::ffi::c_uint; // device.c
+    pub fn wined3d_adapter_get_identifier(
+        adapter: *const wined3d_adapter,
+        flags: uint32_t,
+        identifier: *mut wined3d_adapter_identifier,
+    ) -> HRESULT; // adapter.c
+    pub fn wined3d_adapter_get_output(
+        adapter: *const wined3d_adapter,
+        idx: ::core::ffi::c_uint,
+    ) -> *mut wined3d_output; // output.c
+    pub fn wined3d_adapter_get_output_count(adapter: *const wined3d_adapter) -> ::core::ffi::c_uint; // adapter.c
+    pub fn wined3d_adapter_get_video_memory_info(
+        adapter: *const wined3d_adapter,
+        node_idx: ::core::ffi::c_uint,
+        group: wined3d_memory_segment_group,
+        info: *mut wined3d_video_memory_info,
+    ) -> HRESULT; // adapter.c
+    pub fn wined3d_adapter_register_budget_change_notification(
+        adapter: *const wined3d_adapter,
+        event: HANDLE,
+        cookie: *mut DWORD,
+    ) -> HRESULT; // adapter.c
+    pub fn wined3d_adapter_unregister_budget_change_notification(cookie: DWORD) -> HRESULT; // adapter.c
+    pub fn wined3d_buffer_decref(buffer: *mut wined3d_buffer) -> ULONG; // adapter.c
+    pub fn wined3d_create(flags: uint32_t) -> *mut wined3d; // factory.c
+    pub fn wined3d_decref(wined3d: *mut wined3d) -> ULONG; // factory.c
+    pub fn wined3d_device_create(
+        wined3d: *mut wined3d,
+        adapter: *mut wined3d_adapter,
+        device_type: wined3d_device_type,
+        focus_window: HWND,
+        behaviour_flags: ::core::ffi::c_uint,
+        surface_alignment: BYTE,
+        feature_levels: *const wined3d_feature_level,
+        feature_level_count: ::core::ffi::c_uint,
+        device_parent: *mut wined3d_device_parent,
+        device: *mut *mut wined3d_device,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_device_decref(device: *mut wined3d_device) -> ULONG; // device.c
+    pub fn wined3d_device_get_max_frame_latency(device: *const wined3d_device) -> ::core::ffi::c_uint; // device.c
+    pub fn wined3d_device_set_max_frame_latency(
+        device: *mut wined3d_device,
+        max_frame_latency: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_get_adapter(
+        wined3d: *const wined3d,
+        idx: ::core::ffi::c_uint,
+    ) -> *mut wined3d_adapter; // adapter.c
+    pub fn wined3d_get_adapter_count(wined3d: *const wined3d) -> UINT; // factory.c
+    pub fn wined3d_get_device_caps(
+        adapter: *const wined3d_adapter,
+        device_type: wined3d_device_type,
+        caps: *mut wined3d_caps,
+    ) -> HRESULT; // adapter.c
+    pub fn wined3d_output_find_closest_matching_mode(
+        output: *mut wined3d_output,
+        mode: *mut wined3d_display_mode,
+    ) -> HRESULT; // output.c
+    pub fn wined3d_output_get_desc(
+        output: *const wined3d_output,
+        desc: *mut wined3d_output_desc,
+    ) -> HRESULT; // output.c
+    pub fn wined3d_output_get_display_mode(
+        output: *const wined3d_output,
+        mode: *mut wined3d_display_mode,
+        rotation: *mut wined3d_display_rotation,
+    ) -> HRESULT; // output.c
+    pub fn wined3d_output_get_mode(
+        output: *mut wined3d_output,
+        format_id: wined3d_format_id,
+        scanline_ordering: wined3d_scanline_ordering,
+        mode_idx: ::core::ffi::c_uint,
+        mode: *mut wined3d_display_mode,
+        cached: bool,
+    ) -> HRESULT; // output.c
+    pub fn wined3d_output_get_mode_count(
+        output: *mut wined3d_output,
+        format_id: wined3d_format_id,
+        scanline_ordering: wined3d_scanline_ordering,
+        cached: bool,
+    ) -> ::core::ffi::c_uint; // output.c
+    pub fn wined3d_output_release_ownership(output: *const wined3d_output); // output.c
+    pub fn wined3d_output_set_gamma_ramp(
+        output: *mut wined3d_output,
+        ramp: *const wined3d_gamma_ramp,
+    ) -> HRESULT; // output.c
+    pub fn wined3d_output_take_ownership(output: *const wined3d_output, exclusive: BOOL) -> HRESULT; // output.c
+    pub fn wined3d_register_window(
+        wined3d: *mut wined3d,
+        window: HWND,
+        device: *mut wined3d_device,
+        flags: ::core::ffi::c_uint,
+    ) -> BOOL; // factory.c
+    pub fn wined3d_resource_get_desc(
+        resource: *const wined3d_resource,
+        desc: *mut wined3d_resource_desc,
+    ); // resource.c
+    pub fn wined3d_resource_get_sub_resource_count(
+        resource: *mut wined3d_resource,
+    ) -> ::core::ffi::c_uint; // resource.c
+    pub fn wined3d_resource_get_sub_resource_desc(
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+        desc: *mut wined3d_sub_resource_desc,
+    ) -> HRESULT; // resource.c
+    pub fn wined3d_resource_map(
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+        map_desc: *mut wined3d_map_desc,
+        box_0: *const wined3d_box,
+        flags: uint32_t,
+    ) -> HRESULT; // resource.c
+    pub fn wined3d_resource_unmap(
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+    ) -> HRESULT; // resource.c
+    pub fn wined3d_swapchain_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_swapchain_desc,
+        state_parent: *mut wined3d_swapchain_state_parent,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        swapchain: *mut *mut wined3d_swapchain,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_swapchain_decref(swapchain: *mut wined3d_swapchain) -> ULONG; // device.c
+    pub fn wined3d_swapchain_get_back_buffer(
+        swapchain: *const wined3d_swapchain,
+        backbuffer_idx: UINT,
+    ) -> *mut wined3d_texture; // resource.c
+    pub fn wined3d_swapchain_get_desc(
+        swapchain: *const wined3d_swapchain,
+        desc: *mut wined3d_swapchain_desc,
+    ); // resource.c
+    pub fn wined3d_swapchain_get_frame_latency_waitable_object(
+        swapchain: *mut wined3d_swapchain,
+    ) -> HANDLE; // swapchain.c
+    pub fn wined3d_swapchain_get_max_frame_latency(
+        swapchain: *mut wined3d_swapchain,
+        latency: *mut ::core::ffi::c_uint,
+    ) -> HRESULT; // swapchain.c
+    pub fn wined3d_swapchain_get_state(
+        swapchain: *mut wined3d_swapchain,
+    ) -> *mut wined3d_swapchain_state; // swapchain.c
+    pub fn wined3d_swapchain_incref(swapchain: *mut wined3d_swapchain) -> ULONG; // swapchain.c
+    pub fn wined3d_swapchain_present(
+        swapchain: *mut wined3d_swapchain,
+        src_rect: *const RECT,
+        dst_rect: *const RECT,
+        dst_window_override: HWND,
+        swap_interval: ::core::ffi::c_uint,
+        flags: uint32_t,
+    ) -> HRESULT; // swapchain.c
+    pub fn wined3d_swapchain_resize_buffers(
+        swapchain: *mut wined3d_swapchain,
+        buffer_count: ::core::ffi::c_uint,
+        width: ::core::ffi::c_uint,
+        height: ::core::ffi::c_uint,
+        format_id: wined3d_format_id,
+        multisample_type: wined3d_multisample_type,
+        multisample_quality: ::core::ffi::c_uint,
+        flags: ::core::ffi::c_uint,
+    ) -> HRESULT; // swapchain.c
+    pub fn wined3d_swapchain_set_max_frame_latency(
+        swapchain: *mut wined3d_swapchain,
+        latency: ::core::ffi::c_uint,
+    ) -> HRESULT; // swapchain.c
+    pub fn wined3d_swapchain_state_create(
+        desc: *const wined3d_swapchain_desc,
+        window: HWND,
+        wined3d: *mut wined3d,
+        state_parent: *mut wined3d_swapchain_state_parent,
+        state: *mut *mut wined3d_swapchain_state,
+    ) -> HRESULT; // swapchain.c
+    pub fn wined3d_swapchain_state_destroy(state: *mut wined3d_swapchain_state); // swapchain.c
+    pub fn wined3d_swapchain_state_get_size(
+        state: *const wined3d_swapchain_state,
+        width: *mut ::core::ffi::c_uint,
+        height: *mut ::core::ffi::c_uint,
+    ); // swapchain.c
+    pub fn wined3d_swapchain_state_is_windowed(state: *const wined3d_swapchain_state) -> BOOL; // swapchain.c
+    pub fn wined3d_swapchain_state_resize_target(
+        state: *mut wined3d_swapchain_state,
+        mode: *const wined3d_display_mode,
+    ) -> HRESULT; // swapchain.c
+    pub fn wined3d_swapchain_state_set_fullscreen(
+        state: *mut wined3d_swapchain_state,
+        desc: *const wined3d_swapchain_desc,
+        mode: *const wined3d_display_mode,
+    ) -> HRESULT; // swapchain.c
+    pub fn wined3d_texture_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_resource_desc,
+        layer_count: UINT,
+        level_count: ::core::ffi::c_uint,
+        flags: uint32_t,
+        data: *const wined3d_sub_resource_data,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        texture: *mut *mut wined3d_texture,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_texture_decref(texture: *mut wined3d_texture) -> ULONG; // device.c
+    pub fn wined3d_texture_from_resource(resource: *mut wined3d_resource) -> *mut wined3d_texture; // resource.c
+    pub fn wined3d_texture_get_dc(
+        texture: *mut wined3d_texture,
+        sub_resource_idx: ::core::ffi::c_uint,
+        dc: *mut HDC,
+    ) -> HRESULT; // resource.c
+    pub fn wined3d_texture_get_parent(texture: *const wined3d_texture) -> *mut ::core::ffi::c_void; // swapchain.c
+    pub fn wined3d_texture_get_swapchain(texture: *mut wined3d_texture) -> *mut wined3d_swapchain; // resource.c
+    pub fn wined3d_texture_release_dc(
+        texture: *mut wined3d_texture,
+        sub_resource_idx: ::core::ffi::c_uint,
+        dc: HDC,
+    ) -> HRESULT; // resource.c
+    pub fn wined3d_unregister_windows(wined3d: *mut wined3d); // factory.c
+}
+extern "system" {
+    pub fn wined3d_mutex_lock(); // adapter.c
+    pub fn wined3d_mutex_unlock(); // adapter.c
 }
 pub use win32macros_rust::WINE_ERR as ERR; // sdk alias
 pub use win32macros_rust::WINE_FIXME as FIXME; // sdk alias
@@ -640,10 +868,12 @@ pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171
 pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
 pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
 pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+pub const E_POINTER: HRESULT = ((0x80004003u32) as HRESULT); // gen:f72eeacc5d42
+pub const HWND_BOTTOM: HWND = 0x1usize as HWND; // gen:3af1c3ba541f
 #[inline] // gen:ef582e5c2f25
 pub unsafe fn ID3D12CommandQueue_AddRef(This: *mut ID3D12CommandQueue) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
-#[inline] // gen:22483db03e76
-pub unsafe fn ID3D12CommandQueue_GetDesc(This: *mut ID3D12CommandQueue, __ret: *mut D3D12_COMMAND_QUEUE_DESC) -> *mut D3D12_COMMAND_QUEUE_DESC { ((*(*This).lpVtbl).GetDesc.unwrap_unchecked())(This, __ret) } // widl C wrapper
+#[inline] // gen:ea8abd9bddd5
+pub unsafe fn ID3D12CommandQueue_GetDesc(This: *mut ID3D12CommandQueue) -> D3D12_COMMAND_QUEUE_DESC { let mut __ret: D3D12_COMMAND_QUEUE_DESC = core::mem::zeroed(); *((*(*This).lpVtbl).GetDesc.unwrap_unchecked())(This, &mut __ret) } // widl C wrapper (struct return)
 #[inline] // gen:54d3e2030571
 pub unsafe fn ID3D12CommandQueue_GetDevice(This: *mut ID3D12CommandQueue, riid: *const IID, device: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).GetDevice.unwrap_unchecked())(This, riid, device) } // widl C wrapper
 #[inline] // gen:60895fe3d7a0
@@ -694,6 +924,22 @@ pub unsafe fn IDXGIOutput_AddRef(This: *mut IDXGIOutput) -> ULONG { ((*(*This).l
 pub unsafe fn IDXGIOutput_GetDesc(This: *mut IDXGIOutput, desc: *mut DXGI_OUTPUT_DESC) -> HRESULT { ((*(*This).lpVtbl).GetDesc.unwrap_unchecked())(This, desc) } // widl C wrapper
 #[inline] // gen:87802d0cffed
 pub unsafe fn IDXGIOutput_Release(This: *mut IDXGIOutput) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7b023999dc24
+pub unsafe fn IDXGIResource1_AddRef(This: *mut IDXGIResource1) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e4237d44140c
+pub unsafe fn IDXGIResource1_GetDevice(This: *mut IDXGIResource1, riid: *const IID, device: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).GetDevice.unwrap_unchecked())(This, riid, device) } // widl C wrapper
+#[inline] // gen:518eff205acf
+pub unsafe fn IDXGIResource1_GetParent(This: *mut IDXGIResource1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).GetParent.unwrap_unchecked())(This, riid, parent) } // widl C wrapper
+#[inline] // gen:7d3bba3ce315
+pub unsafe fn IDXGIResource1_GetPrivateData(This: *mut IDXGIResource1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).GetPrivateData.unwrap_unchecked())(This, guid, data_size, data) } // widl C wrapper
+#[inline] // gen:cd6cfb5116a1
+pub unsafe fn IDXGIResource1_QueryInterface(This: *mut IDXGIResource1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:2f9cc385fe3d
+pub unsafe fn IDXGIResource1_Release(This: *mut IDXGIResource1) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a9e1249f11a4
+pub unsafe fn IDXGIResource1_SetPrivateData(This: *mut IDXGIResource1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).SetPrivateData.unwrap_unchecked())(This, guid, data_size, data) } // widl C wrapper
+#[inline] // gen:bc086d5b6234
+pub unsafe fn IDXGIResource1_SetPrivateDataInterface(This: *mut IDXGIResource1, guid: *const GUID, object: *const IUnknown) -> HRESULT { ((*(*This).lpVtbl).SetPrivateDataInterface.unwrap_unchecked())(This, guid, object) } // widl C wrapper
 #[inline] // gen:06d9fa75e0f7
 pub unsafe fn IDXGIResource_AddRef(This: *mut IDXGIResource) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:534cb798cea2
@@ -712,6 +958,8 @@ pub unsafe fn IDXGIResource_SetPrivateData(This: *mut IDXGIResource, guid: *cons
 pub unsafe fn IDXGIResource_SetPrivateDataInterface(This: *mut IDXGIResource, guid: *const GUID, object: *const IUnknown) -> HRESULT { ((*(*This).lpVtbl).SetPrivateDataInterface.unwrap_unchecked())(This, guid, object) } // widl C wrapper
 #[inline] // gen:3800767200e7
 pub unsafe fn IDXGISurface1_AddRef(This: *mut IDXGISurface1) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8d740f54da67
+pub unsafe fn IDXGISurface2_AddRef(This: *mut IDXGISurface2) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:7600eee962ba
 pub unsafe fn IDXGISurface_Release(This: *mut IDXGISurface) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:a478b5fa6bd1
@@ -765,5 +1013,6 @@ pub type REFIID = *const IID; // gen:c79168ffaea6
 pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
 pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
 pub const WINED3DERR_INVALIDCALL: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((2156) as c_uint))) as HRESULT); // gen:71d0f13a48b5
+pub const WINED3DOK_PRESENT_OCCLUDED: HRESULT = (((((((0) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((2168) as c_uint))) as HRESULT); // gen:19dc87566b4a
 pub use crate::{CreateWindowA, max, min};
 // ==== end SDK header macros ====

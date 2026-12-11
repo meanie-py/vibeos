@@ -162,10 +162,12 @@ unsafe extern "system" fn d3d11_input_layout_QueryInterface(
 
 unsafe extern "system" fn d3d11_input_layout_AddRef(iface: *mut ID3D11InputLayout) -> ULONG {
     let layout: *mut d3d_input_layout = impl_from_ID3D11InputLayout(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*layout).refcount) as _) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(
+        core::ptr::addr_of_mut!((*layout).refcount) as *mut core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*layout).device);
+        ID3D11Device5_AddRef((*layout).device);
         wined3d_vertex_declaration_incref((*layout).wined3d_decl);
     }
 
@@ -174,14 +176,14 @@ unsafe extern "system" fn d3d11_input_layout_AddRef(iface: *mut ID3D11InputLayou
 
 unsafe extern "system" fn d3d11_input_layout_Release(iface: *mut ID3D11InputLayout) -> ULONG {
     let layout: *mut d3d_input_layout = impl_from_ID3D11InputLayout(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*layout).refcount)) as ULONG;
-
+    let refcount: ULONG = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*layout).refcount) as *mut core::ffi::c_long,
+    ) as ULONG;
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*layout).device;
+        let device: *mut ID3D11Device5 = (*layout).device;
         wined3d_vertex_declaration_decref((*layout).wined3d_decl);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
-
     refcount
 }
 
@@ -245,7 +247,7 @@ unsafe extern "system" fn d3d10_input_layout_Release(iface: *mut ID3D10InputLayo
 
 unsafe extern "system" fn d3d10_input_layout_GetDevice(iface: *mut ID3D10InputLayout, device: *mut *mut ID3D10Device) {
     let layout: *mut d3d_input_layout = impl_from_ID3D10InputLayout(iface);
-    ID3D11Device2_QueryInterface((*layout).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface((*layout).device, core::ptr::addr_of!(IID_ID3D10Device), device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_input_layout_GetPrivateData(iface: *mut ID3D10InputLayout, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -283,13 +285,11 @@ unsafe extern "C" fn d3d_input_layout_init(
     shader_byte_code_length: SIZE_T,
 ) -> HRESULT {
     let mut wined3d_elements: *mut wined3d_vertex_element = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
-    (*layout).ID3D11InputLayout_iface.lpVtbl =
-        &raw const d3d11_input_layout_vtbl as *const ID3D11InputLayoutVtbl;
-    (*layout).ID3D10InputLayout_iface.lpVtbl =
-        &raw const d3d10_input_layout_vtbl as *const ID3D10InputLayoutVtbl;
-    (*layout).refcount = 1;
+    (*layout).ID3D11InputLayout_iface.lpVtbl = &raw const d3d11_input_layout_vtbl as *const ID3D11InputLayoutVtbl;
+    (*layout).ID3D10InputLayout_iface.lpVtbl = &raw const d3d10_input_layout_vtbl as *const ID3D10InputLayoutVtbl;
+    (*layout).refcount = 1 as LONG;
     wined3d_mutex_lock();
     wined3d_private_store_init(&raw mut (*layout).private_store);
 
@@ -301,10 +301,7 @@ unsafe extern "C" fn d3d_input_layout_init(
         &raw mut wined3d_elements,
     );
     if hr < 0 {
-        WARN!(
-            b"Failed to create wined3d vertex declaration elements, hr %#lx.\n\0".as_ptr() as PCHAR,
-            hr,
-        );
+        WARN!(b"Failed to create wined3d vertex declaration elements, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         wined3d_private_store_cleanup(&raw mut (*layout).private_store);
         wined3d_mutex_unlock();
         return hr;
@@ -314,24 +311,22 @@ unsafe extern "C" fn d3d_input_layout_init(
         (*device).wined3d_device,
         wined3d_elements,
         element_count,
+        core::ptr::null_mut(),
         layout as *mut core::ffi::c_void,
         &raw const d3d_input_layout_wined3d_parent_ops,
         &raw mut (*layout).wined3d_decl,
     );
     free(wined3d_elements as *mut core::ffi::c_void);
     if hr < 0 {
-        WARN!(
-            b"Failed to create wined3d vertex declaration, hr %#lx.\n\0".as_ptr() as PCHAR,
-            hr,
-        );
+        WARN!(b"Failed to create wined3d vertex declaration, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         wined3d_private_store_cleanup(&raw mut (*layout).private_store);
         wined3d_mutex_unlock();
         return hr;
     }
     wined3d_mutex_unlock();
 
-    (*layout).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*layout).device);
+    (*layout).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*layout).device);
 
     return S_OK;
 }

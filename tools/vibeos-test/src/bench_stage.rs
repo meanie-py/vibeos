@@ -251,7 +251,14 @@ fn pi4(root: &Path, a: &Value) -> Result<Value> {
         .arg(payload.join("freeldr.ini"))
         .arg("::/freeldr.ini"))?;
     fs::rename(&temp, payload.join("boot.img"))?;
-    let ip = env(a, "PI4_HOST_IP", "192.168.1.183");
+    let ip = crate::bench_readonly::bench_host_ip(
+        a.get("env")
+            .and_then(|v| v.get("PI4_HOST_IP"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| std::env::var("PI4_HOST_IP").ok())
+            .as_deref(),
+    )?;
     let port = env(a, "PI4_HTTP_PORT", "8069");
     fs::write(payload.join("autoexec.ipxe"),format!("#!ipxe\necho [ipxe] sanboot http://{ip}:{port}/boot.img\ndhcp\nsanboot http://{ip}:{port}/boot.img\n"))?;
     let ipxe = bench.join("ipxe/ipxe.efi");

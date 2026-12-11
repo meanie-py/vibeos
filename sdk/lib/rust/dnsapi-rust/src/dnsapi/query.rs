@@ -645,7 +645,7 @@ pub unsafe extern "system" fn Query_Main(
             }
 
             // Resolve through dns-wire's stub resolver, which replaces adns 1.0
-            // (docs/engineering/dns-resolver-plan.md): the servers from GetNetworkParams, the
+            // (docs/engineering/active-lanes/dns-resolver-plan.md): the servers from GetNetworkParams, the
             // adapter's domain as the search list, as before.
             let mut servers = [0u32; 8];
             let mut nservers = 0usize;

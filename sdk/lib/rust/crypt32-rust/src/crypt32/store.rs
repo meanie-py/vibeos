@@ -17,6 +17,8 @@ use crate::crypt32::crl::CertCreateCRLContext;
 use crate::crypt32::ctl::CertCreateCTLContext;
 use crate::crypt32::cert::CertCreateCertificateContext;
 use crate::crypt32::ctl::CertDeleteCTLFromStore;
+use crate::crypt32::cert::{CertDuplicateCertificateContext, CertFindCertificateInStore, CertFreeCertificateContext};
+use crate::crypt32::ctl::{CertDuplicateCTLContext, CertFindCTLInStore, CertFreeCTLContext};
 use crate::crypt32::crl::CertDuplicateCRLContext;
 use crate::crypt32::crl::CertEnumCRLContextProperties;
 use crate::crypt32::ctl::CertEnumCTLContextProperties;
@@ -92,6 +94,67 @@ pub static CERT_GROUP_POLICY_SYSTEM_STORE_REGPATH: [::core::ffi::c_ushort; 47] =
         *b"S\0o\0f\0t\0w\0a\0r\0e\0\\\0P\0o\0l\0i\0c\0i\0e\0s\0\\\0M\0i\0c\0r\0o\0s\0o\0f\0t\0\\\0S\0y\0s\0t\0e\0m\0C\0e\0r\0t\0i\0f\0i\0c\0a\0t\0e\0s\0\0\0",
     )
 };
+
+// wine-11.x: I_CertUpdateStore's resync asks the other store for "the same" context.
+unsafe extern "C" fn cert_find_context_by_context(
+    store: HCERTSTORE,
+    context: *const core::ffi::c_void,
+) -> *const core::ffi::c_void {
+    let mut hash: [BYTE; 20] = [0; 20];
+    let mut size: DWORD = core::mem::size_of_val(&hash) as DWORD;
+    let mut blob: CRYPT_HASH_BLOB = CRYPT_HASH_BLOB {
+        cbData: core::mem::size_of_val(&hash) as DWORD,
+        pbData: hash.as_mut_ptr(),
+    };
+    let cert: PCCERT_CONTEXT = context as PCCERT_CONTEXT;
+
+    if CertGetCertificateContextProperty(
+        cert,
+        CERT_HASH_PROP_ID,
+        hash.as_mut_ptr() as *mut core::ffi::c_void,
+        &mut size,
+    ) == 0
+    {
+        return core::ptr::null();
+    }
+
+    return CertFindCertificateInStore(
+        store,
+        (*cert).dwCertEncodingType,
+        0,
+        CERT_FIND_SHA1_HASH,
+        core::ptr::addr_of_mut!(blob) as *const core::ffi::c_void,
+        core::ptr::null(),
+    ) as *const core::ffi::c_void;
+}
+
+unsafe extern "C" fn crl_find_context_by_context(
+    store: HCERTSTORE,
+    context: *const core::ffi::c_void,
+) -> *const core::ffi::c_void {
+    return CertFindCRLInStore(
+        store,
+        0,
+        0,
+        CRL_FIND_EXISTING,
+        context,
+        core::ptr::null(),
+    ) as *const core::ffi::c_void;
+}
+
+unsafe extern "C" fn ctl_find_context_by_context(
+    store: HCERTSTORE,
+    context: *const core::ffi::c_void,
+) -> *const core::ffi::c_void {
+    return CertFindCTLInStore(
+        store,
+        0,
+        0,
+        CTL_FIND_EXISTING,
+        context,
+        core::ptr::null(),
+    ) as *const core::ffi::c_void;
+}
 
 static mut gCertInterface: WINE_CONTEXT_INTERFACE = unsafe {
     _WINE_CONTEXT_INTERFACE {
@@ -175,10 +238,21 @@ static mut gCertInterface: WINE_CONTEXT_INTERFACE = unsafe {
         )),
         deleteFromStore: ::core::mem::transmute::<
             Option<unsafe extern "system" fn(PCCERT_CONTEXT) -> BOOL>,
-            DeleteContextFunc,
+            DeleteContextFromStoreFunc,
         >(Some(
             CertDeleteCertificateFromStore,
         )),
+        findContextByContext: Some(cert_find_context_by_context),
+        duplicateContext: ::core::mem::transmute::<
+            Option<unsafe extern "system" fn(PCCERT_CONTEXT) -> PCCERT_CONTEXT>,
+            DuplicateContextFunc,
+        >(Some(CertDuplicateCertificateContext)),
+        // the C casts the BOOL-returning free to `void (WINAPI *)(const void *)` too: same
+        // ABI, the return register is simply ignored
+        freeContext: ::core::mem::transmute::<
+            Option<unsafe extern "system" fn(PCCERT_CONTEXT) -> BOOL>,
+            FreeContextFunc,
+        >(Some(CertFreeCertificateContext)),
     }
 };
 
@@ -262,10 +336,21 @@ static mut gCRLInterface: WINE_CONTEXT_INTERFACE = unsafe {
         )),
         deleteFromStore: ::core::mem::transmute::<
             Option<unsafe extern "system" fn(PCCRL_CONTEXT) -> BOOL>,
-            DeleteContextFunc,
+            DeleteContextFromStoreFunc,
         >(Some(
             CertDeleteCRLFromStore,
         )),
+        findContextByContext: Some(crl_find_context_by_context),
+        duplicateContext: ::core::mem::transmute::<
+            Option<unsafe extern "system" fn(PCCRL_CONTEXT) -> PCCRL_CONTEXT>,
+            DuplicateContextFunc,
+        >(Some(CertDuplicateCRLContext)),
+        // the C casts the BOOL-returning free to `void (WINAPI *)(const void *)` too: same
+        // ABI, the return register is simply ignored
+        freeContext: ::core::mem::transmute::<
+            Option<unsafe extern "system" fn(PCCRL_CONTEXT) -> BOOL>,
+            FreeContextFunc,
+        >(Some(CertFreeCRLContext)),
     }
 };
 
@@ -349,10 +434,21 @@ static mut gCTLInterface: WINE_CONTEXT_INTERFACE = unsafe {
         )),
         deleteFromStore: ::core::mem::transmute::<
             Option<unsafe extern "system" fn(PCCTL_CONTEXT) -> BOOL>,
-            DeleteContextFunc,
+            DeleteContextFromStoreFunc,
         >(Some(
             CertDeleteCTLFromStore,
         )),
+        findContextByContext: Some(ctl_find_context_by_context),
+        duplicateContext: ::core::mem::transmute::<
+            Option<unsafe extern "system" fn(PCCTL_CONTEXT) -> PCCTL_CONTEXT>,
+            DuplicateContextFunc,
+        >(Some(CertDuplicateCTLContext)),
+        // the C casts the BOOL-returning free to `void (WINAPI *)(const void *)` too: same
+        // ABI, the return register is simply ignored
+        freeContext: ::core::mem::transmute::<
+            Option<unsafe extern "system" fn(PCCTL_CONTEXT) -> BOOL>,
+            FreeContextFunc,
+        >(Some(CertFreeCTLContext)),
     }
 };
 
@@ -607,46 +703,41 @@ pub unsafe extern "system" fn I_CertUpdateStore(
         warned = (TRUE as i32);
     }
 
-    /* Poor-man's resync:  empty first store, then add everything from second
-     * store to it.
-     */
+    /* wine-11.x: a real resync. Delete from store1 only what store2 lacks, then add
+     * store2's contexts, replacing existing ones. (10.0 emptied store1 and re-added
+     * everything, so every context handed out from store1 went stale on each resync.) */
     i = 0;
     while (i as usize) < ARRAY_SIZE!(interfaces) as usize {
-        let mut context: *const core::ffi::c_void;
+        let iface = &*interfaces[i as usize];
+        let mut context: *const core::ffi::c_void = core::ptr::null();
+        let mut context2: *const core::ffi::c_void;
 
         loop {
-            context = (*interfaces[i as usize])
-                .enumContextsInStore
-                .unwrap_unchecked()(
-                store1,
-                core::ptr::null::<core::ffi::c_void>(),
-            );
-            if !context.is_null() {
-                (*interfaces[i as usize])
-                    .deleteFromStore
-                    .unwrap_unchecked()(context);
-            }
+            context = iface.enumContextsInStore.unwrap_unchecked()(store1, context);
             if context.is_null() {
                 break;
             }
+            context2 = iface.findContextByContext.unwrap_unchecked()(store2, context);
+            if !context2.is_null() {
+                iface.freeContext.unwrap_unchecked()(context2);
+                continue;
+            }
+            // the delete consumes a reference; the enumeration keeps its own on `context`
+            context2 = iface.duplicateContext.unwrap_unchecked()(context);
+            iface.deleteFromStore.unwrap_unchecked()(context2);
         }
+        context = core::ptr::null();
         loop {
-            context = (*interfaces[i as usize])
-                .enumContextsInStore
-                .unwrap_unchecked()(store2, context);
-            if !context.is_null() {
-                (*interfaces[i as usize])
-                    .addContextToStore
-                    .unwrap_unchecked()(
-                    store1,
-                    context,
-                    CERT_STORE_ADD_ALWAYS as DWORD,
-                    core::ptr::null_mut::<*const core::ffi::c_void>(),
-                );
-            }
+            context = iface.enumContextsInStore.unwrap_unchecked()(store2, context);
             if context.is_null() {
                 break;
             }
+            iface.addContextToStore.unwrap_unchecked()(
+                store1,
+                context,
+                CERT_STORE_ADD_REPLACE_EXISTING as DWORD,
+                core::ptr::null_mut::<*const core::ffi::c_void>(),
+            );
         }
         i = i.wrapping_add(1);
     }
@@ -675,14 +766,13 @@ unsafe extern "C" fn MemStore_addContext(
     WINE_TRACE!("adding %p\n", context);
     EnterCriticalSection(core::ptr::addr_of_mut!((*store).cs));
     if !existing.is_null() {
-        (*context).u.entry.prev = (*existing).u.entry.prev;
-        (*context).u.entry.next = (*existing).u.entry.next;
-        (*(*context).u.entry.prev).next = core::ptr::addr_of_mut!((*context).u.entry);
-        (*(*context).u.entry.next).prev = core::ptr::addr_of_mut!((*context).u.entry);
-        list_init(core::ptr::addr_of_mut!((*existing).u.entry));
-        if (*existing).ref_ == 0 {
-            Context_Release(existing);
-        }
+        // wine-11.x: the replaced context stays listed (an enumeration holding it can still
+        // step past it) but is marked deleted; it is freed once its last reference goes.
+        list_add_before(
+            core::ptr::addr_of_mut!((*existing).u.entry),
+            core::ptr::addr_of_mut!((*context).u.entry),
+        );
+        (*existing).deleted_from_store = TRUE as BOOL;
     } else {
         list_add_head(list, core::ptr::addr_of_mut!((*context).u.entry));
     }
@@ -705,37 +795,54 @@ unsafe extern "C" fn MemStore_enumContext(store: *mut WINE_MEMSTORE, list: *mut 
         next = list_next(list, core::ptr::addr_of_mut!((*prev).u.entry));
         Context_Release(prev);
     } else {
-        next = list_next(list, list);
+        next = list_head(list);
+    }
+
+    // wine-11.x: skip contexts deleted from the store but still listed (still referenced)
+    ret = core::ptr::null_mut();
+    while !next.is_null() {
+        ret = (next as *mut core::ffi::c_char)
+            .offset(-(core::mem::offset_of!(context_t, u.entry) as isize))
+            as *mut context_t;
+        if (*ret).deleted_from_store == 0 {
+            break;
+        }
+        next = list_next(list, next);
+    }
+    if next.is_null() {
+        ret = core::ptr::null_mut();
     }
     LeaveCriticalSection(core::ptr::addr_of_mut!((*store).cs));
 
-    if next.is_null() {
+    if ret.is_null() {
         SetLastError(CRYPT_E_NOT_FOUND as DWORD);
         return core::ptr::null_mut();
     }
-
-    ret = (next as *mut core::ffi::c_char).offset(
-        -(core::mem::offset_of!(context_t, u.entry) as core::ffi::c_ulonglong
-            as isize),
-    ) as *mut context_t;
     Context_AddRef(ret);
     return ret;
 }
 
-unsafe extern "C" fn MemStore_deleteContext(store: *mut WINE_MEMSTORE, context: *mut context_t) -> BOOL {
-    let mut in_list: BOOL = (FALSE as i32);
+unsafe extern "C" fn memstore_free_context(context: *mut context_t) {
+    let store: *mut WINE_MEMSTORE = (*context).store as *mut WINE_MEMSTORE;
+
+    WINE_TRACE!(".\n");
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*store).cs));
-    if list_empty(core::ptr::addr_of_mut!((*context).u.entry)) == 0 {
-        list_remove(core::ptr::addr_of_mut!((*context).u.entry));
-        list_init(core::ptr::addr_of_mut!((*context).u.entry));
-        in_list = (TRUE as i32);
-    }
+    list_remove(core::ptr::addr_of_mut!((*context).u.entry));
     LeaveCriticalSection(core::ptr::addr_of_mut!((*store).cs));
 
-    if in_list != 0 && (*context).ref_ == 0 {
-        Context_Free(context);
+    Context_Free(context);
+}
+
+unsafe extern "C" fn MemStore_deleteContext(store: *mut WINE_MEMSTORE, context: *mut context_t) -> BOOL {
+    EnterCriticalSection(core::ptr::addr_of_mut!((*store).cs));
+    if (*context).deleted_from_store == 0 {
+        (*context).deleted_from_store = TRUE as BOOL;
+        if (*context).ref_ == 0 {
+            memstore_free_context(context);
+        }
     }
+    LeaveCriticalSection(core::ptr::addr_of_mut!((*store).cs));
     return (TRUE) as BOOL;
 }
 
@@ -750,8 +857,7 @@ unsafe extern "C" fn free_contexts(mut list: *mut list) {
     ) as *mut context_t;
     while core::ptr::addr_of_mut!((*context).u.entry) != list {
         WINE_TRACE!("freeing %p\n", context);
-        list_remove(core::ptr::addr_of_mut!((*context).u.entry));
-        Context_Free(context);
+        memstore_free_context(context);
         context = next;
         next = ((*context).u.entry.next as *mut ::core::ffi::c_char).offset(
             -(core::mem::offset_of!(context_t, u.entry) as isize),
@@ -764,8 +870,9 @@ unsafe extern "C" fn MemStore_releaseContext(
     context: *mut context_t,
 ) {
     let _ = store;
-    if list_empty(core::ptr::addr_of_mut!((*context).u.entry)) != 0 {
-        Context_Free(context);
+    /* Free the context only if it is deleted from store. Otherwise it may be reused later. */
+    if (*context).deleted_from_store != 0 {
+        memstore_free_context(context);
     }
 }
 
@@ -856,7 +963,7 @@ unsafe extern "C" fn MemStore_release(cert_store: *mut WINECRYPT_CERTSTORE, flag
     let store: *mut WINE_MEMSTORE = cert_store as *mut WINE_MEMSTORE;
     let mut ref_0: LONG = 0;
 
-    if (flags & !(CERT_CLOSE_STORE_CHECK_FLAG as DWORD)) != 0 {
+    if (flags & !((CERT_CLOSE_STORE_CHECK_FLAG | CERT_CLOSE_STORE_FORCE_FLAG) as DWORD)) != 0 {
         FIXME!("Unimplemented flags %lx\n", flags);
     }
 
@@ -864,7 +971,8 @@ unsafe extern "C" fn MemStore_release(cert_store: *mut WINECRYPT_CERTSTORE, flag
         core::ptr::addr_of_mut!((*store).hdr.ref_) as *mut ::core::ffi::c_long,
     ) as LONG;
 
-    if ref_0 != 0 {
+    // wine-11.x: CERT_CLOSE_STORE_FORCE_FLAG frees the store whatever its refcount
+    if ref_0 != 0 && flags & CERT_CLOSE_STORE_FORCE_FLAG == 0 {
         return (if (flags & (CERT_CLOSE_STORE_CHECK_FLAG as DWORD)) != 0 {
             CRYPT_E_PENDING_CLOSE as HRESULT
         } else {
@@ -1759,7 +1867,8 @@ pub unsafe extern "system" fn CertOpenSystemStoreA(
         CERT_STORE_PROV_SYSTEM_A,
         0 as DWORD,
         hProv,
-        CERT_SYSTEM_STORE_CURRENT_USER as DWORD,
+        // wine-11.x: the store does not own (release) the caller's provider
+        (CERT_SYSTEM_STORE_CURRENT_USER | CERT_STORE_NO_CRYPT_RELEASE_FLAG) as DWORD,
         szSubSystemProtocol as *const ::core::ffi::c_void,
     );
 }
@@ -1777,7 +1886,8 @@ pub unsafe extern "system" fn CertOpenSystemStoreW(
         CERT_STORE_PROV_SYSTEM_W,
         0,
         hProv,
-        CERT_SYSTEM_STORE_CURRENT_USER,
+        // wine-11.x: the store does not own (release) the caller's provider
+        CERT_SYSTEM_STORE_CURRENT_USER | CERT_STORE_NO_CRYPT_RELEASE_FLAG,
         szSubSystemProtocol as *const core::ffi::c_void,
     );
 }
@@ -1819,9 +1929,12 @@ pub unsafe extern "system" fn CertEnumCertificatesInStore(
     }) as PCCERT_CONTEXT;
 }
 
+/// The store-internal delete (wine-11.x): removes the context and commits a persisted store,
+/// but leaves the caller's reference alone. The collection store forwards here.
 #[no_mangle]
-pub unsafe extern "system" fn CertDeleteCertificateFromStore(pCertContext: PCCERT_CONTEXT) -> BOOL {
-    let mut hcs: *mut WINECRYPT_CERTSTORE;
+pub unsafe extern "C" fn CRYPT_DeleteCertificateFromStore(pCertContext: PCCERT_CONTEXT) -> BOOL {
+    let hcs: *mut WINECRYPT_CERTSTORE;
+    let ret: BOOL;
 
     TRACE!("(%p)\n", pCertContext);
 
@@ -1835,15 +1948,32 @@ pub unsafe extern "system" fn CertDeleteCertificateFromStore(pCertContext: PCCER
         return (FALSE) as BOOL;
     }
 
-    return (*(*hcs).vtbl)
-        .certs
-        .delete
-        .unwrap_unchecked()(
+    ret = (*(*hcs).vtbl).certs.delete.unwrap_unchecked()(
         hcs as *mut WINE_CRYPTCERTSTORE,
-        core::ptr::addr_of_mut!(
-            (*cert_from_ptr(pCertContext as *const CERT_CONTEXT)).base
-        ),
+        core::ptr::addr_of_mut!((*cert_from_ptr(pCertContext as *const CERT_CONTEXT)).base),
     );
+    if ret != 0 {
+        CertControlStore(
+            hcs as HCERTSTORE,
+            CERT_STORE_CTRL_COMMIT_FORCE_FLAG,
+            CERT_STORE_CTRL_COMMIT,
+            core::ptr::null(),
+        );
+    }
+    return ret;
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn CertDeleteCertificateFromStore(pCertContext: PCCERT_CONTEXT) -> BOOL {
+    let ret: BOOL;
+
+    TRACE!("(%p)\n", pCertContext);
+
+    // wine-11.x (and Windows): the delete always frees the caller's context, as the CRL and
+    // CTL deletes already did
+    ret = CRYPT_DeleteCertificateFromStore(pCertContext);
+    CertFreeCertificateContext(pCertContext);
+    return ret;
 }
 
 #[no_mangle]
@@ -1967,8 +2097,17 @@ pub unsafe extern "system" fn CertAddCRLContextToStore(
                 },
                 (FALSE as i32),
             );
-            if ret != 0 && !ppStoreContext.is_null() {
-                *ppStoreContext = context_ptr(ret_context) as PCCRL_CONTEXT;
+            if ret != 0 {
+                // wine-11.x: a persisted store (registry/file) writes the change now
+                CertControlStore(
+                    hCertStore,
+                    CERT_STORE_CTRL_COMMIT_FORCE_FLAG,
+                    CERT_STORE_CTRL_COMMIT,
+                    core::ptr::null(),
+                );
+                if !ppStoreContext.is_null() {
+                    *ppStoreContext = context_ptr(ret_context) as PCCRL_CONTEXT;
+                }
             }
         } else if !ppStoreContext.is_null() {
             *ppStoreContext = CertDuplicateCRLContext(toAdd);
@@ -2005,6 +2144,13 @@ pub unsafe extern "system" fn CertDeleteCRLFromStore(pCrlContext: PCCRL_CONTEXT)
         &raw mut (*crl_from_ptr(pCrlContext as *const CRL_CONTEXT)).base,
     );
     if ret != 0 {
+        // wine-11.x: a persisted store (registry/file) writes the deletion now
+        CertControlStore(
+            hcs as HCERTSTORE,
+            CERT_STORE_CTRL_COMMIT_FORCE_FLAG,
+            CERT_STORE_CTRL_COMMIT,
+            core::ptr::null(),
+        );
         ret = CertFreeCRLContext(pCrlContext);
     }
     return ret;

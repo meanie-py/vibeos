@@ -50,7 +50,7 @@ fn main() {
     ];
 
     Linker::new(target_json)
-        .c_from_compile_db("d3dcompiler_38_shims", &["dll/directx/wine/d3dcompiler_43/asmparser.c", "dll/directx/wine/d3dcompiler_43/blob.c", "dll/directx/wine/d3dcompiler_43/bytecodewriter.c", "dll/directx/wine/d3dcompiler_43/compiler.c", "dll/directx/wine/d3dcompiler_43/reflection.c", "dll/directx/wine/d3dcompiler_43/utils.c", "dll/directx/wine/d3dcompiler_38/asmshader.yy.c", "dll/directx/wine/d3dcompiler_38/asmshader.tab.c"])
+        .c_from_compile_db("d3dcompiler_38_shims", &["dll/directx/wine/d3dcompiler_43/asmparser.c", "dll/directx/wine/d3dcompiler_43/blob.c", "dll/directx/wine/d3dcompiler_43/bytecodewriter.c", "dll/directx/wine/d3dcompiler_43/compiler.c", "dll/directx/wine/d3dcompiler_43/linker.c", "dll/directx/wine/d3dcompiler_43/reflection.c", "dll/directx/wine/d3dcompiler_43/utils.c", "dll/directx/wine/d3dcompiler_38/asmshader.yy.c", "dll/directx/wine/d3dcompiler_38/asmshader.tab.c"])
         .rc("dll/directx/wine/d3dcompiler_38/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/directx/wine/d3dcompiler_38/d3dcompiler_38.spec", "d3dcompiler_38.dll")
         .spec_stubs()

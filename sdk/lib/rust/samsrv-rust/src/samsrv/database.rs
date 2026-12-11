@@ -421,13 +421,17 @@ pub unsafe extern "C" fn SampDeleteAccountDbObject(DbObject: PSAM_DB_OBJECT) -> 
             break 'done;
         }
 
-        SampRegCloseKey(core::ptr::addr_of_mut!((*DbObject).KeyHandle));
-
+        // database.c closes KeyHandle (which NULLs it) and then deletes Members relative to
+        // it, a delete that cannot succeed; it worked only because SampRemoveMemberFromAlias
+        // drops Members with the last member. Deleted while the handle is still open here, so
+        // an empty Members key cannot make the alias undeletable.
         if (*DbObject).ObjectType == SamDbAliasObject {
             SampRegCloseKey(core::ptr::addr_of_mut!((*DbObject).MembersKeyHandle));
 
             SampRegDeleteKey((*DbObject).KeyHandle, w!("Members").as_ptr());
         }
+
+        SampRegCloseKey(core::ptr::addr_of_mut!((*DbObject).KeyHandle));
 
         Status = SampRegOpenKey(
             (*(*DbObject).ParentObject).KeyHandle,

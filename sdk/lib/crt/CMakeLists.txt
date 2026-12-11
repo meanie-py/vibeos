@@ -46,7 +46,10 @@ add_library(user32_wsprintf INTERFACE)
 add_dependencies(user32_wsprintf rust_user32_wsprintf_rust)
 target_link_libraries(user32_wsprintf INTERFACE ${user32_wsprintf_rust_LIB})
 
-add_library(dbgrpt misc/dbgrpt.cpp)
+# Nothing links dbgrpt (`tools/link_pulls.py --linking libdbgrpt.a`: none) and livecd has no
+# edge to it; msvcrt's _CrtDbgReport family is msvcrt-crt-rust's `mod dbgrpt`. Kept buildable
+# on request, out of `all` and out of port_audit's live-C count.
+add_library(dbgrpt EXCLUDE_FROM_ALL misc/dbgrpt.cpp)
 target_link_libraries(dbgrpt chkstk ${PSEH_LIB})
 target_compile_definitions(dbgrpt PRIVATE
     _MT

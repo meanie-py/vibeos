@@ -83,7 +83,9 @@ const KGDT_R3_CODE: USHORT = 0x18;
 const KGDT_R3_DATA: USHORT = 0x20;
 const KGDT_TSS: USHORT = 0x28;
 const RPL_MASK: USHORT = 0x03;
-const IOPM_OFFSET: ULONG = 0x2000;
+// ndk/i386/ketypes.h: FIELD_OFFSET(KTSS, IoMaps[0].IoMap) = 0x88. IoMaps follows IoMapBase
+// at 0x68, and each map opens with a 32-byte DirectionMap. 0x2000 put IoMaps 8K past it.
+const IOPM_OFFSET: ULONG = 0x88;
 const IOPM_SIZE: ULONG = 8192;
 const IOPM_COUNT: ULONG = 0x00000001;
 const IO_ACCESS_MAP_NONE: ULONG = 0;
@@ -140,6 +142,7 @@ macro_rules! KiVdmUnhandledOpcode {
 
 #[repr(C)]
 struct KIO_ACCESS_MAP {
+    DirectionMap: [UCHAR; 32],
     IoMap: [UCHAR; IOPM_SIZE as usize],
 }
 type PKIO_ACCESS_MAP = *mut KIO_ACCESS_MAP;
@@ -148,7 +151,6 @@ type PKIO_ACCESS_MAP = *mut KIO_ACCESS_MAP;
 struct KTSS {
     _pad0: [u8; 0x66],
     IoMapBase: USHORT,
-    _pad1: [u8; IOPM_OFFSET as usize - 0x68],
     IoMaps: [KIO_ACCESS_MAP; IOPM_COUNT as usize],
 }
 type PKTSS = *mut KTSS;

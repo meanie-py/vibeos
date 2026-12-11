@@ -197,7 +197,7 @@ pub unsafe extern "system" fn PciPdoWaitWake(
     let _ = IoStackLocation;
     let _ = DeviceExtension;
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoWaitWake\0".as_ptr() as *const i8,
         b"drivers/bus/pcix/pdo.c\0".as_ptr() as *const i8,
         87i32,
@@ -217,7 +217,7 @@ pub unsafe extern "system" fn PciPdoSetPowerState(
     let _ = DeviceExtension;
 
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoSetPowerState\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/bus/pcix/pdo.c\0".as_ptr() as *const core::ffi::c_char,
         101 as core::ffi::c_int,
@@ -232,7 +232,7 @@ pub unsafe extern "system" fn PciPdoIrpQueryPower(
     DeviceExtension: PPCI_PDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoIrpQueryPower\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/pdo.c\0".as_ptr()
             as *const ::core::ffi::c_char,
@@ -366,7 +366,7 @@ pub unsafe extern "system" fn PciPdoIrpQueryRemoveDevice(
     DeviceExtension: PPCI_PDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoIrpQueryRemoveDevice\0".as_ptr() as *const i8,
         b"drivers/bus/pcix/pdo.c\0".as_ptr()
             as *const i8,
@@ -384,7 +384,7 @@ pub unsafe extern "system" fn PciPdoIrpRemoveDevice(
     // still present after its START fails; succeed and keep it, as a device that is
     // still on the bus must keep its PDO. Deleting one that is gone is still owed.
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const u8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const u8,
         b"PciPdoIrpRemoveDevice\0" as *const u8 as *const core::ffi::c_char,
         b"drivers/bus/pcix/pdo.c\0" as *const u8
             as *const core::ffi::c_char,
@@ -406,7 +406,7 @@ pub unsafe extern "system" fn PciPdoIrpCancelRemoveDevice(
 
     // Query-remove did nothing, so there is nothing to undo; upstream breakpoints.
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoIrpCancelRemoveDevice\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/pdo.c\0".as_ptr()
             as *const ::core::ffi::c_char,
@@ -425,7 +425,7 @@ pub unsafe extern "system" fn PciPdoIrpStopDevice(
     let _ = DeviceExtension;
 
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoIrpStopDevice\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/pdo.c\0".as_ptr()
             as *const ::core::ffi::c_char,
@@ -440,7 +440,7 @@ pub unsafe extern "system" fn PciPdoIrpQueryStopDevice(
     DeviceExtension: PPCI_PDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoIrpQueryStopDevice\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/pdo.c\0".as_ptr() as *const ::core::ffi::c_char,
         284 as ::core::ffi::c_int,
@@ -455,7 +455,7 @@ pub unsafe extern "system" fn PciPdoIrpCancelStopDevice(
     DeviceExtension: PPCI_PDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoIrpCancelStopDevice\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/pdo.c\0".as_ptr() as *const ::core::ffi::c_char,
         298 as ::core::ffi::c_int,
@@ -699,7 +699,7 @@ pub unsafe extern "system" fn PciPdoIrpReadConfig(
     DeviceExtension: PPCI_PDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoIrpReadConfig\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/pdo.c\0".as_ptr() as *const ::core::ffi::c_char,
         454 as ::core::ffi::c_int,
@@ -715,7 +715,7 @@ pub unsafe extern "system" fn PciPdoIrpWriteConfig(
     DeviceExtension: PPCI_PDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8,
         b"PciPdoIrpWriteConfig\0".as_ptr() as PCSTR,
         b"drivers/bus/pcix/pdo.c\0".as_ptr() as PCSTR,
         468i32,
@@ -738,7 +738,7 @@ pub unsafe extern "system" fn PciPdoIrpQueryDeviceState(
 
     // UNIMPLEMENTED macro expansion
     DbgPrint(
-        (b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8).cast(),
+        (b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8).cast(),
         b"PciPdoIrpQueryDeviceState\0".as_ptr() as *const u8,
         b"drivers/bus/pcix/pdo.c\0".as_ptr() as *const u8,
         482 as ::core::ffi::c_int,
@@ -753,7 +753,7 @@ pub unsafe extern "system" fn PciPdoIrpDeviceUsageNotification(
     DeviceExtension: PPCI_PDO_EXTENSION,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const u8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const u8,
         b"PciPdoIrpDeviceUsageNotification\0" as *const u8 as PCSTR,
         b"drivers/bus/pcix/pdo.c\0" as *const u8 as PCSTR,
         496i32,
@@ -781,7 +781,7 @@ pub unsafe extern "system" fn PciPdoIrpQueryLegacyBusInformation(
     IoStackLocation: PIO_STACK_LOCATION,
     DeviceExtension: PPCI_PDO_EXTENSION,
 ) -> NTSTATUS {
-    let error_msg = b"ERROR:  %s at %s:%d is unimplemented!()\n\0";
+    let error_msg = b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0";
     let func_name = b"PciPdoIrpQueryLegacyBusInformation\0";
     let file_name = b"drivers/bus/pcix/pdo.c\0";
     let line: i32 = 524;
