@@ -34,40 +34,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(d3d);
 
 #define WINED3D_FORMAT_FOURCC_BASE (WINED3DFMT_BC7_UNORM_SRGB + 1)
 
-static const struct
-{
-    enum wined3d_format_id id;
-    unsigned int idx;
-}
-format_index_remap[] =
-{
-    {WINED3DFMT_UYVY,         WINED3D_FORMAT_FOURCC_BASE},
-    {WINED3DFMT_YUY2,         WINED3D_FORMAT_FOURCC_BASE + 1},
-    {WINED3DFMT_YV12,         WINED3D_FORMAT_FOURCC_BASE + 2},
-    {WINED3DFMT_DXT1,         WINED3D_FORMAT_FOURCC_BASE + 3},
-    {WINED3DFMT_DXT2,         WINED3D_FORMAT_FOURCC_BASE + 4},
-    {WINED3DFMT_DXT3,         WINED3D_FORMAT_FOURCC_BASE + 5},
-    {WINED3DFMT_DXT4,         WINED3D_FORMAT_FOURCC_BASE + 6},
-    {WINED3DFMT_DXT5,         WINED3D_FORMAT_FOURCC_BASE + 7},
-    {WINED3DFMT_MULTI2_ARGB8, WINED3D_FORMAT_FOURCC_BASE + 8},
-    {WINED3DFMT_G8R8_G8B8,    WINED3D_FORMAT_FOURCC_BASE + 9},
-    {WINED3DFMT_R8G8_B8G8,    WINED3D_FORMAT_FOURCC_BASE + 10},
-    {WINED3DFMT_ATI1N,        WINED3D_FORMAT_FOURCC_BASE + 11},
-    {WINED3DFMT_ATI2N,        WINED3D_FORMAT_FOURCC_BASE + 12},
-    {WINED3DFMT_INST,         WINED3D_FORMAT_FOURCC_BASE + 13},
-    {WINED3DFMT_NVDB,         WINED3D_FORMAT_FOURCC_BASE + 14},
-    {WINED3DFMT_NVHU,         WINED3D_FORMAT_FOURCC_BASE + 15},
-    {WINED3DFMT_NVHS,         WINED3D_FORMAT_FOURCC_BASE + 16},
-    {WINED3DFMT_INTZ,         WINED3D_FORMAT_FOURCC_BASE + 17},
-    {WINED3DFMT_RESZ,         WINED3D_FORMAT_FOURCC_BASE + 18},
-    {WINED3DFMT_NULL,         WINED3D_FORMAT_FOURCC_BASE + 19},
-    {WINED3DFMT_R16,          WINED3D_FORMAT_FOURCC_BASE + 20},
-    {WINED3DFMT_AL16,         WINED3D_FORMAT_FOURCC_BASE + 21},
-    {WINED3DFMT_NV12,         WINED3D_FORMAT_FOURCC_BASE + 22},
-    {WINED3DFMT_ATOC,         WINED3D_FORMAT_FOURCC_BASE + 23},
-};
-
-#define WINED3D_FORMAT_COUNT (WINED3D_FORMAT_FOURCC_BASE + ARRAY_SIZE(format_index_remap))
+#define WINED3D_FORMAT_COUNT (WINED3D_FORMAT_FOURCC_BASE + 24)
 
 struct wined3d_format_channels
 {
@@ -89,6 +56,7 @@ static const struct wined3d_format_channels formats[] =
     {WINED3DFMT_YUY2,                       0,  0,  0,  0,   0,  0,  0,  0,    2,   0,  0},
     {WINED3DFMT_YV12,                       0,  0,  0,  0,   0,  0,  0,  0,    1,   0,  0},
     {WINED3DFMT_NV12,                       0,  0,  0,  0,   0,  0,  0,  0,    1,   0,  0},
+    {WINED3DFMT_NV12_PLANAR,                0,  0,  0,  0,   0,  0,  0,  0,    1,   0,  0},
     {WINED3DFMT_DXT1,                       0,  0,  0,  0,   0,  0,  0,  0,    1,   0,  0},
     {WINED3DFMT_DXT2,                       0,  0,  0,  0,   0,  0,  0,  0,    1,   0,  0},
     {WINED3DFMT_DXT3,                       0,  0,  0,  0,   0,  0,  0,  0,    1,   0,  0},
@@ -694,6 +662,33 @@ static const struct wined3d_format_block_info format_block_info[] =
     {WINED3DFMT_R9G9B9E5_SHAREDEXP, 1, 1, 4},
 };
 
+static const struct
+{
+    enum wined3d_format_id id;
+    /* Note that all planar formats supported by Direct3D 10/11 are 2-plane
+     * formats. The documentation does not include any 3-plane formats.
+     * Moreover, Direct3D 10/11 identifies planes by their format (e.g. R8 or
+     * R8G8), which in practice means planes are identified by their component
+     * count, which can only work for formats that pack U and V into the same
+     * plane.
+     *
+     * We assume, in various places, that all formats with
+     * WINED3D_FORMAT_ATTR_PLANAR are 2-plane formats, with a Y plane followed
+     * by a UV plane, and that each component has the same number of bytes per
+     * sample. All planar formats supported by Direct3D 10/11 follow these
+     * restrictions.
+     *
+     * Direct3D 9 does support YV12, a 3-plane format, but it can only be used
+     * for blitting, not texturing.
+     */
+    enum wined3d_format_id plane_formats[2];
+    unsigned int uv_width, uv_height;
+}
+format_plane_info[] =
+{
+    {WINED3DFMT_NV12_PLANAR, {WINED3DFMT_R8_UINT, WINED3DFMT_R8G8_UINT}, 2, 2},
+};
+
 struct wined3d_format_vertex_info
 {
     enum wined3d_format_id id;
@@ -1170,162 +1165,8 @@ static void x8_d24_unorm_download(const BYTE *src, BYTE *dst,
     }
 }
 
-static BOOL color_in_range(const struct wined3d_color_key *color_key, DWORD color)
-{
-    /* FIXME: Is this really how color keys are supposed to work? I think it
-     * makes more sense to compare the individual channels. */
-    return color >= color_key->color_space_low_value
-            && color <= color_key->color_space_high_value;
-}
-
-static void convert_b5g6r5_unorm_b5g5r5a1_unorm_color_key(const BYTE *src, unsigned int src_pitch,
-        BYTE *dst, unsigned int dst_pitch, unsigned int width, unsigned int height,
-        const struct wined3d_color_key *color_key)
-{
-    const WORD *src_row;
-    unsigned int x, y;
-    WORD *dst_row;
-
-    for (y = 0; y < height; ++y)
-    {
-        src_row = (WORD *)&src[src_pitch * y];
-        dst_row = (WORD *)&dst[dst_pitch * y];
-        for (x = 0; x < width; ++x)
-        {
-            WORD src_color = src_row[x];
-            if (!color_in_range(color_key, src_color))
-                dst_row[x] = 0x8000u | ((src_color & 0xffc0u) >> 1) | (src_color & 0x1fu);
-            else
-                dst_row[x] = ((src_color & 0xffc0u) >> 1) | (src_color & 0x1fu);
-        }
-    }
-}
-
-static void convert_b5g5r5x1_unorm_b5g5r5a1_unorm_color_key(const BYTE *src, unsigned int src_pitch,
-        BYTE *dst, unsigned int dst_pitch, unsigned int width, unsigned int height,
-        const struct wined3d_color_key *color_key)
-{
-    const WORD *src_row;
-    unsigned int x, y;
-    WORD *dst_row;
-
-    for (y = 0; y < height; ++y)
-    {
-        src_row = (WORD *)&src[src_pitch * y];
-        dst_row = (WORD *)&dst[dst_pitch * y];
-        for (x = 0; x < width; ++x)
-        {
-            WORD src_color = src_row[x];
-            if (color_in_range(color_key, src_color))
-                dst_row[x] = src_color & ~0x8000;
-            else
-                dst_row[x] = src_color | 0x8000;
-        }
-    }
-}
-
-static void convert_b8g8r8_unorm_b8g8r8a8_unorm_color_key(const BYTE *src, unsigned int src_pitch,
-        BYTE *dst, unsigned int dst_pitch, unsigned int width, unsigned int height,
-        const struct wined3d_color_key *color_key)
-{
-    const BYTE *src_row;
-    unsigned int x, y;
-    DWORD *dst_row;
-
-    for (y = 0; y < height; ++y)
-    {
-        src_row = &src[src_pitch * y];
-        dst_row = (DWORD *)&dst[dst_pitch * y];
-        for (x = 0; x < width; ++x)
-        {
-            DWORD src_color = (src_row[x * 3 + 2] << 16) | (src_row[x * 3 + 1] << 8) | src_row[x * 3];
-            if (!color_in_range(color_key, src_color))
-                dst_row[x] = src_color | 0xff000000;
-        }
-    }
-}
-
-static void convert_b8g8r8x8_unorm_b8g8r8a8_unorm_color_key(const BYTE *src, unsigned int src_pitch,
-        BYTE *dst, unsigned int dst_pitch, unsigned int width, unsigned int height,
-        const struct wined3d_color_key *color_key)
-{
-    const DWORD *src_row;
-    unsigned int x, y;
-    DWORD *dst_row;
-
-    for (y = 0; y < height; ++y)
-    {
-        src_row = (DWORD *)&src[src_pitch * y];
-        dst_row = (DWORD *)&dst[dst_pitch * y];
-        for (x = 0; x < width; ++x)
-        {
-            DWORD src_color = src_row[x];
-            if (color_in_range(color_key, src_color))
-                dst_row[x] = src_color & ~0xff000000;
-            else
-                dst_row[x] = src_color | 0xff000000;
-        }
-    }
-}
-
-static void convert_b8g8r8a8_unorm_b8g8r8a8_unorm_color_key(const BYTE *src, unsigned int src_pitch,
-        BYTE *dst, unsigned int dst_pitch, unsigned int width, unsigned int height,
-        const struct wined3d_color_key *color_key)
-{
-    const DWORD *src_row;
-    unsigned int x, y;
-    DWORD *dst_row;
-
-    for (y = 0; y < height; ++y)
-    {
-        src_row = (DWORD *)&src[src_pitch * y];
-        dst_row = (DWORD *)&dst[dst_pitch * y];
-        for (x = 0; x < width; ++x)
-        {
-            DWORD src_color = src_row[x];
-            if (color_in_range(color_key, src_color))
-                src_color &= ~0xff000000;
-            dst_row[x] = src_color;
-        }
-    }
-}
-
-const struct wined3d_color_key_conversion * wined3d_format_get_color_key_conversion(
-        const struct wined3d_texture *texture, BOOL need_alpha_ck)
-{
-    const struct wined3d_format *format = texture->resource.format;
-    unsigned int i;
-
-    static const struct
-    {
-        enum wined3d_format_id src_format;
-        struct wined3d_color_key_conversion conversion;
-    }
-    color_key_info[] =
-    {
-        {WINED3DFMT_B5G6R5_UNORM,   {WINED3DFMT_B5G5R5A1_UNORM, convert_b5g6r5_unorm_b5g5r5a1_unorm_color_key   }},
-        {WINED3DFMT_B5G5R5X1_UNORM, {WINED3DFMT_B5G5R5A1_UNORM, convert_b5g5r5x1_unorm_b5g5r5a1_unorm_color_key }},
-        {WINED3DFMT_B8G8R8_UNORM,   {WINED3DFMT_B8G8R8A8_UNORM, convert_b8g8r8_unorm_b8g8r8a8_unorm_color_key   }},
-        {WINED3DFMT_B8G8R8X8_UNORM, {WINED3DFMT_B8G8R8A8_UNORM, convert_b8g8r8x8_unorm_b8g8r8a8_unorm_color_key }},
-        {WINED3DFMT_B8G8R8A8_UNORM, {WINED3DFMT_B8G8R8A8_UNORM, convert_b8g8r8a8_unorm_b8g8r8a8_unorm_color_key }},
-    };
-
-    if (need_alpha_ck && (texture->async.flags & WINED3D_TEXTURE_ASYNC_COLOR_KEY))
-    {
-        for (i = 0; i < ARRAY_SIZE(color_key_info); ++i)
-        {
-            if (color_key_info[i].src_format == format->id)
-                return &color_key_info[i].conversion;
-        }
-
-        FIXME("Color-keying not supported with format %s.\n", debug_d3dformat(format->id));
-    }
-
-    return NULL;
-}
-
 /* We intentionally don't support WINED3DFMT_D32_UNORM. No hardware driver
- * supports it, and applications get confused when we do.
+ * supports it on d3d9, and applications get confused when we do.
  *
  * The following formats explicitly don't have WINED3D_FORMAT_CAP_TEXTURE set:
  *
@@ -1829,17 +1670,17 @@ static const struct wined3d_format_texture_info format_texture_info[] =
             WINED3D_GL_EXT_NONE,        NULL},
     {WINED3DFMT_D16_LOCKABLE,           GL_DEPTH_COMPONENT16,             GL_DEPTH_COMPONENT16,                   0,
             GL_DEPTH_COMPONENT,         GL_UNSIGNED_SHORT,                0,
-            WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL | WINED3D_FORMAT_CAP_SHADOW,
+            WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL,
             ARB_DEPTH_TEXTURE,          NULL},
     {WINED3DFMT_D24_UNORM_S8_UINT,      GL_DEPTH_COMPONENT24_ARB,         GL_DEPTH_COMPONENT24_ARB,               0,
             GL_DEPTH_COMPONENT,         GL_UNSIGNED_INT,                  0,
             WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING | WINED3D_FORMAT_CAP_FILTERING
-            | WINED3D_FORMAT_CAP_DEPTH_STENCIL | WINED3D_FORMAT_CAP_SHADOW,
+            | WINED3D_FORMAT_CAP_DEPTH_STENCIL,
             ARB_DEPTH_TEXTURE,          NULL},
     {WINED3DFMT_D24_UNORM_S8_UINT,      GL_DEPTH24_STENCIL8,              GL_DEPTH24_STENCIL8,                    0,
             GL_DEPTH_STENCIL,           GL_UNSIGNED_INT_24_8,             0,
             WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING | WINED3D_FORMAT_CAP_FILTERING
-            | WINED3D_FORMAT_CAP_DEPTH_STENCIL | WINED3D_FORMAT_CAP_SHADOW,
+            | WINED3D_FORMAT_CAP_DEPTH_STENCIL,
             EXT_PACKED_DEPTH_STENCIL,   NULL},
     {WINED3DFMT_X8D24_UNORM,            GL_DEPTH_COMPONENT,               GL_DEPTH_COMPONENT,                     0,
             GL_DEPTH_COMPONENT,         GL_UNSIGNED_INT,                  4,
@@ -1848,7 +1689,7 @@ static const struct wined3d_format_texture_info format_texture_info[] =
     {WINED3DFMT_X8D24_UNORM,            GL_DEPTH_COMPONENT24_ARB,         GL_DEPTH_COMPONENT24_ARB,               0,
             GL_DEPTH_COMPONENT,         GL_UNSIGNED_INT,                  4,
             WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING | WINED3D_FORMAT_CAP_FILTERING
-            | WINED3D_FORMAT_CAP_DEPTH_STENCIL | WINED3D_FORMAT_CAP_SHADOW,
+            | WINED3D_FORMAT_CAP_DEPTH_STENCIL,
             ARB_DEPTH_TEXTURE,          x8_d24_unorm_upload,              x8_d24_unorm_download},
     {WINED3DFMT_D16_UNORM,              GL_DEPTH_COMPONENT,               GL_DEPTH_COMPONENT,                     0,
             GL_DEPTH_COMPONENT,         GL_UNSIGNED_SHORT,                0,
@@ -1857,19 +1698,19 @@ static const struct wined3d_format_texture_info format_texture_info[] =
     {WINED3DFMT_D16_UNORM,              GL_DEPTH_COMPONENT16,             GL_DEPTH_COMPONENT16,                   0,
             GL_DEPTH_COMPONENT,         GL_UNSIGNED_SHORT,                0,
             WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_POSTPIXELSHADER_BLENDING | WINED3D_FORMAT_CAP_FILTERING
-            | WINED3D_FORMAT_CAP_DEPTH_STENCIL | WINED3D_FORMAT_CAP_SHADOW,
+            | WINED3D_FORMAT_CAP_DEPTH_STENCIL,
             ARB_DEPTH_TEXTURE,          NULL},
     {WINED3DFMT_D32_FLOAT,              GL_DEPTH_COMPONENT32F,            GL_DEPTH_COMPONENT32F,                  0,
             GL_DEPTH_COMPONENT,         GL_FLOAT,                         0,
-            WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL | WINED3D_FORMAT_CAP_SHADOW,
+            WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL,
             ARB_DEPTH_BUFFER_FLOAT,     NULL},
     {WINED3DFMT_D32_FLOAT_S8X24_UINT,   GL_DEPTH32F_STENCIL8,             GL_DEPTH32F_STENCIL8,                   0,
             GL_DEPTH_STENCIL,           GL_FLOAT_32_UNSIGNED_INT_24_8_REV, 0,
-            WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL | WINED3D_FORMAT_CAP_SHADOW,
+            WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL,
             ARB_DEPTH_BUFFER_FLOAT,     NULL},
     {WINED3DFMT_S8_UINT_D24_FLOAT,      GL_DEPTH32F_STENCIL8,             GL_DEPTH32F_STENCIL8,                   0,
             GL_DEPTH_STENCIL,           GL_FLOAT_32_UNSIGNED_INT_24_8_REV, 8,
-            WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL | WINED3D_FORMAT_CAP_SHADOW,
+            WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_DEPTH_STENCIL,
             ARB_DEPTH_BUFFER_FLOAT,     convert_s8_uint_d24_float},
     {WINED3DFMT_R32G32B32A32_UINT,      GL_RGBA32UI,                      GL_RGBA32UI,                            0,
             GL_RGBA_INTEGER,            GL_UNSIGNED_INT,                  0,
@@ -1931,18 +1772,37 @@ static const struct wined3d_format_srgb_info format_srgb_info[] =
 
 static inline int get_format_idx(enum wined3d_format_id format_id)
 {
-    unsigned int i;
-
     if ((unsigned int)format_id < WINED3D_FORMAT_FOURCC_BASE)
         return format_id;
 
-    for (i = 0; i < ARRAY_SIZE(format_index_remap); ++i)
+    switch (format_id)
     {
-        if (format_index_remap[i].id == format_id)
-            return format_index_remap[i].idx;
+        case WINED3DFMT_UYVY:         return WINED3D_FORMAT_FOURCC_BASE;
+        case WINED3DFMT_YUY2:         return WINED3D_FORMAT_FOURCC_BASE + 1;
+        case WINED3DFMT_YV12:         return WINED3D_FORMAT_FOURCC_BASE + 2;
+        case WINED3DFMT_DXT1:         return WINED3D_FORMAT_FOURCC_BASE + 3;
+        case WINED3DFMT_DXT2:         return WINED3D_FORMAT_FOURCC_BASE + 4;
+        case WINED3DFMT_DXT3:         return WINED3D_FORMAT_FOURCC_BASE + 5;
+        case WINED3DFMT_DXT4:         return WINED3D_FORMAT_FOURCC_BASE + 6;
+        case WINED3DFMT_DXT5:         return WINED3D_FORMAT_FOURCC_BASE + 7;
+        case WINED3DFMT_MULTI2_ARGB8: return WINED3D_FORMAT_FOURCC_BASE + 8;
+        case WINED3DFMT_G8R8_G8B8:    return WINED3D_FORMAT_FOURCC_BASE + 9;
+        case WINED3DFMT_R8G8_B8G8:    return WINED3D_FORMAT_FOURCC_BASE + 10;
+        case WINED3DFMT_ATI1N:        return WINED3D_FORMAT_FOURCC_BASE + 11;
+        case WINED3DFMT_ATI2N:        return WINED3D_FORMAT_FOURCC_BASE + 12;
+        case WINED3DFMT_INST:         return WINED3D_FORMAT_FOURCC_BASE + 13;
+        case WINED3DFMT_NVDB:         return WINED3D_FORMAT_FOURCC_BASE + 14;
+        case WINED3DFMT_NVHU:         return WINED3D_FORMAT_FOURCC_BASE + 15;
+        case WINED3DFMT_NVHS:         return WINED3D_FORMAT_FOURCC_BASE + 16;
+        case WINED3DFMT_INTZ:         return WINED3D_FORMAT_FOURCC_BASE + 17;
+        case WINED3DFMT_RESZ:         return WINED3D_FORMAT_FOURCC_BASE + 18;
+        case WINED3DFMT_NULL:         return WINED3D_FORMAT_FOURCC_BASE + 19;
+        case WINED3DFMT_R16:          return WINED3D_FORMAT_FOURCC_BASE + 20;
+        case WINED3DFMT_AL16:         return WINED3D_FORMAT_FOURCC_BASE + 21;
+        case WINED3DFMT_NV12:         return WINED3D_FORMAT_FOURCC_BASE + 22;
+        case WINED3DFMT_ATOC:         return WINED3D_FORMAT_FOURCC_BASE + 23;
+        default:                      return -1;
     }
-
-    return -1;
 }
 
 static struct wined3d_format_gl *wined3d_format_gl_mutable(struct wined3d_format *format)
@@ -2046,7 +1906,7 @@ static void parse_channel_desc(struct wined3d_format *format, const char *channe
     unsigned int attrs = 0;
     unsigned int j;
 
-    for (j = 0; j < strlen(channel_desc); ++j)
+    for (j = 0; channel_desc[j]; ++j)
     {
         enum wined3d_channel_type channel_type = map_channel_type(channel_desc[j]);
 
@@ -2054,8 +1914,12 @@ static void parse_channel_desc(struct wined3d_format *format, const char *channe
             attrs |= WINED3D_FORMAT_ATTR_NORMALISED;
         if (channel_type == WINED3D_CHANNEL_TYPE_UINT || channel_type == WINED3D_CHANNEL_TYPE_SINT)
             attrs |= WINED3D_FORMAT_ATTR_INTEGER;
+        if (channel_type == WINED3D_CHANNEL_TYPE_UINT || channel_type == WINED3D_CHANNEL_TYPE_UNORM)
+            attrs |= WINED3D_FORMAT_ATTR_UNSIGNED;
         if (channel_type == WINED3D_CHANNEL_TYPE_FLOAT)
             attrs |= WINED3D_FORMAT_ATTR_FLOAT;
+        if (channel_type == WINED3D_CHANNEL_TYPE_DEPTH)
+            attrs |= WINED3D_FORMAT_ATTR_SHADOW;
         if (channel_type != WINED3D_CHANNEL_TYPE_UNUSED)
             ++component_count;
 
@@ -2221,6 +2085,20 @@ static BOOL init_srgb_formats(struct wined3d_adapter *adapter)
     }
 
     return TRUE;
+}
+
+static void init_format_plane_info(struct wined3d_adapter *adapter)
+{
+    for (unsigned int i = 0; i < ARRAY_SIZE(format_plane_info); ++i)
+    {
+        struct wined3d_format *format = get_format_internal(adapter, format_plane_info[i].id);
+
+        format->attrs |= WINED3D_FORMAT_ATTR_PLANAR;
+        format->plane_formats[0] = get_format_internal(adapter, format_plane_info[i].plane_formats[0]);
+        format->plane_formats[1] = get_format_internal(adapter, format_plane_info[i].plane_formats[1]);
+        format->uv_width = format_plane_info[i].uv_width;
+        format->uv_height = format_plane_info[i].uv_height;
+    }
 }
 
 static GLenum wined3d_gl_type_to_enum(enum wined3d_gl_resource_type type)
@@ -3217,7 +3095,7 @@ static BOOL init_format_texture_info(struct wined3d_adapter *adapter, struct win
             format_clear_caps(&format->f, WINED3D_FORMAT_CAP_SRGB_READ | WINED3D_FORMAT_CAP_SRGB_WRITE);
         }
 
-        if (!gl_info->supported[ARB_SHADOW] && (format->f.caps[WINED3D_GL_RES_TYPE_TEX_2D] & WINED3D_FORMAT_CAP_SHADOW))
+        if (!gl_info->supported[ARB_SHADOW] && (format->f.attrs & WINED3D_FORMAT_ATTR_SHADOW))
             format_clear_caps(&format->f, WINED3D_FORMAT_CAP_TEXTURE);
 
         query_internal_format(adapter, format, &format_texture_info[i], gl_info, FALSE);
@@ -3555,7 +3433,7 @@ static void apply_format_fixups(struct wined3d_adapter *adapter, struct wined3d_
         {WINED3DFMT_L8_UNORM,              "XXX1", FALSE, ARB_TEXTURE_RG},
     };
 
-    use_legacy_fixups = d3d_info->wined3d_creation_flags & WINED3D_LEGACY_UNBOUND_RESOURCE_COLOR;
+    use_legacy_fixups = (d3d_info->wined3d_creation_flags & WINED3D_LEGACY);
     for (i = 0; i < ARRAY_SIZE(fixups); ++i)
     {
         if (fixups[i].legacy && !use_legacy_fixups)
@@ -4123,6 +4001,7 @@ static BOOL wined3d_adapter_init_format_info(struct wined3d_adapter *adapter, si
         goto fail;
     if (!init_srgb_formats(adapter))
         goto fail;
+    init_format_plane_info(adapter);
 
     return TRUE;
 
@@ -4200,7 +4079,7 @@ fail:
     return FALSE;
 }
 
-static void init_vulkan_format_info(struct wined3d_format_vk *format,
+static void init_vulkan_format_info(struct wined3d_adapter *adapter, struct wined3d_format_vk *format,
         const struct wined3d_vk_info *vk_info, VkPhysicalDevice vk_physical_device)
 {
     static const struct
@@ -4208,6 +4087,8 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         enum wined3d_format_id id;
         VkFormat vk_format;
         const char *fixup;
+        bool legacy_fixup;
+        VkFormat vk_scaled_format;
     }
     vulkan_formats[] =
     {
@@ -4221,7 +4102,7 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         {WINED3DFMT_R16G16B16A16_UNORM,         VK_FORMAT_R16G16B16A16_UNORM,      },
         {WINED3DFMT_R16G16B16A16_UINT,          VK_FORMAT_R16G16B16A16_UINT,       },
         {WINED3DFMT_R16G16B16A16_SNORM,         VK_FORMAT_R16G16B16A16_SNORM,      },
-        {WINED3DFMT_R16G16B16A16_SINT,          VK_FORMAT_R16G16B16A16_SINT,       },
+        {WINED3DFMT_R16G16B16A16_SINT,          VK_FORMAT_R16G16B16A16_SINT,       .vk_scaled_format = VK_FORMAT_R16G16B16A16_SSCALED},
         {WINED3DFMT_R32G32_FLOAT,               VK_FORMAT_R32G32_SFLOAT,           },
         {WINED3DFMT_R32G32_UINT,                VK_FORMAT_R32G32_UINT,             },
         {WINED3DFMT_R32G32_SINT,                VK_FORMAT_R32G32_SINT,             },
@@ -4229,18 +4110,18 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         {WINED3DFMT_R11G11B10_FLOAT,            VK_FORMAT_B10G11R11_UFLOAT_PACK32, },
         {WINED3DFMT_R8G8_UNORM,                 VK_FORMAT_R8G8_UNORM,              },
         {WINED3DFMT_R8G8_UINT,                  VK_FORMAT_R8G8_UINT,               },
-        {WINED3DFMT_R8G8_SNORM,                 VK_FORMAT_R8G8_SNORM,              },
+        {WINED3DFMT_R8G8_SNORM,                 VK_FORMAT_R8G8_SNORM,              "XY11", true},
         {WINED3DFMT_R8G8_SINT,                  VK_FORMAT_R8G8_SINT,               },
         {WINED3DFMT_R8G8B8A8_UNORM,             VK_FORMAT_R8G8B8A8_UNORM,          },
         {WINED3DFMT_R8G8B8A8_UNORM_SRGB,        VK_FORMAT_R8G8B8A8_SRGB,           },
-        {WINED3DFMT_R8G8B8A8_UINT,              VK_FORMAT_R8G8B8A8_UINT,           },
+        {WINED3DFMT_R8G8B8A8_UINT,              VK_FORMAT_R8G8B8A8_UINT,           .vk_scaled_format = VK_FORMAT_R8G8B8A8_USCALED},
         {WINED3DFMT_R8G8B8A8_SNORM,             VK_FORMAT_R8G8B8A8_SNORM,          },
         {WINED3DFMT_R8G8B8A8_SINT,              VK_FORMAT_R8G8B8A8_SINT,           },
         {WINED3DFMT_R16G16_FLOAT,               VK_FORMAT_R16G16_SFLOAT,           },
         {WINED3DFMT_R16G16_UNORM,               VK_FORMAT_R16G16_UNORM,            },
         {WINED3DFMT_R16G16_UINT,                VK_FORMAT_R16G16_UINT,             },
-        {WINED3DFMT_R16G16_SNORM,               VK_FORMAT_R16G16_SNORM,            },
-        {WINED3DFMT_R16G16_SINT,                VK_FORMAT_R16G16_SINT,             },
+        {WINED3DFMT_R16G16_SNORM,               VK_FORMAT_R16G16_SNORM,            "XY11", true},
+        {WINED3DFMT_R16G16_SINT,                VK_FORMAT_R16G16_SINT,             .vk_scaled_format = VK_FORMAT_R16G16_SSCALED},
         {WINED3DFMT_D32_FLOAT,                  VK_FORMAT_D32_SFLOAT,              },
         {WINED3DFMT_R32_FLOAT,                  VK_FORMAT_R32_SFLOAT,              },
         {WINED3DFMT_R32_UINT,                   VK_FORMAT_R32_UINT,                },
@@ -4256,6 +4137,9 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         {WINED3DFMT_R8_SNORM,                   VK_FORMAT_R8_SNORM,                },
         {WINED3DFMT_R8_SINT,                    VK_FORMAT_R8_SINT,                 },
         {WINED3DFMT_A8_UNORM,                   VK_FORMAT_R8_UNORM,                "000X"},
+        {WINED3DFMT_L8_UNORM,                   VK_FORMAT_R8_UNORM,                "XXX1"},
+        {WINED3DFMT_L8A8_UNORM,                 VK_FORMAT_R8G8_UNORM,              "XXXY"},
+        {WINED3DFMT_L16_UNORM,                  VK_FORMAT_R16_UNORM,               "XXX1"},
         {WINED3DFMT_B8G8R8A8_UNORM,             VK_FORMAT_B8G8R8A8_UNORM,          },
         {WINED3DFMT_B8G8R8A8_UNORM_SRGB,        VK_FORMAT_B8G8R8A8_SRGB,           },
         {WINED3DFMT_B8G8R8X8_UNORM,             VK_FORMAT_B8G8R8A8_UNORM,          "XYZ1"},
@@ -4263,6 +4147,11 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         {WINED3DFMT_B5G6R5_UNORM,               VK_FORMAT_R5G6B5_UNORM_PACK16,     },
         {WINED3DFMT_B5G5R5A1_UNORM,             VK_FORMAT_A1R5G5B5_UNORM_PACK16,   },
         {WINED3DFMT_B4G4R4A4_UNORM,             VK_FORMAT_R4G4B4A4_UNORM_PACK16,   "YZWX"},
+        {WINED3DFMT_DXT1,                       VK_FORMAT_BC1_RGBA_UNORM_BLOCK,    },
+        {WINED3DFMT_DXT2,                       VK_FORMAT_BC2_UNORM_BLOCK,         },
+        {WINED3DFMT_DXT3,                       VK_FORMAT_BC2_UNORM_BLOCK,         },
+        {WINED3DFMT_DXT4,                       VK_FORMAT_BC3_UNORM_BLOCK,         },
+        {WINED3DFMT_DXT5,                       VK_FORMAT_BC3_UNORM_BLOCK,         },
         {WINED3DFMT_BC1_UNORM,                  VK_FORMAT_BC1_RGBA_UNORM_BLOCK,    },
         {WINED3DFMT_BC1_UNORM_SRGB,             VK_FORMAT_BC1_RGBA_SRGB_BLOCK,     },
         {WINED3DFMT_BC2_UNORM,                  VK_FORMAT_BC2_UNORM_BLOCK,         },
@@ -4282,14 +4171,17 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         {WINED3DFMT_R32_FLOAT_X8X24_TYPELESS,   VK_FORMAT_D32_SFLOAT_S8_UINT,      },
         {WINED3DFMT_X32_TYPELESS_G8X24_UINT,    VK_FORMAT_D32_SFLOAT_S8_UINT,      },
         {WINED3DFMT_D24_UNORM_S8_UINT,          VK_FORMAT_D24_UNORM_S8_UINT,       },
+        {WINED3DFMT_X8D24_UNORM,                VK_FORMAT_X8_D24_UNORM_PACK32,     },
+        {WINED3DFMT_NV12_PLANAR,                VK_FORMAT_G8_B8R8_2PLANE_420_UNORM,},
     };
+    const struct wined3d_d3d_info *d3d_info = &adapter->d3d_info;
     VkFormat vk_format = VK_FORMAT_UNDEFINED;
     VkImageFormatProperties image_properties;
     VkFormatFeatureFlags texture_flags;
     VkFormatProperties properties;
     VkImageUsageFlags vk_usage;
+    const char *fixup = NULL;
     unsigned int caps;
-    const char *fixup;
     unsigned int i;
     uint32_t mask;
     VkResult vr;
@@ -4299,7 +4191,10 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         if (vulkan_formats[i].id == format->f.id)
         {
             vk_format = vulkan_formats[i].vk_format;
-            fixup = vulkan_formats[i].fixup;
+            if (vulkan_formats[i].vk_scaled_format && (d3d_info->wined3d_creation_flags & WINED3D_LEGACY))
+                vk_format = vulkan_formats[i].vk_scaled_format;
+            if (!vulkan_formats[i].legacy_fixup || (d3d_info->wined3d_creation_flags & WINED3D_LEGACY))
+                fixup = vulkan_formats[i].fixup;
             break;
         }
     }
@@ -4309,6 +4204,10 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         return;
     }
 
+    if ((format->f.attrs & WINED3D_FORMAT_ATTR_PLANAR) && !vk_info->supported[WINED3D_VK_KHR_SAMPLER_YCBCR_CONVERSION]
+            && vk_info->api_version < VK_API_VERSION_1_1)
+        return;
+
     format->vk_format = vk_format;
     if (fixup)
         format->f.color_fixup = create_color_fixup_desc_from_string(fixup);
@@ -4316,9 +4215,9 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
         format->f.color_fixup = COLOR_FIXUP_IDENTITY;
 
     VK_CALL(vkGetPhysicalDeviceFormatProperties(vk_physical_device, vk_format, &properties));
-    if (vk_format == VK_FORMAT_D24_UNORM_S8_UINT)
+    if (~properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
     {
-        if (~properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
+        if (vk_format == VK_FORMAT_D24_UNORM_S8_UINT)
         {
             /* AMD doesn't support VK_FORMAT_D24_UNORM_S8_UINT. */
             WARN("Mapping VK_FORMAT_D24_UNORM_S8_UINT to VK_FORMAT_D32_SFLOAT_S8_UINT.\n");
@@ -4326,6 +4225,48 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
             format->vk_format = vk_format = VK_FORMAT_D32_SFLOAT_S8_UINT;
             VK_CALL(vkGetPhysicalDeviceFormatProperties(vk_physical_device, vk_format, &properties));
         }
+        else if (vk_format == VK_FORMAT_X8_D24_UNORM_PACK32)
+        {
+            /* AMD doesn't support VK_FORMAT_X8_D24_UNORM_PACK32 either. */
+            WARN("Mapping VK_FORMAT_X8_D24_UNORM_PACK32 to VK_FORMAT_D32_SFLOAT.\n");
+
+            format->vk_format = vk_format = VK_FORMAT_D32_SFLOAT;
+            VK_CALL(vkGetPhysicalDeviceFormatProperties(vk_physical_device, vk_format, &properties));
+        }
+    }
+
+    caps = 0;
+    texture_flags = properties.linearTilingFeatures | properties.optimalTilingFeatures;
+    if ((texture_flags & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT)
+            && (texture_flags & VK_FORMAT_FEATURE_TRANSFER_DST_BIT))
+        caps |= WINED3D_FORMAT_CAP_BLIT;
+
+    if (format->f.attrs & WINED3D_FORMAT_ATTR_PLANAR)
+    {
+        /* Direct3D only does planar views, without YCbCr conversion.
+         * In order to query whether this is supported on the Vulkan side,
+         * we need to ignore the feature flags for the planar image,
+         * and instead combine the feature flags for the corresponding format
+         * for each plane.
+         *
+         * Somewhat oddly, Vulkan doesn't distinguish "R8_UNORM (e.g.) views of
+         * a planar image are supported" from "R8_UNORM views are supported in
+         * general", which means that we don't really know through querying if
+         * a given YUV format is supported. Fortunately we need blit support
+         * anyway, and it seems fair to assume that if blit is supported for a
+         * format, then we can also create planar views. */
+        if (!caps)
+        {
+            TRACE("Unsupported format %s (no blit support).\n", debug_d3dformat(format->f.id));
+            return;
+        }
+
+        caps = ~0u;
+        for (unsigned int i = 0; i < 2; ++i)
+            caps &= format->f.plane_formats[i]->caps[WINED3D_GL_RES_TYPE_TEX_2D];
+        format->f.caps[WINED3D_GL_RES_TYPE_TEX_2D] |= caps;
+        TRACE("Caps %#08x are supported for format %s.\n", caps, debug_d3dformat(format->f.id));
+        return;
     }
 
     if (properties.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT)
@@ -4333,8 +4274,6 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
     if (properties.bufferFeatures & VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT)
         format->f.caps[WINED3D_GL_RES_TYPE_BUFFER] |= WINED3D_FORMAT_CAP_TEXTURE;
 
-    caps = 0;
-    texture_flags = properties.linearTilingFeatures | properties.optimalTilingFeatures;
     if (texture_flags & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)
     {
         caps |= WINED3D_FORMAT_CAP_TEXTURE | WINED3D_FORMAT_CAP_VTF;
@@ -4359,14 +4298,10 @@ static void init_vulkan_format_info(struct wined3d_format_vk *format,
     {
         caps |= WINED3D_FORMAT_CAP_UNORDERED_ACCESS;
     }
-    if ((texture_flags & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT)
-            && (texture_flags & VK_FORMAT_FEATURE_TRANSFER_DST_BIT))
-    {
-        caps |= WINED3D_FORMAT_CAP_BLIT;
-    }
-
     if (!(~caps & (WINED3D_FORMAT_CAP_RENDERTARGET | WINED3D_FORMAT_CAP_FILTERING)))
         caps |= WINED3D_FORMAT_CAP_GEN_MIPMAP;
+
+    TRACE("Caps %#08x are supported for format %s.\n", caps, debug_d3dformat(format->f.id));
 
     format->f.caps[WINED3D_GL_RES_TYPE_TEX_1D] |= caps;
     format->f.caps[WINED3D_GL_RES_TYPE_TEX_2D] |= caps;
@@ -4412,7 +4347,7 @@ BOOL wined3d_adapter_vk_init_format_info(struct wined3d_adapter_vk *adapter_vk,
         format = wined3d_format_vk_mutable(get_format_by_idx(adapter, i));
 
         if (format->f.id)
-            init_vulkan_format_info(format, vk_info, vk_physical_device);
+            init_vulkan_format_info(adapter, format, vk_info, vk_physical_device);
     }
 
     if (!init_typeless_formats(adapter)) goto fail;
@@ -4528,6 +4463,9 @@ UINT wined3d_format_calculate_size(const struct wined3d_format *format, UINT ali
         return width * height * depth * format->byte_count;
 
     wined3d_format_calculate_pitch(format, alignment, width, height, &row_pitch, &slice_pitch);
+
+    if (format->attrs & WINED3D_FORMAT_ATTR_PLANAR)
+        return row_pitch * height + (row_pitch * 2 / format->uv_width * height / format->uv_height);
 
     return slice_pitch * depth;
 }
@@ -4707,6 +4645,7 @@ const char *debug_d3dformat(enum wined3d_format_id format_id)
         FMT_TO_STR(WINED3DFMT_R9G9B9E5_SHAREDEXP);
         FMT_TO_STR(WINED3DFMT_R8G8_B8G8_UNORM);
         FMT_TO_STR(WINED3DFMT_G8R8_G8B8_UNORM);
+        FMT_TO_STR(WINED3DFMT_NV12_PLANAR);
         FMT_TO_STR(WINED3DFMT_BC1_TYPELESS);
         FMT_TO_STR(WINED3DFMT_BC1_UNORM);
         FMT_TO_STR(WINED3DFMT_BC1_UNORM_SRGB);
@@ -4857,6 +4796,7 @@ const char *wined3d_debug_bind_flags(uint32_t bind_flags)
     BIND_FLAG_TO_STR(WINED3D_BIND_DEPTH_STENCIL);
     BIND_FLAG_TO_STR(WINED3D_BIND_UNORDERED_ACCESS);
     BIND_FLAG_TO_STR(WINED3D_BIND_INDIRECT_BUFFER);
+    BIND_FLAG_TO_STR(WINED3D_BIND_DECODER_OUTPUT);
 #undef BIND_FLAG_TO_STR
     if (bind_flags)
         FIXME("Unrecognised bind flag(s) %#x.\n", bind_flags);
@@ -4898,6 +4838,10 @@ const char *debug_d3dusage(uint32_t usage)
 
     init_debug_buffer(&buffer, "0");
 #define WINED3DUSAGE_TO_STR(x) if (usage & x) { debug_append(&buffer, #x, " | "); usage &= ~x; }
+    WINED3DUSAGE_TO_STR(WINED3DUSAGE_SHARED);
+    WINED3DUSAGE_TO_STR(WINED3DUSAGE_SHARED_NT_HANDLE);
+    WINED3DUSAGE_TO_STR(WINED3DUSAGE_SHARED_KEYED_MUTEX);
+    WINED3DUSAGE_TO_STR(WINED3DUSAGE_GENERATE_MIPMAPS);
     WINED3DUSAGE_TO_STR(WINED3DUSAGE_SOFTWAREPROCESSING);
     WINED3DUSAGE_TO_STR(WINED3DUSAGE_DONOTCLIP);
     WINED3DUSAGE_TO_STR(WINED3DUSAGE_POINTS);
@@ -5365,8 +5309,6 @@ const char *debug_d3dstate(uint32_t state)
         return "STATE_VIEWPORT";
     if (STATE_IS_SCISSORRECT(state))
         return "STATE_SCISSORRECT";
-    if (STATE_IS_CLIPPLANE(state))
-        return wine_dbg_sprintf("STATE_CLIPPLANE(%#x)", state - STATE_CLIPPLANE(0));
     if (STATE_IS_RASTERIZER(state))
         return "STATE_RASTERIZER";
     if (STATE_IS_DEPTH_BOUNDS(state))
@@ -5591,20 +5533,28 @@ void get_modelview_matrix(const struct wined3d_stateblock_state *state, unsigned
 }
 
 /* Setup this textures matrix according to the texture flags. */
-static void compute_texture_matrix(const struct wined3d_matrix *matrix, uint32_t flags, BOOL calculated_coords,
-        enum wined3d_format_id format_id, struct wined3d_matrix *out_matrix)
+static void compute_texture_matrix(const struct wined3d_matrix *matrix, uint32_t flags,
+        unsigned int attrib_count, struct wined3d_matrix *out_matrix)
 {
+    unsigned int count = (flags & ~WINED3D_TTFF_PROJECTED);
     struct wined3d_matrix mat;
 
-    if (flags == WINED3D_TTFF_DISABLE || flags == WINED3D_TTFF_COUNT1)
+    if (count < 2 || count > 4)
     {
         get_identity_matrix(out_matrix);
-        return;
-    }
+        if (attrib_count < 4)
+            out_matrix->_44 = 0.0f;
 
-    if (flags == (WINED3D_TTFF_COUNT1 | WINED3D_TTFF_PROJECTED))
-    {
-        ERR("Invalid texture transform flags: WINED3D_TTFF_COUNT1 | WINED3D_TTFF_PROJECTED.\n");
+        if (flags & WINED3D_TTFF_PROJECTED)
+        {
+            /* As below: effectively copy the component to divide by to W. */
+            if (attrib_count == 1)
+                out_matrix->_14 = 1.0f;
+            else if (attrib_count == 2)
+                out_matrix->_24 = 1.0f;
+            else if (attrib_count == 3)
+                out_matrix->_34 = 1.0f;
+        }
         return;
     }
 
@@ -5626,46 +5576,74 @@ static void compute_texture_matrix(const struct wined3d_matrix *matrix, uint32_t
      * actually has a value of 1. The coefficients for other columns don't need
      * to be modified, since the corresponding texcoord components are zero. */
 
-    if (!(flags & WINED3D_TTFF_PROJECTED) && !calculated_coords)
+    if (attrib_count == 1)
     {
-        switch (format_id)
+        mat._41 = mat._21;
+        mat._42 = mat._22;
+        mat._43 = mat._23;
+        mat._44 = mat._24;
+    }
+    else if (attrib_count == 2)
+    {
+        mat._41 = mat._31;
+        mat._42 = mat._32;
+        mat._43 = mat._33;
+        mat._44 = mat._34;
+    }
+
+    /* When using the FFP, components greater than the count are set to zero. */
+
+    if (count < 4)
+    {
+        mat._14 = 0.0f;
+        mat._24 = 0.0f;
+        mat._34 = 0.0f;
+        mat._44 = 0.0f;
+    }
+
+    if (count < 3)
+    {
+        mat._13 = 0.0f;
+        mat._23 = 0.0f;
+        mat._33 = 0.0f;
+        mat._43 = 0.0f;
+    }
+
+    /* Projection is handled in two steps. In the vertex pipeline, the
+     * component to be divided by is copied to W. In the fragment pipeline,
+     * sampling the projected texture always divides by W. */
+
+    if (flags & WINED3D_TTFF_PROJECTED)
+    {
+        if (count == 2)
         {
-            case WINED3DFMT_R32_FLOAT:
-                mat._41 = mat._21;
-                mat._42 = mat._22;
-                mat._43 = mat._23;
-                mat._44 = mat._24;
-                break;
-
-            case WINED3DFMT_R32G32_FLOAT:
-                mat._41 = mat._31;
-                mat._42 = mat._32;
-                mat._43 = mat._33;
-                mat._44 = mat._34;
-                break;
-
-            case WINED3DFMT_R32G32B32_FLOAT:
-            case WINED3DFMT_R32G32B32A32_FLOAT:
-            case WINED3DFMT_UNKNOWN:
-                break;
-            default:
-                FIXME("Unexpected fixed function texture coord input\n");
+            mat._14 = mat._12;
+            mat._24 = mat._22;
+            mat._34 = mat._32;
+            mat._44 = mat._42;
+        }
+        else if (count == 3)
+        {
+            mat._14 = mat._13;
+            mat._24 = mat._23;
+            mat._34 = mat._33;
+            mat._44 = mat._43;
         }
     }
 
     *out_matrix = mat;
 }
 
-static enum wined3d_format_id get_texcoord_format(const struct wined3d_vertex_declaration *decl, unsigned int index)
+static unsigned int get_texcoord_attrib_count(const struct wined3d_vertex_declaration *decl, unsigned int index)
 {
     for (unsigned int i = 0; i < decl->element_count; ++i)
     {
         if (decl->elements[i].usage == WINED3D_DECL_USAGE_TEXCOORD
                 && decl->elements[i].usage_idx == index)
-            return decl->elements[i].format->id;
+            return decl->elements[i].format->component_count;
     }
 
-    return WINED3DFMT_UNKNOWN;
+    return 0;
 }
 
 void get_texture_matrix(const struct wined3d_stateblock_state *state,
@@ -5678,66 +5656,7 @@ void get_texture_matrix(const struct wined3d_stateblock_state *state,
 
     compute_texture_matrix(&state->transforms[WINED3D_TS_TEXTURE0 + tex],
             state->texture_states[tex][WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS],
-            generated, get_texcoord_format(state->vertex_declaration, coord_idx), mat);
-}
-
-void get_pointsize_minmax(const struct wined3d_context *context, const struct wined3d_state *state,
-        float *out_min, float *out_max)
-{
-    union
-    {
-        DWORD d;
-        float f;
-    } min, max;
-
-    min.d = state->render_states[WINED3D_RS_POINTSIZE_MIN];
-    max.d = state->render_states[WINED3D_RS_POINTSIZE_MAX];
-
-    if (min.f > max.f)
-        min.f = max.f;
-
-    *out_min = min.f;
-    *out_max = max.f;
-}
-
-void get_fog_start_end(const struct wined3d_context *context, const struct wined3d_state *state,
-        float *start, float *end)
-{
-    union
-    {
-        DWORD d;
-        float f;
-    } tmpvalue;
-
-    switch (context->fog_source)
-    {
-        case FOGSOURCE_VS:
-            *start = 1.0f;
-            *end = 0.0f;
-            break;
-
-        case FOGSOURCE_FFP:
-            tmpvalue.d = state->render_states[WINED3D_RS_FOGSTART];
-            *start = tmpvalue.f;
-            tmpvalue.d = state->render_states[WINED3D_RS_FOGEND];
-            *end = tmpvalue.f;
-            /* Special handling for fog_start == fog_end. In d3d with vertex
-             * fog, everything is fogged. With table fog, everything with
-             * fog_coord < fog_start is unfogged, and fog_coord > fog_start
-             * is fogged. Windows drivers disagree when fog_coord == fog_start. */
-            if (state->render_states[WINED3D_RS_FOGTABLEMODE] == WINED3D_FOG_NONE && *start == *end)
-            {
-                *start = -INFINITY;
-                *end = 0.0f;
-            }
-            break;
-
-        default:
-            /* This should not happen, context->fog_source is set in wined3d, not the app. */
-            ERR("Unexpected fog coordinate source.\n");
-            *start = 0.0f;
-            *end = 0.0f;
-    }
+            generated ? 3 : get_texcoord_attrib_count(state->vertex_declaration, coord_idx), mat);
 }
 
 static BOOL wined3d_get_primary_display(WCHAR *display)
@@ -6175,7 +6094,6 @@ void wined3d_ffp_get_fs_settings(const struct wined3d_state *state,
         /* D3DTOP_LERP                      */  ARG1 | ARG2 | ARG0
     };
     unsigned int i;
-    DWORD ttff;
     DWORD cop, aop, carg0, carg1, carg2, aarg0, aarg1, aarg2;
     struct wined3d_texture *texture;
 
@@ -6193,7 +6111,7 @@ void wined3d_ffp_get_fs_settings(const struct wined3d_state *state,
             settings->op[i].color_fixup = COLOR_FIXUP_IDENTITY;
             settings->op[i].tmp_dst = 0;
             settings->op[i].tex_type = WINED3D_GL_RES_TYPE_TEX_1D;
-            settings->op[i].projected = WINED3D_PROJECTION_NONE;
+            settings->op[i].projected = 0;
             i++;
             break;
         }
@@ -6242,41 +6160,6 @@ void wined3d_ffp_get_fs_settings(const struct wined3d_state *state,
             aarg0 = (args[aop] & ARG0) ? state->texture_states[i][WINED3D_TSS_ALPHA_ARG0] : ARG_UNUSED;
         }
 
-        if (!i && state->render_states[WINED3D_RS_COLORKEYENABLE]
-                && texture && !(texture->resource.usage & WINED3DUSAGE_LEGACY_CUBEMAP)
-                && (texture->async.color_key_flags & WINED3D_CKEY_SRC_BLT) && !texture->resource.format->alpha_size)
-        {
-            if (aop == WINED3D_TOP_DISABLE)
-            {
-               aarg1 = WINED3DTA_TEXTURE;
-               aop = WINED3D_TOP_SELECT_ARG1;
-            }
-            else if (aop == WINED3D_TOP_SELECT_ARG1 && aarg1 != WINED3DTA_TEXTURE)
-            {
-                if (state->blend_state && state->blend_state->desc.rt[0].enable)
-                {
-                    aarg2 = WINED3DTA_TEXTURE;
-                    aop = WINED3D_TOP_MODULATE;
-                }
-                else
-                {
-                    aarg1 = WINED3DTA_TEXTURE;
-                }
-            }
-            else if (aop == WINED3D_TOP_SELECT_ARG2 && aarg2 != WINED3DTA_TEXTURE)
-            {
-                if (state->blend_state && state->blend_state->desc.rt[0].enable)
-                {
-                    aarg1 = WINED3DTA_TEXTURE;
-                    aop = WINED3D_TOP_MODULATE;
-                }
-                else
-                {
-                    aarg2 = WINED3DTA_TEXTURE;
-                }
-            }
-        }
-
         if (is_invalid_op(state, i, aop, aarg1, aarg2, aarg0))
         {
                aarg0 = ARG_UNUSED;
@@ -6285,21 +6168,9 @@ void wined3d_ffp_get_fs_settings(const struct wined3d_state *state,
                aop = WINED3D_TOP_SELECT_ARG1;
         }
 
-        if (carg1 == WINED3DTA_TEXTURE || carg2 == WINED3DTA_TEXTURE || carg0 == WINED3DTA_TEXTURE
+        settings->op[i].projected = (carg1 == WINED3DTA_TEXTURE || carg2 == WINED3DTA_TEXTURE || carg0 == WINED3DTA_TEXTURE
                 || aarg1 == WINED3DTA_TEXTURE || aarg2 == WINED3DTA_TEXTURE || aarg0 == WINED3DTA_TEXTURE)
-        {
-            ttff = state->texture_states[i][WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS];
-            if (ttff == (WINED3D_TTFF_PROJECTED | WINED3D_TTFF_COUNT3))
-                settings->op[i].projected = WINED3D_PROJECTION_COUNT3;
-            else if (ttff & WINED3D_TTFF_PROJECTED)
-                settings->op[i].projected = WINED3D_PROJECTION_COUNT4;
-            else
-                settings->op[i].projected = WINED3D_PROJECTION_NONE;
-        }
-        else
-        {
-            settings->op[i].projected = WINED3D_PROJECTION_NONE;
-        }
+                && (state->texture_states[i][WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS] & WINED3D_TTFF_PROJECTED);
 
         settings->op[i].cop = cop;
         settings->op[i].aop = aop;
@@ -6316,11 +6187,11 @@ void wined3d_ffp_get_fs_settings(const struct wined3d_state *state,
     for (; i < WINED3D_MAX_FFP_TEXTURES; ++i)
         memset(&settings->op[i], 0xff, sizeof(settings->op[i]));
 
-    if (!state->render_states[WINED3D_RS_FOGENABLE])
+    if (!state->extra_ps_args.fog_enable)
     {
         settings->fog = WINED3D_FFP_PS_FOG_OFF;
     }
-    else if (state->render_states[WINED3D_RS_FOGTABLEMODE] == WINED3D_FOG_NONE)
+    else if (state->extra_ps_args.fog_mode == WINED3D_FOG_NONE)
     {
         if (use_vs(state) || state->vertex_declaration->position_transformed)
         {
@@ -6345,7 +6216,7 @@ void wined3d_ffp_get_fs_settings(const struct wined3d_state *state,
     }
     else
     {
-        switch (state->render_states[WINED3D_RS_FOGTABLEMODE])
+        switch (state->extra_ps_args.fog_mode)
         {
             case WINED3D_FOG_LINEAR:
                 settings->fog = WINED3D_FFP_PS_FOG_LINEAR;
@@ -6355,6 +6226,9 @@ void wined3d_ffp_get_fs_settings(const struct wined3d_state *state,
                 break;
             case WINED3D_FOG_EXP2:
                 settings->fog = WINED3D_FFP_PS_FOG_EXP2;
+                break;
+            case WINED3D_FOG_NONE:
+                /* unreachable */
                 break;
         }
     }
@@ -6400,18 +6274,16 @@ void wined3d_ffp_get_fs_settings(const struct wined3d_state *state,
         settings->texcoords_initialized = wined3d_mask_from_size(WINED3D_MAX_FFP_TEXTURES);
     }
 
-    settings->pointsprite = state->render_states[WINED3D_RS_POINTSPRITEENABLE]
+    settings->pointsprite = state->extra_ps_args.point_sprite
             && state->primitive_type == WINED3D_PT_POINTLIST;
 
     if (d3d_info->ffp_alpha_test)
         settings->alpha_test_func = WINED3D_CMP_ALWAYS - 1;
     else
-        settings->alpha_test_func = (state->render_states[WINED3D_RS_ALPHATESTENABLE]
-                ? wined3d_sanitize_cmp_func(state->render_states[WINED3D_RS_ALPHAFUNC])
-                : WINED3D_CMP_ALWAYS) - 1;
+        settings->alpha_test_func = state->extra_ps_args.alpha_func - 1;
 
     if (d3d_info->emulated_flatshading)
-        settings->flatshading = state->render_states[WINED3D_RS_SHADEMODE] == WINED3D_SHADE_FLAT;
+        settings->flatshading = state->extra_ps_args.flat_shading;
     else
         settings->flatshading = FALSE;
 }
@@ -6458,7 +6330,7 @@ void wined3d_ffp_get_vs_settings(const struct wined3d_state *state, const struct
         settings->diffuse = vdecl->diffuse;
         if (!state->render_states[WINED3D_RS_FOGENABLE])
             settings->fog_mode = WINED3D_FFP_VS_FOG_OFF;
-        else if (state->render_states[WINED3D_RS_FOGTABLEMODE] != WINED3D_FOG_NONE)
+        else if (state->extra_vs_args.pixel_fog)
             settings->fog_mode = WINED3D_FFP_VS_FOG_DEPTH;
         else
             settings->fog_mode = WINED3D_FFP_VS_FOG_FOGCOORD;
@@ -6474,7 +6346,7 @@ void wined3d_ffp_get_vs_settings(const struct wined3d_state *state, const struct
             settings->texcoords = wined3d_mask_from_size(WINED3D_MAX_FFP_TEXTURES);
 
         if (d3d_info->emulated_flatshading)
-            settings->flatshading = state->render_states[WINED3D_RS_SHADEMODE] == WINED3D_SHADE_FLAT;
+            settings->flatshading = state->extra_vs_args.flat_shading;
         else
             settings->flatshading = FALSE;
 
@@ -6496,8 +6368,7 @@ void wined3d_ffp_get_vs_settings(const struct wined3d_state *state, const struct
             break;
     }
 
-    settings->clipping = state->render_states[WINED3D_RS_CLIPPING]
-            && state->render_states[WINED3D_RS_CLIPPLANEENABLE];
+    settings->clipping = !!state->extra_vs_args.clip_planes;
     settings->diffuse = vdecl->diffuse;
     settings->normal = vdecl->normal;
     settings->normalize = settings->normal && state->render_states[WINED3D_RS_NORMALIZENORMALS];
@@ -6551,15 +6422,10 @@ void wined3d_ffp_get_vs_settings(const struct wined3d_state *state, const struct
 
     if (!state->render_states[WINED3D_RS_FOGENABLE])
         settings->fog_mode = WINED3D_FFP_VS_FOG_OFF;
-    else if (state->render_states[WINED3D_RS_FOGTABLEMODE] != WINED3D_FOG_NONE)
+    else if (state->extra_vs_args.pixel_fog)
     {
         settings->fog_mode = WINED3D_FFP_VS_FOG_DEPTH;
-
-        if (state->transforms[WINED3D_TS_PROJECTION]._14 == 0.0f
-                && state->transforms[WINED3D_TS_PROJECTION]._24 == 0.0f
-                && state->transforms[WINED3D_TS_PROJECTION]._34 == 0.0f
-                && state->transforms[WINED3D_TS_PROJECTION]._44 == 1.0f)
-            settings->ortho_fog = 1;
+        settings->ortho_fog = state->extra_vs_args.ortho_fog;
     }
     else if (state->render_states[WINED3D_RS_FOGVERTEXMODE] == WINED3D_FOG_NONE)
         settings->fog_mode = WINED3D_FFP_VS_FOG_FOGCOORD;
@@ -6569,7 +6435,7 @@ void wined3d_ffp_get_vs_settings(const struct wined3d_state *state, const struct
         settings->fog_mode = WINED3D_FFP_VS_FOG_DEPTH;
 
     if (d3d_info->emulated_flatshading)
-        settings->flatshading = state->render_states[WINED3D_RS_SHADEMODE] == WINED3D_SHADE_FLAT;
+        settings->flatshading = state->extra_vs_args.flat_shading;
     else
         settings->flatshading = FALSE;
 

@@ -1420,6 +1420,7 @@ pub const WINED3D_SM1_OP_COMMENT: u32 = 0xfffe;
 pub const WINED3D_SM1_OP_END: u32 = 0xffff;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_sm1_opcode_info {
     pub opcode: u32,
     pub dst_count: u32,
@@ -1430,6 +1431,7 @@ pub struct wined3d_sm1_opcode_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_sm1_data {
     pub shader_version: wined3d_shader_version,
     pub opcode_table: *const wined3d_sm1_opcode_info,

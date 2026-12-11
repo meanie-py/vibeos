@@ -201,6 +201,11 @@ pub struct Row {
     /// (directory, live TUs, live lines), in first-seen order -- `--detail` sorts it stably
     /// by lines.
     pub live_dirs: Vec<(String, u64, u64)>,
+    /// The live files counted in this row (repo-relative).
+    pub live_files: Vec<String>,
+    /// `--compiled`: token-carrying lines that survive the preprocessor, unioned over the
+    /// arches (`compiled_lines`). None when not measured.
+    pub compiled_lines: Option<u64>,
 }
 impl Row {
     pub fn out_of_build_pct(&self) -> f64 {
@@ -393,15 +398,35 @@ pub fn excluded_targets(repo: &Path) -> BTreeSet<String> {
     names
 }
 
+/// Build-dir-relative object prefixes owned by TEST targets. A source compiled only into
+/// these is test code wherever the file lives: kmtests compiles `sdk/lib/crt/printf/
+/// streamout.c` into its own `kmtest_printf`, which made 719 lines of test-only C read as
+/// live Support-library residue.
+const TEST_OBJECT_PREFIXES: &[&str] = &["modules/rostests/"];
+
 /// Repo-relative sources with a compile edge, per arch. HARD FAILS on a missing or stale
 /// graph, and reads only THIS worktree's build dirs (never a sibling's).
 pub fn compiled_sources(
     repo: &Path,
     arches: &[&str],
 ) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let (mut all, tests) = compiled_sources_split(repo, arches)?;
+    for (arch, t) in tests {
+        all.entry(arch).or_default().extend(t);
+    }
+    Ok(all)
+}
+
+/// [`compiled_sources`], split by who compiles them: `.0` has an edge into some non-test
+/// target, `.1` holds the sources ALL of whose edges (on that arch) belong to test targets.
+pub fn compiled_sources_split(
+    repo: &Path,
+    arches: &[&str],
+) -> Result<SourceSplit, String> {
     let newest_cmake = newest_cmake_mtime(repo);
     let oracles = excluded_targets(repo);
     let mut out = BTreeMap::new();
+    let mut tests = BTreeMap::new();
     for &arch in arches {
         let bd = repo.join(format!("build-{arch}"));
         let ninja = bd.join("build.ninja");
@@ -433,6 +458,7 @@ pub fn compiled_sources(
         let db: Value =
             serde_json::from_slice(&p.stdout).map_err(|e| format!("{arch} compdb: {e}"))?;
         let mut srcs = BTreeSet::new();
+        let mut test_srcs = BTreeSet::new();
         for e in db.as_array().into_iter().flatten() {
             let src = e["file"].as_str().unwrap_or("");
             if e["command"].as_str().is_none_or(str::is_empty)
@@ -440,7 +466,8 @@ pub fn compiled_sources(
             {
                 continue;
             }
-            if let Some(t) = OBJECT_TARGET.captures(e["output"].as_str().unwrap_or("")) {
+            let output = e["output"].as_str().unwrap_or("");
+            if let Some(t) = OBJECT_TARGET.captures(output) {
                 if oracles.contains(&t[1]) {
                     continue;
                 }
@@ -457,12 +484,25 @@ pub fn compiled_sources(
             {
                 continue;
             }
-            srcs.insert(rel.to_string_lossy().into_owned());
+            let rel = rel.to_string_lossy().into_owned();
+            if TEST_OBJECT_PREFIXES.iter().any(|p| output.starts_with(p)) {
+                test_srcs.insert(rel);
+            } else {
+                srcs.insert(rel);
+            }
         }
+        test_srcs.retain(|s| !srcs.contains(s));
         out.insert(arch.to_string(), srcs);
+        tests.insert(arch.to_string(), test_srcs);
     }
-    Ok(out)
+    Ok((out, tests))
 }
+
+/// Per arch: (sources with a shipping edge, sources compiled only into test targets).
+pub type SourceSplit = (
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeMap<String, BTreeSet<String>>,
+);
 
 /// Python's binary line iteration: each `\n` ends a line, and a non-empty tail is one more.
 fn line_count(p: &Path) -> u64 {
@@ -522,7 +562,20 @@ pub fn survey(
     repo: &Path,
     arches: &[&str],
 ) -> Result<(Vec<Row>, BTreeMap<String, BTreeSet<String>>), String> {
-    let per_arch = compiled_sources(repo, arches)?;
+    let (shipped, test_built) = compiled_sources_split(repo, arches)?;
+    let shipped_any: BTreeSet<&String> = shipped.values().flatten().collect();
+    // Test-only on EVERY arch it compiles for: an edge into a shipping target on any arch
+    // makes the source live.
+    let test_only: BTreeSet<String> = test_built
+        .values()
+        .flatten()
+        .filter(|s| !shipped_any.contains(s))
+        .cloned()
+        .collect();
+    let mut per_arch = shipped.clone();
+    for (arch, t) in &test_built {
+        per_arch.entry(arch.clone()).or_default().extend(t.iter().cloned());
+    }
     let live: BTreeSet<&String> = per_arch.values().flatten().collect();
     let reg = crate::vendor_registry::load(repo)?;
     let crates = rust_crates(repo);
@@ -542,11 +595,16 @@ pub fn survey(
         }))
     };
     for rel in &live {
-        let i = row_for(rel, &mut rows)?;
+        let i = if test_only.contains(*rel) {
+            row_for("modules/rostests/", &mut rows)?
+        } else {
+            row_for(rel, &mut rows)?
+        };
         let n = line_count(&repo.join(rel));
         let r = &mut rows[i];
         r.live_tus += 1;
         r.live_lines += n;
+        r.live_files.push((*rel).clone());
         if provenance(rel, &reg, &ws) == "wine" {
             r.wine_live_lines += n;
         }
@@ -714,6 +772,86 @@ pub fn render(
     out.join("\n")
 }
 
+/// `--compiled`: fill each row's `compiled_lines` by preprocessing its live files on every
+/// arch. A live file with no compile-db entry (the ninja graph and the db disagree) is
+/// counted whole and RETURNED, so the table can say how much of the column is unmeasured.
+fn measure_compiled(repo: &Path, rows: &mut [Row]) -> Result<Vec<(String, u64)>, String> {
+    let wanted: BTreeSet<String> = rows.iter().flat_map(|r| r.live_files.iter().cloned()).collect();
+    let got = crate::compiled_lines::measure(repo, ARCHES, &wanted)?;
+    let mut unmeasured = vec![];
+    for r in rows.iter_mut() {
+        let mut n = 0;
+        for f in &r.live_files {
+            match got.get(f) {
+                Some(lines) => n += lines.len() as u64,
+                None => {
+                    let whole = line_count(&repo.join(f));
+                    unmeasured.push((f.clone(), whole));
+                    n += whole;
+                }
+            }
+        }
+        r.compiled_lines = Some(n);
+    }
+    Ok(unmeasured)
+}
+
+/// The `--compiled` table: whole-file live lines beside the lines that survive the
+/// preprocessor. Twinned C is not measured (it has no compile command), so `Covered`
+/// stays the whole-file figure in the main ledger.
+pub fn render_compiled(rows: &[Row], unmeasured: &[(String, u64)]) -> String {
+    let mut v: Vec<&Row> = rows.iter().filter(|r| r.bucket != EXCLUDED).collect();
+    v.sort_by(|a, b| b.live_lines.cmp(&a.live_lines));
+    let mut out = vec![
+        "| Surface | Live C (lines) | Compiled (lines) | Compiled share |".to_string(),
+        "|---|---:|---:|---:|".to_string(),
+    ];
+    let share = |c: u64, l: u64| {
+        if l == 0 {
+            "–".to_string()
+        } else {
+            format!("{:.0}%", 100.0 * c as f64 / l as f64)
+        }
+    };
+    let (mut tl, mut tc) = (0, 0);
+    for r in &v {
+        let c = r.compiled_lines.unwrap_or(0);
+        tl += r.live_lines;
+        tc += c;
+        out.push(format!(
+            "| {} | {} | {} | {} |",
+            r.surface,
+            commas(r.live_lines),
+            commas(c),
+            share(c, r.live_lines)
+        ));
+    }
+    out.push(format!(
+        "| **TOTAL (core + apps)** | **{}** | **{}** | **{}** |",
+        commas(tl),
+        commas(tc),
+        share(tc, tl)
+    ));
+    out.push(String::new());
+    out.push(
+        "*Compiled = lines carrying a token after `clang -E` with each TU's own command, \
+         unioned over i386/amd64/arm64. Whole-file counts include comments, blanks and \
+         `#if`'d-out regions.*"
+            .into(),
+    );
+    if !unmeasured.is_empty() {
+        let lines: u64 = unmeasured.iter().map(|(_, n)| n).sum();
+        out.push(format!(
+            "*{} live files ({} lines) had no compile-db entry and are counted whole, e.g. {}.*",
+            unmeasured.len(),
+            commas(lines),
+            unmeasured[0].0
+        ));
+    }
+    out.push(String::new());
+    out.join("\n")
+}
+
 /// Lines of `.rs` under sdk/lib/rust, so the headline is not inflated: `generated` is
 /// checked-in bindgen output (a `bindgen` name or bindgen's banner in the first 400
 /// bytes), `harness` is host-side test crates, `translation` is everything else.
@@ -826,7 +964,7 @@ fn python_lines(s: &str) -> Vec<&str> {
     out
 }
 
-/// `tools/codegen port-audit [--json|--check|--detail S|--rust|--write-doc|--sources-json]`.
+/// `tools/codegen port-audit [--json|--check|--detail S|--rust|--write-doc|--sources-json] [--compiled]`.
 /// Exit 2 on a measurement that cannot be trusted, as the Python did.
 pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
     let mut mode = "render";
@@ -835,7 +973,7 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
     let mut flags = BTreeSet::new();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--json" | "--check" | "--rust" | "--write-doc" | "--sources-json" => {
+            "--json" | "--check" | "--rust" | "--write-doc" | "--sources-json" | "--compiled" => {
                 flags.insert(a.as_str());
             }
             "--detail" => detail = Some(it.next().ok_or("--detail requires a SURFACE")?.clone()),
@@ -882,13 +1020,29 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
             }
         };
     }
-    let (rows, per_arch) = match survey(repo, ARCHES) {
+    let (mut rows, per_arch) = match survey(repo, ARCHES) {
         Ok(x) => x,
         Err(e) => {
             eprintln!("port_audit: {e}");
             return Ok(2);
         }
     };
+    if flags.contains("--compiled") {
+        if !matches!(mode, "render" | "json") {
+            return Err("--compiled combines only with the default table or --json".into());
+        }
+        let unmeasured = match measure_compiled(repo, &mut rows) {
+            Ok(u) => u,
+            Err(e) => {
+                eprintln!("port_audit: {e}");
+                return Ok(2);
+            }
+        };
+        if mode == "render" {
+            print!("{}", render_compiled(&rows, &unmeasured));
+            return Ok(0);
+        }
+    }
     match mode {
         "check" => println!(
             "port_audit: every compiled source is classified ({} surfaces)",
@@ -916,14 +1070,16 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
         "json" => {
             let mut m = serde_json::Map::new();
             for r in &rows {
-                m.insert(
-                    r.surface.clone(),
-                    json!({
-                        "bucket": r.bucket, "dead_lines": r.dead_lines, "dead_tus": r.dead_tus,
-                        "live_lines": r.live_lines, "live_tus": r.live_tus,
-                        "twin_lines": r.twin_lines, "wine_live_lines": r.wine_live_lines,
-                    }),
-                );
+                let mut v = json!({
+                    "bucket": r.bucket, "dead_lines": r.dead_lines, "dead_tus": r.dead_tus,
+                    "live_lines": r.live_lines, "live_tus": r.live_tus,
+                    "twin_lines": r.twin_lines, "wine_live_lines": r.wine_live_lines,
+                });
+                // Only with --compiled, so the default JSON stays byte-identical.
+                if let Some(c) = r.compiled_lines {
+                    v["compiled_lines"] = json!(c);
+                }
+                m.insert(r.surface.clone(), v);
             }
             // serde_json::Map is a BTreeMap here (no preserve_order): sort_keys=True, indent=2.
             println!(
@@ -1190,6 +1346,38 @@ mod tests {
             .map(String::from)
             .into();
         assert_eq!(excluded_targets(t.path()), want);
+    }
+
+    #[test]
+    fn a_source_compiled_only_into_tests_is_test_code_wherever_it_lives() {
+        let t = TempDir::new().unwrap();
+        let wt = t.path();
+        std::fs::create_dir_all(wt.join("lib")).unwrap();
+        std::fs::create_dir_all(wt.join("build-x")).unwrap();
+        std::fs::write(wt.join("CMakeLists.txt"), "project(x)\n").unwrap();
+        for f in ["a.c", "b.c"] {
+            std::fs::write(wt.join("lib").join(f), "int x;\n").unwrap();
+        }
+        // kmtests' shape: lib/a.c built only by a target under modules/rostests; lib/b.c
+        // built by that test target AND by a shipping one.
+        // Absolute sources, as CMake writes them.
+        let l = wt.join("lib").display().to_string();
+        std::fs::write(
+            wt.join("build-x/build.ninja"),
+            format!(
+                "rule cc\n  command = cc -c $in -o $out\n\
+                 build modules/rostests/k/CMakeFiles/kp.dir/__/a.c.obj: cc {l}/a.c\n\
+                 build modules/rostests/k/CMakeFiles/kp.dir/__/b.c.obj: cc {l}/b.c\n\
+                 build lib/CMakeFiles/l.dir/b.c.obj: cc {l}/b.c\n"
+            ),
+        )
+        .unwrap();
+        let (shipped, tests) = compiled_sources_split(wt, &["x"]).unwrap();
+        let one = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
+        assert_eq!(shipped["x"], one(&["lib/b.c"]));
+        assert_eq!(tests["x"], one(&["lib/a.c"]));
+        // The union keeps its old meaning for --sources-json.
+        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"], one(&["lib/a.c", "lib/b.c"]));
     }
 
     #[test]

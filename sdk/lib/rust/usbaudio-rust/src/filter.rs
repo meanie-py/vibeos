@@ -640,7 +640,7 @@ pub unsafe extern "C" fn CountTopologyComponents(
                         NodeCount = NodeCount.wrapping_add(1);
                     } else {
                         DbgPrint(
-                            b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+                            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
                             b"CountTopologyComponents\0" as *const u8 as *const i8,
                             b"drivers/usb/usbaudio/filter.c\0" as *const u8 as *const i8,
                             394i32,
@@ -970,7 +970,9 @@ pub unsafe extern "C" fn BuildUSBAudioFilterTopology(
                         DescriptorCount = DescriptorCount.wrapping_add(1);
                         (*FilterDescriptor).NodeDescriptorsCount = (*FilterDescriptor).NodeDescriptorsCount.wrapping_add(1);
                     } else {
-                        unimplemented!();
+                        // filter.c: UNIMPLEMENTED, a DBG=1 notice; the descriptor walk continues.
+                        // `unimplemented!()` panicked the kernel on an unhandled descriptor subtype.
+                        ::win32macros_rust::UNIMPLEMENTED!();
                     }
 
                     CommonDescriptor = (CommonDescriptor as ULONG_PTR)
@@ -1179,7 +1181,9 @@ pub unsafe extern "C" fn BuildUSBAudioFilterTopology(
                         }
                         DescriptorCount = DescriptorCount.wrapping_add(1);
                     } else {
-                        unimplemented!();
+                        // filter.c: UNIMPLEMENTED, a DBG=1 notice; the descriptor walk continues.
+                        // `unimplemented!()` panicked the kernel on an unhandled descriptor subtype.
+                        ::win32macros_rust::UNIMPLEMENTED!();
                     }
 
                     CommonDescriptor = (CommonDescriptor as ULONG_PTR)
@@ -1304,7 +1308,7 @@ pub unsafe extern "system" fn CountTerminalUnits(
             }
         } else if (*Descriptor).bInterfaceSubClass as i32 == 0x03 {
             DbgPrint(
-                b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+                b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
                 b"CountTerminalUnits\0".as_ptr() as *const i8,
                 b"drivers/usb/usbaudio/filter.c\0".as_ptr() as *const i8,
                 1011i32,

@@ -201,9 +201,19 @@ unsafe extern "system" fn HubAllocateInterface(Descriptor: PUSB_INTERFACE_DESCRI
 
 unsafe extern "system" fn HubFreeConfiguration(Child: *mut HubChild, Config: *mut HubConfiguration) {
     let mut Entry: PLIST_ENTRY;
+    let mut Irql: KIRQL = 0;
 
-    while IsListEmpty(core::ptr::addr_of_mut!((*Config).Interfaces)) == 0 {
+    // Pop under m_ConfigLock, the lock SelectConfiguration inserts under; delete outside it
+    // (the delete reaches WDF). The C pops bare. Most of this driver reads m_CurrentConfig
+    // without the lock, so "nobody else can see this config" is not provable here.
+    loop {
+        KeAcquireSpinLock(core::ptr::addr_of_mut!((*Child).m_ConfigLock), core::ptr::addr_of_mut!(Irql));
+        if IsListEmpty(core::ptr::addr_of_mut!((*Config).Interfaces)) != 0 {
+            KeReleaseSpinLock(core::ptr::addr_of_mut!((*Child).m_ConfigLock), Irql);
+            break;
+        }
         Entry = RemoveHeadList(core::ptr::addr_of_mut!((*Config).Interfaces));
+        KeReleaseSpinLock(core::ptr::addr_of_mut!((*Child).m_ConfigLock), Irql);
         HubChildDeleteInterface(Child, CONTAINING_RECORD!(Entry, HubInterface, Link));
     }
 

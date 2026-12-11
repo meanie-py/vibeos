@@ -294,13 +294,18 @@ fn words(text: &str, excluded: &[&str]) -> HashSet<String> {
         .map(str::to_owned)
         .collect()
 }
+/// File-type words, not module names. cppapp names a port `misc_cpp_h.rs`, so "cpp" and "h"
+/// matched every C++ file in the tree: rshell's CRShellClassFactory::CreateInstance paired with
+/// shdocvw/mrulist.cpp's (affinity 1, through "cpp") and inherited a null guard its own C never
+/// had. misc.cpp's in-class definition is not indexed, so the right answer there is no twin.
+const EXTENSION_WORDS: &[&str] = &["c", "cc", "cpp", "cxx", "h", "hpp", "hxx", "inl", "s"];
 pub fn affinity(rust_path: &Path, twin: &Function) -> usize {
     let mut common = words(
         &rust_path.to_string_lossy(),
         &["", "src", "rust", "rs", "sdk", "lib"],
     );
     common.extend(words(&crate_of(rust_path), &["", "rust"]));
-    let c_words = words(&twin.path.to_string_lossy(), &[]);
+    let c_words = words(&twin.path.to_string_lossy(), EXTENSION_WORDS);
     common.intersection(&c_words).count()
 }
 pub fn same_module(rust_path: &Path, twin: &Function) -> bool {
@@ -474,6 +479,12 @@ mod tests {
             params: String::new(),
             ret: String::new(),
         }
+    }
+    #[test]
+    fn a_file_extension_is_not_module_affinity() {
+        let rust = Path::new("sdk/lib/rust/rshell-rust/src/rshell/misc_cpp_h.rs");
+        assert_eq!(affinity(rust, &function("dll/win32/shdocvw/mrulist.cpp")), 0);
+        assert_eq!(affinity(rust, &function("base/shell/rshell/misc.cpp")), 2);
     }
     #[test]
     fn masks_preserve_offsets_and_newlines() {

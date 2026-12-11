@@ -64,8 +64,8 @@ unsafe fn PCI_CONFIGURATION_TYPE(PciData: PPCI_COMMON_HEADER) -> u8 {
 unsafe fn PCI_MULTIFUNCTION_DEVICE(PciData: PPCI_COMMON_HEADER) -> u8 {
     (((*PciData).HeaderType & PCI_MULTIFUNCTION) != 0) as u8
 }
-// UNIMPLEMENTED macro (debug-build no-op marker).
-macro_rules! UNIMPLEMENTED { () => {{}}; }
+// reactos/debug.h's UNIMPLEMENTED: a notice that PRINTS in this DBG=1 tree.
+macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 
 extern "C" {
 }

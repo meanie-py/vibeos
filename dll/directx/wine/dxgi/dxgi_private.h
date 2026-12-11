@@ -32,6 +32,7 @@
 
 #include "dxgi1_6.h"
 #include "d3d10_1.h"
+#include "d3d11.h"
 #include "d3d12.h"
 #ifdef DXGI_INIT_GUID
 #include "initguid.h"
@@ -95,6 +96,7 @@ void wined3d_display_mode_from_dxgi1(struct wined3d_display_mode *wined3d_mode,
 DXGI_USAGE dxgi_usage_from_wined3d_bind_flags(unsigned int wined3d_bind_flags);
 unsigned int wined3d_bind_flags_from_dxgi_usage(DXGI_USAGE usage);
 unsigned int dxgi_swapchain_flags_from_wined3d(unsigned int wined3d_flags);
+unsigned int wined3d_swapchain_flags_from_dxgi(unsigned int flags);
 HRESULT dxgi_get_output_from_window(IWineDXGIFactory *factory, HWND window, IDXGIOutput **dxgi_output)
        ;
 HRESULT wined3d_swapchain_desc_from_dxgi(struct wined3d_swapchain_desc *wined3d_desc,
@@ -137,7 +139,7 @@ struct dxgi_device
 };
 
 HRESULT dxgi_device_init(struct dxgi_device *device, struct dxgi_device_layer *layer,
-        IDXGIFactory *factory, IDXGIAdapter *adapter,
+        IDXGIFactory *factory, IDXGIAdapter *adapter, unsigned int flags,
         const D3D_FEATURE_LEVEL *feature_levels, unsigned int level_count);
 
 /* IDXGIOutput */
@@ -180,35 +182,40 @@ struct d3d11_swapchain
     IWineDXGIDevice *device;
     IWineDXGIFactory *factory;
 
+    DXGI_SWAP_CHAIN_FULLSCREEN_DESC fullscreen_desc;
     IDXGIOutput *target;
     LONG present_count;
     LONG in_set_fullscreen_state;
 };
 
 HRESULT d3d11_swapchain_init(struct d3d11_swapchain *swapchain, struct dxgi_device *device,
-        struct wined3d_swapchain_desc *desc);
+        struct wined3d_swapchain_desc *desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *fullscreen_desc);
 
 HRESULT d3d12_swapchain_create(IWineDXGIFactory *factory, ID3D12CommandQueue *queue, HWND window,
         const DXGI_SWAP_CHAIN_DESC1 *swapchain_desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *fullscreen_desc,
         IDXGISwapChain1 **swapchain);
 
 BOOL dxgi_validate_swapchain_desc(const DXGI_SWAP_CHAIN_DESC1 *desc);
+BOOL dxgi_validate_swapchain_fullscreen_desc(const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *desc);
 
 /* IDXGISurface/IDXGIResource */
 struct dxgi_resource
 {
-    IDXGISurface1 IDXGISurface1_iface;
-    IDXGIResource IDXGIResource_iface;
+    IDXGISurface2 IDXGISurface2_iface;
+    IDXGIResource1 IDXGIResource1_iface;
     IUnknown IUnknown_iface;
     IUnknown *outer_unknown;
     LONG refcount;
     struct wined3d_private_store private_store;
     IDXGIDevice *device;
+    IDXGIResource1 *parent_resource;
     struct wined3d_resource *wined3d_resource;
+    unsigned int subresource_idx;
     HDC dc;
 };
 
 HRESULT dxgi_resource_init(struct dxgi_resource *resource, IDXGIDevice *device,
-        IUnknown *outer, BOOL needs_surface, struct wined3d_resource *wined3d_resource);
+        IUnknown *outer, BOOL needs_surface, struct wined3d_resource *wined3d_resource,
+        IDXGIResource1 *parent_resource, unsigned int subresource_index);
 
 #endif /* __WINE_DXGI_PRIVATE_H */

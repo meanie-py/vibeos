@@ -72,7 +72,7 @@ int rtldiag_ros_dbg_log_v(enum __wine_debug_class cls,
                           const char *file, const char *func, int line,
                           const char *format, va_list args);
 
-/* libcntpr provides _vsnprintf (sdk/lib/crt/printf/_vsnprintf.c). */
+/* libcntpr provides _vsnprintf (cnt-rust cabi/printf_shells.rs, via libcntpr_rust). */
 int __cdecl _vsnprintf(char *str, size_t size, const char *fmt, va_list ap);
 
 /* --- weak ntprintf formatter: non-NULL only in ntoskrnl --- */

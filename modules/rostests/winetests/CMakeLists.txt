@@ -3,7 +3,7 @@
 add_subdirectory(activeds)
 add_subdirectory(advapi32)
 add_subdirectory(advpack)
-#add_subdirectory(amstream) #OpenGL 2.0+ Required
+add_subdirectory(amstream)
 add_subdirectory(atl)
 add_subdirectory(atl100)
 add_subdirectory(atl80)

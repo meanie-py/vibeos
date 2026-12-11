@@ -80,6 +80,8 @@ cabi-intdiv = []
 float = []
 
 [dependencies]
+# va_entry! for the `...` printf shells (cabi/printf_shells.rs). no_std, no dependencies.
+varargs-rust = { path = "../varargs-rust" }
 
 # The math engines (src/cabi/math.rs): the `libm` crate (MIT) for log10/fmod, and our
 # port of musl's current exp/exp2/log/pow (`musl-math`, MIT), which round to the nearest

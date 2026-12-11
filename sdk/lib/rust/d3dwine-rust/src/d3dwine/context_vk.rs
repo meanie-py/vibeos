@@ -4,7 +4,6 @@ use crate::d3dwine::buffer::wined3d_buffer_acquire_bo_for_write;
 use crate::d3dwine::buffer::wined3d_buffer_invalidate_location;
 use crate::d3dwine::buffer::wined3d_buffer_load;
 use crate::d3dwine::buffer::wined3d_buffer_load_location;
-use crate::d3dwine::buffer::wined3d_buffer_vk_barrier;
 use crate::d3dwine::buffer::wined3d_buffer_vk_get_buffer_info;
 use crate::d3dwine::context::wined3d_context_cleanup;
 use crate::d3dwine::context::wined3d_context_init;
@@ -353,7 +352,7 @@ pub unsafe extern "C" fn wined3d_allocator_chunk_vk_map(chunk_vk: *mut wined3d_a
             return core::ptr::null_mut();
         }
 
-        adapter_adjust_mapped_memory((*device_vk).d.adapter, (WINED3D_ALLOCATOR_CHUNK_SIZE) as ssize_t);
+        adapter_adjust_mapped_memory((*device_vk).d.adapter, ((WINED3D_ALLOCATOR_CHUNK_SIZE) as ssize_t) as SSIZE_T);
     }
 
     (*chunk_vk).c.map_count = (*chunk_vk).c.map_count.wrapping_add(1);
@@ -384,7 +383,7 @@ pub unsafe extern "C" fn wined3d_allocator_chunk_vk_unmap(chunk_vk: *mut wined3d
 
     wined3d_allocator_chunk_vk_unlock(chunk_vk);
 
-    adapter_adjust_mapped_memory((*device_vk).d.adapter, (-(WINED3D_ALLOCATOR_CHUNK_SIZE as i32)) as isize);
+    adapter_adjust_mapped_memory((*device_vk).d.adapter, (-(WINED3D_ALLOCATOR_CHUNK_SIZE as i32)) as SSIZE_T);
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_context_vk_allocate_vram_chunk_memory(context_vk: *mut wined3d_context_vk, pool: ::core::ffi::c_uint, size: size_t) -> VkDeviceMemory {
@@ -415,22 +414,18 @@ pub unsafe extern "C" fn wined3d_context_vk_allocate_vram_chunk_memory(context_v
     return vk_memory;
 }
 
-unsafe extern "C" fn wined3d_context_vk_allocate_memory(
-    context_vk: *mut wined3d_context_vk,
-    memory_type: ::core::ffi::c_uint,
-    size: VkDeviceSize,
-    vk_memory: *mut VkDeviceMemory,
-) -> *mut wined3d_allocator_block {
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_context_vk_allocate_memory(context_vk: *mut wined3d_context_vk, memory_type: ::core::ffi::c_uint, size: VkDeviceSize, vk_memory: *mut VkDeviceMemory) -> *mut wined3d_allocator_block {
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
     let allocator: *mut wined3d_allocator = core::ptr::addr_of_mut!((*device_vk).allocator);
-    let mut block: *mut wined3d_allocator_block = core::ptr::null_mut::<wined3d_allocator_block>();
+    let mut block: *mut wined3d_allocator_block = core::ptr::null_mut();
 
     wined3d_device_vk_allocator_lock(device_vk);
 
     if size > (WINED3D_ALLOCATOR_CHUNK_SIZE / 2) as VkDeviceSize {
         *vk_memory = wined3d_context_vk_allocate_vram_chunk_memory(context_vk, memory_type, size as size_t);
         wined3d_device_vk_allocator_unlock(device_vk);
-        return core::ptr::null_mut::<wined3d_allocator_block>();
+        return core::ptr::null_mut();
     }
 
     block = wined3d_allocator_allocate(
@@ -442,20 +437,18 @@ unsafe extern "C" fn wined3d_context_vk_allocate_memory(
     if block.is_null() {
         wined3d_device_vk_allocator_unlock(device_vk);
         *vk_memory = VK_NULL_HANDLE as VkDeviceMemory;
-        return core::ptr::null_mut::<wined3d_allocator_block>();
+        return core::ptr::null_mut();
     }
 
     *vk_memory = (*wined3d_allocator_chunk_vk((*block).chunk)).vk_memory;
 
     wined3d_device_vk_allocator_unlock(device_vk);
-    return block;
+    block
 }
 
-unsafe extern "C" fn wined3d_context_vk_free_memory(
-    mut context_vk: *mut wined3d_context_vk,
-    mut block: *mut wined3d_allocator_block,
-) {
-    let mut device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_context_vk_free_memory(context_vk: *mut wined3d_context_vk, block: *mut wined3d_allocator_block) {
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
 
     assert!((*(*block).chunk).allocator == core::ptr::addr_of_mut!((*device_vk).allocator));
     wined3d_device_vk_allocator_lock(device_vk);
@@ -690,84 +683,68 @@ pub unsafe extern "C" fn wined3d_context_vk_create_bo(context_vk: *mut wined3d_c
     return (TRUE) as BOOL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_context_vk_create_image(context_vk: *mut wined3d_context_vk, vk_image_type: VkImageType, usage: VkImageUsageFlags, vk_format: VkFormat, width: ::core::ffi::c_uint, height: ::core::ffi::c_uint, depth: ::core::ffi::c_uint, sample_count: ::core::ffi::c_uint, mip_levels: ::core::ffi::c_uint, layer_count: ::core::ffi::c_uint, flags: ::core::ffi::c_uint, image: *mut wined3d_image_vk) -> BOOL {
-    let adapter_vk: *mut wined3d_adapter_vk = wined3d_adapter_vk((*(*context_vk).c.device).adapter);
-    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
-    let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
+pub unsafe extern "C" fn wined3d_context_vk_create_image(context_vk: *mut wined3d_context_vk, desc: *const VkImageCreateInfo, image: *mut wined3d_image_vk) -> bool {
+    let adapter_vk = wined3d_adapter_vk((*(*context_vk).c.device).adapter);
+    let device_vk = wined3d_device_vk((*context_vk).c.device);
+    let vk_info = (*context_vk).vk_info;
     let mut memory_requirements: VkMemoryRequirements = core::mem::zeroed();
-    let mut create_info: VkImageCreateInfo = core::mem::zeroed();
-    let mut memory_type_idx: ::core::ffi::c_uint = 0;
-    let mut vr: VkResult = core::mem::zeroed();
-
-    create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    create_info.pNext = core::ptr::null();
-    create_info.flags = flags;
-    create_info.imageType = vk_image_type;
-    create_info.format = vk_format;
-    create_info.extent.width = width;
-    create_info.extent.height = height;
-    create_info.extent.depth = depth;
-    create_info.mipLevels = mip_levels;
-    create_info.arrayLayers = layer_count;
-    create_info.samples = sample_count;
-    create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    create_info.usage = usage;
-    create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    create_info.queueFamilyIndexCount = 0;
-    create_info.pQueueFamilyIndices = core::ptr::null();
-    create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    let mut memory_type_idx: ::core::ffi::c_uint;
+    let mut vr: VkResult;
 
     (*image).command_buffer_id = 0;
 
     vr = ((*vk_info).vk_ops.vkCreateImage.unwrap_unchecked())(
         (*device_vk).vk_device,
-        core::ptr::addr_of_mut!(create_info),
+        desc,
         core::ptr::null(),
-        core::ptr::addr_of_mut!((*image).vk_image),
+        &raw mut (*image).vk_image,
     );
     if vr != VK_SUCCESS {
-        ERR!("Failed to create image, vr %s.\n", wined3d_debug_vkresult(vr));
-        (*image).vk_image = (VK_NULL_HANDLE as _);
-        return (FALSE) as BOOL;
+        ERR!(
+            b"Failed to create image, vr %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
+        );
+        (*image).vk_image = VK_NULL_HANDLE as VkImage;
+        return false;
     }
 
     ((*vk_info).vk_ops.vkGetImageMemoryRequirements.unwrap_unchecked())(
         (*device_vk).vk_device,
         (*image).vk_image,
-        core::ptr::addr_of_mut!(memory_requirements),
+        &raw mut memory_requirements,
     );
 
     memory_type_idx = wined3d_adapter_vk_get_memory_type_index(
         adapter_vk,
         memory_requirements.memoryTypeBits,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT as VkMemoryPropertyFlags,
     );
-    if memory_type_idx == !0 {
-        ERR!("Failed to find suitable image memory type.\n");
+    if memory_type_idx == !(0 as ::core::ffi::c_uint) {
+        ERR!(b"Failed to find suitable image memory type.\n\0".as_ptr() as PCHAR);
         ((*vk_info).vk_ops.vkDestroyImage.unwrap_unchecked())(
             (*device_vk).vk_device,
             (*image).vk_image,
             core::ptr::null(),
         );
-        (*image).vk_image = (VK_NULL_HANDLE as _);
-        return (FALSE) as BOOL;
+        (*image).vk_image = VK_NULL_HANDLE as VkImage;
+        return false;
     }
 
     (*image).memory = wined3d_context_vk_allocate_memory(
         context_vk,
         memory_type_idx,
         memory_requirements.size,
-        core::ptr::addr_of_mut!((*image).vk_memory),
+        &raw mut (*image).vk_memory,
     );
     if (*image).vk_memory == 0 {
-        ERR!("Failed to allocate image memory.\n");
+        ERR!(b"Failed to allocate image memory.\n\0".as_ptr() as PCHAR);
         ((*vk_info).vk_ops.vkDestroyImage.unwrap_unchecked())(
             (*device_vk).vk_device,
             (*image).vk_image,
             core::ptr::null(),
         );
-        (*image).vk_image = (VK_NULL_HANDLE as _);
-        return (FALSE) as BOOL;
+        (*image).vk_image = VK_NULL_HANDLE as VkImage;
+        return false;
     }
 
     vr = ((*vk_info).vk_ops.vkBindImageMemory.unwrap_unchecked())(
@@ -775,9 +752,9 @@ pub unsafe extern "C" fn wined3d_context_vk_create_image(context_vk: *mut wined3
         (*image).vk_image,
         (*image).vk_memory,
         if !(*image).memory.is_null() {
-            ((*(*image).memory).offset) as _
+            (*(*image).memory).offset as VkDeviceSize
         } else {
-            0
+            0 as VkDeviceSize
         },
     );
     if vr != VK_SUCCESS {
@@ -795,14 +772,17 @@ pub unsafe extern "C" fn wined3d_context_vk_create_image(context_vk: *mut wined3
                 core::ptr::null(),
             );
         }
-        ERR!("Failed to bind image memory, vr %s.\n", wined3d_debug_vkresult(vr));
+        ERR!(
+            b"Failed to bind image memory, vr %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
+        );
         (*image).memory = core::ptr::null_mut();
-        (*image).vk_memory = (VK_NULL_HANDLE as _);
-        (*image).vk_image = (VK_NULL_HANDLE as _);
-        return (FALSE) as BOOL;
+        (*image).vk_memory = VK_NULL_HANDLE as VkDeviceMemory;
+        (*image).vk_image = VK_NULL_HANDLE as VkImage;
+        return false;
     }
 
-    return (TRUE) as BOOL;
+    true
 }
 
 unsafe extern "C" fn wined3d_context_vk_get_retired_object_vk(
@@ -1069,11 +1049,7 @@ unsafe extern "C" fn wined3d_context_vk_destroy_vk_buffer(
     (*o).command_buffer_id = command_buffer_id;
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_context_vk_destroy_vk_image(
-    context_vk: *mut wined3d_context_vk,
-    vk_image: VkImage,
-    command_buffer_id: uint64_t,
-) {
+pub unsafe extern "C" fn wined3d_context_vk_destroy_vk_image(context_vk: *mut wined3d_context_vk, vk_image: VkImage, command_buffer_id: uint64_t) {
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
     let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
     let mut o: *mut wined3d_retired_object_vk = core::ptr::null_mut();
@@ -1329,7 +1305,7 @@ pub unsafe extern "C" fn wined3d_context_vk_destroy_bo(context_vk: *mut wined3d_
 
     if !(*bo).b.map_ptr.is_null() {
         ((*vk_info).vk_ops.vkUnmapMemory.unwrap_unchecked())((*device_vk).vk_device, (*bo).vk_memory);
-        adapter_adjust_mapped_memory((*device_vk).d.adapter, (*bo).size.wrapping_neg() as ssize_t);
+        adapter_adjust_mapped_memory((*device_vk).d.adapter, ((*bo).size.wrapping_neg() as ssize_t) as SSIZE_T);
     }
     wined3d_context_vk_destroy_vk_memory(context_vk, (*bo).vk_memory, (*bo).command_buffer_id);
 }
@@ -1380,16 +1356,16 @@ unsafe extern "C" fn wined3d_context_vk_remove_command_buffer(
 }
 
 unsafe extern "C" fn wined3d_context_vk_cleanup_resources(context_vk: *mut wined3d_context_vk, vk_fence: VkFence) {
-    let mut device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
-    let mut retired: *mut wined3d_retired_objects_vk = &raw mut (*context_vk).retired;
-    let mut vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
-    let mut buffer: *mut wined3d_command_buffer_vk = core::ptr::null_mut::<wined3d_command_buffer_vk>();
-    let mut o: *mut wined3d_retired_object_vk = core::ptr::null_mut::<wined3d_retired_object_vk>();
-    let mut command_buffer_id: uint64_t = 0;
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+    let retired: *mut wined3d_retired_objects_vk = core::ptr::addr_of_mut!((*context_vk).retired);
+    let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
+    let mut buffer: *mut wined3d_command_buffer_vk = core::ptr::null_mut();
+    let mut o: *mut wined3d_retired_object_vk = core::ptr::null_mut();
+    let mut command_buffer_id: uint64_t;
     let mut i: SIZE_T = 0;
 
     while i < (*context_vk).submitted.buffer_count {
-        buffer = (*context_vk).submitted.buffers.offset(i as isize) as *mut wined3d_command_buffer_vk;
+        buffer = (*context_vk).submitted.buffers.offset(i as isize);
         if ((*vk_info).vk_ops.vkGetFenceStatus.unwrap_unchecked())((*device_vk).vk_device, (*buffer).vk_fence) == VK_NOT_READY {
             i = i.wrapping_add(1);
             continue;
@@ -1398,81 +1374,76 @@ unsafe extern "C" fn wined3d_context_vk_cleanup_resources(context_vk: *mut wined
         if (*buffer).vk_fence == vk_fence {
             return;
         }
-        wined3d_context_vk_remove_command_buffer(context_vk, i as ::core::ffi::c_uint);
+        wined3d_context_vk_remove_command_buffer(context_vk, i as core::ffi::c_uint);
     }
 
     command_buffer_id = (*context_vk).completed_command_buffer_id;
 
-    (*retired).free = core::ptr::null_mut::<wined3d_retired_object_vk>();
+    (*retired).free = core::ptr::null_mut();
     i = (*retired).count;
-    'retired_loop: while i != 0 {
-        o = (*retired).objects.offset(i.wrapping_sub(1) as isize) as *mut wined3d_retired_object_vk;
+    'outer: while i != 0 {
+        o = (*retired).objects.offset(i.wrapping_sub(1) as isize);
 
         'body: {
-            if (*o).type_ as ::core::ffi::c_uint != WINED3D_RETIRED_FREE_VK as ::core::ffi::c_uint
-                && (*o).command_buffer_id > command_buffer_id
-            {
+            if (*o).type_ != WINED3D_RETIRED_FREE_VK && (*o).command_buffer_id > command_buffer_id {
                 break 'body;
             }
 
-            match (*o).type_ as ::core::ffi::c_uint {
-                WINED3D_RETIRED_FREE_VK => {
-                    /* Nothing to do. */
-                }
-                WINED3D_RETIRED_FRAMEBUFFER_VK => {
-                    ((*vk_info).vk_ops.vkDestroyFramebuffer.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_framebuffer, core::ptr::null_mut());
-                    TRACE!("Destroyed framebuffer 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_framebuffer as ULONGLONG));
-                }
-                WINED3D_RETIRED_DESCRIPTOR_POOL_VK => {
-                    wined3d_context_vk_return_vk_descriptor_pool(context_vk, (*o).u.vk_descriptor_pool);
-                    TRACE!("Reset descriptor pool 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_descriptor_pool as ULONGLONG));
-                }
-                WINED3D_RETIRED_MEMORY_VK => {
-                    ((*vk_info).vk_ops.vkFreeMemory.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_memory, core::ptr::null_mut());
-                    TRACE!("Freed memory 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_memory as ULONGLONG));
-                }
-                WINED3D_RETIRED_ALLOCATOR_BLOCK_VK => {
-                    TRACE!("Destroying block %p.\n", (*o).u.block);
-                    wined3d_context_vk_free_memory(context_vk, (*o).u.block);
-                }
-                WINED3D_RETIRED_BO_SLAB_SLICE_VK => {
-                    wined3d_bo_slab_vk_free_slice((*o).u.slice.slab, (*o).u.slice.idx as SIZE_T, context_vk);
-                }
-                WINED3D_RETIRED_BUFFER_VK => {
-                    ((*vk_info).vk_ops.vkDestroyBuffer.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_buffer, core::ptr::null_mut());
-                    TRACE!("Destroyed buffer 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_buffer as ULONGLONG));
-                }
-                WINED3D_RETIRED_IMAGE_VK => {
-                    ((*vk_info).vk_ops.vkDestroyImage.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_image, core::ptr::null_mut());
-                    TRACE!("Destroyed image 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_image as ULONGLONG));
-                }
-                WINED3D_RETIRED_BUFFER_VIEW_VK => {
-                    ((*vk_info).vk_ops.vkDestroyBufferView.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_buffer_view, core::ptr::null_mut());
-                    TRACE!("Destroyed buffer view 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_buffer_view as ULONGLONG));
-                }
-                WINED3D_RETIRED_IMAGE_VIEW_VK => {
-                    ((*vk_info).vk_ops.vkDestroyImageView.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_image_view, core::ptr::null_mut());
-                    TRACE!("Destroyed image view 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_image_view as ULONGLONG));
-                }
-                WINED3D_RETIRED_SAMPLER_VK => {
-                    ((*vk_info).vk_ops.vkDestroySampler.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_sampler, core::ptr::null_mut());
-                    TRACE!("Destroyed sampler 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_sampler as ULONGLONG));
-                }
-                WINED3D_RETIRED_QUERY_POOL_VK => {
-                    wined3d_query_pool_vk_mark_free(context_vk, (*o).u.queries.pool_vk, (*o).u.queries.start, (*o).u.queries.count);
-                    TRACE!("Freed query range %u+%u in pool %p.\n", (*o).u.queries.start, (*o).u.queries.count, (*o).u.queries.pool_vk);
-                }
-                WINED3D_RETIRED_EVENT_VK => {
-                    ((*vk_info).vk_ops.vkDestroyEvent.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_event, core::ptr::null_mut());
-                    TRACE!("Destroyed event 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_event as ULONGLONG));
-                }
-                WINED3D_RETIRED_PIPELINE_VK => {
-                    ((*vk_info).vk_ops.vkDestroyPipeline.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_pipeline, core::ptr::null_mut());
-                    TRACE!("Destroyed pipeline 0x%s.\n", wine_dbgstr_longlong((*o).u.vk_pipeline as ULONGLONG));
-                }
-                _ => {
-                    ERR!("Unhandled object type %#x.\n", (*o).type_ as ::core::ffi::c_uint);
-                }
+            let ty = (*o).type_;
+            if ty == WINED3D_RETIRED_FREE_VK {
+                /* Nothing to do. */
+            } else if ty == WINED3D_RETIRED_FRAMEBUFFER_VK {
+                ((*vk_info).vk_ops.vkDestroyFramebuffer.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_framebuffer, core::ptr::null_mut());
+                TRACE!(b"Destroyed framebuffer 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_framebuffer as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_DESCRIPTOR_POOL_VK {
+                wined3d_context_vk_return_vk_descriptor_pool(context_vk, (*o).u.vk_descriptor_pool);
+                TRACE!(b"Reset descriptor pool 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_descriptor_pool as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_MEMORY_VK {
+                ((*vk_info).vk_ops.vkFreeMemory.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_memory, core::ptr::null_mut());
+                TRACE!(b"Freed memory 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_memory as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_ALLOCATOR_BLOCK_VK {
+                TRACE!(b"Destroying block %p.\n\0".as_ptr() as PCHAR, (*o).u.block);
+                wined3d_context_vk_free_memory(context_vk, (*o).u.block);
+            } else if ty == WINED3D_RETIRED_BO_SLAB_SLICE_VK {
+                wined3d_bo_slab_vk_free_slice((*o).u.slice.slab, ((*o).u.slice.idx) as SIZE_T, context_vk);
+            } else if ty == WINED3D_RETIRED_BUFFER_VK {
+                ((*vk_info).vk_ops.vkDestroyBuffer.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_buffer, core::ptr::null_mut());
+                TRACE!(b"Destroyed buffer 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_buffer as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_IMAGE_VK {
+                ((*vk_info).vk_ops.vkDestroyImage.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_image, core::ptr::null_mut());
+                TRACE!(b"Destroyed image 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_image as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_BUFFER_VIEW_VK {
+                ((*vk_info).vk_ops.vkDestroyBufferView.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_buffer_view, core::ptr::null_mut());
+                TRACE!(b"Destroyed buffer view 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_buffer_view as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_IMAGE_VIEW_VK {
+                ((*vk_info).vk_ops.vkDestroyImageView.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_image_view, core::ptr::null_mut());
+                TRACE!(b"Destroyed image view 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_image_view as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_SAMPLER_VK {
+                ((*vk_info).vk_ops.vkDestroySampler.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_sampler, core::ptr::null_mut());
+                TRACE!(b"Destroyed sampler 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_sampler as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_QUERY_POOL_VK {
+                wined3d_query_pool_vk_mark_free(context_vk, (*o).u.queries.pool_vk, (*o).u.queries.start, (*o).u.queries.count);
+                TRACE!(b"Freed query range %u+%u in pool %p.\n\0".as_ptr() as PCHAR,
+                    (*o).u.queries.start, (*o).u.queries.count, (*o).u.queries.pool_vk);
+            } else if ty == WINED3D_RETIRED_EVENT_VK {
+                ((*vk_info).vk_ops.vkDestroyEvent.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_event, core::ptr::null_mut());
+                TRACE!(b"Destroyed event 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_event as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_PIPELINE_VK {
+                ((*vk_info).vk_ops.vkDestroyPipeline.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_pipeline, core::ptr::null_mut());
+                TRACE!(b"Destroyed pipeline 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_pipeline as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_VIDEO_SESSION_VK {
+                ((*vk_info).vk_ops.vkDestroyVideoSessionKHR.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_video_session, core::ptr::null_mut());
+                TRACE!(b"Destroyed video session 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_video_session as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_VIDEO_PARAMETERS_VK {
+                ((*vk_info).vk_ops.vkDestroyVideoSessionParametersKHR.unwrap_unchecked())((*device_vk).vk_device, (*o).u.vk_video_parameters, core::ptr::null_mut());
+                TRACE!(b"Destroyed video parameters 0x%s.\n\0".as_ptr() as PCHAR, wine_dbgstr_longlong((*o).u.vk_video_parameters as ULONGLONG));
+            } else if ty == WINED3D_RETIRED_AUX_COMMAND_BUFFER_VK {
+                wined3d_aux_command_pool_vk_complete_buffer(context_vk,
+                        (*o).u.aux_command_buffer.pool, core::ptr::addr_of_mut!((*o).u.aux_command_buffer.buffer));
+            } else if ty == WINED3D_RETIRED_DECODER_VA_VK {
+                wined3d_decoder_va_vk_destroy_va_decoder(device_vk, (*o).u.va_decoder);
+            } else {
+                ERR!(b"Unhandled object type %#x.\n\0".as_ptr() as PCHAR, (*o).type_ as core::ffi::c_uint);
             }
 
             if i == (*retired).count {
@@ -1485,7 +1456,7 @@ unsafe extern "C" fn wined3d_context_vk_cleanup_resources(context_vk: *mut wined
             (*retired).free = o;
 
             if vk_fence != 0 && ((*vk_info).vk_ops.vkGetFenceStatus.unwrap_unchecked())((*device_vk).vk_device, vk_fence) != VK_NOT_READY {
-                break 'retired_loop;
+                break 'outer;
             }
         }
         i = i.wrapping_sub(1);
@@ -2054,10 +2025,10 @@ pub unsafe extern "C" fn wined3d_context_vk_allocate_query(context_vk: *mut wine
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_context_vk_cleanup(context_vk: *mut wined3d_context_vk) {
-    let buffer: *mut wined3d_command_buffer_vk = core::ptr::addr_of_mut!((*context_vk).current_command_buffer);
+    let buffer: *mut wined3d_command_buffer_vk = &raw mut (*context_vk).current_command_buffer;
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
     let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
-    let mut i: core::ffi::c_uint;
+    let mut i: ::core::ffi::c_uint = 0;
 
     if !(*buffer).vk_command_buffer.is_null() {
         free_command_buffer(context_vk, buffer);
@@ -2075,68 +2046,79 @@ pub unsafe extern "C" fn wined3d_context_vk_cleanup(context_vk: *mut wined3d_con
         i = i.wrapping_add(1);
     }
 
-    free((*context_vk).compute.bindings.bindings as *mut core::ffi::c_void);
-    free((*context_vk).graphics.bindings.bindings as *mut core::ffi::c_void);
+    free((*context_vk).compute.bindings.bindings as *mut ::core::ffi::c_void);
+    free((*context_vk).graphics.bindings.bindings as *mut ::core::ffi::c_void);
+
     i = 0;
     while (i as SIZE_T) < (*context_vk).vk_descriptor_pool_count {
         ((*vk_info).vk_ops.vkDestroyDescriptorPool.unwrap_unchecked())(
             (*device_vk).vk_device,
             *(*context_vk).vk_descriptor_pools.offset(i as isize),
-            core::ptr::null(),
+            ::core::ptr::null_mut(),
         );
         i = i.wrapping_add(1);
     }
-    free((*context_vk).vk_descriptor_pools as *mut core::ffi::c_void);
+
+    free((*context_vk).vk_descriptor_pools as *mut ::core::ffi::c_void);
+
     if !((*context_vk).vk_framebuffer == 0) {
         ((*vk_info).vk_ops.vkDestroyFramebuffer.unwrap_unchecked())(
             (*device_vk).vk_device,
             (*context_vk).vk_framebuffer,
-            core::ptr::null(),
+            ::core::ptr::null_mut(),
         );
     }
+
     if !((*context_vk).vk_so_counter_bo.vk_buffer == 0) {
-        wined3d_context_vk_destroy_bo(context_vk, core::ptr::addr_of!((*context_vk).vk_so_counter_bo));
+        wined3d_context_vk_destroy_bo(context_vk, &raw mut (*context_vk).vk_so_counter_bo);
     }
+
     wined3d_context_vk_cleanup_resources(context_vk, (VK_NULL_HANDLE) as VkFence);
+
     /* Destroy the command pool after cleaning up resources. In particular,
      * this needs to happen after all command buffers are freed, because
      * vkFreeCommandBuffers() requires a valid pool handle. */
     ((*vk_info).vk_ops.vkDestroyCommandPool.unwrap_unchecked())(
         (*device_vk).vk_device,
         (*context_vk).vk_command_pool,
-        core::ptr::null(),
-    );
-    wined3d_context_vk_destroy_query_pools(context_vk, core::ptr::addr_of_mut!((*context_vk).free_occlusion_query_pools));
-    wined3d_context_vk_destroy_query_pools(context_vk, core::ptr::addr_of_mut!((*context_vk).free_timestamp_query_pools));
-    wined3d_context_vk_destroy_query_pools(context_vk, core::ptr::addr_of_mut!((*context_vk).free_pipeline_statistics_query_pools));
-    wined3d_context_vk_destroy_query_pools(context_vk, core::ptr::addr_of_mut!((*context_vk).free_stream_output_statistics_query_pools));
-    wine_rb_destroy(
-        core::ptr::addr_of_mut!((*context_vk).bo_slab_available),
-        Some(wined3d_context_vk_destroy_bo_slab as unsafe extern "C" fn(*mut rb_entry, *mut core::ffi::c_void) -> ()),
-        context_vk as *mut core::ffi::c_void,
-    );
-    free((*context_vk).submitted.buffers as *mut core::ffi::c_void);
-    free((*context_vk).completed.buffers as *mut core::ffi::c_void);
-    free((*context_vk).retired.objects as *mut core::ffi::c_void);
-
-    wined3d_shader_descriptor_writes_vk_cleanup(core::ptr::addr_of_mut!((*context_vk).descriptor_writes));
-    wine_rb_destroy(
-        core::ptr::addr_of_mut!((*context_vk).graphics_pipelines),
-        Some(wined3d_context_vk_destroy_graphics_pipeline as unsafe extern "C" fn(*mut rb_entry, *mut core::ffi::c_void) -> ()),
-        context_vk as *mut core::ffi::c_void,
-    );
-    wine_rb_destroy(
-        core::ptr::addr_of_mut!((*context_vk).pipeline_layouts),
-        Some(wined3d_context_vk_destroy_pipeline_layout as unsafe extern "C" fn(*mut rb_entry, *mut core::ffi::c_void) -> ()),
-        context_vk as *mut core::ffi::c_void,
-    );
-    wine_rb_destroy(
-        core::ptr::addr_of_mut!((*context_vk).render_passes),
-        Some(wined3d_context_vk_destroy_render_pass as unsafe extern "C" fn(*mut rb_entry, *mut core::ffi::c_void) -> ()),
-        context_vk as *mut core::ffi::c_void,
+        ::core::ptr::null_mut(),
     );
 
-    wined3d_context_cleanup(core::ptr::addr_of_mut!((*context_vk).c));
+    wined3d_aux_command_pool_vk_cleanup(context_vk, &raw mut (*context_vk).decode_pool);
+    wined3d_context_vk_destroy_query_pools(context_vk, &raw mut (*context_vk).free_occlusion_query_pools);
+    wined3d_context_vk_destroy_query_pools(context_vk, &raw mut (*context_vk).free_timestamp_query_pools);
+    wined3d_context_vk_destroy_query_pools(context_vk, &raw mut (*context_vk).free_pipeline_statistics_query_pools);
+    wined3d_context_vk_destroy_query_pools(
+        context_vk,
+        &raw mut (*context_vk).free_stream_output_statistics_query_pools,
+    );
+    wine_rb_destroy(
+        &raw mut (*context_vk).bo_slab_available,
+        Some(wined3d_context_vk_destroy_bo_slab),
+        context_vk as *mut ::core::ffi::c_void,
+    );
+    free((*context_vk).submitted.buffers as *mut ::core::ffi::c_void);
+    free((*context_vk).completed.buffers as *mut ::core::ffi::c_void);
+    free((*context_vk).retired.objects as *mut ::core::ffi::c_void);
+
+    wined3d_shader_descriptor_writes_vk_cleanup(&raw mut (*context_vk).descriptor_writes);
+    wine_rb_destroy(
+        &raw mut (*context_vk).graphics_pipelines,
+        Some(wined3d_context_vk_destroy_graphics_pipeline),
+        context_vk as *mut ::core::ffi::c_void,
+    );
+    wine_rb_destroy(
+        &raw mut (*context_vk).pipeline_layouts,
+        Some(wined3d_context_vk_destroy_pipeline_layout),
+        context_vk as *mut ::core::ffi::c_void,
+    );
+    wine_rb_destroy(
+        &raw mut (*context_vk).render_passes,
+        Some(wined3d_context_vk_destroy_render_pass),
+        context_vk as *mut ::core::ffi::c_void,
+    );
+
+    wined3d_context_cleanup(&raw mut (*context_vk).c);
 }
 
 unsafe extern "C" fn should_periodic_submit(context_vk: *mut wined3d_context_vk) -> bool {
@@ -2267,125 +2249,204 @@ pub unsafe extern "C" fn wined3d_context_vk_get_command_buffer(context_vk: *mut 
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_context_vk_submit_command_buffer(context_vk: *mut wined3d_context_vk, wait_semaphore_count: ::core::ffi::c_uint, wait_semaphores: *const VkSemaphore, wait_stages: *const VkPipelineStageFlags, signal_semaphore_count: ::core::ffi::c_uint, signal_semaphores: *const VkSemaphore) {
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+    let mut submit_info: VkSubmitInfo = VkSubmitInfo {
+        sType: VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        ..core::mem::zeroed()
+    };
     let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
     let mut pool_vk: *mut wined3d_query_pool_vk = core::ptr::null_mut();
     let mut pool_vk_next: *mut wined3d_query_pool_vk = core::ptr::null_mut();
     let mut buffer: *mut wined3d_command_buffer_vk = core::ptr::null_mut();
     let mut query_vk: *mut wined3d_query_vk = core::ptr::null_mut();
-    let mut submit_info: VkSubmitInfo = core::mem::zeroed();
-    let mut vr: VkResult;
+    let mut vr: VkResult = VK_SUCCESS;
+
+    TRACE!(
+        b"context_vk %p, wait_semaphore_count %u, wait_semaphores %p, wait_stages %p,signal_semaphore_count %u, signal_semaphores %p.\n\0".as_ptr() as PCHAR,
+        context_vk,
+        wait_semaphore_count,
+        wait_semaphores,
+        wait_stages,
+        signal_semaphore_count,
+        signal_semaphores,
+    );
 
     buffer = core::ptr::addr_of_mut!((*context_vk).current_command_buffer);
-    if (*buffer).vk_command_buffer.is_null() {
+    if (*buffer).vk_command_buffer.is_null()
+        && signal_semaphore_count == 0
+        && wait_semaphore_count == 0
+        && (*context_vk).wait_semaphore_count == 0
+    {
         return;
     }
 
-    wined3d_context_vk_end_current_render_pass(context_vk);
+    if !(*buffer).vk_command_buffer.is_null() {
+        TRACE!(
+            b"Submitting command buffer %p with id 0x%s.\n\0".as_ptr() as PCHAR,
+            (*buffer).vk_command_buffer,
+            wine_dbgstr_longlong((*buffer).id as ULONGLONG),
+        );
 
-    pool_vk = ((*context_vk).completed_query_pools.next as *mut u8)
-        .offset(-(core::mem::offset_of!(wined3d_query_pool_vk, completed_entry) as isize))
-        as *mut wined3d_query_pool_vk;
-    pool_vk_next = ((*pool_vk).completed_entry.next as *mut u8)
-        .offset(-(core::mem::offset_of!(wined3d_query_pool_vk, completed_entry) as isize))
-        as *mut wined3d_query_pool_vk;
-    while core::ptr::addr_of_mut!((*pool_vk).completed_entry)
-        != core::ptr::addr_of_mut!((*context_vk).completed_query_pools)
-    {
-        list_remove(core::ptr::addr_of_mut!((*pool_vk).completed_entry));
-        list_init(core::ptr::addr_of_mut!((*pool_vk).completed_entry));
+        wined3d_context_vk_end_current_render_pass(context_vk);
 
-        wined3d_context_vk_reset_completed_queries(context_vk, pool_vk, buffer);
-
-        pool_vk = pool_vk_next;
-        pool_vk_next = ((*pool_vk).completed_entry.next as *mut u8)
-            .offset(-(core::mem::offset_of!(wined3d_query_pool_vk, completed_entry) as isize))
+        pool_vk = ((*context_vk).completed_query_pools.next as *mut u8)
+            .sub(core::mem::offset_of!(wined3d_query_pool_vk, completed_entry))
             as *mut wined3d_query_pool_vk;
+        pool_vk_next = ((*pool_vk).completed_entry.next as *mut u8)
+            .sub(core::mem::offset_of!(wined3d_query_pool_vk, completed_entry))
+            as *mut wined3d_query_pool_vk;
+        while core::ptr::addr_of_mut!((*pool_vk).completed_entry)
+            != core::ptr::addr_of_mut!((*context_vk).completed_query_pools)
+        {
+            list_remove(core::ptr::addr_of_mut!((*pool_vk).completed_entry));
+            list_init(core::ptr::addr_of_mut!((*pool_vk).completed_entry));
+
+            wined3d_context_vk_reset_completed_queries(context_vk, pool_vk, buffer);
+
+            pool_vk = pool_vk_next;
+            pool_vk_next = ((*pool_vk).completed_entry.next as *mut u8)
+                .sub(core::mem::offset_of!(wined3d_query_pool_vk, completed_entry))
+                as *mut wined3d_query_pool_vk;
+        }
+
+        query_vk = ((*context_vk).active_queries.next as *mut u8)
+            .sub(core::mem::offset_of!(wined3d_query_vk, entry)) as *mut wined3d_query_vk;
+        while core::ptr::addr_of_mut!((*query_vk).entry)
+            != core::ptr::addr_of_mut!((*context_vk).active_queries)
+        {
+            wined3d_query_vk_suspend(query_vk, context_vk);
+            query_vk = ((*query_vk).entry.next as *mut u8)
+                .sub(core::mem::offset_of!(wined3d_query_vk, entry)) as *mut wined3d_query_vk;
+        }
+
+        (*context_vk).graphics.vk_pipeline = (VK_NULL_HANDLE as _);
+        (*context_vk).set_update_compute_pipeline((1) as _);
+        (*context_vk).set_update_stream_output((1) as _);
+        (*context_vk).c.set_update_shader_resource_bindings((1) as _);
+        (*context_vk).c.set_update_compute_shader_resource_bindings((1) as _);
+        (*context_vk).c.set_update_unordered_access_view_bindings((1) as _);
+        (*context_vk).c.set_update_compute_unordered_access_view_bindings((1) as _);
+        (*context_vk).c.set_update_primitive_type((1) as _);
+        (*context_vk).c.set_update_patch_vertex_count((1) as _);
+        (*context_vk).c.set_update_multisample_state((1) as _);
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_STREAMSRC as u32));
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_INDEXBUFFER as u32));
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_BLEND as u32));
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_BLEND_FACTOR as u32));
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_DEPTH_STENCIL as u32));
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_RASTERIZER as u32));
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_STENCIL_REF as u32));
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_VIEWPORT as u32));
+        context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_SCISSORRECT as u32));
+
+        ((*vk_info).vk_ops.vkEndCommandBuffer.unwrap_unchecked())((*buffer).vk_command_buffer);
+
+        ((*vk_info).vk_ops.vkResetFences.unwrap_unchecked())(
+            (*device_vk).vk_device,
+            1,
+            core::ptr::addr_of_mut!((*buffer).vk_fence),
+        );
     }
 
-    query_vk = ((*context_vk).active_queries.next as *mut u8)
-        .offset(-(core::mem::offset_of!(wined3d_query_vk, entry) as isize))
-        as *mut wined3d_query_vk;
-    while core::ptr::addr_of_mut!((*query_vk).entry)
-        != core::ptr::addr_of_mut!((*context_vk).active_queries)
-    {
-        wined3d_query_vk_suspend(query_vk, context_vk);
+    if wait_semaphore_count != 0 {
+        wined3d_array_reserve(
+            core::ptr::addr_of_mut!((*context_vk).wait_semaphores) as *mut *mut core::ffi::c_void,
+            core::ptr::addr_of_mut!((*context_vk).wait_semaphores_size),
+            (*context_vk)
+                .wait_semaphore_count
+                .wrapping_add(wait_semaphore_count as SIZE_T),
+            core::mem::size_of::<VkSemaphore>() as SIZE_T,
+        );
+        memcpy(
+            (*context_vk)
+                .wait_semaphores
+                .offset((*context_vk).wait_semaphore_count as isize)
+                as *mut core::ffi::c_void,
+            wait_semaphores as *const core::ffi::c_void,
+            (wait_semaphore_count as size_t)
+                .wrapping_mul(core::mem::size_of::<VkSemaphore>() as size_t),
+        );
 
-        query_vk = ((*query_vk).entry.next as *mut u8)
-            .offset(-(core::mem::offset_of!(wined3d_query_vk, entry) as isize))
-            as *mut wined3d_query_vk;
+        wined3d_array_reserve(
+            core::ptr::addr_of_mut!((*context_vk).wait_stages) as *mut *mut core::ffi::c_void,
+            core::ptr::addr_of_mut!((*context_vk).wait_stages_size),
+            (*context_vk)
+                .wait_semaphore_count
+                .wrapping_add(wait_semaphore_count as SIZE_T),
+            core::mem::size_of::<VkPipelineStageFlags>() as SIZE_T,
+        );
+        memcpy(
+            (*context_vk)
+                .wait_stages
+                .offset((*context_vk).wait_semaphore_count as isize)
+                as *mut core::ffi::c_void,
+            wait_stages as *const core::ffi::c_void,
+            (wait_semaphore_count as size_t)
+                .wrapping_mul(core::mem::size_of::<VkPipelineStageFlags>() as size_t),
+        );
+
+        (*context_vk).wait_semaphore_count = (*context_vk)
+            .wait_semaphore_count
+            .wrapping_add(wait_semaphore_count as SIZE_T);
     }
 
-    (*context_vk).graphics.vk_pipeline = (VK_NULL_HANDLE as _);
-    (*context_vk).set_update_compute_pipeline((1) as _);
-    (*context_vk).set_update_stream_output((1) as _);
-    (*context_vk).c.set_update_shader_resource_bindings((1) as _);
-    (*context_vk).c.set_update_compute_shader_resource_bindings((1) as _);
-    (*context_vk).c.set_update_unordered_access_view_bindings((1) as _);
-    (*context_vk).c.set_update_compute_unordered_access_view_bindings((1) as _);
-    (*context_vk).c.set_update_primitive_type((1) as _);
-    (*context_vk).c.set_update_patch_vertex_count((1) as _);
-    (*context_vk).c.set_update_multisample_state((1) as _);
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_STREAMSRC as u32));
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_INDEXBUFFER as u32));
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_BLEND as u32));
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_BLEND_FACTOR as u32));
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_DEPTH_STENCIL as u32));
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_RASTERIZER as u32));
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_STENCIL_REF as u32));
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_VIEWPORT as u32));
-    context_invalidate_state(core::ptr::addr_of_mut!((*context_vk).c), (STATE_SCISSORRECT as u32));
-
-    ((*vk_info).vk_ops.vkEndCommandBuffer.unwrap_unchecked())((*buffer).vk_command_buffer);
-
-    ((*vk_info).vk_ops.vkResetFences.unwrap_unchecked())(
-        (*device_vk).vk_device,
-        1,
-        core::ptr::addr_of_mut!((*buffer).vk_fence),
-    );
-
-    submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit_info.pNext = core::ptr::null();
-    submit_info.waitSemaphoreCount = wait_semaphore_count;
-    submit_info.pWaitSemaphores = wait_semaphores;
-    submit_info.pWaitDstStageMask = wait_stages;
-    submit_info.commandBufferCount = 1;
-    submit_info.pCommandBuffers = core::ptr::addr_of_mut!((*buffer).vk_command_buffer);
-    submit_info.signalSemaphoreCount = signal_semaphore_count;
+    submit_info.waitSemaphoreCount = (*context_vk).wait_semaphore_count as uint32_t;
+    submit_info.pWaitSemaphores = (*context_vk).wait_semaphores;
+    submit_info.pWaitDstStageMask = (*context_vk).wait_stages;
+    if !(*buffer).vk_command_buffer.is_null() {
+        submit_info.commandBufferCount = 1;
+        submit_info.pCommandBuffers = core::ptr::addr_of_mut!((*buffer).vk_command_buffer);
+    }
+    submit_info.signalSemaphoreCount = signal_semaphore_count as uint32_t;
     submit_info.pSignalSemaphores = signal_semaphores;
 
     vr = ((*vk_info).vk_ops.vkQueueSubmit.unwrap_unchecked())(
-        (*device_vk).vk_queue,
+        (*device_vk).graphics_queue.vk_queue,
         1,
         core::ptr::addr_of_mut!(submit_info),
-        (*buffer).vk_fence,
+        if !(*buffer).vk_command_buffer.is_null() {
+            (*buffer).vk_fence
+        } else {
+            (VK_NULL_HANDLE as _)
+        },
     );
-    if (vr as i32) < 0 {
+    if (vr as core::ffi::c_int) < 0 {
         ERR!(
-            "Failed to submit command buffer %p, vr %s.\n",
+            b"Failed to submit command buffer %p, vr %s.\n\0".as_ptr() as PCHAR,
             (*buffer).vk_command_buffer,
-            wined3d_debug_vkresult(vr)
+            wined3d_debug_vkresult(vr),
         );
+    }
+
+    (*context_vk).wait_semaphore_count = 0;
+
+    if (*buffer).vk_command_buffer.is_null() {
+        return;
     }
 
     if wined3d_array_reserve(
         core::ptr::addr_of_mut!((*context_vk).submitted.buffers) as *mut *mut core::ffi::c_void,
         core::ptr::addr_of_mut!((*context_vk).submitted.buffers_size),
-        (*context_vk).submitted.buffer_count.wrapping_add(1),
+        (*context_vk)
+            .submitted
+            .buffer_count
+            .wrapping_add(1 as SIZE_T),
         core::mem::size_of::<wined3d_command_buffer_vk>() as SIZE_T,
     ) == 0
     {
-        ERR!("Failed to grow submitted command buffer array.\n");
+        ERR!(b"Failed to grow submitted command buffer array.\n\0".as_ptr() as PCHAR);
     }
 
-    let fresh19 = (*context_vk).submitted.buffer_count;
-    (*context_vk).submitted.buffer_count = (*context_vk).submitted.buffer_count.wrapping_add(1);
-    *(*context_vk).submitted.buffers.offset(fresh19 as isize) = *buffer;
+    let fresh = (*context_vk).submitted.buffer_count;
+    (*context_vk).submitted.buffer_count = fresh.wrapping_add(1);
+    *(*context_vk).submitted.buffers.offset(fresh as isize) = *buffer;
 
     (*buffer).vk_command_buffer = core::ptr::null_mut();
-    /* We don't expect this to ever happen, but handle it anyway. */
     (*buffer).id = (*buffer).id.wrapping_add(1);
     if (*buffer).id == 0 {
-        wined3d_context_vk_wait_command_buffer(context_vk, (*buffer).id.wrapping_sub(1));
+        wined3d_context_vk_wait_command_buffer(
+            context_vk,
+            (*buffer).id.wrapping_sub(1 as uint64_t),
+        );
         (*context_vk).completed_command_buffer_id = 0;
         (*buffer).id = 1;
     }
@@ -2708,18 +2769,13 @@ unsafe extern "C" fn wined3d_bo_slab_vk_compare(
     return wined3d_uint64_compare((*k).size as u64, (*slab).bo.size as u64);
 }
 
-unsafe extern "C" fn wined3d_context_vk_init_graphics_pipeline_key(
-    mut context_vk: *mut wined3d_context_vk,
-) {
-    let mut vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
-    let mut dynamic_states: *mut VkDynamicState =
-        &raw mut (*context_vk).dynamic_states as *mut VkDynamicState;
-    let mut key: *mut wined3d_graphics_pipeline_key_vk =
-        ::core::ptr::null_mut::<wined3d_graphics_pipeline_key_vk>();
-    let mut stage: *mut VkPipelineShaderStageCreateInfo =
-        ::core::ptr::null_mut::<VkPipelineShaderStageCreateInfo>();
+unsafe extern "C" fn wined3d_context_vk_init_graphics_pipeline_key(context_vk: *mut wined3d_context_vk) {
+    let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
+    let dynamic_states: *mut VkDynamicState = &raw mut (*context_vk).dynamic_states as *mut VkDynamicState;
+    let mut key: *mut wined3d_graphics_pipeline_key_vk = core::ptr::null_mut();
+    let mut stage: *mut VkPipelineShaderStageCreateInfo = core::ptr::null_mut();
     let mut dynamic_state_count: uint32_t = 0 as uint32_t;
-    let mut i: ::core::ffi::c_uint = 0;
+    let mut i: ::core::ffi::c_uint;
 
     *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_BLEND_CONSTANTS;
     dynamic_state_count += 1;
@@ -2746,22 +2802,19 @@ unsafe extern "C" fn wined3d_context_vk_init_graphics_pipeline_key(
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_STENCIL_WRITE_MASK;
         dynamic_state_count += 1;
     }
-    if (*vk_info).dynamic_state2 {
+    if (*vk_info).dynamic_state2 != false {
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY_EXT;
         dynamic_state_count += 1;
-        if ((*(*context_vk).c.d3d_info).wined3d_creation_flags
-            & (WINED3D_NO_PRIMITIVE_RESTART as uint32_t))
-            == 0
-        {
+        if (*(*context_vk).c.d3d_info).wined3d_creation_flags & WINED3D_LEGACY as uint32_t == 0 {
             *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_PRIMITIVE_RESTART_ENABLE_EXT;
             dynamic_state_count += 1;
         }
     }
-    if (*vk_info).dynamic_patch_vertex_count {
+    if (*vk_info).dynamic_patch_vertex_count != false {
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_PATCH_CONTROL_POINTS_EXT;
         dynamic_state_count += 1;
     }
-    if (*vk_info).dynamic_multisample_state {
+    if (*vk_info).dynamic_multisample_state != false {
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_ALPHA_TO_COVERAGE_ENABLE_EXT;
         dynamic_state_count += 1;
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_RASTERIZATION_SAMPLES_EXT;
@@ -2769,7 +2822,7 @@ unsafe extern "C" fn wined3d_context_vk_init_graphics_pipeline_key(
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_SAMPLE_MASK_EXT;
         dynamic_state_count += 1;
     }
-    if (*vk_info).dynamic_blend_state {
+    if (*vk_info).dynamic_blend_state != false {
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_COLOR_BLEND_ENABLE_EXT;
         dynamic_state_count += 1;
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_COLOR_BLEND_EQUATION_EXT;
@@ -2777,10 +2830,12 @@ unsafe extern "C" fn wined3d_context_vk_init_graphics_pipeline_key(
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_COLOR_WRITE_MASK_EXT;
         dynamic_state_count += 1;
     }
-    if (*vk_info).dynamic_rasterizer_state {
+    if (*vk_info).dynamic_rasterizer_state != false {
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_DEPTH_CLAMP_ENABLE_EXT;
         dynamic_state_count += 1;
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_RASTERIZER_DISCARD_ENABLE_EXT;
+        dynamic_state_count += 1;
+        *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_POLYGON_MODE_EXT;
         dynamic_state_count += 1;
         *dynamic_states.add(dynamic_state_count as usize) = VK_DYNAMIC_STATE_CULL_MODE_EXT;
         dynamic_state_count += 1;
@@ -2800,35 +2855,30 @@ unsafe extern "C" fn wined3d_context_vk_init_graphics_pipeline_key(
     );
 
     i = 0 as ::core::ffi::c_uint;
-    while (i as usize) < (ARRAY_SIZE!((*context_vk).graphics.vk_modules) as usize) {
-        stage = (&raw mut (*key).stages as *mut VkPipelineShaderStageCreateInfo).add(i as usize)
-            as *mut VkPipelineShaderStageCreateInfo;
+    while (i as usize) < ARRAY_SIZE!((*context_vk).graphics.vk_modules) as usize {
+        stage = &raw mut (*key).stages[i as usize];
         (*stage).sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         (*stage).pName = b"main\0".as_ptr() as *const ::core::ffi::c_char;
-        i = i.wrapping_add(1);
+        i += 1;
     }
 
     (*key).input_desc.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    (*key).input_desc.pVertexBindingDescriptions =
-        &raw mut (*key).bindings as *mut VkVertexInputBindingDescription;
-    (*key).input_desc.pVertexAttributeDescriptions =
-        &raw mut (*key).attributes as *mut VkVertexInputAttributeDescription;
+    (*key).input_desc.pVertexBindingDescriptions = &raw mut (*key).bindings as *mut VkVertexInputBindingDescription;
+    (*key).input_desc.pVertexAttributeDescriptions = &raw mut (*key).attributes as *mut VkVertexInputAttributeDescription;
 
     (*key).divisor_desc.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_DIVISOR_STATE_CREATE_INFO_EXT;
-    (*key).divisor_desc.pVertexBindingDivisors =
-        &raw mut (*key).divisors as *mut VkVertexInputBindingDivisorDescriptionEXT;
+    (*key).divisor_desc.pVertexBindingDivisors = &raw mut (*key).divisors as *mut VkVertexInputBindingDivisorDescriptionEXT;
 
     (*key).ia_desc.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
 
     (*key).ts_desc.sType = VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO;
 
     (*key).vp_desc.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    (*key).vp_desc.viewportCount =
-        (if (*(*context_vk).vk_info).multiple_viewports as ::core::ffi::c_int != 0 {
-            WINED3D_MAX_VIEWPORTS
-        } else {
-            1
-        }) as uint32_t;
+    (*key).vp_desc.viewportCount = (if (*(*context_vk).vk_info).multiple_viewports != false {
+        WINED3D_MAX_VIEWPORTS
+    } else {
+        1
+    }) as uint32_t;
     (*key).vp_desc.scissorCount = (*key).vp_desc.viewportCount;
 
     (*key).rs_desc.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
@@ -2844,8 +2894,7 @@ unsafe extern "C" fn wined3d_context_vk_init_graphics_pipeline_key(
 
     (*key).blend_desc.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     (*key).blend_desc.logicOp = VK_LOGIC_OP_COPY;
-    (*key).blend_desc.pAttachments =
-        &raw mut (*key).blend_attachments as *mut VkPipelineColorBlendAttachmentState;
+    (*key).blend_desc.pAttachments = &raw mut (*key).blend_attachments as *mut VkPipelineColorBlendAttachmentState;
     (*key).blend_desc.blendConstants[0 as usize] = 1.0f32;
     (*key).blend_desc.blendConstants[1 as usize] = 1.0f32;
     (*key).blend_desc.blendConstants[2 as usize] = 1.0f32;
@@ -2866,48 +2915,55 @@ unsafe extern "C" fn wined3d_context_vk_init_graphics_pipeline_key(
     (*key).pipeline_desc.pDepthStencilState = &raw mut (*key).ds_desc;
     (*key).pipeline_desc.pColorBlendState = &raw mut (*key).blend_desc;
     (*key).pipeline_desc.pDynamicState = &raw mut (*key).dynamic_desc;
-    (*key).pipeline_desc.basePipelineIndex = -(1 as ::core::ffi::c_int) as int32_t;
+    (*key).pipeline_desc.basePipelineIndex = -(1 as int32_t);
 }
 
 unsafe extern "C" fn rasterizer_state_from_wined3d(
-    mut desc: *mut VkPipelineRasterizationStateCreateInfo,
-    mut state: *const wined3d_state,
-    mut d3d_info: *const wined3d_d3d_info,
+    desc: *mut VkPipelineRasterizationStateCreateInfo,
+    state: *const wined3d_state,
+    d3d_info: *const wined3d_d3d_info,
 ) {
-    let mut r: *const wined3d_rasterizer_state_desc =
-        ::core::ptr::null::<wined3d_rasterizer_state_desc>();
+    let mut r: *const wined3d_rasterizer_state_desc = core::ptr::null();
     let mut scale_bias: f32;
-    let mut const_bias: u32;
-    let mut const_bias_f32: f32;
+    // C `union { uint32_t u32; float f32; } const_bias`: a bit-cast through a union.
+    #[derive(Copy, Clone)]
+    union ConstBias {
+        u32_0: u32,
+        f32_0: f32,
+    }
+    let mut const_bias: ConstBias = ConstBias { u32_0: 0 };
+
     if (*state).rasterizer_state.is_null() {
         (*desc).depthClampEnable = VK_FALSE as VkBool32;
         (*desc).rasterizerDiscardEnable = is_rasterization_disabled(
             (*state).shader[WINED3D_SHADER_TYPE_GEOMETRY as usize],
         ) as VkBool32;
+        (*desc).polygonMode = VK_POLYGON_MODE_FILL;
         (*desc).cullMode = VK_CULL_MODE_BACK_BIT as VkCullModeFlags;
-        (*desc).frontFace = VK_FRONT_FACE_CLOCKWISE as VkFrontFace;
+        (*desc).frontFace = VK_FRONT_FACE_CLOCKWISE;
         (*desc).depthBiasEnable = VK_FALSE as VkBool32;
         (*desc).depthBiasConstantFactor = 0.0f32;
         (*desc).depthBiasClamp = 0.0f32;
         (*desc).depthBiasSlopeFactor = 0.0f32;
         return;
     }
-    r = &raw const (*(*state).rasterizer_state).desc;
-    (*desc).depthClampEnable = ((*r).depth_clip == 0) as ::core::ffi::c_int as VkBool32;
+
+    r = core::ptr::addr_of!((*(*state).rasterizer_state).desc);
+    (*desc).depthClampEnable = ((*r).depth_clip == 0) as core::ffi::c_int as VkBool32;
     (*desc).rasterizerDiscardEnable = is_rasterization_disabled(
         (*state).shader[WINED3D_SHADER_TYPE_GEOMETRY as usize],
     ) as VkBool32;
+    (*desc).polygonMode = vk_polygon_mode_from_wined3d((*r).fill_mode);
     (*desc).cullMode = vk_cull_mode_from_wined3d((*r).cull_mode);
-    (*desc).frontFace = (if (*r).front_ccw != 0 {
-        VK_FRONT_FACE_COUNTER_CLOCKWISE as ::core::ffi::c_int
+    (*desc).frontFace = if (*r).front_ccw != 0 {
+        VK_FRONT_FACE_COUNTER_CLOCKWISE
     } else {
-        VK_FRONT_FACE_CLOCKWISE as ::core::ffi::c_int
-    }) as VkFrontFace;
+        VK_FRONT_FACE_CLOCKWISE
+    };
 
     scale_bias = (*r).scale_bias;
-    const_bias = (*r).depth_bias.to_bits();
-    const_bias_f32 = f32::from_bits(const_bias);
-    if scale_bias == 0.0 && const_bias_f32 == 0.0 {
+    const_bias.f32_0 = (*r).depth_bias;
+    if scale_bias == 0.0 && const_bias.f32_0 == 0.0 {
         (*desc).depthBiasEnable = VK_FALSE as VkBool32;
         (*desc).depthBiasConstantFactor = 0.0f32;
         (*desc).depthBiasClamp = 0.0f32;
@@ -2917,20 +2973,18 @@ unsafe extern "C" fn rasterizer_state_from_wined3d(
 
     (*desc).depthBiasEnable = VK_TRUE as VkBool32;
     if (*d3d_info).wined3d_creation_flags & WINED3D_LEGACY_DEPTH_BIAS as uint32_t != 0 {
-        let mut dsv: *const wined3d_rendertarget_view =
-            ::core::ptr::null::<wined3d_rendertarget_view>();
+        let dsv: *const wined3d_rendertarget_view = (*state).fb.depth_stencil;
 
-        dsv = (*state).fb.depth_stencil;
         if !dsv.is_null() {
             (*desc).depthBiasConstantFactor =
-                -(const_bias as ::core::ffi::c_float) / (*(*dsv).format).depth_bias_scale;
-            (*desc).depthBiasSlopeFactor = -(const_bias as ::core::ffi::c_float);
+                -(const_bias.u32_0 as f32) / (*(*dsv).format).depth_bias_scale;
+            (*desc).depthBiasSlopeFactor = -(const_bias.u32_0 as f32);
         } else {
             (*desc).depthBiasConstantFactor = 0.0f32;
             (*desc).depthBiasSlopeFactor = 0.0f32;
         }
     } else {
-        (*desc).depthBiasConstantFactor = const_bias_f32;
+        (*desc).depthBiasConstantFactor = const_bias.f32_0;
         (*desc).depthBiasSlopeFactor = scale_bias;
     }
     (*desc).depthBiasClamp = (*r).depth_bias_clamp;
@@ -2944,34 +2998,17 @@ unsafe extern "C" fn wined3d_context_vk_set_dynamic_rasterizer_state(
 ) {
     let mut desc: VkPipelineRasterizationStateCreateInfo = core::mem::zeroed();
 
-    rasterizer_state_from_wined3d(&raw mut desc, state, (*context_vk).c.d3d_info);
+    rasterizer_state_from_wined3d(core::ptr::addr_of_mut!(desc), state, (*context_vk).c.d3d_info);
 
-    (*vk_info)
-        .vk_ops
-        .vkCmdSetRasterizerDiscardEnableEXT
-        .unwrap_unchecked()(vk_command_buffer, desc.rasterizerDiscardEnable);
-    (*vk_info)
-        .vk_ops
-        .vkCmdSetDepthClampEnableEXT
-        .unwrap_unchecked()(vk_command_buffer, desc.depthClampEnable);
-    (*vk_info)
-        .vk_ops
-        .vkCmdSetCullModeEXT
-        .unwrap_unchecked()(vk_command_buffer, desc.cullMode);
-    (*vk_info)
-        .vk_ops
-        .vkCmdSetFrontFaceEXT
-        .unwrap_unchecked()(vk_command_buffer, desc.frontFace);
-    (*vk_info)
-        .vk_ops
-        .vkCmdSetDepthBiasEnableEXT
-        .unwrap_unchecked()(vk_command_buffer, desc.depthBiasEnable);
+    ((*vk_info).vk_ops.vkCmdSetRasterizerDiscardEnableEXT.unwrap_unchecked())(vk_command_buffer, desc.rasterizerDiscardEnable);
+    ((*vk_info).vk_ops.vkCmdSetDepthClampEnableEXT.unwrap_unchecked())(vk_command_buffer, desc.depthClampEnable);
+    ((*vk_info).vk_ops.vkCmdSetPolygonModeEXT.unwrap_unchecked())(vk_command_buffer, desc.polygonMode);
+    ((*vk_info).vk_ops.vkCmdSetCullModeEXT.unwrap_unchecked())(vk_command_buffer, desc.cullMode);
+    ((*vk_info).vk_ops.vkCmdSetFrontFaceEXT.unwrap_unchecked())(vk_command_buffer, desc.frontFace);
+    ((*vk_info).vk_ops.vkCmdSetDepthBiasEnableEXT.unwrap_unchecked())(vk_command_buffer, desc.depthBiasEnable);
 
     if desc.depthBiasEnable != 0 {
-        (*vk_info)
-            .vk_ops
-            .vkCmdSetDepthBias
-            .unwrap_unchecked()(
+        ((*vk_info).vk_ops.vkCmdSetDepthBias.unwrap_unchecked())(
             vk_command_buffer,
             desc.depthBiasConstantFactor,
             desc.depthBiasClamp,
@@ -3084,22 +3121,74 @@ unsafe extern "C" fn wined3d_context_vk_set_dynamic_blend_state(
     vk_info: *const wined3d_vk_info,
     state: *const wined3d_state,
 ) {
-    let mut equations: [VkColorBlendEquationEXT; (WINED3D_MAX_RENDER_TARGETS as _)] = core::mem::zeroed();
-    equations[0].srcColorBlendFactor = 0;
+    let mut equations: [VkColorBlendEquationEXT; (WINED3D_MAX_RENDER_TARGETS as _)] = [VkColorBlendEquationEXT {
+        srcColorBlendFactor: 0 as _,
+        dstColorBlendFactor: VK_BLEND_FACTOR_ZERO,
+        colorBlendOp: VK_BLEND_OP_ADD,
+        srcAlphaBlendFactor: VK_BLEND_FACTOR_ZERO,
+        dstAlphaBlendFactor: VK_BLEND_FACTOR_ZERO,
+        alphaBlendOp: VK_BLEND_OP_ADD,
+    }; (WINED3D_MAX_RENDER_TARGETS as _)];
     let mut write_mask: [VkColorComponentFlags; (WINED3D_MAX_RENDER_TARGETS as _)] = [0; (WINED3D_MAX_RENDER_TARGETS as _)];
     let mut rt_count: ::core::ffi::c_uint = (*context_vk).rt_count;
     let mut enable: [VkBool32; (WINED3D_MAX_RENDER_TARGETS as _)] = [0; (WINED3D_MAX_RENDER_TARGETS as _)];
-    let mut b: *const wined3d_blend_state_desc = ::core::ptr::null::<wined3d_blend_state_desc>();
+    let mut b: *const wined3d_blend_state_desc = core::ptr::null();
 
     if (*state).blend_state.is_null() {
-        static mut default_enable: [VkBool32; (WINED3D_MAX_RENDER_TARGETS as _)] = [0; (WINED3D_MAX_RENDER_TARGETS as _)];
-        const X: VkColorComponentFlags = (VK_COLOR_COMPONENT_R_BIT as ::core::ffi::c_int
-            | VK_COLOR_COMPONENT_G_BIT as ::core::ffi::c_int
-            | VK_COLOR_COMPONENT_B_BIT as ::core::ffi::c_int
-            | VK_COLOR_COMPONENT_A_BIT as ::core::ffi::c_int) as VkColorComponentFlags;
-        static mut default_write_mask: [VkColorComponentFlags; (WINED3D_MAX_RENDER_TARGETS as _)] =
-            [X; (WINED3D_MAX_RENDER_TARGETS as _)];
+        static DEFAULT_ENABLE: [VkBool32; (WINED3D_MAX_RENDER_TARGETS as _)] = [0; (WINED3D_MAX_RENDER_TARGETS as _)];
+        const X: VkColorComponentFlags = (VK_COLOR_COMPONENT_R_BIT as VkColorComponentFlags)
+            | (VK_COLOR_COMPONENT_G_BIT as VkColorComponentFlags)
+            | (VK_COLOR_COMPONENT_B_BIT as VkColorComponentFlags)
+            | (VK_COLOR_COMPONENT_A_BIT as VkColorComponentFlags);
+        static DEFAULT_WRITE_MASK: [VkColorComponentFlags; (WINED3D_MAX_RENDER_TARGETS as _)] = [X; (WINED3D_MAX_RENDER_TARGETS as _)];
 
+        if rt_count != 0 {
+            (*vk_info)
+                .vk_ops
+                .vkCmdSetColorBlendEnableEXT
+                .unwrap_unchecked()(
+                vk_command_buffer,
+                0 as uint32_t,
+                rt_count as uint32_t,
+                &raw const DEFAULT_ENABLE as *const VkBool32,
+            );
+            (*vk_info)
+                .vk_ops
+                .vkCmdSetColorWriteMaskEXT
+                .unwrap_unchecked()(
+                vk_command_buffer,
+                0 as uint32_t,
+                rt_count as uint32_t,
+                &raw const DEFAULT_WRITE_MASK as *const VkColorComponentFlags,
+            );
+        }
+        return;
+    }
+
+    b = &raw const (*(*state).blend_state).desc;
+    let mut i: ::core::ffi::c_uint = 0;
+    while i < rt_count {
+        let rt: *const wined3d_rendertarget_blend_state_desc = &raw const (*b).rt[if (*b).independent != 0 {
+            i as usize
+        } else {
+            0 as usize
+        }];
+
+        write_mask[i as usize] = vk_colour_write_mask_from_wined3d((*rt).writemask as uint32_t);
+        enable[i as usize] = (*rt).enable as VkBool32;
+
+        if (*rt).enable != 0 {
+            blend_equation_from_wined3d(
+                context_vk,
+                &raw mut equations[i as usize],
+                rt,
+                (*state).fb.render_targets[i as usize],
+            );
+        }
+        i = i.wrapping_add(1);
+    }
+
+    if rt_count != 0 {
         (*vk_info)
             .vk_ops
             .vkCmdSetColorBlendEnableEXT
@@ -3107,7 +3196,7 @@ unsafe extern "C" fn wined3d_context_vk_set_dynamic_blend_state(
             vk_command_buffer,
             0 as uint32_t,
             rt_count as uint32_t,
-            &raw const default_enable as *const VkBool32,
+            &raw mut enable as *mut VkBool32,
         );
         (*vk_info)
             .vk_ops
@@ -3116,66 +3205,18 @@ unsafe extern "C" fn wined3d_context_vk_set_dynamic_blend_state(
             vk_command_buffer,
             0 as uint32_t,
             rt_count as uint32_t,
-            &raw const default_write_mask as *const VkColorComponentFlags,
+            &raw mut write_mask as *mut VkColorComponentFlags,
         );
-        return;
+        (*vk_info)
+            .vk_ops
+            .vkCmdSetColorBlendEquationEXT
+            .unwrap_unchecked()(
+            vk_command_buffer,
+            0 as uint32_t,
+            rt_count as uint32_t,
+            &raw mut equations as *mut VkColorBlendEquationEXT,
+        );
     }
-
-    b = &raw mut (*(*state).blend_state).desc;
-    let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    while i < rt_count {
-        let mut rt: *const wined3d_rendertarget_blend_state_desc =
-            (&raw const (*b).rt as *const wined3d_rendertarget_blend_state_desc).offset(
-                (if (*b).independent != 0 {
-                    i
-                } else {
-                    0 as ::core::ffi::c_uint
-                }) as isize,
-            ) as *const wined3d_rendertarget_blend_state_desc;
-
-        write_mask[i as usize] =
-            vk_colour_write_mask_from_wined3d((*rt).writemask as uint32_t);
-        enable[i as usize] = (*rt).enable as VkBool32;
-
-        if !((*rt).enable == 0) {
-            blend_equation_from_wined3d(
-                context_vk,
-                (&raw mut equations as *mut VkColorBlendEquationEXT).offset(i as isize)
-                    as *mut VkColorBlendEquationEXT,
-                rt,
-                (*state).fb.render_targets[i as usize],
-            );
-        }
-        i = i.wrapping_add(1);
-    }
-
-    (*vk_info)
-        .vk_ops
-        .vkCmdSetColorBlendEnableEXT
-        .unwrap_unchecked()(
-        vk_command_buffer,
-        0 as uint32_t,
-        rt_count as uint32_t,
-        &raw mut enable as *mut VkBool32,
-    );
-    (*vk_info)
-        .vk_ops
-        .vkCmdSetColorWriteMaskEXT
-        .unwrap_unchecked()(
-        vk_command_buffer,
-        0 as uint32_t,
-        rt_count as uint32_t,
-        &raw mut write_mask as *mut VkColorComponentFlags,
-    );
-    (*vk_info)
-        .vk_ops
-        .vkCmdSetColorBlendEquationEXT
-        .unwrap_unchecked()(
-        vk_command_buffer,
-        0 as uint32_t,
-        rt_count as uint32_t,
-        &raw mut equations as *mut VkColorBlendEquationEXT,
-    );
 }
 
 unsafe extern "C" fn vk_format_from_component_type(component_type: wined3d_component_type) -> VkFormat {
@@ -3198,44 +3239,42 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
     vk_pipeline_layout: VkPipelineLayout,
     null_buffer_binding: *mut uint32_t,
 ) -> bool {
-    let mut i: ::core::ffi::c_uint = 0;
-    let mut attribute_count: ::core::ffi::c_uint = 0;
-    let mut binding_count: ::core::ffi::c_uint = 0;
-    let mut divisor_count: ::core::ffi::c_uint = 0;
-    let mut stage_count: ::core::ffi::c_uint = 0;
+    let mut i: u32 = 0;
+    let mut attribute_count: u32 = 0;
+    let mut binding_count: u32 = 0;
+    let mut divisor_count: u32 = 0;
+    let mut stage_count: u32 = 0;
     let d3d_info: *const wined3d_d3d_info = (*context_vk).c.d3d_info;
     let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
     let mut key: *mut wined3d_graphics_pipeline_key_vk = core::ptr::null_mut();
     let mut stage: *mut VkPipelineShaderStageCreateInfo = core::ptr::null_mut();
     let mut stream_info: wined3d_stream_info = core::mem::zeroed();
     let mut vertex_shader: *mut wined3d_shader = core::ptr::null_mut();
-    let mut vk_topology: VkPrimitiveTopology = 0;
+    let mut vk_topology: VkPrimitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
     let mut module: VkShaderModule = 0;
     let mut update: bool = false;
     let mut mask: uint32_t = 0;
 
     *null_buffer_binding = !0;
-    key = &raw mut (*context_vk).graphics.pipeline_key_vk;
+    key = core::ptr::addr_of_mut!((*context_vk).graphics.pipeline_key_vk);
 
-    if (*context_vk).c.shader_update_mask() & !(1 << WINED3D_SHADER_TYPE_COMPUTE) != 0
+    if ((*context_vk).c.shader_update_mask() & !(1 << WINED3D_SHADER_TYPE_COMPUTE)) != 0
     {
         stage_count = 0;
         i = 0;
-        while i < ARRAY_SIZE!((*context_vk).graphics.vk_modules) {
+        while (i as usize) < ARRAY_SIZE!((*context_vk).graphics.vk_modules) as usize {
             'body: {
                 module = (*context_vk).graphics.vk_modules[i as usize];
                 if module == 0 {
                     break 'body;
                 }
 
-                let fresh = stage_count;
-                stage_count = stage_count.wrapping_add(1);
-                stage = (&raw mut (*key).stages as *mut VkPipelineShaderStageCreateInfo)
-                    .offset(fresh as isize);
+                stage = core::ptr::addr_of_mut!((*key).stages[stage_count as usize]);
+                stage_count += 1;
                 (*stage).stage = vk_shader_stage_from_wined3d(i as wined3d_shader_type);
                 (*stage).module = module;
             }
-            i = i.wrapping_add(1);
+            i += 1;
         }
 
         (*key).pipeline_desc.stageCount = stage_count as uint32_t;
@@ -3243,42 +3282,42 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
         update = true;
     }
 
-    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, (STATE_VDECL as u32)) as ::core::ffi::c_int != 0
-        || wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, (STATE_STREAMSRC as u32)) as ::core::ffi::c_int != 0
-        || wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_SHADER!((WINED3D_SHADER_TYPE_VERTEX) as i32)) as ::core::ffi::c_int != 0
+    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_VDECL as u32))
+        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_STREAMSRC as u32))
+        || wined3d_context_is_graphics_state_dirty(
+            core::ptr::addr_of_mut!((*context_vk).c),
+            STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX),
+        )
     {
         let mut a: *mut VkVertexInputAttributeDescription = core::ptr::null_mut();
         let mut b: *mut VkVertexInputBindingDescription = core::ptr::null_mut();
 
-        wined3d_stream_info_from_declaration(&raw mut stream_info, state, d3d_info);
+        wined3d_stream_info_from_declaration(core::ptr::addr_of_mut!(stream_info), state, d3d_info);
         divisor_count = 0;
         i = 0;
         mask = 0;
         attribute_count = 0;
         binding_count = 0;
-        while i < ARRAY_SIZE!(stream_info.elements) {
-            let mut d: *mut VkVertexInputBindingDivisorDescriptionEXT = core::ptr::null_mut();
-            let mut e: *mut wined3d_stream_info_element = core::ptr::null_mut();
-            let mut binding: uint32_t = 0;
-
+        while (i as usize) < ARRAY_SIZE!(stream_info.elements) as usize {
             'body: {
+                let mut d: *mut VkVertexInputBindingDivisorDescriptionEXT = core::ptr::null_mut();
+                let mut e: *mut wined3d_stream_info_element = core::ptr::null_mut();
+                let mut binding: uint32_t = 0;
+
                 if (stream_info.use_map & (1 << i)) == 0 {
                     break 'body;
                 }
 
-                let fresh = attribute_count;
-                attribute_count = attribute_count.wrapping_add(1);
-                a = (&raw mut (*key).attributes as *mut VkVertexInputAttributeDescription)
-                    .offset(fresh as isize);
-                e = (&raw mut stream_info.elements as *mut wined3d_stream_info_element)
-                    .offset(i as isize);
+                a = core::ptr::addr_of_mut!((*key).attributes[attribute_count as usize]);
+                attribute_count += 1;
+                e = core::ptr::addr_of_mut!(stream_info.elements[i as usize]);
                 binding = (*e).stream_idx as uint32_t;
 
                 (*a).location = i as uint32_t;
                 (*a).binding = binding;
-                (*a).format = (*wined3d_format_vk((*e).format)).vk_format;
-                (*a).offset = ((*e).data.addr as UINT_PTR)
-                    .wrapping_sub((*state).streams[binding as usize].offset as UINT_PTR)
+                (*a).format = (*wined3d_format_vk((*e).format as *const wined3d_format)).vk_format;
+                (*a).offset = (((*e).data.addr as UINT_PTR)
+                    .wrapping_sub((*state).streams[binding as usize].offset as UINT_PTR))
                     as uint32_t;
 
                 if (mask & (1 << binding)) != 0 {
@@ -3286,33 +3325,29 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
                 }
                 mask |= 1 << binding;
 
-                let fresh = binding_count;
-                binding_count = binding_count.wrapping_add(1);
-                b = (&raw mut (*key).bindings as *mut VkVertexInputBindingDescription)
-                    .offset(fresh as isize);
+                b = core::ptr::addr_of_mut!((*key).bindings[binding_count as usize]);
+                binding_count += 1;
                 (*b).binding = binding;
                 (*b).stride = (*e).stride as uint32_t;
-                (*b).inputRate = (if (*e).instanced {
-                    VK_VERTEX_INPUT_RATE_INSTANCE as ::core::ffi::c_int
+                (*b).inputRate = if (*e).instanced {
+                    VK_VERTEX_INPUT_RATE_INSTANCE
                 } else {
-                    VK_VERTEX_INPUT_RATE_VERTEX as ::core::ffi::c_int
-                }) as VkVertexInputRate;
+                    VK_VERTEX_INPUT_RATE_VERTEX
+                };
 
                 if (*e).instanced {
-                    let fresh = divisor_count;
-                    divisor_count = divisor_count.wrapping_add(1);
-                    d = (&raw mut (*key).divisors as *mut VkVertexInputBindingDivisorDescriptionEXT)
-                        .offset(fresh as isize);
+                    d = core::ptr::addr_of_mut!((*key).divisors[divisor_count as usize]);
+                    divisor_count += 1;
                     (*d).binding = binding;
                     (*d).divisor = (*e).divisor as uint32_t;
                 }
             }
-            i = i.wrapping_add(1);
+            i += 1;
         }
 
         vertex_shader = (*state).shader[WINED3D_SHADER_TYPE_VERTEX as usize];
         if !vertex_shader.is_null() && {
-            mask = (!stream_info.use_map & (*vertex_shader).reg_maps.input_registers) as uint32_t;
+            mask = ((!stream_info.use_map) & (*vertex_shader).reg_maps.input_registers) as uint32_t;
             mask != 0
         } {
             let mut element: *mut wined3d_shader_signature_element = core::ptr::null_mut();
@@ -3320,10 +3355,10 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
             let mut null_binding: uint32_t = 0;
             let mut location: uint32_t = 0;
 
-            if !wined3d_get_unused_stream_index(state, &raw mut null_binding) {
-                ERR!("No streams left for a null buffer binding.\n");
+            if !wined3d_get_unused_stream_index(state, core::ptr::addr_of_mut!(null_binding)) {
+                ERR!(b"No streams left for a null buffer binding.\n\0".as_ptr() as PCHAR);
             } else {
-                signature = &raw mut (*vertex_shader).input_signature;
+                signature = core::ptr::addr_of_mut!((*vertex_shader).input_signature);
                 i = 0;
                 while i < (*signature).element_count {
                     'body: {
@@ -3332,46 +3367,43 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
                         location = (*element).register_idx as uint32_t;
 
                         if (mask & (1 << location)) == 0
-                            || (*element).sysval_semantic as ::core::ffi::c_uint != 0
+                            || (*element).sysval_semantic as u32 != 0
                         {
                             break 'body;
                         }
                         mask &= !(1 << location);
 
-                        let fresh = attribute_count;
-                        attribute_count = attribute_count.wrapping_add(1);
-                        a = (&raw mut (*key).attributes as *mut VkVertexInputAttributeDescription)
-                            .offset(fresh as isize);
+                        a = core::ptr::addr_of_mut!((*key).attributes[attribute_count as usize]);
+                        attribute_count += 1;
                         (*a).location = location;
                         (*a).binding = null_binding;
                         (*a).format = vk_format_from_component_type((*element).component_type);
                         (*a).offset = 0;
                     }
-                    i = i.wrapping_add(1);
+                    i += 1;
                 }
 
                 if mask
-                    != (!stream_info.use_map as uint32_t
-                        & (*vertex_shader).reg_maps.input_registers as uint32_t)
+                    != ((!stream_info.use_map) & (*vertex_shader).reg_maps.input_registers)
+                        as uint32_t
                 {
-                    let fresh = binding_count;
-                    binding_count = binding_count.wrapping_add(1);
-                    b = (&raw mut (*key).bindings as *mut VkVertexInputBindingDescription)
-                        .offset(fresh as isize);
+                    b = core::ptr::addr_of_mut!((*key).bindings[binding_count as usize]);
+                    binding_count += 1;
                     (*b).binding = null_binding;
-                    *null_buffer_binding = (*b).binding;
+                    *null_buffer_binding = null_binding;
                     (*b).stride = 0;
                     (*b).inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
                 }
             }
         }
 
-        (*key).input_desc.pNext = core::ptr::null::<::core::ffi::c_void>();
+        (*key).input_desc.pNext = core::ptr::null();
         (*key).input_desc.vertexBindingDescriptionCount = binding_count as uint32_t;
         (*key).input_desc.vertexAttributeDescriptionCount = attribute_count as uint32_t;
 
         if divisor_count != 0 {
-            (*key).input_desc.pNext = &raw mut (*key).divisor_desc as *const ::core::ffi::c_void;
+            (*key).input_desc.pNext =
+                core::ptr::addr_of_mut!((*key).divisor_desc) as *const core::ffi::c_void;
             (*key).divisor_desc.vertexBindingDivisorCount = divisor_count as uint32_t;
         }
 
@@ -3380,19 +3412,19 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
 
     if (*vk_info).dynamic_state2 {
         vk_topology = vk_topology_class_from_wined3d((*state).primitive_type);
-        if (*key).ia_desc.topology as ::core::ffi::c_uint != vk_topology as ::core::ffi::c_uint {
+        if (*key).ia_desc.topology != vk_topology {
             (*key).ia_desc.topology = vk_topology;
             update = true;
         }
     } else {
         vk_topology = vk_topology_from_wined3d((*state).primitive_type);
-        if (*key).ia_desc.topology as ::core::ffi::c_uint != vk_topology as ::core::ffi::c_uint {
+        if (*key).ia_desc.topology != vk_topology {
             (*key).ia_desc.topology = vk_topology;
             (*key).ia_desc.primitiveRestartEnable = ((((*d3d_info).wined3d_creation_flags
-                & WINED3D_NO_PRIMITIVE_RESTART)
+                & WINED3D_LEGACY)
                 == 0)
                 && !wined3d_primitive_type_is_list((*state).primitive_type))
-                as ::core::ffi::c_int as VkBool32;
+                as VkBool32;
 
             update = true;
         }
@@ -3407,32 +3439,47 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
     }
 
     if !(*vk_info).dynamic_rasterizer_state
-        && (wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, (STATE_RASTERIZER as u32)) as ::core::ffi::c_int != 0
-            || wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_SHADER!((WINED3D_SHADER_TYPE_GEOMETRY) as i32)) as ::core::ffi::c_int != 0)
+        && (wined3d_context_is_graphics_state_dirty(
+            core::ptr::addr_of_mut!((*context_vk).c),
+            (STATE_RASTERIZER as u32),
+        ) || wined3d_context_is_graphics_state_dirty(
+            core::ptr::addr_of_mut!((*context_vk).c),
+            STATE_SHADER!(WINED3D_SHADER_TYPE_GEOMETRY),
+        ))
     {
-        rasterizer_state_from_wined3d(&raw mut (*key).rs_desc, state, d3d_info);
+        rasterizer_state_from_wined3d(core::ptr::addr_of_mut!((*key).rs_desc), state, d3d_info);
 
         update = true;
     }
 
     if !(*vk_info).dynamic_multisample_state
-        && ((*key).ms_desc.rasterizationSamples as ::core::ffi::c_uint
-            != (*context_vk).sample_count as ::core::ffi::c_uint
-            || isStateDirty(&raw mut (*context_vk).c, (STATE_BLEND as u32)) as ::core::ffi::c_int != 0
-            || isStateDirty(&raw mut (*context_vk).c, (STATE_SAMPLE_MASK as u32)) as ::core::ffi::c_int != 0)
+        && ((*key).ms_desc.rasterizationSamples != (*context_vk).sample_count
+            || isStateDirty(
+                core::ptr::addr_of_mut!((*context_vk).c),
+                (STATE_BLEND as u32),
+            ) != false
+            || isStateDirty(
+                core::ptr::addr_of_mut!((*context_vk).c),
+                (STATE_SAMPLE_MASK as u32),
+            ) != false)
     {
         (*key).ms_desc.rasterizationSamples = (*context_vk).sample_count;
         (*key).ms_desc.alphaToCoverageEnable = (!(*state).blend_state.is_null()
             && (*(*state).blend_state).desc.alpha_to_coverage != 0)
-            as ::core::ffi::c_int as VkBool32;
+            as VkBool32;
         (*key).sample_mask = (*state).sample_mask as VkSampleMask;
 
         update = true;
     }
 
     if (*vk_info).supported[WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE as usize] == 0
-        && (wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, (STATE_DEPTH_STENCIL as u32)) as ::core::ffi::c_int != 0
-            || wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, (STATE_FRAMEBUFFER as u32)) as ::core::ffi::c_int != 0)
+        && (wined3d_context_is_graphics_state_dirty(
+            core::ptr::addr_of_mut!((*context_vk).c),
+            (STATE_DEPTH_STENCIL as u32),
+        ) || wined3d_context_is_graphics_state_dirty(
+            core::ptr::addr_of_mut!((*context_vk).c),
+            (STATE_FRAMEBUFFER as u32),
+        ))
     {
         let d: *const wined3d_depth_stencil_state = (*state).depth_stencil_state;
 
@@ -3442,7 +3489,7 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
             (*key).ds_desc.depthCompareOp = vk_compare_op_from_wined3d((*d).desc.depth_func);
             (*key).ds_desc.stencilTestEnable = (!(*state).fb.depth_stencil.is_null()
                 && (*d).desc.stencil != 0)
-                as ::core::ffi::c_int as VkBool32;
+                as VkBool32;
             if (*key).ds_desc.stencilTestEnable != 0 {
                 (*key).ds_desc.front.failOp = vk_stencil_op_from_wined3d((*d).desc.front.fail_op);
                 (*key).ds_desc.front.passOp = vk_stencil_op_from_wined3d((*d).desc.front.pass_op);
@@ -3461,29 +3508,34 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
                 (*key).ds_desc.back.writeMask = (*d).desc.stencil_write_mask as uint32_t;
             } else {
                 memset(
-                    &raw mut (*key).ds_desc.front as *mut ::core::ffi::c_void,
+                    core::ptr::addr_of_mut!((*key).ds_desc.front) as *mut core::ffi::c_void,
                     0,
-                    core::mem::size_of::<VkStencilOpState>() as size_t,
+                    core::mem::size_of::<VkStencilOpState>(),
                 );
                 memset(
-                    &raw mut (*key).ds_desc.back as *mut ::core::ffi::c_void,
+                    core::ptr::addr_of_mut!((*key).ds_desc.back) as *mut core::ffi::c_void,
                     0,
-                    core::mem::size_of::<VkStencilOpState>() as size_t,
+                    core::mem::size_of::<VkStencilOpState>(),
                 );
             }
         } else {
-            (*key).ds_desc.depthTestEnable = VK_TRUE as VkBool32;
-            (*key).ds_desc.depthWriteEnable = VK_TRUE as VkBool32;
-            (*key).ds_desc.depthCompareOp = VK_COMPARE_OP_LESS as VkCompareOp;
-            (*key).ds_desc.stencilTestEnable = VK_FALSE as VkBool32;
+            (*key).ds_desc.depthTestEnable = VK_TRUE;
+            (*key).ds_desc.depthWriteEnable = VK_TRUE;
+            (*key).ds_desc.depthCompareOp = VK_COMPARE_OP_LESS;
+            (*key).ds_desc.stencilTestEnable = VK_FALSE;
         }
 
         update = true;
     }
 
     if !(*vk_info).dynamic_blend_state
-        && (wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, (STATE_BLEND as u32)) as ::core::ffi::c_int != 0
-            || wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, (STATE_FRAMEBUFFER as u32)) as ::core::ffi::c_int != 0)
+        && (wined3d_context_is_graphics_state_dirty(
+            core::ptr::addr_of_mut!((*context_vk).c),
+            (STATE_BLEND as u32),
+        ) || wined3d_context_is_graphics_state_dirty(
+            core::ptr::addr_of_mut!((*context_vk).c),
+            (STATE_FRAMEBUFFER as u32),
+        ))
     {
         wined3d_context_vk_update_blend_state(context_vk, state, key);
 
@@ -3508,20 +3560,18 @@ unsafe extern "C" fn wined3d_context_vk_update_graphics_pipeline_key(
 unsafe extern "C" fn wined3d_context_vk_begin_render_pass(
     context_vk: *mut wined3d_context_vk,
     state: *const wined3d_state,
+    dsv: *mut wined3d_rendertarget_view,
     vk_info: *const wined3d_vk_info,
 ) -> bool {
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
-    let mut clear_values: [VkClearValue; (WINED3D_MAX_RENDER_TARGETS + 1) as usize] =
-        [VkClearValue { color: VkClearColorValue { float32: [0.0; 4] } };
-            (WINED3D_MAX_RENDER_TARGETS + 1) as usize];
-    let mut vk_views: [VkImageView; (WINED3D_MAX_RENDER_TARGETS + 1) as usize] =
-        [0; (WINED3D_MAX_RENDER_TARGETS + 1) as usize];
+    let mut clear_values: [VkClearValue; (WINED3D_MAX_RENDER_TARGETS + 1) as _] = core::mem::zeroed();
+    let mut vk_views: [VkImageView; (WINED3D_MAX_RENDER_TARGETS + 1) as _] = core::mem::zeroed();
     let mut fb_width: core::ffi::c_uint = 0;
     let mut fb_height: core::ffi::c_uint = 0;
     let mut fb_layer_count: core::ffi::c_uint = 0;
     let mut rtv_vk: *mut wined3d_rendertarget_view_vk = core::ptr::null_mut();
     let mut view: *mut wined3d_rendertarget_view = core::ptr::null_mut();
-    let mut limits: *const VkPhysicalDeviceLimits = core::ptr::null();
+    let limits: *const VkPhysicalDeviceLimits;
     let mut query_vk: *mut wined3d_query_vk = core::ptr::null_mut();
     let mut vk_command_buffer: VkCommandBuffer = core::ptr::null_mut();
     let mut begin_info: VkRenderPassBeginInfo = core::mem::zeroed();
@@ -3531,7 +3581,7 @@ unsafe extern "C" fn wined3d_context_vk_begin_render_pass(
     let mut fb_desc: VkFramebufferCreateInfo = core::mem::zeroed();
     let mut vr: VkResult = core::mem::zeroed();
 
-    if !((*context_vk).vk_render_pass == 0) {
+    if (*context_vk).vk_render_pass != 0 {
         return true;
     }
 
@@ -3539,88 +3589,77 @@ unsafe extern "C" fn wined3d_context_vk_begin_render_pass(
     fb_width = (*limits).maxFramebufferWidth as core::ffi::c_uint;
     fb_height = (*limits).maxFramebufferHeight as core::ffi::c_uint;
     fb_layer_count = (*limits).maxFramebufferLayers as core::ffi::c_uint;
-    attachment_count = 0 as core::ffi::c_uint;
+    attachment_count = 0;
 
-    (*context_vk).rt_count = 0 as core::ffi::c_uint;
-    begin_info.clearValueCount = 0 as uint32_t;
-    i = 0 as core::ffi::c_uint;
+    (*context_vk).rt_count = 0;
+    begin_info.clearValueCount = 0;
+    i = 0;
     while (i as usize) < ARRAY_SIZE!((*state).fb.render_targets) as usize {
         view = (*state).fb.render_targets[i as usize];
-        if !(view.is_null() || (*(*view).format).id == WINED3DFMT_NULL as core::ffi::c_uint) {
-            rtv_vk = wined3d_rendertarget_view_vk(view);
-
-            if (*(*rtv_vk).v.resource).bind_count != 0 {
-                let texture_vk: *mut wined3d_texture_vk;
-                texture_vk = wined3d_texture_vk(wined3d_texture_from_resource((*rtv_vk).v.resource));
-                wined3d_texture_vk_make_generic(texture_vk, context_vk);
-            }
-
-            vk_views[attachment_count as usize] =
-                wined3d_rendertarget_view_vk_get_image_view(rtv_vk, context_vk);
-            wined3d_rendertarget_view_vk_barrier(rtv_vk, context_vk, WINED3D_BIND_RENDER_TARGET as uint32_t);
-            wined3d_context_vk_reference_rendertarget_view(context_vk, rtv_vk);
-
-            if (*view).width < fb_width {
-                fb_width = (*view).width;
-            }
-            if (*view).height < fb_height {
-                fb_height = (*view).height;
-            }
-            if (*view).layer_count < fb_layer_count {
-                fb_layer_count = (*view).layer_count;
-            }
-            (*context_vk).rt_count = i.wrapping_add(1 as core::ffi::c_uint);
-
-            if wined3d_rendertarget_view_get_locations(view) & WINED3D_LOCATION_CLEARED as DWORD != 0 {
-                let c: *mut VkClearColorValue = core::ptr::addr_of_mut!(
-                    (*clear_values.as_mut_ptr().offset(attachment_count as isize)).color
-                );
-
-                if (*(*view).resource).type_ as core::ffi::c_uint
-                    == WINED3D_RTYPE_BUFFER as core::ffi::c_uint
-                {
-                    (*c).int32[0 as usize] =
-                        0 as int32_t;
-                    (*c).int32[1 as usize] =
-                        (*c).int32[0 as usize];
-                    (*c).int32[2 as usize] =
-                        (*c).int32[1 as usize];
-                    (*c).int32[3 as usize] =
-                        (*c).int32[2 as usize];
-                } else {
-                    texture = texture_from_resource((*view).resource);
-                    wined3d_format_colour_to_vk(
-                        (*view).format,
-                        core::ptr::addr_of_mut!(
-                            (*(*texture).sub_resources.offset((*view).sub_resource_idx as isize))
-                                .clear_value
-                                .colour
-                        ),
-                        c,
-                    );
-                }
-
-                begin_info.clearValueCount =
-                    attachment_count.wrapping_add(1 as core::ffi::c_uint) as uint32_t;
-            }
-            attachment_count = attachment_count.wrapping_add(1);
+        if view.is_null() || (*(*view).format).id as core::ffi::c_uint == WINED3DFMT_NULL as core::ffi::c_uint {
+            i = i.wrapping_add(1);
+            continue;
         }
+
+        rtv_vk = wined3d_rendertarget_view_vk(view);
+
+        if (*(*rtv_vk).v.resource).bind_count != 0 {
+            let texture_vk: *mut wined3d_texture_vk =
+                wined3d_texture_vk(wined3d_texture_from_resource((*rtv_vk).v.resource));
+            wined3d_texture_vk_make_generic(texture_vk, context_vk);
+        }
+
+        vk_views[attachment_count as usize] = wined3d_rendertarget_view_vk_get_image_view(rtv_vk, context_vk);
+        wined3d_rendertarget_view_vk_barrier(rtv_vk, context_vk, WINED3D_BIND_RENDER_TARGET);
+        wined3d_context_vk_reference_rendertarget_view(context_vk, rtv_vk);
+
+        if (*view).width < fb_width {
+            fb_width = (*view).width;
+        }
+        if (*view).height < fb_height {
+            fb_height = (*view).height;
+        }
+        if (*view).layer_count < fb_layer_count {
+            fb_layer_count = (*view).layer_count;
+        }
+        (*context_vk).rt_count = i + 1;
+
+        if (wined3d_rendertarget_view_get_locations(view) & WINED3D_LOCATION_CLEARED as DWORD) != 0 {
+            let c: *mut VkClearColorValue =
+                core::ptr::addr_of_mut!((*clear_values.as_mut_ptr().add(attachment_count as usize)).color);
+
+            if (*(*view).resource).type_ as core::ffi::c_uint == WINED3D_RTYPE_BUFFER as core::ffi::c_uint {
+                (*c).int32[3 as usize] = 0;
+                (*c).int32[2 as usize] = (*c).int32[3 as usize];
+                (*c).int32[1 as usize] = (*c).int32[2 as usize];
+                (*c).int32[0 as usize] = (*c).int32[1 as usize];
+            } else {
+                texture = texture_from_resource((*view).resource);
+                wined3d_format_colour_to_vk(
+                    (*view).format,
+                    core::ptr::addr_of_mut!((*(*texture).sub_resources.add((*view).sub_resource_idx as usize)).clear_value.colour),
+                    c,
+                );
+            }
+
+            begin_info.clearValueCount = (attachment_count + 1) as uint32_t;
+        }
+        attachment_count += 1;
         i = i.wrapping_add(1);
     }
 
-    view = (*state).fb.depth_stencil;
+    view = dsv;
     if !view.is_null() {
         rtv_vk = wined3d_rendertarget_view_vk(view);
 
         if (*(*rtv_vk).v.resource).bind_count != 0 {
-            let texture_vk: *mut wined3d_texture_vk;
-            texture_vk = wined3d_texture_vk(wined3d_texture_from_resource((*rtv_vk).v.resource));
+            let texture_vk: *mut wined3d_texture_vk =
+                wined3d_texture_vk(wined3d_texture_from_resource((*rtv_vk).v.resource));
             wined3d_texture_vk_make_generic(texture_vk, context_vk);
         }
 
-        vk_views[attachment_count as usize] =
-            wined3d_rendertarget_view_vk_get_image_view(rtv_vk, context_vk);
-        wined3d_rendertarget_view_vk_barrier(rtv_vk, context_vk, WINED3D_BIND_DEPTH_STENCIL as uint32_t);
+        vk_views[attachment_count as usize] = wined3d_rendertarget_view_vk_get_image_view(rtv_vk, context_vk);
+        wined3d_rendertarget_view_vk_barrier(rtv_vk, context_vk, WINED3D_BIND_DEPTH_STENCIL);
         wined3d_context_vk_reference_rendertarget_view(context_vk, rtv_vk);
 
         if (*view).width < fb_width {
@@ -3633,36 +3672,32 @@ unsafe extern "C" fn wined3d_context_vk_begin_render_pass(
             fb_layer_count = (*view).layer_count;
         }
 
-        if wined3d_rendertarget_view_get_locations(view) & WINED3D_LOCATION_CLEARED as DWORD != 0 {
-            let c: *mut VkClearDepthStencilValue = core::ptr::addr_of_mut!(
-                (*clear_values.as_mut_ptr().offset(attachment_count as isize)).depthStencil
-            );
+        if (wined3d_rendertarget_view_get_locations(view) & WINED3D_LOCATION_CLEARED as DWORD) != 0 {
+            let c: *mut VkClearDepthStencilValue =
+                core::ptr::addr_of_mut!((*clear_values.as_mut_ptr().add(attachment_count as usize)).depthStencil);
 
-            if (*(*view).resource).type_ as core::ffi::c_uint
-                == WINED3D_RTYPE_BUFFER as core::ffi::c_uint
-            {
+            if (*(*view).resource).type_ as core::ffi::c_uint == WINED3D_RTYPE_BUFFER as core::ffi::c_uint {
                 (*c).depth = 0.0f32;
                 (*c).stencil = 0 as uint32_t;
             } else {
                 texture = texture_from_resource((*view).resource);
-                (*c).depth = (*(*texture).sub_resources.offset((*view).sub_resource_idx as isize))
+                (*c).depth = (*(*texture).sub_resources.add((*view).sub_resource_idx as usize))
                     .clear_value
-
-                    .__bindgen_anon_1.depth;
-                (*c).stencil = (*(*texture).sub_resources.offset((*view).sub_resource_idx as isize))
+                    .__bindgen_anon_1
+                    .depth;
+                (*c).stencil = (*(*texture).sub_resources.add((*view).sub_resource_idx as usize))
                     .clear_value
-
-                    .__bindgen_anon_1.stencil as uint32_t;
+                    .__bindgen_anon_1
+                    .stencil as uint32_t;
             }
-            begin_info.clearValueCount =
-                attachment_count.wrapping_add(1 as core::ffi::c_uint) as uint32_t;
+            begin_info.clearValueCount = (attachment_count + 1) as uint32_t;
         }
-        attachment_count = attachment_count.wrapping_add(1);
+        attachment_count += 1;
     }
 
     vk_command_buffer = wined3d_context_vk_get_command_buffer(context_vk);
     if vk_command_buffer.is_null() {
-        ERR!("Failed to get command buffer.\n");
+        ERR!(b"Failed to get command buffer.\n\0".as_ptr() as PCHAR);
         return false;
     }
 
@@ -3670,17 +3705,17 @@ unsafe extern "C" fn wined3d_context_vk_begin_render_pass(
         context_vk,
         core::ptr::addr_of!((*state).fb),
         ARRAY_SIZE!((*state).fb.render_targets) as core::ffi::c_uint,
-        !(*state).fb.depth_stencil.is_null(),
-        0 as uint32_t,
+        !dsv.is_null(),
+        0,
     );
-    if ((*context_vk).vk_render_pass == 0) {
-        ERR!("Failed to get render pass.\n");
+    if (*context_vk).vk_render_pass == 0 {
+        ERR!(b"Failed to get render pass.\n\0".as_ptr() as PCHAR);
         return false;
     }
 
-    fb_desc.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO as VkStructureType;
+    fb_desc.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     fb_desc.pNext = core::ptr::null();
-    fb_desc.flags = 0 as VkFramebufferCreateFlags;
+    fb_desc.flags = 0;
     fb_desc.renderPass = (*context_vk).vk_render_pass;
     fb_desc.attachmentCount = attachment_count as uint32_t;
     fb_desc.pAttachments = vk_views.as_mut_ptr();
@@ -3694,39 +3729,37 @@ unsafe extern "C" fn wined3d_context_vk_begin_render_pass(
         core::ptr::null(),
         core::ptr::addr_of_mut!((*context_vk).vk_framebuffer),
     );
-    if (vr as core::ffi::c_int) < 0 as core::ffi::c_int {
+    if (vr as core::ffi::c_int) < 0 {
         WARN!(
-            "Failed to create Vulkan framebuffer, vr %s.\n",
-            wined3d_debug_vkresult(vr)
+            b"Failed to create Vulkan framebuffer, vr %s.\n\0".as_ptr() as PCHAR,
+            wined3d_debug_vkresult(vr),
         );
         return false;
     }
 
-    begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO as VkStructureType;
+    begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     begin_info.pNext = core::ptr::null();
     begin_info.renderPass = (*context_vk).vk_render_pass;
     begin_info.framebuffer = (*context_vk).vk_framebuffer;
-    begin_info.renderArea.offset.x = 0 as int32_t;
-    begin_info.renderArea.offset.y = 0 as int32_t;
+    begin_info.renderArea.offset.x = 0;
+    begin_info.renderArea.offset.y = 0;
     begin_info.renderArea.extent.width = fb_width as uint32_t;
     begin_info.renderArea.extent.height = fb_height as uint32_t;
     begin_info.pClearValues = clear_values.as_mut_ptr();
     ((*vk_info).vk_ops.vkCmdBeginRenderPass.unwrap_unchecked())(
         vk_command_buffer,
         core::ptr::addr_of_mut!(begin_info),
-        VK_SUBPASS_CONTENTS_INLINE as VkSubpassContents,
+        VK_SUBPASS_CONTENTS_INLINE,
     );
 
     query_vk = ((*context_vk).render_pass_queries.next as *mut u8)
         .sub(core::mem::offset_of!(wined3d_query_vk, entry)) as *mut wined3d_query_vk;
-    while core::ptr::addr_of_mut!((*query_vk).entry)
-        != core::ptr::addr_of_mut!((*context_vk).render_pass_queries)
-    {
+    while core::ptr::addr_of_mut!((*query_vk).entry) != core::ptr::addr_of_mut!((*context_vk).render_pass_queries) {
         wined3d_query_vk_resume(query_vk, context_vk);
         query_vk = ((*query_vk).entry.next as *mut u8)
             .sub(core::mem::offset_of!(wined3d_query_vk, entry)) as *mut wined3d_query_vk;
     }
-    return true;
+    true
 }
 
 unsafe extern "C" fn wined3d_context_vk_bind_vertex_buffers(
@@ -4262,16 +4295,23 @@ unsafe extern "C" fn wined3d_shader_descriptor_writes_vk_add_cbv_write(
     return true;
 }
 
-unsafe extern "C" fn wined3d_shader_descriptor_writes_vk_add_srv_write(writes: *mut wined3d_shader_descriptor_writes_vk, context_vk: *mut wined3d_context_vk, vk_descriptor_set: VkDescriptorSet, state: *const wined3d_state, binding: *const wined3d_shader_resource_binding) -> bool {
-    let mut srv_vk: *mut wined3d_shader_resource_view_vk = core::ptr::null_mut::<wined3d_shader_resource_view_vk>();
-    let mut srv: *mut wined3d_shader_resource_view = core::ptr::null_mut::<wined3d_shader_resource_view>();
-    let mut image_info: *const VkDescriptorImageInfo = core::ptr::null::<VkDescriptorImageInfo>();
-    let mut resource: *mut wined3d_resource = core::ptr::null_mut::<wined3d_resource>();
-    let mut view_vk: *mut wined3d_view_vk = core::ptr::null_mut::<wined3d_view_vk>();
-    let mut buffer_view: *mut VkBufferView = core::ptr::null_mut::<VkBufferView>();
-    let mut type_0: VkDescriptorType = 0;
+unsafe extern "C" fn wined3d_shader_descriptor_writes_vk_add_srv_write(
+    writes: *mut wined3d_shader_descriptor_writes_vk,
+    context_vk: *mut wined3d_context_vk,
+    vk_descriptor_set: VkDescriptorSet,
+    state: *const wined3d_state,
+    binding: *const wined3d_shader_resource_binding,
+) -> bool {
+    let mut srv_vk: *mut wined3d_shader_resource_view_vk = core::ptr::null_mut();
+    let mut srv: *mut wined3d_shader_resource_view = core::ptr::null_mut();
+    let mut image_info: *const VkDescriptorImageInfo = core::ptr::null();
+    let mut resource: *mut wined3d_resource = core::ptr::null_mut();
+    let mut view_vk: *mut wined3d_view_vk = core::ptr::null_mut();
+    let mut buffer_view: *mut VkBufferView = core::ptr::null_mut();
+    let mut type_0: VkDescriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
 
-    srv = (*state).shader_resource_view[(*binding).shader_type as usize][(*binding).resource_idx as usize];
+    srv = (*state).shader_resource_view[(*binding).shader_type as usize]
+        [(*binding).resource_idx as usize];
     if srv.is_null() {
         return wined3d_shader_resource_bindings_add_null_srv_binding(
             writes,
@@ -4287,21 +4327,12 @@ unsafe extern "C" fn wined3d_shader_descriptor_writes_vk_add_srv_write(writes: *
     srv_vk = wined3d_shader_resource_view_vk(srv);
     view_vk = core::ptr::addr_of_mut!((*srv_vk).view_vk);
     if (*resource).type_ as ::core::ffi::c_uint == WINED3D_RTYPE_BUFFER as ::core::ffi::c_uint {
-        image_info = core::ptr::null::<VkDescriptorImageInfo>();
+        image_info = core::ptr::null();
         buffer_view = core::ptr::addr_of_mut!((*view_vk).u.vk_buffer_view);
         type_0 = VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
     } else {
-        let mut texture_vk: *mut wined3d_texture_vk = wined3d_texture_vk(texture_from_resource(resource));
-
-        if (*view_vk).u.vk_image_info.imageView != 0 {
-            image_info = core::ptr::addr_of_mut!((*view_vk).u.vk_image_info);
-            if (*image_info).imageLayout as ::core::ffi::c_uint != (*texture_vk).layout as ::core::ffi::c_uint {
-                wined3d_shader_resource_view_vk_update_layout(srv_vk, (*texture_vk).layout as VkImageLayout);
-            }
-        } else {
-            image_info = wined3d_texture_vk_get_default_image_info(texture_vk, context_vk);
-        }
-        buffer_view = core::ptr::null_mut::<VkBufferView>();
+        image_info = wined3d_shader_resource_view_vk_get_image_info(srv_vk, context_vk);
+        buffer_view = core::ptr::null_mut();
         type_0 = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     }
 
@@ -4310,14 +4341,14 @@ unsafe extern "C" fn wined3d_shader_descriptor_writes_vk_add_srv_write(writes: *
         vk_descriptor_set,
         (*binding).binding_idx,
         type_0,
-        core::ptr::null::<VkDescriptorBufferInfo>(),
+        core::ptr::null(),
         image_info,
         buffer_view,
     ) {
         return false;
     }
     wined3d_context_vk_reference_shader_resource_view(context_vk, srv_vk);
-    return true;
+    true
 }
 
 unsafe extern "C" fn wined3d_shader_descriptor_writes_vk_add_uav_write(
@@ -5041,265 +5072,384 @@ pub unsafe extern "C" fn wined3d_context_vk_apply_draw_state(context_vk: *mut wi
     let d3d_info: *const wined3d_d3d_info = (*context_vk).c.d3d_info;
     let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
     let b: *const wined3d_blend_state = (*state).blend_state;
-    let mut prev_sample_count: VkSampleCountFlagBits = 0;
-    let mut sample_count: VkSampleCountFlagBits = 0;
+    let mut prev_sample_count: VkSampleCountFlagBits = 0 as VkSampleCountFlagBits;
+    let mut sample_count: VkSampleCountFlagBits = 0 as VkSampleCountFlagBits;
     let dual_source_blend: bool = !b.is_null() && (*b).dual_source != 0;
     let mut dsv: *mut wined3d_rendertarget_view = core::ptr::null_mut();
     let mut rtv: *mut wined3d_rendertarget_view = core::ptr::null_mut();
     let mut buffer_vk: *mut wined3d_buffer_vk = core::ptr::null_mut();
     let mut vk_command_buffer: VkCommandBuffer = core::ptr::null_mut();
     let mut i: ::core::ffi::c_uint = 0;
-    let mut invalidate_rt: ::core::ffi::c_uint = 0;
+    let mut invalidate_rt: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
     let mut null_buffer_binding: uint32_t = 0;
     let mut invalidate_ds: bool = false;
 
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_SHADER!((WINED3D_SHADER_TYPE_PIXEL) as i32))
-        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_FRAMEBUFFER as u32))
-        || dual_source_blend != (((*context_vk).c.last_was_dual_source_blend()) != 0)
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_SHADER!(WINED3D_SHADER_TYPE_PIXEL))
+        || wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, (STATE_FRAMEBUFFER as u32))
+        || (dual_source_blend as ::core::ffi::c_int)
+            != (*context_vk).c.last_was_dual_source_blend() as ::core::ffi::c_int
     {
-        (*context_vk).c.set_shader_update_mask(((*context_vk).c.shader_update_mask() | ((1 << WINED3D_SHADER_TYPE_PIXEL))) as _);
-        (*context_vk).c.set_last_was_dual_source_blend((dual_source_blend) as _);
+        (*context_vk).c.set_shader_update_mask(
+            (*context_vk).c.shader_update_mask()
+                | ((1 << WINED3D_SHADER_TYPE_PIXEL) as DWORD),
+        );
+        (*context_vk)
+            .c
+            .set_last_was_dual_source_blend(dual_source_blend as DWORD);
     }
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_SHADER!((WINED3D_SHADER_TYPE_VERTEX) as i32)) {
-        (*context_vk).c.set_shader_update_mask(((*context_vk).c.shader_update_mask() | ((1 << WINED3D_SHADER_TYPE_VERTEX))) as _);
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_SHADER!(WINED3D_SHADER_TYPE_VERTEX)) {
+        (*context_vk).c.set_shader_update_mask(
+            (*context_vk).c.shader_update_mask()
+                | ((1 << WINED3D_SHADER_TYPE_VERTEX) as DWORD),
+        );
     }
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_SHADER!((WINED3D_SHADER_TYPE_GEOMETRY) as i32)) {
-        (*context_vk).c.set_shader_update_mask(((*context_vk).c.shader_update_mask() | ((1 << WINED3D_SHADER_TYPE_GEOMETRY))) as _);
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_SHADER!(WINED3D_SHADER_TYPE_GEOMETRY)) {
+        (*context_vk).c.set_shader_update_mask(
+            (*context_vk).c.shader_update_mask()
+                | ((1 << WINED3D_SHADER_TYPE_GEOMETRY) as DWORD),
+        );
     }
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_SHADER!((WINED3D_SHADER_TYPE_HULL) as i32)) {
-        (*context_vk).c.set_shader_update_mask(((*context_vk).c.shader_update_mask() | ((1 << WINED3D_SHADER_TYPE_HULL) | (1 << WINED3D_SHADER_TYPE_DOMAIN))) as _);
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_SHADER!(WINED3D_SHADER_TYPE_HULL)) {
+        (*context_vk).c.set_shader_update_mask(
+            (*context_vk).c.shader_update_mask()
+                | ((1 << WINED3D_SHADER_TYPE_HULL) as DWORD)
+                | ((1 << WINED3D_SHADER_TYPE_DOMAIN) as DWORD),
+        );
     }
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_SHADER!((WINED3D_SHADER_TYPE_DOMAIN) as i32)) {
-        (*context_vk).c.set_shader_update_mask(((*context_vk).c.shader_update_mask() | ((1 << WINED3D_SHADER_TYPE_DOMAIN))) as _);
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_SHADER!(WINED3D_SHADER_TYPE_DOMAIN)) {
+        (*context_vk).c.set_shader_update_mask(
+            (*context_vk).c.shader_update_mask()
+                | ((1 << WINED3D_SHADER_TYPE_DOMAIN) as DWORD),
+        );
     }
 
     prev_sample_count = (*context_vk).sample_count;
-    (*context_vk).sample_count = 0;
-    i = 0;
-    while i < ARRAY_SIZE!((*state).fb.render_targets) as ::core::ffi::c_uint {
-        'body: {
-            rtv = (*state).fb.render_targets[i as usize];
-            if rtv.is_null() || (*(*rtv).format).id == WINED3DFMT_NULL {
-                break 'body;
-            }
-
+    (*context_vk).sample_count = 0 as VkSampleCountFlagBits;
+    i = 0 as ::core::ffi::c_uint;
+    while (i as usize) < ARRAY_SIZE!((*state).fb.render_targets) as usize {
+        rtv = (*state).fb.render_targets[i as usize];
+        if !(rtv.is_null() || (*(*rtv).format).id == WINED3DFMT_NULL as _) {
             if wined3d_blend_state_get_writemask((*state).blend_state, i) != 0 {
                 /* We handle clears at the beginning of the render pass, no need for an explicit clear
                  * first. */
                 wined3d_context_vk_prepare_used_rtv(context_vk, rtv);
-                invalidate_rt |= (1 << i);
+                invalidate_rt |= ((1 << i) as ::core::ffi::c_uint);
             } else {
-                wined3d_rendertarget_view_prepare_location(rtv, core::ptr::addr_of_mut!((*context_vk).c), ((*(*rtv).resource).draw_binding) as _);
+                wined3d_rendertarget_view_prepare_location(
+                    rtv,
+                    &raw mut (*context_vk).c,
+                    (*(*rtv).resource).draw_binding as uint32_t,
+                );
             }
 
-            sample_count = max!(1, wined3d_resource_get_sample_count((*rtv).resource)) as VkSampleCountFlagBits;
+            sample_count = max!(
+                1,
+                wined3d_resource_get_sample_count((*rtv).resource),
+            ) as VkSampleCountFlagBits;
             if (*context_vk).sample_count == 0 {
                 (*context_vk).sample_count = sample_count;
             } else if (*context_vk).sample_count != sample_count {
-                FIXME!("Inconsistent sample counts (%u != %u).\n", (*context_vk).sample_count, sample_count);
+                FIXME!(
+                    b"Inconsistent sample counts (%u != %u).\n\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    (*context_vk).sample_count,
+                    sample_count,
+                );
             }
         }
-        i = i.wrapping_add(1);
+        i += 1;
     }
 
     dsv = (*state).fb.depth_stencil;
     if !dsv.is_null() {
-        if wined3d_state_uses_depth_buffer(state) != false {
-            wined3d_context_vk_prepare_used_rtv(context_vk, dsv);
-        } else {
-            wined3d_rendertarget_view_prepare_location(dsv, core::ptr::addr_of_mut!((*context_vk).c), ((*(*dsv).resource).draw_binding) as _);
-        }
-
-        if (*state).depth_stencil_state.is_null() || (*(*state).depth_stencil_state).writes_ds != false {
-            invalidate_ds = true;
-        }
-
-        sample_count = max!(1, wined3d_resource_get_sample_count((*dsv).resource)) as VkSampleCountFlagBits;
+        sample_count = max!(
+            1,
+            wined3d_resource_get_sample_count((*dsv).resource),
+        ) as VkSampleCountFlagBits;
         if (*context_vk).sample_count == 0 {
             (*context_vk).sample_count = sample_count;
         } else if (*context_vk).sample_count != sample_count {
-            FIXME!("Inconsistent sample counts (%u != %u).\n", (*context_vk).sample_count, sample_count);
+            WARN!(
+                b"Colour buffers have %u samples, depth stencil has %u samples, disabling ds buffer.\n\0"
+                    .as_ptr() as *const ::core::ffi::c_char,
+                (*context_vk).sample_count,
+                sample_count,
+            );
+            dsv = core::ptr::null_mut();
+        }
+    }
+
+    if !dsv.is_null() {
+        if wined3d_state_uses_depth_buffer(state) {
+            wined3d_context_vk_prepare_used_rtv(context_vk, dsv);
+        } else {
+            wined3d_rendertarget_view_prepare_location(
+                dsv,
+                &raw mut (*context_vk).c,
+                (*(*dsv).resource).draw_binding as uint32_t,
+            );
+        }
+
+        if (*state).depth_stencil_state.is_null()
+            || (*(*state).depth_stencil_state).writes_ds != false
+        {
+            invalidate_ds = true;
         }
     }
 
     if (*context_vk).sample_count == 0 {
-        (*context_vk).sample_count = VK_SAMPLE_COUNT_1_BIT;
+        (*context_vk).sample_count = VK_SAMPLE_COUNT_1_BIT as VkSampleCountFlagBits;
     }
 
     if (*context_vk).sample_count != prev_sample_count {
-        (*context_vk).c.set_update_multisample_state((1) as _);
+        (*context_vk)
+            .c
+            .set_update_multisample_state(1 as DWORD);
     }
 
-    if (*context_vk).c.shader_update_mask() & !(1 << WINED3D_SHADER_TYPE_COMPUTE) != 0 {
-        (*(*device_vk).d.shader_backend).shader_apply_draw_state.unwrap_unchecked()(
+    if (*context_vk).c.shader_update_mask()
+        & !((1 << WINED3D_SHADER_TYPE_COMPUTE) as DWORD)
+        != 0
+    {
+        (*(*device_vk).d.shader_backend)
+            .shader_apply_draw_state
+            .unwrap_unchecked()(
             (*device_vk).d.shader_priv,
-            core::ptr::addr_of_mut!((*context_vk).c),
+            &raw mut (*context_vk).c,
             state,
         );
-        if ((*context_vk).graphics.vk_pipeline_layout == 0) {
-            ERR!("No pipeline layout set.\n");
-            return core::ptr::null_mut();
+        if (*context_vk).graphics.vk_pipeline_layout == 0 {
+            ERR!(b"No pipeline layout set.\n\0".as_ptr() as *const ::core::ffi::c_char);
+            return (VK_NULL_HANDLE as usize) as VkCommandBuffer;
         }
-        (*context_vk).c.set_update_shader_resource_bindings((1) as _);
-        (*context_vk).c.set_update_unordered_access_view_bindings((1) as _);
+        (*context_vk)
+            .c
+            .set_update_shader_resource_bindings(1 as DWORD);
+        (*context_vk)
+            .c
+            .set_update_unordered_access_view_bindings(1 as DWORD);
     }
 
-    wined3d_context_vk_load_shader_resources(context_vk, state, WINED3D_PIPELINE_GRAPHICS);
+    wined3d_context_vk_load_shader_resources(context_vk, state, WINED3D_PIPELINE_GRAPHICS as _);
 
     wined3d_context_vk_load_buffers(context_vk, state, indirect_vk, indexed);
 
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_FRAMEBUFFER as u32)) != false {
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_FRAMEBUFFER as ::core::ffi::c_uint)
+    {
         wined3d_context_vk_end_current_render_pass(context_vk);
     }
 
-    if wined3d_context_vk_begin_render_pass(context_vk, state, vk_info) == false {
-        ERR!("Failed to begin render pass.\n");
-        return core::ptr::null_mut();
+    if !wined3d_context_vk_begin_render_pass(context_vk, state, dsv, vk_info) {
+        ERR!(b"Failed to begin render pass.\n\0".as_ptr() as *const ::core::ffi::c_char);
+        return (VK_NULL_HANDLE as usize) as VkCommandBuffer;
     }
     vk_command_buffer = (*context_vk).current_command_buffer.vk_command_buffer;
 
     while invalidate_rt != 0 {
-        i = wined3d_bit_scan(core::ptr::addr_of_mut!(invalidate_rt)) as ::core::ffi::c_uint;
+        i = wined3d_bit_scan(&raw mut invalidate_rt) as ::core::ffi::c_uint;
         rtv = (*state).fb.render_targets[i as usize];
-        wined3d_rendertarget_view_validate_location(rtv, ((*(*rtv).resource).draw_binding) as uint32_t);
-        wined3d_rendertarget_view_invalidate_location(rtv, (!(*(*rtv).resource).draw_binding) as _);
+        wined3d_rendertarget_view_validate_location(rtv, (*(*rtv).resource).draw_binding as uint32_t);
+        wined3d_rendertarget_view_invalidate_location(
+            rtv,
+            !((*(*rtv).resource).draw_binding as ::core::ffi::c_int) as uint32_t,
+        );
     }
 
     if invalidate_ds {
-        wined3d_rendertarget_view_validate_location(dsv, ((*(*dsv).resource).draw_binding) as uint32_t);
-        wined3d_rendertarget_view_invalidate_location(dsv, (!(*(*dsv).resource).draw_binding) as _);
+        wined3d_rendertarget_view_validate_location(dsv, (*(*dsv).resource).draw_binding as uint32_t);
+        wined3d_rendertarget_view_invalidate_location(
+            dsv,
+            !((*(*dsv).resource).draw_binding as ::core::ffi::c_int) as uint32_t,
+        );
     }
 
     if wined3d_context_vk_update_graphics_pipeline_key(
         context_vk,
         state,
         (*context_vk).graphics.vk_pipeline_layout,
-        core::ptr::addr_of_mut!(null_buffer_binding),
-    ) != false
-        || ((*context_vk).graphics.vk_pipeline == 0)
+        &raw mut null_buffer_binding,
+    ) || (*context_vk).graphics.vk_pipeline == 0
     {
         (*context_vk).graphics.vk_pipeline = wined3d_context_vk_get_graphics_pipeline(context_vk);
-        if ((*context_vk).graphics.vk_pipeline == 0) {
-            ERR!("Failed to get graphics pipeline.\n");
-            return core::ptr::null_mut();
+        if (*context_vk).graphics.vk_pipeline == 0 {
+            ERR!(b"Failed to get graphics pipeline.\n\0".as_ptr() as *const ::core::ffi::c_char);
+            return (VK_NULL_HANDLE as usize) as VkCommandBuffer;
         }
 
         ((*vk_info).vk_ops.vkCmdBindPipeline.unwrap_unchecked())(
             vk_command_buffer,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
+            VK_PIPELINE_BIND_POINT_GRAPHICS as _,
             (*context_vk).graphics.vk_pipeline,
         );
-        if null_buffer_binding != !0 {
-            let mut offset: VkDeviceSize = 0;
+        if null_buffer_binding != !(0 as uint32_t) {
+            let mut offset: VkDeviceSize = 0 as VkDeviceSize;
             ((*vk_info).vk_ops.vkCmdBindVertexBuffers.unwrap_unchecked())(
                 vk_command_buffer,
                 null_buffer_binding,
-                1,
-                core::ptr::addr_of_mut!((*device_vk).null_resources_vk.buffer_info.buffer),
-                core::ptr::addr_of_mut!(offset),
+                1 as uint32_t,
+                &raw mut (*device_vk).null_resources_vk.buffer_info.buffer,
+                &raw mut offset,
             );
         }
     }
 
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_STENCIL_REF as u32)) != false && !dsv.is_null() {
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_STENCIL_REF as ::core::ffi::c_uint)
+        && !dsv.is_null()
+    {
         ((*vk_info).vk_ops.vkCmdSetStencilReference.unwrap_unchecked())(
             vk_command_buffer,
-            VK_STENCIL_FACE_FRONT_AND_BACK,
-            (*state).stencil_ref & wined3d_mask_from_size(((*(*dsv).format).stencil_size) as _),
+            VK_STENCIL_FACE_FRONT_AND_BACK as VkStencilFaceFlags,
+            (*state).stencil_ref as uint32_t
+                & wined3d_mask_from_size((*(*dsv).format).stencil_size as ::core::ffi::c_uint),
         );
     }
 
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_STREAMSRC as u32)) != false {
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_STREAMSRC as ::core::ffi::c_uint)
+    {
         wined3d_context_vk_bind_vertex_buffers(context_vk, vk_command_buffer, state, vk_info);
     }
 
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_STREAM_OUTPUT as u32)) != false {
-        (*context_vk).set_update_stream_output((1) as _);
-        (*context_vk).c.set_transform_feedback_paused((0) as _);
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_STREAM_OUTPUT as ::core::ffi::c_uint)
+    {
+        (*context_vk).set_update_stream_output(1 as uint32_t);
+        (*context_vk)
+            .c
+            .set_transform_feedback_paused(0 as DWORD);
     }
-    if (*context_vk).c.transform_feedback_active() != 0 && (*context_vk).update_stream_output() != 0 {
+    if (*context_vk).c.transform_feedback_active() as ::core::ffi::c_int != 0
+        && (*context_vk).update_stream_output() as ::core::ffi::c_int != 0
+    {
         wined3d_context_vk_bind_stream_output_buffers(context_vk, vk_command_buffer, state, vk_info);
-        (*context_vk).set_update_stream_output((0) as _);
+        (*context_vk).set_update_stream_output(0 as uint32_t);
     }
 
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_INDEXBUFFER as u32)) != false
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_INDEXBUFFER as ::core::ffi::c_uint)
         && !(*state).index_buffer.is_null()
     {
         let mut buffer_info: *const VkDescriptorBufferInfo = core::ptr::null();
-        let mut idx_type: VkIndexType;
+        let mut idx_type: VkIndexType = 0 as VkIndexType;
 
-        if (*state).index_format == WINED3DFMT_R16_UINT {
-            idx_type = VK_INDEX_TYPE_UINT16;
+        if (*state).index_format as ::core::ffi::c_uint
+            == WINED3DFMT_R16_UINT as ::core::ffi::c_uint
+        {
+            idx_type = VK_INDEX_TYPE_UINT16 as VkIndexType;
         } else {
-            idx_type = VK_INDEX_TYPE_UINT32;
+            idx_type = VK_INDEX_TYPE_UINT32 as VkIndexType;
         }
         buffer_vk = wined3d_buffer_vk((*state).index_buffer);
         buffer_info = wined3d_buffer_vk_get_buffer_info(buffer_vk);
-        wined3d_context_vk_reference_bo(context_vk, wined3d_bo_vk((*buffer_vk).b.buffer_object));
+        wined3d_context_vk_reference_bo(
+            context_vk,
+            wined3d_bo_vk((*buffer_vk).b.buffer_object),
+        );
         ((*vk_info).vk_ops.vkCmdBindIndexBuffer.unwrap_unchecked())(
             vk_command_buffer,
             (*buffer_info).buffer,
-            (*buffer_info).offset + (*state).index_offset as VkDeviceSize,
+            (*buffer_info)
+                .offset
+                .wrapping_add((*state).index_offset as VkDeviceSize),
             idx_type,
         );
     }
 
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_PIXEL) as i32)) != false
-        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_VERTEX) as i32)) != false
-        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_GEOMETRY) as i32)) != false
-        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_HULL) as i32)) != false
-        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_CONSTANT_BUFFER!((WINED3D_SHADER_TYPE_DOMAIN) as i32)) != false
-        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_GRAPHICS_SHADER_RESOURCE_BINDING as u32)) != false
-    {
-        (*context_vk).c.set_update_shader_resource_bindings((1) as _);
+    if wined3d_context_is_graphics_state_dirty(
+        &raw mut (*context_vk).c,
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_PIXEL),
+    ) || wined3d_context_is_graphics_state_dirty(
+        &raw mut (*context_vk).c,
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_VERTEX),
+    ) || wined3d_context_is_graphics_state_dirty(
+        &raw mut (*context_vk).c,
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_GEOMETRY),
+    ) || wined3d_context_is_graphics_state_dirty(
+        &raw mut (*context_vk).c,
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_HULL),
+    ) || wined3d_context_is_graphics_state_dirty(
+        &raw mut (*context_vk).c,
+        STATE_CONSTANT_BUFFER!(WINED3D_SHADER_TYPE_DOMAIN),
+    ) || wined3d_context_is_graphics_state_dirty(
+        &raw mut (*context_vk).c,
+        STATE_GRAPHICS_SHADER_RESOURCE_BINDING as ::core::ffi::c_uint,
+    ) {
+        (*context_vk)
+            .c
+            .set_update_shader_resource_bindings(1 as DWORD);
     }
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING as u32)) != false {
-        (*context_vk).c.set_update_unordered_access_view_bindings((1) as _);
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_GRAPHICS_UNORDERED_ACCESS_VIEW_BINDING as ::core::ffi::c_uint)
+    {
+        (*context_vk)
+            .c
+            .set_update_unordered_access_view_bindings(1 as DWORD);
     }
 
-    if (*context_vk).c.update_shader_resource_bindings() != 0 || (*context_vk).c.update_unordered_access_view_bindings() != 0 {
-        if wined3d_context_vk_update_descriptors(context_vk, vk_command_buffer, state, WINED3D_PIPELINE_GRAPHICS) == false {
-            ERR!("Failed to update shader descriptors.\n");
-            return core::ptr::null_mut();
+    if (*context_vk).c.update_shader_resource_bindings() as ::core::ffi::c_int != 0
+        || (*context_vk).c.update_unordered_access_view_bindings() as ::core::ffi::c_int != 0
+    {
+        if !wined3d_context_vk_update_descriptors(
+            context_vk,
+            vk_command_buffer,
+            state,
+            WINED3D_PIPELINE_GRAPHICS as _,
+        ) {
+            ERR!(b"Failed to update shader descriptors.\n\0".as_ptr() as *const ::core::ffi::c_char);
+            return (VK_NULL_HANDLE as usize) as VkCommandBuffer;
         }
-
-        (*context_vk).c.set_update_shader_resource_bindings((0) as _);
-        (*context_vk).c.set_update_unordered_access_view_bindings((0) as _);
+        (*context_vk)
+            .c
+            .set_update_shader_resource_bindings(0 as DWORD);
+        (*context_vk)
+            .c
+            .set_update_unordered_access_view_bindings(0 as DWORD);
     }
 
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_BLEND_FACTOR as u32)) != false {
-        ((*vk_info).vk_ops.vkCmdSetBlendConstants.unwrap_unchecked())(vk_command_buffer, core::ptr::addr_of!((*state).blend_factor.r));
-    }
-
-    if wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_VIEWPORT as u32)) != false
-        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_SCISSORRECT as u32)) != false
-        || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_RASTERIZER as u32)) != false
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_BLEND_FACTOR as ::core::ffi::c_uint)
     {
-        let viewport_count: ::core::ffi::c_uint = if (*(*context_vk).vk_info).multiple_viewports != false {
-            WINED3D_MAX_VIEWPORTS
+        ((*vk_info).vk_ops.vkCmdSetBlendConstants.unwrap_unchecked())(
+            vk_command_buffer,
+            &raw const (*state).blend_factor.r,
+        );
+    }
+
+    if wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_VIEWPORT as ::core::ffi::c_uint)
+        || wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_SCISSORRECT as ::core::ffi::c_uint)
+        || wined3d_context_is_graphics_state_dirty(&raw mut (*context_vk).c, STATE_RASTERIZER as ::core::ffi::c_uint)
+    {
+        let viewport_count: ::core::ffi::c_uint = (if (*(*context_vk).vk_info).multiple_viewports
+            as ::core::ffi::c_int
+            != 0
+        {
+            WINED3D_MAX_VIEWPORTS as ::core::ffi::c_uint
         } else {
-            1
-        };
-        let mut viewports: [VkViewport; (WINED3D_MAX_VIEWPORTS as _)] = core::mem::zeroed();
-        let mut scissors: [VkRect2D; (WINED3D_MAX_VIEWPORTS as _)] = core::mem::zeroed();
-        let mut i: ::core::ffi::c_uint;
+            1 as ::core::ffi::c_uint
+        });
+        let mut viewports: [VkViewport; WINED3D_MAX_VIEWPORTS as usize] =
+            core::mem::zeroed();
+        let mut scissors: [VkRect2D; WINED3D_MAX_VIEWPORTS as usize] = core::mem::zeroed();
+        let mut i: ::core::ffi::c_uint = 0;
 
-        i = 0;
+        i = 0 as ::core::ffi::c_uint;
         while i < viewport_count {
-            'vp: {
-                let src_viewport: *const wined3d_viewport = core::ptr::addr_of!((*state).viewports[i as usize]);
-                let viewport: *mut VkViewport = core::ptr::addr_of_mut!(viewports[i as usize]);
-                let scissor: *mut VkRect2D = core::ptr::addr_of_mut!(scissors[i as usize]);
+            let src_viewport: *const wined3d_viewport =
+                (&raw const (*state).viewports as *const wined3d_viewport).offset(i as isize);
+            let viewport: *mut VkViewport =
+                (&raw mut viewports as *mut VkViewport).offset(i as isize);
+            let scissor: *mut VkRect2D =
+                (&raw mut scissors as *mut VkRect2D).offset(i as isize);
 
+            'iter: {
                 if i >= (*state).viewport_count {
-                    (*viewport).x = 0.0;
-                    (*viewport).y = 0.0;
-                    (*viewport).width = 1.0;
-                    (*viewport).height = 1.0;
-                    (*viewport).minDepth = 0.0;
-                    (*viewport).maxDepth = 0.0;
-                    memset(scissor as *mut ::core::ffi::c_void, 0, core::mem::size_of::<VkRect2D>());
-                    break 'vp;
+                    (*viewport).x = 0.0f32;
+                    (*viewport).y = 0.0f32;
+                    (*viewport).width = 1.0f32;
+                    (*viewport).height = 1.0f32;
+                    (*viewport).minDepth = 0.0f32;
+                    (*viewport).maxDepth = 0.0f32;
+                    memset(
+                        scissor as *mut ::core::ffi::c_void,
+                        0 as ::core::ffi::c_int,
+                        ::core::mem::size_of::<VkRect2D>() as size_t,
+                    );
+                    break 'iter;
                 }
 
                 (*viewport).x = (*src_viewport).x;
@@ -5309,12 +5459,19 @@ pub unsafe extern "C" fn wined3d_context_vk_apply_draw_state(context_vk: *mut wi
                 (*viewport).minDepth = (*src_viewport).min_z;
                 (*viewport).maxDepth = (*src_viewport).max_z;
 
-                if !(*state).rasterizer_state.is_null() && (*(*state).rasterizer_state).desc.scissor != 0 {
-                    let r: *const RECT = core::ptr::addr_of!((*state).scissor_rects[i as usize]);
+                if !(*state).rasterizer_state.is_null()
+                    && (*(*state).rasterizer_state).desc.scissor != 0
+                {
+                    let r: *const RECT =
+                        (&raw const (*state).scissor_rects as *const RECT).offset(i as isize);
 
                     if i >= (*state).scissor_rect_count {
-                        memset(scissor as *mut ::core::ffi::c_void, 0, core::mem::size_of::<VkRect2D>());
-                        break 'vp;
+                        memset(
+                            scissor as *mut ::core::ffi::c_void,
+                            0 as ::core::ffi::c_int,
+                            ::core::mem::size_of::<VkRect2D>() as size_t,
+                        );
+                        break 'iter;
                     }
 
                     (*scissor).offset.x = (*r).left as int32_t;
@@ -5329,11 +5486,11 @@ pub unsafe extern "C" fn wined3d_context_vk_apply_draw_state(context_vk: *mut wi
                 }
 
                 /* Scissor offsets need to be non-negative (VUID-VkPipelineViewportStateCreateInfo-x-02821) */
-                if (*scissor).offset.x < 0 {
-                    (*scissor).offset.x = 0;
+                if (*scissor).offset.x < 0 as int32_t {
+                    (*scissor).offset.x = 0 as int32_t;
                 }
-                if (*scissor).offset.y < 0 {
-                    (*scissor).offset.y = 0;
+                if (*scissor).offset.y < 0 as int32_t {
+                    (*scissor).offset.y = 0 as int32_t;
                 }
                 (*viewport).y += (*viewport).height;
                 (*viewport).height = -(*viewport).height;
@@ -5341,73 +5498,122 @@ pub unsafe extern "C" fn wined3d_context_vk_apply_draw_state(context_vk: *mut wi
             i = i.wrapping_add(1);
         }
 
-        ((*vk_info).vk_ops.vkCmdSetViewport.unwrap_unchecked())(vk_command_buffer, 0, viewport_count, viewports.as_mut_ptr());
-        ((*vk_info).vk_ops.vkCmdSetScissor.unwrap_unchecked())(vk_command_buffer, 0, viewport_count, scissors.as_mut_ptr());
+        ((*vk_info).vk_ops.vkCmdSetViewport.unwrap_unchecked())(
+            vk_command_buffer,
+            0 as uint32_t,
+            viewport_count as uint32_t,
+            &raw mut viewports as *mut VkViewport,
+        );
+        ((*vk_info).vk_ops.vkCmdSetScissor.unwrap_unchecked())(
+            vk_command_buffer,
+            0 as uint32_t,
+            viewport_count as uint32_t,
+            &raw mut scissors as *mut VkRect2D,
+        );
     }
 
-    if (*vk_info).dynamic_state2 != false && (*context_vk).c.update_primitive_type() != 0 {
+    if (*vk_info).dynamic_state2 as ::core::ffi::c_int != 0
+        && (*context_vk).c.update_primitive_type() as ::core::ffi::c_int != 0
+    {
         ((*vk_info).vk_ops.vkCmdSetPrimitiveTopologyEXT.unwrap_unchecked())(
             vk_command_buffer,
             vk_topology_from_wined3d((*state).primitive_type),
         );
-        if (*d3d_info).wined3d_creation_flags & WINED3D_NO_PRIMITIVE_RESTART == 0 {
+        if ((*d3d_info).wined3d_creation_flags & WINED3D_LEGACY as uint32_t) == 0 {
             ((*vk_info).vk_ops.vkCmdSetPrimitiveRestartEnableEXT.unwrap_unchecked())(
                 vk_command_buffer,
-                !wined3d_primitive_type_is_list((*state).primitive_type) as VkBool32,
+                (!wined3d_primitive_type_is_list((*state).primitive_type)) as ::core::ffi::c_int
+                    as VkBool32,
             );
         }
-        (*context_vk).c.set_update_primitive_type((0) as _);
+        (*context_vk)
+            .c
+            .set_update_primitive_type(0 as DWORD);
     }
 
-    if (*vk_info).dynamic_patch_vertex_count != false && (*context_vk).c.update_patch_vertex_count() != 0 {
+    if (*vk_info).dynamic_patch_vertex_count as ::core::ffi::c_int != 0
+        && (*context_vk).c.update_patch_vertex_count() as ::core::ffi::c_int != 0
+    {
         if (*state).patch_vertex_count != 0 {
-            ((*vk_info).vk_ops.vkCmdSetPatchControlPointsEXT.unwrap_unchecked())(vk_command_buffer, (*state).patch_vertex_count);
+            ((*vk_info).vk_ops.vkCmdSetPatchControlPointsEXT.unwrap_unchecked())(
+                vk_command_buffer,
+                (*state).patch_vertex_count as uint32_t,
+            );
         }
-        (*context_vk).c.set_update_patch_vertex_count((0) as _);
+        (*context_vk)
+            .c
+            .set_update_patch_vertex_count(0 as DWORD);
     }
 
-    if (*vk_info).dynamic_multisample_state != false && (*context_vk).c.update_multisample_state() != 0 {
-        let sample_count_0: VkSampleCountFlagBits = (*context_vk).sample_count;
+    if (*vk_info).dynamic_multisample_state as ::core::ffi::c_int != 0
+        && (*context_vk).c.update_multisample_state() as ::core::ffi::c_int != 0
+    {
+        let sample_count_0: ::core::ffi::c_uint = (*context_vk).sample_count as ::core::ffi::c_uint;
 
         ((*vk_info).vk_ops.vkCmdSetAlphaToCoverageEnableEXT.unwrap_unchecked())(
             vk_command_buffer,
-            (!(*state).blend_state.is_null() && (*(*state).blend_state).desc.alpha_to_coverage != 0) as VkBool32,
+            (!(*state).blend_state.is_null() && (*(*state).blend_state).desc.alpha_to_coverage != 0)
+                as ::core::ffi::c_int as VkBool32,
         );
-        ((*vk_info).vk_ops.vkCmdSetRasterizationSamplesEXT.unwrap_unchecked())(vk_command_buffer, sample_count_0);
+        ((*vk_info).vk_ops.vkCmdSetRasterizationSamplesEXT.unwrap_unchecked())(
+            vk_command_buffer,
+            sample_count_0 as VkSampleCountFlagBits,
+        );
         ((*vk_info).vk_ops.vkCmdSetSampleMaskEXT.unwrap_unchecked())(
             vk_command_buffer,
-            sample_count_0,
-            core::ptr::addr_of!((*state).sample_mask),
+            sample_count_0 as VkSampleCountFlagBits,
+            &raw const (*state).sample_mask,
         );
-        (*context_vk).c.set_update_multisample_state((0) as _);
+        (*context_vk)
+            .c
+            .set_update_multisample_state(0 as DWORD);
     }
 
-    if (*vk_info).dynamic_rasterizer_state != false
-        && (wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_RASTERIZER as u32)) != false
-            || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), STATE_SHADER!((WINED3D_SHADER_TYPE_GEOMETRY) as i32)) != false)
+    if (*vk_info).dynamic_rasterizer_state as ::core::ffi::c_int != 0
+        && (wined3d_context_is_graphics_state_dirty(
+            &raw mut (*context_vk).c,
+            STATE_RASTERIZER as ::core::ffi::c_uint,
+        ) || wined3d_context_is_graphics_state_dirty(
+            &raw mut (*context_vk).c,
+            STATE_SHADER!(WINED3D_SHADER_TYPE_GEOMETRY),
+        ))
     {
         wined3d_context_vk_set_dynamic_rasterizer_state(context_vk, vk_command_buffer, vk_info, state);
     }
 
-    if (*vk_info).dynamic_blend_state != false
-        && (wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_BLEND as u32)) != false
-            || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_FRAMEBUFFER as u32)) != false)
+    if (*vk_info).dynamic_blend_state as ::core::ffi::c_int != 0
+        && (wined3d_context_is_graphics_state_dirty(
+            &raw mut (*context_vk).c,
+            STATE_BLEND as ::core::ffi::c_uint,
+        ) || wined3d_context_is_graphics_state_dirty(
+            &raw mut (*context_vk).c,
+            STATE_FRAMEBUFFER as ::core::ffi::c_uint,
+        ))
     {
         wined3d_context_vk_set_dynamic_blend_state(context_vk, vk_command_buffer, vk_info, state);
     }
 
-    if (*vk_info).supported[(WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE) as usize] != 0
-        && (wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_DEPTH_STENCIL as u32)) != false
-            || wined3d_context_is_graphics_state_dirty(core::ptr::addr_of_mut!((*context_vk).c), (STATE_FRAMEBUFFER as u32)) != false)
+    if (*vk_info).supported[WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE as usize] != 0
+        && (wined3d_context_is_graphics_state_dirty(
+            &raw mut (*context_vk).c,
+            STATE_DEPTH_STENCIL as ::core::ffi::c_uint,
+        ) || wined3d_context_is_graphics_state_dirty(
+            &raw mut (*context_vk).c,
+            STATE_FRAMEBUFFER as ::core::ffi::c_uint,
+        ))
     {
         let d: *const wined3d_depth_stencil_state = (*state).depth_stencil_state;
 
         if !d.is_null() {
-            let stencil_enable: VkBool32 =
-                (!(*state).fb.depth_stencil.is_null() && (*d).desc.stencil != 0) as VkBool32;
+            let stencil_enable: VkBool32 = (!(*state).fb.depth_stencil.is_null()
+                && (*d).desc.stencil != 0) as ::core::ffi::c_int
+                as VkBool32;
 
-            ((*vk_info).vk_ops.vkCmdSetDepthTestEnableEXT.unwrap_unchecked())(vk_command_buffer, ((*d).desc.depth) as u32);
-            ((*vk_info).vk_ops.vkCmdSetDepthWriteEnableEXT.unwrap_unchecked())(vk_command_buffer, ((*d).desc.depth_write) as u32);
+            ((*vk_info).vk_ops.vkCmdSetDepthTestEnableEXT.unwrap_unchecked())(vk_command_buffer, (*d).desc.depth as VkBool32);
+            ((*vk_info).vk_ops.vkCmdSetDepthWriteEnableEXT.unwrap_unchecked())(
+                vk_command_buffer,
+                (*d).desc.depth_write as VkBool32,
+            );
             ((*vk_info).vk_ops.vkCmdSetDepthCompareOpEXT.unwrap_unchecked())(
                 vk_command_buffer,
                 vk_compare_op_from_wined3d((*d).desc.depth_func),
@@ -5416,7 +5622,7 @@ pub unsafe extern "C" fn wined3d_context_vk_apply_draw_state(context_vk: *mut wi
             if stencil_enable != 0 {
                 ((*vk_info).vk_ops.vkCmdSetStencilOpEXT.unwrap_unchecked())(
                     vk_command_buffer,
-                    VK_STENCIL_FACE_FRONT_BIT,
+                    VK_STENCIL_FACE_FRONT_BIT as VkStencilFaceFlags,
                     vk_stencil_op_from_wined3d((*d).desc.front.fail_op),
                     vk_stencil_op_from_wined3d((*d).desc.front.pass_op),
                     vk_stencil_op_from_wined3d((*d).desc.front.depth_fail_op),
@@ -5424,7 +5630,7 @@ pub unsafe extern "C" fn wined3d_context_vk_apply_draw_state(context_vk: *mut wi
                 );
                 ((*vk_info).vk_ops.vkCmdSetStencilOpEXT.unwrap_unchecked())(
                     vk_command_buffer,
-                    VK_STENCIL_FACE_BACK_BIT,
+                    VK_STENCIL_FACE_BACK_BIT as VkStencilFaceFlags,
                     vk_stencil_op_from_wined3d((*d).desc.back.fail_op),
                     vk_stencil_op_from_wined3d((*d).desc.back.pass_op),
                     vk_stencil_op_from_wined3d((*d).desc.back.depth_fail_op),
@@ -5432,29 +5638,44 @@ pub unsafe extern "C" fn wined3d_context_vk_apply_draw_state(context_vk: *mut wi
                 );
                 ((*vk_info).vk_ops.vkCmdSetStencilCompareMask.unwrap_unchecked())(
                     vk_command_buffer,
-                    VK_STENCIL_FACE_FRONT_AND_BACK,
-                    (*d).desc.stencil_read_mask,
+                    VK_STENCIL_FACE_FRONT_AND_BACK as VkStencilFaceFlags,
+                    (*d).desc.stencil_read_mask as uint32_t,
                 );
                 ((*vk_info).vk_ops.vkCmdSetStencilWriteMask.unwrap_unchecked())(
                     vk_command_buffer,
-                    VK_STENCIL_FACE_FRONT_AND_BACK,
-                    (*d).desc.stencil_write_mask,
+                    VK_STENCIL_FACE_FRONT_AND_BACK as VkStencilFaceFlags,
+                    (*d).desc.stencil_write_mask as uint32_t,
                 );
             }
         } else {
-            ((*vk_info).vk_ops.vkCmdSetDepthTestEnableEXT.unwrap_unchecked())(vk_command_buffer, VK_TRUE);
-            ((*vk_info).vk_ops.vkCmdSetDepthWriteEnableEXT.unwrap_unchecked())(vk_command_buffer, VK_TRUE);
-            ((*vk_info).vk_ops.vkCmdSetDepthCompareOpEXT.unwrap_unchecked())(vk_command_buffer, VK_COMPARE_OP_LESS);
-            ((*vk_info).vk_ops.vkCmdSetStencilTestEnableEXT.unwrap_unchecked())(vk_command_buffer, VK_FALSE);
+            ((*vk_info).vk_ops.vkCmdSetDepthTestEnableEXT.unwrap_unchecked())(
+                vk_command_buffer,
+                VK_TRUE as VkBool32,
+            );
+            ((*vk_info).vk_ops.vkCmdSetDepthWriteEnableEXT.unwrap_unchecked())(
+                vk_command_buffer,
+                VK_TRUE as VkBool32,
+            );
+            ((*vk_info).vk_ops.vkCmdSetDepthCompareOpEXT.unwrap_unchecked())(
+                vk_command_buffer,
+                VK_COMPARE_OP_LESS as VkCompareOp,
+            );
+            ((*vk_info).vk_ops.vkCmdSetStencilTestEnableEXT.unwrap_unchecked())(
+                vk_command_buffer,
+                VK_FALSE as VkBool32,
+            );
         }
     }
 
     memset(
-        core::ptr::addr_of_mut!((*context_vk).c.dirty_graphics_states) as *mut ::core::ffi::c_void,
-        0,
-        core::mem::size_of::<[uint32_t; 13]>(),
+        &raw mut (*context_vk).c.dirty_graphics_states as *mut uint32_t as *mut ::core::ffi::c_void,
+        0 as ::core::ffi::c_int,
+        ::core::mem::size_of::<[uint32_t; 12]>() as size_t,
     );
-    (*context_vk).c.set_shader_update_mask(((*context_vk).c.shader_update_mask() & (1 << WINED3D_SHADER_TYPE_COMPUTE)) as _);
+    (*context_vk).c.set_shader_update_mask(
+        (*context_vk).c.shader_update_mask()
+            & ((1 << WINED3D_SHADER_TYPE_COMPUTE) as DWORD),
+    );
 
     return vk_command_buffer;
 }
@@ -5544,96 +5765,432 @@ pub unsafe extern "C" fn wined3d_context_vk_apply_compute_state(context_vk: *mut
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_context_vk_init(context_vk: *mut wined3d_context_vk, swapchain: *mut wined3d_swapchain) -> HRESULT {
-    let mut command_pool_info: VkCommandPoolCreateInfo = core::mem::zeroed();
-    let mut vk_info: *const wined3d_vk_info = core::ptr::null();
-    let mut adapter_vk: *mut wined3d_adapter_vk = core::ptr::null_mut();
-    let mut device_vk: *mut wined3d_device_vk = core::ptr::null_mut();
-    let mut vr: VkResult;
+    let mut vk_info: *const wined3d_vk_info = core::ptr::null::<wined3d_vk_info>();
+    let mut device_vk: *mut wined3d_device_vk = core::ptr::null_mut::<wined3d_device_vk>();
 
-    memset(
-        context_vk as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        core::mem::size_of::<wined3d_context_vk>() as size_t,
-    );
-    wined3d_context_init(&raw mut (*context_vk).c, swapchain);
+    memset(context_vk as *mut core::ffi::c_void, 0 as core::ffi::c_int, core::mem::size_of::<wined3d_context_vk>() as size_t);
+    wined3d_context_init(core::ptr::addr_of_mut!((*context_vk).c), swapchain);
     device_vk = wined3d_device_vk((*swapchain).device);
-    adapter_vk = wined3d_adapter_vk((*device_vk).d.adapter);
-    vk_info = &raw mut (*adapter_vk).vk_info;
+    vk_info = core::ptr::addr_of!((*device_vk).vk_info);
     (*context_vk).vk_info = vk_info;
 
-    command_pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    command_pool_info.pNext = core::ptr::null::<::core::ffi::c_void>();
-    command_pool_info.flags = (VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT) as VkCommandPoolCreateFlags;
-    command_pool_info.queueFamilyIndex = (*device_vk).vk_queue_family_index;
-    vr = (*vk_info)
-        .vk_ops
-        .vkCreateCommandPool
-        .unwrap_unchecked()(
-        (*device_vk).vk_device,
-        &raw mut command_pool_info,
-        core::ptr::null::<VkAllocationCallbacks>(),
-        &raw mut (*context_vk).vk_command_pool,
+    (*context_vk).vk_command_pool = create_command_pool(
+        device_vk,
+        vk_info,
+        (*device_vk).graphics_queue.vk_queue_family_index,
     );
-    if (vr as ::core::ffi::c_int) < 0 {
-        ERR!(
-            "Failed to create Vulkan command pool, vr %s.\n",
-            wined3d_debug_vkresult(vr)
-        );
-        wined3d_context_cleanup(&raw mut (*context_vk).c);
+    if (*context_vk).vk_command_pool == 0 {
+        wined3d_context_cleanup(core::ptr::addr_of_mut!((*context_vk).c));
         return E_FAIL;
     }
     (*context_vk).current_command_buffer.id = 1 as uint64_t;
 
+    if !(*device_vk).decode_queue.vk_queue.is_null() && {
+        (*context_vk).decode_pool.vk_pool = create_command_pool(
+            device_vk,
+            vk_info,
+            (*device_vk).decode_queue.vk_queue_family_index,
+        );
+        (*context_vk).decode_pool.vk_pool == 0
+    } {
+        (*vk_info)
+            .vk_ops
+            .vkDestroyCommandPool
+            .unwrap_unchecked()(
+            (*device_vk).vk_device,
+            (*context_vk).vk_command_pool,
+            core::ptr::null::<VkAllocationCallbacks>(),
+        );
+        wined3d_context_cleanup(core::ptr::addr_of_mut!((*context_vk).c));
+        return E_FAIL;
+    }
+
     wined3d_context_vk_init_graphics_pipeline_key(context_vk);
 
-    list_init(&raw mut (*context_vk).render_pass_queries);
-    list_init(&raw mut (*context_vk).active_queries);
-    list_init(&raw mut (*context_vk).completed_query_pools);
-    list_init(&raw mut (*context_vk).free_occlusion_query_pools);
-    list_init(&raw mut (*context_vk).free_timestamp_query_pools);
-    list_init(&raw mut (*context_vk).free_pipeline_statistics_query_pools);
-    list_init(&raw mut (*context_vk).free_stream_output_statistics_query_pools);
+    list_init(core::ptr::addr_of_mut!((*context_vk).render_pass_queries));
+    list_init(core::ptr::addr_of_mut!((*context_vk).active_queries));
+    list_init(core::ptr::addr_of_mut!((*context_vk).completed_query_pools));
+    list_init(core::ptr::addr_of_mut!((*context_vk).free_occlusion_query_pools));
+    list_init(core::ptr::addr_of_mut!((*context_vk).free_timestamp_query_pools));
+    list_init(core::ptr::addr_of_mut!((*context_vk).free_pipeline_statistics_query_pools));
+    list_init(core::ptr::addr_of_mut!((*context_vk).free_stream_output_statistics_query_pools));
 
     wine_rb_init(
-        &raw mut (*context_vk).render_passes,
+        core::ptr::addr_of_mut!((*context_vk).render_passes),
         Some(
             wined3d_render_pass_vk_compare
-                as unsafe extern "C" fn(
-                    *const ::core::ffi::c_void,
-                    *const rb_entry,
-                ) -> ::core::ffi::c_int,
+                as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int,
         ),
     );
     wine_rb_init(
-        &raw mut (*context_vk).pipeline_layouts,
+        core::ptr::addr_of_mut!((*context_vk).pipeline_layouts),
         Some(
             wined3d_pipeline_layout_vk_compare
-                as unsafe extern "C" fn(
-                    *const ::core::ffi::c_void,
-                    *const rb_entry,
-                ) -> ::core::ffi::c_int,
+                as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int,
         ),
     );
     wine_rb_init(
-        &raw mut (*context_vk).graphics_pipelines,
+        core::ptr::addr_of_mut!((*context_vk).graphics_pipelines),
         Some(
             wined3d_graphics_pipeline_vk_compare
-                as unsafe extern "C" fn(
-                    *const ::core::ffi::c_void,
-                    *const rb_entry,
-                ) -> ::core::ffi::c_int,
+                as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int,
         ),
     );
     wine_rb_init(
-        &raw mut (*context_vk).bo_slab_available,
+        core::ptr::addr_of_mut!((*context_vk).bo_slab_available),
         Some(
             wined3d_bo_slab_vk_compare
-                as unsafe extern "C" fn(
-                    *const ::core::ffi::c_void,
-                    *const rb_entry,
-                ) -> ::core::ffi::c_int,
+                as unsafe extern "C" fn(*const core::ffi::c_void, *const rb_entry) -> core::ffi::c_int,
         ),
     );
 
-    return WINED3D_OK;
+    WINED3D_OK
+}
+
+unsafe extern "C" fn vk_polygon_mode_from_wined3d(mode: wined3d_fill_mode) -> VkPolygonMode {
+    match mode as ::core::ffi::c_uint {
+        WINED3D_FILL_POINT => return VK_POLYGON_MODE_POINT,
+        WINED3D_FILL_SOLID => return VK_POLYGON_MODE_FILL,
+        WINED3D_FILL_WIREFRAME => return VK_POLYGON_MODE_LINE,
+        _ => {
+            WINE_FIXME!("Unhandled fill mode %#x.\n", mode as ::core::ffi::c_uint);
+            return VK_POLYGON_MODE_FILL;
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_context_vk_destroy_vk_video_session(context_vk: *mut wined3d_context_vk, vk_video_session: VkPipeline, command_buffer_id: uint64_t) {
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+    let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
+    let mut o: *mut wined3d_retired_object_vk = core::ptr::null_mut();
+
+    if (*context_vk).completed_command_buffer_id >= command_buffer_id {
+        ((*vk_info).vk_ops.vkDestroyVideoSessionKHR.unwrap_unchecked())((*device_vk).vk_device, vk_video_session, core::ptr::null());
+        return;
+    }
+
+    o = wined3d_context_vk_get_retired_object_vk(context_vk);
+    if o.is_null() {
+        ERR!(
+            b"Leaking video session 0x%s.\n\0".as_ptr() as PCHAR,
+            wine_dbgstr_longlong(vk_video_session),
+        );
+        return;
+    }
+
+    (*o).type_ = WINED3D_RETIRED_VIDEO_SESSION_VK;
+    (*o).u.vk_video_session = vk_video_session;
+    (*o).command_buffer_id = command_buffer_id;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_context_vk_destroy_vk_video_parameters(context_vk: *mut wined3d_context_vk, vk_video_parameters: VkVideoSessionParametersKHR, command_buffer_id: uint64_t) {
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+    let vk_info = (*context_vk).vk_info;
+    let mut o: *mut wined3d_retired_object_vk;
+
+    if (*context_vk).completed_command_buffer_id >= command_buffer_id {
+        ((*vk_info).vk_ops.vkDestroyVideoSessionParametersKHR.unwrap_unchecked())(
+            (*device_vk).vk_device,
+            vk_video_parameters,
+            core::ptr::null_mut(),
+        );
+        return;
+    }
+
+    o = wined3d_context_vk_get_retired_object_vk(context_vk);
+    if o.is_null() {
+        ERR!(
+            b"Leaking video parameters 0x%s.\n\0".as_ptr() as PCHAR,
+            wine_dbgstr_longlong(vk_video_parameters),
+        );
+        return;
+    }
+
+    (*o).type_ = WINED3D_RETIRED_VIDEO_PARAMETERS_VK;
+    (*o).u.vk_video_parameters = vk_video_parameters;
+    (*o).command_buffer_id = command_buffer_id;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_context_vk_destroy_va_decoder(context_vk: *mut wined3d_context_vk, handle: uint64_t, command_buffer_id: uint64_t) {
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+    let mut o: *mut wined3d_retired_object_vk;
+
+    if (*context_vk).completed_command_buffer_id >= command_buffer_id {
+        wined3d_decoder_va_vk_destroy_va_decoder(device_vk, handle);
+        return;
+    }
+
+    o = wined3d_context_vk_get_retired_object_vk(context_vk);
+    if o.is_null() {
+        ERR!("Leaking VA decoder 0x%s.\n", wine_dbgstr_longlong(handle));
+        return;
+    }
+
+    (*o).type_ = WINED3D_RETIRED_DECODER_VA_VK;
+    (*o).u.va_decoder = handle;
+    (*o).command_buffer_id = command_buffer_id;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_aux_command_pool_vk_get_buffer(context_vk: *mut wined3d_context_vk, pool: *mut wined3d_aux_command_pool_vk, buffer: *mut wined3d_aux_command_buffer_vk) -> bool {
+    let mut begin_info: VkCommandBufferBeginInfo = VkCommandBufferBeginInfo {
+        sType: VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        ..core::mem::zeroed()
+    };
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+    let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
+    let mut vr: VkResult;
+
+    if (*pool).buffer_count != 0 {
+        (*pool).buffer_count -= 1;
+        *buffer = *(*pool).buffers.add((*pool).buffer_count as usize);
+    } else {
+        let mut command_buffer_info: VkCommandBufferAllocateInfo = VkCommandBufferAllocateInfo {
+            sType: VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+            ..core::mem::zeroed()
+        };
+        let mut semaphore_info: VkSemaphoreCreateInfo = VkSemaphoreCreateInfo {
+            sType: VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
+            ..core::mem::zeroed()
+        };
+
+        vr = (*vk_info).vk_ops.vkCreateSemaphore.unwrap_unchecked()(
+            (*device_vk).vk_device,
+            &mut semaphore_info,
+            core::ptr::null(),
+            core::ptr::addr_of_mut!((*buffer).signal_semaphore),
+        );
+        if (vr as i32) < 0 {
+            ERR!("Failed to create signal_semaphore, vr %s.\n", wined3d_debug_vkresult(vr));
+            return false;
+        }
+
+        vr = (*vk_info).vk_ops.vkCreateSemaphore.unwrap_unchecked()(
+            (*device_vk).vk_device,
+            &mut semaphore_info,
+            core::ptr::null(),
+            core::ptr::addr_of_mut!((*buffer).wait_semaphore),
+        );
+        if (vr as i32) < 0 {
+            ERR!("Failed to create wait_semaphore, vr %s.\n", wined3d_debug_vkresult(vr));
+            (*vk_info).vk_ops.vkDestroySemaphore.unwrap_unchecked()(
+                (*device_vk).vk_device,
+                (*buffer).signal_semaphore,
+                core::ptr::null(),
+            );
+            return false;
+        }
+
+        command_buffer_info.commandPool = (*pool).vk_pool;
+        command_buffer_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        command_buffer_info.commandBufferCount = 1;
+        vr = (*vk_info).vk_ops.vkAllocateCommandBuffers.unwrap_unchecked()(
+            (*device_vk).vk_device,
+            &mut command_buffer_info,
+            core::ptr::addr_of_mut!((*buffer).vk_command_buffer),
+        );
+        if (vr as i32) < 0 {
+            WARN!("Failed to allocate Vulkan command buffer, vr %s.\n", wined3d_debug_vkresult(vr));
+            (*vk_info).vk_ops.vkDestroySemaphore.unwrap_unchecked()(
+                (*device_vk).vk_device,
+                (*buffer).signal_semaphore,
+                core::ptr::null(),
+            );
+            (*vk_info).vk_ops.vkDestroySemaphore.unwrap_unchecked()(
+                (*device_vk).vk_device,
+                (*buffer).wait_semaphore,
+                core::ptr::null(),
+            );
+            return false;
+        }
+    }
+
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vr = (*vk_info).vk_ops.vkBeginCommandBuffer.unwrap_unchecked()(
+        (*buffer).vk_command_buffer,
+        &mut begin_info,
+    );
+    if (vr as i32) < 0 {
+        WARN!("Failed to begin command buffer, vr %s.\n", wined3d_debug_vkresult(vr));
+        (*vk_info).vk_ops.vkFreeCommandBuffers.unwrap_unchecked()(
+            (*device_vk).vk_device,
+            (*pool).vk_pool,
+            1,
+            core::ptr::addr_of_mut!((*buffer).vk_command_buffer),
+        );
+        return false;
+    }
+
+    true
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_aux_command_pool_vk_retire_buffer(context_vk: *mut wined3d_context_vk, pool: *mut wined3d_aux_command_pool_vk, buffer: *const wined3d_aux_command_buffer_vk, command_buffer_id: uint64_t) {
+    let o: *mut wined3d_retired_object_vk = wined3d_context_vk_get_retired_object_vk(context_vk);
+    if o.is_null() {
+        ERR!(
+            b"Leaking auxiliary command buffer %p.\n\0".as_ptr() as PCHAR,
+            (*buffer).vk_command_buffer,
+        );
+        return;
+    }
+    (*o).type_ = WINED3D_RETIRED_AUX_COMMAND_BUFFER_VK;
+    (*o).u.aux_command_buffer.buffer = *buffer;
+    (*o).u.aux_command_buffer.pool = pool;
+    (*o).command_buffer_id = command_buffer_id;
+}
+
+unsafe extern "C" fn wined3d_aux_command_pool_vk_complete_buffer(
+    context_vk: *mut wined3d_context_vk,
+    pool: *mut wined3d_aux_command_pool_vk,
+    buffer: *const wined3d_aux_command_buffer_vk,
+) {
+    let device_vk = wined3d_device_vk((*context_vk).c.device);
+    let vk_info = (*context_vk).vk_info;
+
+    if wined3d_array_reserve(
+        core::ptr::addr_of_mut!((*pool).buffers) as *mut *mut core::ffi::c_void,
+        core::ptr::addr_of_mut!((*pool).buffers_size),
+        (*pool).buffer_count + 1,
+        core::mem::size_of::<wined3d_aux_command_buffer_vk>() as SIZE_T,
+    ) == 0
+    {
+        ((*vk_info).vk_ops.vkFreeCommandBuffers.unwrap_unchecked())(
+            (*device_vk).vk_device,
+            (*pool).vk_pool,
+            1,
+            core::ptr::addr_of!((*buffer).vk_command_buffer),
+        );
+        return;
+    }
+
+    let fresh = (*pool).buffer_count;
+    (*pool).buffer_count += 1;
+    *(*pool).buffers.add(fresh as usize) = *buffer;
+}
+
+unsafe extern "C" fn wined3d_aux_command_pool_vk_cleanup(
+    context_vk: *mut wined3d_context_vk,
+    pool: *mut wined3d_aux_command_pool_vk,
+) {
+    let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+    let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
+
+    let mut i: core::ffi::c_uint = 0;
+    while (i as u64) < ((*pool).buffer_count as u64) {
+        let buffer: *mut wined3d_aux_command_buffer_vk = (*pool).buffers.add(i as usize);
+
+        (*vk_info)
+            .vk_ops
+            .vkDestroySemaphore
+            .unwrap_unchecked()(
+            (*device_vk).vk_device,
+            (*buffer).wait_semaphore,
+            core::ptr::null(),
+        );
+        (*vk_info)
+            .vk_ops
+            .vkDestroySemaphore
+            .unwrap_unchecked()(
+            (*device_vk).vk_device,
+            (*buffer).signal_semaphore,
+            core::ptr::null(),
+        );
+        (*vk_info)
+            .vk_ops
+            .vkFreeCommandBuffers
+            .unwrap_unchecked()(
+            (*device_vk).vk_device,
+            (*pool).vk_pool,
+            1,
+            &raw mut (*buffer).vk_command_buffer,
+        );
+        i = i.wrapping_add(1);
+    }
+    (*vk_info)
+        .vk_ops
+        .vkDestroyCommandPool
+        .unwrap_unchecked()(
+        (*device_vk).vk_device,
+        (*pool).vk_pool,
+        core::ptr::null(),
+    );
+    free((*pool).buffers as *mut core::ffi::c_void);
+}
+
+unsafe extern "C" fn wined3d_graphics_pipeline_vk_uses_module(pipeline_vk: *const wined3d_graphics_pipeline_vk, vk_module: VkShaderModule) -> bool {
+    let mut i: ::core::ffi::c_uint = 0;
+
+    while i < (*pipeline_vk).key.pipeline_desc.stageCount {
+        if (*pipeline_vk).key.stages[i as usize].module == vk_module {
+            return true;
+        }
+        i = i.wrapping_add(1);
+    }
+
+    false
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_context_vk_remove_graphics_pipelines(context_vk: *mut wined3d_context_vk, vk_module: VkShaderModule) {
+    let mut pipeline_vk: *mut wined3d_graphics_pipeline_vk = core::ptr::null_mut::<wined3d_graphics_pipeline_vk>();
+    let mut entry: *mut rb_entry = core::ptr::null_mut::<rb_entry>();
+    let mut next: *mut rb_entry = core::ptr::null_mut::<rb_entry>();
+    entry = rb_head((*context_vk).graphics_pipelines.root);
+    while !entry.is_null() {
+        next = rb_next(entry);
+        pipeline_vk = (entry as *mut core::ffi::c_char)
+            .offset(-(0 as core::ffi::c_ulonglong as isize))
+            as *mut wined3d_graphics_pipeline_vk;
+        if !wined3d_graphics_pipeline_vk_uses_module(pipeline_vk, vk_module) {
+            entry = next;
+            continue;
+        }
+        if (*context_vk).graphics.vk_pipeline == (*pipeline_vk).vk_pipeline {
+            (*context_vk).graphics.vk_pipeline = VK_NULL_HANDLE as VkPipeline;
+        }
+        wine_rb_remove(&raw mut (*context_vk).graphics_pipelines, entry);
+        wined3d_context_vk_destroy_vk_pipeline(
+            context_vk,
+            (*pipeline_vk).vk_pipeline,
+            (*context_vk).current_command_buffer.id,
+        );
+        free(pipeline_vk as *mut core::ffi::c_void);
+        entry = next;
+    }
+}
+
+unsafe extern "C" fn create_command_pool(
+    device_vk: *mut wined3d_device_vk,
+    vk_info: *const wined3d_vk_info,
+    queue_family_index: uint32_t,
+) -> VkCommandPool {
+    let mut command_pool_info: VkCommandPoolCreateInfo = VkCommandPoolCreateInfo {
+        sType: VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        pNext: core::ptr::null(),
+        flags: 0,
+        queueFamilyIndex: 0,
+    };
+    let mut pool: VkCommandPool = 0;
+    let mut vr: VkResult;
+
+    command_pool_info.flags = (VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT) as VkCommandPoolCreateFlags;
+    command_pool_info.queueFamilyIndex = queue_family_index;
+    vr = ((*vk_info).vk_ops.vkCreateCommandPool.unwrap_unchecked())(
+        (*device_vk).vk_device,
+        core::ptr::addr_of_mut!(command_pool_info),
+        core::ptr::null(),
+        core::ptr::addr_of_mut!(pool),
+    );
+    if vr == VK_SUCCESS {
+        return pool;
+    }
+    ERR!(
+        b"Failed to create Vulkan command pool, vr %s.\n\0".as_ptr() as PCHAR,
+        wined3d_debug_vkresult(vr),
+    );
+    return VK_NULL_HANDLE as VkCommandPool;
 }

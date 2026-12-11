@@ -127,9 +127,14 @@ class TestFindVtblTables:
         names = [t.name for t in tables]
         assert len(names) == len(set(names)) == 10
         by_name = {t.name: t for t in tables}
-        # The DEFINITION line is recorded, not the forward-declaration line.
-        assert by_name["StorageInternalImpl_Vtbl"].line == 5487
-        assert by_name["TransactedSnapshotImpl_Vtbl"].line == 6397
+        # The DEFINITION line is recorded, not the forward-declaration line. Read from the
+        # file rather than pinned: every Wine sync of storage32.c moves them.
+        lines = STORAGE32_C.read_text(errors="replace").splitlines()
+        for name in ("StorageInternalImpl_Vtbl", "TransactedSnapshotImpl_Vtbl"):
+            hits = [i + 1 for i, line in enumerate(lines) if f"Vtbl {name}" in line]
+            assert len(hits) == 2  # the forward declaration, then the definition
+            assert by_name[name].line == hits[1]
+            assert lines[hits[1] - 1].rstrip().endswith("=")
 
     def test_internal_non_com_vtbl_resolves_from_the_c_header(self):
         """StorageBaseImplVtbl is ole32-internal (storage32.h), not a COM interface,
@@ -248,7 +253,8 @@ class TestRender:
         rust = render_vtbl_tables(STORAGE32_C)
         for t in find_vtbl_tables(STORAGE32_C):
             assert f"pub static {t.name}: {t.type_name} = {t.type_name} {{" in rust
-        assert "storage32.c:5209" in rust  # provenance comment
+        for t in find_vtbl_tables(STORAGE32_C):
+            assert f"storage32.c:{t.line} " in rust  # provenance comment, per table
 
     def test_all_oleaut32_targets_render(self):
         for c in ("connpt.c", "olefont.c", "olepicture.c", "olepropframe.c", "recinfo.c"):

@@ -206,10 +206,10 @@ pub unsafe extern "system" fn BmfdEnablePDEV(
 
 #[no_mangle]
 pub unsafe extern "system" fn BmfdCompletePDEV(dhpdev: DHPDEV, hdev: HDEV) {
-    // DbgPrint("BmfdCompletePDEV()\n");
+    DbgPrint(c"BmfdCompletePDEV()\n".as_ptr());
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn BmfdDisablePDEV(dhpdev: DHPDEV) {
-    // DbgPrint("BmfdDisablePDEV()\n");
+    DbgPrint(c"BmfdDisablePDEV()\n".as_ptr());
 }

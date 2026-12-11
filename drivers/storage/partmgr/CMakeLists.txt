@@ -5,8 +5,8 @@
 # DriverEntry + FDO PnP/power/layout IOCTLs, utils.c ForwardIrpAndForget +
 # IssueSyncIoControlRequest) is translated to Rust (sdk/lib/rust/partmgr-rust, kept on
 # disk per the never-delete rule). DriverEntry + all routines come from libpartmgr_rust.a.
-# guid.c (the DEFINE_GUID data the Rust modules reference as extern statics, and the C
-# TU the MODULE link needs) stays C. partmgr IS boot-loaded storage infra, so the bar
+# guid.c's GUIDs come from engine:ioevent/wdmguid and partmgr-rust/src/guid_data.rs
+# (`tools/codegen guid-port partmgr-cargo`), so no C is compiled. partmgr IS boot-loaded storage infra, so the bar
 # is a clean smoke boot ×3. Driver-private structs come from the gen_driver_types.sh
 # bindgen substrate (partmgr-rust/src/types.rs). Mirrors the pci-rust / processr cohab.
 
@@ -17,14 +17,11 @@ add_registry_inf(partmgr_reg.inf)
 # The C stays on disk, uncompiled.
 # The translated C, kept on disk:
 # partition.c / partmgr.c / utils.c bodies replaced by Rust (partmgr-rust), kept on
-# disk per the never-delete rule. guid.c (GUID data + the C TU) stays C.
+# disk per the never-delete rule. guid.c too (inert; see above).
 # list(APPEND SOURCE partition.c partmgr.c utils.c)  # replaced by Rust (partmgr-rust)
-# The C still compiled, in an OBJECT library whose compile the cargo link replays.
-add_library(partmgr_shims OBJECT guid.c)
-target_link_libraries(partmgr_shims PRIVATE libntoskrnl libhal)
 add_cargo_module(partmgr partmgr-cargo partmgr.sys
     KIND kernelmodedriver
     BODY_CRATE partmgr-rust
     DESTINATION reactos/system32/drivers
     NO_CAB
-    EXTRA_DEPENDS partmgr_shims psdk)
+    EXTRA_DEPENDS psdk)

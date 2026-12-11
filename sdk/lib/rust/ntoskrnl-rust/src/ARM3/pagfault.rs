@@ -530,11 +530,9 @@ unsafe fn MiZeroPfn(PageFrameNumber: PFN_NUMBER) {
     TempPte.set_page_frame_number((PageFrameNumber as usize) as PFN_NUMBER);
 
     if (*Pfn1).cache_attribute() == (MiWriteCombined) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_COMBINED(&mut TempPte);
+        MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
     } else if (*Pfn1).cache_attribute() == (MiNonCached) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_THROUGH(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     }
 
     MI_WRITE_VALID_PTE(ZeroPte, TempPte);
@@ -565,11 +563,9 @@ unsafe fn MiCopyPfn(DestPage: PFN_NUMBER, SrcPage: PFN_NUMBER) {
     TempPte.set_page_frame_number((DestPage as usize) as PFN_NUMBER);
 
     if (*DestPfn).cache_attribute() == (MiWriteCombined) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_COMBINED(&mut TempPte);
+        MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
     } else if (*DestPfn).cache_attribute() == (MiNonCached) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_THROUGH(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     }
 
     MI_WRITE_VALID_PTE(&mut (*SysPtes.add(0)), TempPte);
@@ -578,7 +574,7 @@ unsafe fn MiCopyPfn(DestPage: PFN_NUMBER, SrcPage: PFN_NUMBER) {
     TempPte.set_page_frame_number((SrcPage as usize) as PFN_NUMBER);
 
     if (*SrcPfn).cache_attribute() == (MiNonCached) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     }
 
     MI_WRITE_VALID_PTE(&mut (*SysPtes.add(1)), TempPte);
@@ -841,11 +837,9 @@ unsafe fn MiCompleteProtoPteFault(
     Protection &= !(MM_PROTECT_SPECIAL as ULONG_PTR);
 
     if (*Pfn1).cache_attribute() == (MiWriteCombined) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_COMBINED(&mut TempPte);
+        MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
     } else if (*Pfn1).cache_attribute() == (MiNonCached) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_THROUGH(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     }
 
     if Address < MmSystemRangeStart {

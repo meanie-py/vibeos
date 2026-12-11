@@ -99,13 +99,15 @@ pub struct WINE_REGSTOREINFO {
     pub certsToDelete: list,
     pub crlsToDelete: list,
     pub ctlsToDelete: list,
+    /// wine-11.x: signalled by RegNotifyChangeKeyValue, so a resync re-reads only on change
+    pub key_modified_event: HANDLE,
 }
 pub type PWINE_REGSTOREINFO = *mut WINE_REGSTOREINFO;
 
 // static void *regProvFuncs[] (14 entries; NULL slots are the *_PROPERTY_FUNC and READ_* slots)
 // `static mut` because raw pointers are not `Sync` and cannot live in an immutable `static`.
 
-unsafe extern "C" fn CRYPT_HashToStr(hash: *const BYTE, asciiHash: LPWSTR) {
+pub unsafe extern "C" fn CRYPT_HashToStr(hash: *const BYTE, asciiHash: LPWSTR) {
     let mut i: DWORD;
     assert!(!hash.is_null());
     assert!(!asciiHash.is_null());
@@ -333,63 +335,70 @@ unsafe extern "C" fn CRYPT_WriteSerializedToReg(key: HKEY, flags: DWORD, hash: *
     }
     return ret;
 }
-#[no_mangle]
-pub unsafe extern "C" fn CRYPT_SerializeContextsToReg(mut key: HKEY, mut flags: DWORD, mut contextInterface: *const WINE_CONTEXT_INTERFACE, mut memStore: HCERTSTORE) -> BOOL {
+/// wine-11.x: remove one context's key (shared with rootstore's import).
+pub unsafe extern "C" fn CRYPT_RegDeleteFromReg(key: HKEY, sha1_hash: *const BYTE) {
+    let mut hash: [WCHAR; 20 * 2 + 1] = [0; 20 * 2 + 1];
+
+    CRYPT_HashToStr(sha1_hash, hash.as_mut_ptr());
+    TRACE!("Removing %s\n", debugstr_w(hash.as_ptr()));
+    RegDeleteKeyW(key, hash.as_ptr());
+}
+
+/// wine-11.x: write one context under its SHA-1 hash.
+pub unsafe extern "C" fn CRYPT_SerializeContextToReg(
+    key: HKEY,
+    flags: DWORD,
+    context_iface: *const WINE_CONTEXT_INTERFACE,
+    context: *const ::core::ffi::c_void,
+) -> BOOL {
+    let mut hash: [BYTE; 20] = [0; 20];
+    let mut hash_size: DWORD = core::mem::size_of::<[BYTE; 20]>() as DWORD;
+    let mut size: DWORD = 0;
+    let buf: *mut BYTE;
+    let ret: BOOL;
+
+    if (*context_iface).getProp.unwrap_unchecked()(
+        context,
+        CERT_HASH_PROP_ID as DWORD,
+        hash.as_mut_ptr() as *mut ::core::ffi::c_void,
+        &raw mut hash_size,
+    ) == 0
+    {
+        return FALSE as BOOL;
+    }
+
+    (*context_iface).serialize.unwrap_unchecked()(context, 0, core::ptr::null_mut(), &raw mut size);
+    if size == 0 {
+        return FALSE as BOOL;
+    }
+
+    buf = CryptMemAlloc(size) as *mut BYTE;
+    if buf.is_null() {
+        return FALSE as BOOL;
+    }
+
+    if (*context_iface).serialize.unwrap_unchecked()(context, 0, buf, &raw mut size) == 0 {
+        CryptMemFree(buf as LPVOID);
+        return FALSE as BOOL;
+    }
+    ret = CRYPT_WriteSerializedToReg(key, flags, hash.as_mut_ptr(), buf as *const BYTE, size);
+    CryptMemFree(buf as LPVOID);
+    return ret;
+}
+
+pub(crate) unsafe extern "C" fn CRYPT_SerializeContextsToReg(
+    key: HKEY,
+    flags: DWORD,
+    contextInterface: *const WINE_CONTEXT_INTERFACE,
+    memStore: HCERTSTORE,
+) -> BOOL {
     let mut context: *const ::core::ffi::c_void = ::core::ptr::null::<::core::ffi::c_void>();
-    let mut ret: BOOL = 0;
+    let mut ret: BOOL;
     loop {
-        context = (*contextInterface)
-            .enumContextsInStore
-            .unwrap_unchecked()(memStore, context);
-        if !context.is_null() {
-            let mut hash: [BYTE; 20] = [0; 20];
-            let mut hashSize: DWORD = ::core::mem::size_of::<[BYTE; 20]>() as DWORD;
-            ret = (*contextInterface)
-                .getProp
-                .unwrap_unchecked()(
-                context,
-                CERT_HASH_PROP_ID as DWORD,
-                ::core::ptr::addr_of_mut!(hash) as *mut BYTE as *mut ::core::ffi::c_void,
-                ::core::ptr::addr_of_mut!(hashSize),
-            );
-            if ret != 0 {
-                let mut size: DWORD = 0 as DWORD;
-                let mut buf: LPBYTE = ::core::ptr::null_mut::<BYTE>();
-                ret = (*contextInterface)
-                    .serialize
-                    .unwrap_unchecked()(
-                    context,
-                    0 as DWORD,
-                    ::core::ptr::null_mut::<BYTE>(),
-                    ::core::ptr::addr_of_mut!(size),
-                );
-                if size != 0 {
-                    buf = CryptMemAlloc(size as ULONG) as LPBYTE;
-                }
-                if !buf.is_null() {
-                    ret = (*contextInterface)
-                        .serialize
-                        .unwrap_unchecked()(
-                        context,
-                        0 as DWORD,
-                        buf as *mut BYTE,
-                        ::core::ptr::addr_of_mut!(size),
-                    );
-                    if ret != 0 {
-                        ret = CRYPT_WriteSerializedToReg(
-                            key,
-                            flags,
-                            ::core::ptr::addr_of_mut!(hash) as *mut BYTE,
-                            buf as *const BYTE,
-                            size,
-                        );
-                    }
-                }
-                CryptMemFree(buf as LPVOID);
-            }
-        } else {
-            ret = TRUE as BOOL;
-        }
+        context = (*contextInterface).enumContextsInStore.unwrap_unchecked()(memStore, context);
+        ret = (context.is_null()
+            || CRYPT_SerializeContextToReg(key, flags, contextInterface, context) != 0)
+            as BOOL;
         if !(ret != 0 && !context.is_null()) {
             break;
         }
@@ -434,8 +443,6 @@ unsafe extern "C" fn CRYPT_RegWriteToReg(store: *mut WINE_REGSTOREINFO) -> BOOL 
             if !listToDelete[i as usize].is_null() {
                 let mut toDelete: *mut WINE_HASH_TO_DELETE = core::ptr::null_mut();
                 let mut next: *mut WINE_HASH_TO_DELETE = core::ptr::null_mut();
-                let mut asciiHash: [WCHAR; 20 * 2 + 1] =
-                    [0; 20 * 2 + 1];
 
                 EnterCriticalSection(core::ptr::addr_of_mut!((*store).cs));
                 toDelete = ((*listToDelete[i as usize]).next as *mut u8).sub(
@@ -445,18 +452,7 @@ unsafe extern "C" fn CRYPT_RegWriteToReg(store: *mut WINE_REGSTOREINFO) -> BOOL 
                     core::mem::offset_of!(WINE_HASH_TO_DELETE, entry),
                 ) as *mut WINE_HASH_TO_DELETE;
                 while core::ptr::addr_of_mut!((*toDelete).entry) != listToDelete[i as usize] {
-                    let mut rc: LONG = 0;
-
-                    CRYPT_HashToStr(
-                        core::ptr::addr_of_mut!((*toDelete).hash) as *const BYTE,
-                        asciiHash.as_mut_ptr() as LPWSTR,
-                    );
-
-                    rc = RegDeleteKeyW(key, asciiHash.as_mut_ptr() as LPCWSTR) as LONG;
-                    if rc != ERROR_SUCCESS as LONG && rc != ERROR_FILE_NOT_FOUND as LONG {
-                        SetLastError(rc as DWORD);
-                        ret = FALSE as BOOL;
-                    }
+                    CRYPT_RegDeleteFromReg(key, core::ptr::addr_of!((*toDelete).hash) as *const BYTE);
                     list_remove(core::ptr::addr_of_mut!((*toDelete).entry));
                     CryptMemFree(toDelete as LPVOID);
                     toDelete = next;
@@ -498,11 +494,12 @@ unsafe extern "C" fn CRYPT_RegFlushStore(store: *mut WINE_REGSTOREINFO, force: B
 unsafe extern "system" fn CRYPT_RegCloseStore(hCertStore: HCERTSTORE, dwFlags: DWORD) {
     let mut store: *mut WINE_REGSTOREINFO = hCertStore as *mut WINE_REGSTOREINFO;
     TRACE!("(%p, %08lx)\n", store, dwFlags);
-    if dwFlags != 0 {
+    if (dwFlags & !CERT_CLOSE_STORE_FORCE_FLAG) != 0 {
         FIXME!("Unimplemented flags: %08lx\n", dwFlags);
     }
-    CRYPT_RegFlushStore(store, (FALSE) as BOOL);
+    CRYPT_RegFlushStore(store, (dwFlags & CERT_CLOSE_STORE_FORCE_FLAG) as BOOL);
     RegCloseKey((*store).key);
+    CloseHandle((*store).key_modified_event);
     (*(*store).cs.DebugInfo).__bindgen_anon_1.Spare[0 as usize] = 0;
     DeleteCriticalSection(core::ptr::addr_of_mut!((*store).cs));
     CryptMemFree(store as LPVOID);
@@ -618,18 +615,32 @@ unsafe extern "system" fn CRYPT_RegControl(
 
     match dwCtrlType {
         CERT_STORE_CTRL_RESYNC => {
-            let memStore: HCERTSTORE = CertOpenStore(
-                CERT_STORE_PROV_MEMORY,
-                0,
-                0,
-                CERT_STORE_CREATE_NEW_FLAG,
-                core::ptr::null_mut(),
-            );
-
+            EnterCriticalSection(core::ptr::addr_of_mut!((*store).cs));
             CRYPT_RegFlushStore(store, (FALSE) as BOOL);
-            CRYPT_RegReadFromReg((*store).key, memStore, CERT_STORE_ADD_REPLACE_EXISTING);
-            I_CertUpdateStore((*store).memStore, memStore, 0, 0);
-            CertCloseStore(memStore, 0);
+            // wine-11.x: re-read only when the key changed since the last read
+            if WaitForSingleObject((*store).key_modified_event, 0) != WAIT_TIMEOUT {
+                let memStore: HCERTSTORE = CertOpenStore(
+                    CERT_STORE_PROV_MEMORY,
+                    0,
+                    0,
+                    CERT_STORE_CREATE_NEW_FLAG,
+                    core::ptr::null_mut(),
+                );
+                if RegNotifyChangeKeyValue(
+                    (*store).key,
+                    TRUE as BOOL,
+                    REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET,
+                    (*store).key_modified_event,
+                    TRUE as BOOL,
+                ) != 0
+                {
+                    WINE_ERR!("RegNotifyChangeKeyValue failed.\n");
+                }
+                CRYPT_RegReadFromReg((*store).key, memStore, CERT_STORE_ADD_REPLACE_EXISTING);
+                I_CertUpdateStore((*store).memStore, memStore, 0, 0);
+                CertCloseStore(memStore, 0);
+            }
+            LeaveCriticalSection(core::ptr::addr_of_mut!((*store).cs));
         }
         CERT_STORE_CTRL_COMMIT => {
             ret = CRYPT_RegFlushStore(
@@ -714,6 +725,18 @@ pub unsafe extern "C" fn CRYPT_RegOpenStore(hCryptProv: HCRYPTPROV, dwFlags: DWO
                     list_init(core::ptr::addr_of_mut!((*regInfo).certsToDelete));
                     list_init(core::ptr::addr_of_mut!((*regInfo).crlsToDelete));
                     list_init(core::ptr::addr_of_mut!((*regInfo).ctlsToDelete));
+                    (*regInfo).key_modified_event =
+                        CreateEventW(core::ptr::null_mut(), FALSE as BOOL, FALSE as BOOL, core::ptr::null());
+                    if RegNotifyChangeKeyValue(
+                        (*regInfo).key,
+                        TRUE as BOOL,
+                        REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET,
+                        (*regInfo).key_modified_event,
+                        TRUE as BOOL,
+                    ) != 0
+                    {
+                        WINE_ERR!("RegNotifyChangeKeyValue failed.\n");
+                    }
                     CRYPT_RegReadFromReg(
                         (*regInfo).key,
                         (*regInfo).memStore,

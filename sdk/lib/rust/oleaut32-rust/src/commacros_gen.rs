@@ -7,7 +7,7 @@
 //!
 //! ```sh
 //! COM='IUnknown,IDispatch,IRecordInfo,IClassFactory,IClassFactory2,IMoniker,IRunningObjectTable,IPSFactoryBuffer,IMalloc,IEnumConnections,IEnumConnectionPoints,IEnumOleUndoUnits,IEnumVARIANT,IPersistMemory,IPropertyBag,IAdviseSinkEx,ITypeComp,ITypeInfo,ITypeInfo2,ITypeLib,ITypeLib2,IConnectionPoint,IConnectionPointContainer,IFont,IFontDisp,IFontEventsDisp,IPicture,IPictureDisp,IPersist,IPersistStream,IPersistStreamInit,IPersistPropertyBag,IPropertyNotifySink,IPropertyPage,IPropertyPageSite,IStream,IBindCtx'
-//! WIC='IWICBitmapSource,IWICBitmapDecoder,IWICBitmapFrameDecode,IWICImagingFactory,IWICStream'
+//! WIC='IWICBitmapSource,IWICBitmapDecoder,IWICBitmapFrameDecode,IWICImagingFactory,IWICStream,IWICPalette'
 //! for a in i386 amd64 arm64; do
 //!   tools/gen_commacros.py --bindgen sdk/lib/rust/com-sys/src/bindgen_$a.rs --only "$COM" -o /tmp/com_$a.rs
 //!   tools/gen_commacros.py --bindgen sdk/lib/rust/oleaut32-rust/src/win_sys_$a.rs --only "$WIC" -o /tmp/wic_$a.rs

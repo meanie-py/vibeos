@@ -1,5 +1,0 @@
-# lfbbvid_shims (i386), from cmake's compile of it: tools/cargo_cell_gen.py --clib-recipes
-c	drivers/base/bootvid/framebuf/bootvid.c	@build/drivers/base/bootvid drivers/base/bootvid @std sdk/lib/pseh/include vendor/opengl-headers/include vendor/libdxg/include	-std=gnu99 @core	MODULE_HEADER="framebuf/framebuf.h" WINVER=0x502 _WIN32_WINNT=0x502
-c	drivers/base/bootvid/console.c	@build/drivers/base/bootvid drivers/base/bootvid @std sdk/lib/pseh/include vendor/opengl-headers/include vendor/libdxg/include	-std=gnu99 @core	MODULE_HEADER="framebuf/framebuf.h" WINVER=0x502 _WIN32_WINNT=0x502
-c	drivers/base/bootvid/common.c	@build/drivers/base/bootvid drivers/base/bootvid @std sdk/lib/pseh/include vendor/opengl-headers/include vendor/libdxg/include	-std=gnu99 @core	MODULE_HEADER="framebuf/framebuf.h" WINVER=0x502 _WIN32_WINNT=0x502
-c	drivers/base/bootvid/fontdata.c	@build/drivers/base/bootvid drivers/base/bootvid @std sdk/lib/pseh/include vendor/opengl-headers/include vendor/libdxg/include	-std=gnu99 @core	MODULE_HEADER="framebuf/framebuf.h" WINVER=0x502 _WIN32_WINNT=0x502

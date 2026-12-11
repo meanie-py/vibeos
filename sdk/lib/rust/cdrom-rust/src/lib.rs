@@ -91,6 +91,7 @@ pub mod zpodd;
 pub mod cshim; // rust_dbgprint_shim.c (the C glue the first flip left), Haiku 5.5 $0.05
 // data.c's tables (the hack list, WDF context type infos), from `rustconv data-port`.
 pub mod data;
+pub mod guid_data; // generated: tools/codegen guid-port cdrom-cargo
 
 /// Write `<prefix><num>\0` as a UTF-16 string into `dst` (capacity `cch` u16 units).
 ///

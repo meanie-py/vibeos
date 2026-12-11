@@ -396,6 +396,16 @@
     [
       ".",
       ".",
+      "tools/test_wine_pin.py"
+    ],
+    [
+      ".",
+      ".",
+      "tools/test_flipped_upstream_drift.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_pe_equiv.py"
     ],
     [
@@ -502,6 +512,11 @@
       ".",
       ".",
       "tools/test_scanner_controls.py"
+    ],
+    [
+      ".",
+      ".",
+      "tools/test_case_patterns.py"
     ],
     [
       ".",

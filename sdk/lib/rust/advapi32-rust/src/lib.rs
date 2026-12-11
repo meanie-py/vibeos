@@ -147,5 +147,7 @@ pub mod service_scm;
 pub mod wine_security;
 #[path = "reg/reg.rs"]
 pub mod reg_reg;
+#[path = "reg/reg_vista.rs"]
+pub mod reg_vista;
 #[path = "service/rpc.rs"]
 pub mod service_rpc;

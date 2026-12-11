@@ -24,13 +24,13 @@
 //! undecorated form and hard-fails (rustconv/__main__.py).
 use crate::prelude::*;
 
-/// `UNIMPLEMENTED` (reactos/debug.h) is `__NOTICE(WARNING, "is UNIMPLEMENTED!\n")` — a
-/// DbgPrint that FALLS THROUGH; it neither blocks nor returns. Kept as a macro and never an
-/// out-of-line no-op fn: an out-of-line no-op is an optimization barrier that uncloaks
-/// latent ABI mismatches into `ud2` (field manual §9.65). Compare the dhcpcsvc bug where the
+/// `UNIMPLEMENTED` here is wine/debug.h's, not reactos/debug.h's: iphlpapi_private.h includes
+/// only <wine/debug.h>, so it is `WINE_FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)` on this
+/// TU's `iphlpapi` channel. It FALLS THROUGH; it neither blocks nor returns. Kept as a macro
+/// and never an out-of-line no-op fn (field manual §9.65). Compare the dhcpcsvc bug where the
 /// same macro was translated as `loop {}` and hung the caller forever.
 macro_rules! UNIMPLEMENTED {
-    () => {};
+    () => { ::win32macros_rust::WINE_UNIMPLEMENTED!() };
 }
 
 #[no_mangle]

@@ -1,0 +1,43 @@
+# shell32 (dll/win32/shell32 -> shell32-rust): the known-folder table behind
+# SHGetKnownFolderPath / SHGetFolderPathW (shellpath.c's CSIDL_Data). No oracle: shell32 is
+# the system's, so the expectations state what the C computes (probes/knownfolders.c).
+# The C's SHGetKnownFolderPath is csidl_from_id() over that table, then
+# SHGetFolderPathAndSubDirW; KnownFolderManager's FolderDescriptions read is unreachable here
+# (shellole.c's class table is #ifndef __REACTOS__).
+module: shell32
+variants:
+  rust: '%SystemRoot%\bin\modrun\knownfolders.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/knownfolders-{arch}.exe', dest: bin/modrun/knownfolders.exe}
+cases:
+  # Rows 0x00-0x3e. Their paths come from the registry's User Shell Folders first, so these
+  # are what explorer's desktop and Start menu resolve through.
+  - id: classic
+    expect:
+      - 'csidl desktop 00000000 %USERPROFILE%\Desktop'
+      - 'csidl personal 00000000 %USERPROFILE%\Documents'
+      - 'csidl appdata 00000000 %USERPROFILE%\AppData\Roaming'
+      - 'csidl local_appdata 00000000 %USERPROFILE%\AppData\Local'
+      - 'csidl startmenu 00000000 %USERPROFILE%\AppData\Roaming\Microsoft\Windows\Start Menu'
+      - 'csidl programs 00000000 %USERPROFILE%\AppData\Roaming\Microsoft\Windows\Start Menu\Programs'
+      - 'csidl common_startmenu 00000000 %ALLUSERSPROFILE%\Microsoft\Windows\Start Menu'
+      - 'csidl common_appdata 00000000 %ALLUSERSPROFILE%'
+      - 'csidl fonts 00000000 %SystemRoot%\Fonts'
+      - 'csidl system 00000000 %SystemRoot%\System32'
+      - 'known desktop 00000000 %USERPROFILE%\Desktop'
+      - 'known documents 00000000 %USERPROFILE%\Documents'
+      - 'known roamingappdata 00000000 %USERPROFILE%\AppData\Roaming'
+      - 'known programdata 00000000 %ALLUSERSPROFILE%'
+      - 'probe done'
+    timeout: 120
+  # Rows 0x3f.. (Vista+ folders with no classic CSIDL). Upstream's Wine-11.16 sync of
+  # shellpath.c (fe98aaf5443) compiled them in for ReactOS; before it they were
+  # #ifndef __REACTOS__, and shell32-rust still has the pre-sync 63-row table, so every one
+  # of these is 80070002 (ERROR_FILE_NOT_FOUND). Downloads in the C: parent FOLDERID_Profile
+  # (root, CSIDL_Type_User -> %USERPROFILE%) + path "Downloads".
+  - id: vista
+    expect:
+      - 'known downloads 00000000 %USERPROFILE%\Downloads'
+      - 'probe done'
+    xfail: "shell32-rust's CSIDL table predates upstream's Wine-11.16 shellpath.c sync: no rows past 0x3e (Downloads, SavedGames, Links, ... return 80070002)"
+    timeout: 120

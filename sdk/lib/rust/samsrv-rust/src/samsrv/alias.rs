@@ -227,6 +227,16 @@ pub unsafe extern "C" fn SampGetMembersInAlias(
             KEY_READ as ACCESS_MASK,
             &mut MembersKeyHandle,
         );
+        // An alias has no Members key until its first member is added (alias creation does
+        // not make one; SampRemoveMemberFromAlias deletes it with the last member). alias.c
+        // fails here, so an alias that never had a member, or whose last member was removed,
+        // could be neither listed nor deleted; no key is no members.
+        if Status == STATUS_OBJECT_NAME_NOT_FOUND {
+            *MemberCount = 0;
+            *MemberArray = core::ptr::null_mut();
+            Status = STATUS_SUCCESS;
+            break 'done;
+        }
         if !NT_SUCCESS(Status) {
             ERR!("SampRegOpenKey failed with status 0x%08lx\n", Status);
             break 'done;
@@ -321,6 +331,11 @@ pub unsafe extern "C" fn SampRemoveAllMembersFromAlias(
             KEY_READ,
             &mut MembersKeyHandle,
         );
+        // No Members key is an alias with no members: nothing to remove (alias.c fails
+        // here, which made such an alias undeletable; see SampGetMembersInAlias).
+        if s == STATUS_OBJECT_NAME_NOT_FOUND {
+            break 'done STATUS_SUCCESS;
+        }
         if !NT_SUCCESS(s) {
             ERR!(
                 "SampRegOpenKey failed (Status 0x%08lx)\n",

@@ -7,11 +7,10 @@ add_definitions(-DSUPPORT_UXTHEME)
 # check-list control it is built around. Plain Win32 — dialog procs, a custom window class, and
 # one COM consumer (IDsObjectPicker, the "Select Users or Groups" dialog).
 #
-# guid.c stays C ON PURPOSE and is NOT a translation left behind. It is `#include <initguid.h>`
-# and nothing else — it says so itself, "NO CODE HERE, THIS IS JUST REQUIRED FOR THE GUID
-# DEFINITIONS". The GUID bytes are emitted by the DEFINE_GUID macros as the preprocessor walks
-# aclui.h/objsel.h, so there is no function for `rustconv translate` to buy and no way to write
-# the file in Rust that is not re-typing the same constants by hand.
+# guid.c is `#include <initguid.h>` and nothing else: the DEFINE_GUIDs of aclui.h/objsel.h.
+# Its GUIDs now come from engine:uuid and aclui-rust/src/guid_data.rs, which
+# `tools/codegen guid-port aclui-cargo` generates from the bytes the C compiler emitted -- never re-typed.
+# The file is inert.
 #
 # Three things the island profile carries for this module (gen_driver_types.sh):
 #   * BLOCKLIST_FUNCS_FROM_CRATE — aclui is a dialog module, so nearly every line calls
@@ -43,10 +42,10 @@ add_definitions(-DSUPPORT_UXTHEME)
 # LoadAndFormatString is variadic, and stable Rust can declare a C-variadic but not DEFINE one
 # (va_start is legal only inside one). The entry point does the va_start here and tail-calls the
 # fixed-arity `_v` twin that holds the translated body. See the file's header comment.
-# add_pch dropped with the C: guid.c was already PCH_SKIP, and the two TUs left
-# (rust_varargs_shim.c and the generated aclui_stubs.c) do not include precomp.h.
+# add_pch dropped with the C: guid.c was already PCH_SKIP, and the TU left
+# (rust_varargs_shim.c) does not include precomp.h.
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
-add_library(aclui_shims OBJECT rust_varargs_shim.c guid.c)
+add_library(aclui_shims OBJECT rust_varargs_shim.c)
 target_link_libraries(aclui_shims PRIVATE libuser32 libgdi32 libcomctl32 libole32 liboleaut32 libadvapi32 libuxtheme libmsvcrt libkernel32 libntdll)
 target_compile_definitions(aclui_shims PRIVATE UNICODE _UNICODE)
 add_cargo_module(aclui aclui-cargo aclui.dll

@@ -51,7 +51,7 @@ list(APPEND SOURCE
 # format pointer, so there is nothing to be variadic for (same as ole32-rust).
 # Defining a C-variadic fn is the ONE thing that would need nightly here; don't
 # re-introduce it (stable-toolchain lane; see sdk/lib/rust/varargs-rust).
-# Plan: docs/engineering/active-lanes/ole-com-translation-audit.md.
+# Plan: docs/engineering/archive/ole-com-translation-audit.md.
 
 # oleaut32 is user-mode and its VARIANT/date/currency math passes f64 by value.
 # The workspace .cargo/config.toml disables SSE for the whole i686-pc-windows-gnu

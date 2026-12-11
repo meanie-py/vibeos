@@ -2249,6 +2249,7 @@ pub const WINED3D_SM4_SHADER_DATA_MESSAGE: u32 = 0x4;
 
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_shader_src_param_entry {
     pub entry: list,
     pub param: wined3d_shader_src_param,
@@ -2256,6 +2257,7 @@ pub struct wined3d_shader_src_param_entry {
 pub type Pwined3d_shader_src_param_entry = *mut wined3d_shader_src_param_entry;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_sm4_data {
     pub shader_version: wined3d_shader_version,
     pub start: *const u32,
@@ -2270,6 +2272,7 @@ pub struct wined3d_sm4_data {
 pub type Pwined3d_sm4_data = *mut wined3d_sm4_data;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_sm4_opcode_info {
     pub opcode: u32,
     pub handler_idx: WINED3D_SHADER_INSTRUCTION_HANDLER,
@@ -2305,6 +2308,7 @@ pub const TAG_SHDR: u32 = 0x52444853;
 pub const TAG_SHEX: u32 = 0x58454853;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct aon9_header {
     pub chunk_size: u32,
     pub shader_version: u32,
@@ -3389,70 +3393,66 @@ unsafe extern "C" fn shader_sm4_read_dst_param(priv_: *mut wined3d_sm4_data, ptr
     return (TRUE) as BOOL;
 }
 
-unsafe extern "C" fn shader_sm4_read_instruction_modifier(
-    mut modifier: uint32_t,
-    mut ins: *mut wined3d_shader_instruction,
-) {
-    let mut modifier_type: wined3d_sm4_instruction_modifier =
-        (modifier & WINED3D_SM4_MODIFIER_MASK as uint32_t) as wined3d_sm4_instruction_modifier;
-    match modifier_type as ::core::ffi::c_uint {
+unsafe extern "C" fn shader_sm4_read_instruction_modifier(modifier: uint32_t, ins: *mut wined3d_shader_instruction) {
+    let modifier_type: u32 = modifier & WINED3D_SM4_MODIFIER_MASK;
+
+    match modifier_type {
         WINED3D_SM4_MODIFIER_AOFFIMMI => {
-            static recognized_bits: DWORD = WINED3D_SM4_INSTRUCTION_MODIFIER
+            let recognized_bits: DWORD = WINED3D_SM4_INSTRUCTION_MODIFIER
                 | WINED3D_SM4_MODIFIER_MASK
                 | WINED3D_SM4_AOFFIMMI_U_MASK
                 | WINED3D_SM4_AOFFIMMI_V_MASK
                 | WINED3D_SM4_AOFFIMMI_W_MASK;
 
-            /* Bit fields are used for sign extension. */
-            /* struct { int u : W_U; int v : W_V; int w : W_W; } aoffimmi; */
-            let mut aoffimmi_u: ::core::ffi::c_int = 0;
-            let mut aoffimmi_v: ::core::ffi::c_int = 0;
-            let mut aoffimmi_w: ::core::ffi::c_int = 0;
-
-            if modifier & !(recognized_bits as uint32_t) != 0 {
+            if (modifier & !recognized_bits) != 0 {
                 WINE_FIXME!("Unhandled instruction modifier %#x.\n", modifier);
             }
-            aoffimmi_u = ((((modifier & WINED3D_SM4_AOFFIMMI_U_MASK as uint32_t)
-                >> WINED3D_SM4_AOFFIMMI_U_SHIFT) as ::core::ffi::c_int)
-                << (32 - 4))
+
+            let raw_u: u32 = (modifier & WINED3D_SM4_AOFFIMMI_U_MASK) >> WINED3D_SM4_AOFFIMMI_U_SHIFT;
+            let raw_v: u32 = (modifier & WINED3D_SM4_AOFFIMMI_V_MASK) >> WINED3D_SM4_AOFFIMMI_V_SHIFT;
+            let raw_w: u32 = (modifier & WINED3D_SM4_AOFFIMMI_W_MASK) >> WINED3D_SM4_AOFFIMMI_W_SHIFT;
+            let aoffimmi_u: i32 = ((raw_u << (32 - 4)) as i32)
                 >> (32 - 4);
-            aoffimmi_v = ((((modifier & WINED3D_SM4_AOFFIMMI_V_MASK as uint32_t)
-                >> WINED3D_SM4_AOFFIMMI_V_SHIFT) as ::core::ffi::c_int)
-                << (32 - 4))
+            let aoffimmi_v: i32 = ((raw_v << (32 - 4)) as i32)
                 >> (32 - 4);
-            aoffimmi_w = ((((modifier & WINED3D_SM4_AOFFIMMI_W_MASK as uint32_t)
-                >> WINED3D_SM4_AOFFIMMI_W_SHIFT) as ::core::ffi::c_int)
-                << (32 - 4))
+            let aoffimmi_w: i32 = ((raw_w << (32 - 4)) as i32)
                 >> (32 - 4);
-            (*ins).texel_offset.u = aoffimmi_u as ::core::ffi::c_schar;
-            (*ins).texel_offset.v = aoffimmi_v as ::core::ffi::c_schar;
-            (*ins).texel_offset.w = aoffimmi_w as ::core::ffi::c_schar;
+            (*ins).texel_offset.u = aoffimmi_u as i8;
+            (*ins).texel_offset.v = aoffimmi_v as i8;
+            (*ins).texel_offset.w = aoffimmi_w as i8;
         }
+
         WINED3D_SM5_MODIFIER_DATA_TYPE => {
-            let mut components: uint32_t = (modifier
-                & WINED3D_SM5_MODIFIER_DATA_TYPE_MASK as uint32_t)
-                >> WINED3D_SM5_MODIFIER_DATA_TYPE_SHIFT;
-            let mut data_type: wined3d_sm4_data_type =
-                (components & 0xf as uint32_t) as wined3d_sm4_data_type;
-            if components & 0xfff0 as uint32_t
-                != (components & 0xf as uint32_t)
-                    .wrapping_mul(0x1110 as uint32_t)
+            let components: uint32_t = (modifier & WINED3D_SM5_MODIFIER_DATA_TYPE_MASK) >> WINED3D_SM5_MODIFIER_DATA_TYPE_SHIFT;
+            let data_type: u32 = components & 0xf;
+
+            if (components & 0xfff0)
+                != (components & 0xf).wrapping_mul(0x1110)
             {
                 WINE_FIXME!("Components (%#x) have different data types.\n", components);
             }
-            (*ins).resource_data_type = data_type_table[data_type as usize];
+
+            if (data_type as usize) >= ARRAY_SIZE!(data_type_table) as usize {
+                WINE_FIXME!("Unhandled data type %u\n", data_type as ::core::ffi::c_uint);
+            } else {
+                (*ins).resource_data_type = data_type_table[data_type as usize];
+            }
         }
+
         WINED3D_SM5_MODIFIER_RESOURCE_TYPE => {
-            let mut resource_type: wined3d_sm4_resource_type = ((modifier
-                & WINED3D_SM5_MODIFIER_RESOURCE_TYPE_MASK as uint32_t)
-                >> WINED3D_SM5_MODIFIER_RESOURCE_TYPE_SHIFT)
-                as wined3d_sm4_resource_type;
-            (*ins).resource_type = resource_type_table[resource_type as usize];
+            let resource_type: u32 = (modifier & WINED3D_SM5_MODIFIER_RESOURCE_TYPE_MASK) >> WINED3D_SM5_MODIFIER_RESOURCE_TYPE_SHIFT;
+
+            if (resource_type as usize) >= ARRAY_SIZE!(resource_type_table) as usize {
+                WINE_FIXME!("Unhandled resource type %u\n", resource_type as ::core::ffi::c_uint);
+            } else {
+                (*ins).resource_type = resource_type_table[resource_type as usize];
+            }
         }
+
         _ => {
             WINE_FIXME!("Unhandled instruction modifier %#x.\n", modifier);
         }
-    };
+    }
 }
 
 unsafe extern "C" fn shader_sm4_read_instruction(

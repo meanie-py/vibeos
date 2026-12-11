@@ -51,7 +51,7 @@ pub unsafe extern "system" fn WSHAddressToString(
     AddressStringLength: LPDWORD,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WSHAddressToString\0".as_ptr(),
         b"dll/win32/wshtcpip/wshtcpip.c\0".as_ptr(),
         51i32,
@@ -66,7 +66,7 @@ pub unsafe extern "system" fn WSHEnumProtocols(
     lpdwBufferLength: LPDWORD,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WSHEnumProtocols\0".as_ptr() as *const core::ffi::c_char,
         b"dll/win32/wshtcpip/wshtcpip.c\0".as_ptr() as *const core::ffi::c_char,
         65 as core::ffi::c_int,
@@ -98,7 +98,7 @@ pub unsafe extern "system" fn WSHGetProviderGuid(
     ProviderGuid: LPGUID,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WSHGetProviderGuid\0".as_ptr() as *const core::ffi::c_char,
         b"dll/win32/wshtcpip/wshtcpip.c\0".as_ptr() as *const core::ffi::c_char,
         103 as core::ffi::c_int,
@@ -245,7 +245,7 @@ pub unsafe extern "system" fn WSHGetSocketInformation(
     OptionLength: LPINT,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WSHGetSocketInformation\0".as_ptr() as *const core::ffi::c_char,
         b"dll/win32/wshtcpip/wshtcpip.c\0".as_ptr() as *const core::ffi::c_char,
         241 as core::ffi::c_int,
@@ -336,7 +336,7 @@ pub unsafe extern "system" fn WSHGetWSAProtocolInfo(
     ProtocolInfoEntries: LPDWORD,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WSHGetWSAProtocolInfo\0".as_ptr() as *const core::ffi::c_char,
         b"dll/win32/wshtcpip/wshtcpip.c\0".as_ptr() as *const core::ffi::c_char,
         331 as core::ffi::c_int,
@@ -423,7 +423,7 @@ pub unsafe extern "system" fn WSHJoinLeaf(
     Flags: DWORD,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WSHJoinLeaf\0".as_ptr() as *const core::ffi::c_char,
         b"dll/win32/wshtcpip/wshtcpip.c\0".as_ptr() as *const core::ffi::c_char,
         391 as core::ffi::c_int,
@@ -831,7 +831,7 @@ pub unsafe extern "system" fn WSHStringToAddress(
     AddressStringLength: LPDWORD,
 ) -> INT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WSHStringToAddress\0".as_ptr() as *const core::ffi::c_char,
         b"dll/win32/wshtcpip/wshtcpip.c\0".as_ptr() as *const core::ffi::c_char,
         812 as core::ffi::c_int,

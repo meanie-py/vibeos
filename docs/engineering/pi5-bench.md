@@ -109,7 +109,7 @@ delete that file after rebuilding a card.
   - **Without it, the verdict is HDMI-only and passes only as a warning:** the
     desktop background has to fill at least 20% of the frame.
   - GPIO14/15 belong to RP1, which neither UEFI nor VibeOS sets up yet.
-- **Plug:** a Shelly Plug US Gen4, `shellyplugusg4-acebe6f18e28` (192.168.1.87 on
+- **Plug:** a Shelly Plug US Gen4, `shellyplugusg4-acebe6f18e28` (<plug-ip> on
   2026-12-08; `tools/pi5/env.sh`, `PI5_PLUG` overrides). `tools/pi5/power.sh` refuses to run if none is named,
   because `tools/pi4/power.sh` would otherwise fall back to the Pi 4's plug. The
   meter reads 0 W for the first ~30 s after power-on; a booted stager draws ~5 W.
@@ -142,7 +142,7 @@ _HID <id>`):
   disabled, `MSIX_CFG(6)` off, and no station address in the GEM. So the driver drives the
   reset itself and asks the VideoCore firmware for the board's MAC (mailbox at
   0x10_7C01_3880, property tag GET_BOARD_MAC_ADDRESS), the one Linux uses: VibeOS and the
-  stager then share the bench board's DHCP lease (192.168.1.248 on 2026-10-08), and the
+  stager then share the bench board's DHCP lease (<pi5-lease> on 2026-10-08), and the
   stager still resolves as `vibeos-pi5` after a VibeOS boot. If the mailbox fails, the log
   says so and the driver falls back to `02:56:42:50:35:01`.
 - RP1's interrupts reach the GIC as legacy INTA, not MSI-X. The firmware leaves RP1's MSI-X

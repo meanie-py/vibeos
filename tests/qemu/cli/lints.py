@@ -189,7 +189,7 @@ def source_lint_specs(repo: Path) -> list[tuple]:
 # Build independence alone is insufficient: excluded directories must never be
 # entered while builds mutate them. test_gate_source_partitions audits scandir.
 # Everything not explicitly audited stays deferred, including new scanners.
-# See docs/engineering/fleet-verification-migration-plan.md for input contracts.
+# See docs/engineering/build-system.md#fleet-verification-migration for input contracts.
 EARLY_SOURCE_CHECKS = frozenset(
     {
         "scan_invented_constants",
@@ -549,6 +549,13 @@ def _record_committed_drift(run: Run, cp: subprocess.CompletedProcess) -> None:
     run.add(Stage("committed_drift", exit=cp.returncode, status="fail", detail=summary or "DRIFT"))
 
 
+# Binary lints whose finding is a boot that cannot succeed, so a non-strict (warm) build
+# FAILS on them instead of warning. freeldr_size: an image over MAX_FREELDR_PE_SIZE
+# bug-checks every BIOS boot in MmCheckFreeldrImageFile; as a WARN it rode a lane's
+# warm builds 2.5K over the ceiling until smoke:amd64-bios caught it at the gate.
+ALWAYS_STRICT_BINARY = frozenset({"freeldr_size"})
+
+
 def run_binary_lints(run: Run, repo: Path, arch: str, *, strict: bool) -> None:
     """Run post-link plugins in one native invocation with shared binary facts.
 
@@ -575,5 +582,11 @@ def run_binary_lints(run: Run, repo: Path, arch: str, *, strict: bool) -> None:
         cp = results[name]
         run.log(cp.stdout + cp.stderr, header=f"native binary lint: {name}")
         _lint_stage(
-            run, repo, name, [rustlints.SENTINEL, name], strict=strict, by_exit_code=True, cp=cp
+            run,
+            repo,
+            name,
+            [rustlints.SENTINEL, name],
+            strict=strict or name in ALWAYS_STRICT_BINARY,
+            by_exit_code=True,
+            cp=cp,
         )

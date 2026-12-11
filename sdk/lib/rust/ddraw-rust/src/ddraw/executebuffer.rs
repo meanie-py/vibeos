@@ -22,58 +22,41 @@ unsafe extern "C" fn _dump_D3DEXECUTEBUFFERDESC(lpDesc: *const D3DEXECUTEBUFFERD
     // TRACE("lpData : %p\n", lpDesc->lpData);
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3d_execute_buffer_execute(
-    buffer: *mut d3d_execute_buffer,
-    device: *mut d3d_device,
-) -> HRESULT {
-    let mut is: DWORD = (*buffer).data.dwInstructionOffset;
-    let mut instr: *mut ::core::ffi::c_char =
-        ((*buffer).desc.lpData as *mut ::core::ffi::c_char).offset(is as isize);
-    let mut i: ::core::ffi::c_uint = 0;
-    let mut primitive_size: ::core::ffi::c_uint = 0;
-    let mut map_desc: wined3d_map_desc = wined3d_map_desc {
-        row_pitch: 0,
-        slice_pitch: 0,
-        data: ::core::ptr::null_mut(),
-    };
-    let mut box_0: wined3d_box = wined3d_box {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-        front: 0,
-        back: 0,
-    };
-    let mut hr: HRESULT = 0;
+pub unsafe extern "C" fn d3d_execute_buffer_execute(buffer: *mut d3d_execute_buffer, device: *mut d3d_device) -> HRESULT {
+    let is_: DWORD = (*buffer).data.dwInstructionOffset;
+    let mut instr: *mut u8 = ((*buffer).desc.lpData as *mut u8).add(is_ as usize);
+    let mut i: u32 = 0;
+    let mut primitive_size: u32 = 0;
+    let mut map_desc: wined3d_map_desc = core::mem::zeroed();
+    let mut box_0: wined3d_box = core::mem::zeroed();
+    let mut hr: HRESULT;
 
-    TRACE!("ExecuteData :\n");
-    if TRACE_ON!(__wine_dbch_ddraw) != 0 {
-        _dump_executedata(::core::ptr::addr_of_mut!((*buffer).data));
+    if ((TRACE_ON!(__wine_dbch_ddraw)) != 0) {
+        _dump_executedata(&raw mut (*buffer).data);
+    }
+
+    hr = d3d_execute_buffer_stage_vertices(buffer);
+    if hr < 0 {
+        return hr;
     }
 
     'end_of_buffer: loop {
         let current: *mut D3DINSTRUCTION = instr as *mut D3DINSTRUCTION;
-        let mut size: BYTE = 0;
-        let mut count: WORD = 0;
-        count = (*current).wCount;
-        size = (*current).bSize;
-        instr = instr.offset(::core::mem::size_of::<D3DINSTRUCTION>() as isize);
+        let count: WORD = (*current).wCount;
+        let size: BYTE = (*current).bSize;
+        instr = instr.add(core::mem::size_of::<D3DINSTRUCTION>());
         primitive_size = 0;
 
-        match ((*current).bOpcode) as u32 {
+        match (*current).bOpcode as u32 {
             D3DOP_POINT => {
-                let p: *const D3DPOINT = instr as *const D3DPOINT;
-                wined3d_device_context_set_primitive_type(
-                    (*device).immediate_context,
-                    WINED3D_PT_POINTLIST,
-                    0,
-                );
+                let p: *const D3DPOINT = instr as *mut D3DPOINT;
+                wined3d_device_context_set_primitive_type((*device).immediate_context, WINED3D_PT_POINTLIST, 0);
                 wined3d_stateblock_set_stream_source(
                     (*device).state,
                     0,
                     (*buffer).dst_vertex_buffer,
                     0,
-                    ::core::mem::size_of::<D3DTLVERTEX>() as UINT,
+                    (core::mem::size_of::<D3DTLVERTEX>()) as UINT,
                 );
                 wined3d_stateblock_set_vertex_declaration(
                     (*device).state,
@@ -81,188 +64,167 @@ pub unsafe extern "C" fn d3d_execute_buffer_execute(
                 );
                 d3d_device_apply_state(device, (FALSE) as BOOL);
                 i = 0;
-                while i < count as ::core::ffi::c_uint {
+                while i < count as u32 {
                     wined3d_device_context_draw(
                         (*device).immediate_context,
-                        (*p.offset(i as isize)).wFirst as ::core::ffi::c_uint,
-                        (*p.offset(i as isize)).wCount as ::core::ffi::c_uint,
+                        (*p.add(i as usize)).wFirst as u32,
+                        (*p.add(i as usize)).wCount as u32,
                         0,
                         0,
                     );
-                    i = i.wrapping_add(1);
+                    i += 1;
                 }
-                instr = instr.offset(
-                    (::core::mem::size_of::<D3DPOINT>() as usize).wrapping_mul(count as usize)
-                        as isize,
-                );
+                instr = instr.add(core::mem::size_of::<D3DPOINT>() * count as usize);
                 continue;
             }
+
             D3DOP_LINE => {
                 primitive_size = 2;
-                wined3d_device_context_set_primitive_type(
-                    (*device).immediate_context,
-                    WINED3D_PT_LINELIST,
-                    0,
-                );
-                /* Drop through. */
+                wined3d_device_context_set_primitive_type((*device).immediate_context, WINED3D_PT_LINELIST, 0);
             }
-            D3DOP_TRIANGLE => {
-                /* Triangle body follows the switch (reached by fall-through). */
-            }
+
+            D3DOP_TRIANGLE => {}
+
             D3DOP_MATRIXLOAD => {
-                WARN!("MATRIXLOAD-s     (%u)\n", count as core::ffi::c_uint);
-                instr = instr.offset((count as ::core::ffi::c_int * size as ::core::ffi::c_int) as isize);
+                WARN!(b"MATRIXLOAD-s     (%u)\n\0".as_ptr() as PCHAR, count as u32);
+                instr = instr.add(count as usize * size as usize);
                 continue;
             }
+
             D3DOP_MATRIXMULTIPLY => {
-                TRACE!("MATRIXMULTIPLY   (%d)\n", count as core::ffi::c_uint);
+                TRACE!(b"MATRIXMULTIPLY   (%d)\n\0".as_ptr() as PCHAR, count as i32);
                 i = 0;
-                while i < count as ::core::ffi::c_uint {
-                    let ci_0: *mut D3DMATRIXMULTIPLY = instr as *mut D3DMATRIXMULTIPLY;
-                    let mut a: *mut wined3d_matrix = ::core::ptr::null_mut();
-                    let mut b: *mut wined3d_matrix = ::core::ptr::null_mut();
-                    let mut c: *mut wined3d_matrix = ::core::ptr::null_mut();
+                while i < count as u32 {
+                    let ci: *mut D3DMATRIXMULTIPLY = instr as *mut D3DMATRIXMULTIPLY;
+                    let a: *mut wined3d_matrix;
+                    let b: *mut wined3d_matrix;
+                    let c: *mut wined3d_matrix;
 
                     a = ddraw_get_object(
-                        ::core::ptr::null_mut(),
-                        ((*ci_0).hDestMatrix as DWORD).wrapping_sub(1),
+                        core::ptr::null_mut(),
+                        ((*ci).hDestMatrix as DWORD).wrapping_sub(1),
                         DDRAW_HANDLE_MATRIX,
                     ) as *mut wined3d_matrix;
                     b = ddraw_get_object(
-                        ::core::ptr::null_mut(),
-                        ((*ci_0).hSrcMatrix1 as DWORD).wrapping_sub(1),
+                        core::ptr::null_mut(),
+                        ((*ci).hSrcMatrix1 as DWORD).wrapping_sub(1),
                         DDRAW_HANDLE_MATRIX,
                     ) as *mut wined3d_matrix;
                     c = ddraw_get_object(
-                        ::core::ptr::null_mut(),
-                        ((*ci_0).hSrcMatrix2 as DWORD).wrapping_sub(1),
+                        core::ptr::null_mut(),
+                        ((*ci).hSrcMatrix2 as DWORD).wrapping_sub(1),
                         DDRAW_HANDLE_MATRIX,
                     ) as *mut wined3d_matrix;
 
                     if a.is_null() || b.is_null() || c.is_null() {
                         ERR!(
-                            "Invalid matrix handle (a %#lx -> %p, b %#lx -> %p, c %#lx -> %p).\n",
-                            (*ci_0).hDestMatrix,
+                            b"Invalid matrix handle (a %#lx -> %p, b %#lx -> %p, c %#lx -> %p).\n\0".as_ptr() as PCHAR,
+                            (*ci).hDestMatrix,
                             a,
-                            (*ci_0).hSrcMatrix1,
+                            (*ci).hSrcMatrix1,
                             b,
-                            (*ci_0).hSrcMatrix2,
+                            (*ci).hSrcMatrix2,
                             c,
                         );
                     } else {
-                        TRACE!("dst %p, src1 %p, src2 %p.\n", a, b, c);
                         multiply_matrix(a, c, b);
                     }
-
-                    instr = instr.offset(size as isize);
-                    i = i.wrapping_add(1);
+                    instr = instr.add(size as usize);
+                    i += 1;
                 }
                 continue;
             }
+
             D3DOP_STATETRANSFORM => {
-                TRACE!("STATETRANSFORM   (%d)\n", count as core::ffi::c_uint);
+                TRACE!(b"STATETRANSFORM   (%d)\n\0".as_ptr() as PCHAR, count as i32);
                 i = 0;
-                while i < count as ::core::ffi::c_uint {
-                    let ci_1: *mut D3DSTATE = instr as *mut D3DSTATE;
-                    let mut m: *mut D3DMATRIX = ::core::ptr::null_mut();
+                while i < count as u32 {
+                    let ci: *mut D3DSTATE = instr as *mut D3DSTATE;
+                    let m: *mut D3DMATRIX;
 
                     m = ddraw_get_object(
-                        ::core::ptr::null_mut(),
-                        (*(*ci_1).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize))
+                        core::ptr::null_mut(),
+                        ((*(*ci).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize)) as DWORD)
                             .wrapping_sub(1),
                         DDRAW_HANDLE_MATRIX,
                     ) as *mut D3DMATRIX;
                     if m.is_null() {
                         ERR!(
-                            "Invalid matrix handle %#lx.\n",
-                            (*(*ci_1).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize)),
+                            b"Invalid matrix handle %#lx.\n\0".as_ptr() as PCHAR,
+                            (*(*ci).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize)),
                         );
                     } else {
-                        if (*ci_1).__bindgen_anon_1.dtstTransformStateType == D3DTRANSFORMSTATE_WORLD {
-                            (*device).world = (*(*ci_1).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize))
-                                as D3DMATRIXHANDLE;
+                        if (*ci).__bindgen_anon_1.dtstTransformStateType == D3DTRANSFORMSTATE_WORLD {
+                            (*device).world = (*(*ci).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize));
                         }
-                        if (*ci_1).__bindgen_anon_1.dtstTransformStateType == D3DTRANSFORMSTATE_VIEW {
-                            (*device).view = (*(*ci_1).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize))
-                                as D3DMATRIXHANDLE;
+                        if (*ci).__bindgen_anon_1.dtstTransformStateType == D3DTRANSFORMSTATE_VIEW {
+                            (*device).view = (*(*ci).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize));
                         }
-                        if (*ci_1).__bindgen_anon_1.dtstTransformStateType == D3DTRANSFORMSTATE_PROJECTION {
-                            (*device).proj = (*(*ci_1).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize))
-                                as D3DMATRIXHANDLE;
+                        if (*ci).__bindgen_anon_1.dtstTransformStateType == D3DTRANSFORMSTATE_PROJECTION {
+                            (*device).proj = (*(*ci).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize));
                         }
                         IDirect3DDevice3_SetTransform(
-                            ::core::ptr::addr_of_mut!((*device).IDirect3DDevice3_iface),
-                            (*ci_1).__bindgen_anon_1.dtstTransformStateType,
-                            m as LPD3DMATRIX,
+                            &raw mut (*device).IDirect3DDevice3_iface,
+                            (*ci).__bindgen_anon_1.dtstTransformStateType,
+                            m,
                         );
                     }
-
-                    instr = instr.offset(size as isize);
-                    i = i.wrapping_add(1);
+                    instr = instr.add(size as usize);
+                    i += 1;
                 }
                 continue;
             }
+
             D3DOP_STATELIGHT => {
-                TRACE!("STATELIGHT       (%d)\n", count as core::ffi::c_uint);
+                TRACE!(b"STATELIGHT       (%d)\n\0".as_ptr() as PCHAR, count as i32);
                 i = 0;
-                while i < count as ::core::ffi::c_uint {
-                    let ci_2: *mut D3DSTATE = instr as *mut D3DSTATE;
-
+                while i < count as u32 {
+                    let ci: *mut D3DSTATE = instr as *mut D3DSTATE;
                     if IDirect3DDevice3_SetLightState(
-                        ::core::ptr::addr_of_mut!((*device).IDirect3DDevice3_iface),
-                        (*ci_2).__bindgen_anon_1.dlstLightStateType,
-                        (*(*ci_2).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize)),
+                        &raw mut (*device).IDirect3DDevice3_iface,
+                        (*ci).__bindgen_anon_1.dlstLightStateType,
+                        (*(*ci).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize)),
                     ) < 0
                     {
-                        WARN!("Failed to set light state.\n");
+                        WARN!(b"Failed to set light state.\n\0".as_ptr() as PCHAR);
                     }
-
-                    instr = instr.offset(size as isize);
-                    i = i.wrapping_add(1);
+                    instr = instr.add(size as usize);
+                    i += 1;
                 }
                 continue;
             }
+
             D3DOP_STATERENDER => {
-                TRACE!("STATERENDER      (%d)\n", count as core::ffi::c_uint);
+                TRACE!(b"STATERENDER      (%d)\n\0".as_ptr() as PCHAR, count as i32);
                 i = 0;
-                while i < count as ::core::ffi::c_uint {
-                    let ci_3: *mut D3DSTATE = instr as *mut D3DSTATE;
-
+                while i < count as u32 {
+                    let ci: *mut D3DSTATE = instr as *mut D3DSTATE;
                     if IDirect3DDevice3_SetRenderState(
-                        ::core::ptr::addr_of_mut!((*device).IDirect3DDevice3_iface),
-                        (*ci_3).__bindgen_anon_1.drstRenderStateType,
-                        (*(*ci_3).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize)),
+                        &raw mut (*device).IDirect3DDevice3_iface,
+                        (*ci).__bindgen_anon_1.drstRenderStateType,
+                        (*(*ci).__bindgen_anon_2.dwArg.as_ptr().add(0 as usize)),
                     ) < 0
                     {
-                        WARN!("Failed to set render state.\n");
+                        WARN!(b"Failed to set render state.\n\0".as_ptr() as PCHAR);
                     }
-
-                    instr = instr.offset(size as isize);
-                    i = i.wrapping_add(1);
+                    instr = instr.add(size as usize);
+                    i += 1;
                 }
                 continue;
             }
+
             D3DOP_PROCESSVERTICES => {
-                TRACE!("PROCESSVERTICES  (%d)\n", count as core::ffi::c_uint);
-
+                TRACE!(b"PROCESSVERTICES  (%d)\n\0".as_ptr() as PCHAR, count as i32);
                 i = 0;
-                while i < count as ::core::ffi::c_uint {
-                    let ci_4: *mut D3DPROCESSVERTICES = instr as *mut D3DPROCESSVERTICES;
-                    let op: DWORD = (*ci_4).dwFlags & D3DPROCESSVERTICES_OPMASK;
+                while i < count as u32 {
+                    let ci: *mut D3DPROCESSVERTICES = instr as *mut D3DPROCESSVERTICES;
+                    let op: DWORD = (*ci).dwFlags & D3DPROCESSVERTICES_OPMASK;
 
-                    TRACE!(
-                        "  start %u, dest %u, count %lu, flags %#lx.\n",
-                        (*ci_4).wStart as ::core::ffi::c_int,
-                        (*ci_4).wDest as ::core::ffi::c_int,
-                        (*ci_4).dwCount,
-                        (*ci_4).dwFlags,
-                    );
-
-                    if (*ci_4).dwFlags & D3DPROCESSVERTICES_UPDATEEXTENTS != 0 {
-                        FIXME!("D3DPROCESSVERTICES_UPDATEEXTENTS not implemented.\n");
+                    if ((*ci).dwFlags & D3DPROCESSVERTICES_UPDATEEXTENTS) != 0 {
+                        FIXME!(b"D3DPROCESSVERTICES_UPDATEEXTENTS not implemented.\n\0".as_ptr() as PCHAR);
                     }
-                    if (*ci_4).dwFlags & D3DPROCESSVERTICES_NOCOLOR != 0 {
-                        FIXME!("D3DPROCESSVERTICES_NOCOLOR not implemented.\n");
+                    if ((*ci).dwFlags & D3DPROCESSVERTICES_NOCOLOR) != 0 {
+                        FIXME!(b"D3DPROCESSVERTICES_NOCOLOR not implemented.\n\0".as_ptr() as PCHAR);
                     }
 
                     match op {
@@ -271,52 +233,42 @@ pub unsafe extern "C" fn d3d_execute_buffer_execute(
                                 (*device).state,
                                 0,
                                 (*buffer).src_vertex_buffer,
-                                ((*buffer).src_vertex_pos as usize)
-                                    .wrapping_mul(::core::mem::size_of::<D3DVERTEX>())
-                                    as UINT,
-                                ::core::mem::size_of::<D3DVERTEX>() as UINT,
+                                0,
+                                (core::mem::size_of::<D3DVERTEX>()) as UINT,
                             );
                             wined3d_stateblock_set_render_state(
                                 (*device).state,
                                 WINED3D_RS_LIGHTING,
-                                (op == D3DPROCESSVERTICES_TRANSFORMLIGHT && (*device).material != 0)
-                                    as ::core::ffi::c_uint,
+                                (op == D3DPROCESSVERTICES_TRANSFORMLIGHT && (*device).material != 0) as u32,
                             );
                             wined3d_stateblock_set_vertex_declaration(
                                 (*device).state,
                                 ddraw_find_decl(
                                     (*device).ddraw,
-                                    (if op == D3DPROCESSVERTICES_TRANSFORMLIGHT {
+                                    if op == D3DPROCESSVERTICES_TRANSFORMLIGHT {
                                         D3DFVF_VERTEX
                                     } else {
                                         D3DFVF_LVERTEX
-                                    }) as DWORD,
+                                    },
                                 ),
                             );
                             d3d_device_sync_surfaces(device);
                             wined3d_device_process_vertices(
                                 (*device).wined3d_device,
                                 (*device).state,
-                                (*ci_4).wStart as UINT,
-                                (*ci_4).wDest as UINT,
-                                (*ci_4).dwCount as UINT,
+                                (*ci).wStart as u32,
+                                (*ci).wDest as u32,
+                                (*ci).dwCount,
                                 (*buffer).dst_vertex_buffer,
-                                ::core::ptr::null_mut(),
+                                core::ptr::null_mut(),
                                 0,
                                 D3DFVF_TLVERTEX,
                             );
                         }
+
                         D3DPROCESSVERTICES_COPY => {
-                            box_0.left = (((*buffer)
-                                .src_vertex_pos
-                                .wrapping_add((*ci_4).wStart as ::core::ffi::c_uint))
-                                as usize)
-                                .wrapping_mul(::core::mem::size_of::<D3DTLVERTEX>())
-                                as UINT;
-                            box_0.right = ((box_0.left as usize).wrapping_add(
-                                ((*ci_4).dwCount as usize)
-                                    .wrapping_mul(::core::mem::size_of::<D3DTLVERTEX>()),
-                            )) as UINT;
+                            box_0.left = (*ci).wStart as u32 * (core::mem::size_of::<D3DTLVERTEX>()) as u32;
+                            box_0.right = box_0.left + (*ci).dwCount * (core::mem::size_of::<D3DTLVERTEX>()) as u32;
                             box_0.front = 0;
                             box_0.top = box_0.front;
                             box_0.back = 1;
@@ -325,161 +277,145 @@ pub unsafe extern "C" fn d3d_execute_buffer_execute(
                                 (*device).immediate_context,
                                 wined3d_buffer_get_resource((*buffer).dst_vertex_buffer),
                                 0,
-                                ((*ci_4).wDest as usize)
-                                    .wrapping_mul(::core::mem::size_of::<D3DTLVERTEX>())
-                                    as ::core::ffi::c_uint,
+                                (*ci).wDest as u32 * (core::mem::size_of::<D3DTLVERTEX>()) as u32,
                                 0,
                                 0,
                                 wined3d_buffer_get_resource((*buffer).src_vertex_buffer),
                                 0,
-                                ::core::ptr::addr_of_mut!(box_0),
+                                &raw mut box_0,
                                 0,
                             );
                         }
+
                         _ => {
-                            FIXME!("Unhandled vertex processing op %#lx.\n", op);
+                            FIXME!(b"Unhandled vertex processing op %#lx.\n\0".as_ptr() as PCHAR, op);
                         }
                     }
 
-                    instr = instr.offset(size as isize);
-                    i = i.wrapping_add(1);
+                    instr = instr.add(size as usize);
+                    i += 1;
                 }
                 continue;
             }
+
             D3DOP_TEXTURELOAD => {
-                TRACE!("TEXTURELOAD    (%u)\n", count as core::ffi::c_uint);
-
+                TRACE!(b"TEXTURELOAD    (%u)\n\0".as_ptr() as PCHAR, count as u32);
                 i = 0;
-                while i < count as ::core::ffi::c_uint {
-                    let ci_5: *mut D3DTEXTURELOAD = instr as *mut D3DTEXTURELOAD;
-                    let mut dst: *mut ddraw_surface = ::core::ptr::null_mut();
-                    let mut src: *mut ddraw_surface = ::core::ptr::null_mut();
+                while i < count as u32 {
+                    'body: {
+                        let ci: *mut D3DTEXTURELOAD = instr as *mut D3DTEXTURELOAD;
+                        let dst: *mut ddraw_surface;
+                        let src: *mut ddraw_surface;
 
-                    instr = instr.offset(size as isize);
+                        instr = instr.add(size as usize);
 
-                    dst = ddraw_get_object(
-                        ::core::ptr::null_mut(),
-                        ((*ci_5).hDestTexture as DWORD).wrapping_sub(1),
-                        DDRAW_HANDLE_SURFACE,
-                    ) as *mut ddraw_surface;
-                    if dst.is_null() {
-                        WARN!("Invalid destination texture handle %#lx.\n", (*ci_5).hDestTexture);
-                    } else {
+                        dst = ddraw_get_object(
+                            core::ptr::null_mut(),
+                            ((*ci).hDestTexture as DWORD).wrapping_sub(1),
+                            DDRAW_HANDLE_SURFACE,
+                        ) as *mut ddraw_surface;
+                        if dst.is_null() {
+                            WARN!(b"Invalid destination texture handle %#lx.\n\0".as_ptr() as PCHAR, (*ci).hDestTexture);
+                            break 'body;
+                        }
                         src = ddraw_get_object(
-                            ::core::ptr::null_mut(),
-                            ((*ci_5).hSrcTexture as DWORD).wrapping_sub(1),
+                            core::ptr::null_mut(),
+                            ((*ci).hSrcTexture as DWORD).wrapping_sub(1),
                             DDRAW_HANDLE_SURFACE,
                         ) as *mut ddraw_surface;
                         if src.is_null() {
-                            WARN!("Invalid source texture handle %#lx.\n", (*ci_5).hSrcTexture);
-                        } else {
-                            IDirect3DTexture2_Load(
-                                ::core::ptr::addr_of_mut!((*dst).IDirect3DTexture2_iface),
-                                ::core::ptr::addr_of_mut!((*src).IDirect3DTexture2_iface),
-                            );
+                            WARN!(b"Invalid source texture handle %#lx.\n\0".as_ptr() as PCHAR, (*ci).hSrcTexture);
+                            break 'body;
                         }
+
+                        IDirect3DTexture2_Load(
+                            &raw mut (*dst).IDirect3DTexture2_iface,
+                            &raw mut (*src).IDirect3DTexture2_iface,
+                        );
                     }
-                    i = i.wrapping_add(1);
+                    i += 1;
                 }
                 continue;
             }
+
             D3DOP_EXIT => {
-                TRACE!("EXIT             (%u)\n", count as core::ffi::c_uint);
-                instr = instr.offset(size as isize);
-                // C: `goto end_of_buffer;` -- out of the interpreter loop, to `return D3D_OK`.
+                TRACE!(b"EXIT             (%u)\n\0".as_ptr() as PCHAR, count as u32);
+                instr = instr.add(size as usize);
                 break 'end_of_buffer;
             }
-            D3DOP_BRANCHFORWARD => {
-                TRACE!("BRANCHFORWARD    (%d)\n", count as core::ffi::c_uint);
-                i = 0;
-                while i < count as ::core::ffi::c_uint {
-                    let ci_6: *mut D3DBRANCH = instr as *mut D3DBRANCH;
 
-                    if ((*buffer).data.dsStatus.dwStatus & (*ci_6).dwMask) == (*ci_6).dwValue {
-                        if (*ci_6).bNegate == 0 {
-                            TRACE!(" Branch to %ld\n", (*ci_6).dwOffset);
-                            if (*ci_6).dwOffset != 0 {
-                                instr = (current as *mut ::core::ffi::c_char)
-                                    .offset((*ci_6).dwOffset as isize);
+            D3DOP_BRANCHFORWARD => {
+                TRACE!(b"BRANCHFORWARD    (%d)\n\0".as_ptr() as PCHAR, count as i32);
+                i = 0;
+                while i < count as u32 {
+                    let ci: *mut D3DBRANCH = instr as *mut D3DBRANCH;
+
+                    if ((*buffer).data.dsStatus.dwStatus & (*ci).dwMask) == (*ci).dwValue {
+                        if (*ci).bNegate == 0 {
+                            if (*ci).dwOffset != 0 {
+                                instr = (current as *mut u8).offset((*ci).dwOffset as isize);
                                 break;
                             }
                         }
-                    } else if (*ci_6).bNegate != 0 {
-                        TRACE!(" Branch to %ld\n", (*ci_6).dwOffset);
-                        if (*ci_6).dwOffset != 0 {
-                            instr = (current as *mut ::core::ffi::c_char)
-                                .offset((*ci_6).dwOffset as isize);
-                            break;
+                    } else {
+                        if (*ci).bNegate != 0 {
+                            if (*ci).dwOffset != 0 {
+                                instr = (current as *mut u8).offset((*ci).dwOffset as isize);
+                                break;
+                            }
                         }
                     }
 
-                    instr = instr.offset(size as isize);
-                    i = i.wrapping_add(1);
+                    instr = instr.add(size as usize);
+                    i += 1;
                 }
                 continue;
             }
+
             D3DOP_SPAN => {
-                WARN!("SPAN-s           (%u)\n", count as core::ffi::c_uint);
-                instr = instr.offset((count as ::core::ffi::c_int * size as ::core::ffi::c_int) as isize);
+                WARN!(b"SPAN-s           (%u)\n\0".as_ptr() as PCHAR, count as u32);
+                instr = instr.add(count as usize * size as usize);
                 continue;
             }
+
             D3DOP_SETSTATUS => {
-                TRACE!("SETSTATUS        (%d)\n", count as core::ffi::c_uint);
+                TRACE!(b"SETSTATUS        (%d)\n\0".as_ptr() as PCHAR, count as i32);
                 i = 0;
-                while i < count as ::core::ffi::c_uint {
+                while i < count as u32 {
                     (*buffer).data.dsStatus = *(instr as *mut D3DSTATUS);
-                    instr = instr.offset(size as isize);
-                    i = i.wrapping_add(1);
+                    instr = instr.add(size as usize);
+                    i += 1;
                 }
                 continue;
             }
+
             _ => {
-                ERR!(
-                    "Unhandled OpCode %#x.\n",
-                    (*current).bOpcode as ::core::ffi::c_int,
-                );
-                instr = instr.offset((count as ::core::ffi::c_int * size as ::core::ffi::c_int) as isize);
+                ERR!(b"Unhandled OpCode %#x.\n\0".as_ptr() as PCHAR, (*current).bOpcode as u32);
+                instr = instr.add(count as usize * size as usize);
                 continue;
             }
         }
 
-        /* TRIANGLE processing (case COMMENT_TOKEN_ECHO____ body). */
-        let mut indices: *mut WORD = ::core::ptr::null_mut();
-        let mut index_pos: ::core::ffi::c_uint = (*buffer).index_pos;
-        let mut index_count: ::core::ffi::c_uint = 0;
+        let indices: *mut WORD;
+        let mut index_pos: u32 = (*buffer).index_pos;
+        let mut index_count: u32 = 0;
 
-        TRACE!("TRIANGLE         (%d)\n", count as core::ffi::c_uint);
         if count == 0 {
             continue;
         }
 
         if primitive_size == 0 {
-            wined3d_device_context_set_primitive_type(
-                (*device).immediate_context,
-                WINED3D_PT_TRIANGLELIST,
-                0,
-            );
+            wined3d_device_context_set_primitive_type((*device).immediate_context, WINED3D_PT_TRIANGLELIST, 0);
             primitive_size = 3;
         }
 
-        index_count = (count as ::core::ffi::c_uint).wrapping_mul(primitive_size);
+        index_count = count as u32 * primitive_size;
         if (*buffer).index_size < index_count {
-            let new_size: ::core::ffi::c_uint = max!(
-                (*buffer).index_size.wrapping_mul(2),
-                index_count,
-            );
-            let mut new_buffer: *mut wined3d_buffer = ::core::ptr::null_mut();
-            let mut desc: wined3d_buffer_desc = wined3d_buffer_desc {
-                byte_width: 0,
-                usage: 0,
-                bind_flags: 0,
-                access: 0,
-                misc_flags: 0,
-                structure_byte_stride: 0,
-            };
+            let new_size: u32 = max!((*buffer).index_size * 2, index_count);
+            let mut new_buffer: *mut wined3d_buffer = core::ptr::null_mut();
+            let mut desc: wined3d_buffer_desc = core::mem::zeroed();
 
-            desc.byte_width = (new_size as usize)
-                .wrapping_mul(::core::mem::size_of::<WORD>()) as ::core::ffi::c_uint;
+            desc.byte_width = new_size * core::mem::size_of::<WORD>() as u32;
             desc.usage = WINED3DUSAGE_DYNAMIC | WINED3DUSAGE_STATICDECL;
             desc.bind_flags = WINED3D_BIND_INDEX_BUFFER;
             desc.access = WINED3D_RESOURCE_ACCESS_GPU | WINED3D_RESOURCE_ACCESS_MAP_W;
@@ -488,11 +424,11 @@ pub unsafe extern "C" fn d3d_execute_buffer_execute(
 
             hr = wined3d_buffer_create(
                 (*device).wined3d_device,
-                ::core::ptr::addr_of_mut!(desc),
-                ::core::ptr::null(),
-                ::core::ptr::null_mut(),
-                ::core::ptr::addr_of!(ddraw_null_wined3d_parent_ops),
-                ::core::ptr::addr_of_mut!(new_buffer),
+                &raw mut desc,
+                core::ptr::null(),
+                core::ptr::null_mut(),
+                &raw const ddraw_null_wined3d_parent_ops,
+                &raw mut new_buffer,
             );
             if hr < 0 {
                 return hr;
@@ -504,24 +440,18 @@ pub unsafe extern "C" fn d3d_execute_buffer_execute(
             }
             (*buffer).index_buffer = new_buffer;
             index_pos = 0;
-        } else if (*buffer).index_size.wrapping_sub(index_count) < index_pos {
+        } else if (*buffer).index_size - index_count < index_pos {
             index_pos = 0;
         }
 
-        box_0.left = (index_pos as usize).wrapping_mul(::core::mem::size_of::<WORD>()) as UINT;
-        box_0.right = ((index_pos.wrapping_add(index_count)) as usize)
-            .wrapping_mul(::core::mem::size_of::<WORD>()) as UINT;
+        box_0.left = index_pos * core::mem::size_of::<WORD>() as u32;
+        box_0.right = (index_pos + index_count) * core::mem::size_of::<WORD>() as u32;
         hr = wined3d_resource_map(
             wined3d_buffer_get_resource((*buffer).index_buffer),
             0,
-            ::core::ptr::addr_of_mut!(map_desc),
-            ::core::ptr::addr_of_mut!(box_0),
-            WINED3D_MAP_WRITE
-                | (if index_pos != 0 {
-                    WINED3D_MAP_NOOVERWRITE
-                } else {
-                    WINED3D_MAP_DISCARD
-                }),
+            &raw mut map_desc,
+            &raw mut box_0,
+            WINED3D_MAP_WRITE | (if index_pos != 0 { WINED3D_MAP_NOOVERWRITE } else { WINED3D_MAP_DISCARD }),
         );
         if hr < 0 {
             return hr;
@@ -529,83 +459,58 @@ pub unsafe extern "C" fn d3d_execute_buffer_execute(
         indices = map_desc.data as *mut WORD;
 
         i = 0;
-        while i < count as ::core::ffi::c_uint {
+        while i < count as u32 {
             let ci: *mut D3DTRIANGLE = instr as *mut D3DTRIANGLE;
 
-            TRACE!(
-                "  v1: %d  v2: %d  v3: %d\n",
-                (*ci).__bindgen_anon_1.v1 as ::core::ffi::c_int,
-                (*ci).__bindgen_anon_2.v2 as ::core::ffi::c_int,
-                (*ci).__bindgen_anon_3.v3 as ::core::ffi::c_int,
-            );
-            TRACE!("  Flags : ");
-
-            if TRACE_ON!(__wine_dbch_ddraw) != 0 {
-                /* Wireframe */
-                if (*ci).wFlags & (D3DTRIFLAG_EDGEENABLE1 as u16) != 0 {
-                    TRACE!("EDGEENABLE1 ");
+            if ((TRACE_ON!(__wine_dbch_ddraw)) != 0) {
+                if ((*ci).wFlags as u32 & D3DTRIFLAG_EDGEENABLE1) != 0 {
+                    TRACE!(b"EDGEENABLE1 \0".as_ptr() as PCHAR);
                 }
-                if (*ci).wFlags & (D3DTRIFLAG_EDGEENABLE2 as u16) != 0 {
-                    TRACE!("EDGEENABLE2 ");
+                if ((*ci).wFlags as u32 & D3DTRIFLAG_EDGEENABLE2) != 0 {
+                    TRACE!(b"EDGEENABLE2 \0".as_ptr() as PCHAR);
                 }
-                if (*ci).wFlags & (D3DTRIFLAG_EDGEENABLE1 as u16) != 0 {
-                    TRACE!("EDGEENABLE3 ");
+                if ((*ci).wFlags as u32 & D3DTRIFLAG_EDGEENABLE1) != 0 {
+                    TRACE!(b"EDGEENABLE3 \0".as_ptr() as PCHAR);
                 }
-                /* Strips / Fans */
-                if (*ci).wFlags == (D3DTRIFLAG_EVEN as u16) {
-                    TRACE!("EVEN ");
+                if (*ci).wFlags as u32 == D3DTRIFLAG_EVEN {
+                    TRACE!(b"EVEN \0".as_ptr() as PCHAR);
                 }
-                if (*ci).wFlags == (D3DTRIFLAG_ODD as u16) {
-                    TRACE!("ODD ");
+                if (*ci).wFlags as u32 == D3DTRIFLAG_ODD {
+                    TRACE!(b"ODD \0".as_ptr() as PCHAR);
                 }
-                if (*ci).wFlags == (D3DTRIFLAG_START as u16) {
-                    TRACE!("START ");
+                if (*ci).wFlags as u32 == D3DTRIFLAG_START {
+                    TRACE!(b"START \0".as_ptr() as PCHAR);
                 }
-                if (*ci).wFlags > 0 && (*ci).wFlags < 30 {
-                    TRACE!("STARTFLAT(%u) ", (*ci).wFlags as ::core::ffi::c_int);
+                if ((*ci).wFlags as u32 > 0) && ((*ci).wFlags as (u32) < 30) {
+                    TRACE!(b"STARTFLAT(%u) \0".as_ptr() as PCHAR, (*ci).wFlags as u32);
                 }
-                TRACE!("\n");
             }
 
             match primitive_size {
                 3 => {
-                    *indices.offset(
-                        i.wrapping_mul(primitive_size)
-                            .wrapping_add(2) as isize,
-                    ) = (*ci).__bindgen_anon_3.v3;
-                    *indices.offset(
-                        i.wrapping_mul(primitive_size)
-                            .wrapping_add(1) as isize,
-                    ) = (*ci).__bindgen_anon_2.v2;
-                    *indices.offset(i.wrapping_mul(primitive_size) as isize) =
-                        (*ci).__bindgen_anon_1.v1;
+                    *indices.add(((i * primitive_size) + 2) as usize) = (*ci).__bindgen_anon_3.v3;
+                    *indices.add(((i * primitive_size) + 1) as usize) = (*ci).__bindgen_anon_2.v2;
+                    *indices.add((i * primitive_size) as usize) = (*ci).__bindgen_anon_1.v1;
                 }
                 2 => {
-                    *indices.offset(
-                        i.wrapping_mul(primitive_size)
-                            .wrapping_add(1) as isize,
-                    ) = (*ci).__bindgen_anon_2.v2;
-                    *indices.offset(i.wrapping_mul(primitive_size) as isize) =
-                        (*ci).__bindgen_anon_1.v1;
+                    *indices.add(((i * primitive_size) + 1) as usize) = (*ci).__bindgen_anon_2.v2;
+                    *indices.add((i * primitive_size) as usize) = (*ci).__bindgen_anon_1.v1;
                 }
                 _ => {}
             }
 
-            instr = instr.offset(size as isize);
-            i = i.wrapping_add(1);
+            instr = instr.add(size as usize);
+            i += 1;
         }
 
-        wined3d_resource_unmap(
-            wined3d_buffer_get_resource((*buffer).index_buffer),
-            0,
-        );
+        wined3d_resource_unmap(wined3d_buffer_get_resource((*buffer).index_buffer), 0);
 
         wined3d_stateblock_set_stream_source(
             (*device).state,
             0,
             (*buffer).dst_vertex_buffer,
             0,
-            ::core::mem::size_of::<D3DTLVERTEX>() as UINT,
+            (core::mem::size_of::<D3DTLVERTEX>()) as UINT,
         );
         wined3d_stateblock_set_vertex_declaration(
             (*device).state,
@@ -622,7 +527,7 @@ pub unsafe extern "C" fn d3d_execute_buffer_execute(
             0,
         );
 
-        (*buffer).index_pos = index_pos.wrapping_add(index_count);
+        (*buffer).index_pos = index_pos + index_count;
     }
 
     return D3D_OK;
@@ -714,106 +619,10 @@ unsafe extern "system" fn d3d_execute_buffer_Unlock(
 
 unsafe extern "system" fn d3d_execute_buffer_SetExecuteData(iface: *mut IDirect3DExecuteBuffer, data: *mut D3DEXECUTEDATA) -> HRESULT {
     let buffer: *mut d3d_execute_buffer = impl_from_IDirect3DExecuteBuffer(iface);
-    let mut map_desc: wined3d_map_desc = core::mem::zeroed();
-    let mut box_: wined3d_box = core::mem::zeroed();
-    let mut hr: HRESULT = 0;
-    let mut buf_size: DWORD = (*buffer).desc.dwBufferSize;
-    let mut copy_size: DWORD = 0;
 
-    if (*data).dwSize != core::mem::size_of::<D3DEXECUTEDATA>() as DWORD {
-        WARN!("data->dwSize is %lu, returning DDERR_INVALIDPARAMS.\n", (*data).dwSize);
+    if (*data).dwSize as usize != core::mem::size_of::<D3DEXECUTEDATA>() {
+        WARN!(b"data->dwSize is %lu, returning DDERR_INVALIDPARAMS.\n\0".as_ptr() as PCHAR, (*data).dwSize);
         return DDERR_INVALIDPARAMS;
-    }
-
-    /* Skip past previous vertex data. */
-    (*buffer).src_vertex_pos = (*buffer).src_vertex_pos.wrapping_add((*buffer).data.dwVertexCount);
-
-    if (*buffer).vertex_size < (*data).dwVertexCount {
-        let new_size: DWORD = core::cmp::max((*data).dwVertexCount, (*buffer).vertex_size.wrapping_mul(2 as DWORD));
-        let mut src_buffer: *mut wined3d_buffer = core::ptr::null_mut();
-        let mut dst_buffer: *mut wined3d_buffer = core::ptr::null_mut();
-        let mut desc: wined3d_buffer_desc = core::mem::zeroed();
-
-        desc.byte_width = (new_size as usize).wrapping_mul(core::mem::size_of::<D3DVERTEX>()) as _;
-        desc.usage = 0;
-        desc.bind_flags = WINED3D_BIND_VERTEX_BUFFER;
-        desc.access = WINED3D_RESOURCE_ACCESS_CPU | WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W;
-        desc.misc_flags = 0;
-        desc.structure_byte_stride = 0;
-
-        hr = wined3d_buffer_create(
-            (*(*buffer).d3ddev).wined3d_device,
-            core::ptr::addr_of_mut!(desc),
-            core::ptr::null(),
-            core::ptr::null_mut(),
-            core::ptr::addr_of!(ddraw_null_wined3d_parent_ops),
-            core::ptr::addr_of_mut!(src_buffer),
-        );
-        if hr < 0 {
-            return hr;
-        }
-
-        desc.byte_width = (new_size as usize).wrapping_mul(core::mem::size_of::<D3DTLVERTEX>()) as _;
-        desc.usage = WINED3DUSAGE_STATICDECL;
-        desc.access = WINED3D_RESOURCE_ACCESS_GPU | WINED3D_RESOURCE_ACCESS_MAP_W;
-
-        hr = wined3d_buffer_create(
-            (*(*buffer).d3ddev).wined3d_device,
-            core::ptr::addr_of_mut!(desc),
-            core::ptr::null(),
-            core::ptr::null_mut(),
-            core::ptr::addr_of!(ddraw_null_wined3d_parent_ops),
-            core::ptr::addr_of_mut!(dst_buffer),
-        );
-        if hr < 0 {
-            wined3d_buffer_decref(src_buffer);
-            return hr;
-        }
-
-        if !(*buffer).dst_vertex_buffer.is_null() {
-            wined3d_buffer_decref((*buffer).src_vertex_buffer);
-            wined3d_buffer_decref((*buffer).dst_vertex_buffer);
-        }
-        (*buffer).src_vertex_buffer = src_buffer;
-        (*buffer).dst_vertex_buffer = dst_buffer;
-        (*buffer).vertex_size = new_size;
-        (*buffer).src_vertex_pos = 0;
-    } else if (*buffer).vertex_size.wrapping_sub((*data).dwVertexCount) < (*buffer).src_vertex_pos {
-        (*buffer).src_vertex_pos = 0;
-    }
-
-    if (*data).dwVertexCount != 0 && (buf_size == 0 || (*data).dwVertexOffset < buf_size) {
-        box_.left = ((*buffer).src_vertex_pos as usize).wrapping_mul(core::mem::size_of::<D3DVERTEX>()) as _;
-        box_.right = (box_.left as usize).wrapping_add(
-            ((*data).dwVertexCount as usize).wrapping_mul(core::mem::size_of::<D3DVERTEX>()),
-        ) as _;
-
-        hr = wined3d_resource_map(
-            wined3d_buffer_get_resource((*buffer).src_vertex_buffer),
-            0,
-            core::ptr::addr_of_mut!(map_desc),
-            core::ptr::addr_of_mut!(box_),
-            WINED3D_MAP_WRITE,
-        );
-        if hr < 0 {
-            return hr;
-        }
-
-        copy_size = ((*data).dwVertexCount as usize).wrapping_mul(core::mem::size_of::<D3DVERTEX>()) as DWORD;
-        if buf_size != 0 {
-            copy_size = core::cmp::min(copy_size, buf_size.wrapping_sub((*data).dwVertexOffset));
-        }
-
-        memcpy(
-            map_desc.data,
-            ((*buffer).desc.lpData as *mut BYTE).add((*data).dwVertexOffset as usize) as *const core::ffi::c_void,
-            copy_size as usize,
-        );
-
-        wined3d_resource_unmap(
-            wined3d_buffer_get_resource((*buffer).src_vertex_buffer),
-            0,
-        );
     }
 
     memcpy(
@@ -826,7 +635,7 @@ unsafe extern "system" fn d3d_execute_buffer_SetExecuteData(iface: *mut IDirect3
         _dump_executedata(data);
     }
 
-    return D3D_OK;
+    D3D_OK
 }
 
 unsafe extern "system" fn d3d_execute_buffer_GetExecuteData(iface: *mut IDirect3DExecuteBuffer, data: *mut D3DEXECUTEDATA) -> HRESULT {
@@ -938,3 +747,151 @@ pub static d3d_execute_buffer_vtbl: IDirect3DExecuteBufferVtbl = IDirect3DExecut
     Validate: Some(d3d_execute_buffer_Validate),
     Optimize: Some(d3d_execute_buffer_Optimize),
 };
+
+unsafe extern "C" fn d3d_execute_buffer_has_process_vertices(buffer: *const d3d_execute_buffer) -> bool {
+    let instr_offset: DWORD = (*buffer).data.dwInstructionOffset;
+    let buf_size: DWORD = (*buffer).desc.dwBufferSize;
+    let base: *const BYTE = (*buffer).desc.lpData as *const BYTE;
+    let mut p: *const BYTE = core::ptr::null::<BYTE>();
+    let mut end: *const BYTE = core::ptr::null::<BYTE>();
+    let mut op_found: bool = false;
+
+    if base.is_null() || buf_size == 0 || instr_offset >= buf_size {
+        return false;
+    }
+
+    end = base.offset(buf_size as isize);
+    p = base.offset(instr_offset as isize);
+    while end.offset_from(p) as ::core::ffi::c_longlong as usize
+        >= core::mem::size_of::<D3DINSTRUCTION>() as usize
+    {
+        let inst: *const D3DINSTRUCTION = p as *const D3DINSTRUCTION;
+        let payload: *const BYTE =
+            p.offset(core::mem::size_of::<D3DINSTRUCTION>() as usize as isize);
+        let payload_size: usize =
+            ((*inst).bSize as usize).wrapping_mul((*inst).wCount as usize);
+
+        if (*inst).bOpcode as ::core::ffi::c_int == D3DOP_EXIT as ::core::ffi::c_int {
+            break;
+        }
+
+        if (*inst).bOpcode as ::core::ffi::c_int == D3DOP_PROCESSVERTICES as ::core::ffi::c_int {
+            op_found = true;
+            break;
+        }
+
+        /* Scan can't continue with bad payload_size, but assuming true only costs one copy */
+        if payload_size > end.offset_from(payload) as ::core::ffi::c_longlong as usize {
+            op_found = true;
+            break;
+        }
+
+        /* advance is at least sizeof(core::mem::size_of::<D3DINSTRUCTION>()), so this always progresses */
+        p = payload.offset(payload_size as isize);
+    }
+
+    op_found
+}
+
+unsafe extern "C" fn d3d_execute_buffer_stage_vertices(buffer: *mut d3d_execute_buffer) -> HRESULT {
+    let mut buf_size: DWORD = (*buffer).desc.dwBufferSize;
+    let mut vertex_offset: DWORD = (*buffer).data.dwVertexOffset;
+    let mut map_desc: wined3d_map_desc = core::mem::zeroed();
+    let mut box_0: wined3d_box = core::mem::zeroed();
+    let mut vertex_count: ::core::ffi::c_uint = 0;
+    let mut hr: HRESULT = 0;
+
+    if buf_size == 0 || vertex_offset >= buf_size {
+        return D3D_OK;
+    }
+
+    if !d3d_execute_buffer_has_process_vertices(buffer) {
+        return D3D_OK;
+    }
+
+    vertex_count = ((buf_size - vertex_offset) as usize
+        / ::core::mem::size_of::<D3DVERTEX>()) as ::core::ffi::c_uint;
+
+    if (*buffer).vertex_size < vertex_count {
+        let new_size: ::core::ffi::c_uint = max!(
+            vertex_count,
+            (*buffer).vertex_size * 2,
+        );
+        let mut src_buffer: *mut wined3d_buffer = core::ptr::null_mut();
+        let mut dst_buffer: *mut wined3d_buffer = core::ptr::null_mut();
+        let mut desc: wined3d_buffer_desc = core::mem::zeroed();
+
+        desc.byte_width = (new_size as usize
+            * ::core::mem::size_of::<D3DVERTEX>()) as ::core::ffi::c_uint;
+        desc.usage = 0;
+        desc.bind_flags = WINED3D_BIND_VERTEX_BUFFER;
+        desc.access = WINED3D_RESOURCE_ACCESS_CPU | WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W;
+        desc.misc_flags = 0;
+        desc.structure_byte_stride = 0;
+
+        hr = wined3d_buffer_create(
+            (*(*buffer).d3ddev).wined3d_device,
+            &mut desc,
+            core::ptr::null(),
+            core::ptr::null_mut(),
+            &ddraw_null_wined3d_parent_ops,
+            &mut src_buffer,
+        );
+        if hr < 0 {
+            return hr;
+        }
+
+        desc.byte_width = (new_size as usize
+            * ::core::mem::size_of::<D3DTLVERTEX>()) as ::core::ffi::c_uint;
+        desc.usage = WINED3DUSAGE_STATICDECL;
+        desc.access = WINED3D_RESOURCE_ACCESS_GPU | WINED3D_RESOURCE_ACCESS_MAP_W;
+
+        hr = wined3d_buffer_create(
+            (*(*buffer).d3ddev).wined3d_device,
+            &mut desc,
+            core::ptr::null(),
+            core::ptr::null_mut(),
+            &ddraw_null_wined3d_parent_ops,
+            &mut dst_buffer,
+        );
+        if hr < 0 {
+            wined3d_buffer_decref(src_buffer);
+            return hr;
+        }
+
+        if !(*buffer).dst_vertex_buffer.is_null() {
+            wined3d_buffer_decref((*buffer).src_vertex_buffer);
+            wined3d_buffer_decref((*buffer).dst_vertex_buffer);
+        }
+        (*buffer).src_vertex_buffer = src_buffer;
+        (*buffer).dst_vertex_buffer = dst_buffer;
+        (*buffer).vertex_size = new_size;
+    }
+
+    box_0.left = 0;
+    box_0.right = (vertex_count as usize
+        * ::core::mem::size_of::<D3DVERTEX>()) as UINT;
+
+    hr = wined3d_resource_map(
+        wined3d_buffer_get_resource((*buffer).src_vertex_buffer),
+        0,
+        &mut map_desc,
+        &mut box_0,
+        WINED3D_MAP_WRITE,
+    );
+    if hr < 0 {
+        return hr;
+    }
+
+    memcpy(
+        map_desc.data,
+        ((*buffer).desc.lpData as *mut BYTE).add(vertex_offset as usize) as *const ::core::ffi::c_void,
+        vertex_count as usize * ::core::mem::size_of::<D3DVERTEX>(),
+    );
+
+    wined3d_resource_unmap(
+        wined3d_buffer_get_resource((*buffer).src_vertex_buffer),
+        0,
+    );
+    return D3D_OK;
+}

@@ -53,6 +53,30 @@ pub fn ssh(root: &Path, env: &Env) -> Result<bool> {
             == 0,
     )
 }
+/// The bench host's LAN address (what the board TFTPs / HTTP-boots from). Machine-local, so it
+/// is not in the repo: `$PI4_HOST_IP`, else the first line of
+/// `${XDG_CONFIG_HOME:-~/.config}/vibeos/bench-host-ip`, else a hard error naming the fix.
+pub fn bench_host_ip(explicit: Option<&str>) -> crate::Result<String> {
+    if let Some(ip) = explicit.filter(|s| !s.is_empty()) {
+        return Ok(ip.to_owned());
+    }
+    let dir = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .ok_or("neither XDG_CONFIG_HOME nor HOME is set")?;
+    let file = dir.join("vibeos/bench-host-ip");
+    std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
+        .filter(|ip| !ip.is_empty())
+        .ok_or_else(|| {
+            crate::Error::new(format!(
+                "bench host IP unknown: set PI4_HOST_IP or write it to {}\n    fix: echo <this host's LAN IP> > {}",
+                file.display(),
+                file.display()
+            ))
+        })
+}
 pub fn bench(env: &Env, board: &str) -> PathBuf {
     PathBuf::from(
         env.get(if board == "pi5" {

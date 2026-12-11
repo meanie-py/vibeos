@@ -4511,10 +4511,48 @@ pub unsafe extern "system" fn PNP_FreeLogConf(
                     }
                 }
             } else if RegDataType == (REG_RESOURCE_REQUIREMENTS_LIST) as u32 {
-                if (*(pDataBuffer as PIO_RESOURCE_REQUIREMENTS_LIST)).AlternativeLists <= 1 {
+                let pRequirementsList: PIO_RESOURCE_REQUIREMENTS_LIST = pDataBuffer as PIO_RESOURCE_REQUIREMENTS_LIST;
+
+                if (*pRequirementsList).AlternativeLists <= 1 {
                     // DPRINT removed
                     RegDeleteValue(hConfigKey, szValueNameBuffer.as_ptr());
+                } else if ulLogConfTag >= (*pRequirementsList).AlternativeLists {
+                    // Upstream 46e69e6e507: delete one alternative list out of several.
+                    ret = (CR_INVALID_LOG_CONF) as u32;
                 } else {
+                    let mut pResourceList: PIO_RESOURCE_LIST =
+                        &(*pRequirementsList).List[0] as *const _ as PIO_RESOURCE_LIST;
+                    let mut ulIndex: ULONG = 0;
+                    while ulIndex < ulLogConfTag {
+                        pResourceList = NextResourceRequirement(pResourceList);
+                        ulIndex += 1;
+                    }
+
+                    if ulLogConfTag == (*pRequirementsList).AlternativeLists - 1 {
+                        // The last list: just cut the buffer short.
+                        ulDataSize = (pResourceList as ULONG_PTR - pRequirementsList as ULONG_PTR) as ULONG;
+                    } else {
+                        let pNextResourceList = NextResourceRequirement(pResourceList);
+                        let ulMoveSize: ULONG =
+                            ulDataSize - (pNextResourceList as ULONG_PTR - pRequirementsList as ULONG_PTR) as DWORD;
+                        MoveMemory!(pResourceList as LPVOID, pNextResourceList as LPVOID, ulMoveSize as usize);
+                        ulDataSize -= (pNextResourceList as ULONG_PTR - pResourceList as ULONG_PTR) as DWORD;
+                    }
+
+                    (*pRequirementsList).AlternativeLists -= 1;
+                    (*pRequirementsList).ListSize = ulDataSize;
+
+                    let dwError: DWORD = (RegSetValueEx(
+                        hConfigKey,
+                        szValueNameBuffer.as_ptr(),
+                        0,
+                        RegDataType,
+                        pDataBuffer,
+                        ulDataSize,
+                    )) as u32;
+                    if dwError != ERROR_SUCCESS {
+                        ret = (CR_REGISTRY_ERROR) as u32;
+                    }
                 }
             } else {
                 ret = (CR_FAILURE) as u32;

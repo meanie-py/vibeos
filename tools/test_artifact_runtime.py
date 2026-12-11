@@ -1,6 +1,7 @@
 """Shipping facade contracts; controlled compiler failures live in native RuntimeHost tests.
 
-See docs/engineering/artifact-native-test-coverage.md for the old-to-native control mapping.
+See docs/engineering/build-infra-native.md#native-artifact-test-coverage for the
+old-to-native control mapping.
 These tests invoke native mechanisms rather than injecting Python stores.
 """
 

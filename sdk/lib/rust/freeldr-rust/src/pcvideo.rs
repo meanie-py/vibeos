@@ -819,7 +819,8 @@ pub unsafe extern "C" fn PcVideoCopyOffScreenBufferToVRAM(Buffer: PVOID) {
             BytesInLastBank as usize,
         );
     } else {
-        unimplemented!();
+        // pcvideo.c: UNIMPLEMENTED, freeldr's DBG=1 notice; the C returns. `unimplemented!()` panicked.
+        UNIMPLEMENTED!();
     }
 }
 

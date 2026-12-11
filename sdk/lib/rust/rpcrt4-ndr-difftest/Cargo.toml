@@ -1,0 +1,23 @@
+# Differential harness: rpcrt4-rust's NDR engine (ndr_marshall.rs, compiled unmodified via
+# #[path]) against the genuine Wine ndr_marshall.c, on FC_PP / FC_VARIABLE_REPEAT arrays of
+# structs with two embedded pointers, with five built-in mutants. Host crate. README.md.
+[package]
+name = "rpcrt4-ndr-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+win32macros_rust = { package = "win32macros-rust", path = "../win32macros-rust" }
+
+[build-dependencies]
+cc = "1"
+
+[[test]]
+name = "diff"
+path = "tests/diff.rs"
+harness = false

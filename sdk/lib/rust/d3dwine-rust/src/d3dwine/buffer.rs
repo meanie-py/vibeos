@@ -8,7 +8,6 @@ static mut WINED3D_READ_ONLY_BIND_MASK: uint32_t = (WINED3D_BIND_VERTEX_BUFFER
     | WINED3D_BIND_CONSTANT_BUFFER
     | WINED3D_BIND_SHADER_RESOURCE
     | WINED3D_BIND_INDIRECT_BUFFER) as uint32_t;
-
 static mut buffer_resource_ops: wined3d_resource_ops = unsafe {
     wined3d_resource_ops {
         resource_incref: Some(
@@ -22,6 +21,10 @@ static mut buffer_resource_ops: wined3d_resource_ops = unsafe {
         ),
         resource_unload: Some(
             buffer_resource_unload as unsafe extern "C" fn(*mut wined3d_resource) -> (),
+        ),
+        resource_get_sub_resource_count: Some(
+            buffer_resource_get_sub_resource_count
+                as unsafe extern "C" fn(*mut wined3d_resource) -> ::core::ffi::c_uint,
         ),
         resource_sub_resource_get_desc: Some(
             buffer_resource_sub_resource_get_desc
@@ -701,21 +704,24 @@ unsafe extern "C" fn buffer_resource_sub_resource_get_map_pitch(
 }
 
 unsafe extern "C" fn buffer_resource_sub_resource_map(
-    mut resource: *mut wined3d_resource,
-    mut sub_resource_idx: ::core::ffi::c_uint,
-    mut map_ptr: *mut *mut ::core::ffi::c_void,
-    mut box_0: *const wined3d_box,
-    mut flags: uint32_t,
+    resource: *mut wined3d_resource,
+    sub_resource_idx: ::core::ffi::c_uint,
+    map_ptr: *mut *mut ::core::ffi::c_void,
+    box_0: *const wined3d_box,
+    flags: uint32_t,
 ) -> HRESULT {
-    let mut buffer: *mut wined3d_buffer = buffer_from_resource(resource);
+    let buffer: *mut wined3d_buffer = buffer_from_resource(resource);
     let mut offset: ::core::ffi::c_uint = 0;
     let mut size: ::core::ffi::c_uint = 0;
     let mut dirty_offset: ::core::ffi::c_uint = 0;
     let mut dirty_size: ::core::ffi::c_uint = 0;
-    let mut device: *mut wined3d_device = (*resource).device;
-    let mut context: *mut wined3d_context = core::ptr::null_mut::<wined3d_context>();
-    let mut addr: wined3d_bo_address = core::mem::zeroed();
-    let mut base: *mut uint8_t = core::ptr::null_mut::<uint8_t>();
+    let device: *mut wined3d_device = (*resource).device;
+    let mut context: *mut wined3d_context = ::core::ptr::null_mut::<wined3d_context>();
+    let mut addr: wined3d_bo_address = wined3d_bo_address {
+        buffer_object: ::core::ptr::null_mut::<wined3d_bo>(),
+        addr: ::core::ptr::null_mut::<BYTE>(),
+    };
+    let mut base: *mut uint8_t = ::core::ptr::null_mut::<uint8_t>();
     let mut count: LONG = 0;
 
     offset = (*box_0).left as ::core::ffi::c_uint;
@@ -726,93 +732,107 @@ unsafe extern "C" fn buffer_resource_sub_resource_map(
     (*resource).map_count += 1;
     count = (*resource).map_count;
 
-    /* DISCARD invalidates the entire buffer, regardless of the specified
-     * offset and size. Some applications also depend on the entire buffer
-     * being uploaded in that case. Two such applications are Port Royale
-     * and Darkstar One. */
-    if flags & WINED3D_MAP_DISCARD != 0 {
-        dirty_offset = 0;
-        dirty_size = 0;
+    if flags & WINED3D_MAP_WRITE as uint32_t != 0
+        && wined3d_resource_access_is_managed((*resource).access) == 0
+    {
+        dirty_offset = 0 as ::core::ffi::c_uint;
+        dirty_size = 0 as ::core::ffi::c_uint;
     }
 
-    if (((flags & WINED3D_MAP_WRITE) != 0 && (flags & (WINED3D_MAP_NOOVERWRITE | WINED3D_MAP_DISCARD)) == 0)
-        || ((flags & WINED3D_MAP_WRITE) == 0 && ((*buffer).locations & WINED3D_LOCATION_SYSMEM) != 0)
-        || (*buffer).resource.pin_sysmem() != 0
-        || ((*buffer).flags & WINED3D_BUFFER_USE_BO) == 0)
+    if flags & WINED3D_MAP_WRITE as uint32_t != 0
+        && flags & (WINED3D_MAP_NOOVERWRITE | WINED3D_MAP_DISCARD) as uint32_t == 0
+        || flags & WINED3D_MAP_WRITE as uint32_t == 0
+            && (*buffer).locations & WINED3D_LOCATION_SYSMEM as DWORD != 0
+        || (*buffer).resource.pin_sysmem() as ::core::ffi::c_int != 0
+        || (*buffer).flags & WINED3D_BUFFER_USE_BO as uint32_t == 0
     {
-        if ((*buffer).locations & WINED3D_LOCATION_SYSMEM) == 0 {
-            context = context_acquire(device, core::ptr::null_mut::<wined3d_texture>(), 0);
-            wined3d_buffer_load_location(buffer, context, WINED3D_LOCATION_SYSMEM);
+        if (*buffer).locations & WINED3D_LOCATION_SYSMEM as DWORD == 0 {
+            context = context_acquire(
+                device,
+                ::core::ptr::null_mut::<wined3d_texture>(),
+                0 as ::core::ffi::c_uint,
+            );
+            wined3d_buffer_load_location(buffer, context, WINED3D_LOCATION_SYSMEM as uint32_t);
             context_release(context);
         }
 
-        if flags & WINED3D_MAP_WRITE != 0 {
-            wined3d_buffer_invalidate_range(buffer, !WINED3D_LOCATION_SYSMEM, dirty_offset, dirty_size);
+        if flags & WINED3D_MAP_WRITE as uint32_t != 0 {
+            wined3d_buffer_invalidate_range(
+                buffer,
+                !WINED3D_LOCATION_SYSMEM as DWORD,
+                dirty_offset,
+                dirty_size,
+            );
         }
     } else {
-        context = context_acquire(device, core::ptr::null_mut::<wined3d_texture>(), 0);
+        context = context_acquire(
+            device,
+            ::core::ptr::null_mut::<wined3d_texture>(),
+            0 as ::core::ffi::c_uint,
+        );
 
-        if flags & WINED3D_MAP_DISCARD != 0 {
-            if wined3d_buffer_prepare_location(buffer, context, WINED3D_LOCATION_BUFFER) == 0 {
+        if flags & WINED3D_MAP_DISCARD as uint32_t != 0 {
+            if wined3d_buffer_prepare_location(
+                buffer,
+                context,
+                WINED3D_LOCATION_BUFFER as ::core::ffi::c_uint,
+            ) == 0
+            {
                 context_release(context);
                 return E_OUTOFMEMORY;
             }
-            wined3d_buffer_validate_location(buffer, WINED3D_LOCATION_BUFFER);
+            wined3d_buffer_validate_location(buffer, WINED3D_LOCATION_BUFFER as uint32_t);
         } else {
-            wined3d_buffer_load_location(buffer, context, WINED3D_LOCATION_BUFFER);
+            wined3d_buffer_load_location(buffer, context, WINED3D_LOCATION_BUFFER as uint32_t);
         }
 
-        if flags & WINED3D_MAP_WRITE != 0 {
+        if flags & WINED3D_MAP_WRITE as uint32_t != 0 {
             wined3d_buffer_acquire_bo_for_write(buffer, context);
-            wined3d_buffer_invalidate_location(buffer, !WINED3D_LOCATION_BUFFER);
+            wined3d_buffer_invalidate_location(buffer, !WINED3D_LOCATION_BUFFER as uint32_t);
             buffer_invalidate_bo_range(buffer, dirty_offset, dirty_size);
         }
 
-        if (flags & WINED3D_MAP_DISCARD) != 0 && !(*resource).heap_memory.is_null() {
+        if flags & WINED3D_MAP_DISCARD as uint32_t != 0 && !(*resource).heap_memory.is_null() {
             wined3d_buffer_evict_sysmem(buffer);
         }
 
-        if count == 1 {
+        if count == 1 as LONG {
             addr.buffer_object = (*buffer).buffer_object;
             addr.addr = 0 as *mut BYTE;
             (*buffer).map_ptr = wined3d_context_map_bo_address(
                 context,
-                core::ptr::addr_of_mut!(addr),
-                (*resource).size as usize,
+                &raw mut addr,
+                (*resource).size as size_t,
                 flags,
             );
 
-            /* We are accessing buffer->resource.client from the CS thread,
-             * but it's safe because the client thread will wait for the
-             * map to return, thus completely serializing this call with
-             * other client code. */
             if (*(*context).d3d_info).persistent_map() != 0 {
                 (*buffer).resource.client.addr = addr;
             }
 
-            if ((((*buffer).map_ptr as DWORD_PTR)
-                & ((RESOURCE_ALIGNMENT - 1) as DWORD_PTR))
-                != 0)
+            if (*buffer).map_ptr as DWORD_PTR
+                & (RESOURCE_ALIGNMENT - 1) as DWORD_PTR
+                != 0
             {
-                WARN!("Pointer %p is not %u byte aligned.\n", (*buffer).map_ptr, RESOURCE_ALIGNMENT);
+                WARN!(
+                    b"Pointer %p is not %u byte aligned.\n\0" as *const u8 as *const ::core::ffi::c_char,
+                    (*buffer).map_ptr,
+                    RESOURCE_ALIGNMENT as ::core::ffi::c_int,
+                );
 
                 wined3d_context_unmap_bo_address(
                     context,
-                    core::ptr::addr_of_mut!(addr),
-                    0,
-                    core::ptr::null(),
+                    &raw mut addr,
+                    0 as ::core::ffi::c_uint,
+                    ::core::ptr::null::<wined3d_range>(),
                 );
-                (*buffer).map_ptr = core::ptr::null_mut();
+                (*buffer).map_ptr = ::core::ptr::null_mut();
 
-                if (*resource).usage & WINED3DUSAGE_DYNAMIC != 0 {
-                    /* The extra copy is more expensive than not using VBOs
-                     * at all on the NVIDIA Linux driver, which is the
-                     * only driver that returns unaligned pointers. */
+                if (*resource).usage & WINED3DUSAGE_DYNAMIC as uint32_t != 0 {
                     wined3d_buffer_drop_bo(buffer);
                 } else {
-                    /* Fall back to double-buffered operation through sysmem. */
-                    wined3d_buffer_load_location(buffer, context, WINED3D_LOCATION_SYSMEM);
-                    (*buffer).resource.set_pin_sysmem((1) as _);
+                    wined3d_buffer_load_location(buffer, context, WINED3D_LOCATION_SYSMEM as uint32_t);
+                    (*buffer).resource.set_pin_sysmem(1 as uint32_t);
                 }
             }
         }
@@ -1374,31 +1394,34 @@ pub unsafe extern "C" fn wined3d_buffer_gl_init(buffer_gl: *mut wined3d_buffer_g
 }
 #[no_mangle]
 pub unsafe extern "C" fn vk_buffer_usage_from_bind_flags(mut bind_flags: uint32_t) -> VkBufferUsageFlags {
-    let mut usage: VkBufferUsageFlags;
-    usage = (VK_BUFFER_USAGE_TRANSFER_SRC_BIT as ::core::ffi::c_int | VK_BUFFER_USAGE_TRANSFER_DST_BIT as ::core::ffi::c_int) as VkBufferUsageFlags;
+    let mut usage: VkBufferUsageFlags = 0;
+    usage = (VK_BUFFER_USAGE_TRANSFER_SRC_BIT as VkBufferUsageFlags) | (VK_BUFFER_USAGE_TRANSFER_DST_BIT as VkBufferUsageFlags);
     if bind_flags & WINED3D_BIND_VERTEX_BUFFER as uint32_t != 0 {
-        usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT as ::core::ffi::c_int as VkBufferUsageFlags;
+        usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT as VkBufferUsageFlags;
     }
     if bind_flags & WINED3D_BIND_INDEX_BUFFER as uint32_t != 0 {
-        usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT as ::core::ffi::c_int as VkBufferUsageFlags;
+        usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT as VkBufferUsageFlags;
     }
     if bind_flags & WINED3D_BIND_CONSTANT_BUFFER as uint32_t != 0 {
-        usage |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT as ::core::ffi::c_int as VkBufferUsageFlags;
+        usage |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT as VkBufferUsageFlags;
     }
     if bind_flags & WINED3D_BIND_SHADER_RESOURCE as uint32_t != 0 {
-        usage |= VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT as ::core::ffi::c_int as VkBufferUsageFlags;
+        usage |= VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT as VkBufferUsageFlags;
     }
     if bind_flags & WINED3D_BIND_STREAM_OUTPUT as uint32_t != 0 {
-        usage |= VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT as ::core::ffi::c_int as VkBufferUsageFlags;
+        usage |= VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT as VkBufferUsageFlags;
     }
     if bind_flags & WINED3D_BIND_UNORDERED_ACCESS as uint32_t != 0 {
-        usage |= VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT as ::core::ffi::c_int as VkBufferUsageFlags;
+        usage |= VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT as VkBufferUsageFlags;
     }
     if bind_flags & WINED3D_BIND_INDIRECT_BUFFER as uint32_t != 0 {
-        usage |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT as ::core::ffi::c_int as VkBufferUsageFlags;
+        usage |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT as VkBufferUsageFlags;
+    }
+    if bind_flags & WINED3D_BIND_DECODER_SRC as uint32_t != 0 {
+        usage |= VK_BUFFER_USAGE_VIDEO_DECODE_SRC_BIT_KHR as VkBufferUsageFlags;
     }
     if bind_flags & (WINED3D_BIND_RENDER_TARGET | WINED3D_BIND_DEPTH_STENCIL) as uint32_t != 0 {
-        FIXME!("Ignoring some bind flags %#x.\n", bind_flags);
+        WINE_FIXME!("Ignoring some bind flags %#x.\n", bind_flags);
     }
     return usage;
 }
@@ -1756,4 +1779,11 @@ pub unsafe extern "C" fn wined3d_streaming_buffer_upload(device: *mut wined3d_de
         wined3d_streaming_buffer_unmap(buffer);
     }
     return hr;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn buffer_resource_get_sub_resource_count(
+    resource: *mut wined3d_resource,
+) -> u32 {
+    1
 }

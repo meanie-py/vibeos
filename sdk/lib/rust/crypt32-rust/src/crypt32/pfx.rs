@@ -8,6 +8,9 @@ use crate::crypt32::unixlib::__reactos_call_unix_close_cert_store;
 use crate::crypt32::unixlib::__reactos_call_unix_import_store_cert;
 use crate::crypt32::unixlib::__reactos_call_unix_open_cert_store;
 use crate::crypt32::unixlib::__reactos_call_unix_import_store_key;
+use crate::crypt32::unixlib::__reactos_call_unix_export_cert_store;
+use crate::crypt32::cert::{CRYPT32_AllocateUniqueContainerName, CertGetCertificateContextProperty};
+use crate::crypt32::store::CertEnumCertificatesInStore;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -22,79 +25,83 @@ pub static MS_ENHANCED_PROV_W: [::core::ffi::c_ushort; 47] = unsafe {
     )
 };
 
-unsafe extern "C" fn import_key(mut data: cert_store_data_t, mut flags: DWORD) -> HCRYPTPROV {
+unsafe extern "C" fn import_key(data: cert_store_data_t, flags: DWORD) -> HCRYPTPROV {
     let mut prov: HCRYPTPROV = 0;
     let mut cryptkey: HCRYPTKEY = 0;
     let mut size: DWORD = 0;
-    let mut acquire_flags: DWORD;
-    let mut key: *mut ::core::ffi::c_void;
+    let acquire_flags: DWORD;
+    let key: *mut ::core::ffi::c_void;
     let mut params: import_store_key_params = import_store_key_params {
         data: data,
         buf: core::ptr::null_mut(),
         buf_size: core::ptr::addr_of_mut!(size),
     };
+    // wine-11.x: a unique container per import. With a NULL container + CRYPT_NEWKEYSET the
+    // CSP falls back to its per-user default container, so a second PFX import overwrote the
+    // first import's private key, and a cert still held from the first then used the second's.
+    let container: *mut WCHAR = CRYPT32_AllocateUniqueContainerName();
 
-    if __reactos_call_unix_import_store_key(core::ptr::addr_of_mut!(params) as *mut ::core::ffi::c_void) != STATUS_BUFFER_TOO_SMALL {
+    if container.is_null() {
         return 0;
     }
 
-    acquire_flags = (flags & CRYPT_MACHINE_KEYSET) | CRYPT_NEWKEYSET;
-    if CryptAcquireContextW(
-        core::ptr::addr_of_mut!(prov),
-        core::ptr::null::<WCHAR>(),
-        (MS_ENHANCED_PROV_W).as_ptr(),
-        PROV_RSA_FULL,
-        acquire_flags,
-    ) == 0
-    {
-        if GetLastError() != (NTE_EXISTS) as u32 {
-            return 0;
+    'done: {
+        if __reactos_call_unix_import_store_key(
+            core::ptr::addr_of_mut!(params) as *mut ::core::ffi::c_void,
+        ) != STATUS_BUFFER_TOO_SMALL
+        {
+            break 'done;
         }
 
-        acquire_flags &= !(CRYPT_NEWKEYSET);
+        acquire_flags = (flags & CRYPT_MACHINE_KEYSET) | CRYPT_NEWKEYSET;
         if CryptAcquireContextW(
             core::ptr::addr_of_mut!(prov),
-            core::ptr::null::<WCHAR>(),
-            (MS_ENHANCED_PROV_W).as_ptr(),
-            PROV_RSA_FULL,
+            container as LPCWSTR,
+            (MS_ENH_RSA_AES_PROV_W).as_ptr(),
+            PROV_RSA_AES,
             acquire_flags,
         ) == 0
         {
             WARN!("CryptAcquireContextW failed %08lx\n", GetLastError());
-            return 0;
+            break 'done;
         }
+
+        key = CryptMemAlloc(size) as *mut ::core::ffi::c_void;
+        params.buf = key;
+        if __reactos_call_unix_import_store_key(
+            core::ptr::addr_of_mut!(params) as *mut ::core::ffi::c_void,
+        ) != 0
+            || CryptImportKey(
+                prov,
+                key as *const BYTE,
+                size,
+                0,
+                flags & CRYPT_EXPORTABLE,
+                core::ptr::addr_of_mut!(cryptkey),
+            ) == 0
+        {
+            WARN!("CryptImportKey failed %08lx\n", GetLastError());
+            CryptReleaseContext(prov, 0);
+            prov = 0;
+            CryptMemFree(key);
+            break 'done;
+        }
+        CryptDestroyKey(cryptkey);
+        CryptMemFree(key);
     }
 
-    key = CryptMemAlloc(size) as *mut ::core::ffi::c_void;
-    params.buf = key;
-    if __reactos_call_unix_import_store_key(core::ptr::addr_of_mut!(params) as *mut ::core::ffi::c_void) != 0
-        || CryptImportKey(
-            prov,
-            key as *const BYTE,
-            size,
-            0,
-            flags & CRYPT_EXPORTABLE,
-            core::ptr::addr_of_mut!(cryptkey),
-        ) == 0
-    {
-        WARN!("CryptImportKey failed %08lx\n", GetLastError());
-        CryptReleaseContext(prov, 0);
-        CryptMemFree(key);
-        return 0;
-    }
-    CryptDestroyKey(cryptkey);
-    CryptMemFree(key);
+    CryptMemFree(container as LPVOID);
     return prov;
 }
 
 unsafe extern "C" fn set_key_context(ctx: *const core::ffi::c_void, prov: HCRYPTPROV) -> BOOL {
     let mut key_ctx: CERT_KEY_CONTEXT = CERT_KEY_CONTEXT {
         cbSize: 0,
-        hCryptProv: 0,
+        __bindgen_anon_1: _CERT_KEY_CONTEXT__bindgen_ty_1 { hCryptProv: 0 },
         dwKeySpec: 0,
     };
     key_ctx.cbSize = core::mem::size_of::<CERT_KEY_CONTEXT>() as DWORD;
-    key_ctx.hCryptProv = prov;
+    key_ctx.__bindgen_anon_1.hCryptProv = prov;
     key_ctx.dwKeySpec = AT_KEYEXCHANGE as DWORD;
     return CertSetCertificateContextProperty(
         ctx as PCCERT_CONTEXT,
@@ -240,10 +247,12 @@ pub unsafe extern "system" fn PFXImportCertStore(
     let mut store: HCERTSTORE = core::ptr::null_mut();
     let mut prov: HCRYPTPROV = 0;
     let mut data: cert_store_data_t = 0;
+    let mut key_count: ::core::ffi::c_uint = 0;
     let mut open_params: open_cert_store_params = open_cert_store_params {
         pfx: pfx,
         password: password,
         data_ret: core::ptr::addr_of_mut!(data),
+        key_count_ret: core::ptr::addr_of_mut!(key_count),
     };
     let mut close_params: close_cert_store_params = core::mem::zeroed();
 
@@ -251,18 +260,30 @@ pub unsafe extern "system" fn PFXImportCertStore(
         SetLastError(ERROR_INVALID_PARAMETER);
         return core::ptr::null_mut();
     }
-    if (flags & !(CRYPT_EXPORTABLE | CRYPT_USER_KEYSET | CRYPT_MACHINE_KEYSET | PKCS12_NO_PERSIST_KEY)) != 0
+    if (flags
+        & !(CRYPT_EXPORTABLE
+            | CRYPT_USER_KEYSET
+            | CRYPT_MACHINE_KEYSET
+            | PKCS12_NO_PERSIST_KEY
+            | PKCS12_ALWAYS_CNG_KSP))
+        != 0
     {
         return core::ptr::null_mut();
+    }
+    if (flags & PKCS12_ALWAYS_CNG_KSP) != 0 {
+        FIXME!("flag PKCS12_ALWAYS_CNG_KSP ignored\n");
     }
     if __reactos_call_unix_open_cert_store(core::ptr::addr_of_mut!(open_params) as *mut core::ffi::c_void) != 0 {
         return core::ptr::null_mut();
     }
 
     'error: {
-        prov = import_key(data, flags);
-        if prov == 0 {
-            break 'error;
+        // wine-11.x: a PFX that carries only certificates imports without a key
+        if key_count != 0 {
+            prov = import_key(data, flags);
+            if prov == 0 {
+                break 'error;
+            }
         }
 
         store = CertOpenStore(
@@ -313,16 +334,18 @@ pub unsafe extern "system" fn PFXImportCertStore(
                 WARN!("CertCreateContext failed %08lx\n", GetLastError());
                 break 'error;
             }
-            if (flags & PKCS12_NO_PERSIST_KEY) != 0 {
-                if set_key_context(ctx, prov) == 0 {
-                    WARN!("failed to set context property %08lx\n", GetLastError());
+            if prov != 0 {
+                if (flags & PKCS12_NO_PERSIST_KEY) != 0 {
+                    if set_key_context(ctx, prov) == 0 {
+                        WARN!("failed to set context property %08lx\n", GetLastError());
+                        CertFreeCertificateContext(ctx as PCCERT_CONTEXT);
+                        break 'error;
+                    }
+                } else if set_key_prov_info(ctx, prov) == 0 {
+                    WARN!("failed to set provider info property %08lx\n", GetLastError());
                     CertFreeCertificateContext(ctx as PCCERT_CONTEXT);
                     break 'error;
                 }
-            } else if set_key_prov_info(ctx, prov) == 0 {
-                WARN!("failed to set provider info property %08lx\n", GetLastError());
-                CertFreeCertificateContext(ctx as PCCERT_CONTEXT);
-                break 'error;
             }
             if CertAddCertificateContextToStore(
                 store,
@@ -347,7 +370,9 @@ pub unsafe extern "system" fn PFXImportCertStore(
     }
 
     // error:
-    CryptReleaseContext(prov, 0);
+    if prov != 0 {
+        CryptReleaseContext(prov, 0);
+    }
     CertCloseStore(store, 0);
     close_params.data = data;
     __reactos_call_unix_close_cert_store(
@@ -376,6 +401,106 @@ pub unsafe extern "system" fn PFXExportCertStore(
     PFXExportCertStoreEx(store, pfx, password, core::ptr::null_mut(), flags)
 }
 
+unsafe extern "C" fn reverse_bytes(src: *const BYTE, dst: *mut BYTE, len: DWORD) {
+    for i in 0..len as usize {
+        *dst.add(i) = *src.add(len as usize - i - 1);
+    }
+}
+
+/// A CAPI PRIVATEKEYBLOB re-laid as a BCRYPT_RSAFULLPRIVATE_BLOB (little- to big-endian).
+unsafe extern "C" fn export_capi_key(
+    prov: HCRYPTPROV,
+    key_spec: DWORD,
+    out_size: *mut DWORD,
+) -> *mut BYTE {
+    let mut hkey: HCRYPTKEY = 0;
+    let capi_blob: *mut BYTE;
+    let bcrypt_blob: *mut BYTE;
+    let mut capi_size: DWORD;
+
+    if CryptGetUserKey(prov, key_spec, &mut hkey) == 0 {
+        WARN!("CryptGetUserKey failed %08lx\n", GetLastError());
+        return core::ptr::null_mut();
+    }
+
+    /* Query size. */
+    capi_size = 0;
+    if CryptExportKey(hkey, 0, PRIVATEKEYBLOB, 0, core::ptr::null_mut(), &mut capi_size) == 0 {
+        WARN!("CryptExportKey size query failed %08lx\n", GetLastError());
+        CryptDestroyKey(hkey);
+        return core::ptr::null_mut();
+    }
+
+    capi_blob = CryptMemAlloc(capi_size) as *mut BYTE;
+    if capi_blob.is_null() {
+        CryptDestroyKey(hkey);
+        return core::ptr::null_mut();
+    }
+
+    if CryptExportKey(hkey, 0, PRIVATEKEYBLOB, 0, capi_blob, &mut capi_size) == 0 {
+        WARN!("CryptExportKey failed %08lx\n", GetLastError());
+        CryptMemFree(capi_blob as LPVOID);
+        CryptDestroyKey(hkey);
+        return core::ptr::null_mut();
+    }
+    CryptDestroyKey(hkey);
+
+    let hdr = capi_blob as *const BLOBHEADER;
+    let rsakey = hdr.add(1) as *const RSAPUBKEY;
+    let bitlen: DWORD = (*rsakey).bitlen;
+    let mod_len: DWORD = bitlen / 8;
+    let prime_len: DWORD = bitlen / 16;
+    let mut pos: usize = core::mem::size_of::<BLOBHEADER>() + core::mem::size_of::<RSAPUBKEY>();
+
+    // Divergence from the C, which trusts `bitlen`: the CAPI key material it walks is
+    // 2*mod_len + 5*prime_len bytes past the headers, so check the CSP gave that many.
+    if (capi_size as usize) < pos + mod_len as usize * 2 + prime_len as usize * 5 {
+        WARN!("PRIVATEKEYBLOB of %lu bytes is short for bitlen %lu\n", capi_size, bitlen);
+        CryptMemFree(capi_blob as LPVOID);
+        return core::ptr::null_mut();
+    }
+
+    /* Build BCRYPT_RSAFULLPRIVATE_BLOB. */
+    let pubexp_size = core::mem::size_of_val(&(*rsakey).pubexp) as DWORD;
+    *out_size = core::mem::size_of::<BCRYPT_RSAKEY_BLOB>() as DWORD
+        + pubexp_size
+        + mod_len * 2
+        + prime_len * 5;
+    bcrypt_blob = CryptMemAlloc(*out_size) as *mut BYTE;
+    if bcrypt_blob.is_null() {
+        CryptMemFree(capi_blob as LPVOID);
+        return core::ptr::null_mut();
+    }
+
+    let rsa_hdr = bcrypt_blob as *mut BCRYPT_RSAKEY_BLOB;
+    (*rsa_hdr).Magic = BCRYPT_RSAFULLPRIVATE_MAGIC as ULONG;
+    (*rsa_hdr).BitLength = bitlen;
+    (*rsa_hdr).cbPublicExp = pubexp_size;
+    (*rsa_hdr).cbModulus = mod_len;
+    (*rsa_hdr).cbPrime1 = prime_len;
+    (*rsa_hdr).cbPrime2 = prime_len;
+
+    let mut out_pos: usize = core::mem::size_of::<BCRYPT_RSAKEY_BLOB>();
+    /* PublicExp (big-endian). */
+    reverse_bytes(
+        core::ptr::addr_of!((*rsakey).pubexp) as *const BYTE,
+        bcrypt_blob.add(out_pos),
+        pubexp_size,
+    );
+    out_pos += pubexp_size as usize;
+
+    // Modulus, Prime1, Prime2, Exponent1, Exponent2, Coefficient, PrivateExponent: the CAPI
+    // blob's order, each reversed into the BCRYPT blob.
+    for len in [mod_len, prime_len, prime_len, prime_len, prime_len, prime_len, mod_len] {
+        reverse_bytes(capi_blob.add(pos), bcrypt_blob.add(out_pos), len);
+        pos += len as usize;
+        out_pos += len as usize;
+    }
+
+    CryptMemFree(capi_blob as LPVOID);
+    return bcrypt_blob;
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn PFXExportCertStoreEx(
     store: HCERTSTORE,
@@ -384,6 +509,130 @@ pub unsafe extern "system" fn PFXExportCertStoreEx(
     reserved: *mut core::ffi::c_void,
     flags: DWORD,
 ) -> BOOL {
-    // FIXME( "(%p, %p, %p, %p, %08lx): stub\n", store, pfx, password, reserved, flags );
-    (FALSE as i32)
+    let cert: PCCERT_CONTEXT;
+    let mut key_ctx: CERT_KEY_CONTEXT = core::mem::zeroed();
+    let mut key_ctx_size: DWORD;
+    let mut key_blob_size: DWORD = 0;
+    let mut key_blob: *mut BYTE = core::ptr::null_mut();
+    let sec_status: SECURITY_STATUS;
+    let mut status: NTSTATUS;
+    let mut ret: BOOL = FALSE as BOOL;
+
+    TRACE!("(%p, %p, %p, %p, %08lx)\n", store, pfx, password, reserved, flags);
+
+    if store.is_null() || pfx.is_null() {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE as BOOL;
+    }
+
+    /* Find the first certificate in the store (may be NULL for empty stores). */
+    cert = CertEnumCertificatesInStore(store, core::ptr::null());
+
+    /* Get the private key if EXPORT_PRIVATE_KEYS is requested. */
+    if !cert.is_null() && (flags & EXPORT_PRIVATE_KEYS) != 0 {
+        key_ctx_size = core::mem::size_of::<CERT_KEY_CONTEXT>() as DWORD;
+        if CertGetCertificateContextProperty(
+            cert,
+            CERT_KEY_CONTEXT_PROP_ID,
+            core::ptr::addr_of_mut!(key_ctx) as *mut core::ffi::c_void,
+            &mut key_ctx_size,
+        ) == 0
+        {
+            WARN!("no key context on certificate, error %08lx\n", GetLastError());
+            if (flags & REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY) != 0 {
+                SetLastError(NTE_NOT_FOUND as DWORD);
+                CertFreeCertificateContext(cert);
+                return FALSE as BOOL;
+            }
+        } else if key_ctx.dwKeySpec == CERT_NCRYPT_KEY_SPEC {
+            /* Query key blob size first. */
+            let s = NCryptExportKey(
+                key_ctx.__bindgen_anon_1.hNCryptKey,
+                0,
+                BCRYPT_RSAFULLPRIVATE_BLOB.as_ptr(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                0,
+                &mut key_blob_size,
+                0,
+            );
+            if s != 0 {
+                WARN!("NCryptExportKey size query failed %08lx\n", s);
+                SetLastError(s as DWORD);
+                CertFreeCertificateContext(cert);
+                return FALSE as BOOL;
+            }
+
+            key_blob = CryptMemAlloc(key_blob_size) as *mut BYTE;
+            if key_blob.is_null() {
+                SetLastError(ERROR_OUTOFMEMORY);
+                CertFreeCertificateContext(cert);
+                return FALSE as BOOL;
+            }
+
+            sec_status = NCryptExportKey(
+                key_ctx.__bindgen_anon_1.hNCryptKey,
+                0,
+                BCRYPT_RSAFULLPRIVATE_BLOB.as_ptr(),
+                core::ptr::null_mut(),
+                key_blob,
+                key_blob_size,
+                &mut key_blob_size,
+                0,
+            );
+            if sec_status != 0 {
+                WARN!("NCryptExportKey failed %08lx\n", sec_status);
+                SetLastError(sec_status as DWORD);
+                CryptMemFree(key_blob as LPVOID);
+                CertFreeCertificateContext(cert);
+                return FALSE as BOOL;
+            }
+        } else if key_ctx.dwKeySpec == AT_KEYEXCHANGE || key_ctx.dwKeySpec == AT_SIGNATURE {
+            key_blob = export_capi_key(
+                key_ctx.__bindgen_anon_1.hCryptProv,
+                key_ctx.dwKeySpec,
+                &mut key_blob_size,
+            );
+            if key_blob.is_null() {
+                WARN!("failed to export CAPI key\n");
+                if (flags & REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY) != 0 {
+                    SetLastError(NTE_NOT_FOUND as DWORD);
+                    CertFreeCertificateContext(cert);
+                    return FALSE as BOOL;
+                }
+            }
+        } else {
+            FIXME!("dwKeySpec %lu not supported\n", key_ctx.dwKeySpec);
+            if (flags & REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY) != 0 {
+                SetLastError(NTE_NOT_FOUND as DWORD);
+                CertFreeCertificateContext(cert);
+                return FALSE as BOOL;
+            }
+        }
+    }
+
+    let mut params = export_cert_store_params {
+        cert_data: if cert.is_null() { core::ptr::null() } else { (*cert).pbCertEncoded },
+        cert_size: if cert.is_null() { 0 } else { (*cert).cbCertEncoded },
+        key_blob: key_blob,
+        key_blob_size: if key_blob.is_null() { 0 } else { key_blob_size },
+        password: password,
+        pfx_data: (*pfx).pbData,
+        pfx_size: core::ptr::addr_of_mut!((*pfx).cbData),
+    };
+    status = __reactos_call_unix_export_cert_store(
+        core::ptr::addr_of_mut!(params) as *mut core::ffi::c_void,
+    ) as NTSTATUS;
+    if status == STATUS_BUFFER_TOO_SMALL {
+        status = STATUS_SUCCESS;
+    } else if status != 0 {
+        WARN!("unix export_cert_store failed %08lx\n", status);
+    } else {
+        ret = TRUE as BOOL;
+    }
+
+    CryptMemFree(key_blob as LPVOID);
+    CertFreeCertificateContext(cert);
+    SetLastError(RtlNtStatusToDosError(status) as DWORD);
+    return ret;
 }

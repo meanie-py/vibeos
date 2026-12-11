@@ -25,11 +25,13 @@ fn shape() -> &'static Regex {
 }
 
 /// The accessor's address is taken before the cast: `&V_x!(..)`, `&mut V_x!(..)`,
-/// `addr_of!(V_x!(..))`.
+/// `&raw mut V_x!(..)` / `&raw const` (devenum's RegSetValueExW), `addr_of!(V_x!(..))`.
 fn address_taken(before: &str) -> bool {
     let b = before.trim_end();
     b.ends_with('&')
         || b.ends_with("&mut")
+        || b.ends_with("&raw mut")
+        || b.ends_with("&raw const")
         || b.ends_with("addr_of!(")
         || b.ends_with("addr_of_mut!(")
 }
@@ -105,6 +107,8 @@ mod tests {
             "core::ptr::addr_of!(V_UI4!(core::ptr::addr_of_mut!(vargTemp))) as *const core::ffi::c_void,\n",
             "&V_UI4!(pv) as *const u32 as *const c_void,\n",
             "DosDateTimeToVariantTime(a, b, &mut V_DATE!(pv) as *mut _)\n",
+            "RegSetValueExW(k, n, 0, REG_DWORD, &raw mut V_I4!(var) as *mut BYTE, 4)\n",
+            "f(&raw const V_I4!(var) as *const BYTE)\n",
             "V_BSTR!(core::ptr::addr_of_mut!(vargTemp)) as *const core::ffi::c_void,\n",
             "let n = V_UI4!(pv) as u64;\n",
             "// V_UI4!(pv) as *const c_void was the bug\n",

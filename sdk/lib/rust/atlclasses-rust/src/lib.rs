@@ -763,8 +763,17 @@ impl<T> core::ops::IndexMut<usize> for CSimpleArray<T> {
 impl<T: PartialEq> CSimpleArray<T> {
     /// `Find(const T& t)` — atlsimpcoll.h: the index of the first equal element, or -1.
     pub unsafe fn Find(&self, t: &T) -> i32 {
+        self.FindWith(t, |a, b| a == b)
+    }
+}
+
+impl<T> CSimpleArray<T> {
+    /// `Find` with the array's `TEqual` spelled out, for an element type with no Rust
+    /// `PartialEq`: the island's `GUID` (shellbars' `CSimpleArray<GUID>`, whose
+    /// CSimpleArrayEqualHelper is GUID's `operator==`, i.e. IsEqualGUID).
+    pub unsafe fn FindWith(&self, t: &T, equal: impl Fn(&T, &T) -> bool) -> i32 {
         for i in 0..self.m_nSize {
-            if *self.m_aT.add(i as usize) == *t {
+            if equal(&*self.m_aT.add(i as usize), t) {
                 return i;
             }
         }
