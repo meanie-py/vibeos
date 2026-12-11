@@ -39,6 +39,17 @@ branched before c680425cb6c are red on it (winedlls3/4/6, fex vfw, d3dx9), and t
 integrator is hand-fixing each batch (c0a5b0deb7a, 4c8b1c37b0d) with a one-off script
 (/tmp/claude-1000/s/240783192009/scratchpad/fix_silent_unimpl.py; ask for it if /tmp lost it).
 
+**Also next (integrator bug report, 2026-12-11): `guid_libs_fresh` judges against a
+STALE archive.** In 347 (upstream-sync-d3dx9) `check` called dx10guid-rust/src/defs.rs
+stale against build-*/sdk/lib/dxguid/libdx10guid_c.a built at the PREVIOUS master (check
+only reconfigures). Its fix line (`tools/codegen guid-lib --all --write`) would have
+regenerated 447 → 440 and dropped 7 IIDs the branch's own headers define
+(/tmp/vibeos-cli/20261211-040145-9lmp5h-check-all; fresh after `ninja dx10guid_c`:
+20261211-041337-VsMz4j). Fix: the rule and `guid-lib --write` must REFUSE when the
+reference archive is older than its headers/sources (hard fail "build <lib>_c first",
+or build it), the same class as smoke's stale-media guard. A stale reference must never
+produce a fix instruction.
+
 Still owed and blocked: the MCFG-skip reason row in flipped-drift-queue.md waits on
 upstream-sync-2 landing (the file is not on master).
 
