@@ -232,37 +232,6 @@ pub const WAIT_FAILED: DWORD = 0xFFFFFFFF; // clang, combase.c
 // ==== end port facts ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! CreateWindowW { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr, $p5:expr, $p6:expr, $p7:expr, $p8:expr, $p9:expr, $p10:expr $(,)?) => { CreateWindowExW(((0) as _), (($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _), (($p5) as _), (($p6) as _), (($p7) as _), (($p8) as _), (($p9) as _), (($p10) as _)) }; } // gen:b7f7e1f8fe7d
-#[macro_export] macro_rules! HandleToULong { ($p0:expr $(,)?) => { win32macros_rust::HandleToUlong!($p0) }; } // gen:2ed06a915110
-#[macro_export] macro_rules! IsEqualCLSID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:f2d273a54bca
-#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
-#[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
-pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
-pub const CLASS_E_NOAGGREGATION: HRESULT = ((0x80040110u32) as HRESULT); // gen:01676cfea511
-pub const CO_E_CANCEL_DISABLED: HRESULT = ((0x80010140u32) as HRESULT); // gen:ca6bc56dee8c
-pub const CO_E_CLASSSTRING: HRESULT = ((0x800401F3u32) as HRESULT); // gen:6540f65d9a83
-pub const CO_E_DLLNOTFOUND: HRESULT = ((0x800401F8u32) as HRESULT); // gen:e1dde8389940
-pub const CO_E_IIDSTRING: HRESULT = ((0x800401F4u32) as HRESULT); // gen:4ce022af4835
-pub const CO_E_NOTINITIALIZED: HRESULT = ((0x800401F0u32) as HRESULT); // gen:f1208a85983a
-pub const CO_E_NOT_SUPPORTED: HRESULT = ((0x80004021u32) as HRESULT); // gen:e623b2ee10e3
-pub const CO_E_OBJISREG: HRESULT = ((0x800401FCu32) as HRESULT); // gen:baa556feb37d
-pub const CO_E_OBJNOTCONNECTED: HRESULT = ((0x800401FDu32) as HRESULT); // gen:3232d73b9b5c
-pub const CO_E_OBJNOTREG: HRESULT = ((0x800401FBu32) as HRESULT); // gen:e331f8bed434
-pub const CO_S_NOTALLINTERFACES: HRESULT = ((0x00080012) as HRESULT); // gen:be25e4b1c014
-pub const DISP_E_BADVARTYPE: HRESULT = ((0x80020008u32) as HRESULT); // gen:fe6e0ba7c0f1
-pub const DV_E_CLIPFORMAT: HRESULT = ((0x8004006Au32) as HRESULT); // gen:3181f01ca2c5
-pub const E_ACCESSDENIED: HRESULT = ((0x80070005u32) as HRESULT); // gen:97ace9e06777
-pub const E_BOUNDS: HRESULT = ((0x8000000Bu32) as HRESULT); // gen:838548d333e1
-pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
-pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
-pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
-pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
-pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
-pub const E_POINTER: HRESULT = ((0x80004003u32) as HRESULT); // gen:f72eeacc5d42
-pub const E_UNEXPECTED: HRESULT = ((0x8000FFFFu32) as HRESULT); // gen:c1fe647c5e73
-pub const HKEY_CLASSES_ROOT: HKEY = ((((((0x80000000u32) as LONG)) as LONG_PTR)) as HKEY); // gen:76d941b315d7
-pub const HKEY_LOCAL_MACHINE: HKEY = ((((((0x80000002u32) as LONG)) as LONG_PTR)) as HKEY); // gen:6463b26ca00d
-pub const HWND_MESSAGE: HWND = (((-(3 as c_int))) as HWND); // gen:c12d02e5242d
 #[inline] // gen:4d3b17c6fb37
 pub unsafe fn IActivationFactory_ActivateInstance(This: *mut IActivationFactory, instance: *mut *mut IInspectable) -> HRESULT { ((*(*This).lpVtbl).ActivateInstance.unwrap_unchecked())(This, instance) } // widl C wrapper
 #[inline] // gen:23f1cc720e05
@@ -481,37 +450,6 @@ pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl)
 pub unsafe fn IUnknown_QueryInterface(This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
 #[inline] // gen:aa234a85a98a
 pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
-pub const NDR_LOCAL_DATA_REPRESENTATION: ULONG = ((0x0010) as ULONG); // gen:5331ed22b27e
-pub const NOERROR: HRESULT = ((0) as HRESULT); // gen:e8f751a60ae6
-pub type REFCLSID = *const CLSID; // gen:4a91e3a9efb2
-pub type REFGUID = *const GUID; // gen:4c78e76f64d6
-pub type REFIID = *const IID; // gen:c79168ffaea6
-pub const REGDB_E_CLASSNOTREG: HRESULT = ((0x80040154u32) as HRESULT); // gen:b3928eb86c06
-pub const REGDB_E_IIDNOTREG: HRESULT = ((0x80040155u32) as HRESULT); // gen:ec3833ab32e8
-pub const REGDB_E_KEYMISSING: HRESULT = ((0x80040152u32) as HRESULT); // gen:4817b70ced29
-pub const REGDB_E_READREGDB: HRESULT = ((0x80040150u32) as HRESULT); // gen:b80e7a194333
-pub const RPC_E_CALL_CANCELED: HRESULT = ((0x80010002u32) as HRESULT); // gen:7dca7c9e4b55
-pub const RPC_E_CALL_COMPLETE: HRESULT = ((0x80010117u32) as HRESULT); // gen:b6182106658a
-pub const RPC_E_CALL_REJECTED: HRESULT = ((0x80010001u32) as HRESULT); // gen:0aa95f2b2c3a
-pub const RPC_E_CANTCALLOUT_ININPUTSYNCCALL: HRESULT = ((0x8001010Du32) as HRESULT); // gen:eb3931337034
-pub const RPC_E_CHANGED_MODE: HRESULT = ((0x80010106u32) as HRESULT); // gen:b5a0f222d47c
-pub const RPC_E_DISCONNECTED: HRESULT = ((0x80010108u32) as HRESULT); // gen:4bd577761d02
-pub const RPC_E_INVALID_HEADER: HRESULT = ((0x80010111u32) as HRESULT); // gen:7dc87d35f3a0
-pub const RPC_E_INVALID_OBJECT: HRESULT = ((0x80010114u32) as HRESULT); // gen:718ef8176f53
-pub const RPC_E_INVALID_OBJREF: HRESULT = ((0x8001011Du32) as HRESULT); // gen:645067166a11
-pub const RPC_E_NO_SYNC: HRESULT = ((0x80010120u32) as HRESULT); // gen:f07865d9f6e7
-pub const RPC_E_VERSION_MISMATCH: HRESULT = ((0x80010110u32) as HRESULT); // gen:69b0a838690a
-pub const RPC_E_WRONG_THREAD: HRESULT = ((0x8001010Eu32) as HRESULT); // gen:c243e098a7f1
-pub const RPC_S_CALLPENDING: HRESULT = ((0x80010115u32) as HRESULT); // gen:fe73af223920
-pub const STG_E_INVALIDFUNCTION: HRESULT = ((0x80030001u32) as HRESULT); // gen:208886da942c
-pub const STG_E_INVALIDPARAMETER: HRESULT = ((0x80030057u32) as HRESULT); // gen:792298eeff11
-pub const STG_E_INVALIDPOINTER: HRESULT = ((0x80030009u32) as HRESULT); // gen:f6fa9efa2e9d
-pub const STG_E_MEDIUMFULL: HRESULT = ((0x80030070u32) as HRESULT); // gen:31f72f527c59
-pub const STG_E_READFAULT: HRESULT = ((0x8003001Eu32) as HRESULT); // gen:6de8dd7ad009
-pub const STG_E_SEEKERROR: HRESULT = ((0x80030019u32) as HRESULT); // gen:434f7ef2b51b
-pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
-pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
-pub use crate::{CreateWindowW, HandleToULong, IsEqualCLSID, IsEqualIID, min};
 // ==== end SDK header macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====

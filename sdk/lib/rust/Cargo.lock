@@ -10960,6 +10960,7 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
  "winelist-rust",
+ "winerbtree-rust",
 ]
 
 [[package]]

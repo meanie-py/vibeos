@@ -14,6 +14,7 @@ crate-type = ["staticlib"]
 conutils-h = { path = "../conutils-h" }
 strsafe-rust = { path = "../strsafe-rust" }
 winelist-rust = { path = "../winelist-rust" }
+winerbtree-rust = { path = "../winerbtree-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }

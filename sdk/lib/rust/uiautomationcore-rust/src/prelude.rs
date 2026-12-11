@@ -22,6 +22,9 @@ pub type intptr_t = isize;
 pub type uintptr_t = usize;
 pub type ptrdiff_t = isize;
 pub use core::ptr::{addr_of, addr_of_mut};
+// wine/rbtree.h (sdk/lib/rust/winerbtree-rust), expanded against this island's rb_entry/rb_tree.
+winerbtree_rust::wine_rb_inlines!();
+pub use winerbtree_rust::{RB_ENTRY_VALUE, WINE_RB_ENTRY_VALUE};
 
 // ================= debug ======================================================================
 // The wine/debug.h channel (TRACE/ERR/WARN/FIXME): wine's own flag test on the default
@@ -103,11 +106,232 @@ pub const EVENT_OBJECT_INVOKED: i32 = 0x8013; // clang, uia_provider.c
 // ==== end port facts ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! FAILED { ($p0:expr $(,)?) => { (((($p0) as HRESULT) < 0) as c_int) }; } // gen:af2d4585e0cf
-#[macro_export] macro_rules! V_ARRAY { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.parray }; } // gen:3d65c5e7153c
-#[macro_export] macro_rules! V_BOOL { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.boolVal }; } // gen:10deecc53a7c
-#[macro_export] macro_rules! V_VT { ($p0:expr $(,)?) => { (*$p0).n1.n2.vt }; } // gen:bb0eb6ad6416
-pub use crate::{FAILED, V_ARRAY, V_BOOL, V_VT};
+#[inline] // gen:e87655ee83d1
+pub unsafe fn IAccessible2_Release(This: *mut IAccessible2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:2cfae7136ea6
+pub unsafe fn IAccessible2_get_uniqueID(This: *mut IAccessible2, uniqueID: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_uniqueID.unwrap_unchecked())(This, uniqueID) } // widl C wrapper
+#[inline] // gen:38e6cbd5f3ba
+pub unsafe fn IAccessible_AddRef(This: *mut IAccessible) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a8dc866b6cc9
+pub unsafe fn IAccessible_QueryInterface(This: *mut IAccessible, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:90a76ea53351
+pub unsafe fn IAccessible_Release(This: *mut IAccessible) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0040aaf05c21
+pub unsafe fn IAccessible_accLocation(This: *mut IAccessible, left: *mut LONG, top: *mut LONG, width: *mut LONG, height: *mut LONG, varID: VARIANT) -> HRESULT { ((*(*This).lpVtbl).accLocation.unwrap_unchecked())(This, left, top, width, height, varID) } // widl C wrapper
+#[inline] // gen:b86f6d00f0fb
+pub unsafe fn IAccessible_get_accChild(This: *mut IAccessible, varChildID: VARIANT, ppdispChild: *mut *mut IDispatch) -> HRESULT { ((*(*This).lpVtbl).get_accChild.unwrap_unchecked())(This, varChildID, ppdispChild) } // widl C wrapper
+#[inline] // gen:63ea9cd3ad33
+pub unsafe fn IAccessible_get_accChildCount(This: *mut IAccessible, pcountChildren: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_accChildCount.unwrap_unchecked())(This, pcountChildren) } // widl C wrapper
+#[inline] // gen:a71fbd0e5b50
+pub unsafe fn IAccessible_get_accFocus(This: *mut IAccessible, pvarID: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_accFocus.unwrap_unchecked())(This, pvarID) } // widl C wrapper
+#[inline] // gen:c7c841a980aa
+pub unsafe fn IAccessible_get_accName(This: *mut IAccessible, varID: VARIANT, pszName: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_accName.unwrap_unchecked())(This, varID, pszName) } // widl C wrapper
+#[inline] // gen:df123f3311ef
+pub unsafe fn IAccessible_get_accParent(This: *mut IAccessible, ppdispParent: *mut *mut IDispatch) -> HRESULT { ((*(*This).lpVtbl).get_accParent.unwrap_unchecked())(This, ppdispParent) } // widl C wrapper
+#[inline] // gen:cdd7bf6129a6
+pub unsafe fn IAccessible_get_accRole(This: *mut IAccessible, varID: VARIANT, role: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_accRole.unwrap_unchecked())(This, varID, role) } // widl C wrapper
+#[inline] // gen:6549cee82949
+pub unsafe fn IAccessible_get_accState(This: *mut IAccessible, varID: VARIANT, state: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_accState.unwrap_unchecked())(This, varID, state) } // widl C wrapper
+#[inline] // gen:dc9a16403a7a
+pub unsafe fn IClassFactory_AddRef(This: *mut IClassFactory) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cadbabb17eeb
+pub unsafe fn IClassFactory_QueryInterface(This: *mut IClassFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:766761f8085d
+pub unsafe fn IClassFactory_Release(This: *mut IClassFactory) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:87dc4bda7a0f
+pub unsafe fn IDispatch_QueryInterface(This: *mut IDispatch, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:2dd34cc31a72
+pub unsafe fn IDispatch_Release(This: *mut IDispatch) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d1539d41a3d0
+pub unsafe fn IGlobalInterfaceTable_GetInterfaceFromGlobal(This: *mut IGlobalInterfaceTable, dwCookie: DWORD, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).GetInterfaceFromGlobal.unwrap_unchecked())(This, dwCookie, riid, ppv) } // widl C wrapper
+#[inline] // gen:d450d5e9feda
+pub unsafe fn IGlobalInterfaceTable_RegisterInterfaceInGlobal(This: *mut IGlobalInterfaceTable, pUnk: *mut IUnknown, riid: *const IID, pdwCookie: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).RegisterInterfaceInGlobal.unwrap_unchecked())(This, pUnk, riid, pdwCookie) } // widl C wrapper
+#[inline] // gen:84ada80e530f
+pub unsafe fn IGlobalInterfaceTable_RevokeInterfaceFromGlobal(This: *mut IGlobalInterfaceTable, dwCookie: DWORD) -> HRESULT { ((*(*This).lpVtbl).RevokeInterfaceFromGlobal.unwrap_unchecked())(This, dwCookie) } // widl C wrapper
+#[inline] // gen:69359611c50b
+pub unsafe fn ILegacyIAccessibleProvider_get_ChildId(This: *mut ILegacyIAccessibleProvider, pRetVal: *mut ::core::ffi::c_int) -> HRESULT { ((*(*This).lpVtbl).get_ChildId.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:fcdd55e04abc
+pub unsafe fn ILegacyIAccessibleProvider_get_Role(This: *mut ILegacyIAccessibleProvider, pdwRole: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).get_Role.unwrap_unchecked())(This, pdwRole) } // widl C wrapper
+#[inline] // gen:cbf4205386ae
+pub unsafe fn IProxyProviderWinEventHandler_Release(This: *mut IProxyProviderWinEventHandler) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8ea798fcc0d3
+pub unsafe fn IProxyProviderWinEventHandler_RespondToWinEvent(This: *mut IProxyProviderWinEventHandler, idWinEvent: DWORD, hwnd: HWND, idObject: LONG, idChild: LONG, pSink: *mut IProxyProviderWinEventSink) -> HRESULT { ((*(*This).lpVtbl).RespondToWinEvent.unwrap_unchecked())(This, idWinEvent, hwnd, idObject, idChild, pSink) } // widl C wrapper
+#[inline] // gen:d02f4e43b4ed
+pub unsafe fn IProxyProviderWinEventSink_AddAutomationEvent(This: *mut IProxyProviderWinEventSink, pProvider: *mut IRawElementProviderSimple, id: EVENTID) -> HRESULT { ((*(*This).lpVtbl).AddAutomationEvent.unwrap_unchecked())(This, pProvider, id) } // widl C wrapper
+#[inline] // gen:c3d81bde5ff3
+pub unsafe fn IProxyProviderWinEventSink_AddRef(This: *mut IProxyProviderWinEventSink) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:653eb81fda0e
+pub unsafe fn IProxyProviderWinEventSink_Release(This: *mut IProxyProviderWinEventSink) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e803694de032
+pub unsafe fn IRawElementProviderAdviseEvents_AddRef(This: *mut IRawElementProviderAdviseEvents) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:08473109fdde
+pub unsafe fn IRawElementProviderAdviseEvents_AdviseEventAdded(This: *mut IRawElementProviderAdviseEvents, eventId: EVENTID, propertyIDs: *mut SAFEARRAY) -> HRESULT { ((*(*This).lpVtbl).AdviseEventAdded.unwrap_unchecked())(This, eventId, propertyIDs) } // widl C wrapper
+#[inline] // gen:42483ed1f5a4
+pub unsafe fn IRawElementProviderAdviseEvents_AdviseEventRemoved(This: *mut IRawElementProviderAdviseEvents, eventId: EVENTID, propertyIDs: *mut SAFEARRAY) -> HRESULT { ((*(*This).lpVtbl).AdviseEventRemoved.unwrap_unchecked())(This, eventId, propertyIDs) } // widl C wrapper
+#[inline] // gen:e44faf4f416b
+pub unsafe fn IRawElementProviderAdviseEvents_QueryInterface(This: *mut IRawElementProviderAdviseEvents, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:e70dae6843e3
+pub unsafe fn IRawElementProviderAdviseEvents_Release(This: *mut IRawElementProviderAdviseEvents) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:979f3018e4b7
+pub unsafe fn IRawElementProviderFragmentRoot_GetFocus(This: *mut IRawElementProviderFragmentRoot, pRetVal: *mut *mut IRawElementProviderFragment) -> HRESULT { ((*(*This).lpVtbl).GetFocus.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:013e5ba814bd
+pub unsafe fn IRawElementProviderFragmentRoot_QueryInterface(This: *mut IRawElementProviderFragmentRoot, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:9aef6350fc7a
+pub unsafe fn IRawElementProviderFragmentRoot_Release(This: *mut IRawElementProviderFragmentRoot) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6f89ca0908e5
+pub unsafe fn IRawElementProviderFragment_GetEmbeddedFragmentRoots(This: *mut IRawElementProviderFragment, pRetVal: *mut *mut SAFEARRAY) -> HRESULT { ((*(*This).lpVtbl).GetEmbeddedFragmentRoots.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:c0628e85dbe1
+pub unsafe fn IRawElementProviderFragment_GetRuntimeId(This: *mut IRawElementProviderFragment, pRetVal: *mut *mut SAFEARRAY) -> HRESULT { ((*(*This).lpVtbl).GetRuntimeId.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:91429b844ab4
+pub unsafe fn IRawElementProviderFragment_Navigate(This: *mut IRawElementProviderFragment, direction: NavigateDirection, pRetVal: *mut *mut IRawElementProviderFragment) -> HRESULT { ((*(*This).lpVtbl).Navigate.unwrap_unchecked())(This, direction, pRetVal) } // widl C wrapper
+#[inline] // gen:f235e761227e
+pub unsafe fn IRawElementProviderFragment_QueryInterface(This: *mut IRawElementProviderFragment, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:f896ed8db966
+pub unsafe fn IRawElementProviderFragment_Release(This: *mut IRawElementProviderFragment) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4fd073b9cce9
+pub unsafe fn IRawElementProviderFragment_get_BoundingRectangle(This: *mut IRawElementProviderFragment, pRetVal: *mut UiaRect) -> HRESULT { ((*(*This).lpVtbl).get_BoundingRectangle.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:6c5b16f5f505
+pub unsafe fn IRawElementProviderFragment_get_FragmentRoot(This: *mut IRawElementProviderFragment, pRetVal: *mut *mut IRawElementProviderFragmentRoot) -> HRESULT { ((*(*This).lpVtbl).get_FragmentRoot.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:10ad0980910a
+pub unsafe fn IRawElementProviderSimple_AddRef(This: *mut IRawElementProviderSimple) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c6a41624f0d5
+pub unsafe fn IRawElementProviderSimple_GetPatternProvider(This: *mut IRawElementProviderSimple, patternId: PATTERNID, pRetVal: *mut *mut IUnknown) -> HRESULT { ((*(*This).lpVtbl).GetPatternProvider.unwrap_unchecked())(This, patternId, pRetVal) } // widl C wrapper
+#[inline] // gen:4b40cd43cb6f
+pub unsafe fn IRawElementProviderSimple_GetPropertyValue(This: *mut IRawElementProviderSimple, propertyId: PROPERTYID, pRetVal: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).GetPropertyValue.unwrap_unchecked())(This, propertyId, pRetVal) } // widl C wrapper
+#[inline] // gen:d6ef4326257a
+pub unsafe fn IRawElementProviderSimple_QueryInterface(This: *mut IRawElementProviderSimple, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:d61d96cddb0e
+pub unsafe fn IRawElementProviderSimple_Release(This: *mut IRawElementProviderSimple) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:9ed2dba1f68e
+pub unsafe fn IRawElementProviderSimple_get_HostRawElementProvider(This: *mut IRawElementProviderSimple, pRetVal: *mut *mut IRawElementProviderSimple) -> HRESULT { ((*(*This).lpVtbl).get_HostRawElementProvider.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:5a163cad152d
+pub unsafe fn IRawElementProviderSimple_get_ProviderOptions(This: *mut IRawElementProviderSimple, pRetVal: *mut ProviderOptions) -> HRESULT { ((*(*This).lpVtbl).get_ProviderOptions.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:95899110c9d2
+pub unsafe fn IServiceProvider_QueryService(This: *mut IServiceProvider, guidService: *const GUID, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryService.unwrap_unchecked())(This, guidService, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:8748b95f2e30
+pub unsafe fn IServiceProvider_Release(This: *mut IServiceProvider) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b1633703c2cd
+pub unsafe fn IUIAutomation6_AddRef(This: *mut IUIAutomation6) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3b73f085e8a5
+pub unsafe fn IUIAutomation6_GetRootElement(This: *mut IUIAutomation6, root: *mut *mut IUIAutomationElement) -> HRESULT { ((*(*This).lpVtbl).GetRootElement.unwrap_unchecked())(This, root) } // widl C wrapper
+#[inline] // gen:799f42b9a84e
+pub unsafe fn IUIAutomationBoolCondition_AddRef(This: *mut IUIAutomationBoolCondition) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d0ec15cd58dd
+pub unsafe fn IUIAutomationCacheRequest_AddProperty(This: *mut IUIAutomationCacheRequest, propertyId: PROPERTYID) -> HRESULT { ((*(*This).lpVtbl).AddProperty.unwrap_unchecked())(This, propertyId) } // widl C wrapper
+#[inline] // gen:0246235ea751
+pub unsafe fn IUIAutomationCacheRequest_AddRef(This: *mut IUIAutomationCacheRequest) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:87243f97bfba
+pub unsafe fn IUIAutomationCacheRequest_Release(This: *mut IUIAutomationCacheRequest) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3752312b4857
+pub unsafe fn IUIAutomationCondition_AddRef(This: *mut IUIAutomationCondition) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0e7e3f741e75
+pub unsafe fn IUIAutomationCondition_Release(This: *mut IUIAutomationCondition) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e5e3984a3e33
+pub unsafe fn IUIAutomationElement9_AddRef(This: *mut IUIAutomationElement9) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1693ea8080f9
+pub unsafe fn IUIAutomationElement9_FindAllBuildCache(This: *mut IUIAutomationElement9, scope: TreeScope, condition: *mut IUIAutomationCondition, cacheRequest: *mut IUIAutomationCacheRequest, found: *mut *mut IUIAutomationElementArray) -> HRESULT { ((*(*This).lpVtbl).FindAllBuildCache.unwrap_unchecked())(This, scope, condition, cacheRequest, found) } // widl C wrapper
+#[inline] // gen:6723b2cd9563
+pub unsafe fn IUIAutomationElement9_FindFirstBuildCache(This: *mut IUIAutomationElement9, scope: TreeScope, condition: *mut IUIAutomationCondition, cacheRequest: *mut IUIAutomationCacheRequest, found: *mut *mut IUIAutomationElement) -> HRESULT { ((*(*This).lpVtbl).FindFirstBuildCache.unwrap_unchecked())(This, scope, condition, cacheRequest, found) } // widl C wrapper
+#[inline] // gen:2f66fd1e0688
+pub unsafe fn IUIAutomationElementArray_AddRef(This: *mut IUIAutomationElementArray) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f7d7e6d689ef
+pub unsafe fn IUIAutomationElementArray_Release(This: *mut IUIAutomationElementArray) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:94cf7f80517a
+pub unsafe fn IUIAutomationElement_AddRef(This: *mut IUIAutomationElement) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8d1d968a8871
+pub unsafe fn IUIAutomationElement_Release(This: *mut IUIAutomationElement) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0bf36d44e9b3
+pub unsafe fn IUIAutomationEventHandler_HandleAutomationEvent(This: *mut IUIAutomationEventHandler, sender: *mut IUIAutomationElement, eventId: EVENTID) -> HRESULT { ((*(*This).lpVtbl).HandleAutomationEvent.unwrap_unchecked())(This, sender, eventId) } // widl C wrapper
+#[inline] // gen:18e5826bd53b
+pub unsafe fn IUIAutomationEventHandler_QueryInterface(This: *mut IUIAutomationEventHandler, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:a96cf1e8e500
+pub unsafe fn IUIAutomationEventHandler_Release(This: *mut IUIAutomationEventHandler) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:365ca94b5326
+pub unsafe fn IUIAutomationFocusChangedEventHandler_HandleFocusChangedEvent(This: *mut IUIAutomationFocusChangedEventHandler, sender: *mut IUIAutomationElement) -> HRESULT { ((*(*This).lpVtbl).HandleFocusChangedEvent.unwrap_unchecked())(This, sender) } // widl C wrapper
+#[inline] // gen:f86b09a5b9f4
+pub unsafe fn IUIAutomationFocusChangedEventHandler_QueryInterface(This: *mut IUIAutomationFocusChangedEventHandler, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:ed0b0bc0538d
+pub unsafe fn IUIAutomationFocusChangedEventHandler_Release(This: *mut IUIAutomationFocusChangedEventHandler) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:717789a2f7d9
+pub unsafe fn IUIAutomationNotCondition_AddRef(This: *mut IUIAutomationNotCondition) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f835792ebc11
+pub unsafe fn IUIAutomationOrCondition_AddRef(This: *mut IUIAutomationOrCondition) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8cfe6c923907
+pub unsafe fn IUIAutomationOrCondition_Release(This: *mut IUIAutomationOrCondition) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0c90efc7c559
+pub unsafe fn IUIAutomationPropertyCondition_AddRef(This: *mut IUIAutomationPropertyCondition) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6671d7ad7bb6
+pub unsafe fn IUIAutomationTreeWalker_AddRef(This: *mut IUIAutomationTreeWalker) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8577d2d6d471
+pub unsafe fn IUIAutomationTreeWalker_GetFirstChildElementBuildCache(This: *mut IUIAutomationTreeWalker, element: *mut IUIAutomationElement, cacheRequest: *mut IUIAutomationCacheRequest, first: *mut *mut IUIAutomationElement) -> HRESULT { ((*(*This).lpVtbl).GetFirstChildElementBuildCache.unwrap_unchecked())(This, element, cacheRequest, first) } // widl C wrapper
+#[inline] // gen:e585c6a8fe47
+pub unsafe fn IUIAutomationTreeWalker_GetLastChildElementBuildCache(This: *mut IUIAutomationTreeWalker, element: *mut IUIAutomationElement, cacheRequest: *mut IUIAutomationCacheRequest, last: *mut *mut IUIAutomationElement) -> HRESULT { ((*(*This).lpVtbl).GetLastChildElementBuildCache.unwrap_unchecked())(This, element, cacheRequest, last) } // widl C wrapper
+#[inline] // gen:65c6501d90fc
+pub unsafe fn IUIAutomationTreeWalker_GetNextSiblingElementBuildCache(This: *mut IUIAutomationTreeWalker, element: *mut IUIAutomationElement, cacheRequest: *mut IUIAutomationCacheRequest, next: *mut *mut IUIAutomationElement) -> HRESULT { ((*(*This).lpVtbl).GetNextSiblingElementBuildCache.unwrap_unchecked())(This, element, cacheRequest, next) } // widl C wrapper
+#[inline] // gen:687b3265a8fe
+pub unsafe fn IUIAutomationTreeWalker_GetParentElementBuildCache(This: *mut IUIAutomationTreeWalker, element: *mut IUIAutomationElement, cacheRequest: *mut IUIAutomationCacheRequest, parent: *mut *mut IUIAutomationElement) -> HRESULT { ((*(*This).lpVtbl).GetParentElementBuildCache.unwrap_unchecked())(This, element, cacheRequest, parent) } // widl C wrapper
+#[inline] // gen:3a48079c3624
+pub unsafe fn IUIAutomationTreeWalker_GetPreviousSiblingElementBuildCache(This: *mut IUIAutomationTreeWalker, element: *mut IUIAutomationElement, cacheRequest: *mut IUIAutomationCacheRequest, previous: *mut *mut IUIAutomationElement) -> HRESULT { ((*(*This).lpVtbl).GetPreviousSiblingElementBuildCache.unwrap_unchecked())(This, element, cacheRequest, previous) } // widl C wrapper
+#[inline] // gen:c8f7b8cf09db
+pub unsafe fn IUIAutomationTreeWalker_Release(This: *mut IUIAutomationTreeWalker) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6ad0b58c268c
+pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:38acc17a31e7
+pub unsafe fn IUnknown_QueryInterface(This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:aa234a85a98a
+pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:28b77b0b45b3
+pub unsafe fn IValueProvider_get_IsReadOnly(This: *mut IValueProvider, pRetVal: *mut BOOL) -> HRESULT { ((*(*This).lpVtbl).get_IsReadOnly.unwrap_unchecked())(This, pRetVal) } // widl C wrapper
+#[inline] // gen:932d444b57d0
+pub unsafe fn IWineUiaEventAdviser_AddRef(This: *mut IWineUiaEventAdviser) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:2bcc33d00a25
+pub unsafe fn IWineUiaEventAdviser_Release(This: *mut IWineUiaEventAdviser) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:bccc46b2b741
+pub unsafe fn IWineUiaEventAdviser_advise(This: *mut IWineUiaEventAdviser, advise_added: BOOL, huiaevent: LONG_PTR) -> HRESULT { ((*(*This).lpVtbl).advise.unwrap_unchecked())(This, advise_added, huiaevent) } // widl C wrapper
+#[inline] // gen:0c64e8cedb12
+pub unsafe fn IWineUiaEvent_AddRef(This: *mut IWineUiaEvent) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:00917790b4fe
+pub unsafe fn IWineUiaEvent_Release(This: *mut IWineUiaEvent) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:63e7f0334d0e
+pub unsafe fn IWineUiaEvent_advise_events(This: *mut IWineUiaEvent, advise_added: BOOL, adviser_start_idx: LONG) -> HRESULT { ((*(*This).lpVtbl).advise_events.unwrap_unchecked())(This, advise_added, adviser_start_idx) } // widl C wrapper
+#[inline] // gen:53ece462ca53
+pub unsafe fn IWineUiaEvent_raise_event(This: *mut IWineUiaEvent, in_node: VARIANT, in_nav_start_node: VARIANT) -> HRESULT { ((*(*This).lpVtbl).raise_event.unwrap_unchecked())(This, in_node, in_nav_start_node) } // widl C wrapper
+#[inline] // gen:95fafc2b394f
+pub unsafe fn IWineUiaEvent_set_event_data(This: *mut IWineUiaEvent, event_guid: *const GUID, scope: LONG, runtime_id: VARIANT, event_iface: *mut IWineUiaEvent) -> HRESULT { ((*(*This).lpVtbl).set_event_data.unwrap_unchecked())(This, event_guid, scope, runtime_id, event_iface) } // widl C wrapper
+#[inline] // gen:a9abce271c50
+pub unsafe fn IWineUiaNode_AddRef(This: *mut IWineUiaNode) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:06b2708a1742
+pub unsafe fn IWineUiaNode_Release(This: *mut IWineUiaNode) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a5da91e1d6f9
+pub unsafe fn IWineUiaNode_attach_event(This: *mut IWineUiaNode, proc_id: LONG, event_cookie: LONG, ret_event: *mut *mut IWineUiaEvent) -> HRESULT { ((*(*This).lpVtbl).attach_event.unwrap_unchecked())(This, proc_id, event_cookie, ret_event) } // widl C wrapper
+#[inline] // gen:d2c7e2a7e3d1
+pub unsafe fn IWineUiaNode_disconnect(This: *mut IWineUiaNode) -> HRESULT { ((*(*This).lpVtbl).disconnect.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4bce7659895f
+pub unsafe fn IWineUiaNode_get_hwnd(This: *mut IWineUiaNode, out_hwnd: *mut ULONG) -> HRESULT { ((*(*This).lpVtbl).get_hwnd.unwrap_unchecked())(This, out_hwnd) } // widl C wrapper
+#[inline] // gen:d6b679550a31
+pub unsafe fn IWineUiaNode_get_prop_val(This: *mut IWineUiaNode, prop_guid: *const GUID, ret_val: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_prop_val.unwrap_unchecked())(This, prop_guid, ret_val) } // widl C wrapper
+#[inline] // gen:234823af9570
+pub unsafe fn IWineUiaNode_get_provider(This: *mut IWineUiaNode, idx: ::core::ffi::c_int, out_prov: *mut *mut IWineUiaProvider) -> HRESULT { ((*(*This).lpVtbl).get_provider.unwrap_unchecked())(This, idx, out_prov) } // widl C wrapper
+#[inline] // gen:1907671c6e87
+pub unsafe fn IWineUiaProvider_AddRef(This: *mut IWineUiaProvider) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:24cd08a2aafa
+pub unsafe fn IWineUiaProvider_Release(This: *mut IWineUiaProvider) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:99f4d74e1aba
+pub unsafe fn IWineUiaProvider_attach_event(This: *mut IWineUiaProvider, huiaevent: LONG_PTR) -> HRESULT { ((*(*This).lpVtbl).attach_event.unwrap_unchecked())(This, huiaevent) } // widl C wrapper
+#[inline] // gen:cf136381ab23
+pub unsafe fn IWineUiaProvider_create_node_from_prov(This: *mut IWineUiaProvider, flags: LONG, ret_val: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).create_node_from_prov.unwrap_unchecked())(This, flags, ret_val) } // widl C wrapper
+#[inline] // gen:3e77e66427f9
+pub unsafe fn IWineUiaProvider_get_focus(This: *mut IWineUiaProvider, flags: LONG, ret_val: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_focus.unwrap_unchecked())(This, flags, ret_val) } // widl C wrapper
+#[inline] // gen:11deb60be399
+pub unsafe fn IWineUiaProvider_get_prop_val(This: *mut IWineUiaProvider, prop_info: *const uia_prop_info, ret_val: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_prop_val.unwrap_unchecked())(This, prop_info, ret_val) } // widl C wrapper
+#[inline] // gen:7adee2544d8a
+pub unsafe fn IWineUiaProvider_get_prov_opts(This: *mut IWineUiaProvider, out_opts: *mut ::core::ffi::c_int) -> HRESULT { ((*(*This).lpVtbl).get_prov_opts.unwrap_unchecked())(This, out_opts) } // widl C wrapper
+#[inline] // gen:0ce7bce4b7ef
+pub unsafe fn IWineUiaProvider_has_parent(This: *mut IWineUiaProvider, out_val: *mut BOOL) -> HRESULT { ((*(*This).lpVtbl).has_parent.unwrap_unchecked())(This, out_val) } // widl C wrapper
+#[inline] // gen:f517009b3299
+pub unsafe fn IWineUiaProvider_navigate(This: *mut IWineUiaProvider, nav_dir: ::core::ffi::c_int, ret_val: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).navigate.unwrap_unchecked())(This, nav_dir, ret_val) } // widl C wrapper
+#[inline] // gen:84f58d4e6e1b
+pub unsafe fn IWineUiaProvider_respond_to_win_event(This: *mut IWineUiaProvider, win_event: DWORD, hwnd: ULONG, obj_id: LONG, child_id: LONG, sink: *mut IProxyProviderWinEventSink) -> HRESULT { ((*(*This).lpVtbl).respond_to_win_event.unwrap_unchecked())(This, win_event, hwnd, obj_id, child_id, sink) } // widl C wrapper
 // ==== end SDK header macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
@@ -1077,3 +1301,86 @@ pub static Window_WindowOpened_Event_GUID: GUID = GUID { Data1: 0xd3e81d06, Data
 #[no_mangle]
 pub static Window_WindowVisualState_Property_GUID: GUID = GUID { Data1: 0x4ab7905f, Data2: 0xe860, Data3: 0x453e, Data4: [0xa3, 0x0a, 0xf6, 0x43, 0x1e, 0x5d, 0xaa, 0xd5] };
 // ==== end INITGUID storage ====
+
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
+// dll/win32/uiautomationcore/uia_private.h:175: header-inline `get_variant_for_node` // gen:77187e8643ee
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn get_variant_for_node(node: HUIANODE, v: *mut VARIANT) {
+    #[cfg(target_pointer_width = "64")]
+    {
+        V_VT(v) = VT_I8;
+        V_I8(v) = (node) as UINT64;
+    }
+    #[cfg(not(target_pointer_width = "64"))]
+    {
+        V_VT(v) = VT_I4;
+        V_I4(v) = (node) as UINT32;
+    }
+}
+// dll/win32/uiautomationcore/uia_private.h:87: header-inline `impl_from_IWineUiaNode` // gen:cbac059e13e0
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn impl_from_IWineUiaNode(iface: *mut IWineUiaNode) -> *mut uia_node {
+    CONTAINING_RECORD!(iface, uia_node, IWineUiaNode_iface)
+}
+// dll/win32/uiautomationcore/uia_private.h:104: header-inline `impl_from_IWineUiaProvider` // gen:157afc81cdb9
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn impl_from_IWineUiaProvider(iface: *mut IWineUiaProvider) -> *mut uia_provider {
+    CONTAINING_RECORD!(iface, uia_provider, IWineUiaProvider_iface)
+}
+// dll/win32/uiautomationcore/uia_private.h:186: header-inline `uia_array_reserve` // gen:651d715c11ab
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn uia_array_reserve(
+    elements: *mut *mut void,
+    capacity: *mut SIZE_T,
+    count: SIZE_T,
+    size: SIZE_T,
+) -> BOOL {
+    let max_capacity: SIZE_T;
+    let mut new_capacity: SIZE_T;
+    let new_elements: *mut void;
+
+    if count <= *capacity {
+        return TRUE;
+    }
+
+    max_capacity = !(0 as SIZE_T) / size;
+    if count > max_capacity {
+        return FALSE;
+    }
+
+    new_capacity = core::cmp::max(1, *capacity);
+    while new_capacity < count && new_capacity <= max_capacity / 2 {
+        new_capacity *= 2;
+    }
+    if new_capacity < count {
+        new_capacity = count;
+    }
+
+    new_elements = _recalloc(*elements, new_capacity, size);
+    if new_elements.is_null() {
+        return FALSE;
+    }
+
+    *elements = new_elements;
+    *capacity = new_capacity;
+    return TRUE;
+}
+// dll/win32/uiautomationcore/uia_private.h:163: header-inline `variant_init_bool` // gen:027ac56ab570
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn variant_init_bool(v: *mut VARIANT, val: BOOL) {
+    V_VT(v) = VT_BOOL;
+    V_BOOL(v) = if val != FALSE { VARIANT_TRUE } else { VARIANT_FALSE };
+}
+// dll/win32/uiautomationcore/uia_private.h:169: header-inline `variant_init_i4` // gen:92ca59ab1754
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn variant_init_i4(v: *mut VARIANT, val: int) {
+    V_VT(v) = VT_I4;
+    V_I4(v) = val;
+}
+// ==== end port macros ====
