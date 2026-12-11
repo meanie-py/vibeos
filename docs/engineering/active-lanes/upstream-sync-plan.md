@@ -38,7 +38,8 @@ is a lead.
 
 ## RESUME HERE (2026-12-10 night, PARKED until 12-11 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
-- **d3dx9: done, 0 errors.** `upstream-sync-d3dx9 @ 7bed765383a` is ACCEPTED at the integrator, slot 8 of 8, SOLO, last. It carries the DX tip 0bc7723a7da with it. Check it with `./vibeos-cli land-status --tip 7bed765383a`.
+- **d3dx9 + the DX tip LANDED 2026-12-11** in batch 347, master `4bc3e4c4fbe` (gate `20261211-045702-TC0E5e`, OK on 3 arches). FIRST STEP on resume: `git fetch && git merge origin/master` into `upstream-sync-msxml3`.
+  - The integrator resolved 11 conflicts and added 3 commits. Owed from that: `scan_guid_values` flagged d3dxof GetType's C `static GUID guid` scratch buffer (waived in 3ca14b48336). Class fix: a function-local `static mut` buffer is storage, not a placeholder, so teach the rule that and drop the waiver.
 - **msxml3 at wine-11.23: in progress on `upstream-sync-msxml3`.** The WIP commit is on top of 7bed765383a.
   - Done:
     - C synced with `wine_pin sync --merge` (all 19 merges clean vs wine-10.0).
