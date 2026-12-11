@@ -9,11 +9,16 @@ use ntkrnl_sys::ddk::{ACCESS_MASK, DEVICE_DESCRIPTION, DEVICE_REGISTRY_PROPERTY,
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
+// portcls.h:818. port_wavecyclic.cpp defines its own `GUID IID_IDmaChannelSlave;` (all
+// zero), shadowing the SDK's. Our CDmaChannelInit::QueryInterface rejects both values (its
+// slave test is commented out as a HACK), so nothing changes for portcls's own channel; a
+// miniport's DMA object that does implement IDmaChannelSlave can now answer the query, which
+// the zero value never matched.
 pub static mut IID_IDmaChannelSlave: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0x22C6AC62,
+    Data2: 0x851B,
+    Data3: 0x11D0,
+    Data4: [0x9A, 0x7F, 0x00, 0xAA, 0x00, 0x38, 0xAC, 0xFE],
 };
 
 pub static mut InterfaceGuids: [GUID; 4] = [

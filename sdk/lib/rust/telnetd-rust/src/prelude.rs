@@ -8,14 +8,16 @@ pub use core::ffi::{c_char, c_int, c_long, c_short, c_uchar, c_uint, c_ushort, c
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ========================================================================
-// The wine/debug.h channel (TRACE/ERR/WARN/FIXME). Kept as no-op MACROS, never out-of-line fns:
-// an out-of-line no-op is an optimization barrier that uncloaks latent ABI mismatches into ud2
-// (field manual §9.65). The WINE_-prefixed spellings are the same macros under their long names.
-
-#[macro_export] macro_rules! WINE_TRACE { () => {{}}; ($fmt:expr $(, $arg:expr)* $(,)?) => {{ let _ = || { #[allow(unused_unsafe)] unsafe { let _ = $fmt; $(let _ = $arg;)* } }; }}; }
-#[macro_export] macro_rules! WINE_ERR   { () => {{}}; ($fmt:expr $(, $arg:expr)* $(,)?) => {{ let _ = || { #[allow(unused_unsafe)] unsafe { let _ = $fmt; $(let _ = $arg;)* } }; }}; }
-#[macro_export] macro_rules! WINE_WARN  { () => {{}}; ($fmt:expr $(, $arg:expr)* $(,)?) => {{ let _ = || { #[allow(unused_unsafe)] unsafe { let _ = $fmt; $(let _ = $arg;)* } }; }}; }
-#[macro_export] macro_rules! WINE_FIXME { () => {{}}; ($fmt:expr $(, $arg:expr)* $(,)?) => {{ let _ = || { #[allow(unused_unsafe)] unsafe { let _ = $fmt; $(let _ = $arg;)* } }; }}; }
+// The wine/debug.h channel. The bare TRACE!/ERR!/WARN!/FIXME! come from winedebug-rust
+// (`#[macro_use] extern crate winedebug_rust` in lib.rs), where ERR and FIXME print, as libwine's
+// default flags make them under the C's `WINE_DEFAULT_DEBUG_CHANNEL` (`~0`, lazily narrowed to
+// ERR|FIXME), and WARN/TRACE only type-check. The WINE_-prefixed spellings are the same macros
+// under their long names. They swallowed their arguments until 2026-12-10, so every WINE_FIXME
+// (and the UNIMPLEMENTED built on it) was silent.
+#[macro_export] macro_rules! WINE_TRACE { ($($t:tt)*) => { ::winedebug_rust::TRACE!($($t)*) }; }
+#[macro_export] macro_rules! WINE_ERR   { ($($t:tt)*) => { ::winedebug_rust::ERR!($($t)*) }; }
+#[macro_export] macro_rules! WINE_WARN  { ($($t:tt)*) => { ::winedebug_rust::WARN!($($t)*) }; }
+#[macro_export] macro_rules! WINE_FIXME { ($($t:tt)*) => { ::winedebug_rust::FIXME!($($t)*) }; }
 pub use crate::{WINE_ERR, WINE_FIXME, WINE_TRACE, WINE_WARN};
 
 // ================= CRT (cdecl) — msvcrt/ntdll exports ==========================================

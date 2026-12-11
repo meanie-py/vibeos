@@ -442,7 +442,7 @@ pub unsafe extern "system" fn FltGetFilterFromName(
     RetFilter: *mut PFLT_FILTER,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"FltGetFilterFromName\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/filters/fltmgr/Filter.c\0".as_ptr() as *const ::core::ffi::c_char,
         406 as ::core::ffi::c_int,
@@ -461,7 +461,7 @@ pub unsafe extern "C" fn FltpAttachFrame(
     Frame: *mut PFLTP_FRAME,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"FltpAttachFrame\0".as_ptr() as *const i8,
         b"drivers/filters/fltmgr/Filter.c\0"
             .as_ptr() as *const i8,
@@ -688,7 +688,7 @@ unsafe fn GetFilterFrame(
     mut Frame: *mut PFLTP_FRAME,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"GetFilterFrame\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/filters/fltmgr/Filter.c\0"
             as *const u8 as *const ::core::ffi::c_char,

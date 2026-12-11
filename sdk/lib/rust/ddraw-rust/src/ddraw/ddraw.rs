@@ -13,7 +13,7 @@ pub struct C2RustUnnamed_3 {
     pub HighPart: LONG,
 }
 
-// offsetof(DDSURFACEDESC2, FIELD) as the C's CMP() macro computes it. c2rust had folded
+// core::mem::offset_of!(DDSURFACEDESC2, FIELD) as the C's CMP() macro computes it. c2rust had folded
 // these to their 64-bit values; lpSurface is a pointer, so every field after it is 4 bytes
 // nearer on i386, where the folded table compared the wrong bytes. A field in an anonymous
 // union is named by its union: every member sits at the union's offset.
@@ -152,16 +152,17 @@ static mut device_list7: [enum_device_entry; 3] = unsafe {
                 [u8; 100],
                 [::core::ffi::c_char; 100],
             >(
-                *b"WINE Direct3D7 Hardware Transform and Lighting acceleration using WineD3D\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                *b"WINE Direct3D7 RGB Software Emulation using WineD3D\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
             ),
             device_name: ::core::mem::transmute::<
                 [u8; 100],
                 [::core::ffi::c_char; 100],
             >(
-                *b"Wine D3D7 T&L HAL\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                *b"RGB Emulation\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
             ),
-            device_guid: &raw const IID_IDirect3DTnLHalDevice,
-            unsupported_caps: 0 as DWORD,
+            device_guid: &raw const IID_IDirect3DRGBDevice,
+            unsupported_caps: (D3DDEVCAPS_HWTRANSFORMANDLIGHT
+                | D3DDEVCAPS_DRAWPRIMITIVES2EX | D3DDEVCAPS_HWRASTERIZATION) as DWORD,
         },
         enum_device_entry {
             interface_name: ::core::mem::transmute::<
@@ -184,17 +185,16 @@ static mut device_list7: [enum_device_entry; 3] = unsafe {
                 [u8; 100],
                 [::core::ffi::c_char; 100],
             >(
-                *b"WINE Direct3D7 RGB Software Emulation using WineD3D\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                *b"WINE Direct3D7 Hardware Transform and Lighting acceleration using WineD3D\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
             ),
             device_name: ::core::mem::transmute::<
                 [u8; 100],
                 [::core::ffi::c_char; 100],
             >(
-                *b"Wine D3D7 RGB\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                *b"Wine D3D7 T&L HAL\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
             ),
-            device_guid: &raw const IID_IDirect3DRGBDevice,
-            unsupported_caps: (D3DDEVCAPS_HWTRANSFORMANDLIGHT
-                | D3DDEVCAPS_DRAWPRIMITIVES2EX | D3DDEVCAPS_HWRASTERIZATION) as DWORD,
+            device_guid: &raw const IID_IDirect3DTnLHalDevice,
+            unsupported_caps: 0 as DWORD,
         },
     ]
 };
@@ -246,33 +246,38 @@ static mut ddraw_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
 // WINE_DEFAULT_DEBUG_CHANNEL(ddraw);
 
 
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct enum_device_entry {
-    pub interface_name: [i8; 100],
-    pub device_name: [i8; 100],
+    pub interface_name: [::core::ffi::c_char; 100],
+    pub device_name: [::core::ffi::c_char; 100],
     pub device_guid: *const GUID,
     pub unsupported_caps: DWORD,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct displaymodescallback_context {
     pub func: LPDDENUMMODESCALLBACK,
     pub context: *mut core::ffi::c_void,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct surfacescallback2_context {
     pub func: LPDDENUMSURFACESCALLBACK2,
     pub context: *mut core::ffi::c_void,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct surfacescallback_context {
     pub func: LPDDENUMSURFACESCALLBACK,
     pub context: *mut core::ffi::c_void,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct enum_surface_mode_params {
     pub ddraw: *mut IDirectDraw7,
     pub desc: *const DDSURFACEDESC2,
@@ -1230,32 +1235,25 @@ unsafe extern "system" fn ddraw1_SetCooperativeLevel(iface: *mut IDirectDraw, wi
     return hr;
 }
 
-unsafe extern "system" fn ddraw7_SetDisplayMode(iface: *mut IDirectDraw7, width: DWORD, height: DWORD, bpp: DWORD, mut refresh_rate: DWORD, flags: DWORD) -> HRESULT {
-    let mut ddraw: *mut ddraw = impl_from_IDirectDraw7(iface);
+unsafe extern "system" fn ddraw7_SetDisplayMode(iface: *mut IDirectDraw7, mut width: DWORD, mut height: DWORD, mut bpp: DWORD, mut refresh_rate: DWORD, flags: DWORD) -> HRESULT {
+    let ddraw: *mut ddraw = impl_from_IDirectDraw7(iface);
     let mut mode: wined3d_display_mode = core::mem::zeroed();
-    let mut format: wined3d_format_id = WINED3DFMT_UNKNOWN;
+    let mut format: wined3d_format_id;
     let mut clip_rect: RECT = core::mem::zeroed();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
-    TRACE!("iface %p, width %lu, height %lu, bpp %lu, refresh_rate %lu, flags %#lx.\n", iface, width, height, bpp, refresh_rate, flags);
-
-    if force_refresh_rate != 0
-    {
-        TRACE!("ForceRefreshRate overriding passed-in refresh rate (%lu Hz) to %lu Hz\n", refresh_rate, force_refresh_rate);
+    if force_refresh_rate != 0 {
         refresh_rate = force_refresh_rate;
     }
 
     wined3d_mutex_lock();
 
-    if !exclusive_ddraw.is_null() && exclusive_ddraw != ddraw as *const ddraw
-    {
+    if !exclusive_ddraw.is_null() && exclusive_ddraw != ddraw as *const ddraw {
         wined3d_mutex_unlock();
         return DDERR_NOEXCLUSIVEMODE;
     }
 
-    if width == 0 || height == 0
-    {
-        /* It looks like Need for Speed Porsche Unleashed expects DD_OK here. */
+    if width == 0 || height == 0 {
         wined3d_mutex_unlock();
         return DD_OK;
     }
@@ -1269,42 +1267,55 @@ unsafe extern "system" fn ddraw7_SetDisplayMode(iface: *mut IDirectDraw7, width:
         _ => { format = WINED3DFMT_UNKNOWN; }
     }
 
-    mode.width = width;
-    mode.height = height;
-    mode.refresh_rate = refresh_rate;
+    mode.width = width as UINT;
+    mode.height = height as UINT;
+    mode.refresh_rate = refresh_rate as UINT;
     mode.format_id = format;
     mode.scanline_ordering = WINED3D_SCANLINE_ORDERING_UNKNOWN;
 
-    /* TODO: The possible return values from msdn suggest that the screen mode
-     * can't be changed if a surface is locked or some drawing is in progress. */
-    hr = wined3d_output_set_display_mode((*ddraw).wined3d_output, core::ptr::addr_of_mut!(mode));
-    if hr >= 0
-    {
-        if !(*ddraw).primary.is_null()
-        {
-            let surface_desc: *mut DDSURFACEDESC2 = core::ptr::addr_of_mut!((*(*ddraw).primary).surface_desc);
+    hr = wined3d_output_set_display_mode((*ddraw).wined3d_output, &raw mut mode);
+    if hr >= 0 {
+        if !(*ddraw).primary.is_null() {
+            let surface_desc: *mut DDSURFACEDESC2 = &raw mut (*(*ddraw).primary).surface_desc;
 
-            hr = wined3d_swapchain_resize_buffers((*ddraw).wined3d_swapchain, 0,
-                    (*surface_desc).dwWidth, (*surface_desc).dwHeight, mode.format_id, WINED3D_MULTISAMPLE_NONE, 0);
-            if hr < 0
-            {
-                ERR!("Failed to resize buffers, hr %#lx.\n", hr);
-            }
-            else
-            {
-                ddrawformat_from_wined3dformat(core::ptr::addr_of_mut!((*(*ddraw).primary).surface_desc.__bindgen_anon_5.ddpfPixelFormat), mode.format_id);
+            hr = wined3d_swapchain_resize_buffers(
+                (*ddraw).wined3d_swapchain,
+                0,
+                (*surface_desc).dwWidth as UINT,
+                (*surface_desc).dwHeight as UINT,
+                mode.format_id,
+                WINED3D_MULTISAMPLE_NONE,
+                0,
+                0,
+            );
+            if hr < 0 {
+                ERR!(b"Failed to resize buffers, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+            } else {
+                ddrawformat_from_wined3dformat(
+                    &raw mut (*(*ddraw).primary).surface_desc.__bindgen_anon_5.ddpfPixelFormat,
+                    mode.format_id,
+                );
             }
         }
         (*ddraw).flags |= DDRAW_RESTORE_MODE;
 
-        if ((*ddraw).cooperative_level & DDSCL_EXCLUSIVE) != 0
-        {
-            SetRect(core::ptr::addr_of_mut!(clip_rect), 0, 0, width as i32, height as i32);
-            ClipCursor(core::ptr::addr_of_mut!(clip_rect) as LPCRECT);
+        if (*ddraw).cooperative_level & DDSCL_EXCLUSIVE != 0 {
+            SetRect(
+                &raw mut clip_rect,
+                0,
+                0,
+                width as c_int,
+                height as c_int,
+            );
+            ClipCursor(&raw mut clip_rect);
         }
     }
 
-    InterlockedCompareExchange(core::ptr::addr_of_mut!((*ddraw).device_state), (DDRAW_DEVICE_STATE_NOT_RESTORED) as i32, (DDRAW_DEVICE_STATE_OK) as i32);
+    InterlockedCompareExchange(
+        &raw mut (*ddraw).device_state,
+        (DDRAW_DEVICE_STATE_NOT_RESTORED) as i32,
+        (DDRAW_DEVICE_STATE_OK) as i32,
+    );
 
     wined3d_mutex_unlock();
 
@@ -1745,41 +1756,46 @@ pub unsafe extern "C" fn ddraw_get_d3dcaps(mut ddraw: *const ddraw, mut caps: *m
     return DD_OK as HRESULT;
 }
 
-unsafe extern "system" fn ddraw7_GetCaps(iface: *mut IDirectDraw7, DriverCaps: *mut DDCAPS, HELCaps: *mut DDCAPS) -> HRESULT {
-    let mut ddraw: *mut ddraw = impl_from_IDirectDraw7(iface);
-    let mut ddscaps: DDSCAPS2 = DDSCAPS2 {
-        dwCaps: 0,
-        dwCaps2: 0,
-        dwCaps3: 0,
-        __bindgen_anon_1: _DDSCAPS2__bindgen_ty_1 { dwCaps4: 0,
-        },
-    };
+unsafe extern "system" fn ddraw7_GetCaps(
+    iface: *mut IDirectDraw7,
+    DriverCaps: *mut DDCAPS,
+    HELCaps: *mut DDCAPS,
+) -> HRESULT {
+    let ddraw: *mut ddraw = impl_from_IDirectDraw7(iface);
+    let mut ddscaps: DDSCAPS2 = core::mem::zeroed();
+    ddscaps.dwCaps = 0;
+    ddscaps.dwCaps2 = 0;
+    ddscaps.dwCaps3 = 0;
+    ddscaps.__bindgen_anon_1.dwCaps4 = 0;
     let mut winecaps: wined3d_caps = core::mem::zeroed();
     let mut caps: DDCAPS = core::mem::zeroed();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
 
     /* One structure must be != NULL */
     if DriverCaps.is_null() && HELCaps.is_null() {
-        WARN!("Invalid parameters.\n");
+        WARN!(b"Invalid parameters.\n\0".as_ptr() as *const ::core::ffi::c_char);
         return DDERR_INVALIDPARAMS;
     }
 
     memset(
-        core::ptr::addr_of_mut!(caps) as *mut core::ffi::c_void,
+        core::ptr::addr_of_mut!(caps) as *mut ::core::ffi::c_void,
         0,
-        core::mem::size_of::<DDCAPS>() as usize,
+        core::mem::size_of::<DDCAPS>() as size_t,
     );
     memset(
-        core::ptr::addr_of_mut!(winecaps) as *mut core::ffi::c_void,
+        core::ptr::addr_of_mut!(winecaps) as *mut ::core::ffi::c_void,
         0,
-        core::mem::size_of::<wined3d_caps>() as usize,
+        core::mem::size_of::<wined3d_caps>() as size_t,
     );
     caps.dwSize = core::mem::size_of::<DDCAPS>() as DWORD;
 
     wined3d_mutex_lock();
     hr = wined3d_device_get_device_caps((*ddraw).wined3d_device, core::ptr::addr_of_mut!(winecaps));
     if hr < 0 {
-        WARN!("Failed to get device caps, %#lx.\n", hr);
+        WARN!(
+            b"Failed to get device caps, %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            hr,
+        );
         wined3d_mutex_unlock();
         return hr;
     }
@@ -1791,7 +1807,7 @@ unsafe extern "system" fn ddraw7_GetCaps(iface: *mut IDirectDraw7, DriverCaps: *
         core::ptr::addr_of_mut!(caps.dwVidMemFree),
     );
     if hr < 0 {
-        WARN!("IDirectDraw7::GetAvailableVidMem failed\n");
+        WARN!(b"IDirectDraw7::GetAvailableVidMem failed\n\0".as_ptr() as *const ::core::ffi::c_char);
         wined3d_mutex_unlock();
         return hr;
     }
@@ -1803,7 +1819,7 @@ unsafe extern "system" fn ddraw7_GetCaps(iface: *mut IDirectDraw7, DriverCaps: *
     );
     wined3d_mutex_unlock();
     if hr < 0 {
-        WARN!("IDirectDraw7::GetFourCCCodes failed\n");
+        WARN!(b"IDirectDraw7::GetFourCCCodes failed\n\0".as_ptr() as *const ::core::ffi::c_char);
         return hr;
     }
 
@@ -1811,7 +1827,8 @@ unsafe extern "system" fn ddraw7_GetCaps(iface: *mut IDirectDraw7, DriverCaps: *
     caps.dwCaps2 = winecaps.ddraw_caps.caps2;
     caps.dwCKeyCaps = winecaps.ddraw_caps.color_key_caps;
     caps.dwFXCaps = winecaps.ddraw_caps.fx_caps;
-    caps.dwPalCaps = DDPCAPS_8BIT | DDPCAPS_PRIMARYSURFACE;
+    caps.dwPalCaps = (DDPCAPS_8BIT | DDPCAPS_PRIMARYSURFACE) as DWORD;
+    caps.dwZBufferBitDepths = get_z_buffer_caps(ddraw);
     caps.ddsCaps.dwCaps = winecaps.ddraw_caps.dds_caps;
     caps.dwSVBCaps = winecaps.ddraw_caps.svb_caps;
     caps.dwSVBCKeyCaps = winecaps.ddraw_caps.svb_color_key_caps;
@@ -1823,21 +1840,21 @@ unsafe extern "system" fn ddraw7_GetCaps(iface: *mut IDirectDraw7, DriverCaps: *
     caps.dwSSBCKeyCaps = winecaps.ddraw_caps.ssb_color_key_caps;
     caps.dwSSBFXCaps = winecaps.ddraw_caps.ssb_fx_caps;
 
-    caps.dwCaps |= DDCAPS_ALIGNSTRIDE;
-    caps.dwAlignStrideAlign = DDRAW_STRIDE_ALIGNMENT;
+    caps.dwCaps |= DDCAPS_ALIGNSTRIDE as DWORD;
+    caps.dwAlignStrideAlign = DDRAW_STRIDE_ALIGNMENT as DWORD;
 
     caps.ddsOldCaps.dwCaps = caps.ddsCaps.dwCaps;
 
     if !DriverCaps.is_null() {
         DD_STRUCT_COPY_BYSIZE!(DriverCaps, core::ptr::addr_of_mut!(caps));
         if ((TRACE_ON!(__wine_dbch_ddraw)) != 0) {
-            DDRAW_dump_DDCAPS(DriverCaps);
+            DDRAW_dump_DDCAPS(core::ptr::addr_of_mut!(caps));
         }
     }
     if !HELCaps.is_null() {
         DD_STRUCT_COPY_BYSIZE!(HELCaps, core::ptr::addr_of_mut!(caps));
         if ((TRACE_ON!(__wine_dbch_ddraw)) != 0) {
-            DDRAW_dump_DDCAPS(HELCaps);
+            DDRAW_dump_DDCAPS(core::ptr::addr_of_mut!(caps));
         }
     }
 
@@ -1972,29 +1989,18 @@ unsafe extern "system" fn ddraw1_GetDisplayMode(
     return hr;
 }
 
-unsafe extern "system" fn ddraw7_GetFourCCCodes(
-    iface: *mut IDirectDraw7,
-    NumCodes: *mut DWORD,
-    Codes: *mut DWORD,
-) -> HRESULT {
-    let ddraw: *mut ddraw = impl_from_IDirectDraw7(iface);
-    static formats: [wined3d_format_id; 11] = [
+unsafe extern "system" fn ddraw7_GetFourCCCodes(iface: *mut IDirectDraw7, NumCodes: *mut DWORD, Codes: *mut DWORD) -> HRESULT {
+    let ddraw = impl_from_IDirectDraw7(iface);
+    static formats: [wined3d_format_id; 12] = [
         WINED3DFMT_YUY2, WINED3DFMT_UYVY, WINED3DFMT_YV12,
         WINED3DFMT_DXT1, WINED3DFMT_DXT2, WINED3DFMT_DXT3, WINED3DFMT_DXT4, WINED3DFMT_DXT5,
-        WINED3DFMT_ATI2N, WINED3DFMT_NVHU, WINED3DFMT_NVHS
+        WINED3DFMT_ATI2N, WINED3DFMT_NVHU, WINED3DFMT_NVHS, WINED3DFMT_NV12,
     ];
     let mut mode: wined3d_display_mode = core::mem::zeroed();
     let mut count: DWORD = 0;
-    let mut i: DWORD;
+    let mut i: DWORD = 0;
     let mut outsize: DWORD;
     let mut hr: HRESULT;
-
-    TRACE!(
-        "iface %p, codes_count %p, codes %p.\n",
-        iface,
-        NumCodes,
-        Codes
-    );
 
     hr = wined3d_output_get_display_mode(
         (*ddraw).wined3d_output,
@@ -2002,7 +2008,7 @@ unsafe extern "system" fn ddraw7_GetFourCCCodes(
         core::ptr::null_mut(),
     );
     if hr < 0 {
-        ERR!("Failed to get display mode, hr %#lx.\n", hr);
+        ERR!(b"Failed to get display mode, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         return hr;
     }
 
@@ -2012,8 +2018,7 @@ unsafe extern "system" fn ddraw7_GetFourCCCodes(
         0
     };
 
-    i = 0;
-    while (i as usize) < ARRAY_SIZE!(formats) as usize {
+    while i < (ARRAY_SIZE!(formats) as DWORD) {
         if wined3d_check_device_format(
             (*ddraw).wined3d,
             (*ddraw).wined3d_adapter,
@@ -2033,7 +2038,6 @@ unsafe extern "system" fn ddraw7_GetFourCCCodes(
         i = i.wrapping_add(1);
     }
     if !NumCodes.is_null() {
-        TRACE!("Returning %lu FourCC codes\n", count);
         *NumCodes = count;
     }
 
@@ -3357,7 +3361,7 @@ unsafe extern "C" fn ddraw_match_surface_desc(
         size: usize,
     }
 
-    // C: `#define CMP(FLAG, FIELD) { DDSD_##FLAG, offsetof(DDSURFACEDESC2, FIELD),
+    // C: `#define CMP(FLAG, FIELD) { DDSD_##FLAG, core::mem::offset_of!(DDSURFACEDESC2, FIELD),
     // sizeof(((DDSURFACEDESC2 *)NULL)->FIELD) }`. Token pasting has no macro_rules! form, so
     // the table is written out: offset_of! through bindgen's anonymous unions, and each
     // field's own type for the size.
@@ -4061,159 +4065,29 @@ unsafe extern "system" fn d3d7_EnumDevices(iface: *mut IDirect3D7, callback: LPD
 unsafe extern "system" fn d3d3_EnumDevices(
     iface: *mut IDirect3D3,
     callback: LPD3DENUMDEVICESCALLBACK,
-    context: *mut ::core::ffi::c_void,
+    context: *mut core::ffi::c_void,
 ) -> HRESULT {
-    static mut wined3d_description: [CHAR; 40] = unsafe {
-        ::core::mem::transmute::<[u8; 40], [CHAR; 40]>(
-            *b"Wine D3DDevice using WineD3D and OpenGL\0",
-        )
-    };
-
     let ddraw: *mut ddraw = impl_from_IDirect3D3(iface);
-    let mut device_desc1: D3DDEVICEDESC = core::mem::zeroed();
-    let mut hal_desc: D3DDEVICEDESC = core::mem::zeroed();
-    let mut hel_desc: D3DDEVICEDESC = core::mem::zeroed();
-    let mut device_desc7: D3DDEVICEDESC7 = core::mem::zeroed();
-    let mut hr: HRESULT;
 
-    /* Some games (Motoracer 2 demo) have the bad idea to modify the device
-     * name string. Let's put the string in a sufficiently sized array in
-     * writable memory. */
-    let mut device_name: [::core::ffi::c_char; 50] =
-        [0; 50];
-    strcpy(
-        core::ptr::addr_of_mut!(device_name) as *mut ::core::ffi::c_char,
-        b"Direct3D HEL\0".as_ptr() as *const ::core::ffi::c_char,
-    );
-
-    if callback.is_none() {
-        return DDERR_INVALIDPARAMS;
-    }
-
-    wined3d_mutex_lock();
-
-    hr = ddraw_get_d3dcaps(ddraw, core::ptr::addr_of_mut!(device_desc7));
-    if hr < 0 {
-        wined3d_mutex_unlock();
-        return hr;
-    }
-    ddraw_d3dcaps1_from_7(
-        core::ptr::addr_of_mut!(device_desc1),
-        core::ptr::addr_of_mut!(device_desc7),
-    );
-
-    /* Do I have to enumerate the reference id? Note from old d3d7:
-     * "It seems that enumerating the reference IID on Direct3D 1 games
-     * (AvP / Motoracer2) breaks them". So do not enumerate this iid in V1
-     *
-     * There's a registry key HKLM\Software\Microsoft\Direct3D\Drivers,
-     * EnumReference which enables / disables enumerating the reference
-     * rasterizer. It's a DWORD, 0 means disabled, 2 means enabled. The
-     * enablerefrast.reg and disablerefrast.reg files in the DirectX 7.0 sdk
-     * demo directory suggest this.
-     *
-     * Some games(GTA 2) seem to use the second enumerated device, so I have
-     * to enumerate at least 2 devices. So enumerate the reference device to
-     * have 2 devices.
-     *
-     * Other games (Rollcage) tell emulation and hal device apart by certain
-     * flags. Rollcage expects D3DPTEXTURECAPS_POW2 to be set (yeah, it is a
-     * limitation flag), and it refuses all devices that have the perspective
-     * flag set. This way it refuses the emulation device, and HAL devices
-     * never have POW2 unset in d3d7 on windows. */
-    if (*ddraw).d3dversion != 1 {
-        /* Tomb Raider 3 overwrites the reference device description buffer
-         * with its own custom string. Reserve some extra space in the array
-         * to avoid a buffer overrun. */
-        static mut reference_description: [CHAR; 64] = unsafe {
-            ::core::mem::transmute::<[u8; 64], [CHAR; 64]>(
-                *b"RGB Direct3D emulation\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
-            )
-        };
-
-        hal_desc = device_desc1;
-        hel_desc = device_desc1;
-        /* The rgb device has the pow2 flag set in the hel caps, but not in the hal caps. */
-        hal_desc.dpcLineCaps.dwTextureCaps &= !(D3DPTEXTURECAPS_POW2
-            | (D3DPTEXTURECAPS_NONPOW2CONDITIONAL as u32)
-            | D3DPTEXTURECAPS_PERSPECTIVE) as DWORD;
-        hal_desc.dpcTriCaps.dwTextureCaps &= !(D3DPTEXTURECAPS_POW2
-            | (D3DPTEXTURECAPS_NONPOW2CONDITIONAL as u32)
-            | D3DPTEXTURECAPS_PERSPECTIVE) as DWORD;
-        /* RGB, RAMP and MMX devices have a HAL dcmColorModel of 0 */
-        hal_desc.dcmColorModel = 0 as D3DCOLORMODEL;
-        /* RGB, RAMP and MMX devices cannot report HAL hardware flags */
-        hal_desc.dwFlags = 0 as DWORD;
-        /* RGB, REF, RAMP and MMX devices don't report hardware transform and lighting capability */
-        hal_desc.dwDevCaps &= !(D3DDEVCAPS_HWTRANSFORMANDLIGHT
-            | D3DDEVCAPS_DRAWPRIMITIVES2EX
-            | D3DDEVCAPS_HWRASTERIZATION) as DWORD;
-        hel_desc.dwDevCaps &= !(D3DDEVCAPS_HWTRANSFORMANDLIGHT
-            | D3DDEVCAPS_DRAWPRIMITIVES2EX
-            | D3DDEVCAPS_HWRASTERIZATION) as DWORD;
-
-        hr = (callback.unwrap_unchecked())(
-            &raw const IID_IDirect3DRGBDevice as *mut GUID,
-            core::ptr::addr_of_mut!(reference_description) as *mut ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(device_name) as *mut ::core::ffi::c_char,
-            core::ptr::addr_of_mut!(hal_desc),
-            core::ptr::addr_of_mut!(hel_desc),
-            context,
-        );
-        if hr != (D3DENUMRET_OK as HRESULT) {
-            wined3d_mutex_unlock();
-            return D3D_OK;
-        }
-    }
-
-    strcpy(
-        core::ptr::addr_of_mut!(device_name) as *mut ::core::ffi::c_char,
-        b"Direct3D HAL\0".as_ptr() as *const ::core::ffi::c_char,
-    );
-
-    hal_desc = device_desc1;
-    hel_desc = device_desc1;
-
-    /* The hal device does not have the pow2 flag set in hel, but in hal. */
-    hel_desc.dpcLineCaps.dwTextureCaps &= !(D3DPTEXTURECAPS_POW2
-        | (D3DPTEXTURECAPS_NONPOW2CONDITIONAL as u32)
-        | D3DPTEXTURECAPS_PERSPECTIVE) as DWORD;
-    hel_desc.dpcTriCaps.dwTextureCaps &= !(D3DPTEXTURECAPS_POW2
-        | (D3DPTEXTURECAPS_NONPOW2CONDITIONAL as u32)
-        | D3DPTEXTURECAPS_PERSPECTIVE) as DWORD;
-    /* HAL devices have a HEL dcmColorModel of 0 */
-    hel_desc.dcmColorModel = 0 as D3DCOLORMODEL;
-    /* HAL devices report hardware transform and lighting capability, but not in hel */
-    hel_desc.dwDevCaps &= !(D3DDEVCAPS_HWTRANSFORMANDLIGHT | D3DDEVCAPS_DRAWPRIMITIVES2EX) as DWORD;
-
-    hr = (callback.unwrap_unchecked())(
-        &raw const IID_IDirect3DHALDevice as *mut GUID,
-        core::ptr::addr_of_mut!(wined3d_description) as *mut ::core::ffi::c_char,
-        core::ptr::addr_of_mut!(device_name) as *mut ::core::ffi::c_char,
-        core::ptr::addr_of_mut!(hal_desc),
-        core::ptr::addr_of_mut!(hel_desc),
+    return enum_devices_d3d3(
+        ddraw,
+        callback,
         context,
+        3,
+        core::mem::size_of::<D3DDEVICEDESC>() as DWORD,
     );
-    if hr != (D3DENUMRET_OK as HRESULT) {
-        wined3d_mutex_unlock();
-        return D3D_OK;
-    }
-
-    wined3d_mutex_unlock();
-
-    D3D_OK
 }
 
 unsafe extern "system" fn d3d2_EnumDevices(iface: *mut IDirect3D2, callback: LPD3DENUMDEVICESCALLBACK, context: *mut core::ffi::c_void) -> HRESULT {
-    let mut ddraw: *mut ddraw = impl_from_IDirect3D2(iface);
-    WINE_TRACE!("iface %p, callback %p, context %p.\n", iface, callback, context);
-    return d3d3_EnumDevices(core::ptr::addr_of_mut!((*ddraw).IDirect3D3_iface), callback, context);
+    let ddraw: *mut ddraw = impl_from_IDirect3D2(iface);
+
+    return enum_devices_d3d3(ddraw, callback, context, 2 as core::ffi::c_uint, core::mem::offset_of!(D3DDEVICEDESC, dwMaxTextureRepeat) as DWORD);
 }
 
 unsafe extern "system" fn d3d1_EnumDevices(iface: *mut IDirect3D, callback: LPD3DENUMDEVICESCALLBACK, context: *mut core::ffi::c_void) -> HRESULT {
-    let mut ddraw: *mut ddraw = impl_from_IDirect3D(iface);
+    let ddraw: *mut ddraw = impl_from_IDirect3D(iface);
 
-    return d3d3_EnumDevices(core::ptr::addr_of_mut!((*ddraw).IDirect3D3_iface), callback, context);
+    return enum_devices_d3d3(ddraw, callback, context, 1, core::mem::offset_of!(D3DDEVICEDESC, dwMinTextureWidth) as _);
 }
 
 unsafe extern "system" fn d3d3_CreateLight(iface: *mut IDirect3D3, light: *mut *mut IDirect3DLight, outer_unknown: *mut IUnknown) -> HRESULT {
@@ -5326,3 +5200,179 @@ pub static d3d1_vtbl: IDirect3DVtbl = IDirect3DVtbl {
     CreateViewport: Some(d3d1_CreateViewport),
     FindDevice: Some(d3d1_FindDevice),
 };
+
+unsafe extern "C" fn get_z_buffer_caps(ddraw: *mut ddraw) -> DWORD {
+    let mut mode: wined3d_display_mode = core::mem::zeroed();
+    let mut ret: DWORD = 0;
+
+    let formats = [
+        (WINED3DFMT_D16_UNORM, DDBD_16),
+        (WINED3DFMT_X8D24_UNORM, DDBD_24),
+        (WINED3DFMT_D32_UNORM, DDBD_32),
+    ];
+
+    wined3d_output_get_display_mode((*ddraw).wined3d_output, core::ptr::addr_of_mut!(mode), core::ptr::null_mut());
+    let mut i = 0;
+    while (i as u32) < ARRAY_SIZE!(formats) {
+        if wined3d_check_device_format(
+            (*ddraw).wined3d,
+            (*ddraw).wined3d_adapter,
+            WINED3D_DEVICE_TYPE_HAL,
+            mode.format_id,
+            0,
+            WINED3D_BIND_DEPTH_STENCIL,
+            WINED3D_RTYPE_TEXTURE_2D,
+            formats[i as usize].0,
+        ) >= 0
+        {
+            ret |= formats[i as usize].1;
+        }
+        i += 1;
+    }
+    ret
+}
+
+unsafe extern "C" fn enum_devices_d3d3(
+    ddraw: *mut ddraw,
+    callback: LPD3DENUMDEVICESCALLBACK,
+    context: *mut core::ffi::c_void,
+    version: core::ffi::c_uint,
+    desc_size: DWORD,
+) -> HRESULT {
+    static mut wined3d_description: [CHAR; 40] = {
+        let mut a = [0 as CHAR; 40];
+        let s = b"Wine D3DDevice using WineD3D and OpenGL";
+        let mut i = 0;
+        while i < s.len() {
+            a[i] = s[i] as CHAR;
+            i += 1;
+        }
+        a
+    };
+    static mut reference_description: [CHAR; 64] = {
+        let mut a = [0 as CHAR; 64];
+        let s = b"RGB Direct3D emulation";
+        let mut i = 0;
+        while i < s.len() {
+            a[i] = s[i] as CHAR;
+            i += 1;
+        }
+        a
+    };
+    let mut device_desc1: D3DDEVICEDESC = core::mem::zeroed();
+    let mut hal_desc: D3DDEVICEDESC = core::mem::zeroed();
+    let mut hel_desc: D3DDEVICEDESC = core::mem::zeroed();
+    let mut device_desc7: D3DDEVICEDESC7 = core::mem::zeroed();
+    let mut hr: HRESULT = 0;
+    let mut device_name: [::core::ffi::c_char; 50] = [0; 50];
+
+    if callback.is_none() {
+        return DDERR_INVALIDPARAMS;
+    }
+
+    wined3d_mutex_lock();
+
+    hr = ddraw_get_d3dcaps(ddraw, &mut device_desc7);
+    if hr < 0 {
+        wined3d_mutex_unlock();
+        return hr;
+    }
+    ddraw_d3dcaps1_from_7(&mut device_desc1, &mut device_desc7);
+    device_desc1.dwSize = desc_size;
+
+    hal_desc = device_desc1;
+    hel_desc = device_desc1;
+    hal_desc.dpcLineCaps.dwTextureCaps &= !(D3DPTEXTURECAPS_POW2
+        | (D3DPTEXTURECAPS_NONPOW2CONDITIONAL as u32) | D3DPTEXTURECAPS_PERSPECTIVE);
+    hal_desc.dpcTriCaps.dwTextureCaps &= !(D3DPTEXTURECAPS_POW2
+        | (D3DPTEXTURECAPS_NONPOW2CONDITIONAL as u32) | D3DPTEXTURECAPS_PERSPECTIVE);
+    hal_desc.dcmColorModel = 0;
+    hal_desc.dwFlags = 0;
+    hal_desc.dwDevCaps &= !(D3DDEVCAPS_HWTRANSFORMANDLIGHT
+        | D3DDEVCAPS_DRAWPRIMITIVES2EX | D3DDEVCAPS_HWRASTERIZATION);
+    hel_desc.dwDevCaps &= !(D3DDEVCAPS_HWTRANSFORMANDLIGHT
+        | D3DDEVCAPS_DRAWPRIMITIVES2EX | D3DDEVCAPS_HWRASTERIZATION);
+
+    if version <= 2 {
+        strcpy(
+            device_name.as_mut_ptr(),
+            b"Ramp Emulation\0".as_ptr() as *const core::ffi::c_char,
+        );
+
+        hel_desc.dcmColorModel = D3DCOLOR_MONO;
+
+        hr = (callback.unwrap_unchecked())(
+            &raw const IID_IDirect3DRampDevice as *mut GUID,
+            &raw mut reference_description as *mut core::ffi::c_char,
+            device_name.as_mut_ptr(),
+            &raw mut hal_desc,
+            &raw mut hel_desc,
+            context,
+        );
+        if hr != (D3DENUMRET_OK as HRESULT) {
+            WINE_TRACE!("Application cancelled the enumeration.\n");
+            wined3d_mutex_unlock();
+            return D3D_OK;
+        }
+    }
+
+    WINE_TRACE!("Enumerating RGB Direct3D device.\n");
+
+    strcpy(
+        device_name.as_mut_ptr(),
+        b"RGB Emulation\0".as_ptr() as *const core::ffi::c_char,
+    );
+
+    hel_desc.dcmColorModel = D3DCOLOR_RGB;
+
+    hr = (callback.unwrap_unchecked())(
+        &raw const IID_IDirect3DRGBDevice as *mut GUID,
+        &raw mut reference_description as *mut core::ffi::c_char,
+        device_name.as_mut_ptr(),
+        &raw mut hal_desc,
+        &raw mut hel_desc,
+        context,
+    );
+    if hr != (D3DENUMRET_OK as HRESULT) {
+        WINE_TRACE!("Application cancelled the enumeration.\n");
+        wined3d_mutex_unlock();
+        return D3D_OK;
+    }
+
+    strcpy(
+        device_name.as_mut_ptr(),
+        b"Direct3D HAL\0".as_ptr() as *const core::ffi::c_char,
+    );
+
+    WINE_TRACE!("Enumerating HAL Direct3D device.\n");
+
+    hal_desc = device_desc1;
+    hel_desc = device_desc1;
+
+    hel_desc.dpcLineCaps.dwTextureCaps &= !(D3DPTEXTURECAPS_POW2
+        | (D3DPTEXTURECAPS_NONPOW2CONDITIONAL as u32) | D3DPTEXTURECAPS_PERSPECTIVE);
+    hel_desc.dpcTriCaps.dwTextureCaps &= !(D3DPTEXTURECAPS_POW2
+        | (D3DPTEXTURECAPS_NONPOW2CONDITIONAL as u32) | D3DPTEXTURECAPS_PERSPECTIVE);
+    hel_desc.dcmColorModel = 0;
+    hel_desc.dwDevCaps &= !(D3DDEVCAPS_HWTRANSFORMANDLIGHT | D3DDEVCAPS_DRAWPRIMITIVES2EX);
+
+    hr = (callback.unwrap_unchecked())(
+        &raw const IID_IDirect3DHALDevice as *mut GUID,
+        &raw mut wined3d_description as *mut core::ffi::c_char,
+        device_name.as_mut_ptr(),
+        &raw mut hal_desc,
+        &raw mut hel_desc,
+        context,
+    );
+    if hr != (D3DENUMRET_OK as HRESULT) {
+        WINE_TRACE!("Application cancelled the enumeration.\n");
+        wined3d_mutex_unlock();
+        return D3D_OK;
+    }
+
+    WINE_TRACE!("End of enumeration.\n");
+
+    wined3d_mutex_unlock();
+
+    return D3D_OK;
+}

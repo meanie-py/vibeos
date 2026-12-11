@@ -2835,13 +2835,30 @@ unsafe fn VARIANT_DI_div(
                 4,
             );
             if round_remainder != 0 {
-                if remainderplusquotient[4] >= 5 {
-                    let mut i: u32 = 0;
-                    let mut remainder: u8 = 1;
-                    while i < 3 && remainder != 0 {
-                        let digit = (*quotient).bitsnum[i as usize] as u64 + 1;
-                        remainder = if digit > 0xFFFF_FFFF { 1 } else { 0 };
-                        (*quotient).bitsnum[i as usize] = (digit & 0xFFFF_FFFF) as u32;
+                // wine-11.19: round to nearest, exact halves to the even neighbour. The
+                // remainder sits in the second half of the buffer and is always less than
+                // the divisor, so comparing it against half the divisor decides it. (The
+                // old test, `remainder digit >= 5`, read one limb of a binary remainder as
+                // if it were a decimal digit.)
+                let mut halfdivisor: [u32; 4] = [0; 4];
+                halfdivisor[..3].copy_from_slice(&(*divisor).bitsnum);
+                let even_divisor =
+                    VARIANT_int_divbychar(halfdivisor.as_mut_ptr(), 4, 2) == 0;
+                let mut cmp: i32 = 0;
+                let mut i: usize = 4;
+                while i > 0 && cmp == 0 {
+                    if remainderplusquotient[3 + i] != halfdivisor[i - 1] {
+                        cmp = if remainderplusquotient[3 + i] > halfdivisor[i - 1] { 1 } else { -1 };
+                    }
+                    i -= 1;
+                }
+                if cmp > 0 || (cmp == 0 && even_divisor && ((*quotient).bitsnum[0] & 1) != 0) {
+                    let mut carry: u64 = 1;
+                    let mut i: usize = 0;
+                    while i < 3 && carry != 0 {
+                        let digit = (*quotient).bitsnum[i] as u64 + carry;
+                        carry = if digit > 0xFFFF_FFFF { 1 } else { 0 };
+                        (*quotient).bitsnum[i] = (digit & 0xFFFF_FFFF) as u32;
                         i += 1;
                     }
                 }

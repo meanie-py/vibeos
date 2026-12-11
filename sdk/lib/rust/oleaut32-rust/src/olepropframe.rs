@@ -429,6 +429,11 @@ pub unsafe extern "system" fn OleCreatePropertyFrameIndirect(lpParams: *mut OCPF
                         WARN!(b"SetObjects() failed, hr %#x.\n\0".as_ptr(), res);
                     }
 
+                    // wine-11.19: a fresh, sized PROPPAGEINFO per page; a page that checks
+                    // `cb` refused the uninitialised one, and one page's fields leaked into
+                    // the next.
+                    page_info = core::mem::zeroed();
+                    page_info.cb = core::mem::size_of::<PROPPAGEINFO>() as ULONG;
                     res = IPropertyPage_GetPageInfo(*property_page.offset(i as isize), &mut page_info);
                     if !FAILED(res) {
                         (*dialogs.offset(i as isize)).template.cx =

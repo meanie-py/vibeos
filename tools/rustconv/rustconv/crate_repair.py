@@ -115,6 +115,7 @@ RULE_AGGREGATE_ADDR_CAST = "aggregate_addr_cast"
 RULE_FN_FIELD_CALL = "fn_field_call"
 RULE_POSITIONAL_FIELDS = "positional_fields"
 RULE_BYTE_STRING_NUL = "byte_string_nul"
+RULE_STR_LITERAL_C_STRING = "str_literal_c_string"
 RULE_OPTION_FOR_ADDRESS = "option_for_address"
 RULE_TURBOFISH_MACRO = "turbofish_macro_call"
 
@@ -194,6 +195,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_FN_FIELD_CALL,
     RULE_POSITIONAL_FIELDS,
     RULE_BYTE_STRING_NUL,
+    RULE_STR_LITERAL_C_STRING,
     RULE_OPTION_FOR_ADDRESS,
 )
 #: Rules driven by source + a generated declaration (rustc cannot see these: an out-of-bounds
@@ -6029,6 +6031,61 @@ def _byte_string_nul_rule(
     )
 
 
+def _str_literal_c_string_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """``DbgPrint("[mpr] x %S\\n", p)`` becomes
+    ``DbgPrint(b"[mpr] x %S\\n\\0".as_ptr() as *const i8, p)``: a C string literal handed to
+    a ``char *`` parameter is a NUL-terminated byte array in C, and a Rust ``&str`` literal
+    is a (pointer, length) pair with no NUL (mpr's wnet.c passes 15 such literals to the
+    variadic DbgPrint). Only an ASCII literal without ``\\u{..}``
+    escapes is rewritten, so the byte string spells exactly the C's bytes; the cast names the
+    pointer type rustc asked for."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    m = re.search(
+        r"expected `\*(const|mut) (i8|u8|c_char|core::ffi::c_char|::core::ffi::c_char)`, "
+        r"found `&(?:'static )?str`",
+        _message_and_label(diagnostic),
+    )
+    span = _primary(diagnostic)
+    if m is None or span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    if not _is_own(ctx, file_name) or data is None:
+        return [], [], False
+    lit = re.fullmatch(rb'"((?:[^"\\]|\\.)*)"', data[start:end])
+    if lit is None or not lit.group(1).isascii() or b"\\u{" in lit.group(1):
+        return [], [], False
+    body = lit.group(1).decode()
+    if not body.endswith("\\0"):
+        body += "\\0"
+    pointee = "i8" if m.group(2) == "i8" else ("u8" if m.group(2) == "u8" else "core::ffi::c_char")
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=end,
+                replacement=f'b"{body}".as_ptr() as *{m.group(1)} {pointee}',
+                rule=RULE_STR_LITERAL_C_STRING,
+                authority=(
+                    f"rustc E0308: a `*{m.group(1)} {m.group(2)}` is wanted and a `&str` literal "
+                    "given: the C passed the literal's NUL-terminated bytes"
+                ),
+                original=data[start:end].decode(),
+                line=data[:start].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
 def _place_start(data: bytes, dot: int) -> int | None:
     """Start of the place expression ending just before `data[dot]` (a `.`): identifiers,
     `::` paths, `.field` chains and balanced `(..)` groups, as in `(*this_).m_Stack`. None for
@@ -8855,6 +8912,7 @@ _RULE_TABLE: dict[
     RULE_FN_FIELD_CALL: _fn_field_call_rule,
     RULE_POSITIONAL_FIELDS: _positional_fields_rule,
     RULE_BYTE_STRING_NUL: _byte_string_nul_rule,
+    RULE_STR_LITERAL_C_STRING: _str_literal_c_string_rule,
     RULE_OPTION_FOR_ADDRESS: _option_for_address_rule,
     RULE_FN_ITEM_CAST: _fn_item_cast_rule,
     RULE_POINTER_INDEX: _pointer_index_rule,

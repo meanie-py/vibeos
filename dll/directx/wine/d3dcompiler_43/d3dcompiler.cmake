@@ -18,7 +18,7 @@ function(add_d3dcompiler_target VERSION)
     # The C still compiled, in an OBJECT library whose compile the cargo link replays.
     # How cmake compiled the target's sources, now on the OBJECT libraries.
     # Generated inputs those compiles read, ordered before them.
-    add_library(${_target}_shims OBJECT ${_srcdir}/asmparser.c ${_srcdir}/blob.c ${_srcdir}/bytecodewriter.c ${_srcdir}/compiler.c ${_srcdir}/reflection.c ${_srcdir}/utils.c ${CMAKE_CURRENT_BINARY_DIR}/asmshader.yy.c ${CMAKE_CURRENT_BINARY_DIR}/asmshader.tab.c)
+    add_library(${_target}_shims OBJECT ${_srcdir}/asmparser.c ${_srcdir}/blob.c ${_srcdir}/bytecodewriter.c ${_srcdir}/compiler.c ${_srcdir}/linker.c ${_srcdir}/reflection.c ${_srcdir}/utils.c ${CMAKE_CURRENT_BINARY_DIR}/asmshader.yy.c ${CMAKE_CURRENT_BINARY_DIR}/asmshader.tab.c)
     target_link_libraries(${_target}_shims PRIVATE wine dxguid uuid oldnames libd3dwine libmsvcrt libkernel32 libntdll)
     target_compile_definitions(${_target}_shims PRIVATE
         __WINESRC__

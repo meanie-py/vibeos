@@ -311,7 +311,7 @@ pub unsafe extern "C" fn BmfdQueryMaxExtents(
 
 #[no_mangle]
 pub unsafe extern "system" fn BmfdQueryGlyphAttrs(pfo: *mut FONTOBJ, iMode: ULONG) -> PFD_GLYPHATTR {
-    // DbgPrint("BmfdQueryGlyphAttrs()\n");
+    DbgPrint(c"BmfdQueryGlyphAttrs()\n".as_ptr());
     (NULL).cast()
 }
 

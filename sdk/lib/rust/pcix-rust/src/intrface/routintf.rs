@@ -60,7 +60,7 @@ pub unsafe extern "system" fn routeintrf_Constructor(
         return STATUS_NOINTERFACE;
     }
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"routeintrf_Constructor\0".as_ptr() as *const i8,
         b"drivers/bus/pcix/intrface/routintf.c\0".as_ptr() as *const i8,
         64i32,

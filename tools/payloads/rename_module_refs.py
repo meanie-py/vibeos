@@ -20,7 +20,11 @@ Renamed, case-insensitively, in ASCII and UTF-16LE:
   export DllGetClassObject as `msxml3.DllGetClassObject`, so their copies in msxml3's
   oracle must forward to the renamed C, not the shipping Rust.
 
-Usage: rename_module_refs.py IN.exe OUT.exe OLD NEW   (OLD and NEW the same length)
+Usage: rename_module_refs.py [--allow-none] IN.exe OUT.exe OLD NEW   (OLD/NEW the same length)
+
+No reference to rename is an error (the oracle would test the shipping module), except with
+--allow-none: a COM pair's suite reaches its module only through CoCreateInstance and may
+never name it (itss, msxml3), so OUT is then IN unchanged.
 """
 
 from __future__ import annotations
@@ -126,11 +130,17 @@ def rename(data: bytes, old: str, new: str) -> tuple[bytes, dict[str, int]]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 5:
+    allow_none = "--allow-none" in argv[1:2]
+    args = argv[2:] if allow_none else argv[1:]
+    if len(args) != 4:
         print(__doc__, file=sys.stderr)
         return 2
-    src, dst, old, new = argv[1:]
+    src, dst, old, new = args
     data, counts = rename(Path(src).read_bytes(), old, new)
+    if not any(counts.values()) and allow_none:
+        Path(dst).write_bytes(data)
+        print(f"[rename_module_refs] no {old} reference; copied unchanged (--allow-none)")
+        return 0
     if not any(counts.values()):
         print(
             f"[rename_module_refs] no {old} reference to rename; "

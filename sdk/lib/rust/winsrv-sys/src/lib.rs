@@ -179,6 +179,19 @@ pub mod nt {
     // `use winsrv_sys::winsrv::*` one-glob world.
     use crate::winsrv::{LIST_ENTRY, PLIST_ENTRY};
 
+    /// ndk/rtlfuncs.h FORCEINLINE `RtlInitEmptyUnicodeString`: bindgen's extern for it links
+    /// against nothing, and ntdll-sys's inline is over ITS `UNICODE_STRING`, not this island's.
+    #[inline]
+    pub unsafe fn RtlInitEmptyUnicodeString(
+        UnicodeString: *mut crate::winsrv::UNICODE_STRING,
+        Buffer: *mut u16,
+        BufferSize: u16,
+    ) {
+        (*UnicodeString).Length = 0;
+        (*UnicodeString).MaximumLength = BufferSize;
+        (*UnicodeString).Buffer = Buffer;
+    }
+
     #[inline]
     pub unsafe fn InitializeListHead(head: *mut LIST_ENTRY) {
         (*head).Flink = head;

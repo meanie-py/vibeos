@@ -1,0 +1,29 @@
+# lsasrv (dll/win32/lsasrv -> lsasrv-rust): LSA name <-> SID lookup through advapi32 into
+# lsass. No oracle: lsass loads the one lsasrv the system has, so the expectations are what
+# Windows returns. Opened for an i386-only LookupAccountNameW -> 1783 (RPC_X_BAD_STUB_DATA);
+# probes/lsalookup.c calls each layer separately so a failure names the call and the name.
+# Root cause: rpcrt4-rust EmbeddedPointerUnmarshall stepped FC_PP pointers by 8 (i386-only
+# format); graded on the host by rpcrt4-ndr-difftest / rpcrt4-ndr32-difftest.
+module: lsasrv
+variants:
+  rust: '%SystemRoot%\bin\modrun\lsalookup.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/lsalookup-{arch}.exe', dest: bin/modrun/lsalookup.exe}
+cases:
+  - id: lookup
+    # Use: 5 SidTypeWellKnownGroup, 4 SidTypeAlias, as Windows returns them.
+    expect:
+      - 'open 00000000'
+      - 'names1 everyone: 00000000 use 5 rid 0'
+      - 'names1 administrators: 00000000 use 4 rid 544'
+      - 'names1 builtin-qualified: 00000000 use 4 rid 544'
+      - 'names1 unknown: c0000073'
+      - 'names2 everyone: 00000000 use 5 sid S-1-1-0'
+      - 'names2 administrators: 00000000 use 4 sid S-1-5-32-544'
+      - 'names2 builtin-qualified: 00000000 use 4 sid S-1-5-32-544'
+      - 'sids everyone: 00000000 use 5 name Everyone'
+      - 'sids administrators: 00000000 use 4 name Administrators'
+      - 'sids system: 00000000 use 5 name SYSTEM'
+      - 'LookupAccountNameW administrators: ok 1 err 0 use 4'
+      - 'probe done'
+    timeout: 120

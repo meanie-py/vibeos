@@ -152,13 +152,16 @@ pub struct TV_HITTESTINFO {
     pub hItem: HTREEITEM,
 }
 
-/// commctrl.h `tagNMTVKEYDOWN`. `wVKey`/`flags` are packed after the header.
-#[repr(C)]
+/// commctrl.h `tagTVKEYDOWN`, declared inside `<pshpack1.h>`: `flags` follows `wVKey` with
+/// no padding (offset 14 on i386, 26 on 64-bit). It was `repr(C)`, which put `flags` 2 bytes
+/// late; only `wVKey` is read today, so nothing misbehaved yet.
+#[repr(C, packed)]
 pub struct TV_KEYDOWN {
     pub hdr: NMHDR,
     pub wVKey: WORD,
     pub flags: UINT,
 }
+const _: () = assert!(core::mem::size_of::<TV_KEYDOWN>() == core::mem::size_of::<NMHDR>() + 6);
 
 pub type HTREEITEM = HANDLE;
 

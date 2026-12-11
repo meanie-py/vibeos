@@ -49,7 +49,7 @@ def load_known_shas():
     known = set(KNOWN_SHAS_SHORT)
     for fn in [
         "docs/engineering/active-lanes/upstream-sync-bug-leads.md",
-        "docs/engineering/active-lanes/upstream-sync-verified-findings.md",
+        "docs/engineering/archive/upstream-sync-verified-findings.md",
     ]:
         try:
             txt = pathlib.Path(f"{REPO}/{fn}").read_text()

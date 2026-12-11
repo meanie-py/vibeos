@@ -441,12 +441,29 @@ def c_promoted_masks(text: str) -> str:
     )
 
 
+_VTBL_SLOT_CALL = re.compile(
+    r"(\(\s*\*\s*\(\s*\*\s*[^()]*?\)\s*\.\s*lpVtbl\s*\)\s*\.\s*\$?\w+)\s*\)\s*\("
+)
+
+
+def com_vtbl_slot_calls(text: str) -> str:
+    """`((*(*$m).lpVtbl).$method)(..)` -> `((*(*$m).lpVtbl).$method.unwrap_unchecked())(..)`.
+
+    A bindgen COM vtable slot is `Option<unsafe extern "system" fn ..>`, so a macro that
+    calls through it bare is E0618 at every expansion (d3dx9's SET_D3D_STATE_: 16). C calls
+    the slot without a check; calling NULL is undefined in both, so this is the C, not a guess.
+    """
+    return _VTBL_SLOT_CALL.sub(lambda m: f"{m.group(1)}.unwrap_unchecked())(", text)
+
+
 def render_items(ported: dict[str, str], macros: dict[str, CMacro]) -> dict[str, str]:
     """Each ported item as it stands in the block, `gen:`-stamped (generated_items.py)."""
     out = {}
     for name, text in ported.items():
         m = macros[name]
-        text = bindgen_field_names(c_promoted_masks(c_truth_conditions(c_source_location(text))))
+        text = com_vtbl_slot_calls(
+            bindgen_field_names(c_promoted_masks(c_truth_conditions(c_source_location(text))))
+        )
         if m.kind == "fn":
             item = f"// {m.where}: header-inline `{name}`\n#[allow(dead_code)]\n{text}"
         else:

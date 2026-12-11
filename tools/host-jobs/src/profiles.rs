@@ -193,7 +193,7 @@ pub fn forget(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)>
         read_peak(&root.join(key))?,
         read_history(&history_path(root, key))?,
     );
-    for path in [root.join(key), history_path(root, key)] {
+    for path in [root.join(key), history_path(root, key), tool_path(root, key)] {
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -232,6 +232,55 @@ fn history_path(root: &Path, key: &str) -> PathBuf {
     root.join(".history").join(key)
 }
 
+fn tool_path(root: &Path, key: &str) -> PathBuf {
+    root.join(".tool").join(key)
+}
+
+/// Which build of the program a run used: dev, inode, size and mtime of `args[0]`
+/// (resolved through PATH). Cheap, no hashing: this runs on admission.
+///
+/// A rebuild of an UNCHANGED binary still changes mtime, so this reads "changed" more often
+/// than the tool really changed. That is fine, because it is consulted only for an oversize
+/// head about to drain the fleet (main.rs reestimate). Don't "fix" it by hashing the binary
+/// on this hot path.
+pub fn tool_identity(args: &[std::ffi::OsString]) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let first = Path::new(args.first()?);
+    let path = if first.components().count() > 1 {
+        first.to_path_buf()
+    } else {
+        env::split_paths(&env::var_os("PATH")?)
+            .map(|d| d.join(first))
+            .find(|p| p.is_file())?
+    };
+    let m = fs::metadata(path).ok()?;
+    Some(format!("{}:{}:{}:{}.{}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec()))
+}
+
+/// Remember which build of the tool wrote `key`'s latest reading.
+pub fn record_tool(root: &Path, key: &str, args: &[std::ffi::OsString]) -> io::Result<()> {
+    validate_key(key)?;
+    let Some(id) = tool_identity(args) else {
+        return Ok(());
+    };
+    let _lock = lock_for(root, key)?;
+    fs::create_dir_all(root.join(".tool"))?;
+    fs::write(tool_path(root, key), id)
+}
+
+/// Whether `key`'s profile was learned from a different build of the tool than `args`
+/// would run now. Unknown on either side is "not changed": only a positive difference
+/// may discount a learned profile.
+pub fn tool_changed(root: &Path, key: &str, args: &[std::ffi::OsString]) -> bool {
+    if validate_key(key).is_err() {
+        return false;
+    }
+    match (fs::read_to_string(tool_path(root, key)), tool_identity(args)) {
+        (Ok(recorded), Some(now)) => recorded != now,
+        _ => false,
+    }
+}
+
 fn read_history(path: &Path) -> io::Result<Vec<usize>> {
     match fs::read_to_string(path) {
         // A damaged history only forgets the window; the profile itself still guards.
@@ -263,12 +312,13 @@ fn replace(root: &Path, key: &str, target: &Path, text: &str) -> io::Result<()> 
 /// Record a run's peak in KiB (`next_profile`). The profile file stays ONE number, the
 /// format every older broker reads; the window lives beside it in `.history/<key>`. An older
 /// broker sharing the directory still only ever raises the number, which is safe.
+/// Returns the profile before and after this run, so the run's record can say what it did.
 pub fn record_peak(
     root: &Path,
     key: &str,
     peak_kib: usize,
     max_step_down: usize,
-) -> io::Result<()> {
+) -> io::Result<(Option<usize>, usize)> {
     validate_key(key)?;
     if peak_kib == 0 {
         return Err(io::Error::new(
@@ -291,7 +341,7 @@ pub fn record_peak(
     if previous != Some(next) {
         replace(root, key, &target, &format!("{next}\n"))?;
     }
-    Ok(())
+    Ok((previous, next))
 }
 
 /// A profile untouched this long is gone: its command changed or stopped running. The
@@ -326,6 +376,7 @@ pub fn prune(root: &Path, max_age: std::time::Duration) -> io::Result<usize> {
         for path in [
             root.join(key),
             history_path(root, key),
+            tool_path(root, key),
             root.join(".locks").join(key),
         ] {
             match fs::remove_file(&path) {

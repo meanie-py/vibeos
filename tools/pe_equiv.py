@@ -22,7 +22,7 @@ differ (and `.buildid`, a hash over the whole file), and lld is deterministic, s
 proves the link chose the same code and data at the same addresses.
     python3 tools/pe_equiv.py --dump some.dll
 
-Pure Python, no toolchain needed. Plan: docs/engineering/cargo-drive-plan.md.
+Pure Python, no toolchain needed. Plan: docs/engineering/active-lanes/cargo-drive-plan.md.
 """
 
 from __future__ import annotations

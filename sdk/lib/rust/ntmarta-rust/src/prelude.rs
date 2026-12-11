@@ -99,9 +99,10 @@ macro_rules! CopyMemory {
         $crate::prelude::memcpy($d as *mut c_void, $s as *const c_void, $l as usize)
     };
 }
-// reactos/debug.h. No-op MACROS, never out-of-line fns (field manual §9.65: an out-of-line
-// no-op is an optimization barrier that can uncloak a latent ABI mismatch into `ud2`).
-#[macro_export] macro_rules! UNIMPLEMENTED { () => {{}}; }
+// reactos/debug.h. MACROS, never out-of-line fns (field manual §9.65: an out-of-line no-op is
+// an optimization barrier that can uncloak a latent ABI mismatch into `ud2`). UNIMPLEMENTED
+// PRINTS in this DBG=1 tree.
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 #[macro_export] macro_rules! UNREFERENCED_PARAMETER { ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }; }
 pub use crate::{CopyMemory, FIELD_OFFSET, UNIMPLEMENTED, UNREFERENCED_PARAMETER};
 

@@ -406,6 +406,7 @@ fn boot_args(
     let arm = arch.starts_with("arm64");
     let hazards = hostile_hazards(env)?;
     let mut machine = machine_args(arch, env)?;
+    crate::firmware::ensure_for(root, arch)?;
     let image = media_for(root, arch, work, env)?;
     let mem = if hazards.contains("mem") && (arm || arch.starts_with("amd64-uefi")) {
         "6G".into()
@@ -832,11 +833,15 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
     if let Some(n) = smp {
         common.extend(["-smp".into(), n.to_string()]);
     }
+    // Extra args go LAST on the command line, not into `common`: QEMU resolves `bus=` at the
+    // point a -device appears, so a payload hanging a device on the boot medium's controller
+    // (usbstorm's second disk on `xhci.0`) must come after the arch args that declare it.
     let extra = text(&env, "VIBEOS_QEMU_EXTRA_ARGS");
-    if !extra.is_empty() {
-        common
-            .extend(shlex::split(extra).ok_or("VIBEOS_QEMU_EXTRA_ARGS has invalid shell quoting")?);
-    }
+    let extra_args = if extra.is_empty() {
+        Vec::new()
+    } else {
+        shlex::split(extra).ok_or("VIBEOS_QEMU_EXTRA_ARGS has invalid shell quoting")?
+    };
     let (boot_timeout, silence) = timeout_policy(if arm { 180.0 } else { 360.0 }, 120.0, &env)?;
     let live = request
         .get("serial_log")
@@ -877,6 +882,7 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
         arch_args: args,
         common_args: common,
         disk_args,
+        extra_args,
         network_args: Vec::new(),
         serial_args: console_uart_args(arch, "ser0", &env)?,
         backend: request["backend"].as_str().unwrap_or("native").into(),
@@ -1144,6 +1150,18 @@ mod usb_stick_tests {
             let v: Value = serde_json::from_slice(&info.stdout).unwrap();
             assert_eq!(v["virtual-size"].as_u64(), Some(96 * 1024 * 1024));
         }
+    }
+
+    #[test]
+    fn extra_args_ride_last_not_in_common() {
+        // usbstorm hangs a second disk on the boot medium's `xhci.0`: QEMU resolves `bus=` in
+        // argv order, so the extra args must not sit in `common`, which precedes the arch args.
+        let work = tempfile::tempdir().unwrap();
+        let request = json!({"arch":"amd64-bios","work_dir":work.path(),
+            "env":{"VIBEOS_QEMU_EXTRA_ARGS":"-device usb-storage,bus=xhci.0,drive=d2"}});
+        let c = resolve_inner(work.path(), &request, false).unwrap();
+        assert_eq!(c.extra_args, ["-device", "usb-storage,bus=xhci.0,drive=d2"]);
+        assert!(!c.common_args.iter().any(|a| a.contains("drive=d2")));
     }
 
     fn which(tool: &str) -> bool {

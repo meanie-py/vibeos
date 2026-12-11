@@ -52,28 +52,32 @@ unsafe extern "system" fn d3d11_buffer_QueryInterface(iface: *mut ID3D11Buffer, 
 
 unsafe extern "system" fn d3d11_buffer_AddRef(iface: *mut ID3D11Buffer) -> ULONG {
     let buffer: *mut d3d_buffer = impl_from_ID3D11Buffer(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*buffer).refcount) as *mut _) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(
+        core::ptr::addr_of_mut!((*buffer).refcount) as *mut core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*buffer).device);
+        ID3D11Device5_AddRef((*buffer).device);
         wined3d_buffer_incref((*buffer).wined3d_buffer);
     }
 
-    refcount
+    return refcount;
 }
 
 unsafe extern "system" fn d3d11_buffer_Release(iface: *mut ID3D11Buffer) -> ULONG {
     let buffer: *mut d3d_buffer = impl_from_ID3D11Buffer(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*buffer).refcount).cast()) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*buffer).refcount) as *mut core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*buffer).device;
+        let device: *mut ID3D11Device5 = (*buffer).device;
 
         wined3d_buffer_decref((*buffer).wined3d_buffer);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
-    refcount
+    return refcount;
 }
 
 unsafe extern "system" fn d3d11_buffer_GetDevice(iface: *mut ID3D11Buffer, device: *mut *mut ID3D11Device) {
@@ -181,12 +185,7 @@ unsafe extern "system" fn d3d10_buffer_Release(iface: *mut ID3D10Buffer) -> ULON
 
 unsafe extern "system" fn d3d10_buffer_GetDevice(iface: *mut ID3D10Buffer, device: *mut *mut ID3D10Device) {
     let buffer: *mut d3d_buffer = impl_from_ID3D10Buffer(iface);
-
-    ID3D11Device2_QueryInterface(
-        (*buffer).device,
-        &raw const IID_ID3D10Device,
-        device as *mut *mut core::ffi::c_void,
-    );
+    ID3D11Device5_QueryInterface((*buffer).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_buffer_GetPrivateData(
@@ -289,18 +288,15 @@ unsafe extern "system" fn d3d_buffer_wined3d_object_released(parent: *mut core::
     }
     free(parent);
 }
-unsafe extern "C" fn validate_buffer_desc(
-    desc: *mut D3D11_BUFFER_DESC,
-    feature_level: D3D_FEATURE_LEVEL,
-) -> BOOL {
-    if validate_d3d11_resource_access_flags(
+unsafe extern "C" fn validate_buffer_desc(desc: *mut D3D11_BUFFER_DESC, feature_level: D3D_FEATURE_LEVEL) -> BOOL {
+    if !validate_d3d11_resource_flags(
         D3D11_RESOURCE_DIMENSION_BUFFER,
         (*desc).Usage,
         (*desc).BindFlags,
         (*desc).CPUAccessFlags,
+        (*desc).MiscFlags,
         feature_level,
-    ) == 0
-    {
+    ) {
         return (FALSE) as BOOL;
     }
 
@@ -310,28 +306,22 @@ unsafe extern "C" fn validate_buffer_desc(
             return (FALSE) as BOOL;
         }
         if ((*desc).BindFlags & (D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS)) == 0 {
-            WARN!(
-                b"Invalid bind flags %#x for raw buffer.\n\0".as_ptr() as PCHAR,
-                (*desc).BindFlags,
-            );
+            WARN!(b"Invalid bind flags %#x for raw buffer.\n\0".as_ptr() as PCHAR, (*desc).BindFlags);
             return (FALSE) as BOOL;
         }
     }
 
     if ((*desc).MiscFlags & D3D11_RESOURCE_MISC_BUFFER_STRUCTURED) != 0 {
-        if (*desc).StructureByteStride == 0
-            || ((*desc).StructureByteStride % 4) != 0
-        {
+        if (*desc).StructureByteStride == 0 || (*desc).StructureByteStride % 4 != 0 {
             WARN!(
                 b"Invalid structure byte stride %u.\n\0".as_ptr() as PCHAR,
                 (*desc).StructureByteStride,
             );
             return (FALSE) as BOOL;
         }
-        if ((*desc).ByteWidth % (*desc).StructureByteStride) != 0 {
+        if (*desc).ByteWidth % (*desc).StructureByteStride != 0 {
             WARN!(
-                b"Byte width %u is not divisible by structure byte stride %u.\n\0".as_ptr()
-                    as PCHAR,
+                b"Byte width %u is not divisible by structure byte stride %u.\n\0".as_ptr() as PCHAR,
                 (*desc).ByteWidth,
                 (*desc).StructureByteStride,
             );
@@ -354,19 +344,12 @@ unsafe extern "C" fn d3d_buffer_init(
     desc: *const D3D11_BUFFER_DESC,
     data: *const D3D11_SUBRESOURCE_DATA,
 ) -> HRESULT {
-    let mut wined3d_desc: wined3d_buffer_desc = wined3d_buffer_desc {
-        byte_width: 0,
-        usage: 0,
-        bind_flags: 0,
-        access: 0,
-        misc_flags: 0,
-        structure_byte_stride: 0,
-    };
+    let mut wined3d_desc: wined3d_buffer_desc = core::mem::zeroed();
     let mut hr: HRESULT = 0;
 
     (*buffer).ID3D11Buffer_iface.lpVtbl = &raw const d3d11_buffer_vtbl as *const ID3D11BufferVtbl;
     (*buffer).ID3D10Buffer_iface.lpVtbl = &raw const d3d10_buffer_vtbl as *const ID3D10BufferVtbl;
-    (*buffer).refcount = 1 as LONG;
+    (*buffer).refcount = 1;
     (*buffer).desc = *desc;
 
     if validate_buffer_desc(&raw mut (*buffer).desc, (*(*device).state).feature_level) == 0 {
@@ -374,8 +357,10 @@ unsafe extern "C" fn d3d_buffer_init(
     }
 
     wined3d_desc.byte_width = (*buffer).desc.ByteWidth as ::core::ffi::c_uint;
-    wined3d_desc.usage =
-        wined3d_usage_from_d3d11((*buffer).desc.Usage as D3D11_USAGE) as ::core::ffi::c_uint;
+    wined3d_desc.usage = wined3d_usage_from_d3d11(
+        (*buffer).desc.Usage as D3D11_USAGE,
+        (*buffer).desc.MiscFlags,
+    ) as ::core::ffi::c_uint;
     wined3d_desc.bind_flags =
         wined3d_bind_flags_from_d3d11((*buffer).desc.BindFlags, (*buffer).desc.MiscFlags);
     wined3d_desc.access =
@@ -395,7 +380,7 @@ unsafe extern "C" fn d3d_buffer_init(
     );
     if hr < 0 {
         WARN!(
-            b"Failed to create wined3d buffer, hr %#lx.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"Failed to create wined3d buffer, hr %#lx.\n\0".as_ptr() as PCHAR,
             hr,
         );
         wined3d_mutex_unlock();
@@ -411,18 +396,17 @@ unsafe extern "C" fn d3d_buffer_init(
     );
     if hr < 0 {
         ERR!(
-            b"Failed to create DXGI resource, returning %#.lx\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"Failed to create DXGI resource, returning %#.lx\n\0".as_ptr() as PCHAR,
             hr,
         );
         wined3d_buffer_decref((*buffer).wined3d_buffer);
         wined3d_mutex_unlock();
         return hr;
     }
-
     wined3d_mutex_unlock();
 
-    (*buffer).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*buffer).device);
+    (*buffer).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*buffer).device);
 
     return S_OK;
 }

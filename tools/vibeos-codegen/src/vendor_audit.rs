@@ -556,6 +556,23 @@ fn prose_accounted(f: &str, s: &str) -> bool {
 }
 
 // License declarations and grant gaps use the same path-local, marker-pruned snapshot.
+/// `LICENSE: See end of file for license information.` (bcdec.h, the stb-style single-file
+/// libraries) names no terms: it points at a licence block at the END of the file, which is
+/// what has to be judged. The last `LICENSE:` in the file opens that block; its next ~800
+/// characters must name a FLOSS licence (bcdec.h: "ALTERNATIVE A - MIT License").
+fn licence_at_end_is_floss(v: &str, text: &str) -> bool {
+    static POINTER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(?:see|at)\b.*\bend of (?:this |the )?file\b").unwrap());
+    if !POINTER.is_match(v) {
+        return false;
+    }
+    let Some(at) = text.rfind("LICENSE:") else { return false };
+    let block = &text[at + "LICENSE:".len()..];
+    let end = block.char_indices().nth(800).map_or(block.len(), |(i, _)| i);
+    let block = &block[..end];
+    !POINTER.is_match(block.lines().next().unwrap_or("")) && FLOSS.is_match(block)
+}
+
 pub fn declared_licences(reg: &Registry, s: &AuditSnapshot) -> Vec<(String, String, usize)> {
     // Python uses each Tree.path and Our.path (the singular field only), then
     // `rel_dir.startswith(registered)`, which is a raw string-prefix test.
@@ -588,7 +605,7 @@ pub fn declared_licences(reg: &Registry, s: &AuditSnapshot) -> Vec<(String, Stri
             continue;
         };
         let v = m[1].trim().trim_end_matches("*/").trim();
-        if FLOSS.is_match(v) {
+        if FLOSS.is_match(v) || licence_at_end_is_floss(v, text) {
             continue;
         }
         let key = v.to_lowercase();
@@ -1216,6 +1233,19 @@ mod tests {
         assert_eq!(drift.len(), 1);
         assert_eq!(drift[0].2.get("GPL-2.0-only"), Some(&1));
         assert_eq!(drift[0].2.get("GPL (prose)"), Some(&1));
+    }
+
+    #[test]
+    fn licence_pointer_to_end_of_file_is_judged_there() {
+        let mit = "/* x.h\n   LICENSE: See end of file for license information.\n*/\nint x;\n/* LICENSE:\nALTERNATIVE A - MIT License\n*/\n";
+        assert!(licence_at_end_is_floss("See end of file for license information.", mit));
+        let none = "/* LICENSE: See end of file for license information. */\nint x;\n/* LICENSE:\nAll rights reserved.\n*/\n";
+        assert!(!licence_at_end_is_floss("See end of file for license information.", none));
+        // Only a pointer is followed: a real non-FLOSS declaration stays a finding.
+        assert!(!licence_at_end_is_floss("Proprietary", mit));
+        // A file whose only LICENSE: is the pointer itself has no block to judge.
+        let lone = "/* LICENSE: See end of file for license information. MIT elsewhere */\n";
+        assert!(!licence_at_end_is_floss("See end of file for license information.", lone));
     }
 
     #[test]

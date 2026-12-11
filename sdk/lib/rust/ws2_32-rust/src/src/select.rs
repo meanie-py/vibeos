@@ -192,7 +192,7 @@ pub unsafe extern "system" fn WPUFDIsSet(
     set: LPFD_SET,
 ) -> i32 {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"WPUFDIsSet\0".as_ptr() as *const i8,
         b"reactos/dll/win32/ws2_32/src/select.c\0".as_ptr() as *const i8,
         125i32,

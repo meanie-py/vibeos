@@ -476,6 +476,22 @@ macro_rules! ARRAYSIZE {
     };
 }
 
+/// The element count of the array behind *p*, read from its TYPE: no reference is made, so
+/// it is sound on a field of a `#[repr(packed)]` struct, where `ARRAY_SIZE!`'s `.len()`
+/// auto-borrows the field and is rejected (E0793). msacm32's ACM structs are `pack(1)`:
+/// `ARRAY_SIZE(paftd->szFormatTag)` is `ARRAY_SIZE_PACKED!((*paftd).szFormatTag)`.
+pub const fn array_len_raw<T, const N: usize>(_p: *const [T; N]) -> usize {
+    N
+}
+
+/// [`ARRAY_SIZE`] for a PLACE of array type that may sit in a packed struct; `u32` like it.
+#[macro_export]
+macro_rules! ARRAY_SIZE_PACKED {
+    ($a:expr $(,)?) => {
+        $crate::array_len_raw(::core::ptr::addr_of!($a)) as u32
+    };
+}
+
 /// Wine's `#define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))` — the Wine-derived DLLs'
 /// spelling of [`ARRAYSIZE`], `u32` for the same reason: comctl32's 63 sites feed `UINT`/`INT`.
 #[macro_export]
@@ -526,6 +542,21 @@ pub mod dprint {
     extern "C" {
         /// ntdll's `ULONG __cdecl DbgPrint(PCCH Format, ...)`.
         pub fn DbgPrint(Format: *const core::ffi::c_char, ...) -> u32;
+    }
+
+    /// The enclosing function's name from a `type_name_of_val` path ending in the probe
+    /// item (`a::b::Func::__here`, `a::Func::{{closure}}::__here`), copied NUL-terminated
+    /// and truncated into `buf`.
+    pub fn function_name(path: &str, buf: &mut [u8; 128]) -> *const core::ffi::c_char {
+        let mut segs = path.rsplit("::").skip(1);
+        let mut name = segs.next().unwrap_or("");
+        while name == "{{closure}}" {
+            name = segs.next().unwrap_or("");
+        }
+        let n = name.len().min(buf.len() - 1);
+        buf[..n].copy_from_slice(&name.as_bytes()[..n]);
+        buf[n] = 0;
+        buf.as_ptr() as *const core::ffi::c_char
     }
 
     /// A DPRINT1 format, NUL-terminated: used in place if it already is, else copied
@@ -590,6 +621,60 @@ macro_rules! DPRINT1 {
                 line!(),
             );
         }
+    }};
+}
+
+/// C's `__FUNCTION__` at the macro's call site, NUL-terminated in the caller's buffer
+/// (`&mut [u8; 128]`). A
+/// local `fn __here` names its enclosing item path (`crate::m::Func::__here`); the
+/// enclosing function is the last segment once `__here` and any `{{closure}}` are dropped.
+#[macro_export]
+macro_rules! __FUNCTION__ {
+    ($buf:expr) => {{
+        fn __here() {}
+        $crate::dprint::function_name(::core::any::type_name_of_val(&__here), $buf)
+    }};
+}
+
+/// reactos/debug.h's DBG=1 `UNIMPLEMENTED`:
+/// `__NOTICE(WARNING, "is UNIMPLEMENTED!\n")`, i.e.
+/// `DbgPrint("WARNING:  %s at %s:%d is UNIMPLEMENTED!\n", __FUNCTION__, __RELFILE__, __LINE__)`.
+/// It PRINTS in this DBG=1 tree. 308 scaffolded preludes had it as a no-op until 2026-12-09.
+/// The file is the Rust one, as in `DPRINT1!`. Wine modules use wine/debug.h's form instead
+/// (`FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`): see `WINE_UNIMPLEMENTED!`.
+#[macro_export]
+macro_rules! UNIMPLEMENTED {
+    () => {{
+        let mut __unimpl_fn = [0u8; 128];
+        let __unimpl_name = $crate::__FUNCTION__!(&mut __unimpl_fn);
+        $crate::dprint::DbgPrint(
+            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
+            __unimpl_name,
+            concat!(file!(), "\0").as_ptr() as *const core::ffi::c_char,
+            line!(),
+        );
+    }};
+}
+
+/// reactos/debug.h's `UNIMPLEMENTED_ONCE`: `UNIMPLEMENTED` the first time this call site runs.
+#[macro_export]
+macro_rules! UNIMPLEMENTED_ONCE {
+    () => {{
+        static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false);
+        if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) {
+            $crate::UNIMPLEMENTED!();
+        }
+    }};
+}
+
+/// wine/debug.h's `UNIMPLEMENTED`: `WINE_FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`, on
+/// the expanding crate's default channel (as `WINE_FIXME!`).
+#[macro_export]
+macro_rules! WINE_UNIMPLEMENTED {
+    () => {{
+        let mut __unimpl_fn = [0u8; 128];
+        let __unimpl_name = $crate::__FUNCTION__!(&mut __unimpl_fn);
+        $crate::WINE_FIXME!("%s is UNIMPLEMENTED!\n", __unimpl_name);
     }};
 }
 
@@ -1857,6 +1942,29 @@ mod tests {
     //! on the item, by hand, not by running the Rust — a test that re-derives the answer the same
     //! way the implementation does proves nothing.
 
+    #[test]
+    fn function_name_is_the_enclosing_fn_even_inside_a_closure() {
+        fn DrvGetDefaultCommConfigW(b: &mut [u8; 128]) -> &core::ffi::CStr {
+            let p = crate::__FUNCTION__!(b);
+            unsafe { core::ffi::CStr::from_ptr(p) }
+        }
+        let mut b = [0u8; 128];
+        assert_eq!(DrvGetDefaultCommConfigW(&mut b).to_bytes(), b"DrvGetDefaultCommConfigW");
+        let mut c = [0u8; 128];
+        let in_closure = |c: &mut [u8; 128]| {
+            let p = crate::__FUNCTION__!(c);
+            unsafe { core::ffi::CStr::from_ptr(p) }.to_bytes().len()
+        };
+        let want = b"function_name_is_the_enclosing_fn_even_inside_a_closure";
+        assert_eq!(in_closure(&mut c), want.len());
+        assert_eq!(&c[..want.len()], want);
+        // Truncated to the buffer, still NUL-terminated.
+        let mut small = [0u8; 128];
+        let long = concat!("a::", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "::__here");
+        let p = crate::dprint::function_name(long, &mut small);
+        assert_eq!(unsafe { core::ffi::CStr::from_ptr(p) }.to_bytes().len(), 127);
+    }
+
     use crate::{DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, INVALID_HANDLE_VALUE, UNICODE_NULL};
 
     #[allow(non_camel_case_types, non_snake_case)]
@@ -2285,6 +2393,81 @@ pub unsafe fn InterlockedDecrement64(addend: *mut i64) -> i64 {
 // channel storage; the extern comes from tree consensus). extrac32 spelled these and found
 // them defined nowhere. Class values are wine/debug.h's enum: FIXME 0, ERR 1, WARN 2, TRACE 3.
 #[doc(hidden)]
+// C's default argument promotions, for the printf behind __wine_dprintf: a `float` goes to a
+// variadic as `double`, and anything narrower than `int` as `int`. Rust refuses those types at
+// a variadic call (E0617), so a restored `TRACE!("scale %.8e", f)` with `f: f32` did not
+// compile. Autoref specialization: `(&__VaArg(x)).__va()` finds `__VaPromote` (implemented on
+// `__VaArg<narrow>` itself) before `__VaPass` (on `&__VaArg<T>`, one autoref further), so a
+// narrow type is promoted and every other argument passes through unchanged.
+#[doc(hidden)]
+pub struct __VaArg<T>(pub T);
+// The call itself, one argument at a time: a LITERAL goes through untouched -- an unsuffixed
+// `0` is an `{integer}` the method call below cannot resolve (E0282, mf's
+// `WARN!("%p/%u", node, 0)`), and C passes it as `int` (or `double`) anyway, which is
+// exactly Rust's fallback. Every other argument is promoted.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __va_call {
+    ($f:path; [$($done:expr),*];) => { $f($($done),*) };
+    ($f:path; [$($done:expr),*]; $l:literal $(, $($rest:tt)*)?) => {
+        $crate::__va_call!($f; [$($done,)* $l]; $($($rest)*)?)
+    };
+    ($f:path; [$($done:expr),*]; $e:expr $(, $($rest:tt)*)?) => {
+        $crate::__va_call!($f; [$($done,)* (&$crate::__VaArg($e)).__va()]; $($($rest)*)?)
+    };
+}
+#[doc(hidden)]
+pub trait __VaPromote {
+    type Out;
+    // The "C" ABI: i386 user crates build without SSE, and a Rust-ABI fn returning f64
+    // needs it (strmbase); the C ABI returns a double in x87 st(0).
+    extern "C" fn __va(&self) -> Self::Out;
+}
+macro_rules! __va_promote {
+    ($($t:ty => $o:ty),*) => {$(
+        impl __VaPromote for __VaArg<$t> {
+            type Out = $o;
+            #[inline(always)]
+            extern "C" fn __va(&self) -> $o { self.0 as $o }
+        }
+    )*};
+}
+__va_promote!(f32 => f64, i8 => core::ffi::c_int, u8 => core::ffi::c_int,
+    i16 => core::ffi::c_int, u16 => core::ffi::c_int, bool => core::ffi::c_int);
+#[doc(hidden)]
+pub trait __VaPass<T> {
+    extern "C" fn __va(&self) -> T;
+}
+impl<T: Copy> __VaPass<T> for &__VaArg<T> {
+    #[inline(always)]
+    extern "C" fn __va(&self) -> T { self.0 }
+}
+#[cfg(test)]
+mod va_promote_tests {
+    use super::{__VaArg, __VaPass as _, __VaPromote as _};
+    #[test]
+    fn promotes_like_c() {
+        let f: f64 = (&__VaArg(1.5f32)).__va();
+        let b: core::ffi::c_int = (&__VaArg(200u8)).__va();
+        let s: core::ffi::c_int = (&__VaArg(-3i16)).__va();
+        let t: core::ffi::c_int = (&__VaArg(true)).__va();
+        let u: u32 = (&__VaArg(7u32)).__va();
+        let p: *const u8 = (&__VaArg(core::ptr::null::<u8>())).__va();
+        assert_eq!((f, b, s, t, u, p.is_null()), (1.5, 200, -3, 1, 7, true));
+    }
+    // What the call receives: a variadic fn cannot be DEFINED on stable, and the muncher only
+    // builds the argument list, so a fixed-arity callee shows the same types.
+    fn sum(n: core::ffi::c_int, a: f64, b: f64, c: core::ffi::c_int) -> f64 {
+        n as f64 + a + b + c as f64
+    }
+    #[test]
+    fn literals_pass_through_and_floats_promote() {
+        let x = 2.5f32;
+        // `1.0` is a literal (f64 fallback), `x` an f32 promoted to f64.
+        let t = crate::__va_call!(sum; [2]; 1.0, x, 0);
+        assert_eq!(t, 5.5);
+    }
+}
 #[macro_export]
 macro_rules! __wine_dprintf {
     // A translation keeps C's format as a Rust string literal (`WARN!("x %lu\n", e)`); the
@@ -2296,8 +2479,12 @@ macro_rules! __wine_dprintf {
     ($cls:expr, $dbch:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
         let __dbch: *mut __wine_debug_channel = $dbch;
         if (*__dbch).flags as core::ffi::c_int & (1 << $cls) != 0 {
-            ros_dbg_log($cls as _, __dbch, concat!(file!(), "\0").as_ptr() as *const core::ffi::c_char,
-                b"\0".as_ptr() as *const core::ffi::c_char, line!() as core::ffi::c_int, $fmt $(, $a)*);
+            #[allow(unused_imports)]
+            use $crate::{__VaPromote as _, __VaPass as _};
+            $crate::__va_call!(ros_dbg_log; [$cls as _, __dbch,
+                concat!(file!(), "\0").as_ptr() as *const core::ffi::c_char,
+                b"\0".as_ptr() as *const core::ffi::c_char, line!() as core::ffi::c_int, $fmt];
+                $($a),*);
         }
     }};
 }
@@ -2580,6 +2767,10 @@ pub fn lrintf(x: f32) -> i32 {
         (x as f64 + 0.5) as i32
     }
 }
+
+// math.h's float/C99 inlines (sqrtf, roundf, fmin...): crt_math.rs says why they are not imports.
+mod crt_math;
+pub use crt_math::*;
 
 #[cfg(test)]
 mod header_inline_tests {

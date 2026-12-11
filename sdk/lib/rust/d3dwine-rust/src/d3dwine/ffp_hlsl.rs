@@ -26,308 +26,291 @@ unsafe extern "C" fn get_material_colour_source(
 }
 
 unsafe extern "C" fn generate_lighting_footer(
-    mut buffer: *mut wined3d_string_buffer,
-    mut settings: *const wined3d_ffp_vs_settings,
-    mut idx: ::core::ffi::c_uint,
-    mut legacy_lighting: bool,
+    buffer: *mut wined3d_string_buffer,
+    settings: *const wined3d_ffp_vs_settings,
+    idx: core::ffi::c_uint,
+    legacy_lighting: bool,
 ) {
     shader_addline(
         buffer,
-        b"        diffuse += saturate(dot(dir, normal)) * c.lights[%u].diffuse.xyz * att;\n\0"
-            as *const u8 as *const ::core::ffi::c_char,
+        b"        diffuse += saturate(dot(dir, normal)) * c.lights[%u].diffuse.xyz * att;\n\0".as_ptr() as *const core::ffi::c_char,
         idx,
     );
     if (*settings).localviewer() != 0 {
         shader_addline(
             buffer,
-            b"        t = dot(normal, ffp_normalize(dir - ffp_normalize(ec_pos.xyz)));\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
+            b"        t = dot(normal, ffp_normalize(dir - ffp_normalize(ec_pos.xyz)));\n\0".as_ptr() as *const core::ffi::c_char,
         );
     } else {
         shader_addline(
             buffer,
-            b"        t = dot(normal, ffp_normalize(dir + float3(0.0, 0.0, -1.0)));\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
+            b"        t = dot(normal, ffp_normalize(dir + float3(0.0, 0.0, -1.0)));\n\0".as_ptr() as *const core::ffi::c_char,
         );
     }
     if (*settings).specular_enable() != 0 {
         shader_addline(
             buffer,
-            b"        if (dot(dir, normal) > 0.0 && t > 0.0\0" as *const u8
-                as *const ::core::ffi::c_char,
+            b"        [branch] if (dot(dir, normal) > 0.0 && t > 0.0\0".as_ptr() as *const core::ffi::c_char,
         );
         if legacy_lighting {
             shader_addline(
                 buffer,
-                b" && c.material.power > 0.0\0" as *const u8 as *const ::core::ffi::c_char,
+                b" && c.material.power > 0.0\0".as_ptr() as *const core::ffi::c_char,
             );
         }
-        shader_addline(buffer, b")\n\0" as *const u8 as *const ::core::ffi::c_char);
+        shader_addline(buffer, b")\n\0".as_ptr() as *const core::ffi::c_char);
         shader_addline(
             buffer,
-            b"            specular += pow(t, c.material.power) * c.lights[%u].specular * att;\n\0"
-                as *const u8 as *const ::core::ffi::c_char,
+            b"            specular += pow(t, c.material.power) * c.lights[%u].specular * att;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
     }
 }
 
-unsafe extern "C" fn generate_lighting(
+unsafe fn generate_lighting(
     buffer: *mut wined3d_string_buffer,
     settings: *const wined3d_ffp_vs_settings,
     legacy_lighting: bool,
 ) {
-    let mut ambient: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
-    let mut diffuse: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
-    let mut specular: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
-    let mut emissive: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
-    let mut idx: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    let mut ambient: *const core::ffi::c_char = core::ptr::null();
+    let mut diffuse: *const core::ffi::c_char = core::ptr::null();
+    let mut specular: *const core::ffi::c_char = core::ptr::null();
+    let mut emissive: *const core::ffi::c_char = core::ptr::null();
+    let mut idx: core::ffi::c_uint = 0;
 
     if (*settings).lighting() == 0 {
         if (*settings).diffuse() != 0 {
             shader_addline(
                 buffer,
-                b"    o.diffuse = i.diffuse;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    o.diffuse = i.diffuse;\n\0".as_ptr() as *const core::ffi::c_char,
             );
         } else {
             shader_addline(
                 buffer,
-                b"    o.diffuse = 1.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    o.diffuse = 1.0;\n\0".as_ptr() as *const core::ffi::c_char,
             );
         }
         shader_addline(
             buffer,
-            b"    o.specular = i.specular;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    o.specular = i.specular;\n\0".as_ptr() as *const core::ffi::c_char,
         );
         return;
     }
 
     shader_addline(
         buffer,
-        b"    float3 ambient = c.ambient_colour.xyz;\n\0".as_ptr() as *const ::core::ffi::c_char,
+        b"    float3 ambient = c.ambient_colour.xyz;\n\0".as_ptr() as *const core::ffi::c_char,
     );
     shader_addline(
         buffer,
-        b"    float3 diffuse = 0.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+        b"    float3 diffuse = 0.0;\n\0".as_ptr() as *const core::ffi::c_char,
     );
     shader_addline(
         buffer,
-        b"    float3 dir, dst;\n\0".as_ptr() as *const ::core::ffi::c_char,
+        b"    float3 dir, dst;\n\0".as_ptr() as *const core::ffi::c_char,
     );
     shader_addline(
         buffer,
-        b"    float att, t, range, falloff, cos_htheta, cos_hphi;\n\0".as_ptr()
-            as *const ::core::ffi::c_char,
+        b"    float att, t, range, falloff, cos_htheta, cos_hphi;\n\0".as_ptr() as *const core::ffi::c_char,
     );
 
     if (*settings).specular_enable() != 0 {
         shader_addline(
             buffer,
-            b"    float4 specular = 0.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    float4 specular = 0.0;\n\0".as_ptr() as *const core::ffi::c_char,
         );
     }
 
     ambient = get_material_colour_source(
         (*settings).ambient_source() as wined3d_material_color_source,
-        b"c.material.ambient\0".as_ptr() as *const ::core::ffi::c_char,
+        b"c.material.ambient\0".as_ptr() as *const core::ffi::c_char,
     );
     diffuse = get_material_colour_source(
         (*settings).diffuse_source() as wined3d_material_color_source,
-        b"c.material.diffuse\0".as_ptr() as *const ::core::ffi::c_char,
+        b"c.material.diffuse\0".as_ptr() as *const core::ffi::c_char,
     );
     specular = get_material_colour_source(
         (*settings).specular_source() as wined3d_material_color_source,
-        b"c.material.specular\0".as_ptr() as *const ::core::ffi::c_char,
+        b"c.material.specular\0".as_ptr() as *const core::ffi::c_char,
     );
     emissive = get_material_colour_source(
         (*settings).emissive_source() as wined3d_material_color_source,
-        b"c.material.emissive\0".as_ptr() as *const ::core::ffi::c_char,
+        b"c.material.emissive\0".as_ptr() as *const core::ffi::c_char,
     );
 
-    let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    let mut i: core::ffi::c_uint = 0;
     while i < (*settings).point_light_count() {
         shader_addline(
             buffer,
-            b"    dir = c.lights[%u].position.xyz - ec_pos.xyz;\n\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"    dir = c.lights[%u].position.xyz - ec_pos.xyz;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         shader_addline(
             buffer,
-            b"    dst.z = dot(dir, dir);\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    dst.z = dot(dir, dir);\n\0".as_ptr() as *const core::ffi::c_char,
         );
         shader_addline(
             buffer,
-            b"    dst.y = sqrt(dst.z);\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    dst.y = sqrt(dst.z);\n\0".as_ptr() as *const core::ffi::c_char,
         );
         shader_addline(
             buffer,
-            b"    dst.x = 1.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    dst.x = 1.0;\n\0".as_ptr() as *const core::ffi::c_char,
         );
 
         shader_addline(
             buffer,
-            b"    range = c.lights[%u].packed_params.x;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    range = c.lights[%u].packed_params.x;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
 
         if legacy_lighting {
             shader_addline(
                 buffer,
-                b"    dst.y = (range - dst.y) / range;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    dst.y = (range - dst.y) / range;\n\0".as_ptr() as *const core::ffi::c_char,
             );
             shader_addline(
                 buffer,
-                b"    dst.z = dst.y * dst.y;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    dst.z = dst.y * dst.y;\n\0".as_ptr() as *const core::ffi::c_char,
             );
             shader_addline(
                 buffer,
-                b"    if (dst.y > 0.0)\n{\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    if (dst.y > 0.0)\n{\n\0".as_ptr() as *const core::ffi::c_char,
             );
             shader_addline(
                 buffer,
-                b"        att = dot(dst.xyz, c.lights[%u].attenuation.xyz);\n\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"        att = dot(dst.xyz, c.lights[%u].attenuation.xyz);\n\0".as_ptr() as *const core::ffi::c_char,
                 idx,
             );
         } else {
             shader_addline(
                 buffer,
-                b"    if (dst.y <= range)\n{\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    if (dst.y <= range)\n{\n\0".as_ptr() as *const core::ffi::c_char,
             );
             shader_addline(
                 buffer,
-                b"        att = 1.0 / dot(dst.xyz, c.lights[%u].attenuation.xyz);\n\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"        att = 1.0 / dot(dst.xyz, c.lights[%u].attenuation.xyz);\n\0".as_ptr() as *const core::ffi::c_char,
                 idx,
             );
         }
         shader_addline(
             buffer,
-            b"        ambient += c.lights[%u].ambient.xyz * att;\n\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"        ambient += c.lights[%u].ambient.xyz * att;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         if (*settings).normal() != 0 {
             shader_addline(
                 buffer,
-                b"        dir = ffp_normalize(dir);\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"        dir = ffp_normalize(dir);\n\0".as_ptr() as *const core::ffi::c_char,
             );
             generate_lighting_footer(buffer, settings, idx, legacy_lighting);
         }
         shader_addline(
             buffer,
-            b"    }\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    }\n\0".as_ptr() as *const core::ffi::c_char,
         );
 
         idx = idx.wrapping_add(1);
         i = i.wrapping_add(1);
     }
 
-    let mut i_0: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    let mut i_0: core::ffi::c_uint = 0;
     while i_0 < (*settings).spot_light_count() {
         shader_addline(
             buffer,
-            b"    dir = c.lights[%u].position.xyz - ec_pos.xyz;\n\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"    dir = c.lights[%u].position.xyz - ec_pos.xyz;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         shader_addline(
             buffer,
-            b"    dst.z = dot(dir, dir);\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    dst.z = dot(dir, dir);\n\0".as_ptr() as *const core::ffi::c_char,
         );
         shader_addline(
             buffer,
-            b"    dst.y = sqrt(dst.z);\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    dst.y = sqrt(dst.z);\n\0".as_ptr() as *const core::ffi::c_char,
         );
         shader_addline(
             buffer,
-            b"    dst.x = 1.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    dst.x = 1.0;\n\0".as_ptr() as *const core::ffi::c_char,
         );
 
         shader_addline(
             buffer,
-            b"    range = c.lights[%u].packed_params.x;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    range = c.lights[%u].packed_params.x;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         shader_addline(
             buffer,
-            b"    falloff = c.lights[%u].packed_params.y;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    falloff = c.lights[%u].packed_params.y;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         shader_addline(
             buffer,
-            b"    cos_htheta = c.lights[%u].packed_params.z;\n\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"    cos_htheta = c.lights[%u].packed_params.z;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         shader_addline(
             buffer,
-            b"    cos_hphi = c.lights[%u].packed_params.w;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    cos_hphi = c.lights[%u].packed_params.w;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
 
         if legacy_lighting {
             shader_addline(
                 buffer,
-                b"    dst.y = (range - dst.y) / range;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    dst.y = (range - dst.y) / range;\n\0".as_ptr() as *const core::ffi::c_char,
             );
             shader_addline(
                 buffer,
-                b"    dst.z = dst.y * dst.y;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    dst.z = dst.y * dst.y;\n\0".as_ptr() as *const core::ffi::c_char,
             );
             shader_addline(
                 buffer,
-                b"    if (dst.y > 0.0)\n{\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    if (dst.y > 0.0)\n{\n\0".as_ptr() as *const core::ffi::c_char,
             );
         } else {
             shader_addline(
                 buffer,
-                b"    if (dst.y <= range)\n{\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    if (dst.y <= range)\n{\n\0".as_ptr() as *const core::ffi::c_char,
             );
         }
         shader_addline(
             buffer,
-            b"        dir = ffp_normalize(dir);\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"        dir = ffp_normalize(dir);\n\0".as_ptr() as *const core::ffi::c_char,
         );
         shader_addline(
             buffer,
-            b"        t = dot(-dir, ffp_normalize(c.lights[%u].direction.xyz));\n\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"        t = dot(-dir, ffp_normalize(c.lights[%u].direction.xyz));\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         shader_addline(
             buffer,
-            b"        if (t > cos_htheta) att = 1.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"        [branch] if (t > cos_htheta) att = 1.0;\n\0".as_ptr() as *const core::ffi::c_char,
         );
         shader_addline(
             buffer,
-            b"        else if (t <= cos_hphi) att = 0.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"        else [branch] if (t <= cos_hphi) att = 0.0;\n\0".as_ptr() as *const core::ffi::c_char,
         );
         shader_addline(
             buffer,
-            b"        else att = pow((t - cos_hphi) / (cos_htheta - cos_hphi), falloff);\n\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"        else att = pow((t - cos_hphi) / (cos_htheta - cos_hphi), falloff);\n\0".as_ptr() as *const core::ffi::c_char,
         );
         if legacy_lighting {
             shader_addline(
                 buffer,
-                b"        att *= dot(dst.xyz, c.lights[%u].attenuation.xyz);\n\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"        att *= dot(dst.xyz, c.lights[%u].attenuation.xyz);\n\0".as_ptr() as *const core::ffi::c_char,
                 idx,
             );
         } else {
             shader_addline(
                 buffer,
-                b"        att /= dot(dst.xyz, c.lights[%u].attenuation.xyz);\n\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"        att /= dot(dst.xyz, c.lights[%u].attenuation.xyz);\n\0".as_ptr() as *const core::ffi::c_char,
                 idx,
             );
         }
         shader_addline(
             buffer,
-            b"        ambient += c.lights[%u].ambient.xyz * att;\n\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"        ambient += c.lights[%u].ambient.xyz * att;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         if (*settings).normal() != 0 {
@@ -335,29 +318,28 @@ unsafe extern "C" fn generate_lighting(
         }
         shader_addline(
             buffer,
-            b"    }\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    }\n\0".as_ptr() as *const core::ffi::c_char,
         );
 
         idx = idx.wrapping_add(1);
         i_0 = i_0.wrapping_add(1);
     }
 
-    let mut i_1: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    let mut i_1: core::ffi::c_uint = 0;
     while i_1 < (*settings).directional_light_count() {
         shader_addline(
             buffer,
-            b"    ambient += c.lights[%u].ambient.xyz;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    ambient += c.lights[%u].ambient.xyz;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         if (*settings).normal() != 0 {
             shader_addline(
                 buffer,
-                b"    att = 1.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    att = 1.0;\n\0".as_ptr() as *const core::ffi::c_char,
             );
             shader_addline(
                 buffer,
-                b"    dir = ffp_normalize(c.lights[%u].direction.xyz);\n\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"    dir = ffp_normalize(c.lights[%u].direction.xyz);\n\0".as_ptr() as *const core::ffi::c_char,
                 idx,
             );
             generate_lighting_footer(buffer, settings, idx, legacy_lighting);
@@ -367,22 +349,21 @@ unsafe extern "C" fn generate_lighting(
         i_1 = i_1.wrapping_add(1);
     }
 
-    let mut i_2: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    let mut i_2: core::ffi::c_uint = 0;
     while i_2 < (*settings).parallel_point_light_count() {
         shader_addline(
             buffer,
-            b"    ambient += c.lights[%u].ambient.xyz;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    ambient += c.lights[%u].ambient.xyz;\n\0".as_ptr() as *const core::ffi::c_char,
             idx,
         );
         if (*settings).normal() != 0 {
             shader_addline(
                 buffer,
-                b"    att = 1.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                b"    att = 1.0;\n\0".as_ptr() as *const core::ffi::c_char,
             );
             shader_addline(
                 buffer,
-                b"    dir = ffp_normalize(c.lights[%u].position.xyz);\n\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"    dir = ffp_normalize(c.lights[%u].position.xyz);\n\0".as_ptr() as *const core::ffi::c_char,
                 idx,
             );
             generate_lighting_footer(buffer, settings, idx, legacy_lighting);
@@ -394,215 +375,281 @@ unsafe extern "C" fn generate_lighting(
 
     shader_addline(
         buffer,
-        b"    o.diffuse.xyz = %s.xyz * ambient + %s.xyz * diffuse + %s.xyz;\n\0".as_ptr()
-            as *const ::core::ffi::c_char,
+        b"    o.diffuse.xyz = %s.xyz * ambient + %s.xyz * diffuse + %s.xyz;\n\0".as_ptr() as *const core::ffi::c_char,
         ambient,
         diffuse,
         emissive,
     );
     shader_addline(
         buffer,
-        b"    o.diffuse.w = %s.w;\n\0".as_ptr() as *const ::core::ffi::c_char,
+        b"    o.diffuse.w = %s.w;\n\0".as_ptr() as *const core::ffi::c_char,
         diffuse,
     );
     if (*settings).specular_enable() != 0 {
         shader_addline(
             buffer,
-            b"    o.specular = %s * specular;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    o.specular = %s * specular;\n\0".as_ptr() as *const core::ffi::c_char,
             specular,
         );
     } else {
         shader_addline(
             buffer,
-            b"    o.specular = i.specular;\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"    o.specular = i.specular;\n\0".as_ptr() as *const core::ffi::c_char,
         );
     }
 }
 
-unsafe extern "C" fn ffp_hlsl_generate_vertex_shader(settings: *const wined3d_ffp_vs_settings, buffer: *mut wined3d_string_buffer, legacy_lighting: bool) -> bool {
-    let mut texcoord: wined3d_string_buffer = core::mem::zeroed();
+unsafe extern "C" fn ffp_hlsl_generate_vertex_shader(
+    settings: *const wined3d_ffp_vs_settings,
+    buffer: *mut wined3d_string_buffer,
+    legacy_lighting: bool,
+) -> bool {
+    let mut texcoord: wined3d_string_buffer = wined3d_string_buffer {
+        entry: list {
+            next: ::core::ptr::null_mut::<list>(),
+            prev: ::core::ptr::null_mut::<list>(),
+        },
+        buffer: ::core::ptr::null_mut::<::core::ffi::c_char>(),
+        buffer_size: 0,
+        content_size: 0,
+    };
 
-    /* This must be kept in sync with struct wined3d_ffp_vs_constants. */
-    shader_addline(buffer, b"uniform struct\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"{\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4x4 modelview_matrices[%u];\n\0" as *const u8 as *const ::core::ffi::c_char, MAX_VERTEX_BLENDS);
-    shader_addline(buffer, b"    float4x4 projection_matrix;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4x4 texture_matrices[%u];\n\0" as *const u8 as *const ::core::ffi::c_char, WINED3D_MAX_FFP_TEXTURES);
-    shader_addline(buffer, b"    float4 point_params;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    struct\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    {\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float4 diffuse;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float4 ambient;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float4 specular;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float4 emissive;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float power;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    } material;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 ambient_colour;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    struct\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    {\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float4 diffuse, specular, ambient;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float4 position, direction;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float4 packed_params;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"        float4 attenuation;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    } lights[%u];\n\0" as *const u8 as *const ::core::ffi::c_char, WINED3D_MAX_ACTIVE_LIGHTS);
-    shader_addline(buffer, b"} c;\n\0" as *const u8 as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"uniform struct\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"{\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(
+        buffer,
+        b"    float4x4 modelview_matrices[%u];\n\0".as_ptr() as *const ::core::ffi::c_char,
+        MAX_VERTEX_BLENDS as ::core::ffi::c_uint,
+    );
+    shader_addline(buffer, b"    float4x4 projection_matrix;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(
+        buffer,
+        b"    float4x4 texture_matrices[%u];\n\0".as_ptr() as *const ::core::ffi::c_char,
+        WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint,
+    );
+    shader_addline(buffer, b"    float4 point_params;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    struct\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    {\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float4 diffuse;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float4 ambient;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float4 specular;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float4 emissive;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float power;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    } material;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float4 ambient_colour;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    struct\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    {\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float4 diffuse, specular, ambient;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float4 position, direction;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float4 packed_params;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"        float4 attenuation;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(
+        buffer,
+        b"    } lights[%u];\n\0".as_ptr() as *const ::core::ffi::c_char,
+        WINED3D_MAX_ACTIVE_LIGHTS as ::core::ffi::c_uint,
+    );
+    shader_addline(buffer, b"} c;\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    shader_addline(buffer, b"struct input\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"{\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 pos : POSITION;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 blend_weight : BLENDWEIGHT;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    uint blend_indices : BLENDINDICES;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float3 normal : NORMAL;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float point_size : PSIZE;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 diffuse : COLOR0;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 specular : COLOR1;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 texcoord[%u] : TEXCOORD;\n\0" as *const u8 as *const ::core::ffi::c_char, WINED3D_MAX_FFP_TEXTURES);
-    shader_addline(buffer, b"};\n\n\0" as *const u8 as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"struct input\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"{\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float4 pos : POSITION;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float4 blend_weight : BLENDWEIGHT;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    uint blend_indices : BLENDINDICES;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float3 normal : NORMAL;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float point_size : PSIZE;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float4 diffuse : COLOR0;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float4 specular : COLOR1;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(
+        buffer,
+        b"    float4 texcoord[%u] : TEXCOORD;\n\0".as_ptr() as *const ::core::ffi::c_char,
+        WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint,
+    );
+    shader_addline(buffer, b"};\n\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    shader_addline(buffer, b"struct output\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"{\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 pos : POSITION;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 diffuse : COLOR0;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float4 specular : COLOR1;\n\0" as *const u8 as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"struct output\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"{\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float4 pos : POSITION;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float4 diffuse : COLOR0;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float4 specular : COLOR1;\n\0".as_ptr() as *const ::core::ffi::c_char);
     let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
     while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
-        if ((*settings).texgen[i as usize] & 0xffff0000 as ::core::ffi::c_uint) != WINED3DTSS_TCI_PASSTHRU as ::core::ffi::c_uint
+        if ((*settings).texgen[i as usize] & 0xffff0000 as ::core::ffi::c_uint)
+            != WINED3DTSS_TCI_PASSTHRU as ::core::ffi::c_uint
             || ((*settings).texcoords() & (1 as ::core::ffi::c_uint) << i) != 0
         {
-            shader_addline(buffer, b"    float4 texcoord%u : TEXCOORD%u;\n\0" as *const u8 as *const ::core::ffi::c_char, i, i);
+            shader_addline(
+                buffer,
+                b"    float4 texcoord%u : TEXCOORD%u;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                i,
+                i,
+            );
         }
         i = i.wrapping_add(1);
     }
     if (*settings).fog_mode() as ::core::ffi::c_int == WINED3D_FFP_VS_FOG_DEPTH as ::core::ffi::c_int
         || (*settings).fog_mode() as ::core::ffi::c_int == WINED3D_FFP_VS_FOG_RANGE as ::core::ffi::c_int
     {
-        shader_addline(buffer, b"    float fogcoord : FOG;\n\0" as *const u8 as *const ::core::ffi::c_char);
+        shader_addline(buffer, b"    float fogcoord : FOG;\n\0".as_ptr() as *const ::core::ffi::c_char);
     }
-    shader_addline(buffer, b"    float point_size : PSIZE;\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"};\n\n\0" as *const u8 as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float point_size : PSIZE;\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"};\n\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    shader_addline(buffer, b"float3 ffp_normalize(float3 n)\n{\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    float lensq = dot(n, n);\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"    return lensq == 0.0 ? n : (n * rsqrt(lensq));\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"}\n\n\0" as *const u8 as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"float3 ffp_normalize(float3 n)\n{\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float lensq = dot(n, n);\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    return lensq == 0.0 ? n : (n * rsqrt(lensq));\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"}\n\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    shader_addline(buffer, b"void main(in struct input i, out struct output o)\n\0" as *const u8 as *const ::core::ffi::c_char);
-    shader_addline(buffer, b"{\n\0" as *const u8 as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"void main(in struct input i, out struct output o)\n\0".as_ptr() as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"{\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    shader_addline(buffer, b"    i.blend_weight[%u] = 1.0;\n\0" as *const u8 as *const ::core::ffi::c_char, (*settings).vertexblends());
+    shader_addline(
+        buffer,
+        b"    i.blend_weight[%u] = 1.0;\n\0".as_ptr() as *const ::core::ffi::c_char,
+        (*settings).vertexblends() as ::core::ffi::c_uint,
+    );
 
     if (*settings).transformed() != 0 {
-        shader_addline(buffer, b"    float4 ec_pos = float4(i.pos.xyz, 1.0);\n\0" as *const u8 as *const ::core::ffi::c_char);
-        /* We reuse the projection matrix to undo the transformation from clip
-         * coordinates to pixel coordinates. */
-        shader_addline(buffer, b"    float4 out_pos = mul(c.projection_matrix, ec_pos);\n\n\0" as *const u8 as *const ::core::ffi::c_char);
-
-        /* Use a ternary; this is not the most natural way to write it but is
-         * nicer to the compiler. */
-        shader_addline(buffer, b"    o.pos = (i.pos.w == 0.0 ? out_pos : out_pos / i.pos.w);\n\0" as *const u8 as *const ::core::ffi::c_char);
+        shader_addline(buffer, b"    float4 ec_pos = float4(i.pos.xyz, 1.0);\n\0".as_ptr() as *const ::core::ffi::c_char);
+        shader_addline(buffer, b"    float4 out_pos = mul(c.projection_matrix, ec_pos);\n\n\0".as_ptr() as *const ::core::ffi::c_char);
+        shader_addline(buffer, b"    o.pos = (i.pos.w == 0.0 ? out_pos : out_pos / i.pos.w);\n\0".as_ptr() as *const ::core::ffi::c_char);
     } else {
         let mut i_0: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-        while i_0 < (*settings).vertexblends() {
-            shader_addline(buffer, b"    i.blend_weight[%u] -= i.blend_weight[%u];\n\0" as *const u8 as *const ::core::ffi::c_char, (*settings).vertexblends(), i_0);
+        while i_0 < (*settings).vertexblends() as ::core::ffi::c_uint {
+            shader_addline(
+                buffer,
+                b"    i.blend_weight[%u] -= i.blend_weight[%u];\n\0".as_ptr() as *const ::core::ffi::c_char,
+                (*settings).vertexblends() as ::core::ffi::c_uint,
+                i_0,
+            );
             i_0 = i_0.wrapping_add(1);
         }
 
-        shader_addline(buffer, b"    float4 ec_pos = 0.0;\n\n\0" as *const u8 as *const ::core::ffi::c_char);
+        shader_addline(buffer, b"    float4 ec_pos = 0.0;\n\n\0".as_ptr() as *const ::core::ffi::c_char);
         let mut i_1: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-        while i_1 < (*settings).vertexblends() + 1 as ::core::ffi::c_uint {
-            shader_addline(buffer, b"    ec_pos += i.blend_weight[%u] * mul(c.modelview_matrices[%u], float4(i.pos.xyz, 1.0));\n\0" as *const u8 as *const ::core::ffi::c_char, i_1, i_1);
+        while i_1 < (*settings).vertexblends() as ::core::ffi::c_uint + 1 as ::core::ffi::c_uint {
+            shader_addline(
+                buffer,
+                b"    ec_pos += i.blend_weight[%u] * mul(c.modelview_matrices[%u], float4(i.pos.xyz, 1.0));\n\0".as_ptr() as *const ::core::ffi::c_char,
+                i_1,
+                i_1,
+            );
             i_1 = i_1.wrapping_add(1);
         }
 
-        shader_addline(buffer, b"    o.pos = mul(c.projection_matrix, ec_pos);\n\0" as *const u8 as *const ::core::ffi::c_char);
-        shader_addline(buffer, b"    ec_pos /= ec_pos.w;\n\n\0" as *const u8 as *const ::core::ffi::c_char);
+        shader_addline(buffer, b"    o.pos = mul(c.projection_matrix, ec_pos);\n\0".as_ptr() as *const ::core::ffi::c_char);
+        shader_addline(buffer, b"    ec_pos /= ec_pos.w;\n\n\0".as_ptr() as *const ::core::ffi::c_char);
     }
 
-    shader_addline(buffer, b"    float3 normal = 0.0;\n\0" as *const u8 as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"    float3 normal = 0.0;\n\0".as_ptr() as *const ::core::ffi::c_char);
     if (*settings).normal() != 0 {
         if (*settings).vertexblends() == 0 {
             if (*settings).transformed() != 0 {
-                shader_addline(buffer, b"    normal = i.normal;\n\0" as *const u8 as *const ::core::ffi::c_char);
+                shader_addline(buffer, b"    normal = i.normal;\n\0".as_ptr() as *const ::core::ffi::c_char);
             } else {
-                shader_addline(buffer, b"    normal = mul((float3x3)c.modelview_matrices[1], i.normal);\n\0" as *const u8 as *const ::core::ffi::c_char);
+                shader_addline(buffer, b"    normal = mul((float3x3)c.modelview_matrices[1], i.normal);\n\0".as_ptr() as *const ::core::ffi::c_char);
             }
         } else {
             let mut i_2: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-            while i_2 < (*settings).vertexblends() + 1 as ::core::ffi::c_uint {
+            while i_2 < (*settings).vertexblends() as ::core::ffi::c_uint + 1 as ::core::ffi::c_uint {
                 if (*settings).transformed() != 0 {
-                    shader_addline(buffer, b"    normal += i.blend_weight[%u] * i.normal;\n\0" as *const u8 as *const ::core::ffi::c_char, i_2);
+                    shader_addline(
+                        buffer,
+                        b"    normal += i.blend_weight[%u] * i.normal;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                        i_2,
+                    );
                 } else {
-                    shader_addline(buffer, b"    normal += i.blend_weight[%u] * mul((float3x3)c.modelview_matrices[%u], i.normal);\n\0" as *const u8 as *const ::core::ffi::c_char, i_2, i_2);
+                    shader_addline(
+                        buffer,
+                        b"    normal += i.blend_weight[%u] * mul((float3x3)c.modelview_matrices[%u], i.normal);\n\0".as_ptr() as *const ::core::ffi::c_char,
+                        i_2,
+                        i_2,
+                    );
                 }
                 i_2 = i_2.wrapping_add(1);
             }
         }
 
         if (*settings).normalize() != 0 {
-            shader_addline(buffer, b"    normal = ffp_normalize(normal);\n\0" as *const u8 as *const ::core::ffi::c_char);
+            shader_addline(buffer, b"    normal = ffp_normalize(normal);\n\0".as_ptr() as *const ::core::ffi::c_char);
         }
     }
 
     generate_lighting(buffer, settings, legacy_lighting);
 
-    string_buffer_init(core::ptr::addr_of_mut!(texcoord));
-    let mut current_block_94: u64;
+    string_buffer_init(&raw mut texcoord);
     let mut i_3: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
     while i_3 < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
-        string_buffer_clear(core::ptr::addr_of_mut!(texcoord));
+        string_buffer_clear(&raw mut texcoord);
 
         match (*settings).texgen[i_3 as usize] & 0xffff0000 as ::core::ffi::c_uint {
             WINED3DTSS_TCI_PASSTHRU => {
                 if (*settings).texcoords() & (1 as ::core::ffi::c_uint) << i_3 != 0 {
                     shader_addline(
-                        core::ptr::addr_of_mut!(texcoord),
-                        b"i.texcoord[%u]\0" as *const u8 as *const ::core::ffi::c_char,
+                        &raw mut texcoord,
+                        b"i.texcoord[%u]\0".as_ptr() as *const ::core::ffi::c_char,
                         (*settings).texgen[i_3 as usize] & 0x0000ffff as ::core::ffi::c_uint,
                     );
-                    current_block_94 = 3229571381435211107;
                 } else {
-                    current_block_94 = 15594603006322722090;
+                    i_3 = i_3.wrapping_add(1);
+                    continue;
                 }
+            }
+            WINED3DTSS_TCI_CAMERASPACENORMAL => {
+                shader_addline(&raw mut texcoord, b"float4(normal, 1.0)\0".as_ptr() as *const ::core::ffi::c_char);
+            }
+            WINED3DTSS_TCI_CAMERASPACEPOSITION => {
+                shader_addline(&raw mut texcoord, b"ec_pos\0".as_ptr() as *const ::core::ffi::c_char);
+            }
+            WINED3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR => {
+                shader_addline(
+                    &raw mut texcoord,
+                    b"float4(reflect(ffp_normalize(ec_pos.xyz), normal), 1.0)\0".as_ptr() as *const ::core::ffi::c_char,
+                );
+            }
+            WINED3DTSS_TCI_SPHEREMAP => {
+                shader_addline(buffer, b"float3 r = reflect(ffp_normalize(ec_pos.xyz), normal);\0".as_ptr() as *const ::core::ffi::c_char);
+                shader_addline(buffer, b"float m = 2.0 * length(float3(r.xy, r.z - 1.0));\0".as_ptr() as *const ::core::ffi::c_char);
+                shader_addline(&raw mut texcoord, b"float4(r.xy / m + 0.5, 0.0, 1.0)\0".as_ptr() as *const ::core::ffi::c_char);
             }
             _ => {
-                FIXME!("Unhandled texgen %#x.\n", (*settings).texgen[i_3 as usize]);
-                current_block_94 = 3229571381435211107;
+                FIXME!(
+                    b"Unhandled texgen %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                    (*settings).texgen[i_3 as usize],
+                );
             }
         }
-        match current_block_94 {
-            3229571381435211107 => {
-                if (*settings).transformed() != 0 {
-                    shader_addline(buffer, b"    o.texcoord%u = %s;\n\0" as *const u8 as *const ::core::ffi::c_char, i_3, texcoord.buffer);
-                } else {
-                    shader_addline(buffer, b"    o.texcoord%u = mul(c.texture_matrices[%u], %s);\n\0" as *const u8 as *const ::core::ffi::c_char, i_3, i_3, texcoord.buffer);
-                }
-            }
-            _ => {}
+
+        if (*settings).transformed() != 0 {
+            shader_addline(
+                buffer,
+                b"    o.texcoord%u = %s;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                i_3,
+                texcoord.buffer,
+            );
+        } else {
+            shader_addline(
+                buffer,
+                b"    o.texcoord%u = mul(c.texture_matrices[%u], %s);\n\0".as_ptr() as *const ::core::ffi::c_char,
+                i_3,
+                i_3,
+                texcoord.buffer,
+            );
         }
         i_3 = i_3.wrapping_add(1);
     }
-    string_buffer_free(core::ptr::addr_of_mut!(texcoord));
+    string_buffer_free(&raw mut texcoord);
 
     match ((*settings).fog_mode() as ::core::ffi::c_int) as u32 {
-        WINED3D_FFP_VS_FOG_OFF => {
-            /* nothing */
-        }
-
-        WINED3D_FFP_VS_FOG_FOGCOORD => {
-            /* This is FOGTABLEMODE == NONE, FOGVERTEXMODE == NONE.
-             * The specular W is used in that case, even if we output fogcoord,
-             * so there's no point in outputting fogcoord. */
-        }
-
+        WINED3D_FFP_VS_FOG_OFF => {}
+        WINED3D_FFP_VS_FOG_FOGCOORD => {}
         WINED3D_FFP_VS_FOG_RANGE => {
-            shader_addline(buffer, b"    o.fogcoord = length(ec_pos.xyz);\n\0" as *const u8 as *const ::core::ffi::c_char);
+            shader_addline(buffer, b"    o.fogcoord = length(ec_pos.xyz);\n\0".as_ptr() as *const ::core::ffi::c_char);
         }
-
         WINED3D_FFP_VS_FOG_DEPTH => {
             if (*settings).transformed() != 0 {
-                shader_addline(buffer, b"    o.fogcoord = ec_pos.z;\n\0" as *const u8 as *const ::core::ffi::c_char);
+                shader_addline(buffer, b"    o.fogcoord = ec_pos.z;\n\0".as_ptr() as *const ::core::ffi::c_char);
             } else {
-                shader_addline(buffer, b"    o.fogcoord = abs(o.pos.z);\n\0" as *const u8 as *const ::core::ffi::c_char);
+                shader_addline(buffer, b"    o.fogcoord = abs(o.pos.z);\n\0".as_ptr() as *const ::core::ffi::c_char);
             }
         }
         _ => {}
@@ -610,15 +657,15 @@ unsafe extern "C" fn ffp_hlsl_generate_vertex_shader(settings: *const wined3d_ff
 
     shader_addline(
         buffer,
-        b"    o.point_size = %s / sqrt(c.point_params.x + c.point_params.y * length(ec_pos.xyz) + c.point_params.z * dot(ec_pos.xyz, ec_pos.xyz));\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"    o.point_size = %s / sqrt(c.point_params.x + c.point_params.y * length(ec_pos.xyz) + c.point_params.z * dot(ec_pos.xyz, ec_pos.xyz));\n\0".as_ptr() as *const ::core::ffi::c_char,
         if (*settings).per_vertex_point_size() as ::core::ffi::c_int != 0 {
-            b"i.point_size\0" as *const u8 as *const ::core::ffi::c_char
+            b"i.point_size\0".as_ptr() as *const ::core::ffi::c_char
         } else {
-            b"c.point_params.w\0" as *const u8 as *const ::core::ffi::c_char
+            b"c.point_params.w\0".as_ptr() as *const ::core::ffi::c_char
         },
     );
 
-    shader_addline(buffer, b"}\n\0" as *const u8 as *const ::core::ffi::c_char);
+    shader_addline(buffer, b"}\n\0".as_ptr() as *const ::core::ffi::c_char);
 
     return true;
 }
@@ -1077,70 +1124,60 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
     settings: *const ffp_frag_settings,
     buffer: *mut wined3d_string_buffer,
 ) -> bool {
-    let mut tex_map: uint8_t = 0;
-    let mut i: ::core::ffi::c_uint;
+    let mut tex_map: uint8_t = 0 as uint8_t;
+    let mut i: ::core::ffi::c_uint = 0;
+    let mut arg0: ::core::ffi::c_uint = 0;
+    let mut arg1: ::core::ffi::c_uint = 0;
+    let mut arg2: ::core::ffi::c_uint = 0;
 
-    /* Find out which textures are read. */
-    i = 0;
-    'lp1: while i < WINED3D_MAX_FFP_TEXTURES {
-        let mut arg0: ::core::ffi::c_uint;
-        let mut arg1: ::core::ffi::c_uint;
-        let mut arg2: ::core::ffi::c_uint;
-        'body1: {
-            if (*settings).op[i as usize].cop() as u32 == WINED3D_TOP_DISABLE {
-                break 'lp1;
+    i = 0 as ::core::ffi::c_uint;
+    while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
+        if (*settings).op[i as usize].cop() as ::core::ffi::c_int == WINED3D_TOP_DISABLE as ::core::ffi::c_int {
+            break;
+        }
+
+        arg0 = ((*settings).op[i as usize].carg0() as ::core::ffi::c_int & WINED3DTA_SELECTMASK as ::core::ffi::c_int) as ::core::ffi::c_uint;
+        arg1 = ((*settings).op[i as usize].carg1() as ::core::ffi::c_int & WINED3DTA_SELECTMASK as ::core::ffi::c_int) as ::core::ffi::c_uint;
+        arg2 = ((*settings).op[i as usize].carg2() as ::core::ffi::c_int & WINED3DTA_SELECTMASK as ::core::ffi::c_int) as ::core::ffi::c_uint;
+
+        if arg0 == WINED3DTA_TEXTURE as ::core::ffi::c_uint
+            || arg1 == WINED3DTA_TEXTURE as ::core::ffi::c_uint
+            || arg2 == WINED3DTA_TEXTURE as ::core::ffi::c_uint
+            || (i == 0 as ::core::ffi::c_uint
+                && (*settings).color_key_enabled() as ::core::ffi::c_int != 0)
+        {
+            tex_map = (tex_map as ::core::ffi::c_uint | ((1 as ::core::ffi::c_uint) << i)) as uint8_t;
+        }
+
+        match ((*settings).op[i as usize].cop() as ::core::ffi::c_int) as u32 {
+            WINED3D_TOP_BUMPENVMAP_LUMINANCE | WINED3D_TOP_BUMPENVMAP | WINED3D_TOP_BLEND_TEXTURE_ALPHA | WINED3D_TOP_BLEND_TEXTURE_ALPHA_PM => {
+                tex_map = (tex_map as ::core::ffi::c_uint | ((1 as ::core::ffi::c_uint) << i)) as uint8_t;
             }
+            _ => {}
+        }
 
-            arg0 = (*settings).op[i as usize].carg0() as u32 & WINED3DTA_SELECTMASK;
-            arg1 = (*settings).op[i as usize].carg1() as u32 & WINED3DTA_SELECTMASK;
-            arg2 = (*settings).op[i as usize].carg2() as u32 & WINED3DTA_SELECTMASK;
+        if (*settings).op[i as usize].aop() as ::core::ffi::c_int != WINED3D_TOP_DISABLE as ::core::ffi::c_int {
+            arg0 = ((*settings).op[i as usize].aarg0() as ::core::ffi::c_int & WINED3DTA_SELECTMASK as ::core::ffi::c_int) as ::core::ffi::c_uint;
+            arg1 = ((*settings).op[i as usize].aarg1() as ::core::ffi::c_int & WINED3DTA_SELECTMASK as ::core::ffi::c_int) as ::core::ffi::c_uint;
+            arg2 = ((*settings).op[i as usize].aarg2() as ::core::ffi::c_int & WINED3DTA_SELECTMASK as ::core::ffi::c_int) as ::core::ffi::c_uint;
 
-            if arg0 == WINED3DTA_TEXTURE
-                || arg1 == WINED3DTA_TEXTURE
-                || arg2 == WINED3DTA_TEXTURE
-                || (i == 0 && (*settings).color_key_enabled() as u32 != 0)
+            if arg0 == WINED3DTA_TEXTURE as ::core::ffi::c_uint
+                || arg1 == WINED3DTA_TEXTURE as ::core::ffi::c_uint
+                || arg2 == WINED3DTA_TEXTURE as ::core::ffi::c_uint
             {
-                tex_map = (tex_map as u32 | (1 << i)) as uint8_t;
-            }
-
-            match (*settings).op[i as usize].cop() as u32 {
-                WINED3D_TOP_BUMPENVMAP_LUMINANCE
-                | WINED3D_TOP_BUMPENVMAP
-                | WINED3D_TOP_BLEND_TEXTURE_ALPHA
-                | WINED3D_TOP_BLEND_TEXTURE_ALPHA_PM => {
-                    tex_map = (tex_map as u32 | (1 << i)) as uint8_t;
-                }
-                _ => {}
-            }
-
-            if (*settings).op[i as usize].aop() as u32 == WINED3D_TOP_DISABLE {
-                break 'body1;
-            }
-
-            arg0 = (*settings).op[i as usize].aarg0() as u32 & WINED3DTA_SELECTMASK;
-            arg1 = (*settings).op[i as usize].aarg1() as u32 & WINED3DTA_SELECTMASK;
-            arg2 = (*settings).op[i as usize].aarg2() as u32 & WINED3DTA_SELECTMASK;
-
-            if arg0 == WINED3DTA_TEXTURE
-                || arg1 == WINED3DTA_TEXTURE
-                || arg2 == WINED3DTA_TEXTURE
-            {
-                tex_map = (tex_map as u32 | (1 << i)) as uint8_t;
+                tex_map = (tex_map as ::core::ffi::c_uint | ((1 as ::core::ffi::c_uint) << i)) as uint8_t;
             }
         }
-        i += 1;
+
+        i = i.wrapping_add(1);
     }
 
-    i = 0;
-    'lp2: while i < WINED3D_MAX_FFP_TEXTURES {
-        let mut sampler_type: *const ::core::ffi::c_char =
-            core::ptr::null::<::core::ffi::c_char>();
-        'body2: {
-            if (tex_map as u32 & (1 << i)) == 0 {
-                break 'body2;
-            }
+    i = 0 as ::core::ffi::c_uint;
+    while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
+        let mut sampler_type: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
 
-            match (*settings).op[i as usize].tex_type() as u32 {
+        if (tex_map as ::core::ffi::c_uint & ((1 as ::core::ffi::c_uint) << i)) != 0 {
+            match ((*settings).op[i as usize].tex_type() as ::core::ffi::c_int) as u32 {
                 WINED3D_GL_RES_TYPE_TEX_1D => {
                     sampler_type = b"1D\0".as_ptr() as *const ::core::ffi::c_char;
                 }
@@ -1155,10 +1192,10 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
                 }
                 _ => {
                     FIXME!(
-                        "Unhandled sampler type %#x.\n",
-                        (*settings).op[i as usize].tex_type() as u32
+                        b"Unhandled sampler type %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                        (*settings).op[i as usize].tex_type() as ::core::ffi::c_int,
                     );
-                    sampler_type = core::ptr::null::<::core::ffi::c_char>();
+                    sampler_type = ::core::ptr::null::<::core::ffi::c_char>();
                 }
             }
             if !sampler_type.is_null() {
@@ -1177,7 +1214,8 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
                 i,
             );
         }
-        i += 1;
+
+        i = i.wrapping_add(1);
     }
 
     /* This must be kept in sync with struct wined3d_ffp_vs_constants. */
@@ -1186,7 +1224,7 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
     shader_addline(
         buffer,
         b"    float4 texture_constants[%u];\n\0".as_ptr() as *const ::core::ffi::c_char,
-        WINED3D_MAX_FFP_TEXTURES,
+        WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint,
     );
     shader_addline(buffer, b"    float4 texture_factor;\n\0".as_ptr() as *const ::core::ffi::c_char);
     shader_addline(buffer, b"    float4 specular_enable;\n\0".as_ptr() as *const ::core::ffi::c_char);
@@ -1195,7 +1233,7 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
     shader_addline(
         buffer,
         b"    float4 bumpenv_matrices[%u];\n\0".as_ptr() as *const ::core::ffi::c_char,
-        WINED3D_MAX_FFP_TEXTURES,
+        WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint,
     );
     shader_addline(buffer, b"    float4 bumpenv_lscale[2];\n\0".as_ptr() as *const ::core::ffi::c_char);
     shader_addline(buffer, b"    float4 bumpenv_loffset[2];\n\0".as_ptr() as *const ::core::ffi::c_char);
@@ -1209,7 +1247,7 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
     shader_addline(
         buffer,
         b"    float4 texcoord[%u] : TEXCOORD;\n\0".as_ptr() as *const ::core::ffi::c_char,
-        WINED3D_MAX_FFP_TEXTURES,
+        WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint,
     );
     shader_addline(buffer, b"};\n\n\0".as_ptr() as *const ::core::ffi::c_char);
 
@@ -1227,16 +1265,18 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
     shader_addline(
         buffer,
         b"    float4 texcoord[%u];\n\0".as_ptr() as *const ::core::ffi::c_char,
-        WINED3D_MAX_FFP_TEXTURES,
+        WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint,
     );
     shader_addline(buffer, b"    float4 temp_reg = 0.0;\n\n\0".as_ptr() as *const ::core::ffi::c_char);
     shader_addline(buffer, b"    float4 ret, arg0, arg1, arg2;\n\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    i = 0;
-    while i < WINED3D_MAX_FFP_TEXTURES {
-        if (tex_map as u32 & (1 << i)) != 0 {
-            if (*settings).pointsprite() as u32 != 0
-                || ((*settings).texcoords_initialized as u32 & (1 << i)) != 0
+    i = 0 as ::core::ffi::c_uint;
+    while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
+        if (tex_map as ::core::ffi::c_uint & ((1 as ::core::ffi::c_uint) << i)) != 0 {
+            if (*settings).pointsprite() as ::core::ffi::c_int != 0
+                || ((*settings).texcoords_initialized as ::core::ffi::c_uint
+                    & ((1 as ::core::ffi::c_uint) << i))
+                    != 0
             {
                 shader_addline(
                     buffer,
@@ -1252,33 +1292,21 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
                 );
             }
         }
-        i += 1;
+        i = i.wrapping_add(1);
     }
 
     /* Texture sampling. */
 
-    i = 0;
-    'lp3: while i < WINED3D_MAX_FFP_TEXTURES && (*settings).op[i as usize].cop() as u32 != WINED3D_TOP_DISABLE {
-        let mut texture_function: *const ::core::ffi::c_char =
-            core::ptr::null::<::core::ffi::c_char>();
-        let mut coord_mask: *const ::core::ffi::c_char = core::ptr::null::<::core::ffi::c_char>();
-        let mut proj: bool = false;
-        'body3: {
-            if (tex_map as u32 & (1 << i)) == 0 {
-                break 'body3;
-            }
+    i = 0 as ::core::ffi::c_uint;
+    while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint
+        && (*settings).op[i as usize].cop() as ::core::ffi::c_int != WINED3D_TOP_DISABLE as ::core::ffi::c_int
+    {
+        let mut texture_function: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
+        let mut coord_mask: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
+        let mut proj: bool = (*settings).op[i as usize].projected() as ::core::ffi::c_int != 0;
 
-            if (*settings).op[i as usize].projected() as u32 == WINED3D_PROJECTION_NONE {
-                proj = false;
-            } else if (*settings).op[i as usize].projected() as u32 == WINED3D_PROJECTION_COUNT4
-                || (*settings).op[i as usize].projected() as u32 == WINED3D_PROJECTION_COUNT3
-            {
-                proj = true;
-            } else {
-                proj = true;
-            }
-
-            match (*settings).op[i as usize].tex_type() as u32 {
+        if (tex_map as ::core::ffi::c_uint & ((1 as ::core::ffi::c_uint) << i)) != 0 {
+            match ((*settings).op[i as usize].tex_type() as ::core::ffi::c_int) as u32 {
                 WINED3D_GL_RES_TYPE_TEX_1D => {
                     texture_function = b"tex1D\0".as_ptr() as *const ::core::ffi::c_char;
                     coord_mask = b"x\0".as_ptr() as *const ::core::ffi::c_char;
@@ -1297,8 +1325,8 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
                 }
                 _ => {
                     FIXME!(
-                        "Unhandled texture type %#x.\n",
-                        (*settings).op[i as usize].tex_type() as u32
+                        b"Unhandled texture type %#x.\n\0".as_ptr() as *const ::core::ffi::c_char,
+                        (*settings).op[i as usize].tex_type() as ::core::ffi::c_int,
                     );
                     texture_function = b"\0".as_ptr() as *const ::core::ffi::c_char;
                     coord_mask = b"xyzw\0".as_ptr() as *const ::core::ffi::c_char;
@@ -1310,46 +1338,34 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
                 coord_mask = b"xyzw\0".as_ptr() as *const ::core::ffi::c_char;
             }
 
-            if i > 0
-                && ((*settings).op[(i - 1) as usize].cop() as u32 == WINED3D_TOP_BUMPENVMAP
-                    || (*settings).op[(i - 1) as usize].cop() as u32 == WINED3D_TOP_BUMPENVMAP_LUMINANCE)
+            if i > 0 as ::core::ffi::c_uint
+                && ((*settings).op[(i - 1 as ::core::ffi::c_uint) as usize].cop() as ::core::ffi::c_int
+                    == WINED3D_TOP_BUMPENVMAP as ::core::ffi::c_int
+                    || (*settings).op[(i - 1 as ::core::ffi::c_uint) as usize].cop() as ::core::ffi::c_int
+                        == WINED3D_TOP_BUMPENVMAP_LUMINANCE as ::core::ffi::c_int)
             {
                 shader_addline(
                     buffer,
                     b"ret.xy = mul(transpose((float2x2)c.bumpenv_matrices[%u]), tex%u.xy);\n\0".as_ptr() as *const ::core::ffi::c_char,
-                    i - 1,
-                    i - 1,
+                    i - 1 as ::core::ffi::c_uint,
+                    i - 1 as ::core::ffi::c_uint,
                 );
 
                 /* With projective textures, texbem only divides the static texture
                  * coordinate, not the displacement, so multiply the displacement
                  * with the dividing parameter before sampling. */
-                if (*settings).op[i as usize].projected() as u32 != WINED3D_PROJECTION_NONE {
-                    if (*settings).op[i as usize].projected() as u32 == WINED3D_PROJECTION_COUNT4 {
-                        shader_addline(
-                            buffer,
-                            b"ret.xy = (ret.xy * texcoord[%u].w) + texcoord[%u].xy;\n\0".as_ptr() as *const ::core::ffi::c_char,
-                            i,
-                            i,
-                        );
-                        shader_addline(
-                            buffer,
-                            b"ret.zw = texcoord[%u].ww;\n\0".as_ptr() as *const ::core::ffi::c_char,
-                            i,
-                        );
-                    } else {
-                        shader_addline(
-                            buffer,
-                            b"ret.xy = (ret.xy * texcoord[%u].z) + texcoord[%u].xy;\n\0".as_ptr() as *const ::core::ffi::c_char,
-                            i,
-                            i,
-                        );
-                        shader_addline(
-                            buffer,
-                            b"ret.zw = texcoord[%u].zz;\n\0".as_ptr() as *const ::core::ffi::c_char,
-                            i,
-                        );
-                    }
+                if (*settings).op[i as usize].projected() as ::core::ffi::c_int != 0 {
+                    shader_addline(
+                        buffer,
+                        b"ret.xy = (ret.xy * texcoord[%u].w) + texcoord[%u].xy;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                        i,
+                        i,
+                    );
+                    shader_addline(
+                        buffer,
+                        b"ret.zw = texcoord[%u].ww;\n\0".as_ptr() as *const ::core::ffi::c_char,
+                        i,
+                    );
                 } else {
                     shader_addline(
                         buffer,
@@ -1363,50 +1379,51 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
                     b"tex%u = %s%s(ps_sampler%u, ret.%s);\n\0".as_ptr() as *const ::core::ffi::c_char,
                     i,
                     texture_function,
-                    (if proj { b"proj\0".as_ptr() } else { b"\0".as_ptr() }) as *const ::core::ffi::c_char,
+                    if proj {
+                        b"proj\0".as_ptr() as *const ::core::ffi::c_char
+                    } else {
+                        b"\0".as_ptr() as *const ::core::ffi::c_char
+                    },
                     i,
                     coord_mask,
                 );
 
-                if (*settings).op[(i - 1) as usize].cop() as u32 == WINED3D_TOP_BUMPENVMAP_LUMINANCE {
+                if (*settings).op[(i - 1 as ::core::ffi::c_uint) as usize].cop() as ::core::ffi::c_int
+                    == WINED3D_TOP_BUMPENVMAP_LUMINANCE as ::core::ffi::c_int
+                {
                     shader_addline(
                         buffer,
                         b"tex%u *= saturate(tex%u.z * c.bumpenv_lscale[%u][%u] + c.bumpenv_loffset[%u][%u]);\n\0".as_ptr() as *const ::core::ffi::c_char,
                         i,
-                        i - 1,
-                        (i - 1) / 4,
-                        (i - 1) % 4,
-                        (i - 1) / 4,
-                        (i - 1) % 4,
+                        i - 1 as ::core::ffi::c_uint,
+                        (i - 1 as ::core::ffi::c_uint) / (4 as ::core::ffi::c_uint),
+                        (i - 1 as ::core::ffi::c_uint) % (4 as ::core::ffi::c_uint),
+                        (i - 1 as ::core::ffi::c_uint) / (4 as ::core::ffi::c_uint),
+                        (i - 1 as ::core::ffi::c_uint) % (4 as ::core::ffi::c_uint),
                     );
                 }
-            } else if (*settings).op[i as usize].projected() as u32 == WINED3D_PROJECTION_COUNT3 {
-                shader_addline(
-                    buffer,
-                    b"    tex%u = %s%s(ps_sampler%u, texcoord[%u].xyzz);\n\0".as_ptr() as *const ::core::ffi::c_char,
-                    i,
-                    texture_function,
-                    (if proj { b"proj\0".as_ptr() } else { b"\0".as_ptr() }) as *const ::core::ffi::c_char,
-                    i,
-                    i,
-                );
             } else {
                 shader_addline(
                     buffer,
                     b"    tex%u = %s%s(ps_sampler%u, texcoord[%u].%s);\n\0".as_ptr() as *const ::core::ffi::c_char,
                     i,
                     texture_function,
-                    (if proj { b"proj\0".as_ptr() } else { b"\0".as_ptr() }) as *const ::core::ffi::c_char,
+                    if proj {
+                        b"proj\0".as_ptr() as *const ::core::ffi::c_char
+                    } else {
+                        b"\0".as_ptr() as *const ::core::ffi::c_char
+                    },
                     i,
                     i,
                     coord_mask,
                 );
             }
         }
-        i += 1;
+
+        i = i.wrapping_add(1);
     }
 
-    if (*settings).color_key_enabled() as u32 != 0 {
+    if (*settings).color_key_enabled() as ::core::ffi::c_int != 0 {
         shader_addline(
             buffer,
             b"    if (all(tex0 >= c.color_key[0]) && all(tex0 < c.color_key[1]))\n\0".as_ptr() as *const ::core::ffi::c_char,
@@ -1416,89 +1433,97 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
 
     shader_addline(buffer, b"    ret = i.diffuse;\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    i = 0;
-    'lp4: while i < WINED3D_MAX_FFP_TEXTURES {
+    i = 0 as ::core::ffi::c_uint;
+    while i < WINED3D_MAX_FFP_TEXTURES as ::core::ffi::c_uint {
         let mut op_equal: bool = false;
-        'body4: {
-            if (*settings).op[i as usize].cop() as u32 == WINED3D_TOP_DISABLE {
-                break 'lp4;
-            }
 
-            if (*settings).op[i as usize].cop() as u32 == WINED3D_TOP_SELECT_ARG1
-                && (*settings).op[i as usize].aop() as u32 == WINED3D_TOP_SELECT_ARG1
-            {
-                op_equal = (*settings).op[i as usize].carg1() as u32 == (*settings).op[i as usize].aarg1() as u32;
-            } else if (*settings).op[i as usize].cop() as u32 == WINED3D_TOP_SELECT_ARG1
-                && (*settings).op[i as usize].aop() as u32 == WINED3D_TOP_SELECT_ARG2
-            {
-                op_equal = (*settings).op[i as usize].carg1() as u32 == (*settings).op[i as usize].aarg2() as u32;
-            } else if (*settings).op[i as usize].cop() as u32 == WINED3D_TOP_SELECT_ARG2
-                && (*settings).op[i as usize].aop() as u32 == WINED3D_TOP_SELECT_ARG1
-            {
-                op_equal = (*settings).op[i as usize].carg2() as u32 == (*settings).op[i as usize].aarg1() as u32;
-            } else if (*settings).op[i as usize].cop() as u32 == WINED3D_TOP_SELECT_ARG2
-                && (*settings).op[i as usize].aop() as u32 == WINED3D_TOP_SELECT_ARG2
-            {
-                op_equal = (*settings).op[i as usize].carg2() as u32 == (*settings).op[i as usize].aarg2() as u32;
-            } else {
-                op_equal = (*settings).op[i as usize].aop() as u32 == (*settings).op[i as usize].cop() as u32
-                    && (*settings).op[i as usize].carg0() as u32 == (*settings).op[i as usize].aarg0() as u32
-                    && (*settings).op[i as usize].carg1() as u32 == (*settings).op[i as usize].aarg1() as u32
-                    && (*settings).op[i as usize].carg2() as u32 == (*settings).op[i as usize].aarg2() as u32;
-            }
-
-            if (*settings).op[i as usize].aop() as u32 == WINED3D_TOP_DISABLE {
-                generate_fragment_op(
-                    buffer,
-                    i,
-                    true,
-                    false,
-                    (*settings).op[i as usize].tmp_dst() as u32 != 0,
-                    (*settings).op[i as usize].cop() as u32,
-                    (*settings).op[i as usize].carg0() as u32,
-                    (*settings).op[i as usize].carg1() as u32,
-                    (*settings).op[i as usize].carg2() as u32,
-                );
-            } else if op_equal {
-                generate_fragment_op(
-                    buffer,
-                    i,
-                    true,
-                    true,
-                    (*settings).op[i as usize].tmp_dst() as u32 != 0,
-                    (*settings).op[i as usize].cop() as u32,
-                    (*settings).op[i as usize].carg0() as u32,
-                    (*settings).op[i as usize].carg1() as u32,
-                    (*settings).op[i as usize].carg2() as u32,
-                );
-            } else if (*settings).op[i as usize].cop() as u32 != WINED3D_TOP_BUMPENVMAP
-                && (*settings).op[i as usize].cop() as u32 != WINED3D_TOP_BUMPENVMAP_LUMINANCE
-            {
-                generate_fragment_op(
-                    buffer,
-                    i,
-                    true,
-                    false,
-                    (*settings).op[i as usize].tmp_dst() as u32 != 0,
-                    (*settings).op[i as usize].cop() as u32,
-                    (*settings).op[i as usize].carg0() as u32,
-                    (*settings).op[i as usize].carg1() as u32,
-                    (*settings).op[i as usize].carg2() as u32,
-                );
-                generate_fragment_op(
-                    buffer,
-                    i,
-                    false,
-                    true,
-                    (*settings).op[i as usize].tmp_dst() as u32 != 0,
-                    (*settings).op[i as usize].aop() as u32,
-                    (*settings).op[i as usize].aarg0() as u32,
-                    (*settings).op[i as usize].aarg1() as u32,
-                    (*settings).op[i as usize].aarg2() as u32,
-                );
-            }
+        if (*settings).op[i as usize].cop() as ::core::ffi::c_int == WINED3D_TOP_DISABLE as ::core::ffi::c_int {
+            break;
         }
-        i += 1;
+
+        if (*settings).op[i as usize].cop() as ::core::ffi::c_int == WINED3D_TOP_SELECT_ARG1 as ::core::ffi::c_int
+            && (*settings).op[i as usize].aop() as ::core::ffi::c_int == WINED3D_TOP_SELECT_ARG1 as ::core::ffi::c_int
+        {
+            op_equal = (*settings).op[i as usize].carg1() as ::core::ffi::c_int
+                == (*settings).op[i as usize].aarg1() as ::core::ffi::c_int;
+        } else if (*settings).op[i as usize].cop() as ::core::ffi::c_int == WINED3D_TOP_SELECT_ARG1 as ::core::ffi::c_int
+            && (*settings).op[i as usize].aop() as ::core::ffi::c_int == WINED3D_TOP_SELECT_ARG2 as ::core::ffi::c_int
+        {
+            op_equal = (*settings).op[i as usize].carg1() as ::core::ffi::c_int
+                == (*settings).op[i as usize].aarg2() as ::core::ffi::c_int;
+        } else if (*settings).op[i as usize].cop() as ::core::ffi::c_int == WINED3D_TOP_SELECT_ARG2 as ::core::ffi::c_int
+            && (*settings).op[i as usize].aop() as ::core::ffi::c_int == WINED3D_TOP_SELECT_ARG1 as ::core::ffi::c_int
+        {
+            op_equal = (*settings).op[i as usize].carg2() as ::core::ffi::c_int
+                == (*settings).op[i as usize].aarg1() as ::core::ffi::c_int;
+        } else if (*settings).op[i as usize].cop() as ::core::ffi::c_int == WINED3D_TOP_SELECT_ARG2 as ::core::ffi::c_int
+            && (*settings).op[i as usize].aop() as ::core::ffi::c_int == WINED3D_TOP_SELECT_ARG2 as ::core::ffi::c_int
+        {
+            op_equal = (*settings).op[i as usize].carg2() as ::core::ffi::c_int
+                == (*settings).op[i as usize].aarg2() as ::core::ffi::c_int;
+        } else {
+            op_equal = (*settings).op[i as usize].aop() as ::core::ffi::c_int
+                == (*settings).op[i as usize].cop() as ::core::ffi::c_int
+                && (*settings).op[i as usize].carg0() as ::core::ffi::c_int
+                    == (*settings).op[i as usize].aarg0() as ::core::ffi::c_int
+                && (*settings).op[i as usize].carg1() as ::core::ffi::c_int
+                    == (*settings).op[i as usize].aarg1() as ::core::ffi::c_int
+                && (*settings).op[i as usize].carg2() as ::core::ffi::c_int
+                    == (*settings).op[i as usize].aarg2() as ::core::ffi::c_int;
+        }
+
+        if (*settings).op[i as usize].aop() as ::core::ffi::c_int == WINED3D_TOP_DISABLE as ::core::ffi::c_int {
+            generate_fragment_op(
+                buffer,
+                i,
+                true,
+                false,
+                (*settings).op[i as usize].tmp_dst() as ::core::ffi::c_int != 0,
+                (*settings).op[i as usize].cop(),
+                (*settings).op[i as usize].carg0(),
+                (*settings).op[i as usize].carg1(),
+                (*settings).op[i as usize].carg2(),
+            );
+        } else if op_equal {
+            generate_fragment_op(
+                buffer,
+                i,
+                true,
+                true,
+                (*settings).op[i as usize].tmp_dst() as ::core::ffi::c_int != 0,
+                (*settings).op[i as usize].cop(),
+                (*settings).op[i as usize].carg0(),
+                (*settings).op[i as usize].carg1(),
+                (*settings).op[i as usize].carg2(),
+            );
+        } else if (*settings).op[i as usize].cop() as ::core::ffi::c_int != WINED3D_TOP_BUMPENVMAP as ::core::ffi::c_int
+            && (*settings).op[i as usize].cop() as ::core::ffi::c_int != WINED3D_TOP_BUMPENVMAP_LUMINANCE as ::core::ffi::c_int
+        {
+            generate_fragment_op(
+                buffer,
+                i,
+                true,
+                false,
+                (*settings).op[i as usize].tmp_dst() as ::core::ffi::c_int != 0,
+                (*settings).op[i as usize].cop(),
+                (*settings).op[i as usize].carg0(),
+                (*settings).op[i as usize].carg1(),
+                (*settings).op[i as usize].carg2(),
+            );
+            generate_fragment_op(
+                buffer,
+                i,
+                false,
+                true,
+                (*settings).op[i as usize].tmp_dst() as ::core::ffi::c_int != 0,
+                (*settings).op[i as usize].aop(),
+                (*settings).op[i as usize].aarg0(),
+                (*settings).op[i as usize].aarg1(),
+                (*settings).op[i as usize].aarg2(),
+            );
+        }
+
+        i = i.wrapping_add(1);
     }
 
     shader_addline(
@@ -1508,7 +1533,7 @@ unsafe extern "C" fn ffp_hlsl_generate_pixel_shader(
 
     shader_addline(buffer, b"}\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    return true;
+    true
 }
 
 unsafe extern "C" fn compile_hlsl_shader(

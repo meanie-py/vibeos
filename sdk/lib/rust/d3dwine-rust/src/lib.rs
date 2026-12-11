@@ -24,6 +24,7 @@ pub mod d3dwine {
     pub mod context_gl;
     pub mod context_vk;
     pub mod cs;
+    pub mod decoder;
     pub mod device;
     pub mod directx;
     pub mod ffp_gl;
@@ -42,6 +43,8 @@ pub mod d3dwine {
     pub mod surface;
     pub mod swapchain;
     pub mod texture;
+    pub mod texture_gl;
+    pub mod texture_vk;
     pub mod utils;
     pub mod vertexdeclaration;
     pub mod view;

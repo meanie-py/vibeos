@@ -87,7 +87,7 @@ pub unsafe extern "system" fn agpintrf_Constructor(
         return STATUS_NOT_SUPPORTED;
     }
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"agpintrf_Constructor\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/intrface/agpintrf.c\0"
             as *const u8 as *const ::core::ffi::c_char,

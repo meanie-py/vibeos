@@ -1,5 +1,5 @@
 # fontgrade: the font-rendering conformance suites, run before and after a FreeType bump
-# (docs/engineering/freetype-2.14-plan.md). Diff the [APITEST:...] lines of two runs.
+# (docs/engineering/archive/freetype-2.14-plan.md). Diff the [APITEST:...] lines of two runs.
 # The two gdi32 suites run past the sweep's 120s default per subtest under TCG. In the first
 # baseline (2026-12-04), gdi32_apitest CreateFontIndirect and gdi32_winetest font and dib were
 # all cut off while still printing results, and `font` is the subtest this grade exists for.

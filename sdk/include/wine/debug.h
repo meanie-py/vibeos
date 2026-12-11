@@ -189,8 +189,8 @@ static __inline const char *wine_dbgstr_guid( const GUID *id )
 }
 #endif /* !__WINE_WINE_TEST_H */
 
-/* wine/test.h has no fourcc helper, so this one is always needed. */
-#ifdef __REACTOS__ /* wine-8.18 */
+/* wine/test.h declares wine_dbgstr_fourcc() too (since its wine-10 sync). */
+#if defined(__REACTOS__) && !defined(__WINE_WINE_TEST_H) /* wine-8.18 */
 static inline const char *wine_dbgstr_fourcc( unsigned int fourcc )
 {
     char str[4] = { (char)fourcc, (char)(fourcc >> 8), (char)(fourcc >> 16), (char)(fourcc >> 24) };
@@ -392,9 +392,9 @@ static __inline const char *debugstr_wn( const WCHAR *s, int n ) { return wine_d
 static __inline const char *debugstr_guid( const struct _GUID *id ) { return wine_dbgstr_guid(id); }
 static __inline const char *debugstr_a( const char *s )  { return wine_dbgstr_an( s, -1 ); }
 static __inline const char *debugstr_w( const WCHAR *s ) { return wine_dbgstr_wn( s, -1 ); }
-#endif /* !__WINE_WINE_TEST_H */
-/* wine/test.h has no debugstr_fourcc(), so this one is always needed. */
+/* wine/test.h defines debugstr_fourcc() too (since its wine-10 sync). */
 static __inline const char *debugstr_fourcc( unsigned int cc ) { return wine_dbgstr_fourcc( cc ); }
+#endif /* !__WINE_WINE_TEST_H */
 
 #if defined(__hstring_h__) && defined(__WINSTRING_H_)
 static inline const char *debugstr_hstring( struct HSTRING__ *s ) { return wine_dbgstr_hstring( s ); }

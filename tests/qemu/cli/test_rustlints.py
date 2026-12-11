@@ -532,3 +532,29 @@ def test_the_native_check_door_lists_the_same_partition_and_binary_rules():
 
     assert set(array("EARLY_SOURCE_CHECKS")) == set(lints.EARLY_SOURCE_CHECKS)
     assert array("BINARY_RULES") == list(rustlints.BINARY_RULES)
+
+
+def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
+    """An over-size BIOS loader cannot boot, so freeldr_size is strict in every build;
+    the other binary lints keep the caller's strictness."""
+    ntos = tmp_path / "build-amd64/ntoskrnl/ntoskrnl.exe"
+    ntos.parent.mkdir(parents=True)
+    ntos.write_text("")
+    names = rustlints.binary_names("amd64")
+    monkeypatch.setattr(
+        rustlints,
+        "run_binary",
+        lambda repo, arch, wanted, invoke: {
+            n: subprocess.CompletedProcess([rustlints.SENTINEL, n], 1, "FAIL", "") for n in wanted
+        },
+    )
+    seen: dict[str, bool] = {}
+
+    def stage(run, repo, name, cmd, *, strict, **kwargs):
+        seen[name] = strict
+
+    monkeypatch.setattr(lints, "_lint_stage", stage)
+    lints.run_binary_lints(Run("t", "amd64"), tmp_path, "amd64", strict=False)
+    assert seen["freeldr_size"] is True
+    assert {n for n, s in seen.items() if s} == {"freeldr_size"}
+    assert set(seen) == set(names)

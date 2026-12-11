@@ -223,6 +223,11 @@ class Finding:
     # Dropped callees the C file did not contain when the Rust file was first committed:
     # upstream work that landed on C already flipped, not something the translator lost.
     upstream: list[str] = field(default_factory=list)
+    # The inverse of `dropped`: callees the C body reaches ONLY on lines this tree never
+    # compiles (`#ifndef __REACTOS__`), yet the Rust performs. cryptui's dialogs kept Wine's
+    # `ImageList_Destroy(..); free(data)` cleanup AND ReactOS's WM_DESTROY HeapFree of the
+    # same data -- a double free per dialog that no dropped-callee check can see.
+    revived: list[str] = field(default_factory=list)
 
 
 def _git(repo: Path, *args: str) -> str | None:
@@ -549,6 +554,8 @@ class CBody:
     file: Path
     lines: int
     required: set[str]
+    # Callees the body reaches only on never-compiled lines (see Finding.revived).
+    dead_only: set[str] = field(default_factory=set)
 
 
 def c_bodies(
@@ -589,6 +596,8 @@ def c_bodies(
             if end is None:
                 continue
             required: set[str] = set()
+            seen_live: set[str] = set()
+            seen_dead: set[str] = set()
             for call in _CALL_RE.finditer(masked, brace, end):
                 callee = call.group(1)
                 if callee in _C_KEYWORDS or callee == name or _IGNORED.match(callee):
@@ -596,7 +605,9 @@ def c_bodies(
                 pos = call.start(1)
                 if directive[pos]:  # `#pragma prefast(...)`, a nested `#define X(`
                     continue
-                if _line_of(masked, pos) in optional_lines:
+                line = _line_of(masked, pos)
+                (seen_dead if line in dead else seen_live).add(callee)
+                if line in optional_lines:
                     continue
                 if any(a <= pos < b for a, b in except_spans):
                     continue
@@ -606,7 +617,7 @@ def c_bodies(
             live_lines = sum(
                 1 for n in range(first, last + 1) if n not in dead and masked_lines[n - 1].strip()
             )
-            out[name] = CBody(name, path, live_lines, required)
+            out[name] = CBody(name, path, live_lines, required, seen_dead - seen_live)
             break
     return out
 
@@ -739,6 +750,19 @@ _LINK_NAME_RE = re.compile(
     r'#\[link_name\s*=\s*"(\w+)"\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?'
     r"(?:unsafe\s+)?(?:extern\s+\"[^\"]*\"\s+)?fn\s+(\w+)"
 )
+
+
+_IF_FALSE_RE = re.compile(r"\bif\s+false\s*\{")
+
+
+def _mask_if_false(rust: str) -> str:
+    """Blank every `if false { .. }` block (masked text: braces balance)."""
+    out = rust
+    for m in reversed(list(_IF_FALSE_RE.finditer(rust))):
+        end = _matching(rust, m.end() - 1, "{", "}")
+        if end is not None:
+            out = out[: m.start()] + " " * (end + 1 - m.start()) + out[end + 1 :]
+    return out
 
 
 def rust_index(srcs: list[Path]) -> RustIndex:
@@ -896,6 +920,9 @@ def audit(
         rust_lines = max(1, rust.strip().count("\n") + 1) if rust.strip() else 0
         idents = set(_IDENT_RE.findall(rust))
         idents |= {idx.aliases[i] for i in idents if i in idx.aliases}
+        # `if false { .. }` is a faithful rendering of a dead arm; only LIVE Rust revives.
+        live_idents = set(_IDENT_RE.findall(_mask_if_false(rust)))
+        revived = sorted(c for c in cb.dead_only if c in live_idents or _snake(c) in live_idents)
         dropped = []
         for c in sorted(cb.required):
             if _kept(c, rust, idents):
@@ -919,12 +946,16 @@ def audit(
         common = (name, rel(cb.file), rel(idx.files[name]))
         if cb.lines >= _STUB_MIN_C_LINES and rust_lines < cb.lines * _STUB_RATIO:
             sev = "stub-loud" if _LOUD_STUB.search(rust) else "stub-silent"
-            findings.append(Finding(*common, sev, cb.lines, rust_lines, dropped))
+            findings.append(Finding(*common, sev, cb.lines, rust_lines, dropped, revived=revived))
             continue
-        if not dropped:
+        if not dropped and not revived:
             continue
-        sev = min((_severity(c) for c in dropped), key=SEVERITY_ORDER.index)
-        findings.append(Finding(*common, sev, cb.lines, rust_lines, dropped))
+        # Running code the build never compiles is a behaviour change, never a cosmetic one.
+        sev = min(
+            [_severity(c) for c in dropped] + (["high"] if revived else []),
+            key=SEVERITY_ORDER.index,
+        )
+        findings.append(Finding(*common, sev, cb.lines, rust_lines, dropped, revived=revived))
     findings.sort(key=lambda f: (SEVERITY_ORDER.index(f.severity), f.c_file, f.function))
     return findings
 
@@ -1015,6 +1046,10 @@ def render(module: str, findings: list[Finding], limit: int, show_reviewed: bool
         )
         if dropped:
             lines.append(f"      dropped: {dropped}")
+        if f.revived:
+            lines.append(
+                f"      revived (C calls it only in a never-compiled arm): {', '.join(f.revived)}"
+            )
         if f.upstream:
             whole = " (all)" if len(f.upstream) == len(f.dropped) else ""
             new = ", ".join(f.upstream[:8])

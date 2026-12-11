@@ -2317,7 +2317,13 @@ unsafe extern "C" fn EmbeddedPointerUnmarshall(
                     info.offset(4 as isize),
                     fMustAlloc,
                 );
-                u = u.wrapping_add(8 as ::core::ffi::c_uint);
+                // One pointer per pass, the descriptor 8 bytes on (ndr_marshall.c:
+                // `u++, info += 8`). Stepping `u` by 8 as well unmarshalled only the
+                // first pointer of each element, so any struct with two (i386's
+                // LSAPR_TRUST_INFORMATION: Name.Buffer and Sid) desynced the buffer and
+                // raised RPC_X_BAD_STUB_DATA. 64-bit never got here: widl describes the
+                // same structs as FC_BOGUS_STRUCT, with no FC_PP repeat.
+                u = u.wrapping_add(1);
                 info = info.offset(8 as isize);
             }
             i = i.wrapping_add(1);
