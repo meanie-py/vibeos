@@ -1500,6 +1500,10 @@ members = [
     "itss-rust",
     "d3dxof-rust",
     "dxdiagn-rust",
+    "bcrypt-rust",
+    "wbemdisp-rust",
+    "hnetcfg-rust",
+    "inetcomm-rust",
 ]
 resolver = "2"
 
