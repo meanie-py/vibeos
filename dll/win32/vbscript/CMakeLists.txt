@@ -41,3 +41,5 @@ add_cargo_module(vbscript vbscript-cargo vbscript.dll
     BODY_CRATE vbscript-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS vbscript_shims psdk ${CMAKE_CURRENT_BINARY_DIR}/vbsglobal.tlb ${CMAKE_CURRENT_BINARY_DIR}/vbsregexp10.tlb ${CMAKE_CURRENT_BINARY_DIR}/vbsregexp55.tlb uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
