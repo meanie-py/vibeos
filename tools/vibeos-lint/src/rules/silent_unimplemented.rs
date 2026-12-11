@@ -122,7 +122,8 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
                 line,
                 format!(
                     "`{}!` expands to nothing, but debug.h's prints under DBG=1; forward to \
-                     `win32macros_rust::UNIMPLEMENTED!` (or WINE_UNIMPLEMENTED!, or the module's own form)",
+                     `win32macros_rust::UNIMPLEMENTED!` (or WINE_UNIMPLEMENTED!, or the module's own form). \
+                     fix: .cache/vibeos-lint/vibeos-lint --root . --fix-silent-unimplemented <this file>",
                     &m[1]
                 ),
             ));
@@ -179,6 +180,118 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
     out
 }
 
+/// profile_derive's `UNIMPLEMENTED_ONCE_LINE`, byte for byte: the crate's own UNIMPLEMENTED,
+/// once per call site.
+const ONCE_LINE: &str = "#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ \
+    static __WARNED: ::core::sync::atomic::AtomicBool = \
+    ::core::sync::atomic::AtomicBool::new(false); \
+    if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) \
+    { $crate::UNIMPLEMENTED!() } }}; }";
+const FORWARD_NOTE: &str =
+    "// UNIMPLEMENTED prints under DBG=1 like debug.h, so it forwards rather than vanishing.\n";
+
+/// Whether the file's module speaks wine/debug.h. profile_derive decides from the module's
+/// include closure, which a source rewrite cannot see; its prelude says it in the text it
+/// generates (the WINE_* channel block), which this reads. Same test as the integrator's
+/// fix_silent_unimpl.py, whose hand fixes are this function's oracle.
+fn speaks_wine(text: &str) -> bool {
+    text.contains("WINE_FIXME") || text.contains("wine/debug.h") || text.contains("__wine_dbg")
+}
+
+/// Rewrite every silent `UNIMPLEMENTED` / `UNIMPLEMENTED_ONCE` definition the rule reports into
+/// the form profile_derive generates since c680425cb6c: UNIMPLEMENTED forwards to
+/// `win32macros_rust::(WINE_)UNIMPLEMENTED!()`, `_ONCE` is the generator's once-guarded line.
+/// `Ok(None)` when there is nothing to fix. Refuses (Err) a silent `_ONCE` in a file that
+/// defines no UNIMPLEMENTED for the generated line to forward to.
+pub fn fix_text(text: &str) -> Result<Option<(String, &'static str)>, String> {
+    let wine = speaks_wine(text);
+    let target = if wine {
+        "::win32macros_rust::WINE_UNIMPLEMENTED!()"
+    } else {
+        "::win32macros_rust::UNIMPLEMENTED!()"
+    };
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    let mut has_unimplemented = false;
+    for m in DEF.captures_iter(text) {
+        let whole = m.get(0).unwrap();
+        let open = whole.end() - 1;
+        let Some(body) = braced(text, open) else { continue };
+        let end = open + 1 + body.len() + 1;
+        let squeezed: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+        if &m[1] == "UNIMPLEMENTED" {
+            has_unimplemented = true;
+        }
+        if !EMPTY_ARMS.is_match(&squeezed) || suppressed(text, line_of(text, whole.start())) {
+            continue;
+        }
+        // Take a `#[macro_export]` on the same line with the definition.
+        let line_start = text[..whole.start()].rfind('\n').map_or(0, |i| i + 1);
+        let lead = &text[line_start..whole.start()];
+        let start = if lead.trim() == "#[macro_export]" || lead.trim().is_empty() {
+            line_start + lead.len() - lead.trim_start().len()
+        } else {
+            whole.start()
+        };
+        let replacement = if &m[1] == "UNIMPLEMENTED" {
+            format!(
+                "{FORWARD_NOTE}#[macro_export] macro_rules! UNIMPLEMENTED {{ () => {{ {target} }}; }}"
+            )
+        } else {
+            ONCE_LINE.to_string()
+        };
+        edits.push((start, end, replacement));
+    }
+    if edits.is_empty() {
+        return Ok(None);
+    }
+    if !has_unimplemented {
+        return Err("a silent UNIMPLEMENTED_ONCE, but no UNIMPLEMENTED in this file for the \
+                    generated line to forward to; fix it by hand"
+            .into());
+    }
+    let mut out = text.to_string();
+    for (start, end, replacement) in edits.into_iter().rev() {
+        out.replace_range(start..end, &replacement);
+    }
+    Ok(Some((out, if wine { "wine" } else { "reactos" })))
+}
+
+/// `--fix-silent-unimplemented [FILE]...`: the named files, or every tracked .rs under
+/// sdk/lib/rust that the rule scans. Prints one line per file it rewrote or refused.
+pub fn fix_files(root: &std::path::Path, files: &[std::path::PathBuf]) -> Result<(Vec<String>, Vec<String>), String> {
+    let files: Vec<std::path::PathBuf> = if files.is_empty() {
+        let out = std::process::Command::new("git")
+            .args(["ls-files", "-z", "--", "sdk/lib/rust/*.rs"])
+            .current_dir(root)
+            .output()
+            .map_err(|e| format!("git ls-files: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("git ls-files: {}", String::from_utf8_lossy(&out.stderr)));
+        }
+        out.stdout
+            .split(|&b| b == 0)
+            .filter(|p| !p.is_empty())
+            .map(|p| root.join(String::from_utf8_lossy(p).as_ref()))
+            .filter(|p| !HARNESS.is_match(&p.display().to_string()))
+            .collect()
+    } else {
+        files.iter().map(|f| if f.is_absolute() { f.clone() } else { root.join(f) }).collect()
+    };
+    let (mut fixed, mut refused) = (Vec::new(), Vec::new());
+    for path in files {
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        match fix_text(&text) {
+            Ok(None) => {}
+            Ok(Some((new, form))) => {
+                std::fs::write(&path, new).map_err(|e| format!("{}: {e}", path.display()))?;
+                fixed.push(format!("fixed {} ({form})", path.display()));
+            }
+            Err(why) => refused.push(format!("{}: {why}", path.display())),
+        }
+    }
+    Ok((fixed, refused))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,5 +346,30 @@ mod tests {
         ] {
             assert!(scan_text(ok).is_empty(), "{ok}");
         }
+    }
+
+    const SILENT: &str = "#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }\n\
+                          #[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }\n";
+
+    #[test]
+    fn the_fix_writes_the_generators_form_and_then_the_rule_passes() {
+        let (fixed, form) = fix_text(SILENT).unwrap().unwrap();
+        assert_eq!(form, "reactos");
+        assert!(fixed.contains("{ () => { ::win32macros_rust::UNIMPLEMENTED!() }; }"), "{fixed}");
+        assert!(fixed.contains(ONCE_LINE));
+        assert!(scan_text(&fixed).is_empty(), "{fixed}");
+        assert_eq!(fix_text(&fixed).unwrap(), None, "idempotent");
+        let wine = format!("// The wine/debug.h channel\n{SILENT}");
+        let (fixed, form) = fix_text(&wine).unwrap().unwrap();
+        assert_eq!(form, "wine");
+        assert!(fixed.contains("::win32macros_rust::WINE_UNIMPLEMENTED!()"), "{fixed}");
+    }
+
+    #[test]
+    fn the_fix_refuses_a_once_with_nothing_to_forward_to_and_skips_suppressed() {
+        let once = "#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }\n";
+        assert!(fix_text(once).is_err());
+        let kept = "// nolint: silent-unimplemented (C: empty)\nmacro_rules! UNIMPLEMENTED { () => {}; }\n";
+        assert_eq!(fix_text(kept).unwrap(), None);
     }
 }

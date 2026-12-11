@@ -475,6 +475,18 @@ pub fn read(
                     target_of(spec)
                 ));
             }
+            // A STALE archive is refused like a missing one. `check` only reconfigures, so in
+            // 347 (upstream-sync-d3dx9) build-*'s libdx10guid_c.a was still the previous
+            // master's while the branch's headers added IIDs, and the "fix" this reported --
+            // regenerate defs.rs -- would have deleted 7 of them (447 -> 440). A reference
+            // older than its inputs must never produce a fix line.
+            if let Some(why) = stale_reason(root, arch, &a)? {
+                return Err(format!(
+                    "cannot judge: {} is stale ({why}) (fix: (cd build-{arch} && bash \
+                     ../tools/canon-run.sh ninja guid_c_references), then re-run)",
+                    a.display()
+                ));
+            }
             union(
                 &mut merged,
                 spec,
@@ -501,6 +513,191 @@ pub fn read(
     first
         .map(|(_, m)| m)
         .ok_or_else(|| "no arch to read".into())
+}
+
+/// Why ninja would rebuild `archive` in build-<arch>, or None when it is current. Judged from
+/// ninja's own graph without building and without its regenerate edge (a dry run never gets
+/// past CMake's always-dirty glob check): the archive against its objects (`-t query`, order-only
+/// `||` inputs excluded), each object against its recorded header deps (`-t deps`, which must be
+/// VALID), and a GENERATED header against its own inputs (one level: a WIDL header against its
+/// .idl). Not covered: a changed compile COMMAND (flags) with unchanged files. Every GUID archive
+/// of an arch is judged in one batch of ninja calls, memoized for the process.
+pub fn stale_reason(root: &Path, arch: &str, archive: &Path) -> Result<Option<String>, String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Verdicts = HashMap<PathBuf, Option<String>>;
+    static MEMO: OnceLock<Mutex<HashMap<(PathBuf, String), Verdicts>>> = OnceLock::new();
+    let key = (root.to_path_buf(), arch.to_string());
+    let mut memo = MEMO.get_or_init(Default::default).lock().unwrap();
+    if !memo.contains_key(&key) {
+        let archives: Vec<PathBuf> = CRATES
+            .iter()
+            .flat_map(|c| c.libs.iter())
+            .map(|spec| archive_path(root, arch, spec))
+            .filter(|a| a.is_file())
+            .collect();
+        memo.insert(key.clone(), judge(root, arch, &archives)?);
+    }
+    Ok(memo[&key].get(archive).cloned().flatten())
+}
+
+fn ninja(build: &Path, args: &[String]) -> Result<String, String> {
+    let out = std::process::Command::new("bash")
+        .arg(build.parent().unwrap_or(build).join("tools/canon-run.sh"))
+        .arg("ninja")
+        .args(args)
+        .current_dir(build)
+        .output()
+        .map_err(|e| format!("ninja {}: {e}", args.first().map_or("", String::as_str)))?;
+    if !out.status.success() {
+        return Err(format!(
+            "ninja {} failed: {}",
+            args.join(" ").chars().take(80).collect::<String>(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// `ninja -t query`: each target's explicit and implicit inputs (order-only excluded).
+fn query_inputs(text: &str) -> BTreeMap<String, Vec<String>> {
+    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let (mut target, mut inputs) = (None::<String>, false);
+    for line in text.lines() {
+        if !line.starts_with(' ') && line.ends_with(':') {
+            target = Some(line.trim_end_matches(':').to_string());
+            out.entry(target.clone().unwrap()).or_default();
+        } else if line.starts_with("  input:") {
+            inputs = true;
+        } else if line.starts_with("  ") && !line.starts_with("    ") {
+            inputs = false;
+        } else if inputs && line.starts_with("    ") {
+            let item = line.trim();
+            if item.starts_with("||") {
+                continue;
+            }
+            if let Some(t) = &target {
+                out.get_mut(t).unwrap().push(item.trim_start_matches("| ").to_string());
+            }
+        }
+    }
+    out
+}
+
+/// `ninja -t deps`: each object's recorded deps, or None when ninja says they are not VALID.
+fn deps_of(text: &str) -> BTreeMap<String, Option<Vec<String>>> {
+    let mut out = BTreeMap::new();
+    let mut current: Option<String> = None;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("    ") {
+            if let Some(Some(v)) = current.as_ref().and_then(|c| out.get_mut(c)) {
+                let v: &mut Vec<String> = v;
+                v.push(rest.trim().to_string());
+            }
+        } else if let Some((obj, info)) = line.split_once(": ") {
+            current = Some(obj.to_string());
+            out.insert(obj.to_string(), info.contains("(VALID)").then(Vec::new));
+        }
+    }
+    out
+}
+
+fn judge(
+    root: &Path,
+    arch: &str,
+    archives: &[PathBuf],
+) -> Result<std::collections::HashMap<PathBuf, Option<String>>, String> {
+    use std::collections::HashMap;
+    // Absolute: ninja runs with build-<arch> as its cwd, so a relative `--root .` would point
+    // the canon-run script and every mapped path at the wrong place. Verdicts stay keyed by
+    // the archive path as the caller spelled it.
+    let given = root;
+    let root = &std::fs::canonicalize(given).map_err(|e| format!("{}: {e}", given.display()))?;
+    let build = root.join(format!("build-{arch}"));
+    // No ninja graph, nothing to judge freshness by: archives handed over outside a build
+    // (the unit tests' synthetic dirs). A real build-<arch> always has build.ninja.
+    if archives.is_empty() || !build.join("build.ninja").is_file() {
+        return Ok(HashMap::new());
+    }
+    // Paths ninja prints are build-relative or under the canonical mount.
+    let canon = |p: &str| -> PathBuf {
+        match p.strip_prefix("/tmp/vibeos/") {
+            Some(rest) => root.join(rest),
+            None if p.starts_with('/') => PathBuf::from(p),
+            None => build.join(p),
+        }
+    };
+    let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let rel = |p: &Path| p.strip_prefix(&build).unwrap_or(p).display().to_string();
+    let absolute: Vec<PathBuf> = archives
+        .iter()
+        .map(|a| std::fs::canonicalize(a).map_err(|e| format!("{}: {e}", a.display())))
+        .collect::<Result<_, _>>()?;
+    let targets: Vec<String> = absolute.iter().map(|a| rel(a)).collect();
+    let mut args = vec!["-t".to_string(), "query".to_string()];
+    args.extend(targets.iter().cloned());
+    let archive_inputs = query_inputs(&ninja(&build, &args)?);
+    let objects: Vec<String> = archive_inputs.values().flatten().cloned().collect();
+    let mut args = vec!["-t".to_string(), "deps".to_string()];
+    args.extend(objects.iter().cloned());
+    let deps = deps_of(&ninja(&build, &args)?);
+    // Generated headers (inside build-<arch>) are judged against their own inputs.
+    let generated: Vec<String> = deps
+        .values()
+        .flatten()
+        .flatten()
+        .filter(|d| canon(d).starts_with(&build))
+        .map(|d| rel(&canon(d)))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let generated_inputs = if generated.is_empty() {
+        BTreeMap::new()
+    } else {
+        let mut args = vec!["-t".to_string(), "query".to_string()];
+        args.extend(generated.iter().cloned());
+        query_inputs(&ninja(&build, &args)?)
+    };
+    let newer = |input: &Path, than: &Path| -> Option<String> {
+        match (mtime(input), mtime(than)) {
+            (None, _) => Some(format!("{} is missing", rel(input))),
+            (_, None) => Some(format!("{} is missing", rel(than))),
+            (Some(i), Some(t)) if i > t => Some(format!("{} is newer than {}", rel(input), rel(than))),
+            _ => None,
+        }
+    };
+    let mut verdicts = HashMap::new();
+    for ((archive, target), given) in absolute.iter().zip(&targets).zip(archives) {
+        let mut why = None;
+        'objects: for obj in archive_inputs.get(target).into_iter().flatten() {
+            let obj_path = canon(obj);
+            if let Some(w) = newer(&obj_path, archive) {
+                why = Some(w);
+                break;
+            }
+            let Some(Some(headers)) = deps.get(obj) else {
+                why = Some(format!("ninja has no valid header deps for {obj}"));
+                break;
+            };
+            for h in headers {
+                let h_path = canon(h);
+                if let Some(w) = newer(&h_path, &obj_path) {
+                    why = Some(w);
+                    break 'objects;
+                }
+                if h_path.starts_with(&build) {
+                    for i in generated_inputs.get(&rel(&h_path)).into_iter().flatten() {
+                        if let Some(w) = newer(&canon(i), &h_path) {
+                            why = Some(w);
+                            break 'objects;
+                        }
+                    }
+                }
+            }
+        }
+        verdicts.insert(given.clone(), why);
+    }
+    Ok(verdicts)
 }
 
 /// The defs.rs a crate's C reference archives generate.
@@ -538,6 +735,25 @@ pub fn drift(root: &Path, arches: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ninja_query_and_deps_are_read_as_ninja_prints_them() {
+        // Captured from build-i386 on 2026-12-11.
+        let q = "sdk/lib/dxguid/libdx10guid_c.a:\n  input: C_STATIC_LIBRARY_LINKER__dx10guid_c_Debug\n    \
+                 sdk/lib/dxguid/CMakeFiles/dx10guid_c.dir/dx10guid.c.obj\n    | implicit.dep\n    \
+                 || sdk/include/psdk/d3d_idl_headers\n    || sdk/include/psdk/psdk\n  outputs:\n    reactos.cab\n";
+        let inputs = query_inputs(q);
+        assert_eq!(
+            inputs["sdk/lib/dxguid/libdx10guid_c.a"],
+            ["sdk/lib/dxguid/CMakeFiles/dx10guid_c.dir/dx10guid.c.obj", "implicit.dep"],
+            "order-only inputs and outputs are not inputs"
+        );
+        let d = "a.obj: #deps 2, deps mtime 1796891388824236981 (VALID)\n    /tmp/vibeos/x.c\n    \
+                 /tmp/vibeos/y.h\n\nb.obj: #deps 1, deps mtime 1 (STALE)\n    /tmp/vibeos/z.h\n\n";
+        let deps = deps_of(d);
+        assert_eq!(deps["a.obj"].as_deref(), Some(&["/tmp/vibeos/x.c".to_string(), "/tmp/vibeos/y.h".to_string()][..]));
+        assert_eq!(deps["b.obj"], None, "deps ninja calls STALE cannot vouch for anything");
+    }
 
     /// A minimal COFF object: one data section of `data`, the given (name, value, external)
     /// symbols, and an optional relocation count. Long names go to the string table.
