@@ -12,6 +12,22 @@
 - Then winedlls6 @ `138e3389c09`, before dx. The integrator takes dx's side in crypt32 chain.rs and unions prelude_resolve.py.
 - Check with `./vibeos-cli land-status --tip <sha>`. On landing, remove each worktree; their .responses are banked in `~/vibeos-rust-staging/banks/`.
 
+**winedlls3 cd5c8d4e4c3 BOUNCED from 339 (2026-12-10 late), held at the back of the queue.**
+Gate: /tmp/vibeos-cli/20261210-232543-T7hPt9-gate-i386+amd64+arm64 (lint-<arch> subdirs).
+Everything else in that gate was green. To fix before re-tipping:
+1. scan_flex_array_panic, on all 3 arches: indexing a `[T; 1]` bindgen flexible array member
+   bounds-checks and panics. Index through a raw pointer instead (field-manual flex-array
+   entry). Sites:
+   - dbghelp `msc::pdb_process_internal`
+   - dbghelp `pdb_virtual_unwind`
+   - gdiplus `GdipPlayMetafileRecord`
+2. scan_silent_unimplemented (from 289): the dbghelp/gdiplus/windowscodecs preludes define
+   UNIMPLEMENTED/_ONCE as nothing. Forward them the way dwrite's Wine prelude does. The
+   integrator's fix is c0a5b0deb7a, on the discarded batch branch: cherry-pick it or redo it.
+3. Merge master, run check, then re-submit.
+winedlls4 and winedlls6 don't contain winedlls3 and proceed without it. drop-mwq-waiver
+81a77f8f2e8 is gating separately as 340.
+
 **Landed today:**
 - cvc-base-fallback (318).
 - cvc-cmake-include (329, after two bounces). The amd64 MI_MAX_ZERO_BITS stays a raw-count cap of 21: Windows x64 adds 32 to the count before checking it against 53.
