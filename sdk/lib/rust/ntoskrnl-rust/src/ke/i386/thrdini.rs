@@ -521,6 +521,25 @@ pub unsafe extern "fastcall" fn KiSwapContextEntry(
     // scribbled CPU0's live locals, and CPU0's spilled OldThread became a
     // stack VA (0xf7a29c40) → IN_PAGE_ERROR on OldThread->ApcState.Process.
 
+    // NT MP protocol (2k3 i386 SwapContext / our amd64 ctxswitch.S:179): spin
+    // until the new thread's context is FULLY saved by whichever CPU last ran
+    // it, before adopting its stack.  Acquire pairs with the Release clear in
+    // KiSwapContextExit; KernelStack is read only after the spin completes.
+    // Interrupts are enabled here so IPIs (TLB shootdown) stay serviceable.
+    #[cfg(feature = "smp")]
+    {
+        let busy = core::sync::atomic::AtomicU8::from_ptr(
+            core::ptr::addr_of_mut!((*NewThread).SwapBusy),
+        );
+        while busy.load(core::sync::atomic::Ordering::Acquire) != 0 {
+            core::hint::spin_loop();
+        }
+    }
+
+    // Read the new thread's NPX state only AFTER the spin: until its last processor
+    // clears SwapBusy that processor may still be flushing this thread's FPU state
+    // (NpxState LOADED -> NOT_LOADED), and a stale LOADED would leave CR0.TS clear
+    // here, so the thread would run on this processor's foreign FPU registers.
     _disable();
 
     Cr0 = __readcr0();
@@ -566,20 +585,6 @@ pub unsafe extern "fastcall" fn KiSwapContextEntry(
 
     _enable();
 
-    // NT MP protocol (2k3 i386 SwapContext / our amd64 ctxswitch.S:179): spin
-    // until the new thread's context is FULLY saved by whichever CPU last ran
-    // it, before adopting its stack.  Acquire pairs with the Release clear in
-    // KiSwapContextExit; KernelStack is read only after the spin completes.
-    // Interrupts are enabled here so IPIs (TLB shootdown) stay serviceable.
-    #[cfg(feature = "smp")]
-    {
-        let busy = core::sync::atomic::AtomicU8::from_ptr(
-            core::ptr::addr_of_mut!((*NewThread).SwapBusy),
-        );
-        while busy.load(core::sync::atomic::Ordering::Acquire) != 0 {
-            core::hint::spin_loop();
-        }
-    }
 
     KiSwitchThreads(OldThread, (*NewThread).KernelStack as PKTHREAD);
 }

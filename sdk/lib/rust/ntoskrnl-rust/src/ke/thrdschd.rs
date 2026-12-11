@@ -176,6 +176,15 @@ pub unsafe fn ki_idle_schedule(Prcb: PKPRCB) -> PKTHREAD {
                     if (*Thread).Affinity & (*Prcb).SetMember == 0 {
                         continue;
                     }
+                    // A thread still SwapBusy is one its last processor queued while
+                    // switching away from it (preemption queues the outgoing thread
+                    // before the swap completes). Leave it: that processor is about to
+                    // be free to run it, and taking it here would make this idle
+                    // processor wait out the other's switch. It retries next pass.
+                    if core::ptr::read_volatile(core::ptr::addr_of!((*Thread).SwapBusy)) != 0 {
+                        contended = true;
+                        continue;
+                    }
                     if KiTryThreadLock(Thread) != 0 {
                         contended = true;
                         continue;
