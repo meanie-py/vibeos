@@ -30,6 +30,15 @@ worker/exited/none_long, take their sampled peaks (server-side rustc included) a
 the 4 GiB floor in admission.rs `estimate_with`, and bring the floor change to
 control-plane as a separate step with that data. Don't touch the floor before then.
 
+**Also next (integrator's mechanism request, 2026-12-11):** give `scan_silent_unimplemented`
+a `--fix` (or a `tools/codegen` command) that rewrites a stale prelude's silent
+`UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }` pair into the form profile_derive emits since
+c680425cb6c: `WINE_UNIMPLEMENTED` for wine/debug.h modules, else `UNIMPLEMENTED`, plus the
+once-guarded `_ONCE` line. Choose Wine vs ReactOS the way profile_derive does. Lanes
+branched before c680425cb6c are red on it (winedlls3/4/6, fex vfw, d3dx9), and the
+integrator is hand-fixing each batch (c0a5b0deb7a, 4c8b1c37b0d) with a one-off script
+(/tmp/claude-1000/s/240783192009/scratchpad/fix_silent_unimpl.py; ask for it if /tmp lost it).
+
 Still owed and blocked: the MCFG-skip reason row in flipped-drift-queue.md waits on
 upstream-sync-2 landing (the file is not on master).
 
