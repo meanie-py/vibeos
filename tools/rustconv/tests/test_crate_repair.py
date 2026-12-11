@@ -5599,3 +5599,21 @@ def test_a_str_literal_for_a_c_char_pointer_becomes_its_nul_terminated_bytes():
         'b"[mpr] x %S\\n\\0".as_ptr() as *const i8',
         'b"done\\0".as_ptr() as *mut u8',
     ]
+
+
+def test_a_constant_expression_operand_is_cast_not_the_signed_side():
+    # vbscript lex: `sign * e + exp > INT_MAX / 100` -- rustc blames `INT_MAX / 100` (u32, the
+    # bindgen type of the #define). The constant side must take the signed type; promoting the
+    # signed side to u32 made every negative exponent huge and rejected `56.789e-2` at runtime.
+    from rustconv.crate_repair import _constant_expression_value
+
+    consts = {"INT_MAX": 2147483647, "A": 1, "B": 4}
+    assert _constant_expression_value("INT_MAX / 100", consts) == 21474836
+    assert _constant_expression_value("(A | B) << 2", consts) == 20
+    assert _constant_expression_value("-7 / A", consts) == -7
+    assert _constant_expression_value("(0 - 7) / B", consts) == -1  # C truncates toward zero
+    assert _constant_expression_value("100u32 * A", consts) == 100
+    assert _constant_expression_value("42", consts) is None  # no named constant
+    assert _constant_expression_value("x / 100", consts) is None  # unknown name
+    assert _constant_expression_value("f(A)", consts) is None
+    assert _constant_expression_value("A / 0", consts) is None

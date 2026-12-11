@@ -5264,7 +5264,8 @@ unsafe extern "C" fn Global_CreateObject(
         hres = IUnknown_QueryInterface(
             obj,
             core::ptr::addr_of!(IID_IDispatch),
-            V_DISPATCH!(res) as *mut *mut ::core::ffi::c_void,
+            // C: (void**)&V_DISPATCH(res) -- the field's ADDRESS; its value is still NULL here.
+            core::ptr::addr_of_mut!(V_DISPATCH!(res)) as *mut *mut ::core::ffi::c_void,
         );
         if hres < 0 as HRESULT {
             return hres;

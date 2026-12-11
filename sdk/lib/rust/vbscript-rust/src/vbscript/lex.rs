@@ -945,7 +945,7 @@ unsafe extern "C" fn parse_numeric_literal(
                 return tDouble as ::core::ffi::c_int;
             }
 
-            if (sign * e + exp) as u32 > INT_MAX / 100 {
+            if sign * e + exp > ((INT_MAX / 100) as i32) {
                 FIXME!("Invalid numeric literal\n");
                 return 0;
             }

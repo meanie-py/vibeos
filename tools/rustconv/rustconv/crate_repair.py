@@ -8754,6 +8754,51 @@ def _infer_constant_cast(
     )
 
 
+def _constant_expression_value(text: str, constants: Mapping[str, int]) -> int | None:
+    """The value of `text` when it is integer arithmetic over KNOWN constants and literals
+    only (`INT_MAX / 100`, `(A | B) << 2`), else None. C semantics: `/` and `%` truncate
+    toward zero. Anything else (a call, a field, a cast, an unknown name) is not proven."""
+    import ast
+
+    src = re.sub(r"\b(0[xX][0-9a-fA-F_]+|\d[\d_]*)(?:[iu](?:8|16|32|64|size))?\b", r"\1", text)
+    try:
+        tree = ast.parse(src, mode="eval")
+    except SyntaxError:
+        return None
+    if not any(isinstance(n, ast.Name) for n in ast.walk(tree)):
+        return None  # a bare literal is not a NAMED constant; other rules own it
+
+    def ev(n: ast.AST) -> int:
+        if isinstance(n, ast.Expression):
+            return ev(n.body)
+        if isinstance(n, ast.Constant) and type(n.value) is int:
+            return n.value
+        if isinstance(n, ast.Name) and n.id in constants:
+            return constants[n.id]
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd, ast.Invert)):
+            v = ev(n.operand)
+            return -v if isinstance(n.op, ast.USub) else (~v if isinstance(n.op, ast.Invert) else v)
+        if isinstance(n, ast.BinOp):
+            a, b = ev(n.left), ev(n.right)
+            if isinstance(n.op, (ast.Div, ast.FloorDiv, ast.Mod)):
+                if b == 0:
+                    raise ValueError
+                q = abs(a) // abs(b) * (1 if (a >= 0) == (b >= 0) else -1)
+                return a - q * b if isinstance(n.op, ast.Mod) else q
+            ops = {ast.Add: a + b, ast.Sub: a - b, ast.Mult: a * b, ast.BitOr: a | b,
+                   ast.BitAnd: a & b, ast.BitXor: a ^ b}
+            if type(n.op) in ops:
+                return ops[type(n.op)]
+            if isinstance(n.op, (ast.LShift, ast.RShift)) and 0 <= b < 64:
+                return a << b if isinstance(n.op, ast.LShift) else a >> b
+        raise ValueError
+
+    try:
+        return ev(tree)
+    except (ValueError, RecursionError):
+        return None
+
+
 def _constant_operand_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -8788,6 +8833,15 @@ def _constant_operand_rule(
         if baked is not None:
             name = baked.group(1)
         value = ctx.constants.get(name)
+        is_expr = False
+        if value is None and baked is None:
+            # rustc blames the narrowest disagreeing operand, which can be a constant
+            # EXPRESSION: vbscript's lexer `sign * e + exp > INT_MAX / 100` flagged all of
+            # `INT_MAX / 100` (u32, bindgen's type for the #define) against the i32 side. Left
+            # unclaimed, the comparison rule promoted the SIGNED side to u32, so every negative
+            # exponent (`56.789e-2`) read as huge and the literal was rejected at runtime.
+            value = _constant_expression_value(name, ctx.constants)
+            is_expr = value is not None
         bounds = _int_range(expected, ctx.width)
         if value is None or bounds is None or not bounds[0] <= value <= bounds[1]:
             continue
@@ -8811,7 +8865,7 @@ def _constant_operand_rule(
                 # A 64-bit or pointer-sized want is usually a width-varying alias (WPARAM is
                 # u64 on amd64, u32 on i386): `as _` lets each target's context say, where
                 # `as u64` broke every i386 `wParam == (VK_ESCAPE as u64)`.
-                replacement=f"({name} as {target})",
+                replacement=f"(({name}) as {target})" if is_expr else f"({name} as {target})",
                 rule=RULE_CONST_OPERAND,
                 authority=(
                     f"`{name}` is the constant {value}, which `{expected}` holds exactly; C "
