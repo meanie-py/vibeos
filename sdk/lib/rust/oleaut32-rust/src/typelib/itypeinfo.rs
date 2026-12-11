@@ -14,7 +14,7 @@ use super::super::olesys::*;
 use super::data::*;
 use super::data::{ERR, FIXME, TRACE, WARN};
 use super::dispcall::DispCallFunc;
-use super::sltg::SAFEARRAY;
+use com_sys::SAFEARRAY; // the host layout (the SLTG on-disk one is sltg::SLTG_SAFEARRAY)
 use super::sys::*;
 use super::{DISPATCH_HREF_MASK, DISPATCH_HREF_OFFSET};
 
@@ -1957,7 +1957,8 @@ unsafe extern "system" fn ITypeInfo_fnInvoke(
 
     /* not found, look for it in inherited interfaces */
     ((*(*iface).lpVtbl).GetTypeKind)(iface, &raw mut type_kind);
-    if type_kind == TKIND_INTERFACE || type_kind == TKIND_DISPATCH {
+    // wine-11.19: a coclass's members are found through its implemented interfaces too.
+    if type_kind == TKIND_INTERFACE || type_kind == TKIND_DISPATCH || type_kind == TKIND_COCLASS {
         if !(*This).impltypes.is_null() {
             /* recursive search */
             let mut pTInfo: *mut ITypeInfo = null_mut();

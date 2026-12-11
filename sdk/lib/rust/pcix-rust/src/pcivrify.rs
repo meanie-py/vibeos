@@ -108,7 +108,7 @@ pub unsafe extern "system" fn PciVerifierProfileChangeCallback(
     Context: *mut core::ffi::c_void,
 ) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const i8,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const i8,
         b"PciVerifierProfileChangeCallback\0" as *const u8 as *const i8,
         b"drivers/bus/pcix/pcivrify.c\0" as *const u8
             as *const i8,

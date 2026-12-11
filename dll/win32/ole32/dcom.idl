@@ -22,6 +22,9 @@
 #pragma makedep proxy
 #pragma makedep register
 
+#ifndef __REACTOS__ /* see IRemUnknownN below */
+#include "hstring.idl"
+#endif
 #include "wine/orpc.idl"
 
 [
@@ -81,6 +84,68 @@ interface IRemUnknown2 : IRemUnknown
     [out, size_is(cIids)] HRESULT *phr,
     [out, size_is(cIids)] MInterfacePointer **ppMIF);
 }
+
+#ifndef __REACTOS__
+/* wine-11.19's IRemUnknownN (the Windows 8 DCOM remote-unknown) passes an HSTRING, so its
+ * generated proxy needs the HSTRING_User* marshalers. Wine's ole32 gets those from combase,
+ * which ReactOS's ole32 does not link. IRundown (also new in 11.19) derives from it.
+ * Nothing here implements or calls either, so both stay out of this build (ole32.dll was
+ * undefined HSTRING_UserSize & co.). */
+[
+  object,
+  uuid(0000013C-0000-0000-C000-000000000046)
+]
+interface IRemUnknownN : IRemUnknown2
+{
+  const DWORD IRUF_CONVERTTOWEAK = 0x01;
+  const DWORD IRUF_CONVERTTOSTRONG = 0x02;
+  const DWORD IRUF_DISCONNECTIFLASTSTRONG = 0x04;
+
+  typedef struct tagXAptCallback
+  {
+    DWORD64 pfnCallback;
+    DWORD64 pParam;
+    DWORD64 pServerCtx;
+    DWORD64 pUnk;
+    GUID iid;
+    INT iMethod;
+    GUID guidProcessSecret;
+  } XAptCallback;
+
+  HRESULT AcknowledgeMarshalingSets(
+    [in] WORD cMarshalingSets,
+    [in, size_is(cMarshalingSets)] DWORD64 *pMarshalingSets);
+
+  HRESULT RemChangeRef(
+    [in] DWORD flags,
+    [in] WORD cInterfaceRefs,
+    [in, size_is(cInterfaceRefs)] REMINTERFACEREF InterfaceRefs[]);
+
+  HRESULT DoCallback(
+    [in] XAptCallback *pCallbackData);
+
+  HRESULT DoNonreentrantCallback(
+    [in] XAptCallback *pCallbackData);
+
+  HRESULT GetInterfaceNameFromIPID(
+    [in] REFIPID ripid,
+    [out] HSTRING *interfaceName);
+}
+
+[
+  object,
+  uuid(00000134-0000-0000-C000-000000000046),
+]
+interface IRundown : IRemUnknownN
+{
+  const DWORD MAX_OID_RUNDOWNS_PER_CALL = 100;
+
+  HRESULT RundownOid(
+    [in, range(1, MAX_OID_RUNDOWNS_PER_CALL)] DWORD cOid,
+    [in, size_is(cOid)] OID aOid[],
+    [out, size_is(cOid)] BYTE aRundownStatus[]);
+}
+#endif /* __REACTOS__ */
 
 [
   uuid(99fcfec4-5260-101b-bbcb-00aa0021347a),

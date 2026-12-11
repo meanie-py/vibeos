@@ -4,7 +4,7 @@
 cmake's windres, C and ASM rules. `Linker::rc` / `Linker::c_compiled` and the shared C
 libraries' recipes (`../clibs/<arch>/<target>.recipe`) complete them with each compile's own
 includes, flags and defines, for every such compile, cmake build or not
-(docs/engineering/cargo-drive-plan.md, rungs 4 and 6). Regenerate with
+(docs/engineering/active-lanes/cargo-drive-plan.md, rungs 4 and 6). Regenerate with
 `python3 tools/cargo_cell_gen.py --rc-template` / `--c-template`.
 
 A `c_from_compile_db(<target>, sources)` library replays cmake's compile_commands.json in a

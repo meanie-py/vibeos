@@ -155,10 +155,47 @@ def banked_elsewhere(units: list[Path], names: set[str], repo: Path) -> dict[Pat
     return found
 
 
+def staging_root() -> Path:
+    return Path(os.environ.get("VIBEOS_RUST_STAGING", str(Path.home() / "vibeos-rust-staging")))
+
+
+def units_banked_elsewhere(
+    units: list[Path], repo: Path, *, banks: list[Path] | None = None, staging: Path | None = None
+) -> dict[Path, list[str]]:
+    """Where a module's units were already bought: before paying, not after a miss.
+
+    Every sibling worktree's bank namespace a unit owns (same `.source` claim, or none) with
+    at least one banked body, plus `~/vibeos-rust-staging/<dir>*` for the unit's module dir.
+    avifil32 was nearly bought twice (2026-12-09): its 11 runs were banked in
+    vibeos-conformance, and the only pre-buy check was a person remembering to look.
+    Returns {sibling root or staging dir: [namespace or entry names]}; empty means fresh.
+    """
+    bases = namespace_bases(units)
+    found: dict[Path, list[str]] = {}
+    for bank in sibling_bank_dirs(repo) if banks is None else banks:
+        if not bank.is_dir():
+            continue
+        for d in sorted(p for p in bank.iterdir() if p.is_dir()):
+            base = next((b for b in bases if _owns(d.name, b)), None)
+            if base is None or not _same_source(_claim(d), str(bases[base]), repo):
+                continue
+            if _load(d / MANIFEST):
+                found.setdefault(bank.parent.parent.parent, []).append(d.name)
+    stage = staging_root() if staging is None else staging
+    mods = sorted({u.parent.name for u in units})
+    if stage.is_dir():
+        for p in sorted(stage.iterdir()):
+            if any(p.name == m or p.name.startswith((m + "-", m + "_")) for m in mods):
+                found.setdefault(stage, []).append(p.name)
+    return found
+
+
 __all__ = [
     "ImportReport",
     "banked_elsewhere",
     "import_banks",
     "namespace_bases",
     "sibling_bank_dirs",
+    "staging_root",
+    "units_banked_elsewhere",
 ]

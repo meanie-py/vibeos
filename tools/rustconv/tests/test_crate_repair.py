@@ -4074,6 +4074,43 @@ def test_a_c_switch_break_closing_a_match_arm_is_dropped():
     )
 
 
+def _unit_value(src: bytes, value: bytes) -> dict:
+    at = src.index(value)
+    return _diag(
+        "mismatched types",
+        spans=[_span("src/s.rs", at, at + len(value), is_primary=True,
+                     label="expected `()`, found integer")],
+    )
+
+
+def test_a_c_assignment_compared_reads_the_assigned_value_back():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # dmime audiopath.c: `if (FAILED(hr = parse(..)))` -> `(hr = parse(x)) < 0`.
+    src = b"fn f() { if (hr = parse(x)) < 0 { return; } }\n"
+    plan = propose_edits(
+        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        rules=[RULE_OBJECT_DEREF],
+    )
+    assert len(plan.edits) == 1
+    e = plan.edits[0]
+    assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"fn f() { if { hr = parse(x); hr } < 0 { return; } }\n"
+    )
+
+
+def test_an_assignment_to_a_place_with_a_call_stays_red():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # `(*get()).x = v` would evaluate get() twice if read back.
+    src = b"fn f() { if ((*get()).x = v) == 0 {} }\n"
+    plan = propose_edits(
+        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        rules=[RULE_OBJECT_DEREF],
+    )
+    assert not plan.edits
+
+
 def test_a_break_deeper_in_the_arm_stays_red():
     from rustconv.crate_repair import RULE_OBJECT_DEREF
 
@@ -4688,6 +4725,62 @@ def test_a_type_taking_macro_called_as_a_generic_fn_becomes_a_macro_call():
     bare = b"    M_INIT(x);\n"
     d["spans"][0]["byte_end"] = lo + 6
     assert _turbofish_macro_rule(d, lambda f: bare, _Ctx(target="i386", width=32))[2] is False
+
+
+def _slot_mutability(src: bytes, name: bytes, expected: str) -> dict:
+    at = src.index(b"Some(" + name) + len(b"Some(")
+    return _diag(
+        "mismatched types",
+        spans=[_span("src/s.rs", at, at + len(name), is_primary=True,
+                     label="types differ in mutability")],
+        children=[{"message": f"expected fn pointer `{expected}`\n   found fn item `...`",
+                   "level": "note", "spans": [], "children": []}],
+    )
+
+
+def _apply(src: bytes, edits) -> bytes:
+    for e in sorted(edits, key=lambda e: e.byte_start, reverse=True):
+        src = src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :]
+    return src
+
+
+def test_a_vtable_slot_retypes_a_const_pointer_param_to_mut():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # dpnet peer.c: `IDirectPlay8Address * const pHostAddr` (a const POINTER to a mutable
+    # object) came back `*const IDirectPlay8Address`; the slot says `*mut`. The note resolves
+    # aliases (`*mut u32` for DPNHANDLE), so only the pointer prefix is taken from it.
+    src = (
+        b"unsafe extern \"system\" fn Connect(\n"
+        b"    iface: *mut IPeer,\n"
+        b"    desc: *const DESC,\n"
+        b"    host: *const IAddr,\n"
+        b"    handle: *const DPNHANDLE,\n"
+        b"    flags: DWORD,\n"
+        b") -> HRESULT { 0 }\n"
+        b"static V: Vtbl = Vtbl { Connect: Some(Connect) };\n"
+    )
+    diag = _slot_mutability(
+        src, b"Connect", 'unsafe extern "system" fn(_, _, *mut types_arch::IAddr, *mut u32, _) -> _'
+    )
+    plan = propose_edits([diag], _reader({"src/s.rs": src}), target="amd64",
+                         rules=[RULE_OBJECT_DEREF])
+    assert _apply(src, plan.edits) == src.replace(
+        b"host: *const IAddr", b"host: *mut IAddr"
+    ).replace(b"handle: *const DPNHANDLE", b"handle: *mut DPNHANDLE")
+
+
+def test_a_vtable_slot_at_another_pointer_depth_stays_red():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    src = (
+        b"unsafe extern \"system\" fn Get(iface: *mut I, out: *const *const T) -> HRESULT { 0 }\n"
+        b"static V: Vtbl = Vtbl { Get: Some(Get) };\n"
+    )
+    diag = _slot_mutability(src, b"Get", 'unsafe extern "system" fn(_, *mut T) -> _')
+    plan = propose_edits([diag], _reader({"src/s.rs": src}), target="amd64",
+                         rules=[RULE_OBJECT_DEREF])
+    assert not plan.edits
 
 
 def test_a_raw_pointer_index_is_c_pointer_arithmetic():
@@ -5449,3 +5542,43 @@ def test_some_of_an_object_where_its_address_is_wanted_becomes_addr_of():
         rules=(RULE_OPTION_FOR_ADDRESS,),
     )
     assert [e.replacement for e in plan.edits] == ["core::ptr::addr_of!(M__A)"]
+
+
+def test_a_str_literal_for_a_c_char_pointer_becomes_its_nul_terminated_bytes():
+    from rustconv.crate_repair import RULE_STR_LITERAL_C_STRING, propose_edits
+
+    src = 'fn f() { DbgPrint("[mpr] x %S\\n", p); g("caf\\u{e9}"); h("done\\0"); }'.encode()
+
+    def diag(lit, msg):
+        at = src.index(lit)
+        return {
+            "level": "error",
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(lit),
+                    "is_primary": True,
+                    "label": msg,
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [
+            diag(b'"[mpr] x %S\\n"', "expected `*const i8`, found `&str`"),
+            # Not ASCII-spellable as a byte string: declined.
+            diag(b'"caf\\u{e9}"', "expected `*const i8`, found `&str`"),
+            # Already NUL-terminated: no second NUL.
+            diag(b'"done\\0"', "expected `*mut u8`, found `&'static str`"),
+        ],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_STR_LITERAL_C_STRING,),
+    )
+    assert [e.replacement for e in plan.edits] == [
+        'b"[mpr] x %S\\n\\0".as_ptr() as *const i8',
+        'b"done\\0".as_ptr() as *mut u8',
+    ]

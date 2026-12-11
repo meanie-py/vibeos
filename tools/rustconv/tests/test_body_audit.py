@@ -460,3 +460,33 @@ pub unsafe extern "system" fn F(b: LPWSTR, a: LPCWSTR, x: LPCWSTR) {
 }
 """
     assert _run(tmp_path, c, rust) == {}
+
+
+def test_a_never_compiled_arm_the_rust_runs_is_revived(tmp_path):
+    """cryptui's PSPCB_RELEASE: Wine's `ImageList_Destroy` sits in `#ifndef __REACTOS__`, and
+    the port called it anyway (on the wrong object, too). `if false { .. }` stays faithful."""
+    c = """
+UINT CALLBACK release(HWND hwnd, UINT msg, struct data *data)
+{
+#ifndef __REACTOS__
+    ImageList_Destroy(data->imageList);
+#endif
+    free(data);
+    return 0;
+}
+"""
+    rust = """
+pub unsafe extern "system" fn release(hwnd: HWND, msg: UINT, data: *mut data) -> UINT {
+    ImageList_Destroy((*data).imageList);
+    free(data as *mut c_void);
+    0
+}
+"""
+    got = _run(tmp_path, c, rust)
+    assert got["release"].severity == "high"
+    assert got["release"].revived == ["ImageList_Destroy"]
+    faithful = rust.replace(
+        "    ImageList_Destroy((*data).imageList);",
+        "    if false {\n        ImageList_Destroy((*data).imageList);\n    }",
+    )
+    assert "release" not in _run(tmp_path, c, faithful)

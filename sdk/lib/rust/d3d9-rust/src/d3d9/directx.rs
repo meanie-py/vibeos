@@ -769,36 +769,27 @@ unsafe extern "system" fn d3d9_GetAdapterLUID(
     return hr;
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3d9_init(
-    d3d9: *mut d3d9,
-    extended: BOOL,
-    d3d9on12: BOOL,
-) -> BOOL {
-    let mut flags: DWORD = (WINED3D_PRESENT_CONVERSION
-        | WINED3D_HANDLE_RESTORE
-        | WINED3D_PIXEL_CENTER_INTEGER
-        | WINED3D_SRGB_READ_WRITE_CONTROL
-        | WINED3D_LEGACY_UNBOUND_RESOURCE_COLOR
-        | WINED3D_NO_PRIMITIVE_RESTART
-        | WINED3D_LEGACY_CUBEMAP_FILTERING
-        | WINED3D_NORMALIZED_DEPTH_BIAS
-        | WINED3D_NO_DRAW_INDIRECT) as DWORD;
-    let mut adapter_idx: ::core::ffi::c_uint = 0;
-    let mut output_idx: ::core::ffi::c_uint = 0;
-    let mut adapter_count: ::core::ffi::c_uint = 0;
+pub unsafe extern "C" fn d3d9_init(d3d9: *mut d3d9, extended: BOOL, d3d9on12: BOOL) -> BOOL {
+    let mut flags: DWORD = (WINED3D_LEGACY as DWORD)
+        | (WINED3D_PRESENT_CONVERSION as DWORD)
+        | (WINED3D_HANDLE_RESTORE as DWORD)
+        | (WINED3D_SRGB_READ_WRITE_CONTROL as DWORD)
+        | (WINED3D_NORMALIZED_DEPTH_BIAS as DWORD);
+    let mut adapter_idx: ::core::ffi::c_uint;
+    let mut output_idx: ::core::ffi::c_uint;
+    let mut adapter_count: ::core::ffi::c_uint;
     let mut output_count: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    let mut wined3d_adapter: *mut wined3d_adapter = ::core::ptr::null_mut::<wined3d_adapter>();
+    let mut wined3d_adapter: *mut wined3d_adapter;
 
     if extended != 0 {
         flags |= WINED3D_RESTORE_MODE_ON_ACTIVATE as DWORD;
     }
 
-    (*d3d9).IDirect3D9Ex_iface.lpVtbl =
-        core::ptr::addr_of!(d3d9_vtbl) as *const IDirect3D9ExVtbl;
+    (*d3d9).IDirect3D9Ex_iface.lpVtbl = &raw const d3d9_vtbl as *const IDirect3D9ExVtbl;
     (*d3d9).refcount = 1 as LONG;
 
     wined3d_mutex_lock();
-    (*d3d9).wined3d = wined3d_create(flags);
+    (*d3d9).wined3d = wined3d_create(flags as uint32_t);
     if (*d3d9).wined3d.is_null() {
         wined3d_mutex_unlock();
         return FALSE as BOOL;
@@ -813,8 +804,8 @@ pub unsafe extern "C" fn d3d9_init(
     }
 
     (*d3d9).wined3d_outputs = calloc(
-        (output_count as usize) as _,
-        (::core::mem::size_of::<*mut wined3d_output>() as usize) as _,
+        (output_count as size_t) as _,
+        (::core::mem::size_of::<*mut wined3d_output>() as size_t) as _,
     ) as *mut *mut wined3d_output;
     if (*d3d9).wined3d_outputs.is_null() {
         wined3d_decref((*d3d9).wined3d);
@@ -829,10 +820,10 @@ pub unsafe extern "C" fn d3d9_init(
         output_count = wined3d_adapter_get_output_count(wined3d_adapter);
         output_idx = 0 as ::core::ffi::c_uint;
         while output_idx < output_count {
-            let slot: *mut *mut wined3d_output = (*d3d9)
+            *(*d3d9)
                 .wined3d_outputs
-                .offset((*d3d9).wined3d_output_count as isize);
-            *slot = wined3d_adapter_get_output(wined3d_adapter, output_idx);
+                .offset((*d3d9).wined3d_output_count as isize) =
+                    wined3d_adapter_get_output(wined3d_adapter, output_idx);
             (*d3d9).wined3d_output_count = (*d3d9).wined3d_output_count.wrapping_add(1);
             output_idx = output_idx.wrapping_add(1);
         }

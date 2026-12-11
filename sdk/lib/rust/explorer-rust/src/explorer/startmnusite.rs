@@ -15,6 +15,30 @@ use crate::explorer::util::{FindSubMenu, GetAdvancedBool, GetCurrentLoggedOnUser
 use winsrv_sys::w;
 use winsrv_sys::winsrv::*;
 
+// ShowUndockMenuItem (upstream d08a581eb1d): setupapi's CM_Is_Dock_Station_Present
+// (cfgmgr32.h, WINAPI) and shell32's ordinal-only SHTestTokenPrivilegeW (#236).
+extern "system" {
+    fn CM_Is_Dock_Station_Present(pbPresent: *mut BOOL) -> DWORD;
+    fn SHTestTokenPrivilegeW(hToken: HANDLE, lpName: LPCWSTR) -> BOOL;
+}
+/// shlobj.h: REST_NOUSERNAMEINSTARTPANEL (0x40000062) + 5 (NOMYCOMPUTERICON, NOSMNETWORKPLACES,
+/// NOSMPINNEDLIST, NOSMMYMUSIC, then this). It was + 4, which is REST_NOSMMYMUSIC: the undock
+/// item then obeyed the "no My Music" policy instead of "no eject PC".
+const REST_NOSMEJECTPC: u32 = 0x4000_0067;
+const SM_REMOTESESSION: i32 = 0x1000;
+
+/// Offer "Undock Computer" only on a docked machine whose user may undock, outside a
+/// remote session and the "no eject PC" policy.
+unsafe fn ShowUndockMenuItem() -> BOOL {
+    // The C leaves bPresent uninitialised if the call fails; start it FALSE.
+    let mut bPresent: BOOL = 0;
+    CM_Is_Dock_Station_Present(&mut bPresent);
+    (bPresent != 0
+        && SHRestricted(REST_NOSMEJECTPC) == 0
+        && SHTestTokenPrivilegeW(core::ptr::null_mut(), w!("SeUndockPrivilege").as_ptr()) != 0
+        && GetSystemMetrics(SM_REMOTESESSION) == 0) as BOOL
+}
+
 // Tray_OnStartMenuDismissed is still C++ (traywnd.cpp); FormatMenuString is the
 // C-variadic shell (util_vararg.cpp) — declared with the one concrete arg the
 // call site uses (cdecl-compatible with the variadic definition).
@@ -298,9 +322,11 @@ unsafe extern "system" fn tp_AppendMenu(this: *mut ITrayPriv, phMenu: *mut HMENU
         uLastItemsCount -= 1;
     }
 
-    // Undock computer (ShowUndockMenuItem always FALSE)
-    DeleteMenu(hMenu, IDM_UNDOCKCOMPUTER, MF_BYCOMMAND);
-    uLastItemsCount -= 1;
+    // Undock computer
+    if ShowUndockMenuItem() == 0 {
+        DeleteMenu(hMenu, IDM_UNDOCKCOMPUTER, MF_BYCOMMAND);
+        uLastItemsCount -= 1;
+    }
 
     // Shut down
     if SHRestricted(REST_NOCLOSE) != 0 {

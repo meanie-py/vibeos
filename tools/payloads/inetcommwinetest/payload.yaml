@@ -1,0 +1,30 @@
+# Wine's inetcomm conformance suite, run by the apitest sweep runner.
+#
+# inetcomm's C TUs are Rust (inetcomm-rust, 2026-12-10); smoke reaches none of
+# its MIME message/body/allocator objects and MIME internationalization. Wine's own suite is the oracle.
+# Before/after: payload `inetcommwinetestc` runs this same list on a boot whose system32\inetcomm.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at inetcomm (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: inetcommwinetest
+description: Wine inetcomm conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests inetcomm && bash tools/payloads/inetcommwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/inetcommwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/inetcommwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/inetcommwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/inetcomm/inetcomm_winetest.exe
+    dest: bin/inetcomm_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

@@ -1619,9 +1619,11 @@ pub const D3D11_STANDARD_VERTEX_ELEMENT_COUNT: u32 = 32;
 pub const D3D11_STANDARD_VERTEX_TOTAL_COMPONENT_COUNT: u32 = 64;
 pub const D3D11_1_UAV_SLOT_COUNT: u32 = 64;
 pub const D3D11_2_TILED_RESOURCE_TILE_SIZE_IN_BYTES: u32 = 65536;
+pub const D3D11_FILTER_REDUCTION_TYPE_SHIFT: u32 = 7;
 pub const D3D11_MIN_FILTER_SHIFT: u32 = 4;
 pub const D3D11_MAG_FILTER_SHIFT: u32 = 2;
 pub const D3D11_MIP_FILTER_SHIFT: u32 = 0;
+pub const D3D11_FILTER_REDUCTION_TYPE_MASK: u32 = 3;
 pub const D3D11_FILTER_TYPE_MASK: u32 = 3;
 pub const D3D11_COMPARISON_FILTERING_BIT: u32 = 128;
 pub const D3D11_ANISOTROPIC_FILTERING_BIT: u32 = 64;
@@ -1914,6 +1916,9 @@ pub const WINED3D_SWAPCHAIN_REGISTER_STATE: u32 = 131072;
 pub const WINED3D_SWAPCHAIN_NO_WINDOW_CHANGES: u32 = 262144;
 pub const WINED3D_SWAPCHAIN_RESTORE_WINDOW_STATE: u32 = 524288;
 pub const WINED3D_SWAPCHAIN_REGISTER_TOPMOST_TIMER: u32 = 1048576;
+pub const WINED3D_SWAPCHAIN_ALLOW_MS_LOCKABLE_BACKBUFFER: u32 = 2097152;
+pub const WINED3D_SWAPCHAIN_FRAME_LATENCY_WAITABLE_OBJECT: u32 = 4194304;
+pub const WINED3D_SWAPCHAIN_REPORT_OCCLUSION: u32 = 8388608;
 pub const WINED3DDP_MAXTEXCOORD: u32 = 8;
 pub const WINED3D_BIND_VERTEX_BUFFER: u32 = 1;
 pub const WINED3D_BIND_INDEX_BUFFER: u32 = 2;
@@ -1924,6 +1929,8 @@ pub const WINED3D_BIND_RENDER_TARGET: u32 = 32;
 pub const WINED3D_BIND_DEPTH_STENCIL: u32 = 64;
 pub const WINED3D_BIND_UNORDERED_ACCESS: u32 = 128;
 pub const WINED3D_BIND_INDIRECT_BUFFER: u32 = 256;
+pub const WINED3D_BIND_DECODER_OUTPUT: u32 = 512;
+pub const WINED3D_BIND_DECODER_SRC: u32 = 2147483648;
 pub const WINED3DUSAGE_SOFTWAREPROCESSING: u32 = 16;
 pub const WINED3DUSAGE_DONOTCLIP: u32 = 32;
 pub const WINED3DUSAGE_POINTS: u32 = 64;
@@ -1936,6 +1943,10 @@ pub const WINED3DUSAGE_RESTRICT_SHARED_RESOURCE: u32 = 8192;
 pub const WINED3DUSAGE_DMAP: u32 = 16384;
 pub const WINED3DUSAGE_TEXTAPI: u32 = 268435456;
 pub const WINED3DUSAGE_MASK: u32 = 268467184;
+pub const WINED3DUSAGE_SHARED: u32 = 1;
+pub const WINED3DUSAGE_SHARED_NT_HANDLE: u32 = 2;
+pub const WINED3DUSAGE_SHARED_KEYED_MUTEX: u32 = 4;
+pub const WINED3DUSAGE_GENERATE_MIPMAPS: u32 = 8;
 pub const WINED3DUSAGE_SCRATCH: u32 = 4194304;
 pub const WINED3DUSAGE_CS: u32 = 8388608;
 pub const WINED3DUSAGE_LEGACY_CUBEMAP: u32 = 16777216;
@@ -2285,14 +2296,10 @@ pub const WINED3D_PRESENT_CONVERSION: u32 = 8;
 pub const WINED3D_RESTORE_MODE_ON_ACTIVATE: u32 = 16;
 pub const WINED3D_FOCUS_MESSAGES: u32 = 32;
 pub const WINED3D_HANDLE_RESTORE: u32 = 64;
-pub const WINED3D_PIXEL_CENTER_INTEGER: u32 = 128;
+pub const WINED3D_LEGACY: u32 = 128;
 pub const WINED3D_LEGACY_FFP_LIGHTING: u32 = 256;
 pub const WINED3D_SRGB_READ_WRITE_CONTROL: u32 = 512;
-pub const WINED3D_LEGACY_UNBOUND_RESOURCE_COLOR: u32 = 1024;
-pub const WINED3D_NO_PRIMITIVE_RESTART: u32 = 2048;
-pub const WINED3D_LEGACY_CUBEMAP_FILTERING: u32 = 4096;
 pub const WINED3D_NORMALIZED_DEPTH_BIAS: u32 = 8192;
-pub const WINED3D_NO_DRAW_INDIRECT: u32 = 16384;
 pub const WINED3D_RESZ_CODE: u32 = 2141212672;
 pub const WINED3D_CKEY_DST_BLT: u32 = 2;
 pub const WINED3D_CKEY_DST_OVERLAY: u32 = 4;
@@ -2494,7 +2501,6 @@ pub const WINED3D_PALETTE_ALPHA: u32 = 4;
 pub const WINED3D_TEXTURE_CREATE_DISCARD: u32 = 2;
 pub const WINED3D_TEXTURE_CREATE_GET_DC_LENIENT: u32 = 4;
 pub const WINED3D_TEXTURE_CREATE_GET_DC: u32 = 8;
-pub const WINED3D_TEXTURE_CREATE_GENERATE_MIPMAPS: u32 = 16;
 pub const WINED3D_TEXTURE_CREATE_RECORD_DIRTY_REGIONS: u32 = 32;
 pub const WINED3D_STANDARD_MULTISAMPLE_PATTERN: u32 = 4294967295;
 pub const WINED3D_APPEND_ALIGNED_ELEMENT: u32 = 4294967295;
@@ -2844,6 +2850,16 @@ pub const HASH_STRING_ALGORITHM_X65599: u32 = 1;
 pub const HASH_STRING_ALGORITHM_INVALID: u32 = 4294967295;
 pub const VKD3D_SHADER_DUMMY_SAMPLER_INDEX: i32 = -1;
 pub const VKD3D_SHADER_SWIZZLE_MASK: u32 = 255;
+pub const DXVA_USUAL_BLOCK_WIDTH: u32 = 8;
+pub const DXVA_USUAL_BLOCK_HEIGHT: u32 = 8;
+pub const DXVA_USUAL_BLOCK_SIZE: u32 = 64;
+pub const DXVA_PICTURE_DECODING_FUNCTION: u32 = 1;
+pub const DXVA_ALPHA_BLEND_DATA_LOAD_FUNCTION: u32 = 2;
+pub const DXVA_ALPHA_BLEND_COMBINATION_FUNCTION: u32 = 3;
+pub const DXVA_PICTURE_RESAMPLE_FUNCTION: u32 = 4;
+pub const DXVA_DEBLOCKING_FILTER_FUNCTION: u32 = 5;
+pub const DXVA_FILM_GRAIN_SYNTHESIS_FUNCTION: u32 = 6;
+pub const DXVA_STATUS_REPORTING_FUNCTION: u32 = 7;
 pub type PEXCEPTION_HANDLER = ::core::option::Option<
     unsafe extern "C" fn(
         arg1: PEXCEPTION_RECORD,
@@ -3100,7 +3116,7 @@ pub struct _devicemodeA {
     pub dmSize: WORD,
     pub dmDriverExtra: WORD,
     pub dmFields: DWORD,
-    pub u1: _devicemodeA__bindgen_ty_1,
+    pub __bindgen_anon_1: _devicemodeA__bindgen_ty_1,
     pub dmColor: ::core::ffi::c_short,
     pub dmDuplex: ::core::ffi::c_short,
     pub dmYResolution: ::core::ffi::c_short,
@@ -3111,7 +3127,7 @@ pub struct _devicemodeA {
     pub dmBitsPerPel: DWORD,
     pub dmPelsWidth: DWORD,
     pub dmPelsHeight: DWORD,
-    pub u2: _devicemodeA__bindgen_ty_2,
+    pub __bindgen_anon_2: _devicemodeA__bindgen_ty_2,
     pub dmDisplayFrequency: DWORD,
     pub dmICMMethod: DWORD,
     pub dmICMIntent: DWORD,
@@ -3125,8 +3141,10 @@ pub struct _devicemodeA {
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub union _devicemodeA__bindgen_ty_1 {
-    pub s1: _devicemodeA__bindgen_ty_1__bindgen_ty_1,
-    pub s2: _devicemodeA__bindgen_ty_1__bindgen_ty_2,
+    pub __bindgen_anon_1: _devicemodeA__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _devicemodeA__bindgen_ty_1__bindgen_ty_1,
+    pub __bindgen_anon_2: _devicemodeA__bindgen_ty_1__bindgen_ty_2,
+    pub c2rust_unnamed_1: _devicemodeA__bindgen_ty_1__bindgen_ty_2,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3165,7 +3183,7 @@ pub struct _devicemodeW {
     pub dmSize: WORD,
     pub dmDriverExtra: WORD,
     pub dmFields: DWORD,
-    pub u1: _devicemodeW__bindgen_ty_1,
+    pub __bindgen_anon_1: _devicemodeW__bindgen_ty_1,
     pub dmColor: ::core::ffi::c_short,
     pub dmDuplex: ::core::ffi::c_short,
     pub dmYResolution: ::core::ffi::c_short,
@@ -3176,7 +3194,7 @@ pub struct _devicemodeW {
     pub dmBitsPerPel: DWORD,
     pub dmPelsWidth: DWORD,
     pub dmPelsHeight: DWORD,
-    pub u2: _devicemodeW__bindgen_ty_2,
+    pub __bindgen_anon_2: _devicemodeW__bindgen_ty_2,
     pub dmDisplayFrequency: DWORD,
     pub dmICMMethod: DWORD,
     pub dmICMIntent: DWORD,
@@ -3190,8 +3208,10 @@ pub struct _devicemodeW {
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub union _devicemodeW__bindgen_ty_1 {
-    pub s1: _devicemodeW__bindgen_ty_1__bindgen_ty_1,
-    pub s2: _devicemodeW__bindgen_ty_1__bindgen_ty_2,
+    pub __bindgen_anon_1: _devicemodeW__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _devicemodeW__bindgen_ty_1__bindgen_ty_1,
+    pub __bindgen_anon_2: _devicemodeW__bindgen_ty_1__bindgen_ty_2,
+    pub c2rust_unnamed_1: _devicemodeW__bindgen_ty_1__bindgen_ty_2,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5701,7 +5721,7 @@ pub struct IEnumSTATDATA {
 #[repr(C)]
 pub struct tagSTGMEDIUM {
     pub tymed: DWORD,
-    pub u: tagSTGMEDIUM__bindgen_ty_1,
+    pub __bindgen_anon_1: tagSTGMEDIUM__bindgen_ty_1,
     pub pUnkForRelease: *mut IUnknown,
 }
 #[derive(Copy, Clone)]
@@ -8006,8 +8026,8 @@ pub struct D3D11_BOX {
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D11_BUFFER_RTV {
-    pub u1: D3D11_BUFFER_RTV__bindgen_ty_1,
-    pub u2: D3D11_BUFFER_RTV__bindgen_ty_2,
+    pub __bindgen_anon_1: D3D11_BUFFER_RTV__bindgen_ty_1,
+    pub __bindgen_anon_2: D3D11_BUFFER_RTV__bindgen_ty_2,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -8024,8 +8044,8 @@ pub union D3D11_BUFFER_RTV__bindgen_ty_2 {
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D11_BUFFER_SRV {
-    pub u1: D3D11_BUFFER_SRV__bindgen_ty_1,
-    pub u2: D3D11_BUFFER_SRV__bindgen_ty_2,
+    pub __bindgen_anon_1: D3D11_BUFFER_SRV__bindgen_ty_1,
+    pub __bindgen_anon_2: D3D11_BUFFER_SRV__bindgen_ty_2,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -8302,6 +8322,15 @@ pub type D3D11_FILL_MODE = ::core::ffi::c_uint;
 pub const D3D11_FILTER_TYPE_D3D11_FILTER_TYPE_POINT: D3D11_FILTER_TYPE = 0;
 pub const D3D11_FILTER_TYPE_D3D11_FILTER_TYPE_LINEAR: D3D11_FILTER_TYPE = 1;
 pub type D3D11_FILTER_TYPE = ::core::ffi::c_uint;
+pub const D3D11_FILTER_REDUCTION_TYPE_D3D11_FILTER_REDUCTION_TYPE_STANDARD:
+    D3D11_FILTER_REDUCTION_TYPE = 0;
+pub const D3D11_FILTER_REDUCTION_TYPE_D3D11_FILTER_REDUCTION_TYPE_COMPARISON:
+    D3D11_FILTER_REDUCTION_TYPE = 1;
+pub const D3D11_FILTER_REDUCTION_TYPE_D3D11_FILTER_REDUCTION_TYPE_MINIMUM:
+    D3D11_FILTER_REDUCTION_TYPE = 2;
+pub const D3D11_FILTER_REDUCTION_TYPE_D3D11_FILTER_REDUCTION_TYPE_MAXIMUM:
+    D3D11_FILTER_REDUCTION_TYPE = 3;
+pub type D3D11_FILTER_REDUCTION_TYPE = ::core::ffi::c_uint;
 pub const D3D11_FILTER_D3D11_FILTER_MIN_MAG_MIP_POINT: D3D11_FILTER = 0;
 pub const D3D11_FILTER_D3D11_FILTER_MIN_MAG_POINT_MIP_LINEAR: D3D11_FILTER = 1;
 pub const D3D11_FILTER_D3D11_FILTER_MIN_POINT_MAG_LINEAR_MIP_POINT: D3D11_FILTER = 4;
@@ -8688,7 +8717,7 @@ pub type D3D11_UAV_DIMENSION = ::core::ffi::c_uint;
 pub struct D3D11_UNORDERED_ACCESS_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D11_UAV_DIMENSION,
-    pub u: D3D11_UNORDERED_ACCESS_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_UNORDERED_ACCESS_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -8837,7 +8866,7 @@ pub struct D3D11_DEPTH_STENCIL_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D11_DSV_DIMENSION,
     pub Flags: UINT,
-    pub u: D3D11_DEPTH_STENCIL_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_DEPTH_STENCIL_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -8874,7 +8903,7 @@ pub struct D3D11_DEPTH_STENCIL_DESC {
 pub struct D3D11_RENDER_TARGET_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D11_RTV_DIMENSION,
-    pub u: D3D11_RENDER_TARGET_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_RENDER_TARGET_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -8907,7 +8936,7 @@ pub struct D3D11_SAMPLER_DESC {
 pub struct D3D11_SHADER_RESOURCE_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D11_SRV_DIMENSION,
-    pub u: D3D11_SHADER_RESOURCE_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_SHADER_RESOURCE_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -9189,7 +9218,7 @@ pub struct D3D11_TEX2D_VDOV {
 pub struct D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC {
     pub DecodeProfile: GUID,
     pub ViewDimension: D3D11_VDOV_DIMENSION,
-    pub u: D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -9210,7 +9239,7 @@ pub struct D3D11_TEX2D_VPIV {
 pub struct D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
     pub FourCC: UINT,
     pub ViewDimension: D3D11_VPIV_DIMENSION,
-    pub u: D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -9237,7 +9266,7 @@ pub struct D3D11_TEX2D_ARRAY_VPOV {
 #[repr(C)]
 pub struct D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC {
     pub ViewDimension: D3D11_VPOV_DIMENSION,
-    pub u: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -9308,7 +9337,7 @@ pub struct D3D11_VIDEO_COLOR_RGBA {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct D3D11_VIDEO_COLOR {
-    pub u: D3D11_VIDEO_COLOR__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_VIDEO_COLOR__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -11345,7 +11374,7 @@ pub struct D3D10_TEX2DMS_ARRAY_DSV {
 pub struct D3D10_DEPTH_STENCIL_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D10_DSV_DIMENSION,
-    pub u: D3D10_DEPTH_STENCIL_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D10_DEPTH_STENCIL_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -11370,8 +11399,8 @@ pub type D3D10_RTV_DIMENSION = ::core::ffi::c_uint;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_BUFFER_RTV {
-    pub u1: D3D10_BUFFER_RTV__bindgen_ty_1,
-    pub u2: D3D10_BUFFER_RTV__bindgen_ty_2,
+    pub __bindgen_anon_1: D3D10_BUFFER_RTV__bindgen_ty_1,
+    pub __bindgen_anon_2: D3D10_BUFFER_RTV__bindgen_ty_2,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -11432,7 +11461,7 @@ pub struct D3D10_TEX3D_RTV {
 pub struct D3D10_RENDER_TARGET_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D10_RTV_DIMENSION,
-    pub u: D3D10_RENDER_TARGET_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D10_RENDER_TARGET_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -11450,8 +11479,8 @@ pub use self::D3D_SRV_DIMENSION as D3D10_SRV_DIMENSION;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_BUFFER_SRV {
-    pub u1: D3D10_BUFFER_SRV__bindgen_ty_1,
-    pub u2: D3D10_BUFFER_SRV__bindgen_ty_2,
+    pub __bindgen_anon_1: D3D10_BUFFER_SRV__bindgen_ty_1,
+    pub __bindgen_anon_2: D3D10_BUFFER_SRV__bindgen_ty_2,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -11521,7 +11550,7 @@ pub struct D3D10_TEXCUBE_SRV {
 pub struct D3D10_SHADER_RESOURCE_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D10_SRV_DIMENSION,
-    pub u: D3D10_SHADER_RESOURCE_VIEW_DESC__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D10_SHADER_RESOURCE_VIEW_DESC__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -12395,7 +12424,7 @@ pub use self::D3D_SRV_DIMENSION as D3D10_SRV_DIMENSION1;
 pub struct D3D10_SHADER_RESOURCE_VIEW_DESC1 {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D10_SRV_DIMENSION1,
-    pub u: D3D10_SHADER_RESOURCE_VIEW_DESC1__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D10_SHADER_RESOURCE_VIEW_DESC1__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -13528,7 +13557,7 @@ pub struct D3D11_TEX2D_ARRAY_SRV1 {
 pub struct D3D11_SHADER_RESOURCE_VIEW_DESC1 {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D11_SRV_DIMENSION,
-    pub u: D3D11_SHADER_RESOURCE_VIEW_DESC1__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_SHADER_RESOURCE_VIEW_DESC1__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -13564,7 +13593,7 @@ pub struct D3D11_TEX2D_ARRAY_RTV1 {
 pub struct D3D11_RENDER_TARGET_VIEW_DESC1 {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D11_RTV_DIMENSION,
-    pub u: D3D11_RENDER_TARGET_VIEW_DESC1__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_RENDER_TARGET_VIEW_DESC1__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -13597,7 +13626,7 @@ pub struct D3D11_TEX2D_ARRAY_UAV1 {
 pub struct D3D11_UNORDERED_ACCESS_VIEW_DESC1 {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D11_UAV_DIMENSION,
-    pub u: D3D11_UNORDERED_ACCESS_VIEW_DESC1__bindgen_ty_1,
+    pub __bindgen_anon_1: D3D11_UNORDERED_ACCESS_VIEW_DESC1__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -13615,6 +13644,9 @@ pub struct D3D11_QUERY_DESC1 {
     pub Query: D3D11_QUERY,
     pub MiscFlags: UINT,
     pub ContextType: D3D11_CONTEXT_TYPE,
+}
+unsafe extern "C" {
+    pub static IID_ID3D11Texture2D1: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -13637,6 +13669,9 @@ pub struct ID3D11Texture2D1Vtbl {
 pub struct ID3D11Texture2D1 {
     pub lpVtbl: *const ID3D11Texture2D1Vtbl,
 }
+unsafe extern "C" {
+    pub static IID_ID3D11Texture3D1: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ID3D11Texture3D1Vtbl {
@@ -13658,6 +13693,9 @@ pub struct ID3D11Texture3D1Vtbl {
 pub struct ID3D11Texture3D1 {
     pub lpVtbl: *const ID3D11Texture3D1Vtbl,
 }
+unsafe extern "C" {
+    pub static IID_ID3D11RasterizerState2: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ID3D11RasterizerState2Vtbl {
@@ -13676,6 +13714,9 @@ pub struct ID3D11RasterizerState2Vtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11RasterizerState2 {
     pub lpVtbl: *const ID3D11RasterizerState2Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_ID3D11ShaderResourceView1: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -13696,6 +13737,9 @@ pub struct ID3D11ShaderResourceView1Vtbl {
 pub struct ID3D11ShaderResourceView1 {
     pub lpVtbl: *const ID3D11ShaderResourceView1Vtbl,
 }
+unsafe extern "C" {
+    pub static IID_ID3D11RenderTargetView1: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ID3D11RenderTargetView1Vtbl {
@@ -13714,6 +13758,9 @@ pub struct ID3D11RenderTargetView1Vtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11RenderTargetView1 {
     pub lpVtbl: *const ID3D11RenderTargetView1Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_ID3D11UnorderedAccessView1: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -13734,6 +13781,9 @@ pub struct ID3D11UnorderedAccessView1Vtbl {
 pub struct ID3D11UnorderedAccessView1 {
     pub lpVtbl: *const ID3D11UnorderedAccessView1Vtbl,
 }
+unsafe extern "C" {
+    pub static IID_ID3D11Query1: GUID;
+}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ID3D11Query1Vtbl {
@@ -13752,6 +13802,9 @@ pub struct ID3D11Query1Vtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11Query1 {
     pub lpVtbl: *const ID3D11Query1Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_ID3D11DeviceContext3: GUID;
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -13908,6 +13961,266 @@ pub struct ID3D11DeviceContext3Vtbl {
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11DeviceContext3 {
     pub lpVtbl: *const ID3D11DeviceContext3Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_ID3D11Fence: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ID3D11FenceVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Fence, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Fence) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Fence) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11Fence, ppDevice: *mut *mut ID3D11Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Fence, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Fence, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Fence, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub CreateSharedHandle: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Fence, attributes: *const SECURITY_ATTRIBUTES, access: DWORD, name: *const WCHAR, handle: *mut HANDLE, ) -> HRESULT, >,
+    pub GetCompletedValue: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Fence) -> UINT64>,
+    pub SetEventOnCompletion: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11Fence, value: UINT64, event: HANDLE) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ID3D11Fence {
+    pub lpVtbl: *const ID3D11FenceVtbl,
+}
+unsafe extern "C" {
+    pub static IID_ID3D11DeviceContext4: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ID3D11DeviceContext4Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11DeviceContext4) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11DeviceContext4) -> ULONG, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppDevice: *mut *mut ID3D11Device, ), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub VSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, ), >,
+    pub PSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D11ShaderResourceView, ), >,
+    pub PSSetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pPixelShader: *mut ID3D11PixelShader, ppClassInstances: *const *mut ID3D11ClassInstance, NumClassInstances: UINT, ), >,
+    pub PSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D11SamplerState, ), >,
+    pub VSSetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pVertexShader: *mut ID3D11VertexShader, ppClassInstances: *const *mut ID3D11ClassInstance, NumClassInstances: UINT, ), >,
+    pub DrawIndexed: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, IndexCount: UINT, StartIndexLocation: UINT, BaseVertexLocation: INT, ), >,
+    pub Draw: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, VertexCount: UINT, StartVertexLocation: UINT, ), >,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pResource: *mut ID3D11Resource, Subresource: UINT, MapType: D3D11_MAP, MapFlags: UINT, pMappedResource: *mut D3D11_MAPPED_SUBRESOURCE, ) -> HRESULT, >,
+    pub Unmap: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pResource: *mut ID3D11Resource, Subresource: UINT, ), >,
+    pub PSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, ), >,
+    pub IASetInputLayout: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pInputLayout: *mut ID3D11InputLayout, ), >,
+    pub IASetVertexBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppVertexBuffers: *const *mut ID3D11Buffer, pStrides: *const UINT, pOffsets: *const UINT, ), >,
+    pub IASetIndexBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pIndexBuffer: *mut ID3D11Buffer, Format: DXGI_FORMAT, Offset: UINT, ), >,
+    pub DrawIndexedInstanced: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, IndexCountPerInstance: UINT, InstanceCount: UINT, StartIndexLocation: UINT, BaseVertexLocation: INT, StartInstanceLocation: UINT, ), >,
+    pub DrawInstanced: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, VertexCountPerInstance: UINT, InstanceCount: UINT, StartVertexLocation: UINT, StartInstanceLocation: UINT, ), >,
+    pub GSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, ), >,
+    pub GSSetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pShader: *mut ID3D11GeometryShader, ppClassInstances: *const *mut ID3D11ClassInstance, NumClassInstances: UINT, ), >,
+    pub IASetPrimitiveTopology: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, Topology: D3D11_PRIMITIVE_TOPOLOGY, ), >,
+    pub VSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D11ShaderResourceView, ), >,
+    pub VSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D11SamplerState, ), >,
+    pub Begin: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pAsync: *mut ID3D11Asynchronous, ), >,
+    pub End: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pAsync: *mut ID3D11Asynchronous, ), >,
+    pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pAsync: *mut ID3D11Asynchronous, pData: *mut ::core::ffi::c_void, DataSize: UINT, GetDataFlags: UINT, ) -> HRESULT, >,
+    pub SetPredication: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pPredicate: *mut ID3D11Predicate, PredicateValue: BOOL, ), >,
+    pub GSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D11ShaderResourceView, ), >,
+    pub GSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D11SamplerState, ), >,
+    pub OMSetRenderTargets: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, NumViews: UINT, ppRenderTargetViews: *const *mut ID3D11RenderTargetView, pDepthStencilView: *mut ID3D11DepthStencilView, ), >,
+    pub OMSetRenderTargetsAndUnorderedAccessViews: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, NumRTVs: UINT, ppRenderTargetViews: *const *mut ID3D11RenderTargetView, pDepthStencilView: *mut ID3D11DepthStencilView, UAVStartSlot: UINT, NumUAVs: UINT, ppUnorderedAccessViews: *const *mut ID3D11UnorderedAccessView, pUAVInitialCounts: *const UINT, ), >,
+    pub OMSetBlendState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pBlendState: *mut ID3D11BlendState, BlendFactor: *const FLOAT, SampleMask: UINT, ), >,
+    pub OMSetDepthStencilState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDepthStencilState: *mut ID3D11DepthStencilState, StencilRef: UINT, ), >,
+    pub SOSetTargets: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, NumBuffers: UINT, ppSOTargets: *const *mut ID3D11Buffer, pOffsets: *const UINT, ), >,
+    pub DrawAuto: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11DeviceContext4)>,
+    pub DrawIndexedInstancedIndirect: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pBufferForArgs: *mut ID3D11Buffer, AlignedByteOffsetForArgs: UINT, ), >,
+    pub DrawInstancedIndirect: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pBufferForArgs: *mut ID3D11Buffer, AlignedByteOffsetForArgs: UINT, ), >,
+    pub Dispatch: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ThreadGroupCountX: UINT, ThreadGroupCountY: UINT, ThreadGroupCountZ: UINT, ), >,
+    pub DispatchIndirect: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pBufferForArgs: *mut ID3D11Buffer, AlignedByteOffsetForArgs: UINT, ), >,
+    pub RSSetState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pRasterizerState: *mut ID3D11RasterizerState, ), >,
+    pub RSSetViewports: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, NumViewports: UINT, pViewports: *const D3D11_VIEWPORT, ), >,
+    pub RSSetScissorRects: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, NumRects: UINT, pRects: *const D3D11_RECT, ), >,
+    pub CopySubresourceRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDstResource: *mut ID3D11Resource, DstSubresource: UINT, DstX: UINT, DstY: UINT, DstZ: UINT, pSrcResource: *mut ID3D11Resource, SrcSubresource: UINT, pSrcBox: *const D3D11_BOX, ), >,
+    pub CopyResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDstResource: *mut ID3D11Resource, pSrcResource: *mut ID3D11Resource, ), >,
+    pub UpdateSubresource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDstResource: *mut ID3D11Resource, DstSubresource: UINT, pDstBox: *const D3D11_BOX, pSrcData: *const ::core::ffi::c_void, SrcRowPitch: UINT, SrcDepthPitch: UINT, ), >,
+    pub CopyStructureCount: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDstBuffer: *mut ID3D11Buffer, DstAlignedByteOffset: UINT, pSrcView: *mut ID3D11UnorderedAccessView, ), >,
+    pub ClearRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pRenderTargetView: *mut ID3D11RenderTargetView, ColorRGBA: *const FLOAT, ), >,
+    pub ClearUnorderedAccessViewUint: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pUnorderedAccessView: *mut ID3D11UnorderedAccessView, Values: *const UINT, ), >,
+    pub ClearUnorderedAccessViewFloat: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pUnorderedAccessView: *mut ID3D11UnorderedAccessView, Values: *const FLOAT, ), >,
+    pub ClearDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDepthStencilView: *mut ID3D11DepthStencilView, ClearFlags: UINT, Depth: FLOAT, Stencil: UINT8, ), >,
+    pub GenerateMips: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pShaderResourceView: *mut ID3D11ShaderResourceView, ), >,
+    pub SetResourceMinLOD: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pResource: *mut ID3D11Resource, MinLOD: FLOAT, ), >,
+    pub GetResourceMinLOD: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pResource: *mut ID3D11Resource, ) -> FLOAT, >,
+    pub ResolveSubresource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDstResource: *mut ID3D11Resource, DstSubresource: UINT, pSrcResource: *mut ID3D11Resource, SrcSubresource: UINT, Format: DXGI_FORMAT, ), >,
+    pub ExecuteCommandList: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pCommandList: *mut ID3D11CommandList, RestoreContextState: BOOL, ), >,
+    pub HSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D11ShaderResourceView, ), >,
+    pub HSSetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pHullShader: *mut ID3D11HullShader, ppClassInstances: *const *mut ID3D11ClassInstance, NumClassInstances: UINT, ), >,
+    pub HSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D11SamplerState, ), >,
+    pub HSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, ), >,
+    pub DSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D11ShaderResourceView, ), >,
+    pub DSSetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDomainShader: *mut ID3D11DomainShader, ppClassInstances: *const *mut ID3D11ClassInstance, NumClassInstances: UINT, ), >,
+    pub DSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D11SamplerState, ), >,
+    pub DSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, ), >,
+    pub CSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D11ShaderResourceView, ), >,
+    pub CSSetUnorderedAccessViews: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumUAVs: UINT, ppUnorderedAccessViews: *const *mut ID3D11UnorderedAccessView, pUAVInitialCounts: *const UINT, ), >,
+    pub CSSetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pComputeShader: *mut ID3D11ComputeShader, ppClassInstances: *const *mut ID3D11ClassInstance, NumClassInstances: UINT, ), >,
+    pub CSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D11SamplerState, ), >,
+    pub CSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, ), >,
+    pub VSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, ), >,
+    pub PSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D11ShaderResourceView, ), >,
+    pub PSGetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppPixelShader: *mut *mut ID3D11PixelShader, ppClassInstances: *mut *mut ID3D11ClassInstance, pNumClassInstances: *mut UINT, ), >,
+    pub PSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D11SamplerState, ), >,
+    pub VSGetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppVertexShader: *mut *mut ID3D11VertexShader, ppClassInstances: *mut *mut ID3D11ClassInstance, pNumClassInstances: *mut UINT, ), >,
+    pub PSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, ), >,
+    pub IAGetInputLayout: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppInputLayout: *mut *mut ID3D11InputLayout, ), >,
+    pub IAGetVertexBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppVertexBuffers: *mut *mut ID3D11Buffer, pStrides: *mut UINT, pOffsets: *mut UINT, ), >,
+    pub IAGetIndexBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pIndexBuffer: *mut *mut ID3D11Buffer, Format: *mut DXGI_FORMAT, Offset: *mut UINT, ), >,
+    pub GSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, ), >,
+    pub GSGetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppGeometryShader: *mut *mut ID3D11GeometryShader, ppClassInstances: *mut *mut ID3D11ClassInstance, pNumClassInstances: *mut UINT, ), >,
+    pub IAGetPrimitiveTopology: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pTopology: *mut D3D11_PRIMITIVE_TOPOLOGY, ), >,
+    pub VSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D11ShaderResourceView, ), >,
+    pub VSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D11SamplerState, ), >,
+    pub GetPredication: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppPredicate: *mut *mut ID3D11Predicate, pPredicateValue: *mut BOOL, ), >,
+    pub GSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D11ShaderResourceView, ), >,
+    pub GSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D11SamplerState, ), >,
+    pub OMGetRenderTargets: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, NumViews: UINT, ppRenderTargetViews: *mut *mut ID3D11RenderTargetView, ppDepthStencilView: *mut *mut ID3D11DepthStencilView, ), >,
+    pub OMGetRenderTargetsAndUnorderedAccessViews: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, NumRTVs: UINT, ppRenderTargetViews: *mut *mut ID3D11RenderTargetView, ppDepthStencilView: *mut *mut ID3D11DepthStencilView, UAVStartSlot: UINT, NumUAVs: UINT, ppUnorderedAccessViews: *mut *mut ID3D11UnorderedAccessView, ), >,
+    pub OMGetBlendState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppBlendState: *mut *mut ID3D11BlendState, BlendFactor: *mut FLOAT, pSampleMask: *mut UINT, ), >,
+    pub OMGetDepthStencilState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppDepthStencilState: *mut *mut ID3D11DepthStencilState, pStencilRef: *mut UINT, ), >,
+    pub SOGetTargets: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, NumBuffers: UINT, ppSOTargets: *mut *mut ID3D11Buffer, ), >,
+    pub RSGetState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppRasterizerState: *mut *mut ID3D11RasterizerState, ), >,
+    pub RSGetViewports: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pNumViewports: *mut UINT, pViewports: *mut D3D11_VIEWPORT, ), >,
+    pub RSGetScissorRects: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pNumRects: *mut UINT, pRects: *mut D3D11_RECT, ), >,
+    pub HSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D11ShaderResourceView, ), >,
+    pub HSGetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppHullShader: *mut *mut ID3D11HullShader, ppClassInstances: *mut *mut ID3D11ClassInstance, pNumClassInstances: *mut UINT, ), >,
+    pub HSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D11SamplerState, ), >,
+    pub HSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, ), >,
+    pub DSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D11ShaderResourceView, ), >,
+    pub DSGetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppDomainShader: *mut *mut ID3D11DomainShader, ppClassInstances: *mut *mut ID3D11ClassInstance, pNumClassInstances: *mut UINT, ), >,
+    pub DSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D11SamplerState, ), >,
+    pub DSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, ), >,
+    pub CSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D11ShaderResourceView, ), >,
+    pub CSGetUnorderedAccessViews: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumUAVs: UINT, ppUnorderedAccessViews: *mut *mut ID3D11UnorderedAccessView, ), >,
+    pub CSGetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, ppComputeShader: *mut *mut ID3D11ComputeShader, ppClassInstances: *mut *mut ID3D11ClassInstance, pNumClassInstances: *mut UINT, ), >,
+    pub CSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D11SamplerState, ), >,
+    pub CSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, ), >,
+    pub ClearState: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11DeviceContext4)>,
+    pub Flush: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11DeviceContext4)>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11DeviceContext4) -> D3D11_DEVICE_CONTEXT_TYPE, >,
+    pub GetContextFlags: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11DeviceContext4) -> UINT>,
+    pub FinishCommandList: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, RestoreDeferredContextState: BOOL, ppCommandList: *mut *mut ID3D11CommandList, ) -> HRESULT, >,
+    pub CopySubresourceRegion1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDstResource: *mut ID3D11Resource, DstSubresource: UINT, DstX: UINT, DstY: UINT, DstZ: UINT, pSrcResource: *mut ID3D11Resource, SrcSubresource: UINT, pSrcBox: *const D3D11_BOX, CopyFlags: UINT, ), >,
+    pub UpdateSubresource1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pDstResource: *mut ID3D11Resource, DstSubresource: UINT, pDstBox: *const D3D11_BOX, pSrcData: *const ::core::ffi::c_void, SrcRowPitch: UINT, SrcDepthPitch: UINT, CopyFlags: UINT, ), >,
+    pub DiscardResource: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11DeviceContext4, pResource: *mut ID3D11Resource), >,
+    pub DiscardView: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11DeviceContext4, pResourceView: *mut ID3D11View), >,
+    pub VSSetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, pFirstConstant: *const UINT, pNumConstants: *const UINT, ), >,
+    pub HSSetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, pFirstConstant: *const UINT, pNumConstants: *const UINT, ), >,
+    pub DSSetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, pFirstConstant: *const UINT, pNumConstants: *const UINT, ), >,
+    pub GSSetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, pFirstConstant: *const UINT, pNumConstants: *const UINT, ), >,
+    pub PSSetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, pFirstConstant: *const UINT, pNumConstants: *const UINT, ), >,
+    pub CSSetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D11Buffer, pFirstConstant: *const UINT, pNumConstants: *const UINT, ), >,
+    pub VSGetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, pFirstConstant: *mut UINT, pNumConstants: *mut UINT, ), >,
+    pub HSGetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, pFirstConstant: *mut UINT, pNumConstants: *mut UINT, ), >,
+    pub DSGetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, pFirstConstant: *mut UINT, pNumConstants: *mut UINT, ), >,
+    pub GSGetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, pFirstConstant: *mut UINT, pNumConstants: *mut UINT, ), >,
+    pub PSGetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, pFirstConstant: *mut UINT, pNumConstants: *mut UINT, ), >,
+    pub CSGetConstantBuffers1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D11Buffer, pFirstConstant: *mut UINT, pNumConstants: *mut UINT, ), >,
+    pub SwapDeviceContextState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pState: *mut ID3DDeviceContextState, ppPreviousState: *mut *mut ID3DDeviceContextState, ), >,
+    pub ClearView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pView: *mut ID3D11View, Color: *const FLOAT, pRect: *const D3D11_RECT, NumRects: UINT, ), >,
+    pub DiscardView1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pResourceView: *mut ID3D11View, pRects: *const D3D11_RECT, NumRects: UINT, ), >,
+    pub UpdateTileMappings: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, resource: *mut ID3D11Resource, region_count: UINT, region_start_coordinates: *const D3D11_TILED_RESOURCE_COORDINATE, region_sizes: *const D3D11_TILE_REGION_SIZE, pool: *mut ID3D11Buffer, range_count: UINT, range_flags: *const UINT, pool_start_offsets: *const UINT, range_tile_counts: *const UINT, flags: UINT, ) -> HRESULT, >,
+    pub CopyTileMappings: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, dst_resource: *mut ID3D11Resource, dst_start_coordinate: *const D3D11_TILED_RESOURCE_COORDINATE, src_resource: *mut ID3D11Resource, src_start_coordinate: *const D3D11_TILED_RESOURCE_COORDINATE, region_size: *const D3D11_TILE_REGION_SIZE, flags: UINT, ) -> HRESULT, >,
+    pub CopyTiles: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, resource: *mut ID3D11Resource, start_coordinate: *const D3D11_TILED_RESOURCE_COORDINATE, size: *const D3D11_TILE_REGION_SIZE, buffer: *mut ID3D11Buffer, start_offset: UINT64, flags: UINT, ), >,
+    pub UpdateTiles: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, dst_resource: *mut ID3D11Resource, dst_start_coordinate: *const D3D11_TILED_RESOURCE_COORDINATE, dst_region_size: *const D3D11_TILE_REGION_SIZE, src_data: *const ::core::ffi::c_void, flags: UINT, ), >,
+    pub ResizeTilePool: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, pool: *mut ID3D11Buffer, size: UINT64, ) -> HRESULT, >,
+    pub TiledResourceBarrier: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, before_barrier: *mut ID3D11DeviceChild, after_barrier: *mut ID3D11DeviceChild, ), >,
+    pub IsAnnotationEnabled: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11DeviceContext4) -> BOOL>,
+    pub SetMarkerInt: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, label: *const WCHAR, data: ::core::ffi::c_int, ), >,
+    pub BeginEventInt: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, label: *const WCHAR, data: ::core::ffi::c_int, ), >,
+    pub EndEvent: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11DeviceContext4)>,
+    pub Flush1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, type_: D3D11_CONTEXT_TYPE, event: HANDLE, ), >,
+    pub SetHardwareProtectionState: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11DeviceContext4, enable: BOOL), >,
+    pub GetHardwareProtectionState: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11DeviceContext4, enable: *mut BOOL), >,
+    pub Signal: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, fence: *mut ID3D11Fence, value: UINT64, ) -> HRESULT, >,
+    pub Wait: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11DeviceContext4, fence: *mut ID3D11Fence, value: UINT64, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ID3D11DeviceContext4 {
+    pub lpVtbl: *const ID3D11DeviceContext4Vtbl,
+}
+unsafe extern "C" {
+    pub static IID_ID3D11Device3: GUID;
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ID3D11Device3Vtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Device3) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Device3) -> ULONG>,
+    pub CreateBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pDesc: *const D3D11_BUFFER_DESC, pInitialData: *const D3D11_SUBRESOURCE_DATA, ppBuffer: *mut *mut ID3D11Buffer, ) -> HRESULT, >,
+    pub CreateTexture1D: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pDesc: *const D3D11_TEXTURE1D_DESC, pInitialData: *const D3D11_SUBRESOURCE_DATA, ppTexture1D: *mut *mut ID3D11Texture1D, ) -> HRESULT, >,
+    pub CreateTexture2D: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pDesc: *const D3D11_TEXTURE2D_DESC, pInitialData: *const D3D11_SUBRESOURCE_DATA, ppTexture2D: *mut *mut ID3D11Texture2D, ) -> HRESULT, >,
+    pub CreateTexture3D: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pDesc: *const D3D11_TEXTURE3D_DESC, pInitialData: *const D3D11_SUBRESOURCE_DATA, ppTexture3D: *mut *mut ID3D11Texture3D, ) -> HRESULT, >,
+    pub CreateShaderResourceView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pResource: *mut ID3D11Resource, pDesc: *const D3D11_SHADER_RESOURCE_VIEW_DESC, ppSRView: *mut *mut ID3D11ShaderResourceView, ) -> HRESULT, >,
+    pub CreateUnorderedAccessView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pResource: *mut ID3D11Resource, pDesc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC, ppUAView: *mut *mut ID3D11UnorderedAccessView, ) -> HRESULT, >,
+    pub CreateRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pResource: *mut ID3D11Resource, pDesc: *const D3D11_RENDER_TARGET_VIEW_DESC, ppRTView: *mut *mut ID3D11RenderTargetView, ) -> HRESULT, >,
+    pub CreateDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pResource: *mut ID3D11Resource, pDesc: *const D3D11_DEPTH_STENCIL_VIEW_DESC, ppDepthStencilView: *mut *mut ID3D11DepthStencilView, ) -> HRESULT, >,
+    pub CreateInputLayout: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pInputElementDescs: *const D3D11_INPUT_ELEMENT_DESC, NumElements: UINT, pShaderBytecodeWithInputSignature: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, ppInputLayout: *mut *mut ID3D11InputLayout, ) -> HRESULT, >,
+    pub CreateVertexShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, pClassLinkage: *mut ID3D11ClassLinkage, ppVertexShader: *mut *mut ID3D11VertexShader, ) -> HRESULT, >,
+    pub CreateGeometryShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, pClassLinkage: *mut ID3D11ClassLinkage, ppGeometryShader: *mut *mut ID3D11GeometryShader, ) -> HRESULT, >,
+    pub CreateGeometryShaderWithStreamOutput: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, pSODeclaration: *const D3D11_SO_DECLARATION_ENTRY, NumEntries: UINT, pBufferStrides: *const UINT, NumStrides: UINT, RasterizedStream: UINT, pClassLinkage: *mut ID3D11ClassLinkage, ppGeometryShader: *mut *mut ID3D11GeometryShader, ) -> HRESULT, >,
+    pub CreatePixelShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, pClassLinkage: *mut ID3D11ClassLinkage, ppPixelShader: *mut *mut ID3D11PixelShader, ) -> HRESULT, >,
+    pub CreateHullShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, pClassLinkage: *mut ID3D11ClassLinkage, ppHullShader: *mut *mut ID3D11HullShader, ) -> HRESULT, >,
+    pub CreateDomainShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, pClassLinkage: *mut ID3D11ClassLinkage, ppDomainShader: *mut *mut ID3D11DomainShader, ) -> HRESULT, >,
+    pub CreateComputeShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, pClassLinkage: *mut ID3D11ClassLinkage, ppComputeShader: *mut *mut ID3D11ComputeShader, ) -> HRESULT, >,
+    pub CreateClassLinkage: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, ppLinkage: *mut *mut ID3D11ClassLinkage, ) -> HRESULT, >,
+    pub CreateBlendState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pBlendStateDesc: *const D3D11_BLEND_DESC, ppBlendState: *mut *mut ID3D11BlendState, ) -> HRESULT, >,
+    pub CreateDepthStencilState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pDepthStencilDesc: *const D3D11_DEPTH_STENCIL_DESC, ppDepthStencilState: *mut *mut ID3D11DepthStencilState, ) -> HRESULT, >,
+    pub CreateRasterizerState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pRasterizerDesc: *const D3D11_RASTERIZER_DESC, ppRasterizerState: *mut *mut ID3D11RasterizerState, ) -> HRESULT, >,
+    pub CreateSamplerState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pSamplerDesc: *const D3D11_SAMPLER_DESC, ppSamplerState: *mut *mut ID3D11SamplerState, ) -> HRESULT, >,
+    pub CreateQuery: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pQueryDesc: *const D3D11_QUERY_DESC, ppQuery: *mut *mut ID3D11Query, ) -> HRESULT, >,
+    pub CreatePredicate: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pPredicateDesc: *const D3D11_QUERY_DESC, ppPredicate: *mut *mut ID3D11Predicate, ) -> HRESULT, >,
+    pub CreateCounter: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pCounterDesc: *const D3D11_COUNTER_DESC, ppCounter: *mut *mut ID3D11Counter, ) -> HRESULT, >,
+    pub CreateDeferredContext: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, ContextFlags: UINT, ppDeferredContext: *mut *mut ID3D11DeviceContext, ) -> HRESULT, >,
+    pub OpenSharedResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, hResource: HANDLE, ReturnedInterface: *const IID, ppResource: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub CheckFormatSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, Format: DXGI_FORMAT, pFormatSupport: *mut UINT, ) -> HRESULT, >,
+    pub CheckMultisampleQualityLevels: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, Format: DXGI_FORMAT, SampleCount: UINT, pNumQualityLevels: *mut UINT, ) -> HRESULT, >,
+    pub CheckCounterInfo: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11Device3, pCounterInfo: *mut D3D11_COUNTER_INFO), >,
+    pub CheckCounter: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pDesc: *const D3D11_COUNTER_DESC, pType: *mut D3D11_COUNTER_TYPE, pActiveCounters: *mut UINT, szName: LPSTR, pNameLength: *mut UINT, szUnits: LPSTR, pUnitsLength: *mut UINT, szDescription: LPSTR, pDescriptionLength: *mut UINT, ) -> HRESULT, >,
+    pub CheckFeatureSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, Feature: D3D11_FEATURE, pFeatureSupportData: *mut ::core::ffi::c_void, FeatureSupportDataSize: UINT, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetFeatureLevel: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11Device3) -> D3D_FEATURE_LEVEL, >,
+    pub GetCreationFlags: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Device3) -> UINT>,
+    pub GetDeviceRemovedReason: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Device3) -> HRESULT>,
+    pub GetImmediateContext: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, ppImmediateContext: *mut *mut ID3D11DeviceContext, ), >,
+    pub SetExceptionMode: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11Device3, RaiseFlags: UINT) -> HRESULT, >,
+    pub GetExceptionMode: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Device3) -> UINT>,
+    pub GetImmediateContext1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, ppImmediateContext: *mut *mut ID3D11DeviceContext1, ), >,
+    pub CreateDeferredContext1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, ContextFlags: UINT, ppDeferredContext: *mut *mut ID3D11DeviceContext1, ) -> HRESULT, >,
+    pub CreateBlendState1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pBlendStateDesc: *const D3D11_BLEND_DESC1, ppBlendState: *mut *mut ID3D11BlendState1, ) -> HRESULT, >,
+    pub CreateRasterizerState1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, pRasterizerDesc: *const D3D11_RASTERIZER_DESC1, ppRasterizerState: *mut *mut ID3D11RasterizerState1, ) -> HRESULT, >,
+    pub CreateDeviceContextState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, Flags: UINT, pFeatureLevels: *const D3D_FEATURE_LEVEL, FeatureLevels: UINT, SDKVersion: UINT, EmulatedInterface: *const IID, pChosenFeatureLevel: *mut D3D_FEATURE_LEVEL, ppContextState: *mut *mut ID3DDeviceContextState, ) -> HRESULT, >,
+    pub OpenSharedResource1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, hResource: HANDLE, returnedInterface: *const IID, ppResource: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub OpenSharedResourceByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, lpName: LPCWSTR, dwDesiredAccess: DWORD, returnedInterface: *const IID, ppResource: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetImmediateContext2: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, context: *mut *mut ID3D11DeviceContext2, ), >,
+    pub CreateDeferredContext2: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, flags: UINT, context: *mut *mut ID3D11DeviceContext2, ) -> HRESULT, >,
+    pub GetResourceTiling: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, resource: *mut ID3D11Resource, tile_count: *mut UINT, mip_desc: *mut D3D11_PACKED_MIP_DESC, tile_shape: *mut D3D11_TILE_SHAPE, subresource_tiling_count: *mut UINT, first_subresource_tiling: UINT, subresource_tiling: *mut D3D11_SUBRESOURCE_TILING, ), >,
+    pub CheckMultisampleQualityLevels1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, format: DXGI_FORMAT, sample_count: UINT, flags: UINT, quality_level_count: *mut UINT, ) -> HRESULT, >,
+    pub CreateTexture2D1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, desc: *const D3D11_TEXTURE2D_DESC1, initial_data: *const D3D11_SUBRESOURCE_DATA, texture: *mut *mut ID3D11Texture2D1, ) -> HRESULT, >,
+    pub CreateTexture3D1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, desc: *const D3D11_TEXTURE3D_DESC1, initial_data: *const D3D11_SUBRESOURCE_DATA, texture: *mut *mut ID3D11Texture3D1, ) -> HRESULT, >,
+    pub CreateRasterizerState2: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, desc: *const D3D11_RASTERIZER_DESC2, state: *mut *mut ID3D11RasterizerState2, ) -> HRESULT, >,
+    pub CreateShaderResourceView1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, resource: *mut ID3D11Resource, desc: *const D3D11_SHADER_RESOURCE_VIEW_DESC1, view: *mut *mut ID3D11ShaderResourceView1, ) -> HRESULT, >,
+    pub CreateUnorderedAccessView1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, resource: *mut ID3D11Resource, desc: *const D3D11_UNORDERED_ACCESS_VIEW_DESC1, view: *mut *mut ID3D11UnorderedAccessView1, ) -> HRESULT, >,
+    pub CreateRenderTargetView1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, resource: *mut ID3D11Resource, desc: *const D3D11_RENDER_TARGET_VIEW_DESC1, view: *mut *mut ID3D11RenderTargetView1, ) -> HRESULT, >,
+    pub CreateQuery1: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, desc: *const D3D11_QUERY_DESC1, query: *mut *mut ID3D11Query1, ) -> HRESULT, >,
+    pub GetImmediateContext3: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, context: *mut *mut ID3D11DeviceContext3, ), >,
+    pub CreateDeferredContext3: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, flags: UINT, context: *mut *mut ID3D11DeviceContext3, ) -> HRESULT, >,
+    pub WriteToSubresource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, dst_resource: *mut ID3D11Resource, dst_subresource: UINT, dst_box: *const D3D11_BOX, src_data: *const ::core::ffi::c_void, src_row_pitch: UINT, src_depth_pitch: UINT, ), >,
+    pub ReadFromSubresource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Device3, dst_data: *mut ::core::ffi::c_void, dst_row_pitch: UINT, dst_depth_pitch: UINT, src_resource: *mut ID3D11Resource, src_subresource: UINT, src_box: *const D3D11_BOX, ), >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ID3D11Device3 {
+    pub lpVtbl: *const ID3D11Device3Vtbl,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -14335,35 +14648,36 @@ pub const wined3d_format_id_WINED3DFMT_R1_UNORM: wined3d_format_id = 96;
 pub const wined3d_format_id_WINED3DFMT_R9G9B9E5_SHAREDEXP: wined3d_format_id = 97;
 pub const wined3d_format_id_WINED3DFMT_R8G8_B8G8_UNORM: wined3d_format_id = 98;
 pub const wined3d_format_id_WINED3DFMT_G8R8_G8B8_UNORM: wined3d_format_id = 99;
-pub const wined3d_format_id_WINED3DFMT_BC1_TYPELESS: wined3d_format_id = 100;
-pub const wined3d_format_id_WINED3DFMT_BC1_UNORM: wined3d_format_id = 101;
-pub const wined3d_format_id_WINED3DFMT_BC1_UNORM_SRGB: wined3d_format_id = 102;
-pub const wined3d_format_id_WINED3DFMT_BC2_TYPELESS: wined3d_format_id = 103;
-pub const wined3d_format_id_WINED3DFMT_BC2_UNORM: wined3d_format_id = 104;
-pub const wined3d_format_id_WINED3DFMT_BC2_UNORM_SRGB: wined3d_format_id = 105;
-pub const wined3d_format_id_WINED3DFMT_BC3_TYPELESS: wined3d_format_id = 106;
-pub const wined3d_format_id_WINED3DFMT_BC3_UNORM: wined3d_format_id = 107;
-pub const wined3d_format_id_WINED3DFMT_BC3_UNORM_SRGB: wined3d_format_id = 108;
-pub const wined3d_format_id_WINED3DFMT_BC4_TYPELESS: wined3d_format_id = 109;
-pub const wined3d_format_id_WINED3DFMT_BC4_UNORM: wined3d_format_id = 110;
-pub const wined3d_format_id_WINED3DFMT_BC4_SNORM: wined3d_format_id = 111;
-pub const wined3d_format_id_WINED3DFMT_BC5_TYPELESS: wined3d_format_id = 112;
-pub const wined3d_format_id_WINED3DFMT_BC5_UNORM: wined3d_format_id = 113;
-pub const wined3d_format_id_WINED3DFMT_BC5_SNORM: wined3d_format_id = 114;
-pub const wined3d_format_id_WINED3DFMT_B5G6R5_UNORM: wined3d_format_id = 115;
-pub const wined3d_format_id_WINED3DFMT_B5G5R5A1_UNORM: wined3d_format_id = 116;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_UNORM: wined3d_format_id = 117;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_UNORM: wined3d_format_id = 118;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_TYPELESS: wined3d_format_id = 119;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_UNORM_SRGB: wined3d_format_id = 120;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_TYPELESS: wined3d_format_id = 121;
-pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_UNORM_SRGB: wined3d_format_id = 122;
-pub const wined3d_format_id_WINED3DFMT_BC6H_TYPELESS: wined3d_format_id = 123;
-pub const wined3d_format_id_WINED3DFMT_BC6H_UF16: wined3d_format_id = 124;
-pub const wined3d_format_id_WINED3DFMT_BC6H_SF16: wined3d_format_id = 125;
-pub const wined3d_format_id_WINED3DFMT_BC7_TYPELESS: wined3d_format_id = 126;
-pub const wined3d_format_id_WINED3DFMT_BC7_UNORM: wined3d_format_id = 127;
-pub const wined3d_format_id_WINED3DFMT_BC7_UNORM_SRGB: wined3d_format_id = 128;
+pub const wined3d_format_id_WINED3DFMT_NV12_PLANAR: wined3d_format_id = 100;
+pub const wined3d_format_id_WINED3DFMT_BC1_TYPELESS: wined3d_format_id = 101;
+pub const wined3d_format_id_WINED3DFMT_BC1_UNORM: wined3d_format_id = 102;
+pub const wined3d_format_id_WINED3DFMT_BC1_UNORM_SRGB: wined3d_format_id = 103;
+pub const wined3d_format_id_WINED3DFMT_BC2_TYPELESS: wined3d_format_id = 104;
+pub const wined3d_format_id_WINED3DFMT_BC2_UNORM: wined3d_format_id = 105;
+pub const wined3d_format_id_WINED3DFMT_BC2_UNORM_SRGB: wined3d_format_id = 106;
+pub const wined3d_format_id_WINED3DFMT_BC3_TYPELESS: wined3d_format_id = 107;
+pub const wined3d_format_id_WINED3DFMT_BC3_UNORM: wined3d_format_id = 108;
+pub const wined3d_format_id_WINED3DFMT_BC3_UNORM_SRGB: wined3d_format_id = 109;
+pub const wined3d_format_id_WINED3DFMT_BC4_TYPELESS: wined3d_format_id = 110;
+pub const wined3d_format_id_WINED3DFMT_BC4_UNORM: wined3d_format_id = 111;
+pub const wined3d_format_id_WINED3DFMT_BC4_SNORM: wined3d_format_id = 112;
+pub const wined3d_format_id_WINED3DFMT_BC5_TYPELESS: wined3d_format_id = 113;
+pub const wined3d_format_id_WINED3DFMT_BC5_UNORM: wined3d_format_id = 114;
+pub const wined3d_format_id_WINED3DFMT_BC5_SNORM: wined3d_format_id = 115;
+pub const wined3d_format_id_WINED3DFMT_B5G6R5_UNORM: wined3d_format_id = 116;
+pub const wined3d_format_id_WINED3DFMT_B5G5R5A1_UNORM: wined3d_format_id = 117;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_UNORM: wined3d_format_id = 118;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_UNORM: wined3d_format_id = 119;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_TYPELESS: wined3d_format_id = 120;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8A8_UNORM_SRGB: wined3d_format_id = 121;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_TYPELESS: wined3d_format_id = 122;
+pub const wined3d_format_id_WINED3DFMT_B8G8R8X8_UNORM_SRGB: wined3d_format_id = 123;
+pub const wined3d_format_id_WINED3DFMT_BC6H_TYPELESS: wined3d_format_id = 124;
+pub const wined3d_format_id_WINED3DFMT_BC6H_UF16: wined3d_format_id = 125;
+pub const wined3d_format_id_WINED3DFMT_BC6H_SF16: wined3d_format_id = 126;
+pub const wined3d_format_id_WINED3DFMT_BC7_TYPELESS: wined3d_format_id = 127;
+pub const wined3d_format_id_WINED3DFMT_BC7_UNORM: wined3d_format_id = 128;
+pub const wined3d_format_id_WINED3DFMT_BC7_UNORM_SRGB: wined3d_format_id = 129;
 pub const wined3d_format_id_WINED3DFMT_UYVY: wined3d_format_id = 1498831189;
 pub const wined3d_format_id_WINED3DFMT_YUY2: wined3d_format_id = 844715353;
 pub const wined3d_format_id_WINED3DFMT_YV12: wined3d_format_id = 842094169;
@@ -14560,6 +14874,15 @@ pub const wined3d_cmp_func_WINED3D_CMP_NOTEQUAL: wined3d_cmp_func = 6;
 pub const wined3d_cmp_func_WINED3D_CMP_GREATEREQUAL: wined3d_cmp_func = 7;
 pub const wined3d_cmp_func_WINED3D_CMP_ALWAYS: wined3d_cmp_func = 8;
 pub type wined3d_cmp_func = ::core::ffi::c_uint;
+pub const wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE:
+    wined3d_filter_reduction_mode = 0;
+pub const wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_COMPARISON:
+    wined3d_filter_reduction_mode = 1;
+pub const wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_MINIMUM:
+    wined3d_filter_reduction_mode = 2;
+pub const wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_MAXIMUM:
+    wined3d_filter_reduction_mode = 3;
+pub type wined3d_filter_reduction_mode = ::core::ffi::c_uint;
 pub const wined3d_depth_buffer_type_WINED3D_ZB_FALSE: wined3d_depth_buffer_type = 0;
 pub const wined3d_depth_buffer_type_WINED3D_ZB_TRUE: wined3d_depth_buffer_type = 1;
 pub const wined3d_depth_buffer_type_WINED3D_ZB_USEW: wined3d_depth_buffer_type = 2;
@@ -14858,6 +15181,15 @@ pub const wined3d_pipeline_WINED3D_PIPELINE_GRAPHICS: wined3d_pipeline = 0;
 pub const wined3d_pipeline_WINED3D_PIPELINE_COMPUTE: wined3d_pipeline = 1;
 pub const wined3d_pipeline_WINED3D_PIPELINE_COUNT: wined3d_pipeline = 2;
 pub type wined3d_pipeline = ::core::ffi::c_uint;
+pub const wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_PICTURE_PARAMETERS:
+    wined3d_decoder_buffer_type = 0;
+pub const wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_INVERSE_QUANTIZATION_MATRIX:
+    wined3d_decoder_buffer_type = 4;
+pub const wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_SLICE_CONTROL:
+    wined3d_decoder_buffer_type = 5;
+pub const wined3d_decoder_buffer_type_WINED3D_DECODER_BUFFER_BITSTREAM:
+    wined3d_decoder_buffer_type = 6;
+pub type wined3d_decoder_buffer_type = ::core::ffi::c_uint;
 pub const wined3d_memory_segment_group_WINED3D_MEMORY_SEGMENT_GROUP_LOCAL:
     wined3d_memory_segment_group = 0;
 pub const wined3d_memory_segment_group_WINED3D_MEMORY_SEGMENT_GROUP_NON_LOCAL:
@@ -15250,9 +15582,11 @@ pub struct wined3d_caps {
     pub MaxVertexShader30InstructionSlots: DWORD,
     pub MaxPixelShader30InstructionSlots: DWORD,
     pub ddraw_caps: wined3d_ddraw_caps,
-    pub shader_double_precision: BOOL,
-    pub viewport_array_index_any_shader: BOOL,
-    pub stencil_export: BOOL,
+    pub shader_double_precision: bool,
+    pub viewport_array_index_any_shader: bool,
+    pub stencil_export: bool,
+    pub simple_instancing: bool,
+    pub min_max_filtering: bool,
     pub max_feature_level: wined3d_feature_level,
 }
 #[repr(C)]
@@ -15297,6 +15631,15 @@ pub struct wined3d_blend_state_desc_wined3d_rendertarget_blend_state_desc {
     pub dst_alpha: wined3d_blend,
     pub op_alpha: wined3d_blend_op,
     pub writemask: ::core::ffi::c_uint,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct wined3d_decoder_desc {
+    pub codec: GUID,
+    pub width: ::core::ffi::c_uint,
+    pub height: ::core::ffi::c_uint,
+    pub output_format: wined3d_format_id,
+    pub long_slice_info: bool,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -15346,7 +15689,7 @@ pub struct wined3d_sampler_desc {
     pub max_lod: f32,
     pub mip_base_level: ::core::ffi::c_uint,
     pub max_anisotropy: ::core::ffi::c_uint,
-    pub compare: BOOL,
+    pub reduction_mode: wined3d_filter_reduction_mode,
     pub comparison_func: wined3d_cmp_func,
     pub srgb_decode: BOOL,
 }
@@ -15489,6 +15832,16 @@ pub struct wined3d_buffer {
 #[repr(C)]
 #[derive(Debug)]
 pub struct wined3d_command_list {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct wined3d_decoder {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct wined3d_decoder_output_view {
     _unused: [u8; 0],
 }
 #[repr(C)]
@@ -15807,6 +16160,9 @@ pub struct rb_tree {
     pub compare: rb_compare_func_t,
     pub root: *mut rb_entry,
 }
+unsafe extern "C" {
+    pub static d3d_null_wined3d_parent_ops: wined3d_parent_ops;
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d_texture1d {
@@ -15816,7 +16172,7 @@ pub struct d3d_texture1d {
     pub dxgi_resource: *mut IUnknown,
     pub wined3d_texture: *mut wined3d_texture,
     pub desc: D3D11_TEXTURE1D_DESC,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15828,7 +16184,7 @@ pub struct d3d_texture2d {
     pub wined3d_texture: *mut wined3d_texture,
     pub swapchain: *mut wined3d_swapchain,
     pub desc: D3D11_TEXTURE2D_DESC,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15839,7 +16195,7 @@ pub struct d3d_texture3d {
     pub dxgi_resource: *mut IUnknown,
     pub wined3d_texture: *mut wined3d_texture,
     pub desc: D3D11_TEXTURE3D_DESC,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15850,7 +16206,7 @@ pub struct d3d_buffer {
     pub dxgi_resource: *mut IUnknown,
     pub wined3d_buffer: *mut wined3d_buffer,
     pub desc: D3D11_BUFFER_DESC,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15862,7 +16218,7 @@ pub struct d3d_depthstencil_view {
     pub wined3d_view: *mut wined3d_rendertarget_view,
     pub desc: D3D11_DEPTH_STENCIL_VIEW_DESC,
     pub resource: *mut ID3D11Resource,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15874,7 +16230,7 @@ pub struct d3d_rendertarget_view {
     pub wined3d_view: *mut wined3d_rendertarget_view,
     pub desc: D3D11_RENDER_TARGET_VIEW_DESC,
     pub resource: *mut ID3D11Resource,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15886,7 +16242,7 @@ pub struct d3d_shader_resource_view {
     pub wined3d_view: *mut wined3d_shader_resource_view,
     pub desc: D3D11_SHADER_RESOURCE_VIEW_DESC,
     pub resource: *mut ID3D11Resource,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15897,7 +16253,7 @@ pub struct d3d11_unordered_access_view {
     pub wined3d_view: *mut wined3d_unordered_access_view,
     pub desc: D3D11_UNORDERED_ACCESS_VIEW_DESC,
     pub resource: *mut ID3D11Resource,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15905,6 +16261,7 @@ pub struct d3d_video_decoder_output_view {
     pub ID3D11VideoDecoderOutputView_iface: ID3D11VideoDecoderOutputView,
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
+    pub wined3d_view: *mut wined3d_decoder_output_view,
     pub desc: D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC,
     pub resource: *mut ID3D11Resource,
     pub device: *mut d3d_device,
@@ -15917,7 +16274,7 @@ pub struct d3d_input_layout {
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub wined3d_decl: *mut wined3d_vertex_declaration,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15927,7 +16284,7 @@ pub struct d3d_vertex_shader {
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub wined3d_shader: *mut wined3d_shader,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15936,7 +16293,7 @@ pub struct d3d11_hull_shader {
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub wined3d_shader: *mut wined3d_shader,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15945,7 +16302,7 @@ pub struct d3d11_domain_shader {
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub wined3d_shader: *mut wined3d_shader,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15955,7 +16312,7 @@ pub struct d3d_geometry_shader {
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub wined3d_shader: *mut wined3d_shader,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15965,7 +16322,7 @@ pub struct d3d_pixel_shader {
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub wined3d_shader: *mut wined3d_shader,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15974,7 +16331,7 @@ pub struct d3d11_compute_shader {
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub wined3d_shader: *mut wined3d_shader,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15982,7 +16339,7 @@ pub struct d3d11_class_linkage {
     pub ID3D11ClassLinkage_iface: ID3D11ClassLinkage,
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -15994,7 +16351,7 @@ pub struct d3d_blend_state {
     pub wined3d_state: *mut wined3d_blend_state,
     pub desc: D3D11_BLEND_DESC1,
     pub entry: rb_entry,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -16006,19 +16363,19 @@ pub struct d3d_depthstencil_state {
     pub wined3d_state: *mut wined3d_depth_stencil_state,
     pub desc: D3D11_DEPTH_STENCIL_DESC,
     pub entry: rb_entry,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d_rasterizer_state {
-    pub ID3D11RasterizerState1_iface: ID3D11RasterizerState1,
+    pub ID3D11RasterizerState2_iface: ID3D11RasterizerState2,
     pub ID3D10RasterizerState_iface: ID3D10RasterizerState,
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub wined3d_state: *mut wined3d_rasterizer_state,
-    pub desc: D3D11_RASTERIZER_DESC1,
+    pub desc: D3D11_RASTERIZER_DESC2,
     pub entry: rb_entry,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -16030,7 +16387,7 @@ pub struct d3d_sampler_state {
     pub wined3d_sampler: *mut wined3d_sampler,
     pub desc: D3D11_SAMPLER_DESC,
     pub entry: rb_entry,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -16042,7 +16399,7 @@ pub struct d3d_query {
     pub wined3d_query: *mut wined3d_query,
     pub predicate: BOOL,
     pub desc: D3D11_QUERY_DESC,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -16063,12 +16420,12 @@ pub struct d3d_device_context_state {
     pub entries_size: SIZE_T,
     pub entry_count: SIZE_T,
     pub wined3d_device: *mut wined3d_device,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d11_device_context {
-    pub ID3D11DeviceContext1_iface: ID3D11DeviceContext1,
+    pub ID3D11DeviceContext4_iface: ID3D11DeviceContext4,
     pub ID3D11Multithread_iface: ID3D11Multithread,
     pub ID3D11VideoContext_iface: ID3D11VideoContext,
     pub ID3DUserDefinedAnnotation_iface: ID3DUserDefinedAnnotation,
@@ -16082,7 +16439,7 @@ pub struct d3d11_device_context {
 #[repr(C)]
 pub struct d3d_device {
     pub IUnknown_inner: IUnknown,
-    pub ID3D11Device2_iface: ID3D11Device2,
+    pub ID3D11Device5_iface: ID3D11Device5,
     pub ID3D10Device1_iface: ID3D10Device1,
     pub ID3D10Multithread_iface: ID3D10Multithread,
     pub IWineDXGIDeviceParent_iface: IWineDXGIDeviceParent,
@@ -16107,7 +16464,7 @@ pub struct d3d_device {
 pub struct d3d11_command_list {
     pub ID3D11CommandList_iface: ID3D11CommandList,
     pub refcount: LONG,
-    pub device: *mut ID3D11Device2,
+    pub device: *mut ID3D11Device5,
     pub wined3d_list: *mut wined3d_command_list,
     pub private_store: wined3d_private_store,
 }
@@ -16118,6 +16475,7 @@ pub struct d3d_video_decoder {
     pub refcount: LONG,
     pub private_store: wined3d_private_store,
     pub device: *mut d3d_device,
+    pub wined3d_decoder: *mut wined3d_decoder,
 }
 pub const dxgi_device_layer_id_DXGI_DEVICE_LAYER_DEBUG1: dxgi_device_layer_id = 8;
 pub const dxgi_device_layer_id_DXGI_DEVICE_LAYER_THREAD_SAFE: dxgi_device_layer_id = 16;
@@ -16150,14 +16508,14 @@ pub type PEVENT_TYPE = *mut _EVENT_TYPE;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _RTL_BALANCED_NODE {
-    pub u: _RTL_BALANCED_NODE__bindgen_ty_1,
-    pub u2: _RTL_BALANCED_NODE__bindgen_ty_2,
+    pub __bindgen_anon_1: _RTL_BALANCED_NODE__bindgen_ty_1,
+    pub __bindgen_anon_2: _RTL_BALANCED_NODE__bindgen_ty_2,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub union _RTL_BALANCED_NODE__bindgen_ty_1 {
     pub Children: [*mut _RTL_BALANCED_NODE; 2usize],
-    pub s: _RTL_BALANCED_NODE__bindgen_ty_1__bindgen_ty_1,
+    pub __bindgen_anon_1: _RTL_BALANCED_NODE__bindgen_ty_1__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -18727,7 +19085,7 @@ pub struct _TEB64 {
     pub ReservedForCodeCoverage: ULONG64,
     pub ThreadPoolData: ULONG64,
     pub TlsExpansionSlots: ULONG64,
-    pub u: _TEB64__bindgen_ty_1,
+    pub __bindgen_anon_1: _TEB64__bindgen_ty_1,
     pub BStoreLimit: ULONG64,
     pub MuiGeneration: ULONG,
     pub IsImpersonating: ULONG,
@@ -18913,13 +19271,21 @@ pub type PFILE_ALIGNMENT_INFORMATION = *mut _FILE_ALIGNMENT_INFORMATION;
 #[repr(C)]
 pub struct _FILE_OBJECTID_BUFFER {
     pub ObjectId: [BYTE; 16usize],
-    pub u: _FILE_OBJECTID_BUFFER__bindgen_ty_1,
+    pub __bindgen_anon_1: _FILE_OBJECTID_BUFFER__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub union _FILE_OBJECTID_BUFFER__bindgen_ty_1 {
-    pub s: _FILE_OBJECTID_BUFFER__bindgen_ty_1__bindgen_ty_1,
+    pub __bindgen_anon_1: _FILE_OBJECTID_BUFFER__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _FILE_OBJECTID_BUFFER__bindgen_ty_1__bindgen_ty_1,
     pub ExtendedInfo: [BYTE; 48usize],
+}
+impl core::ops::Deref for _FILE_OBJECTID_BUFFER__bindgen_ty_1 {
+    type Target = _FILE_OBJECTID_BUFFER__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_FILE_OBJECTID_BUFFER__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _FILE_OBJECTID_BUFFER__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _FILE_OBJECTID_BUFFER__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -18935,13 +19301,21 @@ pub type PFILE_OBJECTID_BUFFER = *mut _FILE_OBJECTID_BUFFER;
 pub struct _FILE_OBJECTID_INFORMATION {
     pub FileReference: LONGLONG,
     pub ObjectId: [UCHAR; 16usize],
-    pub u: _FILE_OBJECTID_INFORMATION__bindgen_ty_1,
+    pub __bindgen_anon_1: _FILE_OBJECTID_INFORMATION__bindgen_ty_1,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub union _FILE_OBJECTID_INFORMATION__bindgen_ty_1 {
-    pub s: _FILE_OBJECTID_INFORMATION__bindgen_ty_1__bindgen_ty_1,
+    pub __bindgen_anon_1: _FILE_OBJECTID_INFORMATION__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _FILE_OBJECTID_INFORMATION__bindgen_ty_1__bindgen_ty_1,
     pub ExtendedInfo: [UCHAR; 48usize],
+}
+impl core::ops::Deref for _FILE_OBJECTID_INFORMATION__bindgen_ty_1 {
+    type Target = _FILE_OBJECTID_INFORMATION__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_FILE_OBJECTID_INFORMATION__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _FILE_OBJECTID_INFORMATION__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _FILE_OBJECTID_INFORMATION__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -19210,7 +19584,15 @@ pub struct _MEMORY_SECTION_NAME {
 #[repr(C)]
 pub union _MEMORY_WORKING_SET_EX_BLOCK {
     pub Flags: ULONG_PTR,
-    pub s: _MEMORY_WORKING_SET_EX_BLOCK__bindgen_ty_1,
+    pub __bindgen_anon_1: _MEMORY_WORKING_SET_EX_BLOCK__bindgen_ty_1,
+    pub c2rust_unnamed: _MEMORY_WORKING_SET_EX_BLOCK__bindgen_ty_1,
+}
+impl core::ops::Deref for _MEMORY_WORKING_SET_EX_BLOCK {
+    type Target = _MEMORY_WORKING_SET_EX_BLOCK__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_MEMORY_WORKING_SET_EX_BLOCK__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _MEMORY_WORKING_SET_EX_BLOCK {
+    #[inline] fn deref_mut(&mut self) -> &mut _MEMORY_WORKING_SET_EX_BLOCK__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -19523,7 +19905,7 @@ pub type PMEMORY_WORKING_SET_EX_INFORMATION = *mut _MEMORY_WORKING_SET_EX_INFORM
 pub struct _MEMORY_REGION_INFORMATION {
     pub AllocationBase: PVOID,
     pub AllocationProtect: ULONG,
-    pub u: _MEMORY_REGION_INFORMATION__bindgen_ty_1,
+    pub __bindgen_anon_1: _MEMORY_REGION_INFORMATION__bindgen_ty_1,
     pub RegionSize: SIZE_T,
     pub CommitSize: SIZE_T,
     pub PartitionId: ULONG_PTR,
@@ -19533,7 +19915,15 @@ pub struct _MEMORY_REGION_INFORMATION {
 #[repr(C)]
 pub union _MEMORY_REGION_INFORMATION__bindgen_ty_1 {
     pub RegionType: ULONG,
-    pub s: _MEMORY_REGION_INFORMATION__bindgen_ty_1__bindgen_ty_1,
+    pub __bindgen_anon_1: _MEMORY_REGION_INFORMATION__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _MEMORY_REGION_INFORMATION__bindgen_ty_1__bindgen_ty_1,
+}
+impl core::ops::Deref for _MEMORY_REGION_INFORMATION__bindgen_ty_1 {
+    type Target = _MEMORY_REGION_INFORMATION__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_MEMORY_REGION_INFORMATION__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _MEMORY_REGION_INFORMATION__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _MEMORY_REGION_INFORMATION__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -21623,6 +22013,14 @@ pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_11: vkd3d_shader_a
 pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_12: vkd3d_shader_api_version = 12;
 pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_13: vkd3d_shader_api_version = 13;
 pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_14: vkd3d_shader_api_version = 14;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_15: vkd3d_shader_api_version = 15;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_16: vkd3d_shader_api_version = 16;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_17: vkd3d_shader_api_version = 17;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_18: vkd3d_shader_api_version = 18;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_1_19: vkd3d_shader_api_version = 19;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_2_0: vkd3d_shader_api_version = 20;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_2_1: vkd3d_shader_api_version = 21;
+pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_2_2: vkd3d_shader_api_version = 22;
 pub const vkd3d_shader_api_version_VKD3D_SHADER_API_VERSION_FORCE_32BIT: vkd3d_shader_api_version =
     2147483647;
 pub type vkd3d_shader_api_version = ::core::ffi::c_uint;
@@ -21650,6 +22048,15 @@ pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_VARYING_MAP_IN
 pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_COMBINED_RESOURCE_SAMPLER_INFO : vkd3d_shader_structure_type = 11 ;
 pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_PARAMETER_INFO:
     vkd3d_shader_structure_type = 12;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_HULL_SHADER_TESSELLATION_INFO : vkd3d_shader_structure_type = 13 ;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_THREAD_GROUP_SIZE_INFO:
+    vkd3d_shader_structure_type = 14;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_D3DBC_SOURCE_INFO:
+    vkd3d_shader_structure_type = 15;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_DENORMAL_MODE_INFO:
+    vkd3d_shader_structure_type = 16;
+pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_SCAN_GLOBAL_FLAGS_INFO:
+    vkd3d_shader_structure_type = 17;
 pub const vkd3d_shader_structure_type_VKD3D_SHADER_STRUCTURE_TYPE_FORCE_32BIT:
     vkd3d_shader_structure_type = 2147483647;
 pub type vkd3d_shader_structure_type = ::core::ffi::c_uint;
@@ -21676,6 +22083,9 @@ pub const vkd3d_shader_compile_option_pack_matrix_order_VKD3D_SHADER_COMPILE_OPT
 pub type vkd3d_shader_compile_option_pack_matrix_order = ::core::ffi::c_uint;
 pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_MAP_SEMANTIC_NAMES : vkd3d_shader_compile_option_backward_compatibility = 1 ;
 pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_DOUBLE_AS_FLOAT_ALIAS : vkd3d_shader_compile_option_backward_compatibility = 2 ;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_CONST_GLOBAL_UNIFORMS : vkd3d_shader_compile_option_backward_compatibility = 4 ;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_ALLOW_HALF_GLOBALS : vkd3d_shader_compile_option_backward_compatibility = 8 ;
+pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_ALLOW_PACKOFFSET_OVERLAP : vkd3d_shader_compile_option_backward_compatibility = 16 ;
 pub const vkd3d_shader_compile_option_backward_compatibility_VKD3D_SHADER_COMPILE_OPTION_BACKWARD_COMPATIBILITY_FORCE_32BIT : vkd3d_shader_compile_option_backward_compatibility = 2147483647 ;
 pub type vkd3d_shader_compile_option_backward_compatibility = ::core::ffi::c_uint;
 pub const vkd3d_shader_compile_option_fragment_coordinate_origin_VKD3D_SHADER_COMPILE_OPTION_FRAGMENT_COORDINATE_ORIGIN_UPPER_LEFT : vkd3d_shader_compile_option_fragment_coordinate_origin = 0 ;
@@ -21688,6 +22098,7 @@ pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_
     vkd3d_shader_compile_option_feature_flags = 2;
 pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_WAVE_OPS:
     vkd3d_shader_compile_option_feature_flags = 4;
+pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_ZERO_INITIALIZE_WORKGROUP_MEMORY : vkd3d_shader_compile_option_feature_flags = 8 ;
 pub const vkd3d_shader_compile_option_feature_flags_VKD3D_SHADER_COMPILE_OPTION_FEATURE_FLAGS_FORCE_32BIT : vkd3d_shader_compile_option_feature_flags = 2147483647 ;
 pub type vkd3d_shader_compile_option_feature_flags = ::core::ffi::c_uint;
 pub const vkd3d_shader_parse_dxbc_flags_VKD3D_SHADER_PARSE_DXBC_IGNORE_CHECKSUM:
@@ -21718,6 +22129,16 @@ pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_CHILD_EFF
 pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_WARN_IMPLICIT_TRUNCATION:
     vkd3d_shader_compile_option_name = 12;
 pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_INCLUDE_EMPTY_BUFFERS_IN_EFFECTS : vkd3d_shader_compile_option_name = 13 ;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_DENORMAL_MODE_F16:
+    vkd3d_shader_compile_option_name = 14;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_DENORMAL_MODE_F32:
+    vkd3d_shader_compile_option_name = 15;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_DENORMAL_MODE_F64:
+    vkd3d_shader_compile_option_name = 16;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_GLOBAL_FLAGS0_OVERRIDE_MASK : vkd3d_shader_compile_option_name = 17 ;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_GLOBAL_FLAGS0_OVERRIDE_VALUE : vkd3d_shader_compile_option_name = 18 ;
+pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_IEEE_754_FP:
+    vkd3d_shader_compile_option_name = 19;
 pub const vkd3d_shader_compile_option_name_VKD3D_SHADER_COMPILE_OPTION_NAME_FORCE_32BIT:
     vkd3d_shader_compile_option_name = 2147483647;
 pub type vkd3d_shader_compile_option_name = ::core::ffi::c_uint;
@@ -21767,6 +22188,25 @@ pub const vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_IMAGE: vkd3d_shade
 pub const vkd3d_shader_binding_flag_VKD3D_SHADER_BINDING_FLAG_FORCE_32BIT:
     vkd3d_shader_binding_flag = 2147483647;
 pub type vkd3d_shader_binding_flag = ::core::ffi::c_uint;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_NONE:
+    vkd3d_shader_fog_fragment_mode = 0;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_EXP:
+    vkd3d_shader_fog_fragment_mode = 1;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_EXP2:
+    vkd3d_shader_fog_fragment_mode = 2;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_LINEAR:
+    vkd3d_shader_fog_fragment_mode = 3;
+pub const vkd3d_shader_fog_fragment_mode_VKD3D_SHADER_FOG_FRAGMENT_MODE_FORCE_32BIT:
+    vkd3d_shader_fog_fragment_mode = 2147483647;
+pub type vkd3d_shader_fog_fragment_mode = ::core::ffi::c_uint;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_FOG: vkd3d_shader_fog_source = 0;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_FOG_OR_SPECULAR_W:
+    vkd3d_shader_fog_source = 1;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_Z: vkd3d_shader_fog_source = 2;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_W: vkd3d_shader_fog_source = 3;
+pub const vkd3d_shader_fog_source_VKD3D_SHADER_FOG_SOURCE_FORCE_32BIT: vkd3d_shader_fog_source =
+    2147483647;
+pub type vkd3d_shader_fog_source = ::core::ffi::c_uint;
 pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_UNKNOWN:
     vkd3d_shader_parameter_type = 0;
 pub const vkd3d_shader_parameter_type_VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT:
@@ -21825,6 +22265,54 @@ pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MAX
     vkd3d_shader_parameter_name = 16;
 pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_POINT_SPRITE:
     vkd3d_shader_parameter_name = 17;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_FRAGMENT_MODE:
+    vkd3d_shader_parameter_name = 18;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_COLOUR:
+    vkd3d_shader_parameter_name = 19;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_END:
+    vkd3d_shader_parameter_name = 20;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_SCALE:
+    vkd3d_shader_parameter_name = 21;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FOG_SOURCE:
+    vkd3d_shader_parameter_name = 22;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_0:
+    vkd3d_shader_parameter_name = 23;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_1:
+    vkd3d_shader_parameter_name = 24;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_2:
+    vkd3d_shader_parameter_name = 25;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_3:
+    vkd3d_shader_parameter_name = 26;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_4:
+    vkd3d_shader_parameter_name = 27;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_MATRIX_5:
+    vkd3d_shader_parameter_name = 28;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_0:
+    vkd3d_shader_parameter_name = 29;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_1:
+    vkd3d_shader_parameter_name = 30;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_2:
+    vkd3d_shader_parameter_name = 31;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_3:
+    vkd3d_shader_parameter_name = 32;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_4:
+    vkd3d_shader_parameter_name = 33;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_SCALE_5:
+    vkd3d_shader_parameter_name = 34;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_0:
+    vkd3d_shader_parameter_name = 35;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_1:
+    vkd3d_shader_parameter_name = 36;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_2:
+    vkd3d_shader_parameter_name = 37;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_3:
+    vkd3d_shader_parameter_name = 38;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_4:
+    vkd3d_shader_parameter_name = 39;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_BUMP_LUMINANCE_OFFSET_5:
+    vkd3d_shader_parameter_name = 40;
+pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_PROJECTED_TEXTURE_MASK:
+    vkd3d_shader_parameter_name = 41;
 pub const vkd3d_shader_parameter_name_VKD3D_SHADER_PARAMETER_NAME_FORCE_32BIT:
     vkd3d_shader_parameter_name = 2147483647;
 pub type vkd3d_shader_parameter_name = ::core::ffi::c_uint;
@@ -21902,6 +22390,8 @@ pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_INT_CONSTANT_R
     vkd3d_shader_d3dbc_constant_register = 1;
 pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_BOOL_CONSTANT_REGISTER:
     vkd3d_shader_d3dbc_constant_register = 2;
+pub const vkd3d_shader_d3dbc_constant_register_VKD3D_SHADER_D3DBC_CONSTANT_REGISTER_FORCE_32BIT:
+    vkd3d_shader_d3dbc_constant_register = 2147483647;
 pub type vkd3d_shader_d3dbc_constant_register = ::core::ffi::c_uint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -21998,6 +22488,7 @@ pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_HLSL: vkd3d_shader_source
 pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_D3D_BYTECODE: vkd3d_shader_source_type = 3;
 pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_DXBC_DXIL: vkd3d_shader_source_type = 4;
 pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_FX: vkd3d_shader_source_type = 5;
+pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_TX: vkd3d_shader_source_type = 6;
 pub const vkd3d_shader_source_type_VKD3D_SHADER_SOURCE_TYPE_FORCE_32BIT: vkd3d_shader_source_type =
     2147483647;
 pub type vkd3d_shader_source_type = ::core::ffi::c_uint;
@@ -22054,6 +22545,8 @@ pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_STENCIL_
 pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_VIEWPORT_INDEX_LAYER:
     vkd3d_shader_spirv_extension = 4;
 pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_EXT_FRAGMENT_SHADER_INTERLOCK : vkd3d_shader_spirv_extension = 5 ;
+pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_KHR_FLOAT_CONTROLS:
+    vkd3d_shader_spirv_extension = 6;
 pub const vkd3d_shader_spirv_extension_VKD3D_SHADER_SPIRV_EXTENSION_FORCE_32BIT:
     vkd3d_shader_spirv_extension = 2147483647;
 pub type vkd3d_shader_spirv_extension = ::core::ffi::c_uint;
@@ -22447,6 +22940,8 @@ pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TEXTURE_CUBEARRAY:
 pub const vkd3d_shader_resource_type_VKD3D_SHADER_RESOURCE_TYPE_FORCE_32BIT:
     vkd3d_shader_resource_type = 2147483647;
 pub type vkd3d_shader_resource_type = ::core::ffi::c_uint;
+pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_NONE:
+    vkd3d_shader_resource_data_type = 0;
 pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_UNORM:
     vkd3d_shader_resource_data_type = 1;
 pub const vkd3d_shader_resource_data_type_VKD3D_SHADER_RESOURCE_DATA_SNORM:
@@ -22513,6 +23008,61 @@ pub struct vkd3d_shader_scan_combined_resource_sampler_info {
     pub combined_samplers: *mut vkd3d_shader_combined_resource_sampler_info,
     pub combined_sampler_count: ::core::ffi::c_uint,
 }
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_hull_shader_tessellation_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub output_primitive: vkd3d_shader_tessellator_output_primitive,
+    pub partitioning: vkd3d_shader_tessellator_partitioning,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_thread_group_size_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub x: ::core::ffi::c_uint,
+    pub y: ::core::ffi::c_uint,
+    pub z: ::core::ffi::c_uint,
+}
+pub const vkd3d_shader_denormal_mode_VKD3D_SHADER_DENORMAL_MODE_ANY: vkd3d_shader_denormal_mode = 0;
+pub const vkd3d_shader_denormal_mode_VKD3D_SHADER_DENORMAL_MODE_PRESERVE:
+    vkd3d_shader_denormal_mode = 1;
+pub const vkd3d_shader_denormal_mode_VKD3D_SHADER_DENORMAL_MODE_FLUSH_TO_ZERO:
+    vkd3d_shader_denormal_mode = 2;
+pub const vkd3d_shader_denormal_mode_VKD3D_SHADER_DENORMAL_MODE_FORCE_32BIT:
+    vkd3d_shader_denormal_mode = 2147483647;
+pub type vkd3d_shader_denormal_mode = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_denormal_mode_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub f16_denormal_mode: vkd3d_shader_denormal_mode,
+    pub f32_denormal_mode: vkd3d_shader_denormal_mode,
+    pub f64_denormal_mode: vkd3d_shader_denormal_mode,
+}
+pub const vkd3d_shader_global_flags0_VKD3D_SHADER_GLOBAL_FLAGS0_REFACTORING_ALLOWED:
+    vkd3d_shader_global_flags0 = 1;
+pub const vkd3d_shader_global_flags0_VKD3D_SHADER_GLOBAL_FLAGS0_FORCE_32BIT:
+    vkd3d_shader_global_flags0 = 2147483647;
+pub type vkd3d_shader_global_flags0 = ::core::ffi::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_scan_global_flags_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub flags0: u32,
+    pub flags1: u32,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct vkd3d_shader_d3dbc_source_info {
+    pub type_: vkd3d_shader_structure_type,
+    pub next: *const ::core::ffi::c_void,
+    pub texture_dimensions: [vkd3d_shader_resource_type; 6usize],
+    pub shadow_samplers: u32,
+}
 pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_VOID: vkd3d_shader_component_type = 0;
 pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_UINT: vkd3d_shader_component_type = 1;
 pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_INT: vkd3d_shader_component_type = 2;
@@ -22522,6 +23072,13 @@ pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_DOUBLE: vkd3d_shade
     5;
 pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_UINT64: vkd3d_shader_component_type =
     6;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_INT64: vkd3d_shader_component_type = 7;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_FLOAT16: vkd3d_shader_component_type =
+    8;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_UINT16: vkd3d_shader_component_type =
+    9;
+pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_INT16: vkd3d_shader_component_type =
+    10;
 pub const vkd3d_shader_component_type_VKD3D_SHADER_COMPONENT_TYPE_FORCE_32BIT:
     vkd3d_shader_component_type = 2147483647;
 pub type vkd3d_shader_component_type = ::core::ffi::c_uint;
@@ -22771,6 +23328,9279 @@ pub type PFN_vkd3d_shader_free_scan_signature_info =
 pub type PFN_vkd3d_shader_free_scan_combined_resource_sampler_info = ::core::option::Option<
     unsafe extern "C" fn(info: *mut vkd3d_shader_scan_combined_resource_sampler_info),
 >;
+unsafe extern "C" {
+    pub static DXVA_ModeNone: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH261_A: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH261_B: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH263_A: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH263_B: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH263_C: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH263_D: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH263_E: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH263_F: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG1_A: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG1_VLD: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG2_A: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG2_B: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG2_C: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG2_D: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG2and1_VLD: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_A: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_B: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_C: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_D: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_E: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_F: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_VLD_WithFMOASO_NoFGT: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_VLD_Stereo_Progressive_NoFGT: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_VLD_Stereo_NoFGT: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeH264_VLD_Multiview_NoFGT: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeWMV8_A: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeWMV8_B: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeWMV9_A: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeWMV9_B: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeWMV9_C: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeVC1_A: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeVC1_B: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeVC1_C: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeVC1_D: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeVC1_D2010: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG4pt2_VLD_Simple: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG4pt2_VLD_AdvSimple_NoGMC: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMPEG4pt2_VLD_AdvSimple_GMC: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main10: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Monochrome: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Monochrome10: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main12: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main10_422: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main12_422: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main_444: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main10_Ext: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main10_444: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main12_444: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeHEVC_VLD_Main16: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeVP9_VLD_Profile0: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeVP9_VLD_10bit_Profile2: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeVP8_VLD: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMJPEG_VLD_420: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMJPEG_VLD_422: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMJPEG_VLD_444: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeMJPEG_VLD_4444: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeJPEG_VLD_420: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeJPEG_VLD_422: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeJPEG_VLD_444: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_NoEncrypt: GUID;
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicEntry_H264 {
+    pub __bindgen_anon_1: _DXVA_PicEntry_H264__bindgen_ty_1,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicEntry_H264__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicEntry_H264__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicEntry_H264__bindgen_ty_1__bindgen_ty_1,
+    pub bPicEntry: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicEntry_H264__bindgen_ty_1 {
+    type Target = _DXVA_PicEntry_H264__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicEntry_H264__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicEntry_H264__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicEntry_H264__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicEntry_H264__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicEntry_H264__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Index7Bits(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 7u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Index7Bits(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 7u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Index7Bits_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 7u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Index7Bits_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 7u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn AssociatedFlag(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_AssociatedFlag(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn AssociatedFlag_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_AssociatedFlag_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        Index7Bits: UCHAR,
+        AssociatedFlag: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 7u8>({
+            let Index7Bits: u8 = unsafe { ::core::mem::transmute(Index7Bits) };
+            Index7Bits as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let AssociatedFlag: u8 = unsafe { ::core::mem::transmute(AssociatedFlag) };
+            AssociatedFlag as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicEntry_H264 = _DXVA_PicEntry_H264;
+pub type LPDXVA_PicEntry_H264 = *mut _DXVA_PicEntry_H264;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_FilmGrainCharacteristics {
+    pub wFrameWidthInMbsMinus1: USHORT,
+    pub wFrameHeightInMbsMinus1: USHORT,
+    pub InPic: DXVA_PicEntry_H264,
+    pub OutPic: DXVA_PicEntry_H264,
+    pub PicOrderCnt_offset: USHORT,
+    pub CurrPicOrderCnt: INT,
+    pub StatusReportFeedbackNumber: UINT,
+    pub model_id: UCHAR,
+    pub separate_colour_description_present_flag: UCHAR,
+    pub film_grain_bit_depth_luma_minus8: UCHAR,
+    pub film_grain_bit_depth_chroma_minus8: UCHAR,
+    pub film_grain_full_range_flag: UCHAR,
+    pub film_grain_colour_primaries: UCHAR,
+    pub film_grain_transfer_characteristics: UCHAR,
+    pub film_grain_matrix_coefficients: UCHAR,
+    pub blending_mode_id: UCHAR,
+    pub log2_scale_factor: UCHAR,
+    pub comp_model_present_flag: [UCHAR; 4usize],
+    pub num_intensity_intervals_minus1: [UCHAR; 4usize],
+    pub num_model_values_minus1: [UCHAR; 4usize],
+    pub intensity_interval_lower_bound: [[UCHAR; 16usize]; 3usize],
+    pub intensity_interval_upper_bound: [[UCHAR; 16usize]; 3usize],
+    pub comp_model_value: [[[SHORT; 8usize]; 16usize]; 3usize],
+}
+pub type DXVA_FilmGrainChar_H264 = _DXVA_FilmGrainCharacteristics;
+pub type LPDXVA_FilmGrainChar_H264 = *mut _DXVA_FilmGrainCharacteristics;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PictureParameters {
+    pub wDecodedPictureIndex: WORD,
+    pub wDeblockedPictureIndex: WORD,
+    pub wForwardRefPictureIndex: WORD,
+    pub wBackwardRefPictureIndex: WORD,
+    pub wPicWidthInMBminus1: WORD,
+    pub wPicHeightInMBminus1: WORD,
+    pub bMacroblockWidthMinus1: BYTE,
+    pub bMacroblockHeightMinus1: BYTE,
+    pub bBlockWidthMinus1: BYTE,
+    pub bBlockHeightMinus1: BYTE,
+    pub bBPPminus1: BYTE,
+    pub bPicStructure: BYTE,
+    pub bSecondField: BYTE,
+    pub bPicIntra: BYTE,
+    pub bPicBackwardPrediction: BYTE,
+    pub bBidirectionalAveragingMode: BYTE,
+    pub bMVprecisionAndChromaRelation: BYTE,
+    pub bChromaFormat: BYTE,
+    pub bPicScanFixed: BYTE,
+    pub bPicScanMethod: BYTE,
+    pub bPicReadbackRequests: BYTE,
+    pub bRcontrol: BYTE,
+    pub bPicSpatialResid8: BYTE,
+    pub bPicOverflowBlocks: BYTE,
+    pub bPicExtrapolation: BYTE,
+    pub bPicDeblocked: BYTE,
+    pub bPicDeblockConfined: BYTE,
+    pub bPic4MVallowed: BYTE,
+    pub bPicOBMC: BYTE,
+    pub bPicBinPB: BYTE,
+    pub bMV_RPS: BYTE,
+    pub bReservedBits: BYTE,
+    pub wBitstreamFcodes: WORD,
+    pub wBitstreamPCEelements: WORD,
+    pub bBitstreamConcealmentNeed: BYTE,
+    pub bBitstreamConcealmentMethod: BYTE,
+}
+pub type DXVA_PictureParameters = _DXVA_PictureParameters;
+pub type LPDXVA_PictureParameters = *mut _DXVA_PictureParameters;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_SliceInfo {
+    pub wHorizontalPosition: WORD,
+    pub wVerticalPosition: WORD,
+    pub dwSliceBitsInBuffer: DWORD,
+    pub dwSliceDataLocation: DWORD,
+    pub bStartCodeBitOffset: BYTE,
+    pub bReservedBits: BYTE,
+    pub wMBbitOffset: WORD,
+    pub wNumberMBsInSlice: WORD,
+    pub wQuantizerScaleCode: WORD,
+    pub wBadSliceChopping: WORD,
+}
+pub type DXVA_SliceInfo = _DXVA_SliceInfo;
+pub type LPDXVA_SliceInfo = *mut _DXVA_SliceInfo;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_QmatrixData {
+    pub bNewQmatrix: [BYTE; 4usize],
+    pub Qmatrix: [[WORD; 64usize]; 4usize],
+}
+pub type DXVA_QmatrixData = _DXVA_QmatrixData;
+pub type LPDXVA_QmatrixData = *mut _DXVA_QmatrixData;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_H264 {
+    pub wFrameWidthInMbsMinus1: USHORT,
+    pub wFrameHeightInMbsMinus1: USHORT,
+    pub CurrPic: DXVA_PicEntry_H264,
+    pub num_ref_frames: UCHAR,
+    pub __bindgen_anon_1: _DXVA_PicParams_H264__bindgen_ty_1,
+    pub bit_depth_luma_minus8: UCHAR,
+    pub bit_depth_chroma_minus8: UCHAR,
+    pub Reserved16Bits: USHORT,
+    pub StatusReportFeedbackNumber: UINT,
+    pub RefFrameList: [DXVA_PicEntry_H264; 16usize],
+    pub CurrFieldOrderCnt: [INT; 2usize],
+    pub FieldOrderCntList: [[INT; 2usize]; 16usize],
+    pub pic_init_qs_minus26: CHAR,
+    pub chroma_qp_index_offset: CHAR,
+    pub second_chroma_qp_index_offset: CHAR,
+    pub ContinuationFlag: UCHAR,
+    pub pic_init_qp_minus26: CHAR,
+    pub num_ref_idx_l0_active_minus1: UCHAR,
+    pub num_ref_idx_l1_active_minus1: UCHAR,
+    pub Reserved8BitsA: UCHAR,
+    pub FrameNumList: [USHORT; 16usize],
+    pub UsedForReferenceFlags: UINT,
+    pub NonExistingFrameFlags: USHORT,
+    pub frame_num: USHORT,
+    pub log2_max_frame_num_minus4: UCHAR,
+    pub pic_order_cnt_type: UCHAR,
+    pub log2_max_pic_order_cnt_lsb_minus4: UCHAR,
+    pub delta_pic_order_always_zero_flag: UCHAR,
+    pub direct_8x8_inference_flag: UCHAR,
+    pub entropy_coding_mode_flag: UCHAR,
+    pub pic_order_present_flag: UCHAR,
+    pub num_slice_groups_minus1: UCHAR,
+    pub slice_group_map_type: UCHAR,
+    pub deblocking_filter_control_present_flag: UCHAR,
+    pub redundant_pic_cnt_present_flag: UCHAR,
+    pub Reserved8BitsB: UCHAR,
+    pub slice_group_change_rate_minus1: USHORT,
+    pub SliceGroupMap: [UCHAR; 810usize],
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub union _DXVA_PicParams_H264__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_H264__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_H264__bindgen_ty_1__bindgen_ty_1,
+    pub wBitFields: USHORT,
+}
+impl core::ops::Deref for _DXVA_PicParams_H264__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_H264__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_H264__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_H264__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_H264__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_H264__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 2usize]>,
+}
+impl _DXVA_PicParams_H264__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn field_pic_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_field_pic_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn field_pic_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_field_pic_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn MbaffFrameFlag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_MbaffFrameFlag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn MbaffFrameFlag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_MbaffFrameFlag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn residual_colour_transform_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_residual_colour_transform_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn residual_colour_transform_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_residual_colour_transform_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn sp_for_switch_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_sp_for_switch_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn sp_for_switch_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_sp_for_switch_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn chroma_format_idc(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_chroma_format_idc(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn chroma_format_idc_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<4usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_chroma_format_idc_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<4usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn RefPicFlag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_RefPicFlag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn RefPicFlag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<6usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_RefPicFlag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<6usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn constrained_intra_pred_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_constrained_intra_pred_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn constrained_intra_pred_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_constrained_intra_pred_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn weighted_pred_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<8usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_weighted_pred_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<8usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn weighted_pred_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<8usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_weighted_pred_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<8usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn weighted_bipred_idc(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<9usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_weighted_bipred_idc(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<9usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn weighted_bipred_idc_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<9usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_weighted_bipred_idc_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<9usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn MbsConsecutiveFlag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<11usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_MbsConsecutiveFlag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<11usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn MbsConsecutiveFlag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                11usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_MbsConsecutiveFlag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<11usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn frame_mbs_only_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<12usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_frame_mbs_only_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<12usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn frame_mbs_only_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                12usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_frame_mbs_only_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<12usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn transform_8x8_mode_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<13usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_transform_8x8_mode_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<13usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn transform_8x8_mode_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                13usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_transform_8x8_mode_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<13usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn MinLumaBipredSize8x8Flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<14usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_MinLumaBipredSize8x8Flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<14usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn MinLumaBipredSize8x8Flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                14usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_MinLumaBipredSize8x8Flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<14usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn IntraPicFlag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<15usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_IntraPicFlag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<15usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn IntraPicFlag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                15usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_IntraPicFlag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<15usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        field_pic_flag: USHORT,
+        MbaffFrameFlag: USHORT,
+        residual_colour_transform_flag: USHORT,
+        sp_for_switch_flag: USHORT,
+        chroma_format_idc: USHORT,
+        RefPicFlag: USHORT,
+        constrained_intra_pred_flag: USHORT,
+        weighted_pred_flag: USHORT,
+        weighted_bipred_idc: USHORT,
+        MbsConsecutiveFlag: USHORT,
+        frame_mbs_only_flag: USHORT,
+        transform_8x8_mode_flag: USHORT,
+        MinLumaBipredSize8x8Flag: USHORT,
+        IntraPicFlag: USHORT,
+    ) -> __BindgenBitfieldUnit<[u8; 2usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 2usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let field_pic_flag: u16 = unsafe { ::core::mem::transmute(field_pic_flag) };
+            field_pic_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let MbaffFrameFlag: u16 = unsafe { ::core::mem::transmute(MbaffFrameFlag) };
+            MbaffFrameFlag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let residual_colour_transform_flag: u16 =
+                unsafe { ::core::mem::transmute(residual_colour_transform_flag) };
+            residual_colour_transform_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let sp_for_switch_flag: u16 = unsafe { ::core::mem::transmute(sp_for_switch_flag) };
+            sp_for_switch_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 2u8>({
+            let chroma_format_idc: u16 = unsafe { ::core::mem::transmute(chroma_format_idc) };
+            chroma_format_idc as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 1u8>({
+            let RefPicFlag: u16 = unsafe { ::core::mem::transmute(RefPicFlag) };
+            RefPicFlag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let constrained_intra_pred_flag: u16 =
+                unsafe { ::core::mem::transmute(constrained_intra_pred_flag) };
+            constrained_intra_pred_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<8usize, 1u8>({
+            let weighted_pred_flag: u16 = unsafe { ::core::mem::transmute(weighted_pred_flag) };
+            weighted_pred_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<9usize, 2u8>({
+            let weighted_bipred_idc: u16 = unsafe { ::core::mem::transmute(weighted_bipred_idc) };
+            weighted_bipred_idc as u64
+        });
+        __bindgen_bitfield_unit.set_const::<11usize, 1u8>({
+            let MbsConsecutiveFlag: u16 = unsafe { ::core::mem::transmute(MbsConsecutiveFlag) };
+            MbsConsecutiveFlag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<12usize, 1u8>({
+            let frame_mbs_only_flag: u16 = unsafe { ::core::mem::transmute(frame_mbs_only_flag) };
+            frame_mbs_only_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<13usize, 1u8>({
+            let transform_8x8_mode_flag: u16 =
+                unsafe { ::core::mem::transmute(transform_8x8_mode_flag) };
+            transform_8x8_mode_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<14usize, 1u8>({
+            let MinLumaBipredSize8x8Flag: u16 =
+                unsafe { ::core::mem::transmute(MinLumaBipredSize8x8Flag) };
+            MinLumaBipredSize8x8Flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<15usize, 1u8>({
+            let IntraPicFlag: u16 = unsafe { ::core::mem::transmute(IntraPicFlag) };
+            IntraPicFlag as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicParams_H264 = _DXVA_PicParams_H264;
+pub type LPDXVA_PicParams_H264 = *mut _DXVA_PicParams_H264;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_Qmatrix_H264 {
+    pub bScalingLists4x4: [[UCHAR; 16usize]; 6usize],
+    pub bScalingLists8x8: [[UCHAR; 64usize]; 2usize],
+}
+pub type DXVA_Qmatrix_H264 = _DXVA_Qmatrix_H264;
+pub type LPDXVA_Qmatrix_H264 = *mut _DXVA_Qmatrix_H264;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_Slice_H264_Long {
+    pub BSNALunitDataLocation: UINT,
+    pub SliceBytesInBuffer: UINT,
+    pub wBadSliceChopping: USHORT,
+    pub first_mb_in_slice: USHORT,
+    pub NumMbsForSlice: USHORT,
+    pub BitOffsetToSliceData: USHORT,
+    pub slice_type: UCHAR,
+    pub luma_log2_weight_denom: UCHAR,
+    pub chroma_log2_weight_denom: UCHAR,
+    pub num_ref_idx_l0_active_minus1: UCHAR,
+    pub num_ref_idx_l1_active_minus1: UCHAR,
+    pub slice_alpha_c0_offset_div2: CHAR,
+    pub slice_beta_offset_div2: CHAR,
+    pub Reserved8Bits: UCHAR,
+    pub RefPicList: [[DXVA_PicEntry_H264; 32usize]; 2usize],
+    pub Weights: [[[[SHORT; 2usize]; 3usize]; 32usize]; 2usize],
+    pub slice_qs_delta: CHAR,
+    pub slice_qp_delta: CHAR,
+    pub redundant_pic_cnt: UCHAR,
+    pub direct_spatial_mv_pred_flag: UCHAR,
+    pub cabac_init_idc: UCHAR,
+    pub disable_deblocking_filter_idc: UCHAR,
+    pub slice_id: USHORT,
+}
+pub type DXVA_Slice_H264_Long = _DXVA_Slice_H264_Long;
+pub type LPDXVA_Slice_H264_Long = *mut _DXVA_Slice_H264_Long;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_Slice_H264_Short {
+    pub BSNALunitDataLocation: UINT,
+    pub SliceBytesInBuffer: UINT,
+    pub wBadSliceChopping: USHORT,
+}
+pub type DXVA_Slice_H264_Short = _DXVA_Slice_H264_Short;
+pub type LPDXVA_Slice_H264_Short = *mut _DXVA_Slice_H264_Short;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_Status_H264 {
+    pub StatusReportFeedbackNumber: UINT,
+    pub CurrPic: DXVA_PicEntry_H264,
+    pub field_pic_flag: UCHAR,
+    pub bDXVA_Func: UCHAR,
+    pub bBufType: UCHAR,
+    pub bStatus: UCHAR,
+    pub bReserved8Bits: UCHAR,
+    pub wNumMbsAffected: USHORT,
+}
+pub type DXVA_Status_H264 = _DXVA_Status_H264;
+pub type LPDXVA_Status_H264 = *mut _DXVA_Status_H264;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicEntry_HEVC {
+    pub __bindgen_anon_1: _DXVA_PicEntry_HEVC__bindgen_ty_1,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicEntry_HEVC__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicEntry_HEVC__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicEntry_HEVC__bindgen_ty_1__bindgen_ty_1,
+    pub bPicEntry: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicEntry_HEVC__bindgen_ty_1 {
+    type Target = _DXVA_PicEntry_HEVC__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicEntry_HEVC__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicEntry_HEVC__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicEntry_HEVC__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicEntry_HEVC__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicEntry_HEVC__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Index7Bits(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 7u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Index7Bits(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 7u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Index7Bits_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 7u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Index7Bits_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 7u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn AssociatedFlag(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_AssociatedFlag(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn AssociatedFlag_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_AssociatedFlag_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        Index7Bits: UCHAR,
+        AssociatedFlag: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 7u8>({
+            let Index7Bits: u8 = unsafe { ::core::mem::transmute(Index7Bits) };
+            Index7Bits as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let AssociatedFlag: u8 = unsafe { ::core::mem::transmute(AssociatedFlag) };
+            AssociatedFlag as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicEntry_HEVC = _DXVA_PicEntry_HEVC;
+pub type LPDXVA_PicEntry_HEVC = *mut _DXVA_PicEntry_HEVC;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_HEVC {
+    pub PicWidthInMinCbsY: USHORT,
+    pub PicHeightInMinCbsY: USHORT,
+    pub __bindgen_anon_1: _DXVA_PicParams_HEVC__bindgen_ty_1,
+    pub CurrPic: DXVA_PicEntry_HEVC,
+    pub sps_max_dec_pic_buffering_minus1: UCHAR,
+    pub log2_min_luma_coding_block_size_minus3: UCHAR,
+    pub log2_diff_max_min_luma_coding_block_size: UCHAR,
+    pub log2_min_transform_block_size_minus2: UCHAR,
+    pub log2_diff_max_min_transform_block_size: UCHAR,
+    pub max_transform_hierarchy_depth_inter: UCHAR,
+    pub max_transform_hierarchy_depth_intra: UCHAR,
+    pub num_short_term_ref_pic_sets: UCHAR,
+    pub num_long_term_ref_pics_sps: UCHAR,
+    pub num_ref_idx_l0_default_active_minus1: UCHAR,
+    pub num_ref_idx_l1_default_active_minus1: UCHAR,
+    pub init_qp_minus26: CHAR,
+    pub ucNumDeltaPocsOfRefRpsIdx: UCHAR,
+    pub wNumBitsForShortTermRPSInSlice: USHORT,
+    pub ReservedBits2: USHORT,
+    pub __bindgen_anon_2: _DXVA_PicParams_HEVC__bindgen_ty_2,
+    pub __bindgen_anon_3: _DXVA_PicParams_HEVC__bindgen_ty_3,
+    pub pps_cb_qp_offset: CHAR,
+    pub pps_cr_qp_offset: CHAR,
+    pub num_tile_columns_minus1: UCHAR,
+    pub num_tile_rows_minus1: UCHAR,
+    pub column_width_minus1: [USHORT; 19usize],
+    pub row_height_minus1: [USHORT; 21usize],
+    pub diff_cu_qp_delta_depth: UCHAR,
+    pub pps_beta_offset_div2: CHAR,
+    pub pps_tc_offset_div2: CHAR,
+    pub log2_parallel_merge_level_minus2: UCHAR,
+    pub CurrPicOrderCntVal: INT,
+    pub RefPicList: [DXVA_PicEntry_HEVC; 15usize],
+    pub ReservedBits5: UCHAR,
+    pub PicOrderCntValList: [INT; 15usize],
+    pub RefPicSetStCurrBefore: [UCHAR; 8usize],
+    pub RefPicSetStCurrAfter: [UCHAR; 8usize],
+    pub RefPicSetLtCurr: [UCHAR; 8usize],
+    pub ReservedBits6: USHORT,
+    pub ReservedBits7: USHORT,
+    pub StatusReportFeedbackNumber: UINT,
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub union _DXVA_PicParams_HEVC__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_HEVC__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_HEVC__bindgen_ty_1__bindgen_ty_1,
+    pub wFormatAndSequenceInfoFlags: USHORT,
+}
+impl core::ops::Deref for _DXVA_PicParams_HEVC__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_HEVC__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_HEVC__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_HEVC__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_HEVC__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_HEVC__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 2usize]>,
+}
+impl _DXVA_PicParams_HEVC__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn chroma_format_idc(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_chroma_format_idc(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn chroma_format_idc_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<0usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_chroma_format_idc_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<0usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn separate_colour_plane_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_separate_colour_plane_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn separate_colour_plane_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_separate_colour_plane_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn bit_depth_luma_minus8(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 3u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_bit_depth_luma_minus8(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 3u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn bit_depth_luma_minus8_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<3usize, 3u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_bit_depth_luma_minus8_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<3usize, 3u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn bit_depth_chroma_minus8(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 3u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_bit_depth_chroma_minus8(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 3u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn bit_depth_chroma_minus8_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<6usize, 3u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_bit_depth_chroma_minus8_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<6usize, 3u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn log2_max_pic_order_cnt_lsb_minus4(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<9usize, 4u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_log2_max_pic_order_cnt_lsb_minus4(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<9usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn log2_max_pic_order_cnt_lsb_minus4_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<9usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_log2_max_pic_order_cnt_lsb_minus4_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<9usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn NoPicReorderingFlag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<13usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_NoPicReorderingFlag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<13usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn NoPicReorderingFlag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                13usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_NoPicReorderingFlag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<13usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn NoBiPredFlag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<14usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_NoBiPredFlag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<14usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn NoBiPredFlag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                14usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_NoBiPredFlag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<14usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedBits1(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<15usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedBits1(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<15usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedBits1_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                15usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedBits1_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<15usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        chroma_format_idc: USHORT,
+        separate_colour_plane_flag: USHORT,
+        bit_depth_luma_minus8: USHORT,
+        bit_depth_chroma_minus8: USHORT,
+        log2_max_pic_order_cnt_lsb_minus4: USHORT,
+        NoPicReorderingFlag: USHORT,
+        NoBiPredFlag: USHORT,
+        ReservedBits1: USHORT,
+    ) -> __BindgenBitfieldUnit<[u8; 2usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 2usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 2u8>({
+            let chroma_format_idc: u16 = unsafe { ::core::mem::transmute(chroma_format_idc) };
+            chroma_format_idc as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let separate_colour_plane_flag: u16 =
+                unsafe { ::core::mem::transmute(separate_colour_plane_flag) };
+            separate_colour_plane_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 3u8>({
+            let bit_depth_luma_minus8: u16 =
+                unsafe { ::core::mem::transmute(bit_depth_luma_minus8) };
+            bit_depth_luma_minus8 as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 3u8>({
+            let bit_depth_chroma_minus8: u16 =
+                unsafe { ::core::mem::transmute(bit_depth_chroma_minus8) };
+            bit_depth_chroma_minus8 as u64
+        });
+        __bindgen_bitfield_unit.set_const::<9usize, 4u8>({
+            let log2_max_pic_order_cnt_lsb_minus4: u16 =
+                unsafe { ::core::mem::transmute(log2_max_pic_order_cnt_lsb_minus4) };
+            log2_max_pic_order_cnt_lsb_minus4 as u64
+        });
+        __bindgen_bitfield_unit.set_const::<13usize, 1u8>({
+            let NoPicReorderingFlag: u16 = unsafe { ::core::mem::transmute(NoPicReorderingFlag) };
+            NoPicReorderingFlag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<14usize, 1u8>({
+            let NoBiPredFlag: u16 = unsafe { ::core::mem::transmute(NoBiPredFlag) };
+            NoBiPredFlag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<15usize, 1u8>({
+            let ReservedBits1: u16 = unsafe { ::core::mem::transmute(ReservedBits1) };
+            ReservedBits1 as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub union _DXVA_PicParams_HEVC__bindgen_ty_2 {
+    pub __bindgen_anon_1: _DXVA_PicParams_HEVC__bindgen_ty_2__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_HEVC__bindgen_ty_2__bindgen_ty_1,
+    pub dwCodingParamToolFlags: UINT32,
+}
+impl core::ops::Deref for _DXVA_PicParams_HEVC__bindgen_ty_2 {
+    type Target = _DXVA_PicParams_HEVC__bindgen_ty_2__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_HEVC__bindgen_ty_2__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_HEVC__bindgen_ty_2 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_HEVC__bindgen_ty_2__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_HEVC__bindgen_ty_2__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+impl _DXVA_PicParams_HEVC__bindgen_ty_2__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn scaling_list_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_scaling_list_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn scaling_list_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_scaling_list_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn amp_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_amp_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn amp_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_amp_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn sample_adaptive_offset_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_sample_adaptive_offset_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn sample_adaptive_offset_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_sample_adaptive_offset_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn pcm_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_pcm_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn pcm_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_pcm_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn pcm_sample_bit_depth_luma_minus1(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 4u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_pcm_sample_bit_depth_luma_minus1(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn pcm_sample_bit_depth_luma_minus1_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<4usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_pcm_sample_bit_depth_luma_minus1_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<4usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn pcm_sample_bit_depth_chroma_minus1(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<8usize, 4u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_pcm_sample_bit_depth_chroma_minus1(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<8usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn pcm_sample_bit_depth_chroma_minus1_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<8usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_pcm_sample_bit_depth_chroma_minus1_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<8usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn log2_min_pcm_luma_coding_block_size_minus3(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<12usize, 2u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_log2_min_pcm_luma_coding_block_size_minus3(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<12usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn log2_min_pcm_luma_coding_block_size_minus3_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                12usize,
+                2u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_log2_min_pcm_luma_coding_block_size_minus3_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<12usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn log2_diff_max_min_pcm_luma_coding_block_size(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<14usize, 2u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_log2_diff_max_min_pcm_luma_coding_block_size(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<14usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn log2_diff_max_min_pcm_luma_coding_block_size_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                14usize,
+                2u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_log2_diff_max_min_pcm_luma_coding_block_size_raw(
+        this: *mut Self,
+        val: UINT32,
+    ) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<14usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn pcm_loop_filter_disabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<16usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_pcm_loop_filter_disabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<16usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn pcm_loop_filter_disabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                16usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_pcm_loop_filter_disabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<16usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn long_term_ref_pics_present_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<17usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_long_term_ref_pics_present_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<17usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn long_term_ref_pics_present_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                17usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_long_term_ref_pics_present_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<17usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn sps_temporal_mvp_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<18usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_sps_temporal_mvp_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<18usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn sps_temporal_mvp_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                18usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_sps_temporal_mvp_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<18usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn strong_intra_smoothing_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<19usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_strong_intra_smoothing_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<19usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn strong_intra_smoothing_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                19usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_strong_intra_smoothing_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<19usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn dependent_slice_segments_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<20usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_dependent_slice_segments_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<20usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn dependent_slice_segments_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                20usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_dependent_slice_segments_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<20usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn output_flag_present_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<21usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_output_flag_present_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<21usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn output_flag_present_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                21usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_output_flag_present_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<21usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn num_extra_slice_header_bits(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<22usize, 3u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_num_extra_slice_header_bits(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<22usize, 3u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn num_extra_slice_header_bits_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                22usize,
+                3u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_num_extra_slice_header_bits_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<22usize, 3u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn sign_data_hiding_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<25usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_sign_data_hiding_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<25usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn sign_data_hiding_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                25usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_sign_data_hiding_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<25usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn cabac_init_present_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<26usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_cabac_init_present_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<26usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn cabac_init_present_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                26usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_cabac_init_present_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<26usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedBits3(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<27usize, 5u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedBits3(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<27usize, 5u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedBits3_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                27usize,
+                5u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedBits3_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<27usize, 5u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        scaling_list_enabled_flag: UINT32,
+        amp_enabled_flag: UINT32,
+        sample_adaptive_offset_enabled_flag: UINT32,
+        pcm_enabled_flag: UINT32,
+        pcm_sample_bit_depth_luma_minus1: UINT32,
+        pcm_sample_bit_depth_chroma_minus1: UINT32,
+        log2_min_pcm_luma_coding_block_size_minus3: UINT32,
+        log2_diff_max_min_pcm_luma_coding_block_size: UINT32,
+        pcm_loop_filter_disabled_flag: UINT32,
+        long_term_ref_pics_present_flag: UINT32,
+        sps_temporal_mvp_enabled_flag: UINT32,
+        strong_intra_smoothing_enabled_flag: UINT32,
+        dependent_slice_segments_enabled_flag: UINT32,
+        output_flag_present_flag: UINT32,
+        num_extra_slice_header_bits: UINT32,
+        sign_data_hiding_enabled_flag: UINT32,
+        cabac_init_present_flag: UINT32,
+        ReservedBits3: UINT32,
+    ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let scaling_list_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(scaling_list_enabled_flag) };
+            scaling_list_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let amp_enabled_flag: u32 = unsafe { ::core::mem::transmute(amp_enabled_flag) };
+            amp_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let sample_adaptive_offset_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(sample_adaptive_offset_enabled_flag) };
+            sample_adaptive_offset_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let pcm_enabled_flag: u32 = unsafe { ::core::mem::transmute(pcm_enabled_flag) };
+            pcm_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 4u8>({
+            let pcm_sample_bit_depth_luma_minus1: u32 =
+                unsafe { ::core::mem::transmute(pcm_sample_bit_depth_luma_minus1) };
+            pcm_sample_bit_depth_luma_minus1 as u64
+        });
+        __bindgen_bitfield_unit.set_const::<8usize, 4u8>({
+            let pcm_sample_bit_depth_chroma_minus1: u32 =
+                unsafe { ::core::mem::transmute(pcm_sample_bit_depth_chroma_minus1) };
+            pcm_sample_bit_depth_chroma_minus1 as u64
+        });
+        __bindgen_bitfield_unit.set_const::<12usize, 2u8>({
+            let log2_min_pcm_luma_coding_block_size_minus3: u32 =
+                unsafe { ::core::mem::transmute(log2_min_pcm_luma_coding_block_size_minus3) };
+            log2_min_pcm_luma_coding_block_size_minus3 as u64
+        });
+        __bindgen_bitfield_unit.set_const::<14usize, 2u8>({
+            let log2_diff_max_min_pcm_luma_coding_block_size: u32 =
+                unsafe { ::core::mem::transmute(log2_diff_max_min_pcm_luma_coding_block_size) };
+            log2_diff_max_min_pcm_luma_coding_block_size as u64
+        });
+        __bindgen_bitfield_unit.set_const::<16usize, 1u8>({
+            let pcm_loop_filter_disabled_flag: u32 =
+                unsafe { ::core::mem::transmute(pcm_loop_filter_disabled_flag) };
+            pcm_loop_filter_disabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<17usize, 1u8>({
+            let long_term_ref_pics_present_flag: u32 =
+                unsafe { ::core::mem::transmute(long_term_ref_pics_present_flag) };
+            long_term_ref_pics_present_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<18usize, 1u8>({
+            let sps_temporal_mvp_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(sps_temporal_mvp_enabled_flag) };
+            sps_temporal_mvp_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<19usize, 1u8>({
+            let strong_intra_smoothing_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(strong_intra_smoothing_enabled_flag) };
+            strong_intra_smoothing_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<20usize, 1u8>({
+            let dependent_slice_segments_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(dependent_slice_segments_enabled_flag) };
+            dependent_slice_segments_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<21usize, 1u8>({
+            let output_flag_present_flag: u32 =
+                unsafe { ::core::mem::transmute(output_flag_present_flag) };
+            output_flag_present_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<22usize, 3u8>({
+            let num_extra_slice_header_bits: u32 =
+                unsafe { ::core::mem::transmute(num_extra_slice_header_bits) };
+            num_extra_slice_header_bits as u64
+        });
+        __bindgen_bitfield_unit.set_const::<25usize, 1u8>({
+            let sign_data_hiding_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(sign_data_hiding_enabled_flag) };
+            sign_data_hiding_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<26usize, 1u8>({
+            let cabac_init_present_flag: u32 =
+                unsafe { ::core::mem::transmute(cabac_init_present_flag) };
+            cabac_init_present_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<27usize, 5u8>({
+            let ReservedBits3: u32 = unsafe { ::core::mem::transmute(ReservedBits3) };
+            ReservedBits3 as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub union _DXVA_PicParams_HEVC__bindgen_ty_3 {
+    pub __bindgen_anon_1: _DXVA_PicParams_HEVC__bindgen_ty_3__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_HEVC__bindgen_ty_3__bindgen_ty_1,
+    pub dwCodingSettingPicturePropertyFlags: UINT32,
+}
+impl core::ops::Deref for _DXVA_PicParams_HEVC__bindgen_ty_3 {
+    type Target = _DXVA_PicParams_HEVC__bindgen_ty_3__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_HEVC__bindgen_ty_3__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_HEVC__bindgen_ty_3 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_HEVC__bindgen_ty_3__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_HEVC__bindgen_ty_3__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+impl _DXVA_PicParams_HEVC__bindgen_ty_3__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn constrained_intra_pred_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_constrained_intra_pred_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn constrained_intra_pred_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_constrained_intra_pred_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn transform_skip_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_transform_skip_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn transform_skip_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_transform_skip_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn cu_qp_delta_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_cu_qp_delta_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn cu_qp_delta_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_cu_qp_delta_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn pps_slice_chroma_qp_offsets_present_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_pps_slice_chroma_qp_offsets_present_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn pps_slice_chroma_qp_offsets_present_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_pps_slice_chroma_qp_offsets_present_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn weighted_pred_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_weighted_pred_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn weighted_pred_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<4usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_weighted_pred_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<4usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn weighted_bipred_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<5usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_weighted_bipred_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<5usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn weighted_bipred_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<5usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_weighted_bipred_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<5usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn transquant_bypass_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_transquant_bypass_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn transquant_bypass_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<6usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_transquant_bypass_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<6usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn tiles_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_tiles_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn tiles_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_tiles_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn entropy_coding_sync_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<8usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_entropy_coding_sync_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<8usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn entropy_coding_sync_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<8usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_entropy_coding_sync_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<8usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn uniform_spacing_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<9usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_uniform_spacing_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<9usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn uniform_spacing_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<9usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_uniform_spacing_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<9usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn loop_filter_across_tiles_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<10usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_loop_filter_across_tiles_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<10usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn loop_filter_across_tiles_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                10usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_loop_filter_across_tiles_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<10usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn pps_loop_filter_across_slices_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<11usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_pps_loop_filter_across_slices_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<11usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn pps_loop_filter_across_slices_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                11usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_pps_loop_filter_across_slices_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<11usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn deblocking_filter_override_enabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<12usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_deblocking_filter_override_enabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<12usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn deblocking_filter_override_enabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                12usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_deblocking_filter_override_enabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<12usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn pps_deblocking_filter_disabled_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<13usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_pps_deblocking_filter_disabled_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<13usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn pps_deblocking_filter_disabled_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                13usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_pps_deblocking_filter_disabled_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<13usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn lists_modification_present_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<14usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_lists_modification_present_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<14usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn lists_modification_present_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                14usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_lists_modification_present_flag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<14usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn slice_segment_header_extension_present_flag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<15usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_slice_segment_header_extension_present_flag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<15usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn slice_segment_header_extension_present_flag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                15usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_slice_segment_header_extension_present_flag_raw(
+        this: *mut Self,
+        val: UINT32,
+    ) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<15usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn IrapPicFlag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<16usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_IrapPicFlag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<16usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn IrapPicFlag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                16usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_IrapPicFlag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<16usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn IdrPicFlag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<17usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_IdrPicFlag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<17usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn IdrPicFlag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                17usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_IdrPicFlag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<17usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn IntraPicFlag(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<18usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_IntraPicFlag(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<18usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn IntraPicFlag_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                18usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_IntraPicFlag_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<18usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedBits4(&self) -> UINT32 {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<19usize, 13u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedBits4(&mut self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<19usize, 13u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedBits4_raw(this: *const Self) -> UINT32 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                19usize,
+                13u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedBits4_raw(this: *mut Self, val: UINT32) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<19usize, 13u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        constrained_intra_pred_flag: UINT32,
+        transform_skip_enabled_flag: UINT32,
+        cu_qp_delta_enabled_flag: UINT32,
+        pps_slice_chroma_qp_offsets_present_flag: UINT32,
+        weighted_pred_flag: UINT32,
+        weighted_bipred_flag: UINT32,
+        transquant_bypass_enabled_flag: UINT32,
+        tiles_enabled_flag: UINT32,
+        entropy_coding_sync_enabled_flag: UINT32,
+        uniform_spacing_flag: UINT32,
+        loop_filter_across_tiles_enabled_flag: UINT32,
+        pps_loop_filter_across_slices_enabled_flag: UINT32,
+        deblocking_filter_override_enabled_flag: UINT32,
+        pps_deblocking_filter_disabled_flag: UINT32,
+        lists_modification_present_flag: UINT32,
+        slice_segment_header_extension_present_flag: UINT32,
+        IrapPicFlag: UINT32,
+        IdrPicFlag: UINT32,
+        IntraPicFlag: UINT32,
+        ReservedBits4: UINT32,
+    ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let constrained_intra_pred_flag: u32 =
+                unsafe { ::core::mem::transmute(constrained_intra_pred_flag) };
+            constrained_intra_pred_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let transform_skip_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(transform_skip_enabled_flag) };
+            transform_skip_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let cu_qp_delta_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(cu_qp_delta_enabled_flag) };
+            cu_qp_delta_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let pps_slice_chroma_qp_offsets_present_flag: u32 =
+                unsafe { ::core::mem::transmute(pps_slice_chroma_qp_offsets_present_flag) };
+            pps_slice_chroma_qp_offsets_present_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 1u8>({
+            let weighted_pred_flag: u32 = unsafe { ::core::mem::transmute(weighted_pred_flag) };
+            weighted_pred_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<5usize, 1u8>({
+            let weighted_bipred_flag: u32 = unsafe { ::core::mem::transmute(weighted_bipred_flag) };
+            weighted_bipred_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 1u8>({
+            let transquant_bypass_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(transquant_bypass_enabled_flag) };
+            transquant_bypass_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let tiles_enabled_flag: u32 = unsafe { ::core::mem::transmute(tiles_enabled_flag) };
+            tiles_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<8usize, 1u8>({
+            let entropy_coding_sync_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(entropy_coding_sync_enabled_flag) };
+            entropy_coding_sync_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<9usize, 1u8>({
+            let uniform_spacing_flag: u32 = unsafe { ::core::mem::transmute(uniform_spacing_flag) };
+            uniform_spacing_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<10usize, 1u8>({
+            let loop_filter_across_tiles_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(loop_filter_across_tiles_enabled_flag) };
+            loop_filter_across_tiles_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<11usize, 1u8>({
+            let pps_loop_filter_across_slices_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(pps_loop_filter_across_slices_enabled_flag) };
+            pps_loop_filter_across_slices_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<12usize, 1u8>({
+            let deblocking_filter_override_enabled_flag: u32 =
+                unsafe { ::core::mem::transmute(deblocking_filter_override_enabled_flag) };
+            deblocking_filter_override_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<13usize, 1u8>({
+            let pps_deblocking_filter_disabled_flag: u32 =
+                unsafe { ::core::mem::transmute(pps_deblocking_filter_disabled_flag) };
+            pps_deblocking_filter_disabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<14usize, 1u8>({
+            let lists_modification_present_flag: u32 =
+                unsafe { ::core::mem::transmute(lists_modification_present_flag) };
+            lists_modification_present_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<15usize, 1u8>({
+            let slice_segment_header_extension_present_flag: u32 =
+                unsafe { ::core::mem::transmute(slice_segment_header_extension_present_flag) };
+            slice_segment_header_extension_present_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<16usize, 1u8>({
+            let IrapPicFlag: u32 = unsafe { ::core::mem::transmute(IrapPicFlag) };
+            IrapPicFlag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<17usize, 1u8>({
+            let IdrPicFlag: u32 = unsafe { ::core::mem::transmute(IdrPicFlag) };
+            IdrPicFlag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<18usize, 1u8>({
+            let IntraPicFlag: u32 = unsafe { ::core::mem::transmute(IntraPicFlag) };
+            IntraPicFlag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<19usize, 13u8>({
+            let ReservedBits4: u32 = unsafe { ::core::mem::transmute(ReservedBits4) };
+            ReservedBits4 as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicParams_HEVC = _DXVA_PicParams_HEVC;
+pub type LPDXVA_PicParams_HEVC = *mut _DXVA_PicParams_HEVC;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_HEVC_RangeExt {
+    pub params: DXVA_PicParams_HEVC,
+    pub __bindgen_anon_1: _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1,
+    pub diff_cu_chroma_qp_offset_depth: UCHAR,
+    pub log2_sao_offset_scale_luma: UCHAR,
+    pub log2_sao_offset_scale_chroma: UCHAR,
+    pub log2_max_transform_skip_block_size_minus2: UCHAR,
+    pub cb_qp_offset_list: [CHAR; 6usize],
+    pub cr_qp_offset_list: [CHAR; 6usize],
+    pub chroma_qp_offset_list_len_minus1: UCHAR,
+    pub ReservedBits9: USHORT,
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub union _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1__bindgen_ty_1,
+    pub dwRangeExtensionFlags: USHORT,
+}
+impl core::ops::Deref for _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 2usize]>,
+}
+impl _DXVA_PicParams_HEVC_RangeExt__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn transform_skip_rotation_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_transform_skip_rotation_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn transform_skip_rotation_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_transform_skip_rotation_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn transform_skip_context_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_transform_skip_context_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn transform_skip_context_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_transform_skip_context_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn implicit_rdpcm_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_implicit_rdpcm_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn implicit_rdpcm_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_implicit_rdpcm_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn explicit_rdpcm_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_explicit_rdpcm_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn explicit_rdpcm_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_explicit_rdpcm_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn extended_precision_processing_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_extended_precision_processing_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn extended_precision_processing_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<4usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_extended_precision_processing_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<4usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn intra_smoothing_disabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<5usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_intra_smoothing_disabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<5usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn intra_smoothing_disabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<5usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_intra_smoothing_disabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<5usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn persistent_rice_adaptation_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_persistent_rice_adaptation_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn persistent_rice_adaptation_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<6usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_persistent_rice_adaptation_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<6usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn high_precision_offsets_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_high_precision_offsets_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn high_precision_offsets_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_high_precision_offsets_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn cabac_bypass_alignment_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<8usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_cabac_bypass_alignment_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<8usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn cabac_bypass_alignment_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<8usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_cabac_bypass_alignment_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<8usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn cross_component_prediction_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<9usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_cross_component_prediction_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<9usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn cross_component_prediction_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<9usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_cross_component_prediction_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<9usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn chroma_qp_offset_list_enabled_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<10usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_chroma_qp_offset_list_enabled_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<10usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn chroma_qp_offset_list_enabled_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                10usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_chroma_qp_offset_list_enabled_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<10usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedBits8(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<11usize, 5u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedBits8(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<11usize, 5u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedBits8_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                11usize,
+                5u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedBits8_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<11usize, 5u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        transform_skip_rotation_enabled_flag: USHORT,
+        transform_skip_context_enabled_flag: USHORT,
+        implicit_rdpcm_enabled_flag: USHORT,
+        explicit_rdpcm_enabled_flag: USHORT,
+        extended_precision_processing_flag: USHORT,
+        intra_smoothing_disabled_flag: USHORT,
+        persistent_rice_adaptation_enabled_flag: USHORT,
+        high_precision_offsets_enabled_flag: USHORT,
+        cabac_bypass_alignment_enabled_flag: USHORT,
+        cross_component_prediction_enabled_flag: USHORT,
+        chroma_qp_offset_list_enabled_flag: USHORT,
+        ReservedBits8: USHORT,
+    ) -> __BindgenBitfieldUnit<[u8; 2usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 2usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let transform_skip_rotation_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(transform_skip_rotation_enabled_flag) };
+            transform_skip_rotation_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let transform_skip_context_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(transform_skip_context_enabled_flag) };
+            transform_skip_context_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let implicit_rdpcm_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(implicit_rdpcm_enabled_flag) };
+            implicit_rdpcm_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let explicit_rdpcm_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(explicit_rdpcm_enabled_flag) };
+            explicit_rdpcm_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 1u8>({
+            let extended_precision_processing_flag: u16 =
+                unsafe { ::core::mem::transmute(extended_precision_processing_flag) };
+            extended_precision_processing_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<5usize, 1u8>({
+            let intra_smoothing_disabled_flag: u16 =
+                unsafe { ::core::mem::transmute(intra_smoothing_disabled_flag) };
+            intra_smoothing_disabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 1u8>({
+            let persistent_rice_adaptation_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(persistent_rice_adaptation_enabled_flag) };
+            persistent_rice_adaptation_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let high_precision_offsets_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(high_precision_offsets_enabled_flag) };
+            high_precision_offsets_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<8usize, 1u8>({
+            let cabac_bypass_alignment_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(cabac_bypass_alignment_enabled_flag) };
+            cabac_bypass_alignment_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<9usize, 1u8>({
+            let cross_component_prediction_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(cross_component_prediction_enabled_flag) };
+            cross_component_prediction_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<10usize, 1u8>({
+            let chroma_qp_offset_list_enabled_flag: u16 =
+                unsafe { ::core::mem::transmute(chroma_qp_offset_list_enabled_flag) };
+            chroma_qp_offset_list_enabled_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<11usize, 5u8>({
+            let ReservedBits8: u16 = unsafe { ::core::mem::transmute(ReservedBits8) };
+            ReservedBits8 as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicParams_HEVC_RangeExt = _DXVA_PicParams_HEVC_RangeExt;
+pub type LPDXVA_PicParams_HEVC_RangeExt = *mut _DXVA_PicParams_HEVC_RangeExt;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_Qmatrix_HEVC {
+    pub ucScalingLists0: [[UCHAR; 16usize]; 6usize],
+    pub ucScalingLists1: [[UCHAR; 64usize]; 6usize],
+    pub ucScalingLists2: [[UCHAR; 64usize]; 6usize],
+    pub ucScalingLists3: [[UCHAR; 64usize]; 2usize],
+    pub ucScalingListDCCoefSizeID2: [UCHAR; 6usize],
+    pub ucScalingListDCCoefSizeID3: [UCHAR; 2usize],
+}
+pub type DXVA_Qmatrix_HEVC = _DXVA_Qmatrix_HEVC;
+pub type LPDXVA_Qmatrix_HEVC = *mut _DXVA_Qmatrix_HEVC;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_Slice_HEVC_Short {
+    pub BSNALunitDataLocation: UINT,
+    pub SliceBytesInBuffer: UINT,
+    pub wBadSliceChopping: USHORT,
+}
+pub type DXVA_Slice_HEVC_Short = _DXVA_Slice_HEVC_Short;
+pub type LPDXVA_Slice_HEVC_Short = *mut _DXVA_Slice_HEVC_Short;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicEntry_VPx {
+    pub __bindgen_anon_1: _DXVA_PicEntry_VPx__bindgen_ty_1,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicEntry_VPx__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicEntry_VPx__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicEntry_VPx__bindgen_ty_1__bindgen_ty_1,
+    pub bPicEntry: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicEntry_VPx__bindgen_ty_1 {
+    type Target = _DXVA_PicEntry_VPx__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicEntry_VPx__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicEntry_VPx__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicEntry_VPx__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicEntry_VPx__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicEntry_VPx__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Index7Bits(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 7u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Index7Bits(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 7u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Index7Bits_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 7u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Index7Bits_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 7u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn AssociatedFlag(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_AssociatedFlag(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn AssociatedFlag_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_AssociatedFlag_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        Index7Bits: UCHAR,
+        AssociatedFlag: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 7u8>({
+            let Index7Bits: u8 = unsafe { ::core::mem::transmute(Index7Bits) };
+            Index7Bits as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let AssociatedFlag: u8 = unsafe { ::core::mem::transmute(AssociatedFlag) };
+            AssociatedFlag as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicEntry_VPx = _DXVA_PicEntry_VPx;
+pub type LPDXVA_PicEntry_VPx = *mut _DXVA_PicEntry_VPx;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _segmentation_VP9 {
+    pub __bindgen_anon_1: _segmentation_VP9__bindgen_ty_1,
+    pub tree_probs: [UCHAR; 7usize],
+    pub pred_probs: [UCHAR; 3usize],
+    pub feature_data: [[SHORT; 4usize]; 8usize],
+    pub feature_mask: [UCHAR; 8usize],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _segmentation_VP9__bindgen_ty_1 {
+    pub __bindgen_anon_1: _segmentation_VP9__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _segmentation_VP9__bindgen_ty_1__bindgen_ty_1,
+    pub wSegmentInfoFlags: UCHAR,
+}
+impl core::ops::Deref for _segmentation_VP9__bindgen_ty_1 {
+    type Target = _segmentation_VP9__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_segmentation_VP9__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _segmentation_VP9__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _segmentation_VP9__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _segmentation_VP9__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _segmentation_VP9__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn enabled(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_enabled(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn enabled_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_enabled_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn update_map(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_update_map(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn update_map_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_update_map_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn temporal_update(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_temporal_update(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn temporal_update_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_temporal_update_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn abs_delta(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_abs_delta(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn abs_delta_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_abs_delta_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedSegmentFlags4Bits(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 4u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedSegmentFlags4Bits(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedSegmentFlags4Bits_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<4usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedSegmentFlags4Bits_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<4usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        enabled: UCHAR,
+        update_map: UCHAR,
+        temporal_update: UCHAR,
+        abs_delta: UCHAR,
+        ReservedSegmentFlags4Bits: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let enabled: u8 = unsafe { ::core::mem::transmute(enabled) };
+            enabled as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let update_map: u8 = unsafe { ::core::mem::transmute(update_map) };
+            update_map as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let temporal_update: u8 = unsafe { ::core::mem::transmute(temporal_update) };
+            temporal_update as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let abs_delta: u8 = unsafe { ::core::mem::transmute(abs_delta) };
+            abs_delta as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 4u8>({
+            let ReservedSegmentFlags4Bits: u8 =
+                unsafe { ::core::mem::transmute(ReservedSegmentFlags4Bits) };
+            ReservedSegmentFlags4Bits as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_segmentation_VP9 = _segmentation_VP9;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_VP9 {
+    pub CurrPic: DXVA_PicEntry_VPx,
+    pub profile: UCHAR,
+    pub __bindgen_anon_1: _DXVA_PicParams_VP9__bindgen_ty_1,
+    pub width: UINT,
+    pub height: UINT,
+    pub BitDepthMinus8Luma: UCHAR,
+    pub BitDepthMinus8Chroma: UCHAR,
+    pub interp_filter: UCHAR,
+    pub Reserved8Bits: UCHAR,
+    pub ref_frame_map: [DXVA_PicEntry_VPx; 8usize],
+    pub ref_frame_coded_width: [UINT; 8usize],
+    pub ref_frame_coded_height: [UINT; 8usize],
+    pub frame_refs: [DXVA_PicEntry_VPx; 3usize],
+    pub ref_frame_sign_bias: [CHAR; 4usize],
+    pub filter_level: CHAR,
+    pub sharpness_level: CHAR,
+    pub __bindgen_anon_2: _DXVA_PicParams_VP9__bindgen_ty_2,
+    pub ref_deltas: [CHAR; 4usize],
+    pub mode_deltas: [CHAR; 2usize],
+    pub base_qindex: SHORT,
+    pub y_dc_delta_q: CHAR,
+    pub uv_dc_delta_q: CHAR,
+    pub uv_ac_delta_q: CHAR,
+    pub stVP9Segments: DXVA_segmentation_VP9,
+    pub log2_tile_cols: UCHAR,
+    pub log2_tile_rows: UCHAR,
+    pub uncompressed_header_size_byte_aligned: USHORT,
+    pub first_partition_size: USHORT,
+    pub Reserved16Bits: USHORT,
+    pub Reserved32Bits: UINT,
+    pub StatusReportFeedbackNumber: UINT,
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub union _DXVA_PicParams_VP9__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_VP9__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_VP9__bindgen_ty_1__bindgen_ty_1,
+    pub wFormatAndPictureInfoFlags: USHORT,
+}
+impl core::ops::Deref for _DXVA_PicParams_VP9__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_VP9__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_VP9__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_VP9__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_VP9__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_VP9__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 2usize]>,
+}
+impl _DXVA_PicParams_VP9__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn frame_type(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_frame_type(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn frame_type_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_frame_type_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn show_frame(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_show_frame(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn show_frame_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_show_frame_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn error_resilient_mode(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_error_resilient_mode(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn error_resilient_mode_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_error_resilient_mode_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn subsampling_x(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_subsampling_x(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn subsampling_x_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_subsampling_x_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn subsampling_y(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_subsampling_y(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn subsampling_y_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<4usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_subsampling_y_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<4usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn extra_plane(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<5usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_extra_plane(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<5usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn extra_plane_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<5usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_extra_plane_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<5usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn refresh_frame_context(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_refresh_frame_context(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn refresh_frame_context_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<6usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_refresh_frame_context_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<6usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn frame_parallel_decoding_mode(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_frame_parallel_decoding_mode(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn frame_parallel_decoding_mode_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_frame_parallel_decoding_mode_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn intra_only(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<8usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_intra_only(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<8usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn intra_only_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<8usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_intra_only_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<8usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn frame_context_idx(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<9usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_frame_context_idx(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<9usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn frame_context_idx_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<9usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_frame_context_idx_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<9usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn reset_frame_context(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<11usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_reset_frame_context(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<11usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn reset_frame_context_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                11usize,
+                2u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_reset_frame_context_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<11usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn allow_high_precision_mv(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<13usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_allow_high_precision_mv(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<13usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn allow_high_precision_mv_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                13usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_allow_high_precision_mv_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<13usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedFormatInfo2Bits(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<14usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedFormatInfo2Bits(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<14usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedFormatInfo2Bits_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                14usize,
+                2u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedFormatInfo2Bits_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<14usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        frame_type: USHORT,
+        show_frame: USHORT,
+        error_resilient_mode: USHORT,
+        subsampling_x: USHORT,
+        subsampling_y: USHORT,
+        extra_plane: USHORT,
+        refresh_frame_context: USHORT,
+        frame_parallel_decoding_mode: USHORT,
+        intra_only: USHORT,
+        frame_context_idx: USHORT,
+        reset_frame_context: USHORT,
+        allow_high_precision_mv: USHORT,
+        ReservedFormatInfo2Bits: USHORT,
+    ) -> __BindgenBitfieldUnit<[u8; 2usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 2usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let frame_type: u16 = unsafe { ::core::mem::transmute(frame_type) };
+            frame_type as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let show_frame: u16 = unsafe { ::core::mem::transmute(show_frame) };
+            show_frame as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let error_resilient_mode: u16 = unsafe { ::core::mem::transmute(error_resilient_mode) };
+            error_resilient_mode as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let subsampling_x: u16 = unsafe { ::core::mem::transmute(subsampling_x) };
+            subsampling_x as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 1u8>({
+            let subsampling_y: u16 = unsafe { ::core::mem::transmute(subsampling_y) };
+            subsampling_y as u64
+        });
+        __bindgen_bitfield_unit.set_const::<5usize, 1u8>({
+            let extra_plane: u16 = unsafe { ::core::mem::transmute(extra_plane) };
+            extra_plane as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 1u8>({
+            let refresh_frame_context: u16 =
+                unsafe { ::core::mem::transmute(refresh_frame_context) };
+            refresh_frame_context as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let frame_parallel_decoding_mode: u16 =
+                unsafe { ::core::mem::transmute(frame_parallel_decoding_mode) };
+            frame_parallel_decoding_mode as u64
+        });
+        __bindgen_bitfield_unit.set_const::<8usize, 1u8>({
+            let intra_only: u16 = unsafe { ::core::mem::transmute(intra_only) };
+            intra_only as u64
+        });
+        __bindgen_bitfield_unit.set_const::<9usize, 2u8>({
+            let frame_context_idx: u16 = unsafe { ::core::mem::transmute(frame_context_idx) };
+            frame_context_idx as u64
+        });
+        __bindgen_bitfield_unit.set_const::<11usize, 2u8>({
+            let reset_frame_context: u16 = unsafe { ::core::mem::transmute(reset_frame_context) };
+            reset_frame_context as u64
+        });
+        __bindgen_bitfield_unit.set_const::<13usize, 1u8>({
+            let allow_high_precision_mv: u16 =
+                unsafe { ::core::mem::transmute(allow_high_precision_mv) };
+            allow_high_precision_mv as u64
+        });
+        __bindgen_bitfield_unit.set_const::<14usize, 2u8>({
+            let ReservedFormatInfo2Bits: u16 =
+                unsafe { ::core::mem::transmute(ReservedFormatInfo2Bits) };
+            ReservedFormatInfo2Bits as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_VP9__bindgen_ty_2 {
+    pub __bindgen_anon_1: _DXVA_PicParams_VP9__bindgen_ty_2__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_VP9__bindgen_ty_2__bindgen_ty_1,
+    pub wControlInfoFlags: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_VP9__bindgen_ty_2 {
+    type Target = _DXVA_PicParams_VP9__bindgen_ty_2__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_VP9__bindgen_ty_2__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_VP9__bindgen_ty_2 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_VP9__bindgen_ty_2__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_VP9__bindgen_ty_2__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_VP9__bindgen_ty_2__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn mode_ref_delta_enabled(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_mode_ref_delta_enabled(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn mode_ref_delta_enabled_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_mode_ref_delta_enabled_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn mode_ref_delta_update(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_mode_ref_delta_update(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn mode_ref_delta_update_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_mode_ref_delta_update_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn use_prev_in_find_mv_refs(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_use_prev_in_find_mv_refs(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn use_prev_in_find_mv_refs_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_use_prev_in_find_mv_refs_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedControlInfo5Bits(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 5u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedControlInfo5Bits(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 5u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedControlInfo5Bits_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 5u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedControlInfo5Bits_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 5u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        mode_ref_delta_enabled: UCHAR,
+        mode_ref_delta_update: UCHAR,
+        use_prev_in_find_mv_refs: UCHAR,
+        ReservedControlInfo5Bits: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let mode_ref_delta_enabled: u8 =
+                unsafe { ::core::mem::transmute(mode_ref_delta_enabled) };
+            mode_ref_delta_enabled as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let mode_ref_delta_update: u8 =
+                unsafe { ::core::mem::transmute(mode_ref_delta_update) };
+            mode_ref_delta_update as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let use_prev_in_find_mv_refs: u8 =
+                unsafe { ::core::mem::transmute(use_prev_in_find_mv_refs) };
+            use_prev_in_find_mv_refs as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 5u8>({
+            let ReservedControlInfo5Bits: u8 =
+                unsafe { ::core::mem::transmute(ReservedControlInfo5Bits) };
+            ReservedControlInfo5Bits as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicParams_VP9 = _DXVA_PicParams_VP9;
+pub type LPDXVA_PicParams_VP9 = *mut _DXVA_PicParams_VP9;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _segmentation_VP8 {
+    pub __bindgen_anon_1: _segmentation_VP8__bindgen_ty_1,
+    pub segment_feature_data: [[CHAR; 4usize]; 2usize],
+    pub mb_segment_tree_probs: [UCHAR; 3usize],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _segmentation_VP8__bindgen_ty_1 {
+    pub __bindgen_anon_1: _segmentation_VP8__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _segmentation_VP8__bindgen_ty_1__bindgen_ty_1,
+    pub wSegmentFlags: UCHAR,
+}
+impl core::ops::Deref for _segmentation_VP8__bindgen_ty_1 {
+    type Target = _segmentation_VP8__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_segmentation_VP8__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _segmentation_VP8__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _segmentation_VP8__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _segmentation_VP8__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _segmentation_VP8__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn segmentation_enabled(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_segmentation_enabled(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn segmentation_enabled_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_segmentation_enabled_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn update_mb_segmentation_map(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_update_mb_segmentation_map(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn update_mb_segmentation_map_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_update_mb_segmentation_map_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn update_mb_segmentation_data(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_update_mb_segmentation_data(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn update_mb_segmentation_data_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_update_mb_segmentation_data_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn mb_segement_abs_delta(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_mb_segement_abs_delta(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn mb_segement_abs_delta_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_mb_segement_abs_delta_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedSegmentFlags4Bits(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 4u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedSegmentFlags4Bits(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedSegmentFlags4Bits_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<4usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedSegmentFlags4Bits_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<4usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        segmentation_enabled: UCHAR,
+        update_mb_segmentation_map: UCHAR,
+        update_mb_segmentation_data: UCHAR,
+        mb_segement_abs_delta: UCHAR,
+        ReservedSegmentFlags4Bits: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let segmentation_enabled: u8 = unsafe { ::core::mem::transmute(segmentation_enabled) };
+            segmentation_enabled as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let update_mb_segmentation_map: u8 =
+                unsafe { ::core::mem::transmute(update_mb_segmentation_map) };
+            update_mb_segmentation_map as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let update_mb_segmentation_data: u8 =
+                unsafe { ::core::mem::transmute(update_mb_segmentation_data) };
+            update_mb_segmentation_data as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let mb_segement_abs_delta: u8 =
+                unsafe { ::core::mem::transmute(mb_segement_abs_delta) };
+            mb_segement_abs_delta as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 4u8>({
+            let ReservedSegmentFlags4Bits: u8 =
+                unsafe { ::core::mem::transmute(ReservedSegmentFlags4Bits) };
+            ReservedSegmentFlags4Bits as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_segmentation_VP8 = _segmentation_VP8;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_VP8 {
+    pub first_part_size: UINT,
+    pub width: UINT,
+    pub height: UINT,
+    pub CurrPic: DXVA_PicEntry_VPx,
+    pub __bindgen_anon_1: _DXVA_PicParams_VP8__bindgen_ty_1,
+    pub stVP8Segments: DXVA_segmentation_VP8,
+    pub filter_type: UCHAR,
+    pub filter_level: UCHAR,
+    pub sharpness_level: UCHAR,
+    pub mode_ref_lf_delta_enabled: UCHAR,
+    pub mode_ref_lf_delta_update: UCHAR,
+    pub ref_lf_deltas: [CHAR; 4usize],
+    pub mode_lf_deltas: [CHAR; 4usize],
+    pub log2_nbr_of_dct_partitions: UCHAR,
+    pub base_qindex: UCHAR,
+    pub y1dc_delta_q: CHAR,
+    pub y2dc_delta_q: CHAR,
+    pub y2ac_delta_q: CHAR,
+    pub uvdc_delta_q: CHAR,
+    pub uvac_delta_q: CHAR,
+    pub alt_fb_idx: DXVA_PicEntry_VPx,
+    pub gld_fb_idx: DXVA_PicEntry_VPx,
+    pub lst_fb_idx: DXVA_PicEntry_VPx,
+    pub ref_frame_sign_bias_golden: UCHAR,
+    pub ref_frame_sign_bias_altref: UCHAR,
+    pub refresh_entropy_probs: UCHAR,
+    pub vp8_coef_update_probs: [[[[UCHAR; 11usize]; 3usize]; 8usize]; 4usize],
+    pub mb_no_coeff_skip: UCHAR,
+    pub prob_skip_false: UCHAR,
+    pub prob_intra: UCHAR,
+    pub prob_last: UCHAR,
+    pub prob_golden: UCHAR,
+    pub intra_16x16_prob: [UCHAR; 4usize],
+    pub intra_chroma_prob: [UCHAR; 3usize],
+    pub vp8_mv_update_probs: [[UCHAR; 19usize]; 2usize],
+    pub ReservedBits1: USHORT,
+    pub ReservedBits2: USHORT,
+    pub ReservedBits3: USHORT,
+    pub StatusReportFeedbackNumber: UINT,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_VP8__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_VP8__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_VP8__bindgen_ty_1__bindgen_ty_1,
+    pub wFrameTagFlags: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_VP8__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_VP8__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_VP8__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_VP8__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_VP8__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_VP8__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_VP8__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn frame_type(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_frame_type(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn frame_type_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_frame_type_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn version(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 3u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_version(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 3u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn version_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 3u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_version_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 3u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn show_frame(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_show_frame(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn show_frame_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<4usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_show_frame_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<4usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn clamp_type(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<5usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_clamp_type(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<5usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn clamp_type_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<5usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_clamp_type_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<5usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ReservedFrameTag3Bits(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 2u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ReservedFrameTag3Bits(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ReservedFrameTag3Bits_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<6usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ReservedFrameTag3Bits_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<6usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        frame_type: UCHAR,
+        version: UCHAR,
+        show_frame: UCHAR,
+        clamp_type: UCHAR,
+        ReservedFrameTag3Bits: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let frame_type: u8 = unsafe { ::core::mem::transmute(frame_type) };
+            frame_type as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 3u8>({
+            let version: u8 = unsafe { ::core::mem::transmute(version) };
+            version as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 1u8>({
+            let show_frame: u8 = unsafe { ::core::mem::transmute(show_frame) };
+            show_frame as u64
+        });
+        __bindgen_bitfield_unit.set_const::<5usize, 1u8>({
+            let clamp_type: u8 = unsafe { ::core::mem::transmute(clamp_type) };
+            clamp_type as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 2u8>({
+            let ReservedFrameTag3Bits: u8 =
+                unsafe { ::core::mem::transmute(ReservedFrameTag3Bits) };
+            ReservedFrameTag3Bits as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicParams_VP8 = _DXVA_PicParams_VP8;
+pub type LPDXVA_PicParams_VP8 = *mut _DXVA_PicParams_VP8;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_Slice_VPx_Short {
+    pub BSNALunitDataLocation: UINT,
+    pub SliceBytesInBuffer: UINT,
+    pub wBadSliceChopping: USHORT,
+}
+pub type DXVA_Slice_VPx_Short = _DXVA_Slice_VPx_Short;
+pub type LPDXVA_Slice_VPx_Short = *mut _DXVA_Slice_VPx_Short;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_Status_VPx {
+    pub StatusReportFeedbackNumber: UINT,
+    pub CurrPic: DXVA_PicEntry_VPx,
+    pub bBufType: UCHAR,
+    pub bStatus: UCHAR,
+    pub bReserved8Bits: UCHAR,
+    pub wNumMbsAffected: USHORT,
+}
+pub type DXVA_Status_VPx = _DXVA_Status_VPx;
+pub type LPDXVA_Status_VPx = *mut _DXVA_Status_VPx;
+unsafe extern "C" {
+    pub static DXVA_ModeAV1_VLD_Profile0: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeAV1_VLD_Profile1: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeAV1_VLD_Profile2: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeAV1_VLD_12bit_Profile2: GUID;
+}
+unsafe extern "C" {
+    pub static DXVA_ModeAV1_VLD_12bit_Profile2_420: GUID;
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicEntry_AV1 {
+    pub width: UINT,
+    pub height: UINT,
+    pub wmmat: [INT; 6usize],
+    pub __bindgen_anon_1: _DXVA_PicEntry_AV1__bindgen_ty_1,
+    pub Index: UCHAR,
+    pub Reserved16Bits: UINT16,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicEntry_AV1__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicEntry_AV1__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicEntry_AV1__bindgen_ty_1__bindgen_ty_1,
+    pub GlobalMotionFlags: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicEntry_AV1__bindgen_ty_1 {
+    type Target = _DXVA_PicEntry_AV1__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicEntry_AV1__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicEntry_AV1__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicEntry_AV1__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicEntry_AV1__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicEntry_AV1__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn wminvalid(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_wminvalid(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn wminvalid_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_wminvalid_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn wmtype(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 2u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_wmtype(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn wmtype_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_wmtype_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Reserved(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 5u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Reserved(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 5u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Reserved_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 5u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Reserved_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 5u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        wminvalid: UCHAR,
+        wmtype: UCHAR,
+        Reserved: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let wminvalid: u8 = unsafe { ::core::mem::transmute(wminvalid) };
+            wminvalid as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 2u8>({
+            let wmtype: u8 = unsafe { ::core::mem::transmute(wmtype) };
+            wmtype as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 5u8>({
+            let Reserved: u8 = unsafe { ::core::mem::transmute(Reserved) };
+            Reserved as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicEntry_AV1 = _DXVA_PicEntry_AV1;
+pub type LPDXVA_PicEntry_AV1 = *mut _DXVA_PicEntry_AV1;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_AV1 {
+    pub width: UINT,
+    pub height: UINT,
+    pub max_width: UINT,
+    pub max_height: UINT,
+    pub CurrPicTextureIndex: UCHAR,
+    pub superres_denom: UCHAR,
+    pub bitdepth: UCHAR,
+    pub seq_profile: UCHAR,
+    pub tiles: _DXVA_PicParams_AV1__bindgen_ty_1,
+    pub coding: _DXVA_PicParams_AV1__bindgen_ty_2,
+    pub format: _DXVA_PicParams_AV1__bindgen_ty_3,
+    pub primary_ref_frame: UCHAR,
+    pub order_hint: UCHAR,
+    pub order_hint_bits: UCHAR,
+    pub frame_refs: [DXVA_PicEntry_AV1; 7usize],
+    pub RefFrameMapTextureIndex: [UCHAR; 8usize],
+    pub loop_filter: _DXVA_PicParams_AV1__bindgen_ty_4,
+    pub quantization: _DXVA_PicParams_AV1__bindgen_ty_5,
+    pub cdef: _DXVA_PicParams_AV1__bindgen_ty_6,
+    pub interp_filter: UCHAR,
+    pub segmentation: _DXVA_PicParams_AV1__bindgen_ty_7,
+    pub film_grain: _DXVA_PicParams_AV1__bindgen_ty_8,
+    pub Reserved32Bits: UINT,
+    pub StatusReportFeedbackNumber: UINT,
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_1 {
+    pub cols: UCHAR,
+    pub rows: UCHAR,
+    pub context_update_id: USHORT,
+    pub widths: [USHORT; 64usize],
+    pub heights: [USHORT; 64usize],
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_2 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_2__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_2__bindgen_ty_1,
+    pub CodingParamToolFlags: UINT32,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_2 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_2__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_2__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_2 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_2__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_2__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_2__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn use_128x128_superblock(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_use_128x128_superblock(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn use_128x128_superblock_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_use_128x128_superblock_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn intra_edge_filter(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_intra_edge_filter(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn intra_edge_filter_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_intra_edge_filter_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn interintra_compound(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_interintra_compound(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn interintra_compound_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_interintra_compound_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn masked_compound(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_masked_compound(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn masked_compound_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_masked_compound_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn warped_motion(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_warped_motion(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn warped_motion_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<4usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_warped_motion_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<4usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn dual_filter(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<5usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_dual_filter(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<5usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn dual_filter_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<5usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_dual_filter_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<5usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn jnt_comp(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_jnt_comp(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn jnt_comp_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<6usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_jnt_comp_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<6usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn screen_content_tools(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_screen_content_tools(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn screen_content_tools_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_screen_content_tools_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn integer_mv(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<8usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_integer_mv(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<8usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn integer_mv_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<8usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_integer_mv_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<8usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn cdef(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<9usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_cdef(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<9usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn cdef_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<9usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_cdef_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<9usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn restoration(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<10usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_restoration(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<10usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn restoration_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                10usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_restoration_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<10usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn film_grain(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<11usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_film_grain(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<11usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn film_grain_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                11usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_film_grain_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<11usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn intrabc(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<12usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_intrabc(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<12usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn intrabc_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                12usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_intrabc_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<12usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn high_precision_mv(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<13usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_high_precision_mv(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<13usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn high_precision_mv_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                13usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_high_precision_mv_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<13usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn switchable_motion_mode(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<14usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_switchable_motion_mode(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<14usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn switchable_motion_mode_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                14usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_switchable_motion_mode_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<14usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn filter_intra(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<15usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_filter_intra(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<15usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn filter_intra_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                15usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_filter_intra_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<15usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn disable_frame_end_update_cdf(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<16usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_disable_frame_end_update_cdf(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<16usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn disable_frame_end_update_cdf_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                16usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_disable_frame_end_update_cdf_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<16usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn disable_cdf_update(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<17usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_disable_cdf_update(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<17usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn disable_cdf_update_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                17usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_disable_cdf_update_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<17usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn reference_mode(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<18usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_reference_mode(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<18usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn reference_mode_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                18usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_reference_mode_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<18usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn skip_mode(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<19usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_skip_mode(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<19usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn skip_mode_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                19usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_skip_mode_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<19usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn reduced_tx_set(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<20usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_reduced_tx_set(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<20usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn reduced_tx_set_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                20usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_reduced_tx_set_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<20usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn superres(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<21usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_superres(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<21usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn superres_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                21usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_superres_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<21usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn tx_mode(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<22usize, 2u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_tx_mode(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<22usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn tx_mode_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                22usize,
+                2u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_tx_mode_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<22usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn use_ref_frame_mvs(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<24usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_use_ref_frame_mvs(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<24usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn use_ref_frame_mvs_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                24usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_use_ref_frame_mvs_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<24usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn enable_ref_frame_mvs(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<25usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_enable_ref_frame_mvs(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<25usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn enable_ref_frame_mvs_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                25usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_enable_ref_frame_mvs_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<25usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn reference_frame_update(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<26usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_reference_frame_update(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<26usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn reference_frame_update_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                26usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_reference_frame_update_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<26usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Reserved(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<27usize, 5u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Reserved(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<27usize, 5u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Reserved_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                27usize,
+                5u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Reserved_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<27usize, 5u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        use_128x128_superblock: UINT,
+        intra_edge_filter: UINT,
+        interintra_compound: UINT,
+        masked_compound: UINT,
+        warped_motion: UINT,
+        dual_filter: UINT,
+        jnt_comp: UINT,
+        screen_content_tools: UINT,
+        integer_mv: UINT,
+        cdef: UINT,
+        restoration: UINT,
+        film_grain: UINT,
+        intrabc: UINT,
+        high_precision_mv: UINT,
+        switchable_motion_mode: UINT,
+        filter_intra: UINT,
+        disable_frame_end_update_cdf: UINT,
+        disable_cdf_update: UINT,
+        reference_mode: UINT,
+        skip_mode: UINT,
+        reduced_tx_set: UINT,
+        superres: UINT,
+        tx_mode: UINT,
+        use_ref_frame_mvs: UINT,
+        enable_ref_frame_mvs: UINT,
+        reference_frame_update: UINT,
+        Reserved: UINT,
+    ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let use_128x128_superblock: u32 =
+                unsafe { ::core::mem::transmute(use_128x128_superblock) };
+            use_128x128_superblock as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let intra_edge_filter: u32 = unsafe { ::core::mem::transmute(intra_edge_filter) };
+            intra_edge_filter as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let interintra_compound: u32 = unsafe { ::core::mem::transmute(interintra_compound) };
+            interintra_compound as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let masked_compound: u32 = unsafe { ::core::mem::transmute(masked_compound) };
+            masked_compound as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 1u8>({
+            let warped_motion: u32 = unsafe { ::core::mem::transmute(warped_motion) };
+            warped_motion as u64
+        });
+        __bindgen_bitfield_unit.set_const::<5usize, 1u8>({
+            let dual_filter: u32 = unsafe { ::core::mem::transmute(dual_filter) };
+            dual_filter as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 1u8>({
+            let jnt_comp: u32 = unsafe { ::core::mem::transmute(jnt_comp) };
+            jnt_comp as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let screen_content_tools: u32 = unsafe { ::core::mem::transmute(screen_content_tools) };
+            screen_content_tools as u64
+        });
+        __bindgen_bitfield_unit.set_const::<8usize, 1u8>({
+            let integer_mv: u32 = unsafe { ::core::mem::transmute(integer_mv) };
+            integer_mv as u64
+        });
+        __bindgen_bitfield_unit.set_const::<9usize, 1u8>({
+            let cdef: u32 = unsafe { ::core::mem::transmute(cdef) };
+            cdef as u64
+        });
+        __bindgen_bitfield_unit.set_const::<10usize, 1u8>({
+            let restoration: u32 = unsafe { ::core::mem::transmute(restoration) };
+            restoration as u64
+        });
+        __bindgen_bitfield_unit.set_const::<11usize, 1u8>({
+            let film_grain: u32 = unsafe { ::core::mem::transmute(film_grain) };
+            film_grain as u64
+        });
+        __bindgen_bitfield_unit.set_const::<12usize, 1u8>({
+            let intrabc: u32 = unsafe { ::core::mem::transmute(intrabc) };
+            intrabc as u64
+        });
+        __bindgen_bitfield_unit.set_const::<13usize, 1u8>({
+            let high_precision_mv: u32 = unsafe { ::core::mem::transmute(high_precision_mv) };
+            high_precision_mv as u64
+        });
+        __bindgen_bitfield_unit.set_const::<14usize, 1u8>({
+            let switchable_motion_mode: u32 =
+                unsafe { ::core::mem::transmute(switchable_motion_mode) };
+            switchable_motion_mode as u64
+        });
+        __bindgen_bitfield_unit.set_const::<15usize, 1u8>({
+            let filter_intra: u32 = unsafe { ::core::mem::transmute(filter_intra) };
+            filter_intra as u64
+        });
+        __bindgen_bitfield_unit.set_const::<16usize, 1u8>({
+            let disable_frame_end_update_cdf: u32 =
+                unsafe { ::core::mem::transmute(disable_frame_end_update_cdf) };
+            disable_frame_end_update_cdf as u64
+        });
+        __bindgen_bitfield_unit.set_const::<17usize, 1u8>({
+            let disable_cdf_update: u32 = unsafe { ::core::mem::transmute(disable_cdf_update) };
+            disable_cdf_update as u64
+        });
+        __bindgen_bitfield_unit.set_const::<18usize, 1u8>({
+            let reference_mode: u32 = unsafe { ::core::mem::transmute(reference_mode) };
+            reference_mode as u64
+        });
+        __bindgen_bitfield_unit.set_const::<19usize, 1u8>({
+            let skip_mode: u32 = unsafe { ::core::mem::transmute(skip_mode) };
+            skip_mode as u64
+        });
+        __bindgen_bitfield_unit.set_const::<20usize, 1u8>({
+            let reduced_tx_set: u32 = unsafe { ::core::mem::transmute(reduced_tx_set) };
+            reduced_tx_set as u64
+        });
+        __bindgen_bitfield_unit.set_const::<21usize, 1u8>({
+            let superres: u32 = unsafe { ::core::mem::transmute(superres) };
+            superres as u64
+        });
+        __bindgen_bitfield_unit.set_const::<22usize, 2u8>({
+            let tx_mode: u32 = unsafe { ::core::mem::transmute(tx_mode) };
+            tx_mode as u64
+        });
+        __bindgen_bitfield_unit.set_const::<24usize, 1u8>({
+            let use_ref_frame_mvs: u32 = unsafe { ::core::mem::transmute(use_ref_frame_mvs) };
+            use_ref_frame_mvs as u64
+        });
+        __bindgen_bitfield_unit.set_const::<25usize, 1u8>({
+            let enable_ref_frame_mvs: u32 = unsafe { ::core::mem::transmute(enable_ref_frame_mvs) };
+            enable_ref_frame_mvs as u64
+        });
+        __bindgen_bitfield_unit.set_const::<26usize, 1u8>({
+            let reference_frame_update: u32 =
+                unsafe { ::core::mem::transmute(reference_frame_update) };
+            reference_frame_update as u64
+        });
+        __bindgen_bitfield_unit.set_const::<27usize, 5u8>({
+            let Reserved: u32 = unsafe { ::core::mem::transmute(Reserved) };
+            Reserved as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_3 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_3__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_3__bindgen_ty_1,
+    pub FormatAndPictureInfoFlags: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_3 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_3__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_3__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_3 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_3__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_3__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_3__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn frame_type(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 2u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_frame_type(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn frame_type_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_frame_type_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn show_frame(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_show_frame(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn show_frame_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_show_frame_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn showable_frame(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_showable_frame(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn showable_frame_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_showable_frame_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn subsampling_x(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_subsampling_x(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn subsampling_x_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<4usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_subsampling_x_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<4usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn subsampling_y(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<5usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_subsampling_y(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<5usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn subsampling_y_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<5usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_subsampling_y_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<5usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn mono_chrome(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_mono_chrome(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn mono_chrome_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<6usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_mono_chrome_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<6usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Reserved(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Reserved(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Reserved_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Reserved_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        frame_type: UCHAR,
+        show_frame: UCHAR,
+        showable_frame: UCHAR,
+        subsampling_x: UCHAR,
+        subsampling_y: UCHAR,
+        mono_chrome: UCHAR,
+        Reserved: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 2u8>({
+            let frame_type: u8 = unsafe { ::core::mem::transmute(frame_type) };
+            frame_type as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let show_frame: u8 = unsafe { ::core::mem::transmute(show_frame) };
+            show_frame as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let showable_frame: u8 = unsafe { ::core::mem::transmute(showable_frame) };
+            showable_frame as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 1u8>({
+            let subsampling_x: u8 = unsafe { ::core::mem::transmute(subsampling_x) };
+            subsampling_x as u64
+        });
+        __bindgen_bitfield_unit.set_const::<5usize, 1u8>({
+            let subsampling_y: u8 = unsafe { ::core::mem::transmute(subsampling_y) };
+            subsampling_y as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 1u8>({
+            let mono_chrome: u8 = unsafe { ::core::mem::transmute(mono_chrome) };
+            mono_chrome as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let Reserved: u8 = unsafe { ::core::mem::transmute(Reserved) };
+            Reserved as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_4 {
+    pub filter_level: [UCHAR; 2usize],
+    pub filter_level_u: UCHAR,
+    pub filter_level_v: UCHAR,
+    pub sharpness_level: UCHAR,
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1,
+    pub ref_deltas: [CHAR; 8usize],
+    pub mode_deltas: [CHAR; 2usize],
+    pub delta_lf_res: UCHAR,
+    pub frame_restoration_type: [UCHAR; 3usize],
+    pub log2_restoration_unit_size: [USHORT; 3usize],
+    pub Reserved16Bits: UINT16,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1__bindgen_ty_1,
+    pub ControlFlags: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_4__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn mode_ref_delta_enabled(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_mode_ref_delta_enabled(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn mode_ref_delta_enabled_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_mode_ref_delta_enabled_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn mode_ref_delta_update(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_mode_ref_delta_update(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn mode_ref_delta_update_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_mode_ref_delta_update_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn delta_lf_multi(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_delta_lf_multi(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn delta_lf_multi_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_delta_lf_multi_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn delta_lf_present(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_delta_lf_present(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn delta_lf_present_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_delta_lf_present_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Reserved(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 4u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Reserved(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Reserved_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<4usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Reserved_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<4usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        mode_ref_delta_enabled: UCHAR,
+        mode_ref_delta_update: UCHAR,
+        delta_lf_multi: UCHAR,
+        delta_lf_present: UCHAR,
+        Reserved: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let mode_ref_delta_enabled: u8 =
+                unsafe { ::core::mem::transmute(mode_ref_delta_enabled) };
+            mode_ref_delta_enabled as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let mode_ref_delta_update: u8 =
+                unsafe { ::core::mem::transmute(mode_ref_delta_update) };
+            mode_ref_delta_update as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let delta_lf_multi: u8 = unsafe { ::core::mem::transmute(delta_lf_multi) };
+            delta_lf_multi as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let delta_lf_present: u8 = unsafe { ::core::mem::transmute(delta_lf_present) };
+            delta_lf_present as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 4u8>({
+            let Reserved: u8 = unsafe { ::core::mem::transmute(Reserved) };
+            Reserved as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_5 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1,
+    pub base_qindex: UCHAR,
+    pub y_dc_delta_q: CHAR,
+    pub u_dc_delta_q: CHAR,
+    pub v_dc_delta_q: CHAR,
+    pub u_ac_delta_q: CHAR,
+    pub v_ac_delta_q: CHAR,
+    pub qm_y: UCHAR,
+    pub qm_u: UCHAR,
+    pub qm_v: UCHAR,
+    pub Reserved16Bits: UINT16,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1__bindgen_ty_1,
+    pub ControlFlags: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_5__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn delta_q_present(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_delta_q_present(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn delta_q_present_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_delta_q_present_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn delta_q_res(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 2u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_delta_q_res(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn delta_q_res_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_delta_q_res_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Reserved(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 5u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Reserved(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 5u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Reserved_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 5u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Reserved_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 5u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        delta_q_present: UCHAR,
+        delta_q_res: UCHAR,
+        Reserved: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let delta_q_present: u8 = unsafe { ::core::mem::transmute(delta_q_present) };
+            delta_q_present as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 2u8>({
+            let delta_q_res: u8 = unsafe { ::core::mem::transmute(delta_q_res) };
+            delta_q_res as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 5u8>({
+            let Reserved: u8 = unsafe { ::core::mem::transmute(Reserved) };
+            Reserved as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_6 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1,
+    pub y_strengths: [_DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2; 8usize],
+    pub uv_strengths: [_DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3; 8usize],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1__bindgen_ty_1,
+    pub ControlFlags: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn damping(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 2u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_damping(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn damping_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_damping_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn bits(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 2u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_bits(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn bits_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<2usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_bits_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<2usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Reserved(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 4u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Reserved(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Reserved_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<4usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Reserved_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<4usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        damping: UCHAR,
+        bits: UCHAR,
+        Reserved: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 2u8>({
+            let damping: u8 = unsafe { ::core::mem::transmute(damping) };
+            damping as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 2u8>({
+            let bits: u8 = unsafe { ::core::mem::transmute(bits) };
+            bits as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 4u8>({
+            let Reserved: u8 = unsafe { ::core::mem::transmute(Reserved) };
+            Reserved as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2__bindgen_ty_1,
+    pub combined: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_2__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn primary(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 6u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_primary(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 6u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn primary_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 6u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_primary_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 6u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn secondary(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 2u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_secondary(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn secondary_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<6usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_secondary_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<6usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(primary: UCHAR, secondary: UCHAR) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 6u8>({
+            let primary: u8 = unsafe { ::core::mem::transmute(primary) };
+            primary as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 2u8>({
+            let secondary: u8 = unsafe { ::core::mem::transmute(secondary) };
+            secondary as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3__bindgen_ty_1,
+    pub combined: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_6__bindgen_ty_3__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn primary(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 6u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_primary(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 6u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn primary_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 6u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_primary_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 6u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn secondary(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 2u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_secondary(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn secondary_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<6usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_secondary_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<6usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(primary: UCHAR, secondary: UCHAR) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 6u8>({
+            let primary: u8 = unsafe { ::core::mem::transmute(primary) };
+            primary as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 2u8>({
+            let secondary: u8 = unsafe { ::core::mem::transmute(secondary) };
+            secondary as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_7 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1,
+    pub Reserved24Bits: [UCHAR; 3usize],
+    pub feature_mask: [_DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2; 8usize],
+    pub feature_data: [[SHORT; 8usize]; 8usize],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1__bindgen_ty_1,
+    pub ControlFlags: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn enabled(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_enabled(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn enabled_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_enabled_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn update_map(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_update_map(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn update_map_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_update_map_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn update_data(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_update_data(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn update_data_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_update_data_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn temporal_update(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_temporal_update(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn temporal_update_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_temporal_update_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Reserved(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 4u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Reserved(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Reserved_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<4usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Reserved_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<4usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        enabled: UCHAR,
+        update_map: UCHAR,
+        update_data: UCHAR,
+        temporal_update: UCHAR,
+        Reserved: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let enabled: u8 = unsafe { ::core::mem::transmute(enabled) };
+            enabled as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let update_map: u8 = unsafe { ::core::mem::transmute(update_map) };
+            update_map as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let update_data: u8 = unsafe { ::core::mem::transmute(update_data) };
+            update_data as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let temporal_update: u8 = unsafe { ::core::mem::transmute(temporal_update) };
+            temporal_update as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 4u8>({
+            let Reserved: u8 = unsafe { ::core::mem::transmute(Reserved) };
+            Reserved as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2__bindgen_ty_1,
+    pub mask: UCHAR,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_7__bindgen_ty_2__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn alt_q(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_alt_q(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn alt_q_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_alt_q_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn alt_lf_y_v(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_alt_lf_y_v(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn alt_lf_y_v_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_alt_lf_y_v_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn alt_lf_y_h(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<2usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_alt_lf_y_h(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<2usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn alt_lf_y_h_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<2usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_alt_lf_y_h_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<2usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn alt_lf_u(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_alt_lf_u(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn alt_lf_u_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_alt_lf_u_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn alt_lf_v(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_alt_lf_v(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn alt_lf_v_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<4usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_alt_lf_v_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<4usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ref_frame(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<5usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ref_frame(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<5usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ref_frame_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<5usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ref_frame_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<5usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn skip(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_skip(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn skip_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<6usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_skip_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<6usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn globalmv(&self) -> UCHAR {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<7usize, 1u8>() as u8) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_globalmv(&mut self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<7usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn globalmv_raw(this: *const Self) -> UCHAR {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get_const::<7usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u8,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_globalmv_raw(this: *mut Self, val: UCHAR) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set_const::<7usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        alt_q: UCHAR,
+        alt_lf_y_v: UCHAR,
+        alt_lf_y_h: UCHAR,
+        alt_lf_u: UCHAR,
+        alt_lf_v: UCHAR,
+        ref_frame: UCHAR,
+        skip: UCHAR,
+        globalmv: UCHAR,
+    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let alt_q: u8 = unsafe { ::core::mem::transmute(alt_q) };
+            alt_q as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let alt_lf_y_v: u8 = unsafe { ::core::mem::transmute(alt_lf_y_v) };
+            alt_lf_y_v as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 1u8>({
+            let alt_lf_y_h: u8 = unsafe { ::core::mem::transmute(alt_lf_y_h) };
+            alt_lf_y_h as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let alt_lf_u: u8 = unsafe { ::core::mem::transmute(alt_lf_u) };
+            alt_lf_u as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 1u8>({
+            let alt_lf_v: u8 = unsafe { ::core::mem::transmute(alt_lf_v) };
+            alt_lf_v as u64
+        });
+        __bindgen_bitfield_unit.set_const::<5usize, 1u8>({
+            let ref_frame: u8 = unsafe { ::core::mem::transmute(ref_frame) };
+            ref_frame as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 1u8>({
+            let skip: u8 = unsafe { ::core::mem::transmute(skip) };
+            skip as u64
+        });
+        __bindgen_bitfield_unit.set_const::<7usize, 1u8>({
+            let globalmv: u8 = unsafe { ::core::mem::transmute(globalmv) };
+            globalmv as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_8 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1,
+    pub grain_seed: USHORT,
+    pub scaling_points_y: [[UCHAR; 2usize]; 14usize],
+    pub num_y_points: UCHAR,
+    pub scaling_points_cb: [[UCHAR; 2usize]; 10usize],
+    pub num_cb_points: UCHAR,
+    pub scaling_points_cr: [[UCHAR; 2usize]; 10usize],
+    pub num_cr_points: UCHAR,
+    pub ar_coeffs_y: [UCHAR; 24usize],
+    pub ar_coeffs_cb: [UCHAR; 25usize],
+    pub ar_coeffs_cr: [UCHAR; 25usize],
+    pub cb_mult: UCHAR,
+    pub cb_luma_mult: UCHAR,
+    pub cr_mult: UCHAR,
+    pub cr_luma_mult: UCHAR,
+    pub Reserved8Bits: UCHAR,
+    pub cb_offset: SHORT,
+    pub cr_offset: SHORT,
+}
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub union _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1 {
+    pub __bindgen_anon_1: _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1__bindgen_ty_1,
+    pub ControlFlags: USHORT,
+}
+impl core::ops::Deref for _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1 {
+    type Target = _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &_DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1__bindgen_ty_1 {
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 2usize]>,
+}
+impl _DXVA_PicParams_AV1__bindgen_ty_8__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn apply_grain(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_apply_grain(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn apply_grain_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_apply_grain_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn scaling_shift_minus8(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<1usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_scaling_shift_minus8(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<1usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn scaling_shift_minus8_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<1usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_scaling_shift_minus8_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<1usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn chroma_scaling_from_luma(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<3usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_chroma_scaling_from_luma(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<3usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn chroma_scaling_from_luma_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<3usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_chroma_scaling_from_luma_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<3usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ar_coeff_lag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<4usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ar_coeff_lag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<4usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ar_coeff_lag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<4usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ar_coeff_lag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<4usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn ar_coeff_shift_minus6(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<6usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_ar_coeff_shift_minus6(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<6usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn ar_coeff_shift_minus6_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<6usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_ar_coeff_shift_minus6_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<6usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn grain_scale_shift(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<8usize, 2u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_grain_scale_shift(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<8usize, 2u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn grain_scale_shift_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<8usize, 2u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u16,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_grain_scale_shift_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<8usize, 2u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn overlap_flag(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<10usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_overlap_flag(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<10usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn overlap_flag_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                10usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_overlap_flag_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<10usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn clip_to_restricted_range(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<11usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_clip_to_restricted_range(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<11usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn clip_to_restricted_range_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                11usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_clip_to_restricted_range_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<11usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn matrix_coeff_is_identity(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<12usize, 1u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_matrix_coeff_is_identity(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<12usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn matrix_coeff_is_identity_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                12usize,
+                1u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_matrix_coeff_is_identity_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<12usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Reserved(&self) -> USHORT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<13usize, 3u8>() as u16) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Reserved(&mut self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<13usize, 3u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Reserved_raw(this: *const Self) -> USHORT {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 2usize]>>::raw_get_const::<
+                13usize,
+                3u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u16)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Reserved_raw(this: *mut Self, val: USHORT) {
+        unsafe {
+            let val: u16 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 2usize]>>::raw_set_const::<13usize, 3u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        apply_grain: USHORT,
+        scaling_shift_minus8: USHORT,
+        chroma_scaling_from_luma: USHORT,
+        ar_coeff_lag: USHORT,
+        ar_coeff_shift_minus6: USHORT,
+        grain_scale_shift: USHORT,
+        overlap_flag: USHORT,
+        clip_to_restricted_range: USHORT,
+        matrix_coeff_is_identity: USHORT,
+        Reserved: USHORT,
+    ) -> __BindgenBitfieldUnit<[u8; 2usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 2usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let apply_grain: u16 = unsafe { ::core::mem::transmute(apply_grain) };
+            apply_grain as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 2u8>({
+            let scaling_shift_minus8: u16 = unsafe { ::core::mem::transmute(scaling_shift_minus8) };
+            scaling_shift_minus8 as u64
+        });
+        __bindgen_bitfield_unit.set_const::<3usize, 1u8>({
+            let chroma_scaling_from_luma: u16 =
+                unsafe { ::core::mem::transmute(chroma_scaling_from_luma) };
+            chroma_scaling_from_luma as u64
+        });
+        __bindgen_bitfield_unit.set_const::<4usize, 2u8>({
+            let ar_coeff_lag: u16 = unsafe { ::core::mem::transmute(ar_coeff_lag) };
+            ar_coeff_lag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<6usize, 2u8>({
+            let ar_coeff_shift_minus6: u16 =
+                unsafe { ::core::mem::transmute(ar_coeff_shift_minus6) };
+            ar_coeff_shift_minus6 as u64
+        });
+        __bindgen_bitfield_unit.set_const::<8usize, 2u8>({
+            let grain_scale_shift: u16 = unsafe { ::core::mem::transmute(grain_scale_shift) };
+            grain_scale_shift as u64
+        });
+        __bindgen_bitfield_unit.set_const::<10usize, 1u8>({
+            let overlap_flag: u16 = unsafe { ::core::mem::transmute(overlap_flag) };
+            overlap_flag as u64
+        });
+        __bindgen_bitfield_unit.set_const::<11usize, 1u8>({
+            let clip_to_restricted_range: u16 =
+                unsafe { ::core::mem::transmute(clip_to_restricted_range) };
+            clip_to_restricted_range as u64
+        });
+        __bindgen_bitfield_unit.set_const::<12usize, 1u8>({
+            let matrix_coeff_is_identity: u16 =
+                unsafe { ::core::mem::transmute(matrix_coeff_is_identity) };
+            matrix_coeff_is_identity as u64
+        });
+        __bindgen_bitfield_unit.set_const::<13usize, 3u8>({
+            let Reserved: u16 = unsafe { ::core::mem::transmute(Reserved) };
+            Reserved as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_PicParams_AV1 = _DXVA_PicParams_AV1;
+pub type LPDXVA_PicParams_AV1 = *mut _DXVA_PicParams_AV1;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_Tile_AV1 {
+    pub DataOffset: UINT,
+    pub DataSize: UINT,
+    pub row: USHORT,
+    pub column: USHORT,
+    pub Reserved16Bits: UINT16,
+    pub anchor_frame: UCHAR,
+    pub Reserved8Bits: UCHAR,
+}
+pub type DXVA_Tile_AV1 = _DXVA_Tile_AV1;
+pub type LPDXVA_Tile_AV1 = *mut _DXVA_Tile_AV1;
+#[derive(Copy, Clone)]
+#[repr(C, packed)]
+pub struct _DXVA_Status_AV1 {
+    pub StatusReportFeedbackNumber: UINT,
+    pub CurrPic: DXVA_PicEntry_AV1,
+    pub BufType: UCHAR,
+    pub Status: UCHAR,
+    pub Reserved8Bits: UCHAR,
+    pub NumMbsAffected: USHORT,
+}
+pub type DXVA_Status_AV1 = _DXVA_Status_AV1;
+pub type LPDXVA_Status_AV1 = *mut _DXVA_Status_AV1;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_Vertically_AlignedChromaPlanes : _DXVA_VideoChromaSubsampling = 1 ;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_Vertically_Cosited:
+    _DXVA_VideoChromaSubsampling = 2;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_Horizontally_Cosited:
+    _DXVA_VideoChromaSubsampling = 4;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_ProgressiveChroma:
+    _DXVA_VideoChromaSubsampling = 8;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_Unknown:
+    _DXVA_VideoChromaSubsampling = 0;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_Cosited:
+    _DXVA_VideoChromaSubsampling = 7;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_DV_PAL:
+    _DXVA_VideoChromaSubsampling = 6;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_MPEG1:
+    _DXVA_VideoChromaSubsampling = 1;
+pub const _DXVA_VideoChromaSubsampling_DXVA_VideoChromaSubsampling_MPEG2:
+    _DXVA_VideoChromaSubsampling = 5;
+pub type _DXVA_VideoChromaSubsampling = ::core::ffi::c_uint;
+pub use self::_DXVA_VideoChromaSubsampling as DXVA_VideoChromaSubsampling;
+pub const _DXVA_NominalRange_DXVA_NominalRange_Unknown: _DXVA_NominalRange = 0;
+pub const _DXVA_NominalRange_DXVA_NominalRange_0_255: _DXVA_NominalRange = 1;
+pub const _DXVA_NominalRange_DXVA_NominalRange_16_235: _DXVA_NominalRange = 2;
+pub const _DXVA_NominalRange_DXVA_NominalRange_48_208: _DXVA_NominalRange = 3;
+pub const _DXVA_NominalRange_DXVA_NominalRange_Normal: _DXVA_NominalRange = 1;
+pub const _DXVA_NominalRange_DXVA_NominalRange_Wide: _DXVA_NominalRange = 2;
+pub type _DXVA_NominalRange = ::core::ffi::c_uint;
+pub use self::_DXVA_NominalRange as DXVA_NominalRange;
+pub const _DXVA_VideoTransferMatrix_DXVA_VideoTransferMatrix_Unknown: _DXVA_VideoTransferMatrix = 0;
+pub const _DXVA_VideoTransferMatrix_DXVA_VideoTransferMatrix_BT709: _DXVA_VideoTransferMatrix = 1;
+pub const _DXVA_VideoTransferMatrix_DXVA_VideoTransferMatrix_BT601: _DXVA_VideoTransferMatrix = 2;
+pub const _DXVA_VideoTransferMatrix_DXVA_VideoTransferMatrix_SMPTE240M: _DXVA_VideoTransferMatrix =
+    3;
+pub type _DXVA_VideoTransferMatrix = ::core::ffi::c_uint;
+pub use self::_DXVA_VideoTransferMatrix as DXVA_VideoTransferMatrix;
+pub const _DXVA_VideoLighting_DXVA_VideoLighting_Unknown: _DXVA_VideoLighting = 0;
+pub const _DXVA_VideoLighting_DXVA_VideoLighting_bright: _DXVA_VideoLighting = 1;
+pub const _DXVA_VideoLighting_DXVA_VideoLighting_office: _DXVA_VideoLighting = 2;
+pub const _DXVA_VideoLighting_DXVA_VideoLighting_dim: _DXVA_VideoLighting = 3;
+pub const _DXVA_VideoLighting_DXVA_VideoLighting_dark: _DXVA_VideoLighting = 4;
+pub type _DXVA_VideoLighting = ::core::ffi::c_uint;
+pub use self::_DXVA_VideoLighting as DXVA_VideoLighting;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_Unknown: _DXVA_VideoPrimaries = 0;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_reserved: _DXVA_VideoPrimaries = 1;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_BT709: _DXVA_VideoPrimaries = 2;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_BT470_2_SysM: _DXVA_VideoPrimaries = 3;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_BT470_2_SysBG: _DXVA_VideoPrimaries = 4;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_SMPTE170M: _DXVA_VideoPrimaries = 5;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_SMPTE420M: _DXVA_VideoPrimaries = 6;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_EBU3213: _DXVA_VideoPrimaries = 7;
+pub const _DXVA_VideoPrimaries_DXVA_VideoPrimaries_SMPTE_C: _DXVA_VideoPrimaries = 8;
+pub type _DXVA_VideoPrimaries = ::core::ffi::c_uint;
+pub use self::_DXVA_VideoPrimaries as DXVA_VideoPrimaries;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_Unknown: _DXVA_VideoTransferFunction = 0;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_10: _DXVA_VideoTransferFunction = 1;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_18: _DXVA_VideoTransferFunction = 2;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_20: _DXVA_VideoTransferFunction = 3;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_22: _DXVA_VideoTransferFunction = 4;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_22_709: _DXVA_VideoTransferFunction = 5;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_22_240M: _DXVA_VideoTransferFunction = 6;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_22_8bit_sRGB:
+    _DXVA_VideoTransferFunction = 7;
+pub const _DXVA_VideoTransferFunction_DXVA_VideoTransFunc_28: _DXVA_VideoTransferFunction = 8;
+pub type _DXVA_VideoTransferFunction = ::core::ffi::c_uint;
+pub use self::_DXVA_VideoTransferFunction as DXVA_VideoTransferFunction;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _DXVA_ExtendedFormat {
+    pub _bindgen_align: [u32; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+impl _DXVA_ExtendedFormat {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn SampleFormat(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 8u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_SampleFormat(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 8u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn SampleFormat_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<0usize, 8u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_SampleFormat_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<0usize, 8u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn VideoChromaSubsampling(&self) -> UINT {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<8usize, 4u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_VideoChromaSubsampling(&mut self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<8usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn VideoChromaSubsampling_raw(this: *const Self) -> UINT {
+        unsafe {
+            ::core::mem::transmute(
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<8usize, 4u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_VideoChromaSubsampling_raw(this: *mut Self, val: UINT) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<8usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn NominalRange(&self) -> DXVA_NominalRange {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<12usize, 3u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_NominalRange(&mut self, val: DXVA_NominalRange) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<12usize, 3u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn NominalRange_raw(this: *const Self) -> DXVA_NominalRange {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                12usize,
+                3u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_NominalRange_raw(this: *mut Self, val: DXVA_NominalRange) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<12usize, 3u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn VideoTransferMatrix(&self) -> DXVA_VideoTransferMatrix {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<15usize, 3u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_VideoTransferMatrix(&mut self, val: DXVA_VideoTransferMatrix) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<15usize, 3u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn VideoTransferMatrix_raw(this: *const Self) -> DXVA_VideoTransferMatrix {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                15usize,
+                3u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_VideoTransferMatrix_raw(this: *mut Self, val: DXVA_VideoTransferMatrix) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<15usize, 3u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn VideoLighting(&self) -> DXVA_VideoLighting {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<18usize, 4u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_VideoLighting(&mut self, val: DXVA_VideoLighting) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<18usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn VideoLighting_raw(this: *const Self) -> DXVA_VideoLighting {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                18usize,
+                4u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_VideoLighting_raw(this: *mut Self, val: DXVA_VideoLighting) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<18usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn VideoPrimaries(&self) -> DXVA_VideoPrimaries {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<22usize, 5u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_VideoPrimaries(&mut self, val: DXVA_VideoPrimaries) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<22usize, 5u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn VideoPrimaries_raw(this: *const Self) -> DXVA_VideoPrimaries {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                22usize,
+                5u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_VideoPrimaries_raw(this: *mut Self, val: DXVA_VideoPrimaries) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<22usize, 5u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn VideoTransferFunction(&self) -> DXVA_VideoTransferFunction {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<27usize, 5u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_VideoTransferFunction(&mut self, val: DXVA_VideoTransferFunction) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<27usize, 5u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn VideoTransferFunction_raw(this: *const Self) -> DXVA_VideoTransferFunction {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                27usize,
+                5u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_VideoTransferFunction_raw(this: *mut Self, val: DXVA_VideoTransferFunction) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<27usize, 5u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        SampleFormat: UINT,
+        VideoChromaSubsampling: UINT,
+        NominalRange: DXVA_NominalRange,
+        VideoTransferMatrix: DXVA_VideoTransferMatrix,
+        VideoLighting: DXVA_VideoLighting,
+        VideoPrimaries: DXVA_VideoPrimaries,
+        VideoTransferFunction: DXVA_VideoTransferFunction,
+    ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 8u8>({
+            let SampleFormat: u32 = unsafe { ::core::mem::transmute(SampleFormat) };
+            SampleFormat as u64
+        });
+        __bindgen_bitfield_unit.set_const::<8usize, 4u8>({
+            let VideoChromaSubsampling: u32 =
+                unsafe { ::core::mem::transmute(VideoChromaSubsampling) };
+            VideoChromaSubsampling as u64
+        });
+        __bindgen_bitfield_unit.set_const::<12usize, 3u8>({
+            let NominalRange: u32 = unsafe { ::core::mem::transmute(NominalRange) };
+            NominalRange as u64
+        });
+        __bindgen_bitfield_unit.set_const::<15usize, 3u8>({
+            let VideoTransferMatrix: u32 = unsafe { ::core::mem::transmute(VideoTransferMatrix) };
+            VideoTransferMatrix as u64
+        });
+        __bindgen_bitfield_unit.set_const::<18usize, 4u8>({
+            let VideoLighting: u32 = unsafe { ::core::mem::transmute(VideoLighting) };
+            VideoLighting as u64
+        });
+        __bindgen_bitfield_unit.set_const::<22usize, 5u8>({
+            let VideoPrimaries: u32 = unsafe { ::core::mem::transmute(VideoPrimaries) };
+            VideoPrimaries as u64
+        });
+        __bindgen_bitfield_unit.set_const::<27usize, 5u8>({
+            let VideoTransferFunction: u32 =
+                unsafe { ::core::mem::transmute(VideoTransferFunction) };
+            VideoTransferFunction as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type DXVA_ExtendedFormat = _DXVA_ExtendedFormat;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct wined3d_light_state {

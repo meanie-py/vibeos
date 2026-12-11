@@ -783,7 +783,7 @@ fn execute_with(
     let mut command = Command::new(broker);
     command
         .args(["--kind", "compile", "--"])
-        .arg(std::env::current_exe()?)
+        .arg(crate::process::self_exe()?)
         // The child must serve THIS repo. Without --root it falls back to the compile-time
         // CARGO_MANIFEST_DIR, which is /tmp/vibeos/tools/vibeos-build/../.. when build-infra
         // was provisioned inside a canon-run mount: every fresh tree then failed "isolated

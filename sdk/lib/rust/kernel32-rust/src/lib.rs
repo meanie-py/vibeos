@@ -27,8 +27,10 @@ macro_rules! STUB {
         }
     };
 }
+// reactos/debug.h's UNIMPLEMENTED (the preprocessor confirms kernel32's TUs get it): it
+// PRINTS in this DBG=1 tree.
 macro_rules! UNIMPLEMENTED {
-    () => {};
+    () => { ::win32macros_rust::UNIMPLEMENTED!() };
 }
 
 // Crate-wide `w!("...")` — compile-time UTF-16, NUL-terminated wide string literal

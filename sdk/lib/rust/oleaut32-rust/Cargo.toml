@@ -5,7 +5,7 @@
 # translated .c files commented out (advapi32-rust pattern). Sources: fable
 # lanes (dispatch/typelib) + rustconv DeepSeek/Sonnet (the rest); ledgers in
 # ~/vibeos-rust-staging/ole32-lane-a/MANIFEST.md and
-# docs/engineering/active-lanes/ole-com-translation-audit.md.
+# docs/engineering/archive/ole-com-translation-audit.md.
 
 [package]
 name = "oleaut32-rust"

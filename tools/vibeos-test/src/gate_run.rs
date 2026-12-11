@@ -435,6 +435,9 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut restage_submitted = false;
     let mut builds_left = if do_build { order.len() } else { 0 };
     let mut deferred_started = false;
+    // Arches whose build this gate failed, plus amd64 when its WoW64 was never staged: the
+    // deferred lints cannot judge those trees, and must not report that as a finding.
+    let mut unbuilt: BTreeSet<String> = BTreeSet::new();
     if do_build {
         for arch in &order {
             g.submit(
@@ -454,7 +457,7 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if builds_left == 0 && !g.fex_media_pending && !deferred_started {
             deferred_started = true;
             if do_lint {
-                g.submit("lint", "source-deferred", 1, Value::Null)?;
+                g.submit("lint", "source-deferred", 1, json!({"unbuilt": unbuilt}))?;
                 if tooling_waits {
                     g.submit("tooling", "", 1, Value::Null)?;
                 }
@@ -471,6 +474,7 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                         i386 = Some(r.clone());
                     }
                     if r["ok"] != true {
+                        unbuilt.insert(t.lane.clone());
                         g.build_stage(
                             &t.lane,
                             &r,
@@ -490,6 +494,7 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                                 builds_left += 1;
                                 g.submit("restage", "amd64", 1, json!({"restage":true}))?;
                             } else {
+                                unbuilt.insert("amd64".into());
                                 g.build_stage(
                                     "amd64",
                                     amd,
@@ -520,6 +525,8 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     )?;
                     if r["ok"] == true {
                         g.launch("amd64")?;
+                    } else {
+                        unbuilt.insert("amd64".into());
                     }
                 }
                 "fexmedia" => {

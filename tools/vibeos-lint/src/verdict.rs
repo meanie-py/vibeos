@@ -352,7 +352,8 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
     // tree) is a verdict about build state, not about the source. A standalone `check`
     // (`unjudged_ok`) runs before any build of the tree, so there it is a named warning;
     // the gate re-runs these rules after its own builds, where it stays fatal (a stage the
-    // fresh build lacks IS the regression), and so does every other caller.
+    // fresh build lacks IS the regression) unless that build itself failed (below), and so
+    // does every other caller.
     let unjudged = UNJUDGED_MARK;
     if !new.is_empty()
         && item["unjudged_ok"].as_bool().unwrap_or(false)
@@ -363,6 +364,37 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
             Some(rc),
             &format!(
                 "{} cannot judge: the build it reads is not this tree's; the gate judges it after its builds",
+                new.len()
+            ),
+            new.into_iter().take(3).collect(),
+        ));
+    }
+    // The gate's own build for an arch failed (or, for amd64, its WoW64 stage was never
+    // staged): a rule that cannot judge THAT build is reporting the build failure a second
+    // time, and the build stage already carries it. smp's gate 20261209-194000-nGtvNY
+    // timed out all three builds and then also failed generated_manifests_fresh on
+    // "build-amd64 carries nothing under reactos/syswow64", which sent the lane hunting
+    // manifest rows. Only a finding naming `build-<arch>` of such an arch is excused.
+    let unbuilt: Vec<String> = item["unjudged_arches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.as_str().map(|a| format!("build-{a}")))
+        .collect();
+    let excused = |l: &String| {
+        l.contains(unjudged)
+            && unbuilt.iter().any(|b| {
+                l.match_indices(b.as_str()).any(|(i, _)| {
+                    !l[i + b.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                })
+            })
+    };
+    if !new.is_empty() && new.iter().all(excused) {
+        return Ok(stage(
+            "warn",
+            Some(rc),
+            &format!(
+                "{} cannot judge: this gate's build of that arch did not complete (the build stage is the failure)",
                 new.len()
             ),
             new.into_iter().take(3).collect(),
@@ -637,6 +669,29 @@ mod tests {
         // One real finding beside it fails the stage, opt-in or not.
         let mixed = format!("{unjudged}build-arm64: takeover scalbf missing\n");
         assert_eq!(run(&mixed, Some(true))["status"], "fail");
+    }
+    #[test]
+    fn the_gate_excuses_cannot_judge_only_for_an_arch_whose_build_it_failed() {
+        let dir = tempdir();
+        let repo = dir.as_path();
+        let run = |out: &str, unbuilt: &[&str]| {
+            let i = json!({"name":"u","returncode":1,"stdout":out,"stderr":"","strict":true,
+                           "unjudged_arches":unbuilt});
+            classify(repo, &i).unwrap()
+        };
+        // smp's gate: amd64's build timed out, and the manifest rule could not judge it.
+        let wow = "boot/media/amd64.json: cannot judge: build-amd64 carries nothing under reactos/syswow64\n";
+        let w = run(wow, &["amd64"]);
+        assert_eq!(w["status"], "warn");
+        assert!(w["detail"].as_str().unwrap().contains("did not complete"));
+        // The build that IS this tree's and completed: still fatal.
+        assert_eq!(run(wow, &["i386"])["status"], "fail");
+        assert_eq!(run(wow, &[])["status"], "fail");
+        // build-arm64 is not build-arm64ec: the arch must end at a word boundary.
+        assert_eq!(run("build-arm64ec: cannot judge: x\n", &["arm64"])["status"], "fail");
+        // A real finding beside an excused one fails the stage.
+        let mixed = format!("{wow}boot/media/amd64.json: stale row foo.dll\n");
+        assert_eq!(run(&mixed, &["amd64"])["status"], "fail");
     }
     #[test]
     fn capture_refuses_everything_when_one_scan_crashed() {

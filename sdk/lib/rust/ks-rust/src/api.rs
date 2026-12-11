@@ -32,9 +32,9 @@ unsafe fn IsEqualGUIDAligned(a: *const GUID, b: *const GUID) -> bool {
         && (*a).Data3 == (*b).Data3
         && (*a).Data4 == (*b).Data4
 }
-// UNIMPLEMENTED (debug.h) only prints, so it is empty in a retail build.
+// reactos/debug.h's UNIMPLEMENTED: a notice that PRINTS in this DBG=1 tree.
 macro_rules! UNIMPLEMENTED {
-    () => {};
+    () => { ::win32macros_rust::UNIMPLEMENTED!() };
 }
 
 // ks.h KSCREATE_ITEM_IRP_STORAGE(Irp): place expr aliasing DriverContext[0].
@@ -1283,7 +1283,8 @@ pub unsafe extern "system" fn KsCompletePendingRequest(
         CompleteRequest(Irp, IO_NO_INCREMENT);
         return;
     }
-    unimplemented!();
+    // api.c: UNIMPLEMENTED, a DBG=1 notice; the C returns. `unimplemented!()` panicked.
+    UNIMPLEMENTED!();
 }
 
 #[no_mangle]

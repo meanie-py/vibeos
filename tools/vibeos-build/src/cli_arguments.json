@@ -656,7 +656,7 @@
                 },
                 "inventory": {
                   "prog": "vibeos-cli artifact-store inventory",
-                  "help": "usage: vibeos-cli artifact-store inventory [-h] [--root ROOT]\n                                           [--build-root BUILD_ROOT]\n                                           [--no-hash] --output OUTPUT\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           workspace Cargo target directory\n  --build-root BUILD_ROOT\n  --no-hash             allocated bytes only\n  --output OUTPUT       durable JSON report\n",
+                  "help": "usage: vibeos-cli artifact-store inventory [-h]\n                                           [--root ROOT | --arch {i386,amd64,arm64}]\n                                           [--build-root BUILD_ROOT]\n                                           [--no-hash] [--output OUTPUT]\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           workspace Cargo target directory\n  --arch {i386,amd64,arm64}\n                        survey build-ARCH as a build tree instead\n  --build-root BUILD_ROOT\n  --no-hash             allocated bytes only\n  --output OUTPUT       write the full detailed JSON report here (outside\n                        every surveyed root); without it a bounded summary\n                        goes to stdout\n",
                   "defaults": {
                     "fn": {
                       "callable": "tests.qemu.cli.artifact_store:inventory_command"
@@ -675,6 +675,23 @@
                       "required": false,
                       "choices": null,
                       "type": "Path"
+                    },
+                    {
+                      "kind": "_StoreAction",
+                      "dest": "arch",
+                      "options": [
+                        "--arch"
+                      ],
+                      "nargs": null,
+                      "default": null,
+                      "const": null,
+                      "required": false,
+                      "choices": [
+                        "i386",
+                        "amd64",
+                        "arm64"
+                      ],
+                      "type": "str"
                     },
                     {
                       "kind": "_AppendAction",
@@ -711,12 +728,20 @@
                       "nargs": null,
                       "default": null,
                       "const": null,
-                      "required": true,
+                      "required": false,
                       "choices": null,
                       "type": "Path"
                     }
                   ],
-                  "exclusive": []
+                  "exclusive": [
+                    {
+                      "required": false,
+                      "dests": [
+                        "root",
+                        "arch"
+                      ]
+                    }
+                  ]
                 },
                 "plan": {
                   "prog": "vibeos-cli artifact-store plan",
@@ -6498,7 +6523,7 @@
         },
         "prune": {
           "prog": "vibeos-cli prune",
-          "help": "usage: vibeos-cli prune [-h] [--apply] [--self] [--retain-gib RETAIN_GIB]\n                        [--idle-hours IDLE_HOURS] [--include-integration]\n                        [--min-free-gib MIN_FREE_GIB]\n                        [--only WORKTREE [WORKTREE ...]]\n                        [--wait-minutes WAIT_MINUTES] [--trim] [--runs]\n                        [--max-age-days MAX_AGE_DAYS] [--pin-owner]\n                        [--unpin-owner]\n\noptions:\n  -h, --help            show this help message and exit\n  --apply               actually delete (default: dry-run)\n  --self                also allow pruning the current worktree\n  --retain-gib RETAIN_GIB\n                        retain this fleet output budget; remove eligible trees\n                        largest-first only until met\n  --idle-hours IDLE_HOURS\n                        only prune trees untouched for N hours (default 24\n                        with --retain-gib, otherwise 0)\n  --include-integration\n                        allow idle conductor scratch to participate in\n                        retention\n  --min-free-gib MIN_FREE_GIB\n                        also reclaim eligible outputs toward this filesystem\n                        headroom\n  --only WORKTREE [WORKTREE ...]\n                        consider only these worktrees (directory names, e.g.\n                        vibeos-smp): prune lanes that are closed while live\n                        ones keep their warm builds\n  --wait-minutes WAIT_MINUTES\n                        with --apply, wait up to N minutes for the fleet to go\n                        quiet (every running vibeos-cli command blocks an\n                        apply) instead of refusing at once\n  --trim                only cut cargo targets back to what builds still read\n                        (superseded units, idle ad-hoc cargo trees); safe on\n                        live lanes, never costs a warm build\n  --runs                only drop CLI run dirs (/tmp/vibeos-cli) older than\n                        --max-age-days; keeps the newest run of each command,\n                        running and pinned (.pin) runs, and runs a kept run\n                        names; safe on live lanes\n  --max-age-days MAX_AGE_DAYS\n                        with --runs, the retention window in days (default 3)\n  --pin-owner           pin THIS checkout as the cleanup owner that --apply\n                        requires, after checking the fleet's CLIs honour the\n                        interlock and nothing raw is running\n  --unpin-owner         remove this checkout's owner pin (a reboot also clears\n                        it: it lives in the host lock dir)\n",
+          "help": "usage: vibeos-cli prune [-h] [--apply] [--self] [--retain-gib RETAIN_GIB]\n                        [--idle-hours IDLE_HOURS] [--include-integration]\n                        [--min-free-gib MIN_FREE_GIB]\n                        [--only WORKTREE [WORKTREE ...]]\n                        [--exclude WORKTREE [WORKTREE ...]]\n                        [--wait-minutes WAIT_MINUTES] [--trim] [--runs]\n                        [--max-age-days MAX_AGE_DAYS] [--pin-owner]\n                        [--unpin-owner]\n\noptions:\n  -h, --help            show this help message and exit\n  --apply               actually delete (default: dry-run)\n  --self                also allow pruning the current worktree\n  --retain-gib RETAIN_GIB\n                        retain this fleet output budget; remove eligible trees\n                        largest-first only until met\n  --idle-hours IDLE_HOURS\n                        only prune trees untouched for N hours (default 24\n                        with --retain-gib, otherwise 0)\n  --include-integration\n                        allow idle conductor scratch to participate in\n                        retention\n  --min-free-gib MIN_FREE_GIB\n                        also reclaim eligible outputs toward this filesystem\n                        headroom\n  --only WORKTREE [WORKTREE ...]\n                        consider only these worktrees (directory names, e.g.\n                        vibeos-smp): prune lanes that are closed while live\n                        ones keep their warm builds\n  --exclude WORKTREE [WORKTREE ...]\n                        never act on these worktrees (directory names), for a\n                        full prune or --trim; a name matching no worktree is\n                        refused rather than ignored\n  --wait-minutes WAIT_MINUTES\n                        with --apply, wait up to N minutes for the fleet to go\n                        quiet (every running vibeos-cli command blocks an\n                        apply) instead of refusing at once\n  --trim                only cut cargo targets back to what builds still read\n                        (superseded units, idle ad-hoc cargo trees); safe on\n                        live lanes, never costs a warm build\n  --runs                only drop CLI run dirs (/tmp/vibeos-cli) older than\n                        --max-age-days; keeps the newest run of each command,\n                        running and pinned (.pin) runs, and runs a kept run\n                        names; safe on live lanes\n  --max-age-days MAX_AGE_DAYS\n                        with --runs, the retention window in days (default 3)\n  --pin-owner           pin THIS checkout as the cleanup owner that --apply\n                        requires, after checking the fleet's CLIs honour the\n                        interlock and nothing raw is running\n  --unpin-owner         remove this checkout's owner pin (a reboot also clears\n                        it: it lives in the host lock dir)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.prune:prune"
@@ -6588,6 +6613,19 @@
               "dest": "only",
               "options": [
                 "--only"
+              ],
+              "nargs": "+",
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "exclude",
+              "options": [
+                "--exclude"
               ],
               "nargs": "+",
               "default": null,

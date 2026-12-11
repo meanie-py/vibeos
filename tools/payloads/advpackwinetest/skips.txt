@@ -1,0 +1,4 @@
+# advpackwinetest skip list: one SUITE:SUBTEST per line, then '#' and WHY. build.sh passes each
+# to gen_suites.py as --skip; advpackwinetestc runs the same generated list. A subtest belongs
+# here only when the pre-flip C cannot run it either (no network, no audio hardware, ...):
+# never to hide a Rust failure.

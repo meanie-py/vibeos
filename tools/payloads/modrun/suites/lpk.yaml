@@ -1,0 +1,28 @@
+# lpk (dll/win32/lpk -> lpk-rust, `rustconv port`): the bidi algorithm (bidi.c + direction.c's
+# table) through LpkGetCharacterPlacement(GCP_REORDER), LpkPSMTextOut's prefix handling and
+# LpkGetTextExtentExPoint. Smoke draws only left-to-right text, so it never reorders anything.
+# One probe (probes/lpk.c), staged twice: as lpk_c.exe it loads the pre-flip C (lpk_c.dll,
+# c_oracle.cmake) beside it, otherwise the system lpk.dll. Both print values only, so the outputs
+# must match byte for byte. The expects are the two cases whose visual order is unambiguous by
+# hand (all-LTR is the identity, all-RTL the reverse); the C diff grades the mixed ones.
+module: lpk
+variants:
+  c: '%SystemRoot%\bin\modrun\lpk_c.exe'
+  rust: '%SystemRoot%\bin\modrun\lpk_probe.exe'
+ninja: [lpk_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/lpk-{arch}.exe', dest: bin/modrun/lpk_c.exe}
+  - {src: 'tools/payloads/modrun/probes/lpk-{arch}.exe', dest: bin/modrun/lpk_probe.exe}
+  - {src: 'build-{arch}/dll/win32/lpk/lpk_c.dll', dest: bin/modrun/lpk_c.dll}
+cases:
+  - id: bidi
+    expect: ['out 0061 0062 0063 0020 0064 0065 0066 order 0 1 2 3 4 5 6',
+             'out 05d2 05d1 05d0 order 2 1 0', 'probe done']
+    diverge:
+      # bidi.c's no-RTL fast path returns TRUE without writing *cGlyphs, and
+      # LpkGetCharacterPlacement's count is uninitialized: the C reports stack garbage as
+      # nGlyphs (0xFFFFFFFF on arm64, 0 on amd64). The Rust reports one glyph per character.
+      - why: 'nGlyphs on the no-RTL fast path is uninitialized stack (C)'
+        c: '^latin flags [0-9a-f]+: ret [0-9a-f]+ nglyphs \d+ out 0061 0062 0063 0020 0064 0065 0066 order 0 1 2 3 4 5 6$'
+        rust: '^latin flags [0-9a-f]+: ret [0-9a-f]+ nglyphs 7 out 0061 0062 0063 0020 0064 0065 0066 order 0 1 2 3 4 5 6$'
+    timeout: 120

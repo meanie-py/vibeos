@@ -115,6 +115,7 @@ RULE_AGGREGATE_ADDR_CAST = "aggregate_addr_cast"
 RULE_FN_FIELD_CALL = "fn_field_call"
 RULE_POSITIONAL_FIELDS = "positional_fields"
 RULE_BYTE_STRING_NUL = "byte_string_nul"
+RULE_STR_LITERAL_C_STRING = "str_literal_c_string"
 RULE_OPTION_FOR_ADDRESS = "option_for_address"
 RULE_TURBOFISH_MACRO = "turbofish_macro_call"
 
@@ -194,6 +195,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_FN_FIELD_CALL,
     RULE_POSITIONAL_FIELDS,
     RULE_BYTE_STRING_NUL,
+    RULE_STR_LITERAL_C_STRING,
     RULE_OPTION_FOR_ADDRESS,
 )
 #: Rules driven by source + a generated declaration (rustc cannot see these: an out-of-bounds
@@ -2920,6 +2922,178 @@ def _switch_break_rule(
         [],
         True,
     )
+
+
+_ASSIGN_LHS = re.compile(rb"\s*(\*?[A-Za-z_][\w.]*(?:\[[^\]]*\])?(?:\.[A-Za-z_]\w*)*)\s*=(?![=])")
+
+
+def _assignment_value_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0308 `expected (), found integer` on the right of a comparison whose left is C's
+    `(x = f(..))`: a C assignment is an expression with the assigned value, a Rust one is `()`.
+    `(hr = parse(..)) < 0` becomes `{ hr = parse(..); hr } < 0` -- the same store, then the same
+    value read back, so the comparison and its short-circuiting are C's exactly. The place must
+    be a plain local or field path (`hr`, `(*This).x`, `*p`); anything with a call in it would be
+    evaluated twice, and stays red. dmime kept six, d3drm a handful more."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    span = _primary(diagnostic)
+    if "expected `()`" not in str((span or {}).get("label") or diagnostic.get("rendered") or ""):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, _end = got
+    m = re.search(rb"\)\s*(?:<=|>=|==|!=|<|>)\s*$", masked[:start])
+    if m is None:
+        return [], [], False
+    close = m.start()
+    depth, i = 0, close
+    while i >= 0:
+        c = masked[i : i + 1]
+        if c in b")]}":
+            depth += 1
+        elif c in b"([{":
+            depth -= 1
+            if depth == 0:
+                break
+        i -= 1
+    if i < 0 or masked[i : i + 1] != b"(":
+        return [], [], False
+    inner = masked[i + 1 : close]
+    lhs = _ASSIGN_LHS.match(inner)
+    if lhs is None or b"(" in lhs.group(1).replace(b"(*", b"").replace(b")", b""):
+        return [], [], False
+    place = data[i + 1 + lhs.start(1) : i + 1 + lhs.end(1)].decode()
+    body = data[i + 1 : close].decode().strip()
+    note = "C's assignment is an expression with the assigned value; Rust's is `()`"
+    return (
+        [
+            _simple_edit(
+                RULE_OBJECT_DEREF,
+                file_name,
+                data,
+                i,
+                close + 1,
+                f"{{ {body}; {place} }}",
+                note,
+                span,
+                ctx,
+            )
+        ],
+        [],
+        True,
+    )
+
+
+def _top_level_ranges(text: str) -> list[tuple[int, int]]:
+    """(start, end) of each top-level comma-separated item of `text`."""
+    out, depth, begin = [], 0, 0
+    for i, c in enumerate(text):
+        if c in "([{<":
+            depth += 1
+        elif c in ")]}>" and not (c == ">" and i and text[i - 1] == "-"):
+            depth -= 1
+        elif c == "," and depth == 0:
+            out.append((begin, i))
+            begin = i + 1
+    if text[begin:].strip():
+        out.append((begin, len(text)))
+    return out
+
+
+_PTR_PREFIX = re.compile(r"\s*((?:\*(?:const|mut)\s+)+)")
+
+
+def _vtable_slot_mutability_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0308 "types differ in mutability" on `Slot: Some(Impl)`: the method was typed from the
+    C definition's spelling, the slot from the interface header, and the header is the ABI
+    authority (C only warns on the mismatch). The usual cause is C's `T * const p` -- a const
+    POINTER to a mutable T, i.e. `*mut T` -- read as `*const T`: dpnet's IDirectPlay8Peer had
+    30 such slots, dxgi three. rustc prints the expected fn pointer with `_` at every parameter
+    that already agrees, so each spelled one is retyped to the slot's pointer qualifiers,
+    keeping the definition's own base type (the note resolves aliases: `u32` for DPNHANDLE).
+    Only the pointer prefix moves, and only at equal depth; anything else stays red."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    if "types differ in mutability" not in json.dumps(diagnostic):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    if not re.search(rb"Some\(\s*$", masked[:start]):
+        return [], [], False
+    name = data[start:end].decode()
+    if not re.fullmatch(r"[A-Za-z_]\w*", name):
+        return [], [], False
+    expected = None
+    for child in diagnostic.get("children") or []:
+        m = re.match(r"expected fn pointer `(.*?)`\s*\n", str(child.get("message") or "") + "\n")
+        if m:
+            expected = m.group(1)
+            break
+    if expected is None:
+        return [], [], False
+    em = re.search(r"\bfn\((.*)\)\s*(?:->|$)", expected)
+    if em is None:
+        return [], [], False
+    want = [
+        expected[em.start(1) + a : em.start(1) + b].strip()
+        for a, b in _top_level_ranges(em.group(1))
+    ]
+    dm = re.search(rb"\bfn\s+" + re.escape(name.encode()) + rb"\s*\(", masked)
+    if dm is None:
+        return [], [], False
+    open_at = dm.end() - 1
+    depth, i = 0, open_at
+    while i < len(masked):
+        c = masked[i : i + 1]
+        if c in b"([{":
+            depth += 1
+        elif c in b")]}":
+            depth -= 1
+            if depth == 0:
+                break
+        i += 1
+    params_text = data[open_at + 1 : i].decode()
+    params = _top_level_ranges(params_text)
+    if len(params) != len(want):
+        return [], [], False
+    edits: list[Edit] = []
+    for (a, b), w in zip(params, want, strict=True):
+        if w == "_":
+            continue
+        decl = params_text[a:b]
+        colon = decl.find(":")
+        if colon < 0:
+            return [], [], False
+        have = _PTR_PREFIX.match(decl, colon + 1)
+        need = _PTR_PREFIX.match(w)
+        if not have or not need or have.group(1).count("*") != need.group(1).count("*"):
+            return [], [], False
+        new = " ".join(need.group(1).split()) + " "
+        if " ".join(have.group(1).split()) + " " == new:
+            continue
+        at = open_at + 1 + len(params_text[:a].encode()) + len(decl[: have.start(1)].encode())
+        stop = at + len(have.group(1).encode())
+        edits.append(
+            _simple_edit(
+                RULE_OBJECT_DEREF,
+                file_name,
+                data,
+                at,
+                stop,
+                new,
+                "the interface's vtable slot is the ABI authority; C's `T * const p` is `*mut T`",
+                span,
+                ctx,
+            )
+        )
+    return edits, [], bool(edits)
 
 
 def _integer_handle_is_null_rule(
@@ -5846,6 +6020,61 @@ def _byte_string_nul_rule(
     )
 
 
+def _str_literal_c_string_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """``DbgPrint("[mpr] x %S\\n", p)`` becomes
+    ``DbgPrint(b"[mpr] x %S\\n\\0".as_ptr() as *const i8, p)``: a C string literal handed to
+    a ``char *`` parameter is a NUL-terminated byte array in C, and a Rust ``&str`` literal
+    is a (pointer, length) pair with no NUL (mpr's wnet.c passes 15 such literals to the
+    variadic DbgPrint). Only an ASCII literal without ``\\u{..}``
+    escapes is rewritten, so the byte string spells exactly the C's bytes; the cast names the
+    pointer type rustc asked for."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    m = re.search(
+        r"expected `\*(const|mut) (i8|u8|c_char|core::ffi::c_char|::core::ffi::c_char)`, "
+        r"found `&(?:'static )?str`",
+        _message_and_label(diagnostic),
+    )
+    span = _primary(diagnostic)
+    if m is None or span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    if not _is_own(ctx, file_name) or data is None:
+        return [], [], False
+    lit = re.fullmatch(rb'"((?:[^"\\]|\\.)*)"', data[start:end])
+    if lit is None or not lit.group(1).isascii() or b"\\u{" in lit.group(1):
+        return [], [], False
+    body = lit.group(1).decode()
+    if not body.endswith("\\0"):
+        body += "\\0"
+    pointee = "i8" if m.group(2) == "i8" else ("u8" if m.group(2) == "u8" else "core::ffi::c_char")
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=end,
+                replacement=f'b"{body}".as_ptr() as *{m.group(1)} {pointee}',
+                rule=RULE_STR_LITERAL_C_STRING,
+                authority=(
+                    f"rustc E0308: a `*{m.group(1)} {m.group(2)}` is wanted and a `&str` literal "
+                    "given: the C passed the literal's NUL-terminated bytes"
+                ),
+                original=data[start:end].decode(),
+                line=data[:start].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
 def _place_start(data: bytes, dot: int) -> int | None:
     """Start of the place expression ending just before `data[dot]` (a `.`): identifiers,
     `::` paths, `.field` chains and balanced `(..)` groups, as in `(*this_).m_Stack`. None for
@@ -8672,6 +8901,7 @@ _RULE_TABLE: dict[
     RULE_FN_FIELD_CALL: _fn_field_call_rule,
     RULE_POSITIONAL_FIELDS: _positional_fields_rule,
     RULE_BYTE_STRING_NUL: _byte_string_nul_rule,
+    RULE_STR_LITERAL_C_STRING: _str_literal_c_string_rule,
     RULE_OPTION_FOR_ADDRESS: _option_for_address_rule,
     RULE_FN_ITEM_CAST: _fn_item_cast_rule,
     RULE_POINTER_INDEX: _pointer_index_rule,
@@ -8708,6 +8938,8 @@ _RULE_TABLE: dict[
         _int_float_arith_rule,
         _guid_eq_rule,
         _switch_break_rule,
+        _assignment_value_rule,
+        _vtable_slot_mutability_rule,
         _integer_handle_is_null_rule,
         _ptr_int_arith_rule,
         _flag_ptr_cast_rule,

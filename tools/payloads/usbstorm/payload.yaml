@@ -1,0 +1,26 @@
+# usbstorm — concurrent unbuffered reads of TWO usb-storage disks behind one qemu-xhci
+# controller, so usbport's MapTransferList takes two independent transfer streams while it is
+# flushed on two CPUs (see usbstorm.c; one disk cannot race, usbstor runs one SRB per device).
+# amd64-bios only: its boot medium is the usb-storage stick on qemu-xhci `xhci`, and
+# qemu_extra_args below hangs the second disk on that same controller.
+#   tools/payloads/usbstorm/build.sh amd64
+#   VIBEOS_PAYLOAD=usbstorm ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64-bios --smp 2 --payload usbstorm --tripwire SPECIALPOOL=usbp
+name: usbstorm
+description: 8-thread raw-read storm over two usb-storage disks on one xHCI, against usbport's map path
+
+build_hint: "tools/payloads/usbstorm/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/usbstorm/usbstorm-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/usbstorm.exe
+
+test:
+  launch_marker: "[USBSTORM] done"
+  pass_marker: "[USBSTORM] done VERDICT=PASS"
+  launch_drain_secs: 720
+  # The second disk: 256 MiB of zeros (null-co reads cost QEMU nothing and need no image
+  # file) as a usb-storage device on the boot stick's controller. Without it the payload
+  # fails on purpose: a one-disk run is a negative control, not a reproducer.
+  qemu_extra_args: "-blockdev driver=null-co,node-name=storm2,size=268435456,read-zeroes=on -device usb-storage,bus=xhci.0,drive=storm2,id=storm2dev"

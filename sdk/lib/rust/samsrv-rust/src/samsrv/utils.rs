@@ -332,3 +332,69 @@ pub unsafe extern "C" fn SampCheckAccountName(
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+/// A NUL-terminated heap copy of a counted name that arrived over RPC.
+///
+/// The C hands `Name->Buffer` of an `RPC_UNICODE_STRING` straight to helpers that take a
+/// `PCWSTR` and measure it with `RtlInitUnicodeString`. But the string is marshalled as
+/// `[size_is(MaximumLength/2), length_is(Length/2)]`: the server buffer holds `Length/2`
+/// characters and no terminator, so the C reads past the name into whatever follows. A
+/// client built with `RtlInitUnicodeString` leaves one spare slot that is usually zero; one
+/// with `MaximumLength == Length` (as MS-SAMR allows) gets lookups that fail or names stored
+/// with trailing garbage. Every PCWSTR use of an RPC name goes through this instead.
+pub(crate) struct ZName(*mut WCHAR);
+
+impl ZName {
+    /// `Length` in bytes, as in the string. Null on allocation failure: check `is_null`.
+    pub(crate) unsafe fn new(Length: USHORT, Buffer: *const WCHAR) -> ZName {
+        let chars = (Length / 2) as usize;
+        let p = RtlAllocateHeap(RtlGetProcessHeap(), 0, ((chars + 1) * 2) as SIZE_T) as *mut WCHAR;
+        if !p.is_null() {
+            if chars != 0 && !Buffer.is_null() {
+                core::ptr::copy_nonoverlapping(Buffer, p, chars);
+            }
+            *p.add(chars) = 0;
+        }
+        ZName(p)
+    }
+
+    pub(crate) fn is_null(&self) -> bool {
+        self.0.is_null()
+    }
+
+    pub(crate) fn as_ptr(&self) -> LPWSTR {
+        self.0
+    }
+}
+
+impl Drop for ZName {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { RtlFreeHeap(RtlGetProcessHeap(), 0, self.0 as LPVOID) };
+        }
+    }
+}
+
+/// Delete the alias key's `Members` subkey if no member is left in it.
+///
+/// alias.c keeps an invariant that SampRemoveMemberFromAlias maintains: an alias's Members
+/// key exists only while it has members. SampDeleteAccountDbObject relies on it, because
+/// its own delete of Members runs through the alias handle it has just closed and so never
+/// succeeds; a Members key left behind, even empty, makes the alias undeletable
+/// (STATUS_CANNOT_DELETE). The paths that remove one SID from every alias delete the value
+/// directly, so they call this to keep the invariant too.
+pub(crate) unsafe fn SampDeleteMembersKeyIfEmpty(AliasKey: HANDLE) -> NTSTATUS {
+    let mut MembersKey: HANDLE = core::ptr::null_mut();
+    let mut ValueCount: ULONG = 0;
+    let mut Status = SampRegOpenKey(AliasKey, crate::wstr!("Members"), KEY_READ as ACCESS_MASK,
+                                    &mut MembersKey);
+    if !NT_SUCCESS(Status) {
+        return if Status == STATUS_OBJECT_NAME_NOT_FOUND { STATUS_SUCCESS } else { Status };
+    }
+    Status = SampRegQueryKeyInfo(MembersKey, core::ptr::null_mut(), &mut ValueCount);
+    SampRegCloseKey(&mut MembersKey);
+    if NT_SUCCESS(Status) && ValueCount == 0 {
+        Status = SampRegDeleteKey(AliasKey, crate::wstr!("Members"));
+    }
+    Status
+}

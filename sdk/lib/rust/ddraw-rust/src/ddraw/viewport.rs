@@ -6,11 +6,13 @@ use core::ffi::c_void;
 pub const WINE_DEFAULT_DEBUG_CHANNEL_NAME: &str = "ddraw";
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct transform_vertices_vertex_payload {
     pub p: [DWORD; 4],
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct transform_vertices_vertex {
     pub x: f32,
     pub y: f32,

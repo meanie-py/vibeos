@@ -1,5 +1,5 @@
 //! Resource recipes shared by native regeneration and the artifact drift checker.
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,15 +13,8 @@ pub const NAMES: &[&str] = &[
     "ntdll-res",
     "ntoskrnl-res",
     "win32k-res",
-    "committed-res",
 ];
 pub const ARCHES: &[&str] = &["i386", "amd64", "arm64"];
-const CELLS: &[(&str, &str)] = &[
-    ("basesrv", "subsystems/win/basesrv/basesrv.rc"),
-    ("services", "base/system/services/services.rc"),
-    ("userinit", "base/system/userinit/userinit.rc"),
-    ("winlogon", "base/system/winlogon/winlogon.rc"),
-];
 
 fn specs() -> &'static Value {
     static SPECS: OnceLock<Value> = OnceLock::new();
@@ -47,35 +40,6 @@ fn define(args: &mut Vec<String>, pairs: &Value) {
     }
 }
 
-// Python's shlex.split(command) disables comments; the Rust shell lexer enables
-// them. Protect unquoted hashes so a legal path/argument cannot truncate a recipe.
-fn split_command(command: &str) -> Result<Vec<String>, String> {
-    let mut escaped = String::new();
-    let mut quote = None;
-    let mut chars = command.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' && quote != Some('\'') {
-            escaped.push(c);
-            if let Some(next) = chars.next() {
-                escaped.push(next);
-            }
-            continue;
-        }
-        if c == '#' && quote.is_none() {
-            escaped.push('\\');
-        }
-        if c == '\'' || c == '"' {
-            if quote == Some(c) {
-                quote = None;
-            } else if quote.is_none() {
-                quote = Some(c);
-            }
-        }
-        escaped.push(c);
-    }
-    shlex::split(&escaped).ok_or_else(|| "invalid shell quoting in resource compile command".into())
-}
-
 pub struct Job {
     pub stem: String,
     pub output: PathBuf,
@@ -85,174 +49,6 @@ pub struct Job {
     checkout: PathBuf,
 }
 
-/// Original recipe shape retained for --jobs-json consumers. No command is executed.
-pub type RawJob = (String, String, Vec<String>, String);
-pub struct CommittedJobs {
-    pub jobs: Option<Vec<RawJob>>,
-    pub messages: String,
-}
-impl CommittedJobs {
-    pub fn json(&self) -> Value {
-        json!({"jobs":self.jobs,"messages":self.messages})
-    }
-}
-
-pub fn committed_jobs(root: &Path, arch: &str) -> Result<CommittedJobs, String> {
-    if !ARCHES.contains(&arch) {
-        return Err(format!("unknown arch: {arch}"));
-    }
-    let db = root.join(format!("build-{arch}/compile_commands.json"));
-    let source = match fs::read_to_string(&db) {
-        Ok(source) => source,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(CommittedJobs {
-                jobs: None,
-                messages: String::new(),
-            })
-        }
-        Err(e) => return Err(format!("{}: {e}", db.display())),
-    };
-    let db: Value =
-        serde_json::from_str(&source).map_err(|e| format!("compile_commands.json: {e}"))?;
-    let db = db
-        .as_array()
-        .ok_or("compile_commands.json must be an array")?;
-    let mut jobs = Vec::new();
-    let mut messages = String::new();
-    for (stem, rc) in CELLS {
-        let basename = rc.rsplit('/').next().unwrap();
-        let marker = format!("{stem}_res.dir");
-        let hit = db.iter().find(|e| {
-            e["file"].as_str().is_some_and(|f| f.ends_with(basename))
-                && (e["command"].as_str().is_some_and(|c| c.contains(&marker))
-                    || e["arguments"].as_array().is_some_and(|a| {
-                        a.iter()
-                            .any(|p| p.as_str().is_some_and(|s| s.contains(&marker)))
-                    }))
-        });
-        let Some(hit) = hit else {
-            messages += &format!("  [{arch}] {stem}: NO compile_commands entry\n");
-            continue;
-        };
-        let argv: Vec<String> = if let Some(args) = hit.get("arguments") {
-            args.as_array()
-                .ok_or("compile command arguments must be an array")?
-                .iter()
-                .map(|s| {
-                    s.as_str()
-                        .map(str::to_owned)
-                        .ok_or("compile command argument must be a string".to_string())
-                })
-                .collect::<Result<_, _>>()?
-        } else {
-            split_command(
-                hit["command"]
-                    .as_str()
-                    .ok_or("compile command is missing command/arguments")?,
-            )?
-        };
-        if argv.is_empty() {
-            return Err(format!("empty resource command for {stem}"));
-        }
-        let cwd = hit["directory"]
-            .as_str()
-            .ok_or("compile command directory must be a string")?;
-        jobs.push((
-            (*stem).into(),
-            format!("sdk/lib/rust/{stem}-cargo/data/{stem}-{arch}.rc.res"),
-            argv,
-            cwd.into(),
-        ));
-    }
-    Ok(CommittedJobs {
-        jobs: Some(jobs),
-        messages,
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn shell_words_keep_hashes_and_quoted_paths() {
-        assert_eq!(
-            split_command("tool #literal 'one two' \"a#b\" escaped\\#hash").unwrap(),
-            ["tool", "#literal", "one two", "a#b", "escaped#hash"]
-        );
-        assert!(split_command("tool 'unterminated").is_err());
-    }
-    #[test]
-    fn canonical_rebasing_does_not_match_another_checkout_prefix() {
-        let root = Path::new("/our/checkout");
-        assert_eq!(
-            rebase(root, "--input=/tmp/vibeos/file.rc"),
-            "--input=/our/checkout/file.rc"
-        );
-        assert_eq!(rebase(root, "/tmp/vibeos"), "/our/checkout");
-        assert_eq!(
-            rebase(root, "/tmp/vibeos-other/file.rc"),
-            "/tmp/vibeos-other/file.rc"
-        );
-    }
-}
-
-/// Canonical build paths are aliases for THIS checkout, even if /tmp/vibeos exists
-/// and currently belongs to another lane. Never use its existence as an ownership test.
-fn rebase(root: &Path, token: &str) -> String {
-    let result = token.replace("/tmp/vibeos/", &format!("{}/", root.display()));
-    if let Some(prefix) = result.strip_suffix("/tmp/vibeos") {
-        format!("{prefix}{}", root.display())
-    } else {
-        result
-    }
-}
-
-pub fn localize_job(root: &Path, raw: &RawJob, work: &Path) -> Result<Job, String> {
-    let cwd = PathBuf::from(rebase(root, &raw.3));
-    if !cwd.starts_with(root) || !cwd.is_dir() {
-        return Err(format!(
-            "resource working directory is not in this checkout: {}",
-            cwd.display()
-        ));
-    }
-    // Canonicalize too: a symlink under root must not route mutable inputs to a sibling.
-    let resolved = fs::canonicalize(&cwd).map_err(|e| e.to_string())?;
-    let local_root = fs::canonicalize(root).map_err(|e| e.to_string())?;
-    if !resolved.starts_with(&local_root) {
-        return Err(format!(
-            "resource cwd resolves outside checkout: {}",
-            cwd.display()
-        ));
-    }
-    let mut argv: Vec<_> = raw.2.iter().map(|s| rebase(root, s)).collect();
-    if argv.len() < 3 {
-        return Err("resource command has no source/output arguments".into());
-    }
-    let source = PathBuf::from(&argv[argv.len() - 2]);
-    let source = if source.is_absolute() {
-        source
-    } else {
-        cwd.join(source)
-    };
-    let source = fs::canonicalize(&source)
-        .map_err(|e| format!("resource source {}: {e}", source.display()))?;
-    if !source.starts_with(&local_root) {
-        return Err(format!(
-            "resource source resolves outside checkout: {}",
-            source.display()
-        ));
-    }
-    *argv.last_mut().ok_or("empty resource command")? =
-        path(&work.join(format!("{}.rc.res", raw.0)));
-    Ok(Job {
-        stem: raw.0.clone(),
-        output: root.join(&raw.1),
-        argv,
-        cwd,
-        stage: None,
-        checkout: root.into(),
-    })
-}
 
 pub fn plan(
     root: &Path,
@@ -490,8 +286,7 @@ pub fn selection(
     arches: &[String],
     modules: &[String],
     work: &Path,
-    execute_mode: bool,
-) -> Result<(Vec<Job>, String), String> {
+) -> Result<Vec<Job>, String> {
     if arches.is_empty() {
         return Err("resource generation requires --arch explicitly".into());
     }
@@ -501,45 +296,23 @@ pub fn selection(
         }
     }
     let mut jobs = Vec::new();
-    let mut messages = String::new();
-    if name == "committed-res" {
-        if !modules.is_empty() {
-            return Err("--module is only valid for ntdll-res".into());
-        }
-        for arch in arches {
-            let selected = committed_jobs(root, arch)?;
-            messages += &selected.messages;
-            let Some(raw) = selected.jobs else {
-                return Err(format!("missing build-{arch}/compile_commands.json"));
-            };
-            if execute_mode && raw.len() != CELLS.len() {
-                return Err(format!(
-                    "incomplete resource recipes for {arch}:\n{messages}"
-                ));
-            }
-            for job in raw {
-                jobs.push(localize_job(root, &job, work)?);
-            }
-        }
+    let family = name
+        .strip_suffix("-res")
+        .ok_or("unknown resource generator")?;
+    if family != "ntdll" && !modules.is_empty() {
+        return Err("--module is only valid for ntdll-res".into());
+    }
+    let modules = if family == "ntdll" && modules.is_empty() {
+        vec!["ntdll".into(), "ntdll_vista".into()]
+    } else if modules.is_empty() {
+        vec![family.to_owned()]
     } else {
-        let family = name
-            .strip_suffix("-res")
-            .ok_or("unknown resource generator")?;
-        if family != "ntdll" && !modules.is_empty() {
-            return Err("--module is only valid for ntdll-res".into());
-        }
-        let modules = if family == "ntdll" && modules.is_empty() {
-            vec!["ntdll".into(), "ntdll_vista".into()]
-        } else if modules.is_empty() {
-            vec![family.to_owned()]
-        } else {
-            modules.to_vec()
-        };
-        for module in modules {
-            for arch in arches {
-                jobs.push(plan(root, family, &module, arch, work)?);
-            }
+        modules.to_vec()
+    };
+    for module in modules {
+        for arch in arches {
+            jobs.push(plan(root, family, &module, arch, work)?);
         }
     }
-    Ok((jobs, messages))
+    Ok(jobs)
 }

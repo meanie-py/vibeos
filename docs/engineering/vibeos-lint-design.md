@@ -403,8 +403,9 @@ the original scanners' behavior. No baseline or OS source changed.
 
 Python scanner entrypoints and their dedicated pytest files are retired. The
 translation pipeline keeps pure case-pattern helpers in `tools/case_patterns.py`;
-the separate declaration fixer remains in `tools/fix_cc_mismatch.py`, with its
-write-path controls. Those utilities do not run as source lint stages.
+the declaration fixer is `vibeos-lint --fix-cc-mismatch` (ported 2026-12-08; it shares
+the scanner's regexes and i386 file filter, so the two judge one declaration set), and
+does not run as a source lint stage.
 
 Additional candidate plugins and shared compiler/history/module facts are
 checkpointed on this branch, but are not routed until their own parity is proven.

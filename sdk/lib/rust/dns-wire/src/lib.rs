@@ -7,7 +7,7 @@
 //! message is an `Err`, never a panic. It builds on the host so the difftest and the
 //! malformed-packet corpus can grade it directly.
 //!
-//! It replaces vendored adns 1.0 (`docs/engineering/dns-resolver-plan.md`). Each place where it
+//! It replaces vendored adns 1.0 (`docs/engineering/active-lanes/dns-resolver-plan.md`). Each place where it
 //! deliberately differs from 1.0 says so where it happens.
 
 #![no_std]

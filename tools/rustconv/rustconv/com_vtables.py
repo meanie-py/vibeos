@@ -170,10 +170,13 @@ def methods(island: str) -> str:
             sig = ", ".join(["&mut self", *ps])
             r = f" -> {ret.rstrip(',').strip()}" if ret else ""
             args = ", ".join(["self", *names])
+            # The slot's binding must not be a parameter's name: IBrowserService2's
+            # `AllowViewResize(f: BOOL)` made `Some(f) => f(self, f)` call the BOOL.
+            slot = "__slot" if "f" in names else "f"
             fns.append(
                 f"    pub unsafe fn {name}({sig}){r} {{\n"
                 f"        match (*self.lpVtbl).{name} {{\n"
-                f"            Some(f) => f({args}),\n"
+                f"            Some({slot}) => {slot}({args}),\n"
                 f'            None => panic!("{n}::{name}: null vtable slot"),\n'
                 "        }\n    }\n"
             )

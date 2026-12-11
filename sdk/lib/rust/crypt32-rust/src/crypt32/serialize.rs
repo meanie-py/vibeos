@@ -1155,6 +1155,9 @@ unsafe extern "C" fn CRYPT_WriteSerializedStoreToStream(
         setProp: None,
         serialize: None,
         deleteFromStore: None,
+        findContextByContext: None,
+        duplicateContext: None,
+        freeContext: None,
     };
     let mut ret: BOOL = 0;
     ret = (output.unwrap_unchecked())(

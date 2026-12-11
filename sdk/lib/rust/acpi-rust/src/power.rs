@@ -64,7 +64,7 @@ const ACPI_STATE_UNKNOWN: ULONG = 0xFF; // actypes.h ACPI_STATE_UNKNOWN (matches
 const ACPI_STATE_D0: ULONG = 0; // actypes.h (matches bus.rs/buspdo.rs)
 const ACPI_STATE_D1: ULONG = 1; // FIXME(integrator): confirm value (actypes.h ACPI_STATE_D1)
 const ACPI_STATE_D2: ULONG = 2; // FIXME(integrator): confirm value (actypes.h ACPI_STATE_D2)
-const ACPI_STATE_D3: ULONG = 3; // actypes.h (matches bus.rs/buspdo.rs)
+const ACPI_STATE_D3_HOT: ULONG = 3; // actypes.h (matches bus.rs/buspdo.rs)
 
 // ACPI_SUCCESS(s) == (s == AE_OK). ACPI_STATUS success is 0 (AE_OK).
 #[inline]
@@ -245,7 +245,7 @@ pub unsafe extern "C" fn Bus_PDO_Power(
                         acpi_bus_set_power((*PdoData).AcpiHandle, ACPI_STATE_D2 as c_int) as ULONG
                     }
                     x if x == PowerDeviceD3 => {
-                        acpi_bus_set_power((*PdoData).AcpiHandle, ACPI_STATE_D3 as c_int) as ULONG
+                        acpi_bus_set_power((*PdoData).AcpiHandle, ACPI_STATE_D3_HOT as c_int) as ULONG
                     }
                     _ => 0,
                 };

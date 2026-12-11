@@ -345,6 +345,14 @@ unsafe extern "C" fn ImportStoreCert(
     UNIMPLEMENTED!();
     return -1;
 }
+/// pfx.c's PFXExportCertStoreEx (wine-11.x) encodes the PKCS#12 on the unix side; there is no
+/// unix side here, so -- as wine/unixlib.h's inline does for the C -- it is not implemented.
+pub unsafe extern "C" fn __reactos_call_unix_export_cert_store(
+    _Args: *mut ::core::ffi::c_void,
+) -> ::core::ffi::c_int {
+    STATUS_NOT_IMPLEMENTED as ::core::ffi::c_int
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn __reactos_call_unix_import_store_cert(Args: *mut ::core::ffi::c_void) -> ::core::ffi::c_int {
     let params: *mut import_store_cert_params = Args as *mut import_store_cert_params;

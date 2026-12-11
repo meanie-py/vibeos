@@ -551,7 +551,7 @@ pub unsafe extern "system" fn BaseUpdateAppcompatCache(
 ) {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"dll/win32/kernel32/client/appcache.c\0"
             as *const u8 as *const ::core::ffi::c_char,
         461i32,
@@ -571,7 +571,7 @@ pub unsafe extern "system" fn BaseUpdateAppcompatCache(
 pub unsafe extern "system" fn BaseCleanupAppcompatCache() -> NTSTATUS {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as u32);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/client/appcache.c\0"
             .as_ptr() as *const i8,
         471i32,
@@ -594,7 +594,7 @@ pub unsafe extern "system" fn BaseCleanupAppcompatCacheSupport(
 ) -> NTSTATUS {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/client/appcache.c\0"
             .as_ptr() as *const i8,
         482i32,
@@ -615,7 +615,7 @@ pub unsafe extern "system" fn BaseCleanupAppcompatCacheSupport(
 pub unsafe extern "system" fn BaseInitAppcompatCache() -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/client/appcache.c\0"
             .as_ptr() as *const i8,
         493i32,
@@ -636,7 +636,7 @@ pub unsafe extern "system" fn BaseInitAppcompatCache() -> BOOL {
 pub unsafe extern "system" fn BaseInitAppcompatCacheSupport() -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/client/appcache.c\0"
             .as_ptr() as *const i8,
         504i32,
@@ -656,7 +656,7 @@ pub unsafe extern "system" fn BaseInitAppcompatCacheSupport() -> BOOL {
 pub unsafe extern "system" fn GetComPlusPackageInstallStatus() -> *mut core::ffi::c_void {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as u32);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/client/appcache.c\0"
             .as_ptr() as *const i8,
         515i32,
@@ -701,7 +701,7 @@ pub unsafe extern "system" fn SetComPlusPackageInstallStatus(
 pub unsafe extern "system" fn SetTermsrvAppInstallMode(bInstallMode: BOOL) {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/client/appcache.c\0".as_ptr() as *const ::core::ffi::c_char,
         555 as ::core::ffi::c_int,
         b"SetTermsrvAppInstallMode\0".as_ptr() as *const ::core::ffi::c_char,
@@ -718,7 +718,7 @@ pub unsafe extern "system" fn SetTermsrvAppInstallMode(bInstallMode: BOOL) {
 pub unsafe extern "system" fn TermsrvAppInstallMode() -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"dll/win32/kernel32/client/appcache.c\0"
             as *const u8 as *const ::core::ffi::c_char,
         565 as ::core::ffi::c_int,

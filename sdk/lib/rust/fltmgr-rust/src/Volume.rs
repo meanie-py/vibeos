@@ -202,7 +202,7 @@ pub unsafe extern "system" fn FltDetachVolume(
     mut InstanceName: PCUNICODE_STRING,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"FltDetachVolume\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/filters/fltmgr/Volume.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -218,7 +218,7 @@ pub unsafe extern "system" fn FltAttachVolume(
     mut RetInstance: *mut PFLT_INSTANCE,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"FltAttachVolume\0".as_ptr() as *const i8,
         b"drivers/filters/fltmgr/Volume.c\0".as_ptr() as *const i8,
         201 as i32,

@@ -35,6 +35,7 @@ def test_deterministic_only_spends_nothing_and_still_assembles(tmp_path):
         "ANTHROPIC_API_KEY": "",
         "DEEPSEEK_API_KEY": "",
         "RUSTCONV_RESPONSES_DIR": str(tmp_path / "responses"),
+        "RUSTCONV_ALLOW_TMP_BANK": "1",
         "PYTHONPATH": str(RUSTCONV_DIR) + os.pathsep + os.environ.get("PYTHONPATH", ""),
     }
     out = tmp_path / "mathf.rs"

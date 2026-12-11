@@ -65,11 +65,8 @@ pub fn NT_SUCCESS(status: NTSTATUS) -> bool {
     status >= 0
 }
 
-// ---- no-op Wine debug shims (TRACE/ERR/WARN/FIXME are DPRINT-class no-ops) ----
-#[macro_export]
-macro_rules! WINE_TRACE { () => {{}}; ($fmt:expr $(, $arg:expr)* $(,)?) => {{ let _ = || { #[allow(unused_unsafe)] unsafe { let _ = $fmt; $(let _ = $arg;)* } }; }}; }
-#[macro_export]
-macro_rules! WINE_ERR { () => {{}}; ($fmt:expr $(, $arg:expr)* $(,)?) => {{ let _ = || { #[allow(unused_unsafe)] unsafe { let _ = $fmt; $(let _ = $arg;)* } }; }}; }
+// ---- The Wine debug channel is lib.rs's ERR/WARN/TRACE/FIXME (`__msgina_wine_log`, which
+// prints). Two argument-swallowing WINE_TRACE/WINE_ERR shims stood here, with no callers. ----
 
 // ---- WLX GINA dispatch ABI: curated re-export from winlogon-sys (NOT a glob —
 // globbing winlogon_sys::nt would collide with the ntdll_sys::nt glob on shared

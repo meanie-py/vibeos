@@ -494,6 +494,14 @@ def test_an_untyped_operand_of_a_sizeof_converts_to_size_t():
     )
 
 
+def test_an_untyped_operand_of_a_size_t_cast_converts_to_bindgen_size_t():
+    """symcrypt's SYMCRYPT_ASYM_ALIGN_UP: the typed side is an explicit `(SIZE_T)` cast, which
+    is bindgen's SIZE_T (u32/u64), not size_of's usize -- `u32 & usize` (E0277) before."""
+    out = lower_expansion("((PBYTE) (((SIZE_T) (__rcv_p0__) + 16 - 1) & ~(16 - 1)))", set())
+    assert "((!(16 - 1))) as SIZE_T)" in out
+    assert "as usize" not in out
+
+
 def test_a_cxx_functional_cast_is_a_cast():
     """portcls.h's `#define GTI_MILLISECONDS(t) (ULONGLONG(t) * 10000)`: read as a call it
     came out as `ULONGLONG((t) as _)`, a call of a type alias."""
@@ -533,13 +541,14 @@ def test_widl_struct_return_wrapper_hides_the_ret_out_param():
         "GetPixelFormat",
         ([("__ret", "*mut D2D1_PIXEL_FORMAT")], "*mut D2D1_PIXEL_FORMAT"),
     )
-    assert "fn ID2D1RenderTarget_GetPixelFormat(This: *mut ID2D1RenderTarget) -> D2D1_PIXEL_FORMAT" in got
+    assert (
+        "fn ID2D1RenderTarget_GetPixelFormat(This: *mut ID2D1RenderTarget) -> D2D1_PIXEL_FORMAT"
+        in got
+    )
     assert "let mut __ret: D2D1_PIXEL_FORMAT = core::mem::zeroed();" in got
     assert "*((*(*This).lpVtbl).GetPixelFormat.unwrap_unchecked())(This, &mut __ret)" in got
     # An ordinary method keeps the vtable's signature verbatim.
-    plain = _render_wrapper(
-        "IUnknown_Release", "IUnknown", "Release", ([], "ULONG")
-    )
+    plain = _render_wrapper("IUnknown_Release", "IUnknown", "Release", ([], "ULONG"))
     assert "fn IUnknown_Release(This: *mut IUnknown) -> ULONG" in plain
     assert "__ret" not in plain
 
@@ -565,3 +574,49 @@ pub struct IFoo2 {
     got = com_wrappers(tmp_path, {"IFoo2_Run"})["IFoo2_Run"]
     assert ".IFoo2_Run.unwrap_unchecked())(This, a, b)" in got
     assert "b: f32" in got
+
+
+def test_a_void_pointer_slot_takes_a_reference(monkeypatch):
+    """guiddef.h's IsEqualIID is `!memcmp(riid1, riid2, sizeof(GUID))` and callers pass
+    `&IID_IUnknown`: inetcomm hit E0606 at its 43 call sites from `(&IID_X) as _` into
+    memcmp's `void *`. The reference casts to a pointer to its own type first; a literal NULL
+    still infers in one step.
+    """
+    monkeypatch.setattr(
+        sdk_macros,
+        "_SIGS",
+        {"memcmp": ["*const ::core::ffi::c_void", "*const ::core::ffi::c_void", "usize"]},
+    )
+    out = low("memcmp(__rcv_p0__,__rcv_p1__,16)")
+    assert out == "memcmp(((($p0) as *const _) as _), ((($p1) as *const _) as _), ((16) as _))"
+    assert low("memcmp(0,__rcv_p1__,16)").startswith("memcmp(((0) as _), ")
+
+
+def test_a_self_referential_header_macro_is_refused_not_recursed():
+    """winnt.h `#define WriteRelease(x, y) WriteRelease((volatile long*)(x), (y))`: the inner
+    name is the function. Banged as a known macro it hit rustc's recursion limit."""
+    from rustconv.sdk_macros import bang_macro_calls
+
+    lowered = {
+        "WriteRelease": "#[macro_export] macro_rules! WriteRelease { ($p0:expr, $p1:expr $(,)?) "
+        "=> { WriteRelease((($p0) as *mut c_long), ($p1)) }; }",
+        "IsEqualIID": "#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) "
+        "=> { IsEqualGUID((($p0) as _), (($p1) as _)) }; }",
+        "MyWrite": "#[macro_export] macro_rules! MyWrite { ($p0:expr $(,)?) "
+        "=> { x::MyWrite($p0) }; }",
+    }
+    out, refused = bang_macro_calls(lowered, {"WriteRelease", "IsEqualGUID", "IsEqualIID"})
+    assert set(refused) == {"WriteRelease"}
+    assert "self-referential" in refused["WriteRelease"]
+    # The ordinary case still gets its bang, and the `as _` casts go.
+    assert "IsEqualGUID!(($p0), ($p1))" in out["IsEqualIID"]
+    # A path-qualified call of the same name is not a self-reference.
+    assert "x::MyWrite($p0)" in out["MyWrite"]
+
+
+def test_a_surviving_probe_placeholder_is_refused():
+    """d3d11's offsetof lowered to `core::mem::offset_of!(__rcv_p0__, __rcv_p1__)`."""
+    from rustconv.sdk_macros import LowerError, render_macro
+
+    with pytest.raises(LowerError, match="placeholder"):
+        render_macro("offsetof", 2, "(core::mem::offset_of!(__rcv_p0__, __rcv_p1__))")

@@ -505,15 +505,28 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `VIBEOS_HOSTLOCK_DIR` (default `/tmp/vibeos-qemu-locks/host`). The log records
   command/owner, queue and execution duration, exit code, 100 ms process-tree RSS
   samples, kernel `wait4` peak RSS, CPU time, and host memory PSI before/after.
+  Each record also names its memory-profile key and the profile before/after the
+  run. That log turns over in minutes on a busy fleet, so `job-metrics-kept.jsonl`
+  beside it keeps, for about a week, every job that is not a per-unit compile/link (lints,
+  rust jobs, tests, gate checks) and any per-unit job that moved an existing profile
+  materially (by 128 MiB and a quarter). A move that large can be traced to the run,
+  tree and argv that wrote it; the hair-shifts of every lane re-recording a shared
+  unit key are left to the main log, or they fill the kept one in minutes.
+  A cached request whose daemon side was seen compiling (`cache_observation`
+  worker/exited/none_long) is kept too: those are the server-side rustc peaks.
   RSS samples may miss short peaks and double-count shared pages; `wait4` is
   the largest-process high-water mark, not a simultaneous tree peak. Local sccache
   workers are discovered on the configured sccache endpoint, matched through an
-  exact per-request environment marker and included
-  once alongside the client tree. The shared server itself and remote workers are
-  excluded. `cache_worker_pids` reports how many worker PIDs were observed;
-  `cache_scan_denied` reports denied environment reads (including transient exec
-  restrictions and inaccessible workers). Zero observed workers may
-  mean a short invocation, not necessarily a cache hit. Discovery starts after
+  exact per-request environment marker and charged by their own VmHWM (a worker's
+  peak survives between 100 ms polls) on top of the client tree's RSS. The shared server
+  itself and remote workers are excluded. `cache_worker_pids` reports how many worker
+  PIDs matched; `cache_worker_exited` counts candidates that refused their environment
+  because they were exiting; `cache_scan_denied` counts live ones that refused it.
+  `cache_observation` names what a cached request showed: `worker`, `exited`,
+  `none_short`, or `none_long` (no worker although it ran ≥300 ms, long enough that a
+  miss would have been seen). A hit runs no worker, so `none_long` near zero means
+  unmatched requests are hits or short misses. No compile-time read of the marker is
+  allowed (`scan_cache_key_env`): it would enter sccache's key. Discovery starts after
   100 ms so short cache hits avoid scanning the process table. A command's learned
   profile (peak plus 25% and 64 MiB, at least 256 MiB) replaces its kind's
   conservative default (lint 6 GiB, rustc 4 GiB, link 2 GiB) in both directions,
@@ -673,7 +686,7 @@ direct-land gates identify their children as integration work.
 submitting launcher. Detached integration work stays visible after its agent
 pauses. The old FIFO/shadow display applies only to legacy reservations, not the
 new enforced job priorities. See
-[host job scheduling](../../../docs/engineering/host-job-scheduling.md).
+[host job scheduling](../../../docs/engineering/build-system.md#host-job-scheduling).
 
 ### `boot --arch X --until M [--fail-on RE]`
 Raw fast boot, **no staleness gate**, but reuses smoke's *exact* arch-config so
@@ -812,7 +825,7 @@ pinned media and private writable attempt images. CPU topology is preserved.
 `run --gdb` restores stopped for one debugger session. Failed windows preserve
 logs, CPU state and a failure checkpoint when QEMU remains available. This is
 checkpoint retry, not deterministic replay. Capture requires TCG and isolates
-outside networking. See [the checkpoint guide](../../../docs/engineering/qemu-checkpoint-debugging.md)
+outside networking. See [the checkpoint guide](../../../docs/engineering/qemu-execution-layer.md#durable-checkpoints)
 for supported configurations, verification and debugger limitations.
 
 ### `host-clock [--seconds 65] [--fix-wsl]` — clock-step evidence
@@ -820,7 +833,7 @@ for supported configurations, verification and debugger limitations.
 Samples wall time against monotonic time and saves the raw readings. A step over
 50 ms fails. `--fix-wsl` disables competing Linux NTP only after proving Hyper-V
 implicit synchronization is active; it never changes a native host's time setup.
-This measures clock stability, not UTC accuracy. See [host clock notes](../../../docs/engineering/host-clock.md).
+This measures clock stability, not UTC accuracy. See [host clock notes](../../../docs/engineering/host-setup.md#host-clock-stability-on-wsl).
 
 ### `rr {record|replay|verify|list|info}` — deterministic re-execution of one boot
 
@@ -878,7 +891,7 @@ Design, gdb recipe and the divergence log: `docs/engineering/qemu-record-replay.
 Every QEMU running **across all worktrees** + slot-pool usage. Run it first when
 you're unsure what's live or why KVM is contended.
 
-### `prune [--apply] [--self] [--only WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
 fast — so an idle lane's 26–42 G can be freed and regenerated on demand (measured
@@ -896,7 +909,10 @@ attributed through the compiler's own `/proc/<pid>/mountinfo` (the bind source n
 real worktree); only a build whose mount cannot be read protects the whole fleet. Before
 2026-10-12 every canonical build did, and one gate anywhere made all 816 G "in flight".
 `--only vibeos-a vibeos-b` restricts the run to named worktrees (closed lanes, while live
-ones keep their warm builds) and refuses an unknown name. `--wait-minutes N` makes
+ones keep their warm builds) and refuses an unknown name. `--exclude vibeos-x` keeps
+named worktrees out of a full prune or `--trim` (a tree a standing rule says not to
+touch), and refuses an unknown name too: a misspelt exclusion must stop the run, not
+delete from the tree it was meant to protect. `--wait-minutes N` makes
 `--apply` wait for the exclusive maintenance lock, which any running `vibeos-cli` command
 blocks, instead of refusing at once.
 
@@ -920,7 +936,7 @@ no full prune overlaps it): a closed lane can be pruned while the fleet works. I
 target's checked-out CLI predates `WORKTREE_LOCKS` it says so and locks the whole
 host instead; merging master there fixes it. Raw builds and QEMUs, which hold no
 lock, are rechecked before every directory either way.
-See [storage/retention rollout](../../../docs/engineering/rust-output-retention-plan.md).
+See [storage/retention rollout](../../../docs/engineering/disk-optimization.md#reducing-private-build-output-retention-plan).
 
 `--runs` drops CLI run dirs (`/tmp/vibeos-cli`, one per command, never deleted
 before: 37 G / 5829 runs on 2026-11-22) older than `--max-age-days` (default 3,
@@ -944,8 +960,9 @@ every lane; 50 G of them idle on 2026-10-12). Nothing younger than
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
 still stops it. `vibeos-cli build` also trims its OWN tree after every green
 build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes
-a lane's `.cache/binary-facts-rust` and `.cache/vibeos-lint/test-target` whole once
-nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
+a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
+(`.cache/vibeos-{lint,codegen}/test-target`, `.cache/vibeos-build/target/debug`) whole
+once nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
 2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
 an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
 oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).
@@ -1160,7 +1177,7 @@ timings; concurrent durations overlap and must not be summed as elapsed time.
 They include subprocess-internal waits, but not fleet acquisition outside the
 subprocess. Rust cache statistics also preserve `non_cacheable`,
 `non_cacheable_reasons`, `cache_errors`, and `compilations`; zero requests is not
-evidence of a cache miss. See [build reuse plan](../../../docs/engineering/build-reuse-plan.md)
+evidence of a cache miss. See [build reuse plan](../../../docs/engineering/build-system.md#build-reuse-and-invalidation-plan-2026-09)
 for the remaining measurement and invalidation work.
 
 ---

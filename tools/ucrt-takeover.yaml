@@ -24,6 +24,13 @@
 # feature in crt-shared-cargo, add the block here with its oracle, and delete the
 # Microsoft source files once they own no remaining export
 # (`tools/codegen ucrt-burndown --arch i386 --file <src>` says).
+#
+# Grading. Each batch below records how it WAS graded. Tier 2 used
+# `ucrt_tier2_sweep.py --takeover-from <rev>` (e586421537f, d888eadd919^, 64f4b234afb),
+# which restored Microsoft's C into the build for the reference instance. That flag was
+# removed 2026-12-10 because it rewrote CMakeLists and pre-built into the real build dir.
+# Re-grading now means sdk/lib/rust/ucrt-difftest on the host (the genuine UCRT from git
+# at its REFERENCE_REV), or in the guest `python -m rustconv.c_oracle` plus a modrun suite.
 
 # The RATCHET. How many of ucrtbase's exports are still answered by vendored
 # Microsoft C, per arch, as last recorded. `check()` fails if a build shows MORE

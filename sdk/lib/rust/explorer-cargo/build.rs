@@ -46,7 +46,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("explorer-rust")
-        .c_from_compile_db("explorer_shims", &["base/shell/explorer/mediabtns.cpp", "base/shell/explorer/settings_shim.cpp", "base/shell/explorer/util_vararg.cpp"])
+        .c_from_compile_db("explorer_shims", &["base/shell/explorer/settings_shim.cpp", "base/shell/explorer/util_vararg.cpp"])
         .whole_c_objects("explorer_shims")
         .rc("base/shell/explorer/explorer.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("dll/win32/setupapi/setupapi.spec", "setupapi.dll", "setupapi")

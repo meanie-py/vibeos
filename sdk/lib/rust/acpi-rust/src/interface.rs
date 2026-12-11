@@ -25,9 +25,9 @@ use ntkrnl_sys::ddk::{
 // must come from the ntkrnl-sys inline impl or the cohab link fails.
 use ntkrnl_sys::inline::tier1::IoGetCurrentIrpStackLocation;
 
-// `UNIMPLEMENTED` is a no-op marker macro in the ReactOS DDK.
+// reactos/debug.h's `UNIMPLEMENTED`: a notice that PRINTS in this DBG=1 tree.
 macro_rules! UNIMPLEMENTED {
-    () => {};
+    () => { ::win32macros_rust::UNIMPLEMENTED!() };
 }
 
 // GUID_ACPI_INTERFACE_STANDARD lives in wdmguid (a static GUID exported to the

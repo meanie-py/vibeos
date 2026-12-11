@@ -57,6 +57,12 @@ impl CListView {
 
         return (*this_).__base0.m_hWnd;
     }
+    pub unsafe fn GetColumnWidth(&mut self, iCol: i32) -> i32 {
+        (*self).__base0.SendMessageW__0((LVM_GETCOLUMNWIDTH) as UINT, iCol as _, 0) as i32
+    }
+    pub unsafe fn SetColumnWidth(&mut self, iCol: i32, width: i32) -> BOOL {
+        (*self).__base0.SendMessageW__0((LVM_SETCOLUMNWIDTH) as UINT, iCol as _, width as LPARAM) as BOOL
+    }
     pub unsafe fn InsertColumn__0(&mut self, iCol: i32, pcol: *mut LVCOLUMNW) -> i32 {
         let this_: *mut Self = self;
         return (*this_).__base0.SendMessageW__0((LVM_INSERTCOLUMN) as UINT, iCol as _, pcol as LPARAM) as i32;

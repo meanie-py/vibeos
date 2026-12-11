@@ -407,6 +407,226 @@ impl Rule for CcMismatch {
     }
 }
 
+// ---- `--fix-cc-mismatch`: the declaration fixer, ported from tools/fix_cc_mismatch.py ----
+//
+// It moves each mismatching DECL into an extern block spelled with the DEFINITION's
+// convention. That direction is right only because these are SAME-CRATE pairs: the
+// `#[no_mangle]` definition IS the symbol LLVM emits, and the decl merely describes it.
+// It lives beside the scanner on purpose. The Python copy kept its own regexes, and once the
+// plugin learned `#[unsafe(no_mangle)]`, attributes between `#[no_mangle]` and the fn, and
+// cfg'd fns, the fixer and the gate's scanner were judging different declaration sets.
+// Here they share DECL_BLOCK, DECL_FN, DEF, CFG_MOD, NOLINT and the i386 file filter.
+//
+// GENERATED BINDGEN ISLANDS ARE NEVER EDITED. An island decl is bindgen's transcript of the C
+// prototype, i.e. the evidence, so a mismatch there means the DEFINITION is wrong. It is
+// reported as REFUSED for a human to judge against the C header. (An earlier mechanical pass,
+// e33a810c9ad, rewrote 8 island blocks to match wrong definitions and the scanner's count
+// fell 305 -> 16, reading as progress.)
+static ISLAND: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"(?:^|/)(?:types|bindgen)\w*\.rs$").unwrap());
+
+/// Every `.rs` under `crate_src` that i386 compiles, as (path, text), sorted by path.
+/// The same filter the scanner applies, so the fixer never edits a file the gate ignores.
+fn i386_sources(crate_src: &Path) -> Vec<(std::path::PathBuf, String)> {
+    let mut out = Vec::new();
+    let mut stack = vec![crate_src.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if name != "target" && !matches!(name.as_str(), "arm64" | "amd64" | "aarch64" | "x86_64") {
+                    stack.push(path);
+                }
+            } else if name.ends_with(".rs") {
+                let Ok(bytes) = std::fs::read(&path) else {
+                    continue;
+                };
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                if included_i386(&path, &text) {
+                    out.push((path, text));
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// symbol -> the convention(s) its i386-compiled definitions are written with, AS SPELLED:
+/// the new block has to be spelled, not normalized. Keyed exactly as the scanner keys defs.
+fn def_spellings(files: &[(std::path::PathBuf, String)]) -> BTreeMap<String, BTreeSet<String>> {
+    let mut defs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (_, src) in files {
+        for (name, cc, excluded) in convention_facts(src).0 {
+            if !excluded {
+                defs.entry(name).or_default().insert(cc);
+            }
+        }
+    }
+    defs
+}
+
+/// An extern block body cut into whole items, each ending at its top-level `;`, and running
+/// to the END OF THAT LINE when only a comment follows, so a trailing
+/// `// nolint: cc-mismatch (...)` stays with the decl it annotates. Depth counts `(`/`[`/`{`
+/// only: `[T; 1]` is the one `;` a type can hide, and tracking `<`/`>` would let `->` drive
+/// the depth negative.
+fn split_items(body: &str) -> Vec<&str> {
+    let b = body.as_bytes();
+    let (mut items, mut depth, mut start, mut i) = (Vec::new(), 0isize, 0usize, 0usize);
+    while i < b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b';' if depth == 0 => {
+                let end_of_line = body[i..].find('\n').map_or(b.len(), |j| i + j + 1);
+                let rest = &body[i + 1..end_of_line];
+                if rest.trim().is_empty() || rest.trim_start().starts_with("//") {
+                    items.push(&body[start..end_of_line]);
+                    start = end_of_line;
+                    i = end_of_line;
+                    continue;
+                }
+                items.push(&body[start..=i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if !body[start..].trim().is_empty() {
+        items.push(&body[start..]);
+    }
+    items
+}
+
+fn rel(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned()
+}
+
+/// The rewritten text of one file and a description per moved decl; None when nothing moves.
+fn fix_text(
+    src: &str,
+    shown: &str,
+    defs: &BTreeMap<String, BTreeSet<String>>,
+) -> Option<(String, Vec<String>)> {
+    let spans = excluded_spans(src);
+    let (mut out, mut last, mut moved) = (String::new(), 0usize, Vec::new());
+    for block in DECL_BLOCK.captures_iter(src) {
+        let whole = block.get(0).unwrap();
+        let (cfg, cc, body) = (&block["cfg"], &block["cc"], &block["body"]);
+        if cfg_excludes_i386(cfg) || in_spans(whole.start(), &spans) {
+            continue;
+        }
+        let (mut keep, mut relocate) = (Vec::new(), BTreeMap::<&str, Vec<&str>>::new());
+        for item in split_items(body) {
+            let name = DECL_FN.captures(item).map(|d| symbol_decl(&d));
+            let spellings = name.as_ref().and_then(|n| defs.get(n));
+            // Ambiguity is left for a human: no in-crate definition, definitions that
+            // disagree with each other, an explicit nolint, or already matching.
+            let target = match (name.as_ref(), spellings) {
+                (Some(_), Some(s)) if s.len() == 1 && !NOLINT.is_match(item) => {
+                    let only = s.iter().next().unwrap();
+                    (norm(cc) != norm(only)).then_some(only.as_str())
+                }
+                _ => None,
+            };
+            match target {
+                Some(t) => {
+                    relocate.entry(t).or_default().push(item);
+                    moved.push(format!("{shown}: {} '{cc}' -> '{t}'", name.unwrap()));
+                }
+                None => keep.push(item),
+            }
+        }
+        if relocate.is_empty() {
+            continue;
+        }
+        let line_start = src[..whole.start()].rfind('\n').map_or(0, |n| n + 1);
+        let prefix = &src[line_start..whole.start()];
+        let indent = &prefix[..prefix.len() - prefix.trim_start_matches([' ', '\t']).len()];
+        // Keep the block's `unsafe`, which the Python dropped: `unsafe extern` is required
+        // from edition 2024 on, and the rewrite must not change what the block says
+        // beyond its convention.
+        let opener = &src[whole.start() + cfg.len()..block.name("cc").unwrap().start()];
+        let unsafe_kw = if opener.trim_start().starts_with("unsafe") { "unsafe " } else { "" };
+        let mut blocks = Vec::new();
+        if keep.iter().any(|i| !i.trim().is_empty()) {
+            blocks.push(format!("{cfg}{unsafe_kw}extern \"{cc}\" {{{}}}", keep.concat()));
+        }
+        for (t, items) in &relocate {
+            blocks.push(format!("{cfg}{unsafe_kw}extern \"{t}\" {{{}}}", items.concat()));
+        }
+        out.push_str(&src[last..whole.start()]);
+        out.push_str(&blocks.join(&format!("\n\n{indent}")));
+        last = whole.end();
+    }
+    if moved.is_empty() {
+        return None;
+    }
+    out.push_str(&src[last..]);
+    Some((out, moved))
+}
+
+/// Island decls whose in-crate DEFINITION disagrees: reported, never edited.
+fn refusals(src: &str, shown: &str, defs: &BTreeMap<String, BTreeSet<String>>) -> Vec<String> {
+    let spans = excluded_spans(src);
+    let mut out = Vec::new();
+    for block in DECL_BLOCK.captures_iter(src) {
+        let (cfg, cc) = (&block["cfg"], &block["cc"]);
+        if cfg_excludes_i386(cfg) || in_spans(block.get(0).unwrap().start(), &spans) {
+            continue;
+        }
+        for d in DECL_FN.captures_iter(&block["body"]) {
+            let symbol = symbol_decl(&d);
+            if let Some(s) = defs.get(&symbol) {
+                if !s.iter().any(|x| norm(x) == norm(cc)) {
+                    out.push(format!(
+                        "{shown}: {symbol} — C says '{cc}', our definition says {}; the \
+                         DEFINITION is the suspect side. Not auto-fixed.",
+                        py_list(s.iter().cloned())
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `vibeos-lint --fix-cc-mismatch`: rewrite every crate under sdk/lib/rust in place.
+/// Returns (moved, refused), each sorted.
+pub fn fix_tree(root: &Path) -> Result<(Vec<String>, Vec<String>), String> {
+    let base = root.join("sdk/lib/rust");
+    let mut crates: Vec<_> = std::fs::read_dir(&base)
+        .map_err(|e| format!("{}: {e}", base.display()))?
+        .flatten()
+        .map(|e| e.path().join("src"))
+        .filter(|p| p.is_dir())
+        .collect();
+    crates.sort();
+    let (mut moved, mut refused) = (Vec::new(), Vec::new());
+    for crate_src in crates {
+        let files = i386_sources(&crate_src);
+        let defs = def_spellings(&files);
+        for (path, src) in &files {
+            let shown = rel(root, path);
+            if ISLAND.is_match(&shown.replace('\\', "/")) {
+                refused.extend(refusals(src, &shown, &defs));
+            } else if let Some((text, m)) = fix_text(src, &shown, &defs) {
+                std::fs::write(path, text).map_err(|e| format!("{shown}: {e}"))?;
+                moved.extend(m);
+            }
+        }
+    }
+    moved.sort();
+    refused.sort();
+    Ok((moved, refused))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -423,6 +643,103 @@ mod tests {
     fn run(files: &[(&str, &str)]) -> Vec<String> {
         CcMismatch.run(&corpus(files)).unwrap()
     }
+
+    const MISMATCHED: &str = "extern \"C\" {\n    pub fn BT958HwStartIO(dev: *mut u8) -> u8;\n}\n\n#[no_mangle]\npub unsafe extern \"stdcall\" fn BT958HwStartIO(dev: *mut u8) -> u8 { 0 }\n";
+
+    /// A scratch repo root holding one crate, removed on drop (no tempfile dependency here).
+    struct Scratch(PathBuf);
+    impl Scratch {
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    fn crate_with(files: &[(&str, &str)]) -> Scratch {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let t = Scratch(std::env::temp_dir().join(format!(
+            "vibeos-lint-ccfix-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        )));
+        for (rel, text) in files {
+            let p = t.path().join("sdk/lib/rust/demo-rust/src").join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        t
+    }
+
+    #[test]
+    fn the_fixer_is_alive_and_settles_the_scanner() {
+        // `moved == []` is the silent-no-op regression the Python's tests guarded, not a pass.
+        let t = crate_with(&[("hw.rs", MISMATCHED)]);
+        let (moved, refused) = fix_tree(t.path()).unwrap();
+        assert_eq!(
+            moved,
+            ["sdk/lib/rust/demo-rust/src/hw.rs: BT958HwStartIO 'C' -> 'stdcall'"]
+        );
+        assert!(refused.is_empty());
+        let text = std::fs::read_to_string(t.path().join("sdk/lib/rust/demo-rust/src/hw.rs")).unwrap();
+        assert!(text.starts_with("extern \"stdcall\" {\n    pub fn BT958HwStartIO"), "{text}");
+        let files = i386_sources(&t.path().join("sdk/lib/rust/demo-rust/src"));
+        assert!(fix_text(&files[0].1, "x", &def_spellings(&files)).is_none());
+    }
+
+    #[test]
+    fn islands_are_refused_and_left_untouched() {
+        let island = "extern \"C\" {\n    pub fn BT958HwStartIO(dev: *mut u8) -> u8;\n}\n";
+        let def = "#[no_mangle]\npub unsafe extern \"stdcall\" fn BT958HwStartIO(dev: *mut u8) -> u8 { 0 }\n";
+        let t = crate_with(&[("bindgen_i386.rs", island), ("hw.rs", def)]);
+        let (moved, refused) = fix_tree(t.path()).unwrap();
+        assert!(moved.is_empty());
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(refused[0].contains("C says 'C', our definition says ['stdcall']"));
+        let after = std::fs::read_to_string(t.path().join("sdk/lib/rust/demo-rust/src/bindgen_i386.rs")).unwrap();
+        assert_eq!(after, island);
+    }
+
+    #[test]
+    fn kept_items_stay_and_a_trailing_nolint_travels_with_its_decl() {
+        let src = "unsafe extern \"system\" {\n    fn Keep(a: u32);\n    fn Move(a: u32); // why\n    fn Quiet(a: u32); // nolint: cc-mismatch (checked)\n}\n\
+                   #[no_mangle]\npub unsafe extern \"C\" fn Move(a: u32) {}\n\
+                   #[no_mangle]\npub unsafe extern \"C\" fn Quiet(a: u32) {}\n";
+        let t = crate_with(&[("a.rs", src)]);
+        let (moved, _) = fix_tree(t.path()).unwrap();
+        assert_eq!(moved, ["sdk/lib/rust/demo-rust/src/a.rs: Move 'system' -> 'C'"]);
+        let text = std::fs::read_to_string(t.path().join("sdk/lib/rust/demo-rust/src/a.rs")).unwrap();
+        assert!(text.starts_with(
+            "unsafe extern \"system\" {\n    fn Keep(a: u32);\n    fn Quiet(a: u32); // nolint: cc-mismatch (checked)\n}\n\n\
+             unsafe extern \"C\" {    fn Move(a: u32); // why\n}"
+        ), "{text}");
+        // `{    fn Move` is faithful to the Python: an item keeps the whitespace before it,
+        // and only the block's first item began with the body's newline. rustfmt owns layout.
+    }
+
+    #[test]
+    fn the_fixer_pairs_on_the_linker_symbol_not_the_rust_identifier() {
+        // The fixer read its regexes positionally once, and after #[link_name] support
+        // landed it treated every decl as unnamed: --fix moved NOTHING and reported success.
+        let src = "extern \"C\" {\n    #[link_name = \"RealTarget\"] pub fn local_alias(a: u32);\n    pub fn decl_a(a: u32);\n}\n\
+                   #[no_mangle]\npub unsafe extern \"stdcall\" fn RealTarget(a: u32) {}\n\
+                   #[export_name = \"other\"]\npub unsafe extern \"stdcall\" fn decl_a(a: u32) {}\n";
+        let t = crate_with(&[("a.rs", src)]);
+        let (moved, _) = fix_tree(t.path()).unwrap();
+        assert_eq!(moved, ["sdk/lib/rust/demo-rust/src/a.rs: RealTarget 'C' -> 'stdcall'"]);
+    }
+
+    #[test]
+    fn split_items_keeps_array_lengths_and_arrows_inside_one_item() {
+        let body = "\n    fn A(x: [u8; 4]) -> u32;\n    fn B(); fn C();\n";
+        assert_eq!(
+            split_items(body),
+            ["\n    fn A(x: [u8; 4]) -> u32;\n", "    fn B();", " fn C();\n"]
+        );
+    }
+
 
     fn legacy_module_has_body(
         crate_root: &str,

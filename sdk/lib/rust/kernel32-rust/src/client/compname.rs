@@ -811,7 +811,7 @@ pub unsafe extern "system" fn AddLocalAlternateComputerNameA(
 ) -> DWORD {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as *const i8,
         b"dll/win32/kernel32/client/compname.c\0"
             as *const u8 as *const i8,
         765i32,
@@ -834,7 +834,7 @@ pub unsafe extern "system" fn AddLocalAlternateComputerNameW(
 ) -> DWORD {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as LPCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as LPCSTR,
         b"dll/win32/kernel32/client/compname.c\0"
             as *const u8 as *const ::core::ffi::c_char,
         773i32,
@@ -860,7 +860,7 @@ pub unsafe extern "system" fn EnumerateLocalComputerNamesA(
 ) -> DWORD {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/client/compname.c\0"
             .as_ptr() as *const i8,
         781i32,
@@ -886,7 +886,7 @@ pub unsafe extern "system" fn EnumerateLocalComputerNamesW(
 ) -> DWORD {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"dll/win32/kernel32/client/compname.c\0"
             as *const u8 as *const ::core::ffi::c_char,
         789 as ::core::ffi::c_int,
@@ -910,7 +910,7 @@ pub unsafe extern "system" fn RemoveLocalAlternateComputerNameA(
 ) -> DWORD {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as *const i8,
         b"dll/win32/kernel32/client/compname.c\0"
             as *const u8 as *const i8,
         797i32,
@@ -934,7 +934,7 @@ pub unsafe extern "system" fn RemoveLocalAlternateComputerNameW(
 ) -> DWORD {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as *const i8,
         b"dll/win32/kernel32/client/compname.c\0"
             as *const u8 as *const i8,
         805i32,
@@ -958,7 +958,7 @@ pub unsafe extern "system" fn SetLocalPrimaryComputerNameA(
 ) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/client/compname.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
         817i32,
@@ -982,7 +982,7 @@ pub unsafe extern "system" fn SetLocalPrimaryComputerNameW(
 ) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"dll/win32/kernel32/client/compname.c\0"
             as *const u8 as *const ::core::ffi::c_char,
         829 as ::core::ffi::c_int,

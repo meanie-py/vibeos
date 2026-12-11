@@ -655,7 +655,7 @@ pub fn command(a: &Value) -> Result<Value> {
     let out_path = sub.join("stdout.log");
     let err_path = sub.join("stderr.log");
     let receipt = sub.join("exit.json");
-    let mut cmd = Command::new(std::env::current_exe()?);
+    let mut cmd = Command::new(crate::process::self_exe()?);
     cmd.arg("--root")
         .arg(a["repo"].as_str().unwrap_or("."))
         .arg("cli-command-worker")

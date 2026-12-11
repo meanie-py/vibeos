@@ -103,25 +103,6 @@ def test_shared_directory_keeps_feature_variants_and_invalidates_sources(tmp_pat
     assert "multiple owners" in cp.stderr
 
 
-def test_report_counts_inodes_once_and_does_not_follow_symlinks(tmp_path):
-    from rust_storage_report import measure
-
-    (tmp_path / "one.rmeta").write_bytes(b"metadata")
-    os.link(tmp_path / "one.rmeta", tmp_path / "hardlink.rmeta")
-    (tmp_path / "two.rmeta").write_bytes(b"metadata")
-    foreign = tmp_path.parent / "foreign.rmeta"
-    foreign.write_bytes(b"foreign")
-    (tmp_path / "symlink.rmeta").symlink_to(foreign)
-    result = measure(tmp_path)
-    inventory = measure(tmp_path, hash_content=False)
-    assert inventory["allocated_bytes"] == result["allocated_bytes"]
-    assert inventory["content_hashed"] is False
-    assert inventory["duplicates"] == {}
-    assert result["content"]["verified_logical_bytes"] == 16
-    assert result["content"]["duplicate_inodes"] == 1
-    assert result["content"]["distinct_contents"] == 1
-
-
 def test_body_storage_lock_markers_and_snapshot_independence(tmp_path):
     """Exercise shipping storage's file locks and exact-identity collision guards."""
     source = ROOT / "sdk/lib/rust/reactos-link/src/body_storage.rs"

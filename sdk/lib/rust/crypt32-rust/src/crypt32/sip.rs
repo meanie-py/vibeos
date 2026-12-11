@@ -805,15 +805,16 @@ unsafe extern "C" fn CRYPT_GetCachedSIP(pgSubject: *const GUID) -> *mut WINE_SIP
     ) as *mut WINE_SIP_PROVIDER;
     while &raw mut (*provider).entry != &raw mut providers {
         if IsEqualGUID!(pgSubject, &raw mut (*provider).subject) != false {
+            ret = provider;
             break;
         }
         provider = ((*provider).entry.next as *mut u8).offset(
             -(core::mem::offset_of!(WINE_SIP_PROVIDER, entry) as isize),
         ) as *mut WINE_SIP_PROVIDER;
     }
-    if !provider.is_null() && IsEqualGUID!(pgSubject, &raw mut (*provider).subject) != false {
-        ret = provider;
-    }
+    // wine-11.x fix: the match is taken inside the loop. 10.0 re-tested `provider` after it,
+    // and when nothing matched `provider` is the list HEAD seen as a WINE_SIP_PROVIDER, so
+    // the after-loop IsEqualGUID read `subject` from past the static `providers`.
     LeaveCriticalSection(&raw mut providers_cs);
     return ret;
 }

@@ -1,0 +1,31 @@
+# dxdiagn (dll/directx/wine/dxdiagn -> dxdiagn-rust). The provider builds a tree describing the
+# machine (system info, display devices, sound, DirectShow filters, DirectX files) and its
+# containers walk it by index and by dotted path. This dumps the whole tree -- every property's
+# VARIANT type and value -- and grades Initialize's checks and the container API's edges
+# (index past the end, short buffers, NULLs, dotted paths). The clock and the page file move
+# between the two runs, so those properties print their type only.
+# One probe (probes/dxdiagn.c), staged twice: as dxdiagn_c.exe it loads the pre-flip C
+# (dxdiagn_c.dll, from c_oracle.cmake) beside it, under any other name the system dxdiagn.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dxdiagn
+variants:
+  c: '%SystemRoot%\bin\modrun\dxdiagn_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dxdiagn_probe.exe'
+ninja: [dxdiagn_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dxdiagn-{arch}.exe', dest: bin/modrun/dxdiagn_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dxdiagn-{arch}.exe', dest: bin/modrun/dxdiagn_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dxdiagn/dxdiagn_c.dll', dest: bin/modrun/dxdiagn_c.dll}
+cases:
+  - id: logic
+    expect: ['factory hr=00000000', 'create hr=00000000', 'init version hr=80070057', 'rsmb size', 'probe done']
+    timeout: 180
+  # The real Initialize and the whole tree: every container and property, compared line for
+  # line. It found the Rust's inverted `!lstrcmpW(L"conf.exe", ..)` (NetMeeting "running"
+  # whenever any other process was). On x86 it depends on wbemprox accepting QEMU's SMBIOS 2.8
+  # processor entry: before it did, Win32_Processor was empty there and the C dxdiagn called
+  # IWbemClassObject_Get on the NULL that Next left behind (the Rust fails Initialize instead).
+  - id: tree
+    args: tree
+    expect: ['init hr=00000000', 'root hr=00000000', 'path "DxDiag_SystemInfo" hr=00000000', 'probe done']
+    timeout: 300

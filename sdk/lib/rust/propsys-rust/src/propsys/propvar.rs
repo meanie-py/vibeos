@@ -186,11 +186,20 @@ unsafe extern "C" fn PROPVAR_ConvertNumber(
 #[no_mangle]
 pub unsafe extern "system" fn PropVariantToDouble(propvarIn: *const PROPVARIANT, ret: *mut f64) -> HRESULT {
     let mut res: LONGLONG = 0;
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = S_OK;
 
-    hr = PROPVAR_ConvertNumber(propvarIn, 64, (TRUE) as BOOL, &mut res);
-    if hr >= 0 {
-        *ret = res as f64;
+    TRACE!("(%p, %p)\n", propvarIn, ret);
+
+    // wine-11.x: a floating source keeps its fraction (10.0 truncated it through LONGLONG)
+    match (*propvarIn).vt as i32 {
+        VT_R8 => *ret = (*propvarIn).__bindgen_anon_1.dblVal,
+        VT_R4 => *ret = (*propvarIn).__bindgen_anon_1.fltVal as f64,
+        _ => {
+            hr = PROPVAR_ConvertNumber(propvarIn, 64, (TRUE) as BOOL, &mut res);
+            if hr >= 0 {
+                *ret = res as f64;
+            }
+        }
     }
     return hr;
 }
@@ -416,6 +425,47 @@ pub unsafe extern "system" fn PropVariantToString(propvarIn: *const PROPVARIANT,
     return hr;
 }
 
+/// wine-11.x: the decimal text of an integer PROPVARIANT, CoTaskMemAlloc'd.
+unsafe fn string_alloc_from_int(var: *const PROPVARIANT, ret: *mut *mut WCHAR) -> HRESULT {
+    let u = &(*var).__bindgen_anon_1;
+    // Divergence from the C, which negates the signed value: `-INT64_MIN` is undefined there.
+    // unsigned_abs() is exact for every value, including the minimum.
+    let (negative, mut value): (bool, u64) = match (*var).vt as i32 {
+        VT_I1 => (u.cVal < 0, (u.cVal as i64).unsigned_abs()),
+        VT_I2 => (u.iVal < 0, (u.iVal as i64).unsigned_abs()),
+        VT_I4 => (u.lVal < 0, (u.lVal as i64).unsigned_abs()),
+        VT_I8 => (u.hVal.QuadPart < 0, u.hVal.QuadPart.unsigned_abs()),
+        VT_UI1 => (false, u.bVal as u64),
+        VT_UI2 => (false, u.uiVal as u64),
+        VT_UI4 => (false, u.ulVal as u64),
+        VT_UI8 => (false, u.uhVal.QuadPart as u64),
+        _ => return E_UNEXPECTED,
+    };
+
+    let mut buffer = [0u16; 64];
+    let mut pos = buffer.len() - 1; // buffer[63] stays the NUL
+    loop {
+        pos -= 1;
+        buffer[pos] = '0' as u16 + (value % 10) as u16;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    if negative {
+        pos -= 1;
+        buffer[pos] = '-' as u16;
+    }
+
+    let len = buffer.len() - pos; // digits + sign + NUL
+    *ret = CoTaskMemAlloc((len * core::mem::size_of::<WCHAR>()) as _) as *mut WCHAR;
+    if (*ret).is_null() {
+        return E_OUTOFMEMORY;
+    }
+    core::ptr::copy_nonoverlapping(buffer.as_ptr().add(pos), *ret, len);
+    return S_OK;
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn PropVariantToStringAlloc(propvarIn: REFPROPVARIANT, ret: *mut *mut WCHAR) -> HRESULT {
     let mut res: *mut WCHAR = core::ptr::null_mut();
@@ -488,6 +538,9 @@ pub unsafe extern "system" fn PropVariantToStringAlloc(propvarIn: REFPROPVARIANT
                     (GUID_STR_LEN + 1) as INT,
                 );
             }
+        }
+        VT_I1 | VT_I2 | VT_I4 | VT_I8 | VT_UI1 | VT_UI2 | VT_UI4 | VT_UI8 => {
+            hr = string_alloc_from_int(propvarIn, &mut res);
         }
         _ => {
             FIXME!("Unsupported conversion (%d)\n", (*propvarIn).vt as ::core::ffi::c_int);
@@ -578,6 +631,15 @@ pub unsafe extern "system" fn PropVariantChangeType(
     vt: VARTYPE,
 ) -> HRESULT {
     let mut hr: HRESULT;
+
+    TRACE!(
+        "(%p, %p, %d, %d, %d)\n",
+        ppropvarDest,
+        propvarSrc,
+        (*propvarSrc).vt as i32,
+        flags as i32,
+        vt as i32
+    );
 
     if vt == (*propvarSrc).vt {
         return PropVariantCopy(ppropvarDest, propvarSrc);
@@ -670,6 +732,16 @@ pub unsafe extern "system" fn PropVariantChangeType(
             return hr;
         }
 
+        VT_R8 => {
+            let mut res: f64 = 0.0;
+            hr = PropVariantToDouble(propvarSrc, &mut res);
+            if hr >= 0 {
+                (*ppropvarDest).vt = VT_R8 as u16;
+                (*ppropvarDest).__bindgen_anon_1.dblVal = res;
+            }
+            return hr;
+        }
+
         VT_LPWSTR | VT_BSTR => {
             let mut res: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
             hr = PropVariantToStringAlloc(propvarSrc, &mut res);
@@ -716,6 +788,15 @@ pub unsafe extern "system" fn PropVariantChangeType(
                 }
 
                 CoTaskMemFree(resW as LPVOID);
+            }
+            return hr;
+        }
+
+        VT_CLSID => {
+            let mut guid: GUID = core::mem::zeroed();
+            hr = PropVariantToGUID(propvarSrc, &mut guid);
+            if hr >= 0 {
+                hr = InitPropVariantFromCLSID(&guid, ppropvarDest);
             }
             return hr;
         }
@@ -814,23 +895,25 @@ pub unsafe extern "system" fn InitPropVariantFromStringVector(
         memset(
             (*ppropvar).__bindgen_anon_1.calpwstr.pElems as *mut ::core::ffi::c_void,
             0,
-            (count as size_t).wrapping_mul(::core::mem::size_of::<WCHAR>() as size_t),
+            // sizeof(*pElems), a pointer: this port had sizeof(WCHAR), zeroing 2 bytes a slot,
+            // so a failed allocation below had PropVariantClear free garbage pointers
+            (count as size_t).wrapping_mul(::core::mem::size_of::<LPWSTR>() as size_t),
         );
     }
 
     i = 0;
     while (i as ULONG) < count {
-        if !(*strs.offset(i as isize)).is_null() {
-            let fresh: LPWSTR = CoTaskMemAlloc(
-                (wcslen(*strs.offset(i as isize) as *const wchar_t) as SIZE_T)
-                    .wrapping_add(1 as SIZE_T)
-                    .wrapping_mul(::core::mem::size_of::<WCHAR>() as SIZE_T),
-            ) as LPWSTR;
-            *(*ppropvar).__bindgen_anon_1.calpwstr.pElems.offset(i as isize) = fresh;
-            if fresh.is_null() {
-                PropVariantClear(ppropvar);
-                return E_OUTOFMEMORY;
-            }
+        // wine-11.x drops the NULL-string guard: 10.0 skipped the allocation for a NULL entry
+        // and then wcscpy'd from it anyway, so it crashed regardless
+        let fresh: LPWSTR = CoTaskMemAlloc(
+            (wcslen(*strs.offset(i as isize) as *const wchar_t) as SIZE_T)
+                .wrapping_add(1 as SIZE_T)
+                .wrapping_mul(::core::mem::size_of::<WCHAR>() as SIZE_T),
+        ) as LPWSTR;
+        *(*ppropvar).__bindgen_anon_1.calpwstr.pElems.offset(i as isize) = fresh;
+        if fresh.is_null() {
+            PropVariantClear(ppropvar);
+            return E_OUTOFMEMORY;
         }
         wcscpy(
             *(*ppropvar).__bindgen_anon_1.calpwstr.pElems.offset(i as isize) as *mut wchar_t,
@@ -1314,10 +1397,11 @@ pub unsafe extern "system" fn PropVariantCompareEx(
                 ) as INT;
             }
         }
+        // wine-11.x fix: compare against the converted second value, as the other arms do
         VT_CLSID => {
             res = memcmp(
                 (*propvar1).__bindgen_anon_1.puuid as *const ::core::ffi::c_void,
-                (*propvar2).__bindgen_anon_1.puuid as *const ::core::ffi::c_void,
+                (*propvar2_converted).__bindgen_anon_1.puuid as *const ::core::ffi::c_void,
                 ::core::mem::size_of::<CLSID>() as size_t,
             ) as INT;
             if res != 0 {
@@ -1330,16 +1414,16 @@ pub unsafe extern "system" fn PropVariantCompareEx(
         }
         x if x == VT_VECTOR | VT_UI1 => {
             count = (if (*propvar1).__bindgen_anon_1.caub.cElems
-                < (*propvar2).__bindgen_anon_1.caub.cElems
+                < (*propvar2_converted).__bindgen_anon_1.caub.cElems
             {
                 (*propvar1).__bindgen_anon_1.caub.cElems
             } else {
-                (*propvar2).__bindgen_anon_1.caub.cElems
+                (*propvar2_converted).__bindgen_anon_1.caub.cElems
             }) as ::core::ffi::c_uint;
             res = (if count != 0 {
                 memcmp(
                     (*propvar1).__bindgen_anon_1.caub.pElems as *const ::core::ffi::c_void,
-                    (*propvar2).__bindgen_anon_1.caub.pElems as *const ::core::ffi::c_void,
+                    (*propvar2_converted).__bindgen_anon_1.caub.pElems as *const ::core::ffi::c_void,
                     (::core::mem::size_of::<::core::ffi::c_uchar>() as size_t)
                         .wrapping_mul(count as size_t),
                 )
@@ -1354,10 +1438,10 @@ pub unsafe extern "system" fn PropVariantCompareEx(
                 }) as INT;
             }
             if res == 0
-                && (*propvar1).__bindgen_anon_1.caub.cElems != (*propvar2).__bindgen_anon_1.caub.cElems
+                && (*propvar1).__bindgen_anon_1.caub.cElems != (*propvar2_converted).__bindgen_anon_1.caub.cElems
             {
                 res = (if (*propvar1).__bindgen_anon_1.caub.cElems
-                    > (*propvar2).__bindgen_anon_1.caub.cElems
+                    > (*propvar2_converted).__bindgen_anon_1.caub.cElems
                 {
                     1 as ::core::ffi::c_int
                 } else {
@@ -1531,4 +1615,111 @@ pub unsafe extern "system" fn VariantToPropVariant(var: *const VARIANT, propvar:
     }
 
     return S_OK;
+}
+
+/// wine-11.x
+#[no_mangle]
+pub unsafe extern "system" fn PropVariantGetStringElem(propvar: *const PROPVARIANT, idx: ULONG, ret: *mut *mut WCHAR) -> HRESULT {
+    static EMPTY: [u16; 1] = [0];
+    let mut wstr: *const WCHAR = core::ptr::null();
+    let mut owned: BSTR = core::ptr::null_mut();
+
+    TRACE!(
+        "propvar %p, idx %lu, ret %p, propvar->vt %#x.\n",
+        propvar,
+        idx,
+        ret,
+        if propvar.is_null() { 0 } else { (*propvar).vt as i32 }
+    );
+
+    *ret = core::ptr::null_mut();
+    let u = &(*propvar).__bindgen_anon_1;
+    match (*propvar).vt as i32 {
+        VT_BSTR => {
+            if idx != 0 {
+                return E_INVALIDARG;
+            }
+            wstr = u.bstrVal;
+        }
+        VT_LPWSTR => {
+            if idx != 0 {
+                return E_INVALIDARG;
+            }
+            wstr = u.pwszVal;
+        }
+        x if x == VT_BSTR | VT_VECTOR => {
+            if idx >= u.cabstr.cElems {
+                return E_INVALIDARG;
+            }
+            wstr = *u.cabstr.pElems.add(idx as usize);
+        }
+        x if x == VT_LPWSTR | VT_VECTOR => {
+            if idx >= u.calpwstr.cElems {
+                return E_INVALIDARG;
+            }
+            wstr = *u.calpwstr.pElems.add(idx as usize);
+        }
+        x if x == VT_BSTR | VT_ARRAY => {
+            let mut l: LONG = idx as LONG;
+
+            if SafeArrayGetDim(u.parray) != 1 {
+                return E_INVALIDARG;
+            }
+            /* bug in native implementation: ignore lower-bound when checking bounds */
+            if idx >= (*u.parray).rgsabound[0].cElements {
+                return E_INVALIDARG;
+            }
+            let hr = SafeArrayGetElement(u.parray, &mut l, &raw mut owned as *mut core::ffi::c_void);
+            if hr < 0 {
+                return hr;
+            }
+            wstr = owned;
+        }
+        _ => return E_INVALIDARG,
+    }
+
+    if wstr.is_null() {
+        wstr = EMPTY.as_ptr();
+    }
+    let len = wcslen(wstr as *const wchar_t) as usize + 1;
+    *ret = CoTaskMemAlloc((len * core::mem::size_of::<WCHAR>()) as _) as *mut WCHAR;
+    if !(*ret).is_null() {
+        core::ptr::copy_nonoverlapping(wstr, *ret, len);
+    }
+    // Divergence from wine-11.19: SafeArrayGetElement hands back a COPY of a BSTR element,
+    // which the C never frees (a leak per call). Free it once copied.
+    if !owned.is_null() {
+        SysFreeString(owned);
+    }
+    return if (*ret).is_null() { E_OUTOFMEMORY } else { S_OK };
+}
+
+/// wine-11.x (stub upstream too)
+#[no_mangle]
+pub unsafe extern "system" fn PropVariantToFileTime(propvar: REFPROPVARIANT, flags: PSTIME_FLAGS, timestamp: *mut FILETIME) -> HRESULT {
+    TRACE!("%p, %#x, %p\n", propvar, flags, timestamp);
+
+    match (*propvar).vt as i32 {
+        VT_EMPTY => E_INVALIDARG,
+        _ => {
+            FIXME!("Unimplemented for type %d.\n", (*propvar).vt as i32);
+            E_NOTIMPL
+        }
+    }
+}
+
+/// wine-11.x (stub upstream too)
+#[no_mangle]
+pub unsafe extern "system" fn PropVariantToUInt32Vector(propvar: REFPROPVARIANT, buffer: *mut ULONG, size: ULONG, count: *mut ULONG) -> HRESULT {
+    TRACE!("%p, %p, %lu, %p.\n", propvar, buffer, size, count);
+
+    *count = 0;
+
+    match (*propvar).vt as i32 {
+        VT_EMPTY => E_INVALIDARG,
+        _ => {
+            FIXME!("Unimplemented for type %d.\n", (*propvar).vt as i32);
+            E_NOTIMPL
+        }
+    }
 }

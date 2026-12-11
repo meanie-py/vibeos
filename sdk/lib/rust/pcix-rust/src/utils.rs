@@ -220,7 +220,7 @@ pub unsafe extern "system" fn PciIsDatacenter() -> BOOLEAN {
         Result = PciIsSuiteVersion(VER_SUITE_DATACENTER as u16);
     } else {
         DbgPrint(
-            (b"UNRECOVERABLE ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR).cast(),
+            (b"UNRECOVERABLE ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR).cast(),
             b"PciIsDatacenter\0" as *const u8 as *const i8,
             b"drivers/bus/pcix/utils.c\0" as *const u8
                 as *const i8,
@@ -970,7 +970,7 @@ pub unsafe extern "system" fn PciIsDeviceOnDebugPath(
         return 0u8;
     }
     DbgPrint(
-        (b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR).cast(),
+        (b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR).cast(),
         b"PciIsDeviceOnDebugPath\0".as_ptr() as *const i8,
         b"drivers/bus/pcix/utils.c\0".as_ptr() as *const i8,
         762i32,
@@ -1992,7 +1992,7 @@ pub unsafe extern "system" fn PciQueryPowerCapabilities(
             (*DeviceCapability).set_WakeFromD3((*PdoExtension).PowerCapabilities.Support.PMED3Hot() as u32);
         } else {
             DbgPrint(
-                (b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR).cast(),
+                (b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR).cast(),
                 b"PciQueryPowerCapabilities\0".as_ptr() as PCSTR,
                 b"drivers/bus/pcix/utils.c\0".as_ptr() as PCSTR,
                 1559,

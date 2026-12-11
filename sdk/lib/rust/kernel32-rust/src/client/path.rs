@@ -2806,7 +2806,7 @@ pub unsafe extern "system" fn GetWindowsDirectoryA(
 ) -> UINT {
     if !gpTermsrvGetWindowsDirectoryA.is_null() {
         DbgPrint(
-            b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"GetWindowsDirectoryA\0".as_ptr() as *const i8,
             b"dll/win32/kernel32/client/path.c\0"
                 .as_ptr() as *const i8,
@@ -2826,7 +2826,7 @@ pub unsafe extern "system" fn GetWindowsDirectoryW(
     /* Is this a TS installation? */
     if !gpTermsrvGetWindowsDirectoryW.is_null() {
         DbgPrint(
-            b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"GetWindowsDirectoryW\0".as_ptr() as *const i8,
             b"dll/win32/kernel32/client/path.c\0"
                 .as_ptr() as *const i8,
@@ -2901,7 +2901,7 @@ pub unsafe extern "system" fn GetSystemWow64DirectoryW(
     uSize: UINT,
 ) -> UINT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"GetSystemWow64DirectoryW\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/client/path.c\0"
             .as_ptr() as *const i8,
@@ -2917,7 +2917,7 @@ pub unsafe extern "system" fn GetSystemWow64DirectoryA(
     uSize: UINT,
 ) -> UINT {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"GetSystemWow64DirectoryA\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/client/path.c\0"
             .as_ptr() as *const i8,

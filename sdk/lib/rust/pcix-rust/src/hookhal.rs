@@ -43,7 +43,7 @@ pub unsafe extern "system" fn PciTranslateBusAddress(
     let _ = AddressSpace;
 
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"PciTranslateBusAddress\0".as_ptr() as *const i8,
         b"drivers/bus/pcix/hookhal.c\0".as_ptr() as *const i8,
         36i32,
@@ -325,7 +325,7 @@ pub unsafe extern "system" fn PciAssignSlotResources(
                     );
                 }
                 DbgPrint(
-                    b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const u8 as PCSTR,
+                    b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const u8 as PCSTR,
                     b"PciAssignSlotResources\0".as_ptr() as *const u8,
                     b"drivers/bus/pcix/hookhal.c\0"
                         .as_ptr() as *const u8,

@@ -1,3 +1,4 @@
+use crate::crypt32::store::CRYPT_DeleteCertificateFromStore;
 use crate::crypt32::ctl::CertDeleteCTLFromStore;
 use crate::crypt32::context::Context_AddRef;
 use crate::crypt32::context::Context_Free;
@@ -134,14 +135,15 @@ unsafe extern "C" fn Collection_release(
     let mut entry: *mut WINE_STORE_LIST_ENTRY = ::core::ptr::null_mut::<WINE_STORE_LIST_ENTRY>();
     let mut next: *mut WINE_STORE_LIST_ENTRY = ::core::ptr::null_mut::<WINE_STORE_LIST_ENTRY>();
     let mut ref_0: LONG = 0;
-    if flags != 0 {
+    if flags & !CERT_CLOSE_STORE_FORCE_FLAG != 0 {
         WINE_FIXME!("Unimplemented flags %lx\n", flags);
     }
     ref_0 = InterlockedDecrement(
         &raw mut (*cs).hdr.ref_ as *mut ::core::ffi::c_long,
     ) as LONG;
     WINE_TRACE!("(%p) ref=%ld\n", store, ref_0);
-    if ref_0 != 0 {
+    // wine-11.x: CERT_CLOSE_STORE_FORCE_FLAG frees the store whatever its refcount
+    if ref_0 != 0 && flags & CERT_CLOSE_STORE_FORCE_FLAG == 0 {
         return ERROR_SUCCESS as DWORD;
     }
     entry = ((*cs).stores.next as *mut ::core::ffi::c_char).offset(
@@ -399,7 +401,8 @@ unsafe extern "C" fn Collection_deleteCert(
     let mut linked: *mut cert_t = core::ptr::null_mut();
     let _ = cert;
     linked = (*context).linked as *mut cert_t;
-    return CertDeleteCertificateFromStore(core::ptr::addr_of_mut!((*linked).ctx) as PCCERT_CONTEXT);
+    // wine-11.x: the store-internal delete (store.c), not the export, which now also commits
+    return CRYPT_DeleteCertificateFromStore(core::ptr::addr_of_mut!((*linked).ctx) as PCCERT_CONTEXT);
 }
 
 unsafe extern "C" fn Collection_addCRL(

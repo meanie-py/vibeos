@@ -311,7 +311,7 @@ DXGI_FORMAT dxgi_format_from_wined3dformat(enum wined3d_format_id format)
         case WINED3DFMT_BC7_TYPELESS: return DXGI_FORMAT_BC7_TYPELESS;
         case WINED3DFMT_BC7_UNORM: return DXGI_FORMAT_BC7_UNORM;
         case WINED3DFMT_BC7_UNORM_SRGB: return DXGI_FORMAT_BC7_UNORM_SRGB;
-        case WINED3DFMT_NV12: return DXGI_FORMAT_NV12;
+        case WINED3DFMT_NV12_PLANAR: return DXGI_FORMAT_NV12;
         case WINED3DFMT_YUY2: return DXGI_FORMAT_YUY2;
         case WINED3DFMT_B4G4R4A4_UNORM: return DXGI_FORMAT_B4G4R4A4_UNORM;
         default:
@@ -424,7 +424,7 @@ enum wined3d_format_id wined3dformat_from_dxgi_format(DXGI_FORMAT format)
         case DXGI_FORMAT_BC7_TYPELESS: return WINED3DFMT_BC7_TYPELESS;
         case DXGI_FORMAT_BC7_UNORM: return WINED3DFMT_BC7_UNORM;
         case DXGI_FORMAT_BC7_UNORM_SRGB: return WINED3DFMT_BC7_UNORM_SRGB;
-        case DXGI_FORMAT_NV12: return WINED3DFMT_NV12;
+        case DXGI_FORMAT_NV12: return WINED3DFMT_NV12_PLANAR;
         case DXGI_FORMAT_YUY2: return WINED3DFMT_YUY2;
         case DXGI_FORMAT_B4G4R4A4_UNORM: return WINED3DFMT_B4G4R4A4_UNORM;
         default:
@@ -444,12 +444,20 @@ unsigned int wined3d_getdata_flags_from_d3d11_async_getdata_flags(unsigned int d
     return WINED3DGETDATA_FLUSH;
 }
 
-DWORD wined3d_usage_from_d3d11(enum D3D11_USAGE usage)
+uint32_t wined3d_usage_from_d3d11(enum D3D11_USAGE usage, UINT misc_flags)
 {
     DWORD wined3d_usage = 0;
 
     if (usage == D3D11_USAGE_DYNAMIC)
         wined3d_usage |= WINED3DUSAGE_DYNAMIC;
+    if (misc_flags & D3D11_RESOURCE_MISC_SHARED)
+        wined3d_usage |= WINED3DUSAGE_SHARED;
+    if (misc_flags & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)
+        wined3d_usage |= WINED3DUSAGE_SHARED | WINED3DUSAGE_SHARED_KEYED_MUTEX;
+    if (misc_flags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE)
+        wined3d_usage |= WINED3DUSAGE_SHARED_NT_HANDLE;
+    if (misc_flags & D3D11_RESOURCE_MISC_GENERATE_MIPS)
+        wined3d_usage |= WINED3DUSAGE_GENERATE_MIPMAPS;
 
     return wined3d_usage;
 }
@@ -598,10 +606,44 @@ static BOOL d3d11_bind_flags_are_gpu_read_only(UINT bind_flags)
     return !(bind_flags & ~read_only_bind_flags);
 }
 
-BOOL validate_d3d11_resource_access_flags(D3D11_RESOURCE_DIMENSION resource_dimension,
-        D3D11_USAGE usage, UINT bind_flags, UINT cpu_access_flags, D3D_FEATURE_LEVEL feature_level)
+bool validate_d3d11_resource_flags(D3D11_RESOURCE_DIMENSION resource_dimension, D3D11_USAGE usage,
+        UINT bind_flags, UINT cpu_access_flags, UINT misc_flags, D3D_FEATURE_LEVEL feature_level)
 {
     const BOOL is_texture = resource_dimension != D3D11_RESOURCE_DIMENSION_BUFFER;
+
+    if ((misc_flags & D3D11_RESOURCE_MISC_SHARED) && (misc_flags & D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX))
+    {
+        WARN("D3D11_RESOURCE_MISC_SHARED used with D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX.\n");
+        return FALSE;
+    }
+
+    if ((misc_flags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE)
+            && !(misc_flags & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX)))
+    {
+        WARN("D3D11_RESOURCE_MISC_SHARED_NTHANDLE used without sharing flags.\n");
+        return FALSE;
+    }
+
+    if (misc_flags & (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX))
+    {
+        if (usage == D3D11_USAGE_DYNAMIC || usage == D3D11_USAGE_IMMUTABLE)
+        {
+            WARN("Resource sharing used with usage %#x.\n", usage);
+            return FALSE;
+        }
+
+        if (feature_level < D3D_FEATURE_LEVEL_10_0)
+        {
+            WARN("Resource sharing used with feature level %#x.\n", feature_level);
+            return FALSE;
+        }
+    }
+
+    if ((misc_flags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE) && usage == D3D11_USAGE_STAGING)
+    {
+        WARN("D3D11_RESOURCE_MISC_SHARED_NTHANDLE used with D3D11_USAGE_STAGING.\n");
+        return FALSE;
+    }
 
     switch (usage)
     {

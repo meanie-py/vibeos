@@ -58,8 +58,8 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 // these are genuinely no-ops here; the C shape is preserved so a debug build can grow them back.
 #[macro_export] macro_rules! VALIDATE_RESMAN_HANDLE    { ($h:expr $(,)?) => {{}}; }
 #[macro_export] macro_rules! VALIDATE_CLIENTCTX_HANDLE { ($h:expr $(,)?) => {{}}; }
-// reactos/debug.h
-#[macro_export] macro_rules! UNIMPLEMENTED { () => {{}}; }
+// reactos/debug.h: UNIMPLEMENTED PRINTS in this DBG=1 tree.
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 #[macro_export] macro_rules! UNREFERENCED_PARAMETER { ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }; }
 // winbase.h ZeroMemory→RtlZeroMemory, CopyMemory→RtlCopyMemory. Routed to the CRT entry points
 // rather than a Rust byte loop: LLVM folds any such loop back into a call to memset/memcpy.

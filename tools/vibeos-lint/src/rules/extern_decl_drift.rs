@@ -1380,11 +1380,13 @@ extern "C" {
             ),
             ("dll/win32/mlang/rust_cohab_stub.c", c),
         ]);
-        assert!(
-            got.iter()
-                .any(|x| x.contains("mlang.rs:1816: IsEqualGUID: RETURN NARROWED")),
-            "{got:?}"
-        );
+        // The declaration's line, read from the file: any edit above it moves it.
+        let line = 1 + rust
+            .lines()
+            .position(|l| l.contains("fn IsEqualGUID("))
+            .expect("mlang.rs declares IsEqualGUID");
+        let want = format!("mlang.rs:{line}: IsEqualGUID: RETURN NARROWED");
+        assert!(got.iter().any(|x| x.contains(&want)), "{got:?}");
     }
 
     #[test]

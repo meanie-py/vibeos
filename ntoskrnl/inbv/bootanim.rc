@@ -11,6 +11,13 @@
 
 /* Bitmaps */
 
+/* logo.bmp carries the dizzy emoji from Twemoji (https://github.com/jdecked/twemoji),
+ * Copyright 2020 Twitter, Inc and other contributors, CC-BY 4.0
+ * (https://creativecommons.org/licenses/by/4.0/), rasterized and recolored into the
+ * boot screen's shared 16-colour palette. logo.bmp, hwksta.bmp and hserver.bmp are
+ * uncompressed 4bpp, which BitBlt draws like RLE4; each keeps its original palette,
+ * because the logo screen's other bitmaps (copyright, progress, line) share it. */
+
 IDB_HIBERNATE_BAR   BITMAP "inbv/resources/hibernate.bmp"
 IDB_SHUTDOWN_MSG    BITMAP "inbv/resources/shutdown.bmp"
 IDB_BAR_DEFAULT     BITMAP "inbv/resources/barserver.bmp"

@@ -34,10 +34,23 @@ pub fn failed(hr: HRESULT) -> bool {
 /// for `CComSingleThreadModel`); the interlocked form is correct for both, so it is used.
 /// `CComMultiThreadModel`'s critical section guards `Lock()`/`Unlock()`, which a module
 /// calls by name and `cpp_app` refuses until one does.
-#[derive(Clone, Copy, Default)]
+///
+/// `m_pOuterUnknown` is `CComContainedObject<T>::m_pUnkOuter`: the controlling unknown of an
+/// AGGREGATED object (null otherwise), to which `cpp_app`'s IUnknown for an aggregatable
+/// class delegates. ATL keeps it in a union with `m_dwRef`; here it is a field of its own,
+/// so a contained object's count is untouched (the inner unknown, [`crate::dll`]'s
+/// `CComAggObject`, keeps the aggregate's).
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CComObjectRootEx {
     pub m_dwRef: i32,
+    pub m_pOuterUnknown: *mut c_void,
+}
+
+impl Default for CComObjectRootEx {
+    fn default() -> Self {
+        CComObjectRootEx { m_dwRef: 0, m_pOuterUnknown: core::ptr::null_mut() }
+    }
 }
 
 /// `CComCoClass<T, pclsid>`: no data, only static members (`CreateInstance`, `Error`,
@@ -95,6 +108,24 @@ pub unsafe fn com_add_ref(p: *mut c_void) -> u32 {
     type AddRef = unsafe extern "system" fn(*mut c_void) -> u32;
     let vtbl = *(p as *const *const AddRef);
     (*vtbl.add(1))(p)
+}
+
+/// `IUnknown::Release` through a vtable: slot 2 of any interface.
+pub unsafe fn com_release(p: *mut c_void) -> u32 {
+    type Release = unsafe extern "system" fn(*mut c_void) -> u32;
+    let vtbl = *(p as *const *const Release);
+    (*vtbl.add(2))(p)
+}
+
+/// `IUnknown::QueryInterface` through a vtable: slot 0 of any interface.
+pub unsafe fn com_query_interface(
+    p: *mut c_void,
+    riid: *const c_void,
+    ppv: *mut *mut c_void,
+) -> HRESULT {
+    type Qi = unsafe extern "system" fn(*mut c_void, *const c_void, *mut *mut c_void) -> HRESULT;
+    let vtbl = *(p as *const *const Qi);
+    (*vtbl)(p, riid, ppv)
 }
 
 /// `AtlInternalQueryInterface` over a `BEGIN_COM_MAP` table. `IID_IUnknown` answers with

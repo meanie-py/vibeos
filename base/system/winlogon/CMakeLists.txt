@@ -37,11 +37,9 @@ add_pch(winlogon_c winlogon.h "")
 set_source_files_properties(winlogon_rust_stub.c PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 # winlogon.rc is LOAD-BEARING (the winlogon.ico application icon), so it cannot
-# be omitted. Keep cmake compiling it via a resource-only OBJECT library; the
-# cargo link reuses the .res through reactos-link .resource_built() (the same
-# .res pattern userinit uses). winlogon is set_module_type win32gui WITHOUT
-# UNICODE, so — unlike userinit_res — no UNICODE define here (matches the old
-# winlogon.exe rc compile byte-for-byte).
+# be omitted. winlogon-cargo compiles it in-cargo through reactos-link's .rc().
+# winlogon is win32gui WITHOUT UNICODE, so — unlike userinit — no UNICODE define
+# (matches the old winlogon.exe rc compile byte-for-byte).
 
 # --- Rust cohabitation (winlogon-rust) ------------------------------------
 # The Rust leaf functions (GetSetupType/RunSetup/environment/shutdown/
@@ -53,8 +51,7 @@ set_source_files_properties(winlogon_rust_stub.c PROPERTIES SKIP_PRECOMPILE_HEAD
 # The CRT/libwine/libpseh statics + oldnames the cargo link reuses live in
 # sdk/lib + 3rdparty (configured after base/), so DEPENDS on their .a FILE
 # paths for parallel-build ordering. The 10 import libs are generated in-cargo
-# from .spec. The residue (winlogon_c) + the .res (winlogon_res) are in-scope
-# target names.
+# from .spec. The residue (winlogon_c) is an in-scope target name.
 
 add_cargo_module(winlogon winlogon-cargo winlogon.exe
     KIND win32exe

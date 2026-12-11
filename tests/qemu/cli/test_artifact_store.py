@@ -88,25 +88,10 @@ def arguments(*argv):
     return parser.parse_args(["artifact-store", *argv])
 
 
-def test_inventory_incomplete_is_failure_with_report(tmp_path, monkeypatch):
-    from tools import rust_storage_report
-
-    monkeypatch.setattr(
-        rust_storage_report,
-        "measure",
-        # measure's real shape: errors live under coverage, never at the top level.
-        lambda *a, **kw: {
-            "allocated_bytes": 42,
-            "coverage": {"complete": False, "errors": ["changed during read"]},
-        },
-    )
-    output = tmp_path / "evidence.json"
-    args = arguments("inventory", "--output", str(output))
+def test_inventory_has_no_python_door(tmp_path, capsys):
+    args = arguments("inventory")
     assert args.fn(args, tmp_path) == 2
-    assert json.loads(output.read_text())["coverage"]["errors"] == ["changed during read"]
-    output.write_text("prior evidence")
-    assert args.fn(args, tmp_path) == 2
-    assert output.read_text() == "prior evidence"
+    assert "native-only" in capsys.readouterr().out
 
 
 def test_plan_records_ineligible_without_claiming_hit(tmp_path, monkeypatch):
