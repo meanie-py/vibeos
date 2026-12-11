@@ -70,6 +70,20 @@ a plug, the Pico and the capture card back: GENET interrupts (GIC SPI 189/190) a
 socket buffers, and the long multi-core soak. FAT writes on the board are done (Session 8,
 continued).
 
+## RESUME HERE (parked 2026-12-10 evening, until 12-11 evening)
+
+The lane's QEMU work this stretch was Chrome rather than the Pi:
+- **On master:** the dwrite ~0u fix (323) and Chrome rung 3 painting a page (330, `29cceefad7d`).
+- **Owed, Chrome side:**
+  - DirectComposition plus a WARP D3D11 device (roadmap bug registry; rung 3 passes
+    `--disable-direct-composition` until then).
+  - A lint for `~0u` stored in a wider type and compared as Rust `!0` (field manual entry).
+  - Watch rung S for a recurrence of the one-off `RtlVirtualUnwind` null read
+    (`20261210-044752-x1mXXU-smoke-amd64`).
+- **Pi side:** GENET interrupts and the MP soak are still blocked on a plug for the Pi 4 (above).
+- **Clean state:** nothing is uncommitted or left only in /tmp, and `build-amd64` was deleted
+  for disk. Rebuild with `VIBEOS_PAYLOAD=chrome ./vibeos-cli build --arch amd64`.
+
 ## Bench tools
 
 The setup directory holds `Prepare-Rpi4Card.ps1` (one-time guarded formatting),
