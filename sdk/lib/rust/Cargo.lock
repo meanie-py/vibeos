@@ -235,6 +235,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "advpack-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "afd-cargo"
 version = "0.1.0"
 dependencies = [
@@ -5620,8 +5631,20 @@ checksum = "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d"
 name = "mapi32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "mapi32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -6133,8 +6156,19 @@ dependencies = [
 name = "mpr-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "mpr-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]

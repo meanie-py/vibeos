@@ -736,6 +736,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   meanwhile, which Chrome honours by taking its GDI `SoftwareOutputDeviceWinDirect` path. The real
   fix is a WARP device plus a DComp that can present a composition swap chain into an HWND.
 
+- **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
+  (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack
+  payload boots crashed after the tests had finished: `0xA` in `MmMapViewOfSection`
+  (`20261209-183323-DLRwf9`) and `0x19` bad pool header (`20261209-191703-62o2bi`), one under
+  each build, so not advpack's port. Three special-pool runs and one plain re-run were clean, and
+  `flake-report` has no matching signature. Serial excerpts:
+  `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
+  advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):

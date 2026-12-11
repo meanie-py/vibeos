@@ -2427,6 +2427,30 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
             if m.group(1) in spelled:
                 d4 = ", ".join(re.findall(r"0x[0-9A-Fa-f]+", m.group(5)))
                 values.add((m.group(2), m.group(3), m.group(4), d4))
+        # DEFINE_OLEGUID(n, l, w1, w2) is guiddef.h's DEFINE_GUID(n, l, w1, w2, 0xC0,0,0,0,0,0,
+        # 0,0x46), and headers wrap it again: mapiguid.h's every IID is
+        # `DEFINE_MAPIGUID(IID_IMAPIProp,0x20303,0,0)`, so mapi32 linked with IID_IMAPIProp
+        # and IID_IMAPIPropData undefined. A wrapper is any 4-parameter macro the same file
+        # defines as DEFINE_OLEGUID of its parameters.
+        wrappers = {"DEFINE_OLEGUID"} | {
+            w[0]
+            for w in re.findall(
+                r"^\s*#\s*define\s+(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)"
+                r"\s*DEFINE_OLEGUID\s*\(\s*\2\s*,\s*\3\s*,\s*\4\s*,\s*\5\s*\)",
+                text,
+                re.M,
+            )
+        }
+        ole = re.compile(
+            rf"^\s*(?:{'|'.join(map(re.escape, sorted(wrappers)))})\(\s*(\w+)\s*,"
+            r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,"
+            r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*\)",
+            re.M,
+        )
+        for m in ole.finditer(text):
+            if m.group(1) in spelled:
+                hx = [hex(int(g, 0)) for g in m.group(2, 3, 4)]
+                values.add((hx[0], hx[1], hx[2], "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"))
     return values
 
 

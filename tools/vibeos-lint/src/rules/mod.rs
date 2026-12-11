@@ -59,6 +59,8 @@ pub mod gmem_flags;
 pub mod match_arm_break;
 pub mod containing_record_value;
 pub mod list_walk_offset;
+pub mod list_walk_freed_step;
+pub mod cmp_polarity_vs_c;
 pub mod narrow_vs_wide_literal;
 pub mod noop_goto;
 pub mod opaque_ptr_arith;
@@ -1105,6 +1107,14 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(match_arm_break::MatchArmBreak),
         Box::new(containing_record_value::ContainingRecordValue),
         Box::new(list_walk_offset::ListWalkOffset),
+        // A LIST_FOR_EACH_ENTRY_SAFE lowered with the plain walk's `cur = (*cur).next` AFTER
+        // the body freed the node: cabinet's free_folder spun every FCIFlushCabinet forever in
+        // heap bookkeeping (advpack's `files` winetest, Rust and C advpack alike). Baseline EMPTY.
+        Box::new(list_walk_freed_step::ListWalkFreedStep),
+        // `strcmp(a, b) != 0` for the C's `!strcmp(a, b)`, or `!strcmp(..)` kept verbatim (a
+        // BITWISE not in Rust): advpack's file_in_list extracted the files NOT asked for, and the
+        // first scan found the shape in 12 functions across 9 modules. Baseline EMPTY.
+        Box::new(cmp_polarity_vs_c::CmpPolarityVsC),
         // `calloc(n, size_of::<OLECHAR>()) as *mut BSTR` for the C's `calloc(n, sizeof(*strs))`:
         // the element's element. wscript's Host_Echo overran its array on every multi-argument
         // Echo, dropped the second argument and crashed the host (modrun's cscript suite).

@@ -1087,7 +1087,7 @@ pub unsafe extern "system" fn SdbFindFirstNamedTag(pdb: PDB, root: TAGID, find: 
         let tmp: TAGID = SdbFindFirstTag(pdb, iter, nametag as TAG);
         if tmp != TAGID_NULL as TAGID {
             let name: LPCWSTR = SdbGetStringTagPtr(pdb, tmp) as LPCWSTR;
-            if !name.is_null() && _wcsicmp(name, find_name) != 0 {
+            if !name.is_null() && _wcsicmp(name, find_name) == 0 {
                 return iter;
             }
         }
