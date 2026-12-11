@@ -156,18 +156,10 @@ same as linked: an archive member with no caller is never pulled, so several row
 
 ## RESUME HERE (parked 2026-12-10 evening, fleet mini wind-down until 12-11 evening)
 
-- **Queue (the strsafe/printf batch, "289"):** re-tip `f46d49792eb` was accepted by the
-  integrator and taken off HOLD. It is queued SOLO, after 334 usb-starve and noop-check.
-  It carries:
-  - the boot-loader/ntoskrnl printf va_list shells;
-  - the freeldr shrink (`9d73af72e59`: amd64 BIOS freeldr 0x7fa00 -> 0x7d200, and
-    `freeldr_size` now fails the build);
-  - the win32k FORCEINLINE shims retired to Rust (`e199b29c9e9`, which also fixes two
-    4-byte XFORMOBJ locals);
-  - the dxdiagn UNIMPLEMENTED forward and the cohab-census.
-  Check it with `./vibeos-cli land-status --tip f46d49792eb`. The integrator flagged that
-  its gate is the first after noop-check (build idempotency), so the freeldr rustflags
-  change could trip that.
+- **289 LANDED** (master 24dbdad6614, gate 20261210-222127-K7FKRN: all green). Its
+  smoke:amd64-bios took 179 s, against 50-65 s in recent gates. The opt-level=z freeldr is
+  probably not the cause: the same build took 31.5 s total in 20261210-144003-UilkZ4. Glance
+  at the next gate's time; if it stays slow, compare serial timestamps.
 - **Not yet sent:** `cf974fd4dad` (rustconv: five pre-payment refusals fixed, which a
   fully flipped C++ module's plain-C file hit). It needs check-tooling, then a merge
   request.
