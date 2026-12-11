@@ -37,8 +37,10 @@ edge consumes it.
   `guid.c` is kept C with `--keep-c` until guid-port (landed in 332) retires it.
   - Build ×3 + smoke ×3 are green at the flip (i386 69s, amd64 113s, arm64 86s). Not
     submitted.
-  - Next: run the same Wine-suite before/after as vbscript, since smoke never loads
-    hhctrl. Then merge origin/master, run `check` and `check-tooling`, and submit.
+  - Next: grade it at runtime, since smoke never loads hhctrl. There is NO hhctrl Wine
+    suite in modules/rostests/winetests, so build the C oracle (`rustconv.c_oracle
+    dll/win32/hhctrl.ocx`) and a `tools/payloads/modrun/suites/hhctrl.yaml` that opens a
+    .chm through both. Then merge origin/master, run `check` and `check-tooling`, and submit.
 - **dbgeng, inseng**: not started. Run the cross-tree check first: no bank, staging, crate,
   branch or land-status entry anywhere. Then `port derive`, scaffold, island, translate
   `--dry-run`, then buy.
