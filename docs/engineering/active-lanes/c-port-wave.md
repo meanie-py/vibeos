@@ -30,7 +30,6 @@ edge consumes it.
     `--winetests` flag must be on the same build: it is not sticky, and the cleandead step
     deletes the test exe otherwise. Then run `./vibeos-cli smoke --arch amd64 --payload <p>`
     and diff the `[APITEST:...]` lines.
-  - The first diff is OWED if the run did not finish before parking.
   - Conformance's lead: mshtml's winetests drive vbscript through IActiveScript. If they
     regress after vbscript lands, look there first.
 - **hhctrl** (worktree `vibeos-hhctrl`, branch `hhctrl`): translated and flipped, with
