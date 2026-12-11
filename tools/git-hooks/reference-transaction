@@ -104,6 +104,28 @@ while read -r _old new ref; do
     # Real current value (pre-commit). Empty = the branch doesn't exist yet → creation.
     cur="$(git rev-parse --verify --quiet "$ref" 2>/dev/null || true)"
     [ -z "$cur" ] && continue                             # branch creation — allow
+    # FOREIGN-WORKTREE GUARD. Moving master while ANOTHER worktree has it checked out
+    # leaves that
+    # worktree's index and files at the old tree, so its next `git status` shows the
+    # landed work as a giant staged revert (61 commits / 197K lines once). Even a
+    # fast-forward does it. git itself refuses `branch -f` and `fetch ... master:master`
+    # into a branch checked out elsewhere; `update-ref` it does not, so that is the
+    # path this closes. Push to origin instead (`git push origin HEAD:master`) and
+    # let that worktree `git merge origin/master` itself.
+    if [ "${VIBEOS_ALLOW_FOREIGN_MASTER:-}" != "1" ]; then
+        _here="$(git rev-parse --show-toplevel 2>/dev/null)"
+        _owner="$(git worktree list --porcelain 2>/dev/null | awk '
+            /^worktree /{wt=substr($0,10)} /^branch refs\/heads\/master$/{print wt; exit}')"
+        if [ -n "$_owner" ] && [ "$_owner" != "$_here" ]; then
+            echo "git-guard: BLOCKED moving $ref from $(basename "${_here:-?}")" >&2
+            echo "           master is checked out in $_owner; moving it from here leaves" >&2
+            echo "           that worktree's index at the old tree (a phantom staged revert)." >&2
+            echo "           Push to origin instead: git push origin HEAD:master" >&2
+            echo "           Override: VIBEOS_ALLOW_FOREIGN_MASTER=1 git <cmd>" >&2
+            blocked=1
+            continue
+        fi
+    fi
     if [ "$new" = "$zero" ]; then
         echo "git-guard: refusing to DELETE protected mainline branch $ref" >&2
         blocked=1

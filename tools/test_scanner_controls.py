@@ -3993,6 +3993,17 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "hidden_translation_module": (
+        "it is a native Rust rule with no Python script for a Control to run. Its fixtures are "
+        "the unit tests in tools/vibeos-lint/src/rules/hidden_translation_module.rs: a "
+        "commented-out mod whose file exists (beside lib.rs and beside a child module's stem) "
+        "must be flagged; a missing file, a live mod and a nolint must not."
+    ),
+    "smoke_markers_pinned": (
+        "it reads two fixed vibeos-test sources, not a fixture tree. Its unit tests in "
+        "tools/vibeos-lint/src/rules/smoke_markers_pinned.rs check the real tree passes, a "
+        "dropped milestone and a lowered boot marker are flagged, and a moved config errors."
+    ),
     "lint_rules_accounted": (
         "it reads this file, not a fixture tree: its unit tests in "
         "tools/vibeos-lint/src/rules/lint_rules_accounted.rs feed it a ledger with Controls, "
