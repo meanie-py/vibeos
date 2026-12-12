@@ -556,7 +556,20 @@ impl Broker {
         // slot. A COUNT, not an index range: the first version fenced lanes into the low
         // slot NUMBERS, so landing jobs sitting in those numbers left lanes no slot while
         // the high ones idled (and deadlocked test_runner_process_contracts in the gate).
-        let land_present = rows.iter().any(|r| is_landing(&r.4));
+        //
+        // The reserve engages only for a landing job that can USE it: one running, or one
+        // waiting that memory would admit now. A landing ticket memory holds back cannot take
+        // a slot however many sit free, so fencing lanes for it idles the box: on 2026-12-12
+        // the integrator's 9.3 GiB lint waited on memory while 9 slots sat reserved for it,
+        // the lanes held their 9, and 51 tickets (sub-second rustc jobs mostly) waited with
+        // 9 of 18 slots in use and the host ~50% idle. When memory frees it is admissible
+        // again, the reserve re-engages at the next dispatch, and lanes over their share
+        // simply finish. Memory admission itself is unchanged.
+        let land_present = rows.iter().any(|r| {
+            reserve_engaged(&r.4, occupied(&r.4), |w| {
+                admission::admits(w, reserved, unconsumed, policy, available)
+            })
+        });
         let mut active_lanes: usize = rows
             .iter()
             .filter(|r| occupied(&r.4) && !is_landing(&r.4))
@@ -865,6 +878,13 @@ fn held_slots(body: &str) -> Vec<usize> {
 fn is_landing(body: &str) -> bool {
     body.contains("\"job_class\":\"integration\"")
 }
+/// Does this ticket hold the landing reserve open: a landing ticket that is running, or
+/// waiting with memory `admitted` for it now (see the reserve in `dispatch`).
+fn reserve_engaged(body: &str, occupied: bool, admitted: impl Fn(usize) -> bool) -> bool {
+    is_landing(body)
+        && (occupied
+            || (body.contains("\"state\":\"waiting\"") && admitted(admission::requested(body))))
+}
 /// CPU slots a waiting ticket could take now: free under its `cpu_limit`, and for a lane
 /// job while a landing job is present, free in the lane share: non-landing jobs share at
 /// most `cpu_limit - reserve` slots, and lanes already over that simply finish. A landing
@@ -1139,6 +1159,24 @@ mod tests {
         // The lane head has 1 slot of room; the gate's own tickets have the whole reserve.
         assert_eq!(cpu_room(8, 8, 18, 9, false, true), 1);
         assert_eq!(cpu_room(8, 8, 18, 9, true, true), 10);
+    }
+    #[test]
+    fn a_landing_ticket_memory_holds_back_does_not_fence_lane_slots() {
+        let gate = |state: &str| {
+            format!(
+                "{{\"job_class\":\"integration\",\"memory_kib\":9700000,\"state\":\"{state}\"}}"
+            )
+        };
+        let lane = "{\"job_class\":\"interactive\",\"state\":\"active\"}";
+        // Running or granted: the reserve holds whatever memory says.
+        assert!(reserve_engaged(&gate("active"), true, |_| false));
+        // Waiting and admissible now: the reserve holds, so the gate gets its slots.
+        assert!(reserve_engaged(&gate("waiting"), false, |_| true));
+        // Waiting on memory: no slot helps it, so lanes keep the CPU (the 2026-12-12 stall:
+        // 9 slots fenced for it, lanes at their 9, 51 tickets waiting, the host half idle).
+        assert!(!reserve_engaged(&gate("waiting"), false, |_| false));
+        // A lane job never engages it.
+        assert!(!reserve_engaged(lane, true, |_| true));
     }
     #[test]
     fn lanes_share_a_count_of_slots_while_a_gate_is_present() {
