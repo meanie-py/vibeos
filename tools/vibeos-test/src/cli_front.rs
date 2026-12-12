@@ -48,6 +48,7 @@ pub const NATIVE: &[&str] = &[
     "flake-report",
     "farm",
     "fex-cache",
+    "fmt",
     // VIBEOS_<CMD>_DOOR=python sends each of these back to the Python door.
     "gate",
     "check",
@@ -89,6 +90,7 @@ const UNLOCKED: &[&str] = &[
     "land-status",
     "ps",
     "kill",
+    "fmt",
 ];
 
 const POLICY_NAME: &str = "build-policy.json";
@@ -2094,6 +2096,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "land-status" => land_status(repo, &env, args),
         "ps" => ps(&env, args),
         "kill" => kill(repo, &env, args),
+        "fmt" => crate::cli_fmt::fmt(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
         "farm" => farm(repo, &env, args),
         "gate" => crate::cli_gate::gate(repo, &env, args),

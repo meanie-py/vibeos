@@ -7029,6 +7029,81 @@
             }
           ],
           "exclusive": []
+        },
+        "fmt": {
+          "prog": "vibeos-cli fmt",
+          "help": "usage: vibeos-cli fmt [-h] [--staged] [--untracked] [--check] [--whole-file]\n                      [paths ...]\n\nrustfmt the changed .rs files (git diff), each with its own crate's edition,\napplying only the formatter's hunks that touch lines the change edited; never a\nwhole crate (cargo fmt ignores the path).\n\npositional arguments:\n  paths         format these files instead of the changed ones\n\noptions:\n  -h, --help    show this help message and exit\n  --staged      also the staged changes\n  --untracked   also untracked files\n  --check       report what would change; exit 1 if anything would\n  --whole-file  format the selected files entirely, not just the changed lines\n",
+          "defaults": {
+            "fn": {
+              "callable": "tests.qemu.cli.__main__:_native_only"
+            }
+          },
+          "actions": [
+            {
+              "kind": "_StoreAction",
+              "dest": "paths",
+              "options": [],
+              "nargs": "*",
+              "default": null,
+              "const": null,
+              "required": true,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "staged",
+              "options": [
+                "--staged"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "untracked",
+              "options": [
+                "--untracked"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "check",
+              "options": [
+                "--check"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "whole_file",
+              "options": [
+                "--whole-file"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            }
+          ],
+          "exclusive": []
         }
       }
     }
