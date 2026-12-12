@@ -1,12 +1,28 @@
 # winedlls7: combase / uiautomationcore / mscoree / atl port + cohab-flip grading
 
-## RESUME HERE (parked 2026-12-10 evening, until Friday 12-11 evening)
+## RESUME HERE (2026-12-12)
 
-**atl, mscoree: DONE; Rust and C match on every subtest on all 3 arches.** Ported, flipped
-(5026d7c0d59, 291722b9e7b), plain smoke WARN (= the WARM-build note) on i386/amd64/arm64, and
-graded: Rust vs C (`<m>_c`, c_oracle) is identical on every subtest. Records: staging
-`winedlls7-grades/runs/<arch>-<payload>/` (summary.json, payload-serial.log.gz, run-dir.txt) and
-`rvc-all.txt`.
+**All four crates cargo-check clean on i386/amd64/arm64** (3f40fa50cfe). combase and
+uiautomationcore stay parked: no cargo cell, not in the image (owner decision, see Scope).
+`winedlls7-crates` was merged (290c8cc2bf8), its worktree removed and the branch deleted. Then
+origin/master was merged (dd1a43c189f), and `fix_silent_unimpl.py` ran over the 4 preludes
+(cc1625b113c).
+
+- **Re-grade after the master merge (i386):** mscoree and atl are still identical, Rust vs C:
+  mscoree 3/3 (run 20261212-040614-bDsbFr vs -041536-IpzJ2f) and atl 3/3 (-042508-xFM4On vs
+  -043525-pIxKqv). Records: staging `winedlls7-grades/runs-1212/`.
+- **Fusion after the merge:** master's `fusionwinetest` now ships fex's Rust fusion too, and its
+  `fusion` subtest crashes on i386 (c0000005, EIP on the stack, run 20261212-044950-wYoPO2).
+  asmname 1025/0, asmenum 14/0 (1 skip) and asmcache 2/1 are as before. To place the crash:
+  `fusionwinetestc` (C fusion, shipping mscoree) and `fusionmscoreec` (C mscoree, shipping
+  fusion; this branch's old mscoree oracle, renamed in the merge) are queued on i386
+  (`after.sh`). If the crash follows the Rust fusion, it is fex's and not mscoree's.
+- **Next:** read `runs.txt`. If amd64/arm64 plain builds and smokes are green, and the i386 C
+  halves and the plain i386 build + smoke are done (the first i386 plain build hit
+  BUILD_TIMEOUT at 2132/2157 because the host was starved of CPU), run full `check` and
+  `check-tooling` with no build running.
+
+### Before the merge (2026-12-10): full grading on all 3 arches
 
 | arch | mscoree (debugging / metahost / mscoree) | atl (atl_ax / module / registrar) | fusion (asmcache / asmenum / asmname / fusion) | Rust = C |
 |---|---|---|---|---|
@@ -18,28 +34,10 @@ Fusion uses the C fusion (no Rust fusion on this branch). x86 matches fex's amd6
 On arm64, asmcache and asmenum get further (more checks run) under BOTH builds, so that is not a
 Rust effect. asmcache's failures are the known pre-existing ones.
 
-**combase, uiautomationcore: translated, NOT yet cargo-check clean; work is on branch
-`winedlls7-crates` (worktree `../vibeos-winedlls7-crates`, tip 7fe6da4d93c).**
-Last measured: combase 137 errors (i386) after round 4; uia 1348 before round 2's macros
-(round 2 lowered 113 constants + 6 module macros, and integrate never ran).
-- **Next step:** `port integrate` fails in that worktree with "INITGUID storage: no llvm-mingw nm
-  under .build-tools". Give it the toolchain: `.build-tools` is the pinned, content-addressed
-  toolchain, which may be shared. Then re-run
-  `round-crates.sh combase combase-round6` and `round-crates.sh uiautomationcore uia-round3`.
-  After that, fix residuals by class: combase has 17 `list.Flink` sites (winelist vs
-  LIST_ENTRY), 7 `_RTL_CRITICAL_SECTION_DEBUG.c2rust_unnamed` initialisers, and
-  InterlockedExchangeAdd / ReadNoFence / debugstr_hstring.
-- Then review the propvar_validatetype VT_ or-pattern (`(VT_I1 | VT_VECTOR)` is a parenthesised
-  OR of consts in a `match`, which is the case-bitor-pattern lint's class; it needs guards), the
-  combase `__REACTOS__` arms, and polarity. Bank the rpc.rs / usrmarshal.rs hand edits
-  (`port hand`).
-- uia tables: the 4 UNVERIFIED tables were checked by `tblcmp.py` (175/36/34/41 entries, 0
-  differ, mutation-tested). uia_provider's wcscmp polarity is correct.
-- **OWED: merge `winedlls7-crates` into `winedlls7`** (ordinary merge, with no build running),
-  then `git worktree remove ../vibeos-winedlls7-crates` and `git branch -d winedlls7-crates`.
-- Then: full `./vibeos-cli check` + `check-tooling`, and clear the parked crates' lint findings.
-- Hand fixes are banked (`port hand`): atl per function, mscoree as whole modules, so a
-  `port replay` keeps them.
+- uia tables: the 4 tables the audit could not verify were checked by `tblcmp.py`
+  (175/36/34/41 entries, 0 differ, mutation-tested). uia_provider's wcscmp polarity is correct.
+- Hand fixes are banked (`port hand`): atl per function; mscoree, combase and uiautomationcore
+  as whole modules, so a `port replay` keeps them.
 - Not pushed and not sent to the integrator (per the brief).
 
 Lane `winedlls7` (worktree `vibeos-winedlls7`, from master e4e4c948235, with `winedlls4` merged
@@ -128,3 +126,13 @@ Total about $0.85 of the $15 budget.
   (`Ole32DllGetClassObject` / `DestroyRunningObjectTable`); see upstream-sync-merge-decisions.md
   row 9.
 - uiautomationcore: the same (it imports combase).
+- Tool: `port macros` and `port resolve` hand a name back and forth. When resolve's
+  tree-consensus block owns `S_OK`, macros drops it from its own block. Resolve then rebuilds its
+  block without the name (it is no longer unresolved there), so the crate loses it for one round:
+  combase went 137 -> 663 errors, and another round restored it. Neither block should give up a
+  name the other has just dropped.
+- Tool: the SDK-macro lowering casts `IsEqualIID`'s arguments `(p as _)`, which fails on a
+  `&GUID` argument. Call sites here pass `&raw const` instead; the lowering should cast through
+  `*const GUID`.
+- Tool: profile_derive puts a TU's pre-include `#define` after the headers in the merged wrapper
+  (fixed here only by the gen_driver_types hand block).
