@@ -1804,8 +1804,8 @@ unsafe extern "C" fn xpath_compile_function_call(ctxt: *mut xpath_parser_context
     /*
     * Optimization for count(): we don't need the node-set to be sorted.
     */
-    // cmp-polarity: inverted (C: `if (!name.prefix && !wcscmp(name.name, L"count")) sort = false;`)
-    if !name.prefix.is_null() || wcscmp(name.name, RUSTCONV_WSTR_06F479563B37.as_ptr()) != 0 {
+    // C: `if (!name.prefix && !wcscmp(name.name, L"count")) sort = false;`, inverted here.
+    if !name.prefix.is_null() || wcscmp(name.name, RUSTCONV_WSTR_06F479563B37.as_ptr()) != 0 { // nolint: cmp-polarity-vs-c (inverted branch)
         // no-op: prefixed or non-count name keeps sort = true
     } else {
         sort = false;

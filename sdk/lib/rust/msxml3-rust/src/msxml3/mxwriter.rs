@@ -3126,8 +3126,7 @@ unsafe extern "system" fn SAXAttributes_getIndexFromQName(
     i = 0;
     while i < (*This).length {
         if !(len as UINT != SysStringLen((*(*This).attr.offset(i as isize)).qname)) {
-            // cmp-polarity: inverted (C: `if (wcsncmp(..)) continue;`, the equal case kept here)
-            if !(wcsncmp(
+            if !(wcsncmp( // nolint: cmp-polarity-vs-c (C: `if (wcsncmp(..)) continue;`; the equal case kept here)
                 qname as *const wchar_t,
                 (*(*This).attr.offset(i as isize)).qname as *const wchar_t,
                 len as size_t,

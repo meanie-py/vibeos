@@ -42,6 +42,12 @@ pub const NAN: f64 = f64::NAN;
 pub const INTERNET_MAX_URL_LENGTH: usize = 0x824;
 // guiddef.h: `#define IID_NULL GUID_NULL`.
 pub use self::GUID_NULL as IID_NULL;
+// RtlUlongByteSwap is a FASTCALL export on i386 (ntoskrnl.spec): a resolve-copied cdecl extern
+// passed the value on the stack. It is a byte swap; do it inline, as dwrite/advapi32 do.
+#[inline(always)]
+pub fn RtlUlongByteSwap(source: u32) -> u32 {
+    source.swap_bytes()
+}
 // xpathInternals.h: `#define xmlXPathReturnEmptyString(ctxt) valuePush((ctxt), xmlXPathNewCString(""))`
 // (a string literal, so `port macros` leaves it to hand-port).
 extern "C" {
@@ -489,7 +495,6 @@ pub const __WINE_DBCL_TRACE: __wine_debug_class = 3; // activeds-rust/src/prelud
 pub const __WINE_DBCL_WARN: __wine_debug_class = 2; // appwiz-rust/src/prelude.rs // gen:c0e447c40572
 pub type __tagVARIANT = tagVARIANT__bindgen_ty_1___tagVARIANT; // island nested // gen:55ad3a256248
 extern "C" {
-    pub fn RtlUlongByteSwap(source: u32) -> u32; // byteswap/src/lib.rs // gen:4e0b04336ad8
     pub fn __wine_dbg_get_channel_flags(channel: *mut __wine_debug_channel) -> ::core::ffi::c_uchar; // winegdi-rust/src/types_i386.rs // gen:87d449b869a7
     pub fn _assert(message: *const i8, file: *const i8, line: u32); // comctl32-rust/src/prelude.rs // gen:babfe4f9f3dc
     pub fn _finite(x: f64) -> i32; // calc-rust/src/prelude.rs // gen:fbba3be37245

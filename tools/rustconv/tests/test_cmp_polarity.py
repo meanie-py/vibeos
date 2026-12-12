@@ -95,7 +95,24 @@ def test_a_reviewed_inverted_site_is_acknowledged():
     c = "int f(void)\n{\n    if (wcsncmp(q, a, n)) return 1;\n    return 0;\n}\n"
     decls = {"f": c_declarations("f", [], c.split("{", 1)[1], set())}
     rust = (
-        "unsafe fn f() -> i32 {\n    // cmp-polarity: inverted (C returns 1 on the other branch)\n"
-        "    if wcsncmp(q, a, n) == 0 {\n        return 0;\n    }\n    1\n}\n"
+        "unsafe fn f() -> i32 {\n"
+        "    if wcsncmp(q, a, n) == 0 { // nolint: cmp-polarity-vs-c (inverted)\n"
+        "        return 0;\n    }\n    1\n}\n"
     )
     assert repair(rust, decls) == (rust, [], [])
+
+
+def test_xor_one_is_the_c_not():
+    # apphelp's SdbpMatchLayer: `return !_wcsicmp(start, compare);`
+    c = "int f(void)\n{\n    return !_wcsicmp(start, compare);\n}\n"
+    decls = {"f": c_declarations("f", [], c.split("{", 1)[1], set())}
+    rust = "unsafe fn f() -> BOOL {\n    return (_wcsicmp(start, compare) != 0) as BOOL ^ 1;\n}\n"
+    assert repair(rust, decls) == (rust, [], [])
+
+
+def test_a_double_not_is_not_an_equal_test():
+    # dwrite's format_set_trimming: `*changed = !!memcmp(..);` -- changed when DIFFERENT.
+    assert c_polarity("{ *changed = !!memcmp(a, b, n); x = !! wcscmp(p, q); }") == {
+        "memcmp": ((False, "changed"),),
+        "wcscmp": ((False, "x"),),
+    }

@@ -2466,7 +2466,7 @@ unsafe extern "C" fn should_skip_transform(m: *const DWRITE_MATRIX, det: *mut FL
         m as *const core::ffi::c_void,
         core::ptr::addr_of!(identity) as *const core::ffi::c_void,
         core::mem::size_of::<DWRITE_MATRIX>(),
-    ) == 0)
+    ) != 0)
         || fabsf(*det) <= 1e-10f32) as BOOL;
 }
 

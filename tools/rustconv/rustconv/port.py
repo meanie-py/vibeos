@@ -11302,12 +11302,6 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
     ]
     for line in falls:
         print(f"check: match arm falls through where the C jumps -- {line}")
-    # `!wcscmp(a, b)` (equal) bought as `wcscmp(a, b) != 0`: msxml3's xpath_is_axis_name
-    # matched every axis name but the right one. integrate flips what it can decide.
-    for f in sorted(_crate_dir(state).glob("src/**/*.rs")):
-        _, pfix, pref = cmp_polarity.repair(f.read_text(errors="replace"), decls)
-        for h in pfix + pref:
-            print(f"check: comparator tests the opposite of the C -- {f.relative_to(REPO)} {h}")
     for r in result.values():
         r["loop_skips"] = len(stuck)
         r["union_reslots"] = len(reslots)

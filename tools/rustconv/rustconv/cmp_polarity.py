@@ -16,6 +16,9 @@ when both sides sit in the same statement shape (the same consequence keyword af
 `if`, the same assignment target): the model may legitimately invert a branch, and
 mxwriter's `if (wcsncmp(..)) continue;` came back as `if !(wcsncmp(..) != 0) { *index = i;
 return S_OK; }`, correct and opposite in polarity. Anything else is reported, never guessed.
+
+This is integrate's $0 REPAIR. Detection lives in vibeos-lint (`scan_cmp_polarity_vs_c`,
+`scan_strcmp_polarity_vs_c`), which `vibeos-cli check` runs on the whole tree.
 """
 
 from __future__ import annotations
@@ -159,7 +162,18 @@ def c_polarity(body_text: str) -> dict[str, tuple[Call, ...]]:
         wrapped_not = (
             k > 0 and code[k - 1] == "!" and opened > 0 and opened == code.count(")", close + 1, at)
         )
-        eq = bool(m.group(1)) or wrapped_not or bool(_EQ0.match(code, at))
+        # `!!memcmp(..)` (dwrite's format_set_trimming) is a double negation: count the run.
+        bangs = len(
+            re.search(r"[!\s]*$", code[: m.start(2)])
+            .group(0)
+            .replace(" ", "")
+            .replace("\t", "")
+            .replace("\n", "")
+        )
+        if wrapped_not:
+            pre = code[: k - 1]
+            bangs = 1 + len(re.search(r"[!\s]*$", pre).group(0).strip().replace(" ", ""))
+        eq = bangs % 2 == 1 or (bangs == 0 and bool(_EQ0.match(code, at)))
         out.setdefault(name, []).append((eq, _context(code, m.start(), close, rust=False)))
     return {k: tuple(v) for k, v in out.items()}
 
@@ -192,22 +206,25 @@ def _rust_calls(s: str, lo: int, hi: int) -> dict[str, list[_RCall]]:
         while k < len(s) and s[k] in " \t\n":
             k += 1
         wrapped = j > 1 and s[j - 1] == "(" and s[j - 2] == "!" and k < len(s) and s[k] == ")"
+        # `(_wcsicmp(..) != 0) as BOOL ^ 1` (apphelp's SdbpMatchLayer): `^ 1` is the C `!`.
+        if re.match(r"(?:\s*\)\s*(?:as\s+[\w:]+\s*)?)+\^\s*1\b", s[cmp.end() : cmp.end() + 60]):
+            wrapped = not wrapped
         op = at + len(cmp.group(0)) - len(cmp.group(0).lstrip())
         eq = (cmp.re is _RUST_EQ0) != wrapped
         out.setdefault(name, []).append((op, cmp.end(), wrapped, eq, key, m.start(2)))
     return out
 
 
-#: A site reviewed by hand whose branch the Rust inverts relative to the C, so the opposite
-#: polarity is right there: `// cmp-polarity: inverted (C: `if (wcsncmp(..)) continue;`)`.
-_ACK = "cmp-polarity: inverted"
+#: A site reviewed by hand, the same marker `scan_cmp_polarity_vs_c` (vibeos-lint) honours: the
+#: Rust inverts the branch relative to the C, so the opposite polarity is right there.
+_ACK = re.compile(r"\bnolint:[\w\s,-]*\bcmp-polarity-vs-c\b")
 
 
 def _acknowledged(rust: str, at: int) -> bool:
     """The marker on the call's line or the line above it."""
     lo = rust.rfind("\n", 0, rust.rfind("\n", 0, at))
     hi = rust.find("\n", at)
-    return _ACK in rust[lo + 1 : hi if hi >= 0 else len(rust)]
+    return _ACK.search(rust[lo + 1 : hi if hi >= 0 else len(rust)]) is not None
 
 
 def repair(rust: str, decls: Mapping[str, _Decls]) -> tuple[str, list[str], list[str]]:
