@@ -344,6 +344,8 @@ impl<H: RuntimeHost> Supervisor<H> {
         host: H,
     ) -> Result<Self> {
         let started = Instant::now();
+        // Before any cargo runs under this supervisor: cells decide freshness from it.
+        crate::artifact_api::refresh_identity_stamp(repo)?;
         let context_dir = af::resolve(context_dir)?;
         fs::create_dir_all(&context_dir)?;
         let private = tempfile::Builder::new()
