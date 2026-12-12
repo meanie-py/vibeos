@@ -828,13 +828,21 @@ def test_record_waits_for_the_trace_to_stop_growing(tmp_path):
     rrbin = trace / "replay.bin"
     rrbin.write_bytes(b"")
 
+    # The quiet window must dwarf the gap between writes even on a loaded host:
+    # with settle=0.4 a writer thread descheduled for 0.4s let the watcher
+    # finalize an empty trace (gate 20261212-042348, size 0, passed alone 3/3).
+    # Starting only after the first write removes the start-up race entirely.
+    first = threading.Event()
+
     def grow():
         for n in range(1, 6):
-            time.sleep(0.05)
             rrbin.write_bytes(b"x" * (n * 1000))
+            first.set()
+            time.sleep(0.05)
 
     threading.Thread(target=grow, daemon=True).start()
-    size = rrcmd.await_trace_quiescence(trace, settle=0.4, limit=20.0)
+    assert first.wait(10.0)
+    size = rrcmd.await_trace_quiescence(trace, settle=3.0, limit=30.0)
     assert size == 5000, "returned before the trace stopped growing"
 
 
