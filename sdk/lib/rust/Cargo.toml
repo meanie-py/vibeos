@@ -1519,6 +1519,7 @@ members = [
     "d3dx9_36-rust",
     "msacm32drv-rust",
     "iccvid-rust",
+    "msvidc32-rust",
     "l3codeca-rust",
     "msgsm32-rust",
     "msadp32-rust",
