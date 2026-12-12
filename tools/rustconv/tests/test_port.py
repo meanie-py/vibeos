@@ -3507,3 +3507,27 @@ def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     except Exception:
         pass  # the later stages are not this test's business
     assert seen and set(seen) == {"haiku"}, seen
+
+
+def test_a_c_port_of_a_mixed_module_islands_only_its_c_tus():
+    # shimgvw: four C TUs and loader.cpp. Islanded -x c++, gdiplus.h took its C++ branch and
+    # GpImage/Status vanished; the C port buys only the C, and loader.cpp stays C++.
+    d = port.REPO / "dll/win32/shimgvw"
+    tus = [d / n for n in ("anime.c", "comsup.c", "loader.cpp", "shimgvw.c", "util.c")]
+    island, cxx = port._island_tus(tus, cppapp=False, stem="shimgvw")
+    assert [p.name for p in cxx] == ["loader.cpp"]
+    assert [p.name for p in island] == ["anime.c", "comsup.c", "shimgvw.c", "util.c"]
+
+
+def test_a_pure_module_keeps_its_own_island_language():
+    d = port.REPO / "base/applications/sndrec"
+    cxx_only = [d / "sndrec.cpp", d / "audio.cpp"]
+    assert port._island_tus(cxx_only, cppapp=True, stem="sndrec") == (cxx_only, [])
+    c_only = [d / "a.c", d / "b.c"]
+    assert port._island_tus(c_only, cppapp=False, stem="x") == (c_only, [])
+
+
+def test_a_cppapp_port_that_would_buy_c_too_is_refused():
+    d = port.REPO / "dll/win32/shimgvw"
+    with pytest.raises(port.PortError, match="keep-c"):
+        port._island_tus([d / "util.c", d / "loader.cpp"], cppapp=True, stem="shimgvw")

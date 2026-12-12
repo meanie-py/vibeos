@@ -694,6 +694,31 @@ def _cargo_body_stem(module_dir: Path, target: str) -> str | None:
     return None
 
 
+def _island_tus(tus: list[Path], cppapp: bool, stem: str) -> tuple[list[Path], list[Path]]:
+    """(the TUs the island is derived over, a C port's C++ TUs left out of it).
+
+    The island is parsed in the language of the TUs THIS port translates. A C port of a
+    mixed module leaves its C++ TUs to the C++ lane -- they stay compiled through the flip
+    (`_cxx_lane_tus`) -- so they must not turn the island into C++: shimgvw's four C TUs
+    plus loader.cpp were islanded `-x c++`, where gdiplus.h takes its C++ branch and
+    GpImage, Status and the C COM vtables vanish, failing the island. A cppapp port keeps
+    the C++ island it needs. A port that would buy BOTH is refused: one island cannot be
+    parsed two ways."""
+    own = [p for p in tus if not pd.is_shim_tu(p)]
+    cxx = [p for p in own if p.suffix.lower() in CPP_SUFFIXES]
+    plain = [p for p in own if p not in cxx]
+    if not (cxx and plain):
+        return list(tus), []
+    if cppapp:
+        raise PortError(
+            f"{stem}: a cppapp port of a mixed module would buy {len(plain)} C TU(s) "
+            f"({', '.join(p.name for p in plain)}) and {len(cxx)} C++ TU(s); the island can be "
+            "parsed only one way. fix: port derive --keep-c each C TU (the C++ port), or "
+            "leave cppapp off (the C port; the C++ stays C++)"
+        )
+    return [p for p in tus if p not in cxx], cxx
+
+
 def stage_derive(
     module_dir: Path,
     target: str | None,
@@ -741,8 +766,21 @@ def stage_derive(
     if held_early:
         rest, early_stay = _keep_c_split(list(dp.module.compiled_tus), held_early, stem)
         dp = derive(module_dir, target, usermode=usermode, stem=stem, sources=tuple(rest))
-    _add_island_headers(dp, load_state(stem).get("island_headers", {}))
-    arm = pd.emit_profile(dp)
+    island_dp = dp
+    island_tus, cxx_lane = _island_tus(
+        list(dp.module.compiled_tus), bool(load_state(stem).get("cppapp")), stem
+    )
+    if cxx_lane:
+        island_dp = derive(
+            module_dir, target, usermode=usermode, stem=stem, sources=tuple(island_tus)
+        )
+        print(
+            f"derive: {stem}: island parsed as C, over the TUs this port buys; the C++ lane "
+            "keeps " + ", ".join(p.name for p in cxx_lane)
+        )
+    for d in {id(dp): dp, id(island_dp): island_dp}.values():
+        _add_island_headers(d, load_state(stem).get("island_headers", {}))
+    arm = pd.emit_profile(island_dp)
     if not arm.lstrip().startswith(f"{stem})") and "|" not in arm.split(")", 1)[0]:
         raise PortError(f"derived arm is not labelled {stem!r}:\n{arm[:200]}")
     script = GEN.read_text()
@@ -1920,6 +1958,12 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     fresh = [
         t for t in state["tus"] if t.lower().endswith(CPP_SUFFIXES) and not pd.is_shim_tu(Path(t))
     ]
+    held = set(state.get("keep_c", []))
+    _island_tus(
+        [REPO / t for t in state["tus"] if Path(t).name not in held and t not in held],
+        True,
+        stem,
+    )
     cpp_tus = [t for t in state.get("cpp_tus") or [] if not pd.is_shim_tu(Path(t))]
     cpp_tus += [t for t in fresh if t not in cpp_tus]
     if not cpp_tus:
