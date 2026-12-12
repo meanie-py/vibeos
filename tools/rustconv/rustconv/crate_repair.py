@@ -8796,8 +8796,14 @@ def _constant_expression_value(text: str, constants: Mapping[str, int]) -> int |
                     raise ValueError
                 q = abs(a) // abs(b) * (1 if (a >= 0) == (b >= 0) else -1)
                 return a - q * b if isinstance(n.op, ast.Mod) else q
-            ops = {ast.Add: a + b, ast.Sub: a - b, ast.Mult: a * b, ast.BitOr: a | b,
-                   ast.BitAnd: a & b, ast.BitXor: a ^ b}
+            ops = {
+                ast.Add: a + b,
+                ast.Sub: a - b,
+                ast.Mult: a * b,
+                ast.BitOr: a | b,
+                ast.BitAnd: a & b,
+                ast.BitXor: a ^ b,
+            }
             if type(n.op) in ops:
                 return ops[type(n.op)]
             if isinstance(n.op, (ast.LShift, ast.RShift)) and 0 <= b < 64:

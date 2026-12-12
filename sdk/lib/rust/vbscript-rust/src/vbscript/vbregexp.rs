@@ -1226,9 +1226,6 @@ unsafe extern "system" fn RegExp2_Release(iface: *mut IRegExp2) -> ULONG {
     let This: *mut RegExp2 = impl_from_IRegExp2(iface);
     let ref_: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
 
-    if !ref_ == 0 {
-    }
-
     if ref_ == 0 {
         heap_free((*This).pattern as *mut core::ffi::c_void);
         if !(*This).regexp.is_null() {

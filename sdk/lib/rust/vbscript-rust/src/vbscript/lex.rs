@@ -1181,7 +1181,7 @@ pub unsafe extern "C" fn parser_lex(
         (*ctx).last_token = tNL as ::core::ffi::c_int;
         return tEXPRESSION as ::core::ffi::c_int;
     }
-    while 1 != 0 {
+    while 1 != 0 { // nolint: dowhile-continue (C's `continue` after a `_` line join skips last_nl too)
         ret = parse_next_token(lval, ctx);
         if ret == '_' as i32 {
             skip_spaces(ctx);

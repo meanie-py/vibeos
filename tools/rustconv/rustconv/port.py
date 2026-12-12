@@ -2414,8 +2414,6 @@ def kept_c_guid_symbols(state: dict) -> set[str]:
     return {n for n in out if _GUID_NAME.match(n)}
 
 
-
-
 def linked_library_guid_refs(cmakelists: Path) -> set[str]:
     """GUIDs a static library the target links REFERENCES but does not define, by llvm-nm.
 
@@ -6959,8 +6957,8 @@ def stage_integrate(stem: str) -> None:
         if lib_copies:
             changed += 1
             print(
-                f"integrate: {path.stem}: GUID storage a linked library or kept C file defines dropped: "
-                + ", ".join(lib_copies)
+                f"integrate: {path.stem}: GUID storage a linked library or kept C file "
+                "defines dropped: " + ", ".join(lib_copies)
             )
         shadow = _drop_island_shadows(path, island_consts)
         if shadow:

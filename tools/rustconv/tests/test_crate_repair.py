@@ -4078,8 +4078,15 @@ def _unit_value(src: bytes, value: bytes) -> dict:
     at = src.index(value)
     return _diag(
         "mismatched types",
-        spans=[_span("src/s.rs", at, at + len(value), is_primary=True,
-                     label="expected `()`, found integer")],
+        spans=[
+            _span(
+                "src/s.rs",
+                at,
+                at + len(value),
+                is_primary=True,
+                label="expected `()`, found integer",
+            )
+        ],
     )
 
 
@@ -4089,7 +4096,9 @@ def test_a_c_assignment_compared_reads_the_assigned_value_back():
     # dmime audiopath.c: `if (FAILED(hr = parse(..)))` -> `(hr = parse(x)) < 0`.
     src = b"fn f() { if (hr = parse(x)) < 0 { return; } }\n"
     plan = propose_edits(
-        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        [_unit_value(src, b"0")],
+        _reader({"src/s.rs": src}),
+        target="amd64",
         rules=[RULE_OBJECT_DEREF],
     )
     assert len(plan.edits) == 1
@@ -4105,7 +4114,9 @@ def test_an_assignment_to_a_place_with_a_call_stays_red():
     # `(*get()).x = v` would evaluate get() twice if read back.
     src = b"fn f() { if ((*get()).x = v) == 0 {} }\n"
     plan = propose_edits(
-        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        [_unit_value(src, b"0")],
+        _reader({"src/s.rs": src}),
+        target="amd64",
         rules=[RULE_OBJECT_DEREF],
     )
     assert not plan.edits
@@ -4751,10 +4762,19 @@ def _slot_mutability(src: bytes, name: bytes, expected: str) -> dict:
     at = src.index(b"Some(" + name) + len(b"Some(")
     return _diag(
         "mismatched types",
-        spans=[_span("src/s.rs", at, at + len(name), is_primary=True,
-                     label="types differ in mutability")],
-        children=[{"message": f"expected fn pointer `{expected}`\n   found fn item `...`",
-                   "level": "note", "spans": [], "children": []}],
+        spans=[
+            _span(
+                "src/s.rs", at, at + len(name), is_primary=True, label="types differ in mutability"
+            )
+        ],
+        children=[
+            {
+                "message": f"expected fn pointer `{expected}`\n   found fn item `...`",
+                "level": "note",
+                "spans": [],
+                "children": [],
+            }
+        ],
     )
 
 
@@ -4771,7 +4791,7 @@ def test_a_vtable_slot_retypes_a_const_pointer_param_to_mut():
     # object) came back `*const IDirectPlay8Address`; the slot says `*mut`. The note resolves
     # aliases (`*mut u32` for DPNHANDLE), so only the pointer prefix is taken from it.
     src = (
-        b"unsafe extern \"system\" fn Connect(\n"
+        b'unsafe extern "system" fn Connect(\n'
         b"    iface: *mut IPeer,\n"
         b"    desc: *const DESC,\n"
         b"    host: *const IAddr,\n"
@@ -4783,8 +4803,9 @@ def test_a_vtable_slot_retypes_a_const_pointer_param_to_mut():
     diag = _slot_mutability(
         src, b"Connect", 'unsafe extern "system" fn(_, _, *mut types_arch::IAddr, *mut u32, _) -> _'
     )
-    plan = propose_edits([diag], _reader({"src/s.rs": src}), target="amd64",
-                         rules=[RULE_OBJECT_DEREF])
+    plan = propose_edits(
+        [diag], _reader({"src/s.rs": src}), target="amd64", rules=[RULE_OBJECT_DEREF]
+    )
     assert _apply(src, plan.edits) == src.replace(
         b"host: *const IAddr", b"host: *mut IAddr"
     ).replace(b"handle: *const DPNHANDLE", b"handle: *mut DPNHANDLE")
@@ -4794,12 +4815,13 @@ def test_a_vtable_slot_at_another_pointer_depth_stays_red():
     from rustconv.crate_repair import RULE_OBJECT_DEREF
 
     src = (
-        b"unsafe extern \"system\" fn Get(iface: *mut I, out: *const *const T) -> HRESULT { 0 }\n"
+        b'unsafe extern "system" fn Get(iface: *mut I, out: *const *const T) -> HRESULT { 0 }\n'
         b"static V: Vtbl = Vtbl { Get: Some(Get) };\n"
     )
     diag = _slot_mutability(src, b"Get", 'unsafe extern "system" fn(_, *mut T) -> _')
-    plan = propose_edits([diag], _reader({"src/s.rs": src}), target="amd64",
-                         rules=[RULE_OBJECT_DEREF])
+    plan = propose_edits(
+        [diag], _reader({"src/s.rs": src}), target="amd64", rules=[RULE_OBJECT_DEREF]
+    )
     assert not plan.edits
 
 

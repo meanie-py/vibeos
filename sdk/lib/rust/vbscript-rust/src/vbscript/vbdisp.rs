@@ -281,7 +281,7 @@ unsafe extern "C" fn invoke_vbdisp(
                     res,
                 );
             }
-            DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF | CASE_4_8_12 => {
+            DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF | CASE_4_8_12 => { // nolint: case-bitor-pattern (C lists both AND the OR; CASE_4_8_12 is the OR)
                 let mut dp: DISPPARAMS = DISPPARAMS {
                     rgvarg: core::ptr::null_mut(),
                     rgdispidNamedArgs: core::ptr::null_mut(),
