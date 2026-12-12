@@ -1376,7 +1376,7 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         return;
     }
     DbgPrint(
-        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u, thread %p cpu %u)\n\0".as_ptr(),
+        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u, thread %p cpu %u, if %u)\n\0".as_ptr(),
         &raw const (*driver).DriverName,
         status,
         irp,
@@ -1388,11 +1388,35 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         pending as u32,
         PsGetCurrentThread(),
         ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber(),
+        interrupts_enabled(),
     );
     // Who completed it, and on which CPU: this thread (its own APC interrupt was lost) or
     // another (a completion racing a non-PENDING return, or its IPI still in flight).
     if irp_trace_armed() {
         irp_trace_report(irp);
+    }
+}
+
+/// EFLAGS.IF / !DAIF.I: 1 if interrupts are enabled. A pending APC self-interrupt cannot be
+/// delivered at IRQL 0 while they are off, so IO-STRANDED reports it.
+fn interrupts_enabled() -> u32 {
+    #[cfg(target_arch = "x86")]
+    unsafe {
+        let f: u32;
+        core::arch::asm!("pushfd", "pop {}", out(reg) f);
+        (f >> 9) & 1
+    }
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        let f: u64;
+        core::arch::asm!("pushfq", "pop {}", out(reg) f);
+        ((f >> 9) & 1) as u32
+    }
+    #[cfg(target_arch = "aarch64")]
+    unsafe {
+        let d: u64;
+        core::arch::asm!("mrs {}, daif", out(reg) d);
+        (((d >> 7) & 1) ^ 1) as u32
     }
 }
 
@@ -1578,10 +1602,17 @@ unsafe fn irp_trace_report(irp: PIRP) {
             rec.ret[0], rec.ret[1], rec.ret[2], rec.ret[3], rec.ret[4], rec.ret[5],
         );
     }
-    let sl = IoGetCurrentIrpStackLocation(irp);
+    // After completion CurrentLocation is StackCount + 1, so the "current" location lies one
+    // past the IRP. Under special pool that is the guard page: reading it faulted (0x1E in
+    // this report, i386 2026-12-12). Read it only while it is inside the IRP.
+    let major = if (*irp).CurrentLocation >= 1 && (*irp).CurrentLocation <= (*irp).StackCount {
+        (*IoGetCurrentIrpStackLocation(irp)).MajorFunction as u32
+    } else {
+        0xff
+    };
     DbgPrint(
-        b"[IRPTRACE] %p: %u event(s) of the last %u; current stack major 0x%x\n\0".as_ptr(),
-        irp, n, (next - start) as u32, (*sl).MajorFunction as u32,
+        b"[IRPTRACE] %p: %u event(s) of the last %u; current stack major 0x%x (0xff: none)\n\0".as_ptr(),
+        irp, n, (next - start) as u32, major,
     );
 }
 
