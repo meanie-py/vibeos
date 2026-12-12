@@ -1491,6 +1491,7 @@ dll/win32/crypt32/CMakeLists.txt	1	# sip.c # replaced by Rust (sdk/lib/rust/cryp
 dll/win32/crypt32/CMakeLists.txt	1	# store.c # replaced by Rust (sdk/lib/rust/crypt32-rust/src/crypt32/store.rs)
 dll/win32/crypt32/CMakeLists.txt	1	# str.c # replaced by Rust (sdk/lib/rust/crypt32-rust/src/crypt32/str.rs)
 dll/win32/cryptnet/CMakeLists.txt	1	# cryptnet_main.c # replaced by Rust (sdk/lib/rust/cryptnet-rust/src/cryptnet/cryptnet_main.rs)
+dll/win32/cryptui/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/cryptui-rust/src/cryptui/main.rs)
 dll/win32/dbghelp/CMakeLists.txt	1	# coff.c # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/coff.rs)
 dll/win32/dbghelp/CMakeLists.txt	1	# cpu_arm.c # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_arm.rs)
 dll/win32/dbghelp/CMakeLists.txt	1	# cpu_arm64.c # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_arm64.rs)
@@ -2026,6 +2027,7 @@ dll/win32/ntdsapi/CMakeLists.txt	1	# ntdsapi.c # replaced by Rust (sdk/lib/rust/
 dll/win32/ntlanman/CMakeLists.txt	1	# ntlanman.c # replaced by Rust (sdk/lib/rust/ntlanman-rust/src/ntlanman/ntlanman.rs)
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c → ntmarta-rust
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c)
+dll/win32/odbccp32/CMakeLists.txt	1	# odbccp32.c # replaced by Rust (sdk/lib/rust/odbccp32-rust/src/odbccp32/odbccp32.rs)
 dll/win32/ole32/CMakeLists.txt	1	# SEH entry points and the WIDL proxies. guid.c's eight moniker CLSIDs are
 dll/win32/ole32/CMakeLists.txt	1	# antimoniker.c — replaced by Rust (ole32-rust ring/antimoniker.rs — IMoniker/IPersistStream/IROTData)
 dll/win32/ole32/CMakeLists.txt	1	# bindctx.c — replaced by Rust (ole32-rust ring/bindctx.rs — IBindCtx + bind options)
@@ -2095,6 +2097,13 @@ dll/win32/psapi/CMakeLists.txt	1	# The DLL target is all Rust too: main.c's DllM
 dll/win32/psapi/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/psapi-rust/src/psapi/main.rs)
 dll/win32/psapi/CMakeLists.txt	1	# psapi.c # replaced by Rust (sdk/lib/rust/psapi-rust/src/psapi/psapi.rs)
 dll/win32/psapi/CMakeLists.txt	1	# psapi.c is Rust now (psapi-rust, `rustconv port`); the C stays on disk. psapi_static is an
+dll/win32/qmgr/CMakeLists.txt	1	# enum_files.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/enum_files.rs)
+dll/win32/qmgr/CMakeLists.txt	1	# enum_jobs.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/enum_jobs.rs)
+dll/win32/qmgr/CMakeLists.txt	1	# factory.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/factory.rs)
+dll/win32/qmgr/CMakeLists.txt	1	# file.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/file.rs)
+dll/win32/qmgr/CMakeLists.txt	1	# job.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/job.rs)
+dll/win32/qmgr/CMakeLists.txt	1	# qmgr.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/qmgr.rs)
+dll/win32/qmgr/CMakeLists.txt	1	# service.c # replaced by Rust (sdk/lib/rust/qmgr-rust/src/qmgr/service.rs)
 dll/win32/qwave/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/qwave-rust/src/qwave/main.rs)
 dll/win32/rasadhlp/CMakeLists.txt	1	# add_pch dropped with precomp.h: the only remaining C is generated (rasadhlp_stubs.c)
 dll/win32/rasadhlp/CMakeLists.txt	1	# autodial.c
@@ -2154,6 +2163,9 @@ dll/win32/rpcrt4/CMakeLists.txt	1	# rpc_transport.c # replaced by Rust (sdk/lib/
 dll/win32/rpcrt4/CMakeLists.txt	1	# rpcrt4_main.c # replaced by Rust (sdk/lib/rust/rpcrt4-rust/src/rpcrt4/rpcrt4_main.rs)
 dll/win32/rpcrt4/CMakeLists.txt	1	# thunks.c # replaced by Rust (sdk/lib/rust/rpcrt4-rust/src/rpcrt4/thunks.rs)
 dll/win32/rpcrt4/CMakeLists.txt	1	# unix_func.c # replaced by Rust (sdk/lib/rust/rpcrt4-rust/src/rpcrt4/unix_func.rs)
+dll/win32/rsaenh/CMakeLists.txt	1	# handle.c # replaced by Rust (sdk/lib/rust/rsaenh-rust/src/rsaenh/handle.rs)
+dll/win32/rsaenh/CMakeLists.txt	1	# implglue.c # replaced by Rust (sdk/lib/rust/rsaenh-rust/src/rsaenh/implglue.rs)
+dll/win32/rsaenh/CMakeLists.txt	1	# rsaenh.c # replaced by Rust (sdk/lib/rust/rsaenh-rust/src/rsaenh/rsaenh.rs)
 dll/win32/samlib/CMakeLists.txt	1	# The RpcExcept(EXCEPTION_EXECUTE_HANDLER) handlers throughout samlib.c are compiled but never
 dll/win32/samlib/CMakeLists.txt	1	# add_pch dropped with precomp.h: the only remaining C is generated (sam_c.c, samlib_stubs.c)
 dll/win32/samlib/CMakeLists.txt	1	# dllmain.c

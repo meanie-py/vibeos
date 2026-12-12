@@ -1,0 +1,30 @@
+# Wine's rsaenh conformance suite, run by the apitest sweep runner.
+#
+# rsaenh's C TUs are Rust (rsaenh-rust, 2026-12-09); smoke reaches none of
+# its CSP entry points (key, hash, cipher, signature and export paths). Wine's own suite is the oracle.
+# Before/after: payload `rsaenhwinetestc` runs this same list on a boot whose system32\rsaenh.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at rsaenh (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: rsaenhwinetest
+description: Wine rsaenh conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests rsaenh && bash tools/payloads/rsaenhwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/rsaenhwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/rsaenhwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/rsaenhwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/rsaenh/rsaenh_winetest.exe
+    dest: bin/rsaenh_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
