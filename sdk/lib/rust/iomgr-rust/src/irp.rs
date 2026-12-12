@@ -1433,6 +1433,8 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     extern "C" {
         fn DbgPrint(format: *const u8, ...) -> u32;
     }
+    // Sampled before the APC lock: its release lowers IRQL, which unlatches the TPR.
+    let (pcr_irql, pcr_latched) = pcr_irql_and_latched();
     let Some((in_progress, pending, previous_irql, apcs_disabled)) = iop_irp_apc_queued_here(irp) else {
         return;
     };
@@ -1441,7 +1443,7 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         return;
     }
     DbgPrint(
-        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u, thread %p cpu %u, if %u, insert 0x%08x)\n\0".as_ptr(),
+        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u, thread %p cpu %u, if %u, insert 0x%08x, pcr irql %u latched %u)\n\0".as_ptr(),
         &raw const (*driver).DriverName,
         status,
         irp,
@@ -1457,11 +1459,29 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         // KiInsertQueueApc's breadcrumb (apc.rs): path, inserting cpu, NextProcessor, State.
         // The APC is still queued, so the IRP holding it is live.
         (*irp).Tail.Apc.SpareLong0,
+        pcr_irql,
+        pcr_latched,
     );
     // Who completed it, and on which CPU: this thread (its own APC interrupt was lost) or
     // another (a completion racing a non-PENDING return, or its IPI still in flight).
     if irp_trace_armed() {
         irp_trace_report(irp);
+    }
+}
+
+/// i386's lazy-IRQL APIC HAL keeps the soft IRQL in Pcr->Irql and the IRQL latched in
+/// the hardware TPR in Pcr->IRR. Latched above the soft IRQL means the APIC still masks
+/// what the soft IRQL allows: a pending APC self-interrupt then waits at "IRQL 0".
+/// Elsewhere: (soft IRQL, 0xff).
+fn pcr_irql_and_latched() -> (u32, u32) {
+    #[cfg(target_arch = "x86")]
+    unsafe {
+        let pcr = ntkrnl_sys::inline::ke::KeGetPcr();
+        ((*pcr).Irql as u32, (*pcr).IRR)
+    }
+    #[cfg(not(target_arch = "x86"))]
+    unsafe {
+        (KeGetCurrentIrql() as u32, 0xff)
     }
 }
 
