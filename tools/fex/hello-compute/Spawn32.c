@@ -39,6 +39,10 @@
  *   6  CreateRemoteThread into the RUNNING child      (the other half of task #64)
  *   7  that injected thread runs to completion        (it was initialised, not just created)
  *   9  (x86-64 only) a 32-bit child runs to its exit code   (syswow64\hello32)
+ *  15  %windir%\system32\cmd.exe /c exit 7 returns 7         (a system program, by
+ *      its system32 path: from the 32-bit build WoW64 redirects that to syswow64, so
+ *      it fails with "file not found" unless cmd.exe has an i386 twin there. vdmprobe
+ *      found exactly that gap 2026-12-12; every `.bat` and system() call goes this way)
  *
  * Rung 3 is worth its own code because it is a SECOND cross-process operation
  * on a different syscall (NtResumeThread, not NtCreateThread): if rung 1 is
@@ -68,6 +72,7 @@
 #define S64_FAIL_BAGGAGE   0xBAED /* x86-64 only: a native kernel32/msvcrt is mapped in this process */
 #define S64_FAIL_NATIVE    0xBAEE /* x86-64 only: native child xinject (threads INTO this process) failed */
 #define S64_FAIL_KILL      0xBAEF /* x86-64 only: TerminateProcess did not end a spinning guest child */
+#define S32_FAIL_CMD       0xBAE9 /* rung 15: system32\cmd.exe /c exit 7 did not return 7 */
 #define S32_CHILD_MAGIC    0x0C41 /* child saw the remote thread's signal */
 #define S32_CHILD_NOSIGNAL 0x0C42 /* child ran but nothing ever signalled it */
 #define S32_REMOTE_MAGIC   0x0DEF /* what the injected thread returns */
@@ -272,7 +277,6 @@ static DWORD RunChild(void)
     return S32_CHILD_MAGIC;
 }
 
-#ifdef _WIN64
 /* Start <windir><Rel><Args>. FALSE (and said why) if it could not be. */
 static BOOL StartForeignChild(const WCHAR *Rel, const WCHAR *Args, PROCESS_INFORMATION *pi)
 {
@@ -327,6 +331,8 @@ static int RunForeignChild(const WCHAR *Rel, const WCHAR *Args, DWORD Want)
     }
     return 0;
 }
+
+#ifdef _WIN64
 
 /* Rung 10: CreateRemoteThread from this x86-64 process into a RUNNING 32-bit
  * one -- the 32-bit build of this very file in its child role, whose
@@ -811,6 +817,11 @@ static DWORD RunParent(void)
     /* READY dies with its last handle, so a later child (rung 10) creates a
      * fresh, unsignalled one instead of finding this child's still set. */
     CloseHandle(hReady);
+    /* rung 15, both widths: a system program by its system32 path, as a `.bat`
+     * association or system() names it. */
+    if (RunForeignChild(L"\\system32\\cmd.exe", L" /c exit 7", 7) != 0)
+        return S32_FAIL_CMD;
+    Say("[spawn32] rung15 system32\\cmd.exe /c exit 7 returned 7 OK\n");
 #ifdef _WIN64
     /* rungs 8-9, x86-64 only: children of the OTHER machines. Under FEX on
      * arm64 the x86-64 kernel32's initial-thread CONTEXT names its own x86-64
