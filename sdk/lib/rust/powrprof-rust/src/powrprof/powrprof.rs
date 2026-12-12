@@ -174,7 +174,9 @@ unsafe extern "C" fn CreatePwrProfSemaphoreSecurity(
     let mut RelSDSize: ULONG = 0;
     let mut AbsSd: _SECURITY_DESCRIPTOR = core::mem::zeroed();
     static mut NtAuthority: SID_IDENTIFIER_AUTHORITY = SID_IDENTIFIER_AUTHORITY {
-        Value: [(SECURITY_NT_AUTHORITY as u8)],
+        // SECURITY_NT_AUTHORITY is the initializer {0,0,0,0,0,5} (winnt.h); the prelude's
+        // generated `SECURITY_NT_AUTHORITY: i32 = 5` is only its last byte.
+        Value: [0, 0, 0, 0, 0, 5],
     };
 
     if AllocateAndInitializeSid(
@@ -483,6 +485,8 @@ pub unsafe extern "system" fn CanUserWritePwrScheme() -> BOOLEAN {
     let mut hKey: HKEY = core::ptr::null_mut();
     let mut Ret: LONG = 0;
 
+    TRACE!("()\n");
+
     Ret = RegOpenKeyExW(
         HKEY_LOCAL_MACHINE,
         core::ptr::addr_of!(szPowerCfgSubKey) as LPCWSTR,
@@ -491,6 +495,7 @@ pub unsafe extern "system" fn CanUserWritePwrScheme() -> BOOLEAN {
         core::ptr::addr_of_mut!(hKey),
     ) as LONG;
     if Ret != ERROR_SUCCESS as LONG {
+        TRACE!("RegOpenKeyEx failed: %d\n", Ret);
         SetLastError(Ret as DWORD);
         return FALSE as BOOLEAN;
     }
@@ -503,7 +508,7 @@ pub unsafe extern "system" fn CanUserWritePwrScheme() -> BOOLEAN {
 pub unsafe extern "system" fn DeletePwrScheme(uiIndex: UINT) -> BOOLEAN {
     let mut Buf: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut Current: UINT = 0;
-    let mut Err: LONG = 0;
+    let mut Err_0: LONG = 0;
 
     swprintf(
         core::ptr::addr_of_mut!(Buf) as *mut WCHAR,
@@ -520,19 +525,20 @@ pub unsafe extern "system" fn DeletePwrScheme(uiIndex: UINT) -> BOOLEAN {
         return (FALSE) as BOOLEAN;
     }
 
-    Err = RegDeleteKey(
+    Err_0 = RegDeleteKey(
         HKEY_CURRENT_USER,
         core::ptr::addr_of!(Buf) as LPCTSTR,
     ) as LONG;
-    if Err != (ERROR_SUCCESS as LONG) {
-        SetLastError((Err) as DWORD);
+    if Err_0 != (ERROR_SUCCESS as LONG) {
+        TRACE!("RegDeleteKey failed: %d\n", Err_0);
+        SetLastError((Err_0) as DWORD);
         return (FALSE) as BOOLEAN;
     }
 
     return (TRUE) as BOOLEAN;
 }
 
-unsafe extern "C" fn POWRPROF_GetUserPowerPolicy(mut szNum: LPWSTR, mut puserPwrPolicy: PUSER_POWER_POLICY, mut cchName: DWORD, mut szName: LPWSTR, mut cchDesc: DWORD, mut szDesc: LPWSTR) -> BOOLEAN {
+unsafe extern "C" fn POWRPROF_GetUserPowerPolicy(mut szNum: LPWSTR, mut puserPwrPolicy: PUSER_POWER_POLICY, mut cchName: DWORD, mut szName_local: LPWSTR, mut cchDesc: DWORD, mut szDesc: LPWSTR) -> BOOLEAN {
     let mut hSubKey: HKEY = core::ptr::null_mut();
     let mut dwSize: DWORD = 0;
     let mut Err_0: LONG = 0;
@@ -554,56 +560,55 @@ unsafe extern "C" fn POWRPROF_GetUserPowerPolicy(mut szNum: LPWSTR, mut puserPwr
         return (FALSE) as BOOLEAN;
     }
 
-    dwSize = cchName.wrapping_mul(core::mem::size_of::<WCHAR>() as DWORD);
-    Err_0 = RegQueryValueExW(
-        hSubKey,
-        RUSTCONV_WSTR_76E480513E2C.as_ptr(),
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        szName_local as LPBYTE,
-        core::ptr::addr_of_mut!(dwSize),
-    );
-    if Err_0 != (ERROR_SUCCESS as LONG) {
-        ERR!("RegQueryValueExW failed: %d\n", Err_0);
-        SetLastError(Err_0 as DWORD);
-        break 'cleanup_block;
+    'cleanup_block: {
+        dwSize = cchName.wrapping_mul(core::mem::size_of::<WCHAR>() as DWORD);
+        Err_0 = RegQueryValueExW(
+            hSubKey,
+            RUSTCONV_WSTR_76E480513E2C.as_ptr(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            szName_local as LPBYTE,
+            core::ptr::addr_of_mut!(dwSize),
+        );
+        if Err_0 != (ERROR_SUCCESS as LONG) {
+            ERR!("RegQueryValueExW failed: %d\n", Err_0);
+            SetLastError(Err_0 as DWORD);
+            break 'cleanup_block;
+        }
+
+        dwSize = cchDesc.wrapping_mul(core::mem::size_of::<WCHAR>() as DWORD);
+        Err_0 = RegQueryValueExW(
+            hSubKey,
+            RUSTCONV_WSTR_6AC123285056.as_ptr(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            szDesc as LPBYTE,
+            core::ptr::addr_of_mut!(dwSize),
+        );
+        if Err_0 != (ERROR_SUCCESS as LONG) {
+            ERR!("RegQueryValueExW failed: %d\n", Err_0);
+            SetLastError(Err_0 as DWORD);
+            break 'cleanup_block;
+        }
+
+        dwSize = core::mem::size_of::<USER_POWER_POLICY>() as DWORD;
+        Err_0 = RegQueryValueExW(
+            hSubKey,
+            RUSTCONV_WSTR_609BB1ED7660.as_ptr(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            puserPwrPolicy as LPBYTE,
+            core::ptr::addr_of_mut!(dwSize),
+        );
+        if Err_0 != (ERROR_SUCCESS as LONG) {
+            ERR!("RegQueryValueExW failed: %d\n", Err_0);
+            SetLastError(Err_0 as DWORD);
+            break 'cleanup_block;
+        }
+
+        bRet = (TRUE) as BOOL;
     }
 
-    dwSize = cchDesc.wrapping_mul(core::mem::size_of::<WCHAR>() as DWORD);
-    Err_0 = RegQueryValueExW(
-        hSubKey,
-        RUSTCONV_WSTR_6AC123285056.as_ptr(),
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        szDesc as LPBYTE,
-        core::ptr::addr_of_mut!(dwSize),
-    );
-    if Err_0 != (ERROR_SUCCESS as LONG) {
-        ERR!("RegQueryValueExW failed: %d\n", Err_0);
-        SetLastError(Err_0 as DWORD);
-        break 'cleanup_block;
-    }
-
-    dwSize = core::mem::size_of::<USER_POWER_POLICY>() as DWORD;
-    Err_0 = RegQueryValueExW(
-        hSubKey,
-        RUSTCONV_WSTR_609BB1ED7660.as_ptr(),
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        puserPwrPolicy as LPBYTE,
-        core::ptr::addr_of_mut!(dwSize),
-    );
-    if Err_0 != (ERROR_SUCCESS as LONG) {
-        ERR!("RegQueryValueExW failed: %d\n", Err_0);
-        SetLastError(Err_0 as DWORD);
-        break 'cleanup_block;
-    }
-
-    bRet = (TRUE) as BOOL;
-
-    // Labeled block so the `goto cleanup` jumps above land on the shared tail.
-    // (Replaced below; see cleanup label.)
-    let _ = 0;
     // cleanup:
     RegCloseKey(hSubKey);
 
@@ -659,14 +664,14 @@ pub unsafe extern "system" fn EnumPwrSchemes(
     lParam: LPARAM,
 ) -> BOOLEAN {
     let mut hKey: HKEY = core::ptr::null_mut();
-    let mut Err: LONG = 0;
+    let mut Err_0: LONG = 0;
     let mut dwSize: DWORD = 0;
     let mut dwNameSize: DWORD = MAX_PATH;
     let mut dwDescSize: DWORD = MAX_PATH;
     let mut dwIndex: DWORD = 0;
     let mut szNum: [WCHAR; 3 + 1] =
         [0; 3 + 1];
-    let mut szName: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut szName_local: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut szDesc: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut PwrPolicy: POWER_POLICY = core::mem::zeroed();
     let mut userPwrPolicy: USER_POWER_POLICY = core::mem::zeroed();
@@ -678,16 +683,16 @@ pub unsafe extern "system" fn EnumPwrSchemes(
         return (FALSE) as BOOLEAN;
     }
 
-    Err = RegOpenKeyExW(
+    Err_0 = RegOpenKeyExW(
         HKEY_CURRENT_USER,
         RUSTCONV_WSTR_95301FE54B83.as_ptr(),
         0,
         KEY_READ,
         core::ptr::addr_of_mut!(hKey),
     );
-    if Err != (ERROR_SUCCESS as LONG) {
-        ERR!("RegOpenKeyW failed: %d\n", Err);
-        SetLastError((Err) as DWORD);
+    if Err_0 != (ERROR_SUCCESS as LONG) {
+        ERR!("RegOpenKeyW failed: %d\n", Err_0);
+        SetLastError((Err_0) as DWORD);
         return (FALSE) as BOOLEAN;
     }
 
@@ -785,23 +790,25 @@ pub unsafe extern "system" fn GetActivePwrScheme(puiID: PUINT) -> BOOLEAN {
     let mut hKey: HKEY = core::ptr::null_mut();
     let mut szBuf: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut dwSize: DWORD;
-    let mut Err: LONG;
+    let mut Err_0: LONG;
 
-    Err = RegOpenKeyExW(HKEY_CURRENT_USER, RUSTCONV_WSTR_5D49BF7A122D.as_ptr() as LPCWSTR, 0, KEY_READ, core::ptr::addr_of_mut!(hKey));
-    if Err != (ERROR_SUCCESS as LONG) {
-        ERR!("RegOpenKey failed: %d\n", Err);
-        SetLastError(Err as DWORD);
+    TRACE!("GetActivePwrScheme(%u)", puiID);
+
+    Err_0 = RegOpenKeyExW(HKEY_CURRENT_USER, RUSTCONV_WSTR_5D49BF7A122D.as_ptr() as LPCWSTR, 0, KEY_READ, core::ptr::addr_of_mut!(hKey));
+    if Err_0 != (ERROR_SUCCESS as LONG) {
+        ERR!("RegOpenKey failed: %d\n", Err_0);
+        SetLastError(Err_0 as DWORD);
         return (FALSE) as BOOLEAN;
     }
 
     dwSize = core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>() as DWORD;
-    Err = RegQueryValueExW(hKey, RUSTCONV_WSTR_59679B7C45DC.as_ptr() as LPCWSTR,
+    Err_0 = RegQueryValueExW(hKey, RUSTCONV_WSTR_59679B7C45DC.as_ptr() as LPCWSTR,
                            core::ptr::null_mut(), core::ptr::null_mut(),
                            core::ptr::addr_of_mut!(szBuf) as LPBYTE, core::ptr::addr_of_mut!(dwSize));
-    if Err != (ERROR_SUCCESS as LONG) {
-        ERR!("RegQueryValueEx failed: %d\n", Err);
+    if Err_0 != (ERROR_SUCCESS as LONG) {
+        ERR!("RegQueryValueEx failed: %d\n", Err_0);
         RegCloseKey(hKey);
-        SetLastError(Err as DWORD);
+        SetLastError(Err_0 as DWORD);
         return (FALSE) as BOOLEAN;
     }
 
@@ -839,6 +846,9 @@ pub unsafe extern "system" fn GetCurrentPowerPolicies(
 #[no_mangle]
 pub unsafe extern "system" fn GetPwrCapabilities(lpSystemPowerCapabilities: PSYSTEM_POWER_CAPABILITIES) -> BOOLEAN {
     let mut Status: NTSTATUS = 0;
+
+    TRACE!("(%p)\n", lpSystemPowerCapabilities);
+
     if lpSystemPowerCapabilities.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
         return FALSE as BOOLEAN;
@@ -864,6 +874,8 @@ pub unsafe extern "system" fn GetPwrDiskSpindownRange(RangeMax: PUINT, RangeMin:
     let mut Ret: LONG;
     let mut cbValue: DWORD = core::mem::size_of::<[BYTE; 40 as usize]>() as DWORD;
 
+    TRACE!("(%p, %p)\n", RangeMax, RangeMin);
+
     if RangeMax.is_null() || RangeMin.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
         return FALSE as BOOLEAN;
@@ -881,6 +893,8 @@ pub unsafe extern "system" fn GetPwrDiskSpindownRange(RangeMax: PUINT, RangeMin:
         core::ptr::addr_of_mut!(hKey),
     ) as LONG;
     if Ret != ERROR_SUCCESS as LONG {
+        TRACE!("RegOpenKeyEx failed: %d\n", Ret);
+        TRACE!("Using defaults: 3600, 3\n");
         *RangeMax = 3600 as UINT;
         *RangeMin = 3 as UINT;
         ReleaseSemaphore(
@@ -894,12 +908,14 @@ pub unsafe extern "system" fn GetPwrDiskSpindownRange(RangeMax: PUINT, RangeMin:
     Ret = RegQueryValueExW(
         hKey,
         core::ptr::addr_of!(szDiskMax) as LPCWSTR,
-        0 as DWORD,
-        0 as LPDWORD,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
         core::ptr::addr_of_mut!(lpValue) as LPBYTE,
         core::ptr::addr_of_mut!(cbValue),
     ) as LONG;
     if Ret != ERROR_SUCCESS as LONG {
+        TRACE!("Couldn't open DiskSpinDownMax: %d\n", Ret);
+        TRACE!("Using default: 3600\n");
         *RangeMax = 3600 as UINT;
     } else {
         *RangeMax = _wtoi(core::ptr::addr_of!(lpValue) as LPCWSTR) as UINT;
@@ -910,12 +926,14 @@ pub unsafe extern "system" fn GetPwrDiskSpindownRange(RangeMax: PUINT, RangeMin:
     Ret = RegQueryValueExW(
         hKey,
         core::ptr::addr_of!(szDiskMin) as LPCWSTR,
-        0 as DWORD,
-        0 as LPDWORD,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
         core::ptr::addr_of_mut!(lpValue) as LPBYTE,
         core::ptr::addr_of_mut!(cbValue),
     ) as LONG;
     if Ret != ERROR_SUCCESS as LONG {
+        TRACE!("Couldn't open DiskSpinDownMin: %d\n", Ret);
+        TRACE!("Using default: 3\n");
         *RangeMin = 3 as UINT;
     } else {
         *RangeMin = _wtoi(core::ptr::addr_of!(lpValue) as LPCWSTR) as UINT;
@@ -1050,6 +1068,7 @@ pub unsafe extern "system" fn PowerReadFriendlyName(
 
 #[no_mangle]
 pub unsafe extern "system" fn PowerDeterminePlatformRole() -> POWER_PLATFORM_ROLE {
+    FIXME!("stub\n");
     return PlatformRoleDesktop;
 }
 
@@ -1075,7 +1094,8 @@ pub unsafe extern "system" fn PowerEnumerate(
 
 #[no_mangle]
 pub unsafe extern "system" fn PowerRegisterSuspendResumeNotification(flags: DWORD, recipient: HANDLE, handle: PHPOWERNOTIFY) -> DWORD {
-    *handle = (0xdeadbeef as HPOWERNOTIFY) as PVOID;
+    FIXME!("(0x%08lx,%p,%p) stub!\n", flags, recipient, handle);
+    *handle = 0xdeadbeef_usize as HPOWERNOTIFY;
     return ERROR_SUCCESS as DWORD;
 }
 
@@ -1177,28 +1197,28 @@ pub unsafe extern "system" fn ReadGlobalPwrPolicy(
     let mut glUserPwrPolicy: GLOBAL_USER_POWER_POLICY = core::mem::zeroed();
     let mut hKey: HKEY = core::ptr::null_mut();
     let mut dwSize: DWORD;
-    let mut Err: LONG;
+    let mut Err_0: LONG;
     let mut bRet: BOOL = (FALSE) as BOOL;
 
     ReleaseSemaphore(PPRegSemaphore, 1, core::ptr::null_mut());
 
     // Getting user global power policy
     'cleanup: {
-        Err = RegOpenKeyExW(
+        Err_0 = RegOpenKeyExW(
             HKEY_CURRENT_USER,
             RUSTCONV_WSTR_77E003A4E290.as_ptr(),
             0,
             KEY_READ,
             core::ptr::addr_of_mut!(hKey),
         );
-        if Err != (ERROR_SUCCESS as LONG) {
-            ERR!("RegOpenKeyW failed: %d\n", Err);
-            SetLastError((Err) as DWORD);
+        if Err_0 != (ERROR_SUCCESS as LONG) {
+            ERR!("RegOpenKeyW failed: %d\n", Err_0);
+            SetLastError((Err_0) as DWORD);
             break 'cleanup;
         }
 
         dwSize = core::mem::size_of::<GLOBAL_USER_POWER_POLICY>() as DWORD;
-        Err = RegQueryValueExW(
+        Err_0 = RegQueryValueExW(
             hKey,
             RUSTCONV_WSTR_609BB1ED7660.as_ptr(),
             core::ptr::null_mut(),
@@ -1206,30 +1226,30 @@ pub unsafe extern "system" fn ReadGlobalPwrPolicy(
             core::ptr::addr_of_mut!(glUserPwrPolicy) as LPBYTE,
             core::ptr::addr_of_mut!(dwSize),
         );
-        if Err != (ERROR_SUCCESS as LONG) {
-            ERR!("RegQueryValueExW failed: %d\n", Err);
-            SetLastError((Err) as DWORD);
+        if Err_0 != (ERROR_SUCCESS as LONG) {
+            ERR!("RegQueryValueExW failed: %d\n", Err_0);
+            SetLastError((Err_0) as DWORD);
             break 'cleanup;
         }
 
         RegCloseKey(hKey);
 
         // Getting machine global power policy
-        Err = RegOpenKeyExW(
+        Err_0 = RegOpenKeyExW(
             HKEY_LOCAL_MACHINE,
             RUSTCONV_WSTR_D4A1C6AE553A.as_ptr(),
             0,
             KEY_READ,
             core::ptr::addr_of_mut!(hKey),
         );
-        if Err != (ERROR_SUCCESS as LONG) {
-            ERR!("RegOpenKeyW failed: %d\n", Err);
-            SetLastError((Err) as DWORD);
+        if Err_0 != (ERROR_SUCCESS as LONG) {
+            ERR!("RegOpenKeyW failed: %d\n", Err_0);
+            SetLastError((Err_0) as DWORD);
             break 'cleanup;
         }
 
         dwSize = core::mem::size_of::<GLOBAL_MACHINE_POWER_POLICY>() as DWORD;
-        Err = RegQueryValueExW(
+        Err_0 = RegQueryValueExW(
             hKey,
             RUSTCONV_WSTR_609BB1ED7660.as_ptr(),
             core::ptr::null_mut(),
@@ -1237,9 +1257,9 @@ pub unsafe extern "system" fn ReadGlobalPwrPolicy(
             core::ptr::addr_of_mut!(glMachPwrPolicy) as LPBYTE,
             core::ptr::addr_of_mut!(dwSize),
         );
-        if Err != (ERROR_SUCCESS as LONG) {
-            ERR!("RegQueryValueExW failed: %d\n", Err);
-            SetLastError((Err) as DWORD);
+        if Err_0 != (ERROR_SUCCESS as LONG) {
+            ERR!("RegQueryValueExW failed: %d\n", Err_0);
+            SetLastError((Err_0) as DWORD);
             break 'cleanup;
         }
 
@@ -1413,7 +1433,7 @@ pub unsafe extern "system" fn SetActivePwrScheme(
         }
     }
 
-    return TRUE;
+    return (TRUE) as BOOLEAN;
 }
 
 #[no_mangle]
@@ -1658,7 +1678,7 @@ unsafe extern "C" fn FixSystemPowerState(Psps: PSYSTEM_POWER_STATE, PowerCaps: S
 pub unsafe extern "system" fn ValidatePowerPolicies(pGPP: PGLOBAL_POWER_POLICY, pPP: PPOWER_POLICY) -> BOOLEAN {
     let mut PowerCaps: SYSTEM_POWER_CAPABILITIES = core::mem::zeroed();
     let mut ret: NTSTATUS;
-    let mut old: BOOLEAN;
+    let mut old: BOOLEAN = 0;
 
     RtlAdjustPrivilege(SE_SHUTDOWN_PRIVILEGE as ULONG, TRUE as BOOLEAN, FALSE as BOOLEAN, core::ptr::addr_of_mut!(old));
     ret = NtPowerInformation(SystemPowerCapabilities, core::ptr::null_mut(), 0 as ULONG, core::ptr::addr_of_mut!(PowerCaps) as PVOID, core::mem::size_of::<SYSTEM_POWER_CAPABILITIES>() as ULONG);
@@ -1680,7 +1700,7 @@ pub unsafe extern "system" fn ValidatePowerPolicies(pGPP: PGLOBAL_POWER_POLICY, 
             SetLastError(ERROR_GEN_FAILURE as DWORD);
             return (FALSE) as BOOLEAN;
         }
-        if ((*pGPP).mach.LidOpenWakeDc as ::core::ffi::c_int) < PowerSystemWorking as ::core::ffi::c_int {
+        if ((*pGPP).mach.LidOpenWakeDc as ::core::ffi::c_uint) < PowerSystemWorking as ::core::ffi::c_uint {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
             return (FALSE) as BOOLEAN;
         }
@@ -1692,25 +1712,25 @@ pub unsafe extern "system" fn ValidatePowerPolicies(pGPP: PGLOBAL_POWER_POLICY, 
         /*if ((pGPP->mach.LidOpenWakeDc < PowerSystemWorking) || (pGPP->mach.LidOpenWakeDc >= PowerSystemMaximum))
         {
             SetLastError(ERROR_GEN_FAILURE);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }*/
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pGPP).user.LidCloseAc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pGPP).user.LidCloseDc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pGPP).user.PowerButtonAc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pGPP).user.PowerButtonDc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pGPP).user.SleepButtonAc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pGPP).user.SleepButtonDc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         //Lohnegrim: The BroadcastCapacityResolution presents the Powerlevel in Percent, if invalid set th 100 == FULL
         if (*pGPP).mach.BroadcastCapacityResolution > 100 as ULONG {
@@ -1729,77 +1749,77 @@ pub unsafe extern "system" fn ValidatePowerPolicies(pGPP: PGLOBAL_POWER_POLICY, 
     if !pPP.is_null() {
         if (*pPP).user.Revision != 1 as ULONG || (*pPP).mach.Revision != 1 as ULONG {
             SetLastError(ERROR_REVISION_MISMATCH as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
 
         //Lohnegrim: unneeded
         //if (pPP->mach.MinSleepAc < PowerSystemWorking)
         //{
         //    SetLastError(ERROR_GEN_FAILURE);
-        //    return FALSE;
+        //    return (FALSE) as BOOLEAN;
         //}
         if (*pPP).mach.MinSleepAc as ::core::ffi::c_int >= PowerSystemShutdown as ::core::ffi::c_int {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         //Lohnegrim: unneeded
         //if (pPP->mach.MinSleepDc < PowerSystemWorking)
         //{
         //    SetLastError(ERROR_GEN_FAILURE);
-        //    return FALSE;
+        //    return (FALSE) as BOOLEAN;
         //}
         if (*pPP).mach.MinSleepDc as ::core::ffi::c_int >= PowerSystemShutdown as ::core::ffi::c_int {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if (*pPP).mach.ReducedLatencySleepAc as ::core::ffi::c_int == PowerSystemUnspecified as ::core::ffi::c_int {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if (*pPP).mach.ReducedLatencySleepAc as ::core::ffi::c_int > PowerSystemShutdown as ::core::ffi::c_int {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if ((*pPP).mach.ReducedLatencySleepDc as ::core::ffi::c_int) < PowerSystemWorking as ::core::ffi::c_int {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if (*pPP).mach.ReducedLatencySleepDc as ::core::ffi::c_int > PowerSystemShutdown as ::core::ffi::c_int {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
 
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pPP).mach.OverThrottledAc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pPP).mach.OverThrottledDc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pPP).user.IdleAc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if CheckPowerActionPolicy(core::ptr::addr_of_mut!((*pPP).user.IdleDc), PowerCaps) == 0 {
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         if ((*pPP).user.MaxSleepAc as ::core::ffi::c_uint) < PowerSystemWorking as ::core::ffi::c_uint {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         //Lohnegrim: unneeded
         /*if ((int)pPP->user.MaxSleepAc > PowerSystemShutdown)
         {
             SetLastError(ERROR_GEN_FAILURE);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }*/
         if ((*pPP).user.MaxSleepDc as ::core::ffi::c_uint) < PowerSystemWorking as ::core::ffi::c_uint {
             SetLastError(ERROR_GEN_FAILURE as DWORD);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }
         //Lohnegrim: unneeded
         /*if ((int)pPP->user.MaxSleepDc >= PowerSystemShutdown)
         {
             SetLastError(ERROR_GEN_FAILURE);
-            return FALSE;
+            return (FALSE) as BOOLEAN;
         }*/
         if PowerCaps.SystemS1 != 0 {
             (*pPP).mach.MinSleepAc = PowerSystemSleeping1;
@@ -1831,7 +1851,7 @@ pub unsafe extern "system" fn ValidatePowerPolicies(pGPP: PGLOBAL_POWER_POLICY, 
     }
 
     SetLastError(ERROR_SUCCESS as DWORD);
-    return TRUE;
+    return (TRUE) as BOOLEAN;
 }
 
 #[no_mangle]
@@ -1879,11 +1899,11 @@ pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpv
     match fdwReason {
         DLL_PROCESS_ATTACH => {
             let mut hKey: HKEY = core::ptr::null_mut();
-            let mut Err: LONG = 0;
+            let mut Err_0: LONG = 0;
 
             DisableThreadLibraryCalls(hinstDLL as HMODULE);
 
-            Err = RegOpenKeyExW(
+            Err_0 = RegOpenKeyExW(
                 HKEY_LOCAL_MACHINE,
                 core::ptr::addr_of!(szPowerCfgSubKey) as LPCWSTR,
                 0,
@@ -1891,12 +1911,13 @@ pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpv
                 core::ptr::addr_of_mut!(hKey),
             ) as LONG;
 
-            if Err != ERROR_SUCCESS as LONG {
+            if Err_0 != ERROR_SUCCESS as LONG {
+                TRACE!("Couldn't open registry key HKLM\\%s, using some sane(?) defaults\n", debugstr_w(core::ptr::addr_of!(szPowerCfgSubKey) as LPCWSTR));
             } else {
                 let mut lpValue: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
                 let mut cbValue: DWORD = core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>() as DWORD;
 
-                Err = RegQueryValueExW(
+                Err_0 = RegQueryValueExW(
                     hKey,
                     core::ptr::addr_of!(szLastID) as LPCWSTR,
                     core::ptr::null_mut(),
@@ -1904,9 +1925,10 @@ pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpv
                     core::ptr::addr_of_mut!(lpValue) as LPBYTE,
                     core::ptr::addr_of_mut!(cbValue),
                 ) as LONG;
-                if Err == ERROR_SUCCESS as LONG {
+                if Err_0 == ERROR_SUCCESS as LONG {
                     g_LastID = _wtoi(core::ptr::addr_of_mut!(lpValue) as *mut WCHAR) as UINT;
                 } else {
+                    TRACE!("Couldn't open registry entry HKLM\\%s\\LastID, using some sane(?) defaults\n", debugstr_w(core::ptr::addr_of!(szPowerCfgSubKey) as LPCWSTR));
                 }
                 RegCloseKey(hKey);
             }

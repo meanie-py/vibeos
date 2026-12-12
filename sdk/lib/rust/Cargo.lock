@@ -178,7 +178,7 @@ dependencies = [
 name = "actxprxy-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -8257,7 +8257,7 @@ dependencies = [
 name = "powrprof-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
