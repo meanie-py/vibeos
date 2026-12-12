@@ -962,10 +962,10 @@ unsafe extern "C" fn DocHostContainer_set_url(iface: *mut DocHost, url: *const W
 
 unsafe extern "C" fn create_ie(ret_obj: *mut *mut InternetExplorer) -> HRESULT {
     let mut ret: *mut InternetExplorer = ::core::ptr::null_mut::<InternetExplorer>();
-    ret = calloc(
-        1 as size_t,
-        1 as size_t,
-    ) as *mut InternetExplorer;
+    // C: calloc(1, sizeof(InternetExplorer)). The translation had `calloc(1, 1)` (the seal
+    // token for the count landed in the size slot): a one-byte object that DocHost_Init
+    // overran, so the out-of-process InternetExplorer server died on its first COM call.
+    ret = calloc(1 as size_t, core::mem::size_of::<InternetExplorer>() as size_t) as *mut InternetExplorer;
     if ret.is_null() {
         return E_OUTOFMEMORY;
     }
