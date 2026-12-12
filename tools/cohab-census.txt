@@ -1826,6 +1826,7 @@ dll/win32/mpr/CMakeLists.txt	1	# wnet.c # replaced by Rust (sdk/lib/rust/mpr-rus
 dll/win32/mprapi/CMakeLists.txt	1	# functions deterministically for $0. mprapi.c is commented out below and kept on disk per
 dll/win32/mprapi/CMakeLists.txt	1	# mprapi.c → mprapi-rust
 dll/win32/mprapi/CMakeLists.txt	1	# mprapi.c)
+dll/win32/msacm32.drv/CMakeLists.txt	1	# wavemap.c # replaced by Rust (sdk/lib/rust/msacm32drv-rust/src/msacm32drv/wavemap.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# driver.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/driver.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/filter.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# format.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/format.rs)

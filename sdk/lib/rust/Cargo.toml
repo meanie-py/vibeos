@@ -1517,6 +1517,7 @@ members = [
     "hnetcfg-rust",
     "inetcomm-rust",
     "d3dx9_36-rust",
+    "msacm32drv-rust",
     "l3codeca-rust",
     "msgsm32-rust",
     "msadp32-rust",
