@@ -22,6 +22,7 @@ pub const NAMES: &[&str] = &[
     "strip-msvc-cmake",
     "cohab-census",
     "port-audit",
+    "unsafe-census",
     "apply-rustc-suggestions",
     "warning-census",
     "rank-unused-assignments",
@@ -36,6 +37,10 @@ pub const NAMES: &[&str] = &[
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
+    if let Some(at) = args.iter().position(|a| a == "unsafe-census") {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        return vibeos_codegen::unsafe_census::cli(&root, &args[at + 1..]);
+    }
     if args.iter().any(|a| a == "strip-msvc-cmake") {
         return strip(args);
     }
