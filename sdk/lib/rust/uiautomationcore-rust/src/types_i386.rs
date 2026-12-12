@@ -13394,9 +13394,5 @@ unsafe extern "C" {
 pub struct _NDR_PROC_CONTEXT {
     pub _address: u8,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct uia_provider_thread_map_entry {
-    pub _address: u8,
-}
+use crate::prelude::uia_provider_thread_map_entry; // whole in the TU that defines it (port resolve)
 use crate::uiautomationcore::uia_event::uia_event_map_entry; // whole in the TU that defines it (port resolve)

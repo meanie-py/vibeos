@@ -102,8 +102,9 @@ static mut psclsid_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SEC
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed_10 {
-            Spare: [0; 1] },
+        // C: `{ (DWORD_PTR)(__FILE__ ": cs") }` (WineDebugString); a pointer-to-integer cast is not
+        // const-evaluable in Rust, so the debug name is left zero. Only debug output reads it.
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
 static mut cs_registered_ps: CRITICAL_SECTION = unsafe {
@@ -134,8 +135,9 @@ static mut registered_classes_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_C
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed_10 {
-            Spare: [0; 1] },
+        // C: `{ (DWORD_PTR)(__FILE__ ": cs") }` (WineDebugString); a pointer-to-integer cast is not
+        // const-evaluable in Rust, so the debug name is left zero. Only debug output reads it.
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
 static mut registered_classes_cs: CRITICAL_SECTION = unsafe {
@@ -557,7 +559,7 @@ unsafe extern "C" fn get_spy_entry(
 }
 
 unsafe extern "C" fn create_key(retkey: *mut HKEY, access: ACCESS_MASK, attr: *const _OBJECT_ATTRIBUTES) -> NTSTATUS {
-    let mut status: NTSTATUS = NtCreateKey(retkey as PHANDLE, access, attr, 0, core::ptr::null::<_UNICODE_STRING>(), 0, core::ptr::null_mut::<ULONG>());
+    let mut status: NTSTATUS = NtCreateKey(retkey as PHANDLE, access, attr as *mut _OBJECT_ATTRIBUTES, 0, core::ptr::null_mut::<_UNICODE_STRING>(), 0, core::ptr::null_mut::<ULONG>());
 
     if status == STATUS_OBJECT_NAME_NOT_FOUND {
         let mut subkey: HANDLE = core::ptr::null_mut::<core::ffi::c_void>();
@@ -584,7 +586,7 @@ unsafe extern "C" fn create_key(retkey: *mut HKEY, access: ACCESS_MASK, attr: *c
         while i < len {
             str_.Buffer = buffer.offset(pos as isize) as PWSTR;
             str_.Length = (i.wrapping_sub(pos) as usize).wrapping_mul(core::mem::size_of::<WCHAR>()) as USHORT;
-            status = NtCreateKey(&raw mut subkey, access, &raw mut attr2, 0, core::ptr::null::<_UNICODE_STRING>(), 0, core::ptr::null_mut::<ULONG>());
+            status = NtCreateKey(&raw mut subkey, access, &raw mut attr2, 0, core::ptr::null_mut::<_UNICODE_STRING>(), 0, core::ptr::null_mut::<ULONG>());
             if attr2.RootDirectory != (*attr).RootDirectory {
                 NtClose(attr2.RootDirectory);
             }
@@ -602,7 +604,7 @@ unsafe extern "C" fn create_key(retkey: *mut HKEY, access: ACCESS_MASK, attr: *c
         }
         str_.Buffer = buffer.offset(pos as isize) as PWSTR;
         str_.Length = (i.wrapping_sub(pos) as usize).wrapping_mul(core::mem::size_of::<WCHAR>()) as USHORT;
-        status = NtCreateKey(retkey as PHANDLE, access, &raw mut attr2, 0, core::ptr::null::<_UNICODE_STRING>(), 0, core::ptr::null_mut::<ULONG>());
+        status = NtCreateKey(retkey as PHANDLE, access, &raw mut attr2, 0, core::ptr::null_mut::<_UNICODE_STRING>(), 0, core::ptr::null_mut::<ULONG>());
         if attr2.RootDirectory != (*attr).RootDirectory {
             NtClose(attr2.RootDirectory);
         }
@@ -924,7 +926,7 @@ unsafe extern "C" fn impl_from_IGlobalOptions(iface: *mut IGlobalOptions) -> *mu
 }
 
 unsafe extern "system" fn global_options_QueryInterface(iface: *mut IGlobalOptions, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualGUID!(&IID_IGlobalOptions, riid) != false || IsEqualGUID!(&IID_IUnknown, riid) != false {
+    if IsEqualGUID!(&raw const IID_IGlobalOptions, riid) != false || IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -1046,83 +1048,86 @@ pub unsafe extern "system" fn FreePropVariantArray(count: ULONG, rgvars: *mut PR
 }
 
 unsafe extern "C" fn propvar_validatetype(vt: VARTYPE) -> HRESULT {
-    match vt as i32 {
-        VT_EMPTY
-        | VT_NULL
-        | VT_I1
-        | VT_I2
-        | VT_I4
-        | VT_I8
-        | VT_R4
-        | VT_R8
-        | VT_CY
-        | VT_DATE
-        | VT_BSTR
-        | VT_ERROR
-        | VT_BOOL
-        | VT_DECIMAL
-        | VT_UI1
-        | VT_UI2
-        | VT_UI4
-        | VT_UI8
-        | VT_INT
-        | VT_UINT
-        | VT_LPSTR
-        | VT_LPWSTR
-        | VT_FILETIME
-        | VT_BLOB
-        | VT_DISPATCH
-        | VT_UNKNOWN
-        | VT_STREAM
-        | VT_STORAGE
-        | VT_STREAMED_OBJECT
-        | VT_STORED_OBJECT
-        | VT_BLOB_OBJECT
-        | VT_CF
-        | VT_CLSID
-        | (VT_I1 | VT_VECTOR)
-        | (VT_I2 | VT_VECTOR)
-        | (VT_I4 | VT_VECTOR)
-        | (VT_I8 | VT_VECTOR)
-        | (VT_R4 | VT_VECTOR)
-        | (VT_R8 | VT_VECTOR)
-        | (VT_CY | VT_VECTOR)
-        | (VT_DATE | VT_VECTOR)
-        | (VT_BSTR | VT_VECTOR)
-        | (VT_ERROR | VT_VECTOR)
-        | (VT_BOOL | VT_VECTOR)
-        | (VT_VARIANT | VT_VECTOR)
-        | (VT_UI1 | VT_VECTOR)
-        | (VT_UI2 | VT_VECTOR)
-        | (VT_UI4 | VT_VECTOR)
-        | (VT_UI8 | VT_VECTOR)
-        | (VT_LPSTR | VT_VECTOR)
-        | (VT_LPWSTR | VT_VECTOR)
-        | (VT_FILETIME | VT_VECTOR)
-        | (VT_CF | VT_VECTOR)
-        | (VT_CLSID | VT_VECTOR)
-        | (VT_ARRAY | VT_I1)
-        | (VT_ARRAY | VT_UI1)
-        | (VT_ARRAY | VT_I2)
-        | (VT_ARRAY | VT_UI2)
-        | (VT_ARRAY | VT_I4)
-        | (VT_ARRAY | VT_UI4)
-        | (VT_ARRAY | VT_INT)
-        | (VT_ARRAY | VT_UINT)
-        | (VT_ARRAY | VT_R4)
-        | (VT_ARRAY | VT_R8)
-        | (VT_ARRAY | VT_CY)
-        | (VT_ARRAY | VT_DATE)
-        | (VT_ARRAY | VT_BSTR)
-        | (VT_ARRAY | VT_BOOL)
-        | (VT_ARRAY | VT_DECIMAL)
-        | (VT_ARRAY | VT_DISPATCH)
-        | (VT_ARRAY | VT_UNKNOWN)
-        | (VT_ARRAY | VT_ERROR)
-        | (VT_ARRAY | VT_VARIANT) => {
-            return S_OK;
-        }
-        _ => {}
+    // C: one `switch` whose labels include `case VT_I1|VT_VECTOR:` -- ONE value, the OR. As a
+    // Rust `match` arm, `VT_I1 | VT_VECTOR` is an or-PATTERN matching either constant alone
+    // (so plain VT_VECTOR was accepted, and VT_I1|VT_VECTOR rejected). Compare values instead.
+    const VALID: [i32; 73] = [
+        VT_EMPTY,
+        VT_NULL,
+        VT_I1,
+        VT_I2,
+        VT_I4,
+        VT_I8,
+        VT_R4,
+        VT_R8,
+        VT_CY,
+        VT_DATE,
+        VT_BSTR,
+        VT_ERROR,
+        VT_BOOL,
+        VT_DECIMAL,
+        VT_UI1,
+        VT_UI2,
+        VT_UI4,
+        VT_UI8,
+        VT_INT,
+        VT_UINT,
+        VT_LPSTR,
+        VT_LPWSTR,
+        VT_FILETIME,
+        VT_BLOB,
+        VT_DISPATCH,
+        VT_UNKNOWN,
+        VT_STREAM,
+        VT_STORAGE,
+        VT_STREAMED_OBJECT,
+        VT_STORED_OBJECT,
+        VT_BLOB_OBJECT,
+        VT_CF,
+        VT_CLSID,
+        VT_I1 | VT_VECTOR,
+        VT_I2 | VT_VECTOR,
+        VT_I4 | VT_VECTOR,
+        VT_I8 | VT_VECTOR,
+        VT_R4 | VT_VECTOR,
+        VT_R8 | VT_VECTOR,
+        VT_CY | VT_VECTOR,
+        VT_DATE | VT_VECTOR,
+        VT_BSTR | VT_VECTOR,
+        VT_ERROR | VT_VECTOR,
+        VT_BOOL | VT_VECTOR,
+        VT_VARIANT | VT_VECTOR,
+        VT_UI1 | VT_VECTOR,
+        VT_UI2 | VT_VECTOR,
+        VT_UI4 | VT_VECTOR,
+        VT_UI8 | VT_VECTOR,
+        VT_LPSTR | VT_VECTOR,
+        VT_LPWSTR | VT_VECTOR,
+        VT_FILETIME | VT_VECTOR,
+        VT_CF | VT_VECTOR,
+        VT_CLSID | VT_VECTOR,
+        VT_ARRAY | VT_I1,
+        VT_ARRAY | VT_UI1,
+        VT_ARRAY | VT_I2,
+        VT_ARRAY | VT_UI2,
+        VT_ARRAY | VT_I4,
+        VT_ARRAY | VT_UI4,
+        VT_ARRAY | VT_INT,
+        VT_ARRAY | VT_UINT,
+        VT_ARRAY | VT_R4,
+        VT_ARRAY | VT_R8,
+        VT_ARRAY | VT_CY,
+        VT_ARRAY | VT_DATE,
+        VT_ARRAY | VT_BSTR,
+        VT_ARRAY | VT_BOOL,
+        VT_ARRAY | VT_DECIMAL,
+        VT_ARRAY | VT_DISPATCH,
+        VT_ARRAY | VT_UNKNOWN,
+        VT_ARRAY | VT_ERROR,
+        VT_ARRAY | VT_VARIANT,
+    ];
+    if VALID.contains(&(vt as i32)) {
+        return S_OK;
     }
     WARN!("Bad type %d\n", vt as core::ffi::c_uint);
     return STG_E_INVALIDPARAMETER;
@@ -1232,7 +1237,7 @@ pub unsafe extern "system" fn PropVariantClear(pvar: *mut PROPVARIANT) -> HRESUL
                     }
                     _ => {}
                 }
-                if (*pvar).vt & !VT_VECTOR != 0 {
+                if (*pvar).vt as i32 & !VT_VECTOR != 0 {
                     // pick an arbitrary VT_VECTOR structure - they all have the same
                     // memory layout
                     CoTaskMemFree((*pvar).__bindgen_anon_1.capropvar.pElems as *mut core::ffi::c_void);
@@ -2247,15 +2252,15 @@ unsafe extern "C" fn com_get_class_object(
     }
 
     if clscontext & CLSCTX_INPROC_SERVER != 0 {
-        if ((IsEqualCLSID!(rclsid, &CLSID_InProcFreeMarshaler)) != 0)
-            || ((IsEqualCLSID!(rclsid, &CLSID_GlobalOptions)) != 0)
+        if ((IsEqualCLSID!(rclsid, &raw const CLSID_InProcFreeMarshaler)) != 0)
+            || ((IsEqualCLSID!(rclsid, &raw const CLSID_GlobalOptions)) != 0)
             || (clscontext & CLSCTX_APPCONTAINER == 0
-                && ((IsEqualCLSID!(rclsid, &CLSID_ManualResetEvent)) != 0))
-            || ((IsEqualCLSID!(rclsid, &CLSID_StdGlobalInterfaceTable)) != 0)
+                && ((IsEqualCLSID!(rclsid, &raw const CLSID_ManualResetEvent)) != 0))
+            || ((IsEqualCLSID!(rclsid, &raw const CLSID_StdGlobalInterfaceTable)) != 0)
         {
             apartment_release(apt);
 
-            if ((IsEqualCLSID!(rclsid, &CLSID_GlobalOptions)) != 0) {
+            if ((IsEqualCLSID!(rclsid, &raw const CLSID_GlobalOptions)) != 0) {
                 return get_builtin_class_factory(rclsid, riid, obj);
             } else {
                 return Ole32DllGetClassObject(rclsid, riid, obj);
@@ -2468,8 +2473,9 @@ pub unsafe extern "system" fn CoGetClassObject(
     server_info: *mut COSERVERINFO,
     riid: REFIID,
     obj: *mut *mut core::ffi::c_void,
-) -> DECLSPEC_HOTPATCH {
-    // TRACE("%s, %#lx, %s\n", debugstr_guid(rclsid), clscontext, debugstr_guid(riid));
+) -> HRESULT {
+    // C: `HRESULT WINAPI DECLSPEC_HOTPATCH CoGetClassObject(..)`; the hotpatch prologue has no Rust form.
+    TRACE!("%s, %#lx, %s\n", debugstr_guid(rclsid), clscontext, debugstr_guid(riid));
     com_get_class_object(rclsid, clscontext, server_info, riid, obj)
 }
 
@@ -2561,7 +2567,7 @@ pub unsafe extern "system" fn CoRevokeInitializeSpy(cookie: ULARGE_INTEGER) -> H
     let mut spy: *mut init_spy = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    if (*cookie.u.as_ref()).__bindgen_anon_1.HighPart != GetCurrentThreadId() {
+    if cookie.u.HighPart != GetCurrentThreadId() {
         return E_INVALIDARG;
     }
 
@@ -3243,7 +3249,7 @@ unsafe extern "C" fn unlock_init_spies(tlsdata: *mut tlsdata) {
 
     spy = ((*tlsdata).spies.next as *mut u8).offset(-(core::mem::offset_of!(init_spy, entry) as isize)) as *mut init_spy;
     next = ((*spy).entry.next as *mut u8).offset(-(core::mem::offset_of!(init_spy, entry) as isize)) as *mut init_spy;
-    while !core::ptr::addr_of_mut!((*spy).entry).eq(&mut (*tlsdata).spies as *mut _) {
+    while core::ptr::addr_of_mut!((*spy).entry) != &raw mut (*tlsdata).spies {
         if (*spy).spy.is_null() {
             list_remove(core::ptr::addr_of_mut!((*spy).entry));
             free(spy as *mut core::ffi::c_void);
@@ -3370,11 +3376,7 @@ pub unsafe extern "system" fn CoIncrementMTAUsage(cookie: *mut CO_MTA_USAGE_COOK
 
 #[no_mangle]
 pub unsafe extern "system" fn CoDecrementMTAUsage(cookie: CO_MTA_USAGE_COOKIE) -> HRESULT {
-    ros_dbg_log!(
-        "CoDecrementMTAUsage",
-        "%p\n",
-        cookie
-    );
+    TRACE!("%p\n", cookie);
     apartment_decrement_mta_usage(cookie);
     S_OK
 }

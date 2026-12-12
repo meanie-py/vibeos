@@ -129,7 +129,7 @@ static mut uia_provider_callback: Option<UiaProviderCallback> = unsafe {
 pub struct uia_node_array {
     pub nodes: *mut HUIANODE,
     pub node_count: i32,
-    pub node_arr_size: usize,
+    pub node_arr_size: SIZE_T,
 }
 
 #[repr(C)]
@@ -219,7 +219,7 @@ unsafe extern "C" fn create_uia_node_safearray(in_: *mut VARIANT, out: *mut VARI
     let mut elems: LONG = 0;
     let mut node: HUIANODE = core::ptr::null_mut();
     let mut sa: *mut SAFEARRAY;
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = core::mem::zeroed();
 
     if (get_safearray_bounds((*in_).n1.n2.n3.parray, &mut lbound, &mut elems)) < 0 {
         return;
@@ -339,9 +339,9 @@ unsafe extern "C" fn get_hwnd_from_provider(elprov: *mut IRawElementProviderSimp
     VariantInit(core::ptr::addr_of_mut!(v));
     hr = IRawElementProviderSimple_get_HostRawElementProvider(elprov, core::ptr::addr_of_mut!(host_prov));
     if hr >= 0 && !host_prov.is_null() {
-        hr = IRawElementProviderSimple_GetPropertyValue(host_prov, UIA_NativeWindowHandlePropertyId, core::ptr::addr_of_mut!(v));
+        hr = IRawElementProviderSimple_GetPropertyValue(host_prov, (UIA_NativeWindowHandlePropertyId) as PROPERTYID, core::ptr::addr_of_mut!(v));
         if hr >= 0 && (V_VT!(core::ptr::addr_of_mut!(v))) as u32 == VT_I4 {
-            hwnd = UlongToHandle!(V_I4(core::ptr::addr_of_mut!(v))) as HWND;
+            hwnd = UlongToHandle!(V_I4!(core::ptr::addr_of_mut!(v))) as HWND;
         }
 
         VariantClear(core::ptr::addr_of_mut!(v));
@@ -349,9 +349,9 @@ unsafe extern "C" fn get_hwnd_from_provider(elprov: *mut IRawElementProviderSimp
     }
 
     if IsWindow(hwnd) == 0 {
-        hr = IRawElementProviderSimple_GetPropertyValue(elprov, UIA_NativeWindowHandlePropertyId, core::ptr::addr_of_mut!(v));
+        hr = IRawElementProviderSimple_GetPropertyValue(elprov, (UIA_NativeWindowHandlePropertyId) as PROPERTYID, core::ptr::addr_of_mut!(v));
         if hr >= 0 && (V_VT!(core::ptr::addr_of_mut!(v))) as u32 == VT_I4 {
-            hwnd = UlongToHandle!(V_I4(core::ptr::addr_of_mut!(v))) as HWND;
+            hwnd = UlongToHandle!(V_I4!(core::ptr::addr_of_mut!(v))) as HWND;
         }
         VariantClear(core::ptr::addr_of_mut!(v));
     }
@@ -593,7 +593,7 @@ pub unsafe extern "C" fn create_node_from_node_provider(node: *mut IWineUiaNode,
 
 unsafe extern "system" fn uia_node_QueryInterface(iface: *mut IWineUiaNode, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &IID_IWineUiaNode) != 0 || IsEqualIID(riid, &IID_IUnknown) != 0 {
+    if IsEqualIID!(riid, &raw const IID_IWineUiaNode) != 0 || IsEqualIID!(riid, &raw const IID_IUnknown) != 0 {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -628,7 +628,7 @@ unsafe extern "system" fn uia_node_Release(iface: *mut IWineUiaNode) -> ULONG {
         if list_empty(&raw mut (*node).prov_thread_list_entry) == 0 {
             uia_provider_thread_remove_node(iface as HUIANODE);
         }
-        if !(*node).nested_node.is_null() {
+        if !((*node).nested_node == 0) {
             uia_stop_provider_thread();
         }
         free(node as *mut ::core::ffi::c_void);
@@ -715,7 +715,7 @@ unsafe extern "system" fn uia_node_disconnect(iface: *mut IWineUiaNode) -> HRESU
     IWineUiaProvider_Release((*node).prov[prov_type as usize]);
     (*node).prov[prov_type as usize] = core::ptr::null_mut();
 
-    (*node).disconnected = TRUE;
+    (*node).disconnected = (TRUE as i32);
     (*node).prov_count = 0;
 
     S_OK
@@ -772,7 +772,7 @@ unsafe extern "system" fn uia_node_attach_event(
     {
         hr = IWineUiaEvent_advise_events(
             &mut (*event).IWineUiaEvent_iface,
-            TRUE,
+            (TRUE) as BOOL,
             old_event_advisers_count as LONG,
         );
     }
@@ -848,7 +848,7 @@ unsafe extern "C" fn prepare_uia_node(node: *mut uia_node) -> HRESULT {
     i = 0;
     prov_idx = 0;
     while ((i) as u32) < PROV_TYPE_COUNT {
-        let mut has_parent: BOOL;
+        let mut has_parent: BOOL = core::mem::zeroed();
 
         if (*node).prov[i as usize].is_null() {
             i += 1;
@@ -871,7 +871,7 @@ unsafe extern "C" fn prepare_uia_node(node: *mut uia_node) -> HRESULT {
 
     i = 0;
     while ((i) as u32) < PROV_TYPE_COUNT {
-        let mut prov_opts: ProviderOptions;
+        let mut prov_opts: ProviderOptions = core::mem::zeroed();
         let mut prov: *mut uia_provider;
         let mut hr: HRESULT;
 
@@ -950,7 +950,8 @@ pub unsafe extern "C" fn clone_uia_node(in_node: HUIANODE, out_node: *mut HUIANO
         in_prov_data = impl_from_IWineUiaProvider((*in_node_data).prov[i as usize]);
         hr = create_wine_uia_provider(node, (*in_prov_data).elprov, i);
         if hr < 0 {
-            break_exit(&mut node, hr);
+            // goto exit
+            IWineUiaNode_Release(&mut (*node).IWineUiaNode_iface);
             return hr;
         }
 
@@ -961,7 +962,8 @@ pub unsafe extern "C" fn clone_uia_node(in_node: HUIANODE, out_node: *mut HUIANO
                 &mut (*node).git_cookie[i as usize],
             );
             if hr < 0 {
-                break_exit(&mut node, hr);
+                // goto exit
+                IWineUiaNode_Release(&mut (*node).IWineUiaNode_iface);
                 return hr;
             }
         }
@@ -1139,22 +1141,22 @@ pub unsafe extern "C" fn navigate_uia_node(node: *mut uia_node, nav_dir: ::core:
                 hr = get_child_for_node(node, 0, nav_dir, &mut v);
             }
             if hr < 0 {
-                WARN!("Child navigation failed with hr {:#x}\n", hr);
+                WARN!("Child navigation failed with hr %#lx\n", hr);
             }
         }
         x if x == NavigateDirection_NextSibling as i32 || x == NavigateDirection_PreviousSibling as i32 => {
             let mut node_data: *mut uia_node;
-            let mut parent: HUIANODE;
+            let mut parent: HUIANODE = core::mem::zeroed();
             let mut tmp: VARIANT = core::mem::zeroed();
 
             hr = get_sibling_from_node_provider(node, (*node).parent_link_idx, nav_dir, &mut v);
             if hr < 0 {
-                WARN!("Sibling navigation failed with hr {:#x}\n", hr);
+                WARN!("Sibling navigation failed with hr %#lx\n", hr);
             } else if (V_VT!(&mut v)) as u32 == VT_EMPTY {
                 hr = get_navigate_from_node_provider(&mut (*node).IWineUiaNode_iface, (*node).parent_link_idx,
                         NavigateDirection_Parent as i32, &mut tmp);
                 if hr < 0 {
-                    WARN!("Parent navigation failed with hr {:#x}\n", hr);
+                    WARN!("Parent navigation failed with hr %#lx\n", hr);
                 } else {
                     hr = UiaHUiaNodeFromVariant(&mut tmp, &mut parent);
                     if hr >= 0 {
@@ -1176,7 +1178,7 @@ pub unsafe extern "C" fn navigate_uia_node(node: *mut uia_node, nav_dir: ::core:
         x if x == NavigateDirection_Parent as i32 => {
             hr = get_navigate_from_node_provider(&mut (*node).IWineUiaNode_iface, (*node).parent_link_idx, nav_dir, &mut v);
             if hr < 0 {
-                WARN!("Parent navigation failed with hr {:#x}\n", hr);
+                WARN!("Parent navigation failed with hr %#lx\n", hr);
             }
         }
         _ => {
@@ -1188,7 +1190,7 @@ pub unsafe extern "C" fn navigate_uia_node(node: *mut uia_node, nav_dir: ::core:
     if (V_VT!(&mut v)) as u32 != VT_EMPTY {
         hr = UiaHUiaNodeFromVariant(&mut v, out_node);
         if hr < 0 {
-            WARN!("UiaHUiaNodeFromVariant failed with hr {:#x}\n", hr);
+            WARN!("UiaHUiaNodeFromVariant failed with hr %#lx\n", hr);
         }
     }
 
@@ -1196,7 +1198,7 @@ pub unsafe extern "C" fn navigate_uia_node(node: *mut uia_node, nav_dir: ::core:
 }
 
 unsafe extern "C" fn conditional_navigate_uia_node(node: *mut uia_node, nav_dir: i32, cond: *mut UiaCondition, out_node: *mut HUIANODE) -> HRESULT {
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = core::mem::zeroed();
     *out_node = core::ptr::null_mut();
     'sw: {
         match nav_dir {
@@ -1247,7 +1249,7 @@ unsafe extern "C" fn conditional_navigate_uia_node(node: *mut uia_node, nav_dir:
 unsafe extern "C" fn traverse_uia_node_tree_siblings(huianode: HUIANODE, ascending_stop_cond: *mut UiaCondition, dir: i32, at_root_level: BOOL, out_node: *mut HUIANODE) -> HRESULT {
     let mut node: *mut uia_node = unsafe_impl_from_IWineUiaNode(huianode as *mut IWineUiaNode);
     let mut node2: HUIANODE = core::ptr::null_mut();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = core::mem::zeroed();
 
     *out_node = core::ptr::null_mut();
 
@@ -1282,7 +1284,7 @@ unsafe extern "C" fn traverse_uia_node_tree_siblings(huianode: HUIANODE, ascendi
 
 unsafe extern "C" fn traverse_uia_node_tree(huianode: HUIANODE, view_cond: *mut UiaCondition, search_cond: *mut UiaCondition, pre_sibling_nav_stop_cond: *mut UiaCondition, ascending_stop_cond: *mut UiaCondition, traversal_opts: i32, at_root_level: BOOL, find_first: BOOL, root_found: *mut BOOL, max_depth: i32, cur_depth: *mut i32, out_nodes: *mut uia_node_array) -> HRESULT {
     let mut node: HUIANODE = huianode;
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = core::mem::zeroed();
 
     while true {
         let node_data: *mut uia_node = unsafe_impl_from_IWineUiaNode(node as *mut IWineUiaNode);
@@ -1490,8 +1492,8 @@ unsafe extern "system" fn uia_provider_QueryInterface(
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IWineUiaProvider)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IWineUiaProvider)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
@@ -1575,42 +1577,42 @@ unsafe extern "C" fn uia_provider_get_elem_prop_val(
         match ((*prop_info).type_) as u32 {
             UIAutomationType_Int => {
                 if (V_VT!(&mut v)) as u32 != VT_I4 {
-                    WARN!("Invalid vt %d for UIAutomationType_Int\n", V_VT!(&mut v));
+                    WARN!("Invalid vt %d for UIAutomationType_Int\n", V_VT!(&mut v) as c_int);
                     break 'exit;
                 }
                 *ret_val = v;
             }
             UIAutomationType_IntArray => {
                 if (V_VT!(&mut v)) as u32 != (VT_I4 | VT_ARRAY) {
-                    WARN!("Invalid vt %d for UIAutomationType_IntArray\n", V_VT!(&mut v));
+                    WARN!("Invalid vt %d for UIAutomationType_IntArray\n", V_VT!(&mut v) as c_int);
                     break 'exit;
                 }
                 *ret_val = v;
             }
             UIAutomationType_Double => {
                 if (V_VT!(&mut v)) as u32 != VT_R8 {
-                    WARN!("Invalid vt %d for UIAutomationType_Double\n", V_VT!(&mut v));
+                    WARN!("Invalid vt %d for UIAutomationType_Double\n", V_VT!(&mut v) as c_int);
                     break 'exit;
                 }
                 *ret_val = v;
             }
             UIAutomationType_DoubleArray => {
                 if (V_VT!(&mut v)) as u32 != (VT_R8 | VT_ARRAY) {
-                    WARN!("Invalid vt %d for UIAutomationType_DoubleArray\n", V_VT!(&mut v));
+                    WARN!("Invalid vt %d for UIAutomationType_DoubleArray\n", V_VT!(&mut v) as c_int);
                     break 'exit;
                 }
                 *ret_val = v;
             }
             UIAutomationType_Bool => {
                 if (V_VT!(&mut v)) as u32 != VT_BOOL {
-                    WARN!("Invalid vt %d for UIAutomationType_Bool\n", V_VT!(&mut v));
+                    WARN!("Invalid vt %d for UIAutomationType_Bool\n", V_VT!(&mut v) as c_int);
                     break 'exit;
                 }
                 *ret_val = v;
             }
             UIAutomationType_String => {
                 if (V_VT!(&mut v)) as u32 != VT_BSTR {
-                    WARN!("Invalid vt %d for UIAutomationType_String\n", V_VT!(&mut v));
+                    WARN!("Invalid vt %d for UIAutomationType_String\n", V_VT!(&mut v) as c_int);
                     break 'exit;
                 }
                 *ret_val = v;
@@ -1619,11 +1621,11 @@ unsafe extern "C" fn uia_provider_get_elem_prop_val(
                 let mut elprov: *mut IRawElementProviderSimple = core::ptr::null_mut();
 
                 if (V_VT!(&mut v)) as u32 != VT_UNKNOWN {
-                    WARN!("Invalid vt %d for UIAutomationType_Element\n", V_VT!(&mut v));
+                    WARN!("Invalid vt %d for UIAutomationType_Element\n", V_VT!(&mut v) as c_int);
                     break 'exit;
                 }
 
-                hr = IUnknown_QueryInterface(V_UNKNOWN(&mut v), &IID_IRawElementProviderSimple, &mut elprov as *mut _ as *mut *mut core::ffi::c_void);
+                hr = IUnknown_QueryInterface(V_UNKNOWN!(&mut v), &IID_IRawElementProviderSimple, &mut elprov as *mut _ as *mut *mut core::ffi::c_void);
                 VariantClear(&mut v);
                 if hr < 0 {
                     break 'exit;
@@ -1636,7 +1638,7 @@ unsafe extern "C" fn uia_provider_get_elem_prop_val(
             }
             UIAutomationType_ElementArray => {
                 if (V_VT!(&mut v)) as u32 != (VT_UNKNOWN | VT_ARRAY) {
-                    WARN!("Invalid vt %d for UIAutomationType_ElementArray\n", V_VT!(&mut v));
+                    WARN!("Invalid vt %d for UIAutomationType_ElementArray\n", V_VT!(&mut v) as c_int);
                     break 'exit;
                 }
                 create_uia_node_safearray(&mut v, ret_val);
@@ -1802,8 +1804,8 @@ unsafe extern "C" fn uia_provider_get_special_prop_val(
 
             if V_VT!(&raw mut v) == VT_BSTR as VARTYPE {
                 prov_desc_str = SysAllocStringLen(
-                    V_BSTR(&raw mut v),
-                    (lstrlenW(V_BSTR(&raw mut v))
+                    V_BSTR!(&raw mut v),
+                    (lstrlenW(V_BSTR!(&raw mut v))
                         + lstrlenW(provider_origin)) as u32,
                 );
             } else {
@@ -1878,7 +1880,7 @@ unsafe extern "C" fn uia_provider_get_pattern_prop_val(
             let mut val: DWORD = 0;
             hr = ILegacyIAccessibleProvider_get_Role(pattern_prov as *mut ILegacyIAccessibleProvider, core::ptr::addr_of_mut!(val));
             if hr >= 0 {
-                variant_init_i4(ret_val, val);
+                variant_init_i4(ret_val, (val) as i32);
             }
         }
         _ => {}
@@ -1933,18 +1935,18 @@ unsafe extern "system" fn uia_provider_has_parent(iface: *mut IWineUiaProvider, 
         let mut elfrag2: *mut IRawElementProviderFragment = core::ptr::null_mut();
         let mut hr: HRESULT;
 
-        (*prov).has_parent = FALSE;
+        (*prov).has_parent = (FALSE as i32);
         hr = IRawElementProviderSimple_QueryInterface((*prov).elprov, &IID_IRawElementProviderFragment, &raw mut elfrag as *mut *mut core::ffi::c_void);
         if (hr >= 0) && !elfrag.is_null() {
             hr = IRawElementProviderFragment_Navigate(elfrag, NavigateDirection_Parent, &raw mut elfrag2);
             IRawElementProviderFragment_Release(elfrag);
             if (hr >= 0) && !elfrag2.is_null() {
-                (*prov).has_parent = TRUE;
+                (*prov).has_parent = (TRUE as i32);
                 IRawElementProviderFragment_Release(elfrag2);
             }
         }
 
-        (*prov).parent_check_ran = TRUE;
+        (*prov).parent_check_ran = (TRUE as i32);
     }
 
     *out_val = (*prov).has_parent;
@@ -1994,7 +1996,7 @@ unsafe extern "system" fn uia_provider_get_focus(
     let mut elprov: *mut IRawElementProviderSimple = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    if flags & PROV_METHOD_FLAG_RETURN_NODE_LRES != 0 {
+    if flags & PROV_METHOD_FLAG_RETURN_NODE_LRES as LONG != 0 {
         FIXME!("PROV_METHOD_FLAG_RETURN_NODE_LRES ignored for normal providers.\n");
     }
 
@@ -2041,7 +2043,7 @@ unsafe extern "system" fn uia_provider_attach_event(
     let prov: *mut uia_provider = impl_from_IWineUiaProvider(iface);
     let event: *mut uia_event = huiaevent as *mut uia_event;
     let mut elroot: *mut IRawElementProviderFragmentRoot = core::ptr::null_mut();
-    let mut elfrag: *mut IRawElementProviderFragment;
+    let mut elfrag: *mut IRawElementProviderFragment = unsafe { core::mem::zeroed() };
     let mut embedded_roots: *mut SAFEARRAY = core::ptr::null_mut();
     let mut hr: HRESULT;
 
@@ -2060,23 +2062,23 @@ unsafe extern "system" fn uia_provider_attach_event(
          * For now, we only support embedded fragment roots on providers that
          * don't represent a nested node.
          */
-        if (*event).scope & (TreeScope_Descendants | TreeScope_Children) != 0 && (*prov).return_nested_node == 0 {
+        if (*event).scope & (TreeScope_Descendants | TreeScope_Children) as i32 != 0 && (*prov).return_nested_node == 0 {
             hr = IRawElementProviderFragment_GetEmbeddedFragmentRoots(elfrag, &mut embedded_roots);
             if hr < 0 {
-                WARN!("GetEmbeddedFragmentRoots failed with hr {:#x}\n", hr);
+                WARN!("GetEmbeddedFragmentRoots failed with hr %#lx\n", hr);
             }
         }
 
         if !elroot.is_null() {
-            let mut winevent_handler: *mut IProxyProviderWinEventHandler;
-            let mut advise_events: *mut IRawElementProviderAdviseEvents;
+            let mut winevent_handler: *mut IProxyProviderWinEventHandler = unsafe { core::mem::zeroed() };
+            let mut advise_events: *mut IRawElementProviderAdviseEvents = unsafe { core::mem::zeroed() };
 
             if (*prov).return_nested_node == 0
                 && IRawElementProviderFragmentRoot_QueryInterface(elroot, &IID_IProxyProviderWinEventHandler, &mut winevent_handler as *mut _ as *mut *mut core::ffi::c_void) >= 0
             {
                 hr = uia_event_add_win_event_hwnd(event, (*prov).hwnd);
                 if hr < 0 {
-                    WARN!("Failed to add hwnd for win_event, hr {:#x}\n", hr);
+                    WARN!("Failed to add hwnd for win_event, hr %#lx\n", hr);
                 }
                 IProxyProviderWinEventHandler_Release(winevent_handler);
             } else if IRawElementProviderFragmentRoot_QueryInterface(elroot, &IID_IRawElementProviderAdviseEvents, &mut advise_events as *mut _ as *mut *mut core::ffi::c_void) >= 0
@@ -2090,10 +2092,10 @@ unsafe extern "system" fn uia_provider_attach_event(
         }
 
         if !embedded_roots.is_null() {
-            let mut lbound: LONG;
-            let mut elems: LONG;
+            let mut lbound: LONG = unsafe { core::mem::zeroed() };
+            let mut elems: LONG = unsafe { core::mem::zeroed() };
             let mut i: LONG;
-            let mut node: HUIANODE;
+            let mut node: HUIANODE = unsafe { core::mem::zeroed() };
 
             hr = get_safearray_bounds(embedded_roots, &mut lbound, &mut elems);
             if hr < 0 {
@@ -2102,8 +2104,8 @@ unsafe extern "system" fn uia_provider_attach_event(
 
             i = 0;
             while i < elems {
-                let mut elprov: *mut IRawElementProviderSimple;
-                let mut unk: *mut IUnknown;
+                let mut elprov: *mut IRawElementProviderSimple = unsafe { core::mem::zeroed() };
+                let mut unk: *mut IUnknown = unsafe { core::mem::zeroed() };
                 let mut idx: LONG;
 
                 idx = lbound + i;
@@ -2124,7 +2126,7 @@ unsafe extern "system" fn uia_provider_attach_event(
                     hr = attach_event_to_uia_node(node, event);
                     UiaNodeRelease(node);
                     if hr < 0 {
-                        WARN!("attach_event_to_uia_node failed with hr {:#x}\n", hr);
+                        WARN!("attach_event_to_uia_node failed with hr %#lx\n", hr);
                         break 'exit;
                     }
                 }
@@ -2183,7 +2185,7 @@ unsafe extern "system" fn uia_provider_create_node_from_prov(
     let mut elprov: *mut IRawElementProviderSimple = core::ptr::null_mut::<IRawElementProviderSimple>();
     let mut hr: HRESULT;
 
-    if flags & PROV_METHOD_FLAG_RETURN_NODE_LRES != 0 {
+    if flags & PROV_METHOD_FLAG_RETURN_NODE_LRES as LONG != 0 {
         FIXME!("PROV_METHOD_FLAG_RETURN_NODE_LRES ignored for normal providers.\n");
     }
 
@@ -2333,7 +2335,7 @@ unsafe extern "system" fn uia_client_thread_proc(arg: *mut core::ffi::c_void) ->
     let mut hwnd: HWND;
     let mut msg: MSG = core::mem::zeroed();
 
-    hwnd = CreateWindowW(RUSTCONV_WSTR_0639853DD20F.as_ptr(), core::ptr::null_mut(), 0, 0, 0, 0, 0, HWND_MESSAGE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
+    hwnd = CreateWindowW!(RUSTCONV_WSTR_0639853DD20F.as_ptr(), core::ptr::null_mut(), 0, 0, 0, 0, 0, HWND_MESSAGE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
     if hwnd.is_null() {
         WARN!("CreateWindow failed: %ld\n", GetLastError());
         FreeLibraryAndExitThread(huia_module, 1);
@@ -2465,7 +2467,7 @@ unsafe extern "C" fn impl_from_nested_node_IWineUiaProvider(
 
 unsafe extern "system" fn uia_nested_node_provider_QueryInterface(iface: *mut IWineUiaProvider, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &raw const IID_IWineUiaProvider) != 0 || IsEqualIID(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualIID!(riid, &raw const IID_IWineUiaProvider) != 0 || IsEqualIID!(riid, &raw const IID_IUnknown) != 0 {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -2512,7 +2514,7 @@ unsafe extern "system" fn uia_nested_node_provider_get_prop_val(iface: *mut IWin
         UIAutomationType_Element => {
             let mut node: HUIANODE = core::ptr::null_mut();
 
-            hr = uia_node_from_lresult(V_I4(&v) as LRESULT, &mut node, 0);
+            hr = uia_node_from_lresult(V_I4!(&v) as LRESULT, &mut node, 0);
             if ((hr) < 0) {
                 return hr;
             }
@@ -2559,7 +2561,7 @@ unsafe extern "system" fn uia_nested_node_provider_navigate(
         return hr;
     }
 
-    hr = uia_node_from_lresult(V_I4(&mut v) as LRESULT, &mut node, 0);
+    hr = uia_node_from_lresult(V_I4!(&mut v) as LRESULT, &mut node, 0);
     if hr < 0 {
         return hr;
     }
@@ -2585,12 +2587,12 @@ unsafe extern "system" fn uia_nested_node_provider_get_focus(
         return hr;
     }
 
-    if flags & PROV_METHOD_FLAG_RETURN_NODE_LRES != 0 {
+    if flags & PROV_METHOD_FLAG_RETURN_NODE_LRES as LONG != 0 {
         *out_val = v;
         return S_OK;
     }
 
-    hr = uia_node_from_lresult(V_I4(&mut v) as LRESULT, &mut node, 0);
+    hr = uia_node_from_lresult(V_I4!(&mut v) as LRESULT, &mut node, 0);
     if hr < 0 {
         return hr;
     }
@@ -2642,12 +2644,12 @@ unsafe extern "system" fn uia_nested_node_provider_create_node_from_prov(iface: 
         return hr;
     }
 
-    if flags & PROV_METHOD_FLAG_RETURN_NODE_LRES != 0 {
+    if flags & PROV_METHOD_FLAG_RETURN_NODE_LRES as LONG != 0 {
         *ret_val = v;
         return S_OK;
     }
 
-    hr = uia_node_from_lresult(V_I4(&v) as LRESULT, &mut node, 0);
+    hr = uia_node_from_lresult(V_I4!(&v) as LRESULT, &mut node, 0);
     if hr < 0 {
         return hr;
     }
@@ -2676,7 +2678,7 @@ unsafe extern "C" fn create_wine_uia_nested_node_provider(
     let mut nested_node: *mut IWineUiaNode = core::ptr::null_mut();
     let mut prov_opts: i32 = 0;
     let mut prov_type: i32 = 0;
-    let mut git_cookie: DWORD;
+    let mut git_cookie: DWORD = 0;
     let mut hr: HRESULT;
 
     hr = ObjectFromLresult(lr, core::ptr::addr_of!(IID_IWineUiaNode), 0, &mut nested_node as *mut *mut IWineUiaNode as *mut *mut core::ffi::c_void);
@@ -2694,7 +2696,7 @@ unsafe extern "C" fn create_wine_uia_nested_node_provider(
     }
 
     /* Nested nodes can only serve as override or main providers. */
-    if prov_opts & ProviderOptions_OverrideProvider != 0 {
+    if prov_opts & ProviderOptions_OverrideProvider as i32 != 0 {
         prov_type = (PROV_TYPE_OVERRIDE) as i32;
     } else {
         prov_type = (PROV_TYPE_MAIN) as i32;
@@ -2834,7 +2836,7 @@ unsafe extern "C" fn uia_get_provider_from_hwnd(node: *mut uia_node) -> HRESULT 
         return E_FAIL;
     }
 
-    SetLastError(NOERROR);
+    SetLastError((NOERROR) as DWORD);
     args.lr = SendMessageW(
         (*node).hwnd,
         WM_GETOBJECT,
@@ -2843,7 +2845,7 @@ unsafe extern "C" fn uia_get_provider_from_hwnd(node: *mut uia_node) -> HRESULT 
     );
     if GetLastError() == ERROR_INVALID_WINDOW_HANDLE {
         uia_stop_client_thread();
-        return UIA_E_ELEMENTNOTAVAILABLE;
+        return (UIA_E_ELEMENTNOTAVAILABLE) as HRESULT;
     }
 
     if args.lr == 0 {
@@ -2873,7 +2875,7 @@ pub unsafe extern "C" fn create_uia_node_from_hwnd(hwnd: HWND, out_node: *mut HU
     *out_node = core::ptr::null_mut();
 
     if ((IsWindow(hwnd)) == 0) {
-        return UIA_E_ELEMENTNOTAVAILABLE;
+        return (UIA_E_ELEMENTNOTAVAILABLE) as HRESULT;
     }
 
     hr = create_uia_node(&mut node, node_flags);
@@ -3300,7 +3302,7 @@ unsafe extern "system" fn default_uia_provider_callback(
                 );
                 if hr < 0 {
                     WARN!(
-                        "Failed to create MSAA proxy provider with hr {:#x}\n",
+                        "Failed to create MSAA proxy provider with hr %#lx\n",
                         hr
                     );
                 }
@@ -3317,7 +3319,7 @@ unsafe extern "system" fn default_uia_provider_callback(
         0 => {
             hr = create_base_hwnd_provider(hwnd, &raw mut elprov);
             if hr < 0 {
-                WARN!("create_base_hwnd_provider failed with hr {:#x}\n", hr);
+                WARN!("create_base_hwnd_provider failed with hr %#lx\n", hr);
             }
         }
         _ => {}
@@ -3446,7 +3448,7 @@ unsafe extern "C" fn uia_get_providers_for_hwnd(node: *mut uia_node) -> HRESULT 
 
     if (*node).prov_count == 0 {
         if uia_provider_callback
-            == Some(default_uia_provider_callback)
+            == Some(default_uia_provider_callback as UiaProviderCallback)
         {
             return E_NOTIMPL;
         } else {
@@ -3458,11 +3460,11 @@ unsafe extern "C" fn uia_get_providers_for_hwnd(node: *mut uia_node) -> HRESULT 
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn UiaRegisterProviderCallback(callback: UiaProviderCallback) {
+pub unsafe extern "system" fn UiaRegisterProviderCallback(callback: Option<UiaProviderCallback>) {
     if !callback.is_none() {
         uia_provider_callback = callback;
     } else {
-        uia_provider_callback = default_uia_provider_callback;
+        uia_provider_callback = Some(default_uia_provider_callback);
     }
 }
 #[no_mangle]
@@ -3859,7 +3861,7 @@ unsafe extern "C" fn uia_cache_request_combine(reqs: *mut *mut SAFEARRAY, reqs_c
 pub unsafe extern "system" fn UiaFind(huianode: HUIANODE, find_params: *mut UiaFindParams, cache_req: *mut UiaCacheRequest, out_req: *mut *mut SAFEARRAY, out_offsets: *mut *mut SAFEARRAY, out_tree_structs: *mut *mut SAFEARRAY) -> HRESULT {
     let mut prop_cond = UiaPropertyCondition { ConditionType: ConditionType_Property, PropertyId: (UIA_RuntimeIdPropertyId as i32), Value: core::mem::zeroed(), Flags: PropertyConditionFlags_None };
     let node: *mut uia_node = unsafe_impl_from_IWineUiaNode(huianode as *mut IWineUiaNode);
-    let mut runtime_id: *mut SAFEARRAY;
+    let mut runtime_id: *mut SAFEARRAY = unsafe { core::mem::zeroed() };
     let mut req: *mut SAFEARRAY;
     let mut offsets: *mut SAFEARRAY;
     let mut tree_structs: *mut SAFEARRAY;
@@ -3867,13 +3869,13 @@ pub unsafe extern "system" fn UiaFind(huianode: HUIANODE, find_params: *mut UiaF
     let mut sibling_stop_cond: *mut UiaCondition;
     let mut nodes: uia_node_array = uia_node_array { nodes: core::ptr::null_mut(), node_count: 0, node_arr_size: 0 };
     let mut idx: LONG;
-    let mut lbound: LONG;
-    let mut elems: LONG;
+    let mut lbound: LONG = unsafe { core::mem::zeroed() };
+    let mut elems: LONG = unsafe { core::mem::zeroed() };
     let mut cur_offset: LONG;
     let mut sabound: [SAFEARRAYBOUND; 2] = core::mem::zeroed();
     let mut i: ::core::ffi::c_int;
     let mut cur_depth: ::core::ffi::c_int = 0;
-    let mut tree_struct: BSTR;
+    let mut tree_struct: BSTR = unsafe { core::mem::zeroed() };
     let mut root_found: BOOL;
     let mut hr: HRESULT;
 
@@ -3939,7 +3941,7 @@ pub unsafe extern "system" fn UiaFind(huianode: HUIANODE, find_params: *mut UiaF
         return hr;
     }
 
-    offsets = SafeArrayCreateVector(VT_I4, 0, nodes.node_count);
+    offsets = SafeArrayCreateVector(VT_I4 as VARTYPE, 0, nodes.node_count as ULONG);
     if offsets.is_null() {
         hr = E_FAIL;
         // exit
@@ -3961,7 +3963,7 @@ pub unsafe extern "system" fn UiaFind(huianode: HUIANODE, find_params: *mut UiaF
         return hr;
     }
 
-    tree_structs = SafeArrayCreateVector(VT_BSTR, 0, nodes.node_count);
+    tree_structs = SafeArrayCreateVector(VT_BSTR as VARTYPE, 0, nodes.node_count as ULONG);
     if tree_structs.is_null() {
         hr = E_FAIL;
         // exit

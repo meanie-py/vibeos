@@ -2157,7 +2157,7 @@ unsafe extern "C" fn uia_prop_info_from_guid(guid: *const GUID) -> *const uia_pr
 }
 #[no_mangle]
 pub unsafe extern "C" fn uia_prop_info_from_id(prop_id: PROPERTYID) -> *const uia_prop_info {
-    if (prop_id < PROP_ID_MIN) || (prop_id >= PROP_ID_MAX) {
+    if (prop_id < PROP_ID_MIN) || ((prop_id as usize) >= PROP_ID_MAX /* C: int vs size_t compares unsigned */) {
         return core::ptr::null();
     }
 
@@ -2188,7 +2188,7 @@ unsafe extern "C" fn uia_event_info_from_guid(guid: *const GUID) -> *const uia_e
 }
 #[no_mangle]
 pub unsafe extern "C" fn uia_event_info_from_id(event_id: EVENTID) -> *const uia_event_info {
-    if (event_id < EVENT_ID_MIN) || (event_id >= EVENT_ID_MAX) {
+    if (event_id < EVENT_ID_MIN) || ((event_id as usize) >= EVENT_ID_MAX /* C: int vs size_t compares unsigned */) {
         return core::ptr::null();
     }
 
@@ -2221,7 +2221,7 @@ unsafe extern "C" fn uia_pattern_info_from_guid(guid: *const GUID) -> *const uia
 }
 #[no_mangle]
 pub unsafe extern "C" fn uia_pattern_info_from_id(pattern_id: PATTERNID) -> *const uia_pattern_info {
-    if (pattern_id < PATTERN_ID_MIN) || (pattern_id >= PATTERN_ID_MAX) {
+    if (pattern_id < PATTERN_ID_MIN) || ((pattern_id as usize) >= PATTERN_ID_MAX /* C: int vs size_t compares unsigned */) {
         return core::ptr::null();
     }
 
@@ -2248,7 +2248,7 @@ unsafe extern "C" fn uia_control_type_info_from_guid(guid: *const GUID) -> *cons
 }
 #[no_mangle]
 pub unsafe extern "C" fn uia_control_type_info_from_id(control_type_id: CONTROLTYPEID) -> *const uia_control_type_info {
-    if control_type_id < CONTROL_TYPE_ID_MIN || control_type_id >= CONTROL_TYPE_ID_MAX {
+    if control_type_id < CONTROL_TYPE_ID_MIN || (control_type_id as usize) >= CONTROL_TYPE_ID_MAX /* C: int vs size_t compares unsigned */ {
         return core::ptr::null();
     }
 

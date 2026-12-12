@@ -162,9 +162,9 @@ unsafe extern "C" fn create_uia_object_wrapper(
 }
 unsafe extern "system" fn uia_reserved_obj_QueryInterface(iface: *mut IUnknown, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualIID!(riid, &raw const IID_IUnknown) != 0 {
         *ppv = iface as *mut ::core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IMarshal) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_IMarshal) != 0 {
         return create_uia_object_wrapper(iface, ppv);
     } else {
         return E_NOINTERFACE;
@@ -192,8 +192,8 @@ pub unsafe extern "system" fn hwnd_host_provider_QueryInterface(
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IRawElementProviderSimple)) != 0
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IRawElementProviderSimple)) != 0
+        || IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
@@ -403,7 +403,7 @@ unsafe extern "C" fn impl_from_IClassFactory(iface: *mut IClassFactory) -> *mut 
 
 unsafe extern "system" fn uia_cf_QueryInterface(iface: *mut IClassFactory, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &IID_IClassFactory as *const IID) != 0 || IsEqualIID(riid, &IID_IUnknown as *const IID) != 0 {
+    if IsEqualIID!(riid, &IID_IClassFactory as *const IID) != 0 || IsEqualIID!(riid, &IID_IUnknown as *const IID) != 0 {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;

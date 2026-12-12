@@ -163,12 +163,12 @@ pub const WM_GET_OBJECT_UIA_NODE: u32 = WM_USER + 1;
 pub const WM_UIA_PROVIDER_THREAD_STOP: u32 = WM_USER + 2;
 unsafe extern "C" fn msaa_check_acc_state_hres(acc: *mut IAccessible, cid: VARIANT, flag: ULONG) -> HRESULT {
     let mut hr: HRESULT;
-    let mut v: VARIANT;
+    let mut v: VARIANT = unsafe { core::mem::zeroed() };
 
     VariantInit(&mut v);
     hr = IAccessible_get_accState(acc, cid, &mut v);
     if hr >= 0 {
-        hr = if ((V_VT!(&mut v)) as u32 == VT_I4) && (V_I4(&mut v) & flag) != 0 { S_OK } else { S_FALSE };
+        hr = if ((V_VT!(&mut v)) as u32 == VT_I4) && (V_I4!(&mut v) & flag as LONG) != 0 { S_OK } else { S_FALSE };
     }
 
     return hr;
@@ -277,7 +277,7 @@ unsafe extern "C" fn msaa_acc_prop_match(acc: *mut IAccessible, acc2: *mut IAcce
     state_match = role_match;
     child_count_match = state_match;
     location_match = child_count_match;
-    variant_init_i4(core::ptr::addr_of_mut!(cid), CHILDID_SELF);
+    variant_init_i4(core::ptr::addr_of_mut!(cid), (CHILDID_SELF as i32));
     hr = IAccessible_get_accRole(acc, cid, core::ptr::addr_of_mut!(v));
     if (hr >= 0) && ((V_VT!(core::ptr::addr_of_mut!(v))) as u32 == VT_I4)
     {
@@ -285,7 +285,7 @@ unsafe extern "C" fn msaa_acc_prop_match(acc: *mut IAccessible, acc2: *mut IAcce
         hr = IAccessible_get_accRole(acc2, cid, core::ptr::addr_of_mut!(v2));
         if (hr >= 0) && ((V_VT!(core::ptr::addr_of_mut!(v2))) as u32 == VT_I4)
         {
-            if V_I4(core::ptr::addr_of_mut!(v)) != V_I4(core::ptr::addr_of_mut!(v2)) {
+            if V_I4!(core::ptr::addr_of_mut!(v)) != V_I4!(core::ptr::addr_of_mut!(v2)) {
                 return E_FAIL;
             }
             role_match = (TRUE) as BOOL;
@@ -300,7 +300,7 @@ unsafe extern "C" fn msaa_acc_prop_match(acc: *mut IAccessible, acc2: *mut IAcce
         hr = IAccessible_get_accState(acc2, cid, core::ptr::addr_of_mut!(v2));
         if (hr >= 0) && ((V_VT!(core::ptr::addr_of_mut!(v2))) as u32 == VT_I4)
         {
-            if V_I4(core::ptr::addr_of_mut!(v)) != V_I4(core::ptr::addr_of_mut!(v2)) {
+            if V_I4!(core::ptr::addr_of_mut!(v)) != V_I4!(core::ptr::addr_of_mut!(v2)) {
                 return E_FAIL;
             }
             state_match = (TRUE) as BOOL;
@@ -427,7 +427,7 @@ unsafe extern "C" fn msaa_acc_compare(mut acc: *mut IAccessible, mut acc2: *mut 
             matched = (TRUE) as BOOL;
         }
 
-        variant_init_i4(&raw mut cid, CHILDID_SELF);
+        variant_init_i4(&raw mut cid, (CHILDID_SELF as i32));
         hr = IAccessible_get_accName(acc, cid, &raw mut name[0]);
         if hr >= 0 {
             hr = IAccessible_get_accName(acc2, cid, &raw mut name[1]);
@@ -485,11 +485,11 @@ unsafe extern "C" fn msaa_acc_get_parent(
 }
 
 unsafe extern "C" fn msaa_acc_get_next_child(acc: *mut IAccessible, start_pos: LONG, direction: LONG, child: *mut *mut IAccessible, child_id: *mut LONG, child_pos: *mut LONG, check_visible: BOOL) -> HRESULT {
-    let mut child_count: LONG;
+    let mut child_count: LONG = core::mem::zeroed();
     let mut cur_pos: LONG;
-    let mut disp: *mut IDispatch;
-    let mut cid: VARIANT;
-    let mut hr: HRESULT;
+    let mut disp: *mut IDispatch = core::mem::zeroed();
+    let mut cid: VARIANT = core::mem::zeroed();
+    let mut hr: HRESULT = core::mem::zeroed();
 
     *child = core::ptr::null_mut();
     *child_id = 0;
@@ -523,7 +523,7 @@ unsafe extern "C" fn msaa_acc_get_next_child(acc: *mut IAccessible, start_pos: L
                 break;
             }
 
-            variant_init_i4(&mut cid, CHILDID_SELF);
+            variant_init_i4(&mut cid, (CHILDID_SELF as i32));
             if check_visible == 0 || msaa_check_acc_state(acc_child, cid, STATE_SYSTEM_INVISIBLE) == 0 {
                 *child = acc_child;
                 *child_id = (CHILDID_SELF as i32);
@@ -728,11 +728,11 @@ unsafe extern "C" fn msaa_check_root_acc(msaa_prov: *mut msaa_provider) -> BOOL 
     }
 
     (*msaa_prov).root_acc_check_ran = (TRUE as i32);
-    if V_I4(core::ptr::addr_of_mut!((*msaa_prov).cid)) != CHILDID_SELF || !(*msaa_prov).parent.is_null() {
+    if V_I4!(core::ptr::addr_of_mut!((*msaa_prov).cid)) != (CHILDID_SELF as i32) || !(*msaa_prov).parent.is_null() {
         return (FALSE) as BOOL;
     }
 
-    hr = AccessibleObjectFromWindow((*msaa_prov).hwnd, OBJID_CLIENT, core::ptr::addr_of!(IID_IAccessible), core::ptr::addr_of_mut!(acc) as *mut *mut core::ffi::c_void);
+    hr = AccessibleObjectFromWindow((*msaa_prov).hwnd, (OBJID_CLIENT) as DWORD, core::ptr::addr_of!(IID_IAccessible), core::ptr::addr_of_mut!(acc) as *mut *mut core::ffi::c_void);
     if hr < 0 {
         return (FALSE) as BOOL;
     }
@@ -760,17 +760,17 @@ pub unsafe extern "system" fn msaa_provider_QueryInterface(
     let msaa_prov: *mut msaa_provider = impl_from_msaa_provider(iface);
 
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &raw const IID_IRawElementProviderSimple) != 0
-        || IsEqualIID(riid, &raw const IID_IUnknown) != 0
+    if IsEqualIID!(riid, &raw const IID_IRawElementProviderSimple) != 0
+        || IsEqualIID!(riid, &raw const IID_IUnknown) != 0
     {
         *ppv = iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IRawElementProviderFragment) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_IRawElementProviderFragment) != 0 {
         *ppv = &raw mut (*msaa_prov).IRawElementProviderFragment_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IRawElementProviderFragmentRoot) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_IRawElementProviderFragmentRoot) != 0 {
         *ppv = &raw mut (*msaa_prov).IRawElementProviderFragmentRoot_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_ILegacyIAccessibleProvider) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_ILegacyIAccessibleProvider) != 0 {
         *ppv = &raw mut (*msaa_prov).ILegacyIAccessibleProvider_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IProxyProviderWinEventHandler) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_IProxyProviderWinEventHandler) != 0 {
         *ppv = &raw mut (*msaa_prov).IProxyProviderWinEventHandler_iface as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -870,7 +870,7 @@ pub unsafe extern "system" fn msaa_provider_GetPropertyValue(iface: *mut IRawEle
                 return hr;
             }
 
-            variant_init_bool(ret_val, hr == S_OK);
+            variant_init_bool(ret_val, (hr == S_OK) as i32);
         }
 
         UIA_IsKeyboardFocusablePropertyId => {
@@ -879,7 +879,7 @@ pub unsafe extern "system" fn msaa_provider_GetPropertyValue(iface: *mut IRawEle
                 return hr;
             }
 
-            variant_init_bool(ret_val, hr == S_OK);
+            variant_init_bool(ret_val, (hr == S_OK) as i32);
         }
 
         UIA_IsEnabledPropertyId => {
@@ -888,7 +888,7 @@ pub unsafe extern "system" fn msaa_provider_GetPropertyValue(iface: *mut IRawEle
                 return hr;
             }
 
-            variant_init_bool(ret_val, hr == S_FALSE);
+            variant_init_bool(ret_val, (hr == S_FALSE) as i32);
         }
 
         UIA_IsPasswordPropertyId => {
@@ -897,7 +897,7 @@ pub unsafe extern "system" fn msaa_provider_GetPropertyValue(iface: *mut IRawEle
                 return hr;
             }
 
-            variant_init_bool(ret_val, hr == S_OK);
+            variant_init_bool(ret_val, (hr == S_OK) as i32);
         }
 
         UIA_NamePropertyId => {
@@ -913,12 +913,12 @@ pub unsafe extern "system" fn msaa_provider_GetPropertyValue(iface: *mut IRawEle
         UIA_IsOffscreenPropertyId => {
             let mut rect: [RECT; 2] = [core::mem::zeroed(); 2];
             let mut intersect_rect: RECT = core::mem::zeroed();
-            let mut width: LONG;
-            let mut height: LONG;
+            let mut width: LONG = core::mem::zeroed();
+            let mut height: LONG = core::mem::zeroed();
 
-            variant_init_bool(ret_val, FALSE);
+            variant_init_bool(ret_val, (FALSE) as BOOL);
             if msaa_check_acc_state((*msaa_prov).acc, (*msaa_prov).cid, STATE_SYSTEM_OFFSCREEN) != 0 {
-                variant_init_bool(ret_val, TRUE);
+                variant_init_bool(ret_val, (TRUE) as BOOL);
                 // break
             } else {
                 hr = IAccessible_accLocation((*msaa_prov).acc, &mut rect[0].left, &mut rect[0].top, &mut width, &mut height, (*msaa_prov).cid);
@@ -927,21 +927,21 @@ pub unsafe extern "system" fn msaa_provider_GetPropertyValue(iface: *mut IRawEle
                 } else {
                     rect[0].right = rect[0].left + width;
                     rect[0].bottom = rect[0].top + height;
-                    SetLastError(NOERROR);
+                    SetLastError((NOERROR) as DWORD);
                     if GetClientRect((*msaa_prov).hwnd, &mut rect[1]) == 0 {
                         if GetLastError() == ERROR_INVALID_WINDOW_HANDLE {
-                            variant_init_bool(ret_val, TRUE);
+                            variant_init_bool(ret_val, (TRUE) as BOOL);
                         }
                         // break
                     } else {
-                        SetLastError(NOERROR);
+                        SetLastError((NOERROR) as DWORD);
                         if MapWindowPoints((*msaa_prov).hwnd, core::ptr::null_mut(), &mut rect[1] as *mut RECT as *mut POINT, 2) == 0 && GetLastError() != 0 {
                             if GetLastError() == ERROR_INVALID_WINDOW_HANDLE {
-                                variant_init_bool(ret_val, TRUE);
+                                variant_init_bool(ret_val, (TRUE) as BOOL);
                             }
                             // break
                         } else {
-                            variant_init_bool(ret_val, IntersectRect(&mut intersect_rect, &rect[0], &rect[1]) == 0);
+                            variant_init_bool(ret_val, (IntersectRect(&mut intersect_rect, &rect[0], &rect[1]) == 0) as i32);
                         }
                     }
                 }
@@ -997,11 +997,11 @@ unsafe extern "system" fn msaa_fragment_Release(iface: *mut IRawElementProviderF
 
 unsafe extern "system" fn msaa_fragment_Navigate(iface: *mut IRawElementProviderFragment, direction: NavigateDirection, ret_val: *mut *mut IRawElementProviderFragment) -> HRESULT {
     let msaa_prov: *mut msaa_provider = impl_from_msaa_fragment(iface);
-    let mut child_count: LONG;
-    let mut child_id: LONG;
-    let mut child_pos: LONG;
-    let mut elprov: *mut IRawElementProviderSimple;
-    let mut acc: *mut IAccessible;
+    let mut child_count: LONG = core::mem::zeroed();
+    let mut child_id: LONG = core::mem::zeroed();
+    let mut child_pos: LONG = core::mem::zeroed();
+    let mut elprov: *mut IRawElementProviderSimple = core::mem::zeroed();
+    let mut acc: *mut IAccessible = core::mem::zeroed();
     let mut hr: HRESULT;
 
     *ret_val = core::ptr::null_mut();
@@ -1011,7 +1011,7 @@ unsafe extern "system" fn msaa_fragment_Navigate(iface: *mut IRawElementProvider
                 if msaa_check_root_acc(msaa_prov) != 0 {
                     break 'nav;
                 }
-                if V_I4(core::ptr::addr_of_mut!((*msaa_prov).cid)) == CHILDID_SELF {
+                if V_I4!(core::ptr::addr_of_mut!((*msaa_prov).cid)) == (CHILDID_SELF as i32) {
                     hr = msaa_acc_get_parent((*msaa_prov).acc, &mut acc);
                     if hr < 0 || acc.is_null() {
                         break 'nav;
@@ -1032,7 +1032,7 @@ unsafe extern "system" fn msaa_fragment_Navigate(iface: *mut IRawElementProvider
                 break 'nav;
             }
             3 | 4 => {
-                if V_I4(core::ptr::addr_of_mut!((*msaa_prov).cid)) != CHILDID_SELF {
+                if V_I4!(core::ptr::addr_of_mut!((*msaa_prov).cid)) != (CHILDID_SELF as i32) {
                     break 'nav;
                 }
 
@@ -1073,10 +1073,10 @@ unsafe extern "system" fn msaa_fragment_Navigate(iface: *mut IRawElementProvider
                 }
 
                 if (*msaa_prov).parent.is_null() {
-                    if V_I4(core::ptr::addr_of_mut!((*msaa_prov).cid)) != CHILDID_SELF {
+                    if V_I4!(core::ptr::addr_of_mut!((*msaa_prov).cid)) != (CHILDID_SELF as i32) {
                         (*msaa_prov).parent = (*msaa_prov).acc;
                         IAccessible_AddRef((*msaa_prov).acc);
-                        (*msaa_prov).child_pos = V_I4(core::ptr::addr_of_mut!((*msaa_prov).cid));
+                        (*msaa_prov).child_pos = V_I4!(core::ptr::addr_of_mut!((*msaa_prov).cid));
                     } else {
                         hr = msaa_acc_get_child_pos((*msaa_prov).acc, &mut acc, &mut child_pos);
                         if hr < 0 || acc.is_null() {
@@ -1196,7 +1196,7 @@ unsafe extern "system" fn msaa_fragment_get_FragmentRoot(
     *ret_val = core::ptr::null_mut();
     hr = AccessibleObjectFromWindow(
         (*msaa_prov).hwnd,
-        OBJID_CLIENT,
+        (OBJID_CLIENT) as DWORD,
         &raw const IID_IAccessible,
         &raw mut acc as *mut *mut core::ffi::c_void,
     );
@@ -1269,7 +1269,7 @@ unsafe extern "C" fn msaa_acc_get_focus(
 
     *out_prov = core::ptr::null_mut();
 
-    if V_I4(core::ptr::addr_of_mut!((*prov).cid)) != CHILDID_SELF {
+    if V_I4!(core::ptr::addr_of_mut!((*prov).cid)) != (CHILDID_SELF as i32) {
         return S_OK;
     }
 
@@ -1286,7 +1286,7 @@ unsafe extern "C" fn msaa_acc_get_focus(
     if (V_VT!(core::ptr::addr_of_mut!(v))) as u32 == VT_I4 {
         let mut disp: *mut IDispatch = core::ptr::null_mut();
 
-        if V_I4(core::ptr::addr_of_mut!(v)) == CHILDID_SELF {
+        if V_I4!(core::ptr::addr_of_mut!(v)) == (CHILDID_SELF as i32) {
             return S_OK;
         }
 
@@ -1299,11 +1299,11 @@ unsafe extern "C" fn msaa_acc_get_focus(
             hwnd = (*prov).hwnd;
             focus_acc = (*prov).acc;
             IAccessible_AddRef(focus_acc);
-            focus_cid = V_I4(core::ptr::addr_of_mut!(v));
+            focus_cid = V_I4!(core::ptr::addr_of_mut!(v));
         } else if !disp.is_null() {
             (*core::ptr::addr_of_mut!(v).cast::<tagVARIANT>()).n1.n2.vt =
                 (VT_DISPATCH) as u16;
-            V_DISPATCH(core::ptr::addr_of_mut!(v)) = disp;
+            V_DISPATCH!(core::ptr::addr_of_mut!(v)) = disp;
         } else {
             return E_FAIL;
         }
@@ -1311,7 +1311,7 @@ unsafe extern "C" fn msaa_acc_get_focus(
 
     if (V_VT!(core::ptr::addr_of_mut!(v))) as u32 == VT_DISPATCH {
         hr = IDispatch_QueryInterface(
-            V_DISPATCH(core::ptr::addr_of_mut!(v)),
+            V_DISPATCH!(core::ptr::addr_of_mut!(v)),
             core::ptr::addr_of!(IID_IAccessible),
             core::ptr::addr_of_mut!(focus_acc) as *mut *mut core::ffi::c_void,
         );
@@ -1351,7 +1351,7 @@ unsafe extern "system" fn msaa_fragment_root_GetFocus(iface: *mut IRawElementPro
     let mut hr: HRESULT;
 
     *ret_val = core::ptr::null_mut();
-    if V_I4(core::ptr::addr_of_mut!((*msaa_prov).cid)) != CHILDID_SELF {
+    if V_I4!(core::ptr::addr_of_mut!((*msaa_prov).cid)) != (CHILDID_SELF as i32) {
         return S_OK;
     }
 
@@ -1364,14 +1364,14 @@ unsafe extern "system" fn msaa_fragment_root_GetFocus(iface: *mut IRawElementPro
     while msaa_acc_get_focus(prov, &mut prov2) >= 0 {
         if prov2.is_null()
             || msaa_check_acc_state_hres((*prov2).acc, (*prov2).cid, STATE_SYSTEM_INVISIBLE) != S_FALSE
-            || (V_I4(core::ptr::addr_of_mut!((*prov2).cid)) == CHILDID_SELF
+            || (V_I4!(core::ptr::addr_of_mut!((*prov2).cid)) == (CHILDID_SELF as i32)
                 && msaa_acc_iface_cmp((*prov).acc, (*prov2).acc) != 0)
         {
             if !prov2.is_null() {
                 IRawElementProviderSimple_Release(core::ptr::addr_of_mut!((*prov2).IRawElementProviderSimple_iface));
             }
 
-            if msaa_acc_iface_cmp((*prov).acc, (*msaa_prov).acc) != 0 && V_I4(core::ptr::addr_of_mut!((*prov).cid)) == CHILDID_SELF {
+            if msaa_acc_iface_cmp((*prov).acc, (*msaa_prov).acc) != 0 && V_I4!(core::ptr::addr_of_mut!((*prov).cid)) == (CHILDID_SELF as i32) {
                 IRawElementProviderSimple_Release(core::ptr::addr_of_mut!((*prov).IRawElementProviderSimple_iface));
                 return S_OK;
             }
@@ -1450,7 +1450,7 @@ unsafe extern "system" fn msaa_acc_provider_GetIAccessible(
 unsafe extern "system" fn msaa_acc_provider_get_ChildId(iface: *mut ILegacyIAccessibleProvider, out_cid: *mut i32) -> HRESULT {
     let msaa_prov: *mut msaa_provider = impl_from_msaa_acc_provider(iface);
 
-    *out_cid = V_I4(&mut (*msaa_prov).cid);
+    *out_cid = V_I4!(&mut (*msaa_prov).cid);
 
     return S_OK;
 }
@@ -1487,7 +1487,7 @@ unsafe extern "system" fn msaa_acc_provider_get_Role(
     VariantInit(&mut v);
     hr = IAccessible_get_accRole((*msaa_prov).acc, (*msaa_prov).cid, &mut v);
     if ((hr) >= 0) && (V_VT!(&mut v)) as u32 == VT_I4 {
-        *out_role = V_I4(&mut v);
+        *out_role = V_I4!(&mut v) as _;
     }
 
     return S_OK;
@@ -1557,15 +1557,15 @@ unsafe extern "system" fn msaa_winevent_handler_RespondToWinEvent(iface: *mut IP
     let msaa_prov: *mut msaa_provider = impl_from_msaa_winevent_handler(iface);
     let mut hr: HRESULT;
 
-    match (event_id) as i32 {
+    match ((event_id) as i32) as u32 {
         EVENT_SYSTEM_ALERT => {
-            hr = IProxyProviderWinEventSink_AddAutomationEvent(event_sink, core::ptr::addr_of_mut!((*msaa_prov).IRawElementProviderSimple_iface), UIA_SystemAlertEventId);
+            hr = IProxyProviderWinEventSink_AddAutomationEvent(event_sink, core::ptr::addr_of_mut!((*msaa_prov).IRawElementProviderSimple_iface), (UIA_SystemAlertEventId) as EVENTID);
             if hr < 0 {
                 WARN!("AddAutomationEvent failed with hr %#lx\n", hr);
             }
         }
 
-        EVENT_OBJECT_REORDER | EVENT_OBJECT_SELECTION | EVENT_OBJECT_NAMECHANGE | EVENT_OBJECT_VALUECHANGE | EVENT_OBJECT_HELPCHANGE | EVENT_OBJECT_INVOKED => {
+        __c if __c == EVENT_OBJECT_REORDER as u32 || __c == EVENT_OBJECT_SELECTION as u32 || __c == EVENT_OBJECT_NAMECHANGE as u32 || __c == EVENT_OBJECT_VALUECHANGE as u32 || __c == EVENT_OBJECT_HELPCHANGE as u32 || __c == EVENT_OBJECT_INVOKED as u32 => {
             FIXME!("WinEvent %ld currently unimplemented\n", event_id);
             return E_NOTIMPL;
         }
@@ -1733,9 +1733,9 @@ unsafe extern "system" fn base_hwnd_provider_QueryInterface(iface: *mut IRawElem
     let base_hwnd_prov: *mut base_hwnd_provider = impl_from_base_hwnd_provider(iface);
 
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &IID_IRawElementProviderSimple) || IsEqualIID(riid, &IID_IUnknown) {
+    if ((IsEqualIID!(riid, &raw const IID_IRawElementProviderSimple)) != 0) || ((IsEqualIID!(riid, &raw const IID_IUnknown)) != 0) {
         *ppv = iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &IID_IRawElementProviderFragment) {
+    } else if ((IsEqualIID!(riid, &raw const IID_IRawElementProviderFragment)) != 0) {
         *ppv = core::ptr::addr_of_mut!((*base_hwnd_prov).IRawElementProviderFragment_iface) as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -2009,7 +2009,7 @@ pub unsafe extern "C" fn create_base_hwnd_provider(hwnd: HWND, elprov: *mut *mut
     }
 
     if IsWindow(hwnd) == 0 {
-        return UIA_E_ELEMENTNOTAVAILABLE;
+        return (UIA_E_ELEMENTNOTAVAILABLE) as HRESULT;
     }
 
     base_hwnd_prov = calloc(1, core::mem::size_of::<base_hwnd_provider>()) as *mut base_hwnd_provider;
@@ -2200,7 +2200,7 @@ unsafe extern "system" fn uia_provider_thread_proc(arg: *mut core::ffi::c_void) 
     let mut msg: MSG = core::mem::zeroed();
 
     CoInitializeEx(core::ptr::null_mut(), COINIT_MULTITHREADED);
-    hwnd = CreateWindowW(
+    hwnd = CreateWindowW!(
         RUSTCONV_WSTR_0639853DD20F.as_ptr(),
         core::ptr::null(),
         0,
@@ -2376,7 +2376,7 @@ pub unsafe extern "system" fn UiaReturnRawElementProvider(
 
     hr = create_uia_node_from_elprov(elprov, &mut node, (FALSE) as BOOL, 0);
     if hr < 0 {
-        WARN!("Failed to create HUIANODE with hr {:#x}\n", hr);
+        WARN!("Failed to create HUIANODE with hr %#lx\n", hr);
         return 0;
     }
 

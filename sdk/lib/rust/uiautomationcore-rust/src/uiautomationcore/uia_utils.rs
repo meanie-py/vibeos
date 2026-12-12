@@ -285,7 +285,8 @@ pub unsafe extern "C" fn get_safearray_dim_bounds(sa: *mut SAFEARRAY, dim: UINT,
     let mut ubound: LONG = 0;
     let mut hr: HRESULT = 0;
 
-    *lbound = *elems = 0;
+    *elems = 0;
+    *lbound = 0;
     hr = SafeArrayGetLBound(sa, dim, lbound);
     if ((FAILED!(hr)) != 0) {
         return hr;

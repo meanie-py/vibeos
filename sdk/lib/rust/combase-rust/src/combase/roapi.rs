@@ -179,8 +179,8 @@ pub unsafe extern "system" fn RoGetActivationFactory(
     class_factory: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     let mut pDllGetActivationFactory: PFNGETACTIVATIONFACTORY;
-    let mut factory: *mut IActivationFactory;
-    let mut library: *mut WCHAR;
+    let mut factory: *mut IActivationFactory = unsafe { core::mem::zeroed() };
+    let mut library: *mut WCHAR = unsafe { core::mem::zeroed() };
     let mut module: HMODULE;
     let mut hr: HRESULT;
 

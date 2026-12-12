@@ -160,8 +160,32 @@ extern "C" {
 }
 // winbase.h `INIT_ONCE_STATIC_INIT` = RTL_RUN_ONCE_INIT `{0}`: all zeroes (as dpnet/mfplat).
 pub const INIT_ONCE_STATIC_INIT: INIT_ONCE = unsafe { core::mem::zeroed() };
+// winnt.h `InterlockedExchangeAdd`: returns the OLD value; an intrinsic (no export to import).
+#[inline(always)]
+pub unsafe fn InterlockedExchangeAdd(target: *mut LONG, value: LONG) -> LONG {
+    (*(target as *const core::sync::atomic::AtomicI32)).fetch_add(value, core::sync::atomic::Ordering::SeqCst)
+}
+// xdk/memaccess.h `ReadNoFence`: a plain volatile 32-bit load.
+#[inline(always)]
+pub unsafe fn ReadNoFence(source: *const LONG) -> LONG {
+    core::ptr::read_volatile(source)
+}
+// winerror.h `static __inline long __ros_HRESULT_FROM_WIN32(unsigned long x)`.
+#[inline(always)]
+pub fn __ros_HRESULT_FROM_WIN32(x: ::core::ffi::c_ulong) -> HRESULT {
+    HRESULT_FROM_WIN32!(x)
+}
+// wine/debug.h `debugstr_hstring` -> `wine_dbgstr_hstring`: the raw buffer and its length.
+pub unsafe fn debugstr_hstring(s: HSTRING) -> *const ::core::ffi::c_char {
+    let mut len: UINT32 = 0;
+    let str = crate::combase::string::WindowsGetStringRawBuffer(s, &mut len);
+    debugstr_wn(str, len as i32)
+}
+// rpcdce.h `typedef RPC_STATUS RPC_ENTRY RPC_IF_CALLBACK_FN(RPC_IF_HANDLE, void *)`: a function
+// (not pointer) typedef, which bindgen drops; C uses `RPC_IF_CALLBACK_FN *`, i.e. Option<this>.
+pub type RPC_IF_CALLBACK_FN = unsafe extern "system" fn(InterfaceUuid: RPC_IF_HANDLE, Context: *mut ::core::ffi::c_void) -> RPC_STATUS;
 // `#define IID_NULL GUID_NULL` (cguid.h): the all-zero GUID as a value.
-pub const IID_NULL: IID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
+pub static IID_NULL: IID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
 // irpcss.h / irot.h `#define IRPCSS_PROTSEQ {'n','c','a','l','r','p','c',0}` and friends:
 // brace initializers, so no constant evaluator sees them.
 pub const IRPCSS_PROTSEQ: [u16; 8] = [b'n' as u16, b'c' as u16, b'a' as u16, b'l' as u16, b'r' as u16, b'p' as u16, b'c' as u16, 0];
@@ -232,6 +256,37 @@ pub const WAIT_FAILED: DWORD = 0xFFFFFFFF; // clang, combase.c
 // ==== end port facts ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! CreateWindowW { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr, $p5:expr, $p6:expr, $p7:expr, $p8:expr, $p9:expr, $p10:expr $(,)?) => { CreateWindowExW(((0) as _), (($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _), (($p5) as _), (($p6) as _), (($p7) as _), (($p8) as _), (($p9) as _), (($p10) as _)) }; } // gen:b7f7e1f8fe7d
+#[macro_export] macro_rules! HandleToULong { ($p0:expr $(,)?) => { win32macros_rust::HandleToUlong!($p0) }; } // gen:2ed06a915110
+#[macro_export] macro_rules! IsEqualCLSID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:f2d273a54bca
+#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
+#[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
+pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
+pub const CLASS_E_NOAGGREGATION: HRESULT = ((0x80040110u32) as HRESULT); // gen:01676cfea511
+pub const CO_E_CANCEL_DISABLED: HRESULT = ((0x80010140u32) as HRESULT); // gen:ca6bc56dee8c
+pub const CO_E_CLASSSTRING: HRESULT = ((0x800401F3u32) as HRESULT); // gen:6540f65d9a83
+pub const CO_E_DLLNOTFOUND: HRESULT = ((0x800401F8u32) as HRESULT); // gen:e1dde8389940
+pub const CO_E_IIDSTRING: HRESULT = ((0x800401F4u32) as HRESULT); // gen:4ce022af4835
+pub const CO_E_NOTINITIALIZED: HRESULT = ((0x800401F0u32) as HRESULT); // gen:f1208a85983a
+pub const CO_E_NOT_SUPPORTED: HRESULT = ((0x80004021u32) as HRESULT); // gen:e623b2ee10e3
+pub const CO_E_OBJISREG: HRESULT = ((0x800401FCu32) as HRESULT); // gen:baa556feb37d
+pub const CO_E_OBJNOTCONNECTED: HRESULT = ((0x800401FDu32) as HRESULT); // gen:3232d73b9b5c
+pub const CO_E_OBJNOTREG: HRESULT = ((0x800401FBu32) as HRESULT); // gen:e331f8bed434
+pub const CO_S_NOTALLINTERFACES: HRESULT = ((0x00080012) as HRESULT); // gen:be25e4b1c014
+pub const DISP_E_BADVARTYPE: HRESULT = ((0x80020008u32) as HRESULT); // gen:fe6e0ba7c0f1
+pub const DV_E_CLIPFORMAT: HRESULT = ((0x8004006Au32) as HRESULT); // gen:3181f01ca2c5
+pub const E_ACCESSDENIED: HRESULT = ((0x80070005u32) as HRESULT); // gen:97ace9e06777
+pub const E_BOUNDS: HRESULT = ((0x8000000Bu32) as HRESULT); // gen:838548d333e1
+pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
+pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+pub const E_POINTER: HRESULT = ((0x80004003u32) as HRESULT); // gen:f72eeacc5d42
+pub const E_UNEXPECTED: HRESULT = ((0x8000FFFFu32) as HRESULT); // gen:c1fe647c5e73
+pub const HKEY_CLASSES_ROOT: HKEY = ((((((0x80000000u32) as LONG)) as LONG_PTR)) as HKEY); // gen:76d941b315d7
+pub const HKEY_LOCAL_MACHINE: HKEY = ((((((0x80000002u32) as LONG)) as LONG_PTR)) as HKEY); // gen:6463b26ca00d
+pub const HWND_MESSAGE: HWND = (((-(3 as c_int))) as HWND); // gen:c12d02e5242d
 #[inline] // gen:4d3b17c6fb37
 pub unsafe fn IActivationFactory_ActivateInstance(This: *mut IActivationFactory, instance: *mut *mut IInspectable) -> HRESULT { ((*(*This).lpVtbl).ActivateInstance.unwrap_unchecked())(This, instance) } // widl C wrapper
 #[inline] // gen:23f1cc720e05
@@ -450,6 +505,37 @@ pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl)
 pub unsafe fn IUnknown_QueryInterface(This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
 #[inline] // gen:aa234a85a98a
 pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+pub const NDR_LOCAL_DATA_REPRESENTATION: ULONG = ((0x0010) as ULONG); // gen:5331ed22b27e
+pub const NOERROR: HRESULT = ((0) as HRESULT); // gen:e8f751a60ae6
+pub type REFCLSID = *const CLSID; // gen:4a91e3a9efb2
+pub type REFGUID = *const GUID; // gen:4c78e76f64d6
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const REGDB_E_CLASSNOTREG: HRESULT = ((0x80040154u32) as HRESULT); // gen:b3928eb86c06
+pub const REGDB_E_IIDNOTREG: HRESULT = ((0x80040155u32) as HRESULT); // gen:ec3833ab32e8
+pub const REGDB_E_KEYMISSING: HRESULT = ((0x80040152u32) as HRESULT); // gen:4817b70ced29
+pub const REGDB_E_READREGDB: HRESULT = ((0x80040150u32) as HRESULT); // gen:b80e7a194333
+pub const RPC_E_CALL_CANCELED: HRESULT = ((0x80010002u32) as HRESULT); // gen:7dca7c9e4b55
+pub const RPC_E_CALL_COMPLETE: HRESULT = ((0x80010117u32) as HRESULT); // gen:b6182106658a
+pub const RPC_E_CALL_REJECTED: HRESULT = ((0x80010001u32) as HRESULT); // gen:0aa95f2b2c3a
+pub const RPC_E_CANTCALLOUT_ININPUTSYNCCALL: HRESULT = ((0x8001010Du32) as HRESULT); // gen:eb3931337034
+pub const RPC_E_CHANGED_MODE: HRESULT = ((0x80010106u32) as HRESULT); // gen:b5a0f222d47c
+pub const RPC_E_DISCONNECTED: HRESULT = ((0x80010108u32) as HRESULT); // gen:4bd577761d02
+pub const RPC_E_INVALID_HEADER: HRESULT = ((0x80010111u32) as HRESULT); // gen:7dc87d35f3a0
+pub const RPC_E_INVALID_OBJECT: HRESULT = ((0x80010114u32) as HRESULT); // gen:718ef8176f53
+pub const RPC_E_INVALID_OBJREF: HRESULT = ((0x8001011Du32) as HRESULT); // gen:645067166a11
+pub const RPC_E_NO_SYNC: HRESULT = ((0x80010120u32) as HRESULT); // gen:f07865d9f6e7
+pub const RPC_E_VERSION_MISMATCH: HRESULT = ((0x80010110u32) as HRESULT); // gen:69b0a838690a
+pub const RPC_E_WRONG_THREAD: HRESULT = ((0x8001010Eu32) as HRESULT); // gen:c243e098a7f1
+pub const RPC_S_CALLPENDING: HRESULT = ((0x80010115u32) as HRESULT); // gen:fe73af223920
+pub const STG_E_INVALIDFUNCTION: HRESULT = ((0x80030001u32) as HRESULT); // gen:208886da942c
+pub const STG_E_INVALIDPARAMETER: HRESULT = ((0x80030057u32) as HRESULT); // gen:792298eeff11
+pub const STG_E_INVALIDPOINTER: HRESULT = ((0x80030009u32) as HRESULT); // gen:f6fa9efa2e9d
+pub const STG_E_MEDIUMFULL: HRESULT = ((0x80030070u32) as HRESULT); // gen:31f72f527c59
+pub const STG_E_READFAULT: HRESULT = ((0x8003001Eu32) as HRESULT); // gen:6de8dd7ad009
+pub const STG_E_SEEKERROR: HRESULT = ((0x80030019u32) as HRESULT); // gen:434f7ef2b51b
+pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
+pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
+pub use crate::{CreateWindowW, HandleToULong, IsEqualCLSID, IsEqualIID, min};
 // ==== end SDK header macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
@@ -461,8 +547,6 @@ pub const APTTYPE_STA: APTTYPE = 0; // ole32-rust/src/compobj/com.rs // gen:92e0
 pub const CALLTYPE_NESTED: CALLTYPE = 2; // ole32-rust/src/marshal/types.rs // gen:cf858ed6856f
 pub const CALLTYPE_TOPLEVEL: CALLTYPE = 1; // ole32-rust/src/marshal/types.rs // gen:bffe5382e39b
 pub const CALLTYPE_TOPLEVEL_CALLPENDING: CALLTYPE = 4; // ole32-rust/src/marshal/types.rs // gen:ecb04c17f48c
-pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = 0x8004_0111u32 as HRESULT; // msctf-rust/src/prelude.rs // gen:edcb018cd3b6
-pub const CLASS_E_NOAGGREGATION: HRESULT = 0x80040110u32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:651f5c16d947
 pub const CLSCTX_APPCONTAINER: DWORD = 0x40_0000; // ole32-rust/src/compobj/com.rs // gen:6007f8d187f6
 pub const CLSCTX_INPROC: u32 = 3; // cleanmgr-rust/src/prelude.rs // gen:cb5fecedc5ff
 pub const CLSCTX_INPROC_HANDLER: DWORD = 0x2; // jsproxy-rust/src/prelude.rs // gen:67ed6a384669
@@ -474,37 +558,14 @@ pub const COINIT_DISABLE_OLE1DDE: DWORD = 0x4; // ole32-rust/src/compobj/com.rs 
 pub const COINIT_MULTITHREADED: DWORD = 0; // appwiz-rust/src/prelude.rs // gen:109120391577
 pub const COWAIT_ALERTABLE: DWORD = 2; // ole32-rust/src/compobj/com.rs // gen:10ff535df20d
 pub const COWAIT_WAITALL: DWORD = 1; // ole32-rust/src/compobj/com.rs // gen:1fb187dd05fd
-pub const CO_E_CANCEL_DISABLED: HRESULT = 0x80010140u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:103536af601e
-pub const CO_E_CLASSSTRING: HRESULT = 0x800401f3u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:414549debe56
-pub const CO_E_DLLNOTFOUND: HRESULT = 0x800401f8u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:a245a18b8da7
-pub const CO_E_IIDSTRING: HRESULT = 0x800401f4u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:fed026cb5b25
-pub const CO_E_NOTINITIALIZED: HRESULT = 0x800401F0u32 as i32; // ole32-rust/src/marshal/types.rs // gen:791d212ed180
-pub const CO_E_NOT_SUPPORTED: HRESULT = 0x80004021u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:ccbc1997bf71
-pub const CO_E_OBJISREG: HRESULT = 0x800401fcu32 as HRESULT; // ole32-rust/src/hresults.rs // gen:61c35d60dc3e
-pub const CO_E_OBJNOTCONNECTED: HRESULT = 0x800401FDu32 as i32; // ole32-rust/src/marshal/types.rs // gen:5e9ac7981cab
-pub const CO_E_OBJNOTREG: HRESULT = 0x800401fbu32 as HRESULT; // ole32-rust/src/hresults.rs // gen:84d293a2d497
-pub const CO_S_NOTALLINTERFACES: HRESULT = 0x0008_0012; // ole32-rust/src/compobj/com.rs // gen:faf6c7ae38ee
 pub const CSTR_EQUAL: u32 = 2; // advpack-rust/src/types_amd64.rs // gen:9e5ba2c1cddf
-pub const DISP_E_BADVARTYPE: i32 = 0x80020008u32 as i32; // oleaut32-rust/src/consts.rs // gen:a67cc73ae05b
-pub const DV_E_CLIPFORMAT: HRESULT = 0x8004006au32 as HRESULT; // ole32-rust/src/hresults.rs // gen:7ae47e823187
 pub const EOAC_NONE: DWORD = 0; // mi-rust/src/sys.rs // gen:6551948efda3
 pub const EXTCONN_STRONG: DWORD = 0x0001; // ole32-rust/src/marshal/types.rs // gen:c22e15fb8ec2
-pub const E_ACCESSDENIED: HRESULT = 0x80070005u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:7925817f5dbd
-pub const E_BOUNDS: HRESULT = 0x8000000bu32 as HRESULT; // ole32-rust/src/hresults.rs // gen:78c6e1a4d97f
-pub const E_FAIL: HRESULT = 0x80004005u32 as HRESULT; // aclui-rust/src/prelude.rs // gen:903437eb5c3a
-pub const E_INVALIDARG: HRESULT = 0x80070057u32 as HRESULT; // appwiz-rust/src/prelude.rs // gen:4eaced2ed395
-pub const E_NOINTERFACE: HRESULT = 0x80004002u32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:6b7e3619418a
-pub const E_NOTIMPL: HRESULT = 0x80004001u32 as HRESULT; // apphelp-rust/src/prelude.rs // gen:9931d9973e0d
-pub const E_OUTOFMEMORY: HRESULT = 0x8007000Eu32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:fec579a890ac
-pub const E_POINTER: HRESULT = 0x80004003u32 as HRESULT; // msctf-rust/src/prelude.rs // gen:599895462d73
-pub const E_UNEXPECTED: HRESULT = 0x8000_FFFFu32 as HRESULT; // msctf-rust/src/prelude.rs // gen:9e3be43a1ea1
 pub const MEMCTX_TASK: DWORD = 1; // ole32-rust/src/consts.rs // gen:68f59d2e17f6
 pub const MSHLFLAGS_NOPING: MSHLFLAGS = 4; // ole32-rust/src/marshal/types.rs // gen:c0c4a6900d3d
 pub const MSHLFLAGS_NORMAL: DWORD = 0; // ole32-rust/src/compobj/com.rs // gen:10f1da7e4ca5
 pub const MSHLFLAGS_TABLESTRONG: DWORD = 1; // ole32-rust/src/compobj/com.rs // gen:8d34706d5e19
 pub const MSHLFLAGS_TABLEWEAK: DWORD = 2; // ole32-rust/src/compobj/com.rs // gen:da584a4966c1
-pub const NDR_LOCAL_DATA_REPRESENTATION: u32 = 0x10; // oleaut32-rust/src/winemacros.rs // gen:a932fc1143f6
-pub const NOERROR: HRESULT = 0; // netcfgx-rust/src/prelude.rs // gen:45819c2206bc
 pub const OLETLS_APARTMENTTHREADED: DWORD = 0x80; // ole32-rust/src/compobj/types.rs // gen:06c8c8d7cddc
 pub const OLETLS_DISABLE_OLE1DDE: DWORD = 0x40; // ole32-rust/src/compobj/types.rs // gen:132c3d365f4b
 pub const OLETLS_MULTITHREADED: DWORD = 0x100; // ole32-rust/src/compobj/types.rs // gen:2472d4a676ca
@@ -514,37 +575,12 @@ pub const PENDINGMSG_WAITNOPROCESS: DWORD = 1; // ole32-rust/src/compobj/com.rs 
 pub const PENDINGTYPE_NESTED: DWORD = 2; // ole32-rust/src/compobj/com.rs // gen:fc7b71213d32
 pub const PENDINGTYPE_TOPLEVEL: DWORD = 1; // ole32-rust/src/compobj/com.rs // gen:8da71daa078b
 pub const REGCLS_MULTIPLEUSE: DWORD = 1; // mmc_new-rust/src/prelude.rs // gen:1880f143038c
-pub const REGDB_E_CLASSNOTREG: HRESULT = 0x80040154u32 as i32; // ole32-rust/src/marshal/types.rs // gen:9bef3a473a05
-pub const REGDB_E_IIDNOTREG: HRESULT = 0x80040155u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:efe3e3a6555c
-pub const REGDB_E_KEYMISSING: HRESULT = 0x80040152u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:794173ebad83
-pub const REGDB_E_READREGDB: HRESULT = 0x80040150u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:81f0c7bfb248
-pub const RPC_E_CALL_CANCELED: HRESULT = 0x80010002u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:3cede27f8f8b
-pub const RPC_E_CALL_COMPLETE: HRESULT = 0x80010117u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:4d23de0572fe
-pub const RPC_E_CALL_REJECTED: HRESULT = 0x80010001u32 as i32; // ole32-rust/src/marshal/types.rs // gen:2bad6e540aab
-pub const RPC_E_CANTCALLOUT_ININPUTSYNCCALL: HRESULT = 0x8001010Du32 as i32; // ole32-rust/src/marshal/types.rs // gen:20763f86513e
-pub const RPC_E_CHANGED_MODE: HRESULT = 0x80010106u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:06374cdaf692
-pub const RPC_E_DISCONNECTED: HRESULT = 0x80010108u32 as i32; // ole32-rust/src/marshal/types.rs // gen:64a16afd9e7c
-pub const RPC_E_INVALID_HEADER: HRESULT = 0x80010111u32 as i32; // ole32-rust/src/marshal/types.rs // gen:8e045162ca21
-pub const RPC_E_INVALID_OBJECT: HRESULT = 0x80010114u32 as i32; // ole32-rust/src/marshal/types.rs // gen:66515e7dc3af
-pub const RPC_E_INVALID_OBJREF: HRESULT = 0x8001011Du32 as i32; // ole32-rust/src/marshal/types.rs // gen:df1e5fee6bc4
-pub const RPC_E_NO_SYNC: HRESULT = 0x80010120u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:f5e83fb40a1e
-pub const RPC_E_VERSION_MISMATCH: HRESULT = 0x80010110u32 as i32; // ole32-rust/src/marshal/types.rs // gen:e5baa895d1bf
-pub const RPC_E_WRONG_THREAD: HRESULT = 0x8001010Eu32 as i32; // ole32-rust/src/marshal/types.rs // gen:5134a9a8b8ed
-pub const RPC_S_CALLPENDING: HRESULT = 0x80010115u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:b3eea8f029d9
 pub const RPC_S_OK: RPC_STATUS = 0; // advapi32-rust/src/prelude.rs // gen:2cf5bd2da631
 pub const RPC_X_NO_MEMORY: u32 = 14; // itss-rust/src/types_amd64.rs // gen:d8d307851555
 pub const SERVERCALL_ISHANDLED: DWORD = 0; // ole32-rust/src/marshal/types.rs // gen:5d267043f8b6
 pub const STATFLAG_NONAME: DWORD = 1; // dmusic-rust/src/prelude.rs // gen:d87e9b46cf4f
 pub const STGTY_STREAM: DWORD = 2; // ole32-rust/src/consts.rs // gen:cd07357387d8
-pub const STG_E_INVALIDFUNCTION: HRESULT = 0x80030001u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:13523272881d
-pub const STG_E_INVALIDPARAMETER: HRESULT = 0x80030057u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:c8c6828471b8
-pub const STG_E_INVALIDPOINTER: HRESULT = 0x80030009u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:d8846c2f91da
-pub const STG_E_MEDIUMFULL: HRESULT = 0x80030070u32 as i32; // ole32-rust/src/marshal/types.rs // gen:09e6bd772346
-pub const STG_E_READFAULT: HRESULT = 0x8003001Eu32 as i32; // ole32-rust/src/marshal/types.rs // gen:e17422bcb900
-pub const STG_E_SEEKERROR: HRESULT = 0x80030019u32 as HRESULT; // ole32-rust/src/hresults.rs // gen:41f8604d1d0b
 pub const STREAM_SEEK_SET: DWORD = 0; // comctl32-rust/src/prelude.rs // gen:7efdff3b6280
-pub const S_FALSE: HRESULT = 1; // atlclasses-rust/src/dll.rs // gen:0ac2d96ac38e
-pub const S_OK: HRESULT = 0; // aclui-rust/src/prelude.rs // gen:7b03478196c8
 pub const THDTYPE_BLOCKMESSAGES: THDTYPE = 0; // ole32-rust/src/compobj/com.rs // gen:9fa8a8e3276a
 pub const THDTYPE_PROCESSMESSAGES: THDTYPE = 1; // ole32-rust/src/compobj/com.rs // gen:1f39f5b8db04
 pub const ULONG_MAX: u32 = 4294967295; // calc-rust/src/prelude.rs // gen:a0a19a93bced
@@ -554,9 +590,12 @@ extern "C" {
     pub fn malloc(_Size: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:0a85876e0f04
     pub fn sprintf( _Dest: *mut ::core::ffi::c_char, _Format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:511e7f039c95
     pub fn strlen(_Str: *const ::core::ffi::c_char) -> usize; // tftpd-rust/src/types_i386.rs // gen:94aae5f3c72f
+    #[link_name = "_snwprintf"]
+    pub fn swprintf(s: *mut u16, n: usize, fmt: *const u16, ...) -> c_int; // atl-rust/src/prelude.rs // gen:b5ea34b54a21
     pub fn wcscat(_Dest: *mut u16, _Source: *const u16) -> *mut u16; // tftpd-rust/src/types_i386.rs // gen:767b1e10ba3e
     pub fn wcschr(_Str: *const u16, _Ch: u16) -> *const u16; // tftpd-rust/src/types_i386.rs // gen:353263a15129
     pub fn wcslen(_Str: *const u16) -> usize; // tftpd-rust/src/types_i386.rs // gen:9965a43d4532
+    pub fn wine_dbg_sprintf(format: *const ::core::ffi::c_char, ...) -> *const ::core::ffi::c_char; // winegdi-rust/src/types_i386.rs // gen:64f2d13938b7
     pub fn wsprintfW(arg1: LPWSTR, arg2: LPCWSTR, ...) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:4bffac11aa02
     pub static CLSID_GlobalOptions: CLSID; // evr-rust/src/types_amd64.rs // gen:2298dbe3d70d
     pub static CLSID_InProcFreeMarshaler: CLSID; // evr-rust/src/types_amd64.rs // gen:c497f35f3684
@@ -575,6 +614,7 @@ extern "system" {
     pub fn CreateMutexW(arg1: LPSECURITY_ATTRIBUTES, arg2: BOOL, arg3: LPCWSTR) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:11d3acc96de6
     pub fn CreateProcessW( arg1: LPCWSTR, arg2: LPWSTR, arg3: LPSECURITY_ATTRIBUTES, arg4: LPSECURITY_ATTRIBUTES, arg5: BOOL, arg6: DWORD, arg7: PVOID, arg8: LPCWSTR, arg9: LPSTARTUPINFOW, arg10: LPPROCESS_INFORMATION, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:fd1fce13f31c
     pub fn CreateThread( arg1: LPSECURITY_ATTRIBUTES, arg2: DWORD, arg3: LPTHREAD_START_ROUTINE, arg4: PVOID, arg5: DWORD, arg6: PDWORD, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:29214eec4ab3
+    pub fn CreateWindowExW( dwExStyle: DWORD, lpClassName: LPCWSTR, lpWindowName: LPCWSTR, dwStyle: DWORD, X: ::core::ffi::c_int, Y: ::core::ffi::c_int, nWidth: ::core::ffi::c_int, nHeight: ::core::ffi::c_int, hWndParent: HWND, hMenu: HMENU, hInstance: HINSTANCE, lpParam: LPVOID, ) -> HWND; // aclui-rust/src/types_i386.rs // gen:13b93f968a36
     pub fn DeactivateActCtx(arg1: DWORD, arg2: ULONG_PTR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:9e27d03e160d
     pub fn DefWindowProcW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT; // aclui-rust/src/types_i386.rs // gen:aca94375b75d
     pub fn DeleteCriticalSection(arg1: PCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:7893eb6ab4e4
@@ -622,7 +662,6 @@ extern "system" {
     pub fn InitOnceExecuteOnce( InitOnce: PINIT_ONCE, InitFn: PINIT_ONCE_FN, Parameter: PVOID, Context: *mut LPVOID, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:83c0e9b23bf1
     pub fn InitializeCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:4cc9a88dd118
     pub fn InitializeCriticalSectionEx( lpCriticalSection: LPCRITICAL_SECTION, dwSpinCount: u32, Flags: u32, ) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs // gen:90fdae6c8e87
-    pub fn InterlockedExchangeAdd(addend: *mut i32, value: i32) -> i32; // kernel32-rust/src/interlocked.rs // gen:5196563479a7
     pub fn IsWow64Process(arg1: HANDLE, arg2: PBOOL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:6144d25fd435
     pub fn LeaveCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:d32c25758174
     pub fn LoadLibraryExW(arg1: LPCWSTR, arg2: HANDLE, arg3: DWORD) -> HINSTANCE; // aclui-rust/src/types_i386.rs // gen:04330743bd1e
@@ -704,6 +743,17 @@ pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FU
 pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add_tail, list_count, list_empty, list_head, list_init, list_move_head, list_move_tail, list_next, list_prev, list_remove, list_tail};
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
+// OR_STANDARD: c2rust, marshal.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct OR_STANDARD {
+    pub std: STDOBJREF,
+    pub saResAddr: DUALSTRINGARRAY,
+}
+// RO_REGISTRATION_COOKIE: c2rust, roapi.c
+pub type RO_REGISTRATION_COOKIE = *mut _RO_REGISTRATION_COOKIE;
+// comclass_threadingmodel: c2rust, apartment.c
+pub type comclass_threadingmodel = ::core::ffi::c_uint;
 // ==== end port local types ====
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====

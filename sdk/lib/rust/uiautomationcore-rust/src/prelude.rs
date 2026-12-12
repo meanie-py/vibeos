@@ -106,6 +106,24 @@ pub const EVENT_OBJECT_INVOKED: i32 = 0x8013; // clang, uia_provider.c
 // ==== end port facts ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! CreateWindowW { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr, $p5:expr, $p6:expr, $p7:expr, $p8:expr, $p9:expr, $p10:expr $(,)?) => { CreateWindowExW(((0) as _), (($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _), (($p5) as _), (($p6) as _), (($p7) as _), (($p8) as _), (($p9) as _), (($p10) as _)) }; } // gen:b7f7e1f8fe7d
+#[macro_export] macro_rules! FAILED { ($p0:expr $(,)?) => { (((($p0) as HRESULT) < 0) as c_int) }; } // gen:af2d4585e0cf
+#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
+#[macro_export] macro_rules! V_ARRAY { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.parray }; } // gen:3d65c5e7153c
+#[macro_export] macro_rules! V_BOOL { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.boolVal }; } // gen:10deecc53a7c
+#[macro_export] macro_rules! V_DISPATCH { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.pdispVal }; } // gen:6140ee7924c5
+#[macro_export] macro_rules! V_I4 { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.lVal }; } // gen:2acba8bc60fa
+#[macro_export] macro_rules! V_UNKNOWN { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.punkVal }; } // gen:79ae51ee2046
+#[macro_export] macro_rules! V_VT { ($p0:expr $(,)?) => { (*$p0).n1.n2.vt }; } // gen:bb0eb6ad6416
+pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
+pub const CLASS_E_NOAGGREGATION: HRESULT = ((0x80040110u32) as HRESULT); // gen:01676cfea511
+pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
+pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+pub const E_POINTER: HRESULT = ((0x80004003u32) as HRESULT); // gen:f72eeacc5d42
+pub const HWND_MESSAGE: HWND = (((-(3 as c_int))) as HWND); // gen:c12d02e5242d
 #[inline] // gen:e87655ee83d1
 pub unsafe fn IAccessible2_Release(This: *mut IAccessible2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:2cfae7136ea6
@@ -332,6 +350,17 @@ pub unsafe fn IWineUiaProvider_has_parent(This: *mut IWineUiaProvider, out_val: 
 pub unsafe fn IWineUiaProvider_navigate(This: *mut IWineUiaProvider, nav_dir: ::core::ffi::c_int, ret_val: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).navigate.unwrap_unchecked())(This, nav_dir, ret_val) } // widl C wrapper
 #[inline] // gen:84f58d4e6e1b
 pub unsafe fn IWineUiaProvider_respond_to_win_event(This: *mut IWineUiaProvider, win_event: DWORD, hwnd: ULONG, obj_id: LONG, child_id: LONG, sink: *mut IProxyProviderWinEventSink) -> HRESULT { ((*(*This).lpVtbl).respond_to_win_event.unwrap_unchecked())(This, win_event, hwnd, obj_id, child_id, sink) } // widl C wrapper
+pub const NOERROR: HRESULT = ((0) as HRESULT); // gen:e8f751a60ae6
+pub const OBJID_CLIENT: LONG = ((0xFFFFFFFCu32) as LONG); // gen:4d69ac8b63fd
+pub const OBJID_WINDOW: LONG = ((0x00000000) as LONG); // gen:c0f408bfe1bb
+pub type REFCLSID = *const CLSID; // gen:4a91e3a9efb2
+pub type REFGUID = *const GUID; // gen:4c78e76f64d6
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
+pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
+pub const VARIANT_FALSE: VARIANT_BOOL = 0x0usize as VARIANT_BOOL; // gen:80e3b4c527b0
+pub const VARIANT_TRUE: VARIANT_BOOL = 0xffffusize as VARIANT_BOOL; // gen:80f078b25726
+pub use crate::{CreateWindowW, FAILED, IsEqualIID, V_ARRAY, V_BOOL, V_DISPATCH, V_I4, V_UNKNOWN, V_VT};
 // ==== end SDK header macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
@@ -339,8 +368,6 @@ pub const AutomationElementMode_Full: AutomationElementMode = AutomationElementM
 pub const AutomationElementMode_None: AutomationElementMode = AutomationElementMode_AutomationElementMode_None; // island enum // gen:8e96f8f31148
 pub const AutomationIdentifierType_Event: AutomationIdentifierType = AutomationIdentifierType_AutomationIdentifierType_Event; // island enum // gen:1d0e59045fd2
 pub const AutomationIdentifierType_Property: AutomationIdentifierType = AutomationIdentifierType_AutomationIdentifierType_Property; // island enum // gen:916e74a9e455
-pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = 0x8004_0111u32 as HRESULT; // msctf-rust/src/prelude.rs // gen:edcb018cd3b6
-pub const CLASS_E_NOAGGREGATION: HRESULT = 0x80040110u32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:651f5c16d947
 pub const CLSCTX_INPROC_SERVER: tagCLSCTX = tagCLSCTX_CLSCTX_INPROC_SERVER; // island enum // gen:a0abdc106437
 pub const COINIT_MULTITHREADED: tagCOINIT = tagCOINIT_COINIT_MULTITHREADED; // island enum // gen:ebc1ee629743
 pub const ConditionType_And: ConditionType = ConditionType_ConditionType_And; // island enum // gen:69b89eebdbe9
@@ -351,12 +378,6 @@ pub const ConditionType_Property: ConditionType = ConditionType_ConditionType_Pr
 pub const ConditionType_True: ConditionType = ConditionType_ConditionType_True; // island enum // gen:f4bdd67adf89
 pub const EVENT_TYPE_CLIENTSIDE: uia_event_type = uia_event_type_EVENT_TYPE_CLIENTSIDE; // island enum // gen:52a8f991064e
 pub const EVENT_TYPE_SERVERSIDE: uia_event_type = uia_event_type_EVENT_TYPE_SERVERSIDE; // island enum // gen:2cb68e9283f5
-pub const E_FAIL: HRESULT = 0x80004005u32 as HRESULT; // aclui-rust/src/prelude.rs // gen:903437eb5c3a
-pub const E_INVALIDARG: HRESULT = 0x80070057u32 as HRESULT; // appwiz-rust/src/prelude.rs // gen:4eaced2ed395
-pub const E_NOINTERFACE: HRESULT = 0x80004002u32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:6b7e3619418a
-pub const E_NOTIMPL: HRESULT = 0x80004001u32 as HRESULT; // apphelp-rust/src/prelude.rs // gen:9931d9973e0d
-pub const E_OUTOFMEMORY: HRESULT = 0x8007000Eu32 as HRESULT; // comctl32-rust/src/prelude.rs // gen:fec579a890ac
-pub const E_POINTER: HRESULT = 0x80004003u32 as HRESULT; // msctf-rust/src/prelude.rs // gen:599895462d73
 pub const EventArgsType_AsyncContentLoaded: EventArgsType = EventArgsType_EventArgsType_AsyncContentLoaded; // island enum // gen:18bf933ef12f
 pub const EventArgsType_Changes: EventArgsType = EventArgsType_EventArgsType_Changes; // island enum // gen:e5339cf40f28
 pub const EventArgsType_Notification: EventArgsType = EventArgsType_EventArgsType_Notification; // island enum // gen:09812c2d6206
@@ -368,7 +389,6 @@ pub const EventArgsType_WindowClosed: EventArgsType = EventArgsType_EventArgsTyp
 pub const NODE_FLAG_IGNORE_CLIENTSIDE_HWND_PROVS: uia_node_flags = uia_node_flags_NODE_FLAG_IGNORE_CLIENTSIDE_HWND_PROVS; // island enum // gen:ff22602991d1
 pub const NODE_FLAG_IGNORE_COM_THREADING: uia_node_flags = uia_node_flags_NODE_FLAG_IGNORE_COM_THREADING; // island enum // gen:543712ff4178
 pub const NODE_FLAG_NO_PREPARE: uia_node_flags = uia_node_flags_NODE_FLAG_NO_PREPARE; // island enum // gen:257077fef504
-pub const NOERROR: HRESULT = 0; // netcfgx-rust/src/prelude.rs // gen:45819c2206bc
 pub const NavigateDirection_FirstChild: NavigateDirection = NavigateDirection_NavigateDirection_FirstChild; // island enum // gen:4f2c2249da08
 pub const NavigateDirection_LastChild: NavigateDirection = NavigateDirection_NavigateDirection_LastChild; // island enum // gen:8e0a2ab39026
 pub const NavigateDirection_NextSibling: NavigateDirection = NavigateDirection_NavigateDirection_NextSibling; // island enum // gen:341cf2810989
@@ -376,8 +396,6 @@ pub const NavigateDirection_Parent: NavigateDirection = NavigateDirection_Naviga
 pub const NavigateDirection_PreviousSibling: NavigateDirection = NavigateDirection_NavigateDirection_PreviousSibling; // island enum // gen:f37a6f0d3d9b
 pub const NormalizeState_None: NormalizeState = NormalizeState_NormalizeState_None; // island enum // gen:c6bf5aa5706b
 pub const NormalizeState_View: NormalizeState = NormalizeState_NormalizeState_View; // island enum // gen:d7c929aea908
-pub const OBJID_CLIENT: u32 = 4294967292; // comctl32-rust/src/prelude.rs // gen:c8f9450ef1cc
-pub const OBJID_WINDOW: u32 = 0; // desk-rust/src/types_amd64.rs // gen:dadf3aca06b0
 pub const PROP_TYPE_ELEM_PROP: uia_prop_type = uia_prop_type_PROP_TYPE_ELEM_PROP; // island enum // gen:e391cc25be2f
 pub const PROP_TYPE_PATTERN_PROP: uia_prop_type = uia_prop_type_PROP_TYPE_PATTERN_PROP; // island enum // gen:2e3eeab3fcb3
 pub const PROP_TYPE_SPECIAL: uia_prop_type = uia_prop_type_PROP_TYPE_SPECIAL; // island enum // gen:2b7a6a6f8d3a
@@ -399,8 +417,6 @@ pub const ProviderOptions_UseComThreading: ProviderOptions = ProviderOptions_Pro
 pub const ProviderType_BaseHwnd: ProviderType = ProviderType_ProviderType_BaseHwnd; // island enum // gen:6b319d9de285
 pub const ProviderType_NonClientArea: ProviderType = ProviderType_ProviderType_NonClientArea; // island enum // gen:4d04a83be8d2
 pub const ProviderType_Proxy: ProviderType = ProviderType_ProviderType_Proxy; // island enum // gen:a9b06f22b74a
-pub const S_FALSE: HRESULT = 1; // atlclasses-rust/src/dll.rs // gen:0ac2d96ac38e
-pub const S_OK: HRESULT = 0; // aclui-rust/src/prelude.rs // gen:7b03478196c8
 pub const TreeScope_Children: TreeScope = TreeScope_TreeScope_Children; // island enum // gen:f078dd1ff393
 pub const TreeScope_Descendants: TreeScope = TreeScope_TreeScope_Descendants; // island enum // gen:8a7fadaf9040
 pub const TreeScope_Element: TreeScope = TreeScope_TreeScope_Element; // island enum // gen:d4104ef9f9cc
@@ -417,8 +433,6 @@ pub const UIAutomationType_Int: UIAutomationType = UIAutomationType_UIAutomation
 pub const UIAutomationType_IntArray: UIAutomationType = UIAutomationType_UIAutomationType_IntArray; // island enum // gen:0af0a3e1e959
 pub const UIAutomationType_Rect: UIAutomationType = UIAutomationType_UIAutomationType_Rect; // island enum // gen:908537bd70b0
 pub const UIAutomationType_String: UIAutomationType = UIAutomationType_UIAutomationType_String; // island enum // gen:14a6c82ad670
-pub const VARIANT_FALSE: VARIANT_BOOL = 0x0usize as VARIANT_BOOL; // jscript-rust/src/prelude.rs // gen:4e7e622a472b
-pub const VARIANT_TRUE: VARIANT_BOOL = 0xffffusize as VARIANT_BOOL; // atl-rust/src/prelude.rs // gen:1bb1e6fd7e84
 pub const VT_ARRAY: VARENUM = VARENUM_VT_ARRAY; // island enum // gen:b7cf6ea32767
 pub const VT_BOOL: VARENUM = VARENUM_VT_BOOL; // island enum // gen:c4d7afe1136c
 pub const VT_BSTR: VARENUM = VARENUM_VT_BSTR; // island enum // gen:a461f7adde45
@@ -430,7 +444,8 @@ pub const VT_R8: VARENUM = VARENUM_VT_R8; // island enum // gen:9236ca0d94f6
 pub const VT_UINT_PTR: VARENUM = VARENUM_VT_UINT_PTR; // island enum // gen:6ea328e560ec
 pub const VT_UNKNOWN: VARENUM = VARENUM_VT_UNKNOWN; // island enum // gen:b467b4210365
 pub const VT_VARIANT: VARENUM = VARENUM_VT_VARIANT; // island enum // gen:b425b37ebd95
-pub const V_BSTR: DWORD = 8; // shell32-rust/src/shell32/sdk_consts.rs // gen:a731cb8b2474
+// (tree-consensus `pub const V_BSTR: DWORD = 8` dropped: it is shell32's, not oleauto.h's V_BSTR macro)
+// pub const V_BSTR: DWORD = 8; // shell32-rust/src/shell32/sdk_consts.rs // gen:a731cb8b2474
 pub type __tagVARIANT = tagVARIANT__bindgen_ty_1___tagVARIANT; // island nested // gen:55ad3a256248
 extern "C" {
     pub fn _recalloc( _Memory: *mut ::core::ffi::c_void, _Count: usize, _Size: usize, ) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:3c23b2bbb227
@@ -455,6 +470,7 @@ extern "system" {
     pub fn CoUninitialize(); // aclui-rust/src/types_i386.rs // gen:663c56975056
     pub fn CreateEventW( arg1: LPSECURITY_ATTRIBUTES, bManualReset: BOOL, bInitialState: BOOL, lpName: LPCWSTR, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:f162982b6326
     pub fn CreateThread( arg1: LPSECURITY_ATTRIBUTES, arg2: DWORD, arg3: LPTHREAD_START_ROUTINE, arg4: PVOID, arg5: DWORD, arg6: PDWORD, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:29214eec4ab3
+    pub fn CreateWindowExW( dwExStyle: DWORD, lpClassName: LPCWSTR, lpWindowName: LPCWSTR, dwStyle: DWORD, X: ::core::ffi::c_int, Y: ::core::ffi::c_int, nWidth: ::core::ffi::c_int, nHeight: ::core::ffi::c_int, hWndParent: HWND, hMenu: HMENU, hInstance: HINSTANCE, lpParam: LPVOID, ) -> HWND; // aclui-rust/src/types_i386.rs // gen:13b93f968a36
     pub fn DefWindowProcW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT; // aclui-rust/src/types_i386.rs // gen:aca94375b75d
     pub fn DestroyWindow(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:b6137cacf702
     pub fn DisableThreadLibraryCalls(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:111127023c7f
@@ -532,6 +548,41 @@ pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FU
 pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add_tail, list_count, list_empty, list_head, list_init, list_move_head, list_move_tail, list_next, list_prev, list_remove, list_tail};
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
+// uia_event_handler_event_id_map_entry: c2rust, uia_com_client.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct uia_event_handler_event_id_map_entry {
+    pub entry: rb_entry,
+    pub event_id: ::core::ffi::c_int,
+    pub handlers_list: list,
+}
+// uia_event_handler_map_entry: c2rust, uia_com_client.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct uia_event_handler_map_entry {
+    pub entry: rb_entry,
+    pub handler_iface: *mut IUnknown,
+    pub runtime_id: *mut SAFEARRAY,
+    pub event_id: ::core::ffi::c_int,
+    pub handlers_list: list,
+    pub handler_event_id_map: *mut uia_event_handler_event_id_map_entry,
+    pub handler_event_id_map_list_entry: list,
+}
+// uia_hwnd_map_entry: c2rust, uia_utils.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct uia_hwnd_map_entry {
+    pub entry: rb_entry,
+    pub hwnd: HWND,
+}
+// uia_provider_thread_map_entry: c2rust, uia_provider.c
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct uia_provider_thread_map_entry {
+    pub entry: rb_entry,
+    pub runtime_id: *mut SAFEARRAY,
+    pub nodes_list: list,
+}
 // ==== end port local types ====
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
@@ -1276,22 +1327,93 @@ pub static Window_WindowOpened_Event_GUID: GUID = GUID { Data1: 0xd3e81d06, Data
 pub static Window_WindowVisualState_Property_GUID: GUID = GUID { Data1: 0x4ab7905f, Data2: 0xe860, Data3: 0x453e, Data4: [0xa3, 0x0a, 0xf6, 0x43, 0x1e, 0x5d, 0xaa, 0xd5] };
 // ==== end INITGUID storage ====
 
-// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/uiautomationcore/uia_private.h:175: header-inline `get_variant_for_node` // gen:77187e8643ee
+// winbase.h `INIT_ONCE_STATIC_INIT` = RTL_RUN_ONCE_INIT `{0}`: all zeroes.
+pub const INIT_ONCE_STATIC_INIT: INIT_ONCE = unsafe { core::mem::zeroed() };
+// oleauto.h `V_BSTR(v)`: a tree-consensus `pub const V_BSTR: DWORD = 8` (shell32's) shadowed the macro.
+#[macro_export] macro_rules! V_BSTR { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.bstrVal }; }
+pub use crate::V_BSTR;
+
+// uiautomationcoreapi.h function typedefs (`typedef SAFEARRAY * WINAPI UiaProviderCallback(..)`):
+// bindgen drops a function (not pointer) typedef, and the C only ever uses `UiaProviderCallback *`,
+// so the Rust name is the bare fn pointer and every C pointer to it is `Option<..>`.
+pub type UiaProviderCallback = unsafe extern "system" fn(hwnd: HWND, providerType: ProviderType) -> *mut SAFEARRAY;
+pub type UiaEventCallback = unsafe extern "system" fn(pArgs: *mut UiaEventArgs, pRequestedData: *mut SAFEARRAY, pTreeStructure: BSTR);
+
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/uiautomationcore/uia_private.h:169: header-inline `variant_init_i4`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn variant_init_i4(v: *mut VARIANT, val: ::core::ffi::c_int) {
+    V_VT!(v) = (VT_I4) as u16;
+    V_I4!(v) = val as LONG;
+}
+
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/uiautomationcore/uia_private.h:175: header-inline `get_variant_for_node`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn get_variant_for_node(node: HUIANODE, v: *mut VARIANT) {
     #[cfg(target_pointer_width = "64")]
     {
-        V_VT(v) = VT_I8;
-        V_I8(v) = (node) as UINT64;
+        V_VT!(v) = (VT_I8) as u16;
+        (*v).n1.n2.n3.llVal = (node as UINT64) as LONGLONG; // V_I8
     }
     #[cfg(not(target_pointer_width = "64"))]
     {
-        V_VT(v) = VT_I4;
-        V_I4(v) = (node) as UINT32;
+        V_VT!(v) = (VT_I4) as u16;
+        V_I4!(v) = ((node as usize) as UINT32) as LONG;
     }
 }
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/uiautomationcore/uia_private.h:186: header-inline `uia_array_reserve`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn uia_array_reserve(
+    elements: *mut *mut c_void,
+    capacity: *mut SIZE_T,
+    count: SIZE_T,
+    size: SIZE_T,
+) -> BOOL {
+    let max_capacity: SIZE_T;
+    let mut new_capacity: SIZE_T;
+    let new_elements: *mut c_void;
+
+    if count <= *capacity {
+        return (TRUE) as BOOL;
+    }
+
+    max_capacity = !(0 as SIZE_T) / size;
+    if count > max_capacity {
+        return (FALSE) as BOOL;
+    }
+
+    new_capacity = core::cmp::max(1, *capacity);
+    while new_capacity < count && new_capacity <= max_capacity / 2 {
+        new_capacity *= 2;
+    }
+    if new_capacity < count {
+        new_capacity = count;
+    }
+
+    new_elements = _recalloc(*elements, new_capacity as usize, size as usize);
+    if new_elements.is_null() {
+        return (FALSE) as BOOL;
+    }
+
+    *elements = new_elements;
+    *capacity = new_capacity;
+    return (TRUE) as BOOL;
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/uiautomationcore/uia_private.h:163: header-inline `variant_init_bool`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn variant_init_bool(v: *mut VARIANT, val: BOOL) {
+    V_VT!(v) = (VT_BOOL) as u16;
+    V_BOOL!(v) = if val != (FALSE as BOOL) { VARIANT_TRUE } else { VARIANT_FALSE };
+}
+
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
 // dll/win32/uiautomationcore/uia_private.h:87: header-inline `impl_from_IWineUiaNode` // gen:cbac059e13e0
 #[allow(dead_code)]
 #[inline]
@@ -1303,58 +1425,5 @@ pub unsafe fn impl_from_IWineUiaNode(iface: *mut IWineUiaNode) -> *mut uia_node 
 #[inline]
 pub unsafe fn impl_from_IWineUiaProvider(iface: *mut IWineUiaProvider) -> *mut uia_provider {
     CONTAINING_RECORD!(iface, uia_provider, IWineUiaProvider_iface)
-}
-// dll/win32/uiautomationcore/uia_private.h:186: header-inline `uia_array_reserve` // gen:651d715c11ab
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn uia_array_reserve(
-    elements: *mut *mut void,
-    capacity: *mut SIZE_T,
-    count: SIZE_T,
-    size: SIZE_T,
-) -> BOOL {
-    let max_capacity: SIZE_T;
-    let mut new_capacity: SIZE_T;
-    let new_elements: *mut void;
-
-    if count <= *capacity {
-        return TRUE;
-    }
-
-    max_capacity = !(0 as SIZE_T) / size;
-    if count > max_capacity {
-        return FALSE;
-    }
-
-    new_capacity = core::cmp::max(1, *capacity);
-    while new_capacity < count && new_capacity <= max_capacity / 2 {
-        new_capacity *= 2;
-    }
-    if new_capacity < count {
-        new_capacity = count;
-    }
-
-    new_elements = _recalloc(*elements, new_capacity, size);
-    if new_elements.is_null() {
-        return FALSE;
-    }
-
-    *elements = new_elements;
-    *capacity = new_capacity;
-    return TRUE;
-}
-// dll/win32/uiautomationcore/uia_private.h:163: header-inline `variant_init_bool` // gen:027ac56ab570
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn variant_init_bool(v: *mut VARIANT, val: BOOL) {
-    V_VT(v) = VT_BOOL;
-    V_BOOL(v) = if val != FALSE { VARIANT_TRUE } else { VARIANT_FALSE };
-}
-// dll/win32/uiautomationcore/uia_private.h:169: header-inline `variant_init_i4` // gen:92ca59ab1754
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn variant_init_i4(v: *mut VARIANT, val: ::core::ffi::c_int) {
-    V_VT(v) = VT_I4;
-    V_I4(v) = val;
 }
 // ==== end port macros ====

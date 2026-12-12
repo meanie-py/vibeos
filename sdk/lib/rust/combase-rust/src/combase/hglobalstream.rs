@@ -174,7 +174,7 @@ unsafe extern "system" fn stream_Write(iface: *mut IStream, pv: *const core::ffi
             /* grow stream */
             let hr: HRESULT = IStream_SetSize(iface, size);
             if hr < 0 {
-                ERR!("IStream_SetSize failed with error {:#x}\n", hr);
+                ERR!("IStream_SetSize failed with error %#lx\n", hr);
                 return hr;
             }
         }

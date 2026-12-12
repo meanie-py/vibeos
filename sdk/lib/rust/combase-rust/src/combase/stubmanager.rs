@@ -143,7 +143,7 @@ pub unsafe extern "C" fn stub_manager_find_ifstub(m: *mut stub_manager, iid: *co
     let mut ifstub: *mut ifstub = core::ptr::null_mut();
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*m).lock));
-    ifstub = ((*m).ifstubs.Flink as *mut u8)
+    ifstub = ((*m).ifstubs.next as *mut u8)
         .sub(core::mem::offset_of!(ifstub, entry)) as *mut ifstub;
     while core::ptr::addr_of_mut!((*ifstub).entry) != core::ptr::addr_of_mut!((*m).ifstubs) {
         if IsEqualIID!(iid, core::ptr::addr_of!((*ifstub).iid)) != 0
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn stub_manager_find_ifstub(m: *mut stub_manager, iid: *co
             result = ifstub;
             break;
         } else {
-            ifstub = ((*ifstub).entry.Flink as *mut u8)
+            ifstub = ((*ifstub).entry.next as *mut u8)
                 .sub(core::mem::offset_of!(ifstub, entry)) as *mut ifstub;
         }
     }
@@ -231,12 +231,12 @@ pub unsafe extern "C" fn stub_manager_disconnect(m: *mut stub_manager) {
     let mut ifstub: *mut ifstub = core::ptr::null_mut::<ifstub>();
     EnterCriticalSection(core::ptr::addr_of_mut!((*m).lock));
     if (*m).disconnected == 0 {
-        ifstub = ((*m).ifstubs.Flink as *mut u8).offset(
+        ifstub = ((*m).ifstubs.next as *mut u8).offset(
             -(core::mem::offset_of!(ifstub, entry) as isize),
         ) as *mut ifstub;
         while core::ptr::addr_of_mut!((*ifstub).entry) != core::ptr::addr_of_mut!((*m).ifstubs) {
             rpc_unregister_interface(core::ptr::addr_of_mut!((*ifstub).iid), (FALSE) as BOOL);
-            ifstub = ((*ifstub).entry.Flink as *mut u8).offset(
+            ifstub = ((*ifstub).entry.next as *mut u8).offset(
                 -(core::mem::offset_of!(ifstub, entry) as isize),
             ) as *mut ifstub;
         }
@@ -328,14 +328,14 @@ pub unsafe extern "C" fn get_stub_manager_from_object(apt: *mut apartment, obj: 
     }
 
     EnterCriticalSection(&raw mut (*apt).cs);
-    m = CONTAINING_RECORD!((*apt).stubmgrs.Flink, stub_manager, entry);
+    m = CONTAINING_RECORD!((*apt).stubmgrs.next, stub_manager, entry);
     while &raw mut (*m).entry != &raw mut (*apt).stubmgrs {
         if (*m).object == object {
             result = m;
             stub_manager_int_addref(result);
             break;
         } else {
-            m = CONTAINING_RECORD!((*m).entry.Flink, stub_manager, entry);
+            m = CONTAINING_RECORD!((*m).entry.next, stub_manager, entry);
         }
     }
     LeaveCriticalSection(&raw mut (*apt).cs);
@@ -355,7 +355,7 @@ pub unsafe extern "C" fn get_stub_manager(apt: *mut apartment, oid: OID) -> *mut
     let mut m: *mut stub_manager;
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*apt).cs));
-    m = ((*apt).stubmgrs.Flink as *mut u8).offset(
+    m = ((*apt).stubmgrs.next as *mut u8).offset(
         -(core::mem::offset_of!(stub_manager, entry) as isize),
     ) as *mut stub_manager;
     while core::ptr::addr_of_mut!((*m).entry) != core::ptr::addr_of_mut!((*apt).stubmgrs) {
@@ -364,7 +364,7 @@ pub unsafe extern "C" fn get_stub_manager(apt: *mut apartment, oid: OID) -> *mut
             stub_manager_int_addref(result);
             break;
         }
-        m = ((*m).entry.Flink as *mut u8).offset(
+        m = ((*m).entry.next as *mut u8).offset(
             -(core::mem::offset_of!(stub_manager, entry) as isize),
         ) as *mut stub_manager;
     }
@@ -453,7 +453,7 @@ unsafe extern "C" fn get_stub_manager_from_ipid(apt: *mut apartment, ipid: *cons
     let mut result: *mut stub_manager = core::ptr::null_mut();
     let mut m: *mut stub_manager;
     EnterCriticalSection(core::ptr::addr_of_mut!((*apt).cs));
-    m = ((*apt).stubmgrs.Flink as *mut u8).offset(-(core::mem::offset_of!(stub_manager, entry) as isize)) as *mut stub_manager;
+    m = ((*apt).stubmgrs.next as *mut u8).offset(-(core::mem::offset_of!(stub_manager, entry) as isize)) as *mut stub_manager;
     while core::ptr::addr_of_mut!((*m).entry) != core::ptr::addr_of_mut!((*apt).stubmgrs) {
         *ifstub = stub_manager_ipid_to_ifstub(m, ipid);
         if !(*ifstub).is_null() {
@@ -461,7 +461,7 @@ unsafe extern "C" fn get_stub_manager_from_ipid(apt: *mut apartment, ipid: *cons
             stub_manager_int_addref(result);
             break;
         } else {
-            m = ((*m).entry.Flink as *mut u8).offset(-(core::mem::offset_of!(stub_manager, entry) as isize)) as *mut stub_manager;
+            m = ((*m).entry.next as *mut u8).offset(-(core::mem::offset_of!(stub_manager, entry) as isize)) as *mut stub_manager;
         }
     }
     LeaveCriticalSection(core::ptr::addr_of_mut!((*apt).cs));

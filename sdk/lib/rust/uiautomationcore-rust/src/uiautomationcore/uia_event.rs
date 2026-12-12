@@ -355,7 +355,7 @@ unsafe extern "system" fn uia_win_event_enum_top_level_hwnds(hwnd: HWND, lparam:
 
     hr = uia_hwnd_map_add_hwnd(hwnd_map, hwnd);
     if hr < 0 {
-        WARN!("Failed to add hwnd to map, hr {:#x}\n", hr);
+        WARN!("Failed to add hwnd to map, hr %#lx\n", hr);
     }
 
     (TRUE as i32)
@@ -448,7 +448,7 @@ unsafe extern "C" fn uia_event_map_add_event(event: *mut uia_event) -> HRESULT {
         list_init(&raw mut (*event_entry).serverside_events_list);
 
         if uia_event_map.event_count == 0 {
-            rb_init(&raw mut uia_event_map.event_map, uia_event_map_id_compare);
+            rb_init(&raw mut uia_event_map.event_map, Some(uia_event_map_id_compare));
         }
         rb_put(
             &raw mut uia_event_map.event_map,
@@ -529,7 +529,7 @@ unsafe extern "C" fn uia_event_map_entry_release(entry: *mut uia_event_map_entry
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn uia_event_for_each(mut event_id: ::core::ffi::c_int, mut callback: Option<UiaWineEventForEachCallback>, mut user_data: *mut ::core::ffi::c_void, mut clientside_only: BOOL) -> HRESULT {
+pub unsafe extern "C" fn uia_event_for_each(mut event_id: ::core::ffi::c_int, mut callback: UiaWineEventForEachCallback, mut user_data: *mut ::core::ffi::c_void, mut clientside_only: BOOL) -> HRESULT {
     let mut event_entry: *mut uia_event_map_entry = ::core::ptr::null_mut::<uia_event_map_entry>();
     let mut hr: HRESULT = S_OK;
     let mut i: ::core::ffi::c_int = 0;
@@ -650,9 +650,9 @@ unsafe extern "system" fn uia_proxy_win_event_sink_QueryInterface(iface: *mut IP
     let sink: *mut uia_proxy_win_event_sink = impl_from_IProxyProviderWinEventSink(iface);
 
     *obj = core::ptr::null_mut();
-    if IsEqualIID(riid, &raw const IID_IProxyProviderWinEventSink) != 0 || IsEqualIID(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualIID!(riid, &raw const IID_IProxyProviderWinEventSink) != 0 || IsEqualIID!(riid, &raw const IID_IUnknown) != 0 {
         *obj = iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IMarshal) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_IMarshal) != 0 {
         return IUnknown_QueryInterface((*sink).marshal, riid, obj);
     } else {
         return E_NOINTERFACE;
@@ -854,9 +854,9 @@ unsafe extern "C" fn uia_raise_serverside_event(event: *mut uia_queue_uia_event)
     }
 
     VariantInit(&raw mut v2);
-    variant_init_i4(&raw mut v, lr);
+    variant_init_i4(&raw mut v, (lr) as i32);
     if lr2 != 0 {
-        variant_init_i4(&raw mut v2, lr2);
+        variant_init_i4(&raw mut v2, (lr2) as i32);
     }
 
     hr = IWineUiaEvent_raise_event((*(*event).event).u.serverside.event_iface, v, v2);
@@ -895,7 +895,7 @@ pub unsafe extern "C" fn create_msaa_provider_from_hwnd(hwnd: HWND, in_child_id:
     *ret_elprov = core::ptr::null_mut();
     hr = AccessibleObjectFromWindow(
         hwnd,
-        OBJID_CLIENT,
+        (OBJID_CLIENT) as DWORD,
         core::ptr::addr_of!(IID_IAccessible),
         &mut acc as *mut *mut IAccessible as *mut *mut core::ffi::c_void,
     );
@@ -1028,7 +1028,7 @@ unsafe extern "C" fn uia_win_event_for_each_callback(event: *mut uia_event, data
 
             hr = uia_raise_elprov_event_callback(event, &mut event_data as *mut _ as *mut core::ffi::c_void);
             if hr < 0 {
-                WARN!("uia_raise_elprov_event_callback failed with hr {:#x}\n", hr);
+                WARN!("uia_raise_elprov_event_callback failed with hr %#lx\n", hr);
             }
 
             UiaNodeRelease(event_data.node);
@@ -1091,7 +1091,7 @@ unsafe extern "C" fn uia_event_thread_process_queue(event_queue: *mut list) {
 
                 hr = uia_event_for_each(
                     win_event_to_uia_event_id(((*win_event).event_id) as i32),
-                    uia_win_event_for_each_callback,
+                    Some(uia_win_event_for_each_callback as _),
                     win_event as *mut core::ffi::c_void,
                     (TRUE) as BOOL,
                 );
@@ -1144,7 +1144,7 @@ unsafe extern "system" fn uia_event_thread_proc(arg: *mut core::ffi::c_void) -> 
 
     list_init(&mut event_queue);
     CoInitializeEx(core::ptr::null_mut(), COINIT_MULTITHREADED);
-    hwnd = CreateWindowW(RUSTCONV_WSTR_0639853DD20F.as_ptr(), core::ptr::null(), 0, 0, 0, 0, 0, HWND_MESSAGE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
+    hwnd = CreateWindowW!(RUSTCONV_WSTR_0639853DD20F.as_ptr(), core::ptr::null(), 0, 0, 0, 0, 0, HWND_MESSAGE, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut());
     if hwnd.is_null() {
         WARN!("CreateWindow failed: %ld\n", GetLastError());
         CoUninitialize();
@@ -1284,7 +1284,7 @@ unsafe extern "system" fn uia_event_QueryInterface(
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &raw const IID_IWineUiaEvent) != 0 || IsEqualIID(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualIID!(riid, &raw const IID_IWineUiaEvent) != 0 || IsEqualIID!(riid, &raw const IID_IUnknown) != 0 {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -1423,9 +1423,9 @@ unsafe extern "system" fn uia_event_raise_event(iface: *mut IWineUiaEvent, in_no
 
     (*queue_event).args = args;
     (*queue_event).event = event;
-    (*queue_event).u.clientside.node = V_I4(&in_node as *const VARIANT as *mut VARIANT);
+    (*queue_event).u.clientside.node = V_I4!(&in_node as *const VARIANT as *mut VARIANT) as _; // LONG widened to LONG_PTR, as the C assignment
     if (V_VT!(&in_nav_start_node as *const VARIANT as *mut VARIANT)) as u32 == VT_I4 {
-        (*queue_event).u.clientside.nav_start_node = V_I4(&in_nav_start_node as *const VARIANT as *mut VARIANT);
+        (*queue_event).u.clientside.nav_start_node = V_I4!(&in_nav_start_node as *const VARIANT as *mut VARIANT) as _; // LONG widened to LONG_PTR, as the C assignment
     }
 
     IWineUiaEvent_AddRef(&mut (*event).IWineUiaEvent_iface);
@@ -1459,7 +1459,7 @@ unsafe extern "C" fn create_uia_event(out_event: *mut *mut uia_event, event_cook
     return S_OK;
 }
 
-unsafe extern "C" fn create_clientside_uia_event(out_event: *mut *mut uia_event, event_id: i32, scope: i32, cback: Option<UiaWineEventCallback>, cback_data: *mut core::ffi::c_void, runtime_id: *mut SAFEARRAY) -> HRESULT {
+unsafe extern "C" fn create_clientside_uia_event(out_event: *mut *mut uia_event, event_id: i32, scope: i32, cback: UiaWineEventCallback, cback_data: *mut core::ffi::c_void, runtime_id: *mut SAFEARRAY) -> HRESULT {
     let mut event: *mut uia_event = core::ptr::null_mut::<uia_event>();
     static mut next_event_cookie: LONG = 0;
     let mut hr: HRESULT = 0;
@@ -1531,7 +1531,7 @@ pub unsafe extern "C" fn create_serverside_uia_event(out_event: *mut *mut uia_ev
     if uia_event_map.serverside_event_count == 1 {
         rb_init(
             core::ptr::addr_of_mut!(uia_event_map.serverside_event_map),
-            uia_serverside_event_id_compare,
+            Some(uia_serverside_event_id_compare),
         );
     }
     rb_put(
@@ -1570,7 +1570,7 @@ unsafe extern "system" fn uia_event_adviser_QueryInterface(
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &raw const IID_IWineUiaEventAdviser) != 0 || IsEqualIID(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualIID!(riid, &raw const IID_IWineUiaEventAdviser) != 0 || IsEqualIID!(riid, &raw const IID_IUnknown) != 0 {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
         return E_NOINTERFACE;
@@ -1605,13 +1605,13 @@ unsafe extern "system" fn uia_event_adviser_Release(iface: *mut IWineUiaEventAdv
 unsafe extern "system" fn uia_event_adviser_advise(iface: *mut IWineUiaEventAdviser, advise_added: BOOL, huiaevent: LONG_PTR) -> HRESULT {
     let adv_events: *mut uia_event_adviser = impl_from_IWineUiaEventAdviser(iface);
     let event_data: *mut uia_event = huiaevent as *mut uia_event;
-    let mut advise_events: *mut IRawElementProviderAdviseEvents;
+    let mut advise_events: *mut IRawElementProviderAdviseEvents = unsafe { core::mem::zeroed() };
     let mut hr: HRESULT;
 
     if (*adv_events).git_cookie != 0 {
         hr = get_interface_in_git(&raw const IID_IRawElementProviderAdviseEvents, (*adv_events).git_cookie,
                 &raw mut advise_events as *mut *mut IUnknown);
-        if 0(hr) {
+        if FAILED!(hr) != 0 {
             return hr;
         }
     } else {
@@ -1701,8 +1701,8 @@ unsafe extern "system" fn uia_serverside_event_adviser_QueryInterface(
     ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     *ppv = core::ptr::null_mut();
-    if IsEqualIID(riid, &raw const IID_IWineUiaEventAdviser) != 0
-        || IsEqualIID(riid, &raw const IID_IUnknown) != 0
+    if IsEqualIID!(riid, &raw const IID_IWineUiaEventAdviser) != 0
+        || IsEqualIID!(riid, &raw const IID_IUnknown) != 0
     {
         *ppv = iface as *mut core::ffi::c_void;
     } else {
@@ -1861,12 +1861,12 @@ pub unsafe extern "system" fn UiaEventAddWindow(huiaevent: HUIAEVENT, hwnd: HWND
 }
 
 unsafe extern "C" fn uia_clientside_event_callback(event: *mut uia_event, args: *mut uia_event_args, cache_req: *mut SAFEARRAY, tree_struct: BSTR) -> HRESULT {
-    let event_callback: UiaEventCallback = ::core::mem::transmute::<*mut ::core::ffi::c_void, UiaEventCallback>((*event).u.clientside.callback_data);
+    let event_callback: Option<UiaEventCallback> = ::core::mem::transmute::<*mut ::core::ffi::c_void, Option<UiaEventCallback>>((*event).u.clientside.callback_data);
     (event_callback.unwrap_unchecked())(&raw mut (*args).simple_args, cache_req, tree_struct);
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn uia_add_clientside_event(huianode: HUIANODE, event_id: EVENTID, scope: TreeScope, prop_ids: *mut PROPERTYID, prop_ids_count: ::core::ffi::c_int, cache_req: *mut UiaCacheRequest, rt_id: *mut SAFEARRAY, cback: Option<UiaWineEventCallback>, cback_data: *mut ::core::ffi::c_void, huiaevent: *mut HUIAEVENT) -> HRESULT {
+pub unsafe extern "C" fn uia_add_clientside_event(huianode: HUIANODE, event_id: EVENTID, scope: TreeScope, prop_ids: *mut PROPERTYID, prop_ids_count: ::core::ffi::c_int, cache_req: *mut UiaCacheRequest, rt_id: *mut SAFEARRAY, cback: UiaWineEventCallback, cback_data: *mut ::core::ffi::c_void, huiaevent: *mut HUIAEVENT) -> HRESULT {
     let mut event: *mut uia_event = core::ptr::null_mut();
     let mut sa: *mut SAFEARRAY = core::ptr::null_mut();
     let mut hr: HRESULT;
@@ -1960,7 +1960,7 @@ pub unsafe extern "system" fn UiaAddEvent(
             *mut SAFEARRAY,
             BSTR,
         ) -> HRESULT),
-        callback.map_or(core::ptr::null_mut(), |f| (f).map_or(core::ptr::null_mut(), |f| f as *mut core::ffi::c_void)),
+        callback.map_or(core::ptr::null_mut(), |f| f as *mut core::ffi::c_void),
         huiaevent,
     );
     SafeArrayDestroy(sa);
@@ -2254,7 +2254,7 @@ unsafe extern "C" fn uia_raise_elprov_event(
     event_data.clientside_only = (!(prov_opts & ProviderOptions_ServerSideProvider)) as BOOL;
     hr = uia_event_for_each(
         (*args).simple_args.EventId,
-        Some(Some(uia_raise_elprov_event_callback)),
+        Some(uia_raise_elprov_event_callback),
         &raw mut event_data as *mut core::ffi::c_void,
         event_data.clientside_only,
     );

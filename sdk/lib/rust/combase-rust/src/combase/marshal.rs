@@ -74,7 +74,6 @@ pub struct ftmarshaler {
 }
 pub type Pftmarshaler = *mut ftmarshaler;
 
-#[repr(C)]
 pub static ftmarshaler_inner_vtbl: IUnknownVtbl = IUnknownVtbl {
     QueryInterface: Some(ftmarshaler_inner_QueryInterface),
     AddRef: Some(ftmarshaler_inner_AddRef),
@@ -601,7 +600,7 @@ pub unsafe extern "system" fn CoMarshalInterface(
     }
 
     // FIXME: implement handler marshaling too
-    if ((IsEqualCLSID!(&marshaler_clsid, &CLSID_StdMarshal)) != 0) {
+    if ((IsEqualCLSID!(&raw const marshaler_clsid, &raw const CLSID_StdMarshal)) != 0) {
     } else {
         let mut objref: OBJREF = core::mem::zeroed();
 
@@ -656,13 +655,13 @@ unsafe extern "C" fn get_unmarshaler_from_stream(
         &mut res,
     );
     if hr != S_OK || (res != FIELD_OFFSET!(OBJREF, u_objref) as ULONG) {
-        ERR!("Failed to read common OBJREF header, {:#x}\n", hr);
+        ERR!("Failed to read common OBJREF header, %#lx\n", hr);
         return STG_E_READFAULT;
     }
 
     /* sanity check on header */
     if objref.signature != OBJREF_SIGNATURE {
-        ERR!("Bad OBJREF signature {:#x}\n", objref.signature);
+        ERR!("Bad OBJREF signature %#lx\n", objref.signature);
         return RPC_E_INVALID_OBJREF;
     }
 
@@ -686,7 +685,7 @@ unsafe extern "C" fn get_unmarshaler_from_stream(
             &mut res,
         );
         if hr != S_OK || (res != custom_header_size) {
-            ERR!("Failed to read OR_CUSTOM header, {:#x}\n", hr);
+            ERR!("Failed to read OR_CUSTOM header, %#lx\n", hr);
             return STG_E_READFAULT;
         }
         /* now create the marshaler specified in the stream */
@@ -702,7 +701,7 @@ unsafe extern "C" fn get_unmarshaler_from_stream(
     }
 
     if hr != S_OK {
-        ERR!("Failed to create marshal, {:#x}\n", hr);
+        ERR!("Failed to create marshal, %#lx\n", hr);
     }
 
     hr
@@ -946,7 +945,7 @@ pub unsafe extern "system" fn CoUnmarshalInterface(
             (FALSE) as BOOL,
         );
         if hr != S_OK {
-            ERR!("StdMarshal UnmarshalInterface failed, hr {:#x}\n", hr);
+            ERR!("StdMarshal UnmarshalInterface failed, hr %#lx\n", hr);
         }
     } else if hr == S_OK {
         /* call the helper object to do the actual unmarshaling */
@@ -958,16 +957,16 @@ pub unsafe extern "system" fn CoUnmarshalInterface(
         );
         IMarshal_Release(marshal);
         if hr != S_OK {
-            ERR!("IMarshal::UnmarshalInterface failed, hr {:#x}\n", hr);
+            ERR!("IMarshal::UnmarshalInterface failed, hr %#lx\n", hr);
         }
     }
 
     if hr == S_OK {
         /* IID_NULL means use the interface ID of the marshaled object */
-        if ((IsEqualIID!(riid, &IID_NULL)) == 0) && ((IsEqualIID!(riid, &iid)) == 0) {
+        if ((IsEqualIID!(riid, &raw const IID_NULL)) == 0) && ((IsEqualIID!(riid, &raw const iid)) == 0) {
             hr = IUnknown_QueryInterface(object, riid, ppv);
             if hr != S_OK {
-                ERR!("Couldn't query for interface {}, hr {:#x}\n", debugstr_guid(riid), hr);
+                ERR!("Couldn't query for interface {}, hr %#lx\n", debugstr_guid(riid), hr);
             }
             IUnknown_Release(object);
         } else {
@@ -1039,7 +1038,7 @@ pub unsafe extern "C" fn marshal_object(apt: *mut apartment, stdobjref: *mut STD
 
         /* IUnknown doesn't require a stub buffer, because it never goes out on
          * the wire */
-        if ((IsEqualIID!(riid, &IID_IUnknown)) == 0) {
+        if ((IsEqualIID!(riid, &raw const IID_IUnknown)) == 0) {
             let mut psfb: *mut IPSFactoryBuffer = core::ptr::null_mut();
 
             hr = get_facbuf_for_iid(riid, &mut psfb);
@@ -1178,7 +1177,7 @@ unsafe extern "system" fn ClientIdentity_QueryMultipleInterfaces(iface: *mut IMu
             hr = IRemUnknown_RemQueryInterface(remunk, ipid, NORMALEXTREFS, (nonlocal_mqis) as u16, iids, &raw mut qiresults);
             IRemUnknown_Release(remunk);
             if hr < 0 {
-                WARN!("IRemUnknown_RemQueryInterface failed with error {:#x}\n", hr);
+                WARN!("IRemUnknown_RemQueryInterface failed with error %#lx\n", hr);
             }
         }
 
@@ -1362,12 +1361,12 @@ unsafe extern "system" fn Proxy_MarshalInterface(
             hr = IStream_Write(
                 pStm,
                 (&raw mut objref).cast(),
-                core::mem::offset_of!(OBJREF, u_objref.u_standard.saResAddr.aStringArray),
+                core::mem::offset_of!(OBJREF, u_objref.u_standard.saResAddr.aStringArray) as ULONG,
                 core::ptr::null_mut(),
             );
         }
     } else {
-        let mut remunk: *mut IRemUnknown;
+        let mut remunk: *mut IRemUnknown = unsafe { core::mem::zeroed() };
         let mut ipid: *mut IPID;
         let mut qiresults: *mut REMQIRESULT = core::ptr::null_mut();
         let mut iid: IID = *riid;
@@ -1392,7 +1391,7 @@ unsafe extern "system" fn Proxy_MarshalInterface(
                 hr = IStream_Write(
                     pStm,
                     (&raw mut objref).cast(),
-                    core::mem::offset_of!(OBJREF, u_objref.u_standard.saResAddr.aStringArray),
+                    core::mem::offset_of!(OBJREF, u_objref.u_standard.saResAddr.aStringArray) as ULONG,
                     core::ptr::null_mut(),
                 );
                 if hr < 0 {
@@ -1464,7 +1463,7 @@ unsafe extern "system" fn Proxy_DisconnectObject(iface: *mut IMarshal, dwReserve
 
     hr = StdMarshalImpl_Construct(&raw const IID_IMarshal, (*This).dest_context as DWORD,
             (*This).dest_context_data, &raw mut marshal as *mut *mut core::ffi::c_void);
-    if 0(hr) {
+    if hr < 0 {
         return hr;
     }
 
@@ -1570,7 +1569,7 @@ unsafe extern "C" fn ifproxy_get_public_ref(This: *mut ifproxy) -> HRESULT {
             hr = IRemUnknown_RemAddRef(remunk, 1, &mut rif, &mut hrref);
             IRemUnknown_Release(remunk);
             if hr == S_OK && hrref == S_OK {
-                InterlockedExchangeAdd(&mut (*This).refs as *mut ULONG as *mut LONG, NORMALEXTREFS);
+                InterlockedExchangeAdd(&mut (*This).refs as *mut ULONG as *mut LONG, NORMALEXTREFS as LONG);
             } else {
                 ERR!("IRemUnknown_RemAddRef returned with %#lx, hrref = %#lx\n", hr, hrref);
             }
@@ -1892,7 +1891,7 @@ unsafe extern "C" fn proxy_manager_find_ifproxy(
     let mut ifproxy: *mut ifproxy;
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*This).cs));
-    ifproxy = ((*This).interfaces.Flink as *mut u8)
+    ifproxy = ((*This).interfaces.next as *mut u8)
         .offset(-(core::mem::offset_of!(ifproxy, entry) as isize)) as *mut ifproxy;
     while core::ptr::addr_of_mut!((*ifproxy).entry) != core::ptr::addr_of_mut!((*This).interfaces) {
         if IsEqualIID!(riid, core::ptr::addr_of_mut!((*ifproxy).iid)) != 0 {
@@ -1900,7 +1899,7 @@ unsafe extern "C" fn proxy_manager_find_ifproxy(
             hr = S_OK;
             break;
         }
-        ifproxy = ((*ifproxy).entry.Flink as *mut u8)
+        ifproxy = ((*ifproxy).entry.next as *mut u8)
             .offset(-(core::mem::offset_of!(ifproxy, entry) as isize)) as *mut ifproxy;
     }
     LeaveCriticalSection(core::ptr::addr_of_mut!((*This).cs));
@@ -2216,7 +2215,7 @@ unsafe extern "C" fn unmarshal_object(stdobjref: *const STDOBJREF, apt: *mut apa
         }
 
         if hr == S_OK {
-            InterlockedExchangeAdd(&raw mut (*ifproxy).refs as *mut LONG, (*stdobjref).cPublicRefs);
+            InterlockedExchangeAdd(&raw mut (*ifproxy).refs as *mut LONG, (*stdobjref).cPublicRefs as LONG);
             /* get at least one external reference to the object to keep it alive */
             hr = ifproxy_get_public_ref(ifproxy);
             if hr < 0 {
@@ -2247,12 +2246,14 @@ unsafe extern "system" fn StdMarshalImpl_UnmarshalInterface(
     let marshal: *mut stdmarshal = impl_from_StdMarshal(iface);
     let mut objref: OBJREF = core::mem::zeroed();
     let mut hr: HRESULT;
-    let mut res: ULONG;
+    let mut res: ULONG = unsafe { core::mem::zeroed() };
 
     hr = IStream_Read(
         stream,
         core::ptr::addr_of_mut!(objref) as *mut core::ffi::c_void,
-        impl_from_StdMarshal(core::ptr::null_mut()),
+        // C: FIELD_OFFSET(OBJREF, u_objref). The translation had invented
+        // `impl_from_StdMarshal(NULL)` here.
+        core::mem::offset_of!(OBJREF, u_objref) as ULONG,
         core::ptr::addr_of_mut!(res),
     );
     if hr != S_OK as HRESULT

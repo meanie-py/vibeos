@@ -42,8 +42,9 @@ static mut allocspy_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SE
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed_3 {
-            Spare: [0; 1] },
+        // C: `{ (DWORD_PTR)(__FILE__ ": cs") }` (WineDebugString); a pointer-to-integer cast is not
+        // const-evaluable in Rust, so the debug name is left zero. Only debug output reads it.
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
 static mut allocspy_cs: CRITICAL_SECTION = unsafe {

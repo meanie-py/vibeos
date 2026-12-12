@@ -57,8 +57,9 @@ static mut apt_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed_10 {
-            Spare: [0; 1] },
+        // C: `{ (DWORD_PTR)(__FILE__ ": cs") }` (WineDebugString); a pointer-to-integer cast is not
+        // const-evaluable in Rust, so the debug name is left zero. Only debug output reads it.
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
 static mut apt_cs: CRITICAL_SECTION = unsafe {
@@ -89,8 +90,9 @@ static mut dlls_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTIO
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed_10 {
-            Spare: [0; 1] },
+        // C: `{ (DWORD_PTR)(__FILE__ ": cs") }` (WineDebugString); a pointer-to-integer cast is not
+        // const-evaluable in Rust, so the debug name is left zero. Only debug output reads it.
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
 static mut dlls_cs: CRITICAL_SECTION = unsafe {
@@ -591,8 +593,8 @@ pub unsafe extern "C" fn apartment_release(apt: *mut apartment) {
             PostThreadMessageW((*apt).host_apt_tid, WM_QUIT, 0, 0);
         }
 
-        cursor = (*apt).stubmgrs.Flink;
-        cursor2 = (*cursor).Flink;
+        cursor = (*apt).stubmgrs.next;
+        cursor2 = (*cursor).next;
         while cursor != &raw mut (*apt).stubmgrs {
             let stubmgr: *mut stub_manager = (cursor as *mut u8).sub(core::mem::offset_of!(stub_manager, entry)) as *mut stub_manager;
             /* release the implicit reference given by the fact that the
@@ -602,7 +604,7 @@ pub unsafe extern "C" fn apartment_release(apt: *mut apartment) {
              */
             stub_manager_int_release(stubmgr);
             cursor = cursor2;
-            cursor2 = (*cursor).Flink;
+            cursor2 = (*cursor).next;
         }
 
         /* if this assert fires, then another thread took a reference to a
@@ -857,13 +859,12 @@ unsafe extern "C" fn apartment_getclassobject(apt: *mut apartment, dllpath: LPCW
     if !(wcsicmp(dllpath, RUSTCONV_WSTR_9C0CDFFB216F.as_ptr()) != 0) {
         let mut p_ole32_DllGetClassObject: Option<unsafe extern "system" fn(REFCLSID, REFIID, *mut *mut ::core::ffi::c_void) -> HRESULT>;
 
-        HRESULT;
         p_ole32_DllGetClassObject = core::mem::transmute(GetProcAddress(GetModuleHandleW(RUSTCONV_WSTR_9C0CDFFB216F.as_ptr()), b"DllGetClassObject\0".as_ptr() as *const i8));
 
         hr = (p_ole32_DllGetClassObject.unwrap_unchecked())(rclsid, riid, ppv);
 
         if hr != S_OK {
-            ERR!("DllGetClassObject returned error {:#x} for dll {}\n", hr, debugstr_w(dllpath));
+            ERR!("DllGetClassObject returned error %#lx for dll {}\n", hr, debugstr_w(dllpath));
         }
 
         return hr;
@@ -871,13 +872,13 @@ unsafe extern "C" fn apartment_getclassobject(apt: *mut apartment, dllpath: LPCW
 
     EnterCriticalSection(&mut (*apt).cs);
 
-    apartment_loaded_dll = ((*apt).loaded_dlls.Flink as *mut u8).offset(-(core::mem::offset_of!(apartment_loaded_dll, entry) as isize)) as *mut apartment_loaded_dll;
-    while &mut (*apartment_loaded_dll).entry as *mut LIST_ENTRY != &mut (*apt).loaded_dlls as *mut list {
+    apartment_loaded_dll = ((*apt).loaded_dlls.next as *mut u8).offset(-(core::mem::offset_of!(apartment_loaded_dll, entry) as isize)) as *mut apartment_loaded_dll;
+    while &raw mut (*apartment_loaded_dll).entry != &raw mut (*apt).loaded_dlls {
         if wcsicmp(dllpath, (*(*apartment_loaded_dll).dll).library_name) == 0 {
             found = (TRUE) as BOOL;
             break;
         }
-        apartment_loaded_dll = ((*apartment_loaded_dll).entry.Flink as *mut u8).offset(-(core::mem::offset_of!(apartment_loaded_dll, entry) as isize)) as *mut apartment_loaded_dll;
+        apartment_loaded_dll = ((*apartment_loaded_dll).entry.next as *mut u8).offset(-(core::mem::offset_of!(apartment_loaded_dll, entry) as isize)) as *mut apartment_loaded_dll;
     }
 
     if found == 0 {
@@ -908,7 +909,7 @@ unsafe extern "C" fn apartment_getclassobject(apt: *mut apartment, dllpath: LPCW
         hr = (*(*apartment_loaded_dll).dll).DllGetClassObject.unwrap_unchecked()(rclsid, riid, ppv);
 
         if hr != S_OK {
-            ERR!("DllGetClassObject returned error {:#x} for dll {}\n", hr, debugstr_w(dllpath));
+            ERR!("DllGetClassObject returned error %#lx for dll {}\n", hr, debugstr_w(dllpath));
         }
     }
 
@@ -1106,7 +1107,7 @@ pub unsafe extern "C" fn apartment_get_inproc_class_object(apt: *mut apartment, 
     let mut apartment_threaded: BOOL;
 
     if !(class_context & CLSCTX_PS_DLL != 0) {
-        let model: enum_comclass_threadingmodel = get_threading_model(regdata);
+        let model: comclass_threadingmodel = get_threading_model(regdata);
 
         if model == ThreadingModel_Apartment {
             apartment_threaded = (TRUE) as BOOL;
@@ -1150,7 +1151,7 @@ unsafe extern "C" fn apartment_hostobject(
     apt: *mut apartment,
     params: *const host_object_params,
 ) -> HRESULT {
-    static mut llZero: LARGE_INTEGER = LARGE_INTEGER { u: LARGE_INTEGER_u { LowPart: 0, HighPart: 0 } };
+    static mut llZero: LARGE_INTEGER = unsafe { core::mem::zeroed() }; // C: `static const LARGE_INTEGER llZero;`
     let mut dllpath: [WCHAR; (MAX_PATH + 1) as _] = [0; (MAX_PATH + 1) as _];
     let mut object: *mut IUnknown = core::ptr::null_mut();
     let mut hr: HRESULT;
