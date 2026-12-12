@@ -105,6 +105,15 @@ pub const HKEY_LOCAL_MACHINE: HKEY = ((((((0x80000002u32) as LONG)) as LONG_PTR)
 pub use crate::{ERR_};
 // ==== end SDK header macros ====
 
+// sqltypes.h: on a 32-bit target SQLLEN/SQLULEN/SQLSETPOSIROW are `#define`s, not typedefs, so
+// bindgen emits nothing for them on i386 (the 64-bit typedefs reach the island).
+#[cfg(target_arch = "x86")]
+pub type SQLLEN = SQLINTEGER;
+#[cfg(target_arch = "x86")]
+pub type SQLULEN = SQLUINTEGER;
+#[cfg(target_arch = "x86")]
+pub type SQLSETPOSIROW = SQLUSMALLINT;
+
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
 pub const RTLD_GLOBAL: u32 = 256; // vbscript-rust/src/types_amd64.rs // gen:70aea1df0950
 pub const RTLD_LAZY: u32 = 1; // vbscript-rust/src/types_amd64.rs // gen:5a5b7e130acc

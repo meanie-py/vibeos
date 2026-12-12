@@ -1637,7 +1637,7 @@ unsafe extern "system" fn profile3_AddBandwidthSharing(
         & (1 as core::ffi::c_int) << __WINE_DBCL_FIXME as core::ffi::c_int
         != 0
     {
-        let __dbch: *mut __wine_debug_channel = addr_of_mut!(__wine_dbch___default);
+        let __dbch: *mut __wine_debug_channel = *addr_of!(__wine_dbch___default);
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME; // 0
         ros_dbg_log(
             ((__dbcl as u32) as i32) as u32,

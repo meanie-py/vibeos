@@ -52,7 +52,7 @@ unsafe extern "system" fn WMWriter_AddRef(iface: *mut IWMWriter) -> ULONG {
         & ((1 as ::core::ffi::c_int) << (3 as ::core::ffi::c_int))
         != 0
     {
-        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
+        let __dbch: *mut __wine_debug_channel = *core::ptr::addr_of!(__wine_dbch___default);
         let __dbcl: ::core::ffi::c_int = 3 as ::core::ffi::c_int; // __WINE_DBCL_TRACE
         ros_dbg_log(
             (__dbcl) as u32,

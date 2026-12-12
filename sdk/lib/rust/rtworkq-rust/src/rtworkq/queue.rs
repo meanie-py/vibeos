@@ -3,37 +3,6 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct C2RustUnnamed_4 {
-    pub Flags: DWORD,
-    pub CreatorBackTraceIndexHigh: WORD,
-    pub SpareWORD: WORD,
-}
-
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub union C2RustUnnamed_3 {
-    pub WineDebugString: DWORD_PTR,
-    pub Spare: [DWORD_PTR; 1],
-    pub c2rust_unnamed: C2RustUnnamed_4,
-}
-
-#[derive(Copy, Clone, BitfieldStruct)]
-#[repr(C)]
-pub struct C2RustUnnamed_6 {
-    #[bitfield(name = "LongFunction", ty = "DWORD", bits = "0..=0")]
-    #[bitfield(name = "Persistent", ty = "DWORD", bits = "1..=1")]
-    #[bitfield(name = "Private", ty = "DWORD", bits = "2..=31")]
-    pub LongFunction_Persistent_Private: [u8; 4],
-}
-
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub union C2RustUnnamed_5 {
-    pub Flags: DWORD,
-    pub s: C2RustUnnamed_6,
-}
 
 #[no_mangle]
 pub static mut IID_IUnknown: GUID = _GUID {
@@ -301,9 +270,9 @@ pub struct work_item {
 
 #[repr(C)]
 pub struct queue_ops {
-    pub init: unsafe extern "C" fn(desc: *const queue_desc, queue: *mut queue) -> HRESULT,
-    pub shutdown: unsafe extern "C" fn(queue: *mut queue) -> BOOL,
-    pub submit: unsafe extern "C" fn(queue: *mut queue, item: *mut work_item),
+    pub init: Option<unsafe extern "C" fn(desc: *const queue_desc, queue: *mut queue) -> HRESULT>,
+    pub shutdown: Option<unsafe extern "C" fn(queue: *mut queue) -> BOOL>,
+    pub submit: Option<unsafe extern "C" fn(queue: *mut queue, item: *mut work_item)>,
 }
 
 #[repr(C)]
@@ -867,15 +836,15 @@ unsafe extern "C" fn shutdown_queue(queue: *mut queue) {
     }
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*queue).cs));
-    item = ((*queue).pending_items.Flink as *mut u8)
+    item = ((*queue).pending_items.next as *mut u8)
         .offset(-(core::mem::offset_of!(work_item, entry) as isize)) as *mut work_item;
-    item2 = ((*item).entry.Flink as *mut u8)
+    item2 = ((*item).entry.next as *mut u8)
         .offset(-(core::mem::offset_of!(work_item, entry) as isize)) as *mut work_item;
     while core::ptr::addr_of_mut!((*item).entry) != core::ptr::addr_of_mut!((*queue).pending_items) {
         list_remove(core::ptr::addr_of_mut!((*item).entry));
         IUnknown_Release(core::ptr::addr_of_mut!((*item).IUnknown_iface));
         item = item2;
-        item2 = ((*item).entry.Flink as *mut u8)
+        item2 = ((*item).entry.next as *mut u8)
             .offset(-(core::mem::offset_of!(work_item, entry) as isize)) as *mut work_item;
     }
     LeaveCriticalSection(core::ptr::addr_of_mut!((*queue).cs));
@@ -1089,15 +1058,12 @@ unsafe extern "C" fn queue_submit_timer(
     if period != 0 {
         callback = Some(periodic_item_callback);
     } else {
-        callback = (if !key.is_null() {
-            Some(
-                scheduled_item_cancelable_callback,
-            )
+        // Two fn items are two types: each arm coerces to the callback pointer itself.
+        callback = if !key.is_null() {
+            Some(scheduled_item_cancelable_callback as _)
         } else {
-            Some(
-                scheduled_item_callback,
-            )
-        }) as PTP_TIMER_CALLBACK;
+            Some(scheduled_item_callback as _)
+        };
     }
 
     t.QuadPart = timeout * 1000 * 10;

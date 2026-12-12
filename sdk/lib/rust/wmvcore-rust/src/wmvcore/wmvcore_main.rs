@@ -66,7 +66,6 @@ pub struct WMProfileManager {
 
 pub type PWMProfileManager = *mut WMProfileManager;
 
-const REACTOS_BUILD: bool = true;
 
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(
@@ -77,9 +76,9 @@ pub unsafe extern "system" fn DllMain(
     TRACE!("(0x%p, %d, %p)\n", hinstDLL, fdwReason, lpvReserved);
 
     match fdwReason {
-        DLL_WINE_PREATTACH if !REACTOS_BUILD => {
-            return (FALSE) as BOOL;
-        }
+        // `case DLL_WINE_PREATTACH:` is under `#ifndef __REACTOS__` (dead here), and ReactOS
+        // defines no such constant: as a bare name the arm was a binding that matched EVERY
+        // reason and returned FALSE.
         DLL_PROCESS_ATTACH => {
             DisableThreadLibraryCalls(hinstDLL as HMODULE);
         }

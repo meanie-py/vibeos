@@ -702,7 +702,7 @@ pub unsafe extern "system" fn lineGetCountryW(mut id: DWORD, mut version: DWORD,
     }
 
     i = 0 as DWORD;
-    while i < num_countries {
+    'countries: while i < num_countries {
         let mut len: DWORD = 0;
         let mut size: DWORD = 0;
         let mut size_int: DWORD = 0;
@@ -766,7 +766,7 @@ pub unsafe extern "system" fn lineGetCountryW(mut id: DWORD, mut version: DWORD,
                 offset = offset.wrapping_add(len);
                 RegCloseKey(hsubkey);
                 if id != 0 {
-                    break;
+                    break 'countries;
                 }
                 break 'body;
             }
@@ -853,7 +853,7 @@ pub unsafe extern "system" fn lineGetCountryW(mut id: DWORD, mut version: DWORD,
             RegCloseKey(hsubkey);
 
             if id != 0 {
-                break;
+                break 'countries;
             }
         }
         i = i.wrapping_add(1);

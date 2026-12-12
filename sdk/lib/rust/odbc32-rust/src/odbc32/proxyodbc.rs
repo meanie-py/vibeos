@@ -1292,9 +1292,8 @@ unsafe extern "C" fn ODBC_LoadDriverManager() -> BOOL {
     let mut s: *const ::core::ffi::c_char =
         getenv(b"LIB_ODBC_DRIVER_MANAGER\0".as_ptr() as *const ::core::ffi::c_char);
     let mut error: [::core::ffi::c_char; 256] = [0; 256];
-    if s.is_null() || *s.offset(0 as isize) == 0 {
-        s = SONAME_LIBODBC;
-    }
+    // `#ifdef SONAME_LIBODBC` -- a Unix build's config.h name; ReactOS never defines it, so
+    // the live C has no default driver manager here.
     'failed: {
         if s.is_null() || *s.offset(0 as isize) == 0 {
             break 'failed;
