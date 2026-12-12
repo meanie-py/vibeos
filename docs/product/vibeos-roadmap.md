@@ -768,8 +768,8 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
   kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
   that part of their DIFF.
-- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, found 2026-12-10
-  by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
+- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, DEFERRED by the
+  user's decision 2026-12-12; found 2026-12-10 by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
   compositor (even under `--disable-gpu`) takes `SoftwareOutputDeviceWinSwapChain`:
   `D3D11CreateDevice(D3D_DRIVER_TYPE_WARP)`, `CreateDXGIFactory1`, `DCompositionCreateDevice`,
   then `CHECK_EQ(hr, E_ACCESSDENIED)` on any failure. Ours fail twice over: Wine's d3d11 maps
@@ -786,6 +786,10 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   that refuses draws loudly, enough for Chrome; or (b) real software rendering (wined3d's Vulkan
   backend on a software ICD). Both also need a DComp that binds a composition swap chain to its
   target HWND.
+  **Decision (user, 2026-12-12): neither for now.** Rung 3 keeps `--disable-direct-composition`.
+  Real software rendering (a software Vulkan ICD such as lavapipe under wined3d's Vulkan backend)
+  is to start Phase 1's GPU item, and a DComp that presents a composition swap chain comes with
+  it. compprobe stays in the sweep as the tracker: it goes green only when the whole path works.
 
 - **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
   (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack
