@@ -6685,7 +6685,7 @@ dependencies = [
 name = "mspatcha-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -7800,7 +7800,7 @@ dependencies = [
 name = "odbc32-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -12923,7 +12923,7 @@ dependencies = [
 name = "wmvcore-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
