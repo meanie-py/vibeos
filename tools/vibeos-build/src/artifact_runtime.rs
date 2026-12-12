@@ -513,8 +513,14 @@ impl<H: RuntimeHost> Supervisor<H> {
         let start = Instant::now();
         let check = self.host.provision(toolchain);
         self.summary["timings"]["postcheck_seconds"] = json!(start.elapsed().as_secs_f64());
+        // Host runtime library bytes may change mid-build (unattended-upgrades); they key
+        // nothing, so they fail nothing (artifact_executor::without_host_runtime_digests).
+        let same = |r: &Value| {
+            crate::artifact_executor::without_host_runtime_digests(r)
+                == crate::artifact_executor::without_host_runtime_digests(provision)
+        };
         match check {
-            Ok(r) if &r == provision => {
+            Ok(r) if same(&r) => {
                 self.summary["toolchain_postcheck"] = json!("identical");
                 Ok(())
             }

@@ -10,6 +10,7 @@ struct Control {
     audits: usize,
     request_audits: usize,
     changed_tool: bool,
+    changed_host_lib: bool,
     mismatch_prepare: bool,
     invalid_report: bool,
     no_diagnostics: bool,
@@ -44,10 +45,21 @@ impl RuntimeHost for FakeHost {
     fn provision(&mut self, _: &Path) -> Result<Value> {
         let mut c = self.control.borrow_mut();
         c.provisions += 1;
-        let tree = if c.changed_tool && c.provisions > 1 { "changed" } else { "fixed" };
+        let tree = if c.changed_tool && c.provisions > 1 {
+            "changed"
+        } else {
+            "fixed"
+        };
+        let libgcc = if c.changed_host_lib && c.provisions > 1 {
+            "upgraded"
+        } else {
+            "original"
+        };
         // The real provision's shape: the cells' toolchain stamp is derived from it.
         Ok(json!({"rustc":"fixture","tree":tree,
-            "mounted_inputs":{"/toolchain/bin/rustc":{"sha256":tree,"bytes":1}}}))
+            "mounted_inputs":{"/toolchain/bin/rustc":{"sha256":tree,"bytes":1},
+                "/lib/x86_64-linux-gnu/libgcc_s.so.1":{"sha256":libgcc,"bytes":1}},
+            "runtime_libraries":["/lib/x86_64-linux-gnu/libgcc_s.so.1"]}))
     }
     fn context(
         &mut self,
@@ -448,6 +460,16 @@ fn missing_durable_blob_fails_preflight_and_persists_summary() {
     fs::remove_file(a["archive"].as_str().unwrap()).unwrap();
     assert!(h.open(Default::default()).is_err());
     assert_eq!(h.summary()["status"], "failed");
+    assert_eq!(h.summary()["toolchain_postcheck"], "identical");
+}
+/// unattended-upgrades bumping libgcc_s mid-build must not fail the close-time postcheck
+/// (it killed CRT's gendib gate, 2026-12-12); a toolchain change still does (next test).
+#[test]
+fn a_host_library_upgrade_during_the_build_passes_the_postcheck() {
+    let h = Harness::new();
+    let mut s = h.open(Default::default()).unwrap();
+    h.host.control.borrow_mut().changed_host_lib = true;
+    s.close(None).unwrap();
     assert_eq!(h.summary()["toolchain_postcheck"], "identical");
 }
 #[test]
