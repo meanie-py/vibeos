@@ -105,7 +105,11 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 
 ---
 
-## 1. SQLite-Backed Registry
+## 1. SQLite-Backed Registry — DROPPED 2026-12-11
+
+**Dropped (user, 2026-12-11):** an early idea; translating the registry (cmlib/configmgr) to Rust
+turned out not to be hard, so the hive format stays. Kept below for the record.
+
 
 Replace the NT registry hive format (binary blobs with transaction logs) with a SQLite database.
 
@@ -6264,7 +6268,7 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
 | 3 | Pipeline auto-repair (2b) | M | Nothing | Translation velocity (feeds §0 T3) |
 | 4 | Boot trace expansion (5c) | S | Nothing | Debug velocity |
 | 5 | Semantic plateau mitigation (5a) | M | Testing infra | Runtime correctness |
-| 6 | SQLite registry (1) | L | Nothing | Architecture simplification |
+| 6 | ~~SQLite registry (1)~~ dropped 2026-12-11 | — | — | — |
 | 7 | Atomic refcounting (6a) | M | Testing infra | Performance + correctness |
 | 8 | Header reconstruction (2a) | M | Nothing | Translation coverage |
 | 9 | Idiomatic Rust (2c) | L | SEH idiomation | Code quality |
