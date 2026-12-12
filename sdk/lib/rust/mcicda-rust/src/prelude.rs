@@ -98,6 +98,29 @@ macro_rules! assert {
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/mcicda/mcicda.c:48: #define FRAME_OF_ADDR(a) ((a)[1] * CDFRAMES_PERMIN + (a)[2] * CDFRAMES_PERSEC + (a)[3])
+// `a` is a UCHAR[4]; C promotes each byte to int before the multiply.
+#[allow(unused_macros)]
+macro_rules! FRAME_OF_ADDR {
+    ($a:expr $(,)?) => {
+        ((($a)[1] as c_int) * CDFRAMES_PERMIN + (($a)[2] as c_int) * CDFRAMES_PERSEC + (($a)[3] as c_int))
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use FRAME_OF_ADDR;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/mcicda/mcicda.c:49: #define FRAME_OF_TOC(toc, idx) FRAME_OF_ADDR((toc).TrackData[idx - (toc).FirstTrack].Address)
+// FirstTrack is a UCHAR promoted to int; the index is idx - FirstTrack in C's arithmetic.
+#[allow(unused_macros)]
+macro_rules! FRAME_OF_TOC {
+    ($toc:expr, $idx:expr $(,)?) => {
+        FRAME_OF_ADDR!(($toc).TrackData[((($idx) as c_int) - (($toc).FirstTrack as c_int)) as usize].Address)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use FRAME_OF_TOC;
+
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { ($p0 & 0xFFFF) }; } // gen:cf237b6d05e9
 #[macro_export] macro_rules! HWND_32 { ($p0:expr $(,)?) => { (((($p0) as ULONG_PTR)) as HWND) }; } // gen:e60cdcc949f9
@@ -141,24 +164,6 @@ pub use crate::{HRESULT_CODE, HWND_32, MAKEMCIRESOURCE, MCI_MAKE_MSF, MCI_MAKE_T
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/mcicda/mcicda.c:48: #define FRAME_OF_ADDR(a) ((a)[1] * CDFRAMES_PERMIN + (a)[2] * CDFRAMES_PERSEC + (a)[3]) // gen:e789ab11c548
-#[allow(unused_macros)]
-macro_rules! FRAME_OF_ADDR {
-    ($a:expr $(,)?) => {
-        (($a)[1] * CDFRAMES_PERMIN + ($a)[2] * CDFRAMES_PERSEC + ($a)[3])
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use FRAME_OF_ADDR;
-// dll/win32/mcicda/mcicda.c:49: #define FRAME_OF_TOC(toc, idx) FRAME_OF_ADDR((toc).TrackData[idx - (toc).FirstTrack].Address) // gen:f57bf74ff774
-#[allow(unused_macros)]
-macro_rules! FRAME_OF_TOC {
-    ($toc:expr, $idx:expr $(,)?) => {
-        FRAME_OF_ADDR!(($toc).TrackData[(($idx) - ($toc).FirstTrack) as usize].Address)
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use FRAME_OF_TOC;
 // ==== end port macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====

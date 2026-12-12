@@ -919,7 +919,7 @@ unsafe extern "C" fn MCICDA_Status(mut wDevID: UINT, mut dwFlags: DWORD, mut lpP
                         toc,
                         toc.LastTrack as DWORD + (1 as DWORD),
                     ) - FRAME_OF_TOC!(toc, toc.FirstTrack as DWORD)
-                        - ((1 as DWORD)) as u8) as DWORD_PTR;
+                        - 1) as DWORD_PTR;
                 }
                 (*lpParms).dwReturn = MCICDA_CalcTime(
                     wmcda,
@@ -1082,7 +1082,7 @@ unsafe extern "C" fn MCICDA_SkipDataTracks(wmcda: *mut WINE_MCICDAUDIO, frame: *
         LastTrack: 0,
         TrackData: [_TRACK_DATA {
             Reserved: 0,
-            _bitfield_1: [0; 1],
+            _bitfield_1: __BindgenBitfieldUnit::new([0; 1]),
             TrackNumber: 0,
             Reserved1: 0,
             Address: [0; 4],
@@ -1092,8 +1092,8 @@ unsafe extern "C" fn MCICDA_SkipDataTracks(wmcda: *mut WINE_MCICDAUDIO, frame: *
         return MCICDA_GetError(wmcda) as DWORD;
     }
 
-    if *frame < FRAME_OF_TOC!(toc, toc.FirstTrack as ::core::ffi::c_int)
-        || *frame >= FRAME_OF_TOC!(toc, toc.LastTrack as ::core::ffi::c_int + 1)
+    if *frame < FRAME_OF_TOC!(toc, toc.FirstTrack as ::core::ffi::c_int) as DWORD
+        || *frame >= FRAME_OF_TOC!(toc, toc.LastTrack as ::core::ffi::c_int + 1) as DWORD
     {
         return MCIERR_OUTOFRANGE;
     }
@@ -1115,13 +1115,13 @@ unsafe extern "C" fn MCICDA_SkipDataTracks(wmcda: *mut WINE_MCICDAUDIO, frame: *
         i += 1;
     }
     if (FRAME_OF_TOC!(toc, i)) as u32 > *frame {
-        *frame = FRAME_OF_TOC!(toc, i);
+        *frame = FRAME_OF_TOC!(toc, i) as DWORD;
     }
     if *frame
         == FRAME_OF_TOC!(
             toc,
             toc.LastTrack as ::core::ffi::c_int + 1,
-        )
+        ) as DWORD
     {
         *frame = (*frame).wrapping_sub(1);
     }
@@ -1173,7 +1173,7 @@ unsafe extern "C" fn MCICDA_Play(wDevID: UINT, dwFlags: DWORD, lpParms: LPMCI_PL
         {
             return (MCICDA_GetError(wmcda)) as DWORD;
         }
-        start = FRAME_OF_ADDR!(data.CurrentPosition.AbsoluteAddress);
+        start = FRAME_OF_ADDR!(data.CurrentPosition.AbsoluteAddress) as DWORD;
         ret = MCICDA_SkipDataTracks(wmcda, core::ptr::addr_of_mut!(start));
         if ret != 0 {
             return ret;
@@ -1186,7 +1186,7 @@ unsafe extern "C" fn MCICDA_Play(wDevID: UINT, dwFlags: DWORD, lpParms: LPMCI_PL
             return ret;
         }
     } else {
-        end = (FRAME_OF_TOC!(toc, toc.LastTrack + 1) - 1) as DWORD;
+        end = (FRAME_OF_TOC!(toc, toc.LastTrack as ::core::ffi::c_int + 1) - 1) as DWORD;
     }
     if end < start {
         return MCIERR_OUTOFRANGE;
@@ -1204,7 +1204,7 @@ unsafe extern "C" fn MCICDA_Play(wDevID: UINT, dwFlags: DWORD, lpParms: LPMCI_PL
         mciDriverNotify((oldcb).cast(), (*wmcda).wNotifyDeviceID, MCI_NOTIFY_ABORTED);
     }
 
-    if start == end || start == (FRAME_OF_TOC!(toc, toc.LastTrack + 1) - 1) as _ {
+    if start == end || start == (FRAME_OF_TOC!(toc, toc.LastTrack as ::core::ffi::c_int + 1) - 1) as _ {
         if (dwFlags & MCI_NOTIFY) != 0 {
             oldcb = InterlockedExchangePointer(
                 core::ptr::addr_of_mut!((*wmcda).hCallback) as *mut *mut core::ffi::c_void,
