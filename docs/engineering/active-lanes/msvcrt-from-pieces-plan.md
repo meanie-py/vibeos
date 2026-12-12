@@ -154,44 +154,56 @@ same as linked: an archive member with no caller is never pulled, so several row
 - `rust_varargs_shim.c` (getopt): a `...` shim.
 - `vcstartup`'s `gccmain.c`: the startup object for every exe.
 
-## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
+## RESUME HERE (parked 2026-12-10 evening, fleet mini wind-down until 12-11 evening)
 
-- **FIRST: batch 284 went RED on difftest only; nothing was pushed.** Gate
-  /tmp/vibeos-cli/20261206-110810-i5CXUS-gate-i386+amd64+arm64, under
-  difftest/20261206-114459-3D37IF-difftest-host. Two host failures:
-  - host `msvcrt-difftest` fails to compile (E0308 x6+);
-  - `msvcrt-seh-difftest` trips ntdll-sys const size asserts (MOVE_FILE_DATA,
-    _BASE_API_MESSAGE) on the host target.
-  The suspect is INFERRED, not checked: 68c691a9d48 made crt-shared's `cpp` feature pull
-  `dep:ntdll-sys` for seh::page_fault_try, so a host build now compiles ntdll-sys.
-  To fix: gate the dep and calls to Windows targets, or give host builds a stand-in. Then
-  run `./vibeos-cli difftest`, which check and check-tooling don't cover, and re-send the
-  tip. Integrator's note: integration.md RESUME HERE on master 2e127cd66b0.
-- **Landed path:** e45b787b39c (modrun live grader false red, snapshot hand-over) is with the
-  integrator as the 284 tip. Check `./vibeos-cli land-status --tip e45b787b39c`.
-- **mediabtns, ungraded WIP:** `refs/wip/msvcrt-homebrew-mediabtns` = ee39a46073e on top of
-  e45b787b39c, matching the working tree. It holds:
-  - the CMultimediaBackend port (explorer-rust mediabtns.rs);
-  - taskswnd's four sites plus traywnd's winmm_devicechange forwarding;
-  - audiosrv's post-RUNNING broadcast: an arrival during START_PENDING was dropped by the
-    SCM, so explorer never re-opened its mixer;
-  - the modrun suite `mediabtns`, with the C oracle target mediabtns_c.
-- **Next:**
-  1. Re-run `MODRUN_SUITES=mediabtns VIBEOS_PAYLOAD=modrun ./vibeos-cli build --arch amd64`
-     and `smoke --payload modrun`. Expect middle, balance and ceiling to equal the C, and
-     silence to show the declared divergence: the C sends one speaker to full volume.
-  2. Commit, check, check-tooling, then send the merge request.
-- **Last run (20261206-110736-rA7rbw, the WIP tree):** the audiosrv broadcast now reaches
-  explorer, so Initialize runs twice. But the second run still sees waveOutGetNumDevs()==0,
-  so the keys do nothing, while a freshly started process sees the AC97. Next blocker:
-  winmm/wdmaud.drv caching the device list in a process that loaded before the device. Find
-  where winmm counts devices (MMDRV / wdmaud.drv) and make it re-query on
-  winmm_devicechange, the way Windows' winmm does.
-- **Then:** rshell (CQuickLaunchBand.cpp, misc.cpp), then the Tier 1 drift rows. Those are
-  base/* plus msgina, syssetup, desk and sysdm, from flipped-drift-queue.md at
-  b30c8a220db. Verdicts stay in this plan until that doc lands.
+- **289 LANDED** (master 24dbdad6614, gate 20261210-222127-K7FKRN: all green). Its
+  smoke:amd64-bios took 179 s, against 50-65 s in recent gates. The opt-level=z freeldr is
+  probably not the cause: the same build took 31.5 s total in 20261210-144003-UilkZ4. Glance
+  at the next gate's time; if it stays slow, compare serial timestamps.
+- **Not yet sent:** `cf974fd4dad` (rustconv: five pre-payment refusals fixed, which a
+  fully flipped C++ module's plain-C file hit). It needs check-tooling, then a merge
+  request.
+- **shellpath re-translation** (the user approved this one file on Haiku):
+  - All 145 bodies are bought and banked: $0.216, in `tools/rustconv/.responses/`
+    (namespace `wine__shellpath__factseal_v1__callseal_v1`).
+  - The preamble truncated at 32K output tokens. It was re-run with
+    `RUSTCONV_CLAUDE_MAX_TOKENS=64000` and is now complete. Total spend is about $0.25:
+    $0.2349, then $0.02.
+  - The audit has 0 UNVERIFIED CONSTANTS and 2 preprocessor-arm notes (PathMakeUniqueNameW,
+    PathResolveW): check that each took the built arm.
+  - CSIDL_Data is c2rust's compiler-exact file-scope data, not model output, so it cannot be
+    recall-permuted. All 118 ids and types match the C in order. The exception is rows 0x54
+    and 0x55 (ProgramFilesX64, ProgramFilesCommonX64): they are `#ifdef _WIN64` in the C, and
+    c2rust took the 64-bit arm (CurrVer plus value/def_path). **i386 needs a cfg'd
+    NonExistent row** for both when integrating.
+  - The acceptance test has NOT been run yet, because integration waits until Friday.
+  - Staging: `~/vibeos-rust-staging/shellpath-retranslate-20261210/`. It holds:
+    - `shellpath.rs.before`, the backup of the shipping file;
+    - `translate*.log`;
+    - `c_table.tsv`, the C's 118 rows extracted per field, for the table diff.
+  - **Next:**
+    1. Diff the remaining table fields (value/def_path/parent/path/flags) against
+       `c_table.tsv`. Its extractor misses fields that carry a trailing `/* */` comment.
+    2. Review the UNVERIFIED CONSTANTS list against the C.
+    3. Integrate into `sdk/lib/rust/shell32-rust/src/wine/shellpath.rs`.
+    4. Run `rustconv crate-repair` on all three arches.
+    5. Build `MODRUN_SUITES=shell32` and check the acceptance case. Downloads,
+       SavedGames, Links, Contacts and Public must be S_OK, not 80070002. Widen the
+       suite's `vista` case to all five and drop its xfail.
+- **Owed, smaller:**
+  - harderror `_scwprintf_5` over-estimate;
+  - arc.rs Ke{Save,Restore}FloatingPointState stubs;
+  - win32k-rust's private RECTL_vSetRect/GDI_HANDLE_GET_TYPE duplicates;
+  - a gendib generator that emits Rust, plus napi syscall tables, so main_rust_shims.c
+    can go;
+  - freeldr LTO/build-std (roadmap, "BIOS freeldr links all of core").
+- **mediabtns** WIP is still at `refs/wip/msvcrt-homebrew-mediabtns` (ee39a46073e). The
+  blocker is unchanged: winmm caches the device count in a process that loaded before the
+  AC97.
 
-## Previous park (2026-11-29; the lane stays up for one more weekend, for the bench items)
+## Previous park (2026-12-06): batch 284 difftest red (since landed); mediabtns WIP above
+
+## Older park (2026-11-29; the lane stays up for one more weekend, for the bench items)
 
 The lane's current stretch is sysfb PnP and the INSTALLED system, which no gate boots past
 Explorer: `docs/engineering/sysfb-pnp-design.md`, `tests/qemu/test_install.py`. Landed
