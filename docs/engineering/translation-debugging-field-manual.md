@@ -1295,6 +1295,18 @@ pointer type, and it compiles everywhere.
   recycle bin's `INFO2_HEADER + 1` records had it too. Guard: lint rule `byte_step_one`,
   baselined with the four sites where `p` really is a byte pointer; a new hit is a site to read
   against its C.
+- **A 2-D table cast to an ELEMENT pointer, then offset by a row index, strides one element.**
+  Symptom: lookups correct for row 0 and wrong for every other row. rsaenh's
+  `aProvEnumAlgsEx: [[PROV_ENUMALGS_EX; 25]; 5]` was read as `(&raw const T as *const [E; 25])
+  .cast::<E>().offset(personality)`. So every provider but Base searched inside the Base list:
+  Enhanced CryptGenKey failed NTE_BAD_ALGID, and rsaenh_winetest had 369 failures on arm64 (C: 10).
+  Cause: C's `table[p]` is a ROW, which decays to the row's first element; the Rust narrowed
+  before indexing. Fix: index first, `(&raw const T[p]).cast::<E>()`, or `T[p][0]` for a field
+  read. Correct spellings to tell apart: offset the ROW pointer, then cast (d3dwine,
+  dwrite's `[UINT16; 2]`); or scale the index by the row width (`.add(row * 6 + col)` in
+  dwrite's arabic table, msi's `* 80`, wininet's `* 4`). **Not gated** (2026-12-12): no other
+  instance in the tree. A rule would flag `.cast::<E>()` followed by `.offset/.add(i)` on a
+  `[[E; N]; M]` with an unscaled `i`.
 
 ### A WMI client that works in the guest gets ACCESS_DENIED on Windows
 **Symptom.** Every query fails with WBEM_E_ACCESS_DENIED (MI: result 2) on Windows; the same

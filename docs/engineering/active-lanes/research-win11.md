@@ -11,7 +11,29 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (2026-12-08)
+## RESUME HERE (2026-12-10, parked for the fleet wind-down until 12-11 evening)
+
+**DX tail queue: dpvoice, d3dxof, dpwsockx and dxdiagn LANDED** (dxdiagn in master `29cceefad7d`,
+with 4 shipping inverted compares that scan_strcmp_polarity_vs_c found once it read sealed wide
+literals: format, msi x2, wininet). **wbemprox Win32_Processor from SMBIOS 2.x entries** is
+`f3dea9c9efd`, accepted by the integrator, queued behind 332; confirm with `land-status`.
+**dxva2 is FLIPPED and COMMITTED but NOT graded** (WIP commit on fsaudit-2, $0.06 Haiku):
+- `port check` = 0 on 3 arches, `cargo build --release` clean on 3. Diverges from the C:
+  OpenDeviceHandle's leaked reuse slot, and the background colour's out-of-range double->BYTE.
+- The first build died in RELEASE only: the generated `D3DCOLOR_XRGB` shifted a `u8` by 24
+  (arithmetic_overflow; `cargo check` and `port check` cannot see it). Fixed in the GENERATOR
+  (`sdk_macros.py`: an integer cast types the untyped operands of the arithmetic under it) and
+  regenerated with `port macros dxva2`. quartz's prelude carries the old macro (only called
+  with literal zeros, so it compiles) and picks the fix up on its next `port macros`.
+- Next: `tools/codegen cargo-cell --clib-recipes` (needs the reconfigure a build does), then
+  `MODRUN_SUITES=dxva2` build + smoke on 3 arches: `logic` must PASS, `reuse` and `colors`
+  are XFAIL. Then check + check-tooling, merge master, send the integrator.
+- Then msdmo (~$0.05), then d3dcompiler_43 (reuse cells-fn-d3dcompiler and the vibeos-dx
+  `.responses` read_u32 body; never re-buy). ddrawex waits on ddraw; amstream/qedit belong to
+  upstream-sync. Lane spend about $3.49 on Haiku.
+- When the DX tail ends: delete build-* and the cargo target here and send control-plane df.
+
+## Earlier RESUME HERE (2026-12-08)
 
 **DirectX pile done on the porting axis.** Submitted `merge fsaudit-2 @ acd07341d6b`: the six
 DirectMusic siblings (dmband, dmcompos, dmime, dmloader, dmscript, dmstyle) flipped to Rust,
