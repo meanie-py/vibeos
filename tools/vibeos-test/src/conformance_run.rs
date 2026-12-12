@@ -19,6 +19,23 @@ fn flag(v: &Value, k: &str) -> bool {
 fn n(v: &Value, k: &str, d: i64) -> i64 {
     v.get(k).and_then(Value::as_i64).unwrap_or(d)
 }
+/// The vCPU count to boot. An unset `--smp` means the GATE's count: a by-hand run that
+/// silently booted one CPU while the gate booted two once "reproduced" an SMP-only
+/// bugcheck as 9/9 clean. `--smp 0` keeps the old meaning: no -smp passed (one vCPU)
+/// and the `kmtest.txt` baseline.
+fn smp_of(args: &Value) -> i64 {
+    args.get("smp")
+        .and_then(Value::as_i64)
+        .unwrap_or_else(|| crate::gate_child::CONFORMANCE_SMP.parse().unwrap())
+}
+/// Processors the guest actually ran, from the IPI self-test every arch prints
+/// (`worker ran on 0x3 == active set OK`): the active-set mask's popcount.
+fn observed_cpus(serial: &str) -> Option<u32> {
+    let re = regex::Regex::new(r"worker ran on 0x([0-9a-fA-F]+) == active set").unwrap();
+    re.captures(serial)
+        .and_then(|c| u64::from_str_radix(&c[1], 16).ok())
+        .map(u64::count_ones)
+}
 fn txt(p: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
 }
@@ -58,7 +75,7 @@ fn ledger(a: &Value, e: &BTreeMap<String, String>) -> PathBuf {
 }
 fn baseline(root: &Path, a: &Value, args: &Value) -> PathBuf {
     let base = s(args, "arch").split('-').next().unwrap_or("");
-    let smp = n(args, "smp", 0);
+    let smp = smp_of(args);
     a.get("baseline_dir")
         .and_then(Value::as_str)
         .map(PathBuf::from)
@@ -280,7 +297,7 @@ fn once(
         return Err(Error::new(format!("unsupported conformance arch {raw}")));
     }
     let pa = pytest_arch(raw);
-    let smp = n(args, "smp", 0);
+    let smp = smp_of(args);
     if smp < 0 {
         return Err(Error::new("negative SMP count"));
     }
@@ -512,6 +529,11 @@ fn once(
             false,
         )?;
     }
+    let cpus = observed_cpus(&serial);
+    if smp > 1 && cpus.is_some_and(|c| i64::from(c) != smp) {
+        emit(h,format!("[conformance] --smp {smp} but the guest's active set has {} processor(s); this is not an SMP result. Serial: {}",cpus.unwrap_or(0),log.display()),true)?;
+        return Ok(2);
+    }
     let have = bp.is_file();
     let base = if have {
         parse(root, "load_baseline", json!({"path":bp}))?
@@ -609,7 +631,7 @@ fn once(
             false,
         )?;
     }
-    let summary = json!({"suite":"kmtest","arch":arch,"pytest_arch":pa,"smp":smp,"mp_kernel":serial.contains("ntkrnlmp.exe"),"writable_root":serial.contains("ArcBootDeviceName=ramdisk(0)"),"launched":results.len(),"ok":ok,"bad":bad,"sweep_done":done,"bugcheck":bug,"kernel_asserts":asserts,"sweep_rc":sweep_rc,"elapsed_s":(elapsed*10.).round()/10.,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"results_file":rp,"serial_log":log,"serial_log_live":log,"hang_cpustate":if state.is_file(){json!(state)}else{Value::Null},"hang_pcs":pcs});
+    let summary = json!({"suite":"kmtest","arch":arch,"pytest_arch":pa,"smp":smp,"cpus":cpus,"mp_kernel":serial.contains("ntkrnlmp.exe"),"writable_root":serial.contains("ArcBootDeviceName=ramdisk(0)"),"launched":results.len(),"ok":ok,"bad":bad,"sweep_done":done,"bugcheck":bug,"kernel_asserts":asserts,"sweep_rc":sweep_rc,"elapsed_s":(elapsed*10.).round()/10.,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"results_file":rp,"serial_log":log,"serial_log_live":log,"hang_cpustate":if state.is_file(){json!(state)}else{Value::Null},"hang_pcs":pcs});
     fs::write(
         run.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,
@@ -628,7 +650,7 @@ fn once(
     crate::farm::append_record(&ledger(a, &e), &rec)?;
     rounds.push(rec.clone());
     let sigs = h.call("conformance_signatures", json!({"record":rec}))?;
-    h.call("ledger_append",json!({"repo":root,"cmd":"conformance","arch":arch,"verdict":if shape=="clean"{"OK"}else{"FAIL"},"classification":shape,"duration_ms":(elapsed*1000.) as u64,"extra":{"suite":"kmtest","smp":smp,"mp_kernel":summary["mp_kernel"],"launched":results.len(),"ok":ok,"bad":bad,"bugcheck":bug,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"sigs":sigs,"dirty":dirty,"run_id":run.file_name().unwrap_or_default().to_string_lossy(),"preserved":rec["preserved"]}}))?;
+    h.call("ledger_append",json!({"repo":root,"cmd":"conformance","arch":arch,"verdict":if shape=="clean"{"OK"}else{"FAIL"},"classification":shape,"duration_ms":(elapsed*1000.) as u64,"extra":{"suite":"kmtest","smp":smp,"cpus":summary["cpus"],"mp_kernel":summary["mp_kernel"],"launched":results.len(),"ok":ok,"bad":bad,"bugcheck":bug,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"sigs":sigs,"dirty":dirty,"run_id":run.file_name().unwrap_or_default().to_string_lossy(),"preserved":rec["preserved"]}}))?;
     emit(h,format!("\nconformance kmtest {arch} — launched={} ok={ok} bad={bad} sweep={} ({elapsed:.0}s)\n  results: {}\n  summary: {}",results.len(),if done.is_null(){"DID NOT FINISH"}else{"done"},rp.display(),run.join("summary.json").display()),false)?;
     if !have {
         emit(
@@ -1252,6 +1274,26 @@ mod controller_fixture_tests {
         assert!(f.host.ledgers.is_empty());
     }
     // Insert inside conformance_run::controller_fixture_tests (uses its real Fixture).
+    #[test]
+    fn an_unset_smp_boots_the_gates_count_and_zero_keeps_one_vcpu() {
+        assert_eq!(smp_of(&json!({})), 2);
+        assert_eq!(smp_of(&json!({"smp": null})), 2);
+        assert_eq!(smp_of(&json!({"smp": 0})), 0);
+        assert_eq!(smp_of(&json!({"smp": 4})), 4);
+        let root = Path::new("/r");
+        assert!(baseline(root, &json!({}), &json!({"arch": "i386"})).ends_with("i386/kmtest-smp2.txt"));
+        assert!(baseline(root, &json!({}), &json!({"arch": "i386", "smp": 0})).ends_with("i386/kmtest.txt"));
+    }
+
+    #[test]
+    fn the_observed_cpu_count_is_the_ipi_self_tests_active_set() {
+        let two = "[SMP] KeIpiGenericCall self-test: worker ran on 0x3 == active set OK";
+        let one = "[SMP] KeIpiGenericCall self-test: worker ran on 0x1 == active set OK";
+        assert_eq!(observed_cpus(two), Some(2));
+        assert_eq!(observed_cpus(one), Some(1));
+        assert_eq!(observed_cpus("no self-test line"), None);
+    }
+
     #[test]
     fn ledger_records_the_kernel_observed_in_serial_instead_of_the_smp_flag() {
         // The shipped MP kernel is often booted with no explicit --smp at all.
