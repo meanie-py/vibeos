@@ -10140,7 +10140,7 @@ def _repair(stem: str, crate: str) -> str:
 
 
 def stage_replay(
-    stem: str, *, fix_cap: float = 0.0, fix_rounds: int = 1, model: str = "deepseek"
+    stem: str, *, fix_cap: float = 0.0, fix_rounds: int = 1, model: str = "haiku"
 ) -> None:
     """Rebuild the crate from everything already bought, in order, for $0.
 
@@ -10153,9 +10153,12 @@ def stage_replay(
     """
     started = time.time()
     before = _module_texts(stem)
+    # Every pass names the CALLER's model, even at cost_cap 0: a hardcoded "deepseek" here
+    # opened a run dir labelled deepseek-v4-pro on a Haiku-only lane (no call, but a
+    # non-Haiku model needs the user's approval, and a nonzero cap would have bought).
     stage_translate(
         stem,
-        model="deepseek",
+        model=model,
         cost_cap=0.0,
         only=[],
         dry_run=False,
@@ -10169,7 +10172,7 @@ def stage_replay(
     # added TextCompareA resolve declared it `extern` instead of wiring the sibling.
     apply_hand(stem, early_only=True)
     stage_resolve(stem)
-    stage_macros(stem, model="deepseek", cost_cap=0.0, dry_run=False)
+    stage_macros(stem, model=model, cost_cap=0.0, dry_run=False)
     stage_integrate(stem)
     state = load_state(stem)
     print(f"replay: crate-repair {_repair(stem, state['crate'])}")
