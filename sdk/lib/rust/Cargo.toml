@@ -1511,6 +1511,7 @@ members = [
     "wintrust-rust",
     "itss-rust",
     "d3dxof-rust",
+    "hhctrl-rust",
     "dxdiagn-rust",
     "bcrypt-rust",
     "wbemdisp-rust",
