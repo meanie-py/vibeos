@@ -1044,11 +1044,11 @@ unsafe extern "C" fn next_part(str: *mut *mut ::core::ffi::c_char, strip_quotes:
         next = next.offset(1);
     }
     if *next as ::core::ffi::c_int == 0 {
-        *str = trim(start, ::core::ptr::null_mut::<::core::ffi::c_char>(), strip_quotes);
+        *str = trim(start, ::core::ptr::null_mut(), strip_quotes);
         return ::core::ptr::null_mut::<::core::ffi::c_char>();
     }
     *next = 0 as ::core::ffi::c_char;
-    *str = trim(start, ::core::ptr::null_mut::<::core::ffi::c_char>(), strip_quotes);
+    *str = trim(start, ::core::ptr::null_mut(), strip_quotes);
     next = next.offset(1);
     return next;
 }

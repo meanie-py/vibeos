@@ -116,9 +116,11 @@ extern "C" {
     pub fn calloc(arg1: ::core::ffi::c_uint, arg2: ::core::ffi::c_uint) -> *mut ::core::ffi::c_void; // msvcrt-sys/src/bindgen_i386.rs // gen:d3193c100ce5
     pub fn free(p: *mut c_void); // activeds-rust/src/prelude.rs // gen:0ad441c3c230
     pub fn malloc(size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:86a212c6fd14
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
 }
 extern "system" {
     pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
+    pub fn EnumProcessModules(arg1: HANDLE, arg2: *mut HMODULE, arg3: DWORD, arg4: LPDWORD) -> BOOL; // dbghelp-rust/src/prelude.rs // gen:873fc326b3d0
     pub fn GetFileVersionInfoA(arg1: LPCSTR, arg2: DWORD, arg3: DWORD, arg4: PVOID) -> BOOL; // recyclebin-rust/src/types_i386.rs // gen:64ba2ffe7cd0
     pub fn GetFileVersionInfoSizeA(arg1: LPCSTR, arg2: PDWORD) -> DWORD; // recyclebin-rust/src/types_i386.rs // gen:5fbc18662132
     pub fn GetLastError() -> DWORD; // aclui-rust/src/types_i386.rs // gen:50e246193424

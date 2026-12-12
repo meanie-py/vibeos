@@ -115,6 +115,11 @@ pub const INSTALLSTATUS_CHECKINGTRUST: InstallStatus = InstallStatus_INSTALLSTAT
 pub const INSTALLSTATUS_DOWNLOADFINISHED: InstallStatus = InstallStatus_INSTALLSTATUS_DOWNLOADFINISHED; // island enum // gen:be3f2b550279
 pub const INSTALLSTATUS_DOWNLOADING: InstallStatus = InstallStatus_INSTALLSTATUS_DOWNLOADING; // island enum // gen:56fb9b5104f9
 pub const INSTALLSTATUS_INITIALIZING: InstallStatus = InstallStatus_INSTALLSTATUS_INITIALIZING; // island enum // gen:ce6c5938ee26
+extern "C" {
+    pub fn __wine_register_resources(module: HMODULE) -> HRESULT; // ddraw-rust/src/types_i386.rs // gen:dc8ad721bc93
+    pub fn __wine_unregister_resources(module: HMODULE) -> HRESULT; // ddraw-rust/src/types_i386.rs // gen:b6b85bb09cf2
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
+}
 extern "system" {
     pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
     pub fn CoTaskMemAlloc(size: SIZE_T) -> LPVOID; // aclui-rust/src/types_i386.rs // gen:08edf66ac946

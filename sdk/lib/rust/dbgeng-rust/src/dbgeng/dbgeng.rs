@@ -683,7 +683,7 @@ unsafe extern "C" fn impl_from_IDebugAdvanced3(iface: *mut IDebugAdvanced3) -> *
 }
 
 unsafe extern "C" fn impl_from_IDebugSystemObjects(mut iface: *mut IDebugSystemObjects) -> *mut debug_client {
-    return (iface as ULONG_PTR).wrapping_sub(core::mem::offset_of!(debug_client, IDebugSystemObjects_iface)) as *mut debug_client;
+    return (iface as *mut u8).sub(core::mem::offset_of!(debug_client, IDebugSystemObjects_iface)) as *mut debug_client;
 }
 unsafe extern "system" fn debugclient_QueryInterface(iface: *mut IDebugClient7, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut debug_client: *mut debug_client = impl_from_IDebugClient(iface);
