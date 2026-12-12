@@ -302,14 +302,6 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
     })();
     match result {
         Ok(value) => Ok(value),
-        // `build_locked` FINALIZED the run (summary.json is written), so `fail()` would hit a
-        // finalized run and its "native operation after its run was finalized" would replace
-        // this error -- a passing build exiting 1 with no cause. The door settles the
-        // supervisor inside `finalize` now, so this arm is a backstop: say what failed.
-        Err(error) if completed.is_some() => Err(Error::new(format!(
-            "artifact store failed after the build's run was finalized (summary.json does \
-             not show it): {error}"
-        ))),
         Err(error) => {
             if completed == Some(0) {
                 let build = a["build"]
@@ -318,13 +310,26 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
                     .unwrap_or_else(|| repo.join(format!("build-{}", s(a, "arch", ""))));
                 remove(&build.join(crate::provenance::STAMP_NAME))?;
             }
-            fail(
+            let failed = fail(
                 host,
                 "ARTIFACT_STORE_FAIL",
                 "artifact-store",
                 error.to_string(),
                 json!([]),
-            )
+            );
+            match failed {
+                // `build_locked` already FINALIZED the run. A host whose run finalizes again
+                // (Python's) takes the stage and rewrites summary.json; the native door's
+                // run is gone, and its refusal used to REPLACE this error -- a passing build
+                // exiting 1 saying only "native operation after its run was finalized". The
+                // door settles the supervisor inside `finalize` now, so this is a backstop:
+                // the store's reason is what is reported.
+                Err(late) if completed.is_some() => Err(Error::new(format!(
+                    "artifact store failed after the build's run was finalized, so summary.json \
+                     does not show it: {error} (recording it failed: {late})"
+                ))),
+                other => other,
+            }
         }
     }
 }
@@ -343,8 +348,8 @@ mod tests {
     use super::*;
 
     /// The entry tail after a finalized run: `build_locked` finalizes, then the supervisor's
-    /// close fails. Nothing may touch the run after that (the door's run is gone), and the
-    /// store's reason must be the error, not a late call's.
+    /// close fails, and this host (like the native door) refuses calls on the finalized run.
+    /// The store's reason must be the error, not the late call's refusal.
     struct FinalizingHost {
         supervisor: PathBuf,
         finalized: bool,
@@ -386,11 +391,8 @@ mod tests {
         let a = json!({"args": {"artifact_store": tmp.path().join("store")}, "home": tmp.path(),
                        "arch": "amd64", "build": tmp.path().join("build-amd64"), "env": {}});
         let error = supervised(tmp.path(), &a, &mut host).unwrap_err();
-        assert!(
-            host.late.is_empty(),
-            "calls on the finalized run: {:?}",
-            host.late
-        );
+        assert_eq!(host.late, ["set_run"], "fail() is still tried, for a host that can take it");
+        assert!(error.message.contains("after the build's run was finalized"), "{}", error.message);
         assert!(
             error
                 .message
