@@ -1032,6 +1032,1468 @@ pub const RT_HTML: ULONG_PTR = ((((23) as WORD)) as ULONG_PTR); // gen:c409c01cc
 pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
 pub const VARIANT_FALSE: VARIANT_BOOL = 0x0usize as VARIANT_BOOL; // gen:80e3b4c527b0
 pub const VARIANT_TRUE: VARIANT_BOOL = 0xffffusize as VARIANT_BOOL; // gen:80f078b25726
+#[inline] // gen:b6272d529d46
+pub unsafe fn nsIAsyncVerifyRedirectCallback_Release(This: *mut nsIAsyncVerifyRedirectCallback) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:97f6b18c80c1
+pub unsafe fn nsIBaseWindow_Create(This: *mut nsIBaseWindow) -> nsresult { ((*(*This).lpVtbl).Create.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8a92e3273267
+pub unsafe fn nsIBaseWindow_Destroy(This: *mut nsIBaseWindow) -> nsresult { ((*(*This).lpVtbl).Destroy.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4e8fad7d05c6
+pub unsafe fn nsIBaseWindow_InitWindow(This: *mut nsIBaseWindow, parentNativeWindow: nativeWindow, parentWidget: *mut nsIWidget, x: LONG, y: LONG, cx: LONG, cy: LONG) -> nsresult { ((*(*This).lpVtbl).InitWindow.unwrap_unchecked())(This, parentNativeWindow, parentWidget, x, y, cx, cy) } // widl C wrapper
+#[inline] // gen:eb5ca11115f7
+pub unsafe fn nsIBaseWindow_Release(This: *mut nsIBaseWindow) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c07f265d4125
+pub unsafe fn nsIBaseWindow_SetEnabled(This: *mut nsIBaseWindow, aEnabled: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetEnabled.unwrap_unchecked())(This, aEnabled) } // widl C wrapper
+#[inline] // gen:f97604e508fb
+pub unsafe fn nsIBaseWindow_SetFocus(This: *mut nsIBaseWindow) -> nsresult { ((*(*This).lpVtbl).SetFocus.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3164e4444b52
+pub unsafe fn nsIBaseWindow_SetSize(This: *mut nsIBaseWindow, cx: LONG, cy: LONG, fRepaint: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetSize.unwrap_unchecked())(This, cx, cy, fRepaint) } // widl C wrapper
+#[inline] // gen:5d0f5317d502
+pub unsafe fn nsIBaseWindow_SetVisibility(This: *mut nsIBaseWindow, aVisibility: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetVisibility.unwrap_unchecked())(This, aVisibility) } // widl C wrapper
+#[inline] // gen:d062f7f2a014
+pub unsafe fn nsICategoryManager_GetCategoryEntry(This: *mut nsICategoryManager, aCategory: *const ::core::ffi::c_char, aEntry: *const ::core::ffi::c_char, _retval: *mut *mut ::core::ffi::c_char) -> nsresult { ((*(*This).lpVtbl).GetCategoryEntry.unwrap_unchecked())(This, aCategory, aEntry, _retval) } // widl C wrapper
+#[inline] // gen:b195719267bd
+pub unsafe fn nsICategoryManager_Release(This: *mut nsICategoryManager) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1b650a1d490e
+pub unsafe fn nsIChannelEventSink_AsyncOnChannelRedirect(This: *mut nsIChannelEventSink, oldChannel: *mut nsIChannel, newChannel: *mut nsIChannel, flags: UINT32, callback: *mut nsIAsyncVerifyRedirectCallback) -> nsresult { ((*(*This).lpVtbl).AsyncOnChannelRedirect.unwrap_unchecked())(This, oldChannel, newChannel, flags, callback) } // widl C wrapper
+#[inline] // gen:abd691476123
+pub unsafe fn nsIChannelEventSink_Release(This: *mut nsIChannelEventSink) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:660ffa82fa0f
+pub unsafe fn nsIChannel_GetURI(This: *mut nsIChannel, aURI: *mut *mut nsIURI) -> nsresult { ((*(*This).lpVtbl).GetURI.unwrap_unchecked())(This, aURI) } // widl C wrapper
+#[inline] // gen:52ca008ad496
+pub unsafe fn nsIChannel_Release(This: *mut nsIChannel) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:17bb1f38e6e3
+pub unsafe fn nsIClipboardCommands_CutSelection(This: *mut nsIClipboardCommands) -> nsresult { ((*(*This).lpVtbl).CutSelection.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f1cc50a26dd5
+pub unsafe fn nsIClipboardCommands_Paste(This: *mut nsIClipboardCommands) -> nsresult { ((*(*This).lpVtbl).Paste.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:baab8b0546b2
+pub unsafe fn nsIClipboardCommands_Release(This: *mut nsIClipboardCommands) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f8482f262be8
+pub unsafe fn nsICommandManager_DoCommand(This: *mut nsICommandManager, aCommandName: *const ::core::ffi::c_char, aCommandParams: *mut nsICommandParams, aTargetWindow: *mut nsIDOMWindow) -> nsresult { ((*(*This).lpVtbl).DoCommand.unwrap_unchecked())(This, aCommandName, aCommandParams, aTargetWindow) } // widl C wrapper
+#[inline] // gen:7e5757d9198a
+pub unsafe fn nsICommandManager_GetCommandState(This: *mut nsICommandManager, aCommandName: *const ::core::ffi::c_char, aTargetWindow: *mut nsIDOMWindow, aCommandParams: *mut nsICommandParams) -> nsresult { ((*(*This).lpVtbl).GetCommandState.unwrap_unchecked())(This, aCommandName, aTargetWindow, aCommandParams) } // widl C wrapper
+#[inline] // gen:874c7d3be862
+pub unsafe fn nsICommandManager_Release(This: *mut nsICommandManager) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4804bf494e1c
+pub unsafe fn nsICommandParams_GetBooleanValue(This: *mut nsICommandParams, name: *const ::core::ffi::c_char, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetBooleanValue.unwrap_unchecked())(This, name, _retval) } // widl C wrapper
+#[inline] // gen:7861ef1264d1
+pub unsafe fn nsICommandParams_GetCStringValue(This: *mut nsICommandParams, name: *const ::core::ffi::c_char, _retval: *mut *mut ::core::ffi::c_char) -> nsresult { ((*(*This).lpVtbl).GetCStringValue.unwrap_unchecked())(This, name, _retval) } // widl C wrapper
+#[inline] // gen:3cc1a975ef33
+pub unsafe fn nsICommandParams_Release(This: *mut nsICommandParams) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:99925ba7a985
+pub unsafe fn nsICommandParams_SetCStringValue(This: *mut nsICommandParams, name: *const ::core::ffi::c_char, value: *const ::core::ffi::c_char) -> nsresult { ((*(*This).lpVtbl).SetCStringValue.unwrap_unchecked())(This, name, value) } // widl C wrapper
+#[inline] // gen:585aa3ab97e3
+pub unsafe fn nsIComponentManager_CreateInstanceByContractID(This: *mut nsIComponentManager, aContractID: *const ::core::ffi::c_char, aDelegate: *mut nsISupports, aIID: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).CreateInstanceByContractID.unwrap_unchecked())(This, aContractID, aDelegate, aIID, result) } // widl C wrapper
+#[inline] // gen:3a7f6afd4b8e
+pub unsafe fn nsIComponentManager_GetClassObject(This: *mut nsIComponentManager, aClass: nsCIDRef, aIID: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).GetClassObject.unwrap_unchecked())(This, aClass, aIID, result) } // widl C wrapper
+#[inline] // gen:4aa8524788ca
+pub unsafe fn nsIComponentManager_Release(This: *mut nsIComponentManager) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7482e329388e
+pub unsafe fn nsIComponentRegistrar_RegisterFactory(This: *mut nsIComponentRegistrar, aClass: *const nsCID, aClassName: *const ::core::ffi::c_char, aContractID: *const ::core::ffi::c_char, aFactory: *mut nsIFactory) -> nsresult { ((*(*This).lpVtbl).RegisterFactory.unwrap_unchecked())(This, aClass, aClassName, aContractID, aFactory) } // widl C wrapper
+#[inline] // gen:a002f2738bb2
+pub unsafe fn nsIComponentRegistrar_Release(This: *mut nsIComponentRegistrar) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:9a4a7c72b9a5
+pub unsafe fn nsIComponentRegistrar_UnregisterFactory(This: *mut nsIComponentRegistrar, aClass: *const nsCID, aFactory: *mut nsIFactory) -> nsresult { ((*(*This).lpVtbl).UnregisterFactory.unwrap_unchecked())(This, aClass, aFactory) } // widl C wrapper
+#[inline] // gen:fe8a150af88f
+pub unsafe fn nsIContentSerializer_AppendComment(This: *mut nsIContentSerializer, aComment: *mut nsIContent, aStartOffset: LONG, aEndOffset: LONG, aStr: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).AppendComment.unwrap_unchecked())(This, aComment, aStartOffset, aEndOffset, aStr) } // widl C wrapper
+#[inline] // gen:ddfe9d7de27a
+pub unsafe fn nsIContentSerializer_AppendDoctype(This: *mut nsIContentSerializer, aDoctype: *mut nsIContent, aStr: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).AppendDoctype.unwrap_unchecked())(This, aDoctype, aStr) } // widl C wrapper
+#[inline] // gen:a488976b465c
+pub unsafe fn nsIContentSerializer_AppendDocumentStart(This: *mut nsIContentSerializer, aDocument: *mut nsIDocument, aStr: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).AppendDocumentStart.unwrap_unchecked())(This, aDocument, aStr) } // widl C wrapper
+#[inline] // gen:7ded682d4e30
+pub unsafe fn nsIContentSerializer_AppendElementEnd(This: *mut nsIContentSerializer, aElement: *mut nsIContent, aStr: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).AppendElementEnd.unwrap_unchecked())(This, aElement, aStr) } // widl C wrapper
+#[inline] // gen:1efb5ea04d1b
+pub unsafe fn nsIContentSerializer_AppendElementStart(This: *mut nsIContentSerializer, aElement: *mut nsIContent, aOriginalElement: *mut nsIContent, aStr: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).AppendElementStart.unwrap_unchecked())(This, aElement, aOriginalElement, aStr) } // widl C wrapper
+#[inline] // gen:cb2ffb7d23eb
+pub unsafe fn nsIContentSerializer_AppendText(This: *mut nsIContentSerializer, aText: *mut nsIContent, aStartOffset: LONG, aEndOffset: LONG, aStr: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).AppendText.unwrap_unchecked())(This, aText, aStartOffset, aEndOffset, aStr) } // widl C wrapper
+#[inline] // gen:9fe3d4743995
+pub unsafe fn nsIContentSerializer_Flush(This: *mut nsIContentSerializer, aStr: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).Flush.unwrap_unchecked())(This, aStr) } // widl C wrapper
+#[inline] // gen:c6579633ab82
+pub unsafe fn nsIContentSerializer_Init(This: *mut nsIContentSerializer, flags: UINT32, aWrapColumn: UINT32, aCharSet: *const ::core::ffi::c_char, aIsCopying: cpp_bool, aIsWholeDocument: cpp_bool) -> nsresult { ((*(*This).lpVtbl).Init.unwrap_unchecked())(This, flags, aWrapColumn, aCharSet, aIsCopying, aIsWholeDocument) } // widl C wrapper
+#[inline] // gen:81341d23cdb3
+pub unsafe fn nsIContentSerializer_Release(This: *mut nsIContentSerializer) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c41f24404de2
+pub unsafe fn nsIContentUtils_AddDocumentObserver(This: *mut nsIContentUtils, aDocument: *mut nsIDocument, aObserver: *mut nsIDocumentObserver) -> nsresult { ((*(*This).lpVtbl).AddDocumentObserver.unwrap_unchecked())(This, aDocument, aObserver) } // widl C wrapper
+#[inline] // gen:7b4b2fa61eb2
+pub unsafe fn nsIContentUtils_AddScriptRunner(This: *mut nsIContentUtils, aRunnable: *mut nsIRunnable) -> nsresult { ((*(*This).lpVtbl).AddScriptRunner.unwrap_unchecked())(This, aRunnable) } // widl C wrapper
+#[inline] // gen:a72abf149c93
+pub unsafe fn nsIContentUtils_GetContextFromDocument(This: *mut nsIContentUtils, aDocument: *mut nsIDocument) -> *mut JSContext { ((*(*This).lpVtbl).GetContextFromDocument.unwrap_unchecked())(This, aDocument) } // widl C wrapper
+#[inline] // gen:0e5154b9ce2e
+pub unsafe fn nsIContentUtils_Release(This: *mut nsIContentUtils) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d79fd5dc7862
+pub unsafe fn nsIContentUtils_RemoveDocumentObserver(This: *mut nsIContentUtils, aDocument: *mut nsIDocument, aObserver: *mut nsIDocumentObserver) -> nsresult { ((*(*This).lpVtbl).RemoveDocumentObserver.unwrap_unchecked())(This, aDocument, aObserver) } // widl C wrapper
+#[inline] // gen:d38af92580d8
+pub unsafe fn nsIContentViewer_Release(This: *mut nsIContentViewer) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a9eb6642eedc
+pub unsafe fn nsIContentViewer_SetFullZoom(This: *mut nsIContentViewer, aFullZoom: f32) -> nsresult { ((*(*This).lpVtbl).SetFullZoom.unwrap_unchecked())(This, aFullZoom) } // widl C wrapper
+#[inline] // gen:6787cbd93be7
+pub unsafe fn nsIContent_QueryInterface(This: *mut nsIContent, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:958598e6d142
+pub unsafe fn nsIContent_Release(This: *mut nsIContent) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1dd5450d885e
+pub unsafe fn nsIControllerContext_QueryInterface(This: *mut nsIControllerContext, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:33d904fa6324
+pub unsafe fn nsIControllerContext_Release(This: *mut nsIControllerContext) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a46ed4b9f5df
+pub unsafe fn nsIControllerContext_SetCommandContext(This: *mut nsIControllerContext, aCommandContext: *mut nsISupports) -> nsresult { ((*(*This).lpVtbl).SetCommandContext.unwrap_unchecked())(This, aCommandContext) } // widl C wrapper
+#[inline] // gen:0239929d7e45
+pub unsafe fn nsIController_DoCommand(This: *mut nsIController, command: *const ::core::ffi::c_char) -> nsresult { ((*(*This).lpVtbl).DoCommand.unwrap_unchecked())(This, command) } // widl C wrapper
+#[inline] // gen:06ac0481e628
+pub unsafe fn nsIController_Release(This: *mut nsIController) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:02fae0726417
+pub unsafe fn nsIDOMAttr_GetNodeName(This: *mut nsIDOMAttr, aNodeName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetNodeName.unwrap_unchecked())(This, aNodeName) } // widl C wrapper
+#[inline] // gen:5f5daa37799a
+pub unsafe fn nsIDOMAttr_GetNodeValue(This: *mut nsIDOMAttr, aNodeValue: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetNodeValue.unwrap_unchecked())(This, aNodeValue) } // widl C wrapper
+#[inline] // gen:feb76072df6d
+pub unsafe fn nsIDOMAttr_Release(This: *mut nsIDOMAttr) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e39c5bec5f5f
+pub unsafe fn nsIDOMCSSRuleList_AddRef(This: *mut nsIDOMCSSRuleList) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7e0161d708f8
+pub unsafe fn nsIDOMCSSRuleList_GetLength(This: *mut nsIDOMCSSRuleList, aLength: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:efbdb94f20a8
+pub unsafe fn nsIDOMCSSRuleList_Item(This: *mut nsIDOMCSSRuleList, index: UINT32, _retval: *mut *mut nsIDOMCSSRule) -> nsresult { ((*(*This).lpVtbl).Item.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:c4fa53d197c5
+pub unsafe fn nsIDOMCSSRuleList_Release(This: *mut nsIDOMCSSRuleList) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:29d593c26100
+pub unsafe fn nsIDOMCSSRule_GetCssText(This: *mut nsIDOMCSSRule, aCssText: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetCssText.unwrap_unchecked())(This, aCssText) } // widl C wrapper
+#[inline] // gen:bcd90ba7f2da
+pub unsafe fn nsIDOMCSSRule_Release(This: *mut nsIDOMCSSRule) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:74d58323074a
+pub unsafe fn nsIDOMCSSStyleDeclaration_AddRef(This: *mut nsIDOMCSSStyleDeclaration) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:2a813f9740ae
+pub unsafe fn nsIDOMCSSStyleDeclaration_GetCssText(This: *mut nsIDOMCSSStyleDeclaration, aCssText: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetCssText.unwrap_unchecked())(This, aCssText) } // widl C wrapper
+#[inline] // gen:62672377a764
+pub unsafe fn nsIDOMCSSStyleDeclaration_GetPropertyValue(This: *mut nsIDOMCSSStyleDeclaration, propertyName: *const nsAString, _retval: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetPropertyValue.unwrap_unchecked())(This, propertyName, _retval) } // widl C wrapper
+#[inline] // gen:46b406242b15
+pub unsafe fn nsIDOMCSSStyleDeclaration_Release(This: *mut nsIDOMCSSStyleDeclaration) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5665d4f9b2ee
+pub unsafe fn nsIDOMCSSStyleDeclaration_RemoveProperty(This: *mut nsIDOMCSSStyleDeclaration, propertyName: *const nsAString, _retval: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).RemoveProperty.unwrap_unchecked())(This, propertyName, _retval) } // widl C wrapper
+#[inline] // gen:af5695ff724b
+pub unsafe fn nsIDOMCSSStyleDeclaration_SetCssText(This: *mut nsIDOMCSSStyleDeclaration, aCssText: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetCssText.unwrap_unchecked())(This, aCssText) } // widl C wrapper
+#[inline] // gen:928f6c08ceb0
+pub unsafe fn nsIDOMCSSStyleDeclaration_SetProperty(This: *mut nsIDOMCSSStyleDeclaration, propertyName: *const nsAString, value: *const nsAString, priority: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetProperty.unwrap_unchecked())(This, propertyName, value, priority) } // widl C wrapper
+#[inline] // gen:367266609d4d
+pub unsafe fn nsIDOMCSSStyleSheet_DeleteRule(This: *mut nsIDOMCSSStyleSheet, index: UINT32) -> nsresult { ((*(*This).lpVtbl).DeleteRule.unwrap_unchecked())(This, index) } // widl C wrapper
+#[inline] // gen:6266f5425154
+pub unsafe fn nsIDOMCSSStyleSheet_GetCssRules(This: *mut nsIDOMCSSStyleSheet, aCssRules: *mut *mut nsIDOMCSSRuleList) -> nsresult { ((*(*This).lpVtbl).GetCssRules.unwrap_unchecked())(This, aCssRules) } // widl C wrapper
+#[inline] // gen:7b3a40d3fb29
+pub unsafe fn nsIDOMCSSStyleSheet_GetHref(This: *mut nsIDOMCSSStyleSheet, aHref: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetHref.unwrap_unchecked())(This, aHref) } // widl C wrapper
+#[inline] // gen:8905f23b8377
+pub unsafe fn nsIDOMCSSStyleSheet_InsertRule(This: *mut nsIDOMCSSStyleSheet, rule: *const nsAString, index: UINT32, _retval: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).InsertRule.unwrap_unchecked())(This, rule, index, _retval) } // widl C wrapper
+#[inline] // gen:49c366675971
+pub unsafe fn nsIDOMCSSStyleSheet_Release(This: *mut nsIDOMCSSStyleSheet) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cc9229166e4c
+pub unsafe fn nsIDOMClientRect_AddRef(This: *mut nsIDOMClientRect) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:04fab8faa6a5
+pub unsafe fn nsIDOMClientRect_GetBottom(This: *mut nsIDOMClientRect, aBottom: *mut f32) -> nsresult { ((*(*This).lpVtbl).GetBottom.unwrap_unchecked())(This, aBottom) } // widl C wrapper
+#[inline] // gen:63982df63eac
+pub unsafe fn nsIDOMClientRect_GetLeft(This: *mut nsIDOMClientRect, aLeft: *mut f32) -> nsresult { ((*(*This).lpVtbl).GetLeft.unwrap_unchecked())(This, aLeft) } // widl C wrapper
+#[inline] // gen:8750dd9f3d70
+pub unsafe fn nsIDOMClientRect_GetRight(This: *mut nsIDOMClientRect, aRight: *mut f32) -> nsresult { ((*(*This).lpVtbl).GetRight.unwrap_unchecked())(This, aRight) } // widl C wrapper
+#[inline] // gen:e5cc1e10de19
+pub unsafe fn nsIDOMClientRect_GetTop(This: *mut nsIDOMClientRect, aTop: *mut f32) -> nsresult { ((*(*This).lpVtbl).GetTop.unwrap_unchecked())(This, aTop) } // widl C wrapper
+#[inline] // gen:d58040d52e08
+pub unsafe fn nsIDOMClientRect_Release(This: *mut nsIDOMClientRect) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e2d48adab102
+pub unsafe fn nsIDOMComment_GetData(This: *mut nsIDOMComment, aData: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetData.unwrap_unchecked())(This, aData) } // widl C wrapper
+#[inline] // gen:0cb27e8692bb
+pub unsafe fn nsIDOMComment_Release(This: *mut nsIDOMComment) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:bcf48e596b86
+pub unsafe fn nsIDOMDocumentFragment_Release(This: *mut nsIDOMDocumentFragment) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0aceda9ca1c3
+pub unsafe fn nsIDOMDocument_GetDefaultView(This: *mut nsIDOMDocument, aDefaultView: *mut *mut nsIDOMWindow) -> nsresult { ((*(*This).lpVtbl).GetDefaultView.unwrap_unchecked())(This, aDefaultView) } // widl C wrapper
+#[inline] // gen:e85a19bbead3
+pub unsafe fn nsIDOMDocument_QueryInterface(This: *mut nsIDOMDocument, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:0af1a0bb1f10
+pub unsafe fn nsIDOMDocument_Release(This: *mut nsIDOMDocument) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f1d58247a0c2
+pub unsafe fn nsIDOMElementCSSInlineStyle_GetStyle(This: *mut nsIDOMElementCSSInlineStyle, aStyle: *mut *mut nsIDOMCSSStyleDeclaration) -> nsresult { ((*(*This).lpVtbl).GetStyle.unwrap_unchecked())(This, aStyle) } // widl C wrapper
+#[inline] // gen:c1647c066c66
+pub unsafe fn nsIDOMElementCSSInlineStyle_Release(This: *mut nsIDOMElementCSSInlineStyle) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c1b7eb33e531
+pub unsafe fn nsIDOMElement_GetChildNodes(This: *mut nsIDOMElement, aChildNodes: *mut *mut nsIDOMNodeList) -> nsresult { ((*(*This).lpVtbl).GetChildNodes.unwrap_unchecked())(This, aChildNodes) } // widl C wrapper
+#[inline] // gen:e602c29f472a
+pub unsafe fn nsIDOMElement_GetTagName(This: *mut nsIDOMElement, aTagName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetTagName.unwrap_unchecked())(This, aTagName) } // widl C wrapper
+#[inline] // gen:3a0d249f1857
+pub unsafe fn nsIDOMElement_HasChildNodes(This: *mut nsIDOMElement, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).HasChildNodes.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:623af18cb370
+pub unsafe fn nsIDOMElement_QueryInterface(This: *mut nsIDOMElement, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:0fc5825754cd
+pub unsafe fn nsIDOMElement_Release(This: *mut nsIDOMElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5704cdb60ed9
+pub unsafe fn nsIDOMElement_RemoveAttribute(This: *mut nsIDOMElement, name: *const nsAString) -> nsresult { ((*(*This).lpVtbl).RemoveAttribute.unwrap_unchecked())(This, name) } // widl C wrapper
+#[inline] // gen:0780b565cce3
+pub unsafe fn nsIDOMEventListener_AddRef(This: *mut nsIDOMEventListener) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a36e2a6fc4fa
+pub unsafe fn nsIDOMEventListener_Release(This: *mut nsIDOMEventListener) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cf3911e4e008
+pub unsafe fn nsIDOMEventTarget_AddEventListener(This: *mut nsIDOMEventTarget, type_: *const nsAString, listener: *mut nsIDOMEventListener, useCapture: cpp_bool, wantsUntrusted: cpp_bool, _argc: UINT8) -> nsresult { ((*(*This).lpVtbl).AddEventListener.unwrap_unchecked())(This, type_, listener, useCapture, wantsUntrusted, _argc) } // widl C wrapper
+#[inline] // gen:3161b6077c78
+pub unsafe fn nsIDOMEventTarget_QueryInterface(This: *mut nsIDOMEventTarget, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:dedb96d07968
+pub unsafe fn nsIDOMEventTarget_Release(This: *mut nsIDOMEventTarget) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:9cec10d1abab
+pub unsafe fn nsIDOMEventTarget_RemoveEventListener(This: *mut nsIDOMEventTarget, type_: *const nsAString, listener: *mut nsIDOMEventListener, useCapture: cpp_bool) -> nsresult { ((*(*This).lpVtbl).RemoveEventListener.unwrap_unchecked())(This, type_, listener, useCapture) } // widl C wrapper
+#[inline] // gen:067990aec203
+pub unsafe fn nsIDOMEvent_AddRef(This: *mut nsIDOMEvent) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:707f41b310f5
+pub unsafe fn nsIDOMEvent_GetTarget(This: *mut nsIDOMEvent, aTarget: *mut *mut nsIDOMEventTarget) -> nsresult { ((*(*This).lpVtbl).GetTarget.unwrap_unchecked())(This, aTarget) } // widl C wrapper
+#[inline] // gen:083d626ee9d7
+pub unsafe fn nsIDOMEvent_GetType(This: *mut nsIDOMEvent, aType: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:400cc683ca54
+pub unsafe fn nsIDOMEvent_PreventDefault(This: *mut nsIDOMEvent) -> nsresult { ((*(*This).lpVtbl).PreventDefault.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b6bc2ebb7720
+pub unsafe fn nsIDOMEvent_QueryInterface(This: *mut nsIDOMEvent, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:e081206b7018
+pub unsafe fn nsIDOMEvent_Release(This: *mut nsIDOMEvent) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3412fcbcfa0e
+pub unsafe fn nsIDOMHTMLAnchorElement_GetHash(This: *mut nsIDOMHTMLAnchorElement, aHash: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetHash.unwrap_unchecked())(This, aHash) } // widl C wrapper
+#[inline] // gen:b249c0824431
+pub unsafe fn nsIDOMHTMLAnchorElement_GetHostname(This: *mut nsIDOMHTMLAnchorElement, aHostname: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetHostname.unwrap_unchecked())(This, aHostname) } // widl C wrapper
+#[inline] // gen:388d85bc6096
+pub unsafe fn nsIDOMHTMLAnchorElement_GetHref(This: *mut nsIDOMHTMLAnchorElement, aHref: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetHref.unwrap_unchecked())(This, aHref) } // widl C wrapper
+#[inline] // gen:5a70f746d1e0
+pub unsafe fn nsIDOMHTMLAnchorElement_GetName(This: *mut nsIDOMHTMLAnchorElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:858b5e221b62
+pub unsafe fn nsIDOMHTMLAnchorElement_GetRel(This: *mut nsIDOMHTMLAnchorElement, aRel: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetRel.unwrap_unchecked())(This, aRel) } // widl C wrapper
+#[inline] // gen:20173e8084cb
+pub unsafe fn nsIDOMHTMLAnchorElement_GetSearch(This: *mut nsIDOMHTMLAnchorElement, aSearch: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetSearch.unwrap_unchecked())(This, aSearch) } // widl C wrapper
+#[inline] // gen:762e0b9a9fa0
+pub unsafe fn nsIDOMHTMLAnchorElement_GetTarget(This: *mut nsIDOMHTMLAnchorElement, aTarget: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetTarget.unwrap_unchecked())(This, aTarget) } // widl C wrapper
+#[inline] // gen:5f4e09aa6d17
+pub unsafe fn nsIDOMHTMLAnchorElement_Release(This: *mut nsIDOMHTMLAnchorElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:119d02996644
+pub unsafe fn nsIDOMHTMLAnchorElement_SetHref(This: *mut nsIDOMHTMLAnchorElement, aHref: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetHref.unwrap_unchecked())(This, aHref) } // widl C wrapper
+#[inline] // gen:4acfe043d20a
+pub unsafe fn nsIDOMHTMLAnchorElement_SetName(This: *mut nsIDOMHTMLAnchorElement, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:5fd39b78fbb8
+pub unsafe fn nsIDOMHTMLAnchorElement_SetRel(This: *mut nsIDOMHTMLAnchorElement, aRel: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetRel.unwrap_unchecked())(This, aRel) } // widl C wrapper
+#[inline] // gen:c8a03e08341b
+pub unsafe fn nsIDOMHTMLAnchorElement_SetSearch(This: *mut nsIDOMHTMLAnchorElement, aSearch: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetSearch.unwrap_unchecked())(This, aSearch) } // widl C wrapper
+#[inline] // gen:a4ff840800c2
+pub unsafe fn nsIDOMHTMLAnchorElement_SetTarget(This: *mut nsIDOMHTMLAnchorElement, aTarget: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetTarget.unwrap_unchecked())(This, aTarget) } // widl C wrapper
+#[inline] // gen:44d6e22113ed
+pub unsafe fn nsIDOMHTMLAreaElement_GetHref(This: *mut nsIDOMHTMLAreaElement, aHref: *const nsAString) -> nsresult { ((*(*This).lpVtbl).GetHref.unwrap_unchecked())(This, aHref) } // widl C wrapper
+#[inline] // gen:1a1d0b2b6628
+pub unsafe fn nsIDOMHTMLAreaElement_GetTarget(This: *mut nsIDOMHTMLAreaElement, aTarget: *const nsAString) -> nsresult { ((*(*This).lpVtbl).GetTarget.unwrap_unchecked())(This, aTarget) } // widl C wrapper
+#[inline] // gen:40508a08203c
+pub unsafe fn nsIDOMHTMLBodyElement_GetALink(This: *mut nsIDOMHTMLBodyElement, aALink: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetALink.unwrap_unchecked())(This, aALink) } // widl C wrapper
+#[inline] // gen:d868d76cce4e
+pub unsafe fn nsIDOMHTMLBodyElement_GetBackground(This: *mut nsIDOMHTMLBodyElement, aBackground: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetBackground.unwrap_unchecked())(This, aBackground) } // widl C wrapper
+#[inline] // gen:a93b085d0a84
+pub unsafe fn nsIDOMHTMLBodyElement_GetBgColor(This: *mut nsIDOMHTMLBodyElement, aBgColor: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetBgColor.unwrap_unchecked())(This, aBgColor) } // widl C wrapper
+#[inline] // gen:8acbc516dbfc
+pub unsafe fn nsIDOMHTMLBodyElement_GetLink(This: *mut nsIDOMHTMLBodyElement, aLink: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetLink.unwrap_unchecked())(This, aLink) } // widl C wrapper
+#[inline] // gen:4b9811fa800a
+pub unsafe fn nsIDOMHTMLBodyElement_GetText(This: *mut nsIDOMHTMLBodyElement, aText: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetText.unwrap_unchecked())(This, aText) } // widl C wrapper
+#[inline] // gen:27ca90968586
+pub unsafe fn nsIDOMHTMLBodyElement_GetVLink(This: *mut nsIDOMHTMLBodyElement, aVLink: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetVLink.unwrap_unchecked())(This, aVLink) } // widl C wrapper
+#[inline] // gen:af055f701912
+pub unsafe fn nsIDOMHTMLBodyElement_Release(This: *mut nsIDOMHTMLBodyElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f95b25ae7cd4
+pub unsafe fn nsIDOMHTMLBodyElement_SetALink(This: *mut nsIDOMHTMLBodyElement, aALink: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetALink.unwrap_unchecked())(This, aALink) } // widl C wrapper
+#[inline] // gen:a26f903747bd
+pub unsafe fn nsIDOMHTMLBodyElement_SetBackground(This: *mut nsIDOMHTMLBodyElement, aBackground: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetBackground.unwrap_unchecked())(This, aBackground) } // widl C wrapper
+#[inline] // gen:728ef53366e5
+pub unsafe fn nsIDOMHTMLBodyElement_SetBgColor(This: *mut nsIDOMHTMLBodyElement, aBgColor: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetBgColor.unwrap_unchecked())(This, aBgColor) } // widl C wrapper
+#[inline] // gen:25fb3879699a
+pub unsafe fn nsIDOMHTMLBodyElement_SetLink(This: *mut nsIDOMHTMLBodyElement, aLink: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetLink.unwrap_unchecked())(This, aLink) } // widl C wrapper
+#[inline] // gen:92489c0e208e
+pub unsafe fn nsIDOMHTMLBodyElement_SetText(This: *mut nsIDOMHTMLBodyElement, aText: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetText.unwrap_unchecked())(This, aText) } // widl C wrapper
+#[inline] // gen:527871dbe387
+pub unsafe fn nsIDOMHTMLBodyElement_SetVLink(This: *mut nsIDOMHTMLBodyElement, aVLink: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetVLink.unwrap_unchecked())(This, aVLink) } // widl C wrapper
+#[inline] // gen:f40d103a9b68
+pub unsafe fn nsIDOMHTMLButtonElement_GetDisabled(This: *mut nsIDOMHTMLButtonElement, aDisabled: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetDisabled.unwrap_unchecked())(This, aDisabled) } // widl C wrapper
+#[inline] // gen:28704d123be8
+pub unsafe fn nsIDOMHTMLButtonElement_GetName(This: *mut nsIDOMHTMLButtonElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:76ba57397efa
+pub unsafe fn nsIDOMHTMLButtonElement_Release(This: *mut nsIDOMHTMLButtonElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:dfdaf1831699
+pub unsafe fn nsIDOMHTMLButtonElement_SetDisabled(This: *mut nsIDOMHTMLButtonElement, aDisabled: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetDisabled.unwrap_unchecked())(This, aDisabled) } // widl C wrapper
+#[inline] // gen:1a74ee2b47e4
+pub unsafe fn nsIDOMHTMLButtonElement_SetName(This: *mut nsIDOMHTMLButtonElement, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:95b8467ef94a
+pub unsafe fn nsIDOMHTMLCollection_GetLength(This: *mut nsIDOMHTMLCollection, aLength: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:5c760bbc2934
+pub unsafe fn nsIDOMHTMLCollection_Item(This: *mut nsIDOMHTMLCollection, index: UINT32, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).Item.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:afcf16e50217
+pub unsafe fn nsIDOMHTMLCollection_Release(This: *mut nsIDOMHTMLCollection) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0b6b97499422
+pub unsafe fn nsIDOMHTMLDocument_AddRef(This: *mut nsIDOMHTMLDocument) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6f81a9f8cce8
+pub unsafe fn nsIDOMHTMLDocument_Clear(This: *mut nsIDOMHTMLDocument) -> nsresult { ((*(*This).lpVtbl).Clear.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ba4ff56a627f
+pub unsafe fn nsIDOMHTMLDocument_Close(This: *mut nsIDOMHTMLDocument) -> nsresult { ((*(*This).lpVtbl).Close.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:59e5e2ebb0c5
+pub unsafe fn nsIDOMHTMLDocument_CreateComment(This: *mut nsIDOMHTMLDocument, data: *const nsAString, _retval: *mut *mut nsIDOMComment) -> nsresult { ((*(*This).lpVtbl).CreateComment.unwrap_unchecked())(This, data, _retval) } // widl C wrapper
+#[inline] // gen:d59b5021cfdb
+pub unsafe fn nsIDOMHTMLDocument_CreateDocumentFragment(This: *mut nsIDOMHTMLDocument, _retval: *mut *mut nsIDOMDocumentFragment) -> nsresult { ((*(*This).lpVtbl).CreateDocumentFragment.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:23cd7dec1cc4
+pub unsafe fn nsIDOMHTMLDocument_CreateElement(This: *mut nsIDOMHTMLDocument, tagName: *const nsAString, _retval: *mut *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).CreateElement.unwrap_unchecked())(This, tagName, _retval) } // widl C wrapper
+#[inline] // gen:0e4be64e8154
+pub unsafe fn nsIDOMHTMLDocument_CreateEvent(This: *mut nsIDOMHTMLDocument, eventType: *const nsAString, _retval: *mut *mut nsIDOMEvent) -> nsresult { ((*(*This).lpVtbl).CreateEvent.unwrap_unchecked())(This, eventType, _retval) } // widl C wrapper
+#[inline] // gen:2d247658a082
+pub unsafe fn nsIDOMHTMLDocument_CreateRange(This: *mut nsIDOMHTMLDocument, _retval: *mut *mut nsIDOMRange) -> nsresult { ((*(*This).lpVtbl).CreateRange.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:758f8808216a
+pub unsafe fn nsIDOMHTMLDocument_CreateTextNode(This: *mut nsIDOMHTMLDocument, data: *const nsAString, _retval: *mut *mut nsIDOMText) -> nsresult { ((*(*This).lpVtbl).CreateTextNode.unwrap_unchecked())(This, data, _retval) } // widl C wrapper
+#[inline] // gen:0b14c9e21fc6
+pub unsafe fn nsIDOMHTMLDocument_ElementFromPoint(This: *mut nsIDOMHTMLDocument, x: f32, y: f32, _retval: *mut *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).ElementFromPoint.unwrap_unchecked())(This, x, y, _retval) } // widl C wrapper
+#[inline] // gen:e28a22f2ecaf
+pub unsafe fn nsIDOMHTMLDocument_GetActiveElement(This: *mut nsIDOMHTMLDocument, aActiveElement: *mut *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).GetActiveElement.unwrap_unchecked())(This, aActiveElement) } // widl C wrapper
+#[inline] // gen:ea370f3ee0ee
+pub unsafe fn nsIDOMHTMLDocument_GetAnchors(This: *mut nsIDOMHTMLDocument, aAnchors: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetAnchors.unwrap_unchecked())(This, aAnchors) } // widl C wrapper
+#[inline] // gen:c3b5679a25aa
+pub unsafe fn nsIDOMHTMLDocument_GetApplets(This: *mut nsIDOMHTMLDocument, aApplets: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetApplets.unwrap_unchecked())(This, aApplets) } // widl C wrapper
+#[inline] // gen:03706f92bc13
+pub unsafe fn nsIDOMHTMLDocument_GetBody(This: *mut nsIDOMHTMLDocument, aBody: *mut *mut nsIDOMHTMLElement) -> nsresult { ((*(*This).lpVtbl).GetBody.unwrap_unchecked())(This, aBody) } // widl C wrapper
+#[inline] // gen:0bcdf8f6db36
+pub unsafe fn nsIDOMHTMLDocument_GetCharacterSet(This: *mut nsIDOMHTMLDocument, aCharacterSet: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetCharacterSet.unwrap_unchecked())(This, aCharacterSet) } // widl C wrapper
+#[inline] // gen:b9760234e319
+pub unsafe fn nsIDOMHTMLDocument_GetCompatMode(This: *mut nsIDOMHTMLDocument, aCompatMode: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetCompatMode.unwrap_unchecked())(This, aCompatMode) } // widl C wrapper
+#[inline] // gen:5020c57fbc4e
+pub unsafe fn nsIDOMHTMLDocument_GetDefaultView(This: *mut nsIDOMHTMLDocument, aDefaultView: *mut *mut nsIDOMWindow) -> nsresult { ((*(*This).lpVtbl).GetDefaultView.unwrap_unchecked())(This, aDefaultView) } // widl C wrapper
+#[inline] // gen:0be219afe9f2
+pub unsafe fn nsIDOMHTMLDocument_GetDocumentElement(This: *mut nsIDOMHTMLDocument, aDocumentElement: *mut *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).GetDocumentElement.unwrap_unchecked())(This, aDocumentElement) } // widl C wrapper
+#[inline] // gen:043375d69808
+pub unsafe fn nsIDOMHTMLDocument_GetElementById(This: *mut nsIDOMHTMLDocument, elementId: *const nsAString, _retval: *mut *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).GetElementById.unwrap_unchecked())(This, elementId, _retval) } // widl C wrapper
+#[inline] // gen:fa267eccb36e
+pub unsafe fn nsIDOMHTMLDocument_GetElementsByName(This: *mut nsIDOMHTMLDocument, elementName: *const nsAString, _retval: *mut *mut nsIDOMNodeList) -> nsresult { ((*(*This).lpVtbl).GetElementsByName.unwrap_unchecked())(This, elementName, _retval) } // widl C wrapper
+#[inline] // gen:f96a22f933b6
+pub unsafe fn nsIDOMHTMLDocument_GetElementsByTagName(This: *mut nsIDOMHTMLDocument, tagname: *const nsAString, _retval: *mut *mut nsIDOMNodeList) -> nsresult { ((*(*This).lpVtbl).GetElementsByTagName.unwrap_unchecked())(This, tagname, _retval) } // widl C wrapper
+#[inline] // gen:955ef1b7b183
+pub unsafe fn nsIDOMHTMLDocument_GetForms(This: *mut nsIDOMHTMLDocument, aForms: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetForms.unwrap_unchecked())(This, aForms) } // widl C wrapper
+#[inline] // gen:083f02dac44f
+pub unsafe fn nsIDOMHTMLDocument_GetHead(This: *mut nsIDOMHTMLDocument, aHead: *mut *mut nsIDOMHTMLHeadElement) -> nsresult { ((*(*This).lpVtbl).GetHead.unwrap_unchecked())(This, aHead) } // widl C wrapper
+#[inline] // gen:dcd51aab4630
+pub unsafe fn nsIDOMHTMLDocument_GetImages(This: *mut nsIDOMHTMLDocument, aImages: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetImages.unwrap_unchecked())(This, aImages) } // widl C wrapper
+#[inline] // gen:da4a97d53505
+pub unsafe fn nsIDOMHTMLDocument_GetLinks(This: *mut nsIDOMHTMLDocument, aLinks: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetLinks.unwrap_unchecked())(This, aLinks) } // widl C wrapper
+#[inline] // gen:90757408b76a
+pub unsafe fn nsIDOMHTMLDocument_GetScripts(This: *mut nsIDOMHTMLDocument, aScripts: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetScripts.unwrap_unchecked())(This, aScripts) } // widl C wrapper
+#[inline] // gen:30d22a4dbd10
+pub unsafe fn nsIDOMHTMLDocument_GetSelection(This: *mut nsIDOMHTMLDocument, _retval: *mut *mut nsISelection) -> nsresult { ((*(*This).lpVtbl).GetSelection.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:baa402f550cc
+pub unsafe fn nsIDOMHTMLDocument_GetStyleSheets(This: *mut nsIDOMHTMLDocument, aStyleSheets: *mut *mut nsIDOMStyleSheetList) -> nsresult { ((*(*This).lpVtbl).GetStyleSheets.unwrap_unchecked())(This, aStyleSheets) } // widl C wrapper
+#[inline] // gen:74096a8c960f
+pub unsafe fn nsIDOMHTMLDocument_GetTitle(This: *mut nsIDOMHTMLDocument, aTitle: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetTitle.unwrap_unchecked())(This, aTitle) } // widl C wrapper
+#[inline] // gen:4388ba18173b
+pub unsafe fn nsIDOMHTMLDocument_Open(This: *mut nsIDOMHTMLDocument, aContentTypeOrUrl: *const nsAString, aReplaceOrName: *const nsAString, aFeatures: *const nsAString, cx: *mut JSContext, _argc: UINT8, _retval: *mut *mut nsISupports) -> nsresult { ((*(*This).lpVtbl).Open.unwrap_unchecked())(This, aContentTypeOrUrl, aReplaceOrName, aFeatures, cx, _argc, _retval) } // widl C wrapper
+#[inline] // gen:26d8ac9b3ad9
+pub unsafe fn nsIDOMHTMLDocument_QueryCommandState(This: *mut nsIDOMHTMLDocument, commandID: *const nsAString, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).QueryCommandState.unwrap_unchecked())(This, commandID, _retval) } // widl C wrapper
+#[inline] // gen:2c11f7d80495
+pub unsafe fn nsIDOMHTMLDocument_QueryInterface(This: *mut nsIDOMHTMLDocument, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:5c413fa46f20
+pub unsafe fn nsIDOMHTMLDocument_QuerySelector(This: *mut nsIDOMHTMLDocument, selectors: *const nsAString, _retval: *mut *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).QuerySelector.unwrap_unchecked())(This, selectors, _retval) } // widl C wrapper
+#[inline] // gen:d83eaaf90e30
+pub unsafe fn nsIDOMHTMLDocument_QuerySelectorAll(This: *mut nsIDOMHTMLDocument, selectors: *const nsAString, _retval: *mut *mut nsIDOMNodeList) -> nsresult { ((*(*This).lpVtbl).QuerySelectorAll.unwrap_unchecked())(This, selectors, _retval) } // widl C wrapper
+#[inline] // gen:919d4e81e888
+pub unsafe fn nsIDOMHTMLDocument_Release(This: *mut nsIDOMHTMLDocument) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:32a5daa036cc
+pub unsafe fn nsIDOMHTMLDocument_SetDesignMode(This: *mut nsIDOMHTMLDocument, aDesignMode: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetDesignMode.unwrap_unchecked())(This, aDesignMode) } // widl C wrapper
+#[inline] // gen:db4d16492dc4
+pub unsafe fn nsIDOMHTMLDocument_SetTitle(This: *mut nsIDOMHTMLDocument, aTitle: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetTitle.unwrap_unchecked())(This, aTitle) } // widl C wrapper
+#[inline] // gen:b339e422ad44
+pub unsafe fn nsIDOMHTMLDocument_Write(This: *mut nsIDOMHTMLDocument, text: *const nsAString, cx: *mut JSContext) -> nsresult { ((*(*This).lpVtbl).Write.unwrap_unchecked())(This, text, cx) } // widl C wrapper
+#[inline] // gen:daaa173bda95
+pub unsafe fn nsIDOMHTMLDocument_Writeln(This: *mut nsIDOMHTMLDocument, text: *const nsAString, cx: *mut JSContext) -> nsresult { ((*(*This).lpVtbl).Writeln.unwrap_unchecked())(This, text, cx) } // widl C wrapper
+#[inline] // gen:559890488c3f
+pub unsafe fn nsIDOMHTMLElement_AppendChild(This: *mut nsIDOMHTMLElement, newChild: *mut nsIDOMNode, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).AppendChild.unwrap_unchecked())(This, newChild, _retval) } // widl C wrapper
+#[inline] // gen:ef6bc201089c
+pub unsafe fn nsIDOMHTMLElement_Blur(This: *mut nsIDOMHTMLElement) -> nsresult { ((*(*This).lpVtbl).Blur.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:40ce106ed490
+pub unsafe fn nsIDOMHTMLElement_Click(This: *mut nsIDOMHTMLElement) -> nsresult { ((*(*This).lpVtbl).Click.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7e4d53186f86
+pub unsafe fn nsIDOMHTMLElement_Focus(This: *mut nsIDOMHTMLElement) -> nsresult { ((*(*This).lpVtbl).Focus.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c01b1cc25e2d
+pub unsafe fn nsIDOMHTMLElement_GetAttribute(This: *mut nsIDOMHTMLElement, name: *const nsAString, _retval: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetAttribute.unwrap_unchecked())(This, name, _retval) } // widl C wrapper
+#[inline] // gen:60676f0500ce
+pub unsafe fn nsIDOMHTMLElement_GetAttributeNode(This: *mut nsIDOMHTMLElement, name: *const nsAString, _retval: *mut *mut nsIDOMAttr) -> nsresult { ((*(*This).lpVtbl).GetAttributeNode.unwrap_unchecked())(This, name, _retval) } // widl C wrapper
+#[inline] // gen:3b7817d3dee8
+pub unsafe fn nsIDOMHTMLElement_GetAttributes(This: *mut nsIDOMHTMLElement, aAttributes: *mut *mut nsIDOMMozNamedAttrMap) -> nsresult { ((*(*This).lpVtbl).GetAttributes.unwrap_unchecked())(This, aAttributes) } // widl C wrapper
+#[inline] // gen:4a7d00f5ff5e
+pub unsafe fn nsIDOMHTMLElement_GetBoundingClientRect(This: *mut nsIDOMHTMLElement, _retval: *mut *mut nsIDOMClientRect) -> nsresult { ((*(*This).lpVtbl).GetBoundingClientRect.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:a84156b602a7
+pub unsafe fn nsIDOMHTMLElement_GetClassName(This: *mut nsIDOMHTMLElement, aClassName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetClassName.unwrap_unchecked())(This, aClassName) } // widl C wrapper
+#[inline] // gen:470127fb56e9
+pub unsafe fn nsIDOMHTMLElement_GetClientHeight(This: *mut nsIDOMHTMLElement, aClientHeight: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetClientHeight.unwrap_unchecked())(This, aClientHeight) } // widl C wrapper
+#[inline] // gen:c5fe617766dd
+pub unsafe fn nsIDOMHTMLElement_GetClientLeft(This: *mut nsIDOMHTMLElement, aClientLeft: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetClientLeft.unwrap_unchecked())(This, aClientLeft) } // widl C wrapper
+#[inline] // gen:531a8f99d415
+pub unsafe fn nsIDOMHTMLElement_GetClientTop(This: *mut nsIDOMHTMLElement, aClientTop: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetClientTop.unwrap_unchecked())(This, aClientTop) } // widl C wrapper
+#[inline] // gen:1b7d960a0c2e
+pub unsafe fn nsIDOMHTMLElement_GetClientWidth(This: *mut nsIDOMHTMLElement, aClientWidth: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetClientWidth.unwrap_unchecked())(This, aClientWidth) } // widl C wrapper
+#[inline] // gen:9f2b5fabf51a
+pub unsafe fn nsIDOMHTMLElement_GetContentEditable(This: *mut nsIDOMHTMLElement, aContentEditable: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetContentEditable.unwrap_unchecked())(This, aContentEditable) } // widl C wrapper
+#[inline] // gen:e906e2e25532
+pub unsafe fn nsIDOMHTMLElement_GetDir(This: *mut nsIDOMHTMLElement, aDir: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetDir.unwrap_unchecked())(This, aDir) } // widl C wrapper
+#[inline] // gen:9e2fb4501bcb
+pub unsafe fn nsIDOMHTMLElement_GetElementsByTagName(This: *mut nsIDOMHTMLElement, name: *const nsAString, _retval: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetElementsByTagName.unwrap_unchecked())(This, name, _retval) } // widl C wrapper
+#[inline] // gen:8e48a7a9e201
+pub unsafe fn nsIDOMHTMLElement_GetFirstChild(This: *mut nsIDOMHTMLElement, aFirstChild: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetFirstChild.unwrap_unchecked())(This, aFirstChild) } // widl C wrapper
+#[inline] // gen:7cce7729a7bb
+pub unsafe fn nsIDOMHTMLElement_GetId(This: *mut nsIDOMHTMLElement, aId: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetId.unwrap_unchecked())(This, aId) } // widl C wrapper
+#[inline] // gen:d21cd793e714
+pub unsafe fn nsIDOMHTMLElement_GetInnerHTML(This: *mut nsIDOMHTMLElement, aInnerHTML: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetInnerHTML.unwrap_unchecked())(This, aInnerHTML) } // widl C wrapper
+#[inline] // gen:0811f4b88cae
+pub unsafe fn nsIDOMHTMLElement_GetLastChild(This: *mut nsIDOMHTMLElement, aLastChild: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetLastChild.unwrap_unchecked())(This, aLastChild) } // widl C wrapper
+#[inline] // gen:88a16796d9b4
+pub unsafe fn nsIDOMHTMLElement_GetOffsetHeight(This: *mut nsIDOMHTMLElement, aOffsetHeight: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetOffsetHeight.unwrap_unchecked())(This, aOffsetHeight) } // widl C wrapper
+#[inline] // gen:7ee1cfbc72e4
+pub unsafe fn nsIDOMHTMLElement_GetOffsetLeft(This: *mut nsIDOMHTMLElement, aOffsetLeft: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetOffsetLeft.unwrap_unchecked())(This, aOffsetLeft) } // widl C wrapper
+#[inline] // gen:f35152c6534f
+pub unsafe fn nsIDOMHTMLElement_GetOffsetParent(This: *mut nsIDOMHTMLElement, aOffsetParent: *mut *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).GetOffsetParent.unwrap_unchecked())(This, aOffsetParent) } // widl C wrapper
+#[inline] // gen:c69bb7bbe105
+pub unsafe fn nsIDOMHTMLElement_GetOffsetTop(This: *mut nsIDOMHTMLElement, aOffsetTop: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetOffsetTop.unwrap_unchecked())(This, aOffsetTop) } // widl C wrapper
+#[inline] // gen:010cba2df6b7
+pub unsafe fn nsIDOMHTMLElement_GetOffsetWidth(This: *mut nsIDOMHTMLElement, aOffsetWidth: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetOffsetWidth.unwrap_unchecked())(This, aOffsetWidth) } // widl C wrapper
+#[inline] // gen:bc8657808b2f
+pub unsafe fn nsIDOMHTMLElement_GetOwnerDocument(This: *mut nsIDOMHTMLElement, aOwnerDocument: *mut *mut nsIDOMDocument) -> nsresult { ((*(*This).lpVtbl).GetOwnerDocument.unwrap_unchecked())(This, aOwnerDocument) } // widl C wrapper
+#[inline] // gen:cd5754e62964
+pub unsafe fn nsIDOMHTMLElement_GetParentNode(This: *mut nsIDOMHTMLElement, aParentNode: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetParentNode.unwrap_unchecked())(This, aParentNode) } // widl C wrapper
+#[inline] // gen:834a4f73dd99
+pub unsafe fn nsIDOMHTMLElement_GetScrollHeight(This: *mut nsIDOMHTMLElement, aScrollHeight: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetScrollHeight.unwrap_unchecked())(This, aScrollHeight) } // widl C wrapper
+#[inline] // gen:321e249f94ff
+pub unsafe fn nsIDOMHTMLElement_GetScrollLeft(This: *mut nsIDOMHTMLElement, aScrollLeft: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetScrollLeft.unwrap_unchecked())(This, aScrollLeft) } // widl C wrapper
+#[inline] // gen:b5ce8867b710
+pub unsafe fn nsIDOMHTMLElement_GetScrollTop(This: *mut nsIDOMHTMLElement, aScrollTop: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetScrollTop.unwrap_unchecked())(This, aScrollTop) } // widl C wrapper
+#[inline] // gen:f30e57c6a5f9
+pub unsafe fn nsIDOMHTMLElement_GetScrollWidth(This: *mut nsIDOMHTMLElement, aScrollWidth: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetScrollWidth.unwrap_unchecked())(This, aScrollWidth) } // widl C wrapper
+#[inline] // gen:68007eaf4a88
+pub unsafe fn nsIDOMHTMLElement_GetTabIndex(This: *mut nsIDOMHTMLElement, aTabIndex: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetTabIndex.unwrap_unchecked())(This, aTabIndex) } // widl C wrapper
+#[inline] // gen:038bd51138c2
+pub unsafe fn nsIDOMHTMLElement_GetTagName(This: *mut nsIDOMHTMLElement, aTagName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetTagName.unwrap_unchecked())(This, aTagName) } // widl C wrapper
+#[inline] // gen:ce38bedb837a
+pub unsafe fn nsIDOMHTMLElement_GetTitle(This: *mut nsIDOMHTMLElement, aTitle: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetTitle.unwrap_unchecked())(This, aTitle) } // widl C wrapper
+#[inline] // gen:0336a3efb3b7
+pub unsafe fn nsIDOMHTMLElement_QueryInterface(This: *mut nsIDOMHTMLElement, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:231c6de0b96e
+pub unsafe fn nsIDOMHTMLElement_Release(This: *mut nsIDOMHTMLElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:541a104a57d7
+pub unsafe fn nsIDOMHTMLElement_RemoveChild(This: *mut nsIDOMHTMLElement, oldChild: *mut nsIDOMNode, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).RemoveChild.unwrap_unchecked())(This, oldChild, _retval) } // widl C wrapper
+#[inline] // gen:146a7607d508
+pub unsafe fn nsIDOMHTMLElement_ScrollIntoView(This: *mut nsIDOMHTMLElement, top: cpp_bool, _argc: UINT8) -> nsresult { ((*(*This).lpVtbl).ScrollIntoView.unwrap_unchecked())(This, top, _argc) } // widl C wrapper
+#[inline] // gen:1eb27df55b56
+pub unsafe fn nsIDOMHTMLElement_SetAttribute(This: *mut nsIDOMHTMLElement, name: *const nsAString, value: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetAttribute.unwrap_unchecked())(This, name, value) } // widl C wrapper
+#[inline] // gen:32c9c73990ce
+pub unsafe fn nsIDOMHTMLElement_SetClassName(This: *mut nsIDOMHTMLElement, aClassName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetClassName.unwrap_unchecked())(This, aClassName) } // widl C wrapper
+#[inline] // gen:f937c4865da7
+pub unsafe fn nsIDOMHTMLElement_SetContentEditable(This: *mut nsIDOMHTMLElement, aContentEditable: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetContentEditable.unwrap_unchecked())(This, aContentEditable) } // widl C wrapper
+#[inline] // gen:2efda9ac7d6f
+pub unsafe fn nsIDOMHTMLElement_SetDir(This: *mut nsIDOMHTMLElement, aDir: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetDir.unwrap_unchecked())(This, aDir) } // widl C wrapper
+#[inline] // gen:7e03956c39de
+pub unsafe fn nsIDOMHTMLElement_SetId(This: *mut nsIDOMHTMLElement, aId: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetId.unwrap_unchecked())(This, aId) } // widl C wrapper
+#[inline] // gen:5dfe46e58684
+pub unsafe fn nsIDOMHTMLElement_SetInnerHTML(This: *mut nsIDOMHTMLElement, aInnerHTML: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetInnerHTML.unwrap_unchecked())(This, aInnerHTML) } // widl C wrapper
+#[inline] // gen:d196525265b9
+pub unsafe fn nsIDOMHTMLElement_SetScrollLeft(This: *mut nsIDOMHTMLElement, aScrollLeft: LONG) -> nsresult { ((*(*This).lpVtbl).SetScrollLeft.unwrap_unchecked())(This, aScrollLeft) } // widl C wrapper
+#[inline] // gen:298ac8376c21
+pub unsafe fn nsIDOMHTMLElement_SetScrollTop(This: *mut nsIDOMHTMLElement, aScrollTop: LONG) -> nsresult { ((*(*This).lpVtbl).SetScrollTop.unwrap_unchecked())(This, aScrollTop) } // widl C wrapper
+#[inline] // gen:0700a2e20d09
+pub unsafe fn nsIDOMHTMLElement_SetTabIndex(This: *mut nsIDOMHTMLElement, aTabIndex: LONG) -> nsresult { ((*(*This).lpVtbl).SetTabIndex.unwrap_unchecked())(This, aTabIndex) } // widl C wrapper
+#[inline] // gen:cb8818e2e223
+pub unsafe fn nsIDOMHTMLElement_SetTitle(This: *mut nsIDOMHTMLElement, aTitle: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetTitle.unwrap_unchecked())(This, aTitle) } // widl C wrapper
+#[inline] // gen:f55ad02113d1
+pub unsafe fn nsIDOMHTMLFormElement_GetAction(This: *mut nsIDOMHTMLFormElement, aAction: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetAction.unwrap_unchecked())(This, aAction) } // widl C wrapper
+#[inline] // gen:fd98376eb551
+pub unsafe fn nsIDOMHTMLFormElement_GetElements(This: *mut nsIDOMHTMLFormElement, aElements: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetElements.unwrap_unchecked())(This, aElements) } // widl C wrapper
+#[inline] // gen:4d78bb53bcf4
+pub unsafe fn nsIDOMHTMLFormElement_GetEnctype(This: *mut nsIDOMHTMLFormElement, aEnctype: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetEnctype.unwrap_unchecked())(This, aEnctype) } // widl C wrapper
+#[inline] // gen:305aa4ba661e
+pub unsafe fn nsIDOMHTMLFormElement_GetFormData(This: *mut nsIDOMHTMLFormElement, aOriginatingElement: *mut nsIDOMHTMLElement, aActionURI: *mut nsAString, aPostDataStream: *mut *mut nsIInputStream) -> nsresult { ((*(*This).lpVtbl).GetFormData.unwrap_unchecked())(This, aOriginatingElement, aActionURI, aPostDataStream) } // widl C wrapper
+#[inline] // gen:b357cdc4cb48
+pub unsafe fn nsIDOMHTMLFormElement_GetLength(This: *mut nsIDOMHTMLFormElement, aLength: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:b6ff898204c6
+pub unsafe fn nsIDOMHTMLFormElement_GetMethod(This: *mut nsIDOMHTMLFormElement, aMethod: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetMethod.unwrap_unchecked())(This, aMethod) } // widl C wrapper
+#[inline] // gen:d3a216395563
+pub unsafe fn nsIDOMHTMLFormElement_GetName(This: *mut nsIDOMHTMLFormElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:d08b14f25f49
+pub unsafe fn nsIDOMHTMLFormElement_GetTarget(This: *mut nsIDOMHTMLFormElement, aTarget: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetTarget.unwrap_unchecked())(This, aTarget) } // widl C wrapper
+#[inline] // gen:04472ca2abaf
+pub unsafe fn nsIDOMHTMLFormElement_QueryInterface(This: *mut nsIDOMHTMLFormElement, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:485084b0faad
+pub unsafe fn nsIDOMHTMLFormElement_Release(This: *mut nsIDOMHTMLFormElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a98172d1d266
+pub unsafe fn nsIDOMHTMLFormElement_Reset(This: *mut nsIDOMHTMLFormElement) -> nsresult { ((*(*This).lpVtbl).Reset.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7ba3cfc7188b
+pub unsafe fn nsIDOMHTMLFormElement_SetAction(This: *mut nsIDOMHTMLFormElement, aAction: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetAction.unwrap_unchecked())(This, aAction) } // widl C wrapper
+#[inline] // gen:739d27feb10a
+pub unsafe fn nsIDOMHTMLFormElement_SetEnctype(This: *mut nsIDOMHTMLFormElement, aEnctype: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetEnctype.unwrap_unchecked())(This, aEnctype) } // widl C wrapper
+#[inline] // gen:61780d7d84f1
+pub unsafe fn nsIDOMHTMLFormElement_SetMethod(This: *mut nsIDOMHTMLFormElement, aMethod: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetMethod.unwrap_unchecked())(This, aMethod) } // widl C wrapper
+#[inline] // gen:dbb5967858a6
+pub unsafe fn nsIDOMHTMLFormElement_SetName(This: *mut nsIDOMHTMLFormElement, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:75a582bddafb
+pub unsafe fn nsIDOMHTMLFormElement_SetTarget(This: *mut nsIDOMHTMLFormElement, aTarget: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetTarget.unwrap_unchecked())(This, aTarget) } // widl C wrapper
+#[inline] // gen:de5be3bd41de
+pub unsafe fn nsIDOMHTMLFormElement_Submit(This: *mut nsIDOMHTMLFormElement) -> nsresult { ((*(*This).lpVtbl).Submit.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:70df247f7f84
+pub unsafe fn nsIDOMHTMLFrameElement_GetContentDocument(This: *mut nsIDOMHTMLFrameElement, aContentDocument: *mut *mut nsIDOMDocument) -> nsresult { ((*(*This).lpVtbl).GetContentDocument.unwrap_unchecked())(This, aContentDocument) } // widl C wrapper
+#[inline] // gen:2ee6e48175aa
+pub unsafe fn nsIDOMHTMLFrameElement_GetFrameBorder(This: *mut nsIDOMHTMLFrameElement, aFrameBorder: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetFrameBorder.unwrap_unchecked())(This, aFrameBorder) } // widl C wrapper
+#[inline] // gen:4ebaaa806171
+pub unsafe fn nsIDOMHTMLFrameElement_GetMarginHeight(This: *mut nsIDOMHTMLFrameElement, aMarginHeight: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetMarginHeight.unwrap_unchecked())(This, aMarginHeight) } // widl C wrapper
+#[inline] // gen:48f48721a903
+pub unsafe fn nsIDOMHTMLFrameElement_GetMarginWidth(This: *mut nsIDOMHTMLFrameElement, aMarginWidth: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetMarginWidth.unwrap_unchecked())(This, aMarginWidth) } // widl C wrapper
+#[inline] // gen:592d738ed90d
+pub unsafe fn nsIDOMHTMLFrameElement_GetName(This: *mut nsIDOMHTMLFrameElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:f226a07540dd
+pub unsafe fn nsIDOMHTMLFrameElement_GetScrolling(This: *mut nsIDOMHTMLFrameElement, aScrolling: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetScrolling.unwrap_unchecked())(This, aScrolling) } // widl C wrapper
+#[inline] // gen:28f45a170d9b
+pub unsafe fn nsIDOMHTMLFrameElement_GetSrc(This: *mut nsIDOMHTMLFrameElement, aSrc: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:2dc01479c2bf
+pub unsafe fn nsIDOMHTMLFrameElement_Release(This: *mut nsIDOMHTMLFrameElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6dd03eb179d3
+pub unsafe fn nsIDOMHTMLFrameElement_SetFrameBorder(This: *mut nsIDOMHTMLFrameElement, aFrameBorder: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetFrameBorder.unwrap_unchecked())(This, aFrameBorder) } // widl C wrapper
+#[inline] // gen:a7cf81f42fec
+pub unsafe fn nsIDOMHTMLFrameElement_SetMarginHeight(This: *mut nsIDOMHTMLFrameElement, aMarginHeight: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetMarginHeight.unwrap_unchecked())(This, aMarginHeight) } // widl C wrapper
+#[inline] // gen:b62daae21c99
+pub unsafe fn nsIDOMHTMLFrameElement_SetMarginWidth(This: *mut nsIDOMHTMLFrameElement, aMarginWidth: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetMarginWidth.unwrap_unchecked())(This, aMarginWidth) } // widl C wrapper
+#[inline] // gen:aa90f434d013
+pub unsafe fn nsIDOMHTMLFrameElement_SetName(This: *mut nsIDOMHTMLFrameElement, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:423c58a1c3b2
+pub unsafe fn nsIDOMHTMLFrameElement_SetScrolling(This: *mut nsIDOMHTMLFrameElement, aScrolling: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetScrolling.unwrap_unchecked())(This, aScrolling) } // widl C wrapper
+#[inline] // gen:53d693491ab5
+pub unsafe fn nsIDOMHTMLFrameElement_SetSrc(This: *mut nsIDOMHTMLFrameElement, aSrc: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:4c6231489052
+pub unsafe fn nsIDOMHTMLHeadElement_QueryInterface(This: *mut nsIDOMHTMLHeadElement, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:b3bb206df663
+pub unsafe fn nsIDOMHTMLHeadElement_Release(This: *mut nsIDOMHTMLHeadElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:54a1599f7be3
+pub unsafe fn nsIDOMHTMLIFrameElement_GetContentDocument(This: *mut nsIDOMHTMLIFrameElement, aContentDocument: *mut *mut nsIDOMDocument) -> nsresult { ((*(*This).lpVtbl).GetContentDocument.unwrap_unchecked())(This, aContentDocument) } // widl C wrapper
+#[inline] // gen:531e8aa7c353
+pub unsafe fn nsIDOMHTMLIFrameElement_GetFrameBorder(This: *mut nsIDOMHTMLIFrameElement, aFrameBorder: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetFrameBorder.unwrap_unchecked())(This, aFrameBorder) } // widl C wrapper
+#[inline] // gen:a857f2a28038
+pub unsafe fn nsIDOMHTMLIFrameElement_GetHeight(This: *mut nsIDOMHTMLIFrameElement, aHeight: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetHeight.unwrap_unchecked())(This, aHeight) } // widl C wrapper
+#[inline] // gen:6a0b4c1d58ca
+pub unsafe fn nsIDOMHTMLIFrameElement_GetMarginHeight(This: *mut nsIDOMHTMLIFrameElement, aMarginHeight: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetMarginHeight.unwrap_unchecked())(This, aMarginHeight) } // widl C wrapper
+#[inline] // gen:40de1c3baa74
+pub unsafe fn nsIDOMHTMLIFrameElement_GetMarginWidth(This: *mut nsIDOMHTMLIFrameElement, aMarginWidth: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetMarginWidth.unwrap_unchecked())(This, aMarginWidth) } // widl C wrapper
+#[inline] // gen:9348ac36a9e2
+pub unsafe fn nsIDOMHTMLIFrameElement_GetName(This: *mut nsIDOMHTMLIFrameElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:5b6024e341a5
+pub unsafe fn nsIDOMHTMLIFrameElement_GetScrolling(This: *mut nsIDOMHTMLIFrameElement, aScrolling: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetScrolling.unwrap_unchecked())(This, aScrolling) } // widl C wrapper
+#[inline] // gen:8b461096e01a
+pub unsafe fn nsIDOMHTMLIFrameElement_GetSrc(This: *mut nsIDOMHTMLIFrameElement, aSrc: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:6ba457d34e4f
+pub unsafe fn nsIDOMHTMLIFrameElement_GetWidth(This: *mut nsIDOMHTMLIFrameElement, aWidth: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetWidth.unwrap_unchecked())(This, aWidth) } // widl C wrapper
+#[inline] // gen:66311312c618
+pub unsafe fn nsIDOMHTMLIFrameElement_Release(This: *mut nsIDOMHTMLIFrameElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:af8ae3458815
+pub unsafe fn nsIDOMHTMLIFrameElement_SetFrameBorder(This: *mut nsIDOMHTMLIFrameElement, aFrameBorder: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetFrameBorder.unwrap_unchecked())(This, aFrameBorder) } // widl C wrapper
+#[inline] // gen:7b441110b6b8
+pub unsafe fn nsIDOMHTMLIFrameElement_SetHeight(This: *mut nsIDOMHTMLIFrameElement, aHeight: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetHeight.unwrap_unchecked())(This, aHeight) } // widl C wrapper
+#[inline] // gen:98b833707e18
+pub unsafe fn nsIDOMHTMLIFrameElement_SetMarginHeight(This: *mut nsIDOMHTMLIFrameElement, aMarginHeight: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetMarginHeight.unwrap_unchecked())(This, aMarginHeight) } // widl C wrapper
+#[inline] // gen:2b5cebe8ed87
+pub unsafe fn nsIDOMHTMLIFrameElement_SetMarginWidth(This: *mut nsIDOMHTMLIFrameElement, aMarginWidth: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetMarginWidth.unwrap_unchecked())(This, aMarginWidth) } // widl C wrapper
+#[inline] // gen:086146a1f995
+pub unsafe fn nsIDOMHTMLIFrameElement_SetName(This: *mut nsIDOMHTMLIFrameElement, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:edc66333ecee
+pub unsafe fn nsIDOMHTMLIFrameElement_SetScrolling(This: *mut nsIDOMHTMLIFrameElement, aScrolling: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetScrolling.unwrap_unchecked())(This, aScrolling) } // widl C wrapper
+#[inline] // gen:1e859aa85024
+pub unsafe fn nsIDOMHTMLIFrameElement_SetSrc(This: *mut nsIDOMHTMLIFrameElement, aSrc: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:f394b8b06113
+pub unsafe fn nsIDOMHTMLIFrameElement_SetWidth(This: *mut nsIDOMHTMLIFrameElement, aWidth: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetWidth.unwrap_unchecked())(This, aWidth) } // widl C wrapper
+#[inline] // gen:6b1dc3c65c83
+pub unsafe fn nsIDOMHTMLImageElement_GetAlign(This: *mut nsIDOMHTMLImageElement, aAlign: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetAlign.unwrap_unchecked())(This, aAlign) } // widl C wrapper
+#[inline] // gen:cd6363c585f9
+pub unsafe fn nsIDOMHTMLImageElement_GetAlt(This: *mut nsIDOMHTMLImageElement, aAlt: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetAlt.unwrap_unchecked())(This, aAlt) } // widl C wrapper
+#[inline] // gen:36fb02e36d1f
+pub unsafe fn nsIDOMHTMLImageElement_GetComplete(This: *mut nsIDOMHTMLImageElement, aComplete: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetComplete.unwrap_unchecked())(This, aComplete) } // widl C wrapper
+#[inline] // gen:4e164236df6c
+pub unsafe fn nsIDOMHTMLImageElement_GetHeight(This: *mut nsIDOMHTMLImageElement, aHeight: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetHeight.unwrap_unchecked())(This, aHeight) } // widl C wrapper
+#[inline] // gen:9925287bc230
+pub unsafe fn nsIDOMHTMLImageElement_GetIsMap(This: *mut nsIDOMHTMLImageElement, aIsMap: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetIsMap.unwrap_unchecked())(This, aIsMap) } // widl C wrapper
+#[inline] // gen:3954b685edad
+pub unsafe fn nsIDOMHTMLImageElement_GetName(This: *mut nsIDOMHTMLImageElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:d2ee3eb3c6c7
+pub unsafe fn nsIDOMHTMLImageElement_GetSrc(This: *mut nsIDOMHTMLImageElement, aSrc: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:d10d3a68cb4f
+pub unsafe fn nsIDOMHTMLImageElement_GetWidth(This: *mut nsIDOMHTMLImageElement, aWidth: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetWidth.unwrap_unchecked())(This, aWidth) } // widl C wrapper
+#[inline] // gen:5937f5aed3af
+pub unsafe fn nsIDOMHTMLImageElement_Release(This: *mut nsIDOMHTMLImageElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f3eac5a9531c
+pub unsafe fn nsIDOMHTMLImageElement_SetAlign(This: *mut nsIDOMHTMLImageElement, aAlign: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetAlign.unwrap_unchecked())(This, aAlign) } // widl C wrapper
+#[inline] // gen:8c7322b345b6
+pub unsafe fn nsIDOMHTMLImageElement_SetAlt(This: *mut nsIDOMHTMLImageElement, aAlt: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetAlt.unwrap_unchecked())(This, aAlt) } // widl C wrapper
+#[inline] // gen:1ad92966bd21
+pub unsafe fn nsIDOMHTMLImageElement_SetHeight(This: *mut nsIDOMHTMLImageElement, aHeight: UINT32) -> nsresult { ((*(*This).lpVtbl).SetHeight.unwrap_unchecked())(This, aHeight) } // widl C wrapper
+#[inline] // gen:5f184e4e75d5
+pub unsafe fn nsIDOMHTMLImageElement_SetIsMap(This: *mut nsIDOMHTMLImageElement, aIsMap: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetIsMap.unwrap_unchecked())(This, aIsMap) } // widl C wrapper
+#[inline] // gen:ac69035dc75b
+pub unsafe fn nsIDOMHTMLImageElement_SetSrc(This: *mut nsIDOMHTMLImageElement, aSrc: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:d1e2b77f9264
+pub unsafe fn nsIDOMHTMLImageElement_SetWidth(This: *mut nsIDOMHTMLImageElement, aWidth: UINT32) -> nsresult { ((*(*This).lpVtbl).SetWidth.unwrap_unchecked())(This, aWidth) } // widl C wrapper
+#[inline] // gen:83bb838fbe24
+pub unsafe fn nsIDOMHTMLInputElement_GetChecked(This: *mut nsIDOMHTMLInputElement, aChecked: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetChecked.unwrap_unchecked())(This, aChecked) } // widl C wrapper
+#[inline] // gen:02530673a991
+pub unsafe fn nsIDOMHTMLInputElement_GetDefaultChecked(This: *mut nsIDOMHTMLInputElement, aDefaultChecked: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetDefaultChecked.unwrap_unchecked())(This, aDefaultChecked) } // widl C wrapper
+#[inline] // gen:e2b9e0315011
+pub unsafe fn nsIDOMHTMLInputElement_GetDefaultValue(This: *mut nsIDOMHTMLInputElement, aDefaultValue: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetDefaultValue.unwrap_unchecked())(This, aDefaultValue) } // widl C wrapper
+#[inline] // gen:5dde0bec5181
+pub unsafe fn nsIDOMHTMLInputElement_GetDisabled(This: *mut nsIDOMHTMLInputElement, aDisabled: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetDisabled.unwrap_unchecked())(This, aDisabled) } // widl C wrapper
+#[inline] // gen:4e1fa80279ca
+pub unsafe fn nsIDOMHTMLInputElement_GetForm(This: *mut nsIDOMHTMLInputElement, aForm: *mut *mut nsIDOMHTMLFormElement) -> nsresult { ((*(*This).lpVtbl).GetForm.unwrap_unchecked())(This, aForm) } // widl C wrapper
+#[inline] // gen:3a64c1996ff0
+pub unsafe fn nsIDOMHTMLInputElement_GetMaxLength(This: *mut nsIDOMHTMLInputElement, aMaxLength: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetMaxLength.unwrap_unchecked())(This, aMaxLength) } // widl C wrapper
+#[inline] // gen:3f1ad76cbb66
+pub unsafe fn nsIDOMHTMLInputElement_GetName(This: *mut nsIDOMHTMLInputElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:5f2f183fe3be
+pub unsafe fn nsIDOMHTMLInputElement_GetReadOnly(This: *mut nsIDOMHTMLInputElement, aReadOnly: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetReadOnly.unwrap_unchecked())(This, aReadOnly) } // widl C wrapper
+#[inline] // gen:d99e34640243
+pub unsafe fn nsIDOMHTMLInputElement_GetSize(This: *mut nsIDOMHTMLInputElement, aSize: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetSize.unwrap_unchecked())(This, aSize) } // widl C wrapper
+#[inline] // gen:9efa9797523b
+pub unsafe fn nsIDOMHTMLInputElement_GetSrc(This: *mut nsIDOMHTMLInputElement, aSrc: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:3945815bdb94
+pub unsafe fn nsIDOMHTMLInputElement_GetType(This: *mut nsIDOMHTMLInputElement, aType: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:90c1090afa1a
+pub unsafe fn nsIDOMHTMLInputElement_GetValue(This: *mut nsIDOMHTMLInputElement, aValue: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetValue.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:a104d28f02e6
+pub unsafe fn nsIDOMHTMLInputElement_Release(This: *mut nsIDOMHTMLInputElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a68b9f144a7f
+pub unsafe fn nsIDOMHTMLInputElement_Select(This: *mut nsIDOMHTMLInputElement) -> nsresult { ((*(*This).lpVtbl).Select.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d31bfc7290fc
+pub unsafe fn nsIDOMHTMLInputElement_SetChecked(This: *mut nsIDOMHTMLInputElement, aChecked: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetChecked.unwrap_unchecked())(This, aChecked) } // widl C wrapper
+#[inline] // gen:dde9a0ada043
+pub unsafe fn nsIDOMHTMLInputElement_SetDefaultChecked(This: *mut nsIDOMHTMLInputElement, aDefaultChecked: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetDefaultChecked.unwrap_unchecked())(This, aDefaultChecked) } // widl C wrapper
+#[inline] // gen:6b0c6cde698a
+pub unsafe fn nsIDOMHTMLInputElement_SetDefaultValue(This: *mut nsIDOMHTMLInputElement, aDefaultValue: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetDefaultValue.unwrap_unchecked())(This, aDefaultValue) } // widl C wrapper
+#[inline] // gen:f7aec1335025
+pub unsafe fn nsIDOMHTMLInputElement_SetDisabled(This: *mut nsIDOMHTMLInputElement, aDisabled: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetDisabled.unwrap_unchecked())(This, aDisabled) } // widl C wrapper
+#[inline] // gen:599334e488b9
+pub unsafe fn nsIDOMHTMLInputElement_SetMaxLength(This: *mut nsIDOMHTMLInputElement, aMaxLength: LONG) -> nsresult { ((*(*This).lpVtbl).SetMaxLength.unwrap_unchecked())(This, aMaxLength) } // widl C wrapper
+#[inline] // gen:3ff98c981937
+pub unsafe fn nsIDOMHTMLInputElement_SetName(This: *mut nsIDOMHTMLInputElement, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:941a1b75176e
+pub unsafe fn nsIDOMHTMLInputElement_SetReadOnly(This: *mut nsIDOMHTMLInputElement, aReadOnly: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetReadOnly.unwrap_unchecked())(This, aReadOnly) } // widl C wrapper
+#[inline] // gen:6d35b58d9057
+pub unsafe fn nsIDOMHTMLInputElement_SetSize(This: *mut nsIDOMHTMLInputElement, aSize: UINT32) -> nsresult { ((*(*This).lpVtbl).SetSize.unwrap_unchecked())(This, aSize) } // widl C wrapper
+#[inline] // gen:677bf027e9b6
+pub unsafe fn nsIDOMHTMLInputElement_SetSrc(This: *mut nsIDOMHTMLInputElement, aSrc: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:b7d04b7dc7d7
+pub unsafe fn nsIDOMHTMLInputElement_SetType(This: *mut nsIDOMHTMLInputElement, aType: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:2a7c0da0fa38
+pub unsafe fn nsIDOMHTMLInputElement_SetValue(This: *mut nsIDOMHTMLInputElement, aValue: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetValue.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:f1dc589087cb
+pub unsafe fn nsIDOMHTMLLinkElement_GetDisabled(This: *mut nsIDOMHTMLLinkElement, aDisabled: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetDisabled.unwrap_unchecked())(This, aDisabled) } // widl C wrapper
+#[inline] // gen:276fd9182f8d
+pub unsafe fn nsIDOMHTMLLinkElement_GetHref(This: *mut nsIDOMHTMLLinkElement, aHref: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetHref.unwrap_unchecked())(This, aHref) } // widl C wrapper
+#[inline] // gen:c2b1441a8939
+pub unsafe fn nsIDOMHTMLLinkElement_GetMedia(This: *mut nsIDOMHTMLLinkElement, aMedia: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetMedia.unwrap_unchecked())(This, aMedia) } // widl C wrapper
+#[inline] // gen:b06433c1733f
+pub unsafe fn nsIDOMHTMLLinkElement_GetRel(This: *mut nsIDOMHTMLLinkElement, aRel: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetRel.unwrap_unchecked())(This, aRel) } // widl C wrapper
+#[inline] // gen:7f0b6b02e0f0
+pub unsafe fn nsIDOMHTMLLinkElement_GetRev(This: *mut nsIDOMHTMLLinkElement, aRev: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetRev.unwrap_unchecked())(This, aRev) } // widl C wrapper
+#[inline] // gen:6c3dde8db0f4
+pub unsafe fn nsIDOMHTMLLinkElement_GetType(This: *mut nsIDOMHTMLLinkElement, aType: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:3a179b019c2a
+pub unsafe fn nsIDOMHTMLLinkElement_Release(This: *mut nsIDOMHTMLLinkElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:087e4b914b60
+pub unsafe fn nsIDOMHTMLLinkElement_SetDisabled(This: *mut nsIDOMHTMLLinkElement, aDisabled: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetDisabled.unwrap_unchecked())(This, aDisabled) } // widl C wrapper
+#[inline] // gen:171987735aec
+pub unsafe fn nsIDOMHTMLLinkElement_SetHref(This: *mut nsIDOMHTMLLinkElement, aHref: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetHref.unwrap_unchecked())(This, aHref) } // widl C wrapper
+#[inline] // gen:e5e6173e35b5
+pub unsafe fn nsIDOMHTMLLinkElement_SetMedia(This: *mut nsIDOMHTMLLinkElement, aMedia: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetMedia.unwrap_unchecked())(This, aMedia) } // widl C wrapper
+#[inline] // gen:03e11d9396de
+pub unsafe fn nsIDOMHTMLLinkElement_SetRel(This: *mut nsIDOMHTMLLinkElement, aRel: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetRel.unwrap_unchecked())(This, aRel) } // widl C wrapper
+#[inline] // gen:30bc9dbe266e
+pub unsafe fn nsIDOMHTMLLinkElement_SetRev(This: *mut nsIDOMHTMLLinkElement, aRev: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetRev.unwrap_unchecked())(This, aRev) } // widl C wrapper
+#[inline] // gen:bd984df987fa
+pub unsafe fn nsIDOMHTMLLinkElement_SetType(This: *mut nsIDOMHTMLLinkElement, aType: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:0347e9dcfe75
+pub unsafe fn nsIDOMHTMLObjectElement_GetHeight(This: *mut nsIDOMHTMLObjectElement, aHeight: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetHeight.unwrap_unchecked())(This, aHeight) } // widl C wrapper
+#[inline] // gen:4e7bf24a7220
+pub unsafe fn nsIDOMHTMLObjectElement_GetName(This: *mut nsIDOMHTMLObjectElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:141b6bde6db6
+pub unsafe fn nsIDOMHTMLObjectElement_GetVspace(This: *mut nsIDOMHTMLObjectElement, aVspace: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetVspace.unwrap_unchecked())(This, aVspace) } // widl C wrapper
+#[inline] // gen:4238aac0f989
+pub unsafe fn nsIDOMHTMLObjectElement_GetWidth(This: *mut nsIDOMHTMLObjectElement, aWidth: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetWidth.unwrap_unchecked())(This, aWidth) } // widl C wrapper
+#[inline] // gen:17ad5950adc1
+pub unsafe fn nsIDOMHTMLObjectElement_Release(This: *mut nsIDOMHTMLObjectElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:bfe892e15d84
+pub unsafe fn nsIDOMHTMLObjectElement_SetHeight(This: *mut nsIDOMHTMLObjectElement, aHeight: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetHeight.unwrap_unchecked())(This, aHeight) } // widl C wrapper
+#[inline] // gen:c1dec04788b1
+pub unsafe fn nsIDOMHTMLObjectElement_SetName(This: *mut nsIDOMHTMLObjectElement, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:6f662f7ae971
+pub unsafe fn nsIDOMHTMLObjectElement_SetWidth(This: *mut nsIDOMHTMLObjectElement, aWidth: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetWidth.unwrap_unchecked())(This, aWidth) } // widl C wrapper
+#[inline] // gen:8a1c11826f0e
+pub unsafe fn nsIDOMHTMLOptionElement_GetDefaultSelected(This: *mut nsIDOMHTMLOptionElement, aDefaultSelected: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetDefaultSelected.unwrap_unchecked())(This, aDefaultSelected) } // widl C wrapper
+#[inline] // gen:f29c21359737
+pub unsafe fn nsIDOMHTMLOptionElement_GetForm(This: *mut nsIDOMHTMLOptionElement, aForm: *mut *mut nsIDOMHTMLFormElement) -> nsresult { ((*(*This).lpVtbl).GetForm.unwrap_unchecked())(This, aForm) } // widl C wrapper
+#[inline] // gen:8ba88f474fd0
+pub unsafe fn nsIDOMHTMLOptionElement_GetIndex(This: *mut nsIDOMHTMLOptionElement, aIndex: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetIndex.unwrap_unchecked())(This, aIndex) } // widl C wrapper
+#[inline] // gen:92e9dd064d04
+pub unsafe fn nsIDOMHTMLOptionElement_GetSelected(This: *mut nsIDOMHTMLOptionElement, aSelected: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetSelected.unwrap_unchecked())(This, aSelected) } // widl C wrapper
+#[inline] // gen:f4782421bb91
+pub unsafe fn nsIDOMHTMLOptionElement_GetText(This: *mut nsIDOMHTMLOptionElement, aText: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetText.unwrap_unchecked())(This, aText) } // widl C wrapper
+#[inline] // gen:bdc1b0911fb6
+pub unsafe fn nsIDOMHTMLOptionElement_GetValue(This: *mut nsIDOMHTMLOptionElement, aValue: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetValue.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:b30efff174df
+pub unsafe fn nsIDOMHTMLOptionElement_Release(This: *mut nsIDOMHTMLOptionElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:25f315111e59
+pub unsafe fn nsIDOMHTMLOptionElement_SetDefaultSelected(This: *mut nsIDOMHTMLOptionElement, aDefaultSelected: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetDefaultSelected.unwrap_unchecked())(This, aDefaultSelected) } // widl C wrapper
+#[inline] // gen:7b0cbf3872be
+pub unsafe fn nsIDOMHTMLOptionElement_SetSelected(This: *mut nsIDOMHTMLOptionElement, aSelected: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetSelected.unwrap_unchecked())(This, aSelected) } // widl C wrapper
+#[inline] // gen:9ea783e89b87
+pub unsafe fn nsIDOMHTMLOptionElement_SetValue(This: *mut nsIDOMHTMLOptionElement, aValue: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetValue.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:0d06c0b19f6e
+pub unsafe fn nsIDOMHTMLOptionsCollection_Item(This: *mut nsIDOMHTMLOptionsCollection, index: UINT32, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).Item.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:563675a684d4
+pub unsafe fn nsIDOMHTMLOptionsCollection_Release(This: *mut nsIDOMHTMLOptionsCollection) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f2c528143607
+pub unsafe fn nsIDOMHTMLScriptElement_GetDefer(This: *mut nsIDOMHTMLScriptElement, aDefer: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetDefer.unwrap_unchecked())(This, aDefer) } // widl C wrapper
+#[inline] // gen:f95cc08f847e
+pub unsafe fn nsIDOMHTMLScriptElement_GetEvent(This: *mut nsIDOMHTMLScriptElement, aEvent: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetEvent.unwrap_unchecked())(This, aEvent) } // widl C wrapper
+#[inline] // gen:4f39ffbc54f9
+pub unsafe fn nsIDOMHTMLScriptElement_GetHtmlFor(This: *mut nsIDOMHTMLScriptElement, aHtmlFor: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetHtmlFor.unwrap_unchecked())(This, aHtmlFor) } // widl C wrapper
+#[inline] // gen:b27da38310eb
+pub unsafe fn nsIDOMHTMLScriptElement_GetSrc(This: *mut nsIDOMHTMLScriptElement, aSrc: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:b62301deb947
+pub unsafe fn nsIDOMHTMLScriptElement_GetText(This: *mut nsIDOMHTMLScriptElement, aText: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetText.unwrap_unchecked())(This, aText) } // widl C wrapper
+#[inline] // gen:60a30a4ae34f
+pub unsafe fn nsIDOMHTMLScriptElement_GetType(This: *mut nsIDOMHTMLScriptElement, aType: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:1fc9fc980517
+pub unsafe fn nsIDOMHTMLScriptElement_QueryInterface(This: *mut nsIDOMHTMLScriptElement, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:c6f02dc9085a
+pub unsafe fn nsIDOMHTMLScriptElement_Release(This: *mut nsIDOMHTMLScriptElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5ae9d87d8a09
+pub unsafe fn nsIDOMHTMLScriptElement_SetDefer(This: *mut nsIDOMHTMLScriptElement, aDefer: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetDefer.unwrap_unchecked())(This, aDefer) } // widl C wrapper
+#[inline] // gen:aaf1645d67b2
+pub unsafe fn nsIDOMHTMLScriptElement_SetSrc(This: *mut nsIDOMHTMLScriptElement, aSrc: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetSrc.unwrap_unchecked())(This, aSrc) } // widl C wrapper
+#[inline] // gen:07ad1cca57af
+pub unsafe fn nsIDOMHTMLScriptElement_SetText(This: *mut nsIDOMHTMLScriptElement, aText: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetText.unwrap_unchecked())(This, aText) } // widl C wrapper
+#[inline] // gen:7fc7695362fe
+pub unsafe fn nsIDOMHTMLScriptElement_SetType(This: *mut nsIDOMHTMLScriptElement, aType: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:a466a5918a5c
+pub unsafe fn nsIDOMHTMLSelectElement_Add(This: *mut nsIDOMHTMLSelectElement, element: *mut nsIDOMHTMLElement, before: *mut nsIVariant) -> nsresult { ((*(*This).lpVtbl).Add.unwrap_unchecked())(This, element, before) } // widl C wrapper
+#[inline] // gen:2d17d1968ae8
+pub unsafe fn nsIDOMHTMLSelectElement_GetDisabled(This: *mut nsIDOMHTMLSelectElement, aDisabled: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetDisabled.unwrap_unchecked())(This, aDisabled) } // widl C wrapper
+#[inline] // gen:bd6980a4f5a9
+pub unsafe fn nsIDOMHTMLSelectElement_GetForm(This: *mut nsIDOMHTMLSelectElement, aForm: *mut *mut nsIDOMHTMLFormElement) -> nsresult { ((*(*This).lpVtbl).GetForm.unwrap_unchecked())(This, aForm) } // widl C wrapper
+#[inline] // gen:e4f02d4053a1
+pub unsafe fn nsIDOMHTMLSelectElement_GetLength(This: *mut nsIDOMHTMLSelectElement, aLength: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:eee83ca5434a
+pub unsafe fn nsIDOMHTMLSelectElement_GetMultiple(This: *mut nsIDOMHTMLSelectElement, aMultiple: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetMultiple.unwrap_unchecked())(This, aMultiple) } // widl C wrapper
+#[inline] // gen:55ee6c74216a
+pub unsafe fn nsIDOMHTMLSelectElement_GetName(This: *mut nsIDOMHTMLSelectElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:11a7974341ca
+pub unsafe fn nsIDOMHTMLSelectElement_GetOptions(This: *mut nsIDOMHTMLSelectElement, aOptions: *mut *mut nsIDOMHTMLOptionsCollection) -> nsresult { ((*(*This).lpVtbl).GetOptions.unwrap_unchecked())(This, aOptions) } // widl C wrapper
+#[inline] // gen:039640f89acf
+pub unsafe fn nsIDOMHTMLSelectElement_GetSelectedIndex(This: *mut nsIDOMHTMLSelectElement, aSelectedIndex: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetSelectedIndex.unwrap_unchecked())(This, aSelectedIndex) } // widl C wrapper
+#[inline] // gen:9b854d5b39a5
+pub unsafe fn nsIDOMHTMLSelectElement_GetSize(This: *mut nsIDOMHTMLSelectElement, aSize: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetSize.unwrap_unchecked())(This, aSize) } // widl C wrapper
+#[inline] // gen:1d77cbd00afa
+pub unsafe fn nsIDOMHTMLSelectElement_GetType(This: *mut nsIDOMHTMLSelectElement, aType: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:6c6055bf2f1b
+pub unsafe fn nsIDOMHTMLSelectElement_GetValue(This: *mut nsIDOMHTMLSelectElement, aValue: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetValue.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:ff8073712799
+pub unsafe fn nsIDOMHTMLSelectElement_Release(This: *mut nsIDOMHTMLSelectElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c721c8eccc17
+pub unsafe fn nsIDOMHTMLSelectElement_SetDisabled(This: *mut nsIDOMHTMLSelectElement, aDisabled: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetDisabled.unwrap_unchecked())(This, aDisabled) } // widl C wrapper
+#[inline] // gen:0ea907766987
+pub unsafe fn nsIDOMHTMLSelectElement_SetLength(This: *mut nsIDOMHTMLSelectElement, aLength: UINT32) -> nsresult { ((*(*This).lpVtbl).SetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:3e567088274b
+pub unsafe fn nsIDOMHTMLSelectElement_SetMultiple(This: *mut nsIDOMHTMLSelectElement, aMultiple: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetMultiple.unwrap_unchecked())(This, aMultiple) } // widl C wrapper
+#[inline] // gen:443d603fb76b
+pub unsafe fn nsIDOMHTMLSelectElement_SetName(This: *mut nsIDOMHTMLSelectElement, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:5fa5873a7571
+pub unsafe fn nsIDOMHTMLSelectElement_SetSelectedIndex(This: *mut nsIDOMHTMLSelectElement, aSelectedIndex: LONG) -> nsresult { ((*(*This).lpVtbl).SetSelectedIndex.unwrap_unchecked())(This, aSelectedIndex) } // widl C wrapper
+#[inline] // gen:f251940da222
+pub unsafe fn nsIDOMHTMLSelectElement_SetSize(This: *mut nsIDOMHTMLSelectElement, aSize: UINT32) -> nsresult { ((*(*This).lpVtbl).SetSize.unwrap_unchecked())(This, aSize) } // widl C wrapper
+#[inline] // gen:0d1f88f20088
+pub unsafe fn nsIDOMHTMLSelectElement_SetValue(This: *mut nsIDOMHTMLSelectElement, aValue: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetValue.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:9d43be953b22
+pub unsafe fn nsIDOMHTMLSelectElement_select_Remove(This: *mut nsIDOMHTMLSelectElement, index: LONG) -> nsresult { ((*(*This).lpVtbl).select_Remove.unwrap_unchecked())(This, index) } // widl C wrapper
+#[inline] // gen:7cc9884d183f
+pub unsafe fn nsIDOMHTMLStyleElement_GetDOMStyleSheet(This: *mut nsIDOMHTMLStyleElement, aDOMStyleSheet: *mut *mut nsIDOMStyleSheet) -> nsresult { ((*(*This).lpVtbl).GetDOMStyleSheet.unwrap_unchecked())(This, aDOMStyleSheet) } // widl C wrapper
+#[inline] // gen:088c45cf85eb
+pub unsafe fn nsIDOMHTMLStyleElement_GetMedia(This: *mut nsIDOMHTMLStyleElement, aMedia: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetMedia.unwrap_unchecked())(This, aMedia) } // widl C wrapper
+#[inline] // gen:2364e77758c6
+pub unsafe fn nsIDOMHTMLStyleElement_GetType(This: *mut nsIDOMHTMLStyleElement, aType: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:745bc7bbde32
+pub unsafe fn nsIDOMHTMLStyleElement_Release(This: *mut nsIDOMHTMLStyleElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:2832d2d2a626
+pub unsafe fn nsIDOMHTMLStyleElement_SetMedia(This: *mut nsIDOMHTMLStyleElement, aMedia: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetMedia.unwrap_unchecked())(This, aMedia) } // widl C wrapper
+#[inline] // gen:3c316bc7aca3
+pub unsafe fn nsIDOMHTMLStyleElement_SetType(This: *mut nsIDOMHTMLStyleElement, aType: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetType.unwrap_unchecked())(This, aType) } // widl C wrapper
+#[inline] // gen:f684e81ceefa
+pub unsafe fn nsIDOMHTMLTableCellElement_GetAlign(This: *mut nsIDOMHTMLTableCellElement, aAlign: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetAlign.unwrap_unchecked())(This, aAlign) } // widl C wrapper
+#[inline] // gen:069e4f873880
+pub unsafe fn nsIDOMHTMLTableCellElement_GetBgColor(This: *mut nsIDOMHTMLTableCellElement, aBgColor: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetBgColor.unwrap_unchecked())(This, aBgColor) } // widl C wrapper
+#[inline] // gen:9afe08300fd9
+pub unsafe fn nsIDOMHTMLTableCellElement_GetCellIndex(This: *mut nsIDOMHTMLTableCellElement, aCellIndex: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetCellIndex.unwrap_unchecked())(This, aCellIndex) } // widl C wrapper
+#[inline] // gen:c6b4625b85a5
+pub unsafe fn nsIDOMHTMLTableCellElement_Release(This: *mut nsIDOMHTMLTableCellElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0355a001149a
+pub unsafe fn nsIDOMHTMLTableCellElement_SetAlign(This: *mut nsIDOMHTMLTableCellElement, aAlign: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetAlign.unwrap_unchecked())(This, aAlign) } // widl C wrapper
+#[inline] // gen:6876cb29fe62
+pub unsafe fn nsIDOMHTMLTableCellElement_SetBgColor(This: *mut nsIDOMHTMLTableCellElement, aBgColor: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetBgColor.unwrap_unchecked())(This, aBgColor) } // widl C wrapper
+#[inline] // gen:dcf53943d3ba
+pub unsafe fn nsIDOMHTMLTableElement_DeleteRow(This: *mut nsIDOMHTMLTableElement, index: LONG) -> nsresult { ((*(*This).lpVtbl).DeleteRow.unwrap_unchecked())(This, index) } // widl C wrapper
+#[inline] // gen:970a18fb7e7b
+pub unsafe fn nsIDOMHTMLTableElement_GetAlign(This: *mut nsIDOMHTMLTableElement, aAlign: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetAlign.unwrap_unchecked())(This, aAlign) } // widl C wrapper
+#[inline] // gen:075cf700a6ab
+pub unsafe fn nsIDOMHTMLTableElement_GetBgColor(This: *mut nsIDOMHTMLTableElement, aBgColor: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetBgColor.unwrap_unchecked())(This, aBgColor) } // widl C wrapper
+#[inline] // gen:794c2cc257a6
+pub unsafe fn nsIDOMHTMLTableElement_GetCellPadding(This: *mut nsIDOMHTMLTableElement, aCellPadding: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetCellPadding.unwrap_unchecked())(This, aCellPadding) } // widl C wrapper
+#[inline] // gen:f19dd6fa0cdd
+pub unsafe fn nsIDOMHTMLTableElement_GetCellSpacing(This: *mut nsIDOMHTMLTableElement, aCellSpacing: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetCellSpacing.unwrap_unchecked())(This, aCellSpacing) } // widl C wrapper
+#[inline] // gen:a6960c90bcdf
+pub unsafe fn nsIDOMHTMLTableElement_GetFrame(This: *mut nsIDOMHTMLTableElement, aFrame: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetFrame.unwrap_unchecked())(This, aFrame) } // widl C wrapper
+#[inline] // gen:b86faebbe956
+pub unsafe fn nsIDOMHTMLTableElement_GetRows(This: *mut nsIDOMHTMLTableElement, aRows: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetRows.unwrap_unchecked())(This, aRows) } // widl C wrapper
+#[inline] // gen:9e8b69c2511f
+pub unsafe fn nsIDOMHTMLTableElement_GetSummary(This: *mut nsIDOMHTMLTableElement, aSummary: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetSummary.unwrap_unchecked())(This, aSummary) } // widl C wrapper
+#[inline] // gen:c5df27e6bfe6
+pub unsafe fn nsIDOMHTMLTableElement_GetTBodies(This: *mut nsIDOMHTMLTableElement, aTBodies: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetTBodies.unwrap_unchecked())(This, aTBodies) } // widl C wrapper
+#[inline] // gen:517e7da8bb2d
+pub unsafe fn nsIDOMHTMLTableElement_GetWidth(This: *mut nsIDOMHTMLTableElement, aWidth: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetWidth.unwrap_unchecked())(This, aWidth) } // widl C wrapper
+#[inline] // gen:c1f6f7b0d220
+pub unsafe fn nsIDOMHTMLTableElement_InsertRow(This: *mut nsIDOMHTMLTableElement, index: LONG, _retval: *mut *mut nsIDOMHTMLElement) -> nsresult { ((*(*This).lpVtbl).InsertRow.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:7ad0da8f0bd3
+pub unsafe fn nsIDOMHTMLTableElement_Release(This: *mut nsIDOMHTMLTableElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3e5b5118dd2c
+pub unsafe fn nsIDOMHTMLTableElement_SetAlign(This: *mut nsIDOMHTMLTableElement, aAlign: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetAlign.unwrap_unchecked())(This, aAlign) } // widl C wrapper
+#[inline] // gen:4b686f6528bc
+pub unsafe fn nsIDOMHTMLTableElement_SetBgColor(This: *mut nsIDOMHTMLTableElement, aBgColor: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetBgColor.unwrap_unchecked())(This, aBgColor) } // widl C wrapper
+#[inline] // gen:3795c257b0fe
+pub unsafe fn nsIDOMHTMLTableElement_SetCellPadding(This: *mut nsIDOMHTMLTableElement, aCellPadding: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetCellPadding.unwrap_unchecked())(This, aCellPadding) } // widl C wrapper
+#[inline] // gen:0ca0b0daaac2
+pub unsafe fn nsIDOMHTMLTableElement_SetCellSpacing(This: *mut nsIDOMHTMLTableElement, aCellSpacing: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetCellSpacing.unwrap_unchecked())(This, aCellSpacing) } // widl C wrapper
+#[inline] // gen:a8dc908467c7
+pub unsafe fn nsIDOMHTMLTableElement_SetFrame(This: *mut nsIDOMHTMLTableElement, aFrame: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetFrame.unwrap_unchecked())(This, aFrame) } // widl C wrapper
+#[inline] // gen:3e3947bed4ab
+pub unsafe fn nsIDOMHTMLTableElement_SetSummary(This: *mut nsIDOMHTMLTableElement, aSummary: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetSummary.unwrap_unchecked())(This, aSummary) } // widl C wrapper
+#[inline] // gen:c04ad7cce60d
+pub unsafe fn nsIDOMHTMLTableElement_SetWidth(This: *mut nsIDOMHTMLTableElement, aWidth: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetWidth.unwrap_unchecked())(This, aWidth) } // widl C wrapper
+#[inline] // gen:eef599426a79
+pub unsafe fn nsIDOMHTMLTableRowElement_DeleteCell(This: *mut nsIDOMHTMLTableRowElement, index: LONG) -> nsresult { ((*(*This).lpVtbl).DeleteCell.unwrap_unchecked())(This, index) } // widl C wrapper
+#[inline] // gen:07c4664bddc7
+pub unsafe fn nsIDOMHTMLTableRowElement_GetAlign(This: *mut nsIDOMHTMLTableRowElement, aAlign: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetAlign.unwrap_unchecked())(This, aAlign) } // widl C wrapper
+#[inline] // gen:35465240ead4
+pub unsafe fn nsIDOMHTMLTableRowElement_GetBgColor(This: *mut nsIDOMHTMLTableRowElement, aBgColor: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetBgColor.unwrap_unchecked())(This, aBgColor) } // widl C wrapper
+#[inline] // gen:8975fc189bc8
+pub unsafe fn nsIDOMHTMLTableRowElement_GetCells(This: *mut nsIDOMHTMLTableRowElement, aCells: *mut *mut nsIDOMHTMLCollection) -> nsresult { ((*(*This).lpVtbl).GetCells.unwrap_unchecked())(This, aCells) } // widl C wrapper
+#[inline] // gen:96053113263e
+pub unsafe fn nsIDOMHTMLTableRowElement_GetRowIndex(This: *mut nsIDOMHTMLTableRowElement, aRowIndex: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetRowIndex.unwrap_unchecked())(This, aRowIndex) } // widl C wrapper
+#[inline] // gen:f4b09226211b
+pub unsafe fn nsIDOMHTMLTableRowElement_GetSectionRowIndex(This: *mut nsIDOMHTMLTableRowElement, aSectionRowIndex: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetSectionRowIndex.unwrap_unchecked())(This, aSectionRowIndex) } // widl C wrapper
+#[inline] // gen:83244819aa90
+pub unsafe fn nsIDOMHTMLTableRowElement_GetVAlign(This: *mut nsIDOMHTMLTableRowElement, aVAlign: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetVAlign.unwrap_unchecked())(This, aVAlign) } // widl C wrapper
+#[inline] // gen:49a94f0446d2
+pub unsafe fn nsIDOMHTMLTableRowElement_InsertCell(This: *mut nsIDOMHTMLTableRowElement, index: LONG, _retval: *mut *mut nsIDOMHTMLElement) -> nsresult { ((*(*This).lpVtbl).InsertCell.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:5ca062c41da4
+pub unsafe fn nsIDOMHTMLTableRowElement_Release(This: *mut nsIDOMHTMLTableRowElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:2d6d20d600e4
+pub unsafe fn nsIDOMHTMLTableRowElement_SetAlign(This: *mut nsIDOMHTMLTableRowElement, aAlign: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetAlign.unwrap_unchecked())(This, aAlign) } // widl C wrapper
+#[inline] // gen:e1983de6c452
+pub unsafe fn nsIDOMHTMLTableRowElement_SetBgColor(This: *mut nsIDOMHTMLTableRowElement, aBgColor: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetBgColor.unwrap_unchecked())(This, aBgColor) } // widl C wrapper
+#[inline] // gen:1c5007c69942
+pub unsafe fn nsIDOMHTMLTableRowElement_SetVAlign(This: *mut nsIDOMHTMLTableRowElement, aVAlign: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetVAlign.unwrap_unchecked())(This, aVAlign) } // widl C wrapper
+#[inline] // gen:c0e7b50940c2
+pub unsafe fn nsIDOMHTMLTextAreaElement_GetDefaultValue(This: *mut nsIDOMHTMLTextAreaElement, aDefaultValue: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetDefaultValue.unwrap_unchecked())(This, aDefaultValue) } // widl C wrapper
+#[inline] // gen:ad25083d9326
+pub unsafe fn nsIDOMHTMLTextAreaElement_GetForm(This: *mut nsIDOMHTMLTextAreaElement, aForm: *mut *mut nsIDOMHTMLFormElement) -> nsresult { ((*(*This).lpVtbl).GetForm.unwrap_unchecked())(This, aForm) } // widl C wrapper
+#[inline] // gen:31e6092c24e9
+pub unsafe fn nsIDOMHTMLTextAreaElement_GetName(This: *mut nsIDOMHTMLTextAreaElement, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:254585bbf77e
+pub unsafe fn nsIDOMHTMLTextAreaElement_GetReadOnly(This: *mut nsIDOMHTMLTextAreaElement, aReadOnly: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetReadOnly.unwrap_unchecked())(This, aReadOnly) } // widl C wrapper
+#[inline] // gen:944236301c0e
+pub unsafe fn nsIDOMHTMLTextAreaElement_GetValue(This: *mut nsIDOMHTMLTextAreaElement, aValue: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetValue.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:be3887f4c74d
+pub unsafe fn nsIDOMHTMLTextAreaElement_Release(This: *mut nsIDOMHTMLTextAreaElement) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:71c67ecc5ddd
+pub unsafe fn nsIDOMHTMLTextAreaElement_SetDefaultValue(This: *mut nsIDOMHTMLTextAreaElement, aDefaultValue: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetDefaultValue.unwrap_unchecked())(This, aDefaultValue) } // widl C wrapper
+#[inline] // gen:53f694758b60
+pub unsafe fn nsIDOMHTMLTextAreaElement_SetReadOnly(This: *mut nsIDOMHTMLTextAreaElement, aReadOnly: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetReadOnly.unwrap_unchecked())(This, aReadOnly) } // widl C wrapper
+#[inline] // gen:70df6558ea6a
+pub unsafe fn nsIDOMHTMLTextAreaElement_SetValue(This: *mut nsIDOMHTMLTextAreaElement, aValue: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetValue.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:e6752481dbb0
+pub unsafe fn nsIDOMKeyEvent_GetAltKey(This: *mut nsIDOMKeyEvent, aAltKey: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetAltKey.unwrap_unchecked())(This, aAltKey) } // widl C wrapper
+#[inline] // gen:3c5fa2787a3a
+pub unsafe fn nsIDOMKeyEvent_GetCtrlKey(This: *mut nsIDOMKeyEvent, aCtrlKey: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetCtrlKey.unwrap_unchecked())(This, aCtrlKey) } // widl C wrapper
+#[inline] // gen:8c560b5eb0f4
+pub unsafe fn nsIDOMKeyEvent_GetKeyCode(This: *mut nsIDOMKeyEvent, aKeyCode: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetKeyCode.unwrap_unchecked())(This, aKeyCode) } // widl C wrapper
+#[inline] // gen:469e67f0040f
+pub unsafe fn nsIDOMKeyEvent_GetShiftKey(This: *mut nsIDOMKeyEvent, aShiftKey: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetShiftKey.unwrap_unchecked())(This, aShiftKey) } // widl C wrapper
+#[inline] // gen:37f9638f50ca
+pub unsafe fn nsIDOMKeyEvent_PreventDefault(This: *mut nsIDOMKeyEvent) -> nsresult { ((*(*This).lpVtbl).PreventDefault.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:9e52cbc955a0
+pub unsafe fn nsIDOMKeyEvent_Release(This: *mut nsIDOMKeyEvent) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:14a24d589fb5
+pub unsafe fn nsIDOMLocation_Release(This: *mut nsIDOMLocation) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3a57b0ee2188
+pub unsafe fn nsIDOMLocation_SetHash(This: *mut nsIDOMLocation, aHash: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetHash.unwrap_unchecked())(This, aHash) } // widl C wrapper
+#[inline] // gen:9405dc370dd4
+pub unsafe fn nsIDOMMouseEvent_GetAltKey(This: *mut nsIDOMMouseEvent, aAltKey: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetAltKey.unwrap_unchecked())(This, aAltKey) } // widl C wrapper
+#[inline] // gen:3dc4a62e1707
+pub unsafe fn nsIDOMMouseEvent_GetButton(This: *mut nsIDOMMouseEvent, aButton: *mut ::core::ffi::c_short) -> nsresult { ((*(*This).lpVtbl).GetButton.unwrap_unchecked())(This, aButton) } // widl C wrapper
+#[inline] // gen:1299cfed8bfc
+pub unsafe fn nsIDOMMouseEvent_GetClientX(This: *mut nsIDOMMouseEvent, aClientX: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetClientX.unwrap_unchecked())(This, aClientX) } // widl C wrapper
+#[inline] // gen:a9cddd108e67
+pub unsafe fn nsIDOMMouseEvent_GetClientY(This: *mut nsIDOMMouseEvent, aClientY: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetClientY.unwrap_unchecked())(This, aClientY) } // widl C wrapper
+#[inline] // gen:814392db4600
+pub unsafe fn nsIDOMMouseEvent_GetCtrlKey(This: *mut nsIDOMMouseEvent, aCtrlKey: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetCtrlKey.unwrap_unchecked())(This, aCtrlKey) } // widl C wrapper
+#[inline] // gen:3e5d18eb7224
+pub unsafe fn nsIDOMMouseEvent_GetScreenX(This: *mut nsIDOMMouseEvent, aScreenX: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetScreenX.unwrap_unchecked())(This, aScreenX) } // widl C wrapper
+#[inline] // gen:3dd4bbe68af4
+pub unsafe fn nsIDOMMouseEvent_GetScreenY(This: *mut nsIDOMMouseEvent, aScreenY: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetScreenY.unwrap_unchecked())(This, aScreenY) } // widl C wrapper
+#[inline] // gen:f8ca90ec2092
+pub unsafe fn nsIDOMMouseEvent_GetShiftKey(This: *mut nsIDOMMouseEvent, aShiftKey: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetShiftKey.unwrap_unchecked())(This, aShiftKey) } // widl C wrapper
+#[inline] // gen:7d03b94a8b4c
+pub unsafe fn nsIDOMMouseEvent_Release(This: *mut nsIDOMMouseEvent) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:90b8b5fb84bc
+pub unsafe fn nsIDOMMozNamedAttrMap_GetLength(This: *mut nsIDOMMozNamedAttrMap, aLength: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:0b240533fc78
+pub unsafe fn nsIDOMMozNamedAttrMap_Item(This: *mut nsIDOMMozNamedAttrMap, index: UINT32, _retval: *mut *mut nsIDOMAttr) -> nsresult { ((*(*This).lpVtbl).Item.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:c6452980b7a1
+pub unsafe fn nsIDOMMozNamedAttrMap_Release(This: *mut nsIDOMMozNamedAttrMap) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b7eebad01fdb
+pub unsafe fn nsIDOMNodeList_AddRef(This: *mut nsIDOMNodeList) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:363565821318
+pub unsafe fn nsIDOMNodeList_GetLength(This: *mut nsIDOMNodeList, aLength: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:047ca02f2596
+pub unsafe fn nsIDOMNodeList_Item(This: *mut nsIDOMNodeList, index: UINT32, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).Item.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:b3258d88841f
+pub unsafe fn nsIDOMNodeList_Release(This: *mut nsIDOMNodeList) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:dda678d4d811
+pub unsafe fn nsIDOMNode_AddRef(This: *mut nsIDOMNode) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:bc967fafce62
+pub unsafe fn nsIDOMNode_AppendChild(This: *mut nsIDOMNode, newChild: *mut nsIDOMNode, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).AppendChild.unwrap_unchecked())(This, newChild, _retval) } // widl C wrapper
+#[inline] // gen:6b96ab2b013d
+pub unsafe fn nsIDOMNode_CloneNode(This: *mut nsIDOMNode, deep: cpp_bool, _argc: UINT8, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).CloneNode.unwrap_unchecked())(This, deep, _argc, _retval) } // widl C wrapper
+#[inline] // gen:a5ac51d4c9db
+pub unsafe fn nsIDOMNode_CompareDocumentPosition(This: *mut nsIDOMNode, other: *mut nsIDOMNode, _retval: *mut UINT16) -> nsresult { ((*(*This).lpVtbl).CompareDocumentPosition.unwrap_unchecked())(This, other, _retval) } // widl C wrapper
+#[inline] // gen:5a386dbee6a1
+pub unsafe fn nsIDOMNode_Contains(This: *mut nsIDOMNode, aOther: *mut nsIDOMNode, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).Contains.unwrap_unchecked())(This, aOther, _retval) } // widl C wrapper
+#[inline] // gen:9e7c5435418c
+pub unsafe fn nsIDOMNode_GetChildNodes(This: *mut nsIDOMNode, aChildNodes: *mut *mut nsIDOMNodeList) -> nsresult { ((*(*This).lpVtbl).GetChildNodes.unwrap_unchecked())(This, aChildNodes) } // widl C wrapper
+#[inline] // gen:9ac927b21efa
+pub unsafe fn nsIDOMNode_GetFirstChild(This: *mut nsIDOMNode, aFirstChild: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetFirstChild.unwrap_unchecked())(This, aFirstChild) } // widl C wrapper
+#[inline] // gen:aa0fc149bc14
+pub unsafe fn nsIDOMNode_GetLastChild(This: *mut nsIDOMNode, aLastChild: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetLastChild.unwrap_unchecked())(This, aLastChild) } // widl C wrapper
+#[inline] // gen:e41df81ffa5e
+pub unsafe fn nsIDOMNode_GetMshtmlNode(This: *mut nsIDOMNode, aMshtmlNode: *mut *mut nsISupports) -> nsresult { ((*(*This).lpVtbl).GetMshtmlNode.unwrap_unchecked())(This, aMshtmlNode) } // widl C wrapper
+#[inline] // gen:401076fb2b26
+pub unsafe fn nsIDOMNode_GetNextSibling(This: *mut nsIDOMNode, aNextSibling: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetNextSibling.unwrap_unchecked())(This, aNextSibling) } // widl C wrapper
+#[inline] // gen:dce80d9f6166
+pub unsafe fn nsIDOMNode_GetNodeName(This: *mut nsIDOMNode, aNodeName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetNodeName.unwrap_unchecked())(This, aNodeName) } // widl C wrapper
+#[inline] // gen:fd321696f2de
+pub unsafe fn nsIDOMNode_GetNodeType(This: *mut nsIDOMNode, aNodeType: *mut UINT16) -> nsresult { ((*(*This).lpVtbl).GetNodeType.unwrap_unchecked())(This, aNodeType) } // widl C wrapper
+#[inline] // gen:f28936ef0487
+pub unsafe fn nsIDOMNode_GetNodeValue(This: *mut nsIDOMNode, aNodeValue: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetNodeValue.unwrap_unchecked())(This, aNodeValue) } // widl C wrapper
+#[inline] // gen:1db3f3b6cecc
+pub unsafe fn nsIDOMNode_GetParentNode(This: *mut nsIDOMNode, aParentNode: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetParentNode.unwrap_unchecked())(This, aParentNode) } // widl C wrapper
+#[inline] // gen:81a865809a26
+pub unsafe fn nsIDOMNode_GetPreviousSibling(This: *mut nsIDOMNode, aPreviousSibling: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetPreviousSibling.unwrap_unchecked())(This, aPreviousSibling) } // widl C wrapper
+#[inline] // gen:3e27f8eb0ad2
+pub unsafe fn nsIDOMNode_HasChildNodes(This: *mut nsIDOMNode, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).HasChildNodes.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:779012f0d045
+pub unsafe fn nsIDOMNode_InsertBefore(This: *mut nsIDOMNode, newChild: *mut nsIDOMNode, refChild: *mut nsIDOMNode, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).InsertBefore.unwrap_unchecked())(This, newChild, refChild, _retval) } // widl C wrapper
+#[inline] // gen:345a06d31f54
+pub unsafe fn nsIDOMNode_QueryInterface(This: *mut nsIDOMNode, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:7583d723fe0d
+pub unsafe fn nsIDOMNode_Release(This: *mut nsIDOMNode) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:498fb799f7b3
+pub unsafe fn nsIDOMNode_RemoveChild(This: *mut nsIDOMNode, oldChild: *mut nsIDOMNode, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).RemoveChild.unwrap_unchecked())(This, oldChild, _retval) } // widl C wrapper
+#[inline] // gen:5373d3a16494
+pub unsafe fn nsIDOMNode_ReplaceChild(This: *mut nsIDOMNode, newChild: *mut nsIDOMNode, oldChild: *mut nsIDOMNode, _retval: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).ReplaceChild.unwrap_unchecked())(This, newChild, oldChild, _retval) } // widl C wrapper
+#[inline] // gen:1dc865f798f7
+pub unsafe fn nsIDOMNode_SetMshtmlNode(This: *mut nsIDOMNode, aMshtmlNode: *mut nsISupports) -> nsresult { ((*(*This).lpVtbl).SetMshtmlNode.unwrap_unchecked())(This, aMshtmlNode) } // widl C wrapper
+#[inline] // gen:e3563bcad8c5
+pub unsafe fn nsIDOMNode_SetNodeValue(This: *mut nsIDOMNode, aNodeValue: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetNodeValue.unwrap_unchecked())(This, aNodeValue) } // widl C wrapper
+#[inline] // gen:d09ef9a9414b
+pub unsafe fn nsIDOMRange_AddRef(This: *mut nsIDOMRange) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1891ccf55abc
+pub unsafe fn nsIDOMRange_CloneContents(This: *mut nsIDOMRange, _retval: *mut *mut nsIDOMDocumentFragment) -> nsresult { ((*(*This).lpVtbl).CloneContents.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:5814b27cb22d
+pub unsafe fn nsIDOMRange_CloneRange(This: *mut nsIDOMRange, _retval: *mut *mut nsIDOMRange) -> nsresult { ((*(*This).lpVtbl).CloneRange.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:a5d2bdf93cb3
+pub unsafe fn nsIDOMRange_Collapse(This: *mut nsIDOMRange, toStart: cpp_bool) -> nsresult { ((*(*This).lpVtbl).Collapse.unwrap_unchecked())(This, toStart) } // widl C wrapper
+#[inline] // gen:28c03e166ddd
+pub unsafe fn nsIDOMRange_CompareBoundaryPoints(This: *mut nsIDOMRange, how: UINT16, sourceRange: *mut nsIDOMRange, _retval: *mut ::core::ffi::c_short) -> nsresult { ((*(*This).lpVtbl).CompareBoundaryPoints.unwrap_unchecked())(This, how, sourceRange, _retval) } // widl C wrapper
+#[inline] // gen:1120ab3e8758
+pub unsafe fn nsIDOMRange_ComparePoint(This: *mut nsIDOMRange, parent: *mut nsIDOMNode, offset: LONG, _retval: *mut ::core::ffi::c_short) -> nsresult { ((*(*This).lpVtbl).ComparePoint.unwrap_unchecked())(This, parent, offset, _retval) } // widl C wrapper
+#[inline] // gen:167eaddbb42a
+pub unsafe fn nsIDOMRange_CreateContextualFragment(This: *mut nsIDOMRange, fragment: *const nsAString, _retval: *mut *mut nsIDOMDocumentFragment) -> nsresult { ((*(*This).lpVtbl).CreateContextualFragment.unwrap_unchecked())(This, fragment, _retval) } // widl C wrapper
+#[inline] // gen:7f9e22e0aac1
+pub unsafe fn nsIDOMRange_DeleteContents(This: *mut nsIDOMRange) -> nsresult { ((*(*This).lpVtbl).DeleteContents.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d5769f66907b
+pub unsafe fn nsIDOMRange_ExtractContents(This: *mut nsIDOMRange, _retval: *mut *mut nsIDOMDocumentFragment) -> nsresult { ((*(*This).lpVtbl).ExtractContents.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:da12277f96de
+pub unsafe fn nsIDOMRange_GetCollapsed(This: *mut nsIDOMRange, aCollapsed: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetCollapsed.unwrap_unchecked())(This, aCollapsed) } // widl C wrapper
+#[inline] // gen:848f487a988f
+pub unsafe fn nsIDOMRange_GetCommonAncestorContainer(This: *mut nsIDOMRange, aCommonAncestorContainer: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetCommonAncestorContainer.unwrap_unchecked())(This, aCommonAncestorContainer) } // widl C wrapper
+#[inline] // gen:1c5d1a276801
+pub unsafe fn nsIDOMRange_GetEndContainer(This: *mut nsIDOMRange, aEndContainer: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetEndContainer.unwrap_unchecked())(This, aEndContainer) } // widl C wrapper
+#[inline] // gen:fac414bc81e7
+pub unsafe fn nsIDOMRange_GetEndOffset(This: *mut nsIDOMRange, aEndOffset: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetEndOffset.unwrap_unchecked())(This, aEndOffset) } // widl C wrapper
+#[inline] // gen:4d5dce6ace33
+pub unsafe fn nsIDOMRange_GetStartContainer(This: *mut nsIDOMRange, aStartContainer: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetStartContainer.unwrap_unchecked())(This, aStartContainer) } // widl C wrapper
+#[inline] // gen:4160cd3533b2
+pub unsafe fn nsIDOMRange_GetStartOffset(This: *mut nsIDOMRange, aStartOffset: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetStartOffset.unwrap_unchecked())(This, aStartOffset) } // widl C wrapper
+#[inline] // gen:2d1e5a2396f0
+pub unsafe fn nsIDOMRange_InsertNode(This: *mut nsIDOMRange, newNode: *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).InsertNode.unwrap_unchecked())(This, newNode) } // widl C wrapper
+#[inline] // gen:83ec2717d843
+pub unsafe fn nsIDOMRange_Release(This: *mut nsIDOMRange) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:304bcf2fdf26
+pub unsafe fn nsIDOMRange_SelectNodeContents(This: *mut nsIDOMRange, refNode: *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).SelectNodeContents.unwrap_unchecked())(This, refNode) } // widl C wrapper
+#[inline] // gen:6aa035c28369
+pub unsafe fn nsIDOMRange_SetEnd(This: *mut nsIDOMRange, refNode: *mut nsIDOMNode, offset: LONG) -> nsresult { ((*(*This).lpVtbl).SetEnd.unwrap_unchecked())(This, refNode, offset) } // widl C wrapper
+#[inline] // gen:0fef652edfc9
+pub unsafe fn nsIDOMRange_SetEndAfter(This: *mut nsIDOMRange, refNode: *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).SetEndAfter.unwrap_unchecked())(This, refNode) } // widl C wrapper
+#[inline] // gen:28d83596bb43
+pub unsafe fn nsIDOMRange_SetStart(This: *mut nsIDOMRange, refNode: *mut nsIDOMNode, offset: LONG) -> nsresult { ((*(*This).lpVtbl).SetStart.unwrap_unchecked())(This, refNode, offset) } // widl C wrapper
+#[inline] // gen:5ae32a8ef5b4
+pub unsafe fn nsIDOMRange_SetStartBefore(This: *mut nsIDOMRange, refNode: *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).SetStartBefore.unwrap_unchecked())(This, refNode) } // widl C wrapper
+#[inline] // gen:3f05033b0933
+pub unsafe fn nsIDOMRange_SurroundContents(This: *mut nsIDOMRange, newParent: *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).SurroundContents.unwrap_unchecked())(This, newParent) } // widl C wrapper
+#[inline] // gen:dd117f22f392
+pub unsafe fn nsIDOMStyleSheetList_AddRef(This: *mut nsIDOMStyleSheetList) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ecf038f047a5
+pub unsafe fn nsIDOMStyleSheetList_GetLength(This: *mut nsIDOMStyleSheetList, aLength: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:80b23ee9e4f8
+pub unsafe fn nsIDOMStyleSheetList_Item(This: *mut nsIDOMStyleSheetList, index: UINT32, _retval: *mut *mut nsIDOMStyleSheet) -> nsresult { ((*(*This).lpVtbl).Item.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:7cc27bb8c850
+pub unsafe fn nsIDOMStyleSheetList_Release(This: *mut nsIDOMStyleSheetList) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c93b6385e9f1
+pub unsafe fn nsIDOMStyleSheet_QueryInterface(This: *mut nsIDOMStyleSheet, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:cc8d6c9d9458
+pub unsafe fn nsIDOMStyleSheet_Release(This: *mut nsIDOMStyleSheet) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8947f8e864eb
+pub unsafe fn nsIDOMText_AppendData(This: *mut nsIDOMText, arg: *const nsAString) -> nsresult { ((*(*This).lpVtbl).AppendData.unwrap_unchecked())(This, arg) } // widl C wrapper
+#[inline] // gen:0618e7002ad8
+pub unsafe fn nsIDOMText_GetData(This: *mut nsIDOMText, aData: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetData.unwrap_unchecked())(This, aData) } // widl C wrapper
+#[inline] // gen:804fb037183a
+pub unsafe fn nsIDOMText_GetLength(This: *mut nsIDOMText, aLength: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:aac42e959896
+pub unsafe fn nsIDOMText_Release(This: *mut nsIDOMText) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0812d722e067
+pub unsafe fn nsIDOMText_SetData(This: *mut nsIDOMText, aData: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetData.unwrap_unchecked())(This, aData) } // widl C wrapper
+#[inline] // gen:5940d3bd1ea3
+pub unsafe fn nsIDOMText_SplitText(This: *mut nsIDOMText, offset: UINT32, _retval: *mut *mut nsIDOMText) -> nsresult { ((*(*This).lpVtbl).SplitText.unwrap_unchecked())(This, offset, _retval) } // widl C wrapper
+#[inline] // gen:bfea9b44dc0a
+pub unsafe fn nsIDOMUIEvent_GetPageX(This: *mut nsIDOMUIEvent, aPageX: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetPageX.unwrap_unchecked())(This, aPageX) } // widl C wrapper
+#[inline] // gen:5544d6451c90
+pub unsafe fn nsIDOMUIEvent_GetPageY(This: *mut nsIDOMUIEvent, aPageY: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetPageY.unwrap_unchecked())(This, aPageY) } // widl C wrapper
+#[inline] // gen:5e0fd345d23d
+pub unsafe fn nsIDOMUIEvent_Release(This: *mut nsIDOMUIEvent) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5ab05e37cf9b
+pub unsafe fn nsIDOMWindowCollection_GetLength(This: *mut nsIDOMWindowCollection, aLength: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetLength.unwrap_unchecked())(This, aLength) } // widl C wrapper
+#[inline] // gen:16dca6d9e992
+pub unsafe fn nsIDOMWindowCollection_Item(This: *mut nsIDOMWindowCollection, index: UINT32, _retval: *mut *mut nsIDOMWindow) -> nsresult { ((*(*This).lpVtbl).Item.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:c7ea532caca1
+pub unsafe fn nsIDOMWindowCollection_NamedItem(This: *mut nsIDOMWindowCollection, name: *const nsAString, _retval: *mut *mut nsIDOMWindow) -> nsresult { ((*(*This).lpVtbl).NamedItem.unwrap_unchecked())(This, name, _retval) } // widl C wrapper
+#[inline] // gen:61b7d59a738c
+pub unsafe fn nsIDOMWindowCollection_Release(This: *mut nsIDOMWindowCollection) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8441292f587e
+pub unsafe fn nsIDOMWindowUtils_CycleCollect(This: *mut nsIDOMWindowUtils, aListener: *mut nsICycleCollectorListener, aExtraForgetSkippableCalls: LONG) -> nsresult { ((*(*This).lpVtbl).CycleCollect.unwrap_unchecked())(This, aListener, aExtraForgetSkippableCalls) } // widl C wrapper
+#[inline] // gen:c573c2832cee
+pub unsafe fn nsIDOMWindowUtils_Release(This: *mut nsIDOMWindowUtils) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:77d4ef1387ac
+pub unsafe fn nsIDOMWindow_AddRef(This: *mut nsIDOMWindow) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:515d1da29d9c
+pub unsafe fn nsIDOMWindow_GetComputedStyle(This: *mut nsIDOMWindow, elt: *mut nsIDOMElement, pseudoElt: *const nsAString, _retval: *mut *mut nsIDOMCSSStyleDeclaration) -> nsresult { ((*(*This).lpVtbl).GetComputedStyle.unwrap_unchecked())(This, elt, pseudoElt, _retval) } // widl C wrapper
+#[inline] // gen:36556ad705c2
+pub unsafe fn nsIDOMWindow_GetDocument(This: *mut nsIDOMWindow, aDocument: *mut *mut nsIDOMDocument) -> nsresult { ((*(*This).lpVtbl).GetDocument.unwrap_unchecked())(This, aDocument) } // widl C wrapper
+#[inline] // gen:5ca7a3de5d82
+pub unsafe fn nsIDOMWindow_GetFrames(This: *mut nsIDOMWindow, aFrames: *mut *mut nsIDOMWindowCollection) -> nsresult { ((*(*This).lpVtbl).GetFrames.unwrap_unchecked())(This, aFrames) } // widl C wrapper
+#[inline] // gen:2114b362826f
+pub unsafe fn nsIDOMWindow_GetLocation(This: *mut nsIDOMWindow, aLocation: *mut *mut nsIDOMLocation) -> nsresult { ((*(*This).lpVtbl).GetLocation.unwrap_unchecked())(This, aLocation) } // widl C wrapper
+#[inline] // gen:708fc7dd72a8
+pub unsafe fn nsIDOMWindow_GetName(This: *mut nsIDOMWindow, aName: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:e1de1e40f9d4
+pub unsafe fn nsIDOMWindow_GetScreenX(This: *mut nsIDOMWindow, aScreenX: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetScreenX.unwrap_unchecked())(This, aScreenX) } // widl C wrapper
+#[inline] // gen:acdeb416cfa4
+pub unsafe fn nsIDOMWindow_GetScreenY(This: *mut nsIDOMWindow, aScreenY: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetScreenY.unwrap_unchecked())(This, aScreenY) } // widl C wrapper
+#[inline] // gen:5f4f5d44c191
+pub unsafe fn nsIDOMWindow_GetSelection(This: *mut nsIDOMWindow, _retval: *mut *mut nsISelection) -> nsresult { ((*(*This).lpVtbl).GetSelection.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:6faab001c705
+pub unsafe fn nsIDOMWindow_QueryInterface(This: *mut nsIDOMWindow, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:5d4cbd0ef685
+pub unsafe fn nsIDOMWindow_Release(This: *mut nsIDOMWindow) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1ae8e3d71793
+pub unsafe fn nsIDOMWindow_Scroll(This: *mut nsIDOMWindow, xScroll: LONG, yScroll: LONG) -> nsresult { ((*(*This).lpVtbl).Scroll.unwrap_unchecked())(This, xScroll, yScroll) } // widl C wrapper
+#[inline] // gen:4de296679026
+pub unsafe fn nsIDOMWindow_ScrollBy(This: *mut nsIDOMWindow, xScrollDif: LONG, yScrollDif: LONG) -> nsresult { ((*(*This).lpVtbl).ScrollBy.unwrap_unchecked())(This, xScrollDif, yScrollDif) } // widl C wrapper
+#[inline] // gen:7b0dee5c6a6d
+pub unsafe fn nsIDOMWindow_ScrollTo(This: *mut nsIDOMWindow, xScroll: LONG, yScroll: LONG) -> nsresult { ((*(*This).lpVtbl).ScrollTo.unwrap_unchecked())(This, xScroll, yScroll) } // widl C wrapper
+#[inline] // gen:7afcad1bc474
+pub unsafe fn nsIDOMWindow_SetName(This: *mut nsIDOMWindow, aName: *const nsAString) -> nsresult { ((*(*This).lpVtbl).SetName.unwrap_unchecked())(This, aName) } // widl C wrapper
+#[inline] // gen:96f19d361122
+pub unsafe fn nsIDocShellLoadInfo_Release(This: *mut nsIDocShellLoadInfo) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4e050beef7a0
+pub unsafe fn nsIDocShellLoadInfo_SetPostDataStream(This: *mut nsIDocShellLoadInfo, aPostDataStream: *mut nsIInputStream) -> nsresult { ((*(*This).lpVtbl).SetPostDataStream.unwrap_unchecked())(This, aPostDataStream) } // widl C wrapper
+#[inline] // gen:ba1506f705cc
+pub unsafe fn nsIDocShell_CreateLoadInfo(This: *mut nsIDocShell, loadInfo: *mut *mut nsIDocShellLoadInfo) -> nsresult { ((*(*This).lpVtbl).CreateLoadInfo.unwrap_unchecked())(This, loadInfo) } // widl C wrapper
+#[inline] // gen:132490a759a8
+pub unsafe fn nsIDocShell_GetContentViewer(This: *mut nsIDocShell, aContentViewer: *mut *mut nsIContentViewer) -> nsresult { ((*(*This).lpVtbl).GetContentViewer.unwrap_unchecked())(This, aContentViewer) } // widl C wrapper
+#[inline] // gen:2e3594386f5d
+pub unsafe fn nsIDocShell_LoadURI(This: *mut nsIDocShell, uri: *mut nsIURI, loadInfo: *mut nsIDocShellLoadInfo, aLoadFlags: UINT32, firstParty: cpp_bool) -> nsresult { ((*(*This).lpVtbl).LoadURI.unwrap_unchecked())(This, uri, loadInfo, aLoadFlags, firstParty) } // widl C wrapper
+#[inline] // gen:7d86af27c27f
+pub unsafe fn nsIDocShell_QueryInterface(This: *mut nsIDocShell, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:87acbf0bd259
+pub unsafe fn nsIDocShell_Release(This: *mut nsIDocShell) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e5b758f0b05a
+pub unsafe fn nsIDocument_Release(This: *mut nsIDocument) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ac4ac66201e7
+pub unsafe fn nsIEditingSession_GetEditorForWindow(This: *mut nsIEditingSession, window: *mut nsIDOMWindow, _retval: *mut *mut nsIEditor) -> nsresult { ((*(*This).lpVtbl).GetEditorForWindow.unwrap_unchecked())(This, window, _retval) } // widl C wrapper
+#[inline] // gen:411e4919d0ce
+pub unsafe fn nsIEditingSession_Release(This: *mut nsIEditingSession) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:bb3c0073a780
+pub unsafe fn nsIEditor_GetDocumentModified(This: *mut nsIEditor, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetDocumentModified.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:421689f58e72
+pub unsafe fn nsIEditor_IncrementModificationCount(This: *mut nsIEditor, aModCount: LONG) -> nsresult { ((*(*This).lpVtbl).IncrementModificationCount.unwrap_unchecked())(This, aModCount) } // widl C wrapper
+#[inline] // gen:b9e983884041
+pub unsafe fn nsIEditor_QueryInterface(This: *mut nsIEditor, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:6b8c2c4bd35a
+pub unsafe fn nsIEditor_Release(This: *mut nsIEditor) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ae917a6df6e9
+pub unsafe fn nsIEditor_ResetModificationCount(This: *mut nsIEditor) -> nsresult { ((*(*This).lpVtbl).ResetModificationCount.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4bdac74f85a4
+pub unsafe fn nsIExternalProtocolHandler_Release(This: *mut nsIExternalProtocolHandler) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4604d925da31
+pub unsafe fn nsIFactory_AddRef(This: *mut nsIFactory) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c40e0c4b2efd
+pub unsafe fn nsIFactory_CreateInstance(This: *mut nsIFactory, aOuter: *mut nsISupports, iid: *const nsIID, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).CreateInstance.unwrap_unchecked())(This, aOuter, iid, result) } // widl C wrapper
+#[inline] // gen:b25119839edb
+pub unsafe fn nsIFactory_Release(This: *mut nsIFactory) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e890a6fc673b
+pub unsafe fn nsIFileURL_AddRef(This: *mut nsIFileURL) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:32076c2a64cb
+pub unsafe fn nsIFileURL_GetPath(This: *mut nsIFileURL, aPath: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).GetPath.unwrap_unchecked())(This, aPath) } // widl C wrapper
+#[inline] // gen:56d1dd0e8acc
+pub unsafe fn nsIFileURL_GetSpec(This: *mut nsIFileURL, aSpec: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).GetSpec.unwrap_unchecked())(This, aSpec) } // widl C wrapper
+#[inline] // gen:3ea52ed3e66d
+pub unsafe fn nsIFileURL_QueryInterface(This: *mut nsIFileURL, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:becf9ca27141
+pub unsafe fn nsIFileURL_Release(This: *mut nsIFileURL) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c4bb111e96e1
+pub unsafe fn nsIFileURL_SetPath(This: *mut nsIFileURL, aPath: *const nsACString) -> nsresult { ((*(*This).lpVtbl).SetPath.unwrap_unchecked())(This, aPath) } // widl C wrapper
+#[inline] // gen:8f19bac1b552
+pub unsafe fn nsIFile_Clone(This: *mut nsIFile, _retval: *mut *mut nsIFile) -> nsresult { ((*(*This).lpVtbl).Clone.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:6fd655decc7c
+pub unsafe fn nsIFile_Create(This: *mut nsIFile, type_: UINT32, permission: UINT32) -> nsresult { ((*(*This).lpVtbl).Create.unwrap_unchecked())(This, type_, permission) } // widl C wrapper
+#[inline] // gen:760eb70e1461
+pub unsafe fn nsIFile_Exists(This: *mut nsIFile, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).Exists.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:729f876fc696
+pub unsafe fn nsIFile_Release(This: *mut nsIFile) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:897ade1df9e3
+pub unsafe fn nsIGlobalObject_Release(This: *mut nsIGlobalObject) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a2263a31d9bb
+pub unsafe fn nsIHTMLEditor_InsertElementAtSelection(This: *mut nsIHTMLEditor, aElement: *mut nsIDOMElement, aDeleteSelection: cpp_bool) -> nsresult { ((*(*This).lpVtbl).InsertElementAtSelection.unwrap_unchecked())(This, aElement, aDeleteSelection) } // widl C wrapper
+#[inline] // gen:ebe5eb0b7e02
+pub unsafe fn nsIHTMLEditor_InsertLinkAroundSelection(This: *mut nsIHTMLEditor, aAnchorElement: *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).InsertLinkAroundSelection.unwrap_unchecked())(This, aAnchorElement) } // widl C wrapper
+#[inline] // gen:843241a63202
+pub unsafe fn nsIHTMLEditor_Release(This: *mut nsIHTMLEditor) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:44b7d3619aea
+pub unsafe fn nsIHttpChannel_AddRef(This: *mut nsIHttpChannel) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d8506ec74ec9
+pub unsafe fn nsIHttpChannel_QueryInterface(This: *mut nsIHttpChannel, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:c198fe59e06d
+pub unsafe fn nsIHttpChannel_Release(This: *mut nsIHttpChannel) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a7426d0d8bc6
+pub unsafe fn nsIHttpChannel_SetContentCharset(This: *mut nsIHttpChannel, aContentCharset: *const nsACString) -> nsresult { ((*(*This).lpVtbl).SetContentCharset.unwrap_unchecked())(This, aContentCharset) } // widl C wrapper
+#[inline] // gen:2bd70038ce3f
+pub unsafe fn nsIHttpChannel_SetLoadInfo(This: *mut nsIHttpChannel, aLoadInfo: *mut nsILoadInfo) -> nsresult { ((*(*This).lpVtbl).SetLoadInfo.unwrap_unchecked())(This, aLoadInfo) } // widl C wrapper
+#[inline] // gen:d87908d56b36
+pub unsafe fn nsIHttpHeaderVisitor_VisitHeader(This: *mut nsIHttpHeaderVisitor, aHeader: *const nsACString, aValue: *const nsACString) -> nsresult { ((*(*This).lpVtbl).VisitHeader.unwrap_unchecked())(This, aHeader, aValue) } // widl C wrapper
+#[inline] // gen:ee33d78ead08
+pub unsafe fn nsIIOService_AllowPort(This: *mut nsIIOService, aPort: LONG, aScheme: *const ::core::ffi::c_char, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).AllowPort.unwrap_unchecked())(This, aPort, aScheme, _retval) } // widl C wrapper
+#[inline] // gen:5731df80c697
+pub unsafe fn nsIIOService_ExtractScheme(This: *mut nsIIOService, urlString: *const nsACString, _retval: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).ExtractScheme.unwrap_unchecked())(This, urlString, _retval) } // widl C wrapper
+#[inline] // gen:f8ff85631a7c
+pub unsafe fn nsIIOService_GetAppOfflineState(This: *mut nsIIOService, appId: UINT32, _retval: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetAppOfflineState.unwrap_unchecked())(This, appId, _retval) } // widl C wrapper
+#[inline] // gen:ccbf13536b89
+pub unsafe fn nsIIOService_GetConnectivity(This: *mut nsIIOService, aConnectivity: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetConnectivity.unwrap_unchecked())(This, aConnectivity) } // widl C wrapper
+#[inline] // gen:617bee7a1954
+pub unsafe fn nsIIOService_GetOffline(This: *mut nsIIOService, aOffline: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetOffline.unwrap_unchecked())(This, aOffline) } // widl C wrapper
+#[inline] // gen:7a619904d2b5
+pub unsafe fn nsIIOService_GetProtocolFlags(This: *mut nsIIOService, aScheme: *const ::core::ffi::c_char, _retval: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetProtocolFlags.unwrap_unchecked())(This, aScheme, _retval) } // widl C wrapper
+#[inline] // gen:dd3a1ea455a2
+pub unsafe fn nsIIOService_GetProtocolHandler(This: *mut nsIIOService, aScheme: *const ::core::ffi::c_char, _retval: *mut *mut nsIProtocolHandler) -> nsresult { ((*(*This).lpVtbl).GetProtocolHandler.unwrap_unchecked())(This, aScheme, _retval) } // widl C wrapper
+#[inline] // gen:fb2a59db55e0
+pub unsafe fn nsIIOService_IsAppOffline(This: *mut nsIIOService, appId: UINT32, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).IsAppOffline.unwrap_unchecked())(This, appId, _retval) } // widl C wrapper
+#[inline] // gen:f9bc5858e640
+pub unsafe fn nsIIOService_NewChannel(This: *mut nsIIOService, aSpec: *const nsACString, aOriginCharset: *const ::core::ffi::c_char, aBaseURI: *mut nsIURI, _retval: *mut *mut nsIChannel) -> nsresult { ((*(*This).lpVtbl).NewChannel.unwrap_unchecked())(This, aSpec, aOriginCharset, aBaseURI, _retval) } // widl C wrapper
+#[inline] // gen:c51c06c026aa
+pub unsafe fn nsIIOService_NewChannel2(This: *mut nsIIOService, aSpec: *const nsACString, aOriginCharset: *const ::core::ffi::c_char, aBaseURI: *mut nsIURI, aLoadingNode: *mut nsIDOMNode, aLoadingPrincipal: *mut nsIPrincipal, aTriggeringPrincipal: *mut nsIPrincipal, aSecurityFlags: UINT32, aContentPolicyType: UINT32, _retval: *mut *mut nsIChannel) -> nsresult { ((*(*This).lpVtbl).NewChannel2.unwrap_unchecked())(This, aSpec, aOriginCharset, aBaseURI, aLoadingNode, aLoadingPrincipal, aTriggeringPrincipal, aSecurityFlags, aContentPolicyType, _retval) } // widl C wrapper
+#[inline] // gen:13ea824be608
+pub unsafe fn nsIIOService_NewChannelFromURI(This: *mut nsIIOService, aURI: *mut nsIURI, _retval: *mut *mut nsIChannel) -> nsresult { ((*(*This).lpVtbl).NewChannelFromURI.unwrap_unchecked())(This, aURI, _retval) } // widl C wrapper
+#[inline] // gen:c44cd071b9ae
+pub unsafe fn nsIIOService_NewFileURI(This: *mut nsIIOService, aFile: *mut nsIFile, _retval: *mut *mut nsIURI) -> nsresult { ((*(*This).lpVtbl).NewFileURI.unwrap_unchecked())(This, aFile, _retval) } // widl C wrapper
+#[inline] // gen:ac7af3042257
+pub unsafe fn nsIIOService_NewLoadInfo(This: *mut nsIIOService, aLoadingPrincipal: *mut nsIPrincipal, aTriggeringPrincipal: *mut nsIPrincipal, aLoadingNode: *mut nsIDOMNode, aSecurityFlags: UINT32, aContentPolicyType: UINT32, _retval: *mut *mut nsILoadInfo) -> nsresult { ((*(*This).lpVtbl).NewLoadInfo.unwrap_unchecked())(This, aLoadingPrincipal, aTriggeringPrincipal, aLoadingNode, aSecurityFlags, aContentPolicyType, _retval) } // widl C wrapper
+#[inline] // gen:08f85850b921
+pub unsafe fn nsIIOService_NewURI(This: *mut nsIIOService, aSpec: *const nsACString, aOriginCharset: *const ::core::ffi::c_char, aBaseURI: *mut nsIURI, _retval: *mut *mut nsIURI) -> nsresult { ((*(*This).lpVtbl).NewURI.unwrap_unchecked())(This, aSpec, aOriginCharset, aBaseURI, _retval) } // widl C wrapper
+#[inline] // gen:f12f440c43a7
+pub unsafe fn nsIIOService_QueryInterface(This: *mut nsIIOService, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:75c40ea67163
+pub unsafe fn nsIIOService_Release(This: *mut nsIIOService) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:eb6f6047de12
+pub unsafe fn nsIIOService_SetAppOffline(This: *mut nsIIOService, appId: UINT32, state: LONG) -> nsresult { ((*(*This).lpVtbl).SetAppOffline.unwrap_unchecked())(This, appId, state) } // widl C wrapper
+#[inline] // gen:d3f839c91c92
+pub unsafe fn nsIIOService_SetOffline(This: *mut nsIIOService, aOffline: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetOffline.unwrap_unchecked())(This, aOffline) } // widl C wrapper
+#[inline] // gen:07bbe2ed628f
+pub unsafe fn nsIInputStream_AddRef(This: *mut nsIInputStream) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:aa8a6f539a18
+pub unsafe fn nsIInputStream_Available(This: *mut nsIInputStream, _retval: *mut UINT64) -> nsresult { ((*(*This).lpVtbl).Available.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:26d4e0324ad4
+pub unsafe fn nsIInputStream_QueryInterface(This: *mut nsIInputStream, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:5281f47dd51f
+pub unsafe fn nsIInputStream_Read(This: *mut nsIInputStream, aBuf: *mut ::core::ffi::c_char, aCount: UINT32, _retval: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).Read.unwrap_unchecked())(This, aBuf, aCount, _retval) } // widl C wrapper
+#[inline] // gen:e0ca2756637f
+pub unsafe fn nsIInputStream_Release(This: *mut nsIInputStream) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:405d00daa052
+pub unsafe fn nsIInterfaceRequestor_AddRef(This: *mut nsIInterfaceRequestor) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f913ffe61c4f
+pub unsafe fn nsIInterfaceRequestor_GetInterface(This: *mut nsIInterfaceRequestor, riid: *const nsIID, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).GetInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:dea54ec490c1
+pub unsafe fn nsIInterfaceRequestor_Release(This: *mut nsIInterfaceRequestor) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5aec9fcf6c64
+pub unsafe fn nsILoadGroup_AddRef(This: *mut nsILoadGroup) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:945e0a0f244e
+pub unsafe fn nsILoadGroup_AddRequest(This: *mut nsILoadGroup, aRequest: *mut nsIRequest, aContext: *mut nsISupports) -> nsresult { ((*(*This).lpVtbl).AddRequest.unwrap_unchecked())(This, aRequest, aContext) } // widl C wrapper
+#[inline] // gen:3a7709cb1624
+pub unsafe fn nsILoadGroup_GetDefaultLoadRequest(This: *mut nsILoadGroup, aDefaultLoadRequest: *mut *mut nsIRequest) -> nsresult { ((*(*This).lpVtbl).GetDefaultLoadRequest.unwrap_unchecked())(This, aDefaultLoadRequest) } // widl C wrapper
+#[inline] // gen:8de8e02cdeb9
+pub unsafe fn nsILoadGroup_GetGroupObserver(This: *mut nsILoadGroup, aGroupObserver: *mut *mut nsIRequestObserver) -> nsresult { ((*(*This).lpVtbl).GetGroupObserver.unwrap_unchecked())(This, aGroupObserver) } // widl C wrapper
+#[inline] // gen:196edd7e84c8
+pub unsafe fn nsILoadGroup_Release(This: *mut nsILoadGroup) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e0d6e55b9315
+pub unsafe fn nsILoadGroup_RemoveRequest(This: *mut nsILoadGroup, aRequest: *mut nsIRequest, aContext: *mut nsISupports, aStatus: nsresult) -> nsresult { ((*(*This).lpVtbl).RemoveRequest.unwrap_unchecked())(This, aRequest, aContext, aStatus) } // widl C wrapper
+#[inline] // gen:2a899081fde2
+pub unsafe fn nsINetUtil_EscapeString(This: *mut nsINetUtil, aString: *const nsACString, aEscapeType: UINT32, _retval: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).EscapeString.unwrap_unchecked())(This, aString, aEscapeType, _retval) } // widl C wrapper
+#[inline] // gen:279025deae61
+pub unsafe fn nsINetUtil_EscapeURL(This: *mut nsINetUtil, aStr: *const nsACString, aFlags: UINT32, _retval: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).EscapeURL.unwrap_unchecked())(This, aStr, aFlags, _retval) } // widl C wrapper
+#[inline] // gen:889207b888ea
+pub unsafe fn nsINetUtil_ExtractCharsetFromContentType(This: *mut nsINetUtil, aTypeHeader: *const nsACString, aCharset: *mut nsACString, aCharsetStart: *mut LONG, aCharsetEnd: *mut LONG, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).ExtractCharsetFromContentType.unwrap_unchecked())(This, aTypeHeader, aCharset, aCharsetStart, aCharsetEnd, _retval) } // widl C wrapper
+#[inline] // gen:f73416f1cc4b
+pub unsafe fn nsINetUtil_NewSimpleNestedURI(This: *mut nsINetUtil, aURI: *mut nsIURI, _retval: *mut *mut nsIURI) -> nsresult { ((*(*This).lpVtbl).NewSimpleNestedURI.unwrap_unchecked())(This, aURI, _retval) } // widl C wrapper
+#[inline] // gen:f63db51cac55
+pub unsafe fn nsINetUtil_ParseContentType(This: *mut nsINetUtil, aTypeHeader: *const nsACString, aCharset: *mut nsACString, aHadCharset: *mut cpp_bool, _retval: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).ParseContentType.unwrap_unchecked())(This, aTypeHeader, aCharset, aHadCharset, _retval) } // widl C wrapper
+#[inline] // gen:b801b0521b0c
+pub unsafe fn nsINetUtil_ProtocolHasFlags(This: *mut nsINetUtil, aURI: *mut nsIURI, aFlag: UINT32, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).ProtocolHasFlags.unwrap_unchecked())(This, aURI, aFlag, _retval) } // widl C wrapper
+#[inline] // gen:07a71f8f1a8d
+pub unsafe fn nsINetUtil_Release(This: *mut nsINetUtil) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:11b098d8c57a
+pub unsafe fn nsINetUtil_ToImmutableURI(This: *mut nsINetUtil, aURI: *mut nsIURI, _retval: *mut *mut nsIURI) -> nsresult { ((*(*This).lpVtbl).ToImmutableURI.unwrap_unchecked())(This, aURI, _retval) } // widl C wrapper
+#[inline] // gen:8e7896f2aadb
+pub unsafe fn nsINetUtil_URIChainHasFlags(This: *mut nsINetUtil, aURI: *mut nsIURI, aFlags: UINT32, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).URIChainHasFlags.unwrap_unchecked())(This, aURI, aFlags, _retval) } // widl C wrapper
+#[inline] // gen:7edc8fe92760
+pub unsafe fn nsINetUtil_UnescapeString(This: *mut nsINetUtil, aStr: *const nsACString, aFlags: UINT32, _retval: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).UnescapeString.unwrap_unchecked())(This, aStr, aFlags, _retval) } // widl C wrapper
+#[inline] // gen:2db142be2122
+pub unsafe fn nsIParser_BeginEvaluatingParserInsertedScript(This: *mut nsIParser) { ((*(*This).lpVtbl).BeginEvaluatingParserInsertedScript.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:26643377fc85
+pub unsafe fn nsIParser_EndEvaluatingParserInsertedScript(This: *mut nsIParser) { ((*(*This).lpVtbl).EndEvaluatingParserInsertedScript.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b3ba23b35477
+pub unsafe fn nsIParser_Release(This: *mut nsIParser) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:057cc6128533
+pub unsafe fn nsIPluginInstance_GetDOMElement(This: *mut nsIPluginInstance, aDOMElement: *mut *mut nsIDOMElement) -> nsresult { ((*(*This).lpVtbl).GetDOMElement.unwrap_unchecked())(This, aDOMElement) } // widl C wrapper
+#[inline] // gen:cf8311140d8e
+pub unsafe fn nsIPluginInstance_Release(This: *mut nsIPluginInstance) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:9ae3500a35d9
+pub unsafe fn nsIPrefBranch_Release(This: *mut nsIPrefBranch) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b222923c0193
+pub unsafe fn nsIPrefBranch_SetBoolPref(This: *mut nsIPrefBranch, aPrefName: *const ::core::ffi::c_char, aValue: cpp_bool) -> nsresult { ((*(*This).lpVtbl).SetBoolPref.unwrap_unchecked())(This, aPrefName, aValue) } // widl C wrapper
+#[inline] // gen:5ffb0892f93d
+pub unsafe fn nsIPrefBranch_SetCharPref(This: *mut nsIPrefBranch, aPrefName: *const ::core::ffi::c_char, aValue: *const ::core::ffi::c_char) -> nsresult { ((*(*This).lpVtbl).SetCharPref.unwrap_unchecked())(This, aPrefName, aValue) } // widl C wrapper
+#[inline] // gen:9c9ed16d71a1
+pub unsafe fn nsIPrefBranch_SetIntPref(This: *mut nsIPrefBranch, aPrefName: *const ::core::ffi::c_char, aValue: LONG) -> nsresult { ((*(*This).lpVtbl).SetIntPref.unwrap_unchecked())(This, aPrefName, aValue) } // widl C wrapper
+#[inline] // gen:565e233338f8
+pub unsafe fn nsIPrintSettings_SetFooterStrCenter(This: *mut nsIPrintSettings, aFooterStrCenter: *const PRUnichar) -> nsresult { ((*(*This).lpVtbl).SetFooterStrCenter.unwrap_unchecked())(This, aFooterStrCenter) } // widl C wrapper
+#[inline] // gen:3dff95c977ae
+pub unsafe fn nsIPrintSettings_SetFooterStrLeft(This: *mut nsIPrintSettings, aFooterStrLeft: *const PRUnichar) -> nsresult { ((*(*This).lpVtbl).SetFooterStrLeft.unwrap_unchecked())(This, aFooterStrLeft) } // widl C wrapper
+#[inline] // gen:40118872ac82
+pub unsafe fn nsIPrintSettings_SetFooterStrRight(This: *mut nsIPrintSettings, aFooterStrRight: *const PRUnichar) -> nsresult { ((*(*This).lpVtbl).SetFooterStrRight.unwrap_unchecked())(This, aFooterStrRight) } // widl C wrapper
+#[inline] // gen:97933a42f636
+pub unsafe fn nsIPrintSettings_SetHeaderStrCenter(This: *mut nsIPrintSettings, aHeaderStrCenter: *const PRUnichar) -> nsresult { ((*(*This).lpVtbl).SetHeaderStrCenter.unwrap_unchecked())(This, aHeaderStrCenter) } // widl C wrapper
+#[inline] // gen:4f46ca5642fa
+pub unsafe fn nsIPrintSettings_SetHeaderStrLeft(This: *mut nsIPrintSettings, aHeaderStrLeft: *const PRUnichar) -> nsresult { ((*(*This).lpVtbl).SetHeaderStrLeft.unwrap_unchecked())(This, aHeaderStrLeft) } // widl C wrapper
+#[inline] // gen:bb25f8c086f3
+pub unsafe fn nsIPrintSettings_SetHeaderStrRight(This: *mut nsIPrintSettings, aHeaderStrRight: *const PRUnichar) -> nsresult { ((*(*This).lpVtbl).SetHeaderStrRight.unwrap_unchecked())(This, aHeaderStrRight) } // widl C wrapper
+#[inline] // gen:68bde802587b
+pub unsafe fn nsIProtocolHandler_AllowPort(This: *mut nsIProtocolHandler, port: LONG, scheme: *const ::core::ffi::c_char, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).AllowPort.unwrap_unchecked())(This, port, scheme, _retval) } // widl C wrapper
+#[inline] // gen:f0d3b58bbab7
+pub unsafe fn nsIProtocolHandler_GetDefaultPort(This: *mut nsIProtocolHandler, aDefaultPort: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetDefaultPort.unwrap_unchecked())(This, aDefaultPort) } // widl C wrapper
+#[inline] // gen:3d71c7eeb86b
+pub unsafe fn nsIProtocolHandler_GetProtocolFlags(This: *mut nsIProtocolHandler, aProtocolFlags: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetProtocolFlags.unwrap_unchecked())(This, aProtocolFlags) } // widl C wrapper
+#[inline] // gen:9e38cd75a237
+pub unsafe fn nsIProtocolHandler_GetScheme(This: *mut nsIProtocolHandler, aScheme: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).GetScheme.unwrap_unchecked())(This, aScheme) } // widl C wrapper
+#[inline] // gen:4d6c5f653b91
+pub unsafe fn nsIProtocolHandler_NewChannel(This: *mut nsIProtocolHandler, aURI: *mut nsIURI, _retval: *mut *mut nsIChannel) -> nsresult { ((*(*This).lpVtbl).NewChannel.unwrap_unchecked())(This, aURI, _retval) } // widl C wrapper
+#[inline] // gen:ad953508c8e7
+pub unsafe fn nsIProtocolHandler_NewChannel2(This: *mut nsIProtocolHandler, aURI: *mut nsIURI, aLoadinfo: *mut nsILoadInfo, _retval: *mut *mut nsIChannel) -> nsresult { ((*(*This).lpVtbl).NewChannel2.unwrap_unchecked())(This, aURI, aLoadinfo, _retval) } // widl C wrapper
+#[inline] // gen:28e01f07cf1a
+pub unsafe fn nsIProtocolHandler_NewURI(This: *mut nsIProtocolHandler, aSpec: *const nsACString, aOriginCharset: *const ::core::ffi::c_char, aBaseURI: *mut nsIURI, _retval: *mut *mut nsIURI) -> nsresult { ((*(*This).lpVtbl).NewURI.unwrap_unchecked())(This, aSpec, aOriginCharset, aBaseURI, _retval) } // widl C wrapper
+#[inline] // gen:aff25ed06189
+pub unsafe fn nsIProtocolHandler_QueryInterface(This: *mut nsIProtocolHandler, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:ee11247b09ac
+pub unsafe fn nsIProtocolHandler_Release(This: *mut nsIProtocolHandler) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b6e17492f609
+pub unsafe fn nsIRequestObserver_QueryInterface(This: *mut nsIRequestObserver, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:84e8e07e99b5
+pub unsafe fn nsIRequestObserver_Release(This: *mut nsIRequestObserver) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:574494a64dd7
+pub unsafe fn nsIRequest_QueryInterface(This: *mut nsIRequest, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:a3114e1841d0
+pub unsafe fn nsIRequest_Release(This: *mut nsIRequest) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f3563785627d
+pub unsafe fn nsIRunnable_Release(This: *mut nsIRunnable) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ca1d7dc24c92
+pub unsafe fn nsIScriptSecurityManager_GetSystemPrincipal(This: *mut nsIScriptSecurityManager, _retval: *mut *mut nsIPrincipal) -> nsresult { ((*(*This).lpVtbl).GetSystemPrincipal.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:96be9c25aba4
+pub unsafe fn nsIScriptSecurityManager_Release(This: *mut nsIScriptSecurityManager) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:884dbc5643fd
+pub unsafe fn nsIScrollable_Release(This: *mut nsIScrollable) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f01c2b061f94
+pub unsafe fn nsIScrollable_SetDefaultScrollbarPreferences(This: *mut nsIScrollable, scrollOrientation: LONG, scrollbarPref: LONG) -> nsresult { ((*(*This).lpVtbl).SetDefaultScrollbarPreferences.unwrap_unchecked())(This, scrollOrientation, scrollbarPref) } // widl C wrapper
+#[inline] // gen:18c90cc76ad0
+pub unsafe fn nsISeekableStream_Release(This: *mut nsISeekableStream) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8a36b0386d5b
+pub unsafe fn nsISeekableStream_Seek(This: *mut nsISeekableStream, whence: LONG, offset: INT64) -> nsresult { ((*(*This).lpVtbl).Seek.unwrap_unchecked())(This, whence, offset) } // widl C wrapper
+#[inline] // gen:ee3affd05402
+pub unsafe fn nsISelection_AddRange(This: *mut nsISelection, range: *mut nsIDOMRange) -> nsresult { ((*(*This).lpVtbl).AddRange.unwrap_unchecked())(This, range) } // widl C wrapper
+#[inline] // gen:43b9ea369854
+pub unsafe fn nsISelection_Collapse(This: *mut nsISelection, parentNode: *mut nsIDOMNode, offset: LONG) -> nsresult { ((*(*This).lpVtbl).Collapse.unwrap_unchecked())(This, parentNode, offset) } // widl C wrapper
+#[inline] // gen:e024ea7032e4
+pub unsafe fn nsISelection_GetFocusNode(This: *mut nsISelection, aFocusNode: *mut *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).GetFocusNode.unwrap_unchecked())(This, aFocusNode) } // widl C wrapper
+#[inline] // gen:1962a0a951fd
+pub unsafe fn nsISelection_GetIsCollapsed(This: *mut nsISelection, aIsCollapsed: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).GetIsCollapsed.unwrap_unchecked())(This, aIsCollapsed) } // widl C wrapper
+#[inline] // gen:7039b0acad4d
+pub unsafe fn nsISelection_GetRangeAt(This: *mut nsISelection, index: LONG, _retval: *mut *mut nsIDOMRange) -> nsresult { ((*(*This).lpVtbl).GetRangeAt.unwrap_unchecked())(This, index, _retval) } // widl C wrapper
+#[inline] // gen:0c674e0351ff
+pub unsafe fn nsISelection_GetRangeCount(This: *mut nsISelection, aRangeCount: *mut LONG) -> nsresult { ((*(*This).lpVtbl).GetRangeCount.unwrap_unchecked())(This, aRangeCount) } // widl C wrapper
+#[inline] // gen:cdcc348273cb
+pub unsafe fn nsISelection_Release(This: *mut nsISelection) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f3e30da35256
+pub unsafe fn nsISelection_RemoveAllRanges(This: *mut nsISelection) -> nsresult { ((*(*This).lpVtbl).RemoveAllRanges.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:da17ffb0dc9c
+pub unsafe fn nsISelection_SelectAllChildren(This: *mut nsISelection, parentNode: *mut nsIDOMNode) -> nsresult { ((*(*This).lpVtbl).SelectAllChildren.unwrap_unchecked())(This, parentNode) } // widl C wrapper
+#[inline] // gen:9391de8b2e3d
+pub unsafe fn nsIServiceManager_GetServiceByContractID(This: *mut nsIServiceManager, aContractID: *const ::core::ffi::c_char, aIID: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).GetServiceByContractID.unwrap_unchecked())(This, aContractID, aIID, result) } // widl C wrapper
+#[inline] // gen:ccbab0c4d598
+pub unsafe fn nsIServiceManager_QueryInterface(This: *mut nsIServiceManager, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:88ef208f00a1
+pub unsafe fn nsIServiceManager_Release(This: *mut nsIServiceManager) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3d687e155737
+pub unsafe fn nsIStreamListener_AddRef(This: *mut nsIStreamListener) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:719a2bf67771
+pub unsafe fn nsIStreamListener_OnDataAvailable(This: *mut nsIStreamListener, aRequest: *mut nsIRequest, aContext: *mut nsISupports, aInputStream: *mut nsIInputStream, aOffset: UINT64, aCount: UINT32) -> nsresult { ((*(*This).lpVtbl).OnDataAvailable.unwrap_unchecked())(This, aRequest, aContext, aInputStream, aOffset, aCount) } // widl C wrapper
+#[inline] // gen:46667c07def1
+pub unsafe fn nsIStreamListener_OnStartRequest(This: *mut nsIStreamListener, aRequest: *mut nsIRequest, aContext: *mut nsISupports) -> nsresult { ((*(*This).lpVtbl).OnStartRequest.unwrap_unchecked())(This, aRequest, aContext) } // widl C wrapper
+#[inline] // gen:d14a0db14cc8
+pub unsafe fn nsIStreamListener_OnStopRequest(This: *mut nsIStreamListener, aRequest: *mut nsIRequest, aContext: *mut nsISupports, aStatusCode: nsresult) -> nsresult { ((*(*This).lpVtbl).OnStopRequest.unwrap_unchecked())(This, aRequest, aContext, aStatusCode) } // widl C wrapper
+#[inline] // gen:401fe768f78b
+pub unsafe fn nsIStreamListener_Release(This: *mut nsIStreamListener) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cef9bf67d165
+pub unsafe fn nsISupports_AddRef(This: *mut nsISupports) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:53c89a4bcd27
+pub unsafe fn nsISupports_QueryInterface(This: *mut nsISupports, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:586728d7fa02
+pub unsafe fn nsISupports_Release(This: *mut nsISupports) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5bc3bbbf4cb4
+pub unsafe fn nsITooltipTextProvider_AddRef(This: *mut nsITooltipTextProvider) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f5f32e5c121a
+pub unsafe fn nsIURIContentListener_AddRef(This: *mut nsIURIContentListener) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b2f6b66bfc38
+pub unsafe fn nsIURIContentListener_CanHandleContent(This: *mut nsIURIContentListener, aContentType: *const ::core::ffi::c_char, aIsContentPreferred: cpp_bool, aDesiredContentType: *mut *mut ::core::ffi::c_char, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).CanHandleContent.unwrap_unchecked())(This, aContentType, aIsContentPreferred, aDesiredContentType, _retval) } // widl C wrapper
+#[inline] // gen:f7b76a4ca713
+pub unsafe fn nsIURIContentListener_DoContent(This: *mut nsIURIContentListener, aContentType: *const nsACString, aIsContentPreferred: cpp_bool, aRequest: *mut nsIRequest, aContentHandler: *mut *mut nsIStreamListener, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).DoContent.unwrap_unchecked())(This, aContentType, aIsContentPreferred, aRequest, aContentHandler, _retval) } // widl C wrapper
+#[inline] // gen:468914d34fc9
+pub unsafe fn nsIURIContentListener_GetLoadCookie(This: *mut nsIURIContentListener, aLoadCookie: *mut *mut nsISupports) -> nsresult { ((*(*This).lpVtbl).GetLoadCookie.unwrap_unchecked())(This, aLoadCookie) } // widl C wrapper
+#[inline] // gen:a3a162645b6b
+pub unsafe fn nsIURIContentListener_IsPreferred(This: *mut nsIURIContentListener, aContentType: *const ::core::ffi::c_char, aDesiredContentType: *mut *mut ::core::ffi::c_char, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).IsPreferred.unwrap_unchecked())(This, aContentType, aDesiredContentType, _retval) } // widl C wrapper
+#[inline] // gen:cfb17f81db51
+pub unsafe fn nsIURIContentListener_OnStartURIOpen(This: *mut nsIURIContentListener, aURI: *mut nsIURI, _retval: *mut cpp_bool) -> nsresult { ((*(*This).lpVtbl).OnStartURIOpen.unwrap_unchecked())(This, aURI, _retval) } // widl C wrapper
+#[inline] // gen:964384684b3e
+pub unsafe fn nsIURIContentListener_Release(This: *mut nsIURIContentListener) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:23b72dba52f7
+pub unsafe fn nsIURIContentListener_SetLoadCookie(This: *mut nsIURIContentListener, aLoadCookie: *mut nsISupports) -> nsresult { ((*(*This).lpVtbl).SetLoadCookie.unwrap_unchecked())(This, aLoadCookie) } // widl C wrapper
+#[inline] // gen:0a744bbc3a09
+pub unsafe fn nsIURI_AddRef(This: *mut nsIURI) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c5f6d8a633b8
+pub unsafe fn nsIURI_GetSpec(This: *mut nsIURI, aSpec: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).GetSpec.unwrap_unchecked())(This, aSpec) } // widl C wrapper
+#[inline] // gen:81fdec26193f
+pub unsafe fn nsIURI_QueryInterface(This: *mut nsIURI, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:259f3ea427f4
+pub unsafe fn nsIURI_Release(This: *mut nsIURI) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cb3786c349d4
+pub unsafe fn nsIWeakReference_AddRef(This: *mut nsIWeakReference) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7cb8c4751b3f
+pub unsafe fn nsIWeakReference_Release(This: *mut nsIWeakReference) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5aa0575bfe3d
+pub unsafe fn nsIWebBrowserChrome_AddRef(This: *mut nsIWebBrowserChrome) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b4499881e146
+pub unsafe fn nsIWebBrowserChrome_QueryInterface(This: *mut nsIWebBrowserChrome, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:c31d28553fc5
+pub unsafe fn nsIWebBrowserChrome_Release(This: *mut nsIWebBrowserChrome) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e3d1af47ed33
+pub unsafe fn nsIWebBrowserFocus_Activate(This: *mut nsIWebBrowserFocus) -> nsresult { ((*(*This).lpVtbl).Activate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:be67485156fe
+pub unsafe fn nsIWebBrowserFocus_Deactivate(This: *mut nsIWebBrowserFocus) -> nsresult { ((*(*This).lpVtbl).Deactivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6c2ce50e0df8
+pub unsafe fn nsIWebBrowserFocus_Release(This: *mut nsIWebBrowserFocus) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:de3996fbbb7b
+pub unsafe fn nsIWebBrowserPrint_GetGlobalPrintSettings(This: *mut nsIWebBrowserPrint, aGlobalPrintSettings: *mut *mut nsIPrintSettings) -> nsresult { ((*(*This).lpVtbl).GetGlobalPrintSettings.unwrap_unchecked())(This, aGlobalPrintSettings) } // widl C wrapper
+#[inline] // gen:d2bcd1af2bb7
+pub unsafe fn nsIWebBrowserPrint_Print(This: *mut nsIWebBrowserPrint, aThePrintSettings: *mut nsIPrintSettings, aWPListener: *mut nsIWebProgressListener) -> nsresult { ((*(*This).lpVtbl).Print.unwrap_unchecked())(This, aThePrintSettings, aWPListener) } // widl C wrapper
+#[inline] // gen:bd57d2ff9bee
+pub unsafe fn nsIWebBrowserPrint_Release(This: *mut nsIWebBrowserPrint) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:074d13c2bf6f
+pub unsafe fn nsIWebBrowserSetup_Release(This: *mut nsIWebBrowserSetup) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7b64dfd16db5
+pub unsafe fn nsIWebBrowserSetup_SetProperty(This: *mut nsIWebBrowserSetup, aId: UINT32, aValue: UINT32) -> nsresult { ((*(*This).lpVtbl).SetProperty.unwrap_unchecked())(This, aId, aValue) } // widl C wrapper
+#[inline] // gen:a3f90155b371
+pub unsafe fn nsIWebBrowser_AddRef(This: *mut nsIWebBrowser) -> nsrefcnt { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:95f40dd3397c
+pub unsafe fn nsIWebBrowser_GetContentDOMWindow(This: *mut nsIWebBrowser, aContentDOMWindow: *mut *mut nsIDOMWindow) -> nsresult { ((*(*This).lpVtbl).GetContentDOMWindow.unwrap_unchecked())(This, aContentDOMWindow) } // widl C wrapper
+#[inline] // gen:27db4c867a5f
+pub unsafe fn nsIWebBrowser_QueryInterface(This: *mut nsIWebBrowser, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:a381b773e794
+pub unsafe fn nsIWebBrowser_Release(This: *mut nsIWebBrowser) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:24dc29453809
+pub unsafe fn nsIWebBrowser_SetContainerWindow(This: *mut nsIWebBrowser, aContainerWindow: *mut nsIWebBrowserChrome) -> nsresult { ((*(*This).lpVtbl).SetContainerWindow.unwrap_unchecked())(This, aContainerWindow) } // widl C wrapper
+#[inline] // gen:02464a5a5074
+pub unsafe fn nsIWebBrowser_SetParentURIContentListener(This: *mut nsIWebBrowser, aParentURIContentListener: *mut nsIURIContentListener) -> nsresult { ((*(*This).lpVtbl).SetParentURIContentListener.unwrap_unchecked())(This, aParentURIContentListener) } // widl C wrapper
+#[inline] // gen:10e0c6626684
+pub unsafe fn nsIWebNavigation_QueryInterface(This: *mut nsIWebNavigation, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:5480db9c31c7
+pub unsafe fn nsIWebNavigation_Release(This: *mut nsIWebNavigation) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:2ae96791a288
+pub unsafe fn nsIWebProgress_GetDOMWindow(This: *mut nsIWebProgress, aDOMWindow: *mut *mut nsIDOMWindow) -> nsresult { ((*(*This).lpVtbl).GetDOMWindow.unwrap_unchecked())(This, aDOMWindow) } // widl C wrapper
+#[inline] // gen:e079e02e624b
+pub unsafe fn nsIWebProgress_Release(This: *mut nsIWebProgress) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e9c345e317a9
+pub unsafe fn nsIWritableVariant_Release(This: *mut nsIWritableVariant) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:76f7ad846f80
+pub unsafe fn nsIWritableVariant_SetAsEmpty(This: *mut nsIWritableVariant) -> nsresult { ((*(*This).lpVtbl).SetAsEmpty.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:931cc26db436
+pub unsafe fn nsIWritableVariant_SetAsInt16(This: *mut nsIWritableVariant, aValue: ::core::ffi::c_short) -> nsresult { ((*(*This).lpVtbl).SetAsInt16.unwrap_unchecked())(This, aValue) } // widl C wrapper
+#[inline] // gen:476546428c74
+pub unsafe fn nsIXMLHttpRequest_GetAllResponseHeaders(This: *mut nsIXMLHttpRequest, _retval: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).GetAllResponseHeaders.unwrap_unchecked())(This, _retval) } // widl C wrapper
+#[inline] // gen:b3949a66b1d8
+pub unsafe fn nsIXMLHttpRequest_GetReadyState(This: *mut nsIXMLHttpRequest, aReadyState: *mut UINT16) -> nsresult { ((*(*This).lpVtbl).GetReadyState.unwrap_unchecked())(This, aReadyState) } // widl C wrapper
+#[inline] // gen:3b1917db6769
+pub unsafe fn nsIXMLHttpRequest_GetResponseHeader(This: *mut nsIXMLHttpRequest, header: *const nsACString, _retval: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).GetResponseHeader.unwrap_unchecked())(This, header, _retval) } // widl C wrapper
+#[inline] // gen:f0f827a61177
+pub unsafe fn nsIXMLHttpRequest_GetResponseText(This: *mut nsIXMLHttpRequest, aResponseText: *mut nsAString) -> nsresult { ((*(*This).lpVtbl).GetResponseText.unwrap_unchecked())(This, aResponseText) } // widl C wrapper
+#[inline] // gen:b8b9715d861c
+pub unsafe fn nsIXMLHttpRequest_GetStatus(This: *mut nsIXMLHttpRequest, aStatus: *mut UINT32) -> nsresult { ((*(*This).lpVtbl).GetStatus.unwrap_unchecked())(This, aStatus) } // widl C wrapper
+#[inline] // gen:701048e091cf
+pub unsafe fn nsIXMLHttpRequest_GetStatusText(This: *mut nsIXMLHttpRequest, aStatusText: *mut nsACString) -> nsresult { ((*(*This).lpVtbl).GetStatusText.unwrap_unchecked())(This, aStatusText) } // widl C wrapper
+#[inline] // gen:1c8ecfd56304
+pub unsafe fn nsIXMLHttpRequest_Init(This: *mut nsIXMLHttpRequest, principal: *mut nsIPrincipal, scriptContext: *mut nsIScriptContext, globalObject: *mut nsIGlobalObject, baseURI: *mut nsIURI, loadGroup: *mut nsILoadGroup) -> nsresult { ((*(*This).lpVtbl).Init.unwrap_unchecked())(This, principal, scriptContext, globalObject, baseURI, loadGroup) } // widl C wrapper
+#[inline] // gen:13bfd90a9b00
+pub unsafe fn nsIXMLHttpRequest_Open(This: *mut nsIXMLHttpRequest, method: *const nsACString, url: *const nsACString, async_: cpp_bool, user: *const nsAString, password: *const nsAString, _argc: UINT8) -> nsresult { ((*(*This).lpVtbl).Open.unwrap_unchecked())(This, method, url, async_, user, password, _argc) } // widl C wrapper
+#[inline] // gen:4ad216242f49
+pub unsafe fn nsIXMLHttpRequest_QueryInterface(This: *mut nsIXMLHttpRequest, riid: nsIIDRef, result: *mut *mut ::core::ffi::c_void) -> nsresult { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, result) } // widl C wrapper
+#[inline] // gen:d39b914a8043
+pub unsafe fn nsIXMLHttpRequest_Release(This: *mut nsIXMLHttpRequest) -> nsrefcnt { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:40d608974c12
+pub unsafe fn nsIXMLHttpRequest_Send(This: *mut nsIXMLHttpRequest, body: *mut nsIVariant) -> nsresult { ((*(*This).lpVtbl).Send.unwrap_unchecked())(This, body) } // widl C wrapper
+#[inline] // gen:d1dce181a2aa
+pub unsafe fn nsIXMLHttpRequest_SlowAbort(This: *mut nsIXMLHttpRequest) -> nsresult { ((*(*This).lpVtbl).SlowAbort.unwrap_unchecked())(This) } // widl C wrapper
 pub use crate::{MAKELPARAM, MAKEWPARAM, V_ARRAY, V_BOOL, V_BSTR, V_BSTRREF, V_DISPATCH, V_ERROR, V_I2, V_I4, V_R4, V_R8, V_UINT, V_UNKNOWN, V_VT, isalnumW, isdigitW, isspaceW, max, memicmpW, min, strcatW, strchrW, strcmpW, strcmpiW, strcpyW, strncmpW, strncmpiW, strrchrW, strstrW, strtolW, strtoulW};
 // ==== end SDK header macros ====
 
