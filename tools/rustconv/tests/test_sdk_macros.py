@@ -425,6 +425,13 @@ def test_a_bare_literal_beyond_int_is_cs_unsigned_int():
     assert "0xFFu32" not in low("(0xFF)")
 
 
+def test_floating_casts_lower_to_rust_floats():
+    # gdiplus `#define isnan(x) _isnan(x)`: the argument conversion came out `as double`.
+    assert "as f64" in low("((double)(__rcv_p0__))")
+    assert "as f32" in low("((float)(__rcv_p0__))")
+    assert "double" not in low("((double)(__rcv_p0__))")
+
+
 def test_an_or_of_casts_is_resolves_not_the_macros_stage():
     """mmioFOURCC LOOKS cast-topped and is an integer OR: resolve used to hand it to the
     macros stage by a text test, the macros stage handed it back, and both dropped it."""

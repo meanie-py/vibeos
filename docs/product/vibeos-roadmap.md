@@ -778,6 +778,34 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `flake-report` has no matching signature. Serial excerpts:
   `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
   advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
+- **dbghelp StackWalk64 on arm64 stops after frame 0, in the C and the Rust alike (OPEN,
+  found 2026-12-08 by winedlls3; owner: unassigned).** modrun dbghelp.logic on arm64
+  (`20261208-003306-NBzOCd`) prints `frame 0 <probe>` then "stack frames 1 (depth 3)" under
+  both variants, so it is not a translation diff. i386 walks 6 frames and amd64 (Rust, since
+  211a4e1f7c3) walks 10. Owed: trace cpu_arm64's unwinder (.pdata/.xdata) on the probe's
+  do_walk to see why it finds no caller. The case's expected frame shape can tighten once
+  that walk is right.
+- **modrun certutil.hashfile fails in both variants: hash extraction returns 234 (OPEN, found
+  2026-12-08 by winedlls3; owner: unassigned, certutil's lane).** The case expects "no
+  context" because, per `suites/certutil.yaml`, the live CD registers no CSP, so
+  CryptAcquireContext fails first. On amd64 (`20261208-113250-T04luj`) the C and the Rust
+  both print "CertUtil: -hashfile command failed to extract hash: 234" (ERROR_MORE_DATA)
+  instead, identically, so it is not a translation diff. Either a CSP is now available and the
+  hash path runs into a short buffer, or the suite's premise is stale. Owed: find which, then
+  fix the buffer handling or update the case's expectation.
+- **CreateFileMappingW of a freshly written file fails 87 on amd64 and i386 (OPEN, found
+  2026-12-08 by winedlls3; owner: MM/section, unassigned).** The modrun dbghelp probe writes
+  a minidump with MiniDumpWriteDump (returns TRUE), then maps the same handle (opened
+  GENERIC_READ|GENERIC_WRITE, CREATE_ALWAYS) with `CreateFileMappingW(file, NULL,
+  PAGE_READONLY, 0, 0, NULL)`. On amd64 that call fails with ERROR_INVALID_PARAMETER (87)
+  under the C and the Rust dbghelp alike (run `20261208-113250-T04luj`, "minidump map failed
+  87 (mapping failed)"). i386 crashed at the same point before the probe checked the result
+  (`20261208-012031-954L2R`). arm64 maps it and reads every stream back
+  (`20261208-003306-NBzOCd`). Since f4fec0e24a6 the probe reports the failure and skips the
+  read-back, so the minidump stream checks are ungraded on amd64/i386 until this is fixed.
+  Owed: reproduce with a write-then-map test, then find which parameter NtCreateSection
+  rejects (the file size after the write is the first suspect, since max size 0 means
+  "the file's size").
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):

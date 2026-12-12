@@ -289,7 +289,7 @@ fn ptr_sized(t: &str, m: &Model) -> bool {
 }
 fn strip_sal(s: &str) -> String {
     let s = COMMENT.replace_all(s, " ");
-    let decl=crate::regexes::cached(r"\b(?:DECLSPEC_\w+|WINAPI|WSAAPI|WSPAPI|APIENTRY|__RPC_USER|__RPC_STUB|RPC_ENTRY|WINAPIV)\b").unwrap();
+    let decl=crate::regexes::cached(r"\b(?:DECLSPEC_\w+|WINGDIPAPI|WINAPI|WSAAPI|WSPAPI|APIENTRY|__RPC_USER|__RPC_STUB|RPC_ENTRY|WINAPIV)\b").unwrap();
     let s = decl.replace_all(&s, " ");
     SAL_BARE
         .replace_all(&SAL_PARAM.replace_all(&s, " "), "")
@@ -298,7 +298,7 @@ fn strip_sal(s: &str) -> String {
 }
 fn c_fns(s: &str) -> BTreeMap<String, (String, Vec<String>)> {
     let t = COMMENT.replace_all(s, " ");
-    let conv="WSAAPI WSPAPI WINAPI NTAPI APIENTRY PASCAL FAR CALLBACK STDMETHODCALLTYPE inline static __cdecl __stdcall __RPC_USER __RPC_STUB RPC_ENTRY SEC_ENTRY CDECL WINAPIV DECLSPEC_NORETURN DESK_EXT_CALLBACK VFWAPI VFWAPIV";
+    let conv="WINGDIPAPI WSAAPI WSPAPI WINAPI NTAPI APIENTRY PASCAL FAR CALLBACK STDMETHODCALLTYPE inline static __cdecl __stdcall __RPC_USER __RPC_STUB RPC_ENTRY SEC_ENTRY CDECL WINAPIV DECLSPEC_NORETURN DESK_EXT_CALLBACK VFWAPI VFWAPIV";
     let mut out = BTreeMap::new();
     for c in C_DEF.captures_iter(&t) {
         let name = &c[2];
@@ -629,6 +629,13 @@ mod tests {
             r["Foo"],
             ("INT".into(), vec!["HANDLE".into(), "*mut PVOID".into()])
         );
+    }
+    #[test]
+    fn gdiplus_calling_convention_is_not_part_of_the_return_type() {
+        // gdiplusflat.h: `HPALETTE WINGDIPAPI GdipCreateHalftonePalette(void)` read as a
+        // return type of `HPALETTE WINGDIPAPI`, which is not pointer-sized.
+        let c = c_fns("HPALETTE WINGDIPAPI GdipCreateHalftonePalette(void)\n{\n}\n");
+        assert_eq!(c["GdipCreateHalftonePalette"].0, "HPALETTE");
     }
     #[test]
     fn multiline_c_comments_do_not_create_function_definitions() {
