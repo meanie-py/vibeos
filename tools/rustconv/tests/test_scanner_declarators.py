@@ -195,6 +195,45 @@ def test_a_split_signature_does_not_dump_bodies_into_the_preamble(tmp_path):
     assert scan.preamble_swallowed_functions == 0
 
 
+NESTED_COMPILER_HEADS = """\
+static int table[] = { 1, 2 };
+
+#ifdef __REACTOS__
+#ifdef __clang__
+static inline __attribute__((always_inline)) int hex(int c) {
+#else
+static inline int hex(int c) {
+#endif
+#else
+static inline int hex(const int c) {
+#endif
+    return c - 1;
+}
+
+static int After(int a)
+{
+    return a + 1;
+}
+
+static int Later(int a)
+{
+    return a + 2;
+}
+"""
+
+
+def test_heads_split_on_clang_inside_reactos_still_leave_the_preamble_alone(tmp_path):
+    """jscript global.c: the `__REACTOS__` resolution left the `__clang__` split, and 21K
+    chars of already-translated bodies went to Haiku as "file scope"."""
+    path = tmp_path / "probe.c"
+    path.write_text(NESTED_COMPILER_HEADS)
+    scan = scan_file(path)
+    assert {"hex", "After", "Later"} <= {f.name for f in scan.functions}
+    assert "return a + 1" not in scan.preamble_text
+    assert "table" in scan.preamble_text
+    assert scan.preamble_swallowed_functions == 0
+
+
 def test_a_template_argument_keeps_its_own_pointer():
     """cleanmgr: `CAtlList<CCleanupHandler *>` is a list of pointers; counting every `*` in the
     string made it `*mut CAtlList<CCleanupHandler >`, a pointer to a list of objects."""

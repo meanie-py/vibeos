@@ -267,7 +267,9 @@ pub type TRACEHANDLE = u64;
 pub type PTRACEHANDLE = *mut u64;
 pub type PEVENT_TRACE_LOGFILEW = *mut core::ffi::c_void;
 pub type PEVENT_TRACE_LOGFILEA = *mut core::ffi::c_void;
-pub const INVALID_PROCESSTRACE_HANDLE: TRACEHANDLE = !0u64;
+// evntrace.h:714 `((TRACEHANDLE)(ULONG_PTR)INVALID_HANDLE_VALUE)`: the ULONG_PTR step
+// zero-extends, so on i386 it is 0xFFFFFFFF, not all-ones (scan_const_vs_clang).
+pub const INVALID_PROCESSTRACE_HANDLE: TRACEHANDLE = usize::MAX as TRACEHANDLE;
 
 // ---- enum-variant bare-name aliases (bindgen prefixes them) ----
 pub const TRUSTEE_IS_SID: TRUSTEE_FORM = advapi32_sys::_TRUSTEE_FORM_TRUSTEE_IS_SID;
@@ -391,7 +393,7 @@ pub const STATUS_LOCAL_USER_SESSION_KEY: NTSTATUS = 0x4000_0006u32 as i32;
 
 // ---- IOCTL_KSEC_* (ksecioctl.h CTL_CODE macros — not bindgen-evaluable) ----
 // FILE_DEVICE_KSEC=0x39, METHOD_OUT_DIRECT=2 (values confirmed in header comments).
-pub const IOCTL_KSEC_RANDOM_FILL_BUFFER: ULONG = 0x0039_0008; // METHOD_BUFFERED
+pub const IOCTL_KSEC_RANDOM_FILL_BUFFER: ULONG = 0x0039_0008; // CTL_CODE: device 0x39, function 2, the buffered method
 pub const IOCTL_KSEC_ENCRYPT_SAME_PROCESS: ULONG = 0x0039_000E;
 pub const IOCTL_KSEC_DECRYPT_SAME_PROCESS: ULONG = 0x0039_0012;
 pub const IOCTL_KSEC_ENCRYPT_CROSS_PROCESS: ULONG = 0x0039_0016;

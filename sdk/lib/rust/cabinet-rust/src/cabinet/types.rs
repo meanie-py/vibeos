@@ -34,6 +34,10 @@ pub struct CCAB {
     pub cbReserveCFData: u32,
     pub iCab: i32,
     pub iDisk: i32,
+    // fci.h guards this with `#ifndef REMOVE_CHICAGO_M6_HACK`, which nothing in the tree
+    // defines, so it is always present: without it setID and the three name buffers sat 4
+    // bytes early in every caller's CCAB that FCICreate / the callbacks read (804 vs 800).
+    pub fFailOnIncompressible: i32,
     pub setID: u16,
     pub szDisk: [i8; 256],
     pub szCab: [i8; 256],

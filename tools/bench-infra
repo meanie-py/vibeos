@@ -33,6 +33,9 @@ if [[ ! -x "$cache/$name" || ! -f "$cache/source.sha256" || $(<"$cache/source.sh
         export RUSTUP_TOOLCHAIN="$toolchain"
         extra=()
         if $windows; then
+            # A fresh worktree has no .build-tools/llvm-mingw until something links it; the
+            # same mechanism build/check use, not a copy of its search.
+            "$repo/tools/build-infra" ensure-toolchain
             export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER="$repo/.build-tools/llvm-mingw/bin/x86_64-w64-mingw32-clang"
             # LLVM ships both import and static unwind libraries. Keep deployment a single exe.
             export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-static"

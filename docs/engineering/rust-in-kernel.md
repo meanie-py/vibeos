@@ -433,8 +433,7 @@ cmake dependency). Two residue classes:
    from disk — philosophy. Just stop compiling it.) Correspondingly, an **OBJECT
    lib that exists ONLY to seed `compile_commands.json`** (`add_library(… OBJECT
    *_rust_stub.c)`) is removable from cmake **iff no cargo build.rs still names it**
-   in `c_from_compile_db` / `resource_from_rc` — keep ones that still feed a `.rc`
-   resource compile.
+   in `c_from_compile_db`.
 2. **Provider shims** (real intrinsic/macro/COM glue — interlocked,
    `CONTAINING_RECORD`, `InitializeObjectAttributes`, COM-vtbl dispatchers) → flip
    to Rust. Reproduce the EXACT per-arch target symbol set by `nm`-ing the
@@ -564,7 +563,7 @@ The float ABI of the empty cargo bin **shell** is irrelevant — only the body `
 
 **EXTRA_DEPENDS must be `.a` FILE PATHS, not cmake target names** whenever the producer lives in a directory configured *after* the consumer (`base/` configures before `dll/`, so a `base/`-module can't see a `dll/`-importlib *target* name — a file path edges order-independently). OBJECT-lib residue/resource targets already in scope (`<m>_c`, `<m>_res`) can be passed by target name.
 
-**Resource `.res`: windres-replay via `resource_from_rc`.** For a binary with a load-bearing `.res` (MANIFEST/dialogs/bitmaps/STRINGTABLEs — check the `.rc`; pure version info is omittable), compile it in-cargo with `Linker::resource_from_rc(rc_rel, res_target)`: it replays cmake's flag-exact `windres` command from `compile_commands.json` (positional in/out, NO `-o`; `current_dir = build-<arch>`). Keep a resource-only OBJECT lib alive so the windres entry stays in `compile_commands.json`.
+**Resource `.res`: `Linker::rc`.** For a binary with a load-bearing `.res` (MANIFEST/dialogs/bitmaps/STRINGTABLEs — check the `.rc`; pure version info is omittable), compile it in-cargo with `Linker::rc(rc_rel, includes, flags, defines)`: it rebuilds cmake's windres rule from the committed `cflags/rc.<arch>.flags` template plus the module's own part, with or without a configured build dir, so the module needs no cmake resource target and no committed `.res`. `tools/codegen cargo-cell --own-rc` rewrites a build.rs to it. (The older `resource_from_rc` replayed `compile_commands.json` and fell back to a committed `data/*.rc.res`; both were retired once every caller had moved to `.rc`.)
 
 **Several PEs from one body: a family cell (`Linker::for_bin`).** When many modules link the same body and differ only by name (the 95 keyboard layouts), make ONE package with a `[[bin]]` per module and, in build.rs, one `Linker::new(..).for_bin(name)...link(..)` per bin: arguments go out as `rustc-link-arg-bin=<name>=…`, intermediates in per-bin dirs, and the body crate builds once per build-script run. cmake side: `add_cargo_module(<t> <crate> <suffix> BINS <names> ...)`, which refuses a BINS list that differs from the crate's `[[bin]]`s. `Linker::link_args()` carries raw link flags no ModuleKind models. Template: `sdk/lib/rust/kbdlayouts-cargo`.
 

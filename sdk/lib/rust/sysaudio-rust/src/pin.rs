@@ -132,7 +132,7 @@ pub unsafe extern "system" fn Pin_fnWrite(DeviceObject: PDEVICE_OBJECT, Irp: PIR
 
     if !(*Context).hMixerPin.is_null() {
         DbgPrint(
-            b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
             b"Pin_fnWrite\0".as_ptr() as *const i8,
             b"drivers/wdm/audio/sysaudio/pin.c\0".as_ptr() as *const i8,
             93 as i32,

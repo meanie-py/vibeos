@@ -1,5 +1,4 @@
 use crate::d3dwine::context::context_invalidate_compute_state;
-use crate::d3dwine::buffer::wined3d_buffer_decref;
 use crate::d3dwine::buffer::wined3d_buffer_incref;
 use crate::d3dwine::context_gl::wined3d_context_gl_active_texture;
 use crate::d3dwine::context_gl::wined3d_context_gl_allocate_vram_chunk_buffer;
@@ -8,17 +7,13 @@ use crate::d3dwine::context_gl::wined3d_context_gl_bind_dummy_textures;
 use crate::d3dwine::context_gl::wined3d_context_gl_destroy;
 use crate::d3dwine::context_gl::wined3d_context_gl_submit_command_fence;
 use crate::d3dwine::context_gl::wined3d_context_gl_wait_command_fence;
-use crate::d3dwine::context_vk::wined3d_context_vk_create_bo;
 use crate::d3dwine::context_vk::wined3d_context_vk_create_image;
-use crate::d3dwine::context_vk::wined3d_context_vk_destroy_bo;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_image;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_vk_buffer_view;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_vk_image_view;
-use crate::d3dwine::context_vk::wined3d_context_vk_get_command_buffer;
 use crate::d3dwine::context_vk::wined3d_context_vk_image_barrier;
 use crate::d3dwine::cs::wined3d_cs_create;
 use crate::d3dwine::cs::wined3d_cs_destroy;
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
 use crate::d3dwine::cs::wined3d_cs_emit_clear;
 use crate::d3dwine::cs::wined3d_cs_emit_unload_resource;
 use crate::d3dwine::cs::wined3d_device_context_emit_blt_sub_resource;
@@ -49,7 +44,6 @@ use crate::d3dwine::cs::wined3d_device_context_emit_set_unordered_access_views;
 use crate::d3dwine::cs::wined3d_device_context_emit_set_vertex_declaration;
 use crate::d3dwine::cs::wined3d_device_context_emit_set_viewports;
 use crate::d3dwine::cs::wined3d_device_context_emit_unmap;
-use crate::d3dwine::cs::wined3d_device_context_emit_update_sub_resource;
 use crate::d3dwine::context::wined3d_stream_info_from_declaration;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -61,6 +55,7 @@ use core::ffi::c_void;
 #[repr(C)]
 pub struct C2RustUnnamed_52 {
     pub flags: GLbitfield,
+    pub binding: GLenum,
 }
 
 #[no_mangle]
@@ -121,30 +116,70 @@ static mut wined3d_allocator_gl_ops: wined3d_allocator_ops = unsafe {
     }
 };
 
-static mut gl_memory_types: [C2RustUnnamed_52; 8] = [
+static mut gl_memory_types: [C2RustUnnamed_52; 16] = [
     C2RustUnnamed_52 {
         flags: 0 as GLbitfield,
+        binding: 0,
     },
     C2RustUnnamed_52 {
         flags: GL_MAP_READ_BIT as GLbitfield,
+        binding: 0,
     },
     C2RustUnnamed_52 {
         flags: GL_MAP_WRITE_BIT as GLbitfield,
+        binding: 0,
     },
     C2RustUnnamed_52 {
         flags: (GL_MAP_READ_BIT | GL_MAP_WRITE_BIT) as GLbitfield,
+        binding: 0,
     },
     C2RustUnnamed_52 {
         flags: GL_CLIENT_STORAGE_BIT as GLbitfield,
+        binding: 0,
     },
     C2RustUnnamed_52 {
         flags: (GL_CLIENT_STORAGE_BIT | GL_MAP_READ_BIT) as GLbitfield,
+        binding: 0,
     },
     C2RustUnnamed_52 {
         flags: (GL_CLIENT_STORAGE_BIT | GL_MAP_WRITE_BIT) as GLbitfield,
+        binding: 0,
     },
     C2RustUnnamed_52 {
         flags: (GL_CLIENT_STORAGE_BIT | GL_MAP_READ_BIT | GL_MAP_WRITE_BIT) as GLbitfield,
+        binding: 0,
+    },
+    C2RustUnnamed_52 {
+        flags: 0 as GLbitfield,
+        binding: GL_UNIFORM_BUFFER as GLenum,
+    },
+    C2RustUnnamed_52 {
+        flags: GL_MAP_READ_BIT as GLbitfield,
+        binding: GL_UNIFORM_BUFFER as GLenum,
+    },
+    C2RustUnnamed_52 {
+        flags: GL_MAP_WRITE_BIT as GLbitfield,
+        binding: GL_UNIFORM_BUFFER as GLenum,
+    },
+    C2RustUnnamed_52 {
+        flags: (GL_MAP_READ_BIT | GL_MAP_WRITE_BIT) as GLbitfield,
+        binding: GL_UNIFORM_BUFFER as GLenum,
+    },
+    C2RustUnnamed_52 {
+        flags: GL_CLIENT_STORAGE_BIT as GLbitfield,
+        binding: GL_UNIFORM_BUFFER as GLenum,
+    },
+    C2RustUnnamed_52 {
+        flags: (GL_CLIENT_STORAGE_BIT | GL_MAP_READ_BIT) as GLbitfield,
+        binding: GL_UNIFORM_BUFFER as GLenum,
+    },
+    C2RustUnnamed_52 {
+        flags: (GL_CLIENT_STORAGE_BIT | GL_MAP_WRITE_BIT) as GLbitfield,
+        binding: GL_UNIFORM_BUFFER as GLenum,
+    },
+    C2RustUnnamed_52 {
+        flags: (GL_CLIENT_STORAGE_BIT | GL_MAP_READ_BIT | GL_MAP_WRITE_BIT) as GLbitfield,
+        binding: GL_UNIFORM_BUFFER as GLenum,
     },
 ];
 
@@ -152,6 +187,7 @@ static mut gl_memory_types: [C2RustUnnamed_52; 8] = [
 // WINE_DECLARE_DEBUG_CHANNEL(winediag): debug-channel macro invocations, handled by the crate's DPRINT/WARN/ERR macros.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct light_transformed {
     pub diffuse: wined3d_color,
     pub specular: wined3d_color,
@@ -169,53 +205,342 @@ pub struct light_transformed {
 pub type Plight_transformed = *mut light_transformed;
 
 // WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS (wined3d_private.h)
-
-/// C bitfields are not expressible in Rust; laid out as two uint32_t words (LSB-first):
-/// `_bitfield_1`: point_light_count[0:8], spot_light_count[8:16],
-///                directional_light_count[16:24], parallel_point_light_count[24:32]
-/// `_bitfield_2`: lighting[0], legacy_lighting[1], normalise[2], localviewer[3],
-///                fog_coord_mode[4:6], fog_mode[6:8], padding[8:32]
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct lights_settings {
-    pub lights: [light_transformed; (WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS as _)],
+    pub lights: [light_transformed; 32],
     pub ambient_light: wined3d_color,
-    pub modelview_matrix: wined3d_matrix,
-    pub normal_matrix: wined3d_matrix,
+    pub modelview_matrix: [wined3d_matrix; 4],
+    pub normal_matrix: [wined3d_matrix; 4],
+    pub normal_matrix_blended: wined3d_matrix,
     pub position_transformed: wined3d_vec4,
-    pub fog_start: f32,
-    pub fog_end: f32,
-    pub fog_density: f32,
-    pub _bitfield_1: u32,
-    pub _bitfield_2: u32,
+    pub fog_start: ::core::ffi::c_float,
+    pub fog_end: ::core::ffi::c_float,
+    pub fog_density: ::core::ffi::c_float,
+    pub point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding:
+        [u8; 8],
 }
-pub type Plights_settings = *mut lights_settings;
-// C bitfield accessors (bindgen's names: `x()` / `set_x(v)`), unsigned, LSB-first.
 impl lights_settings {
-    #[inline] pub fn point_light_count(&self) -> u32 { (self._bitfield_1 as u32 >> 0) & 0xff }
-    #[inline] pub fn set_point_light_count(&mut self, v: u32) { self._bitfield_1 = ((self._bitfield_1 as u32 & !(0xff << 0)) | ((v & 0xff) << 0)) as _; }
-    #[inline] pub fn spot_light_count(&self) -> u32 { (self._bitfield_1 as u32 >> 8) & 0xff }
-    #[inline] pub fn set_spot_light_count(&mut self, v: u32) { self._bitfield_1 = ((self._bitfield_1 as u32 & !(0xff << 8)) | ((v & 0xff) << 8)) as _; }
-    #[inline] pub fn directional_light_count(&self) -> u32 { (self._bitfield_1 as u32 >> 16) & 0xff }
-    #[inline] pub fn set_directional_light_count(&mut self, v: u32) { self._bitfield_1 = ((self._bitfield_1 as u32 & !(0xff << 16)) | ((v & 0xff) << 16)) as _; }
-    #[inline] pub fn parallel_point_light_count(&self) -> u32 { (self._bitfield_1 as u32 >> 24) & 0xff }
-    #[inline] pub fn set_parallel_point_light_count(&mut self, v: u32) { self._bitfield_1 = ((self._bitfield_1 as u32 & !(0xff << 24)) | ((v & 0xff) << 24)) as _; }
-    #[inline] pub fn lighting(&self) -> u32 { (self._bitfield_2 as u32 >> 0) & 0x1 }
-    #[inline] pub fn set_lighting(&mut self, v: u32) { self._bitfield_2 = ((self._bitfield_2 as u32 & !(0x1 << 0)) | ((v & 0x1) << 0)) as _; }
-    #[inline] pub fn legacy_lighting(&self) -> u32 { (self._bitfield_2 as u32 >> 1) & 0x1 }
-    #[inline] pub fn set_legacy_lighting(&mut self, v: u32) { self._bitfield_2 = ((self._bitfield_2 as u32 & !(0x1 << 1)) | ((v & 0x1) << 1)) as _; }
-    #[inline] pub fn normalise(&self) -> u32 { (self._bitfield_2 as u32 >> 2) & 0x1 }
-    #[inline] pub fn set_normalise(&mut self, v: u32) { self._bitfield_2 = ((self._bitfield_2 as u32 & !(0x1 << 2)) | ((v & 0x1) << 2)) as _; }
-    #[inline] pub fn localviewer(&self) -> u32 { (self._bitfield_2 as u32 >> 3) & 0x1 }
-    #[inline] pub fn set_localviewer(&mut self, v: u32) { self._bitfield_2 = ((self._bitfield_2 as u32 & !(0x1 << 3)) | ((v & 0x1) << 3)) as _; }
-    #[inline] pub fn fog_coord_mode(&self) -> u32 { (self._bitfield_2 as u32 >> 4) & 0x3 }
-    #[inline] pub fn set_fog_coord_mode(&mut self, v: u32) { self._bitfield_2 = ((self._bitfield_2 as u32 & !(0x3 << 4)) | ((v & 0x3) << 4)) as _; }
-    #[inline] pub fn fog_mode(&self) -> u32 { (self._bitfield_2 as u32 >> 6) & 0x3 }
-    #[inline] pub fn set_fog_mode(&mut self, v: u32) { self._bitfield_2 = ((self._bitfield_2 as u32 & !(0x3 << 6)) | ((v & 0x3) << 6)) as _; }
+    #[inline]
+    pub fn point_light_count(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 8 {
+            let b = 0 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_point_light_count(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 8 {
+            let b = 0 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn spot_light_count(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 8 {
+            let b = 8 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_spot_light_count(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 8 {
+            let b = 8 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn directional_light_count(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 8 {
+            let b = 16 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_directional_light_count(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 8 {
+            let b = 16 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn parallel_point_light_count(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 8 {
+            let b = 24 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_parallel_point_light_count(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 8 {
+            let b = 24 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn lighting(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 32 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_lighting(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 32 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn legacy_lighting(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 33 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_legacy_lighting(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 33 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn normalise(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 34 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_normalise(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 34 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn localviewer(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 35 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_localviewer(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 35 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn fog_coord_mode(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 2 {
+            let b = 36 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_fog_coord_mode(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 2 {
+            let b = 36 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn fog_mode(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 2 {
+            let b = 38 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_fog_mode(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 2 {
+            let b = 38 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn vertexblends(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 2 {
+            let b = 40 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_vertexblends(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 2 {
+            let b = 40 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn have_normals(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 42 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_have_normals(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 1 {
+            let b = 42 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
+    #[inline]
+    pub fn padding(&self) -> uint32_t {
+        let s = &self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut v: u64 = 0;
+        let mut i = 0usize;
+        while i < 21 {
+            let b = 43 + i;
+            v |= (((s[b / 8] >> (b % 8)) & 1) as u64) << i;
+            i += 1;
+        }
+        v as uint32_t
+    }
+    #[inline]
+    pub fn set_padding(&mut self, value: uint32_t) {
+        let v = value as u64;
+        let s = &mut self.point_light_count_spot_light_count_directional_light_count_parallel_point_light_count_lighting_legacy_lighting_normalise_localviewer_fog_coord_mode_fog_mode_vertexblends_have_normals_padding;
+        let mut i = 0usize;
+        while i < 21 {
+            let b = 43 + i;
+            let bit = (((v >> i) & 1) as u8) << (b % 8);
+            s[b / 8] = (s[b / 8] & !(1u8 << (b % 8))) | bit;
+            i += 1;
+        }
+    }
 }
 
+pub type Plights_settings = *mut lights_settings;
+// C bitfield accessors (bindgen's names: `x()` / `set_x(v)`), unsigned, LSB-first.
 // enum wined3d_light_type (C int values)
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct gl_memory_types_entry {
     pub flags: GLbitfield,
 }
@@ -478,7 +803,7 @@ pub unsafe extern "C" fn wined3d_blend_state_incref(state: *mut wined3d_blend_st
 }
 
 unsafe extern "C" fn wined3d_blend_state_destroy_object(object: *mut core::ffi::c_void) {
-    // TRACE("object %p.\n", object);
+    TRACE!("object %p.\n", object);
     free(object);
 }
 #[no_mangle]
@@ -508,7 +833,7 @@ pub unsafe extern "C" fn wined3d_blend_state_decref(state: *mut wined3d_blend_st
 pub unsafe extern "C" fn wined3d_blend_state_get_parent(
     state: *const wined3d_blend_state,
 ) -> *mut core::ffi::c_void {
-    // TRACE("state %p.\n", state);
+    TRACE!("state %p.\n", state);
     (*state).parent
 }
 
@@ -573,7 +898,7 @@ pub unsafe extern "C" fn wined3d_depth_stencil_state_incref(
 unsafe extern "C" fn wined3d_depth_stencil_state_destroy_object(
     object: *mut core::ffi::c_void,
 ) {
-    // TRACE("object %p.\n", object);
+    TRACE!("object %p.\n", object);
     free(object);
 }
 #[no_mangle]
@@ -607,7 +932,7 @@ pub unsafe extern "C" fn wined3d_depth_stencil_state_decref(state: *mut wined3d_
 pub unsafe extern "C" fn wined3d_depth_stencil_state_get_parent(
     state: *const wined3d_depth_stencil_state,
 ) -> *mut core::ffi::c_void {
-    // TRACE("state %p.\n", state);
+    TRACE!("state %p.\n", state);
     (*state).parent
 }
 
@@ -672,7 +997,7 @@ pub unsafe extern "C" fn wined3d_rasterizer_state_incref(
 }
 
 unsafe extern "C" fn wined3d_rasterizer_state_destroy_object(object: *mut core::ffi::c_void) {
-    // TRACE("object %p.\n", object);
+    TRACE!("object %p.\n", object);
     free(object);
 }
 #[no_mangle]
@@ -700,7 +1025,7 @@ pub unsafe extern "C" fn wined3d_rasterizer_state_decref(state: *mut wined3d_ras
 pub unsafe extern "C" fn wined3d_rasterizer_state_get_parent(
     state: *const wined3d_rasterizer_state,
 ) -> *mut core::ffi::c_void {
-    // TRACE("rasterizer_state %p.\n", state);
+    TRACE!("rasterizer_state %p.\n", state);
     (*state).parent
 }
 #[no_mangle]
@@ -733,7 +1058,7 @@ pub unsafe extern "C" fn wined3d_rasterizer_state_create(
 pub unsafe extern "C" fn wined3d_device_get_swapchain_count(
     device: *const wined3d_device,
 ) -> UINT {
-    // TRACE("device %p.\n", device);
+    TRACE!("device %p.\n", device);
     (*device).swapchain_count
 }
 #[no_mangle]
@@ -848,32 +1173,27 @@ unsafe extern "C" fn device_load_logo(device: *mut wined3d_device, filename: *co
 }
 
 unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
-    mut device_gl: *mut wined3d_device_gl,
-    mut context_gl: *mut wined3d_context_gl,
+    device_gl: *mut wined3d_device_gl,
+    context_gl: *mut wined3d_context_gl,
 ) {
-    let textures: *mut wined3d_dummy_textures = &raw mut (*device_gl).dummy_textures;
+    let textures: *mut wined3d_dummy_textures = core::ptr::addr_of_mut!((*device_gl).dummy_textures);
     let d3d_info: *const wined3d_d3d_info = (*context_gl).c.d3d_info;
     let gl_info: *const wined3d_gl_info = (*context_gl).gl_info;
-    let mut i: ::core::ffi::c_uint = 0;
+    let mut i: core::ffi::c_uint = 0;
     let mut color: DWORD = 0;
 
-    if ((*d3d_info).wined3d_creation_flags & WINED3D_LEGACY_UNBOUND_RESOURCE_COLOR) != 0 {
+    if ((*d3d_info).wined3d_creation_flags & WINED3D_LEGACY) != 0 {
         color = 0x000000ff;
     } else {
         color = 0x00000000;
     }
 
-    /* Under DirectX you can sample even if no texture is bound, whereas
-     * OpenGL will only allow that when a valid texture is bound.
-     * We emulate this by creating dummy textures and binding them
-     * to each texture stage when the currently set D3D texture is NULL. */
     wined3d_context_gl_active_texture(context_gl, gl_info, 0);
 
     (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
         1,
-        &raw mut (*textures).tex_1d,
+        core::ptr::addr_of_mut!((*textures).tex_1d),
     );
-
     (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
         GL_TEXTURE_1D,
         (*textures).tex_1d,
@@ -886,14 +1206,13 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
         0,
         GL_RGBA,
         GL_UNSIGNED_INT_8_8_8_8,
-        &raw mut color as *const ::core::ffi::c_void,
+        core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
     );
 
     (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
         1,
-        &raw mut (*textures).tex_2d,
+        core::ptr::addr_of_mut!((*textures).tex_2d),
     );
-
     (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
         GL_TEXTURE_2D,
         (*textures).tex_2d,
@@ -907,15 +1226,14 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
         0,
         GL_RGBA,
         GL_UNSIGNED_INT_8_8_8_8,
-        &raw mut color as *const ::core::ffi::c_void,
+        core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
     );
 
     if (*gl_info).supported[(EXT_TEXTURE3D) as usize] != 0 {
         (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
             1,
-            &raw mut (*textures).tex_3d,
+            core::ptr::addr_of_mut!((*textures).tex_3d),
         );
-
         (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
             GL_TEXTURE_3D,
             (*textures).tex_3d,
@@ -930,16 +1248,15 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
             0,
             GL_RGBA,
             GL_UNSIGNED_INT_8_8_8_8,
-            &raw mut color as *const ::core::ffi::c_void,
+            core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
         );
     }
 
     if (*gl_info).supported[(ARB_TEXTURE_CUBE_MAP) as usize] != 0 {
         (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
             1,
-            &raw mut (*textures).tex_cube,
+            core::ptr::addr_of_mut!((*textures).tex_cube),
         );
-
         (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
             GL_TEXTURE_CUBE_MAP,
             (*textures).tex_cube,
@@ -955,7 +1272,7 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
                 0,
                 GL_RGBA,
                 GL_UNSIGNED_INT_8_8_8_8,
-                &raw mut color as *const ::core::ffi::c_void,
+                core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
             );
             i = i.wrapping_add(1);
         }
@@ -966,9 +1283,8 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
 
         (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
             1,
-            &raw mut (*textures).tex_cube_array,
+            core::ptr::addr_of_mut!((*textures).tex_cube_array),
         );
-
         (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
             GL_TEXTURE_CUBE_MAP_ARRAY,
             (*textures).tex_cube_array,
@@ -988,16 +1304,15 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
             0,
             GL_RGBA,
             GL_UNSIGNED_INT_8_8_8_8,
-            &raw mut cube_array_data as *mut DWORD as *const ::core::ffi::c_void,
+            core::ptr::addr_of_mut!(cube_array_data) as *const core::ffi::c_void,
         );
     }
 
     if (*gl_info).supported[(EXT_TEXTURE_ARRAY) as usize] != 0 {
         (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
             1,
-            &raw mut (*textures).tex_1d_array,
+            core::ptr::addr_of_mut!((*textures).tex_1d_array),
         );
-
         (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
             GL_TEXTURE_1D_ARRAY,
             (*textures).tex_1d_array,
@@ -1011,14 +1326,13 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
             0,
             GL_RGBA,
             GL_UNSIGNED_INT_8_8_8_8,
-            &raw mut color as *const ::core::ffi::c_void,
+            core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
         );
 
         (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
             1,
-            &raw mut (*textures).tex_2d_array,
+            core::ptr::addr_of_mut!((*textures).tex_2d_array),
         );
-
         (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
             GL_TEXTURE_2D_ARRAY,
             (*textures).tex_2d_array,
@@ -1033,7 +1347,7 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
             0,
             GL_RGBA,
             GL_UNSIGNED_INT_8_8_8_8,
-            &raw mut color as *const ::core::ffi::c_void,
+            core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
         );
     }
 
@@ -1042,28 +1356,21 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
 
         ((*gl_info).gl_ops.ext.p_glGenBuffers.unwrap_unchecked())(
             1,
-            &raw mut buffer,
+            core::ptr::addr_of_mut!(buffer),
         );
-        ((*gl_info).gl_ops.ext.p_glBindBuffer.unwrap_unchecked())(
-            GL_TEXTURE_BUFFER,
-            buffer,
-        );
+        ((*gl_info).gl_ops.ext.p_glBindBuffer.unwrap_unchecked())(GL_TEXTURE_BUFFER, buffer);
         ((*gl_info).gl_ops.ext.p_glBufferData.unwrap_unchecked())(
             GL_TEXTURE_BUFFER,
             core::mem::size_of::<DWORD>() as GLsizeiptr,
-            &raw mut color as *const ::core::ffi::c_void,
+            core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
             GL_STATIC_DRAW,
         );
-        ((*gl_info).gl_ops.ext.p_glBindBuffer.unwrap_unchecked())(
-            GL_TEXTURE_BUFFER,
-            0,
-        );
+        ((*gl_info).gl_ops.ext.p_glBindBuffer.unwrap_unchecked())(GL_TEXTURE_BUFFER, 0);
 
         (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
             1,
-            &raw mut (*textures).tex_buffer,
+            core::ptr::addr_of_mut!((*textures).tex_buffer),
         );
-
         (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
             GL_TEXTURE_BUFFER,
             (*textures).tex_buffer,
@@ -1075,16 +1382,15 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
         );
         ((*gl_info).gl_ops.ext.p_glDeleteBuffers.unwrap_unchecked())(
             1,
-            &raw mut buffer,
+            core::ptr::addr_of_mut!(buffer),
         );
     }
 
     if (*gl_info).supported[(ARB_TEXTURE_MULTISAMPLE) as usize] != 0 {
         (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
             1,
-            &raw mut (*textures).tex_2d_ms,
+            core::ptr::addr_of_mut!((*textures).tex_2d_ms),
         );
-
         (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
             GL_TEXTURE_2D_MULTISAMPLE,
             (*textures).tex_2d_ms,
@@ -1100,9 +1406,8 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
 
         (*gl_info).gl_ops.gl.p_glGenTextures.unwrap_unchecked()(
             1,
-            &raw mut (*textures).tex_2d_ms_array,
+            core::ptr::addr_of_mut!((*textures).tex_2d_ms_array),
         );
-
         (*gl_info).gl_ops.gl.p_glBindTexture.unwrap_unchecked()(
             GL_TEXTURE_2D_MULTISAMPLE_ARRAY,
             (*textures).tex_2d_ms_array,
@@ -1123,21 +1428,21 @@ unsafe extern "C" fn wined3d_device_gl_create_dummy_textures(
                 0,
                 GL_RGBA,
                 GL_UNSIGNED_INT_8_8_8_8,
-                &raw mut color as *const ::core::ffi::c_void,
+                core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
             );
             ((*gl_info).gl_ops.ext.p_glClearTexImage.unwrap_unchecked())(
                 (*textures).tex_2d_ms_array,
                 0,
                 GL_RGBA,
                 GL_UNSIGNED_INT_8_8_8_8,
-                &raw mut color as *const ::core::ffi::c_void,
+                core::ptr::addr_of_mut!(color) as *const core::ffi::c_void,
             );
         } else {
-            WARN!("ARB_clear_texture is currently required to clear dummy multisample textures.\n");
+            WARN!(b"ARB_clear_texture is currently required to clear dummy multisample textures.\n\0".as_ptr() as PCHAR);
         }
     }
 
-    checkGLcall!(gl_info, "create dummy textures");
+    checkGLcall!(gl_info, b"create dummy textures\0".as_ptr() as PCHAR);
 
     wined3d_context_gl_bind_dummy_textures(context_gl);
 }
@@ -1226,9 +1531,9 @@ pub unsafe extern "C" fn wined3d_device_create_default_samplers(device: *mut win
     desc.address_v = WINED3D_TADDRESS_WRAP;
     desc.address_w = WINED3D_TADDRESS_WRAP;
     memset(
-        core::ptr::addr_of_mut!(desc.border_color) as *mut core::ffi::c_void,
+        desc.border_color.as_mut_ptr() as *mut core::ffi::c_void,
         0 as core::ffi::c_int,
-        core::mem::size_of::<[core::ffi::c_float; 4]>() as usize,
+        core::mem::size_of::<[f32; 4]>(),
     );
     desc.mag_filter = WINED3D_TEXF_POINT;
     desc.min_filter = WINED3D_TEXF_POINT;
@@ -1238,29 +1543,22 @@ pub unsafe extern "C" fn wined3d_device_create_default_samplers(device: *mut win
     desc.max_lod = 1000.0f32;
     desc.mip_base_level = 0;
     desc.max_anisotropy = 1;
-    desc.compare = (FALSE as i32);
+    desc.reduction_mode = WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE;
     desc.comparison_func = WINED3D_CMP_NEVER;
     desc.srgb_decode = (TRUE as i32);
 
-    /* In SM4+ shaders there is a separation between resources and samplers. Some shader
-     * instructions allow access to resources without using samplers.
-     * In GLSL, resources are always accessed through sampler or image variables. The default
-     * sampler object is used to emulate the direct resource access when there is no sampler state
-     * to use.
-     */
     hr = wined3d_sampler_create(
         device,
-        core::ptr::addr_of_mut!(desc),
+        &mut desc,
         core::ptr::null_mut(),
-        core::ptr::addr_of!(wined3d_null_parent_ops),
-        core::ptr::addr_of_mut!((*device).default_sampler),
+        &wined3d_null_parent_ops,
+        &mut (*device).default_sampler,
     );
     if hr < 0 {
         ERR!("Failed to create default sampler, hr %#lx.\n", hr);
         (*device).default_sampler = core::ptr::null_mut();
     }
 
-    /* In D3D10+, a NULL sampler maps to the default sampler state. */
     desc.address_u = WINED3D_TADDRESS_CLAMP;
     desc.address_v = WINED3D_TADDRESS_CLAMP;
     desc.address_w = WINED3D_TADDRESS_CLAMP;
@@ -1269,10 +1567,10 @@ pub unsafe extern "C" fn wined3d_device_create_default_samplers(device: *mut win
     desc.mip_filter = WINED3D_TEXF_LINEAR;
     hr = wined3d_sampler_create(
         device,
-        core::ptr::addr_of_mut!(desc),
+        &mut desc,
         core::ptr::null_mut(),
-        core::ptr::addr_of!(wined3d_null_parent_ops),
-        core::ptr::addr_of_mut!((*device).null_sampler),
+        &wined3d_null_parent_ops,
+        &mut (*device).null_sampler,
     );
     if hr < 0 {
         ERR!("Failed to create null sampler, hr %#lx.\n", hr);
@@ -1291,53 +1589,26 @@ unsafe extern "C" fn wined3d_null_image_vk_init(
     image: *mut wined3d_image_vk,
     context_vk: *mut wined3d_context_vk,
     vk_command_buffer: VkCommandBuffer,
-    type_0: VkImageType,
-    layer_count: ::core::ffi::c_uint,
-    sample_count: ::core::ffi::c_uint,
+    type_: VkImageType,
+    layer_count: u32,
+    sample_count: u32,
 ) -> bool {
     let vk_info: *const wined3d_vk_info = (*context_vk).vk_info;
-    let mut range: VkImageSubresourceRange = VkImageSubresourceRange {
-        aspectMask: 0,
-        baseMipLevel: 0,
-        levelCount: 0,
-        baseArrayLayer: 0,
-        layerCount: 0,
-    };
-    let mut flags: uint32_t = 0;
-    static mut colour: VkClearColorValue = VkClearColorValue {
-        float32: [0.0, 0.0, 0.0, 0.0],
+    let mut range: VkImageSubresourceRange = core::mem::zeroed();
+    let mut desc: VkImageCreateInfo = core::mem::zeroed();
+
+    static COLOUR: VkClearColorValue = VkClearColorValue {
+        float32: [0.0; 4],
     };
 
-    TRACE!(
-        "image %p, context_vk %p, vk_command_buffer %p, type %#x, layer_count %u, sample_count %u.\n",
-        image,
-        context_vk,
-        vk_command_buffer,
-        type_0 as ::core::ffi::c_uint,
-        layer_count,
-        sample_count
-    );
-
-    if type_0 as ::core::ffi::c_uint == VK_IMAGE_TYPE_2D as ::core::ffi::c_uint
-        && layer_count >= 6
-    {
-        flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    wined3d_init_vk_image_info(&mut desc, type_, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            VK_FORMAT_R8G8B8A8_UNORM, 1, 1, 1);
+    desc.samples = sample_count as VkSampleCountFlagBits;
+    desc.arrayLayers = layer_count as uint32_t;
+    if type_ == VK_IMAGE_TYPE_2D && layer_count >= 6 {
+        desc.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     }
-
-    if ((wined3d_context_vk_create_image(
-        context_vk,
-        type_0,
-        VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-        VK_FORMAT_R8G8B8A8_UNORM,
-        1,
-        1,
-        1,
-        sample_count,
-        1,
-        layer_count,
-        flags,
-        image,
-    )) == 0) {
+    if !wined3d_context_vk_create_image(context_vk, &mut desc, image) {
         return false;
     }
 
@@ -1347,50 +1618,22 @@ unsafe extern "C" fn wined3d_null_image_vk_init(
     range.baseMipLevel = 0;
     range.levelCount = 1;
     range.baseArrayLayer = 0;
-    range.layerCount = layer_count;
+    range.layerCount = layer_count as uint32_t;
 
-    wined3d_context_vk_image_barrier(
-        context_vk,
-        vk_command_buffer,
-        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-        VK_PIPELINE_STAGE_TRANSFER_BIT,
-        0,
-        VK_ACCESS_TRANSFER_WRITE_BIT,
-        VK_IMAGE_LAYOUT_UNDEFINED,
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        (*image).vk_image,
-        &raw mut range,
-    );
+    wined3d_context_vk_image_barrier(context_vk, vk_command_buffer,
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (*image).vk_image, &mut range);
 
-    ((*vk_info).vk_ops.vkCmdClearColorImage.unwrap_unchecked())(
-        vk_command_buffer,
-        (*image).vk_image,
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        &raw const colour,
-        1,
-        &raw mut range,
-    );
+    ((*vk_info).vk_ops.vkCmdClearColorImage.unwrap_unchecked())(vk_command_buffer, (*image).vk_image,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &COLOUR, 1, &mut range);
 
-    wined3d_context_vk_image_barrier(
-        context_vk,
-        vk_command_buffer,
-        VK_PIPELINE_STAGE_TRANSFER_BIT,
-        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-        VK_ACCESS_TRANSFER_WRITE_BIT,
-        0,
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        (*image).vk_image,
-        &raw mut range,
-    );
+    wined3d_context_vk_image_barrier(context_vk, vk_command_buffer,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, (*image).vk_image, &mut range);
 
-    TRACE!(
-        "Created NULL image 0x%s, memory 0x%s.\n",
-        wine_dbgstr_longlong((*image).vk_image as ULONGLONG),
-        wine_dbgstr_longlong((*image).vk_memory as ULONGLONG)
-    );
+    let _ = vk_info;
 
-    return true;
+    true
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_device_vk_create_null_resources(device_vk: *mut wined3d_device_vk, context_vk: *mut wined3d_context_vk) -> bool {
@@ -1917,8 +2160,7 @@ pub unsafe extern "C" fn wined3d_device_acquire_focus_window(
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_device_release_focus_window(device: *mut wined3d_device) {
-    // TRACE("device %p.\n", device);
-
+    TRACE!("device %p.\n", device);
     if !(*device).focus_window.is_null() {
         wined3d_unregister_window((*device).focus_window);
     }
@@ -2041,17 +2283,19 @@ unsafe extern "C" fn wined3d_allocator_gl_destroy_chunk(chunk: *mut wined3d_allo
     context_release(&raw mut (*context_gl).c);
 }
 
-unsafe extern "C" fn wined3d_device_gl_find_memory_type(mut flags: GLbitfield) -> ::core::ffi::c_uint {
+unsafe extern "C" fn wined3d_device_gl_find_memory_type(flags: GLbitfield, binding: GLenum) -> ::core::ffi::c_uint {
     let mut i: ::core::ffi::c_uint;
     i = 0;
     while (i as usize) < ARRAY_SIZE!(gl_memory_types) as usize {
-        if gl_memory_types[i as usize].flags == flags {
+        if gl_memory_types[i as usize].flags == flags
+            && (binding != GL_UNIFORM_BUFFER || gl_memory_types[i as usize].binding == binding)
+        {
             return i;
         }
         i = i.wrapping_add(1);
     }
-    assert!(0 != 0);
-    return 0;
+    assert!(0);
+    0
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_device_gl_get_memory_type_flags(
@@ -2104,57 +2348,33 @@ unsafe extern "C" fn use_buffer_chunk_suballocation(
     binding: GLenum,
 ) -> bool {
     match binding {
-        GL_ARRAY_BUFFER | GL_ATOMIC_COUNTER_BUFFER | GL_DRAW_INDIRECT_BUFFER | GL_PIXEL_UNPACK_BUFFER | GL_UNIFORM_BUFFER => {
-            return true;
-        }
+        GL_ARRAY_BUFFER
+        | GL_ATOMIC_COUNTER_BUFFER
+        | GL_DRAW_INDIRECT_BUFFER
+        | GL_PIXEL_UNPACK_BUFFER
+        | GL_UNIFORM_BUFFER => return true,
+
         GL_ELEMENT_ARRAY_BUFFER => {
-            /* There is no way to specify an element array buffer offset for
-             * indirect draws in OpenGL. */
-            return ((*(*device_gl).d.wined3d).flags & WINED3D_NO_DRAW_INDIRECT as u32) != 0
+            return ((*(*device_gl).d.wined3d).flags & WINED3D_LEGACY != 0)
                 || (*gl_info).supported[ARB_DRAW_INDIRECT as usize] == 0;
         }
+
         GL_TEXTURE_BUFFER => {
             return (*gl_info).supported[ARB_TEXTURE_BUFFER_RANGE as usize] != 0;
         }
-        _ => {
-            return false;
-        }
+
+        _ => return false,
     }
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_device_gl_create_bo(device_gl: *mut wined3d_device_gl, context_gl: *mut wined3d_context_gl, size: GLsizeiptr, binding: GLenum, usage: GLenum, coherent: bool, flags: GLbitfield, bo: *mut wined3d_bo_gl) -> bool {
-    let gl_info: *const wined3d_gl_info = core::ptr::addr_of!(
-        (*wined3d_adapter_gl((*device_gl).d.adapter)).gl_info
-    );
-    let memory_type_idx: ::core::ffi::c_uint = wined3d_device_gl_find_memory_type(flags);
+    let gl_info: *const wined3d_gl_info = &raw const (*wined3d_adapter_gl((*device_gl).d.adapter)).gl_info;
+    let memory_type_idx: ::core::ffi::c_uint = wined3d_device_gl_find_memory_type(flags, binding);
     let mut memory: *mut wined3d_allocator_block = core::ptr::null_mut();
     let mut buffer_offset: GLsizeiptr = 0;
     let mut id: GLuint = 0;
 
-    TRACE!(
-        "device_gl %p, context_gl %p, size %Iu, binding %#x, usage %#x, coherent %#x, flags %#x, bo %p.\n",
-        device_gl,
-        context_gl,
-        size,
-        binding,
-        usage,
-        coherent as ::core::ffi::c_int,
-        flags,
-        bo
-    );
-
     if (*gl_info).supported[(ARB_BUFFER_STORAGE) as usize] != 0 {
-        /* Only suballocate dynamic buffers.
-         *
-         * We only need suballocation so that we can allocate GL buffers from
-         * the client thread and thereby accelerate DISCARD maps.
-         *
-         * For other buffer types, suballocating means that a whole-buffer
-         * upload won't be replacing the whole buffer anymore. If the driver
-         * isn't smart enough to track individual buffer ranges then it'll
-         * force synchronizing that BO with the GPU. Even using ARB_sync
-         * ourselves won't help here, because glBufferSubData() is still
-         * implicitly synchronized. */
         if flags & GL_CLIENT_STORAGE_BIT != 0 {
             if use_buffer_chunk_suballocation(device_gl, gl_info, binding) {
                 memory = wined3d_device_gl_allocate_memory(
@@ -2167,10 +2387,10 @@ pub unsafe extern "C" fn wined3d_device_gl_create_bo(device_gl: *mut wined3d_dev
                 if !memory.is_null() {
                     buffer_offset = (*memory).offset as GLsizeiptr;
                 } else if context_gl.is_null() {
-                    WINE_WARN_!(__wine_dbch_d3d_perf, "Failed to suballocate buffer from the client thread.\n");
+                    WINE_WARN_!(__wine_dbch_d3d_perf,b"Failed to suballocate buffer from the client thread.\n\0".as_ptr() as PCHAR);
                 }
             } else if !context_gl.is_null() {
-                WINE_WARN_!(__wine_dbch_d3d_perf, "Not allocating chunk memory for binding type %#x.\n", binding);
+                WINE_WARN_!(__wine_dbch_d3d_perf,b"Not allocating chunk memory for binding type %#x.\n\0".as_ptr() as PCHAR);
                 id = wined3d_context_gl_allocate_vram_chunk_buffer(context_gl, memory_type_idx, size as size_t);
             }
         } else {
@@ -2179,7 +2399,7 @@ pub unsafe extern "C" fn wined3d_device_gl_create_bo(device_gl: *mut wined3d_dev
 
         if id == 0 {
             if !context_gl.is_null() {
-                WARN!("Failed to allocate buffer.\n");
+                WARN!(b"Failed to allocate buffer.\n\0".as_ptr() as PCHAR);
             }
             return false;
         }
@@ -2190,11 +2410,9 @@ pub unsafe extern "C" fn wined3d_device_gl_create_bo(device_gl: *mut wined3d_dev
 
         ((*gl_info).gl_ops.ext.p_glGenBuffers.unwrap_unchecked())(1, core::ptr::addr_of_mut!(id));
         if id == 0 {
-            checkGLcall!(gl_info, "buffer object creation");
+            checkGLcall!(gl_info, b"buffer object creation\0".as_ptr() as PCHAR);
             return false;
         }
-
-        TRACE!("Created buffer object %u.\n", id);
 
         wined3d_context_gl_bind_bo(context_gl, binding, id);
 
@@ -2202,19 +2420,19 @@ pub unsafe extern "C" fn wined3d_device_gl_create_bo(device_gl: *mut wined3d_dev
             ((*gl_info).gl_ops.ext.p_glBufferParameteriAPPLE.unwrap_unchecked())(
                 binding,
                 GL_BUFFER_FLUSHING_UNMAP_APPLE,
-                (GL_FALSE as i32)
+                (GL_FALSE as i32),
             );
             ((*gl_info).gl_ops.ext.p_glBufferParameteriAPPLE.unwrap_unchecked())(
                 binding,
                 GL_BUFFER_SERIALIZED_MODIFY_APPLE,
-                (GL_FALSE as i32)
+                (GL_FALSE as i32),
             );
         }
 
         ((*gl_info).gl_ops.ext.p_glBufferData.unwrap_unchecked())(binding, size, core::ptr::null(), usage);
 
         wined3d_context_gl_bind_bo(context_gl, binding, 0);
-        checkGLcall!(gl_info, "buffer object creation");
+        checkGLcall!(gl_info, b"buffer object creation\0".as_ptr() as PCHAR);
     }
 
     (*bo).id = id;
@@ -2235,31 +2453,33 @@ pub unsafe extern "C" fn wined3d_device_gl_create_bo(device_gl: *mut wined3d_dev
     true
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_device_gl_delete_opengl_contexts_cs(mut object: *mut ::core::ffi::c_void) {
-    let mut device_gl: *mut wined3d_device_gl = object as *mut wined3d_device_gl;
-    let mut context_gl: *mut wined3d_context_gl = ::core::ptr::null_mut::<wined3d_context_gl>();
-    let mut context: *mut wined3d_context = ::core::ptr::null_mut::<wined3d_context>();
-    let mut device: *mut wined3d_device = ::core::ptr::null_mut::<wined3d_device>();
-    let mut shader: *mut wined3d_shader = ::core::ptr::null_mut::<wined3d_shader>();
-    WINE_TRACE!("device %p.\n", device_gl);
-    device = &raw mut (*device_gl).d;
-    shader = ((*device).shaders.next as *mut ::core::ffi::c_char).offset(
-        -(core::mem::offset_of!(wined3d_shader, shader_list_entry)
-            as ::core::ffi::c_ulonglong as isize),
-    ) as *mut wined3d_shader;
-    while &raw mut (*shader).shader_list_entry != &raw mut (*device).shaders {
+pub unsafe extern "C" fn wined3d_device_gl_delete_opengl_contexts_cs(object: *mut ::core::ffi::c_void) {
+    let device_gl: *mut wined3d_device_gl = object as *mut wined3d_device_gl;
+    let mut context_gl: *mut wined3d_context_gl = core::ptr::null_mut::<wined3d_context_gl>();
+    let mut context: *mut wined3d_context = core::ptr::null_mut::<wined3d_context>();
+    let device: *mut wined3d_device;
+    let mut shader: *mut wined3d_shader = core::ptr::null_mut::<wined3d_shader>();
+
+    device = core::ptr::addr_of_mut!((*device_gl).d);
+
+    shader = ((*device).shaders.next as *mut u8)
+        .sub(core::mem::offset_of!(wined3d_shader, shader_list_entry))
+        as *mut wined3d_shader;
+    while core::ptr::addr_of_mut!((*shader).shader_list_entry)
+        != core::ptr::addr_of_mut!((*device).shaders)
+    {
         (*(*device).shader_backend)
             .shader_destroy
             .unwrap_unchecked()(shader);
-        shader = ((*shader).shader_list_entry.next as *mut ::core::ffi::c_char).offset(
-            -(core::mem::offset_of!(wined3d_shader, shader_list_entry)
-                as ::core::ffi::c_ulonglong as isize),
-        ) as *mut wined3d_shader;
+        shader = ((*shader).shader_list_entry.next as *mut u8)
+            .sub(core::mem::offset_of!(wined3d_shader, shader_list_entry))
+            as *mut wined3d_shader;
     }
+
     context = context_acquire(
         device,
-        ::core::ptr::null_mut::<wined3d_texture>(),
-        0 as ::core::ffi::c_uint,
+        core::ptr::null_mut::<wined3d_texture>(),
+        0,
     );
     context_gl = wined3d_context_gl(context);
     (*(*(*device).blitter).ops)
@@ -2273,21 +2493,26 @@ pub unsafe extern "C" fn wined3d_device_gl_delete_opengl_contexts_cs(mut object:
         wined3d_context_gl_submit_command_fence(context_gl);
         wined3d_context_gl_wait_command_fence(
             context_gl,
-            (*wined3d_device_gl((*context_gl).c.device)).current_fence_id
-                - 1,
+            (*wined3d_device_gl((*context_gl).c.device))
+                .current_fence_id
+                .wrapping_sub(1 as uint64_t),
         );
     }
-    wined3d_allocator_cleanup(&raw mut (*device_gl).allocator);
+    wined3d_allocator_cleanup(core::ptr::addr_of_mut!((*device_gl).allocator));
+
     context_release(context);
+
     while (*device).context_count != 0 {
         wined3d_context_gl_destroy(wined3d_context_gl(
-            *(*device).contexts.offset(0 as ::core::ffi::c_int as isize),
+            *(*device).contexts.offset(0 as isize),
         ));
     }
+
     if !(*device_gl).backup_dc.is_null() {
-        WINE_TRACE!("Destroying backup wined3d window %p, dc %p.\n", (*device_gl).backup_wnd, (*device_gl).backup_dc);
         wined3d_release_dc((*device_gl).backup_wnd, (*device_gl).backup_dc);
         DestroyWindow((*device_gl).backup_wnd);
+        (*device_gl).backup_dc = core::ptr::null_mut::<HDC__>();
+        (*device_gl).backup_wnd = core::ptr::null_mut::<HWND__>();
     }
 }
 #[no_mangle]
@@ -3768,12 +3993,30 @@ pub unsafe extern "C" fn wined3d_device_context_draw(
     wined3d_device_context_unlock(context);
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_device_context_draw_indexed(context: *mut wined3d_device_context, base_vertex_index: i32, start_index: u32, index_count: u32, start_instance: u32, instance_count: u32) {
-    let mut state: *mut wined3d_state = (*context).state;
+pub unsafe extern "C" fn wined3d_device_context_draw_indexed(
+    context: *mut wined3d_device_context,
+    base_vertex_index: core::ffi::c_int,
+    start_index: core::ffi::c_uint,
+    index_count: core::ffi::c_uint,
+    start_instance: core::ffi::c_uint,
+    instance_count: core::ffi::c_uint,
+) {
+    let state: *mut wined3d_state = (*context).state;
 
     wined3d_device_context_lock(context);
-    wined3d_device_context_emit_draw(context, (*state).primitive_type, (*state).patch_vertex_count,
-            base_vertex_index, start_index, index_count, start_instance, instance_count, true);
+    if !(*state).index_buffer.is_null() {
+        wined3d_device_context_emit_draw(
+            context,
+            (*state).primitive_type,
+            (*state).patch_vertex_count,
+            base_vertex_index,
+            start_index,
+            index_count,
+            start_instance,
+            instance_count,
+            true,
+        );
+    }
     wined3d_device_context_unlock(context);
 }
 #[no_mangle]
@@ -3828,19 +4071,19 @@ pub unsafe extern "C" fn wined3d_device_context_get_unordered_access_view(
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_device_set_max_frame_latency(
     device: *mut wined3d_device,
-    mut latency: ::core::ffi::c_uint,
+    mut latency: core::ffi::c_uint,
 ) {
-    let mut i: ::core::ffi::c_uint;
-
+    let mut i: core::ffi::c_uint = 0;
     if latency == 0 {
         latency = 3;
     }
-
     (*device).max_frame_latency = latency;
-    i = 0;
     while i < (*device).swapchain_count {
-        swapchain_set_max_frame_latency(*(*device).swapchains.offset(i as isize), device);
-        i += 1;
+        wined3d_swapchain_set_max_frame_latency(
+            *(*device).swapchains.offset(i as isize),
+            (*device).max_frame_latency,
+        );
+        i = i.wrapping_add(1);
     }
 }
 
@@ -4117,143 +4360,128 @@ unsafe extern "C" fn wined3d_color_rgb_mul_add(dst: *mut wined3d_color, src: *co
 }
 
 unsafe extern "C" fn init_transformed_lights(
-    mut ls: *mut lights_settings,
-    mut state: *const wined3d_stateblock_state,
-    mut legacy_lighting: BOOL,
-    mut compute_lighting: BOOL,
+    ls: *mut lights_settings,
+    state: *const wined3d_stateblock_state,
+    legacy_lighting: BOOL,
+    compute_lighting: BOOL,
+    vertexblends: ::core::ffi::c_uint,
+    have_normals: BOOL,
 ) {
-    let mut lights: [*const wined3d_light_info; (WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS as _)] =
-        [::core::ptr::null::<wined3d_light_info>(); (WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS as _)];
-    let mut light_info: *const wined3d_light_info = ::core::ptr::null::<wined3d_light_info>();
-    let mut light_iter: *mut wined3d_light_info = ::core::ptr::null_mut::<wined3d_light_info>();
-    let mut light: *mut light_transformed = ::core::ptr::null_mut::<light_transformed>();
-    let mut vec4: wined3d_vec4 = wined3d_vec4 {
-        x: 0.,
-        y: 0.,
-        z: 0.,
-        w: 0.,
-    };
+    let mut lights: [*const wined3d_light_info; WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS as usize] =
+        [core::ptr::null::<wined3d_light_info>(); WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS as usize];
+    let mut light_info: *const wined3d_light_info = core::ptr::null::<wined3d_light_info>();
+    let mut light_iter: *mut wined3d_light_info = core::ptr::null_mut::<wined3d_light_info>();
+    let mut light: *mut light_transformed = core::ptr::null_mut::<light_transformed>();
+    let mut vec4: wined3d_vec4 = core::mem::zeroed::<wined3d_vec4>();
     let mut light_count: ::core::ffi::c_uint = 0;
     let mut i: ::core::ffi::c_uint = 0;
     let mut index: ::core::ffi::c_uint = 0;
+
     memset(
         ls as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<lights_settings>() as size_t,
+        core::mem::size_of::<lights_settings>() as size_t,
     );
-    (*ls).set_lighting((compute_lighting != 0) as ::core::ffi::c_int as uint32_t as uint32_t);
-    (*ls).set_fog_mode(
-        (*state).rs[WINED3D_RS_FOGVERTEXMODE as usize] as uint32_t as uint32_t,
-    );
-    (*ls).set_fog_coord_mode(
-        (if (*state).rs[WINED3D_RS_RANGEFOGENABLE as usize] != 0 {
-            WINED3D_FFP_VS_FOG_RANGE as ::core::ffi::c_int
-        } else {
-            WINED3D_FFP_VS_FOG_DEPTH as ::core::ffi::c_int
-        }) as uint32_t as uint32_t,
-    );
+
+    (*ls).set_lighting((compute_lighting != 0) as uint32_t);
+    (*ls).set_fog_mode((*state).rs[WINED3D_RS_FOGVERTEXMODE as usize] as uint32_t);
+    (*ls).set_fog_coord_mode(if (*state).rs[WINED3D_RS_RANGEFOGENABLE as usize] != 0 {
+        WINED3D_FFP_VS_FOG_RANGE as uint32_t
+    } else {
+        WINED3D_FFP_VS_FOG_DEPTH as uint32_t
+    });
     (*ls).fog_start = int_to_float((*state).rs[WINED3D_RS_FOGSTART as usize]);
     (*ls).fog_end = int_to_float((*state).rs[WINED3D_RS_FOGEND as usize]);
     (*ls).fog_density = int_to_float((*state).rs[WINED3D_RS_FOGDENSITY as usize]);
-    if (*ls).fog_mode() as ::core::ffi::c_int == WINED3D_FOG_NONE as ::core::ffi::c_int
-        && compute_lighting == 0
-    {
+    (*ls).set_vertexblends(vertexblends as uint32_t);
+    (*ls).set_have_normals((have_normals != 0) as uint32_t);
+
+    if (*ls).fog_mode() == WINED3D_FOG_NONE as uint32_t && compute_lighting == 0 {
         return;
     }
-    multiply_matrix(
-        &raw mut (*ls).modelview_matrix,
-        (&raw const (*state).transforms as *const wined3d_matrix)
-            .offset(WINED3D_TS_VIEW as ::core::ffi::c_int as isize)
-            as *const wined3d_matrix,
-        (&raw const (*state).transforms as *const wined3d_matrix).offset(
-            (0 as ::core::ffi::c_int + 256 as ::core::ffi::c_int)
-                as wined3d_transform_state as isize,
-        ) as *const wined3d_matrix,
-    );
+
+    i = 0 as ::core::ffi::c_uint;
+    while i < vertexblends.wrapping_add(1 as ::core::ffi::c_uint) {
+        multiply_matrix(
+            (&raw mut (*ls).modelview_matrix as *mut wined3d_matrix).offset(i as isize),
+            (&raw const (*state).transforms as *const wined3d_matrix)
+                .offset(WINED3D_TS_VIEW as isize),
+            (&raw const (*state).transforms as *const wined3d_matrix)
+                .offset(WINED3D_TS_WORLD_MATRIX!(i) as isize),
+        );
+        i = i.wrapping_add(1);
+    }
+
     if compute_lighting == 0 {
         return;
     }
-    compute_normal_matrix(
-        &raw mut (*ls).normal_matrix,
-        legacy_lighting,
-        &raw mut (*ls).modelview_matrix,
-    );
+
+    i = 0 as ::core::ffi::c_uint;
+    while i < vertexblends.wrapping_add(1 as ::core::ffi::c_uint) {
+        compute_normal_matrix(
+            (&raw mut (*ls).normal_matrix as *mut wined3d_matrix).offset(i as isize),
+            legacy_lighting,
+            (&raw mut (*ls).modelview_matrix as *mut wined3d_matrix).offset(i as isize),
+        );
+        i = i.wrapping_add(1);
+    }
+
     wined3d_color_from_d3dcolor(
         &raw mut (*ls).ambient_light,
         (*state).rs[WINED3D_RS_AMBIENT as usize],
     );
-    (*ls).set_legacy_lighting((legacy_lighting != 0) as ::core::ffi::c_int as uint32_t as uint32_t);
-    (*ls).set_normalise(
-        ((*state).rs[WINED3D_RS_NORMALIZENORMALS as usize] != 0) as ::core::ffi::c_int as uint32_t
-            as uint32_t,
-    );
-    (*ls).set_localviewer(
-        ((*state).rs[WINED3D_RS_LOCALVIEWER as usize] != 0) as ::core::ffi::c_int as uint32_t
-            as uint32_t,
-    );
+    (*ls).set_legacy_lighting((legacy_lighting != 0) as uint32_t);
+    (*ls).set_normalise(((*state).rs[WINED3D_RS_NORMALIZENORMALS as usize] != 0) as uint32_t);
+    (*ls).set_localviewer(((*state).rs[WINED3D_RS_LOCALVIEWER as usize] != 0) as uint32_t);
+
     index = 0 as ::core::ffi::c_uint;
-    let mut current_block_28: u64;
     light_iter = (rb_head((*(*state).light_state).lights_tree.root) as *mut ::core::ffi::c_char)
-        .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize))
-        as *mut wined3d_light_info;
+        .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)) as *mut wined3d_light_info;
     while light_iter
-        != ::core::ptr::null_mut::<::core::ffi::c_char>()
-            .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize))
+        != (::core::ptr::null_mut::<::core::ffi::c_char>().offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)))
             as *mut wined3d_light_info
     {
-        if !((*light_iter).enabled == 0) {
+        if (*light_iter).enabled != 0 {
+            let mut skip: bool = false;
             match (*light_iter).OriginalParms.type_ as ::core::ffi::c_uint {
                 WINED3D_LIGHT_DIRECTIONAL => {
-                    (*ls).set_directional_light_count(
-                        (*ls).directional_light_count() + 1 as uint32_t,
-                    );
-                    current_block_28 = 4775909272756257391;
+                    (*ls).set_directional_light_count((*ls).directional_light_count() + 1);
                 }
                 WINED3D_LIGHT_POINT => {
-                    (*ls).set_point_light_count((*ls).point_light_count() + 1 as uint32_t);
-                    current_block_28 = 4775909272756257391;
+                    (*ls).set_point_light_count((*ls).point_light_count() + 1);
                 }
                 WINED3D_LIGHT_SPOT => {
-                    (*ls).set_spot_light_count((*ls).spot_light_count() + 1 as uint32_t);
-                    current_block_28 = 4775909272756257391;
+                    (*ls).set_spot_light_count((*ls).spot_light_count() + 1);
                 }
                 WINED3D_LIGHT_PARALLELPOINT => {
                     (*ls).set_parallel_point_light_count(
-                        (*ls).parallel_point_light_count() + 1 as uint32_t,
+                        (*ls).parallel_point_light_count() + 1,
                     );
-                    current_block_28 = 4775909272756257391;
                 }
                 _ => {
-                    FIXME!(
-                        "Unhandled light type %#x.\n",
-                        (*light_iter).OriginalParms.type_ as ::core::ffi::c_uint
-                    );
-                    current_block_28 = 10048703153582371463;
+                    WINE_FIXME!("Unhandled light type %#x.\n", (*light_iter).OriginalParms.type_ as ::core::ffi::c_uint);
+                    skip = true;
                 }
             }
-            match current_block_28 {
-                10048703153582371463 => {}
-                _ => {
-                    let fresh16 = index;
-                    index = index.wrapping_add(1);
-                    lights[fresh16 as usize] = light_iter;
-                    if index == WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS as ::core::ffi::c_uint {
-                        break;
-                    }
+            if !skip {
+                lights[index as usize] = light_iter;
+                index = index.wrapping_add(1);
+                if index == WINED3D_MAX_SOFTWARE_ACTIVE_LIGHTS as ::core::ffi::c_uint {
+                    break;
                 }
             }
         }
         light_iter = (rb_next(&raw mut (*light_iter).entry) as *mut ::core::ffi::c_char)
-            .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize))
-            as *mut wined3d_light_info;
+            .offset(-(core::mem::offset_of!(wined3d_light_info, entry) as isize)) as *mut wined3d_light_info;
     }
+
     light_count = index;
     i = 0 as ::core::ffi::c_uint;
     index = 0 as ::core::ffi::c_uint;
     while i < light_count {
         light_info = lights[i as usize];
-        if !((*light_info).OriginalParms.type_ as ::core::ffi::c_uint
-            != WINED3D_LIGHT_DIRECTIONAL as ::core::ffi::c_uint)
+        if (*light_info).OriginalParms.type_ as ::core::ffi::c_uint
+            == WINED3D_LIGHT_DIRECTIONAL as ::core::ffi::c_uint
         {
             light = (&raw mut (*ls).lights as *mut light_transformed).offset(index as isize)
                 as *mut light_transformed;
@@ -4261,8 +4489,7 @@ unsafe extern "C" fn init_transformed_lights(
                 &raw mut vec4,
                 &raw const (*light_info).constants.direction,
                 (&raw const (*state).transforms as *const wined3d_matrix)
-                    .offset(WINED3D_TS_VIEW as ::core::ffi::c_int as isize)
-                    as *const wined3d_matrix,
+                    .offset(WINED3D_TS_VIEW as isize) as *const wined3d_matrix,
             );
             (*light).direction = *(&raw mut vec4 as *mut wined3d_vec3);
             wined3d_vec3_normalise(&raw mut (*light).direction);
@@ -4273,11 +4500,12 @@ unsafe extern "C" fn init_transformed_lights(
         }
         i = i.wrapping_add(1);
     }
+
     i = 0 as ::core::ffi::c_uint;
     while i < light_count {
         light_info = lights[i as usize];
-        if !((*light_info).OriginalParms.type_ as ::core::ffi::c_uint
-            != WINED3D_LIGHT_POINT as ::core::ffi::c_uint)
+        if (*light_info).OriginalParms.type_ as ::core::ffi::c_uint
+            == WINED3D_LIGHT_POINT as ::core::ffi::c_uint
         {
             light = (&raw mut (*ls).lights as *mut light_transformed).offset(index as isize)
                 as *mut light_transformed;
@@ -4285,8 +4513,7 @@ unsafe extern "C" fn init_transformed_lights(
                 &raw mut (*light).position,
                 &raw const (*light_info).constants.position,
                 (&raw const (*state).transforms as *const wined3d_matrix)
-                    .offset(WINED3D_TS_VIEW as ::core::ffi::c_int as isize)
-                    as *const wined3d_matrix,
+                    .offset(WINED3D_TS_VIEW as isize) as *const wined3d_matrix,
             );
             (*light).range = (*light_info).OriginalParms.range;
             (*light).c_att = (*light_info).OriginalParms.attenuation0;
@@ -4299,11 +4526,12 @@ unsafe extern "C" fn init_transformed_lights(
         }
         i = i.wrapping_add(1);
     }
+
     i = 0 as ::core::ffi::c_uint;
     while i < light_count {
         light_info = lights[i as usize];
-        if !((*light_info).OriginalParms.type_ as ::core::ffi::c_uint
-            != WINED3D_LIGHT_SPOT as ::core::ffi::c_uint)
+        if (*light_info).OriginalParms.type_ as ::core::ffi::c_uint
+            == WINED3D_LIGHT_SPOT as ::core::ffi::c_uint
         {
             light = (&raw mut (*ls).lights as *mut light_transformed).offset(index as isize)
                 as *mut light_transformed;
@@ -4311,15 +4539,13 @@ unsafe extern "C" fn init_transformed_lights(
                 &raw mut (*light).position,
                 &raw const (*light_info).constants.position,
                 (&raw const (*state).transforms as *const wined3d_matrix)
-                    .offset(WINED3D_TS_VIEW as ::core::ffi::c_int as isize)
-                    as *const wined3d_matrix,
+                    .offset(WINED3D_TS_VIEW as isize) as *const wined3d_matrix,
             );
             wined3d_vec4_transform(
                 &raw mut vec4,
                 &raw const (*light_info).constants.direction,
                 (&raw const (*state).transforms as *const wined3d_matrix)
-                    .offset(WINED3D_TS_VIEW as ::core::ffi::c_int as isize)
-                    as *const wined3d_matrix,
+                    .offset(WINED3D_TS_VIEW as isize) as *const wined3d_matrix,
             );
             (*light).direction = *(&raw mut vec4 as *mut wined3d_vec3);
             wined3d_vec3_normalise(&raw mut (*light).direction);
@@ -4337,11 +4563,12 @@ unsafe extern "C" fn init_transformed_lights(
         }
         i = i.wrapping_add(1);
     }
+
     i = 0 as ::core::ffi::c_uint;
     while i < light_count {
         light_info = lights[i as usize];
-        if !((*light_info).OriginalParms.type_ as ::core::ffi::c_uint
-            != WINED3D_LIGHT_PARALLELPOINT as ::core::ffi::c_uint)
+        if (*light_info).OriginalParms.type_ as ::core::ffi::c_uint
+            == WINED3D_LIGHT_PARALLELPOINT as ::core::ffi::c_uint
         {
             light = (&raw mut (*ls).lights as *mut light_transformed).offset(index as isize)
                 as *mut light_transformed;
@@ -4349,8 +4576,7 @@ unsafe extern "C" fn init_transformed_lights(
                 &raw mut vec4,
                 &raw const (*light_info).constants.position,
                 (&raw const (*state).transforms as *const wined3d_matrix)
-                    .offset(WINED3D_TS_VIEW as ::core::ffi::c_int as isize)
-                    as *const wined3d_matrix,
+                    .offset(WINED3D_TS_VIEW as isize) as *const wined3d_matrix,
             );
             *(&raw mut (*light).position as *mut wined3d_vec3) =
                 *(&raw mut vec4 as *mut wined3d_vec3);
@@ -4409,20 +4635,52 @@ unsafe extern "C" fn update_light_diffuse_specular(
 unsafe extern "C" fn light_set_vertex_data(
     ls: *mut lights_settings,
     position: *const wined3d_vec4,
+    blendweights: *const ::core::ffi::c_float,
 ) {
-    if ((*ls).fog_mode() as i32) as u32 == WINED3D_FOG_NONE && (*ls).lighting() == 0 {
+    let mut m: wined3d_matrix = wined3d_matrix {
+        _11: 0.,
+        _12: 0.,
+        _13: 0.,
+        _14: 0.,
+        _21: 0.,
+        _22: 0.,
+        _23: 0.,
+        _24: 0.,
+        _31: 0.,
+        _32: 0.,
+        _33: 0.,
+        _34: 0.,
+        _41: 0.,
+        _42: 0.,
+        _43: 0.,
+        _44: 0.,
+    };
+    if ((*ls).fog_mode() as ::core::ffi::c_int) as u32 == WINED3D_FOG_NONE
+        && (*ls).lighting() == 0
+    {
         return;
     }
-
-    wined3d_vec4_transform(
-        core::ptr::addr_of_mut!((*ls).position_transformed),
-        position,
-        core::ptr::addr_of_mut!((*ls).modelview_matrix),
+    get_blended_matrix(
+        &raw mut m,
+        (*ls).vertexblends() as ::core::ffi::c_uint,
+        &raw mut (*ls).modelview_matrix as *mut wined3d_matrix,
+        blendweights as *const ::core::ffi::c_float,
     );
+    wined3d_vec4_transform(&raw mut (*ls).position_transformed, position, &raw mut m);
     wined3d_vec3_scale(
-        core::ptr::addr_of_mut!((*ls).position_transformed) as *mut wined3d_vec3,
+        &raw mut (*ls).position_transformed as *mut wined3d_vec3,
         1.0f32 / (*ls).position_transformed.w,
     );
+    if (*ls).lighting() as ::core::ffi::c_int != 0
+        && (*ls).have_normals() as ::core::ffi::c_int != 0
+    {
+        get_blended_matrix(
+            &raw mut (*ls).normal_matrix_blended,
+            (*ls).vertexblends() as ::core::ffi::c_uint,
+            &raw mut (*ls).normal_matrix as *mut wined3d_matrix,
+            blendweights as *const ::core::ffi::c_float,
+        );
+    }
 }
 
 unsafe extern "C" fn compute_light(
@@ -4431,136 +4689,155 @@ unsafe extern "C" fn compute_light(
     specular: *mut wined3d_color,
     ls: *mut lights_settings,
     normal: *const wined3d_vec3,
-    material_shininess: f32,
+    material_shininess: core::ffi::c_float,
 ) {
-    let mut position_transformed_normalised: wined3d_vec3 = wined3d_vec3 { x: 0.0, y: 0.0, z: 0.0 };
-    let mut normal_transformed: wined3d_vec3 = wined3d_vec3 { x: 0.0, y: 0.0, z: 0.0 };
-    let mut light: *const light_transformed = core::ptr::null::<light_transformed>();
-    let mut dir: wined3d_vec3 = wined3d_vec3 { x: 0.0, y: 0.0, z: 0.0 };
-    let mut dst: wined3d_vec3 = wined3d_vec3 { x: 0.0, y: 0.0, z: 0.0 };
-    let mut i: u32 = 0;
-    let mut index: u32 = 0;
-    let mut att: f32 = 0.0;
+    let mut position_transformed_normalised: wined3d_vec3 = core::ptr::read(
+        core::ptr::addr_of!((*ls).position_transformed) as *const wined3d_vec3,
+    );
+    wined3d_vec3_normalise(core::ptr::addr_of_mut!(position_transformed_normalised));
 
-    position_transformed_normalised = *(&raw mut (*ls).position_transformed as *const wined3d_vec3);
-    wined3d_vec3_normalise(&raw mut position_transformed_normalised);
+    let mut normal_transformed: wined3d_vec3 = wined3d_vec3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let mut light: *const light_transformed = core::ptr::null();
+    let mut dir: wined3d_vec3 = wined3d_vec3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let mut dst: wined3d_vec3 = wined3d_vec3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let mut i: core::ffi::c_uint = 0;
+    let mut index: core::ffi::c_uint = 0;
+    let mut att: core::ffi::c_float = 0.0;
 
     if !normal.is_null() {
-        wined3d_vec3_transform(&raw mut normal_transformed, normal, &raw mut (*ls).normal_matrix);
+        wined3d_vec3_transform(
+            core::ptr::addr_of_mut!(normal_transformed),
+            normal,
+            core::ptr::addr_of!((*ls).normal_matrix_blended),
+        );
         if (*ls).normalise() != 0 {
-            wined3d_vec3_normalise(&raw mut normal_transformed);
+            wined3d_vec3_normalise(core::ptr::addr_of_mut!(normal_transformed));
         }
     }
 
-    (*diffuse).a = 0.0f32;
-    (*diffuse).b = (*diffuse).a;
-    (*diffuse).g = (*diffuse).b;
-    (*diffuse).r = (*diffuse).g;
+    (*diffuse).r = 0.0;
+    (*diffuse).g = 0.0;
+    (*diffuse).b = 0.0;
+    (*diffuse).a = 0.0;
     *specular = *diffuse;
     *ambient = (*ls).ambient_light;
 
     index = 0;
     i = 0;
-    while i < (*ls).directional_light_count() as u32 {
-        light = (&raw mut (*ls).lights as *mut light_transformed).offset(index as isize) as *mut light_transformed;
+    while i < (*ls).directional_light_count() as core::ffi::c_uint {
+        light = (core::ptr::addr_of_mut!((*ls).lights) as *mut light_transformed)
+            .offset(index as isize) as *const light_transformed;
 
-        wined3d_color_rgb_mul_add(ambient, &raw const (*light).ambient, 1.0f32);
+        wined3d_color_rgb_mul_add(ambient, core::ptr::addr_of!((*light).ambient), 1.0);
         if !normal.is_null() {
             update_light_diffuse_specular(
                 diffuse,
                 specular,
-                &raw const (*light).direction,
-                1.0f32,
+                core::ptr::addr_of!((*light).direction),
+                1.0,
                 material_shininess,
-                &raw mut normal_transformed,
-                &raw mut position_transformed_normalised,
+                core::ptr::addr_of_mut!(normal_transformed),
+                core::ptr::addr_of_mut!(position_transformed_normalised),
                 light,
                 ls,
             );
         }
-        i = i.wrapping_add(1);
-        index = index.wrapping_add(1);
+        i += 1;
+        index += 1;
     }
 
     i = 0;
-    while i < (*ls).point_light_count() as u32 {
+    while i < (*ls).point_light_count() as core::ffi::c_uint {
         'body: {
-            light = (&raw mut (*ls).lights as *mut light_transformed).offset(index as isize) as *mut light_transformed;
+            light = (core::ptr::addr_of_mut!((*ls).lights) as *mut light_transformed)
+                .offset(index as isize) as *const light_transformed;
             dir.x = (*light).position.x - (*ls).position_transformed.x;
             dir.y = (*light).position.y - (*ls).position_transformed.y;
             dir.z = (*light).position.z - (*ls).position_transformed.z;
 
-            dst.z = wined3d_vec3_dot(&raw mut dir, &raw mut dir);
+            dst.z = wined3d_vec3_dot(core::ptr::addr_of!(dir), core::ptr::addr_of!(dir));
             dst.y = sqrtf(dst.z);
-            dst.x = 1.0f32;
+            dst.x = 1.0;
             if (*ls).legacy_lighting() != 0 {
                 dst.y = ((*light).range - dst.y) / (*light).range;
-                if !(dst.y > 0.0f32) {
+                if !(dst.y > 0.0) {
                     break 'body;
                 }
                 dst.z = dst.y * dst.y;
-            } else {
-                if !(dst.y <= (*light).range) {
-                    break 'body;
-                }
+            } else if !(dst.y <= (*light).range) {
+                break 'body;
             }
             att = dst.x * (*light).c_att + dst.y * (*light).l_att + dst.z * (*light).q_att;
             if (*ls).legacy_lighting() == 0 {
-                att = 1.0f32 / att;
+                att = 1.0 / att;
             }
 
-            wined3d_color_rgb_mul_add(ambient, &raw const (*light).ambient, att);
+            wined3d_color_rgb_mul_add(ambient, core::ptr::addr_of!((*light).ambient), att);
             if !normal.is_null() {
-                wined3d_vec3_normalise(&raw mut dir);
+                wined3d_vec3_normalise(core::ptr::addr_of_mut!(dir));
                 update_light_diffuse_specular(
                     diffuse,
                     specular,
-                    &raw mut dir,
+                    core::ptr::addr_of!(dir),
                     att,
                     material_shininess,
-                    &raw mut normal_transformed,
-                    &raw mut position_transformed_normalised,
+                    core::ptr::addr_of_mut!(normal_transformed),
+                    core::ptr::addr_of_mut!(position_transformed_normalised),
                     light,
                     ls,
                 );
             }
         }
-        i = i.wrapping_add(1);
-        index = index.wrapping_add(1);
+        i += 1;
+        index += 1;
     }
 
     i = 0;
-    while i < (*ls).spot_light_count() as u32 {
+    while i < (*ls).spot_light_count() as core::ffi::c_uint {
         'body: {
-            let mut t: f32 = 0.0;
-
-            light = (&raw mut (*ls).lights as *mut light_transformed).offset(index as isize) as *mut light_transformed;
+            let mut t: core::ffi::c_float;
+            light = (core::ptr::addr_of_mut!((*ls).lights) as *mut light_transformed)
+                .offset(index as isize) as *const light_transformed;
 
             dir.x = (*light).position.x - (*ls).position_transformed.x;
             dir.y = (*light).position.y - (*ls).position_transformed.y;
             dir.z = (*light).position.z - (*ls).position_transformed.z;
 
-            dst.z = wined3d_vec3_dot(&raw mut dir, &raw mut dir);
+            dst.z = wined3d_vec3_dot(core::ptr::addr_of!(dir), core::ptr::addr_of!(dir));
             dst.y = sqrtf(dst.z);
-            dst.x = 1.0f32;
+            dst.x = 1.0;
 
             if (*ls).legacy_lighting() != 0 {
                 dst.y = ((*light).range - dst.y) / (*light).range;
-                if !(dst.y > 0.0f32) {
+                if !(dst.y > 0.0) {
                     break 'body;
                 }
                 dst.z = dst.y * dst.y;
-            } else {
-                if !(dst.y <= (*light).range) {
-                    break 'body;
-                }
+            } else if !(dst.y <= (*light).range) {
+                break 'body;
             }
-            wined3d_vec3_normalise(&raw mut dir);
-            t = -wined3d_vec3_dot(&raw mut dir, &raw const (*light).direction);
+
+            wined3d_vec3_normalise(core::ptr::addr_of_mut!(dir));
+            t = -wined3d_vec3_dot(
+                core::ptr::addr_of!(dir),
+                core::ptr::addr_of!((*light).direction),
+            );
             if t > (*light).cos_htheta {
-                att = 1.0f32;
+                att = 1.0;
             } else if t <= (*light).cos_hphi {
-                att = 0.0f32;
+                att = 0.0;
             } else {
                 att = powf(
                     (t - (*light).cos_hphi) / ((*light).cos_htheta - (*light).cos_hphi),
@@ -4575,46 +4852,47 @@ unsafe extern "C" fn compute_light(
                 att /= t;
             }
 
-            wined3d_color_rgb_mul_add(ambient, &raw const (*light).ambient, att);
+            wined3d_color_rgb_mul_add(ambient, core::ptr::addr_of!((*light).ambient), att);
 
             if !normal.is_null() {
                 update_light_diffuse_specular(
                     diffuse,
                     specular,
-                    &raw mut dir,
+                    core::ptr::addr_of!(dir),
                     att,
                     material_shininess,
-                    &raw mut normal_transformed,
-                    &raw mut position_transformed_normalised,
+                    core::ptr::addr_of_mut!(normal_transformed),
+                    core::ptr::addr_of_mut!(position_transformed_normalised),
                     light,
                     ls,
                 );
             }
         }
-        i = i.wrapping_add(1);
-        index = index.wrapping_add(1);
+        i += 1;
+        index += 1;
     }
 
     i = 0;
-    while i < (*ls).parallel_point_light_count() as u32 {
-        light = (&raw mut (*ls).lights as *mut light_transformed).offset(index as isize) as *mut light_transformed;
+    while i < (*ls).parallel_point_light_count() as core::ffi::c_uint {
+        light = (core::ptr::addr_of_mut!((*ls).lights) as *mut light_transformed)
+            .offset(index as isize) as *const light_transformed;
 
-        wined3d_color_rgb_mul_add(ambient, &raw const (*light).ambient, 1.0f32);
+        wined3d_color_rgb_mul_add(ambient, core::ptr::addr_of!((*light).ambient), 1.0);
         if !normal.is_null() {
             update_light_diffuse_specular(
                 diffuse,
                 specular,
-                &raw const (*light).position as *const wined3d_vec3,
-                1.0f32,
+                core::ptr::addr_of!((*light).position) as *const wined3d_vec3,
+                1.0,
                 material_shininess,
-                &raw mut normal_transformed,
-                &raw mut position_transformed_normalised,
+                core::ptr::addr_of_mut!(normal_transformed),
+                core::ptr::addr_of_mut!(position_transformed_normalised),
                 light,
                 ls,
             );
         }
-        i = i.wrapping_add(1);
-        index = index.wrapping_add(1);
+        i += 1;
+        index += 1;
     }
 }
 
@@ -4671,285 +4949,361 @@ unsafe extern "C" fn process_vertices_strided(
     flags: uint32_t,
     dst_fvf: uint32_t,
 ) -> HRESULT {
-    let mut diffuse_source: wined3d_material_color_source = core::mem::zeroed();
-    let mut specular_source: wined3d_material_color_source = core::mem::zeroed();
-    let mut ambient_source: wined3d_material_color_source = core::mem::zeroed();
-    let mut emissive_source: wined3d_material_color_source = core::mem::zeroed();
+    let mut diffuse_source: wined3d_material_color_source = WINED3D_MCS_MATERIAL;
+    let mut specular_source: wined3d_material_color_source = WINED3D_MCS_MATERIAL;
+    let mut ambient_source: wined3d_material_color_source = WINED3D_MCS_MATERIAL;
+    let mut emissive_source: wined3d_material_color_source = WINED3D_MCS_MATERIAL;
     let device_state: *const wined3d_state = (*(*device).cs).c.state;
-    let mut proj_mat: *const wined3d_matrix;
-    let mut view_mat: *const wined3d_matrix;
-    let mut world_mat: *const wined3d_matrix;
-    let mut material_specular_state_colour: *const wined3d_color;
-    let mut output_colour_format: *const wined3d_format;
-    static mut black: wined3d_color = wined3d_color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+    let mut proj_mat: *const wined3d_matrix = core::ptr::null();
+    let mut view_mat: *const wined3d_matrix = core::ptr::null();
+    let mut world_mat: [*const wined3d_matrix; 4] =
+        [core::ptr::null(); 4];
+    let mut material_specular_state_colour: *const wined3d_color = core::ptr::null();
+    let mut output_colour_format: *const wined3d_format = core::ptr::null();
+    static mut black: wined3d_color = wined3d_color { r: 0., g: 0., b: 0., a: 0. };
     let mut map_desc: wined3d_map_desc = core::mem::zeroed();
-    let mut r#box: wined3d_box = core::mem::zeroed();
+    let mut vertexblends: ::core::ffi::c_uint = 0;
+    let mut box_0: wined3d_box = core::mem::zeroed();
+    let mut mat: [wined3d_matrix; 4] = core::mem::zeroed();
     let mut vp: wined3d_viewport = core::mem::zeroed();
-    let mut texture_count: ::core::ffi::c_uint;
+    let mut texture_count: ::core::ffi::c_uint = 0;
     let mut ls: lights_settings = core::mem::zeroed();
-    let mut mat: wined3d_matrix = core::mem::zeroed();
-    let mut vertex_size: ::core::ffi::c_uint;
-    let mut do_clip: BOOL;
-    let mut lighting: BOOL;
-    let mut min_z: f32 = core::mem::zeroed();
-    let mut max_z: f32 = core::mem::zeroed();
-    let mut i: ::core::ffi::c_uint;
-    let mut dest_ptr: *mut BYTE;
-    let mut hr: HRESULT;
+    let mut vertex_size: ::core::ffi::c_uint = 0;
+    let mut do_clip: BOOL = 0;
+    let mut lighting: BOOL = 0;
+    let mut min_z: ::core::ffi::c_float = 0.;
+    let mut max_z: ::core::ffi::c_float = 0.;
+    let mut i: ::core::ffi::c_uint = 0;
+    let mut j: ::core::ffi::c_uint = 0;
+    let mut dest_ptr: *mut BYTE = core::ptr::null_mut();
+    let mut hr: HRESULT = 0;
 
     if (*stream_info).use_map & (1 << WINED3D_FFP_POSITION) == 0 {
-        ERR!("Source has no position mask.\n");
+        ERR!(b"Source has no position mask.\n\0".as_ptr() as PCHAR);
         return WINED3DERR_INVALIDCALL;
     }
 
     if (*state).rs[WINED3D_RS_CLIPPING as usize] != 0 {
         static mut warned: BOOL = (FALSE as i32);
-        /*
-         * The clipping code is not quite correct. Some things need
-         * to be checked against IDirect3DDevice3 (!), d3d8 and d3d9,
-         * so disable clipping for now.
-         * (The graphics in Half-Life are broken, and my processvertices
-         *  test crashes with IDirect3DDevice3)
-        do_clip = TRUE;
-         */
-        do_clip = (FALSE as i32);
+        do_clip = (FALSE) as BOOL;
         if warned == 0 {
             warned = (TRUE as i32);
+            FIXME!(b"Clipping is broken and disabled for now\n\0".as_ptr() as PCHAR);
         }
     } else {
-        do_clip = (FALSE as i32);
+        do_clip = (FALSE) as BOOL;
     }
 
     vertex_size = wined3d_get_flexible_vertex_size(dst_fvf);
-    r#box.left = (dwDestIndex as ::core::ffi::c_uint).wrapping_mul(vertex_size);
-    r#box.right = r#box.left.wrapping_add((dwCount as ::core::ffi::c_uint).wrapping_mul(vertex_size));
+    box_0.left = (dwDestIndex as ::core::ffi::c_uint).wrapping_mul(vertex_size) as UINT;
+    box_0.right = (box_0.left as ::core::ffi::c_uint)
+        .wrapping_add((dwCount as ::core::ffi::c_uint).wrapping_mul(vertex_size)) as UINT;
     hr = wined3d_resource_map(
-        core::ptr::addr_of_mut!((*dest).resource),
+        &raw mut (*dest).resource,
         0,
-        core::ptr::addr_of_mut!(map_desc),
-        core::ptr::addr_of_mut!(r#box),
+        &raw mut map_desc,
+        &raw mut box_0,
         WINED3D_MAP_WRITE,
     );
     if hr < 0 {
-        WARN!("Failed to map buffer, hr %#lx.\n", hr);
+        WARN!(b"Failed to map buffer, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         return hr;
     }
     dest_ptr = map_desc.data as *mut BYTE;
 
-    view_mat = (core::ptr::addr_of!((*state).transforms) as *const wined3d_matrix)
+    match (*state).rs[WINED3D_RS_VERTEXBLEND as usize] {
+        WINED3D_VBF_DISABLE | WINED3D_VBF_1WEIGHTS | WINED3D_VBF_2WEIGHTS | WINED3D_VBF_3WEIGHTS => {
+            vertexblends = (*state).rs[WINED3D_RS_VERTEXBLEND as usize];
+        }
+        _ => {
+            FIXME!(b"Unsupported vertex blending: %d\n\0".as_ptr() as PCHAR,
+                (*state).rs[WINED3D_RS_VERTEXBLEND as usize]);
+        }
+    }
+    if vertexblends != 0
+        && ((*stream_info).use_map & (1 << WINED3D_FFP_BLENDINDICES)) != 0
+    {
+        FIXME!(b"Indexed vertex blending is not supported.\n\0".as_ptr() as PCHAR);
+        vertexblends = 0;
+    }
+    if vertexblends != 0
+        && ((*stream_info).use_map & (1 << WINED3D_FFP_BLENDWEIGHT)) == 0
+    {
+        ERR!(b"Vertex blend without blend weights.\n\0".as_ptr() as PCHAR);
+        vertexblends = 0;
+    }
+
+    view_mat = (&raw const (*state).transforms as *const wined3d_matrix)
         .offset(WINED3D_TS_VIEW as isize);
-    proj_mat = (core::ptr::addr_of!((*state).transforms) as *const wined3d_matrix)
+    proj_mat = (&raw const (*state).transforms as *const wined3d_matrix)
         .offset(WINED3D_TS_PROJECTION as isize);
-    world_mat = (core::ptr::addr_of!((*state).transforms) as *const wined3d_matrix)
-        .offset(WINED3D_TS_WORLD as isize);
+    i = 0;
+    while i < vertexblends + 1 {
+        world_mat[i as usize] = (&raw const (*state).transforms as *const wined3d_matrix)
+            .offset(WINED3D_TS_WORLD_MATRIX!(i) as isize);
+        i = i.wrapping_add(1);
+    }
+
+    TRACE!(b"View mat:\n\0".as_ptr() as PCHAR);
+    TRACE!(b"%.8e %.8e %.8e %.8e\n\0".as_ptr() as PCHAR,
+        (*view_mat)._11 as f64, (*view_mat)._12 as f64, (*view_mat)._13 as f64, (*view_mat)._14 as f64);
+    TRACE!(b"%.8e %.8e %.8e %.8e\n\0".as_ptr() as PCHAR,
+        (*view_mat)._21 as f64, (*view_mat)._22 as f64, (*view_mat)._23 as f64, (*view_mat)._24 as f64);
+    TRACE!(b"%.8e %.8e %.8e %.8e\n\0".as_ptr() as PCHAR,
+        (*view_mat)._31 as f64, (*view_mat)._32 as f64, (*view_mat)._33 as f64, (*view_mat)._34 as f64);
+    TRACE!(b"%.8e %.8e %.8e %.8e\n\0".as_ptr() as PCHAR,
+        (*view_mat)._41 as f64, (*view_mat)._42 as f64, (*view_mat)._43 as f64, (*view_mat)._44 as f64);
+    TRACE!(b"Proj mat:\n\0".as_ptr() as PCHAR);
+    TRACE!(b"%.8e %.8e %.8e %.8e\n\0".as_ptr() as PCHAR,
+        (*proj_mat)._11 as f64, (*proj_mat)._12 as f64, (*proj_mat)._13 as f64, (*proj_mat)._14 as f64);
+    TRACE!(b"%.8e %.8e %.8e %.8e\n\0".as_ptr() as PCHAR,
+        (*proj_mat)._21 as f64, (*proj_mat)._22 as f64, (*proj_mat)._23 as f64, (*proj_mat)._24 as f64);
+    TRACE!(b"%.8e %.8e %.8e %.8e\n\0".as_ptr() as PCHAR,
+        (*proj_mat)._31 as f64, (*proj_mat)._32 as f64, (*proj_mat)._33 as f64, (*proj_mat)._34 as f64);
+    TRACE!(b"%.8e %.8e %.8e %.8e\n\0".as_ptr() as PCHAR,
+        (*proj_mat)._41 as f64, (*proj_mat)._42 as f64, (*proj_mat)._43 as f64, (*proj_mat)._44 as f64);
+
+    i = 0;
+    while i < vertexblends + 1 {
+        i = i.wrapping_add(1);
+    }
 
     /* Get the viewport */
-    wined3d_device_context_get_viewports(core::ptr::addr_of!((*(*device).cs).c), core::ptr::null_mut(), core::ptr::addr_of_mut!(vp));
+    wined3d_device_context_get_viewports(&raw mut (*(*device).cs).c, core::ptr::null_mut(), &raw mut vp);
 
-    multiply_matrix(core::ptr::addr_of_mut!(mat), view_mat, world_mat);
-    multiply_matrix(core::ptr::addr_of_mut!(mat), proj_mat, core::ptr::addr_of!(mat));
+    i = 0;
+    while i < vertexblends + 1 {
+        multiply_matrix(
+            (&raw mut mat as *mut wined3d_matrix).offset(i as isize),
+            view_mat,
+            world_mat[i as usize],
+        );
+        multiply_matrix(
+            (&raw mut mat as *mut wined3d_matrix).offset(i as isize),
+            proj_mat,
+            (&raw mut mat as *mut wined3d_matrix).offset(i as isize),
+        );
+        i = i.wrapping_add(1);
+    }
 
     texture_count = ((dst_fvf & WINED3DFVF_TEXCOUNT_MASK) >> WINED3DFVF_TEXCOUNT_SHIFT) as ::core::ffi::c_uint;
 
     lighting = (((*state).rs[WINED3D_RS_LIGHTING as usize] != 0)
-        && ((dst_fvf & (WINED3DFVF_DIFFUSE | WINED3DFVF_SPECULAR)) != 0)) as ::core::ffi::c_int as BOOL;
+        && ((dst_fvf & (WINED3DFVF_DIFFUSE | WINED3DFVF_SPECULAR)) != 0))
+        as ::core::ffi::c_int as BOOL;
     wined3d_get_material_colour_source(
-        core::ptr::addr_of_mut!(diffuse_source),
-        core::ptr::addr_of_mut!(emissive_source),
-        core::ptr::addr_of_mut!(ambient_source),
-        core::ptr::addr_of_mut!(specular_source),
+        &raw mut diffuse_source,
+        &raw mut emissive_source,
+        &raw mut ambient_source,
+        &raw mut specular_source,
         device_state,
     );
-    output_colour_format = wined3d_get_format((*device).adapter, WINED3DFMT_B8G8R8A8_UNORM, 0);
+    output_colour_format = wined3d_get_format(
+        (*device).adapter,
+        WINED3DFMT_B8G8R8A8_UNORM,
+        0,
+    );
     material_specular_state_colour = if (*state).rs[WINED3D_RS_SPECULARENABLE as usize] != 0 {
-        core::ptr::addr_of!((*state).material.specular)
+        &raw const (*state).material.specular
     } else {
-        core::ptr::addr_of!(black)
+        &raw const black
     };
     init_transformed_lights(
-        core::ptr::addr_of_mut!(ls),
+        &raw mut ls,
         state,
-        (((*(*device).adapter).d3d_info.wined3d_creation_flags) & WINED3D_LEGACY_FFP_LIGHTING) as BOOL,
+        (((*(*device).adapter).d3d_info.wined3d_creation_flags & WINED3D_LEGACY_FFP_LIGHTING) as BOOL),
         lighting,
+        vertexblends,
+        (((*stream_info).use_map as ::core::ffi::c_uint
+            & (1 << WINED3D_FFP_NORMAL)) as BOOL),
     );
 
-    wined3d_viewport_get_z_range(core::ptr::addr_of_mut!(vp), core::ptr::addr_of_mut!(min_z), core::ptr::addr_of_mut!(max_z));
+    wined3d_viewport_get_z_range(&raw mut vp, &raw mut min_z, &raw mut max_z);
 
     i = 0;
     while i < dwCount {
         let position_element: *const wined3d_stream_info_element =
-            (core::ptr::addr_of!((*stream_info).elements) as *const wined3d_stream_info_element)
+            (&raw const (*stream_info).elements as *const wined3d_stream_info_element)
                 .offset(WINED3D_FFP_POSITION as isize);
-        let p: *const f32 = (*position_element)
+        let p: *const ::core::ffi::c_float = (*position_element)
             .data
             .addr
-            .offset(i.wrapping_mul((*position_element).stride) as isize) as *const f32;
+            .offset(i.wrapping_mul((*position_element).stride) as isize)
+            as *mut BYTE as *const ::core::ffi::c_float;
         let mut ambient: wined3d_color = core::mem::zeroed();
         let mut diffuse: wined3d_color = core::mem::zeroed();
         let mut specular: wined3d_color = core::mem::zeroed();
         let mut position: wined3d_vec4 = core::mem::zeroed();
-        let mut tex_index: ::core::ffi::c_uint;
+        let mut m: wined3d_matrix = core::mem::zeroed();
+        let mut tex_index: ::core::ffi::c_uint = 0;
+        let mut blendweights: [::core::ffi::c_float; 4] =
+            [0.; 4];
 
+        if vertexblends != 0 {
+            let weight_element: *const wined3d_stream_info_element =
+                (&raw const (*stream_info).elements as *const wined3d_stream_info_element)
+                    .offset(WINED3D_FFP_BLENDWEIGHT as isize);
+            let w: *const ::core::ffi::c_float = (*weight_element)
+                .data
+                .addr
+                .offset(i.wrapping_mul((*weight_element).stride) as isize)
+                as *mut BYTE as *const ::core::ffi::c_float;
+
+            blendweights[vertexblends as usize] = 1.0f32;
+            j = 0;
+            while j < vertexblends {
+                blendweights[j as usize] = *w.offset(j as isize);
+                blendweights[vertexblends as usize] -= *w.offset(j as isize);
+                j = j.wrapping_add(1);
+            }
+        }
         position.x = *p.offset(0 as isize);
         position.y = *p.offset(1 as isize);
         position.z = *p.offset(2 as isize);
         position.w = 1.0f32;
 
-        light_set_vertex_data(core::ptr::addr_of_mut!(ls), core::ptr::addr_of_mut!(position));
+        light_set_vertex_data(
+            &raw mut ls,
+            &raw const position,
+            &raw const blendweights as *const ::core::ffi::c_float,
+        );
 
         if ((dst_fvf & WINED3DFVF_POSITION_MASK) == WINED3DFVF_XYZ)
             || ((dst_fvf & WINED3DFVF_POSITION_MASK) == WINED3DFVF_XYZRHW)
         {
-            /* The position first */
-            let mut x: f32;
-            let mut y: f32;
-            let mut z: f32;
-            let mut rhw: f32;
+            let mut x: ::core::ffi::c_float = 0.;
+            let mut y: ::core::ffi::c_float = 0.;
+            let mut z: ::core::ffi::c_float = 0.;
+            let mut rhw: ::core::ffi::c_float = 0.;
 
-            /* Multiplication with world, view and projection matrix. */
-            x = (*p.offset(0 as isize) * mat._11)
-                + (*p.offset(1 as isize) * mat._21)
-                + (*p.offset(2 as isize) * mat._31)
-                + mat._41;
-            y = (*p.offset(0 as isize) * mat._12)
-                + (*p.offset(1 as isize) * mat._22)
-                + (*p.offset(2 as isize) * mat._32)
-                + mat._42;
-            z = (*p.offset(0 as isize) * mat._13)
-                + (*p.offset(1 as isize) * mat._23)
-                + (*p.offset(2 as isize) * mat._33)
-                + mat._43;
-            rhw = (*p.offset(0 as isize) * mat._14)
-                + (*p.offset(1 as isize) * mat._24)
-                + (*p.offset(2 as isize) * mat._34)
-                + mat._44;
+            TRACE!(b"In: ( %06.2f %06.2f %06.2f )\n\0".as_ptr() as PCHAR,
+                *p.offset(0 as isize) as f64,
+                *p.offset(1 as isize) as f64,
+                *p.offset(2 as isize) as f64);
 
-            /* WARNING: The following things are taken from d3d7 and were not yet checked
-             * against d3d8 or d3d9!
-             */
+            get_blended_matrix(
+                &raw mut m,
+                vertexblends,
+                &raw const mat as *const wined3d_matrix,
+                &raw const blendweights as *const ::core::ffi::c_float,
+            );
+            x = *p.offset(0 as isize) * m._11
+                + *p.offset(1 as isize) * m._21
+                + *p.offset(2 as isize) * m._31
+                + m._41;
+            y = *p.offset(0 as isize) * m._12
+                + *p.offset(1 as isize) * m._22
+                + *p.offset(2 as isize) * m._32
+                + m._42;
+            z = *p.offset(0 as isize) * m._13
+                + *p.offset(1 as isize) * m._23
+                + *p.offset(2 as isize) * m._33
+                + m._43;
+            rhw = *p.offset(0 as isize) * m._14
+                + *p.offset(1 as isize) * m._24
+                + *p.offset(2 as isize) * m._34
+                + m._44;
 
-            /* Clipping conditions: From msdn
-             *
-             * A vertex is clipped if it does not match the following requirements
-             * -rhw < x <= rhw
-             * -rhw < y <= rhw
-             *    0 < z <= rhw
-             *    0 < rhw ( Not in d3d7, but tested in d3d7)
-             *
-             * If clipping is on is determined by the D3DVOP_CLIP flag in D3D7, and
-             * by the D3DRS_CLIPPING in D3D9(according to the msdn, not checked)
-             *
-             */
+            TRACE!(b"x=%f y=%f z=%f rhw=%f\n\0".as_ptr() as PCHAR,
+                x as f64, y as f64, z as f64, rhw as f64);
 
             if do_clip == 0
-                || (-rhw - (eps as f32) < x
-                    && -rhw - (eps as f32) < y
-                    && -(eps as f32) < z
-                    && x <= rhw + (eps as f32)
-                    && y <= rhw + (eps as f32)
-                    && z <= rhw + (eps as f32)
-                    && rhw > (eps as f32))
+                || (-rhw - eps < x
+                    && -rhw - eps < y
+                    && -eps < z
+                    && x <= rhw + eps
+                    && y <= rhw + eps
+                    && z <= rhw + eps
+                    && rhw > eps)
             {
-                /* "Normal" viewport transformation (not clipped)
-                 * 1) The values are divided by rhw
-                 * 2) The y axis is negative, so multiply it with -1
-                 * 3) Screen coordinates go from -(Width/2) to +(Width/2) and
-                 *    -(Height/2) to +(Height/2). The z range is MinZ to MaxZ
-                 * 4) Multiply x with Width/2 and add Width/2
-                 * 5) The same for the height
-                 * 6) Add the viewpoint X and Y to the 2D coordinates and
-                 *    The minimum Z value to z
-                 * 7) rhw = 1 / rhw Reciprocal of Homogeneous W....
-                 *
-                 * Well, basically it's simply a linear transformation into viewport
-                 * coordinates
-                 */
-
                 x /= rhw;
                 y /= rhw;
                 z /= rhw;
 
-                y *= -(1 as f32);
+                y *= (-(1)) as ::core::ffi::c_float;
 
-                x *= vp.width / (2 as f32);
-                y *= vp.height / (2 as f32);
+                x *= vp.width / (2 as ::core::ffi::c_float);
+                y *= vp.height / (2 as ::core::ffi::c_float);
                 z *= max_z - min_z;
 
-                x += vp.width / (2 as f32) + vp.x;
-                y += vp.height / (2 as f32) + vp.y;
+                x += vp.width / (2 as ::core::ffi::c_float) + vp.x;
+                y += vp.height / (2 as ::core::ffi::c_float) + vp.y;
                 z += min_z;
 
-                rhw = (1 as f32) / rhw;
+                rhw = (1 as ::core::ffi::c_float) / rhw;
             } else {
-                /* That vertex got clipped
-                 * Contrary to OpenGL it is not dropped completely, it just
-                 * undergoes a different calculation.
-                 */
+                TRACE!(b"Vertex got clipped\n\0".as_ptr() as PCHAR);
                 x += rhw;
                 y += rhw;
 
-                x /= 2 as f32;
-                y /= 2 as f32;
-
-                /* Msdn mentions that Direct3D9 keeps a list of clipped vertices
-                 * outside of the main vertex buffer memory. That needs some more
-                 * investigation...
-                 */
+                x /= 2 as ::core::ffi::c_float;
+                y /= 2 as ::core::ffi::c_float;
             }
 
-            *(dest_ptr as *mut f32).offset(0 as isize) = x;
-            *(dest_ptr as *mut f32).offset(1 as isize) = y;
-            *(dest_ptr as *mut f32).offset(2 as isize) = z;
-            *(dest_ptr as *mut f32).offset(3 as isize) = rhw; /* SIC, see ddraw test! */
+            TRACE!(b"Writing (%f %f %f) %f\n\0".as_ptr() as PCHAR,
+                x as f64, y as f64, z as f64, rhw as f64);
+
+            *(dest_ptr as *mut ::core::ffi::c_float).offset(0 as isize) = x;
+            *(dest_ptr as *mut ::core::ffi::c_float).offset(1 as isize) = y;
+            *(dest_ptr as *mut ::core::ffi::c_float).offset(2 as isize) = z;
+            *(dest_ptr as *mut ::core::ffi::c_float).offset(3 as isize) = rhw;
 
             dest_ptr = dest_ptr.offset(
-                ((3 as usize).wrapping_mul(core::mem::size_of::<f32>())) as isize,
+                (3 as usize)
+                    .wrapping_mul(::core::mem::size_of::<::core::ffi::c_float>() as usize)
+                    as isize,
             );
 
             if (dst_fvf & WINED3DFVF_POSITION_MASK) == WINED3DFVF_XYZRHW {
-                dest_ptr = dest_ptr.offset(core::mem::size_of::<f32>() as isize);
+                dest_ptr = dest_ptr
+                    .offset(::core::mem::size_of::<::core::ffi::c_float>() as usize as isize);
             }
         }
 
         if (dst_fvf & WINED3DFVF_PSIZE) != 0 {
-            dest_ptr = dest_ptr.offset(core::mem::size_of::<DWORD>() as isize);
+            dest_ptr = dest_ptr.offset(::core::mem::size_of::<DWORD>() as usize as isize);
         }
 
         if (dst_fvf & WINED3DFVF_NORMAL) != 0 {
             let element: *const wined3d_stream_info_element =
-                (core::ptr::addr_of!((*stream_info).elements) as *const wined3d_stream_info_element)
+                (&raw const (*stream_info).elements as *const wined3d_stream_info_element)
                     .offset(WINED3D_FFP_NORMAL as isize);
-            let normal: *const f32 = (*element)
+            let normal: *const ::core::ffi::c_float = (*element)
                 .data
                 .addr
-                .offset(i.wrapping_mul((*element).stride) as isize) as *const f32;
-            /* AFAIK this should go into the lighting information */
-            // copy_and_next(dest_ptr, normal, COMMENT_TOKEN_ECHO____ * sizeof(float));
-            let copy_n: usize = (3 as usize).wrapping_mul(core::mem::size_of::<f32>());
-            memcpy(dest_ptr as *mut ::core::ffi::c_void, normal as *const ::core::ffi::c_void, copy_n);
-            dest_ptr = dest_ptr.offset(copy_n as isize);
+                .offset(i.wrapping_mul((*element).stride) as isize)
+                as *const ::core::ffi::c_float;
+
+            FIXME!(b"Didn't expect the destination to have a normal\n\0".as_ptr() as PCHAR);
+            copy_and_next!(
+                dest_ptr,
+                normal,
+                (3 as usize)
+                    .wrapping_mul(::core::mem::size_of::<::core::ffi::c_float>() as usize),
+            );
         }
 
         if lighting != 0 {
-            let element: *const wined3d_stream_info_element;
-            let normal: *mut wined3d_vec3;
+            let mut element_0: *const wined3d_stream_info_element = core::ptr::null();
+            let mut normal_0: *mut wined3d_vec3 = core::ptr::null_mut();
 
-            if (*stream_info).use_map & (1 << WINED3D_FFP_NORMAL) != 0 {
-                element = (core::ptr::addr_of!((*stream_info).elements) as *const wined3d_stream_info_element)
+            if ((*stream_info).use_map & (1 << WINED3D_FFP_NORMAL)) != 0 {
+                element_0 = (&raw const (*stream_info).elements as *const wined3d_stream_info_element)
                     .offset(WINED3D_FFP_NORMAL as isize);
-                normal = (*element)
+                normal_0 = (*element_0)
                     .data
                     .addr
-                    .offset(i.wrapping_mul((*element).stride) as isize) as *mut wined3d_vec3;
+                    .offset(i.wrapping_mul((*element_0).stride) as isize)
+                    as *mut BYTE as *mut wined3d_vec3;
             } else {
-                normal = core::ptr::null_mut();
+                normal_0 = core::ptr::null_mut();
             }
             compute_light(
-                core::ptr::addr_of_mut!(ambient),
-                core::ptr::addr_of_mut!(diffuse),
-                core::ptr::addr_of_mut!(specular),
-                core::ptr::addr_of_mut!(ls),
-                normal,
+                &raw mut ambient,
+                &raw mut diffuse,
+                &raw mut specular,
+                &raw mut ls,
+                normal_0,
                 if (*state).rs[WINED3D_RS_SPECULARENABLE as usize] != 0 {
                     (*state).material.power
                 } else {
@@ -4965,25 +5319,25 @@ unsafe extern "C" fn process_vertices_strided(
             let mut diffuse_colour: wined3d_color = core::mem::zeroed();
 
             wined3d_colour_from_mcs(
-                core::ptr::addr_of_mut!(material_diffuse),
+                &raw mut material_diffuse,
                 diffuse_source,
-                core::ptr::addr_of!((*state).material.diffuse),
+                &raw const (*state).material.diffuse,
                 i,
                 stream_info,
             );
 
             if lighting != 0 {
                 wined3d_colour_from_mcs(
-                    core::ptr::addr_of_mut!(material_ambient),
+                    &raw mut material_ambient,
                     ambient_source,
-                    core::ptr::addr_of!((*state).material.ambient),
+                    &raw const (*state).material.ambient,
                     i,
                     stream_info,
                 );
                 wined3d_colour_from_mcs(
-                    core::ptr::addr_of_mut!(material_emissive),
+                    &raw mut material_emissive,
                     emissive_source,
-                    core::ptr::addr_of!((*state).material.emissive),
+                    &raw const (*state).material.emissive,
                     i,
                     stream_info,
                 );
@@ -5001,18 +5355,13 @@ unsafe extern "C" fn process_vertices_strided(
             } else {
                 diffuse_colour = material_diffuse;
             }
-            wined3d_color_clamp(
-                core::ptr::addr_of_mut!(diffuse_colour),
-                core::ptr::addr_of_mut!(diffuse_colour),
-                0.0f32,
-                1.0f32,
-            );
+            wined3d_color_clamp(&raw mut diffuse_colour, &raw mut diffuse_colour, 0.0f32, 1.0f32);
             wined3d_format_convert_from_float(
                 output_colour_format,
-                core::ptr::addr_of_mut!(diffuse_colour),
+                &raw mut diffuse_colour,
                 dest_ptr as *mut ::core::ffi::c_void,
             );
-            dest_ptr = dest_ptr.offset(core::mem::size_of::<DWORD>() as isize);
+            dest_ptr = dest_ptr.offset(::core::mem::size_of::<DWORD>() as usize as isize);
         }
 
         if (dst_fvf & WINED3DFVF_SPECULAR) != 0 {
@@ -5020,7 +5369,7 @@ unsafe extern "C" fn process_vertices_strided(
             let mut specular_colour: wined3d_color = core::mem::zeroed();
 
             wined3d_colour_from_mcs(
-                core::ptr::addr_of_mut!(material_specular),
+                &raw mut material_specular,
                 specular_source,
                 material_specular_state_colour,
                 i,
@@ -5039,49 +5388,53 @@ unsafe extern "C" fn process_vertices_strided(
             } else {
                 specular_colour = material_specular;
             }
-            update_fog_factor(core::ptr::addr_of_mut!(specular_colour.a), core::ptr::addr_of_mut!(ls));
-            wined3d_color_clamp(
-                core::ptr::addr_of_mut!(specular_colour),
-                core::ptr::addr_of_mut!(specular_colour),
-                0.0f32,
-                1.0f32,
-            );
+            update_fog_factor(&raw mut specular_colour.a, &raw mut ls);
+            wined3d_color_clamp(&raw mut specular_colour, &raw mut specular_colour, 0.0f32, 1.0f32);
             wined3d_format_convert_from_float(
                 output_colour_format,
-                core::ptr::addr_of_mut!(specular_colour),
+                &raw mut specular_colour,
                 dest_ptr as *mut ::core::ffi::c_void,
             );
-            dest_ptr = dest_ptr.offset(core::mem::size_of::<DWORD>() as isize);
+            dest_ptr = dest_ptr.offset(::core::mem::size_of::<DWORD>() as usize as isize);
         }
 
         tex_index = 0;
         while tex_index < texture_count {
-            let element: *const wined3d_stream_info_element =
-                (core::ptr::addr_of!((*stream_info).elements) as *const wined3d_stream_info_element)
-                    .offset((WINED3D_FFP_TEXCOORD0 + tex_index) as isize);
-            let tex_coord: *const f32 = (*element)
+            let element_1: *const wined3d_stream_info_element =
+                (&raw const (*stream_info).elements as *const wined3d_stream_info_element).offset(
+                    (WINED3D_FFP_TEXCOORD0 as ::core::ffi::c_uint).wrapping_add(tex_index) as isize,
+                );
+            let tex_coord: *const ::core::ffi::c_float = (*element_1)
                 .data
                 .addr
-                .offset(i.wrapping_mul((*element).stride) as isize) as *const f32;
-            if (*stream_info).use_map & (1 << (WINED3D_FFP_TEXCOORD0 + tex_index)) == 0 {
-                ERR!("No source texture, but destination requests one\n");
+                .offset(i.wrapping_mul((*element_1).stride) as isize)
+                as *const ::core::ffi::c_float;
+
+            if ((*stream_info).use_map
+                & (1 << (WINED3D_FFP_TEXCOORD0 + tex_index)))
+                == 0
+            {
+                ERR!(b"No source texture, but destination requests one\n\0".as_ptr() as PCHAR);
                 dest_ptr = dest_ptr.offset(
-                    ((GET_TEXCOORD_SIZE_FROM_FVF!(dst_fvf, tex_index) as usize)
-                        .wrapping_mul(core::mem::size_of::<f32>())) as isize,
+                    ((GET_TEXCOORD_SIZE_FROM_FVF!(dst_fvf, tex_index)) as usize)
+                        .wrapping_mul(::core::mem::size_of::<::core::ffi::c_float>() as usize)
+                        as isize,
                 );
             } else {
-                // copy_and_next(dest_ptr, tex_coord, GET_TEXCOORD_SIZE_FROM_FVF(dst_fvf, tex_index) * sizeof(float));
-                let copy_n: usize = (GET_TEXCOORD_SIZE_FROM_FVF!(dst_fvf, tex_index) as usize)
-                    .wrapping_mul(core::mem::size_of::<f32>());
-                memcpy(dest_ptr as *mut ::core::ffi::c_void, tex_coord as *const ::core::ffi::c_void, copy_n);
-                dest_ptr = dest_ptr.offset(copy_n as isize);
+                copy_and_next!(
+                    dest_ptr,
+                    tex_coord,
+                    (GET_TEXCOORD_SIZE_FROM_FVF!(dst_fvf, tex_index) as usize)
+                        .wrapping_mul(::core::mem::size_of::<::core::ffi::c_float>() as usize),
+                );
             }
             tex_index = tex_index.wrapping_add(1);
         }
+
         i = i.wrapping_add(1);
     }
 
-    wined3d_resource_unmap(core::ptr::addr_of_mut!((*dest).resource), 0);
+    wined3d_resource_unmap(&raw mut (*dest).resource, 0);
 
     return WINED3D_OK;
 }
@@ -6167,7 +6520,7 @@ pub unsafe extern "C" fn wined3d_device_context_update_sub_resource(
     context: *mut wined3d_device_context,
     resource: *mut wined3d_resource,
     sub_resource_idx: core::ffi::c_uint,
-    box_0: *const wined3d_box,
+    mut box_: *const wined3d_box,
     data: *const core::ffi::c_void,
     row_pitch: core::ffi::c_uint,
     depth_pitch: core::ffi::c_uint,
@@ -6175,26 +6528,23 @@ pub unsafe extern "C" fn wined3d_device_context_update_sub_resource(
 ) {
     let mut desc: wined3d_sub_resource_desc = core::mem::zeroed();
     let mut b: wined3d_box = core::mem::zeroed();
-    let mut box_0 = box_0;
 
     if flags != 0 {
-        FIXME!("Ignoring flags %#x.\n", flags);
+        FIXME!(b"Ignoring flags %#x.\n\0".as_ptr() as PCHAR, flags);
     }
 
-    if (*resource).access & (WINED3D_RESOURCE_ACCESS_GPU) == 0 {
-        WARN!("Resource %p is not GPU accessible.\n", resource);
+    if ((*resource).access & WINED3D_RESOURCE_ACCESS_GPU) == 0 {
+        WARN!(b"Resource %p is not GPU accessible.\n\0".as_ptr() as PCHAR, resource);
         return;
     }
 
-    if (wined3d_resource_get_sub_resource_desc(resource, sub_resource_idx, core::ptr::addr_of_mut!(desc)))
-        < (0)
-    {
+    if (wined3d_resource_get_sub_resource_desc(resource, sub_resource_idx, &mut desc) as i32) < 0 {
         return;
     }
 
-    if box_0.is_null() {
+    if box_.is_null() {
         wined3d_box_set(
-            core::ptr::addr_of_mut!(b),
+            &mut b,
             0,
             0,
             desc.width,
@@ -6202,15 +6552,29 @@ pub unsafe extern "C" fn wined3d_device_context_update_sub_resource(
             0,
             desc.depth,
         );
-        box_0 = core::ptr::addr_of!(b);
-    } else if (*box_0).left >= (*box_0).right
-        || (*box_0).right > desc.width
-        || (*box_0).top >= (*box_0).bottom
-        || (*box_0).bottom > desc.height
-        || (*box_0).front >= (*box_0).back
-        || (*box_0).back > desc.depth
+        box_ = &b;
+    } else if (*box_).left >= (*box_).right
+        || (*box_).right > desc.width
+        || (*box_).top >= (*box_).bottom
+        || (*box_).bottom > desc.height
+        || (*box_).front >= (*box_).back
+        || (*box_).back > desc.depth
     {
-        WARN!("Invalid box %s specified.\n", debug_box(box_0));
+        WARN!(
+            b"Invalid box %s specified.\n\0".as_ptr() as PCHAR,
+            debug_box(box_),
+        );
+        return;
+    } else if ((*(*resource).format).attrs & WINED3D_FORMAT_ATTR_PLANAR) != 0
+        && (((*box_).left & 1) != 0
+            || ((*box_).right & 1) != 0
+            || ((*box_).top & 1) != 0
+            || ((*box_).bottom & 1) != 0)
+    {
+        WARN!(
+            b"Invalid box %s for planar resource.\n\0".as_ptr() as PCHAR,
+            debug_box(box_),
+        );
         return;
     }
 
@@ -6219,7 +6583,7 @@ pub unsafe extern "C" fn wined3d_device_context_update_sub_resource(
         context,
         resource,
         sub_resource_idx,
-        box_0,
+        box_,
         data,
         row_pitch,
         depth_pitch,
@@ -6230,31 +6594,75 @@ pub unsafe extern "C" fn wined3d_device_context_update_sub_resource(
 pub unsafe extern "C" fn wined3d_device_context_resolve_sub_resource(
     context: *mut wined3d_device_context,
     dst_resource: *mut wined3d_resource,
-    dst_sub_resource_idx: core::ffi::c_uint,
+    dst_sub_resource_idx: ::core::ffi::c_uint,
     src_resource: *mut wined3d_resource,
-    src_sub_resource_idx: core::ffi::c_uint,
+    src_sub_resource_idx: ::core::ffi::c_uint,
+    flags: uint32_t,
     format_id: wined3d_format_id,
 ) {
     let mut dst_texture: *mut wined3d_texture = core::ptr::null_mut();
     let mut src_texture: *mut wined3d_texture = core::ptr::null_mut();
-    let mut dst_level: core::ffi::c_uint = 0;
-    let mut src_level: core::ffi::c_uint = 0;
-    let mut fx: wined3d_blt_fx = core::mem::zeroed();
-    let mut dst_rect: RECT = core::mem::zeroed();
-    let mut src_rect: RECT = core::mem::zeroed();
+    let mut dst_level: ::core::ffi::c_uint = 0;
+    let mut src_level: ::core::ffi::c_uint = 0;
+    let mut fx: wined3d_blt_fx = wined3d_blt_fx {
+        fx: 0 as uint32_t,
+        dst_color_key: wined3d_color_key {
+            color_space_low_value: 0,
+            color_space_high_value: 0,
+        },
+        src_color_key: wined3d_color_key {
+            color_space_low_value: 0,
+            color_space_high_value: 0,
+        },
+        resolve_format_id: WINED3DFMT_UNKNOWN,
+    };
+    let mut dst_rect: RECT = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let mut src_rect: RECT = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+
+    TRACE!(
+        b"context %p, dst_resource %p, dst_sub_resource_idx %u, src_resource %p, src_sub_resource_idx %u, format %s.\n\0"
+            .as_ptr() as *const ::core::ffi::c_char,
+        context,
+        dst_resource,
+        dst_sub_resource_idx,
+        src_resource,
+        src_sub_resource_idx,
+        debug_d3dformat(format_id),
+    );
 
     if wined3d_format_is_typeless((*dst_resource).format) != 0
         || wined3d_format_is_typeless((*src_resource).format) != 0
     {
-        // FIXME: multisample resolve of typeless formats is not fully supported
-        // (diagnostic body is blank in the C source).
+        FIXME!(
+            b"Multisample resolve is not fully supported for typeless formats (dst_format %s, src_format %s, format %s).\n\0"
+                .as_ptr() as *const ::core::ffi::c_char,
+            debug_d3dformat((*(*dst_resource).format).id),
+            debug_d3dformat((*(*src_resource).format).id),
+            debug_d3dformat(format_id),
+        );
     }
     if (*dst_resource).type_ != WINED3D_RTYPE_TEXTURE_2D {
-        WARN!("Invalid destination resource type %s.\n", debug_d3dresourcetype((*dst_resource).type_));
+        WARN!(
+            b"Invalid destination resource type %s.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            debug_d3dresourcetype((*dst_resource).type_),
+        );
         return;
     }
     if (*src_resource).type_ != WINED3D_RTYPE_TEXTURE_2D {
-        WARN!("Invalid source resource type %s.\n", debug_d3dresourcetype((*src_resource).type_));
+        WARN!(
+            b"Invalid source resource type %s.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            debug_d3dresourcetype((*src_resource).type_),
+        );
         return;
     }
 
@@ -6266,30 +6674,30 @@ pub unsafe extern "C" fn wined3d_device_context_resolve_sub_resource(
 
     dst_level = dst_sub_resource_idx % (*dst_texture).level_count;
     SetRect(
-        core::ptr::addr_of_mut!(dst_rect),
+        &raw mut dst_rect,
         0,
         0,
-        (wined3d_texture_get_level_width(dst_texture, dst_level)) as i32,
-        (wined3d_texture_get_level_height(dst_texture, dst_level)) as i32,
+        wined3d_texture_get_level_width(dst_texture, dst_level) as ::core::ffi::c_int,
+        wined3d_texture_get_level_height(dst_texture, dst_level) as ::core::ffi::c_int,
     );
     src_level = src_sub_resource_idx % (*src_texture).level_count;
     SetRect(
-        core::ptr::addr_of_mut!(src_rect),
+        &raw mut src_rect,
         0,
         0,
-        (wined3d_texture_get_level_width(src_texture, src_level)) as i32,
-        (wined3d_texture_get_level_height(src_texture, src_level)) as i32,
+        wined3d_texture_get_level_width(src_texture, src_level) as ::core::ffi::c_int,
+        wined3d_texture_get_level_height(src_texture, src_level) as ::core::ffi::c_int,
     );
     wined3d_device_context_blt(
         context,
         dst_texture,
         dst_sub_resource_idx,
-        core::ptr::addr_of_mut!(dst_rect),
+        &raw mut dst_rect,
         src_texture,
         src_sub_resource_idx,
-        core::ptr::addr_of_mut!(src_rect),
-        0,
-        core::ptr::addr_of_mut!(fx),
+        &raw mut src_rect,
+        flags,
+        &raw mut fx,
         WINED3D_TEXF_POINT,
     );
     wined3d_device_context_unlock(context);
@@ -6431,49 +6839,42 @@ unsafe extern "C" fn sanitise_map_flags(
 pub unsafe extern "C" fn wined3d_device_context_map(
     context: *mut wined3d_device_context,
     resource: *mut wined3d_resource,
-    sub_resource_idx: ::core::ffi::c_uint,
+    mut sub_resource_idx: ::core::ffi::c_uint,
     map_desc: *mut wined3d_map_desc,
     mut box_0: *const wined3d_box,
     mut flags: ::core::ffi::c_uint,
 ) -> HRESULT {
+    let format: *const wined3d_format = (*resource).format;
     let mut desc: wined3d_sub_resource_desc = core::mem::zeroed();
     let mut b: wined3d_box = core::mem::zeroed();
     let mut hr: HRESULT = 0;
 
-    TRACE!(
-        "context %p, resource %p, sub_resource_idx %u, map_desc %p, box %s, flags %#x.\n",
-        context,
-        resource,
-        sub_resource_idx,
-        map_desc,
-        debug_box(box_0),
-        flags
-    );
+    TRACE!(b"context %p, resource %p, sub_resource_idx %u, map_desc %p, box %s, flags %#x.\n\0".as_ptr() as PCHAR, context, resource, sub_resource_idx, map_desc, debug_box(box_0), flags);
 
     if (flags & (WINED3D_MAP_READ | WINED3D_MAP_WRITE)) == 0 {
-        WARN!("No read/write flags specified.\n");
+        WARN!(b"No read/write flags specified.\n\0".as_ptr() as PCHAR);
         return E_INVALIDARG;
     }
 
-    if (flags & WINED3D_MAP_READ) != 0 && ((*resource).access & WINED3D_RESOURCE_ACCESS_MAP_R) == 0 {
-        WARN!("Resource does not have MAP_R access.\n");
+    if (flags & WINED3D_MAP_READ) != 0 && (((*resource).access & WINED3D_RESOURCE_ACCESS_MAP_R) == 0) {
+        WARN!(b"Resource does not have MAP_R access.\n\0".as_ptr() as PCHAR);
         return E_INVALIDARG;
     }
 
-    if (flags & WINED3D_MAP_WRITE) != 0 && ((*resource).access & WINED3D_RESOURCE_ACCESS_MAP_W) == 0 {
-        WARN!("Resource does not have MAP_W access.\n");
+    if (flags & WINED3D_MAP_WRITE) != 0 && (((*resource).access & WINED3D_RESOURCE_ACCESS_MAP_W) == 0) {
+        WARN!(b"Resource does not have MAP_W access.\n\0".as_ptr() as PCHAR);
         return E_INVALIDARG;
     }
 
     flags = sanitise_map_flags(resource, flags);
 
-    if (wined3d_resource_get_sub_resource_desc(resource, sub_resource_idx, &raw mut desc)) < 0 {
+    if wined3d_resource_get_sub_resource_desc(resource, sub_resource_idx, core::ptr::addr_of_mut!(desc)) < 0 {
         return E_INVALIDARG;
     }
 
     if box_0.is_null() {
         wined3d_box_set(
-            &raw mut b,
+            core::ptr::addr_of_mut!(b),
             0,
             0,
             desc.width,
@@ -6481,16 +6882,18 @@ pub unsafe extern "C" fn wined3d_device_context_map(
             0,
             desc.depth,
         );
-        box_0 = &raw mut b;
-    } else if (wined3d_resource_check_box_dimensions(resource, sub_resource_idx, box_0)) < 0 {
-        WARN!("Map box is invalid.\n");
+        box_0 = core::ptr::addr_of!(b);
+    } else if wined3d_resource_check_box_dimensions(resource, sub_resource_idx, box_0) < 0 {
+        WARN!(b"Map box is invalid.\n\0".as_ptr() as PCHAR);
 
-        if (*resource).type_ != WINED3D_RTYPE_BUFFER && (*resource).type_ != WINED3D_RTYPE_TEXTURE_2D {
+        if (((*resource).type_ as ::core::ffi::c_uint) != WINED3D_RTYPE_BUFFER)
+            && (((*resource).type_ as ::core::ffi::c_uint) != WINED3D_RTYPE_TEXTURE_2D)
+        {
             return WINED3DERR_INVALIDCALL;
         }
 
         if ((*resource).format_attrs & WINED3D_FORMAT_ATTR_BLOCKS) != 0
-            && ((*resource).access & WINED3D_RESOURCE_ACCESS_CPU) == 0
+            && (((*resource).access & WINED3D_RESOURCE_ACCESS_CPU) == 0)
         {
             return WINED3DERR_INVALIDCALL;
         }
@@ -6498,6 +6901,19 @@ pub unsafe extern "C" fn wined3d_device_context_map(
 
     wined3d_device_context_lock(context);
     hr = wined3d_device_context_emit_map(context, resource, sub_resource_idx, map_desc, box_0, flags);
+    if ((*format).attrs & WINED3D_FORMAT_ATTR_PLANAR) != 0 {
+        let height: ::core::ffi::c_uint = ((*box_0).bottom as ::core::ffi::c_uint)
+            .wrapping_sub((*box_0).top as ::core::ffi::c_uint);
+        (*map_desc).slice_pitch = ((*map_desc).row_pitch as ::core::ffi::c_uint)
+            .wrapping_mul(height)
+            .wrapping_add(
+                ((*map_desc).row_pitch as ::core::ffi::c_uint)
+                    .wrapping_mul(2)
+                    .wrapping_div((*format).uv_width)
+                    .wrapping_mul(height)
+                    .wrapping_div((*format).uv_height),
+            ) as UINT;
+    }
     wined3d_device_context_unlock(context);
     return hr;
 }
@@ -6563,19 +6979,25 @@ pub unsafe extern "C" fn wined3d_device_context_get_depth_stencil_view(
 }
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_device_context_generate_mipmaps(
-    mut context: *mut wined3d_device_context,
-    mut view: *mut wined3d_shader_resource_view,
+    context: *mut wined3d_device_context,
+    view: *mut wined3d_shader_resource_view,
 ) {
-    let mut texture: *mut wined3d_texture = ::core::ptr::null_mut::<wined3d_texture>();
+    let mut texture: *mut wined3d_texture;
 
     if (*(*view).resource).type_ == WINED3D_RTYPE_BUFFER {
-        WARN!("Called on buffer resource %p.\n", (*view).resource);
+        WARN!(
+            b"Called on buffer resource %p.\n\0".as_ptr() as PCHAR,
+            (*view).resource,
+        );
         return;
     }
 
     texture = texture_from_resource((*view).resource);
-    if ((*texture).flags & WINED3D_TEXTURE_GENERATE_MIPMAPS) == 0 {
-        WARN!("Texture without the WINED3D_TEXTURE_GENERATE_MIPMAPS flag, ignoring.\n");
+    if ((*texture).resource.usage & WINED3DUSAGE_GENERATE_MIPMAPS) == 0 {
+        WARN!(
+            b"Texture without the WINED3D_TEXTURE_GENERATE_MIPMAPS flag, ignoring.\n\0".as_ptr()
+                as PCHAR,
+        );
         return;
     }
 
@@ -6875,8 +7297,11 @@ pub unsafe extern "C" fn wined3d_device_context_flush(context: *mut wined3d_devi
 }
 
 unsafe extern "C" fn update_swapchain_flags(texture: *mut wined3d_texture) {
-    let mut flags: ::core::ffi::c_uint = (*(*texture).swapchain).state.desc.flags as ::core::ffi::c_uint;
-    if flags & WINED3D_SWAPCHAIN_LOCKABLE_BACKBUFFER != 0 {
+    let flags: ::core::ffi::c_uint =
+        (*(*texture).swapchain).state.desc.flags as ::core::ffi::c_uint;
+    if flags & WINED3D_SWAPCHAIN_LOCKABLE_BACKBUFFER != 0
+        && (*(*texture).swapchain).state.desc.multisample_type as u64 == 0
+    {
         (*texture).resource.access |= WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W;
     } else {
         (*texture).resource.access &= !(WINED3D_RESOURCE_ACCESS_MAP_R | WINED3D_RESOURCE_ACCESS_MAP_W);
@@ -6884,7 +7309,7 @@ unsafe extern "C" fn update_swapchain_flags(texture: *mut wined3d_texture) {
     if flags & WINED3D_SWAPCHAIN_GDI_COMPATIBLE != 0 {
         (*texture).flags |= WINED3D_TEXTURE_GET_DC as uint32_t;
     } else {
-        (*texture).flags &= !WINED3D_TEXTURE_GET_DC as uint32_t;
+        (*texture).flags &= !(WINED3D_TEXTURE_GET_DC as uint32_t);
     }
 }
 #[no_mangle]
@@ -6896,9 +7321,12 @@ pub unsafe extern "C" fn wined3d_device_reset(
     reset_state: BOOL,
 ) -> HRESULT {
     static mut views: [*mut wined3d_rendertarget_view; (WINED3D_MAX_RENDER_TARGETS as _)] =
-        [core::ptr::null_mut::<wined3d_rendertarget_view>(); (WINED3D_MAX_RENDER_TARGETS as _)];
-    let d3d_info: *const wined3d_d3d_info = core::ptr::addr_of!((*(*device).adapter).d3d_info);
-    let context: *mut wined3d_device_context = core::ptr::addr_of_mut!((*(*device).cs).c);
+        [core::ptr::null_mut(); (WINED3D_MAX_RENDER_TARGETS as _)];
+    let d3d_info: *const wined3d_d3d_info = &raw const (*(*device).adapter).d3d_info;
+    let context: *mut wined3d_device_context = &raw mut (*(*device).cs).c;
+    let mut backbuffer_resized: BOOL = 0;
+    let mut flags_changed: BOOL = 0;
+    let mut windowed: BOOL = 0;
     let mut swapchain_state: *mut wined3d_swapchain_state = core::ptr::null_mut();
     let state: *mut wined3d_state = (*context).state;
     let mut current_desc: *mut wined3d_swapchain_desc = core::ptr::null_mut();
@@ -6907,20 +7335,9 @@ pub unsafe extern "C" fn wined3d_device_reset(
     let mut view: *mut wined3d_rendertarget_view = core::ptr::null_mut();
     let mut swapchain: *mut wined3d_swapchain = core::ptr::null_mut();
     let mut view_desc: wined3d_view_desc = core::mem::zeroed();
-    let mut backbuffer_resized: BOOL = 0;
-    let mut windowed: BOOL = 0;
     let mut hr: HRESULT = WINED3D_OK;
     let mut device_window: HWND = core::ptr::null_mut();
-    let mut i: ::core::ffi::c_uint = 0;
-
-    TRACE!(
-        "device %p, swapchain_desc %p, mode %p, callback %p, reset_state %#x.\n",
-        device,
-        swapchain_desc,
-        mode,
-        callback,
-        reset_state
-    );
+    let mut i: core::ffi::c_uint = 0;
 
     wined3d_cs_finish((*device).cs as *mut wined3d_cs, WINED3D_CS_QUEUE_DEFAULT);
 
@@ -6929,8 +7346,8 @@ pub unsafe extern "C" fn wined3d_device_reset(
         ERR!("Failed to get the first implicit swapchain.\n");
         return WINED3DERR_INVALIDCALL;
     }
-    swapchain_state = core::ptr::addr_of_mut!((*swapchain).state);
-    current_desc = core::ptr::addr_of_mut!((*swapchain_state).desc);
+    swapchain_state = &raw mut (*swapchain).state;
+    current_desc = &raw mut (*swapchain_state).desc;
 
     if reset_state != 0 {
         if !(*device).logo_texture.is_null() {
@@ -6941,13 +7358,13 @@ pub unsafe extern "C" fn wined3d_device_reset(
             wined3d_texture_decref((*device).cursor_texture);
             (*device).cursor_texture = core::ptr::null_mut();
         }
-        let mut i: ::core::ffi::c_uint = 0;
+        i = 0;
         while (i as usize) < ARRAY_SIZE!((*device).push_constants) as usize {
             if !(*device).push_constants[i as usize].is_null() {
                 wined3d_buffer_decref((*device).push_constants[i as usize]);
             }
             (*device).push_constants[i as usize] = core::ptr::null_mut();
-            i += 1;
+            i = i.wrapping_add(1);
         }
         state_unbind_resources(state);
     }
@@ -6956,30 +7373,31 @@ pub unsafe extern "C" fn wined3d_device_reset(
         context,
         0,
         (*d3d_info).limits.max_rt_count,
-        core::ptr::addr_of!(views) as *const *mut wined3d_rendertarget_view,
+        &raw const views as *const *mut wined3d_rendertarget_view,
         (FALSE) as BOOL,
     );
     wined3d_device_context_set_depth_stencil_view(context, core::ptr::null_mut());
 
     if reset_state != 0 {
-        resource = ((*device).resources.next as *mut ::core::ffi::c_char).offset(
-            -(core::mem::offset_of!(wined3d_resource, resource_list_entry) as isize),
-        ) as *mut wined3d_resource;
-        cursor = ((*resource).resource_list_entry.next as *mut ::core::ffi::c_char).offset(
-            -(core::mem::offset_of!(wined3d_resource, resource_list_entry) as isize),
-        ) as *mut wined3d_resource;
-        while core::ptr::addr_of_mut!((*resource).resource_list_entry)
-            != core::ptr::addr_of_mut!((*device).resources)
-        {
+        resource = ((*device).resources.next as *mut u8).sub(core::mem::offset_of!(
+            wined3d_resource,
+            resource_list_entry
+        )) as *mut wined3d_resource;
+        cursor = ((*resource).resource_list_entry.next as *mut u8).sub(core::mem::offset_of!(
+            wined3d_resource,
+            resource_list_entry
+        )) as *mut wined3d_resource;
+        while &raw mut (*resource).resource_list_entry != &raw mut (*device).resources {
             TRACE!("Enumerating resource %p.\n", resource);
             hr = (callback.unwrap_unchecked())(resource);
             if hr < 0 {
                 return hr;
             }
             resource = cursor;
-            cursor = ((*resource).resource_list_entry.next as *mut ::core::ffi::c_char).offset(
-                -(core::mem::offset_of!(wined3d_resource, resource_list_entry) as isize),
-            ) as *mut wined3d_resource;
+            cursor = ((*resource).resource_list_entry.next as *mut u8).sub(core::mem::offset_of!(
+                wined3d_resource,
+                resource_list_entry
+            )) as *mut wined3d_resource;
         }
     }
 
@@ -6987,29 +7405,50 @@ pub unsafe extern "C" fn wined3d_device_reset(
     TRACE!("output %p\n", (*swapchain_desc).output);
     TRACE!("backbuffer_width %u\n", (*swapchain_desc).backbuffer_width);
     TRACE!("backbuffer_height %u\n", (*swapchain_desc).backbuffer_height);
+    TRACE!(
+        "backbuffer_format %s\n",
+        debug_d3dformat((*swapchain_desc).backbuffer_format),
+    );
     TRACE!("backbuffer_count %u\n", (*swapchain_desc).backbuffer_count);
-    TRACE!("multisample_type %#x\n", (*swapchain_desc).multisample_type as ::core::ffi::c_uint);
+    TRACE!(
+        "multisample_type %#x\n",
+        (*swapchain_desc).multisample_type as core::ffi::c_uint,
+    );
     TRACE!("multisample_quality %u\n", (*swapchain_desc).multisample_quality);
-    TRACE!("swap_effect %#x\n", (*swapchain_desc).swap_effect as ::core::ffi::c_uint);
+    TRACE!(
+        "swap_effect %#x\n",
+        (*swapchain_desc).swap_effect as core::ffi::c_uint,
+    );
     TRACE!("device_window %p\n", (*swapchain_desc).device_window);
     TRACE!("windowed %#x\n", (*swapchain_desc).windowed);
-    TRACE!("enable_auto_depth_stencil %#x\n", (*swapchain_desc).enable_auto_depth_stencil);
+    TRACE!(
+        "enable_auto_depth_stencil %#x\n",
+        (*swapchain_desc).enable_auto_depth_stencil,
+    );
     if (*swapchain_desc).enable_auto_depth_stencil != 0 {
         TRACE!(
             "auto_depth_stencil_format %s\n",
-            debug_d3dformat((*swapchain_desc).auto_depth_stencil_format)
+            debug_d3dformat((*swapchain_desc).auto_depth_stencil_format),
         );
     }
     TRACE!("flags %#x\n", (*swapchain_desc).flags);
     TRACE!("refresh_rate %u\n", (*swapchain_desc).refresh_rate);
-    TRACE!("auto_restore_display_mode %#x\n", (*swapchain_desc).auto_restore_display_mode);
+    TRACE!(
+        "auto_restore_display_mode %#x\n",
+        (*swapchain_desc).auto_restore_display_mode,
+    );
+
+    hr = wined3d_swapchain_desc_validate_flags(swapchain_desc);
+    if hr < 0 {
+        return hr;
+    }
 
     if (*swapchain_desc).backbuffer_bind_flags != 0
         && (*swapchain_desc).backbuffer_bind_flags != WINED3D_BIND_RENDER_TARGET
     {
         FIXME!(
             "Got unexpected backbuffer bind flags %#x.\n",
-            (*swapchain_desc).backbuffer_bind_flags
+            (*swapchain_desc).backbuffer_bind_flags,
         );
     }
 
@@ -7017,10 +7456,12 @@ pub unsafe extern "C" fn wined3d_device_reset(
         && (*swapchain_desc).swap_effect != WINED3D_SWAP_EFFECT_SEQUENTIAL
         && (*swapchain_desc).swap_effect != WINED3D_SWAP_EFFECT_COPY
     {
-        FIXME!("Unimplemented swap effect %#x.\n", (*swapchain_desc).swap_effect);
+        FIXME!(
+            "Unimplemented swap effect %#x.\n",
+            (*swapchain_desc).swap_effect as core::ffi::c_uint,
+        );
     }
 
-    /* No special treatment of these parameters. Just store them */
     (*current_desc).swap_effect = (*swapchain_desc).swap_effect;
     (*current_desc).enable_auto_depth_stencil = (*swapchain_desc).enable_auto_depth_stencil;
     (*current_desc).auto_depth_stencil_format = (*swapchain_desc).auto_depth_stencil_format;
@@ -7036,7 +7477,7 @@ pub unsafe extern "C" fn wined3d_device_reset(
         TRACE!(
             "Changing the device window from %p to %p.\n",
             (*current_desc).device_window,
-            device_window
+            device_window,
         );
         (*current_desc).device_window = device_window;
         (*swapchain_state).device_window = device_window;
@@ -7045,18 +7486,19 @@ pub unsafe extern "C" fn wined3d_device_reset(
 
     backbuffer_resized = ((*swapchain_desc).backbuffer_width != (*current_desc).backbuffer_width
         || (*swapchain_desc).backbuffer_height != (*current_desc).backbuffer_height)
-        as ::core::ffi::c_int as BOOL;
+        as core::ffi::c_int as BOOL;
+    flags_changed =
+        ((*swapchain_desc).flags != (*current_desc).flags) as core::ffi::c_int as BOOL;
     windowed = (*current_desc).windowed;
 
-    if ((*swapchain_desc).windowed == 0) != (windowed == 0)
-        || (*swapchain).reapply_mode != false
+    if ((*swapchain_desc).windowed == 0) as core::ffi::c_int
+        != (windowed == 0) as core::ffi::c_int
+        || (*swapchain).reapply_mode as core::ffi::c_int != 0
         || !mode.is_null()
         || ((*swapchain_desc).windowed == 0 && backbuffer_resized != 0)
     {
-        /* Switch from windowed to fullscreen. */
         if windowed != 0 && (*swapchain_desc).windowed == 0 {
             let mut focus_window: HWND = (*device).create_parms.focus_window;
-
             if focus_window.is_null() {
                 focus_window = (*swapchain).state.device_window;
             }
@@ -7067,12 +7509,11 @@ pub unsafe extern "C" fn wined3d_device_reset(
             }
         }
 
-        hr = wined3d_swapchain_state_set_fullscreen(core::ptr::addr_of_mut!((*swapchain).state), swapchain_desc, mode);
+        hr = wined3d_swapchain_state_set_fullscreen(&raw mut (*swapchain).state, swapchain_desc, mode);
         if hr < 0 {
             return hr;
         }
 
-        /* Switch from fullscreen to windowed. */
         if windowed == 0 && (*swapchain_desc).windowed != 0 {
             wined3d_device_release_focus_window(device);
         }
@@ -7081,28 +7522,24 @@ pub unsafe extern "C" fn wined3d_device_reset(
         let exstyle: DWORD = (*swapchain_state).exstyle as DWORD;
         let mut output_desc: wined3d_output_desc = core::mem::zeroed();
 
-        /* If we're in fullscreen, and the mode wasn't changed, we have to get
-         * the window back into the right position. Some applications
-         * (Battlefield 2, Guild Wars) move it and then call Reset() to clean
-         * up their mess. Guild Wars also loses the device during that. */
-        hr = wined3d_output_get_desc((*swapchain_desc).output, core::ptr::addr_of_mut!(output_desc));
+        hr = wined3d_output_get_desc((*swapchain_desc).output, &raw mut output_desc);
         if hr < 0 {
             ERR!("Failed to get output description, hr %#lx.\n", hr);
             return hr;
         }
 
-        (*swapchain_state).style = 0;
-        (*swapchain_state).exstyle = 0;
+        (*swapchain_state).style = 0 as LONG;
+        (*swapchain_state).exstyle = 0 as LONG;
         wined3d_swapchain_state_setup_fullscreen(
             swapchain_state,
             (*swapchain_state).device_window,
             output_desc.desktop_rect.left,
             output_desc.desktop_rect.top,
-            ((*swapchain_desc).backbuffer_width) as i32,
-            ((*swapchain_desc).backbuffer_height) as i32,
+            (*swapchain_desc).backbuffer_width as core::ffi::c_int,
+            (*swapchain_desc).backbuffer_height as core::ffi::c_int,
         );
-        (*swapchain_state).style = (style) as i32;
-        (*swapchain_state).exstyle = (exstyle) as i32;
+        (*swapchain_state).style = style as LONG;
+        (*swapchain_state).exstyle = exstyle as LONG;
     }
 
     hr = wined3d_swapchain_resize_buffers(
@@ -7113,14 +7550,13 @@ pub unsafe extern "C" fn wined3d_device_reset(
         (*swapchain_desc).backbuffer_format,
         (*swapchain_desc).multisample_type,
         (*swapchain_desc).multisample_quality,
+        (*swapchain_desc).flags as core::ffi::c_uint,
     );
     if hr < 0 {
         return hr;
     }
 
-    if (*swapchain_desc).flags != (*current_desc).flags {
-        (*current_desc).flags = (*swapchain_desc).flags;
-
+    if flags_changed != 0 {
         update_swapchain_flags((*swapchain).front_buffer);
         i = 0;
         while i < (*current_desc).backbuffer_count {
@@ -7154,14 +7590,14 @@ pub unsafe extern "C" fn wined3d_device_reset(
 
         hr = wined3d_texture_create(
             device,
-            core::ptr::addr_of_mut!(texture_desc),
+            &raw mut texture_desc,
             1,
             1,
             0,
-            core::ptr::null::<wined3d_sub_resource_data>(),
-            core::ptr::null_mut::<core::ffi::c_void>(),
-            core::ptr::addr_of!(wined3d_null_parent_ops),
-            core::ptr::addr_of_mut!(texture),
+            core::ptr::null(),
+            core::ptr::null_mut(),
+            &raw const wined3d_null_parent_ops,
+            &raw mut texture,
         );
         if hr < 0 {
             ERR!("Failed to create the auto depth/stencil surface, hr %#lx.\n", hr);
@@ -7175,11 +7611,11 @@ pub unsafe extern "C" fn wined3d_device_reset(
         view_desc.u.texture.layer_idx = 0;
         view_desc.u.texture.layer_count = 1;
         hr = wined3d_rendertarget_view_create(
-            core::ptr::addr_of_mut!(view_desc),
-            core::ptr::addr_of_mut!((*texture).resource),
-            core::ptr::null_mut::<core::ffi::c_void>(),
-            core::ptr::addr_of!(wined3d_null_parent_ops),
-            core::ptr::addr_of_mut!((*device).auto_depth_stencil_view),
+            &raw mut view_desc,
+            &raw mut (*texture).resource,
+            core::ptr::null_mut(),
+            &raw const wined3d_null_parent_ops,
+            &raw mut (*device).auto_depth_stencil_view,
         );
         wined3d_texture_decref(texture);
         if hr < 0 {
@@ -7194,11 +7630,10 @@ pub unsafe extern "C" fn wined3d_device_reset(
         wined3d_rendertarget_view_decref(view);
     }
     if (*current_desc).backbuffer_count != 0
-        && ((*current_desc).backbuffer_bind_flags & WINED3D_BIND_RENDER_TARGET) != 0
+        && (*current_desc).backbuffer_bind_flags & WINED3D_BIND_RENDER_TARGET != 0
     {
-        let back_buffer: *mut wined3d_resource = core::ptr::addr_of_mut!(
-            (**(*swapchain).back_buffers.offset(0 as isize)).resource
-        );
+        let back_buffer: *mut wined3d_resource =
+            &raw mut (**(*swapchain).back_buffers.offset(0 as isize)).resource;
 
         view_desc.format_id = (*(*back_buffer).format).id;
         view_desc.flags = 0;
@@ -7207,11 +7642,11 @@ pub unsafe extern "C" fn wined3d_device_reset(
         view_desc.u.texture.layer_idx = 0;
         view_desc.u.texture.layer_count = 1;
         hr = wined3d_rendertarget_view_create(
-            core::ptr::addr_of_mut!(view_desc),
+            &raw mut view_desc,
             back_buffer,
-            core::ptr::null_mut::<core::ffi::c_void>(),
-            core::ptr::addr_of!(wined3d_null_parent_ops),
-            core::ptr::addr_of_mut!((*device).back_buffer_view),
+            core::ptr::null_mut(),
+            &raw const wined3d_null_parent_ops,
+            &raw mut (*device).back_buffer_view,
         );
         if hr < 0 {
             ERR!("Failed to create rendertarget view, hr %#lx.\n", hr);
@@ -7219,82 +7654,19 @@ pub unsafe extern "C" fn wined3d_device_reset(
         }
     }
 
-    wine_rb_destroy(
-        core::ptr::addr_of_mut!((*device).samplers),
-        Some(
-            device_free_sampler
-                as unsafe extern "C" fn(*mut rb_entry, *mut ::core::ffi::c_void) -> (),
-        ),
-        core::ptr::null_mut(),
-    );
-    wine_rb_destroy(
-        core::ptr::addr_of_mut!((*device).rasterizer_states),
-        Some(
-            device_free_rasterizer_state
-                as unsafe extern "C" fn(*mut rb_entry, *mut ::core::ffi::c_void) -> (),
-        ),
-        core::ptr::null_mut(),
-    );
-    wine_rb_destroy(
-        core::ptr::addr_of_mut!((*device).blend_states),
-        Some(
-            device_free_blend_state
-                as unsafe extern "C" fn(*mut rb_entry, *mut ::core::ffi::c_void) -> (),
-        ),
-        core::ptr::null_mut(),
-    );
-    wine_rb_destroy(
-        core::ptr::addr_of_mut!((*device).depth_stencil_states),
-        Some(
-            device_free_depth_stencil_state
-                as unsafe extern "C" fn(*mut rb_entry, *mut ::core::ffi::c_void) -> (),
-        ),
-        core::ptr::null_mut(),
-    );
-
     if reset_state != 0 {
         TRACE!("Resetting state.\n");
         if (*device).inScene() != 0 {
             wined3d_device_end_scene(device);
         }
-        wined3d_device_context_emit_reset_state(core::ptr::addr_of_mut!((*(*device).cs).c), false);
+        wined3d_device_context_emit_reset_state(&raw mut (*(*device).cs).c, true);
         state_cleanup(state);
-
-        resource = ((*device).resources.next as *mut ::core::ffi::c_char).offset(
-            -(core::mem::offset_of!(wined3d_resource, resource_list_entry) as isize),
-        ) as *mut wined3d_resource;
-        cursor = ((*resource).resource_list_entry.next as *mut ::core::ffi::c_char).offset(
-            -(core::mem::offset_of!(wined3d_resource, resource_list_entry) as isize),
-        ) as *mut wined3d_resource;
-        while core::ptr::addr_of_mut!((*resource).resource_list_entry)
-            != core::ptr::addr_of_mut!((*device).resources)
-        {
-            TRACE!("Unloading resource %p.\n", resource);
-            wined3d_cs_emit_unload_resource((*device).cs as *mut wined3d_cs, resource);
-
-            if ((*resource).usage & WINED3DUSAGE_MANAGED) != 0 {
-                mark_managed_resource_dirty(resource);
-            }
-            resource = cursor;
-            cursor = ((*resource).resource_list_entry.next as *mut ::core::ffi::c_char).offset(
-                -(core::mem::offset_of!(wined3d_resource, resource_list_entry) as isize),
-            ) as *mut wined3d_resource;
-        }
-
-        (*(*(*device).adapter).adapter_ops)
-            .adapter_uninit_3d
-            .unwrap_unchecked()(device);
-
-        wined3d_state_reset(state, core::ptr::addr_of_mut!((*(*device).adapter).d3d_info));
+        wined3d_state_reset(state, &raw mut (*(*device).adapter).d3d_info);
 
         device_init_swapchain_state(device, swapchain);
         if !wined3d_settings.logo.is_null() {
             device_load_logo(device, wined3d_settings.logo);
         }
-
-        hr = (*(*(*device).adapter).adapter_ops)
-            .adapter_init_3d
-            .unwrap_unchecked()(device);
     } else {
         view = (*device).back_buffer_view;
         if !view.is_null() {
@@ -7302,7 +7674,7 @@ pub unsafe extern "C" fn wined3d_device_reset(
                 context,
                 0,
                 1,
-                core::ptr::addr_of_mut!(view),
+                &raw const view,
                 (FALSE) as BOOL,
             );
         }
@@ -7337,7 +7709,7 @@ pub unsafe extern "C" fn wined3d_device_get_creation_parameters(
 pub unsafe extern "C" fn wined3d_device_get_wined3d(
     device: *const wined3d_device,
 ) -> *mut wined3d {
-    // TRACE("device %p.\n", device);
+    TRACE!("device %p.\n", device);
     (*device).wined3d
 }
 #[no_mangle]
@@ -7725,5 +8097,46 @@ pub unsafe extern "C" fn device_process_message(device: *mut wined3d_device, win
         return CallWindowProcW(proc_0, window, message, wparam, lparam);
     } else {
         return CallWindowProcA(proc_0, window, message, wparam, lparam);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn wined3d_device_gl_get_memory_type_binding(memory_type_idx: ::core::ffi::c_uint) -> GLenum {
+    if gl_memory_types[memory_type_idx as usize].binding != 0 {
+        gl_memory_types[memory_type_idx as usize].binding
+    } else {
+        GL_ARRAY_BUFFER as GLenum
+    }
+}
+
+unsafe extern "C" fn get_blended_matrix(
+    m: *mut wined3d_matrix,
+    vertexblends: ::core::ffi::c_uint,
+    mat: *const wined3d_matrix,
+    blendweights: *const ::core::ffi::c_float,
+) {
+    let mut i: ::core::ffi::c_uint;
+    let mut j: ::core::ffi::c_uint;
+    let mut s: *const ::core::ffi::c_float;
+    let mut d: *mut ::core::ffi::c_float;
+    if vertexblends == 0 {
+        *m = *mat.offset(0 as isize);
+        return;
+    }
+    memset(
+        m as *mut ::core::ffi::c_void,
+        0,
+        ::core::mem::size_of::<wined3d_matrix>(),
+    );
+    d = m as *mut ::core::ffi::c_float;
+    i = 0;
+    while i < vertexblends.wrapping_add(1) {
+        s = mat.offset(i as isize) as *const wined3d_matrix as *const ::core::ffi::c_float;
+        j = 0;
+        while j < 16 {
+            *d.offset(j as isize) += *blendweights.offset(i as isize) * *s.offset(j as isize);
+            j = j.wrapping_add(1);
+        }
+        i = i.wrapping_add(1);
     }
 }

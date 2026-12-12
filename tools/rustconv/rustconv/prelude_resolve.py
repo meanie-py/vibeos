@@ -375,6 +375,17 @@ def crate_mode(crate_dir: Path) -> str | None:
 _PSEH_NAME = re.compile(r"_?_SEH2_")
 
 
+def _uncommitted(workspace: Path) -> frozenset[str]:
+    """Paths under `workspace` (relative to it) whose working text differs from HEAD."""
+    proc = subprocess.run(
+        ["git", "diff", "--name-only", "--relative", "HEAD", "--", "."],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+    )
+    return frozenset(proc.stdout.split())
+
+
 def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str, list[Item]]:
     """Every tracked definition of each name: consts, type aliases, extern fn decls.
 
@@ -403,9 +414,15 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
     found: dict[str, list[Item]] = {n: [] for n in names}
     aliases: dict[Path, dict[str, str]] = {}
     exes: dict[str, bool] = {}
+    dirty = _uncommitted(workspace)
     for rel in proc.stdout.split():
         path = workspace / rel
         if exclude in path.parents or "/target/" in rel:
+            continue
+        # Only COMMITTED text donates. `git grep` lists tracked files but reads the working
+        # tree, so a crate mid-port in this worktree voted with its unreviewed edits: winhttp's
+        # resolve took jscript-rust's in-flux `VT_UI1: i32 = 0x11` over VARTYPE's 17.
+        if rel in dirty:
             continue
         # Test harnesses are not the tree's declarations: diskpart got `_wfopen` and `fgetws`
         # from msvcrt-difftest/tests/file.rs, typed with that file's private `FILEP`.
@@ -449,9 +466,12 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
                     decl = _inline_core_aliases(decl, workspace / top, aliases)
                     found[m.group(1)].append(Item("fn", _norm(decl), abi, rel))
                     continue
-                # An extern DATA symbol (uuid's `static GUID_NULL: GUID;`).
+                # An extern DATA symbol (uuid's `static GUID_NULL: GUID;`). Not one the declaring
+                # crate DEFINES itself: ftp's `extern { static mut data: c_int; }` reaches ftp.rs's
+                # own global, and copying it gave d3dwine a `data` extern that shadowed every
+                # local of that name (E0530 x136) and would link to nothing.
                 m = re.search(r"\bstatic\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:[^;]+;", decl)
-                if m and m.group(1) in present:
+                if m and m.group(1) in present and m.group(1) not in _own_statics(workspace / top):
                     text = re.sub(r"^.*?\bstatic\b", "static", _norm(decl))
                     found[m.group(1)].append(Item("static", text, abi, rel))
         for name, decl, abi in [] if exes[top] else exported_definitions(src, present):
@@ -461,6 +481,25 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
 
 
 _OWN_DEFS: dict[Path, set[str]] = {}
+_OWN_STATICS: dict[Path, set[str]] = {}
+_STATIC_DEF = re.compile(
+    r"^\s*(?:pub(?:\([^)]*\))?\s+)?static\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:[^;=]*=", re.M
+)
+
+
+def _own_statics(crate_dir: Path) -> set[str]:
+    """Names the crate DEFINES as statics (`static [mut] X: T = ...`, not an extern decl)."""
+    if crate_dir not in _OWN_STATICS:
+        names: set[str] = set()
+        src = crate_dir / "src"
+        files = src.rglob("*.rs") if src.is_dir() else []  # unpruned-walk: intentional (src/ only)
+        for rs in files:
+            try:
+                names.update(_STATIC_DEF.findall(rs.read_text(errors="replace")))
+            except OSError:
+                continue
+        _OWN_STATICS[crate_dir] = names
+    return _OWN_STATICS[crate_dir]
 
 
 def _own_definitions(crate_dir: Path) -> set[str]:
@@ -825,6 +864,13 @@ def consensus(name: str, items: list[Item]) -> tuple[Item | None, str]:
         # island declaration outvotes everything, and a 64-bit one never votes on the ABI.
         # Before this, one crate's `extern "C" { fn CloseHandle(..) }` (a stdcall import --
         # the i386 link bug) vetoed CloseHandle/GetLastError for every new module.
+        # A C++ island (LANG_ARGS `-x c++`) transcribes the C++ overload set: the CRT's
+        # `_CONST_RETURN char *strstr(const char *, ..)` is `const char *` there and `char *`
+        # in C, so tftpd's island gave inetcomm a `-> *const c_char` strstr/strchr and 12
+        # E0308s at `char *end = strstr(..)`. It never votes over a C declaration.
+        c_fns = [i for i in fns if not _cxx_island(i.path)]
+        if c_fns:
+            fns = c_fns
         island32 = [i for i in fns if _is_bindgen(i.path) and "i386" in i.path]
         voters = island32 or [i for i in fns if not _is_bindgen(i.path)]
         if voters:
@@ -853,6 +899,30 @@ def consensus(name: str, items: list[Item]) -> tuple[Item | None, str]:
     if any(i.kind == "type" for i in items):
         return None, "a type: add its header to the island allowlist"
     return None, "mixed kinds"
+
+
+_CXX_ARMS: set[str] | None = None
+
+
+def _cxx_island(path: str) -> bool:
+    """A bindgen island gen_driver_types.sh generates as C++ (its arm sets `LANG_ARGS=( -x
+    c++ ..)`); the arm `<name>)` writes `sdk/lib/rust/<name>-rust/src`."""
+    global _CXX_ARMS
+    if not _is_bindgen(path):
+        return False
+    if _CXX_ARMS is None:
+        gen = Path(__file__).resolve().parents[1] / "gen_driver_types.sh"
+        arms: set[str] = set()
+        arm = None
+        for line in gen.read_text(errors="replace").splitlines() if gen.is_file() else []:
+            m = re.match(r"^  ([A-Za-z0-9_.+-]+)\)\s*$", line)
+            if m:
+                arm = m.group(1)
+            elif arm and re.match(r"^\s*LANG_ARGS=\(.*-x\s+c\+\+", line):
+                arms.add(arm)
+        _CXX_ARMS = arms
+    m = re.search(r"(?:^|/)([^/]+)-rust/src/[^/]+$", path.replace("\\", "/"))
+    return bool(m) and m.group(1) in _CXX_ARMS
 
 
 def _is_bindgen(path: str) -> bool:
@@ -979,7 +1049,10 @@ def _most_common(items: list[Item]) -> Item:
 
 
 def island_enum_aliases(
-    names: set[str], src: Path, substrate: Path | None = None
+    names: set[str],
+    src: Path,
+    substrate: Path | None = None,
+    scoped: frozenset[str] = frozenset(),
 ) -> dict[str, Item]:
     """`FreeLdr` -> `pub const FreeLdr: _BOOT_STORE_TYPE = _BOOT_STORE_TYPE_FreeLdr;`.
 
@@ -1017,11 +1090,17 @@ def island_enum_aliases(
             # ...or an anonymous enum nested in a struct: bindgen prefixes the STRUCT's name
             # and types it `<struct>__bindgen_ty_N` (winhlp32's `enum {hlp_link_link, ..}
             # cookie;` inside tagHlpFileLink).
+            # ...but never a C++ `enum class` (`scoped`): its members are reached only as
+            # `PortFlag::DeviceConnected`, so a bare `DeviceConnected` is the OTHER enum's
+            # (usbhub3's USB_CONNECTION_STATUS) and the scoped one must not make it ambiguous.
             hits = {
                 (m.group(1), m.group(2))
                 for m in pat.finditer(text)
-                if m.group(1) == m.group(2)
-                or re.fullmatch(rf"{re.escape(m.group(1))}__bindgen_ty_\d+", m.group(2))
+                if m.group(2) not in scoped
+                and (
+                    m.group(1) == m.group(2)
+                    or re.fullmatch(rf"{re.escape(m.group(1))}__bindgen_ty_\d+", m.group(2))
+                )
             }
             if len(hits) != 1:
                 ok = False
@@ -1121,9 +1200,18 @@ def refresh_shared_macros(prelude: Path, macro_src: Path) -> bool:
         }
         - own
     )
+    from .profile_derive import CORE_PRELUDE_MACROS, core_macro_forwarders
+
+    # A core-prelude name (`assert`) by name is always E0659 against core's `assert!`: it is
+    # forwarded with a `macro_rules!` instead, which a prelude without one gets here too (a
+    # prelude that has one lists it in `own` above). See CORE_PRELUDE_MACROS.
+    forward = core_macro_forwarders("win32macros_rust", names)
+    names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if not m or not names:
         return False
     line = f"pub use win32macros_rust::{{{', '.join(names)}}};"
+    if forward:
+        line += "\n" + forward.rstrip("\n")
     if m.group(0) == line:
         return False
     prelude.write_text(text[: m.start()] + line + text[m.end() :])
@@ -1275,13 +1363,21 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
             and not _crate_calls(crate_dir, names - blocked)
         ):
             continue
-        keep = sorted(names - blocked)
+        # A core-prelude macro (`assert`) is never NAMED: a glob of this prelude beside core's
+        # own is E0659 at every call (d3d8/d3d9 after the 11.23 resolve). It gets a textual
+        # forwarder instead, as `refresh_shared_macros` and scaffold already do.
+        from .profile_derive import CORE_PRELUDE_MACROS, core_macro_forwarders
+
+        forward = core_macro_forwarders(ident, (names & macros) - blocked)
+        keep = sorted(names - blocked - CORE_PRELUDE_MACROS)
         path = f"{ident}::{module}" if module else ident
         line_re = re.compile(rf"^pub use {re.escape(path)}::\{{[^}}]*\}};$", re.M)
         m = line_re.search(text)
         if not keep:
             continue
         line = f"pub use {path}::{{{', '.join(keep)}}};"
+        if forward:
+            line += "\n" + forward.rstrip("\n")
         if m:
             if m.group(0) == line:
                 continue
@@ -1792,9 +1888,13 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
             return None  # an import lib we cannot read: no authority, decide nothing
         specs += [repo / f for f in found]
     grammar = _grammar_definitions(module_dir, cmake.read_text())
+    # A cargo cell links its static libraries as `engine:<lib>` in build.rs, not through
+    # target_link_libraries: fusion's CMake names only `oldnames` (on fusion_common), and
+    # `wine` -- ros_dbg_log, every WINE_TRACE!'s callee -- was refused as linked by nothing.
+    cell_libs = _cargo_cell_static_libs(cmake.read_text(), repo)
     per_arch = [
         set().union(*(parse_spec(spec, arch).keys() for spec in specs))
-        | _static_lib_symbols(cmake.read_text(), repo, arch)
+        | _static_lib_symbols(cmake.read_text(), repo, arch, extra=cell_libs)
         | grammar
         for arch in ("i386", "amd64", "arm64")
     ]
@@ -1806,7 +1906,11 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
 
 
 _CARGO_CELL = re.compile(r"\badd_cargo_module\(\s*\S+\s+([\w-]+-cargo)\b")
-_CELL_IMPORT = re.compile(r'\.import_lib\(\s*"([^"]+\.spec)"')
+# Delay imports count here too: cryptui's cell delay-imports wintrust and urlmon, and resolve
+# refused WinVerifyTrust / HlinkSimpleNavigateToString as "no import library this module links".
+# Delay imports too: devenum's cell delay-imports msvfw32 (the CMake `add_delay_importlibs`
+# it replaced), and resolve refused ICInfo/ICOpen/ICGetInfo/ICClose as "a header inline".
+_CELL_IMPORT = re.compile(r'\.(?:delay_)?import_lib\(\s*"([^"]+\.spec)"')
 
 
 def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:
@@ -1829,7 +1933,25 @@ def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:
 _LINKLIBS = re.compile(r"target_link_libraries\(\s*\S+\s+([^)]*)\)")
 
 
-def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
+_CELL_ENGINE = re.compile(r'"engine:(?!c:)([\w-]+)"')
+
+
+def _cargo_cell_static_libs(cmake_text: str, repo: Path) -> list[str]:
+    """The static libraries a cargo cell's build.rs links (`engine:wine`), never the module's
+    own C (`engine:c:<target>`)."""
+    m = _CARGO_CELL.search(cmake_text)
+    if m is None:
+        return []
+    build = repo / "sdk" / "lib" / "rust" / m.group(1) / "build.rs"
+    try:
+        return sorted(set(_CELL_ENGINE.findall(build.read_text(errors="replace"))))
+    except OSError:
+        return []
+
+
+def _static_lib_symbols(
+    cmake_text: str, repo: Path, arch: str, extra: list[str] | None = None
+) -> set[str]:
     """What the module's STATIC libraries define (`target_link_libraries(mspaint uuid ..)`):
     uuid's GUID_NULL is a data symbol no .spec exports, yet it links. Read off THIS tree's
     built archive with llvm-nm, never guessed; an archive not built yet contributes nothing
@@ -1838,25 +1960,61 @@ def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
     if not nm.is_file():
         return set()
     out: set[str] = set()
-    for m in _LINKLIBS.finditer(cmake_text):
+    linked = [lib for m in _LINKLIBS.finditer(cmake_text) for lib in m.group(1).split()]
+    for lib in [*linked, *(extra or [])]:
+        if not re.fullmatch(r"[\w-]+", lib):
+            continue
+        libdir = repo / f"build-{arch}" / "sdk" / "lib"
+        hits = sorted(libdir.glob(f"**/lib{lib}.a"))
+        if not hits:
+            continue
+        # ...and a cohab-flipped library's Rust half, which the C archive links through
+        # (`target_link_libraries(strmbase ${strmbase_rust_LIB})`). strmbase.a itself is
+        # only the stub, so qcap's strmbase_filter_init & co. read as "a header inline".
+        archives = [hits[0], *(p for p in hits[0].parent.glob(f"lib{lib}_rust.a"))]
+        res = subprocess.run(
+            [str(nm), "--defined-only", "--extern-only", *map(str, archives)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for line in res.stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 3:
+                sym = parts[2]
+                # i386 decorates C symbols with one leading underscore, and stdcall ones
+                # with `@<argbytes>` too (`_CopyMediaType@8`); fastcall is `@Name@N`.
+                if arch == "i386":
+                    sym = re.sub(r"^[_@]|@\d+$", "", sym)
+                out.add(sym)
+    return out
+
+
+def unbuilt_static_libs(module_dir: Path, repo: Path) -> list[str]:
+    """The module's static libraries with no built archive on ANY arch.
+
+    `_static_lib_symbols` reads exports off the built archives, so in a tree that has only
+    configured (`vibeos-cli build --headers-only`) libwine's `ros_dbg_log` is "exported by
+    nothing" and resolve refused it as a header inline -- itss's 51 WINE_*! sites failed for
+    a missing `ninja wine`. A refusal names these so the fix is a build, not a hand-port.
+    `lib*` names are import libraries (read from their .spec), not archives."""
+    cmake = module_dir / "CMakeLists.txt"
+    if not cmake.is_file():
+        return []
+    out: list[str] = []
+    for m in _LINKLIBS.finditer(cmake.read_text()):
         for lib in m.group(1).split():
-            if not re.fullmatch(r"[\w-]+", lib):
+            if not re.fullmatch(r"[\w-]+", lib) or lib.startswith("lib") or lib in out:
                 continue
-            hits = sorted((repo / f"build-{arch}" / "sdk" / "lib").glob(f"**/lib{lib}.a"))
-            if not hits:
+            if lib in ("PRIVATE", "PUBLIC", "INTERFACE"):
                 continue
-            res = subprocess.run(
-                [str(nm), "--defined-only", "--extern-only", str(hits[0])],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            for line in res.stdout.splitlines():
-                parts = line.split()
-                if len(parts) == 3:
-                    sym = parts[2]
-                    # i386 decorates C symbols with one leading underscore.
-                    out.add(sym[1:] if arch == "i386" and sym.startswith("_") else sym)
+            # crt's oldnames builds as `oldnames.a`, not `liboldnames.a`.
+            if not any(
+                next((repo / f"build-{a}" / "sdk" / "lib").glob(f"**/{pre}{lib}.a"), None)
+                for a in ("i386", "amd64", "arm64")
+                for pre in ("lib", "")
+            ):
+                out.append(lib)
     return out
 
 
@@ -2274,7 +2432,10 @@ def render_facts(facts: dict[str, tuple[str, int | str, str]]) -> str:
         if ty.startswith("*"):
             ty = ty[1:]
             literal = f"0x{value & 0xFFFFFFFFFFFFFFFF:X}usize as {ty}"
-        elif value < 0 and ty in ("i32", "NTSTATUS", "LONG", "HRESULT"):
+        elif ty in ("i32", "NTSTATUS", "LONG", "HRESULT") and (value < 0 or value >= 2**31):
+            # Negative, or a bit-31 value clang read UNSIGNED: wine-11.23's d3dwine got
+            # `NTSTATUS = 0xC000000D` (a TU whose STATUS_INVALID_PARAMETER has no
+            # `(NTSTATUS)` cast), which is out of range for i32 and denies the crate.
             literal = f"0x{value & 0xFFFFFFFF:08X}_u32 as {ty}"
         elif value < 0 and ty in _UNSIGNED_BITS:
             # clang's evaluator answers in a signed 64-bit: calc's `_UI64_MAX`
@@ -2335,7 +2496,9 @@ def existing_local_types(prelude: Path) -> set[str]:
     m = re.search(re.escape(LOCAL_TYPES_BEGIN) + r"(.*?)" + re.escape(LOCAL_TYPES_END), text, re.S)
     if not m:
         return set()
-    return set(re.findall(r"(?m)^pub (?:struct|union|type) (\w+)", m.group(1)))
+    # Indented too: an arch-dependent type (jscript's JScript) is written inside a
+    # cfg(target_arch) module, and reading only column 0 made the next resolve forget it.
+    return set(re.findall(r"(?m)^\s*pub (?:struct|union|type) (\w+)", m.group(1)))
 
 
 def write_local_types(prelude: Path, items: dict[str, tuple[str, str]]) -> bool:

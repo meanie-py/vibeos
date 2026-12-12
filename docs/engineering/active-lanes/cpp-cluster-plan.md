@@ -58,7 +58,35 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
 
 ## SEH quest: dead `__except` handlers (from 2026-11-06)
 
-**RESUME HERE (2026-12-04):** shlwapi's C++ tail is FLIPPED and graded (rust-port-status's
+**RESUME HERE (2026-12-08):** portcls LANDED (master `156235aab8d`). usbhub3 is FLIPPED on
+`cpp-cluster-followup`: 0 rustc errors x3, links x3, DriverEntry's serial section identical to the
+C on all three smokes (rust-port-status's usbhub3 row); OWED past DriverEntry to "first UCX
+client". Same branch: cdrom/ucx01000's 30 const-vs-clang rows, the data-port DEVPROPKEY fix.
+Next: gate -> resend to merge-integrator (with the test-name count) -> tell control-plane it
+landed (it frees this tree's build dirs). Then the C tail, in order: cdrom, bootvid+framebuf,
+cdfs, pcix, drmk, uniata, acpi (staged outputs in `~/vibeos-rust-staging/ctail/`). Owed, tools:
+kmdf-sys enumerator fact-seal gap; the cpp assembler hoists fn attributes onto unions; the
+resolver counts a method `fn X` as X's definition (usbhub3's DeviceConnected alias);
+typed_returns cannot restore `return Status` from a bare `return;`; sdk_macros `?:` arms of
+different types; one shared ntddmmc Feature*/Profile* definition for cdrom (three files had
+three wrong FeatureDefectManagement values); a lint against the recalled amd64
+KUSER_SHARED_DATA address (usbhub3 and portcls both inlined it); pcix's empty-TU IndexError;
+resolve's false PcNewResourceList warning; drop stash "cpp-cluster: usbhub3 crate-repair
+pass-1 output" (by tag).
+
+**Earlier RESUME HERE (2026-12-06, parked for the weekly limit):** portcls is FLIPPED, committed on
+`cpp-cluster` @ `011d4cb3335` (tree clean); portcls-rust is 0 errors x3 (`port check`), ~$0.80
+total. Media do NOT link yet: every GUID `port data` emitted for guid.cpp (`portcls/guid/*.rs`,
+`#[no_mangle] pub static mut`) is UNDEFINED at the cargo cell's ld.lld on all 3 arches
+(IID_IDmaChannel, CLSID_Port*, __uuid__KS*, ...), though cargo build is clean. ndis/ucx01000 use
+the same shape and link, so diff portcls-cargo's link (LTO / what pulls guid's CGU) against
+ucx01000-cargo first. Then: build x3 -> `vibeos-cli gate` -> AC97 modrun (dsound) + hdaprobe ->
+rust-port-status row -> land. Owed: resolve's false "PcNewResourceList will not link" (defined in
+resource_factory.rs); field-manual entries for this session's classes. C tail survey (all $0):
+pcix/cdfs/cdrom/bootvid have small C residue; uniata+framebuf already flipped; acpi is one shim;
+drmk needs a new crate + cppapp (1 .cpp). Then usbhub3 ("translate, mark untested").
+
+**Earlier RESUME HERE (2026-12-04):** shlwapi's C++ tail is FLIPPED and graded (rust-port-status's
 shlwapi row): identical to the pre-flip C on all three arches. Two generator bugs found by it,
 both now static checks (`scan_cpp_vtbl_ahead_of_com`, `scan_variant_scalar_as_ptr`, baselines
 empty). ntobjshex regenerated with the fixed layout ($0). Next, in order:

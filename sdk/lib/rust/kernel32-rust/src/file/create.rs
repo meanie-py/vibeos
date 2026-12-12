@@ -561,7 +561,7 @@ pub unsafe extern "system" fn OpenDataFile(
 ) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/client/file/create.c\0"
             .as_ptr() as *const i8,
         555i32,
@@ -587,7 +587,7 @@ pub unsafe extern "system" fn ReOpenFile(
 ) -> HANDLE {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/client/file/create.c\0"
             .as_ptr() as *const i8,
         569i32,

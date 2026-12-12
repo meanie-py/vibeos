@@ -242,6 +242,59 @@ def test_a_whole_module_bank_loses_a_table_cppapp_now_renders(tmp_path, monkeypa
     assert "g_Table" not in (mods / "f.rs").read_text()
 
 
+def test_a_whole_module_bank_over_changed_c_is_refused(tmp_path, monkeypatch):
+    """d3dwine's 29 whole-module banks (`f.rs:*`) were exempt from the C pin: integrate after
+    the wine-11.23 sync would have put every module's 11.19 text back, silently."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"]}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    (tmp_path / "m").mkdir()
+    c = tmp_path / "m" / "f.c"
+    c.write_text("int A(int x)\n{\n    return x;\n}\nint B(void) { return A(1); }\n")
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A(x: i32) -> i32 {\n    x\n}\n")
+    port.stage_hand("m", ["f.rs:*"])
+    bank = json.loads((tmp_path / "state" / "m" / "hand" / "f.*.json").read_text())
+    assert bank["c_sha"]
+    assert port.apply_hand("m") == 1
+    c.write_text(c.read_text().replace("return A(1);", "return A(2);"))  # ANY item changed
+    with pytest.raises(port.PortError, match=r"changed: f\.rs:\*"):
+        port.apply_hand("m")
+
+
+def test_a_legacy_whole_module_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypatch):
+    """A `*` bank from before c_sha: a purchase for ANY function of its unit since capture
+    means replaying it would overwrite that purchase."""
+    import os
+
+    from rustconv import response_cache
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    monkeypatch.setattr(response_cache, "RESPONSES_DIR", tmp_path / "responses")
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"], "module_dir": "m"}
+    hand = tmp_path / "state" / "m" / "hand"
+    hand.mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "f.c").write_text("int A(void)\n{\n    return 1;\n}\n")
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A() -> i32 { 2 }\n")
+    entry = hand / "f.*.json"
+    entry.write_text(json.dumps({"file": "f.rs", "name": "*", "text": "fn A() -> i32 { 1 }\n"}))
+    os.utime(entry, (1_000_000, 1_000_000))
+    assert port.apply_hand("m") == 1  # nothing bought since: applied as before
+    run = tmp_path / "responses" / "20261209-f.c-run-1"
+    run.mkdir(parents=True)
+    (run / "123_A.rs").write_text("fn A() -> i32 { 2 }\n")
+    with pytest.raises(port.PortError, match=r"f\.rs:\* \(bought since"):
+        port.apply_hand("m")
+
+
 def test_a_hand_bank_over_changed_c_is_refused(tmp_path, monkeypatch):
     """mmc_new's CAddDialog::OnCommand bank kept `new CSnapin(CacheEntry)` through the sync
     that added the node id: a bank replays by NAME, so its C is pinned at capture."""
@@ -1306,6 +1359,46 @@ def test_an_island_copy_of_a_dependencys_class_becomes_its_re_export(tmp_path):
     assert "vtable_" not in text and "#[derive" not in text and "KEEP" in text
 
 
+def test_the_islands_call_wrappers_go_with_an_interface_cppapp_lays_out(tmp_path):
+    # rshell: cppapp lays out IWinEventHandler from its DECLARE_INTERFACE_, wrappers too;
+    # the island's `impl IWinEventHandler` beside them was E0592 for every method.
+    src = tmp_path / "src"
+    src.mkdir()
+    island = src / "types_amd64.rs"
+    island.write_text(
+        "pub struct IWinEventHandler {\n    pub lpVtbl: *mut IWinEventHandlerVtbl,\n}\n"
+        "impl IWinEventHandler {\n    pub unsafe fn AddRef(&mut self) -> ULONG {\n"
+        "        match x { Some(f) => f(self), None => panic!() }\n    }\n}\n"
+        "impl KEEP {\n    pub fn k() {}\n}\n"
+    )
+    generated = (
+        "pub struct IWinEventHandler {\n    pub lpVtbl: *mut IWinEventHandlerVtbl,\n}\n"
+        "impl IWinEventHandler {\n}\n"
+    )
+    assert port._defer_island_classes(src, "rshell", generated) == ["IWinEventHandler"]
+    text = island.read_text()
+    assert "AddRef" not in text and "impl KEEP {" in text
+    assert "pub use crate::rshell::cpp_classes::IWinEventHandler;" in text
+
+
+def test_an_island_reexport_follows_a_static_cppapp_now_renders(tmp_path):
+    # rshell: CLSID_QuickLaunchBand moved from the unit into cpp_classes.rs, and the island
+    # still re-exported the unit's copy, which drop_generated_statics had removed (E0603).
+    src = tmp_path / "src"
+    src.mkdir()
+    island = src / "types_amd64.rs"
+    island.write_text(
+        "pub use crate::rshell::CQuickLaunchBand_cpp_h::CLSID_QuickLaunchBand;\n"
+        "pub use crate::rshell::misc_cpp_h::KeepMe;\n"
+    )
+    generated = "pub static mut CLSID_QuickLaunchBand: GUID = GUID { Data1: 0 };\n"
+    assert port._defer_island_classes(src, "rshell", generated) == ["CLSID_QuickLaunchBand"]
+    assert island.read_text() == (
+        "pub use crate::rshell::cpp_classes::CLSID_QuickLaunchBand; // port cppapp owns it\n"
+        "pub use crate::rshell::misc_cpp_h::KeepMe;\n"
+    )
+
+
 def test_resolve_wires_a_dependencys_pub_definitions_once(tmp_path):
     crate = _dep_tree(tmp_path)
     found = port._dep_definitions({"cicMemFree", "private_one", "Nowhere"}, crate)
@@ -1767,6 +1860,35 @@ def test_guid_libraries_are_every_sdk_lib_the_target_links(tmp_path):
     libs = port.guid_libraries(cm)
     assert {"uuid", "dmoguids", "mfuuid", "strmiids", "dxguid"} <= set(libs)
     assert "wine" not in libs and "oldnames" not in libs  # sdk/lib/<name> must exist
+
+
+def test_an_object_librarys_guid_libraries_are_its_consumers(tmp_path, monkeypatch):
+    # shellbars is an OBJECT library; uuid comes from browseui, which links it. Reading only
+    # shellbars' own CMakeLists found no GUID library, so its IID copies shipped #[no_mangle].
+    for lib in ("uuid", "atl_classes"):
+        (tmp_path / "sdk" / "lib" / lib).mkdir(parents=True)
+    obj = tmp_path / "dll" / "win32" / "browseui" / "shellbars"
+    obj.mkdir(parents=True)
+    (obj / "CMakeLists.txt").write_text(
+        "add_library(shellbars OBJECT ${SOURCE})\n"
+        "target_link_libraries(shellbars PRIVATE atl_classes)\n"
+    )
+    (obj.parent / "CMakeLists.txt").write_text(
+        "# target_link_libraries(unrelated PRIVATE shellbars dxguid)\n"
+        "target_link_libraries(browseui_shims PRIVATE shellbars uuid wine)\n"
+    )
+    (tmp_path / "build-amd64" / "dll").mkdir(parents=True)
+    (tmp_path / "build-amd64" / "dll" / "CMakeLists.txt").write_text(
+        "target_link_libraries(stale PRIVATE shellbars strmiids)\n"
+    )
+    (tmp_path / "sdk" / "lib" / "dxguid").mkdir()
+    (tmp_path / "sdk" / "lib" / "strmiids").mkdir()
+    # Its own Rust crate is the one being integrated, not a GUID library it links.
+    (tmp_path / "sdk" / "lib" / "rust" / "shellbars-rust" / "src").mkdir(parents=True)
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    port._target_links_index.cache_clear()
+    assert port.guid_libraries(obj / "CMakeLists.txt") == ["atl_classes", "uuid"]
+    port._target_links_index.cache_clear()
 
 
 def test_a_guid_library_ported_to_rust_is_still_a_guid_library(tmp_path, monkeypatch):
@@ -2234,6 +2356,65 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, monkeypatch):
+    # jscript-cargo linked jscript-rust (for decode_source) while replaying every C TU; the
+    # "already links the crate" early return left all 26 flipped TUs in the cell's compile.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "dll/js").mkdir(parents=True)
+    state = {
+        "stem": "js",
+        "crate": "js-rust",
+        "target": "js",
+        "module_dir": "dll/js",
+        "tus": ["dll/js/a.c"],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(js_shims OBJECT a.c ${CMAKE_CURRENT_BINARY_DIR}/gen.tab.c)\n"
+        "add_cargo_module(js js-cargo js.dll\n    KIND win32dll\n    BODY_CRATE js-rust\n"
+        "    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    build_rs = (
+        '        "x86" => &["x.o", "body", "engine:uuid"],\n'
+        "    Linker::new(target_json)\n"
+        '        .rust_staticlib("js-rust")\n'
+        '        .c_from_compile_db("js_shims", &["dll/js/a.c", "dll/js/gen.tab.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert (
+        '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    )
+    assert out.count('.rust_staticlib("js-rust")') == 1
+    assert '&["x.o", "body", "engine:uuid"]' in out
+    assert "body_rustflags" not in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_cell_gaining_a_body_reports_panics_through_panic_common():
+    # wininet-cargo kept panic-lean after its flip, so the body's first panic printed no
+    # message and no location.
+    toml = (
+        '[[bin]]\nname = "w"\n\n[dependencies]\npanic-lean = { path = "../panic-lean" }\n'
+        '[build-dependencies]\nreactos-link = { path = "../reactos-link" }\n'
+    )
+    main = (
+        "#[panic_handler]\nfn panic(info: &core::panic::PanicInfo) -> ! {\n"
+        '    panic_lean::panic_lean(b"w-cargo\\0", info)\n}\n'
+    )
+    t, m = port._flip_cell_panic_handler(toml, main, usermode=True)
+    assert 'panic-common = { path = "../panic-common", features = ["user"] }' in t
+    assert "panic-lean" not in t
+    assert "reactos-link" in t
+    assert 'panic_common::panic_common(env!("CARGO_PKG_NAME"), info)' in m
+    assert "panic_lean" not in m
+    assert port._flip_cell_panic_handler(t, m, usermode=True) == (t, m)
+    kt, _ = port._flip_cell_panic_handler(toml, main, usermode=False)
+    assert 'features = ["kernel"]' in kt
+
+
 def test_a_kept_source_from_another_module_dir_stays_live(tmp_path, monkeypatch):
     # d3d10 keeps d3dcompiler_43's blob.c etc. as C, spelled ${REACTOS_SOURCE_DIR}/dll/...:
     # the flip refused "lists no live source" and left the CMakeLists half-flipped.
@@ -2575,6 +2756,21 @@ def test_a_module_twin_of_an_island_enum_constant_is_dropped(tmp_path, monkeypat
     assert "WINED3D_TSS_INVALID = 18 recalled by the model" in capsys.readouterr().out
 
 
+def test_an_island_constant_that_is_no_enum_member_is_no_twin(tmp_path, monkeypatch, capsys):
+    """lpk: bidi.c's own enum (`B` = 13, `ON` = 0) against wingdi's plain `#define`s."""
+    monkeypatch.setattr(port, "_crate_dir", lambda state: tmp_path)
+    monkeypatch.setattr(port, "_stem_sources", lambda state: [tmp_path / "src/l/bidi.rs"])
+    (tmp_path / "src/l").mkdir(parents=True)
+    (tmp_path / "src/types_i386.rs").write_text(
+        "pub const ILLUMINANT_B: u32 = 2;\npub const ICM_ON: u32 = 2;\n"
+    )
+    own = "pub const ON: i32 = 0;\npub const B: i32 = 13;\n"
+    (tmp_path / "src/l/bidi.rs").write_text(own)
+    assert port._drop_island_enum_twins({}) == []
+    assert (tmp_path / "src/l/bidi.rs").read_text() == own
+    assert "recalled" not in capsys.readouterr().out
+
+
 def test_a_dangling_sibling_import_is_dropped(tmp_path, monkeypatch):
     monkeypatch.setattr(port, "_crate_dir", lambda state: tmp_path)
     m = tmp_path / "src" / "d3d9"
@@ -2727,6 +2923,28 @@ def test_flip_refuses_a_stub_only_cell_whose_build_rs_links_a_body(tmp_path, mon
         port.stage_flip("d3dwine")
 
 
+def test_a_reflip_resyncs_a_build_rs_that_dropped_kept_c(tmp_path, monkeypatch):
+    # dmband, 2026-12-07: the flip wrote build.rs from a shims list whose kept-C TU was spelled
+    # `${REACTOS_SOURCE_DIR}/..`, dropped it, and the cell linked without band.c. A re-flip of
+    # the finished cell rewrites build.rs's C list and nothing else.
+    _stub_only_cell(
+        tmp_path,
+        monkeypatch,
+        '    Linker::new(t)\n        .rust_staticlib("d3dwine-rust")\n'
+        '        .c_from_compile_db("d3dwine_shims", &["m/rust_cohab_stub.c"])\n',
+        crate="d3dwine-rust",
+    )
+    cml = tmp_path / "m" / "CMakeLists.txt"
+    cml.write_text(
+        cml.read_text().replace("rust_varargs_shim.c)", "${REACTOS_SOURCE_DIR}/k/kept.c)")
+    )
+    before = cml.read_text()
+    port.stage_flip("d3dwine")
+    rs = (tmp_path / "sdk/lib/rust/d3dwine-cargo/build.rs").read_text()
+    assert '&["m/rust_cohab_stub.c", "k/kept.c"]' in rs
+    assert cml.read_text() == before
+
+
 def test_flip_resumes_when_build_rs_links_no_body_yet(tmp_path, monkeypatch):
     # quartz: the CMake half flipped, build.rs still compiles the C and links no Rust body.
     # stage_flip goes past the refusal (it then reaches flip_cmake; stop it there).
@@ -2790,8 +3008,7 @@ def test_a_model_struct_under_the_typedef_name_becomes_an_alias_of_c2rusts_tag(t
     mods = tmp_path / "src"
     mods.mkdir()
     (mods / "shape.rs").write_text(
-        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\n"
-        "pub type Keep = u32;\n"
+        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\npub type Keep = u32;\n"
     )
     got = port.alias_model_type_twins(mods, {"VowelComponents": "tagVowelComponents"})
     assert got == {"VowelComponents": ["shape.rs"]}
@@ -3027,6 +3244,17 @@ def test_a_flipped_shims_list_ending_in_a_generated_source_keeps_it_live():
     assert _live_shim_sources(one_line, "x") == ["a.c", "b.c"]
     bare = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (a.rs)\n    s.c\n)\n"
     assert _live_shim_sources(bare, "x") == ["s.c"]
+    # dmband keeps dmusic's band.c C (`port derive --keep-c`), spelled from the source root.
+    kept = (
+        "add_library(dmband_shims OBJECT\n"
+        "    # bandtrack.c  # replaced by Rust (bandtrack.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c)\n"
+    )
+    assert _live_shim_sources(kept, "dmband") == [
+        "rust_cohab_stub.c",
+        "${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c",
+    ]
 
 
 def test_a_flipped_modules_tchar_block_survives_a_re_resolve(tmp_path, monkeypatch):
@@ -3091,3 +3319,75 @@ def test_flip_cell_keeps_generated_sources_and_a_same_line_close(tmp_path, monke
     )
     out = port._flip_cell_build_rs(build_rs, state, cml)
     assert '.c_from_compile_db("ifl_shims", &["boot/i/rust_cohab_stub.c", "boot/i/fat.c"])' in out
+
+
+def test_a_kept_layout_define_is_found_for_an_unrenamed_module(tmp_path, monkeypatch):
+    """crypt32's `port derive --layout-define CERT_CHAIN_PARA_HAS_EXTRA_FIELDS`: the derive
+    that has to honour it runs before the stem is known (an un-renamed module), so the set is
+    looked up by module_dir -- keyed by stem alone it silently came back empty."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    mod = tmp_path / "dll" / "win32" / "m"
+    mod.mkdir(parents=True)
+    st = {"stem": "m", "module_dir": "dll/win32/m", "target": "m", "stages": [],
+          "layout_keep": ["X_HAS_EXTRA_FIELDS"]}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(st))
+    assert port._layout_keep(mod, None, None) == {"X_HAS_EXTRA_FIELDS"}
+    assert port._layout_keep(mod, "m", None) == {"X_HAS_EXTRA_FIELDS"}
+    assert port._layout_keep(mod, "other", None) == frozenset()
+    assert port._layout_keep(mod, None, "m") == {"X_HAS_EXTRA_FIELDS"}
+    other = tmp_path / "dll" / "win32" / "n"
+    other.mkdir()
+    assert port._layout_keep(other, None, None) == frozenset()
+
+
+def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
+    old = SCRIPT.replace(
+        '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n',
+        '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n'
+        '    UNBLOCK="IStream"\n'
+        "    # >>> hand\n    REAL_UNIONS=1\n    # <<< hand\n",
+    )
+    arm = '  alpha)\n    USERMODE=1\n    DRIVER_DIR="${SRC}/dll/win32/alpha"\n    ;;\n'
+    new = port.upsert_profile_arm(old, arm, "alpha")
+    assert "    # >>> hand\n    REAL_UNIONS=1\n    # <<< hand\n    ;;" in new
+    assert "UNBLOCK" not in new
+    err = capsys.readouterr().err
+    assert "DROPS UNBLOCK," in err and "REAL_UNIONS" not in err
+    port.upsert_profile_arm(new, arm, "alpha")
+    assert "WARNING" not in capsys.readouterr().err
+
+
+def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatch):
+    # vfw.h's `#define streamtypeVIDEO mmioFOURCC('v','i','d','s')`: integrate drops the
+    # model's copy for clang to answer, so the UPPER_CASE test must not keep clang from it.
+    from types import SimpleNamespace
+
+    from rustconv import sdk_facts
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m/a.c").write_text(
+        'if (t == streamtypeVIDEO) f(); /* inCommentOnly */ s = "inStringOnly";\n'
+    )
+    prelude = tmp_path / "prelude.rs"
+    prelude.write_text("")
+    asked: list[list[str]] = []
+
+    def fake(repo, tu, names):
+        asked.append(sorted(names))
+        fact = SimpleNamespace(
+            name="streamtypeVIDEO", value=0x73646976, c_type="DWORD|unsigned long", literal=None
+        )
+        return SimpleNamespace(facts=[fact], unresolved={})
+
+    monkeypatch.setattr(sdk_facts, "resolve", fake)
+    monkeypatch.setattr(port, "_island_constants", lambda state: set())
+    monkeypatch.setattr(port, "_own_object_macros", lambda state: set())
+    monkeypatch.setattr(port, "_known_types", lambda state: set())
+    state = {"tus": ["m/a.c"], "usermode": True}
+    left = port._resolve_facts(state, prelude, ["streamtypeVIDEO", "inCommentOnly", "inStringOnly"])
+    assert asked == [["streamtypeVIDEO"]]
+    assert left == ["inCommentOnly", "inStringOnly"]
+    assert "streamtypeVIDEO" in prelude.read_text()

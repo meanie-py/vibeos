@@ -116,3 +116,13 @@ def test_ucrt_foreign_build_archives_are_refused(tmp_path):
     archive.symlink_to(elsewhere)
     result = run("--root", tmp_path, "ucrt-cases", "--arch", "amd64", "--stdout")
     assert result.returncode != 0 and "escapes checkout" in result.stderr
+
+
+def test_ucrt_foreign_exports_manifest_is_refused(tmp_path):
+    ucrt_fixture(tmp_path)
+    manifest = tmp_path / "build-amd64/libucrt_ref.exports"
+    elsewhere = tmp_path.parent / (tmp_path.name + "-foreign.exports")
+    manifest.replace(elsewhere)
+    manifest.symlink_to(elsewhere)
+    result = run("--root", tmp_path, "ucrt-cases", "--arch", "amd64", "--stdout")
+    assert result.returncode != 0 and "escapes checkout" in result.stderr

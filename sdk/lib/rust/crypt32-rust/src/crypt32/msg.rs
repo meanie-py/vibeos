@@ -219,8 +219,17 @@ pub struct CSignedEncodeMsg {
     pub innerOID: LPSTR,
     pub data: CRYPT_DATA_BLOB,
     pub msg_data: CSignedMsgData,
+    /// C `HCRYPTPROV prov[]` (wine-11.x): the signers' providers, released at close when the
+    /// message was opened with CMSG_CRYPT_RELEASE_CONTEXT_FLAG. Allocated past the struct;
+    /// reach it only through `signed_msg_prov`, never by indexing.
+    pub prov: [HCRYPTPROV; 0],
 }
 pub type PCSignedEncodeMsg = *mut CSignedEncodeMsg;
+
+#[inline]
+unsafe fn signed_msg_prov(msg: *mut CSignedEncodeMsg, i: DWORD) -> *mut HCRYPTPROV {
+    core::ptr::addr_of_mut!((*msg).prov).cast::<HCRYPTPROV>().add(i as usize)
+}
 
 #[repr(C)]
 pub struct CMSG_ENVELOPED_ENCODE_INFO_WITH_CMS {
@@ -495,7 +504,7 @@ unsafe extern "C" fn CDataEncodeMsg_Update(
     {
         SetLastError(CRYPT_E_MSG_ERROR as DWORD);
     } else if (*msg).base.streamed != 0 {
-        {
+        if ntdll_sys::seh::page_fault_catch(|| {
             if (*msg).base.state as ::core::ffi::c_uint
                 != MsgStateUpdated as ::core::ffi::c_int as ::core::ffi::c_uint
             {
@@ -596,8 +605,7 @@ unsafe extern "C" fn CDataEncodeMsg_Update(
                     );
                 }
             }
-        }
-        if _SEH2_Volatile0 != 0 {
+        }) {
             SetLastError(STATUS_ACCESS_VIOLATION as DWORD);
             ret = FALSE as BOOL;
         }
@@ -1209,6 +1217,65 @@ unsafe extern "C" fn CRYPT_ConstructAttribute(out: *mut CRYPT_ATTRIBUTE, in_: *c
     return ret;
 }
 
+/// wine-11.x: append one attribute (CMSG_CTRL_ADD_SIGNER_UNAUTH_ATTR).
+unsafe extern "C" fn CRYPT_AddAttribute(out: *mut CRYPT_ATTRIBUTES, in_: *const CRYPT_ATTRIBUTE) -> BOOL {
+    let ret: BOOL;
+    let new_attrs: *mut CRYPT_ATTRIBUTE = CryptMemRealloc(
+        (*out).rgAttr as LPVOID,
+        (((*out).cAttr + 1) as usize * core::mem::size_of::<CRYPT_ATTRIBUTE>()) as ULONG,
+    ) as *mut CRYPT_ATTRIBUTE;
+
+    if !new_attrs.is_null() {
+        (*out).rgAttr = new_attrs;
+        core::ptr::write_bytes(new_attrs.add((*out).cAttr as usize), 0, 1);
+        ret = CRYPT_ConstructAttribute(new_attrs.add((*out).cAttr as usize), in_);
+        if ret != 0 {
+            (*out).cAttr += 1;
+        }
+    } else {
+        ret = FALSE as BOOL;
+    }
+    return ret;
+}
+
+/// wine-11.x: append blobs (CMSG_CTRL_ADD_CERT).
+unsafe extern "C" fn CRYPT_AddBlobArray(
+    outCBlobs: *mut DWORD,
+    outPBlobs: *mut PCRYPT_DATA_BLOB,
+    cBlobs: DWORD,
+    pBlobs: *const CRYPT_DATA_BLOB,
+) -> BOOL {
+    let mut ret: BOOL = TRUE as BOOL;
+
+    if cBlobs != 0 {
+        let new_blobs: *mut CRYPT_DATA_BLOB = CryptMemRealloc(
+            *outPBlobs as LPVOID,
+            ((*outCBlobs + cBlobs) as usize * core::mem::size_of::<CRYPT_DATA_BLOB>()) as ULONG,
+        ) as *mut CRYPT_DATA_BLOB;
+        if !new_blobs.is_null() {
+            *outPBlobs = new_blobs;
+            core::ptr::write_bytes(new_blobs.add(*outCBlobs as usize), 0, cBlobs as usize);
+            let mut i: DWORD = 0;
+            while ret != 0 && i < cBlobs {
+                // Divergence from wine-11.19, which reads `&pBlobs[i]` with i running from
+                // *outCBlobs: adding one cert to a message already holding N read pBlobs[N],
+                // past the caller's one-element array. The source index starts at 0.
+                ret = CRYPT_ConstructBlob(
+                    new_blobs.add((*outCBlobs + i) as usize),
+                    pBlobs.add(i as usize),
+                );
+                i += 1;
+            }
+            if ret != 0 {
+                *outCBlobs += cBlobs;
+            }
+        } else {
+            ret = FALSE as BOOL;
+        }
+    }
+    return ret;
+}
+
 unsafe extern "C" fn CRYPT_ConstructAttributes(
     out: *mut CRYPT_ATTRIBUTES,
     in_0: *const CRYPT_ATTRIBUTES,
@@ -1415,7 +1482,8 @@ unsafe extern "C" fn CSignedMsgData_ConstructSignerHandles(
         algID,
         0 as HCRYPTKEY,
         0 as DWORD,
-        core::ptr::addr_of_mut!((*(*msg_data).signerHandles).contentHash),
+        // wine-11.x fix: this signer's slot (10.0 created every signer's hash in slot 0)
+        core::ptr::addr_of_mut!((*(*msg_data).signerHandles.add(signerIndex as usize)).contentHash),
     );
     if ret != 0
         && (*(*(*msg_data).info)
@@ -1430,7 +1498,9 @@ unsafe extern "C" fn CSignedMsgData_ConstructSignerHandles(
             algID,
             0 as HCRYPTKEY,
             0 as DWORD,
-            core::ptr::addr_of_mut!((*(*msg_data).signerHandles).authAttrHash),
+            core::ptr::addr_of_mut!(
+                (*(*msg_data).signerHandles.add(signerIndex as usize)).authAttrHash
+            ),
         );
     }
     return ret;
@@ -1768,6 +1838,17 @@ unsafe extern "C" fn CSignedEncodeMsg_Close(hCryptMsg: HCRYPTMSG) {
         i = i.wrapping_add(1);
     }
     CSignedMsgData_CloseHandles(core::ptr::addr_of_mut!((*msg).msg_data));
+    // wine-11.x: the providers are released here, after the hashes made from them are gone
+    // (10.0 released each one right after constructing its handles, i.e. while still in use)
+    if ((*msg).base.open_flags & CMSG_CRYPT_RELEASE_CONTEXT_FLAG) != 0 {
+        i = 0;
+        while i < (*(*msg).msg_data.info).cSignerInfo {
+            if *signed_msg_prov(msg, i) != 0 {
+                CryptReleaseContext(*signed_msg_prov(msg, i), 0);
+            }
+            i = i.wrapping_add(1);
+        }
+    }
     CryptMemFree((*(*msg).msg_data.info).signerKeySpec as LPVOID);
     CryptMemFree((*(*msg).msg_data.info).rgSignerInfo as LPVOID);
     CryptMemFree((*msg).msg_data.info as LPVOID);
@@ -2015,8 +2096,20 @@ unsafe extern "C" fn CSignedEncodeMsg_Open(
         }
         i = i.wrapping_add(1);
     }
-    msg = CryptMemAlloc(::core::mem::size_of::<CSignedEncodeMsg>() as ULONG)
-        as *mut CSignedEncodeMsg;
+    // wine-11.x: room for one provider per signer past the struct, kept for Close to release
+    let saved_prov_count: DWORD = if (dwFlags & CMSG_CRYPT_RELEASE_CONTEXT_FLAG as DWORD) != 0 {
+        (*info).cSigners
+    } else {
+        0
+    };
+    let msg_size = core::mem::offset_of!(CSignedEncodeMsg, prov)
+        + core::mem::size_of::<HCRYPTPROV>() * saved_prov_count as usize;
+    msg = CryptMemAlloc(msg_size as ULONG) as *mut CSignedEncodeMsg;
+    if !msg.is_null() && saved_prov_count != 0 {
+        // Divergence from the C: zeroed, because a signer that fails to construct leaves its
+        // slot unwritten and Close (run by the failure path) releases every nonzero slot.
+        core::ptr::write_bytes(signed_msg_prov(msg, 0), 0, saved_prov_count as usize);
+    }
     if !msg.is_null() {
         let mut ret: BOOL = TRUE as BOOL;
         CryptMsgBase_Init(
@@ -2111,8 +2204,12 @@ unsafe extern "C" fn CSignedEncodeMsg_Open(
                     }
                     i = 0 as DWORD;
                     while ret != 0 && i < (*(*msg).msg_data.info).cSignerInfo {
-                        if (*(*info).rgSigners.offset(i as isize)).SignerId.dwIdChoice
-                            == CERT_ID_KEY_IDENTIFIER as DWORD
+                        // wine-11.x: SignerId exists only in the _WITH_CMS layout; a plain
+                        // CMSG_SIGNER_ENCODE_INFO ends before it
+                        if (*(*info).rgSigners.offset(i as isize)).cbSize as usize
+                            == core::mem::size_of::<CMSG_SIGNER_ENCODE_INFO_WITH_CMS>()
+                            && (*(*info).rgSigners.offset(i as isize)).SignerId.dwIdChoice
+                                == CERT_ID_KEY_IDENTIFIER as DWORD
                         {
                             (*(*msg).msg_data.info).version = CMSG_SIGNED_DATA_V3 as DWORD;
                         }
@@ -2123,18 +2220,16 @@ unsafe extern "C" fn CSignedEncodeMsg_Open(
                                 as *mut CMSG_SIGNER_ENCODE_INFO_WITH_CMS,
                         );
                         if ret != 0 {
+                            if saved_prov_count != 0 {
+                                *signed_msg_prov(msg, i) =
+                                    (*(*info).rgSigners.offset(i as isize)).hCryptProv;
+                            }
                             ret = CSignedMsgData_ConstructSignerHandles(
                                 &raw mut (*msg).msg_data,
                                 i,
                                 &raw mut (*(*info).rgSigners.offset(i as isize)).hCryptProv,
                                 &raw mut dwFlags,
                             );
-                            if dwFlags & CMSG_CRYPT_RELEASE_CONTEXT_FLAG as DWORD != 0 {
-                                CryptReleaseContext(
-                                    (*(*info).rgSigners.offset(i as isize)).hCryptProv,
-                                    0 as DWORD,
-                                );
-                            }
                         }
                         *(*(*msg).msg_data.info).signerKeySpec.offset(i as isize) =
                             (*(*info).rgSigners.offset(i as isize)).dwKeySpec;
@@ -3044,7 +3139,7 @@ unsafe extern "C" fn CDecodeMsg_SaveAlgorithmID(
                 (*id).Parameters.pbData as *const core::ffi::c_void,
                 core::ptr::addr_of!(nullParams) as *const BYTE as *const core::ffi::c_void,
                 core::mem::size_of::<[BYTE; 2]>() as usize,
-            ) != 0
+            ) == 0
         {
             (*copy).Parameters.cbData = 0 as DWORD;
             len = len.wrapping_sub(core::mem::size_of::<[BYTE; 2]>() as DWORD);
@@ -4417,13 +4512,41 @@ unsafe extern "C" fn CDecodeSignedMsg_GetParam(
             }
         }
         CMSG_ENCODED_MESSAGE => {
-            if !(*msg).msg_data.pbData.is_null() {
-                ret = CRYPT_CopyParam(
-                    pvData,
-                    pcbData,
-                    (*msg).msg_data.pbData as *const ::core::ffi::c_void,
-                    (*msg).msg_data.cbData,
+            // wine-11.x: re-encoded from the decoded info, so CMSG_CTRL_ADD_CERT/DEL_CERT and
+            // ADD_SIGNER_UNAUTH_ATTR edits show up (10.0 returned the original bytes)
+            if !(*msg).u.signed_data.info.is_null() {
+                let mut info: CRYPT_CONTENT_INFO = core::mem::zeroed();
+
+                ret = CRYPT_AsnEncodeCMSSignedInfo(
+                    (*msg).u.signed_data.info,
+                    core::ptr::null_mut(),
+                    &raw mut info.Content.cbData,
                 );
+                if ret != 0 {
+                    info.Content.pbData = CryptMemAlloc(info.Content.cbData) as *mut BYTE;
+                    if !info.Content.pbData.is_null() {
+                        ret = CRYPT_AsnEncodeCMSSignedInfo(
+                            (*msg).u.signed_data.info,
+                            info.Content.pbData as *mut ::core::ffi::c_void,
+                            &raw mut info.Content.cbData,
+                        );
+                        if ret != 0 {
+                            let mut oid_rsa_signed: [::core::ffi::c_char; 21] = szOID_RSA_signedData;
+
+                            info.pszObjId = oid_rsa_signed.as_mut_ptr() as LPSTR;
+                            ret = CryptEncodeObjectEx(
+                                X509_ASN_ENCODING as DWORD,
+                                PKCS_CONTENT_INFO,
+                                &raw mut info as *const ::core::ffi::c_void,
+                                0,
+                                ::core::ptr::null_mut::<_CRYPT_ENCODE_PARA>(),
+                                pvData,
+                                pcbData,
+                            );
+                        }
+                        CryptMemFree(info.Content.pbData as LPVOID);
+                    }
+                }
             } else {
                 SetLastError(CRYPT_E_INVALID_MSG_TYPE as DWORD);
             }
@@ -4490,6 +4613,14 @@ unsafe extern "C" fn CDecodeSignedMsg_GetParam(
             if !(*msg).u.signed_data.info.is_null() {
                 if dwIndex >= (*(*msg).u.signed_data.info).cSignerInfo {
                     SetLastError(CRYPT_E_INVALID_INDEX as DWORD);
+                } else if (*(*(*msg).u.signed_data.info).rgSignerInfo.offset(dwIndex as isize))
+                    .AuthAttrs
+                    .cAttr
+                    == 0
+                {
+                    // wine-11.x: no attributes is an error with a zero size, as on Windows
+                    *pcbData = 0;
+                    SetLastError(CRYPT_E_ATTRIBUTES_MISSING as DWORD);
                 } else {
                     ret = CRYPT_CopyAttr(
                         pvData,
@@ -4508,6 +4639,14 @@ unsafe extern "C" fn CDecodeSignedMsg_GetParam(
             if !(*msg).u.signed_data.info.is_null() {
                 if dwIndex >= (*(*msg).u.signed_data.info).cSignerInfo {
                     SetLastError(CRYPT_E_INVALID_INDEX as DWORD);
+                } else if (*(*(*msg).u.signed_data.info).rgSignerInfo.offset(dwIndex as isize))
+                    .UnauthAttrs
+                    .cAttr
+                    == 0
+                {
+                    // wine-11.x: no attributes is an error with a zero size, as on Windows
+                    *pcbData = 0;
+                    SetLastError(CRYPT_E_ATTRIBUTES_MISSING as DWORD);
                 } else {
                     ret = CRYPT_CopyAttr(
                         pvData,
@@ -4516,6 +4655,27 @@ unsafe extern "C" fn CDecodeSignedMsg_GetParam(
                             (*(*(*msg).u.signed_data.info).rgSignerInfo.offset(dwIndex as isize))
                                 .UnauthAttrs
                         ),
+                    );
+                }
+            } else {
+                SetLastError(CRYPT_E_INVALID_MSG_TYPE as DWORD);
+            }
+        }
+        CMSG_ENCRYPTED_DIGEST => {
+            if !(*msg).u.signed_data.info.is_null() {
+                if dwIndex >= (*(*msg).u.signed_data.info).cSignerInfo {
+                    SetLastError(CRYPT_E_INVALID_INDEX as DWORD);
+                } else {
+                    let si = (*(*msg).u.signed_data.info).rgSignerInfo.offset(dwIndex as isize);
+                    // Divergence from wine-11.19, which passes `&...EncryptedHash.pbData`: that
+                    // copies cbData bytes starting at the POINTER FIELD (the pointer's own bytes,
+                    // then whatever follows it in CMSG_CMS_SIGNER_INFO), not the digest it points
+                    // to. The digest is what the parameter returns.
+                    ret = CRYPT_CopyParam(
+                        pvData,
+                        pcbData,
+                        (*si).EncryptedHash.pbData as *const ::core::ffi::c_void,
+                        (*si).EncryptedHash.cbData,
                     );
                 }
             } else {
@@ -5098,7 +5258,98 @@ unsafe extern "C" fn CDecodeMsg_Control(
                 SetLastError((CRYPT_E_INVALID_MSG_TYPE) as DWORD);
             }
         },
+        // wine-11.x: editing a decoded signed message (seen through CMSG_ENCODED_MESSAGE)
+        CMSG_CTRL_ADD_CERT => match (*msg).type_ {
+            CMSG_SIGNED => {
+                if (*msg).u.signed_data.info.is_null() {
+                    SetLastError(CRYPT_E_INVALID_MSG_TYPE as DWORD);
+                } else {
+                    ret = CRYPT_AddBlobArray(
+                        &raw mut (*(*msg).u.signed_data.info).cCertEncoded,
+                        &raw mut (*(*msg).u.signed_data.info).rgCertEncoded as *mut PCRYPT_DATA_BLOB,
+                        1,
+                        pvCtrlPara as *const CRYPT_DATA_BLOB,
+                    );
+                }
+            }
+            _ => {
+                SetLastError(CRYPT_E_INVALID_MSG_TYPE as DWORD);
+            }
+        },
+        CMSG_CTRL_DEL_CERT => match (*msg).type_ {
+            CMSG_SIGNED => {
+                let index: DWORD = *(pvCtrlPara as *const DWORD);
+                let info = (*msg).u.signed_data.info;
+
+                if info.is_null() {
+                    SetLastError(CRYPT_E_INVALID_MSG_TYPE as DWORD);
+                } else if index >= (*info).cCertEncoded {
+                    SetLastError(CRYPT_E_INVALID_INDEX as DWORD);
+                } else {
+                    TRACE!(
+                        "CMSG_CTRL_DEL_CERT: index %lu of %lu\n",
+                        index,
+                        (*info).cCertEncoded
+                    );
+                    let certs = (*info).rgCertEncoded;
+                    CryptMemFree((*certs.add(index as usize)).pbData as LPVOID);
+                    // Divergence from wine-11.19, whose memmove sizes the move by
+                    // sizeof(rgCertEncoded) -- the POINTER -- instead of one CERT_BLOB, so on
+                    // 64-bit only half of each following blob moved down. Move whole elements.
+                    core::ptr::copy(
+                        certs.add(index as usize + 1),
+                        certs.add(index as usize),
+                        ((*info).cCertEncoded - index - 1) as usize,
+                    );
+                    (*info).cCertEncoded -= 1;
+                    ret = TRUE as BOOL;
+                }
+            }
+            _ => {
+                SetLastError(CRYPT_E_INVALID_MSG_TYPE as DWORD);
+            }
+        },
+        CMSG_CTRL_ADD_SIGNER_UNAUTH_ATTR => match (*msg).type_ {
+            CMSG_SIGNED => {
+                let param = pvCtrlPara as *const CMSG_CTRL_ADD_SIGNER_UNAUTH_ATTR_PARA;
+                let info = (*msg).u.signed_data.info;
+                let mut attr: *mut CRYPT_ATTRIBUTE = core::ptr::null_mut();
+                let mut size: DWORD = 0;
+
+                if info.is_null() {
+                    SetLastError(CRYPT_E_INVALID_MSG_TYPE as DWORD);
+                } else if (*param).dwSignerIndex >= (*info).cSignerInfo {
+                    SetLastError(CRYPT_E_INVALID_INDEX as DWORD);
+                } else {
+                    ret = CryptDecodeObjectEx(
+                        PKCS_7_ASN_ENCODING as DWORD,
+                        PKCS_ATTRIBUTE,
+                        (*param).blob.pbData,
+                        (*param).blob.cbData,
+                        CRYPT_DECODE_ALLOC_FLAG as DWORD,
+                        core::ptr::null_mut(),
+                        &raw mut attr as *mut ::core::ffi::c_void,
+                        &raw mut size,
+                    );
+                    if ret == 0 {
+                        WARN!("CryptDecodeObjectEx(PKCS_ATTRIBUTE) error %#lx\n", GetLastError());
+                    } else {
+                        let si = (*info).rgSignerInfo.add((*param).dwSignerIndex as usize);
+                        TRACE!(
+                            "existing CRYPT_ATTRIBUTES: cAttr = %lu\n",
+                            (*si).UnauthAttrs.cAttr
+                        );
+                        ret = CRYPT_AddAttribute(&raw mut (*si).UnauthAttrs, attr);
+                        LocalFree(attr as HLOCAL);
+                    }
+                }
+            }
+            _ => {
+                SetLastError(CRYPT_E_INVALID_MSG_TYPE as DWORD);
+            }
+        },
         _ => {
+            FIXME!("unimplemented for %ld\n", dwCtrlType);
             SetLastError((CRYPT_E_CONTROL_TYPE) as DWORD);
         }
     }

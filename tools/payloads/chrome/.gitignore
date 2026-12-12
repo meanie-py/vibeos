@@ -18,5 +18,7 @@ paintprobe-*.exe
 acgprobe-*.exe
 tokprobe-*.exe
 handsnap-*.exe
+ilprobe-*.exe
 jobprobe-*.exe
 deskprobe-*.exe
+winwatch-*.exe

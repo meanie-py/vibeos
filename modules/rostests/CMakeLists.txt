@@ -42,6 +42,11 @@ elseif(ROSTESTS_WINETESTS)
     # Only the named suites (modules/CMakeLists.txt, ROSTESTS_WINETESTS). winetests/
     # CMakeLists.txt is a bare add_subdirectory list, so adding one directly is the same
     # target at the same binary path the full corpus builds.
+    # Some suites link winetestlib (jscript, bcrypt, dwrite); without the apitests it is
+    # not otherwise configured, and the link fell back to a bare `-lwinetestlib`.
+    if(NOT TARGET winetestlib)
+        add_subdirectory(winetestlib)
+    endif()
     string(REPLACE " " ";" _winetest_suites "${ROSTESTS_WINETESTS}")
     foreach(_suite ${_winetest_suites})
         if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/winetests/${_suite}/CMakeLists.txt)

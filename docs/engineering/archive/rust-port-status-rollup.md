@@ -4,7 +4,7 @@
 
 
 > **This is the old-details dump, not the live headline.** For the current as-built
-> status see **[rust-port-status.md](rust-port-status.md)**. This doc keeps the verbose
+> status see **[rust-port-status.md](../rust-port-status.md)**. This doc keeps the verbose
 > per-area detail, the measured snapshots, and superseded numbers we want on record but
 > don't want cluttering the live status — a graveyard of detail, kept on purpose. The
 > per-file reference lives in the `*-translation-audit.md` set.

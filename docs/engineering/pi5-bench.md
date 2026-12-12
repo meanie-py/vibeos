@@ -1,9 +1,12 @@
 # Raspberry Pi 5 bench
 
-> **2026-11-06:** the Pi 4 gear is currently connected to the Pi 5. Its default
-> configuration remains unset; select the actual plug/Pico/stager explicitly and
-> use `VIBEOS_BENCH_LEASE=optiplex` so both board names share the physical lease.
-> Pi 4 hardware validation remains owed when its gear is returned.
+> **2026-12-08: the gear on this board.** Plug `shellyplugusg4-acebe6f18e28` (now
+> `tools/pi5/env.sh`'s default), Pico `picousb` (set `PI5_PICO_HOST=picousb`; still unset by
+> default), capture card 534d (the default), UART wired to the Pico. The plug was identified
+> read-only: with the Pi 5 on and the OptiPlex off, it was the only Shelly on the LAN with its
+> relay on (7.3 W). The Pi 4 has no plug of its own (`tools/pi4/power.sh` refuses until
+> `PI4_PLUG` is set), and its tools' Pico default, `picousb`, is this board's Pico: don't run
+> `tools/pi4` against it. Pi 4 hardware validation remains owed until its gear returns.
 
 The Pi 4 bench's twin (`docs/engineering/pi4-bench.md`): same lease, plug, Pico and
 capture-card machinery, pointed at the other board by `tools/pi5/env.sh`. What is
@@ -106,8 +109,8 @@ delete that file after rebuilding a card.
   - **Without it, the verdict is HDMI-only and passes only as a warning:** the
     desktop background has to fill at least 20% of the frame.
   - GPIO14/15 belong to RP1, which neither UEFI nor VibeOS sets up yet.
-- **Plug:** a Shelly Plug US Gen4, `shellyplugusg4-acebe6f18e28` (`tools/pi5/env.sh`;
-  `PI5_PLUG` overrides). `tools/pi5/power.sh` refuses to run if none is named,
+- **Plug:** a Shelly Plug US Gen4, `shellyplugusg4-acebe6f18e28` (<plug-ip> on
+  2026-12-08; `tools/pi5/env.sh`, `PI5_PLUG` overrides). `tools/pi5/power.sh` refuses to run if none is named,
   because `tools/pi4/power.sh` would otherwise fall back to the Pi 4's plug. The
   meter reads 0 W for the first ~30 s after power-on; a booted stager draws ~5 W.
 - **Pico:** `picousb` is the Pi 5's (`picousb5` is the Pi 4's). Use
@@ -139,7 +142,7 @@ _HID <id>`):
   disabled, `MSIX_CFG(6)` off, and no station address in the GEM. So the driver drives the
   reset itself and asks the VideoCore firmware for the board's MAC (mailbox at
   0x10_7C01_3880, property tag GET_BOARD_MAC_ADDRESS), the one Linux uses: VibeOS and the
-  stager then share the bench board's DHCP lease (192.168.1.248 on 2026-10-08), and the
+  stager then share the bench board's DHCP lease (<pi5-lease> on 2026-10-08), and the
   stager still resolves as `vibeos-pi5` after a VibeOS boot. If the mailbox fails, the log
   says so and the driver falls back to `02:56:42:50:35:01`.
 - RP1's interrupts reach the GIC as legacy INTA, not MSI-X. The firmware leaves RP1's MSI-X
@@ -160,12 +163,12 @@ kernel's first `_enable`.
 
 ### Shared gear after the 2026-11-05 move
 
-The user moved the Pi 4 bench's shared gear back to Pi 5. HDMI confirmed the
-`vibeos-pi5` Linux stager. Until its assignment is configured permanently, select
-`PI5_PICO_HOST=picousb`, `PI5_PLUG=shellyplugusg4-acebe6f18e28`, and
-`PI5_HDMI_VID=534d`. Set `VIBEOS_BENCH_LEASE=optiplex` as well: that is the shared
-gear's existing lease alias, so Pi 4 and Pi 5 callers cannot control it concurrently.
-Do not use the Pi 4 command defaults against the moved gear.
+The user moved the Pi 4 bench's shared gear back to Pi 5; the header gives the assignment
+as of 2026-12-08. **One serial listener per Pico:** a 3-day-old Pi 4 logger
+(`vibeos-bench … serial /mnt/d/home/vibeos-rpi4-setup picousb`) still held `picousb`'s
+console on 2026-12-08, and the Pi 5's listener came up, lost the slot, and died with
+"console authentication failed". Stop the Pi 4's (`./vibeos-cli pi4 services serial-down`)
+before `tools/pi5/serial.sh up`, and confirm `console_client=True` in `pi5 status`.
 
 ## Current physical coverage (2026-11-06)
 

@@ -121,12 +121,29 @@ def _words(args: str) -> list[str]:
     return re.findall(r'"[^"]*"|[^\s"]+', re.sub(r"#[^\n]*", "", args))
 
 
-def source_lists(text: str, *, all_lists: bool = False) -> dict[str, list[str]]:
+def source_lists(
+    text: str,
+    *,
+    all_lists: bool = False,
+    conditional: dict[int, tuple[str, list[str]]] | None = None,
+) -> dict[str, list[str]]:
     """Each `list(APPEND V ..)` / `set(V ..)` holding a flipped TU -> its pre-flip entries
-    (every such list with `all_lists`)."""
+    (every such list with `all_lists`).
+
+    `conditional`: an APPEND inside an `if()` is NOT merged into the result (which the
+    oracle states unconditionally) but recorded here, by its index in `commands(text)`, so
+    the oracle can append it in place under the same condition. Merging it hoisted
+    uxtheme's `if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600) list(APPEND SOURCE pngsup.cpp)`
+    out of its `if`: uxtheme_c compiled pngsup.cpp on a 0x502 build, whose import branch
+    has no gdiplus, and failed to link on GdipAlloc."""
     lists: dict[str, list[str]] = {}
     flipped: set[str] = set()
-    for cmd in commands(text):
+    depth = 0
+    for index, cmd in enumerate(commands(text)):
+        if cmd.name == "if":
+            depth += 1
+        elif cmd.name == "endif":
+            depth -= 1
         m = re.match(r"\s*(?:APPEND\s+)?([A-Za-z_]\w*)", cmd.args)
         if cmd.name not in ("list", "set") or m is None:
             continue
@@ -143,6 +160,10 @@ def source_lists(text: str, *, all_lists: bool = False) -> dict[str, list[str]]:
             # All of the flip's rust_*.c scaffolding: netsh's oracle compiled
             # rust_varargs_shim.c, whose trampolines redefine netsh.c's own variadics.
             entries += [w for w in _words(line) if not Path(w).name.startswith("rust_")]
+        if conditional is not None and depth > 0 and cmd.name == "list":
+            conditional[index] = (var, entries)
+            lists.setdefault(var, [])
+            continue
         lists.setdefault(var, []).extend(entries)
     return {v: lists[v] for v in lists if v in flipped or all_lists}
 
@@ -216,7 +237,8 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
     `foreign`: static libraries OTHER modules oracle (`cicero` has `cicero_c`). An oracled
     target linking one links its C copy: msctf_c linked `cicero`, whose TUs are all Rust now
     and export no C++ symbols, and failed on `operator new(.., CicNoThrow const&)`."""
-    lists = source_lists(cml)
+    conditional: dict[int, tuple[str, list[str]]] = {}
+    lists = source_lists(cml, conditional=conditional)
     inline = inline_sources(cml)
     interface = interface_sources(cml)
     for target, entries in interface.items():
@@ -254,7 +276,7 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
     # A list the oracle names that the flip did NOT touch is copied too: the cargo flip
     # deletes `list(APPEND PCH_SKIP_SOURCE .._stubs.c)` along with the sources, so imagehlp_c
     # read an empty ${PCH_SKIP_SOURCE}, lost spec2def's stubs, and failed to link.
-    every = source_lists(cml, all_lists=True)
+    every = source_lists(cml, all_lists=True, conditional=conditional)
     used = {
         v
         for cmd in cmds
@@ -278,9 +300,23 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
 
     defined = _defined_targets(cml)
 
+    own = {t.lower() for t in oracle}
+
+    def foreign_rust(word: str) -> bool:
+        """Another crate's Rust the C itself linked: rshell's pre-flip C took CMenuBand from
+        `${MENUBAND_RUST_LIB}` (after `add_dependencies(rshell rust_menuband)`), and without it
+        rshell_c cannot link RSHELL_CStartMenu_CreateInstance. Only the two spellings of a
+        crate's library are judged; the module's own (`${x_rust_LIB}`, `rust_x_rust`) names
+        one of its targets and still goes."""
+        m = re.fullmatch(r"\$\{(\w+?)_RUST_LIB\}|rust_(\w+)", word, re.I)
+        if not m:
+            return False
+        name = (m.group(1) or m.group(2)).lower()
+        return not own & set(re.split(r"[_-]", name))
+
     def rewrite(word: str) -> str | None:
         if _RUST_WORD.search(word):
-            return None
+            return word if foreign_rust(word) else None
         for v in lists:
             word = word.replace(f"${{{v}}}", f"${{{v}_C_ORACLE}}")
         # `$<TARGET_OBJECTS:x>` / `$<TARGET_PROPERTY:x,..>` of an oracled target name its _c.
@@ -290,9 +326,14 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
         return oracle.get(word, word)
 
     body: list[str] = []
-    for cmd in cmds:
+    for index, cmd in enumerate(cmds):
         if cmd.name in _CONTROL:
             body.append(f"{cmd.name}({cmd.args.strip()})")
+            continue
+        if index in conditional:
+            var, entries = conditional[index]
+            if var in lists and entries:
+                body.append(f"list(APPEND {var}_C_ORACLE {' '.join(entries)})")
             continue
         target = _target_of(cmd)
         if cmd.name == "set_source_files_properties" and any(
@@ -399,6 +440,11 @@ def _prune_empty_ifs(lines: list[str]) -> list[str]:
     return lines
 
 
+def _rust_root(module_dir: Path) -> Path:
+    """sdk/lib/rust of the checkout `module_dir` is in."""
+    return Path(_git(module_dir, "rev-parse", "--show-toplevel").strip()) / "sdk/lib/rust"
+
+
 def _git(cwd: Path, *args: str) -> str:
     cp = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
     if cp.returncode:
@@ -477,6 +523,19 @@ def reflip(old: str, cml: str, *, split_one_line: bool = False) -> str:
                 out.append(line)
                 line = f"{indent})"
         out.append(line)
+    # A TU flipped BEFORE the text being reflipped was written has no source-list entry to
+    # mark: jscript's decode.c was already Rust (linked as `${JSCRIPT_RUST_LIB}`, a Rust
+    # piece the oracle drops) when it went to cargo, so jscript_c linked without
+    # decode_source. Put it back, flipped, at the head of the first flipped list.
+    named = {f.group(1) for ln in old.splitlines() if (f := _FLIPPED.match(ln))}
+    for ln in old.splitlines():
+        if not ln.lstrip().startswith("#"):
+            named |= set(re.findall(r"[\w./${}-]+", ln))
+    missing = sorted(flipped - named)
+    first = next((i for i, ln in enumerate(out) if _FLIPPED.match(ln)), None)
+    if missing and first is not None:
+        indent = out[first][: len(out[first]) - len(out[first].lstrip())]
+        out[first:first] = [f"{indent}# {m}  # replaced by Rust" for m in missing]
     return "\n".join(out) + "\n"
 
 
@@ -531,6 +590,71 @@ def foreign_oracles(module_dir: Path) -> frozenset[str]:
     )
 
 
+_CARGO_MODULE = re.compile(r"add_cargo_module\(\s*(\w+)\s+([\w-]+)")
+_CELL_IMPORT = re.compile(r'\.(delay_)?import_lib\(\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"\s*\)')
+
+
+def cell_imports(cml: str, rust_root: Path) -> tuple[str, list[str], list[str]] | None:
+    """(target, imports, delay imports) as the module's cargo cell links them, or None.
+
+    Once a module is cargo-linked its CMakeLists no longer says what it imports: the cell's
+    build.rs does, and it is the list a Wine sync edits (crypt32 at wine-11.19 gained ncrypt
+    and rpcrt4). The oracle is generated from the pre-cargo CMakeLists, frozen at the flip,
+    so without this it kept the old list and stopped linking the moment the C needed more."""
+    m = _CARGO_MODULE.search(cml)
+    if not m:
+        return None
+    build = rust_root / m.group(2) / "build.rs"
+    if not build.is_file():
+        raise OracleError(f"{m.group(1)}: cargo cell {build} not found")
+    imports: list[str] = []
+    delay: list[str] = []
+    for d, name in _CELL_IMPORT.findall(build.read_text()):
+        (delay if d else imports).append(name)
+    return m.group(1), imports, delay
+
+
+# What a cargo cell links for the RUST side's own runtime, never because the C needed it:
+# 23 cells add ntdll and 12 add kernel32_vista that their pre-flip C link did not name.
+RUST_RUNTIME_IMPORTS = frozenset({"ntdll", "kernel32_vista"})
+
+
+def apply_cell_imports(text: str, target: str, imports: list[str], delay: list[str]) -> str:
+    """`text` with the cell's imports that the oracle `<target>_c` lacks appended to its lines.
+
+    Only additions: the generated lists are how cmake linked this C, and the cell spells some
+    names its own way (`winspool` for `winspool.drv`) and adds RUST_RUNTIME_IMPORTS. So an
+    unchanged module's oracle is unchanged, and a Wine sync that adds an import to the cell
+    reaches the C copy too."""
+    lines = text.split("\n")
+
+    def at(kind: str) -> int | None:
+        pat = re.compile(rf"^\s*{kind}\(\s*{re.escape(target)}_c\b")
+        hits = [i for i, line in enumerate(lines) if pat.match(line)]
+        return hits[0] if hits else None
+
+    have: set[str] = set()
+    for kind in ("add_importlibs", "add_delay_importlibs"):
+        i = at(kind)
+        if i is not None:
+            body = lines[i].split("(", 1)[1].rsplit(")", 1)[0].split()[1:]
+            have |= {w.removesuffix(".drv") for w in body}
+    for kind, names in (("add_importlibs", imports), ("add_delay_importlibs", delay)):
+        extra = [n for n in names if n not in have and n not in RUST_RUNTIME_IMPORTS]
+        if not extra:
+            continue
+        i = at(kind)
+        if i is None:
+            anchor = at("add_importlibs")
+            if anchor is None:
+                raise OracleError(f"{target}_c has no add_importlibs line to extend")
+            lines.insert(anchor, f"{kind}({target}_c {' '.join(extra)})")
+        else:
+            head, tail = lines[i].rsplit(")", 1)
+            lines[i] = f"{head} {' '.join(extra)}){tail}"
+    return "\n".join(lines)
+
+
 def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> bool:
     """Write (or with check, compare) the module's oracle. True when already current.
 
@@ -546,6 +670,9 @@ def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> b
     if unflipped and (pre_flip or f"include({ORACLE_FILE})" in cml):
         text = all_flipped(text)
     want = generate(text, cml, foreign_oracles(module_dir))
+    cell = cell_imports(cml, _rust_root(module_dir)) if _CARGO_MODULE.search(cml) else None
+    if cell:
+        want = apply_cell_imports(want, *cell)
     path = module_dir / ORACLE_FILE
     current = path.is_file() and path.read_text() == want and f"include({ORACLE_FILE})" in cml
     if check or current:

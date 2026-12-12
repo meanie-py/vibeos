@@ -28,9 +28,9 @@ extern "system" {
 pub type PLANGBARITEMSTATE = *mut LANGBARITEMSTATE;
 
 // struct __wine_debug_channel from Wine's debug.h: { unsigned char flags; char name[15]; }
-// WINE_DEFAULT_DEBUG_CHANNEL(msutb) expansion (flags/level byte kept at 0; name = "msutb")
+// WINE_DEFAULT_DEBUG_CHANNEL(msutb) expansion: flags `(unsigned char)~0`, name "msutb"
 pub static mut __wine_dbch_msutb: __wine_debug_channel = __wine_debug_channel {
-    flags: 0,
+    flags: !0u8,
     name: [b'm' as i8, b's' as i8, b'u' as i8, b't' as i8, b'b' as i8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 };
 

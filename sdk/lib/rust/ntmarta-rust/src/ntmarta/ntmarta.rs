@@ -16,7 +16,11 @@ pub unsafe extern "system" fn SetSecurityAccessMask(
 ) {
     *DesiredAccess = 0;
 
-    if (SecurityInformation & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION)) != 0 {
+    // The integrity label is written on WRITE_OWNER, not ACCESS_SYSTEM_SECURITY.
+    if (SecurityInformation
+        & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION))
+        != 0
+    {
         *DesiredAccess |= WRITE_OWNER;
     }
 
@@ -36,8 +40,9 @@ pub unsafe extern "system" fn QuerySecurityAccessMask(
 ) {
     *DesiredAccess = 0;
 
-    if (SecurityInformation & (OWNER_SECURITY_INFORMATION |
-                               GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION)) != 0
+    // The integrity label is read on READ_CONTROL, not ACCESS_SYSTEM_SECURITY.
+    if (SecurityInformation & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                               DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION)) != 0
     {
         *DesiredAccess |= READ_CONTROL;
     }
@@ -673,7 +678,10 @@ pub unsafe extern "system" fn AccRewriteGetHandleRights(
                 }
             }
 
-            if (SecurityInfo & SACL_SECURITY_INFORMATION) != 0 && !ppSacl.is_null() {
+            // The label comes back in the SACL slot, as on Windows (its own ACE in a SACL).
+            if (SecurityInfo & (SACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION)) != 0
+                && !ppSacl.is_null()
+            {
                 *ppSacl = core::ptr::null_mut();
                 if GetSecurityDescriptorSacl(
                     pSD,

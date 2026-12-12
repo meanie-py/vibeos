@@ -165,6 +165,44 @@ fn read_peak(path: &Path) -> io::Result<Option<usize>> {
 }
 
 /// Read a recorded peak in KiB. Invalid on-disk values are reported as errors.
+/// A key's current profile and its run window, oldest first. Reads only.
+pub fn show(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)> {
+    validate_key(key)?;
+    if !root.exists() {
+        return Ok((None, Vec::new()));
+    }
+    let _lock = lock_for(root, key)?;
+    Ok((
+        read_peak(&root.join(key))?,
+        read_history(&history_path(root, key))?,
+    ))
+}
+
+/// Delete a key's profile and history, under the key's lock, returning what was there. The
+/// next run of that command reserves its kind's floor and learns its peak afresh. This is
+/// the sanctioned correction for a profile learned from bad measurements (the pre-f81f4559dfc
+/// vfork double count left full-lint windows holding peaks of twice the real RSS): delete
+/// only, never a hand-written value.
+pub fn forget(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)> {
+    validate_key(key)?;
+    if !root.exists() {
+        return Ok((None, Vec::new()));
+    }
+    let _lock = lock_for(root, key)?;
+    let had = (
+        read_peak(&root.join(key))?,
+        read_history(&history_path(root, key))?,
+    );
+    for path in [root.join(key), history_path(root, key), tool_path(root, key)] {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(had)
+}
+
 pub fn load_peak(root: &Path, key: &str) -> io::Result<Option<usize>> {
     validate_key(key)?;
     if !root.exists() {
@@ -192,6 +230,55 @@ pub fn next_profile(previous: Option<usize>, window: &[usize], max_step_down: us
 
 fn history_path(root: &Path, key: &str) -> PathBuf {
     root.join(".history").join(key)
+}
+
+fn tool_path(root: &Path, key: &str) -> PathBuf {
+    root.join(".tool").join(key)
+}
+
+/// Which build of the program a run used: dev, inode, size and mtime of `args[0]`
+/// (resolved through PATH). Cheap, no hashing: this runs on admission.
+///
+/// A rebuild of an UNCHANGED binary still changes mtime, so this reads "changed" more often
+/// than the tool really changed. That is fine, because it is consulted only for an oversize
+/// head about to drain the fleet (main.rs reestimate). Don't "fix" it by hashing the binary
+/// on this hot path.
+pub fn tool_identity(args: &[std::ffi::OsString]) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let first = Path::new(args.first()?);
+    let path = if first.components().count() > 1 {
+        first.to_path_buf()
+    } else {
+        env::split_paths(&env::var_os("PATH")?)
+            .map(|d| d.join(first))
+            .find(|p| p.is_file())?
+    };
+    let m = fs::metadata(path).ok()?;
+    Some(format!("{}:{}:{}:{}.{}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec()))
+}
+
+/// Remember which build of the tool wrote `key`'s latest reading.
+pub fn record_tool(root: &Path, key: &str, args: &[std::ffi::OsString]) -> io::Result<()> {
+    validate_key(key)?;
+    let Some(id) = tool_identity(args) else {
+        return Ok(());
+    };
+    let _lock = lock_for(root, key)?;
+    fs::create_dir_all(root.join(".tool"))?;
+    fs::write(tool_path(root, key), id)
+}
+
+/// Whether `key`'s profile was learned from a different build of the tool than `args`
+/// would run now. Unknown on either side is "not changed": only a positive difference
+/// may discount a learned profile.
+pub fn tool_changed(root: &Path, key: &str, args: &[std::ffi::OsString]) -> bool {
+    if validate_key(key).is_err() {
+        return false;
+    }
+    match (fs::read_to_string(tool_path(root, key)), tool_identity(args)) {
+        (Ok(recorded), Some(now)) => recorded != now,
+        _ => false,
+    }
 }
 
 fn read_history(path: &Path) -> io::Result<Vec<usize>> {
@@ -225,12 +312,13 @@ fn replace(root: &Path, key: &str, target: &Path, text: &str) -> io::Result<()> 
 /// Record a run's peak in KiB (`next_profile`). The profile file stays ONE number, the
 /// format every older broker reads; the window lives beside it in `.history/<key>`. An older
 /// broker sharing the directory still only ever raises the number, which is safe.
+/// Returns the profile before and after this run, so the run's record can say what it did.
 pub fn record_peak(
     root: &Path,
     key: &str,
     peak_kib: usize,
     max_step_down: usize,
-) -> io::Result<()> {
+) -> io::Result<(Option<usize>, usize)> {
     validate_key(key)?;
     if peak_kib == 0 {
         return Err(io::Error::new(
@@ -253,7 +341,7 @@ pub fn record_peak(
     if previous != Some(next) {
         replace(root, key, &target, &format!("{next}\n"))?;
     }
-    Ok(())
+    Ok((previous, next))
 }
 
 /// A profile untouched this long is gone: its command changed or stopped running. The
@@ -288,6 +376,7 @@ pub fn prune(root: &Path, max_age: std::time::Duration) -> io::Result<usize> {
         for path in [
             root.join(key),
             history_path(root, key),
+            tool_path(root, key),
             root.join(".locks").join(key),
         ] {
             match fs::remove_file(&path) {
@@ -390,6 +479,38 @@ mod tests {
         assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(257));
     }
 
+    #[test]
+    fn forget_deletes_profile_and_window_and_show_only_reads() {
+        let fixture = Fixture::new();
+        let key = "0123456789abcdef0123456789abcdef";
+        const GIB: usize = 1 << 20;
+        for peak in [9 * GIB, 18 * GIB, 9 * GIB] {
+            record_peak(&fixture.0, key, peak, 0).unwrap();
+        }
+        let shown = show(&fixture.0, key).unwrap();
+        assert_eq!(shown, (Some(18 * GIB), vec![9 * GIB, 18 * GIB, 9 * GIB]));
+        assert_eq!(
+            show(&fixture.0, key).unwrap(),
+            shown,
+            "show must not change anything"
+        );
+        assert_eq!(forget(&fixture.0, key).unwrap(), shown);
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), None);
+        assert!(!history_path(&fixture.0, key).exists());
+        // The next run learns afresh: its peak is the whole window.
+        record_peak(&fixture.0, key, 9 * GIB, 0).unwrap();
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(9 * GIB));
+        forget(&fixture.0, key).unwrap();
+        assert_eq!(
+            forget(&fixture.0, key).unwrap(),
+            (None, Vec::new()),
+            "idempotent"
+        );
+        assert_eq!(
+            forget(&fixture.0, "../escape").unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
     #[test]
     fn corrupt_profiles_and_keys_are_rejected() {
         let fixture = Fixture::new();

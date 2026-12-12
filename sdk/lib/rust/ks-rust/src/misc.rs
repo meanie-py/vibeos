@@ -40,9 +40,9 @@ pub const KsObjectTypeTopology: KSOBJECTTYPE = 4;
 pub const KsObjectTypeClock: KSOBJECTTYPE = 5;
 pub const KsObjectTypeAllocator: KSOBJECTTYPE = 6;
 pub const KsObjectTypeFdo: KSOBJECTTYPE = 7;
-pub const KsObjectTypeFilter: KSOBJECTTYPE = 8;
+pub const KsObjectTypeFilter: KSOBJECTTYPE = 2; // was 8; drivers/ksfilter/ks/misc.c compiles 2 (scan_const_vs_clang)
 
-pub const TAG_KS: u32 = 0x53534B4B; // 'ssKK'
+pub const TAG_KS: u32 = 0x73734B4B; // was 0x53534B4B; drivers/ksfilter/ks/misc.c compiles 0x73734B4B (scan_const_vs_clang)
 #[no_mangle]
 pub unsafe extern "C" fn CompleteRequest(
     Irp: PIRP,

@@ -75,9 +75,11 @@ DEFINED_FN_RE = re.compile(
 EXTERN_BLOCK_RE = re.compile(rf"(?:unsafe\s+)?extern\s+({ABI})\s*\{{")
 
 # Substrate globs rustconv emits (the generic sys-crate surface), to be swapped for the
-# crate prelude. `ntdll_sys::nt`, `ntkrnl_sys::ddk`, `win32k_sys::*`, …
+# crate prelude. `ntdll_sys::nt`, `ntkrnl_sys::ddk`, `win32k_sys::*`, … and `com_sys`: jscript's
+# first 24 files were bought while its crate still sat on com-sys, and after the re-port onto
+# the island their `use com_sys::*;` / `use com_sys::tier1::*;` were 37 unresolved imports.
 SUBSTRATE_USE_RE = re.compile(
-    r"^use\s+(?:ntdll_sys|ntkrnl_sys|win32k_sys|winsrv_sys|winlogon_sys)"
+    r"^use\s+(?:ntdll_sys|ntkrnl_sys|win32k_sys|winsrv_sys|winlogon_sys|com_sys)"
     r"(?:::[A-Za-z0-9_]+)*::\*\s*;[ \t]*\n?",
     re.M,
 )
@@ -170,7 +172,10 @@ def defined_names(src: str, pub_only: bool = False) -> set[str]:
     )
     names |= set(
         re.findall(
-            rf"^\s*{pub}(?:static|const)\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:[^;]*=",
+            # The type may be an ARRAY, whose `[T; N]` holds a `;`: `[^;]*` alone made every
+            # array static invisible (portcls's `InterfaceGuids: [GUID; 2]`).
+            rf"^\s*{pub}(?:static|const)\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:"
+            r"(?:[^;=\[]|\[[^\]]*\])*=",
             body,
             re.M,
         )
@@ -714,6 +719,286 @@ _LITERAL_OR_COMMENT = re.compile(
 )
 
 
+_PRINT_MACRO = re.compile(r"(?:WINE_)?(?:TRACE|WARN|FIXME|ERR)(?:_\w+)?")
+_COMMENTED_PRINT = re.compile(r'^([ \t]*)//[ \t]*([A-Z_]+)(\(".*\);)[ \t]*$', re.M)
+
+
+def revive_commented_prints(src: str, macros: set[str]) -> tuple[str, int]:
+    """Uncomment a debug print the model commented out: `// FIXME("... stub!\\n", iface);`.
+
+    Bought wine bodies do this to prints whose arguments they did not want to translate.
+    The C's FIXME is how a stub announces itself at runtime, so losing it hides every
+    unimplemented path (wine-11.23 dxgi: 65 of them, d3d11: 46; `scan_dropped_prints`
+    caught d3d11's and missed dxgi's). Only a whole-line comment of a print macro the
+    prelude HAS is revived; `fix_macro_calls` then adds the `!`. C's `a->b` becomes
+    `(*a).b`; anything else C-shaped is left for the compiler to reject, never guessed.
+    Never touches the appended original-C block.
+    """
+    cut = src.find(_C_SOURCE_BANNER)
+    if cut != -1:
+        head, n = revive_commented_prints(src[:cut], macros)
+        return head + src[cut:], n
+    count = 0
+
+    def revive(m: re.Match) -> str:
+        nonlocal count
+        name = m.group(2)
+        if name not in macros or not _PRINT_MACRO.fullmatch(name):
+            return m.group(0)
+        call = m.group(3)
+        while True:
+            nxt = re.sub(r"(\(\*[^()]*\)\.\w+|\b\w+)->(\w+)", r"(*\1).\2", call, count=1)
+            if nxt == call:
+                break
+            call = nxt
+        # C concatenates adjacent literals (`"a, " "b"`), Rust does not: wine splits long
+        # format strings that way, and d3dx9's revived FIXMEs did not compile.
+        call = re.sub(r'(?<!\\)"\s+"', "", call)
+        count += 1
+        return f"{m.group(1)}{name}{call}"
+
+    return _COMMENTED_PRINT.sub(revive, src), count
+
+
+_C_FN_DEF = re.compile(r"^[A-Za-z_][^;{}()]*?\b(\w+)\s*\(([^;{}]*?)\)\s*\{", re.M | re.S)
+_C_DECL_STMT = re.compile(
+    r"^(?:const\s+|static\s+|unsigned\s+|signed\s+|struct\s+|enum\s+|union\s+)*\w+"
+    r"(?:\s*\*+\s*|\s+)\*?\s*\w+\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?"
+    r"(?:\s*,\s*\**\s*\w+\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?)*$",
+    re.S,
+)
+_C_LEADING_PRINT = re.compile(r"^((?:WINE_)?(?:TRACE|WARN|FIXME|ERR))\s*(\(.*\))$", re.S)
+
+
+def _c_statements(body: str) -> list[str]:
+    """Top-level `;`-terminated statements of a C body, until the first one that opens a
+    block (`if (..) {`, a loop): only the straight-line PREFIX is ever needed here."""
+    out, depth, start, i, n = [], 0, 0, 0, len(body)
+    while i < n:
+        c = body[i]
+        if c == '"' or c == "'":
+            j = i + 1
+            while j < n and body[j] != c:
+                j += 2 if body[j] == "\\" else 1
+            i = j + 1
+            continue
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif c == "{" and depth == 0:
+            break
+        elif c == ";" and depth == 0:
+            out.append(body[start:i].strip())
+            start = i + 1
+        i += 1
+    return out
+
+
+def _c_print_to_rust(name: str, args: str) -> str:
+    call = args
+    while True:
+        nxt = re.sub(r"(\(\*[^()]*\)\.\w+|\b\w+)->(\w+)", r"(*\1).\2", call, count=1)
+        if nxt == call:
+            break
+        call = nxt
+    call = re.sub(r'(?<!\\)"\s+"', "", call)
+    return f"{name}!{call};"
+
+
+_RUST_KW = frozenset(
+    [
+        "as",
+        "break",
+        "const",
+        "continue",
+        "crate",
+        "else",
+        "enum",
+        "extern",
+        "false",
+        "fn",
+        "for",
+        "if",
+        "impl",
+        "in",
+        "let",
+        "loop",
+        "match",
+        "mod",
+        "move",
+        "mut",
+        "pub",
+        "ref",
+        "return",
+        "self",
+        "Self",
+        "static",
+        "struct",
+        "super",
+        "trait",
+        "true",
+        "type",
+        "unsafe",
+        "use",
+        "where",
+        "while",
+        "async",
+        "await",
+        "dyn",
+        "abstract",
+        "become",
+        "box",
+        "do",
+        "final",
+        "macro",
+        "override",
+        "priv",
+        "typeof",
+        "unsized",
+        "virtual",
+        "yield",
+        "try",
+    ]
+)
+
+
+def _rust_print_or_none(name: str, args: str, fn_text: str, file_text: str) -> str | None:
+    """The C print as a Rust macro statement, or None when it has no deterministic spelling:
+    a ternary (`p ? debugstr_a(p->name) : ""`), an index, or a C name that is a Rust keyword (`in`,
+    `->type`) whose Rust spelling (`in_0`, `type_`, `r#in`) neither the function (a param)
+    nor the file (a field) uses."""
+    call = _c_print_to_rust(name, args)
+    masked = re.sub(r'"(?:\\.|[^"\\])*"', lambda m: " " * len(m.group(0)), call)
+    # A ternary has no Rust spelling here, and an index cannot be told apart: a C array
+    # wants `[i as usize]`, a C pointer `*p.add(i)` (d3dx9 `pres_op_info[ins->op].mnem`).
+    if "?" in masked or "[" in masked:
+        return None
+    for m in reversed(list(re.finditer(r"(?<![\w#])([a-z]+)\b", masked))):
+        kw = m.group(1)
+        if kw not in _RUST_KW or m.start() < masked.index("(") + 1:
+            continue
+        field = masked[: m.start()].rstrip().endswith(".")
+        where = file_text if field else fn_text
+        spelling = next(
+            (
+                c
+                for c in (f"{kw}_0", f"{kw}_", f"r#{kw}")
+                if re.search(rf"(?<![\w#]){re.escape(c)}\b", where)
+            ),
+            None,
+        )
+        if spelling is None:
+            return None
+        call = call[: m.start()] + spelling + call[m.end() :]
+    return call
+
+
+def restore_leading_prints(src: str, macros: set[str]) -> tuple[str, int]:
+    """Put back the debug prints a C function OPENS with, when the bought Rust body has none.
+
+    `FIXME("iface %p stub.\\n", iface); return 0.0;` came back from the model as a bare
+    `0.0` (d3dx9's 28 animation stubs, and the entry TRACEs of 13 more): the print is how a
+    stub announces itself at runtime, so losing it hides every unimplemented path. The C is
+    read from the file's own appended original-C block. Only the straight-line prefix of
+    prints (after declarations) is restored, and only into a Rust body that prints nothing:
+    a print that sits mid-body has no deterministic place in a restructured translation and
+    stays for `scan_dropped_prints` to report. A print naming a C LOCAL goes after that
+    local's Rust `let`, or is not restored at all if there is none.
+    """
+    cut = src.find(_C_SOURCE_BANNER)
+    if cut == -1:
+        return src, 0
+    head, tail = src[:cut], src[cut:]
+    c_text = "\n".join(re.sub(r"^// ?", "", ln) for ln in tail.splitlines())
+    count = 0
+    for m in _C_FN_DEF.finditer(c_text):
+        name = m.group(1)
+        if name in ("if", "while", "for", "switch", "return", "sizeof"):
+            continue
+        params = {w for w in re.findall(r"\b(\w+)\s*(?:,|$)", m.group(2).strip())}
+        stmts = _c_statements(c_text[m.end() :])
+        locals_: list[str] = []
+        prints: list[tuple[str, str]] = []
+        for st in stmts:
+            pm = _C_LEADING_PRINT.match(st)
+            if pm:
+                prints.append((pm.group(1), pm.group(2)))
+                continue
+            if prints or not _C_DECL_STMT.match(st) or st.startswith("return"):
+                break
+            for decl in re.split(r",(?![^()]*\))", st):
+                dn = re.match(r"^(?:[\w\s]*?\b\w+[\s*]+)?\**\s*(\w+)\s*(?:\[|=|$)", decl.strip())
+                if dn:
+                    locals_.append(dn.group(1))
+        prints = [(n, a) for n, a in prints if n in macros]
+        if not prints:
+            continue
+        fm = re.search(rf"\bfn\s+{re.escape(name)}\s*\(", head)
+        if fm is None:
+            continue
+        # The body: the first `{` after the parameter list's closing paren.
+        depth, i = 0, fm.end() - 1
+        while i < len(head):
+            if head[i] == "(":
+                depth += 1
+            elif head[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        open_ = head.find("{", i)
+        if open_ == -1:
+            continue
+        depth, j = 0, open_
+        while j < len(head):
+            if head[j] == "{":
+                depth += 1
+            elif head[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        body = head[open_ + 1 : j]
+        if re.search(r"\b(?:WINE_)?(?:TRACE|WARN|FIXME|ERR)(?:_)?!\s*\(", body):
+            continue
+        need = {
+            w
+            for _, a in prints
+            for w in re.findall(r"\b[A-Za-z_]\w*\b", re.sub(r'"(?:\\.|[^"\\])*"', "", a))
+        }
+        needed_locals = [loc for loc in locals_ if loc in need and loc not in params]
+        at = open_ + 1
+        ok = True
+        for loc in needed_locals:
+            lm = re.search(rf"(?m)^[ \t]*let\s+(?:mut\s+)?{re.escape(loc)}\b[^;]*;[ \t]*\n", body)
+            if lm is None or "=" not in lm.group(0):
+                ok = False
+                break
+            at = max(at, open_ + 1 + lm.end())
+        if not ok:
+            continue
+        rendered = []
+        for n, a in prints:
+            r = _rust_print_or_none(n, a, head[fm.start() : j], head)
+            if r is None:
+                ok = False
+                break
+            rendered.append(r)
+        if not ok:
+            continue
+        lead = re.match(r"\n?([ \t]*)", head[open_ + 1 :])
+        indent = (lead.group(1) if lead else "") or "    "
+        if at == open_ + 1:
+            text = "\n" + "".join(f"{indent}{r}\n" for r in rendered)
+            text = text.rstrip("\n")
+        else:
+            text = "".join(f"{indent}{r}\n" for r in rendered)
+        head = head[:at] + text + head[at:]
+        count += len(prints)
+    return head + tail, count
+
+
 def fix_macro_calls(src: str, macros: set[str], defined: set[str]) -> tuple[str, list[str]]:
     """Turn `NAME(args)` into `NAME!(args)` for every prelude macro. Returns (src, fixed).
 
@@ -780,8 +1065,12 @@ class Report:
     kept_statics: list[str] = field(default_factory=list)  # e.g. IID_* link symbols
     promoted_pub: list[str] = field(default_factory=list)
     macro_calls_fixed: list[str] = field(default_factory=list)  # `NAME(x)` -> `NAME!(x)`
+    prints_revived: int = 0  # `// FIXME("..", x);` the model commented out -> live again
     multichar_folded: list[str] = field(default_factory=list)  # C `'PedI'` -> 0x50656449
     dropped_bad_imports: list[str] = field(default_factory=list)  # `use sys::m::{Nope}`
+    dropped_shadowing_imports: list[str] = field(
+        default_factory=list
+    )  # `use crate::m::X` the prelude has
     indexed_offsets: int = 0  # offset_of!(T, a[i]) -> FIELD_OFFSET!
     dropped_fn_statics: list[str] = field(default_factory=list)  # `static F: FNTYPE = None;`
     dropped_type_defs: list[str] = field(default_factory=list)  # re-declared provided types
@@ -798,6 +1087,7 @@ class Report:
             or self.dropped_self
             or self.promoted_pub
             or self.macro_calls_fixed
+            or self.prints_revived
         )
 
     def summary(self) -> str:
@@ -809,6 +1099,7 @@ class Report:
             f"?{len(self.kept_unprovided)} unprovided  "
             f"+{len(self.promoted_pub)} pub"
             + (f"  !{','.join(self.macro_calls_fixed)}" if self.macro_calls_fixed else "")
+            + (f"  ~{self.prints_revived} print(s) revived" if self.prints_revived else "")
         )
 
 
@@ -975,6 +1266,46 @@ def _module_names(workspace: Path, path: str) -> frozenset[str]:
     result = frozenset(set.intersection(*per_arch)) if per_arch else frozenset()
     _MODULE_NAMES_CACHE[key] = result
     return result
+
+
+_CRATE_NAME_USE_RE = re.compile(r"^use crate::((?:\w+::)+)(\w+)\s*;[ \t]*\n?", re.M)
+
+
+def island_substrate_names(crate: Path) -> frozenset[str]:
+    """Names the island re-exports from its -sys crate (`pub use ntdll_sys::nt::*;`).
+
+    Where DWORD/HRESULT/WCHAR come from; `provided_names` stops at the island file. Unscoped
+    (every name the -sys crate defines), so only for a decision that fails LOUD when wrong --
+    dropping an import whose name then does not resolve is an E0425, not a silent change.
+    """
+    out: set[str] = set()
+    for isl in (crate / "src").glob("types_*.rs"):
+        for path in _GLOB_USE_RE.findall(isl.read_text(errors="replace")):
+            head = path.split("::")[0]
+            if head.endswith("_sys"):
+                out |= _sys_names(crate.parent, head)
+    return frozenset(out)
+
+
+def drop_shadowing_crate_imports(src: str, provided: set[str]) -> tuple[str, list[str]]:
+    """Drop `use crate::<module>::<Name>;` when the prelude already provides `<Name>`.
+
+    The explicit import outranks the prelude glob, so it SHADOWS the prelude's item with a
+    sibling's copy. jscript's modules imported DWORD/HRESULT/__wine_debug_channel from
+    `crate::decode` -- the old self-contained hand port, which keeps its own private
+    substrate -- and 158 E0308 `expected prelude::__wine_debug_channel, found
+    decode::__wine_debug_channel` followed, while decode's local S_OK hid the real one from
+    resolve. A name the prelude does not provide (decode_source) keeps its import.
+    """
+    dropped: list[str] = []
+
+    def repl(m: re.Match) -> str:
+        if m.group(1) in ("prelude::", "types::") or m.group(2) not in provided:
+            return m.group(0)
+        dropped.append(f"{m.group(1)}{m.group(2)}")
+        return ""
+
+    return _CRATE_NAME_USE_RE.sub(repl, src), dropped
 
 
 def drop_unknown_substrate_imports(src: str, workspace: Path) -> tuple[str, list[str]]:
@@ -1161,7 +1492,11 @@ def unchecked_fn_pointer_calls(src: str) -> tuple[str, int]:
         stmt = out.rfind(";", 0, m.start())
         stmt = max(stmt, out.rfind("{", 0, m.start()), out.rfind("}", 0, m.start()))
         bound = re.match(r"\s*let\s+(?:mut\s+)?(\w+)\b", out[stmt + 1 : m.start()])
-        if bound is None or not re.search(rf"\b{re.escape(bound.group(1))}\s*\(", out[m.end() :]):
+        # The bound name must be CALLED in the same function: the rest of the file would let a
+        # reused name in a later fn vouch for a value that is never called here.
+        nxt = _NEXT_FN.search(out, m.end())
+        rest = out[m.end() : nxt.start() if nxt else len(out)]
+        if bound is None or not re.search(rf"\b{re.escape(bound.group(1))}\s*\(", rest):
             continue
         pieces += [out[last : m.start()], ".unwrap_unchecked()"]
         last = m.end() - 1  # keep the `;`
@@ -1174,7 +1509,13 @@ def unchecked_fn_pointer_calls(src: str) -> tuple[str, int]:
 _REWRAPPED_FN_EXPECT = re.compile(
     r"\.expect\(\s*\"non-null function pointer\"\s*\)(\s*,?\s*\)\s*\.unwrap_unchecked\(\)\s*\()"
 )
-_BOUND_FN_EXPECT = re.compile(r"\.expect\(\s*\"non-null function pointer\"\s*\)\s*;")
+# c2rust's `.expect("non-null function pointer")`, or the model's bare `.unwrap()` -- usbhub3's
+# C++ member-pointer calls `let Then = (*this_).m_Then.unwrap(); Then(&mut *obj)`, nine of them:
+# `(this->*m_Then)()` in the C, which calls without a check.
+_BOUND_FN_EXPECT = re.compile(r"\.(?:expect\(\s*\"non-null function pointer\"\s*\)|unwrap\(\))\s*;")
+_NEXT_FN = re.compile(
+    r"(?m)^\s*(?:pub(?:\([\w:]+\))?\s+)?(?:const\s+)?(?:unsafe\s+)?(?:extern\s+\"\w+\"\s+)?fn\s"
+)
 
 
 def integrate(
@@ -1223,6 +1564,9 @@ def integrate(
     src, report.enums_lowered = lower_c_enums(src)
     src, report.enum_paths = resolve_enum_paths(src, crate_enum_consts(crate))
     src, _self_imports = drop_self_imports(src, module)
+    src, report.dropped_shadowing_imports = drop_shadowing_crate_imports(
+        src, provided | island_substrate_names(crate)
+    )
     src = raw_keyword_use_paths(src)
 
     # Cross-TU helper promotion: a name that some OTHER module in the crate declares extern
@@ -1252,6 +1596,9 @@ def integrate(
     macros = prelude_macros(crate)
     src, report.noop_macro_fns = drop_noop_macro_fns(src, macros)
     defined -= set(report.noop_macro_fns)
+    src, report.prints_revived = revive_commented_prints(src, macros)
+    src, restored = restore_leading_prints(src, macros)
+    report.prints_revived += restored
     src, report.macro_calls_fixed = fix_macro_calls(src, macros, defined)
     # ...and the other way: a name the prelude defines as a FUNCTION and not as a macro is a
     # plain call. dxdiag's `IDirectSound8_Release!(p)` was right while the SDK macro was
@@ -1266,6 +1613,20 @@ def integrate(
                 report.macro_calls_fixed.append(f"{name}!→fn x{n}")
     src, report.fn_ptr_calls = unchecked_fn_pointer_calls(src)
 
+    # A FUNCTION a sibling module defines `pub` (exactly one): the call binds to it by a
+    # `use`, which the import pass adds. An extern decl in its place is the model's GUESS at
+    # the signature -- portcls's seven `fn cxx_operator_new(size: usize, a: usize|u32|i32,
+    # b: ..)` beside miniport.cpp's real `(usize, POOL_TYPE, u32)`. The sibling index is
+    # taken without THIS module's previous copy, which would otherwise look like an owner.
+    def mine(path: str) -> bool:
+        return bool(module) and (path == f"crate::{module}" or path.endswith(f"::{module}"))
+
+    siblings = {
+        name: next(iter(mods))
+        for name, mods in index_crate_exports(crate / "src").items()
+        if len(mods) == 1 and not any(mine(x) for x in mods)
+    }
+    sibling_imports: list[str] = []
     out, pos = [], 0
     for start, end, body, _abi in extern_block_spans(src):
         keep = []
@@ -1286,6 +1647,9 @@ def integrate(
                 report.dropped_self.append(name)
             elif name in provided or name in macros:
                 report.dropped_provided.append(name)
+            elif fm and name in siblings:
+                report.dropped_provided.append(name)  # a sibling's definition, imported
+                sibling_imports.append(f"use {siblings[name]}::{name};")
             elif sm:
                 # A data static (IID_*/CLSID_*, …) the prelude doesn't have: a genuine
                 # link-time symbol. Keep it — redefining it in Rust is a silent-corruption
@@ -1314,7 +1678,14 @@ def integrate(
                 end += 1
         pos = end
     out.append(src[pos:])
-    return "".join(out), report
+    result = "".join(out)
+    new = [u for u in dict.fromkeys(sibling_imports) if u not in result]
+    if new:
+        # After the leading `use` lines, so the file's own imports stay first.
+        m = re.match(r"(?:[ \t]*(?:#!?\[[^\n]*\]|use [^\n]*;|//[^\n]*)?\n)*", result)
+        at = m.end() if m else 0
+        result = result[:at] + "\n".join(new) + "\n" + result[at:]
+    return result, report
 
 
 def integrate_path(path: Path, crate: Path) -> Report:
@@ -1562,9 +1933,16 @@ def drop_stale_sibling_imports(
         provided = provided_names(crate) | island_names(crate_src)
     modules = set().union(*owners.values())
     notes: list[str] = []
+    # A sibling import of a name this file now DEFINES itself is E0255: portcls's
+    # port_topology imported port_dmus's `InterfaceGuids` while the global was hoisted out,
+    # and kept the import once its own file-local `static GUID InterfaceGuids[2]` came back.
+    local = defined_names(code)
 
     def _stale(m: re.Match[str]) -> str:
         path, name = m.group(1), m.group(2)
+        if path in modules and name in local and path in owners.get(name, set()):
+            notes.append(f"{name}: defined in this file, the import of {path}'s is dropped")
+            return ""
         if path in modules and path not in owners.get(name, set()) and name in provided:
             notes.append(f"{name}: no longer defined in {path}, the prelude provides it")
             return ""

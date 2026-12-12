@@ -63,6 +63,17 @@ dumpinfo\dumpinfo.exe C:\TEMP\chrome-m\Crashpad\reports
 timeout servepage\servepage.exe 420
 servepage\servepage.exe 8000 X:\reactos\bin\chrome\chrome.exe --headless --no-sandbox --disable-gpu --no-first-run --disable-breakpad --enable-logging --ipc-connection-timeout=120 --log-file=C:\TEMP\chrome_n.log --user-data-dir=C:\TEMP\chrome-n --dump-dom http://127.0.0.1:8000/
 catfile\catfile.exe C:\TEMP\chrome_n.log
+# Run W (rung 3): a normal Chrome window. winwatch starts it, waits for the window whose title the
+# page's script sets ("vibeos-js-ran-42"), lets it paint, counts the client area's colours off the
+# screen, and ends it. PASS needs both: V8 ran, and the browser drew the page.
+# Rung 3: a normal window. --disable-direct-composition because we report Windows 11, where
+# Chrome's software compositor goes through a WARP D3D11 device and DirectComposition, and our
+# dcomp.dll is Wine's E_NOTIMPL stub (any failure there is a CHECK); the switch takes Chrome's
+# GDI path. The gap is in the roadmap's bug registry.
+timeout winwatch\winwatch.exe 600
+winwatch\winwatch.exe 480 vibeos-js-ran-42 X:\reactos\bin\chrome\chrome.exe --no-sandbox --disable-gpu --disable-direct-composition --no-first-run --disable-breakpad --enable-logging --ipc-connection-timeout=120 --log-file=C:\TEMP\chrome_w.log --user-data-dir=C:\TEMP\chrome-w --window-position=0,0 --window-size=780,560 file:///X:/reactos/bin/chrome-pages/window.html
+catfile\catfile.exe C:\TEMP\chrome_w.log
+dumpinfo\dumpinfo.exe C:\TEMP\chrome-w\Crashpad\reports
 # Run I: a page off the internet through QEMU's NAT (needs DNS and the host's connectivity, so
 # exploratory, not a pass/fail rung). Plain http://example.com/ failed ERR_BLOCKED_BY_CLIENT here
 # while Windows' Chrome loads it, upgrading it to https first; so I1 asks for https outright and
@@ -78,6 +89,9 @@ acgprobe\acgprobe.exe
 # tokprobe.c: the restricted token Chrome's sandbox builds for a locked-down child (its GPU
 # process launch failed with SBOX_ERROR_CANNOT_CREATE_RESTRICTED_TOKEN).
 tokprobe\tokprobe.exe
+# ilprobe.c: mandatory integrity (no-write-up): a Low token reads but cannot write a Medium
+# object, Low-created objects are labelled Low, labels set/read via LABEL_SECURITY_INFORMATION.
+ilprobe\ilprobe.exe
 # jobprobe.c: the broker's job-limit update on every renderer launch (ResultCode 60,
 # SBOX_ERROR_CANNOT_UPDATE_JOB_PROCESS_LIMIT, killed the target each time).
 jobprobe\jobprobe.exe

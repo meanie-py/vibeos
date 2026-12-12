@@ -157,7 +157,9 @@ pub struct OLECONVERT_ISTORAGE_COMPOBJ {
     pub strOleTypeName: [i8; OLESTREAM_MAX_STR_LEN],
     pub dwProgIDNameLength: DWORD,
     pub strProgIDName: [i8; OLESTREAM_MAX_STR_LEN],
-    pub byUnknown2: [u16; 16],
+    // storage32.c:9365 `BYTE byUnknown2[16]`. As [u16; 16] the CompObj stream got 32 bytes
+    // here (the write is size_of_val), 16 more than the C writes.
+    pub byUnknown2: [u8; 16],
 }
 pub type POLECONVERT_ISTORAGE_COMPOBJ = *mut OLECONVERT_ISTORAGE_COMPOBJ;
 
@@ -1380,7 +1382,7 @@ unsafe fn StorageImpl_LoadFileHeader(This: *mut StorageImpl) -> HRESULT {
         &mut bytes_read,
     );
     if SUCCEEDED(hr) && bytes_read != HEADER_SIZE {
-        hr = STG_E_FILENOTFOUND;
+        hr = STG_E_FILEALREADYEXISTS; // wine-11.19 (was STG_E_FILENOTFOUND)
     }
 
     /* Extract the information from the header. */
@@ -2721,15 +2723,118 @@ unsafe fn StorageBaseImpl_CopyStorageTree(
 stdmethod! {
 fn StorageBaseImpl_MoveElementTo(
     iface: *mut IStorage,
-    pwcsName: *const OLECHAR,
-    pstgDest: *mut IStorage,
-    pwcsNewName: *const OLECHAR,
-    grfFlags: DWORD,
+    name: *const OLECHAR,
+    dest: *mut IStorage,
+    new_name: *const OLECHAR,
+    mode: DWORD,
 ) -> HRESULT {
-    
-    
-    FIXME(b"(%p %s %p %s %u): stub\n\0".as_ptr() as *const c_char);
-    E_NOTIMPL
+    // wtypes.idl:620 `enum tagSTGMOVE`; not in the crate's constants.
+    const STGMOVE_MOVE: DWORD = 0;
+    const STGMOVE_COPY: DWORD = 1;
+    let mut src: *mut IStream = core::ptr::null_mut();
+    let mut dst: *mut IStream = core::ptr::null_mut();
+    let mut hr: HRESULT = 0;
+    let mut create_mode: DWORD = 0;
+
+    if mode != (STGMOVE_COPY as DWORD) && mode != (STGMOVE_MOVE as DWORD) {
+        return STG_E_INVALIDFLAG;
+    }
+    if name.is_null() || new_name.is_null() {
+        return STG_E_INVALIDNAME;
+    }
+    if dest.is_null() {
+        return STG_E_INVALIDPOINTER;
+    }
+    if iface == dest {
+        return STG_E_ACCESSDENIED;
+    }
+
+    create_mode = (STGM_WRITE | STGM_SHARE_EXCLUSIVE) as DWORD;
+    create_mode |= (if mode == (STGMOVE_MOVE as DWORD) {
+        STGM_FAILIFTHERE
+    } else {
+        STGM_CREATE
+    }) as DWORD;
+
+    hr = IStorage_OpenStream(
+        iface,
+        name as LPCOLESTR,
+        core::ptr::null_mut(),
+        (STGM_READ | STGM_SHARE_EXCLUSIVE) as DWORD,
+        0 as DWORD,
+        &mut src,
+    );
+    if hr == S_OK {
+        let mut stat: STATSTG = core::mem::zeroed();
+
+        hr = IStream_Stat(src, &mut stat, STATFLAG_NONAME as DWORD);
+        if hr != S_OK {
+            IStream_Release(src);
+            return hr;
+        }
+
+        hr = IStorage_CreateStream(
+            dest,
+            new_name as LPCOLESTR,
+            create_mode,
+            0 as DWORD,
+            0 as DWORD,
+            &mut dst,
+        );
+        if hr == S_OK {
+            hr = IStream_CopyTo(
+                src,
+                dst,
+                stat.cbSize,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            );
+            IStream_Release(dst);
+        }
+
+        IStream_Release(src);
+    } else if hr == STG_E_FILENOTFOUND {
+        let mut src_stg: *mut IStorage = core::ptr::null_mut();
+        let mut dst_stg: *mut IStorage = core::ptr::null_mut();
+
+        hr = IStorage_OpenStorage(
+            iface,
+            name as LPCOLESTR,
+            core::ptr::null_mut(),
+            (STGM_READ | STGM_SHARE_EXCLUSIVE) as DWORD,
+            core::ptr::null_mut(),
+            0 as DWORD,
+            &mut src_stg,
+        );
+        if hr == S_OK {
+            hr = IStorage_CreateStorage(
+                dest,
+                new_name as LPCOLESTR,
+                create_mode,
+                0 as DWORD,
+                0 as DWORD,
+                &mut dst_stg,
+            );
+            if hr == S_OK {
+                hr = IStorage_CopyTo(
+                    src_stg,
+                    0 as DWORD,
+                    core::ptr::null(),
+                    core::ptr::null_mut(),
+                    dst_stg,
+                );
+                IStorage_Release(dst_stg);
+            }
+
+            IStorage_Release(src_stg);
+        }
+    }
+
+    if hr == S_OK && mode == (STGMOVE_MOVE as DWORD) {
+        hr = IStorage_DestroyElement(iface, name as LPCOLESTR);
+    }
+
+    return hr;
 }
 }
 
@@ -3526,6 +3631,13 @@ fn StorageBaseImpl_RenameElement(
         return STG_E_REVERTED;
     }
 
+    // wine-11.19: a name longer than the 32-WCHAR directory slot used to overflow
+    // `currentEntry.name` in the lstrcpyW below, and kept the OLD name's length.
+    let size = (lstrlenW(pwcsNewName) as usize + 1) * core::mem::size_of::<u16>();
+    if size > DIRENTRY_NAME_BUFFER_LEN {
+        return STG_E_INVALIDNAME;
+    }
+
     currentEntryRef = findElement(
         This,
         (*This).storageDirEntry,
@@ -3555,6 +3667,7 @@ fn StorageBaseImpl_RenameElement(
         removeFromTree(This, (*This).storageDirEntry, currentEntryRef);
 
         lstrcpyW(currentEntry.name.as_mut_ptr(), pwcsNewName);
+        currentEntry.sizeOfNameString = size as WORD;
 
         currentEntry.leftChild = DIRENTRY_NULL;
         currentEntry.rightChild = DIRENTRY_NULL;
@@ -5650,7 +5763,10 @@ unsafe extern "C" fn StorageImpl_StreamReadAt(
         return hr;
     }
 
-    if (*core::ptr::addr_of!(data.size)).QuadPart == 0 {
+    // wine-11.19: a read at or past the end of the stream reads nothing.
+    if (*core::ptr::addr_of!(data.size)).QuadPart == 0
+        || offset.QuadPart >= (*core::ptr::addr_of!(data.size)).QuadPart
+    {
         *bytesRead = 0;
         return S_OK;
     }
@@ -7732,7 +7848,7 @@ pub unsafe extern "system" fn StgOpenStorage(
     ppstgOpen: *mut *mut IStorage,
 ) -> HRESULT {
     let mut newStorage: *mut StorageBaseImpl = core::ptr::null_mut();
-    let mut hr: HRESULT;
+    let mut hr: HRESULT = S_OK; // C: `HRESULT hr = S_OK;` -- the STGM_PRIORITY checks read it
     let hFile: HANDLE;
     let shareMode: DWORD;
     let accessMode: DWORD;
@@ -7789,14 +7905,22 @@ pub unsafe extern "system" fn StgOpenStorage(
     let mut grfMode = grfMode;
 
     if (grfMode & STGM_PRIORITY) != 0 {
+        // wine-11.19: these used to return straight out, leaking temp_name and the
+        // pstgPriority reference every other failure here releases.
         if (grfMode & (STGM_TRANSACTED | STGM_SIMPLE | STGM_NOSCRATCH | STGM_NOSNAPSHOT)) != 0 {
-            return STG_E_INVALIDFLAG;
+            hr = STG_E_INVALIDFLAG;
+        } else if (grfMode & STGM_DELETEONRELEASE) != 0 {
+            hr = STG_E_INVALIDFUNCTION;
+        } else if STGM_ACCESS_MODE(grfMode) != STGM_READ {
+            hr = STG_E_INVALIDFLAG;
         }
-        if (grfMode & STGM_DELETEONRELEASE) != 0 {
-            return STG_E_INVALIDFUNCTION;
-        }
-        if STGM_ACCESS_MODE(grfMode) != STGM_READ {
-            return STG_E_INVALIDFLAG;
+        if FAILED(hr) {
+            CoTaskMemFree(temp_name as LPVOID);
+            if !pstgPriority.is_null() {
+                IStorage_Release(pstgPriority);
+            }
+            TRACE!(b"<-- %08x, IStorage %p\n\0".as_ptr() as PCHAR);
+            return hr;
         }
         grfMode &= !0xf0;
         grfMode |= STGM_SHARE_DENY_NONE;

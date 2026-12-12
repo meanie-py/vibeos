@@ -329,12 +329,38 @@ def c_source_location(text: str) -> str:
     `DisplayWin32ErrorDbg($e, file!(), line!())`. Applied at render so banked replies are
     corrected on replay, for $0.
     """
+
+    # A reply's own `.as_ptr()` after `file!()` is swallowed (portcls's PC_ASSERT wrote
+    # `file!().as_ptr() as PVOID`; left behind, it trailed the cast: `.. as *const c_char
+    # .as_ptr()`), and the cast is parenthesized so whatever follows applies to it whole.
+    def file(m: re.Match) -> str:
+        cast = 'concat!(file!(), "\\0").as_ptr() as *const core::ffi::c_char'
+        return f"({cast})" if re.match(r"\s*(?:as\b|\.)", m.string[m.end() :]) else cast
+
+    text = re.sub(r"(?<![\w!(])file!\(\)(?:\.as_ptr\(\))?(?!\s*,\s*\"\\0\")", file, text)
+
+    # C's `#exp` is a NUL-terminated string; `stringify!` is a `&str` with none, so
+    # `stringify!($exp).as_ptr()` handed RtlAssert (portcls's PC_ASSERT) an unterminated read.
     text = re.sub(
-        r"(?<![\w!(])file!\(\)(?!\s*,\s*\"\\0\")",
-        lambda _m: 'concat!(file!(), "\\0").as_ptr() as *const core::ffi::c_char',
+        r"(?<![\w!])stringify!\(([^()]*)\)\.as_ptr\(\)",
+        lambda m: f'concat!(stringify!({m.group(1)}), "\\0").as_ptr()',
         text,
     )
-    text = re.sub(r"(?<![\w!])line!\(\)(?!\s*as\b)", "(line!() as core::ffi::c_int)", text)
+
+    def line(m: re.Match) -> str:
+        # Into an ASSERT function (RtlAssert's `ULONG LineNumber`, CRT's `unsigned`), whose
+        # parameter is never variadic, `as _` takes the declared type; elsewhere C's `int`,
+        # which a variadic DbgPrint-style callee needs spelled.
+        depth, i = 0, m.start() - 1
+        while i >= 0 and not (text[i] == "(" and depth == 0):
+            depth += (text[i] == ")") - (text[i] == "(")
+            i -= 1
+        callee = re.search(r"(\w+)\s*$", text[: max(i, 0)])
+        if i >= 0 and callee and re.search(r"assert", callee.group(1), re.I):
+            return "(line!() as _)"
+        return "(line!() as core::ffi::c_int)"
+
+    text = re.sub(r"(?<![\w!])line!\(\)(?!\s*as\b)", line, text)
     # C's `__FUNCTION__`/`__func__` (cmd's ERR/WARN/TRACE pass it to CmdTrace) has no stable
     # Rust spelling; the caller's module path is the nearest, as the same NUL-terminated
     # `char *`. A divergence in the logged text only, never in what the macro does.
@@ -348,12 +374,96 @@ def c_source_location(text: str) -> str:
     return re.sub(r"(?<![\w:])NULL(?![\w(])", "core::ptr::null_mut()", text)
 
 
+def bindgen_field_names(text: str) -> str:
+    """A C field named by a Rust keyword is bindgen's `<kw>_`, never the raw `r#<kw>`.
+
+    The model escapes the keyword the Rust way; the island has bindgen's rename. wininet's
+    req_file_addref (internet.h) wrote `(*req_file).r#ref`, and `ref_` is the field -- the
+    crate's last error on every arch.
+    """
+    from .crate_repair import _BINDGEN_KEYWORDS
+
+    text = re.sub(
+        r"\.r#(\w+)\b",
+        lambda m: f".{m.group(1)}_" if m.group(1) in _BINDGEN_KEYWORDS else m.group(0),
+        text,
+    )
+    # `wide_bytes!` takes the UTF-16LE BYTES of a wide literal, NUL included (`L""` is
+    # `wide_bytes!(b"\0\0")`); jscript's JS_ReportErrorNumber came back `wide_bytes!("")`.
+    return re.sub(r'wide_bytes!\(\s*"((?:[^"\\]|\\.)*)"\s*\)', _wide_bytes_literal, text)
+
+
+def _wide_bytes_literal(m: re.Match) -> str:
+    s = m.group(1)
+    if "\\" in s or not s.isascii():
+        return m.group(0)  # escapes / non-ASCII: left for the compiler to flag, never guessed
+    return 'wide_bytes!(b"' + "".join(f"{c}\\0" for c in s) + '\\0\\0")'
+
+
+#: C's truth test on any scalar -- integer, BOOL, pointer -- which a `macro_rules!` parameter
+#: can be at different call sites (portcls's PC_ASSERT(exp) takes a pointer, a comparison
+#: and a ULONG). Emitted into the block when an item uses it, unless the prelude has one.
+CTRUTH = (
+    "pub trait CTruth { fn c_truth(self) -> bool; }\n"
+    "macro_rules! c_truth_int { ($($t:ty)*) => { $(impl CTruth for $t { #[inline(always)] "
+    "fn c_truth(self) -> bool { self != 0 } })* }; }\n"
+    "c_truth_int!(i8 u8 i16 u16 i32 u32 i64 u64 isize usize);\n"
+    "impl CTruth for bool { #[inline(always)] fn c_truth(self) -> bool { self } }\n"
+    "impl<T: ?Sized> CTruth for *const T { #[inline(always)] fn c_truth(self) -> bool "
+    "{ !self.is_null() } }\n"
+    "impl<T: ?Sized> CTruth for *mut T { #[inline(always)] fn c_truth(self) -> bool "
+    "{ !self.is_null() } }"
+)
+
+
+def c_truth_conditions(text: str) -> str:
+    """A macro PARAMETER that is an `if` condition whole -- `if !($exp)`, `if ($exp)` -- is
+    C's truth test, whatever the caller passes. Rust's `!` on an integer is BITWISE and an
+    `if` wants `bool`, so the reply's literal C (`!($exp)`) compiled for no caller of
+    portcls's PC_ASSERT that passes a pointer or ULONG. Only a bare metavariable is
+    rewritten: an expression the reply wrote has a type the reply chose."""
+    return re.sub(
+        r"\b(if|while)\s+(!?)\s*\(\s*(\$\w+)\s*\)\s*\{",
+        lambda m: f"{m.group(1)} {m.group(2)}$crate::prelude::CTruth::c_truth({m.group(3)}) {{",
+        text,
+    )
+
+
+def c_promoted_masks(text: str) -> str:
+    """`(($status) & MPU401_DSR) == 0`: C promotes both operands to `int` before the `&`, so
+    a UCHAR status masked by a constant compiles; Rust has no `u8 & u32` (portcls's
+    UartFifoOkForRead/Write). Only under a comparison with 0, where the widened result is
+    never stored -- the test is the same in any width that holds both operands."""
+    return re.sub(
+        r"\(\s*\(\s*(\$\w+)\s*\)\s*([&|^])\s*([A-Za-z_]\w*)\s*\)(\s*[!=]=\s*0\b)",
+        lambda m: f"((({m.group(1)}) as i64) {m.group(2)} ({m.group(3)} as i64)){m.group(4)}",
+        text,
+    )
+
+
+_VTBL_SLOT_CALL = re.compile(
+    r"(\(\s*\*\s*\(\s*\*\s*[^()]*?\)\s*\.\s*lpVtbl\s*\)\s*\.\s*\$?\w+)\s*\)\s*\("
+)
+
+
+def com_vtbl_slot_calls(text: str) -> str:
+    """`((*(*$m).lpVtbl).$method)(..)` -> `((*(*$m).lpVtbl).$method.unwrap_unchecked())(..)`.
+
+    A bindgen COM vtable slot is `Option<unsafe extern "system" fn ..>`, so a macro that
+    calls through it bare is E0618 at every expansion (d3dx9's SET_D3D_STATE_: 16). C calls
+    the slot without a check; calling NULL is undefined in both, so this is the C, not a guess.
+    """
+    return _VTBL_SLOT_CALL.sub(lambda m: f"{m.group(1)}.unwrap_unchecked())(", text)
+
+
 def render_items(ported: dict[str, str], macros: dict[str, CMacro]) -> dict[str, str]:
     """Each ported item as it stands in the block, `gen:`-stamped (generated_items.py)."""
     out = {}
     for name, text in ported.items():
         m = macros[name]
-        text = c_source_location(text)
+        text = com_vtbl_slot_calls(
+            bindgen_field_names(c_promoted_masks(c_truth_conditions(c_source_location(text))))
+        )
         if m.kind == "fn":
             item = f"// {m.where}: header-inline `{name}`\n#[allow(dead_code)]\n{text}"
         else:
@@ -426,6 +536,9 @@ def hand_ported(prelude: Path) -> set[str]:
 def write_block(prelude: Path, block: str) -> bool:
     text = prelude.read_text()
     m = re.search(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", text, re.S)
+    outside = text[: m.start()] + text[m.end() :] if m else text
+    if "CTruth::c_truth" in block and not re.search(r"\btrait CTruth\b", outside):
+        block = block.replace(BEGIN + "\n", BEGIN + "\n" + CTRUTH + "\n", 1)
     new = text[: m.start()] + block + text[m.end() :] if m else text.rstrip("\n") + "\n\n" + block
     if new == text:
         return False

@@ -26,6 +26,8 @@ pub const NTSTRSAFE_MAX_CCH: usize = 2147483647;
 pub const STATUS_BUFFER_OVERFLOW: NTSTATUS = 0x8000_0005u32 as i32;
 pub const STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000_000Du32 as i32;
 pub const STATUS_SUCCESS: NTSTATUS = 0;
+/// ntstatus.h: `((NTSTATUS)0xC0000095)`, ntintsafe's `INTSAFE_E_ARITHMETIC_OVERFLOW`.
+pub const STATUS_INTEGER_OVERFLOW: NTSTATUS = 0xC000_0095u32 as i32;
 
 /// :3170 `RtlStringLengthWorkerW`.
 pub unsafe fn RtlStringLengthWorkerW(
@@ -490,6 +492,60 @@ pub unsafe fn ntstrsafe_printf_ex_worker(
     status
 }
 
+/// :1641 `RtlStringCbLengthW`: the length worker in WCHARs, reported in bytes; zero on failure.
+pub unsafe fn RtlStringCbLengthW(psz: *const WCHAR, cbMax: usize, pcbLength: *mut usize) -> NTSTATUS {
+    let cchMax = cbMax / core::mem::size_of::<WCHAR>();
+    let mut cchLength = 0usize;
+    let status = if psz.is_null() || cchMax > NTSTRSAFE_MAX_CCH {
+        STATUS_INVALID_PARAMETER
+    } else {
+        RtlStringLengthWorkerW(psz, cchMax, &mut cchLength)
+    };
+    if !pcbLength.is_null() {
+        *pcbLength = if status >= 0 { cchLength * core::mem::size_of::<WCHAR>() } else { 0 };
+    }
+    status
+}
+
+/// :1335 `RtlStringCbPrintfExW(pszDest, cbDest, ppszDestEnd, pcbRemaining, dwFlags,
+/// pszFormat, ...)`: the Cch worker given the byte count as written (not `cch * 2`), and the
+/// remainder reported in BYTES, an odd trailing byte included. usbhub3's USB4 reference.
+#[macro_export]
+macro_rules! RtlStringCbPrintfExW {
+    ($pszDest:expr, $cbDest:expr, $ppszDestEnd:expr, $pcbRemaining:expr, $dwFlags:expr,
+     $pszFormat:expr $(, $arg:expr)* $(,)?) => {{
+        let pszDest: *mut $crate::WCHAR = $pszDest as _;
+        let cbDest: usize = $cbDest as usize;
+        let cchDest: usize = cbDest / core::mem::size_of::<$crate::WCHAR>();
+        let pcbRemaining: *mut usize = $pcbRemaining as _;
+        if cchDest > $crate::ntstrsafe::NTSTRSAFE_MAX_CCH {
+            if cchDest > 0 {
+                *pszDest = 0;
+            }
+            $crate::ntstrsafe::STATUS_INVALID_PARAMETER
+        } else {
+            let mut cchRemaining: usize = 0;
+            let status = $crate::ntstrsafe::ntstrsafe_printf_ex_worker(
+                pszDest,
+                cchDest,
+                cbDest,
+                $ppszDestEnd as _,
+                &mut cchRemaining,
+                $dwFlags as _,
+                $pszFormat as _,
+                |d, n, f| $crate::_snwprintf(d, n, f $(, $arg)*),
+            );
+            if (status >= 0 || status == $crate::ntstrsafe::STATUS_BUFFER_OVERFLOW)
+                && !pcbRemaining.is_null()
+            {
+                *pcbRemaining = cchRemaining * core::mem::size_of::<$crate::WCHAR>()
+                    + cbDest % core::mem::size_of::<$crate::WCHAR>();
+            }
+            status
+        }
+    }};
+}
+
 /// :1246 `RtlStringCchPrintfExW(pszDest, cchDest, ppszDestEnd, pcchRemaining, dwFlags,
 /// pszFormat, ...)`. pciidex builds its multi-sz hardware IDs with it.
 #[macro_export]
@@ -644,6 +700,22 @@ macro_rules! RtlStringCchPrintfExA {
             )
         }
     }};
+}
+
+/// intsafe.h:755 `DEFINE_SAFE_MULT_U32(ULongMult, ULONG, ULongLongToULong)` under
+/// ntintsafe.h's `INTSAFE_NAME(name) Rtl##name`: the 64-bit product, narrowed by
+/// `ULongLongToULong`, which stores `ULONG_ERROR` and fails when it does not fit. Like the rest
+/// of this header it is `__forceinline`, so no object in the tree defines it.
+#[inline]
+pub unsafe fn RtlULongMult(Multiplicand: u32, Multiplier: u32, pOutput: *mut u32) -> NTSTATUS {
+    let Result = Multiplicand as u64 * Multiplier as u64;
+    if Result <= u32::MAX as u64 {
+        *pOutput = Result as u32;
+        STATUS_SUCCESS
+    } else {
+        *pOutput = 0xffff_ffff;
+        STATUS_INTEGER_OVERFLOW
+    }
 }
 
 #[cfg(test)]
@@ -831,4 +903,12 @@ mod tests {
         assert_eq!(rem, 99);
     }
 
+    #[test]
+    fn ulong_mult_narrows_or_reports_overflow_with_ulong_error() {
+        let mut out = 7u32;
+        assert_eq!(unsafe { RtlULongMult(0x1_0000, 0xffff, &mut out) }, STATUS_SUCCESS);
+        assert_eq!(out, 0xffff_0000);
+        assert_eq!(unsafe { RtlULongMult(0x1_0000, 0x1_0000, &mut out) }, STATUS_INTEGER_OVERFLOW);
+        assert_eq!(out, 0xffff_ffff);
+    }
 }

@@ -373,6 +373,10 @@ pub struct VmConfig {
     pub common_args: Vec<String>,
     #[serde(default)]
     pub disk_args: Vec<String>,
+    /// VIBEOS_QEMU_EXTRA_ARGS, appended after everything else so they can name any bus the
+    /// rig declared (see config.rs).
+    #[serde(default)]
+    pub extra_args: Vec<String>,
     #[serde(default)]
     pub network_args: Vec<String>,
     #[serde(default)]
@@ -835,6 +839,7 @@ impl Vm {
                 ]);
             }
             cmd.extend(arch);
+            cmd.extend(self.config.extra_args.clone());
             return crate::config::apply_stress_knobs(&cmd, &self.config.arch, &self.config.env);
         }
         let host = self.config.windows["host_addr"]
@@ -929,6 +934,7 @@ impl Vm {
         }
         cmd.extend(echo);
         cmd.extend(arch);
+        cmd.extend(self.config.extra_args.clone());
         self.net_host = backend::gateway_ip()?;
         crate::config::apply_stress_knobs(&cmd, &self.config.arch, &self.config.env)
     }
@@ -957,7 +963,7 @@ impl Vm {
                 c.arg(op);
                 c
             } else {
-                let mut c = Command::new(std::env::current_exe()?);
+                let mut c = Command::new(vibeos_build::process::self_exe()?);
                 c.args(["--diagnostic-worker", op]);
                 c
             };
@@ -1171,6 +1177,7 @@ impl Vm {
             self.config.arch_args = prepared.arch_args;
             self.config.common_args = prepared.common_args;
             self.config.disk_args = prepared.disk_args;
+            self.config.extra_args = prepared.extra_args;
             self.config.serial_args = prepared.serial_args;
             self.pending_media = false;
         }
@@ -2344,7 +2351,12 @@ impl VmManager {
             "vm_qmp_wait_event" => json!(vm.qmp.wait_event(text("name")?, dur(timeout())?)?),
             "vm_save_snapshot" => {
                 vm.save_snapshot(a["name"].as_str().unwrap_or("ready"))?;
-                Value::Null
+                // The boot output AS OF the snapshot: save_snapshot drained what the guest
+                // printed between the boot marker and `stop` into it. Every later loadvm
+                // resumes after those bytes, so a caller holding the wait_for_boot copy has
+                // lost them for good (6Lc7Fl: modrun's first case, printed in that window,
+                // graded "not on the media" live and PASS from the saved serial).
+                json!(vm.boot_output)
             }
             "vm_restore_snapshot" => {
                 vm.restore_snapshot(a["name"].as_str().unwrap_or("ready"))?;

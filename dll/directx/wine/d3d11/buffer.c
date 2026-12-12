@@ -72,7 +72,7 @@ static ULONG STDMETHODCALLTYPE d3d11_buffer_AddRef(ID3D11Buffer *iface)
 
     if (refcount == 1)
     {
-        ID3D11Device2_AddRef(buffer->device);
+        ID3D11Device5_AddRef(buffer->device);
         wined3d_buffer_incref(buffer->wined3d_buffer);
     }
 
@@ -88,12 +88,12 @@ static ULONG STDMETHODCALLTYPE d3d11_buffer_Release(ID3D11Buffer *iface)
 
     if (!refcount)
     {
-        ID3D11Device2 *device = buffer->device;
+        ID3D11Device5 *device = buffer->device;
 
         wined3d_buffer_decref(buffer->wined3d_buffer);
         /* Release the device last, it may cause the wined3d device to be
          * destroyed. */
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     return refcount;
@@ -263,7 +263,7 @@ static void STDMETHODCALLTYPE d3d10_buffer_GetDevice(ID3D10Buffer *iface, ID3D10
 
     TRACE("iface %p, device %p.\n", iface, device);
 
-    ID3D11Device2_QueryInterface(buffer->device, &IID_ID3D10Device, (void **)device);
+    ID3D11Device5_QueryInterface(buffer->device, &IID_ID3D10Device, (void **)device);
 }
 
 static HRESULT STDMETHODCALLTYPE d3d10_buffer_GetPrivateData(ID3D10Buffer *iface,
@@ -406,8 +406,8 @@ static const struct wined3d_parent_ops d3d_buffer_wined3d_parent_ops =
 
 static BOOL validate_buffer_desc(D3D11_BUFFER_DESC *desc, D3D_FEATURE_LEVEL feature_level)
 {
-    if (!validate_d3d11_resource_access_flags(D3D11_RESOURCE_DIMENSION_BUFFER,
-            desc->Usage, desc->BindFlags, desc->CPUAccessFlags, feature_level))
+    if (!validate_d3d11_resource_flags(D3D11_RESOURCE_DIMENSION_BUFFER,
+            desc->Usage, desc->BindFlags, desc->CPUAccessFlags, desc->MiscFlags, feature_level))
         return FALSE;
 
     if (desc->MiscFlags & D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS)
@@ -467,7 +467,7 @@ static HRESULT d3d_buffer_init(struct d3d_buffer *buffer, struct d3d_device *dev
         return E_INVALIDARG;
 
     wined3d_desc.byte_width = buffer->desc.ByteWidth;
-    wined3d_desc.usage = wined3d_usage_from_d3d11(buffer->desc.Usage);
+    wined3d_desc.usage = wined3d_usage_from_d3d11(buffer->desc.Usage, buffer->desc.MiscFlags);
     wined3d_desc.bind_flags = wined3d_bind_flags_from_d3d11(buffer->desc.BindFlags, buffer->desc.MiscFlags);
     wined3d_desc.access = wined3d_access_from_d3d11(buffer->desc.Usage, buffer->desc.CPUAccessFlags);
     wined3d_desc.misc_flags = buffer->desc.MiscFlags;
@@ -496,7 +496,7 @@ static HRESULT d3d_buffer_init(struct d3d_buffer *buffer, struct d3d_device *dev
     }
     wined3d_mutex_unlock();
 
-    ID3D11Device2_AddRef(buffer->device = &device->ID3D11Device2_iface);
+    ID3D11Device5_AddRef(buffer->device = &device->ID3D11Device5_iface);
 
     return S_OK;
 }

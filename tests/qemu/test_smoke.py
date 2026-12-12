@@ -406,14 +406,20 @@ def test_start_menu_opens(vm: QemuVM, arch: str) -> None:
     # area to the right of the vertical "ReactOS" sidebar. On the blue
     # wallpaper this region is dark; menu open flips it predominantly light.
     # Give explorer up to 20s — first-open loads shell links under TCG.
+    # The classic menu is a FIXED pixel size anchored bottom-left above the
+    # taskbar (≈ x 3..172, ≈275 px tall at 640x480 and at 1280x800 alike), so
+    # the panel region is measured in pixels from that corner. It used to be
+    # scaled off 640x480 (x 7.5%..25%, y 42%..90%), which at 1280x800 sampled
+    # x 96..320 / y 336..720 -- mostly wallpaper: an open menu read 19% lit
+    # and the gate failed with the menu on screen. Right of the ~30 px sidebar,
+    # below the first items, above the taskbar.
+    def _panel_box(img) -> tuple[int, int, int, int]:
+        _w, h = img.size
+        return (35, h - 240, 160, h - 45)
+
     def _menu_panel_lit(img) -> float:
         """Fraction of light-gray pixels in the start-menu panel region."""
-        w, h = img.size
-        # Region scaled off the 640x480 classic layout (menu ≈ x 5..170,
-        # y 181..453; sidebar occupies the left ~35px of it).
-        x0, x1 = int(w * 0.075), int(w * 0.25)
-        y0, y1 = int(h * 0.42), int(h * 0.90)
-        px = img.crop((x0, y0, x1, y1)).getdata()
+        px = img.crop(_panel_box(img)).getdata()
         lit = sum(1 for (r, g, b) in px if min(r, g, b) > 150)
         return lit / max(1, len(px))
 
@@ -429,8 +435,7 @@ def test_start_menu_opens(vm: QemuVM, arch: str) -> None:
     # loads shell links from disk under TCG, and an occasional swallowed
     # chord (see priming note above) should not fail the gate.
     def _region(img):
-        w, h = img.size
-        return img.crop((int(w * 0.075), int(h * 0.42), int(w * 0.25), int(h * 0.90)))
+        return img.crop(_panel_box(img))
 
     def _region_changed(a, b) -> bool:
         return ImageChops.difference(_region(a), _region(b)).getbbox() is not None

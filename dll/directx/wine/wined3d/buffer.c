@@ -524,6 +524,11 @@ struct wined3d_resource * CDECL wined3d_buffer_get_resource(struct wined3d_buffe
     return &buffer->resource;
 }
 
+unsigned int buffer_resource_get_sub_resource_count(struct wined3d_resource *resource)
+{
+    return 1;
+}
+
 static HRESULT buffer_resource_sub_resource_get_desc(struct wined3d_resource *resource,
         unsigned int sub_resource_idx, struct wined3d_sub_resource_desc *desc)
 {
@@ -571,11 +576,13 @@ static HRESULT buffer_resource_sub_resource_map(struct wined3d_resource *resourc
 
     count = ++resource->map_count;
 
-    /* DISCARD invalidates the entire buffer, regardless of the specified
-     * offset and size. Some applications also depend on the entire buffer
-     * being uploaded in that case. Two such applications are Port Royale
-     * and Darkstar One. */
-    if (flags & WINED3D_MAP_DISCARD)
+    /* Native uploads the entire buffer for write maps, regardless of the
+     * specified offset and size, and applications depend on it. Port Royale
+     * and Darkstar One write outside the range they map with DISCARD, and
+     * Pure Pinball maps four bytes of a vertex buffer without flags and
+     * writes all of it. Managed buffers are the exception; native only
+     * uploads the mapped range for those. */
+    if ((flags & WINED3D_MAP_WRITE) && !wined3d_resource_access_is_managed(resource->access))
     {
         dirty_offset = 0;
         dirty_size = 0;
@@ -922,6 +929,7 @@ static const struct wined3d_resource_ops buffer_resource_ops =
     buffer_resource_decref,
     buffer_resource_preload,
     buffer_resource_unload,
+    buffer_resource_get_sub_resource_count,
     buffer_resource_sub_resource_get_desc,
     buffer_resource_sub_resource_get_map_pitch,
     buffer_resource_sub_resource_map,
@@ -1142,6 +1150,8 @@ VkBufferUsageFlags vk_buffer_usage_from_bind_flags(uint32_t bind_flags)
         usage |= VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT;
     if (bind_flags & WINED3D_BIND_INDIRECT_BUFFER)
         usage |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+    if (bind_flags & WINED3D_BIND_DECODER_SRC)
+        usage |= VK_BUFFER_USAGE_VIDEO_DECODE_SRC_BIT_KHR;
     if (bind_flags & (WINED3D_BIND_RENDER_TARGET | WINED3D_BIND_DEPTH_STENCIL))
         FIXME("Ignoring some bind flags %#x.\n", bind_flags);
     return usage;

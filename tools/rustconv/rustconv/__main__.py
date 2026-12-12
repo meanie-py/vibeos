@@ -61,6 +61,7 @@ from .call_seal import (
     unseal_calls,
 )
 from .callgraph import extract_call_graph, topological_sort
+from .cast_precedence import parenthesize_cast_targets
 from .catalog import build_catalog, print_catalog_stats
 from .checker import check_all_targets, print_check_report
 from .config import (
@@ -191,7 +192,13 @@ from .sink import (
 from .spec_parser import parse_spec
 from .stitcher import stitch_file
 from .table_audit import audit_tables
-from .vtbl_gen import VtblResolveError, find_vtbl_tables
+from .vtbl_gen import (
+    VtblArityError,
+    VtblResolveError,
+    find_vtbl_tables,
+    int_defines,
+    widl_headers,
+)
 from .wide_seal import (
     WideSealError,
     render_wide_statics,
@@ -240,6 +247,41 @@ def _strip_vtbl_statics(rust: str) -> str:
             if depth <= 0 and ln.rstrip().endswith(";"):
                 dropping = False
             continue
+        out.append(ln)
+    return "\n".join(out)
+
+
+# The stdcall-family conventions a C function pointer can carry. WINAPIV is cdecl, so it is
+# deliberately absent.
+_STDCALL_PTR_CONV = r"(?:WINAPI|CALLBACK|APIENTRY|NTAPI|__stdcall|STDMETHODCALLTYPE|PASCAL)"
+
+
+def _c2rust_fnptr_static_abi(rust: str, c_text: str) -> str:
+    """Give a c2rust function-pointer static the C's own calling convention.
+
+    c2rust runs for a 64-bit target, where `WINAPI` expands to nothing, so it spells every
+    function pointer `unsafe extern "C" fn`. On i386 that is a real ABI bug, not a spelling:
+    advpack's `static HRESULT (WINAPI *pExtract)(SESSION*, LPCSTR)` came out cdecl, and
+    calling cabinet's stdcall `Extract` through it leaves 8 bytes on the stack every call.
+    A static whose C declarator is `(<stdcall-family> *name)` gets `extern "system"`, which is
+    stdcall on i386 and the platform C ABI elsewhere -- exactly what WINAPI means.
+    """
+    names = {
+        m.group(1)
+        for m in re.finditer(rf"\(\s*{_STDCALL_PTR_CONV}\s*\*\s*([A-Za-z_]\w*)\s*\)", c_text)
+    }
+    if not names:
+        return rust
+    out: list[str] = []
+    current: str | None = None
+    for ln in rust.splitlines():
+        m = re.match(r"\s*(?:pub\s+)?static(?:\s+mut)?\s+([A-Za-z_]\w*)\s*:", ln)
+        if m:
+            current = m.group(1) if m.group(1) in names else None
+        if current:
+            ln = ln.replace('extern "C" fn', 'extern "system" fn')
+            if ln.rstrip().endswith(";"):
+                current = None
         out.append(ln)
     return "\n".join(out)
 
@@ -1355,6 +1397,8 @@ def _unseal_worker(
     rust = escape_nonascii_byte_strings(rust)
     # wine's `priv` (a reserved Rust keyword) as a parameter or local does not parse.
     rust = raw_reserved_keywords(rust)
+    # C's `(int)x << n` as `x as c_int << n` does not parse (`<` opens generics after `as`).
+    rust = parenthesize_cast_targets(rust)
     # Sealed tokens the model omitted that live only in code the build never executes
     # (`#if`-disabled arms, DUMMY_PSEH except-blocks). Accepted, but printed: relaxing a
     # guarantee silently is the failure mode sealing exists to prevent (dead_regions.py).
@@ -1607,6 +1651,22 @@ def cmd_difftest_gen(args):
     return 0
 
 
+def _crate_package_name(arg: str) -> str:
+    """A cargo package name from a package name OR a crate directory.
+
+    `crate-repair sdk/lib/rust/jscript-rust` reached cargo as `-p sdk/lib/rust/jscript-rust`
+    and died on "invalid character `/` in package name" after a full workspace scan. A
+    directory holding a Cargo.toml is read for its `[package] name`.
+    """
+    toml = Path(arg) / "Cargo.toml"
+    if not toml.is_file():
+        return arg
+    m = re.search(r'(?ms)^\[package\].*?^name\s*=\s*"([^"]+)"', toml.read_text())
+    if m is None:
+        raise SystemExit(f"crate-repair: {toml} has no [package] name")
+    return m.group(1)
+
+
 def cmd_crate_repair(args):
     """Close the mechanical rustc roots of a whole crate deterministically, for $0.
 
@@ -1616,8 +1676,9 @@ def cmd_crate_repair(args):
     >=2 targets independently propose the identical replacement — a cast inferred
     from one arch bakes that arch's width and silently breaks the other two.
     """
+    crate = _crate_package_name(args.crate)
     session = crate_repair.repair_crate(
-        args.crate,
+        crate,
         root=RUST_DIR,
         targets=args.arches,
         rules=args.rules,
@@ -2258,6 +2319,14 @@ def _already_translated(
     return where, len(hits), len(c_names)
 
 
+class _CommaAppend(argparse.Action):
+    """A string option whose repeats join with commas: `--fn a --fn b,c` -> "a,b,c"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        prev = getattr(namespace, self.dest, None)
+        setattr(namespace, self.dest, f"{prev},{values}" if prev else values)
+
+
 def _unmatched_fn_names(fn_arg: str, found: set[str]) -> set[str]:
     """`--fn` names (comma-separated) that matched in NO translated file."""
     return {n.strip() for n in fn_arg.split(",") if n.strip()} - found
@@ -2733,6 +2802,7 @@ def cmd_translate(args):
         print(f"{'=' * 60}", file=sys.stderr)
 
         capped = False  # set if --cost-cap is hit mid-file
+        vtbl_defines: dict[str, int] = {}  # the TU's integer -D, set from its profile below
         scan = scan_file(c_file)
         if c_file.suffix.lower() == ".c":
             validate_reference(c_file)
@@ -2765,6 +2835,7 @@ def cmd_translate(args):
                     file=sys.stderr,
                 )
             print(f"  [substrate] {derived.module.name}: profile audit passed", file=sys.stderr)
+            vtbl_defines = int_defines(derived.module.definitions)
             # The COM vtbl tables are generated AFTER every body is bought, and an
             # unresolvable slot order refuses there -- with the money already spent. winhttp's
             # request.c paid $0.22 for 139 bodies and then refused on IWinHttpRequestVtbl
@@ -2775,9 +2846,13 @@ def cmd_translate(args):
                 find_vtbl_tables(
                     c_file,
                     rust_sources=sorted(_pre_dir.glob("types*.rs")) if _pre_dir.is_dir() else [],
-                    c_headers=sorted(c_file.parent.glob("*.h")),
+                    c_headers=sorted(c_file.parent.glob("*.h"))
+                    + widl_headers(c_file, REACTOS_ROOT),
+                    defines=vtbl_defines,
                 )
-            except VtblResolveError as e:
+            # An arity refusal is as final as a resolve refusal: effect.c's undecidable
+            # `#if` inside a table came out as a traceback that stopped the whole run.
+            except (VtblResolveError, VtblArityError) as e:
                 raise ValueError(
                     f"{c_file.name}: refusing BEFORE payment -- its COM vtbl tables cannot be "
                     f"generated, so the bodies could not be assembled:\n{e}\n  Derive the "
@@ -4719,6 +4794,9 @@ def cmd_translate(args):
         # 149/149 with our hand-written tables), so let it own them exclusively.
         if c2rust_preamble.strip():
             c2rust_preamble = _strip_vtbl_statics(c2rust_preamble)
+            c2rust_preamble = _c2rust_fnptr_static_abi(
+                c2rust_preamble, c_file.read_text(errors="replace")
+            )
 
         # c2rust DATA preamble wins over the LLM's: prepend the compiler-exact
         # static/const tables, and strip any LLM-emitted item with the same name
@@ -4928,7 +5006,8 @@ def cmd_translate(args):
         vtbls = find_vtbl_tables(
             c_file,
             rust_sources=_islands,
-            c_headers=sorted(c_file.parent.glob("*.h")),
+            c_headers=sorted(c_file.parent.glob("*.h")) + widl_headers(c_file, REACTOS_ROOT),
+            defines=vtbl_defines,
         )
         # A real `static` item only: the preamble's own `// static IShellPropSheetExtVtbl
         # efvtIShellPropSheetExt: skipped` note matched a bare `NAME:` and deskadp shipped all
@@ -5526,7 +5605,9 @@ def main():
         "crate-repair",
         help="Bounded deterministic repair of a whole-crate cargo check (no LLM)",
     )
-    p.add_argument("crate", help="cargo package name, e.g. wkssvc-rust")
+    p.add_argument(
+        "crate", help="cargo package name (wkssvc-rust) or its directory (sdk/lib/rust/wkssvc-rust)"
+    )
     p.add_argument(
         "--arches",
         nargs="+",
@@ -5946,7 +6027,10 @@ def main():
     p.add_argument(
         "--fn",
         dest="fn",
-        help="Translate only this function, or a comma-separated bounded worker set",
+        # Repeats accumulate: as a plain `store`, `--fn a --fn b` silently kept only `b`, and
+        # a subset buy went out with one function of ten (the --skip-fn trap, again).
+        action=_CommaAppend,
+        help="Translate only this function, or a comma-separated bounded worker set. Repeatable.",
     )
     p.add_argument(
         "--skip-fn",

@@ -57,6 +57,22 @@ def test_the_oracle_is_the_pre_flip_c_with_the_rust_dropped():
     assert "x_static" not in out
 
 
+def test_another_crates_rust_the_c_linked_is_kept():
+    # rshell: CMenuBand was Rust (menuband-rust) before rshell's own TUs flipped.
+    cml = (
+        "list(APPEND SOURCE\n    # misc.cpp  # replaced by Rust (sdk/lib/rust/rshell-rust/src/rshell/misc.rs)\n"
+        "    rust_cohab_stub.cpp)\n"
+        "add_library(rshell MODULE ${SOURCE})\n"
+        "add_dependencies(rshell rust_rshell_rust)\n"
+        "target_link_libraries(rshell shellbars ${rshell_rust_LIB} ${MENUBAND_RUST_LIB})\n"
+        "add_dependencies(rshell rust_menuband)\n"
+    )
+    out = co.generate(cml).split("never shipped.")[1]
+    assert "target_link_libraries(rshell_c shellbars ${MENUBAND_RUST_LIB})" in out
+    assert "add_dependencies(rshell_c rust_menuband)" in out
+    assert "rshell_rust" not in out and "rust_cohab_stub" not in out
+
+
 def test_an_unflipped_module_has_no_oracle():
     with pytest.raises(co.OracleError, match="nothing flipped"):
         co.generate("add_executable(x x.c)\n")
@@ -162,12 +178,22 @@ add_cargo_module(cs cs-cargo cs.exe
 """
 
 
+def _cell(root, name: str, imports: list[str]) -> None:
+    """The cargo cell's build.rs, which owns a cargo module's import list."""
+    d = root / "sdk/lib/rust" / f"{name}-cargo"
+    d.mkdir(parents=True)
+    (d / "build.rs").write_text(
+        "".join(f'.import_lib("x/{i}.spec", "{i}.dll", "{i}")\n' for i in imports)
+    )
+
+
 def test_a_cargo_module_is_oracled_from_its_pre_cargo_text(tmp_path):
     """cscript: flipped AND moved to cargo in one commit. The cargo text says nothing about
     how cmake built it; the text before that commit is the C build, minus the flip."""
     _git(tmp_path, "init", "-q")
     cml = tmp_path / "CMakeLists.txt"
     cml.write_text(_PLAIN_C)
+    _cell(tmp_path, "cs", ["ole32", "msvcrt", "kernel32", "ntdll"])
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "c")
     cml.write_text(_CARGO)
@@ -232,6 +258,29 @@ def test_reflip_keeps_a_list_closing_on_its_last_flipped_entry():
     out = co.reflip(old, cml)
     assert "    # modify.c  # replaced by Rust\n    )\n" in out
     assert [c.name for c in co.commands(out)] == ["list", "add_library"]
+
+
+def test_reflip_restores_a_tu_flipped_before_the_pre_cargo_text():
+    """jscript: decode.c was already Rust (`# decode.c (compiler-translated ...)`, linked as
+    ${JSCRIPT_RUST_LIB}) in the text cargo replaced, so no list entry named it and jscript_c
+    failed to link on the missing decode_source."""
+    old = (
+        "# decode.c (compiler-translated into jscript-rust/src/decode.rs)\n"
+        "list(APPEND SOURCE\n    activex.c\n    array.c)\n"
+        "add_library(jscript MODULE ${SOURCE})\n"
+        "target_link_libraries(jscript ${JSCRIPT_RUST_LIB} uuid)\n"
+    )
+    cml = (
+        "add_library(jscript_shims OBJECT\n"
+        "    # decode.c  # replaced by Rust (x)\n"
+        "    # activex.c  # replaced by Rust (y)\n"
+        "    # array.c  # replaced by Rust (z)\n)\nadd_cargo_module(jscript)\n"
+    )
+    gen = co.generate(co.reflip(old, cml))
+    assert "set(SOURCE_C_ORACLE\n    decode.c\n    activex.c\n    array.c\n)" in gen
+    # ... and a TU the old text already names is not doubled.
+    named = old.replace("activex.c\n", "activex.c\n    decode.c\n")
+    assert co.reflip(named, cml).count("decode.c  #") == 1
 
 
 def test_an_untouched_list_the_oracle_names_is_carried_into_it():
@@ -379,3 +428,69 @@ target_link_libraries(msctf uuid wine cicero)
     # A library the module defines itself is its own business, oracled or not.
     own = cml + "add_library(cicero STATIC x.c)\n"
     assert "cicero_c" not in co.generate(own, foreign=frozenset({"cicero"}))
+
+
+def test_a_cargo_cells_new_imports_reach_the_oracle_and_nothing_else_moves(tmp_path):
+    # crypt32 at wine-11.19: the sync added ncrypt (import) and rpcrt4 (delay import) to the
+    # cell. The frozen pre-cargo list must gain exactly those, keep its own spelling
+    # (winspool.drv), and ignore what the cell links only for the Rust runtime.
+    (tmp_path / "x-cargo").mkdir()
+    (tmp_path / "x-cargo" / "build.rs").write_text(
+        '.delay_import_lib("dll/win32/cryptnet/cryptnet.spec", "cryptnet.dll", "cryptnet")\n'
+        '.delay_import_lib("dll/win32/rpcrt4/rpcrt4.spec", "rpcrt4.dll", "rpcrt4")\n'
+        '.import_lib("dll/win32/bcrypt/bcrypt.spec", "bcrypt.dll", "bcrypt")\n'
+        '.import_lib("dll/win32/ncrypt/ncrypt.spec", "ncrypt.dll", "ncrypt")\n'
+        '.import_lib("x/winspool.spec", "winspool.drv", "winspool")\n'
+        '.import_lib("dll/ntdll/def/ntdll.spec", "ntdll.dll", "ntdll")\n'
+        '.import_lib("x/kernel32_vista.spec", "kernel32_vista.dll", "kernel32_vista")\n'
+    )
+    cml = "add_cargo_module(x x-cargo x.dll\n    KIND win32dll)\n"
+    target, imports, delay = co.cell_imports(cml, tmp_path)
+    assert (target, delay) == ("x", ["cryptnet", "rpcrt4"])
+    oracle = (
+        "set_module_type(x_c win32dll)\n"
+        "add_delay_importlibs(x_c cryptnet)\n"
+        "add_importlibs(x_c bcrypt winspool.drv)\n"
+    )
+    got = co.apply_cell_imports(oracle, target, imports, delay)
+    assert got == (
+        "set_module_type(x_c win32dll)\n"
+        "add_delay_importlibs(x_c cryptnet rpcrt4)\n"
+        "add_importlibs(x_c bcrypt winspool.drv ncrypt)\n"
+    )
+    # unchanged imports: the oracle is untouched
+    assert (
+        co.apply_cell_imports(oracle, target, ["bcrypt", "winspool", "ntdll"], ["cryptnet"])
+        == oracle
+    )
+
+
+def test_a_first_delay_import_gets_its_own_line_before_the_imports(tmp_path):
+    oracle = "add_importlibs(x_c msvcrt kernel32)\n"
+    got = co.apply_cell_imports(oracle, "x", ["msvcrt", "kernel32"], ["rpcrt4"])
+    assert got == "add_delay_importlibs(x_c rpcrt4)\nadd_importlibs(x_c msvcrt kernel32)\n"
+
+
+def test_a_module_cargo_does_not_link_has_no_cell_imports(tmp_path):
+    assert co.cell_imports("add_library(x OBJECT a.c)\n", tmp_path) is None
+
+
+def test_a_conditional_append_stays_under_its_if():
+    # uxtheme: pngsup.cpp only on a 0x600 build; the oracle hoisted it out of its `if`.
+    cml = """\
+list(APPEND SOURCE
+    # a.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/a.rs)
+    b.c)
+if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600)
+    add_definitions(-DENABLE_PNG_SUPPORT)
+    list(APPEND SOURCE
+        png.cpp)
+endif()
+add_library(x MODULE ${SOURCE})
+"""
+    out = co.generate(cml)
+    head, _, body = out.partition("add_library")
+    assert "png.cpp" not in head.split("if(")[0]
+    assert "a.c" in head and "b.c" in head
+    assert "if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600)\nlist(APPEND SOURCE_C_ORACLE png.cpp)\nendif()" in out
+    assert out.index("list(APPEND SOURCE_C_ORACLE png.cpp)") < out.index("add_library(x_c")

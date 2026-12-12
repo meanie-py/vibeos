@@ -208,13 +208,13 @@ const NtProductServer: DWORD = 3;
 type CsidlType = u32;
 const CSIDL_Type_User: CsidlType = 0;
 const CSIDL_Type_InMyDocuments: CsidlType = 1;
-const CSIDL_Type_AllUsers: CsidlType = 2;
-const CSIDL_Type_CurrVer: CsidlType = 3;
-const CSIDL_Type_Disallowed: CsidlType = 4;
-const CSIDL_Type_NonExistent: CsidlType = 5;
-const CSIDL_Type_WindowsPath: CsidlType = 6;
-const CSIDL_Type_SystemPath: CsidlType = 7;
-const CSIDL_Type_SystemX86Path: CsidlType = 8;
+const CSIDL_Type_AllUsers: CsidlType = 2; // nolint: const-vs-clang (private table enum; adds Wine's InMyDocuments at 1, never crosses FFI)
+const CSIDL_Type_CurrVer: CsidlType = 3; // nolint: const-vs-clang (private table enum; adds Wine's InMyDocuments at 1, never crosses FFI)
+const CSIDL_Type_Disallowed: CsidlType = 4; // nolint: const-vs-clang (private table enum; adds Wine's InMyDocuments at 1, never crosses FFI)
+const CSIDL_Type_NonExistent: CsidlType = 5; // nolint: const-vs-clang (private table enum; adds Wine's InMyDocuments at 1, never crosses FFI)
+const CSIDL_Type_WindowsPath: CsidlType = 6; // nolint: const-vs-clang (private table enum; adds Wine's InMyDocuments at 1, never crosses FFI)
+const CSIDL_Type_SystemPath: CsidlType = 7; // nolint: const-vs-clang (private table enum; adds Wine's InMyDocuments at 1, never crosses FFI)
+const CSIDL_Type_SystemX86Path: CsidlType = 8; // nolint: const-vs-clang (private table enum; adds Wine's InMyDocuments at 1, never crosses FFI)
 
 /// CSIDL_DATA (shellpath.c):
 ///   { const KNOWNFOLDERID *id; CSIDL_Type type; LPCWSTR szValueName;

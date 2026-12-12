@@ -49,7 +49,15 @@ static void emit(const char *Format, ...)
     if (n < 0)
         n = sizeof(line) - 1;
     line[n] = 0;
-    DbgPrint("%s", line);
+    /* DbgPrint keeps only ~512 bytes of one message. A long command line's prefix alone
+     * can take half of that, and the tail of the child's line was silently lost (winwatch's
+     * picture rows arrived cut to 116 of 386 hex digits), so hand the line over in pieces;
+     * DbgPrint adds no newline, so they rejoin on the serial. */
+    {
+        int off;
+        for (off = 0; off < n; off += 384)
+            DbgPrint("%.*s", n - off < 384 ? n - off : 384, line + off);
+    }
     if (out == INVALID_HANDLE_VALUE)
         out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (out && out != INVALID_HANDLE_VALUE)

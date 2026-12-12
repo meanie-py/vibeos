@@ -57,6 +57,8 @@ binaries:
     dest: bin/tokprobe/tokprobe.exe
   - src: tools/payloads/chrome/handsnap-{arch}.exe
     dest: bin/handsnap/handsnap.exe
+  - src: tools/payloads/chrome/ilprobe-{arch}.exe
+    dest: bin/ilprobe/ilprobe.exe
   - src: tools/payloads/chrome/jobprobe-{arch}.exe
     dest: bin/jobprobe/jobprobe.exe
   - src: tools/payloads/chrome/deskprobe-{arch}.exe
@@ -81,6 +83,10 @@ binaries:
     dest: bin/gdiprobe/gdiprobe32con.exe
   - src: tools/payloads/chrome/hello.html
     dest: bin/chrome-pages/hello.html
+  - src: tools/payloads/chrome/window.html
+    dest: bin/chrome-pages/window.html
+  - src: tools/payloads/chrome/winwatch-{arch}.exe
+    dest: bin/winwatch/winwatch.exe
 binaries_from: tools/payloads/chrome/stage.py
 
 test:

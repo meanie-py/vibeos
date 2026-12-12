@@ -136,6 +136,28 @@ pub unsafe extern "C" fn ProcessDeviceArrival(device: *mut DEV_BROADCAST_DEVICEI
 
     return NO_ERROR;
 }
+/// DIVERGES from the C, which has no such call: tell every top-level window to re-query
+/// winmm once audiosrv is RUNNING. A device that arrives while ServiceMain is still
+/// START_PENDING -- and StartSystemAudioServices, loading sysaudio and wdmaud, is what makes
+/// the AC97's interfaces arrive -- has its SERVICE_CONTROL_DEVICEEVENT refused by the SCM
+/// (ERROR_SERVICE_CANNOT_ACCEPT_CTRL, which umpnpmgr ignores), and ProcessExistingDevices
+/// then lists it without broadcasting. So an app that opened winmm before the audio stack
+/// came up never heard of the device: explorer's volume keys stayed dead for the whole
+/// session. (uWinMMDeviceChange is only registered at the end of ProcessExistingDevices,
+/// so this must run after it.)
+pub unsafe fn BroadcastWinMMDeviceChange() {
+    if uWinMMDeviceChange == 0 {
+        return;
+    }
+    let mut dwInfo: DWORD = BSM_ALLDESKTOPS | BSM_APPLICATIONS;
+    BroadcastSystemMessageW(
+        BSF_POSTMESSAGE,
+        core::ptr::addr_of_mut!(dwInfo),
+        uWinMMDeviceChange,
+        0,
+        0,
+    );
+}
 #[no_mangle]
 pub unsafe extern "C" fn ProcessDeviceRemovalComplete(device: *mut DEV_BROADCAST_DEVICEINTERFACE) -> DWORD {
     /* TODO: clean up appended audio devices */

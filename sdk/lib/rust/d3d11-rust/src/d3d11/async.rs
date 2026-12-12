@@ -53,24 +53,24 @@ unsafe extern "system" fn d3d11_query_QueryInterface(iface: *mut ID3D11Query, ri
 
 unsafe extern "system" fn d3d11_query_AddRef(iface: *mut ID3D11Query) -> ULONG {
     let query: *mut d3d_query = impl_from_ID3D11Query(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*query).refcount) as *mut _) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*query).refcount) as *mut core::ffi::c_long) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*query).device);
+        ID3D11Device5_AddRef((*query).device);
         wined3d_query_incref((*query).wined3d_query);
     }
 
-    return refcount;
+    refcount
 }
 
 unsafe extern "system" fn d3d11_query_Release(iface: *mut ID3D11Query) -> ULONG {
     let query: *mut d3d_query = impl_from_ID3D11Query(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*query).refcount) as *mut core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*query).refcount) as *mut _) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*query).device;
+        let device: *mut ID3D11Device5 = (*query).device;
         wined3d_query_decref((*query).wined3d_query);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -159,7 +159,8 @@ unsafe extern "system" fn d3d10_query_Release(iface: *mut ID3D10Query) -> ULONG 
 
 unsafe extern "system" fn d3d10_query_GetDevice(iface: *mut ID3D10Query, device: *mut *mut ID3D10Device) {
     let query: *mut d3d_query = impl_from_ID3D10Query(iface);
-    ID3D11Device2_QueryInterface((*query).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+
+    ID3D11Device5_QueryInterface((*query).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_query_GetPrivateData(iface: *mut ID3D10Query, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -287,8 +288,13 @@ pub unsafe extern "C" fn unsafe_impl_from_ID3D10Query(iface: *mut ID3D10Query) -
     let offset = core::mem::offset_of!(d3d_query, ID3D10Query_iface) as usize;
     (iface as usize).wrapping_sub(offset) as *mut d3d_query
 }
-unsafe extern "C" fn d3d_query_init(query: *mut d3d_query, device: *mut d3d_device, desc: *const D3D11_QUERY_DESC, predicate: BOOL) -> HRESULT {
-    let mut hr: HRESULT = 0;
+unsafe extern "C" fn d3d_query_init(
+    query: *mut d3d_query,
+    device: *mut d3d_device,
+    desc: *const D3D11_QUERY_DESC,
+    predicate: BOOL,
+) -> HRESULT {
+    let mut hr: HRESULT;
     static mut query_type_map: [wined3d_query_type; 16] = [
         WINED3D_QUERY_TYPE_EVENT,
         WINED3D_QUERY_TYPE_OCCLUSION,
@@ -309,16 +315,17 @@ unsafe extern "C" fn d3d_query_init(query: *mut d3d_query, device: *mut d3d_devi
     ];
 
     if (*desc).Query as usize >= ARRAY_SIZE!(query_type_map) as usize {
+        WINE_FIXME!("Unhandled query type %#x.\n", (*desc).Query as ::core::ffi::c_uint);
         return E_INVALIDARG;
     }
 
     if (*desc).MiscFlags != 0 {
-        FIXME!("Ignoring MiscFlags %#x.\n", (*desc).MiscFlags);
+        WINE_FIXME!("Ignoring MiscFlags %#x.\n", (*desc).MiscFlags);
     }
 
     (*query).ID3D11Query_iface.lpVtbl = &raw const d3d11_query_vtbl as *const ID3D11QueryVtbl;
     (*query).ID3D10Query_iface.lpVtbl = &raw const d3d10_query_vtbl as *const ID3D10QueryVtbl;
-    (*query).refcount = 1;
+    (*query).refcount = 1 as LONG;
 
     (*query).desc = *desc;
 
@@ -333,7 +340,7 @@ unsafe extern "C" fn d3d_query_init(query: *mut d3d_query, device: *mut d3d_devi
         &raw mut (*query).wined3d_query,
     );
     if hr < 0 {
-        WARN!("Failed to create wined3d query, hr %#lx.\n", hr);
+        WINE_WARN!("Failed to create wined3d query, hr %#lx.\n", hr);
         wined3d_private_store_cleanup(&raw mut (*query).private_store);
         wined3d_mutex_unlock();
         return hr;
@@ -341,10 +348,10 @@ unsafe extern "C" fn d3d_query_init(query: *mut d3d_query, device: *mut d3d_devi
     wined3d_mutex_unlock();
 
     (*query).predicate = predicate;
-    (*query).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*query).device);
+    (*query).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*query).device);
 
-    return S_OK;
+    S_OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d_query_create(device: *mut d3d_device, desc: *const D3D11_QUERY_DESC, mut predicate: BOOL, query: *mut *mut d3d_query) -> HRESULT {

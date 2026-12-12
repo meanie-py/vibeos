@@ -18,11 +18,31 @@ class CoverageError(ValueError):
     """A source or planned definition disappeared."""
 
 
+#: Macros OUR OWN pipeline wraps a definition in, each of which expands to exactly the `fn`
+#: it is given. abi_enforce renders every STDMETHODCALLTYPE method as `stdmethod! { fn .. }`
+#: (thiscall/stdcall on i386, "system" elsewhere), and the stitch then refused its own output:
+#: ole32's 20-function wine-11.19 re-buy came back "absent" for the five COM methods in it.
+#: Any OTHER macro stays opaque -- an `fn X` inside it proves nothing about the expansion.
+_TRANSPARENT_FN_WRAPPERS = frozenset({"stdmethod"})
+
+
 def rust_definition_bodies(text: str) -> dict[str, str]:
     parser = Parser(Language(tree_sitter_rust.language()))
     source = text.encode()
     tree = parser.parse(source)
     definitions: dict[str, str] = {}
+
+    def wrapped(node) -> None:
+        macro = node.child_by_field_name("macro")
+        if macro is None or source[macro.start_byte : macro.end_byte].decode() not in (
+            _TRANSPARENT_FN_WRAPPERS
+        ):
+            return
+        tt = next((c for c in node.named_children if c.type == "token_tree"), None)
+        if tt is None:
+            return
+        inner = source[tt.start_byte + 1 : tt.end_byte - 1].decode()
+        definitions.update(rust_definition_bodies(inner))
 
     def walk(node):
         if node.type == "function_item":
@@ -34,7 +54,10 @@ def rust_definition_bodies(text: str) -> dict[str, str]:
                 ].decode()
         # Macro token trees are deliberately opaque: finding `fn X` inside a macro
         # argument does not prove that the macro expands to an implementation.
-        if node.type in ("macro_definition", "macro_invocation"):
+        if node.type == "macro_invocation":
+            wrapped(node)
+            return
+        if node.type == "macro_definition":
             return
         for child in node.named_children:
             walk(child)

@@ -351,6 +351,29 @@ def test_offsetof_through_an_anonymous_union_is_refused(tmp_path):
         sdk_macros._TYPE_ALIASES.clear()
 
 
+def test_offsetof_names_a_member_through_its_anonymous_union(tmp_path):
+    """acpiioct.h's ACPI_METHOD_NEXT_ARGUMENT: `offsetof(ACPI_METHOD_ARGUMENT, Data)`, where
+    Data sits in the anonymous union bindgen names `__bindgen_anon_1`."""
+    from rustconv import sdk_macros
+
+    (tmp_path / "types.rs").write_text(
+        "pub struct _AMA {\n    pub Type: USHORT,\n    pub DataLength: USHORT,\n"
+        "    pub __bindgen_anon_1: _AMA__bindgen_ty_1,\n}\n"
+        "pub union _AMA__bindgen_ty_1 {\n    pub Argument: ULONG,\n"
+        "    pub Data: [UCHAR; 1usize],\n}\n"
+        "pub type ACPI_METHOD_ARGUMENT = _AMA;\n"
+    )
+    sdk_macros.load_signatures(tmp_path)
+    try:
+        assert "offset_of!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data)" in low(
+            "__builtin_offsetof(ACPI_METHOD_ARGUMENT, Data)"
+        )
+    finally:
+        sdk_macros._STRUCT_FIELDS.clear()
+        sdk_macros._TYPE_ALIASES.clear()
+        sdk_macros._ANON_FIELDS.clear()
+
+
 def test_offsetof_through_an_array_index_is_still_refused():
     with pytest.raises(LowerError, match="offsetof"):
         low("__builtin_offsetof(SIDISH, SubAuthority[3])")
@@ -469,3 +492,131 @@ def test_an_untyped_operand_of_a_sizeof_converts_to_size_t():
     assert lower_expansion("(sizeof(USBD_PIPE_INFORMATION) * 2)", {"USBD_PIPE_INFORMATION"}) == (
         "(core::mem::size_of::<USBD_PIPE_INFORMATION>() * 2)"
     )
+
+
+def test_an_untyped_operand_of_a_size_t_cast_converts_to_bindgen_size_t():
+    """symcrypt's SYMCRYPT_ASYM_ALIGN_UP: the typed side is an explicit `(SIZE_T)` cast, which
+    is bindgen's SIZE_T (u32/u64), not size_of's usize -- `u32 & usize` (E0277) before."""
+    out = lower_expansion("((PBYTE) (((SIZE_T) (__rcv_p0__) + 16 - 1) & ~(16 - 1)))", set())
+    assert "((!(16 - 1))) as SIZE_T)" in out
+    assert "as usize" not in out
+
+
+def test_a_cxx_functional_cast_is_a_cast():
+    """portcls.h's `#define GTI_MILLISECONDS(t) (ULONGLONG(t) * 10000)`: read as a call it
+    came out as `ULONGLONG((t) as _)`, a call of a type alias."""
+    from rustconv import sdk_macros
+
+    out = sdk_macros.lower_expansion("(ULONGLONG(__rcv_p0__) * 10000)", set())
+    assert out == "((($p0) as ULONGLONG) * 10000)"
+    # A function call keeps its shape.
+    assert "as ULONGLONG" not in sdk_macros.lower_expansion("Foo(__rcv_p0__)", set())
+
+
+def test_a_size_built_from_sizeof_is_a_per_target_usize():
+    """portcls.h's `PORT_CLASS_DEVICE_EXTENSION_SIZE ( 64 * sizeof(ULONG_PTR) )`: 256 or 512
+    by arch, which no single resolved value can hold."""
+    from rustconv import sdk_macros as s
+
+    n = s._Parser(s.tokenize("( 64 * sizeof(ULONG_PTR) )"), set()).parse()
+    while n.kind == "comma" and len(n.kids) == 1:
+        n = n.kids[0]
+    assert s._size_arith(n) and s._has_sizeof(n)
+    assert s._usize_arith(n) == "(64usize * core::mem::size_of::<ULONG_PTR>())"
+    # A READ of anything is not a size: refused, left to resolve.
+    m = s._Parser(s.tokenize("( 64 * Foo )"), set()).parse()
+    while m.kind == "comma" and len(m.kids) == 1:
+        m = m.kids[0]
+    assert not s._size_arith(m)
+
+
+def test_widl_struct_return_wrapper_hides_the_ret_out_param():
+    """d2d1: `ID2D1RenderTarget_GetPixelFormat(This)` is a widl C inline that returns the
+    struct by value; the vtable slot's trailing `__ret` must not leak into the signature."""
+    from rustconv.sdk_macros import _render_wrapper
+
+    got = _render_wrapper(
+        "ID2D1RenderTarget_GetPixelFormat",
+        "ID2D1RenderTarget",
+        "GetPixelFormat",
+        ([("__ret", "*mut D2D1_PIXEL_FORMAT")], "*mut D2D1_PIXEL_FORMAT"),
+    )
+    assert (
+        "fn ID2D1RenderTarget_GetPixelFormat(This: *mut ID2D1RenderTarget) -> D2D1_PIXEL_FORMAT"
+        in got
+    )
+    assert "let mut __ret: D2D1_PIXEL_FORMAT = core::mem::zeroed();" in got
+    assert "*((*(*This).lpVtbl).GetPixelFormat.unwrap_unchecked())(This, &mut __ret)" in got
+    # An ordinary method keeps the vtable's signature verbatim.
+    plain = _render_wrapper("IUnknown_Release", "IUnknown", "Release", ([], "ULONG"))
+    assert "fn IUnknown_Release(This: *mut IUnknown) -> ULONG" in plain
+    assert "__ret" not in plain
+
+
+def test_widl_overload_slot_is_preferred_over_the_inherited_one(tmp_path):
+    """d2d1: IDWriteFactory2_CreateGlyphRunAnalysis must call the slot widl named
+    `IDWriteFactory2_CreateGlyphRunAnalysis`, not the base CreateGlyphRunAnalysis."""
+    from rustconv.sdk_macros import com_wrappers
+
+    vt = """
+#[repr(C)]
+pub struct IFoo2Vtbl {
+    pub Run: ::core::option::Option<unsafe extern "system" fn(This: *mut IFoo2, a: u32) -> HRESULT>,
+    pub IFoo2_Run: ::core::option::Option<unsafe extern "system" fn(This: *mut IFoo2, a: u32, b: f32) -> HRESULT>,
+}
+#[repr(C)]
+pub struct IFoo2 {
+    pub lpVtbl: *const IFoo2Vtbl,
+}
+"""
+    for arch in ("i386", "amd64", "arm64"):
+        (tmp_path / f"types_{arch}.rs").write_text(vt)
+    got = com_wrappers(tmp_path, {"IFoo2_Run"})["IFoo2_Run"]
+    assert ".IFoo2_Run.unwrap_unchecked())(This, a, b)" in got
+    assert "b: f32" in got
+
+
+def test_a_void_pointer_slot_takes_a_reference(monkeypatch):
+    """guiddef.h's IsEqualIID is `!memcmp(riid1, riid2, sizeof(GUID))` and callers pass
+    `&IID_IUnknown`: inetcomm hit E0606 at its 43 call sites from `(&IID_X) as _` into
+    memcmp's `void *`. The reference casts to a pointer to its own type first; a literal NULL
+    still infers in one step.
+    """
+    monkeypatch.setattr(
+        sdk_macros,
+        "_SIGS",
+        {"memcmp": ["*const ::core::ffi::c_void", "*const ::core::ffi::c_void", "usize"]},
+    )
+    out = low("memcmp(__rcv_p0__,__rcv_p1__,16)")
+    assert out == "memcmp(((($p0) as *const _) as _), ((($p1) as *const _) as _), ((16) as _))"
+    assert low("memcmp(0,__rcv_p1__,16)").startswith("memcmp(((0) as _), ")
+
+
+def test_a_self_referential_header_macro_is_refused_not_recursed():
+    """winnt.h `#define WriteRelease(x, y) WriteRelease((volatile long*)(x), (y))`: the inner
+    name is the function. Banged as a known macro it hit rustc's recursion limit."""
+    from rustconv.sdk_macros import bang_macro_calls
+
+    lowered = {
+        "WriteRelease": "#[macro_export] macro_rules! WriteRelease { ($p0:expr, $p1:expr $(,)?) "
+        "=> { WriteRelease((($p0) as *mut c_long), ($p1)) }; }",
+        "IsEqualIID": "#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) "
+        "=> { IsEqualGUID((($p0) as _), (($p1) as _)) }; }",
+        "MyWrite": "#[macro_export] macro_rules! MyWrite { ($p0:expr $(,)?) "
+        "=> { x::MyWrite($p0) }; }",
+    }
+    out, refused = bang_macro_calls(lowered, {"WriteRelease", "IsEqualGUID", "IsEqualIID"})
+    assert set(refused) == {"WriteRelease"}
+    assert "self-referential" in refused["WriteRelease"]
+    # The ordinary case still gets its bang, and the `as _` casts go.
+    assert "IsEqualGUID!(($p0), ($p1))" in out["IsEqualIID"]
+    # A path-qualified call of the same name is not a self-reference.
+    assert "x::MyWrite($p0)" in out["MyWrite"]
+
+
+def test_a_surviving_probe_placeholder_is_refused():
+    """d3d11's offsetof lowered to `core::mem::offset_of!(__rcv_p0__, __rcv_p1__)`."""
+    from rustconv.sdk_macros import LowerError, render_macro
+
+    with pytest.raises(LowerError, match="placeholder"):
+        render_macro("offsetof", 2, "(core::mem::offset_of!(__rcv_p0__, __rcv_p1__))")

@@ -26,7 +26,7 @@ use ntkrnl_sys::base::NT_SUCCESS;
 type DdkPERESOURCE = ntkrnl_sys::ddk::PERESOURCE;
 
 // GDITAG_SEMAPHORE = 'mesG' (win32ss/user/ntuser/tags.h:159).
-const GDITAG_SEMAPHORE: u32 = 0x6d655347u32;
+const GDITAG_SEMAPHORE: u32 = 0x6D657347; // was 0x6D655347; win32ss/reactx/ntddraw/d3d.c compiles 0x6D657347 (scan_const_vs_clang)
 
 // ---- file-scope preamble (translated) ----
 // No file-scope preamble declarations to translate.

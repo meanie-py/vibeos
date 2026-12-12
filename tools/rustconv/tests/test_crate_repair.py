@@ -578,15 +578,28 @@ def test_same_mutability_pointer_mismatch_becomes_cast():
 
 
 def test_pointer_mutability_flip_stays_red():
+    """const -> mut would grant write access the C never had: red."""
     source = b"unsafe { Foo((*pkt).Srb); }\n"
     plan = propose_edits(
-        [_pointer_diag("*const i8", "*mut i8", source, b"(*pkt).Srb")],
+        [_pointer_diag("*mut i8", "*const i8", source, b"(*pkt).Srb")],
         _reader({"src/c.rs": source}),
         target="amd64",
         rules=[RULE_POINTER_CAST],
     )
     assert plan.edits == ()
     assert [item.reason for item in plan.skipped] == ["pointer_mutability_flip"]
+
+
+def test_pointer_mut_to_const_is_cs_implicit_weakening():
+    """pin_wavecyclic's RtlCompareMemory(DataFormat, ..): `T *` -> `const void *`."""
+    source = b"unsafe { Foo((*pkt).Srb); }\n"
+    plan = propose_edits(
+        [_pointer_diag("*const c_void", "*mut KSDATAFORMAT", source, b"(*pkt).Srb")],
+        _reader({"src/c.rs": source}),
+        target="amd64",
+        rules=[RULE_POINTER_CAST],
+    )
+    assert [e.replacement for e in plan.edits] == ["((*pkt).Srb).cast_const().cast()"]
 
 
 def test_pointer_indirection_change_stays_red():
@@ -3092,6 +3105,35 @@ def test_fn_item_cast_drops_the_cast_off_some_f():
     assert handled and edits[0].replacement == "Some(MainUnload)"
 
 
+def test_a_function_erased_to_a_unit_pointer_goes_back_into_its_option_slot():
+    """portcls's port_wavert: `.GetPropertyHandler = TopologyPropertyHandler as *const () as _`
+    -- no `as` turns `*const ()` into an `Option<fn>`; `Some(f)` coerces by itself."""
+    from rustconv.crate_repair import _Ctx, _fn_item_cast_rule
+
+    src = b"    __lit.Get = TopologyPropertyHandler as *const () as _;\n"
+    start = src.index(b"Topology")
+    end = src.index(b";")
+    diag = {
+        "code": {"code": "E0605"},
+        "message": (
+            'non-primitive cast: `*const ()` as `Option<unsafe extern "system" fn(*mut _IRP)'
+            " -> i32>`"
+        ),
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": start,
+                "byte_end": end,
+                "is_primary": True,
+                "line_start": 1,
+                "column_start": start + 1,
+            }
+        ],
+    }
+    edits, _, handled = _fn_item_cast_rule(diag, lambda f: src, _Ctx(target="amd64", width=64))
+    assert handled and edits[0].replacement == "Some(TopologyPropertyHandler)"
+
+
 def _abi_diag(src: bytes, item: bytes) -> dict:
     start = src.index(item, src.index(b">("))
     return {
@@ -3916,6 +3958,21 @@ def test_a_c_enum_written_as_a_rust_enum_path_becomes_its_bindgen_const():
     ]
 
 
+def test_an_enum_path_whose_member_already_carries_the_prefix_is_not_doubled():
+    """usbhub3: the model wrote `HubChange::HubChange_None`; `HubChange_HubChange_None` shipped."""
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    src = b"return HubChange::HubChange_None;"
+    at = src.index(b"HubChange_None")
+    d = _diag(
+        "no associated item named `HubChange_None` found for type `u8` in the current scope",
+        code="E0599",
+        spans=[_span("src/a.rs", at, at + len(b"HubChange_None"), is_primary=True)],
+    )
+    plan = propose_edits([d], _reader({"src/a.rs": src}), target="i386", rules=[RULE_OBJECT_DEREF])
+    assert [e.replacement for e in plan.edits] == ["HubChange_None"]
+
+
 def test_a_cast_is_never_wrapped_around_a_binding_pattern():
     """shlwapi: `let szWebLen: DWORD` under a file-scope `const szWebLen: usize` drew E0308 on
     the NAME; truncating_numeric_cast's `(szWebLen) as u32` there was a parse error."""
@@ -3936,6 +3993,22 @@ def test_a_cast_is_never_wrapped_around_a_binding_pattern():
     )
     assert [e.original for e in kept] == ["szWebLen", "a"]  # the use site, and `a::b`
     assert {s.reason for s in skipped} == {"pattern_position"} and len(skipped) == 2
+
+
+def test_a_binding_is_never_rewritten_to_a_value_either():
+    """usbhub3: a module enum's bare `Device` shadowed the parameter `Device: WDFDEVICE`, and
+    object_deref rewrote the BINDING to `core::ptr::null_mut()` -- 55 signatures broken."""
+    from rustconv.crate_repair import Edit, drop_pattern_position_casts
+
+    src = b"fn FromDevice(Device: WDFDEVICE) { g(Device); }"
+    i, j = src.index(b"Device:"), src.rindex(b"Device")
+    edits = [
+        Edit("x.rs", k, k + 6, "core::ptr::null_mut()", "object_deref", "t", "Device")
+        for k in (i, j)
+    ]
+    kept, skipped = drop_pattern_position_casts(edits, lambda _n: src)
+    assert [e.byte_start for e in kept] == [j]
+    assert [s.reason for s in skipped] == ["pattern_position"]
 
 
 def test_an_arm_that_already_matches_everything_becomes_the_wildcard():
@@ -3999,6 +4072,43 @@ def test_a_c_switch_break_closing_a_match_arm_is_dropped():
         b"    }\n"
         b"}\n"
     )
+
+
+def _unit_value(src: bytes, value: bytes) -> dict:
+    at = src.index(value)
+    return _diag(
+        "mismatched types",
+        spans=[_span("src/s.rs", at, at + len(value), is_primary=True,
+                     label="expected `()`, found integer")],
+    )
+
+
+def test_a_c_assignment_compared_reads_the_assigned_value_back():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # dmime audiopath.c: `if (FAILED(hr = parse(..)))` -> `(hr = parse(x)) < 0`.
+    src = b"fn f() { if (hr = parse(x)) < 0 { return; } }\n"
+    plan = propose_edits(
+        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        rules=[RULE_OBJECT_DEREF],
+    )
+    assert len(plan.edits) == 1
+    e = plan.edits[0]
+    assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"fn f() { if { hr = parse(x); hr } < 0 { return; } }\n"
+    )
+
+
+def test_an_assignment_to_a_place_with_a_call_stays_red():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # `(*get()).x = v` would evaluate get() twice if read back.
+    src = b"fn f() { if ((*get()).x = v) == 0 {} }\n"
+    plan = propose_edits(
+        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        rules=[RULE_OBJECT_DEREF],
+    )
+    assert not plan.edits
 
 
 def test_a_break_deeper_in_the_arm_stays_red():
@@ -4386,6 +4496,42 @@ def test_a_bindgen_union_member_goes_through_its_accessor():
         assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == want
 
 
+def test_a_bindgen_union_member_inside_offset_of_is_declined_not_broken():
+    """d2d1: `offset_of!(d2d_geometry, u.path.ID2D1GeometrySink_iface)` takes a field PATH;
+    `.as_ref()` there is a parse error that halted the whole pass. Decline, naming the fix."""
+    from rustconv.crate_repair import _bindgen_union_field_rule, _Ctx
+
+    ctx = _Ctx(target="amd64", width=64)
+    for src in (
+        b"    x - core::mem::offset_of!(d2d_geometry, u.path.Iface) as usize\n",
+        b"    x - FIELD_OFFSET!(d2d_geometry, u.path.Iface) as usize\n",
+    ):
+        lo = src.index(b"Iface")
+        d = {
+            "code": {"code": "E0609"},
+            "message": "no field `Iface` on type `__BindgenUnionField<T>`",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + 5,
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                }
+            ],
+        }
+        edits, skipped, handled = _bindgen_union_field_rule(d, lambda f, s=src: s, ctx)
+        assert handled and edits == []
+        assert [k.reason for k in skipped] == ["offset_of_field_path"]
+    # Outside the macro the accessor is still inserted.
+    src = b"    y = offset_of!(T, f) + g.u.path.Iface;\n"
+    lo = src.index(b"Iface")
+    d["spans"][0].update(byte_start=lo, byte_end=lo + 5, column_start=lo + 1)
+    (e,), _, _ = _bindgen_union_field_rule(d, lambda f, s=src: s, ctx)
+    assert e.replacement == ".as_ref()"
+
+
 def test_a_signed_right_operand_of_an_unsigned_one_converts_like_c():
     """ucx01000: `UCX_USER_HEADER_SIZE + FIELD_OFFSET!(T, F) + Length`."""
     from rustconv.crate_repair import _Ctx, _mixed_sign_arith_rule
@@ -4579,3 +4725,860 @@ def test_a_type_taking_macro_called_as_a_generic_fn_becomes_a_macro_call():
     bare = b"    M_INIT(x);\n"
     d["spans"][0]["byte_end"] = lo + 6
     assert _turbofish_macro_rule(d, lambda f: bare, _Ctx(target="i386", width=32))[2] is False
+
+
+def _slot_mutability(src: bytes, name: bytes, expected: str) -> dict:
+    at = src.index(b"Some(" + name) + len(b"Some(")
+    return _diag(
+        "mismatched types",
+        spans=[_span("src/s.rs", at, at + len(name), is_primary=True,
+                     label="types differ in mutability")],
+        children=[{"message": f"expected fn pointer `{expected}`\n   found fn item `...`",
+                   "level": "note", "spans": [], "children": []}],
+    )
+
+
+def _apply(src: bytes, edits) -> bytes:
+    for e in sorted(edits, key=lambda e: e.byte_start, reverse=True):
+        src = src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :]
+    return src
+
+
+def test_a_vtable_slot_retypes_a_const_pointer_param_to_mut():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # dpnet peer.c: `IDirectPlay8Address * const pHostAddr` (a const POINTER to a mutable
+    # object) came back `*const IDirectPlay8Address`; the slot says `*mut`. The note resolves
+    # aliases (`*mut u32` for DPNHANDLE), so only the pointer prefix is taken from it.
+    src = (
+        b"unsafe extern \"system\" fn Connect(\n"
+        b"    iface: *mut IPeer,\n"
+        b"    desc: *const DESC,\n"
+        b"    host: *const IAddr,\n"
+        b"    handle: *const DPNHANDLE,\n"
+        b"    flags: DWORD,\n"
+        b") -> HRESULT { 0 }\n"
+        b"static V: Vtbl = Vtbl { Connect: Some(Connect) };\n"
+    )
+    diag = _slot_mutability(
+        src, b"Connect", 'unsafe extern "system" fn(_, _, *mut types_arch::IAddr, *mut u32, _) -> _'
+    )
+    plan = propose_edits([diag], _reader({"src/s.rs": src}), target="amd64",
+                         rules=[RULE_OBJECT_DEREF])
+    assert _apply(src, plan.edits) == src.replace(
+        b"host: *const IAddr", b"host: *mut IAddr"
+    ).replace(b"handle: *const DPNHANDLE", b"handle: *mut DPNHANDLE")
+
+
+def test_a_vtable_slot_at_another_pointer_depth_stays_red():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    src = (
+        b"unsafe extern \"system\" fn Get(iface: *mut I, out: *const *const T) -> HRESULT { 0 }\n"
+        b"static V: Vtbl = Vtbl { Get: Some(Get) };\n"
+    )
+    diag = _slot_mutability(src, b"Get", 'unsafe extern "system" fn(_, *mut T) -> _')
+    plan = propose_edits([diag], _reader({"src/s.rs": src}), target="amd64",
+                         rules=[RULE_OBJECT_DEREF])
+    assert not plan.edits
+
+
+def test_a_raw_pointer_index_is_c_pointer_arithmetic():
+    """portcls: `(*Descriptor).Factory.Instances[(*Pin).PinId as usize]` -- a C array member
+    bindgen lays out as the pointer it is (E0608, 32 sites)."""
+    from rustconv.crate_repair import _Ctx, _pointer_index_rule
+
+    src = b"    x = (*Descriptor).Factory.Instances[(*Pin).PinId as usize].Max;\n"
+    start = src.index(b"[(*Pin)")  # rustc's span: the `[idx]` alone
+    end = src.index(b"].Max") + 1
+    diag = {
+        "code": {"code": "E0608"},
+        "message": "cannot index into a value of type `*mut PIN_INSTANCE_INFO`",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": start,
+                "byte_end": end,
+                "is_primary": True,
+                "line_start": 1,
+                "column_start": start + 1,
+            }
+        ],
+    }
+    edits, _, handled = _pointer_index_rule(diag, lambda f: src, _Ctx(target="amd64", width=64))
+    assert handled
+    assert edits[0].replacement == "(*((*Descriptor).Factory.Instances).add((*Pin).PinId as usize))"
+
+
+def test_a_call_whose_arguments_were_split_off_is_rejoined():
+    """portcls's dispatcher.cpp: `Target->DeviceIoControl(DeviceObject, Irp)` came back as
+    `((*Target).DeviceIoControl())(DeviceObject, Irp)` at 11 sites."""
+    from rustconv.crate_repair import _Ctx, _split_call_rule
+
+    src = b"    return ((*(*Ctx).Target).DeviceIoControl())(DeviceObject, Irp);\n"
+    start = src.index(b"DeviceIoControl")
+    diag = {
+        "code": {"code": "E0061"},
+        "message": "this method takes 2 arguments but 0 arguments were supplied",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": start,
+                "byte_end": start + len(b"DeviceIoControl"),
+                "is_primary": True,
+                "line_start": 1,
+                "column_start": start + 1,
+            }
+        ],
+    }
+    edits, _, handled = _split_call_rule(diag, lambda f: src, _Ctx(target="amd64", width=64))
+    assert handled
+    e = edits[0]
+    fixed = src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :]
+    assert fixed == b"    return (*(*Ctx).Target).DeviceIoControl(DeviceObject, Irp);\n"
+
+
+def test_a_cpp_upcast_along_first_fields_is_a_pointer_cast(tmp_path):
+    """portcls: `Pin->Init(m_Port, this, ..)` passes `*mut CPortFilterWaveCyclic` where
+    `*mut IPortFilterWaveCyclic` is wanted. The interface is the first field of
+    CUnknownImpl, which is the first field of the class: offset 0, so the cast is exact."""
+    from rustconv.crate_repair import _Ctx, _local_first_fields, _upcast_at_zero
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "c.rs").write_text(
+        "#[repr(C)]\npub struct CImpl {\n    pub __base0: IFilter,\n    pub m_Ref: LONG,\n}\n"
+        "#[repr(C)]\n#[derive(Clone, Copy)]\npub struct CFilter {\n    pub __base0: CImpl,\n}\n"
+        "#[repr(C)]\npub struct COther {\n    pub m_Ref: LONG,\n    pub __base1: IFilter,\n}\n"
+    )
+    ctx = _Ctx(target="amd64", width=64, first_fields=_local_first_fields(tmp_path))
+    assert _upcast_at_zero("*mut IFilter", "*mut CFilter", ctx)
+    assert _upcast_at_zero("*mut cpp_classes::IFilter", "*mut CImpl", ctx)
+    # A base that is NOT at offset 0 needs its path, never a cast.
+    assert not _upcast_at_zero("*mut IFilter", "*mut COther", ctx)
+    assert not _upcast_at_zero("*mut CFilter", "*mut IFilter", ctx)  # a downcast
+
+
+def _apply_one(src, edits):
+    (e,) = edits
+    return src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :]
+
+
+def _label_mismatch(src, needle, expected, found, code="E0308"):
+    start = src.index(needle)
+    return {
+        "code": {"code": code},
+        "message": "mismatched types",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": start,
+                "byte_end": start + len(needle),
+                "is_primary": True,
+                "line_start": 1,
+                "column_start": start + 1,
+                "label": f"expected `{expected}`, found `{found}`",
+            }
+        ],
+    }
+
+
+def test_one_pointer_level_too_many_is_undone_where_exact():
+    """portcls: `addr_of!(ClassId)` of a REFCLSID, and `*KSEVENT_ITEM_IRP_STORAGE!(Irp) = d`
+    where the macro is already the dereferenced lvalue."""
+    from rustconv.crate_repair import _Ctx, _extra_indirection_rule
+
+    ctx = _Ctx(target="amd64", width=64)
+    src = b"    f(Out, core::ptr::addr_of!(ClassId));\n"
+    diag = _label_mismatch(
+        src, b"core::ptr::addr_of!(ClassId)", "*const _GUID", "*const *const _GUID"
+    )
+    edits, _, _ = _extra_indirection_rule(diag, lambda f: src, ctx)
+    assert _apply_one(src, edits) == b"    f(Out, ClassId);\n"
+
+    src = b"    *KSEVENT_ITEM_IRP_STORAGE!(Irp) = Descriptor as PKSEVENT_ITEM;\n"
+    diag = _label_mismatch(src, b"Descriptor as PKSEVENT_ITEM", "KSEVENT_ITEM", "*mut KSEVENT_ITEM")
+    edits, _, _ = _extra_indirection_rule(diag, lambda f: src, ctx)
+    assert (
+        _apply_one(src, edits)
+        == b"    KSEVENT_ITEM_IRP_STORAGE!(Irp) = Descriptor as PKSEVENT_ITEM;\n"
+    )
+
+    # A plain value one level off is not this rule's: no shape proves the fix.
+    src = b"    x = p;\n"
+    diag = _label_mismatch(src, b"p", "KSEVENT_ITEM", "*mut KSEVENT_ITEM")
+    assert _extra_indirection_rule(diag, lambda f: src, ctx)[0] == []
+
+
+def test_a_zero_argument_split_call_is_rejoined():
+    """portcls: `((*ServiceGroup).RequestService())()` -- E0618, calling the `()` result."""
+    from rustconv.crate_repair import _Ctx, _split_call_rule
+
+    src = b"        ((*ServiceGroup).RequestService())();\n"
+    start = src.index(b"((*")
+    end = src.index(b"())()") + 3
+    diag = {
+        "code": {"code": "E0618"},
+        "message": "expected function, found `()`",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": start,
+                "byte_end": end,
+                "is_primary": True,
+                "line_start": 1,
+                "column_start": start + 1,
+            }
+        ],
+    }
+    edits, _, _ = _split_call_rule(diag, lambda f: src, _Ctx(target="amd64", width=64))
+    assert _apply_one(src, edits) == b"        (*ServiceGroup).RequestService();\n"
+
+
+def test_a_reference_to_an_array_decays_to_a_const_pointer():
+    """portcls: the island's `KSSTRING_Pin: &[u16; 39]` passed where `*const u16` is wanted."""
+    from rustconv.crate_repair import _array_decay_rule, _Ctx
+
+    ctx = _Ctx(target="amd64", width=64)
+    src = b"    f(KSSTRING_Pin, 0);\n"
+    diag = _label_mismatch(src, b"KSSTRING_Pin", "*const u16", "&[u16; 39]")
+    edits, _, _ = _array_decay_rule(diag, lambda f: src, ctx)
+    assert _apply_one(src, edits) == b"    f((KSSTRING_Pin).as_ptr(), 0);\n"
+    # Never a `*mut` out of a shared reference.
+    diag = _label_mismatch(src, b"KSSTRING_Pin", "*mut u16", "&[u16; 39]")
+    assert _array_decay_rule(diag, lambda f: src, ctx)[0] == []
+
+
+def test_an_immutable_static_borrowed_mutably_becomes_static_mut():
+    """portcls: `pub static InterfaceGuids: [GUID; 4]`, then `addr_of_mut!(InterfaceGuids)` --
+    C's file-scope `static GUID InterfaceGuids[4]` is assignable."""
+    from rustconv.crate_repair import _Ctx, _mut_binding_rule
+
+    src = (
+        b"pub static InterfaceGuids: [GUID; 4] = [];\nfn f() { g(addr_of_mut!(InterfaceGuids)); }\n"
+    )
+    at = src.index(b"addr_of_mut!")
+    diag = {
+        "code": {"code": "E0596"},
+        "message": "cannot borrow immutable static item `InterfaceGuids` as mutable",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": at,
+                "byte_end": at + 30,
+                "is_primary": True,
+                "line_start": 2,
+                "column_start": 12,
+            }
+        ],
+    }
+    edits, _, _ = _mut_binding_rule(diag, lambda f: src, _Ctx(target="amd64", width=64))
+    assert _apply_one(src, edits).startswith(b"pub static mut InterfaceGuids: [GUID; 4]")
+
+
+def test_a_zero_rustc_calls_a_missing_pointer_argument_is_null():
+    """portcls: `ADDRESS_AND_SIZE_TO_SPAN_PAGES(0, count)` with BOTH arguments mistyped reads
+    to rustc as a shifted call: "argument #1 of type `*mut c_void` is missing" on the `0`."""
+    from rustconv.crate_repair import _Ctx, _pointer_cast_rule
+
+    src = b"    (ADDRESS_AND_SIZE_TO_SPAN_PAGES(0, MmGetMdlByteCount(m))) as ULONG;\n"
+    zero = src.index(b"(0") + 1
+    diag = {
+        "code": {"code": "E0308"},
+        "message": "arguments to this function are incorrect",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": zero,
+                "byte_end": zero + 1,
+                "is_primary": False,
+                "line_start": 1,
+                "column_start": zero + 1,
+                "label": "argument #1 of type `*mut c_void` is missing",
+            }
+        ],
+        "children": [],
+    }
+    edits, _, _ = _pointer_cast_rule(diag, lambda f: src, _Ctx(target="amd64", width=64))
+    assert _apply_one(src, edits) == (
+        b"    (ADDRESS_AND_SIZE_TO_SPAN_PAGES(core::ptr::null_mut(), MmGetMdlByteCount(m)))"
+        b" as ULONG;\n"
+    )
+
+
+def test_an_integer_into_a_macro_ported_as_a_pvoid_fn_is_cast_like_the_macro():
+    """irpstream: ADDRESS_AND_SIZE_TO_SPAN_PAGES(MmGetMdlByteOffset(Mdl), n) -- the C macro
+    casts Va to ULONG_PTR; only an ALL-CAPS (macro) callee qualifies."""
+    from rustconv.crate_repair import _Ctx, _pointer_cast_rule
+
+    for callee, ok in (("ADDRESS_AND_SIZE_TO_SPAN_PAGES", True), ("RtlZeroMemory", False)):
+        src = f"    {callee}(MmGetMdlByteOffset(Mdl), n);\n".encode()
+        diag = _label_mismatch(src, b"MmGetMdlByteOffset(Mdl)", "*mut c_void", "u32")
+        edits, _, _ = _pointer_cast_rule(diag, lambda f, s=src: s, _Ctx(target="amd64", width=64))
+        if ok:
+            assert b"((MmGetMdlByteOffset(Mdl)) as usize as *mut core::ffi::c_void)" in _apply_one(
+                src, edits
+            )
+        else:
+            assert not edits
+
+
+def test_compound_assign_with_an_uninferable_cast_takes_wrapping_self():
+    from rustconv.crate_repair import _compound_infer_rule, _Ctx
+
+    src = b"        (*this_).m_Position.WriteOffset += Data as _;\n"
+    under = src.index(b"_;")
+    diag = {
+        "code": {"code": "E0282"},
+        "message": "type annotations needed",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": under,
+                "byte_end": under + 1,
+                "is_primary": True,
+                "line_start": 1,
+                "column_start": under + 1,
+                "label": "cannot infer type",
+            }
+        ],
+    }
+    edits, _, _ = _compound_infer_rule(diag, lambda f: src, _Ctx(target="amd64", width=64))
+    assert _apply_one(src, edits) == (
+        b"        (*this_).m_Position.WriteOffset = ((*this_).m_Position.WriteOffset)"
+        b".wrapping_add(Data as _);\n"
+    )
+    # A place with a CALL in it would be evaluated twice: left red.
+    src2 = b"    (*f()).n += Data as _;\n"
+    u2 = src2.index(b"_;")
+    diag["spans"][0].update(byte_start=u2, byte_end=u2 + 1)
+    assert not _compound_infer_rule(diag, lambda f: src2, _Ctx(target="amd64", width=64))[0]
+
+
+def test_address_of_a_const_pointee_is_the_pointer():
+    """rustc blames core's `addr_of_mut!` body; the rule follows the expansion to the call."""
+    from rustconv.crate_repair import _const_place_addr_rule, _Ctx
+
+    src = b"    f(core::ptr::addr_of_mut!(*(*PropertySet).Set), x);\n"
+    a = src.index(b"core::ptr")
+    end = src.index(b", x")
+    call = {
+        "file_name": "x.rs",
+        "byte_start": a,
+        "byte_end": end,
+        "line_start": 1,
+        "column_start": a + 1,
+    }
+    diag = {
+        "code": {"code": "E0596"},
+        "message": "cannot borrow `*PropertySet.Set` as mutable, as it is behind a `*const` pointer",
+        "spans": [
+            {
+                "file_name": "/rustc/abc/library/core/src/ptr/mod.rs",
+                "byte_start": 1,
+                "byte_end": 9,
+                "is_primary": True,
+                "line_start": 2775,
+                "column_start": 1,
+                "label": "cannot borrow as mutable",
+                "expansion": {"span": call},
+            }
+        ],
+    }
+    edits, _, _ = _const_place_addr_rule(
+        diag, lambda f: src if f == "x.rs" else None, _Ctx(target="amd64", width=64)
+    )
+    assert _apply_one(src, edits) == b"    f(((*PropertySet).Set).cast_mut(), x);\n"
+
+
+def test_a_class_called_like_a_function_is_put_back_as_placement_new(tmp_path):
+    from rustconv.crate_repair import _Ctx, _placement_new_rule
+
+    (tmp_path / "src" / "m").mkdir(parents=True)
+    (tmp_path / "src" / "lib.rs").write_text("pub mod m;\n")
+    (tmp_path / "src" / "m" / "mod.rs").write_text("pub mod mini;\n")
+    (tmp_path / "src" / "m" / "mini.rs").write_text(
+        'pub unsafe extern "C" fn cxx_operator_new(s: usize, p: POOL_TYPE, t: u32) -> PVOID {}\n'
+    )
+    src = b"    This = CPortTopology(CPortTopology__new_in_0(NonPagedPool, TAG_PORTCLASS), core::ptr::null_mut());\n"
+    s = src.index(b"CPortTopology(")
+    diag = {
+        "code": {"code": "E0423"},
+        "message": "expected function, tuple struct or tuple variant, found struct `CPortTopology`",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": s,
+                "byte_end": s + len("CPortTopology"),
+                "is_primary": True,
+                "line_start": 1,
+                "column_start": s + 1,
+                "label": "",
+            }
+        ],
+    }
+    ctx = _Ctx(target="amd64", width=64, crate_dir=tmp_path)
+    edits, _, _ = _placement_new_rule(diag, lambda f: src, ctx)
+    assert _apply_one(src, edits) == (
+        b"    This = CPortTopology__new_in_0((crate::m::mini::cxx_operator_new("
+        b"core::mem::size_of::<CPortTopology>(), (NonPagedPool) as _, (TAG_PORTCLASS) as _))"
+        b" as *mut CPortTopology, core::ptr::null_mut());\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        b"    let n = ((*DataFormat).FormatSize) as SIZE_T;\n",  # an enclosing paren
+        b"    let n = (*(*Pin).m_Format).FormatSize as usize;\n",  # a field-expression pointer
+    ],
+)
+def test_anon_union_autoref_through_any_pointer_place(src):
+    """portcls's pin_* files: rustc's primary span may include a paren around the place, and
+    the pointer may be a field expression; rustc's own `(&` insertion bounds the place, and
+    its label names the pointee."""
+    from rustconv.crate_repair import _anon_union_autoref, _Ctx
+
+    ptr = src.index(b"(*")
+    dot = src.index(b").FormatSize") + 1
+    prim = ptr - 1 if src[ptr - 1 : ptr] == b"(" else ptr
+    diag = {
+        "code": {"code": "dangerous_implicit_autorefs"},
+        "message": "implicit autoref creates a reference to the dereference of a raw pointer",
+        "spans": [
+            {
+                "file_name": "x.rs",
+                "byte_start": prim,
+                "byte_end": dot + 11,
+                "is_primary": True,
+                "line_start": 1,
+                "column_start": prim + 1,
+                "label": None,
+            },
+            {
+                "file_name": "x.rs",
+                "byte_start": ptr + 2,
+                "byte_end": dot - 1,
+                "is_primary": False,
+                "line_start": 1,
+                "column_start": 1,
+                "label": "this raw pointer has type `*mut types::types_arch::KSDATAFORMAT`",
+            },
+        ],
+        "children": [
+            {
+                "message": "try using a raw pointer method instead",
+                "spans": [
+                    {"byte_start": ptr, "byte_end": ptr, "suggested_replacement": "(&"},
+                    {"byte_start": dot, "byte_end": dot, "suggested_replacement": ")"},
+                ],
+            }
+        ],
+    }
+    ctx = _Ctx(
+        target="amd64",
+        width=64,
+        anon_unions={("KSDATAFORMAT", "FormatSize"): "__bindgen_anon_1.FormatSize"},
+    )
+    edits, _, _ = _anon_union_autoref(diag, lambda f: src, ctx)
+    assert b".__bindgen_anon_1.FormatSize" in _apply_one(src, edits)
+
+
+def test_a_bare_scoped_enum_member_is_named_through_its_enum(tmp_path):
+    """usbhub3: `Container` for `HubIdKind::Container`. cppapp defines only HubIdKind_Container;
+    rustc's E0425 proves no binding named Container is in scope there."""
+    from rustconv.crate_repair import RULE_SCOPED_ENUM_MEMBER, propose_edits
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "cpp_classes.rs").write_text(
+        "pub type HubIdKind = ULONG;\npub const HubIdKind_Device: HubIdKind = 0;\n"
+        "pub const HubIdKind_Container: HubIdKind = 3;\npub const Device: u32 = 9;\n"
+        "pub struct HubMachine { x: u8 }\npub type HubMachine_Teardown = UCHAR;\n"
+        "pub const HubMachine_Teardown_Fatal: HubMachine_Teardown = 1;\n"
+        "pub type Verdict = UCHAR;\npub const Verdict_Fatal: Verdict = 2;\n"
+        "pub const Verdict_Failed: Verdict = 1;\npub type DsmEvent = UCHAR;\n"
+        "pub const DsmEvent_Failed: DsmEvent = 7;\n"
+    )
+    src = (
+        b"fn f() -> u32 { g(Container, Device, Fatal) }\n"
+        b"impl HubMachine {\n    fn h() { k(Fatal) }\n}\n"
+        b"fn v(Result: *mut Verdict) { *Result = Failed; }\n"
+    )
+    diags = (
+        [
+            {
+                "level": "error",
+                "code": {"code": "E0425"},
+                "message": f"cannot find value `{n}` in this scope",
+                "spans": [
+                    {
+                        "file_name": "src/a.rs",
+                        "byte_start": src.index(n.encode()),
+                        "byte_end": src.index(n.encode()) + len(n),
+                        "is_primary": True,
+                    }
+                ],
+            }
+            for n in ("Container", "Device")
+        ]
+        + [
+            {
+                "level": "error",
+                "code": {"code": "E0425"},
+                "message": "cannot find value `Fatal` in this scope",
+                "spans": [
+                    {
+                        "file_name": "src/a.rs",
+                        "byte_start": at,
+                        "byte_end": at + 5,
+                        "is_primary": True,
+                    }
+                ],
+            }
+            for at in (src.index(b"Fatal"), src.rindex(b"Fatal"))
+        ]
+        + [
+            {
+                "level": "error",
+                "code": {"code": "E0425"},
+                "message": "cannot find value `Failed` in this scope",
+                "spans": [
+                    {
+                        "file_name": "src/a.rs",
+                        "byte_start": src.index(b"Failed"),
+                        "byte_end": src.index(b"Failed") + 6,
+                        "is_primary": True,
+                    }
+                ],
+            }
+        ]
+    )
+    plan = propose_edits(
+        diags,
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_SCOPED_ENUM_MEMBER,),
+        crate_dir=tmp_path,
+    )
+    # Device has a bare definition too, so it is not this rule's to decide. `Fatal` in a free
+    # fn is Verdict's; inside `impl HubMachine` both Teardown's and Verdict's fit: declined.
+    # `Failed` is Verdict's and DsmEvent's; the enclosing fn names Verdict.
+    assert sorted((e.original, e.replacement) for e in plan.edits) == [
+        ("Container", "HubIdKind_Container"),
+        ("Failed", "Verdict_Failed"),
+        ("Fatal", "Verdict_Fatal"),
+    ]
+
+
+def test_a_bare_scoped_enum_member_pattern_binds_and_is_named_through_its_enum(tmp_path):
+    """usbhub3: `match Kind { Always => .., Legacy => .. }` for C++ `case Gate::Always:`. The
+    bare name BINDS (no error), so GateApplies returned TRUE for every gate. rustc's only trace
+    is the `unreachable pattern` warning; its "matches any value" span is the binding."""
+    from rustconv.crate_repair import RULE_SCOPED_ENUM_PATTERN, propose_edits
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "cpp_classes.rs").write_text(
+        "pub type Gate = UCHAR;\npub const Gate_Always: Gate = 0;\n"
+        "pub const Gate_Legacy: Gate = 1;\n"
+        "pub const Plain: u32 = 4;\n"
+    )
+    src = b"fn g(Kind: Gate) -> u8 { match Kind { Always => 1, Legacy => 2, x => 3 } }\n"
+
+    def span(word: bytes, **kw):
+        at = src.index(word)
+        return {"file_name": "src/a.rs", "byte_start": at, "byte_end": at + len(word), **kw}
+
+    diags = [
+        {
+            "level": "warning",
+            "code": {"code": "unreachable_patterns"},
+            "message": "unreachable pattern",
+            "spans": [
+                span(b"Legacy", is_primary=True, label="no value can reach this"),
+                span(b"Always", is_primary=False, label="matches any value"),
+            ],
+        },
+        {  # an ordinary binding after a catch-all is not this rule's: `x` is no enum member
+            "level": "warning",
+            "code": {"code": "unreachable_patterns"},
+            "message": "unreachable pattern",
+            "spans": [
+                span(b"x =>", is_primary=True, label="no value can reach this"),
+                span(b"Always", is_primary=False, label="matches any value"),
+            ],
+        },
+    ]
+    diags[1]["spans"][0]["byte_end"] = diags[1]["spans"][0]["byte_start"] + 1
+    plan = propose_edits(
+        diags,
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_SCOPED_ENUM_PATTERN,),
+        crate_dir=tmp_path,
+    )
+    assert sorted((e.original, e.replacement) for e in plan.edits) == [
+        ("Always", "Gate_Always"),
+        ("Legacy", "Gate_Legacy"),
+    ]
+    assert not plan.red  # warnings are never residual RED
+
+    # No `_` arm (C's switch had no default): the catch-all the binding provided is restated.
+    src2 = b"fn e(Kind: Gate) {\n    match Kind {\n        Always => {\n            f();\n        }\n    }\n}\n"
+    at = src2.index(b"Always")
+    diag = {
+        "level": "warning",
+        "message": "unreachable pattern",
+        "spans": [
+            {
+                "file_name": "src/a.rs",
+                "byte_start": at,
+                "byte_end": at + 6,
+                "is_primary": False,
+                "label": "matches any value",
+            },
+        ],
+    }
+    plan = propose_edits(
+        [diag],
+        lambda _n: src2,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_SCOPED_ENUM_PATTERN,),
+        crate_dir=tmp_path,
+    )
+    out = src2
+    for e in sorted(plan.edits, key=lambda e: -e.byte_start):
+        out = out[: e.byte_start] + e.replacement.encode() + out[e.byte_end :]
+    assert out == (
+        b"fn e(Kind: Gate) {\n    match Kind {\n        Gate_Always => {\n            f();\n"
+        b"        }\n        _ => {}\n    }\n}\n"
+    )
+
+
+def test_an_aggregate_cast_to_a_pointer_is_its_address():
+    """usbhub3: `&HubMachine__X` came back as `(X as usize) as *const T`, `X as usize as
+    *const T` and `X as _`; E0605 proves the operand is an aggregate value."""
+    from rustconv.crate_repair import RULE_AGGREGATE_ADDR_CAST, propose_edits
+
+    src = (
+        b"fn f() { t((A as usize) as *const S); t(B as usize as *const S); t(C as _); "
+        b"u(x as usize); }"
+    )
+
+    def diag(name, to):
+        at = src.index(name)
+        return {
+            "level": "error",
+            "code": {"code": "E0605"},
+            "message": f"non-primitive cast: `S` as `{to}`",
+            "spans": [
+                {"file_name": "src/a.rs", "byte_start": at, "byte_end": at + 4, "is_primary": True}
+            ],
+        }
+
+    plan = propose_edits(
+        [
+            diag(b"(A as", "usize"),
+            diag(b"B as", "usize"),
+            diag(b"C as", "*const S"),
+            diag(b"x as", "usize"),
+        ],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_AGGREGATE_ADDR_CAST,),
+    )
+    # `x as usize` with no pointer cast after it is not an address: declined.
+    assert sorted((e.original, e.replacement) for e in plan.edits) == [
+        ("A", "core::ptr::addr_of!(A)"),
+        ("B", "core::ptr::addr_of!(B)"),
+        ("C", "core::ptr::addr_of!(C)"),
+    ]
+
+
+def test_a_byte_string_one_short_of_its_c_array_gets_the_nul():
+    from rustconv.crate_repair import RULE_BYTE_STRING_NUL, propose_edits
+
+    src = b'pub static T: [u8; 13] = *b"hub TT clear";\npub static U: [u8; 9] = *b"abc";\n'
+
+    def diag(lit, want, got):
+        at = src.index(lit)
+        return {
+            "level": "error",
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(lit),
+                    "is_primary": True,
+                    "label": f"expected an array with a size of {want}, "
+                    f"found one with a size of {got}",
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [diag(b'*b"hub TT clear"', 13, 12), diag(b'*b"abc"', 9, 3)],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_BYTE_STRING_NUL,),
+    )
+    assert [e.replacement for e in plan.edits] == ['\\0"']
+    assert plan.edits[0].byte_start == src.index(b'r";') + 1  # the closing quote
+
+
+def test_a_call_through_a_function_pointer_field_unwraps_it():
+    """usbhub3: `(*this_).m_Stack.WorkItemAllocate(a, b)` on a bindgen interface struct."""
+    from rustconv.crate_repair import RULE_FN_FIELD_CALL, propose_edits
+
+    src = b"fn f() { return (*this_).m_Stack.WorkItemAllocate(\n a, b); g().Slot(1); }"
+
+    def diag(name):
+        at = src.index(name)
+        return {
+            "level": "error",
+            "code": {"code": "E0599"},
+            "message": "no method named `x` found for struct `S` in the current scope",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(name),
+                    "is_primary": True,
+                    "label": "field, not a method",
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [diag(b"WorkItemAllocate"), diag(b"Slot")],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_FN_FIELD_CALL,),
+    )
+    # `g().Slot(1)`: the receiver is a call result, not a place -- declined.
+    assert [e.replacement for e in plan.edits] == [
+        "((*this_).m_Stack.WorkItemAllocate.unwrap_unchecked())"
+    ]
+
+
+def test_invented_field_names_over_a_positional_initializer_rename_by_slot(tmp_path):
+    """smengine.h: `{ Kind, SM_FRAME_INNERMOST, Ev, Target }` came back naming `Flags`/`Ev`."""
+    from rustconv.crate_repair import RULE_POSITIONAL_FIELDS, propose_edits
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "types.rs").write_text(
+        "pub struct _SM_RESULT {\n    pub Kind: UCHAR,\n    pub Frame: UCHAR,\n"
+        "    pub Event: USHORT,\n    pub Target: *const c_void,\n}\n"
+    )
+    src = (
+        b"fn f() { let r = SM_RESULT { Kind: K as UCHAR, Flags: F, Ev: Ev, Target: T }; }\n"
+        b"fn g() { let r = SM_RESULT { Frame: K, Flags: F, Ev: Ev, Target: T }; }\n"
+    )
+
+    def diag(name, nth):
+        at = [i for i in range(len(src)) if src.startswith(name + b":", i)][nth]
+        return {
+            "level": "error",
+            "code": {"code": "E0560"},
+            "message": f"struct `types_arch::_SM_RESULT` has no field named `{name.decode()}`",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(name),
+                    "is_primary": True,
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [diag(b"Flags", 0), diag(b"Ev", 0), diag(b"Flags", 1)],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_POSITIONAL_FIELDS,),
+        crate_dir=tmp_path,
+    )
+    # g's literal puts a real field (`Frame`) in Kind's slot: not a positional list, declined.
+    assert sorted((e.original, e.replacement) for e in plan.edits) == [
+        ("Ev", "Event"),
+        ("Flags", "Frame"),
+    ]
+
+
+def test_some_of_an_object_where_its_address_is_wanted_becomes_addr_of():
+    from rustconv.crate_repair import RULE_OPTION_FOR_ADDRESS, propose_edits
+
+    src = b"fn f() { t(Some(M__A)); u(Some(g)); }"
+
+    def diag(lit, msg):
+        at = src.index(lit)
+        return {
+            "level": "error",
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(lit),
+                    "is_primary": True,
+                    "label": msg,
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [
+            diag(
+                b"Some(M__A)",
+                "expected `*const SmState`, found `Option<SmState>`",
+            ),
+            # A payload that is not the pointee: declined.
+            diag(b"Some(g)", "expected `*const SmState`, found `Option<fn()>`"),
+        ],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_OPTION_FOR_ADDRESS,),
+    )
+    assert [e.replacement for e in plan.edits] == ["core::ptr::addr_of!(M__A)"]
+
+
+def test_a_str_literal_for_a_c_char_pointer_becomes_its_nul_terminated_bytes():
+    from rustconv.crate_repair import RULE_STR_LITERAL_C_STRING, propose_edits
+
+    src = 'fn f() { DbgPrint("[mpr] x %S\\n", p); g("caf\\u{e9}"); h("done\\0"); }'.encode()
+
+    def diag(lit, msg):
+        at = src.index(lit)
+        return {
+            "level": "error",
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "src/a.rs",
+                    "byte_start": at,
+                    "byte_end": at + len(lit),
+                    "is_primary": True,
+                    "label": msg,
+                }
+            ],
+        }
+
+    plan = propose_edits(
+        [
+            diag(b'"[mpr] x %S\\n"', "expected `*const i8`, found `&str`"),
+            # Not ASCII-spellable as a byte string: declined.
+            diag(b'"caf\\u{e9}"', "expected `*const i8`, found `&str`"),
+            # Already NUL-terminated: no second NUL.
+            diag(b'"done\\0"', "expected `*mut u8`, found `&'static str`"),
+        ],
+        lambda _n: src,
+        target="x86_64-pc-windows-gnu",
+        rules=(RULE_STR_LITERAL_C_STRING,),
+    )
+    assert [e.replacement for e in plan.edits] == [
+        'b"[mpr] x %S\\n\\0".as_ptr() as *const i8',
+        'b"done\\0".as_ptr() as *mut u8',
+    ]

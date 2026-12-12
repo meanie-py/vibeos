@@ -232,6 +232,37 @@ def test_target_compile_definitions_are_picked_up(tmp_path):
     assert "-DNTDDI_VERSION=0x06020000" in dp.ver_defs
 
 
+def test_a_tu_that_redefines_win32_winnt_gets_no_pinned_ntddi(tmp_path):
+    """shell32's wine/shellpath.c `#define _WIN32_WINNT _WIN32_WINNT_WS03`: a pinned
+    NTDDI_VERSION trips sdkddkver.h's mismatch #error; the real compile passes none."""
+    cmake = (
+        "list(APPEND SOURCE main.c helper.c)\n"
+        "add_library(widget MODULE ${SOURCE})\n"
+        "target_compile_definitions(widget PUBLIC _WIN32_WINNT=0x600)\n"
+        "set_module_type(widget win32dll)\n"
+    )
+    root = _basic_module(tmp_path, cmake=cmake)
+    helper = _mod(tmp_path) / "helper.c"
+    helper.write_text("#undef _WIN32_WINNT\n#define _WIN32_WINNT 0x502\n" + helper.read_text())
+    dp = derive(_mod(tmp_path), root)
+    assert "-D_WIN32_WINNT=0x600" in dp.ver_defs
+    assert not [d for d in dp.ver_defs if d.startswith("-DNTDDI_VERSION")]
+
+
+def test_interface_definitions_are_indexed_from_dot_cmake_files_too(tmp_path):
+    """oldnames' _CRT_DECLARE_NONSTDC_NAMES=1 lives in sdk/lib/crt/oldnames.cmake."""
+    from rustconv.profile_derive import _interface_definition_index
+
+    _write(
+        tmp_path / "sdk/lib/crt/oldnames.cmake",
+        "target_compile_definitions(oldnames INTERFACE\n"
+        "    _CRT_DECLARE_NONSTDC_NAMES=1 # This must be set to 1\n"
+        "    _CRT_NONSTDC_NO_DEPRECATE\n    $<$<CONFIG:Debug>:DBG>)\n",
+    )
+    index = _interface_definition_index(tmp_path)
+    assert index["oldnames"] == ("-D_CRT_DECLARE_NONSTDC_NAMES=1", "-D_CRT_NONSTDC_NO_DEPRECATE")
+
+
 def test_arch_conditional_sources_resolve_against_the_requested_arch(tmp_path):
     cmake = (
         "list(APPEND SOURCE main.c)\n"
@@ -399,6 +430,21 @@ def test_a_kept_on_disk_entry_shared_from_elsewhere_resolves_against_the_repo(tm
     text = f"{_KEPT_ON_DISK}\n# main.c — replaced by Rust\n# win32ss/user/rtl/image.c — replaced\n"
     kept = _kept_on_disk(text, _mod(tmp_path), root)
     assert kept == ["main.c", str(root / "win32ss/user/rtl/image.c")]
+
+
+def test_kept_on_disk_block_runs_past_wrapped_prose_lines(tmp_path):
+    """shell32's flip notes wrap onto prose lines; entries after them still have an owner."""
+    from rustconv.profile_derive import _KEPT_ON_DISK, _kept_on_disk
+
+    root = _basic_module(tmp_path)
+    _write(_mod(tmp_path) / "late.c", "int y;\n")
+    text = (
+        f"{_KEPT_ON_DISK}\n# main.c — replaced by Rust; the forwarder MOVED\n"
+        "# to elsewhere, so the local declaration is EXTERN_C now.\n"
+        "# gone.c — a prose line naming a file that is not on disk\n"
+        "# late.c — replaced by Rust\n\nadd_cargo_module(x)\n# after.c\n"
+    )
+    assert _kept_on_disk(text, _mod(tmp_path), root) == ["main.c", "late.c"]
 
 
 def test_unresolved_include_inside_a_conditional_does_not_block(tmp_path):
@@ -575,6 +621,29 @@ def test_case_macro_with_a_parenthesised_argument_is_audited(tmp_path):
     assert "x" not in idents
 
 
+def test_a_token_pasted_case_macro_reports_the_pasted_label(tmp_path):
+    """oleaut32's recinfo.c: `#define CASE_COPY(x) case VT_ ## x:` then `CASE_COPY(I2);`.
+    The arm is VT_I2. Reporting the bare argument `I2` made 15 UNOWNED errors that blocked
+    every paid run in the module, about labels no match ever had."""
+    root = _basic_module(tmp_path)
+    _write(
+        _mod(tmp_path) / "helper.c",
+        '#include "precomp.h"\n'
+        "void c(int vt){ switch (vt) {\n"
+        "#define CASE_COPY(x) \\\n"
+        "    case VT_ ## x: \\\n"
+        "        break\n"
+        "    CASE_COPY(I2);\n"
+        "    CASE_COPY(BSTR);\n"
+        "#define SUFFIXED(x) case x ## _TAIL: break;\n"
+        "    SUFFIXED(WIDGET)\n"
+        "    default: break;\n} }\n",
+    )
+    idents = {c.ident for c in find_switch_constants([_mod(tmp_path) / "helper.c"], root)}
+    assert {"VT_I2", "VT_BSTR", "WIDGET_TAIL"} <= idents
+    assert not idents & {"I2", "BSTR", "WIDGET", "x"}
+
+
 def test_multiline_case_macro_is_audited(tmp_path):
     """gdi32's `META_UNIMP(x)` spreads its body over backslash-continued lines."""
     root = _basic_module(tmp_path)
@@ -632,6 +701,26 @@ def test_unreachable_switch_constant_is_a_loud_finding(tmp_path):
     assert "WIDGET_MODE_TURBO" in bad[0].detail
     assert bad[0].severity == "error"
     assert dp.errors, "an unowned switch constant must make the run non-zero"
+
+
+def test_an_unowned_switch_constant_blocks_only_the_tu_that_uses_it(tmp_path):
+    """The catch-all arm is in helper.c's match; it is a reason not to buy helper.c, not
+    main.c. Module-wide, it blocked oleaut32's whole wine-11.19 re-buy over recinfo.c."""
+    root = _basic_module(tmp_path)
+    _write(root / "sdk/include/psdk/widget_extra.h", "#define WIDGET_MODE_TURBO 3\n")
+    _write(
+        _mod(tmp_path) / "helper.c",
+        '#include "precomp.h"\nint h(int m){ switch (m) { case WIDGET_MODE_TURBO: return 3; } '
+        "return 0; }\n",
+    )
+    dp = derive(_mod(tmp_path), root)
+    bad = [f for f in dp.errors if f.code == "SWITCH_CONST_UNOWNED"]
+    assert len(bad) == 1
+    helper = bad[0].subject
+    assert helper is not None and helper.endswith("helper.c")
+    assert bad[0] in dp.blocking_errors(helper)
+    assert bad[0] not in dp.blocking_errors(helper.replace("helper.c", "main.c"))
+    assert bad[0] in dp.blocking_errors()  # a bare report still counts it
 
 
 def test_function_like_macro_in_a_case_label_is_flagged_not_blocking(tmp_path):
@@ -836,6 +925,44 @@ def test_genuine_conflict_proposes_a_types_stem_split(tmp_path):
     assert not any("alpha_c.h" in w and "beta_c.h" in w for w in wrappers)
     assert 'case "$DRIVER" in' in text and "widget-types_1)" in text
     assert "OUT_CRATE_DIR=" in text  # both islands land in the one crate (netapi32 shape)
+
+
+@pytest.mark.parametrize("guarded", [False, True])
+def test_an_unguarded_sdk_header_quoted_twice_is_included_once(tmp_path, guarded):
+    """qedit: nullrenderer.c includes "wine/strmbase.h", the others reach it via
+    "qedit_private.h". strmbase.h (under sdk/include, not the module) has no guard."""
+    root = _tree(tmp_path)
+    _write(_mod(tmp_path) / "CMakeLists.txt", CMAKE_USERMODE)
+    body = "struct shared_s { int a; };\n"
+    if guarded:
+        body = "#ifndef _SHARED_H\n#define _SHARED_H\n" + body + "#endif\n"
+    _write(root / "sdk/include/wine/shared.h", body)
+    _write(_mod(tmp_path) / "priv.h", '#include "wine/shared.h"\n')
+    _write(_mod(tmp_path) / "main.c", '#include "priv.h"\nint main_fn(void){return 0;}\n')
+    _write(_mod(tmp_path) / "helper.c", '#include "wine/shared.h"\nint helper(void){return 0;}\n')
+    dp = derive(_mod(tmp_path), root)
+    wrapper = "\n".join(dp.islands[0].wrapper_inc)
+    # A guarded header is harmless twice and stays exactly as the TUs spelled it.
+    assert ("wine/shared.h" in wrapper) is guarded
+    assert any(f.code == "UNGUARDED_REINCLUDE_DROPPED" for f in dp.findings) is not guarded
+    assert '"priv.h"' in wrapper
+
+
+def test_a_wine_library_header_named_by_the_module_is_allowlisted(tmp_path):
+    """wine/strmbase.h is a static library's interface, not platform: qedit's island needs it."""
+    root = _tree(tmp_path)
+    _write(_mod(tmp_path) / "CMakeLists.txt", CMAKE_USERMODE)
+    _write(root / "sdk/include/wine/strmbase.h", "struct strmbase_pin_ops { int a; };\n")
+    _write(root / "sdk/include/wine/debug.h", "struct __wine_debug_channel { int b; };\n")
+    _write(
+        _mod(tmp_path) / "main.c",
+        '#include "wine/strmbase.h"\n#include "wine/debug.h"\nint main_fn(void){return 0;}\n',
+    )
+    _write(_mod(tmp_path) / "helper.c", "int helper(void){return 0;}\n")
+    text = emit_profile(derive(_mod(tmp_path), root))
+    allow = [ln for ln in text.splitlines() if "--allowlist-file" in ln]
+    assert any("strmbase" in ln for ln in allow)
+    assert not any("debug" in ln for ln in allow)  # still the -sys crate's
 
 
 def test_co_reachable_headers_are_not_a_conflict(tmp_path):
@@ -2433,13 +2560,25 @@ def test_the_output_crates_cargo_toml_outranks_a_crate_merely_named_like_the_mod
     reason="jscript's TUs include its MIDL-generated jsdisp.h/jscript_classes.h, which only a "
     "full configure+build makes (`build --headers` does not): ./vibeos-cli build --arch i386",
 )
-def test_translate_sys_crate_outranks_the_on_disk_guess():
+def test_translate_sys_crate_outranks_the_on_disk_guess(monkeypatch):
     """`translate --sys-crate X` must audit against X. It used to fall back to
     resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while
     translating against com-sys and 15 VT_* labels com-sys carries blocked payment. Here the
-    converse: jscript-rust declares com-sys, an explicit ntdll-sys must still win."""
+    converse: the on-disk guess says com-sys, an explicit ntdll-sys must still win.
+
+    The guess is stubbed rather than read from jscript-rust: that crate was re-ported onto
+    ntdll-sys with VT_* seeded into its prelude, and the test went red on a tree change that
+    had nothing to do with what it guards."""
+    from rustconv import profile_derive
     from rustconv.profile_derive import derive_source
 
+    guessed: list[str] = []
+
+    def guess(*_a, **_k):
+        guessed.append("com-sys")
+        return "com-sys"
+
+    monkeypatch.setattr(profile_derive, "resolve_sys_crate", guess)
     root = Path(__file__).resolve().parents[3]
     src = root / "dll/win32/jscript/jscript_main.c"
     dp = derive_source(
@@ -2452,8 +2591,7 @@ def test_translate_sys_crate_outranks_the_on_disk_guess():
         sys_crate="ntdll-sys",
     )
     assert dp.module.sys_crate == "ntdll-sys"
-    hits = [f.detail for f in dp.findings if f.code == "SWITCH_CONST_IN_BASE_HEADER"]
-    assert any("`VT_" in d and "(ntdll-sys)" in d for d in hits), hits
+    assert not any("(com-sys)" in f.detail for f in dp.findings)
 
 
 def test_autoconf_have_macro_config_h_never_mentions_is_off(tmp_path):
@@ -2526,3 +2664,81 @@ def test_wrapper_lines_survive_bash_ansi_c_quoting():
         check=True,
     ).stdout
     assert out.split("\n") == lines
+
+
+def test_a_case_label_guarded_by_its_own_definition_is_marked_self_guarded(tmp_path):
+    # msacm32's format.c: `#if defined(WM_CONTEXTHELP) case WM_CONTEXTHELP:` -- nothing
+    # defines it, so the arm is dead, not a silent catch-all.
+    tu = tmp_path / "f.c"
+    tu.write_text(
+        "int f(int m) {\n  switch (m) {\n"
+        "#if defined(A_HELP)\n  case A_HELP: return 1;\n#endif\n"
+        "#ifdef B_HELP\n  case B_HELP: return 2;\n#else\n  case C_LIVE: return 3;\n#endif\n"
+        "  case D_PLAIN: return 4;\n  }\n  return 0;\n}\n"
+    )
+    got = {c.ident: c.self_guarded for c in find_switch_constants([tu], tmp_path)}
+    assert got == {"A_HELP": True, "B_HELP": True, "C_LIVE": False, "D_PLAIN": False}
+
+
+def test_prelude_provided_names_follows_a_crate_glob_reexport(tmp_path):
+    """ole32-rust transcribed CF_*/WM_* into win_consts.rs and globbed it into the prelude --
+    the fix SWITCH_CONST_IN_BASE_HEADER asks for -- and the check went on reporting them."""
+    from rustconv.profile_derive import prelude_provided_names
+
+    (tmp_path / "prelude.rs").write_text(
+        "pub use crate::win_consts::*;\npub use crate::nested::*;\npub use core::ptr::*;\n"
+    )
+    (tmp_path / "win_consts.rs").write_text(
+        "pub const CF_BITMAP: u32 = 2;\nconst PRIVATE: u32 = 1;\n"
+    )
+    (tmp_path / "nested").mkdir()
+    (tmp_path / "nested" / "mod.rs").write_text(
+        "pub use crate::win_consts::*;\npub const WM_TIMER: u32 = 0x113;\n"
+    )
+    names = prelude_provided_names(tmp_path / "prelude.rs")
+    assert {"CF_BITMAP", "WM_TIMER"} <= names
+    assert "PRIVATE" not in names
+
+
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[3] / "build-amd64/compile_commands.json").is_file(),
+    reason="needs a configured build-amd64: ./vibeos-cli build --arch amd64",
+)
+def test_a_switch_const_in_another_tu_does_not_block_this_one():
+    """ole32's clipboard.c and ole2.c `case` on WM_* labels com-sys lacks. That is a reason
+    not to buy THOSE files, and it used to block a 16-function stg_prop.c re-buy too."""
+    from rustconv.profile_derive import derive_source
+
+    root = Path(__file__).resolve().parents[3]
+    dp = derive_source(
+        root / "dll/win32/ole32/stg_prop.c",
+        root,
+        arch="amd64",
+        preferred_target="ole32",
+        usermode=True,
+        focus=True,
+        sys_crate="com-sys",
+    )
+    codes = lambda fs: [f for f in fs if f.code == "SWITCH_CONST_IN_BASE_HEADER"]  # noqa: E731
+    assert codes(dp.errors), "fixture went stale: ole32 no longer has any such label"
+    assert not codes(dp.blocking_errors("dll/win32/ole32/stg_prop.c"))
+    assert codes(dp.blocking_errors("dll/win32/ole32/clipboard.c"))
+
+
+def test_a_comment_opened_after_an_include_does_not_leak_into_the_prologue():
+    # wintrust crypt.c: `#include <stdlib.h>   /* ...` continues for two more lines.
+    text = (
+        "#include <stdarg.h>\n"
+        "#include <stdlib.h>   /* moved to plain\n"
+        "                         malloc/free */\n"
+        "#include <stdio.h>\n"
+        "int x;\n"
+    )
+    from rustconv.profile_derive import _prologue_lines
+
+    lines = _prologue_lines(text)
+    assert [ln.strip() for ln in lines if ln.strip()] == [
+        "#include <stdarg.h>",
+        "#include <stdlib.h>",
+        "#include <stdio.h>",
+    ]

@@ -137,13 +137,14 @@ unsafe extern "C" fn ProvStore_release(cert_store: *mut WINECRYPT_CERTSTORE, fla
     let store: *mut WINE_PROVIDERSTORE = cert_store as *mut WINE_PROVIDERSTORE;
     let mut ref_0: LONG;
 
-    if flags != 0 {
+    if flags & !CERT_CLOSE_STORE_FORCE_FLAG != 0 {
         FIXME!("Unimplemented flags %lx\n", flags);
     }
 
     ref_0 = InterlockedDecrement(core::ptr::addr_of_mut!((*store).hdr.ref_) as *mut ::core::ffi::c_long) as LONG;
 
-    if ref_0 != 0 {
+    // wine-11.x: CERT_CLOSE_STORE_FORCE_FLAG frees the store whatever its refcount
+    if ref_0 != 0 && flags & CERT_CLOSE_STORE_FORCE_FLAG == 0 {
         return ERROR_SUCCESS;
     }
 

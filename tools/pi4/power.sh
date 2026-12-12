@@ -13,9 +13,16 @@
 # - cutting power mid-write can corrupt the FAT volume the firmware boots from.
 set -u
 
-# The Pi 4's plug since 2026-10-18 (it was the Pi 5's; e8f60a7df904, the Pi 4's
-# first, now feeds the OptiPlex, ~40 W, and tools/optiplex/env.sh names it).
-PLUG=${PI4_PLUG:-shellyplugusg4-acebe6f18e28}
+# The Pi 4 has no plug of its own since 2026-12-08: acebe6f18e28, its plug from 2026-10-18,
+# feeds the Pi 5 again (tools/pi5/env.sh), and e8f60a7df904 feeds the OptiPlex
+# (tools/optiplex/env.sh). tools/pi4/env.sh (or the pi5/optiplex profile that exec'd us)
+# names the plug; unset, a Pi 4 cycle fails instead of cutting power to another board.
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+PLUG=$PI4_PLUG
+if [ "$PLUG" = "$PI4_NO_BENCH" ] || [ -z "$PLUG" ]; then
+    echo "pi4-power: no plug is wired to this board (set PI4_PLUG; pi4-bench.md's header)" >&2
+    exit 2
+fi
 # Digest auth, when the plug has a password set (Shelly's user is always admin).
 AUTH=()
 [ -n "${PI4_PLUG_PASS:-}" ] && AUTH=(--digest -u "admin:$PI4_PLUG_PASS")

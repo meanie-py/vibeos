@@ -196,7 +196,7 @@ extern "system" {
 }
 
 // 4d. The stub resolver's Winsock + bcrypt surface (dnsapi/resolver.rs), which replaced adns
-//     (docs/engineering/dns-resolver-plan.md). Structs and plain #define constants come from the
+//     (docs/engineering/active-lanes/dns-resolver-plan.md). Structs and plain #define constants come from the
 //     island (winsock2.h/ws2def.h); what bindgen cannot emit is below with its header line.
 extern "system" {
     pub fn socket(af: c_int, type_: c_int, protocol: c_int) -> SOCKET; // ws2_32

@@ -74,6 +74,9 @@ case "$QEMU_ARCH" in
         BUILD_DIR="$PROJECT_DIR/build-arm64"
         UEFI_FW="$QEMU_DIR/QEMU_EFI.fd"
         EFIVARS="$QEMU_DIR/efivars.fd"
+        # shellcheck source=firmware.sh
+        source "$QEMU_DIR/firmware.sh"
+        if ! { ensure_firmware QEMU_EFI.fd && ensure_firmware efivars.fd; }; then exit 1; fi
         BOOT_IMG="$QEMU_DIR/boot.img"
 
         # Rebuild if requested

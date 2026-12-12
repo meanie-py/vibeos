@@ -30,6 +30,25 @@ def _idents(expr: str) -> frozenset[str]:
     return frozenset(p.strip().rsplit("::", 1)[-1] for p in expr.split("|"))
 
 
+def folded_label(expr: str, labels: set[frozenset[str]]) -> frozenset[str] | None:
+    """The C `case` label an arm's alternatives spell, if any.
+
+    The whole arm can be one label, or C fallthrough cases merged into one arm put several side
+    by side: mapi32's `case RO|CLEAN: case RO|DIRTY: ...` became `RO | CLEAN | RO | DIRTY ...`,
+    whose identifier SET is no label. A label counts when its members are a contiguous run.
+    """
+    seq = [p.strip().rsplit("::", 1)[-1] for p in expr.split("|")]
+    whole = frozenset(seq)
+    if len(whole) >= 2 and whole in labels:
+        return whole
+    for width in range(2, len(seq)):
+        for i in range(len(seq) - width + 1):
+            window = frozenset(seq[i : i + width])
+            if len(window) == width and window in labels:
+                return window
+    return None
+
+
 def c_bitor_labels(text: str) -> set[frozenset[str]]:
     text = COMMENT_RE.sub(_blank, text)
     return {_idents(m.group(1)) for m in C_CASE_RE.finditer(text)}
@@ -42,15 +61,17 @@ def _patterns(text: str) -> tuple[re.Pattern, ...]:
 def scan_text(text: str, labels: set[frozenset[str]]) -> list[tuple[int, str]]:
     # Most files hold no candidate at all: match the raw text first, and pay for the
     # comment/string blanking only where a candidate is in the label set.
-    if not any(_idents(m.group(1)) in labels for rx in _patterns(text) for m in rx.finditer(text)):
+    if not any(
+        folded_label(m.group(1), labels) for rx in _patterns(text) for m in rx.finditer(text)
+    ):
         return []
     code = CHAR_RE.sub(_blank, STRING_RE.sub(_blank, COMMENT_RE.sub(_blank, text)))
     lines = text.splitlines()
     hits = []
     for rx in _patterns(text):
         for m in rx.finditer(code):
-            alts = _idents(m.group(1))
-            if len(alts) < 2 or alts not in labels:
+            alts = folded_label(m.group(1), labels)
+            if alts is None:
                 continue
             line = code.count("\n", 0, m.start(1)) + 1
             if NOLINT in lines[line - 1]:

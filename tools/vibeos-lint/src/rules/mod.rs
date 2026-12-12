@@ -38,6 +38,7 @@ pub mod variadic_array_arg;
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
 pub mod bitwise_not_bool;
+pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
 pub mod abandoned_translation;
 pub mod bugcheck_codes;
@@ -45,9 +46,13 @@ pub mod byte_step_one;
 pub mod unsigned_vs_zero;
 pub mod variant_outptr;
 pub mod byteptr_stride;
+pub mod marker_width;
+pub mod loop_const_exit;
+pub mod swprintf_iso_import;
 pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
+pub mod silent_unimplemented;
 pub mod calloc_elem_type;
 pub mod cdecl_alias;
 pub mod containing_record_null;
@@ -57,6 +62,8 @@ pub mod gmem_flags;
 pub mod match_arm_break;
 pub mod containing_record_value;
 pub mod list_walk_offset;
+pub mod list_walk_freed_step;
+pub mod cmp_polarity_vs_c;
 pub mod narrow_vs_wide_literal;
 pub mod noop_goto;
 pub mod opaque_ptr_arith;
@@ -99,6 +106,9 @@ pub mod safe_probe_deref;
 pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
+pub mod comment_named_literals;
+pub mod const_vs_clang;
+pub mod struct_vs_clang;
 
 pub mod bool_width;
 pub mod bugcheck_stubs;
@@ -110,15 +120,20 @@ pub mod dropped_seh_pairs;
 pub mod extern_static_width;
 pub mod crt_time_width;
 pub mod nt_version_sync;
+pub mod cpp_secondary_base_cast;
 pub mod wide_to_narrow_cast;
 pub mod unterminated_c_literal;
 pub mod strcmp_polarity_vs_c;
+pub mod struct_step_vs_c;
 pub mod import_cc;
 pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
 pub mod nightly_surface;
 pub mod build_event_on_custom_target;
 pub mod rawdylib_linkname;
+pub mod res_id_vs_c;
+pub mod ptr_long_narrowed;
+pub mod deref_out_address;
 pub mod res_named_types;
 pub mod type_alias_contradictions;
 pub mod varargs_spec_arity;
@@ -139,6 +154,7 @@ pub mod varargs_shim_parity;
 pub mod const_contradictions;
 pub mod const_vs_island;
 pub mod const_vs_own_island;
+pub mod cache_key_env;
 pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
@@ -177,6 +193,7 @@ pub mod verify_lost_exports;
 pub mod atl_slot_cast;
 pub mod clib_recipes_fresh;
 pub mod generated_manifests_fresh;
+pub mod winetest_pairs_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod external_tools;
@@ -192,6 +209,8 @@ pub mod unlocked_list_pop;
 pub mod vendored_registry;
 pub mod verify_match_consts;
 pub mod lint_rules_accounted;
+pub mod hidden_translation_module;
+pub mod smoke_markers_pinned;
 pub mod verify_svc_numbering;
 pub mod verify_tables;
 pub mod verify_ucrtbase_cohab;
@@ -263,6 +282,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // build never reads them, so a conversion committed without them gates green (the CRT
         // five went to the integrator that way). Deferred: reads build-<arch>. Baseline EMPTY.
         Box::new(generated_manifests_fresh::GeneratedManifestsFresh),
+        Box::new(winetest_pairs_fresh::WinetestPairsFresh),
         // The GUID data crates are generated from the C `<lib>_c` reference archives
         // (`tools/codegen guid-lib`); hand-kept tables had drifted three ways. A finding is a
         // crate whose defs.rs is not what build-<arch> generates, or a missing archive (cannot
@@ -277,6 +297,12 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // dereferencing compiles for a list of pointers and reads list-node memory as the object
         // (mmc_new, 2026-10-17). Baseline is EMPTY.
         Box::new(atl_slot_cast::AtlSlotCast),
+        // A commented-out `mod X;` whose X.rs exists: a translation hidden from the build so a
+        // smoke goes green on the C. Baseline is EMPTY; a deliberate one carries a nolint reason.
+        Box::new(hidden_translation_module::HiddenTranslationModule),
+        // The smoke verdict's milestones and boot marker, pinned so a lowered marker cannot
+        // turn a regression green as a routine Rust edit. Baseline is EMPTY.
+        Box::new(smoke_markers_pinned::SmokeMarkersPinned),
         // MSVC is not a supported toolchain (roadmap section 11): every CMake `if()` that tests
         // for it was resolved by tools/strip_msvc_cmake.py on 2026-10-03. Baseline is EMPTY, so
         // an upstream merge that brings a new one fails here with the command that resolves it.
@@ -469,6 +495,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // always-true arm that disabled win32k's CJK line-break rule. Nothing but reading
         // the C finds these, which is exactly why it is a gate. Baseline is EMPTY.
         Box::new(bitwise_not_bool::BitwiseNotBool),
+        // A c2rust COM vtable (`I..Vtbl` with a `*mut I..` slot) left `extern "C"`: compiles
+        // on every arch, corrupts the stack on i386 only. c2rust drops __stdcall; urlmon's
+        // IMarshalVtbl had nine such slots (2026-12-06). Islands are scan_island_abi_normalized's.
+        Box::new(com_vtbl_c_abi::ComVtblCAbi),
         // A C++ qualified base call (`ToolBase::OnEndDraw(b)`, non-virtual) translated as the
         // base's VIRTUAL dispatcher from inside the override itself: infinite recursion. 36 sites
         // shipped in cicero/mspaint/msutb/msctfime (2026-10-16), every mspaint stroke among them,
@@ -544,6 +574,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // baseline above while it stopped GUI setup on every install, so this half is gated
         // against a short reviewed baseline of per-file meanings only.
         Box::new(const_within_crate::ConstWithinCrate),
+        // A compile-time read of host-jobs' per-request marker would enter sccache's key and
+        // turn every cached compile into a miss (native Rust rule, rules/cache_key_env.rs).
+        Box::new(cache_key_env::CacheKeyEnv),
         // The ORACLE-BEARING half, and the half the above is blind to by construction:
         // a constant with exactly ONE definition in the tree cannot contradict itself,
         // so a lone wrong value is invisible there forever. This one needs no inference
@@ -572,6 +605,15 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // turned into 8n on 64-bit. oleaut32's RecordCopy read every field past offset 0
         // from the wrong address; win32k's 16bpp transparent blit wrote 8x past its target.
         Box::new(byteptr_stride::ByteptrStride),
+        Box::new(marker_width::MarkerWidth),
+        // A constant-true `if 0 == 0 { break; }` with statements after it: they are dead and
+        // rustc is silent. scrrun's delete_folder stopped at its first directory entry and
+        // DeleteFolder failed on every non-empty folder.
+        Box::new(loop_const_exit::LoopConstExit),
+        // An extern `swprintf(buf, count, fmt, ...)` without `#[link_name = "_snwprintf"]`:
+        // the DLL's `swprintf` is the legacy (buf, fmt, ...), so the count becomes the format
+        // pointer. fusion's GetCachePath faulted reading 0x104.
+        Box::new(swprintf_iso_import::SwprintfIsoImport),
         // A win32k/user32 flag word (ulDirty_, DCXFlags, state, style, ...) masked with a raw
         // hex literal: a recalled number, invisible to verify_constants. DC_vPrepareDCsForBlit
         // tested DIRTY_TEXT as 0x8 (DIRTY_BACKGROUND) and SetPixel painted black.
@@ -805,6 +847,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // An off debug macro written `($($t:tt)*) => {{}}` compiles none of its arguments, so they
         // rot (65 stale calls behind one shared TRACE). Off forms forward to DBG_TYPECHECK.
         Box::new(swallowing_debug_macro::SwallowingDebugMacro),
+        // debug.h's UNIMPLEMENTED PRINTS under DBG=1 (and serialui's returns). 308 scaffolded
+        // preludes made it expand to nothing, and nine sites were `unimplemented!()`, which
+        // PANICS (usbaudio's unknown-descriptor path, three Cc entry points). Baseline: owed.
+        Box::new(silent_unimplemented::SilentUnimplemented),
         Box::new(variant_outptr::VariantOutptr),
         // `(*(x as *mut PFOO).read()).F` for the C's `((PFOO)x)->F`: the cast form of
         // scan_ptr_typedef_indirection. usetup's unattended language lookup used L"0000" as a
@@ -918,6 +964,33 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // shifted every BPB field. Baseline: freeldr's PNP_DOCK_INFO and ACPI_BIOS_DATA, whose
         // field offsets are identical either way (only trailing padding differs).
         Box::new(pack_drift::PackDrift),
+        // A hand-written prelude `const` (outside the port's generated blocks) whose value is not
+        // what the module's own C compiles to, asked of clang under the TU's real compile command
+        // on every built arch, modulo the declared width. The facts seal and `port macros` only
+        // see names the crate can NOT resolve, and scan_const_vs_island only sees the bindgen
+        // island (no `_HRESULT_TYPEDEF_(...)` macros), so the winhttp/uxtheme/winmm ports'
+        // transcribed S_OK/E_*/FOURCC_*/MEVT_* had no anchor (2026-12-05) -- the class of the 61
+        // invented stop codes and msvcrt's permuted `_tzset`. Pointer/struct/GUID values clang
+        // cannot make integers of are LISTED (`const-vs-clang unevaluable:`), never failed.
+        // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
+        Box::new(const_vs_clang::ConstVsClang),
+        // A hand-written `#[repr(C)]` struct/union whose size or field offsets differ from the
+        // same-named C record in the module's own TUs: clang's sizeof/offsetof through the
+        // const_vs_clang probe, against rustc's own size_of/offset_of! in a mirrored scratch
+        // crate (stable; private types included). scan_pack_drift only sees a LOST pack and
+        // hand-written structs are not island-checked, so upstream-sync checked oleaut32's 16
+        // SLTG structs by hand (2026-12-06). No C record / generic / bit-field / anonymous
+        // member: LISTED (`struct-vs-clang unevaluable:` / `no-c-match:`), never failed.
+        // Deferred: reads build-<arch>/compile_commands.json and runs cargo check per arch.
+        Box::new(struct_vs_clang::StructVsClang),
+        // An integer literal labelled with a constant's name (`= 0x4D014; // IOCTL_SCSI_EXECUTE_IN`,
+        // `0 /* SRB_SIMPLE_TAG_REQUEST */`) whose value is not that name's value in the module's
+        // own C, probed like scan_const_vs_clang. The model RECALLS famous values and the comment
+        // then certifies the wrong number: cdrom-rust's autorun sent IOCTL_SCSI_EXECUTE_IN as
+        // 0x4D014 (0x1B0011), usbhub3 had WdfExecutionLevelPassive = 1 (2) (2026-12-08). No seal
+        // sees it: the name is in a comment. Names the C does not declare are only counted.
+        // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
+        Box::new(comment_named_literals::CommentNamedLiterals),
         // A UTF-16 literal spelled as a byte string (`b"L\0i\0b\0..."`) and cast to a wide
         // pointer has alignment 1; any link change can move it to an odd address, which
         // ProbeForRead(.., sizeof(WCHAR)) rejects. ws2_32's L"LibraryPath" did exactly that
@@ -1057,6 +1130,18 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(match_arm_break::MatchArmBreak),
         Box::new(containing_record_value::ContainingRecordValue),
         Box::new(list_walk_offset::ListWalkOffset),
+        // A LIST_FOR_EACH_ENTRY_SAFE lowered with the plain walk's `cur = (*cur).next` AFTER
+        // the body freed the node: cabinet's free_folder spun every FCIFlushCabinet forever in
+        // heap bookkeeping (advpack's `files` winetest, Rust and C advpack alike). Baseline EMPTY.
+        Box::new(list_walk_freed_step::ListWalkFreedStep),
+        // `strcmp(a, b) != 0` for the C's `!strcmp(a, b)`, or `!strcmp(..)` kept verbatim (a
+        // BITWISE not in Rust): advpack's file_in_list extracted the files NOT asked for, and the
+        // first scan found the shape in 12 functions across 9 modules. Baseline EMPTY.
+        Box::new(cmp_polarity_vs_c::CmpPolarityVsC),
+        // `(blob as *const UCHAR).add(1)` for the C's `(const UCHAR *)(blob + 1)`: one byte
+        // instead of one struct. bcrypt's import_rsa_key read the exponent and modulus from
+        // inside the key-blob header, and every RSA private import failed (39 winetests).
+        Box::new(struct_step_vs_c::StructStepVsC),
         // `calloc(n, size_of::<OLECHAR>()) as *mut BSTR` for the C's `calloc(n, sizeof(*strs))`:
         // the element's element. wscript's Host_Echo overran its array on every multi-argument
         // Echo, dropped the second argument and crashed the host (modrun's cscript suite).
@@ -1117,6 +1202,17 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // such blobs, generated out of band, and a stale one hid every message table in the OS
         // (FormatMessage failed, notepad's error box read "5") behind green gates. Baseline EMPTY.
         Box::new(res_named_types::ResNamedTypes),
+        // A flipped crate's MAKEINTRESOURCE(ID*) naming an id its C module's .c/.cpp no longer
+        // name: upstream moved the resource (msgina/syssetup banners went to rosbrand.dll) and
+        // the Rust's LoadImage quietly returns NULL -- the logon dialog lost its banner with every
+        // gate green. Baseline EMPTY.
+        Box::new(res_id_vs_c::ResIdVsC),
+        // `SetWindowLongPtr(h, DWLP_USER, ((p as isize) as i32) as LPARAM)`: the C's (LONG_PTR)p
+        // read as LONG. Exact on i386, a truncated pointer on amd64/arm64 -- seven desk property
+        // pages stored their state that way. Baseline EMPTY.
+        Box::new(ptr_long_narrowed::PtrLongNarrowed),
+        // rshell's ResizeBorderDW: `(*p.GetAddressOf()) as *mut *mut _`, null as an out-pointer.
+        Box::new(deref_out_address::DerefOutAddress),
         // An index into a bindgen `__bindgen_padding_N` array to reach a member bindgen could
         // not name. Its element type is the generator's choice: a regeneration turned
         // THRDESKHEAD's [u64; 3] into [u8; 24], user32's `head.__bindgen_padding_0[2]` became one
@@ -1136,6 +1232,11 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // GetVersionEx) and version.cmake's (kernel32.dll's FILEVERSION, which Chrome reads). At
         // 42.x vs 10.0.22631 Chrome judged the OS unsupported and hung in crashpad. Baseline EMPTY.
         Box::new(nt_version_sync::NtVersionSync),
+        // `PSUBDEVICE(this)` in a multi-interface C++ class is the ISubdevice SUBOBJECT; cppapp
+        // workers wrote the primary interface's field for all 26 such casts in portcls, so ac97's
+        // topology never registered (amd64) and InstallSubdevice returned to 0 (i386, 0x1E).
+        // Baseline EMPTY.
+        Box::new(cpp_secondary_base_cast::CppSecondaryBaseCast),
         Box::new(wide_to_narrow_cast::WideToNarrowCast),
         Box::new(unterminated_c_literal::UnterminatedCLiteral),
         Box::new(strcmp_polarity_vs_c::StrcmpPolarityVsC),

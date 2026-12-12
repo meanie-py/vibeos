@@ -88,97 +88,43 @@ extern "system" {
 }
 
 // ---- file-scope preamble (translated) ----
+/// ksmedia.h's DEFINE_USB_TERMINAL_GUID(id): `0xDFF219E0 + (USHORT)id` in Data1. c2rust
+/// could not fold the addition and left all 13 terminal node types GUID_NULL, so no
+/// topology node matched a real terminal type (mixer controls went missing).
+const fn usb_terminal_guid(id: u16) -> GUID {
+    GUID {
+        Data1: 0xDFF219E0u32.wrapping_add(id as u32),
+        Data2: 0xF70F,
+        Data3: 0x11D0,
+        Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
+    }
+}
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub static mut NodeTypeMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeMicrophone: GUID = usb_terminal_guid(0x0201);
 
-pub static mut NodeTypeDesktopMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeDesktopMicrophone: GUID = usb_terminal_guid(0x0202);
 
-pub static mut NodeTypePersonalMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypePersonalMicrophone: GUID = usb_terminal_guid(0x0203);
 
-pub static mut NodeTypeOmmniMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeOmmniMicrophone: GUID = usb_terminal_guid(0x0204);
 
-pub static mut NodeTypeArrayMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeArrayMicrophone: GUID = usb_terminal_guid(0x0205);
 
-pub static mut NodeTypeProcessingArrayMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeProcessingArrayMicrophone: GUID = usb_terminal_guid(0x0206);
 
-pub static mut NodeTypeSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeSpeaker: GUID = usb_terminal_guid(0x0301);
 
-pub static mut NodeTypeHeadphonesSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeHeadphonesSpeaker: GUID = usb_terminal_guid(0x0302);
 
-pub static mut NodeTypeHMDA: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeHMDA: GUID = usb_terminal_guid(0x0303);
 
-pub static mut NodeTypeDesktopSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeDesktopSpeaker: GUID = usb_terminal_guid(0x0304);
 
-pub static mut NodeTypeRoomSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeRoomSpeaker: GUID = usb_terminal_guid(0x0305);
 
-pub static mut NodeTypeCommunicationSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeCommunicationSpeaker: GUID = usb_terminal_guid(0x0306);
 
-pub static mut NodeTypeSubwoofer: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
-};
+pub static mut NodeTypeSubwoofer: GUID = usb_terminal_guid(0x0307);
 
 pub static mut NodeTypeCapture: GUID = GUID {
     Data1: 0xfb6c4281 as ::core::ffi::c_uint,
@@ -694,7 +640,7 @@ pub unsafe extern "C" fn CountTopologyComponents(
                         NodeCount = NodeCount.wrapping_add(1);
                     } else {
                         DbgPrint(
-                            b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+                            b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
                             b"CountTopologyComponents\0" as *const u8 as *const i8,
                             b"drivers/usb/usbaudio/filter.c\0" as *const u8 as *const i8,
                             394i32,
@@ -1024,7 +970,9 @@ pub unsafe extern "C" fn BuildUSBAudioFilterTopology(
                         DescriptorCount = DescriptorCount.wrapping_add(1);
                         (*FilterDescriptor).NodeDescriptorsCount = (*FilterDescriptor).NodeDescriptorsCount.wrapping_add(1);
                     } else {
-                        unimplemented!();
+                        // filter.c: UNIMPLEMENTED, a DBG=1 notice; the descriptor walk continues.
+                        // `unimplemented!()` panicked the kernel on an unhandled descriptor subtype.
+                        ::win32macros_rust::UNIMPLEMENTED!();
                     }
 
                     CommonDescriptor = (CommonDescriptor as ULONG_PTR)
@@ -1233,7 +1181,9 @@ pub unsafe extern "C" fn BuildUSBAudioFilterTopology(
                         }
                         DescriptorCount = DescriptorCount.wrapping_add(1);
                     } else {
-                        unimplemented!();
+                        // filter.c: UNIMPLEMENTED, a DBG=1 notice; the descriptor walk continues.
+                        // `unimplemented!()` panicked the kernel on an unhandled descriptor subtype.
+                        ::win32macros_rust::UNIMPLEMENTED!();
                     }
 
                     CommonDescriptor = (CommonDescriptor as ULONG_PTR)
@@ -1358,7 +1308,7 @@ pub unsafe extern "system" fn CountTerminalUnits(
             }
         } else if (*Descriptor).bInterfaceSubClass as i32 == 0x03 {
             DbgPrint(
-                b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+                b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
                 b"CountTerminalUnits\0".as_ptr() as *const i8,
                 b"drivers/usb/usbaudio/filter.c\0".as_ptr() as *const i8,
                 1011i32,

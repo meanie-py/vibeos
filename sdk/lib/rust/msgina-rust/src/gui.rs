@@ -101,14 +101,8 @@ const WAIT_OBJECT_0_LOCAL: DWORD = 0; // WAIT_OBJECT_0 (avoid glob-import ambigu
 #[repr(C)]
 pub struct _DLG_DATA {
     pub pgContext: PGINA_CONTEXT,
-    pub hLogoBitmap: HBITMAP,
-    pub hBarBitmap: HBITMAP,
     pub hWndBarCtrl: HWND,
     pub BarCounter: u32,
-    pub LogoWidth: u32,
-    pub LogoHeight: u32,
-    pub BarWidth: u32,
-    pub BarHeight: u32,
 }
 pub type DLG_DATA = _DLG_DATA;
 pub type PDLG_DATA = *mut _DLG_DATA;
@@ -140,48 +134,99 @@ unsafe fn DlgData_Create(hwndDlg: HWND, pgContext: PGINA_CONTEXT) -> PDLG_DATA {
     p_dlg_data
 }
 
-unsafe fn DlgData_LoadBitmaps(pDlgData: PDLG_DATA) {
-    if pDlgData.is_null() {
+/// The banner and its animated line, shared by every dialog. Upstream 6ae2d5ab43f moved them
+/// out of msgina's resources (the old IDI_ROSLOGO/IDI_BAR are gone from msgina.rc, so the
+/// Rust's loads returned NULL and the logon dialogs drew no banner) into rosbrand.dll.
+pub static mut hBanner: HBITMAP = core::ptr::null_mut();
+pub static mut hBannerLine: HBITMAP = core::ptr::null_mut();
+const IDB_BRAND_BANNER: u16 = 100; // reactos/rosbrand.h
+const IDB_BRAND_BANNERLINE: u16 = 101;
+const SRCCOPY_ROP: u32 = 0x00CC_0020;
+
+unsafe fn LoadBrandingBitmaps() {
+    let hBrand = winlogon_sys::nt::LoadLibraryExW(w!("rosbrand.dll").as_ptr(), core::ptr::null_mut(), LOAD_LIBRARY_AS_DATAFILE);
+    if hBrand.is_null() {
         return;
     }
-
-    let mut bm: BITMAP = /* zero-init or uninit? */ core::mem::zeroed();
-
-    (*pDlgData).hLogoBitmap = LoadImageW(
-        (*(*pDlgData).pgContext).hDllInstance,
-        MAKEINTRESOURCEW!(IDI_ROSLOGO),
+    hBanner = LoadImageW(
+        hBrand as HINSTANCE,
+        MAKEINTRESOURCEW!(IDB_BRAND_BANNER),
+        IMAGE_BITMAP,
+        0,
+        0,
+        LR_CREATEDIBSECTION,
+    ) as HBITMAP;
+    hBannerLine = LoadImageW(
+        hBrand as HINSTANCE,
+        MAKEINTRESOURCEW!(IDB_BRAND_BANNERLINE),
         IMAGE_BITMAP,
         0,
         0,
         LR_DEFAULTCOLOR,
     ) as HBITMAP;
-    if !(*pDlgData).hLogoBitmap.is_null() {
-        GetObject!(
-            (*pDlgData).hLogoBitmap as *mut core::ffi::c_void,
-            core::mem::size_of::<BITMAP>() as i32,
-            &mut bm as *mut BITMAP as *mut core::ffi::c_void,
-        );
-        (*pDlgData).LogoWidth = bm.bmWidth as u32;
-        (*pDlgData).LogoHeight = bm.bmHeight as u32;
-    }
+    winlogon_sys::nt::FreeLibrary(hBrand);
+}
 
-    (*pDlgData).hBarBitmap = LoadImageW(
-        hDllInstance,
-        MAKEINTRESOURCEW!(IDI_BAR),
-        IMAGE_BITMAP,
-        0,
-        0,
-        LR_DEFAULTCOLOR,
-    ) as HBITMAP;
-    if !(*pDlgData).hBarBitmap.is_null() {
-        GetObject!(
-            (*pDlgData).hBarBitmap as *mut core::ffi::c_void,
-            core::mem::size_of::<BITMAP>() as i32,
-            &mut bm as *mut BITMAP as *mut core::ffi::c_void,
-        );
-        (*pDlgData).BarWidth = bm.bmWidth as u32;
-        (*pDlgData).BarHeight = bm.bmHeight as u32;
+/// WM_DRAWITEM for an owner-drawn banner control: blit the bitmap at the control's origin.
+pub unsafe fn DrawBrandingBitmap(DrawItem: LPDRAWITEMSTRUCT, BitmapHandle: *mut HBITMAP) -> BOOL {
+    if (*BitmapHandle).is_null() {
+        LoadBrandingBitmaps();
+        if (*BitmapHandle).is_null() {
+            return FALSE as BOOL;
+        }
     }
+    let hdcMem = CreateCompatibleDC((*DrawItem).hDC);
+    if hdcMem.is_null() {
+        return FALSE as BOOL;
+    }
+    let mut bm: BITMAP = core::mem::zeroed();
+    GetObject!(
+        *BitmapHandle as *mut core::ffi::c_void,
+        core::mem::size_of::<BITMAP>() as i32,
+        &mut bm as *mut BITMAP as *mut core::ffi::c_void,
+    );
+    let hOld = SelectObject(hdcMem, *BitmapHandle as HGDIOBJ);
+    BitBlt((*DrawItem).hDC, 0, 0, bm.bmWidth, bm.bmHeight, hdcMem, 0, 0, SRCCOPY_ROP);
+    SelectObject(hdcMem, hOld);
+    DeleteDC(hdcMem);
+    TRUE as BOOL
+}
+
+/// The status dialog's moving line: the bitmap rotated right by `*ScrollCounter` pixels
+/// (taken modulo its width here, so the caller just keeps adding).
+unsafe fn DrawScrollingBrandingBitmap(
+    DrawItem: LPDRAWITEMSTRUCT,
+    BitmapHandle: *mut HBITMAP,
+    ScrollCounter: *mut u32,
+) -> BOOL {
+    if (*BitmapHandle).is_null() {
+        LoadBrandingBitmaps();
+        if (*BitmapHandle).is_null() {
+            return FALSE as BOOL;
+        }
+    }
+    let mut bm: BITMAP = core::mem::zeroed();
+    if GetObjectW(
+        *BitmapHandle as *mut core::ffi::c_void,
+        core::mem::size_of::<BITMAP>() as i32,
+        &mut bm as *mut BITMAP as *mut core::ffi::c_void,
+    ) != core::mem::size_of::<BITMAP>() as i32
+        || bm.bmWidth <= 0
+    {
+        return FALSE as BOOL;
+    }
+    let hdcMem = CreateCompatibleDC((*DrawItem).hDC);
+    if hdcMem.is_null() {
+        return FALSE as BOOL;
+    }
+    *ScrollCounter %= bm.bmWidth as u32;
+    let off = *ScrollCounter as i32;
+    let hOld = SelectObject(hdcMem, *BitmapHandle as HGDIOBJ);
+    BitBlt((*DrawItem).hDC, off, 0, bm.bmWidth - off, bm.bmHeight, hdcMem, 0, 0, SRCCOPY_ROP);
+    BitBlt((*DrawItem).hDC, 0, 0, off, bm.bmHeight, hdcMem, bm.bmWidth - off, 0, SRCCOPY_ROP);
+    SelectObject(hdcMem, hOld);
+    DeleteDC(hdcMem);
+    TRUE as BOOL
 }
 
 unsafe fn DlgData_Destroy(hwndDlg: HWND) {
@@ -191,14 +236,6 @@ unsafe fn DlgData_Destroy(hwndDlg: HWND) {
     }
 
     SetWindowLongPtrW(hwndDlg, GWLP_USERDATA, 0);
-
-    if !(*pDlgData).hBarBitmap.is_null() {
-        DeleteObject((*pDlgData).hBarBitmap as HGDIOBJ);
-    }
-
-    if !(*pDlgData).hLogoBitmap.is_null() {
-        DeleteObject((*pDlgData).hLogoBitmap as HGDIOBJ);
-    }
 
     HeapFree(GetProcessHeap(), 0, pDlgData as LPVOID);
 }
@@ -289,7 +326,7 @@ unsafe fn SetWelcomeText(hWnd: HWND) {
     RegCloseKey(hKey);
 }
 
-unsafe fn AdjustStatusMessageWindow(hwndDlg: HWND, pDlgData: PDLG_DATA) {
+unsafe fn AdjustStatusMessageWindow(hwndDlg: HWND) {
     let hwndLogo = GetDlgItem(hwndDlg, IDC_ROSLOGO);
     let hwndBar = GetDlgItem(hwndDlg, IDC_BAR);
     let hwndLabel = GetDlgItem(hwndDlg, IDC_STATUS_MESSAGE);
@@ -303,12 +340,12 @@ unsafe fn AdjustStatusMessageWindow(hwndDlg: HWND, pDlgData: PDLG_DATA) {
     let mut bmBar: BITMAP = core::mem::zeroed();
 
     if GetObjectW(
-        (*pDlgData).hLogoBitmap as *mut core::ffi::c_void,
+        hBanner as *mut core::ffi::c_void,
         core::mem::size_of::<BITMAP>() as i32,
         &mut bmLogo as *mut _ as *mut core::ffi::c_void,
     ) == 0
         || GetObjectW(
-            (*pDlgData).hBarBitmap as *mut core::ffi::c_void,
+            hBannerLine as *mut core::ffi::c_void,
             core::mem::size_of::<BITMAP>() as i32,
             &mut bmBar as *mut _ as *mut core::ffi::c_void,
         ) == 0
@@ -419,8 +456,14 @@ unsafe extern "system" fn StatusDialogProc(
                 return 0 as INT_PTR;
             }
 
-            DlgData_LoadBitmaps(pDlgData);
-            if !(*pDlgData).hBarBitmap.is_null() {
+            // DIVERGES from upstream, which loads the bitmaps lazily on the first WM_DRAWITEM:
+            // the tests just below (start the bar timer; resize for CJK) ran before any
+            // WM_DRAWITEM, so on the first status dialog of a boot both saw NULL and the bar
+            // never moved. Load them here first.
+            if hBanner.is_null() || hBannerLine.is_null() {
+                LoadBrandingBitmaps();
+            }
+            if !hBannerLine.is_null() {
                 if SetTimer(hwndDlg, 1, 20, core::ptr::null_mut()) == 0 {
                     ERR!(b"SetTimer(IDT_BAR) failed: %d\n\0".as_ptr() as PCHAR, GetLastError());
                 } else {
@@ -428,13 +471,14 @@ unsafe extern "system" fn StatusDialogProc(
                 }
             }
 
-            AdjustStatusMessageWindow(hwndDlg, pDlgData);
+            AdjustStatusMessageWindow(hwndDlg);
             return 1 as INT_PTR;
         }
 
         WM_TIMER => {
-            if !pDlgData.is_null() && !(*pDlgData).hBarBitmap.is_null() {
-                (*pDlgData).BarCounter = ((*pDlgData).BarCounter + 7) % (*pDlgData).BarWidth;
+            if !pDlgData.is_null() && !hBannerLine.is_null() {
+                // Default bar width is 413 = 59*7; DrawScrollingBrandingBitmap takes it modulo.
+                (*pDlgData).BarCounter = (*pDlgData).BarCounter.wrapping_add(7);
                 InvalidateRect((*pDlgData).hWndBarCtrl, core::ptr::null_mut(), 0i32);
                 UpdateWindow((*pDlgData).hWndBarCtrl);
             }
@@ -444,31 +488,18 @@ unsafe extern "system" fn StatusDialogProc(
         WM_DRAWITEM => {
             let lpDis = lParam as LPDRAWITEMSTRUCT;
 
-            if (*lpDis).CtlID != IDC_BAR.try_into().unwrap() {
-                return 0 as INT_PTR;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as INT_PTR;
             }
-
-            if !pDlgData.is_null() && !(*pDlgData).hBarBitmap.is_null() {
-                let hdcMem: HDC;
-                let hOld: HGDIOBJ;
-                let off = (*pDlgData).BarCounter;
-                let iw = (*pDlgData).BarWidth;
-                let ih = (*pDlgData).BarHeight;
-
-                hdcMem = CreateCompatibleDC((*lpDis).hDC);
-                hOld = SelectObject(hdcMem, (*pDlgData).hBarBitmap as HGDIOBJ);
-                BitBlt((*lpDis).hDC, off as i32, 0, (iw - off) as i32, ih as i32, hdcMem, 0, 0, 0x00CC0020u32);
-                BitBlt((*lpDis).hDC, 0, 0, off as i32, ih as i32, hdcMem, (iw - off) as i32, 0, 0x00CC0020u32);
-                SelectObject(hdcMem, hOld);
-                DeleteDC(hdcMem);
-
-                return 1 as INT_PTR;
+            if (*lpDis).CtlID == IDC_BAR as UINT && !pDlgData.is_null() {
+                return DrawScrollingBrandingBitmap(lpDis, &raw mut hBannerLine, &mut (*pDlgData).BarCounter)
+                    as INT_PTR;
             }
             return 0 as INT_PTR;
         }
 
         WM_DESTROY => {
-            if !pDlgData.is_null() && !(*pDlgData).hBarBitmap.is_null() {
+            if !pDlgData.is_null() && !hBannerLine.is_null() {
                 KillTimer(hwndDlg, 1);
             }
             DlgData_Destroy(hwndDlg);
@@ -675,28 +706,17 @@ unsafe fn WelcomeDialogProc(
             if pDlgData.is_null() {
                 return 0;
             }
-            DlgData_LoadBitmaps(pDlgData);
             return 1;
         }
-        WM_PAINT => {
-            let mut ps: PAINTSTRUCT = core::mem::zeroed();
-            if !pDlgData.is_null() && !(*pDlgData).hLogoBitmap.is_null() {
-                BeginPaint(hwndDlg, core::ptr::addr_of_mut!(ps));
-                DrawStateW(
-                    ps.hdc,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    ((*pDlgData).hLogoBitmap as LPARAM).try_into().unwrap(),
-                    (0 as WPARAM).try_into().unwrap(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    DST_BITMAP,
-                );
-                EndPaint(hwndDlg, core::ptr::addr_of_mut!(ps));
+        WM_DRAWITEM => {
+            let lpDis = lParam as LPDRAWITEMSTRUCT;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as isize;
             }
-            return 1;
+            if (*lpDis).CtlID == IDC_BAR as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBannerLine) as isize;
+            }
+            return 0;
         }
         WM_DESTROY => {
             DlgData_Destroy(hwndDlg);
@@ -1041,6 +1061,14 @@ unsafe fn ChangePasswordDialogProc(
             SetFocus(GetDlgItem(hwndDlg, IDC_CHANGEPWD_OLDPWD));
             return 0;
         }
+        WM_DRAWITEM => {
+            let lpDis = lParam as LPDRAWITEMSTRUCT;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as isize;
+            }
+            // This dialog has no IDC_BAR.
+            return 0;
+        }
         WM_COMMAND => {
             let loword = (wParam & 0xFFFF) as u32;
             match loword {
@@ -1224,6 +1252,16 @@ unsafe fn LogOffDialogProc(
 ) -> INT_PTR {
     match uMsg {
         WM_INITDIALOG => return 1 as INT_PTR,
+        WM_DRAWITEM => {
+            let lpDis = lParam as LPDRAWITEMSTRUCT;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as INT_PTR;
+            }
+            if (*lpDis).CtlID == IDC_BAR as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBannerLine) as INT_PTR;
+            }
+            return 0;
+        }
         WM_COMMAND => {
             let cmd = ((wParam as u32) & 0xFFFF) as INT_PTR;
             if cmd == IDOK.try_into().unwrap() || cmd == IDCANCEL.try_into().unwrap() {
@@ -1309,6 +1347,14 @@ unsafe fn SecurityDialogProc(
             SetWelcomeText(hwndDlg);
             OnInitSecurityDlg(hwndDlg, lParam as PGINA_CONTEXT);
             1
+        }
+        WM_DRAWITEM => {
+            let lpDis = lParam as LPDRAWITEMSTRUCT;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as INT_PTR;
+            }
+            // This dialog has no IDC_BAR.
+            return 0;
         }
         WM_COMMAND => {
             match (wParam & 0xFFFF) as i32 {
@@ -1645,7 +1691,6 @@ unsafe fn LogonDialogProc(
             if pDlgData.is_null() {
                 return 0;
             }
-            DlgData_LoadBitmaps(pDlgData);
             SetWelcomeText(hwndDlg);
 
             let pgContext = (*pDlgData).pgContext;
@@ -1689,25 +1734,15 @@ unsafe fn LogonDialogProc(
 
             return 0; // FALSE – focus changed
         }
-        WM_PAINT => {
-            if !pDlgData.is_null() && !(*pDlgData).hLogoBitmap.is_null() {
-                let mut ps: PAINTSTRUCT = core::mem::zeroed();
-                BeginPaint(hwndDlg, &mut ps);
-                DrawStateW(
-                    ps.hdc,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    (*pDlgData).hLogoBitmap as isize,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    DST_BITMAP,
-                );
-                EndPaint(hwndDlg, &ps);
+        WM_DRAWITEM => {
+            let lpDis = lParam as LPDRAWITEMSTRUCT;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as isize;
             }
-            return 1;
+            if (*lpDis).CtlID == IDC_BAR as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBannerLine) as isize;
+            }
+            return 0;
         }
         WM_DESTROY => {
             DlgData_Destroy(hwndDlg);
@@ -1773,6 +1808,16 @@ unsafe fn LegalNoticeDialogProc(
             SetWindowTextW(hwndDlg, (*pLegalNotice).pszCaption);
             SetDlgItemTextW(hwndDlg, IDC_LEGALNOTICE_TEXT, (*pLegalNotice).pszText);
             return 1isize;
+        }
+        WM_DRAWITEM => {
+            let lpDis = lParam as LPDRAWITEMSTRUCT;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as isize;
+            }
+            if (*lpDis).CtlID == IDC_BAR as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBannerLine) as isize;
+            }
+            return 0;
         }
         WM_COMMAND => {
             match (wParam as usize & 0xFFFF) as u16 {
@@ -2028,8 +2073,6 @@ unsafe fn UnlockDialogProc(
             if pDlgData.is_null() {
                 return 0;
             }
-
-            DlgData_LoadBitmaps(pDlgData);
             SetWelcomeText(hwndDlg);
             SetLockMessage(hwndDlg, IDC_UNLOCK_MESSAGE, (*pDlgData).pgContext);
             SetDlgItemTextW(
@@ -2046,25 +2089,13 @@ unsafe fn UnlockDialogProc(
             return 0;
         }
 
-        WM_PAINT => {
-            if !pDlgData.is_null() && !(*pDlgData).hLogoBitmap.is_null() {
-                let mut ps = core::mem::zeroed::<PAINTSTRUCT>();
-                BeginPaint(hwndDlg, &mut ps);
-                DrawStateW(
-                    ps.hdc,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    ((*pDlgData).hLogoBitmap as LPARAM).try_into().unwrap(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    DST_BITMAP,
-                );
-                EndPaint(hwndDlg, &ps);
+        WM_DRAWITEM => {
+            let lpDis = lParam as LPDRAWITEMSTRUCT;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as INT_PTR;
             }
-            return 1;
+            // This dialog has no IDC_BAR.
+            return 0;
         }
 
         WM_DESTROY => {
@@ -2148,30 +2179,17 @@ unsafe fn LockedDialogProc(
             if pDlgData.is_null() {
                 return 0;
             }
-            DlgData_LoadBitmaps(pDlgData);
             SetWelcomeText(hwndDlg);
             SetLockMessage(hwndDlg, IDC_LOCKED_MESSAGE, (*pDlgData).pgContext);
             return 1;
         }
-        WM_PAINT => {
-            if !pDlgData.is_null() && !(*pDlgData).hLogoBitmap.is_null() {
-                let mut ps: PAINTSTRUCT = core::mem::zeroed();
-                BeginPaint(hwndDlg, &mut ps);
-                DrawStateW(
-                    ps.hdc,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    ((*pDlgData).hLogoBitmap as LPARAM).try_into().unwrap(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    DST_BITMAP,
-                );
-                EndPaint(hwndDlg, &ps);
+        WM_DRAWITEM => {
+            let lpDis = lParam as LPDRAWITEMSTRUCT;
+            if (*lpDis).CtlID == IDC_ROSLOGO as UINT {
+                return DrawBrandingBitmap(lpDis, &raw mut hBanner) as isize;
             }
-            return 1;
+            // This dialog has no IDC_BAR.
+            return 0;
         }
         WM_DESTROY => {
             DlgData_Destroy(hwndDlg);

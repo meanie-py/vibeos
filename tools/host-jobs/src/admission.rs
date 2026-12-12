@@ -35,6 +35,17 @@ impl Policy {
     }
 }
 pub fn estimate(kind: &str, args: &[OsString], root: &Path, key: &str) -> io::Result<usize> {
+    estimate_with(kind, args, root, key, true)
+}
+
+/// `estimate`, optionally ignoring the learned profile (the kind's default alone).
+pub fn estimate_with(
+    kind: &str,
+    args: &[OsString],
+    root: &Path,
+    key: &str,
+    use_profile: bool,
+) -> io::Result<usize> {
     let rust = args
         .iter()
         .any(|a| a == "--crate-name" || a == "tools.artifact_executor")
@@ -55,8 +66,12 @@ pub fn estimate(kind: &str, args: &[OsString], root: &Path, key: &str) -> io::Re
     if explicit {
         return Ok(floor);
     }
-    let learned = profiles::load_peak(&root.join("memory-profiles"), key)?
-        .map(|peak| peak.saturating_add(peak / 4).saturating_add(64 * MIB));
+    let learned = if use_profile {
+        profiles::load_peak(&root.join("memory-profiles"), key)?
+    } else {
+        None
+    }
+    .map(|peak| peak.saturating_add(peak / 4).saturating_add(64 * MIB));
     // A matched profile is this command's own measured peak over its last runs, so it
     // replaces the kind's guess: the 6 GiB lint floor held tonight's queue to four
     // concurrent pytest/ruff jobs whose real RSS was a few MiB (2026-12-08). Except cargo and
@@ -134,9 +149,104 @@ pub fn admits(
 ) -> bool {
     reserved == 0 || fits(request, reserved, unconsumed, policy, available)
 }
+/// Backfill behind an AGED head that is blocked on memory but would fit an idle host
+/// (`oversize` false). The head cannot start until running jobs hand back what they reserved
+/// and do not use, so a later job may start now as long as the head, plus everything already
+/// backfilled behind it, plus this job, still fits what the host will have then: `available`
+/// with the running jobs' consumed memory returned, less headroom, and within the budget.
+/// Backfill therefore never delays the head. Before this, an aged head stopped the
+/// dispatcher outright: on 2026-12-09 a 17.4 GiB lint waiting on another lint's 17.4 GiB
+/// reservation (3.6 GiB actually resident) held 60 jobs, 256 MiB compiles included, with 1
+/// of 18 slots in use and ~31 GiB free.
+pub fn backfills(
+    request: usize,
+    head: usize,
+    behind_head: usize,
+    reserved: usize,
+    unconsumed: usize,
+    policy: Policy,
+    available: usize,
+) -> bool {
+    let need = request.saturating_add(head).saturating_add(behind_head);
+    let idle = available
+        .saturating_add(reserved.saturating_sub(unconsumed))
+        .saturating_sub(policy.headroom);
+    fits(request, reserved, unconsumed, policy, available)
+        && need <= idle
+        && need
+            <= policy
+                .budget
+                .saturating_sub(reserved.saturating_sub(behind_head))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The 2026-12-09 stall, in GiB: budget 43, headroom 6, one lint reserving 17 with 3.5
+    /// resident, 32 available, an aged 17 lint at the head.
+    #[test]
+    fn backfill_behind_a_memory_blocked_head_never_delays_it() {
+        let p = Policy {
+            budget: 43,
+            headroom: 6,
+        };
+        let (reserved, unconsumed, available, head) = (17, 13, 32, 17);
+        assert!(
+            !admits(head, reserved, unconsumed, p, available),
+            "the head is blocked"
+        );
+        assert!(
+            !oversize(head, reserved, unconsumed, p, available),
+            "but fits an idle host"
+        );
+        // idle = 32 + (17 - 13) - 6 = 30, so 13 may go in front of the head.
+        assert!(backfills(1, head, 0, reserved, unconsumed, p, available));
+        assert!(backfills(4, head, 8, reserved, unconsumed, p, available));
+        assert!(
+            !backfills(4, head, 10, reserved, unconsumed, p, available),
+            "head would no longer fit"
+        );
+        // It must also fit NOW.
+        assert!(!backfills(14, 1, 0, reserved, unconsumed, p, available));
+        // And the budget counts the head's claim too.
+        let tight = Policy {
+            budget: 30,
+            headroom: 6,
+        };
+        assert!(!backfills(
+            4, head, 0, reserved, unconsumed, tight, available
+        ));
+    }
+
+    /// Across dispatches: each earlier backfill is now a RUNNING job, and the dispatcher
+    /// seeds `behind_head` with every reservation admitted since the head arrived. A stream
+    /// of 1 GiB jobs, each harmless alone, stops once the total would delay the head.
+    #[test]
+    fn a_stream_of_small_backfills_cannot_starve_the_head() {
+        let p = Policy {
+            budget: 43,
+            headroom: 6,
+        };
+        let (mut reserved, unconsumed, mut available, head) = (17, 13, 32, 17);
+        let mut since_head = 0;
+        let mut admitted = 0;
+        for _dispatch in 0..100 {
+            if !backfills(1, head, since_head, reserved, unconsumed, p, available) {
+                break;
+            }
+            // The backfill starts and becomes resident: 1 reserved, all of it consumed.
+            reserved += 1;
+            available -= 1;
+            since_head += 1;
+            admitted += 1;
+        }
+        // Memory would allow 13 (idle = 32 + (17 - 13) - 6 = 30, less the 17 head), but the
+        // budget binds first: 43 - 17 (the running lint) = 26 for the head and its backfills.
+        assert_eq!(admitted, 9);
+        // When the blocking lint ends (17 reserved, 4 resident), the head fits at once.
+        let (reserved, unconsumed, available) = (reserved - 17, unconsumed - 13, available + 4);
+        assert!(fits(head, reserved, unconsumed, p, available));
+    }
+
     #[test]
     fn a_request_too_big_for_the_box_runs_alone_rather_than_never() {
         let p = Policy {

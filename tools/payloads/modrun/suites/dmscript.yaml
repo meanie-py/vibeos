@@ -1,0 +1,43 @@
+# dmscript (dll/directx/wine/dmscript -> dmscript-rust). Grades every class DllGetClassObject
+# serves: the script, the script track and the eight create_unimpl_instance stubs (every
+# IID, aggregation, LockServer, a NULL out-pointer the stubs never touch, and the IIDs other
+# than IClassFactory that leave *ppv alone), the script's QueryInterface table through all
+# three of its interfaces, the IDirectMusicScript stubs (a VARIANT and the track's
+# REFERENCE_TIMEs passed by value, which the i386 callee pops), Get/SetDescriptor,
+# ParseDescriptor, and the hand-rolled RIFF walker in IPersistStream::Load: the full form
+# (header, versions, language, source, guid, category, every UNFO name chunk, an unknown LIST,
+# an unknown chunk, a nested container handed to a fake loader that prints the descriptor and
+# stream position it gets, with GetObject succeeding and failing), a wrong form, a bare chunk,
+# a header-only RIFF, a truncated one, an odd-sized chunk, an unknown and an UNFO list. Every
+# Load/Parse runs on a probe stream that logs each Seek and Clone. Then the script track's
+# QueryInterface, parameter table and stubs. The descriptor and stream helpers are dmusic's
+# dmobject.c, which dmscript keeps C, so they are the same code in both variants.
+# One probe (probes/dmscript.c), staged twice: as dmscript_c.exe it loads the pre-flip C
+# (dmscript_c.dll, from c_oracle.cmake) beside it, under any other name the system
+# dmscript.dll. Both print values only, so the outputs must match byte for byte.
+module: dmscript
+variants:
+  c: '%SystemRoot%\bin\modrun\dmscript_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dmscript_probe.exe'
+ninja: [dmscript_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dmscript-{arch}.exe', dest: bin/modrun/dmscript_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dmscript-{arch}.exe', dest: bin/modrun/dmscript_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dmscript/dmscript_c.dll', dest: bin/modrun/dmscript_c.dll}
+cases:
+  - id: logic
+    expect: ['dmscript create hr=00000000', 'probe done']
+    timeout: 180
+  # Plus the inputs the C cannot survive, in order: an unknown LIST smaller than its own type
+  # field (the C's skip is a size_t, so it seeks back 4 bytes on 64-bit and forward 4G on
+  # i386; the Rust seeks forward 4G everywhere), a 32-byte GUID chunk read over guidObject
+  # into guidClass, a Load from an empty stream (the C switches on an uninitialized chunk
+  # header), then a nested RIFF in a stream with no IDirectMusicGetLoader, where the C calls
+  # GetLoader through NULL, then NULL out-pointers (CreateInstance, QueryInterface,
+  # DllGetClassObject). The Rust bounds each descriptor read to its field, treats the missing
+  # loader as the GetObject failure the C already logs and steps over, and returns E_POINTER.
+  - id: invalid
+    args: invalid
+    expect: ['dmscript create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "the C oracle reads an uninitialized chunk header on an empty stream (script.c:253/262), calls GetLoader through a NULL IDirectMusicGetLoader for a nested RIFF (script.c:344-346), and dereferences NULL out-pointers (script.c:495, scripttrack.c:322, script.c:57, scripttrack.c:54, dmscript_main.c:141)"

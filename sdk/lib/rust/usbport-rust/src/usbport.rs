@@ -2763,6 +2763,30 @@ pub unsafe extern "system" fn USBPORT_MapTransfer(
             core::ptr::addr_of_mut!((*Endpoint).EndpointOldIrql),
         );
 
+        // Invariant (not in the C): a transfer is mapped, and so linked onto TransferList,
+        // exactly ONCE in its life. A second map is the -smp 2 FlushMapTransfers double-pop
+        // (see that function): it links the transfer twice and the stale link outlives its
+        // free. Checked and set under EndpointSpinLock, so two concurrent maps of the same
+        // transfer (same Endpoint) serialize here and the second always sees the mark. It
+        // stops loudly AT the double map, instead of a freed-pool read minutes later.
+        const TRANSFER_FLAG_ON_TRANSFER_LIST: ULONG = 0x0001_0000; // usbport-rust only
+        if (*Transfer).Flags & TRANSFER_FLAG_ON_TRANSFER_LIST != 0 {
+            DbgPrint(
+                b"[USBPORT] DOUBLE-MAP: Transfer %p mapped twice (Endpoint %p)\n\0".as_ptr()
+                    as PCSTR,
+                Transfer,
+                Endpoint,
+            );
+            KeBugCheckEx(
+                BUGCODE_USB_DRIVER,
+                0xD0B1E,
+                Transfer as ULONG_PTR,
+                Endpoint as ULONG_PTR,
+                0,
+            );
+        }
+        (*Transfer).Flags |= TRANSFER_FLAG_ON_TRANSFER_LIST;
+
         USBPORT_SplitTransfer(FdoDevice, Endpoint, Transfer, core::ptr::addr_of_mut!(List));
 
         while !IsListEmpty(core::ptr::addr_of_mut!(List)) {
@@ -2814,6 +2838,17 @@ pub unsafe extern "system" fn USBPORT_MapTransfer(
         );
     }
 
+    // This transfer is done with DeviceObject->Queue.Wcb (the HAL read its context before
+    // calling here): release it, and map whatever queued meanwhile. See FlushMapTransfers.
+    KeAcquireSpinLockAtDpcLevel(
+        core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+    );
+    (*FdoExtension).MapTransferBusy = 0;
+    KeReleaseSpinLockFromDpcLevel(
+        core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+    );
+    USBPORT_FlushMapTransfers(FdoDevice);
+
     return DeallocateObjectKeepRegisters;
 }
 
@@ -2839,9 +2874,49 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
     KeRaiseIrql(DISPATCH_LEVEL as KIRQL, core::ptr::addr_of_mut!(OldIrql));
 
     while TRUE != 0 {
+        // DIVERGES FROM THE C, which pops MapTransferList under nothing but the raised IRQL:
+        // a uniprocessor assumption. The producer (USBPORT_QueueActiveUrbToEndpoint, queue.c)
+        // inserts under MapTransferSpinLock and three callers flush, so on SMP two
+        // CPUs could read the SAME head: both RemoveHeadList (the second pops a transfer that
+        // is then never mapped) and both AllocateAdapterChannel it, so USBPORT_MapTransfer
+        // InsertTailList'ed one transfer onto Endpoint->TransferList TWICE. The stale link
+        // outlived the transfer's single unlink and free, and the next TransferList walk read
+        // freed pool -- caught by SPECIALPOOL=usbp in USBPORT_EndpointHasQueuedTransfers
+        // (amd64-bios -smp 2, farm boot 43 of 185, 2026-12-05), and the cross-linked-list hang
+        // and garbage-Flink panic before it. Held only around the pop, never across
+        // AllocateAdapterChannel: its callback (USBPORT_MapTransfer) takes EndpointSpinLock.
+        KeAcquireSpinLockAtDpcLevel(
+            core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+        );
         MapTransferList = core::ptr::addr_of_mut!((*FdoExtension).MapTransferList) as PLIST_ENTRY;
 
-        if IsListEmpty(core::ptr::addr_of_mut!((*FdoExtension).MapTransferList)) {
+        // DIVERGES FROM THE C (second half of the same SMP hole): one transfer at a time may
+        // own the FDO's wait block. AllocateAdapterChannel is IoAllocateAdapterChannel, which
+        // writes the transfer into DeviceObject->Queue.Wcb -- ONE block per device object --
+        // before asking the HAL for the channel. Two outstanding allocations on the same FDO
+        // share it: CPU B stores T2 into the block while CPU A's allocation is mid-dispatch,
+        // A's callback maps T2, B's request (the same block, queued because A holds the
+        // channel) later maps T2 AGAIN and T1 is never mapped. The lock above serialized the
+        // POP but not this. Two usb-storage disks on one xHCI hit it in ~200 s at -smp 2
+        // (usbstorm, BUGCODE_USB_DRIVER 0xD0B1E, 2026-12-10). So: MapTransferBusy is set
+        // when a transfer is popped for mapping and cleared by USBPORT_MapTransfer when it
+        // has finished with it, and that callback runs the next flush itself -- the chain
+        // continues from inside the HAL's own dispatch, which queues the next allocation
+        // behind the channel it still holds and runs it from IoFreeAdapterChannel's loop.
+        // A flusher that finds the flag set leaves: the owner's chain will see its transfer,
+        // because the flag and the list are both under MapTransferSpinLock.
+        // Upstream ReactOS's usbport.c has the same loop: it issues one AllocateAdapterChannel
+        // per popped transfer on the same FdoDevice without waiting for the callback. That only
+        // holds on a uniprocessor, where a bus-master adapter calls back synchronously inside
+        // the call; one outstanding allocation per device object is the Windows contract (the
+        // block lives in the DEVICE_OBJECT), so this serializes in the driver, not the I/O
+        // manager.
+        if (*FdoExtension).MapTransferBusy != 0
+            || IsListEmpty(core::ptr::addr_of_mut!((*FdoExtension).MapTransferList))
+        {
+            KeReleaseSpinLockFromDpcLevel(
+                core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+            );
             KeLowerIrql(OldIrql);
             return;
         }
@@ -2852,6 +2927,10 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
             )) as *mut USBPORT_TRANSFER as PUSBPORT_TRANSFER;
 
         RemoveHeadList(MapTransferList);
+        (*FdoExtension).MapTransferBusy = 1;
+        KeReleaseSpinLockFromDpcLevel(
+            core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+        );
 
         Mdl = (*(*Transfer).Urb).__bindgen_anon_1.UrbControlTransfer.TransferBufferMDL;
         TransferBufferLength = (*Transfer).TransferParameters.TransferBufferLength as SIZE_T;
@@ -2879,10 +2958,24 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
                 );
             } else {
             };
+            // The callback will never run for this transfer, so nobody else releases the
+            // wait block: release it here and try the next one, as the C's loop would.
+            KeAcquireSpinLockAtDpcLevel(
+                core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+            );
+            (*FdoExtension).MapTransferBusy = 0;
+            KeReleaseSpinLockFromDpcLevel(
+                core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+            );
+            continue;
         }
+
+        // The allocation owns the wait block until USBPORT_MapTransfer releases it, and that
+        // callback continues the flush (synchronously, inside the call above, or later from
+        // the HAL's channel queue). Popping another here would reuse the block under it.
+        break;
     }
 
-    #[allow(unreachable_code)]
     KeLowerIrql(OldIrql);
 }
 

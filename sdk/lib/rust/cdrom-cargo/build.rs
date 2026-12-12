@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
-        "x86_64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
-        "aarch64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
+        "x86" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
+        "x86_64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
+        "aarch64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "engine:wdmguid", "engine:uuid", "engine:ioevent", "-Wl,--whole-archive", "body", "-Wl,--no-whole-archive", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
         _ => unreachable!(),
     };
 
@@ -54,7 +54,6 @@ fn main() {
     link
         .rust_staticlib("cdrom-rust")
         .rust_user_target()
-        .c_from_compile_db("cdrom_shims", &["drivers/storage/class/cdrom/guid.c", "drivers/storage/class/cdrom/rust_dbgprint_shim.c"])
         .rc("drivers/storage/class/cdrom/cdrom.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("sdk/lib/drivers/wdfldr/wdfldr.spec", "wdfldr.sys", "wdfldr")
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")

@@ -61,6 +61,25 @@ def warn_if_tmp_output(output: str | None) -> None:
         )
 
 
+def refuse_tmp_bank(bank: Path) -> None:
+    """Refuse a paid run whose response bank is in a temp dir.
+
+    The bank is the canonical copy of every paid response, so on /tmp a reboot or
+    tmp-reaping deletes work that was paid for, and nothing says so until a retry
+    bills it again. `-o /tmp/...` only warns (the bank still holds the output);
+    this is the case where no durable copy would exist at all. Tests that archive
+    into tmp_path set RUSTCONV_ALLOW_TMP_BANK=1.
+    """
+    if os.environ.get("RUSTCONV_ALLOW_TMP_BANK") == "1" or not _is_under_tmp(bank):
+        return
+    raise RuntimeError(
+        f"rustconv: refusing a paid run whose response bank is in a temp dir: {bank}\n"
+        "  The bank is the only durable copy of paid output; /tmp is wiped on reboot.\n"
+        "  fix: unset RUSTCONV_RESPONSES_DIR (default: tools/rustconv/.responses) or point\n"
+        "  it at a durable path such as ~/vibeos-rust-staging/responses."
+    )
+
+
 class ResponseSink:
     """A single open file that the streaming loop writes deltas into, flushing
     each one so the bytes are on disk before the next delta arrives."""
@@ -92,6 +111,7 @@ class RunArchive:
     response as it streams. Survives kills, reboots, and tmp-reaping."""
 
     def __init__(self, label: str, model: str, target: str):
+        refuse_tmp_bank(RUSTCONV_RESPONSES_DIR)
         ts = datetime.now().strftime("%Y%m%d-%H%M%S")
         self.dir = RUSTCONV_RESPONSES_DIR / f"{ts}-{_slug(label)}-run-{uuid.uuid4().hex[:12]}"
         self.dir.mkdir(parents=True, exist_ok=False)

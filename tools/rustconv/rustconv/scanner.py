@@ -1312,11 +1312,32 @@ def _resolve_known_preproc(
             i += 1
             continue  # bail → verbatim
         endif_idx = j - 1
-        then_body = lines[i + 1 : (else_idx if else_idx is not None else endif_idx)]
-        else_body = lines[else_idx + 1 : endif_idx] if else_idx is not None else []
+        then_end = else_idx if else_idx is not None else endif_idx
+        then_body = lines[_past_directive_comment(lines, i, then_end) : then_end]
+        else_body = (
+            lines[_past_directive_comment(lines, else_idx, endif_idx) : endif_idx]
+            if else_idx is not None
+            else []
+        )
         out.extend(then_body if cond else else_body)
-        i = j
+        i = _past_directive_comment(lines, endif_idx, n)
     return "\n".join(out)
+
+
+def _past_directive_comment(lines: list[str], at: int, limit: int) -> int:
+    """The first line after directive `at` that is not the tail of a comment it opens.
+
+    Dropping only the directive line orphans the rest of a block comment that starts on it:
+    devenum's `#ifdef __REACTOS__ /* parent is used ... \n ... enforces access */` left
+    `KEY_CREATE_SUB_KEY on a registry that enforces access */` in the body as if it were C,
+    in front of the model."""
+    masked = re.sub(r"/\*.*?\*/", "", lines[at])
+    if "/*" not in masked:
+        return at + 1
+    for k in range(at + 1, limit):
+        if "*/" in lines[k]:
+            return k + 1
+    return at + 1  # unterminated before the arm ends -- leave the text alone
 
 
 # `#define NAME(a, b) ...` — name, parameter list, first body line. Function-like only:
@@ -1951,7 +1972,7 @@ def scan_file(path: Path, *, force_cpp: bool = False, _resolve_reactos: bool = F
         fewer = retry.preamble_swallowed_functions < result.preamble_swallowed_functions
         if (fewer or len(lost - again) < len(lost)) and have <= again:
             return retry
-        return _scan_live(path, live, result, lost)
+        return _scan_live(path, live, result, lost, swallowed=True)
     if not lost:
         return result
     retry = _scan_file(path, force_cpp=False, _resolve_reactos=True, _local_renames=renames)
@@ -1989,13 +2010,21 @@ def _scan_switches(path: Path, raw: str) -> tuple[dict[str, int], frozenset[str]
     return pinned, off
 
 
-def _scan_live(path: Path, live: str, result: ScanResult, lost: set[str]) -> ScanResult:
+def _scan_live(
+    path: Path, live: str, result: ScanResult, lost: set[str], *, swallowed: bool = False
+) -> ScanResult:
     """Last resort for a definition still lost: scan the LIVE text, every never-compiled line
     blank (line numbers kept). The `__REACTOS__` resolution only decides plain
     `#ifdef __REACTOS__` arms; calc's winmain.c splits `_tWinMain`'s header across
     `#if defined(__GNUC__) && !defined(__REACTOS__)`, which dead_regions evaluates and the
     resolver does not. Taken only when it recovers a lost definition and drops none."""
-    if not lost:
+    # `swallowed`: nothing is lost but function bodies sit in the preamble. jscript's
+    # global.c gives hex_to_int three heads across `#ifdef __REACTOS__` / `#ifdef __clang__`
+    # arms; the `__REACTOS__` resolution leaves the `__clang__` split, every later function
+    # stayed inside one ERROR node, and the 21K-char "file scope" Haiku was handed came back
+    # as three version constants -- the preamble pass failed twice and the file never
+    # assembled. The live text decides `__clang__` the way the build does.
+    if not lost and not swallowed:
         return result
     # With the dead arm blank, its `#if`/`#else`/`#endif` lines only split the surviving
     # header from its body for tree-sitter; blank them too (line numbers kept).
@@ -2011,10 +2040,109 @@ def _scan_live(path: Path, live: str, result: ScanResult, lost: set[str]) -> Sca
         lambda m: m[1] + ";" if m[1].count("(") == m[1].count(")") else m[0],
         live,
     )
+    # The same at FILE scope, but only for a function-like macro this file #defines:
+    # vartype.c's `SIMPLE(double, BYTE, VarR8FromUI1)` lines each expand to a whole
+    # definition, carry no `;`, and folded the hand-written `RETTYP _VarR8FromCy(..) {..}`
+    # after them into one "function" named RETTYP. A bare `Name(args)` at column 0 is
+    # otherwise very often a real header whose return type is on the line above, so the
+    # name must be a macro of this file -- never a guess from the shape alone.
+    local_macros = {m[1] for m in FN_MACRO_RE.finditer(live)}
+    if local_macros:
+        live = re.sub(
+            r"(?m)^([A-Za-z_]\w*\s*\([^;{}\n]*\))[ \t]*$",
+            lambda m: (
+                m[1] + ";"
+                if m[1].count("(") == m[1].count(")")
+                and m[1].split("(", 1)[0].strip() in local_macros
+                else m[0]
+            ),
+            live,
+        )
     retry = _scan_file(path, force_cpp=False, _resolve_reactos=False, _text=live)
-    have = {f.name for f in result.functions}
+    # "Drops none" counts only REAL definitions. cdrom's shim declares
+    # `CdromRustScratchBufferAllocate(#if _M_IX86 ..) __asm__("..@4"); #else ..); #endif` --
+    # both arms live, no module pins the arch -- and the plain scan glues the doubled
+    # parameter list onto the NEXT function, reporting its body under the prototype's name.
+    # Requiring that phantom in the retry refused the scan that recovers the real
+    # CdromRustScratchAllocatePartialMdl, and translate refused the TU.
+    # Only REAL definitions must survive: the broken scan's phantom (vartype's "RETTYP",
+    # a macro name read as a function) is exactly what the retry exists to drop.
+    from .c_defs import c_functions
+
+    have = {f.name for f in result.functions} & c_functions(live)
     again = {f.name for f in retry.functions}
-    return retry if len(lost - again) < len(lost) and have <= again else result
+    better = len(lost - again) < len(lost) or (
+        swallowed and retry.preamble_swallowed_functions < result.preamble_swallowed_functions
+    )
+    return retry if better and have <= again else result
+
+
+_BARE_MACRO_LINE = re.compile(r"(?m)^[ \t]*[A-Z_][A-Z0-9_]*[ \t]*$")
+
+
+def _blank_bare_member_macros(raw: str) -> str:
+    """Blank a struct/union member list's bare X-macro line (`ALL_WGL_FUNCS` alone, expanded
+    by a local USE_GL_FUNC into member declarations). Tree-sitter cannot parse it, and its
+    error recovery ate wine-11.23 wined3d_gl.h's NEXT functions: wined3d_gl_mag_filter and
+    wined3d_gl_min_mip_filter vanished from `port macros`, 9 E0425s in d3dwine. Only an
+    aggregate's own brace level is touched -- the same line as a STATEMENT in a function
+    body (adapter_gl.c) is body text the translation needs. Length-preserving, so every
+    line/byte coordinate below is unchanged."""
+    if not _BARE_MACRO_LINE.search(raw):
+        return raw
+    # Brace stack over code (comments, strings and preprocessor lines skipped): for each
+    # `{`, whether the text since the previous `;`/`{`/`}` names struct/union with no `(`
+    # and no `=` -- `static inline struct foo *f(void) {` is a function body and
+    # `static const struct foo table[] = {` an initializer whose X-macro rows are DATA.
+    aggregate_spans: list[tuple[int, int]] = []
+    stack: list[tuple[int, bool]] = []
+    head_start = 0
+    i, n = 0, len(raw)
+    while i < n:
+        c = raw[i]
+        if raw.startswith("/*", i):
+            j = raw.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        at_line_start = raw[raw.rfind("\n", 0, i) + 1 : i].strip() == ""
+        if raw.startswith("//", i) or (c == "#" and at_line_start):
+            # to end of line, following backslash continuations
+            while i < n and raw[i] != "\n":
+                if raw[i] == "\\" and i + 1 < n and raw[i + 1] == "\n":
+                    i += 1
+                i += 1
+            continue
+        if c in "\"'":
+            j = i + 1
+            while j < n and raw[j] != c and raw[j] != "\n":
+                j += 2 if raw[j] == "\\" else 1
+            i = j + 1
+            continue
+        if c == "{":
+            head = raw[head_start:i]
+            named = re.search(r"\b(struct|union)\b", head) is not None
+            stack.append((i, named and not set("(=") & set(head)))
+            head_start = i + 1
+        elif c == "}":
+            if stack:
+                start, agg = stack.pop()
+                if agg:
+                    aggregate_spans.append((start, i))
+            head_start = i + 1
+        elif c == ";":
+            head_start = i + 1
+        i += 1
+    if not aggregate_spans:
+        return raw
+
+    def in_aggregate(pos: int) -> bool:
+        # C nests no function body inside a struct, so any enclosing aggregate is innermost.
+        return any(s0 < pos < e0 for s0, e0 in aggregate_spans)
+
+    def blank(m: re.Match) -> str:
+        return " " * len(m.group()) if in_aggregate(m.start()) else m.group()
+
+    return _BARE_MACRO_LINE.sub(blank, raw)
 
 
 def _scan_file(
@@ -2040,6 +2168,7 @@ def _scan_file(
         lambda m: " " * len(m.group()),
         raw,
     )
+    raw = _blank_bare_member_macros(raw)
     is_cpp = force_cpp or path.suffix.lower() in _CPP_SUFFIXES
     is_header_c = not is_cpp and path.suffix.lower() == ".h"
     if is_cpp:

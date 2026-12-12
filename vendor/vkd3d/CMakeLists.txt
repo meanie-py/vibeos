@@ -10,6 +10,7 @@ include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/include/private
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/vkd3d
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/vkd3d-shader
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/vkd3d-utils
     ${CMAKE_CURRENT_BINARY_DIR})
 
 remove_definitions(-D_WIN32_WINNT=0x502 -DWINVER=0x502)
@@ -32,7 +33,7 @@ list(APPEND SOURCE
     libs/vkd3d-common/debug.c
     libs/vkd3d-common/error.c
     libs/vkd3d-common/memory.c
-    libs/vkd3d-common/utf8.c
+    libs/vkd3d-common/string.c
     libs/vkd3d-shader/checksum.c
     libs/vkd3d-shader/d3d_asm.c
     libs/vkd3d-shader/d3dbc.c
@@ -54,7 +55,9 @@ list(APPEND SOURCE
     libs/vkd3d/resource.c
     libs/vkd3d/state.c
     libs/vkd3d/utils.c
-    libs/vkd3d/vkd3d_main.c)
+    libs/vkd3d/vkd3d_main.c
+    libs/vkd3d-utils/reflection.c
+    libs/vkd3d-utils/vkd3d_utils_main.c)
 
 # The scanners/parsers carry their own api.prefix (hlsl_yy, preproc_yy) in the
 # .l/.y sources, so no -p flag is needed here.

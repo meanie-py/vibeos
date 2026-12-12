@@ -84,25 +84,29 @@ unsafe extern "system" fn d3d11_vertex_shader_QueryInterface(iface: *mut ID3D11V
 
 unsafe extern "system" fn d3d11_vertex_shader_AddRef(iface: *mut ID3D11VertexShader) -> ULONG {
     let shader: *mut d3d_vertex_shader = impl_from_ID3D11VertexShader(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*shader).refcount) as *mut core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(
+        core::ptr::addr_of_mut!((*shader).refcount) as *mut ::core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*shader).device);
+        ID3D11Device5_AddRef((*shader).device);
         wined3d_shader_incref((*shader).wined3d_shader);
     }
 
-    refcount
+    return refcount;
 }
 
 unsafe extern "system" fn d3d11_vertex_shader_Release(iface: *mut ID3D11VertexShader) -> ULONG {
-    let shader: *mut d3d_vertex_shader = impl_from_ID3D11VertexShader(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*shader).refcount)) as ULONG;
+    let shader = impl_from_ID3D11VertexShader(iface);
+    let refcount = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*shader).refcount) as *mut core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*shader).device;
+        let device: *mut ID3D11Device5 = (*shader).device;
 
         wined3d_shader_decref((*shader).wined3d_shader);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -158,7 +162,8 @@ unsafe extern "system" fn d3d10_vertex_shader_Release(iface: *mut ID3D10VertexSh
 
 unsafe extern "system" fn d3d10_vertex_shader_GetDevice(iface: *mut ID3D10VertexShader, device: *mut *mut ID3D10Device) {
     let shader: *mut d3d_vertex_shader = impl_from_ID3D10VertexShader(iface);
-    ID3D11Device2_QueryInterface((*shader).device, &raw const IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+
+    ID3D11Device5_QueryInterface((*shader).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_vertex_shader_GetPrivateData(iface: *mut ID3D10VertexShader, guid: REFGUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -192,35 +197,34 @@ unsafe extern "C" fn d3d_vertex_shader_init(
         byte_code: core::ptr::null::<DWORD>(),
         byte_code_size: 0,
     };
-    let mut hr: HRESULT;
-
+    let mut hr: HRESULT = 0;
     (*shader).ID3D11VertexShader_iface.lpVtbl =
-        &raw const d3d11_vertex_shader_vtbl as *const ID3D11VertexShaderVtbl;
+        core::ptr::addr_of!(d3d11_vertex_shader_vtbl) as *const ID3D11VertexShaderVtbl;
     (*shader).ID3D10VertexShader_iface.lpVtbl =
-        &raw const d3d10_vertex_shader_vtbl as *const ID3D10VertexShaderVtbl;
+        core::ptr::addr_of!(d3d10_vertex_shader_vtbl) as *const ID3D10VertexShaderVtbl;
     (*shader).refcount = 1 as LONG;
     wined3d_mutex_lock();
-    wined3d_private_store_init(&raw mut (*shader).private_store);
+    wined3d_private_store_init(core::ptr::addr_of_mut!((*shader).private_store));
 
     desc.byte_code = byte_code as *const DWORD;
     desc.byte_code_size = byte_code_length as size_t;
     hr = wined3d_shader_create_vs(
         (*device).wined3d_device,
-        &raw mut desc,
+        core::ptr::addr_of_mut!(desc),
         shader as *mut core::ffi::c_void,
-        &raw const d3d_vertex_shader_wined3d_parent_ops,
-        &raw mut (*shader).wined3d_shader,
+        core::ptr::addr_of!(d3d_vertex_shader_wined3d_parent_ops),
+        core::ptr::addr_of_mut!((*shader).wined3d_shader),
     );
     if hr < 0 {
-        WARN!("Failed to create wined3d vertex shader, hr %#lx.\n", hr);
-        wined3d_private_store_cleanup(&raw mut (*shader).private_store);
+        WARN!(b"Failed to create wined3d vertex shader, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+        wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*shader).private_store));
         wined3d_mutex_unlock();
         return E_INVALIDARG;
     }
     wined3d_mutex_unlock();
 
-    (*shader).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*shader).device);
+    (*shader).device = core::ptr::addr_of_mut!((*device).ID3D11Device5_iface);
+    ID3D11Device5_AddRef((*shader).device);
 
     return S_OK;
 }
@@ -234,7 +238,7 @@ pub unsafe extern "C" fn d3d_vertex_shader_create(
     let mut object: *mut d3d_vertex_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    object = calloc(1, (core::mem::size_of::<d3d_vertex_shader>() as SIZE_T) as u32) as *mut d3d_vertex_shader;
+    object = calloc(1, core::mem::size_of::<d3d_vertex_shader>()) as *mut d3d_vertex_shader;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -290,27 +294,31 @@ unsafe extern "system" fn d3d11_hull_shader_QueryInterface(iface: *mut ID3D11Hul
 
 unsafe extern "system" fn d3d11_hull_shader_AddRef(iface: *mut ID3D11HullShader) -> ULONG {
     let shader: *mut d3d11_hull_shader = impl_from_ID3D11HullShader(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*shader).refcount) as *mut ::core::ffi::c_long) as ULONG;
+    let mut refcount: ULONG = InterlockedIncrement(
+        core::ptr::addr_of_mut!((*shader).refcount) as *mut ::core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*shader).device);
+        ID3D11Device5_AddRef((*shader).device);
         wined3d_shader_incref((*shader).wined3d_shader);
     }
 
-    refcount
+    return refcount;
 }
 
 unsafe extern "system" fn d3d11_hull_shader_Release(iface: *mut ID3D11HullShader) -> ULONG {
     let shader: *mut d3d11_hull_shader = impl_from_ID3D11HullShader(iface);
-    let refcount: ULONG = InterlockedDecrement(&raw mut (*shader).refcount as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*shader).refcount) as *mut ::core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*shader).device;
+        let device: *mut ID3D11Device5 = (*shader).device;
         wined3d_shader_decref((*shader).wined3d_shader);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
-    return refcount;
+    refcount
 }
 
 unsafe extern "system" fn d3d11_hull_shader_GetDevice(iface: *mut ID3D11HullShader, device: *mut *mut ID3D11Device) {
@@ -369,15 +377,18 @@ unsafe extern "C" fn d3d11_hull_shader_init(
         core::ptr::addr_of_mut!((*shader).wined3d_shader),
     );
     if hr < 0 {
-        WARN!("Failed to create wined3d hull shader, hr %#lx.\n", hr);
+        WARN!(
+            b"Failed to create wined3d hull shader, hr %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*shader).private_store));
         wined3d_mutex_unlock();
         return E_INVALIDARG;
     }
     wined3d_mutex_unlock();
 
-    (*shader).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
-    ID3D11Device2_AddRef((*shader).device);
+    (*shader).device = core::ptr::addr_of_mut!((*device).ID3D11Device5_iface);
+    ID3D11Device5_AddRef((*shader).device);
 
     return S_OK;
 }
@@ -391,7 +402,7 @@ pub unsafe extern "C" fn d3d11_hull_shader_create(
     let mut object: *mut d3d11_hull_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    object = calloc(1, (core::mem::size_of::<d3d11_hull_shader>() as SIZE_T) as u32) as *mut d3d11_hull_shader;
+    object = calloc(1, core::mem::size_of::<d3d11_hull_shader>()) as *mut d3d11_hull_shader;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -439,24 +450,24 @@ unsafe extern "system" fn d3d11_domain_shader_QueryInterface(iface: *mut ID3D11D
 
 unsafe extern "system" fn d3d11_domain_shader_AddRef(iface: *mut ID3D11DomainShader) -> ULONG {
     let shader: *mut d3d11_domain_shader = impl_from_ID3D11DomainShader(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*shader).refcount) as *mut _) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*shader).refcount).cast()) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*shader).device);
+        ID3D11Device5_AddRef((*shader).device);
         wined3d_shader_incref((*shader).wined3d_shader);
     }
 
     return refcount;
 }
 
-unsafe extern "system" fn d3d11_domain_shader_Release(iface: *mut ID3D11DomainShader) -> ULONG {
-    let shader: *mut d3d11_domain_shader = impl_from_ID3D11DomainShader(iface);
-    let refcount: ULONG = InterlockedDecrement(&raw mut (*shader).refcount as *mut ::core::ffi::c_long) as ULONG;
+unsafe extern "system" fn d3d11_domain_shader_Release(mut iface: *mut ID3D11DomainShader) -> ULONG {
+    let mut shader: *mut d3d11_domain_shader = impl_from_ID3D11DomainShader(iface);
+    let mut refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*shader).refcount) as *mut i32) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*shader).device;
+        let mut device: *mut ID3D11Device5 = (*shader).device;
         wined3d_shader_decref((*shader).wined3d_shader);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     return refcount;
@@ -493,20 +504,17 @@ unsafe extern "C" fn d3d11_domain_shader_init(
     byte_code: *const core::ffi::c_void,
     byte_code_length: SIZE_T,
 ) -> HRESULT {
-    let mut desc: wined3d_shader_desc = wined3d_shader_desc {
-        byte_code: core::ptr::null::<DWORD>(),
-        byte_code_size: 0,
-    };
+    let mut desc: wined3d_shader_desc = core::mem::zeroed();
     let mut hr: HRESULT;
 
     (*shader).ID3D11DomainShader_iface.lpVtbl =
-        &d3d11_domain_shader_vtbl as *const _ as *const ID3D11DomainShaderVtbl;
-    (*shader).refcount = 1 as LONG;
+        core::ptr::addr_of!(d3d11_domain_shader_vtbl) as *const _;
+    (*shader).refcount = 1;
     wined3d_mutex_lock();
     wined3d_private_store_init(core::ptr::addr_of_mut!((*shader).private_store));
 
     desc.byte_code = byte_code as *const DWORD;
-    desc.byte_code_size = byte_code_length as size_t;
+    desc.byte_code_size = byte_code_length as _;
     hr = wined3d_shader_create_ds(
         (*device).wined3d_device,
         &mut desc,
@@ -514,21 +522,18 @@ unsafe extern "C" fn d3d11_domain_shader_init(
         core::ptr::addr_of!(d3d11_domain_shader_wined3d_parent_ops),
         core::ptr::addr_of_mut!((*shader).wined3d_shader),
     );
-    if hr < 0 as HRESULT {
-        WARN!(
-            b"Failed to create wined3d domain shader, hr %#lx.\n\0".as_ptr() as PCHAR,
-            hr,
-        );
+    if hr < 0 {
+        WARN!(b"Failed to create wined3d domain shader, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*shader).private_store));
         wined3d_mutex_unlock();
-        return E_INVALIDARG as HRESULT;
+        return E_INVALIDARG;
     }
     wined3d_mutex_unlock();
 
-    (*shader).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
-    ID3D11Device2_AddRef((*shader).device);
+    (*shader).device = core::ptr::addr_of_mut!((*device).ID3D11Device5_iface);
+    ID3D11Device5_AddRef((*shader).device);
 
-    return S_OK as HRESULT;
+    S_OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d11_domain_shader_create(
@@ -540,7 +545,7 @@ pub unsafe extern "C" fn d3d11_domain_shader_create(
     let mut object: *mut d3d11_domain_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    object = calloc(1, (core::mem::size_of::<d3d11_domain_shader>() as SIZE_T) as u32) as *mut d3d11_domain_shader;
+    object = calloc(1, core::mem::size_of::<d3d11_domain_shader>()) as *mut d3d11_domain_shader;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -595,31 +600,29 @@ unsafe extern "system" fn d3d11_geometry_shader_QueryInterface(iface: *mut ID3D1
 
 unsafe extern "system" fn d3d11_geometry_shader_AddRef(iface: *mut ID3D11GeometryShader) -> ULONG {
     let shader: *mut d3d_geometry_shader = impl_from_ID3D11GeometryShader(iface);
-    let refcount: ULONG = InterlockedIncrement(
-        core::ptr::addr_of_mut!((*shader).refcount) as *mut core::ffi::c_long,
-    ) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*shader).refcount) as *mut _) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*shader).device);
+        ID3D11Device5_AddRef((*shader).device);
         wined3d_shader_incref((*shader).wined3d_shader);
     }
 
-    return refcount;
+    refcount
 }
 
 unsafe extern "system" fn d3d11_geometry_shader_Release(iface: *mut ID3D11GeometryShader) -> ULONG {
     let shader: *mut d3d_geometry_shader = impl_from_ID3D11GeometryShader(iface);
     let refcount: ULONG = InterlockedDecrement(
-        core::ptr::addr_of_mut!((*shader).refcount) as *mut ::core::ffi::c_long,
+        core::ptr::addr_of_mut!((*shader).refcount) as *mut core::ffi::c_long,
     ) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*shader).device;
+        let device: *mut ID3D11Device5 = (*shader).device;
         wined3d_shader_decref((*shader).wined3d_shader);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
-    refcount
+    return refcount;
 }
 unsafe extern "system" fn d3d11_geometry_shader_GetDevice(iface: *mut ID3D11GeometryShader, device: *mut *mut ID3D11Device) {
     let shader: *mut d3d_geometry_shader = impl_from_ID3D11GeometryShader(iface);
@@ -668,7 +671,7 @@ unsafe extern "system" fn d3d10_geometry_shader_Release(iface: *mut ID3D10Geomet
 unsafe extern "system" fn d3d10_geometry_shader_GetDevice(iface: *mut ID3D10GeometryShader, device: *mut *mut ID3D10Device) {
     let shader: *mut d3d_geometry_shader = impl_from_ID3D10GeometryShader(iface);
 
-    ID3D11Device2_QueryInterface((*shader).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface((*shader).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_geometry_shader_GetPrivateData(iface: *mut ID3D10GeometryShader, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -886,111 +889,84 @@ unsafe extern "C" fn validate_stream_output_entries(
 unsafe extern "C" fn d3d_geometry_shader_init(
     shader: *mut d3d_geometry_shader,
     device: *mut d3d_device,
-    byte_code: *const ::core::ffi::c_void,
+    byte_code: *const core::ffi::c_void,
     byte_code_length: SIZE_T,
     so_entries: *const D3D11_SO_DECLARATION_ENTRY,
-    so_entry_count: ::core::ffi::c_uint,
-    buffer_strides: *const ::core::ffi::c_uint,
-    buffer_stride_count: ::core::ffi::c_uint,
-    rasterizer_stream: ::core::ffi::c_uint,
+    so_entry_count: core::ffi::c_uint,
+    buffer_strides: *const core::ffi::c_uint,
+    buffer_stride_count: core::ffi::c_uint,
+    rasterizer_stream: core::ffi::c_uint,
 ) -> HRESULT {
-    let mut so_desc: wined3d_stream_output_desc = wined3d_stream_output_desc {
-        elements: ::core::ptr::null::<wined3d_stream_output_element>(),
-        element_count: 0,
-        buffer_strides: [0; 4],
-        buffer_stride_count: 0,
-        rasterizer_stream_idx: 0,
-    };
-    let mut desc: wined3d_shader_desc = wined3d_shader_desc {
-        byte_code: ::core::ptr::null::<DWORD>(),
-        byte_code_size: 0,
-    };
-    let mut i: ::core::ffi::c_uint = 0;
-    let mut hr: HRESULT = 0;
+    let mut so_desc: wined3d_stream_output_desc = core::mem::zeroed();
+    let mut desc: wined3d_shader_desc = core::mem::zeroed();
+    let mut i: core::ffi::c_uint;
+    let mut hr: HRESULT;
 
-    if so_entry_count
-        > (D3D11_SO_OUTPUT_COMPONENT_COUNT as ::core::ffi::c_uint)
-    {
+    if so_entry_count > D3D11_SO_STREAM_COUNT * D3D11_SO_OUTPUT_COMPONENT_COUNT {
         WARN!(
-            b"Entry count %u is greater than %u.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"Entry count %u is greater than %u.\n\0".as_ptr() as PCHAR,
             so_entry_count,
-            D3D11_SO_OUTPUT_COMPONENT_COUNT as ::core::ffi::c_uint,
+            D3D11_SO_STREAM_COUNT * D3D11_SO_OUTPUT_COMPONENT_COUNT,
         );
-        return E_INVALIDARG as HRESULT;
+        return E_INVALIDARG;
     }
     if !so_entries.is_null() && so_entry_count == 0 {
         WARN!(
-            b"Invalid SO entry count %u.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"Invalid SO entry count %u.\n\0".as_ptr() as PCHAR,
             so_entry_count,
         );
-        return E_INVALIDARG as HRESULT;
+        return E_INVALIDARG;
     }
-    if rasterizer_stream != (D3D11_SO_NO_RASTERIZED_STREAM as ::core::ffi::c_uint)
-        && rasterizer_stream >= (D3D11_SO_STREAM_COUNT as ::core::ffi::c_uint)
-    {
+    if rasterizer_stream != D3D11_SO_NO_RASTERIZED_STREAM && rasterizer_stream >= D3D11_SO_STREAM_COUNT {
         WARN!(
-            b"Invalid rasterizer stream %u.\n\0".as_ptr() as *const ::core::ffi::c_char,
+            b"Invalid rasterizer stream %u.\n\0".as_ptr() as PCHAR,
             rasterizer_stream,
         );
-        return E_INVALIDARG as HRESULT;
+        return E_INVALIDARG;
     }
-    if ((*(*device).state).feature_level as ::core::ffi::c_uint)
-        < (D3D_FEATURE_LEVEL_11_0 as ::core::ffi::c_uint)
-    {
+    if ((*(*device).state).feature_level as core::ffi::c_uint) < D3D_FEATURE_LEVEL_11_0 {
         if rasterizer_stream != 0 {
             WARN!(
-                b"Invalid rasterizer stream %u for feature level %#x.\n\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"Invalid rasterizer stream %u for feature level %#x.\n\0".as_ptr() as PCHAR,
                 rasterizer_stream,
-                (*(*device).state).feature_level as ::core::ffi::c_uint,
+                (*(*device).state).feature_level as core::ffi::c_uint,
             );
-            return E_INVALIDARG as HRESULT;
+            return E_INVALIDARG;
         }
-        if buffer_stride_count != 0
-            && buffer_stride_count != (1 as ::core::ffi::c_uint)
-        {
+        if buffer_stride_count != 0 && buffer_stride_count != 1 {
             WARN!(
-                b"Invalid buffer stride count %u for feature level %#x.\n\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"Invalid buffer stride count %u for feature level %#x.\n\0".as_ptr() as PCHAR,
                 buffer_stride_count,
-                (*(*device).state).feature_level as ::core::ffi::c_uint,
+                (*(*device).state).feature_level as core::ffi::c_uint,
             );
-            return E_INVALIDARG as HRESULT;
+            return E_INVALIDARG;
         }
     }
 
-    if ({
-        hr = validate_stream_output_entries(
-            so_entries,
-            so_entry_count,
-            buffer_strides,
-            buffer_stride_count,
-            (*(*device).state).feature_level,
-        );
-        hr
-    } < (0 as HRESULT))
-    {
+    hr = validate_stream_output_entries(
+        so_entries,
+        so_entry_count,
+        buffer_strides,
+        buffer_stride_count,
+        (*(*device).state).feature_level,
+    );
+    if hr < 0 {
         return hr;
     }
 
     desc.byte_code = byte_code as *const DWORD;
-    desc.byte_code_size = byte_code_length as size_t;
+    desc.byte_code_size = (byte_code_length) as _;
 
     memset(
-        core::ptr::addr_of_mut!(so_desc) as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<wined3d_stream_output_desc>() as size_t,
+        core::ptr::addr_of_mut!(so_desc) as *mut core::ffi::c_void,
+        0,
+        core::mem::size_of::<wined3d_stream_output_desc>(),
     );
     if !so_entries.is_null() {
         so_desc.elements = so_entries as *const wined3d_stream_output_element;
         so_desc.element_count = so_entry_count;
-        i = 0 as ::core::ffi::c_uint;
-        while (i as usize)
-            < min!(
-                buffer_stride_count as usize,
-                ARRAY_SIZE!(so_desc.buffer_strides) as usize,
-            )
-        {
+        i = 0;
+        while (i as usize) < min!(buffer_stride_count as usize, ARRAY_SIZE!(so_desc.buffer_strides) as usize) {
             so_desc.buffer_strides[i as usize] = *buffer_strides.offset(i as isize);
             i = i.wrapping_add(1);
         }
@@ -999,46 +975,40 @@ unsafe extern "C" fn d3d_geometry_shader_init(
     }
 
     (*shader).ID3D11GeometryShader_iface.lpVtbl =
-        &raw const d3d11_geometry_shader_vtbl as *const ID3D11GeometryShaderVtbl;
+        core::ptr::addr_of!(d3d11_geometry_shader_vtbl) as *const ID3D11GeometryShaderVtbl;
     (*shader).ID3D10GeometryShader_iface.lpVtbl =
-        &raw const d3d10_geometry_shader_vtbl as *const ID3D10GeometryShaderVtbl;
-    (*shader).refcount = 1 as LONG;
+        core::ptr::addr_of!(d3d10_geometry_shader_vtbl) as *const ID3D10GeometryShaderVtbl;
+    (*shader).refcount = 1;
     wined3d_mutex_lock();
-    wined3d_private_store_init(&raw mut (*shader).private_store);
+    wined3d_private_store_init(core::ptr::addr_of_mut!((*shader).private_store));
 
-    if ({
-        hr = wined3d_shader_create_gs(
-            (*device).wined3d_device,
-            &raw mut desc,
-            (if !so_entries.is_null() {
-                &raw mut so_desc
-            } else {
-                ::core::ptr::null_mut::<wined3d_stream_output_desc>()
-            }),
-            shader as *mut ::core::ffi::c_void,
-            &raw const d3d_geometry_shader_wined3d_parent_ops,
-            &raw mut (*shader).wined3d_shader,
-        );
-        hr
-    } < (0 as HRESULT))
-    {
+    hr = wined3d_shader_create_gs(
+        (*device).wined3d_device,
+        core::ptr::addr_of_mut!(desc),
+        if !so_entries.is_null() {
+            core::ptr::addr_of_mut!(so_desc)
+        } else {
+            core::ptr::null_mut()
+        },
+        shader as *mut core::ffi::c_void,
+        core::ptr::addr_of!(d3d_geometry_shader_wined3d_parent_ops),
+        core::ptr::addr_of_mut!((*shader).wined3d_shader),
+    );
+    if hr < 0 {
         WARN!(
-            b"Failed to create wined3d geometry shader, hr %#lx.\n\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"Failed to create wined3d geometry shader, hr %#lx.\n\0".as_ptr() as PCHAR,
             hr,
         );
-        wined3d_private_store_cleanup(&raw mut (*shader).private_store);
+        wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*shader).private_store));
         wined3d_mutex_unlock();
-        return E_INVALIDARG as HRESULT;
+        return E_INVALIDARG;
     }
     wined3d_mutex_unlock();
 
-    ID3D11Device2_AddRef({
-        (*shader).device = &raw mut (*device).ID3D11Device2_iface;
-        (*shader).device
-    });
+    (*shader).device = core::ptr::addr_of_mut!((*device).ID3D11Device5_iface);
+    ID3D11Device5_AddRef((*shader).device);
 
-    return S_OK as HRESULT;
+    S_OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d_geometry_shader_create(
@@ -1055,7 +1025,7 @@ pub unsafe extern "C" fn d3d_geometry_shader_create(
     let mut object: *mut d3d_geometry_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    object = calloc(1, (core::mem::size_of::<d3d_geometry_shader>() as SIZE_T) as u32) as *mut d3d_geometry_shader;
+    object = calloc(1, core::mem::size_of::<d3d_geometry_shader>()) as *mut d3d_geometry_shader;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -1131,10 +1101,10 @@ unsafe extern "system" fn d3d11_pixel_shader_QueryInterface(iface: *mut ID3D11Pi
 
 unsafe extern "system" fn d3d11_pixel_shader_AddRef(iface: *mut ID3D11PixelShader) -> ULONG {
     let shader: *mut d3d_pixel_shader = impl_from_ID3D11PixelShader(iface);
-    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*shader).refcount)) as ULONG;
+    let refcount: ULONG = InterlockedIncrement(&mut (*shader).refcount) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*shader).device);
+        ID3D11Device5_AddRef((*shader).device);
         wined3d_shader_incref((*shader).wined3d_shader);
     }
 
@@ -1143,12 +1113,12 @@ unsafe extern "system" fn d3d11_pixel_shader_AddRef(iface: *mut ID3D11PixelShade
 
 unsafe extern "system" fn d3d11_pixel_shader_Release(iface: *mut ID3D11PixelShader) -> ULONG {
     let shader: *mut d3d_pixel_shader = impl_from_ID3D11PixelShader(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*shader).refcount)) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*shader).refcount) as *mut core::ffi::c_long) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*shader).device;
+        let device: *mut ID3D11Device5 = (*shader).device;
         wined3d_shader_decref((*shader).wined3d_shader);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -1203,7 +1173,7 @@ unsafe extern "system" fn d3d10_pixel_shader_Release(iface: *mut ID3D10PixelShad
 unsafe extern "system" fn d3d10_pixel_shader_GetDevice(iface: *mut ID3D10PixelShader, device: *mut *mut ID3D10Device) {
     let shader: *mut d3d_pixel_shader = impl_from_ID3D10PixelShader(iface);
 
-    let _ = ID3D11Device2_QueryInterface((*shader).device, &IID_ID3D10Device, device as *mut *mut core::ffi::c_void);
+    ID3D11Device5_QueryInterface((*shader).device, core::ptr::addr_of!(IID_ID3D10Device), device as *mut *mut core::ffi::c_void);
 }
 
 unsafe extern "system" fn d3d10_pixel_shader_GetPrivateData(iface: *mut ID3D10PixelShader, guid: *const GUID, data_size: *mut UINT, data: *mut core::ffi::c_void) -> HRESULT {
@@ -1241,7 +1211,7 @@ unsafe extern "C" fn d3d_pixel_shader_init(
     (*shader).ID3D10PixelShader_iface.lpVtbl = &raw const d3d10_pixel_shader_vtbl as *const ID3D10PixelShaderVtbl;
     (*shader).refcount = 1 as LONG;
     wined3d_mutex_lock();
-    wined3d_private_store_init(core::ptr::addr_of_mut!((*shader).private_store));
+    wined3d_private_store_init(&raw mut (*shader).private_store);
 
     desc.byte_code = byte_code as *const DWORD;
     desc.byte_code_size = byte_code_length as size_t;
@@ -1252,21 +1222,18 @@ unsafe extern "C" fn d3d_pixel_shader_init(
         &raw const d3d_pixel_shader_wined3d_parent_ops,
         &raw mut (*shader).wined3d_shader,
     );
-    if hr < 0 as HRESULT {
-        WARN!(
-            b"Failed to create wined3d pixel shader, hr %#lx.\n\0".as_ptr() as PCHAR,
-            hr,
-        );
-        wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*shader).private_store));
+    if hr < 0 {
+        WARN!(b"Failed to create wined3d pixel shader, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
+        wined3d_private_store_cleanup(&raw mut (*shader).private_store);
         wined3d_mutex_unlock();
-        return E_INVALIDARG as HRESULT;
+        return E_INVALIDARG;
     }
     wined3d_mutex_unlock();
 
-    (*shader).device = &raw mut (*device).ID3D11Device2_iface;
-    ID3D11Device2_AddRef((*shader).device);
+    (*shader).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*shader).device);
 
-    return S_OK as HRESULT;
+    S_OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn d3d_pixel_shader_create(
@@ -1278,10 +1245,7 @@ pub unsafe extern "C" fn d3d_pixel_shader_create(
     let mut object: *mut d3d_pixel_shader = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    object = calloc(
-        (1 as SIZE_T) as u32,
-        (core::mem::size_of::<d3d_pixel_shader>() as SIZE_T) as u32,
-    ) as *mut d3d_pixel_shader;
+    object = calloc(1, core::mem::size_of::<d3d_pixel_shader>()) as *mut d3d_pixel_shader;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -1346,21 +1310,23 @@ unsafe extern "system" fn d3d11_compute_shader_AddRef(iface: *mut ID3D11ComputeS
     let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*shader).refcount) as *mut core::ffi::c_long) as ULONG;
 
     if refcount == 1 {
-        ID3D11Device2_AddRef((*shader).device);
+        ID3D11Device5_AddRef((*shader).device);
         wined3d_shader_incref((*shader).wined3d_shader);
     }
 
-    refcount
+    return refcount;
 }
 
 unsafe extern "system" fn d3d11_compute_shader_Release(iface: *mut ID3D11ComputeShader) -> ULONG {
     let shader: *mut d3d11_compute_shader = impl_from_ID3D11ComputeShader(iface);
-    let refcount: ULONG = InterlockedDecrement(&raw mut (*shader).refcount as *mut ::core::ffi::c_long) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(
+        core::ptr::addr_of_mut!((*shader).refcount) as *mut core::ffi::c_long,
+    ) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*shader).device;
+        let device: *mut ID3D11Device5 = (*shader).device;
         wined3d_shader_decref((*shader).wined3d_shader);
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -1410,36 +1376,33 @@ unsafe extern "C" fn d3d11_compute_shader_init(
     let mut desc: wined3d_shader_desc = core::mem::zeroed();
     let mut hr: HRESULT;
 
-    (*shader).ID3D11ComputeShader_iface.lpVtbl =
-        core::ptr::addr_of!(d3d11_compute_shader_vtbl) as *const ID3D11ComputeShaderVtbl;
+    (*shader).ID3D11ComputeShader_iface.lpVtbl = &raw const d3d11_compute_shader_vtbl as *const _;
     (*shader).refcount = 1;
     wined3d_mutex_lock();
-    wined3d_private_store_init(core::ptr::addr_of_mut!((*shader).private_store));
+    wined3d_private_store_init(&raw mut (*shader).private_store);
 
     desc.byte_code = byte_code as *const DWORD;
     desc.byte_code_size = byte_code_length as size_t;
     hr = wined3d_shader_create_cs(
         (*device).wined3d_device,
-        core::ptr::addr_of_mut!(desc),
+        &raw mut desc,
         shader as *mut core::ffi::c_void,
-        core::ptr::addr_of!(d3d11_compute_shader_wined3d_parent_ops),
-        core::ptr::addr_of_mut!((*shader).wined3d_shader),
+        &raw const d3d11_compute_shader_wined3d_parent_ops,
+        &raw mut (*shader).wined3d_shader,
     );
     if hr < 0 {
         WARN!(
-            b"Failed to create wined3d compute shader, hr %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
+            b"Failed to create wined3d compute shader, hr %#lx.\n\0".as_ptr() as PCHAR,
             hr,
         );
-        wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*shader).private_store));
+        wined3d_private_store_cleanup(&raw mut (*shader).private_store);
         wined3d_mutex_unlock();
         return E_INVALIDARG;
     }
     wined3d_mutex_unlock();
 
-    ID3D11Device2_AddRef({
-        (*shader).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
-        (*shader).device
-    });
+    (*shader).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*shader).device);
 
     S_OK
 }
@@ -1455,7 +1418,7 @@ pub unsafe extern "C" fn d3d11_compute_shader_create(
 
     object = calloc(
         1,
-        (core::mem::size_of::<d3d11_compute_shader>() as SIZE_T) as u32,
+        ((core::mem::size_of::<d3d11_compute_shader>() as SIZE_T) as u32) as _,
     ) as *mut d3d11_compute_shader;
     if object.is_null() {
         return E_OUTOFMEMORY;
@@ -1516,15 +1479,15 @@ unsafe extern "system" fn d3d11_class_linkage_AddRef(iface: *mut ID3D11ClassLink
 
 unsafe extern "system" fn d3d11_class_linkage_Release(iface: *mut ID3D11ClassLinkage) -> ULONG {
     let class_linkage: *mut d3d11_class_linkage = impl_from_ID3D11ClassLinkage(iface);
-    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*class_linkage).refcount) as *mut LONG) as ULONG;
+    let refcount: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*class_linkage).refcount)) as ULONG;
 
     if refcount == 0 {
-        let device: *mut ID3D11Device2 = (*class_linkage).device;
+        let device: *mut ID3D11Device5 = (*class_linkage).device;
 
         wined3d_private_store_cleanup(core::ptr::addr_of_mut!((*class_linkage).private_store));
         free(class_linkage as *mut core::ffi::c_void);
 
-        ID3D11Device2_Release(device);
+        ID3D11Device5_Release(device);
     }
 
     refcount
@@ -1575,14 +1538,10 @@ unsafe extern "system" fn d3d11_class_linkage_CreateClassInstance(
     E_NOTIMPL
 }
 #[no_mangle]
-pub unsafe extern "C" fn d3d11_class_linkage_create(
-    device: *mut d3d_device,
-    class_linkage: *mut *mut d3d11_class_linkage,
-) -> HRESULT {
+pub unsafe extern "C" fn d3d11_class_linkage_create(device: *mut d3d_device, class_linkage: *mut *mut d3d11_class_linkage) -> HRESULT {
     let mut object: *mut d3d11_class_linkage = core::ptr::null_mut();
-
     object = calloc(
-        1,
+        (1 as size_t) as _,
         (core::mem::size_of::<d3d11_class_linkage>() as size_t) as _,
     ) as *mut d3d11_class_linkage;
     if object.is_null() {
@@ -1590,16 +1549,18 @@ pub unsafe extern "C" fn d3d11_class_linkage_create(
     }
 
     (*object).ID3D11ClassLinkage_iface.lpVtbl =
-        core::ptr::addr_of!(d3d11_class_linkage_vtbl) as *const ID3D11ClassLinkageVtbl;
+        &raw const d3d11_class_linkage_vtbl as *const ID3D11ClassLinkageVtbl;
     (*object).refcount = 1 as LONG;
-    wined3d_private_store_init(core::ptr::addr_of_mut!((*object).private_store));
+    wined3d_private_store_init(&raw mut (*object).private_store);
 
-    (*object).device = core::ptr::addr_of_mut!((*device).ID3D11Device2_iface);
-    ID3D11Device2_AddRef((*object).device);
+    (*object).device = &raw mut (*device).ID3D11Device5_iface;
+    ID3D11Device5_AddRef((*object).device);
+
+    WINE_TRACE!("Created class linkage %p.\n", object);
 
     *class_linkage = object;
 
-    return S_OK;
+    S_OK
 }
 
 // COM vtable tables — generated from shader.c by vtbl_gen.py

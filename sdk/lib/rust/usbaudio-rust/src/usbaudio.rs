@@ -332,7 +332,7 @@ pub unsafe extern "system" fn USBAudioPnPStop(
     Irp: PIRP,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPnPStop\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/usb/usbaudio/usbaudio.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -361,7 +361,7 @@ pub unsafe extern "system" fn USBAudioPnPRemove(
     Irp: PIRP,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPnPRemove\0".as_ptr() as *const i8,
         b"drivers/usb/usbaudio/usbaudio.c\0".as_ptr() as *const i8,
         391i32,
@@ -383,7 +383,7 @@ pub unsafe extern "system" fn USBAudioPnPSurpriseRemoval(
     Irp: PIRP,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPnPSurpriseRemoval\0".as_ptr() as PCHAR,
         b"drivers/usb/usbaudio/usbaudio.c\0"
             .as_ptr() as PCHAR,
@@ -413,7 +413,7 @@ pub unsafe extern "system" fn USBAudioPnPSetPower(
 ) {
     /* TODO: stop streams */
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPnPSetPower\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/usb/usbaudio/usbaudio.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
