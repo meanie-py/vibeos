@@ -38,6 +38,7 @@ pub mod sibling_drift;
 pub mod sortdefault;
 pub mod source_walk;
 pub mod tables;
+pub mod trampoline;
 pub mod ucrt_burndown;
 pub mod ucrt_cases;
 pub mod ucrt_refset;
