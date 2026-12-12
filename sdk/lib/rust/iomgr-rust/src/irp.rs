@@ -1441,7 +1441,7 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         return;
     }
     DbgPrint(
-        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u, thread %p cpu %u, if %u)\n\0".as_ptr(),
+        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u, thread %p cpu %u, if %u, insert 0x%08x)\n\0".as_ptr(),
         &raw const (*driver).DriverName,
         status,
         irp,
@@ -1454,6 +1454,9 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         PsGetCurrentThread(),
         ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber(),
         interrupts_enabled(),
+        // KiInsertQueueApc's breadcrumb (apc.rs): path, inserting cpu, NextProcessor, State.
+        // The APC is still queued, so the IRP holding it is live.
+        (*irp).Tail.Apc.SpareLong0,
     );
     // Who completed it, and on which CPU: this thread (its own APC interrupt was lost) or
     // another (a completion racing a non-PENDING return, or its IPI still in flight).
