@@ -4083,6 +4083,37 @@ def _target_cmake_file(module: Path, target: str) -> Path:
     return hits[0] if hits else cml
 
 
+def cargo_lock_drift(workspace: Path) -> str | None:
+    """None when ``Cargo.lock`` agrees with every manifest in ``workspace``, else cargo's
+    complaint. A flip rewrote inseng-cargo's Cargo.toml (panic-lean -> panic-common) and
+    left the lock naming the old crate: every build then rewrote the lock mid-run, and the
+    input-moved guard voided all three arches. ``--locked --offline`` resolves path deps
+    only, in ~1.5s, and writes nothing."""
+    run = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--offline"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode == 0:
+        return None
+    return (run.stderr.strip().splitlines() or [f"cargo metadata rc={run.returncode}"])[-1]
+
+
+def sync_cargo_lock(workspace: Path) -> bool:
+    """Re-resolve ``Cargo.lock`` after a manifest edit; True when it changed. Loud on a
+    resolve failure: a lock the flip could not settle is one the build would fight over."""
+    lock = workspace / "Cargo.lock"
+    before = lock.read_bytes() if lock.is_file() else b""
+    subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--offline"],
+        cwd=workspace,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    return (lock.read_bytes() if lock.is_file() else b"") != before
+
+
 def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
@@ -4215,11 +4246,15 @@ def stage_flip(stem: str) -> None:
         # build, from each reconfigured build-<arch>; an arch with no tree yet is named, and
         # needs the codegen and a second build after its first configure.
         _refresh_clib_recipes()
+        if sync_cargo_lock(REPO / "sdk" / "lib" / "rust"):
+            print("flip: sdk/lib/rust/Cargo.lock re-resolved to match the flipped manifests")
         print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
         print(f"flip: {cell.relative_to(REPO)} now links {state['crate']}")
+    if sync_cargo_lock(REPO / "sdk" / "lib" / "rust"):
+        print("flip: sdk/lib/rust/Cargo.lock re-resolved to match the flipped manifests")
     # A flip leaves the module linked by cmake around the stub; the cargo cell is the next
     # step, and `vibeos-cli check` (scan_cmake_linked_rust) fails until it is taken.
     print(
@@ -11224,8 +11259,18 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
     started = time.time()
     result: dict[str, dict] = {}
     shown: set[str] = set()
+    # Before the cargo run below, which would quietly rewrite a stale lock itself.
+    drift = cargo_lock_drift(REPO / "sdk" / "lib" / "rust")
+    if drift:
+        print(
+            f"check: STALE Cargo.lock -- {drift}; a build would rewrite it mid-run and void "
+            "itself (BUILD_INPUTS_MOVED). fix: cargo metadata --offline in sdk/lib/rust, "
+            "then commit the lock"
+        )
     for arch, diags in _check_json(stem, state["crate"]).items():
         per_file: dict[str, int] = {}
+        if drift:
+            per_file["<stale Cargo.lock>"] = 1
         untranslated = 0
         catch_all = 0
         for d in diags:

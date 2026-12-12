@@ -1,6 +1,7 @@
 """rustconv port: the hand-offs it automates are idempotent and land where they should."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -3507,3 +3508,49 @@ def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     except Exception:
         pass  # the later stages are not this test's business
     assert seen and set(seen) == {"haiku"}, seen
+
+
+def _lock_workspace(root):
+    """A workspace shaped like the flip's: a cell depending on panic-lean, locked."""
+    import subprocess
+
+    for name in ("panic-lean", "panic-common"):
+        (root / name / "src").mkdir(parents=True)
+        (root / name / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n'
+        )
+        (root / name / "src" / "lib.rs").write_text("")
+    (root / "inseng-cargo" / "src").mkdir(parents=True)
+    (root / "inseng-cargo" / "src" / "lib.rs").write_text("")
+    (root / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["panic-lean", "panic-common", "inseng-cargo"]\nresolver = "2"\n'
+    )
+    _cell_manifest(root, "panic-lean")
+    subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--offline"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _cell_manifest(root, panic):
+    (root / "inseng-cargo" / "Cargo.toml").write_text(
+        '[package]\nname = "inseng-cargo"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        f'[dependencies]\n{panic} = {{ path = "../{panic}" }}\n'
+    )
+
+
+@pytest.mark.skipif(shutil.which("cargo") is None, reason="needs cargo")
+def test_a_manifest_the_lock_disagrees_with_is_caught_and_the_flip_resyncs_it(tmp_path):
+    # The inseng flip rewrote panic-lean -> panic-common in the cell's manifest and left the
+    # lock naming panic-lean; every build rewrote the lock mid-run and voided itself.
+    _lock_workspace(tmp_path)
+    assert port.cargo_lock_drift(tmp_path) is None
+    _cell_manifest(tmp_path, "panic-common")
+    drift = port.cargo_lock_drift(tmp_path)
+    assert drift and "lock" in drift.lower(), drift
+    assert port.sync_cargo_lock(tmp_path) is True
+    assert port.cargo_lock_drift(tmp_path) is None
+    assert '"panic-common"' in (tmp_path / "Cargo.lock").read_text()
+    assert port.sync_cargo_lock(tmp_path) is False  # settled: a second sync changes nothing
