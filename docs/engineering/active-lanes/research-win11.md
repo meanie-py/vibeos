@@ -24,9 +24,11 @@ Owed: confirm both land with `land-status`. Lane spend: about $2.62 on Haiku in 
   graph InsertTool's partial duplicate check, GetGlobalParam ignoring dwSize, and the seq
   item/array leaks. dmusic `stream_read` treats a partial read as success (C, shared).
 - Owed tooling: `logical_not.py` rewrites only `!(E) != 0`; the dmime `!list_empty(..) != 0`
-  shape reached the tree and only `scan_bitwise_not_bool` (check) caught it. Also, a
-  resolve that finds a `#[no_mangle]` in a crate this DLL does not link should not emit an
-  extern (`RtlUshortByteSwap` from byteswap-rust, dmime). Hand-fixed for now.
+  shape reached the tree and only `scan_bitwise_not_bool` (check) caught it. The resolve
+  half is DONE (lint-rs, 2026-12-11): a `#[no_mangle]` body donates an extern only to a module
+  that links its crate (`prelude_resolve.linked_libraries` x `crate_libraries`), so dmime's
+  `RtlUshortByteSwap` (byteswap) and msxml3's `RtlUlongByteSwap` now stay unresolved for the
+  substrate to settle per arch.
 - Still owed, low priority: widl --depfile for add_idl_headers/add_typelib; Win8Surface
   writable volume; three open GUI bugs; NxDomain-behind-alias.
 

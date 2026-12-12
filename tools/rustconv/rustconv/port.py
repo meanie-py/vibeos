@@ -7851,7 +7851,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
             f"{', '.join(dead[:12])}{' ...' if len(dead) > 12 else ''}"
         )
         copied = {k: v for k, v in copied.items() if k in live}
-    fresh = prelude_resolve.workspace_items(set(copied), workspace, crate)
+    fresh = prelude_resolve.workspace_items(set(copied), workspace, crate, _target_links(state))
     visible_types = _visible_type_names(crate)
     for name in list(copied):
         if copied[name].path == "island enum":
@@ -8105,7 +8105,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         nested = prelude_resolve.island_nested_type_aliases(todo, crate / "src")
         copied.update(nested)
         todo -= set(nested)
-        items = prelude_resolve.workspace_items(todo, workspace, crate)
+        items = prelude_resolve.workspace_items(todo, workspace, crate, _target_links(state))
         for name in types_only & set(items):
             items[name] = [i for i in items[name] if i.kind == "type"]
         new = len(aliases)
@@ -8437,7 +8437,7 @@ def _settle_by_prototype(state: dict, names: set[str], workspace: Path, crate: P
             protos.update(sdk_facts.function_prototypes(REPO, REPO / tu, todo))
         except MacroAuthorityError:
             continue
-    items = prelude_resolve.workspace_items(set(protos), workspace, crate)
+    items = prelude_resolve.workspace_items(set(protos), workspace, crate, _target_links(state))
     out = {}
     for name, (abi, arity) in protos.items():
         match = [
@@ -8496,6 +8496,14 @@ def _links_oldnames(module_dir: Path) -> bool:
                 if edge.match(line):
                     return "oldnames" in line
     return False
+
+
+def _target_links(state: dict) -> set[str] | None:
+    """What the module being ported links (prelude_resolve.linked_libraries), or None."""
+    module_dir = state.get("module_dir")
+    if not module_dir:
+        return None
+    return prelude_resolve.linked_libraries(REPO / module_dir, REPO)
 
 
 def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
@@ -8668,7 +8676,7 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
     targets = {t for t in sdk_alias.values() if t in todo}
     if targets:
         found_items = prelude_resolve.workspace_items(
-            targets, REPO / "sdk" / "lib" / "rust", _crate_dir(state)
+            targets, REPO / "sdk" / "lib" / "rust", _crate_dir(state), _target_links(state)
         )
         for target in sorted(targets):
             item, _why = prelude_resolve.consensus(target, found_items.get(target, []))

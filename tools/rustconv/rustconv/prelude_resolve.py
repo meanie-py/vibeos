@@ -386,7 +386,9 @@ def _uncommitted(workspace: Path) -> frozenset[str]:
     return frozenset(proc.stdout.split())
 
 
-def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str, list[Item]]:
+def workspace_items(
+    names: set[str], workspace: Path, exclude: Path, links: set[str] | None = None
+) -> dict[str, list[Item]]:
     """Every tracked definition of each name: consts, type aliases, extern fn decls.
 
     Never across the kernel/user line: gdi32_vista and opengl32 (user-mode DLLs) were handed
@@ -474,7 +476,14 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
                 if m and m.group(1) in present and m.group(1) not in _own_statics(workspace / top):
                     text = re.sub(r"^.*?\bstatic\b", "static", _norm(decl))
                     found[m.group(1)].append(Item("static", text, abi, rel))
-        for name, decl, abi in [] if exes[top] else exported_definitions(src, present):
+        # A `#[no_mangle]` Rust body is the symbol itself only for a module that LINKS its crate
+        # (usetup imports setuplib, whose exports are setuplib-rust's bodies). `links` is what
+        # the target links (linked_libraries); dmime links ntdll, not byteswap-rust, and was
+        # handed byteswap-rust's `RtlUshortByteSwap` as an extern: the wrong ABI on i386 (ntdll's
+        # is fastcall) and no symbol at all on amd64/arm64. Left unresolved, such a name goes to
+        # the substrate, which decides it per arch. None (unknowable) keeps every donor.
+        donates = links is None or bool(crate_libraries(workspace).get(top, {_crate_library(top)}) & links)
+        for name, decl, abi in [] if exes[top] or not donates else exported_definitions(src, present):
             decl = _inline_core_aliases(decl, workspace / top, aliases)
             found[name].append(Item("fn", _norm(decl), abi, rel))
     return found
@@ -1903,6 +1912,74 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
     # every_arch=False: exported on SOME arch -- i386's GetWindowLongPtrW is a user32.h macro
     # for GetWindowLongW, which the prelude's per-arch link_name settles.
     return set.intersection(*per_arch) if every_arch else set.union(*per_arch)
+
+
+def _crate_library(top: str) -> str:
+    """The library a `sdk/lib/rust` crate dir provides: `setuplib-rust` -> `setuplib`."""
+    return _library_key(re.sub(r"-rust$", "", top))
+
+
+_CRATE_LIBS: dict[Path, dict[str, set[str]]] = {}
+_PATH_DEP = re.compile(r'path\s*=\s*"\.\./([\w.-]+)"')
+_RUST_STATICLIB = re.compile(r'\.rust_staticlib\(\s*"([\w.-]+)"')
+
+
+def crate_libraries(rust_dir: Path) -> dict[str, set[str]]:
+    """crate dir name -> the libraries (`_library_key`s) whose code it is built into: its own
+    name's library (a cohab `<name>_rust` staticlib), plus every `<lib>-cargo` cell that
+    reaches it through path dependencies, transitively. ucrt-rust's bodies ARE ucrtbase's
+    exports (ucrtbase-cargo -> crt-shared-cargo -> ucrt-rust), which its name never says."""
+    if rust_dir not in _CRATE_LIBS:
+        deps: dict[str, set[str]] = {}
+        for manifest in rust_dir.glob("*/Cargo.toml"):
+            try:
+                text = manifest.read_text(errors="replace")
+            except OSError:
+                continue
+            deps[manifest.parent.name] = set(_PATH_DEP.findall(text))
+            # A cell also links a Rust staticlib by name in its build.rs
+            # (`.rust_staticlib("crt-shared-cargo")`): that crate's code is in its DLL too.
+            try:
+                build = (manifest.parent / "build.rs").read_text(errors="replace")
+            except OSError:
+                continue
+            deps[manifest.parent.name] |= set(_RUST_STATICLIB.findall(build))
+        libs = {crate: {_crate_library(crate)} for crate in deps}
+        for cell in (c for c in deps if c.endswith("-cargo")):
+            lib = _library_key(cell.removesuffix("-cargo"))
+            seen, todo = set(), [cell]
+            while todo:
+                crate = todo.pop()
+                if crate in seen:
+                    continue
+                seen.add(crate)
+                libs.setdefault(crate, {_crate_library(crate)}).add(lib)
+                todo.extend(deps.get(crate, ()))
+        _CRATE_LIBS[rust_dir] = libs
+    return _CRATE_LIBS[rust_dir]
+
+
+def _library_key(name: str) -> str:
+    """One spelling for a library name: `libntdll`, `ntdll` and `ntdll_rust` alike."""
+    name = name.lower().replace("-", "_")
+    name = re.sub(r"_rust$", "", name)
+    return name[3:] if name.startswith("lib") and len(name) > 3 else name
+
+
+def linked_libraries(module_dir: Path, repo: Path) -> set[str] | None:
+    """Every library the module links, as `_library_key`s: import and delay-import libs, its
+    static libs (`target_link_libraries`), and a cargo cell's import specs and `engine:` libs.
+    None when the module has no CMakeLists.txt (unknowable)."""
+    cmake = module_dir / "CMakeLists.txt"
+    try:
+        text = cmake.read_text()
+    except OSError:
+        return None
+    names = {w for m in _IMPORTLIBS.finditer(text) for w in m.group(1).split()}
+    names |= {w for m in _LINKLIBS.finditer(text) for w in m.group(1).split()}
+    names |= set(_cargo_cell_static_libs(text, repo))
+    names |= {spec.stem for spec in _cargo_cell_specs(text, repo) or []}
+    return {_library_key(n) for n in names if re.fullmatch(r"[\w-]+", n)}
 
 
 _CARGO_CELL = re.compile(r"\badd_cargo_module\(\s*\S+\s+([\w-]+-cargo)\b")
