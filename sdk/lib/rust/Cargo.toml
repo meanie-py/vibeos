@@ -679,6 +679,7 @@ members = [
     "sysaudio-rust",
     "sysaudio-difftest",
     "audio-convert-difftest",
+    "gendib-difftest",
     "mmixer-difftest",
     "mmebuddy-difftest",
     "ddk-macros-rust",

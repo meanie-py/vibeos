@@ -18,14 +18,11 @@
 //! `i686-pc-windows-gnu` + `RUSTFLAGS=-C target-feature=-sse,-sse2` — exactly
 //! the cmake custom_command's proven configuration (NOT the softfloat kernel
 //! json; switching targets would change codegen of the entire translated
-//! body). The C residue (DirectDraw, gendib tables, FORCEINLINE shims,
-//! safe_user_io, user/rtl, i386 floatobj + dib asm) stays cmake-compiled as
-//! `libwin32k_residue.a` and is reused FIRST in the static-lib group so the
-//! C-before-Rust cohab first-match precedence matches the old link, where the
-//! residue was force-linked objects ahead of the Rust archive.
+//! body). win32k has no C left (2026-12-12): its last residue, napi.h's syscall
+//! tables and gendib's DIB routines, is generated Rust (`tools/codegen w32k-napi`,
+//! `tools/codegen gendib`). Only i386's dib/floatobj asm remains, assembled here.
 //!
-//! Run `ninja` in build-<arch>/ first (the cargo link reuses only cmake's
-//! genuine C residue — libwin32k_residue.a + libdxguid.a). The former CRT-floor
+//! Run `ninja` in build-<arch>/ first (the cargo link reuses libdxguid.a). The former CRT-floor
 //! reuses are all dropped: libpseh.a + liblibcntpr.a (win32k references nothing
 //! from pseh; the libcntpr C-variadic floor is compiled in-cargo via
 //! c_from_compile_db), and now libcntpr_rust.a (→ `.rust_lib("cnt-rust-lib")`),
@@ -74,29 +71,11 @@ fn main() {
     // returns stay C). Mirrors libcntpr.cmake's CNT_RUST_FEATURES + classpnp.
     let cnt_feats: &[&str] = if arch == "x86" { &[] } else { &["float"] };
 
-    // cmake C / cohab static libs, in the cmake link-line order. The residue
-    // archive comes FIRST (it was force-linked objects in the cmake link, so
-    // archive-position-first preserves the C-first --allow-multiple-definition
-    // cohab precedence over libwin32k_kernel_rust.a, which the engine emits
-    // after this group via rust_staticlib).
-    // WS5 cmake-off (2026-06-21): libwin32k_residue.a is now compiled IN-cargo
-    // (the last win32k cmake .a). Its members split by provenance:
-    //   - main_rust_shims.c (napi.h's syscall tables) is gone: win32k-rust's napi.rs is
-    //     generated from the same headers by `tools/codegen w32k-napi` and proven
-    //     byte-identical to the C object on all three arches (2026-12-12). The three
-    //     FORCEINLINE *_rust_shims.c and i386's floatobj.c went to Rust 2026-12-10.
-    //   - 3 gendib DIB tables (dib{8,16,32}gen.c, GENERATED) → the `.gendib()`
-    //     marker: replay finds them under build-<arch>/; cmake-off runs the
-    //     self-hosted native-gendib (byte-identical to cmake's) and puts them where
-    //     the recipe's commands name them.
-    //   - (i386) 4 asm (3 dib*_hline/colorfill.s + floatobj.S) → asm_archive.
-    // amd64/arm64 have only the 3 gendib (no asm).
-    let residue_c: Vec<&str> = vec![
-        // gendib-generated (build-<arch>-relative; resolved per branch):
-        "win32ss/gdi/dib/dib8gen.c",
-        "win32ss/gdi/dib/dib16gen.c",
-        "win32ss/gdi/dib/dib32gen.c",
-    ];
+    // win32k_residue had no C left once napi.h's syscall tables (`tools/codegen
+    // w32k-napi`, byte-identical to the C object on all three arches) and gendib's DIB
+    // routines (`tools/codegen gendib`, graded by gendib-difftest) became generated Rust,
+    // 2026-12-12. What remains is i386's asm (3 dib*_hline/colorfill.s + floatobj.S),
+    // an in-group asm_archive.
     let residue_asm: &[&str] = if arch == "x86" {
         &[
             "win32ss/gdi/dib/i386/dib24bpp_hline.s",
@@ -113,8 +92,8 @@ fn main() {
     };
 
     let static_libs: Vec<&str> = vec![
-        // libwin32k_residue.a → c_from_compile_db("win32k_residue") + .gendib()
-        // + asm_archive (above/below) — 2026-06-21, the last win32k cmake .a.
+        // libwin32k_residue.a → in-cargo 2026-06-21, all Rust (+ i386 asm_archive)
+        // 2026-12-12.
         // libpseh.a DROPPED — win32k references NOTHING from it. Offline nm
         // drop-test (undefined across libwin32k_residue + libwin32k_kernel_rust
         // ∩ libpseh defs) = EMPTY on both i386 (full seh.s runtime + volatiles)
@@ -177,14 +156,7 @@ fn main() {
         // — kernel-mode code must not touch SSE state on i386.
         linker = linker.rust_build_rustflags("-C target-feature=-sse,-sse2");
     }
-    linker = linker
-        .static_libs(&static_libs)
-        // libwin32k_residue.a compiled in-cargo (WS5): the 5 shims + (i386)
-        // floatobj.c + 3 gendib tables, replay/committed dual-branch + native-
-        // gendib. C-first in the link group (before the Rust body), preserving
-        // the cohab precedence the old residue-archive-first reuse had.
-        .c_from_compile_db("win32k_residue", &residue_c)
-        .gendib("win32k_residue");
+    linker = linker.static_libs(&static_libs);
     if !residue_asm.is_empty() {
         // i386 dib/floatobj asm (was in libwin32k_residue.a) → in-group archive.
         linker = linker.asm_archive("win32k_residue_asm", residue_asm);

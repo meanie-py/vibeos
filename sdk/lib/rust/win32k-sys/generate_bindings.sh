@@ -19,11 +19,12 @@ OUT_DIR="${SCRIPT_DIR}/src"
 WRAPPER="${SCRIPT_DIR}/wrapper.h"
 
 # The ninja build statement we lift DEFINES/INCLUDES/FLAGS from. win32k.sys is
-# cargo-linked now and has no C compile of its own; the C residue archive
-# (win32ss/CMakeLists.txt, `win32k_residue`) compiles with the same include dirs,
-# defines and pch, so its TUs carry the flag set. The old `win32k.dir/…/main.c`
-# rule vanished with the C tree and left this generator unable to run at all.
-NINJA_RULE='win32k_residue.dir/gdi/dib/dib8gen.c.obj:'
+# cargo-linked now and has no C at all, so win32ss/CMakeLists.txt keeps one
+# never-built object library, `win32k_bindgen_flags` (flags_probe.c, which includes
+# wrapper.h), purely so build.ninja carries win32k's include dirs and defines. Twice a
+# rule this script read vanished with the C it compiled (win32k.dir/…/main.c, then
+# win32k_residue's dib8gen.c) and left the generator unable to run.
+NINJA_RULE='win32k_bindgen_flags.dir/__/sdk/lib/rust/win32k-sys/flags_probe.c.obj:'
 
 # Type allowlist '.+' (struct field types chain everywhere — need all).
 # Function allowlist covers the win32k-internal naming families; the

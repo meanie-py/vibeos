@@ -600,12 +600,6 @@ pub struct Linker {
     /// c_db lib names linked whole (`-Wl,--whole-archive`): the module's own objects,
     /// which cmake puts on the link line as objects. See `whole_c_objects`.
     whole_c_db: Vec<String>,
-    /// c_db lib names whose source list includes the 3 gendib-GENERATED DIB
-    /// tables (`dib{8,16,32}gen.c`). In a cmake build they exist under
-    /// `build-<arch>/` (replay handles them via the generated-source fallback);
-    /// cmake-off they're produced in-build by the self-hosted `native-gendib`.
-    /// See `gendib`.
-    gendib_libs: Vec<String>,
     /// (spec, dll, basename, delay-loaded), in call order: the link order decides which
     /// lib an `__imp_` symbol two of them define comes from (see `delay_import_lib`).
     import_libs: Vec<(String, String, String, bool)>,
@@ -687,7 +681,6 @@ impl Linker {
             asm_archives: Vec::new(),
             c_db_libs: Vec::new(),
             whole_c_db: Vec::new(),
-            gendib_libs: Vec::new(),
             import_libs: Vec::new(),
             force_undefined: Vec::new(),
             allow_stdcall_fixup: false,
@@ -1300,40 +1293,6 @@ impl Linker {
         } else {
             link_arg!(self, "{}", lib_a.display());
         }
-    }
-
-    /// Mark a `c_from_compile_db` lib whose source list includes the 3 gendib
-    /// DIB tables (`dib{8,16,32}gen.c`) — win32k's `libwin32k_residue`. List the
-    /// gendib sources by their `build-<arch>/`-relative path (e.g.
-    /// `win32ss/gdi/dib/dib8gen.c`): in a cmake build they exist there and the
-    /// replay branch compiles them via the generated-source fallback; cmake-off
-    /// they don't exist, so the committed branch runs the self-hosted
-    /// `native-gendib` (`sdk/tools/gendib/gendib.c`, the spec2def precedent) to
-    /// produce them in `OUT_DIR` first — byte-identical to cmake's. Chainable.
-    pub fn gendib(mut self, c_db_name: &str) -> Self {
-        self.gendib_libs.push(c_db_name.to_string());
-        self
-    }
-
-    /// Run the self-hosted `native-gendib` → the 3 `dib{8,16,32}gen.c` in
-    /// `OUT_DIR/gendib-gen/`; return a basename→path map for source resolution
-    /// in the cmake-off (committed) c_db compile. cmake's `native-gendib` takes
-    /// the output DIR as its sole argument.
-    fn generate_gendib(&self) -> std::collections::HashMap<String, PathBuf> {
-        let tool = self.compile_host_tool("sdk/tools/gendib/gendib.c", "native-gendib");
-        let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("gendib-gen");
-        std::fs::create_dir_all(&out).expect("mkdir gendib-gen");
-        let status = Command::new(&tool)
-            .arg(&out)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("native-gendib: {e}"));
-        if !status.success() {
-            panic!("native-gendib failed");
-        }
-        ["dib8gen.c", "dib16gen.c", "dib32gen.c"]
-            .iter()
-            .map(|n| (n.to_string(), out.join(n)))
-            .collect()
     }
 
     /// Add the kernel asm `#include` search chain to a cc-rs asm build: asm.inc
@@ -3104,31 +3063,11 @@ impl Linker {
     /// library's committed recipe (`clibs/<arch>/<name>.recipe`, cargo_cell_gen
     /// --clib-recipes), compiled with cmake's C rule rebuilt from the template. A source
     /// the build generates is listed by its build-relative path and recorded as
-    /// `@build/<rel>`; win32k's DIB tables come from the self-hosted gendib.
+    /// `@build/<rel>`.
     fn compile_c_db_committed(&self, ar: &Path) {
         for (name, sources) in &self.c_db_libs {
-            if self.gendib_libs.contains(name) {
-                self.stage_gendib();
-            }
             let lib_a = self.compile_recipe_part(name, Some(sources), ar);
             self.emit_c_db_archive(name, &lib_a);
-        }
-    }
-
-    /// The DIB tables gendib makes, put where cmake's commands name them
-    /// (`@build/win32ss/gdi/dib`), so the recipe's command stays cmake's. Cells share
-    /// the tree and write the same bytes, so each goes in by rename.
-    fn stage_gendib(&self) {
-        let dir = self.rc_build_root().join("win32ss/gdi/dib");
-        for (base, made) in self.generate_gendib() {
-            let dst = dir.join(&base);
-            if dst.exists() {
-                continue;
-            }
-            std::fs::create_dir_all(&dir).expect("mkdir generated dib dir");
-            let tmp = dir.join(format!("{base}.{}.tmp", std::process::id()));
-            std::fs::copy(&made, &tmp).expect("stage gendib source");
-            std::fs::rename(&tmp, &dst).expect("place gendib source");
         }
     }
 

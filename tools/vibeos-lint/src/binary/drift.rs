@@ -69,9 +69,6 @@ fn command(
     cmd.output()
         .map_err(|e| format!("cannot run {program}: {e}"))
 }
-fn cmd_args(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|s| (*s).to_owned()).collect()
-}
 fn fmt_arch(template: &str, arch: &str) -> String {
     template.replace("{arch}", arch)
 }
@@ -360,62 +357,6 @@ fn check_bugcodes(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String
     Ok(())
 }
 
-fn check_gendib(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> {
-    let src = ctx.root.join("sdk/tools/gendib/gendib.c");
-    let Some((arch, cmdir)) = selected_arches(ctx).into_iter().find_map(|arch| {
-        let cmdir = ctx.root.join(format!("build-{arch}/win32ss/gdi/dib"));
-        cmdir.join("dib8gen.c").exists().then_some((arch, cmdir))
-    }) else {
-        add(rows, "gendib", "*", SKIP, "no build dir");
-        return Ok(());
-    };
-    if !src.exists() {
-        add(rows, "gendib", arch, SKIP, "no build dir");
-        return Ok(());
-    }
-    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".to_owned());
-    let tmp = TempDir::new()?;
-    let tool = tmp.path().join("native-gendib");
-    let compile = command(
-        &ctx.root,
-        &cc,
-        &cmd_args(&["-O2", "-o", &tool.to_string_lossy(), &src.to_string_lossy()]),
-        Some(&ctx.root),
-    )?;
-    if !compile.status.success() {
-        add(rows, "gendib", arch, SKIP, "tool build failed");
-        return Ok(());
-    }
-    let generated = command(
-        &ctx.root,
-        &tool.to_string_lossy(),
-        &[tmp.path().to_string_lossy().into_owned()],
-        Some(&ctx.root),
-    )?;
-    if !generated.status.success() {
-        add(rows, "gendib", arch, SKIP, "gendib run failed");
-        return Ok(());
-    }
-    let mut bad = Vec::new();
-    for name in ["dib8gen.c", "dib16gen.c", "dib32gen.c"] {
-        if read_bytes(&tmp.path().join(name))? != read_bytes(&cmdir.join(name))? {
-            bad.push(name);
-        }
-    }
-    add(
-        rows,
-        "gendib",
-        arch,
-        if bad.is_empty() { OK } else { DRIFT },
-        if bad.is_empty() {
-            "3 .c vs build dir".to_owned()
-        } else {
-            bad.join(",")
-        },
-    );
-    Ok(())
-}
-
 fn first_obj(dir: &Path, filename: &str) -> Result<Option<PathBuf>, String> {
     if !dir.exists() {
         return Ok(None);
@@ -652,7 +593,6 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     check_res(ctx, &mut rows)?;
     check_widl(ctx, &mut rows)?;
     check_bugcodes(ctx, &mut rows)?;
-    check_gendib(ctx, &mut rows)?;
     check_layout(ctx, &mut rows)?;
     let drift = rows.iter().filter(|row| row.2 == DRIFT).count();
     let checked = rows.iter().filter(|row| row.2 == OK).count();

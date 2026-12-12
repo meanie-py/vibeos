@@ -14,6 +14,7 @@ pub mod constants;
 pub mod crt_probes;
 pub mod ctype;
 pub mod data;
+pub mod gendib;
 pub mod dead_assignments;
 pub mod delay;
 pub mod export_census;
@@ -66,6 +67,7 @@ pub const GENERATORS: &[&str] = &[
     "lcid",
     "ssdt",
     "w32k-napi",
+    "gendib",
     "nls",
     "msvcrt-errlist",
     "unorm",
@@ -156,6 +158,15 @@ pub fn generate(
                 })
             })
             .collect();
+    }
+    if name == "gendib" {
+        return Ok([8u32, 16, 32]
+            .into_iter()
+            .map(|bpp| Output {
+                path: root.join(format!("sdk/lib/rust/win32k-rust/src/dib{bpp}gen.rs")),
+                text: gendib::generate(bpp),
+            })
+            .collect());
     }
     if name == "w32k-napi" {
         let dir = root.join("win32ss");
