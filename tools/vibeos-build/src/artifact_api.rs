@@ -345,13 +345,62 @@ pub fn identity_stamp_path(repo: &Path) -> PathBuf {
 pub fn refresh_identity_stamp(repo: &Path) -> Result<PathBuf> {
     let path = identity_stamp_path(repo);
     let identity = implementation_identity()?;
-    let mut text = crate::json::canonical(&json!({
-        "schema": identity["schema"],
-        "sources": identity["sources"],
-    }))?;
+    write_stamp(
+        &path,
+        &json!({"schema": identity["schema"], "sources": identity["sources"]}),
+    )?;
+    Ok(path)
+}
+
+/// Where a worktree keeps the toolchain identity that cargo cells watch.
+pub fn toolchain_stamp_path(repo: &Path) -> PathBuf {
+    repo.join(".cache/vibeos-build/artifact-toolchain.json")
+}
+
+/// What of a provisioned worker toolchain can change a cell's bytes: the pinned rustc
+/// version and the digest of every file under the mounted toolchain tree and the native
+/// tools (llvm-dlltool, libLLVM). The host runtime libraries the provision also mounts
+/// (libc, libgcc_s, libstdc++, ...) are left out.
+///
+/// The store still keys every action on the FULL provision (`toolchain_key`): that is the
+/// conservative choice for immutable artifacts and costs only a store miss. But the full key
+/// also reached every cargo link's command line (as VIBEOS_ARTIFACT_TOOLCHAIN_ID), so on
+/// 2026-12-12 an unattended-upgrades bump of libgcc-s1/libstdc++6 relinked all ~700 cells in
+/// every worktree. Measured in the store the same day: 1707 bodies built under both the old
+/// and the new libgcc_s/libstdc++, otherwise identical actions, produced byte-identical
+/// archives in all 1707 cases.
+pub fn toolchain_output_identity(provision: &Value) -> Result<Value> {
+    let mounted = provision["mounted_inputs"]
+        .as_object()
+        .ok_or("provision missing mounted inputs")?;
+    let kept: serde_json::Map<String, Value> = mounted
+        .iter()
+        .filter(|(k, _)| k.starts_with("/toolchain/") || k.starts_with("/native-tools/"))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if !kept.keys().any(|k| k == "/toolchain/bin/rustc") {
+        return Err("provision does not digest /toolchain/bin/rustc".into());
+    }
+    Ok(json!({
+        "schema": "vibeos-artifact-toolchain-output-v1",
+        "rustc": provision["rustc"],
+        "mounted_inputs": kept,
+    }))
+}
+
+/// Write the toolchain stamp for a provision, touching it only when its content changes.
+/// Every supervisor calls this right after provisioning, before any cargo runs under it.
+pub fn refresh_toolchain_stamp(repo: &Path, provision: &Value) -> Result<PathBuf> {
+    let path = toolchain_stamp_path(repo);
+    write_stamp(&path, &toolchain_output_identity(provision)?)?;
+    Ok(path)
+}
+
+fn write_stamp(path: &Path, value: &Value) -> Result<()> {
+    let mut text = crate::json::canonical(value)?;
     text.push('\n');
-    if std::fs::read(&path).ok().as_deref() == Some(text.as_bytes()) {
-        return Ok(path);
+    if std::fs::read(path).ok().as_deref() == Some(text.as_bytes()) {
+        return Ok(());
     }
     let dir = path
         .parent()
@@ -359,8 +408,8 @@ pub fn refresh_identity_stamp(repo: &Path) -> Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     std::io::Write::write_all(&mut tmp, text.as_bytes())?;
-    tmp.persist(&path).map_err(|e| e.error)?;
-    Ok(path)
+    tmp.persist(path).map_err(|e| e.error)?;
+    Ok(())
 }
 
 /// What a cell must watch so that a change to this implementation reruns it: the identity
@@ -483,6 +532,67 @@ mod identity_tests {
         assert_eq!(
             referenced_modules(text, &modules),
             ["a", "b", "c"].map(String::from).into()
+        );
+    }
+
+    fn provision(libgcc: &str, rustc: &str, dlltool: &str) -> Value {
+        let d = |h: &str| json!({"sha256": h.repeat(64), "bytes": 1});
+        json!({
+            "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08)",
+            "mounted_inputs": {
+                "/lib/x86_64-linux-gnu/libgcc_s.so.1": d(libgcc),
+                "/lib/x86_64-linux-gnu/libstdc++.so.6": d(libgcc),
+                "/toolchain/bin/rustc": d(rustc),
+                "/native-tools/bin/llvm-dlltool": d(dlltool),
+            },
+            "runtime_libraries": ["/lib/x86_64-linux-gnu/libgcc_s.so.1"],
+        })
+    }
+
+    /// A host-library upgrade (2026-12-12 06:06, libgcc-s1/libstdc++6) leaves the stamp
+    /// cells watch unchanged; a change to the toolchain or the native tools moves it.
+    #[test]
+    fn the_toolchain_stamp_ignores_host_libraries_but_not_the_toolchain() {
+        let id = |p: Value| toolchain_output_identity(&p).unwrap();
+        let base = id(provision("a", "b", "c"));
+        assert_eq!(
+            base,
+            id(provision("f", "b", "c")),
+            "host libgcc/libstdc++ moved it"
+        );
+        assert_ne!(
+            base,
+            id(provision("a", "e", "c")),
+            "a rustc change must move it"
+        );
+        assert_ne!(
+            base,
+            id(provision("a", "b", "e")),
+            "an llvm-dlltool change must move it"
+        );
+        let mut renamed = provision("a", "b", "c");
+        renamed["rustc"] = json!("rustc 1.93.0");
+        assert_ne!(base, id(renamed), "a rustc version change must move it");
+        let mut no_rustc = provision("a", "b", "c");
+        no_rustc["mounted_inputs"]
+            .as_object_mut()
+            .unwrap()
+            .remove("/toolchain/bin/rustc");
+        assert!(toolchain_output_identity(&no_rustc).is_err());
+
+        let repo = tempfile::tempdir().unwrap();
+        let stamp = refresh_toolchain_stamp(repo.path(), &provision("a", "b", "c")).unwrap();
+        let before = std::fs::metadata(&stamp).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        refresh_toolchain_stamp(repo.path(), &provision("f", "b", "c")).unwrap();
+        assert_eq!(
+            before,
+            std::fs::metadata(&stamp).unwrap().modified().unwrap()
+        );
+        refresh_toolchain_stamp(repo.path(), &provision("a", "e", "c")).unwrap();
+        assert_ne!(
+            before,
+            std::fs::metadata(&stamp).unwrap().modified().unwrap()
         );
     }
 

@@ -437,6 +437,8 @@ impl<H: RuntimeHost> Supervisor<H> {
         self.summary["timings"]["provision_seconds"] = json!(start.elapsed().as_secs_f64());
         let provision = provision?;
         self.summary["toolchain_key"] = json!(inputs::digest(&provision)?);
+        // Cells watch only the output-determining part of the provision (no host libs).
+        crate::artifact_api::refresh_toolchain_stamp(&repo, &provision)?;
         let store = storage::Store::new(&store_root).map_err(se)?;
         let session = store.session().map_err(se)?;
         self.store = Some(store);
@@ -863,6 +865,8 @@ pub fn watches(repo: &Path, discovery: &Value) -> Result<Vec<String>> {
         }
     }
     paths.extend(crate::artifact_api::implementation_watches(repo)?);
+    // Written by the supervisor at open; absent means no supervisor provisioned it (fails below).
+    paths.insert(crate::artifact_api::toolchain_stamp_path(repo));
     paths.insert(repo.join("rust-toolchain.toml"));
     for path in &paths {
         if !path.exists() || path.is_symlink() {

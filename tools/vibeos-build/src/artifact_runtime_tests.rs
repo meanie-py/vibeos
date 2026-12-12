@@ -44,9 +44,10 @@ impl RuntimeHost for FakeHost {
     fn provision(&mut self, _: &Path) -> Result<Value> {
         let mut c = self.control.borrow_mut();
         c.provisions += 1;
-        Ok(
-            json!({"rustc":"fixture","tree":if c.changed_tool&&c.provisions>1{"changed"}else{"fixed"}}),
-        )
+        let tree = if c.changed_tool && c.provisions > 1 { "changed" } else { "fixed" };
+        // The real provision's shape: the cells' toolchain stamp is derived from it.
+        Ok(json!({"rustc":"fixture","tree":tree,
+            "mounted_inputs":{"/toolchain/bin/rustc":{"sha256":tree,"bytes":1}}}))
     }
     fn context(
         &mut self,
@@ -962,8 +963,14 @@ fn real_watch_inventory_covers_source_directories_and_refuses_escapes_or_links()
             &h.tools.clone(),
         )
         .unwrap();
+    // Without a supervisor's toolchain stamp a cell could miss a toolchain change: refused.
+    assert!(watches(&h.repo, &d).is_err());
+    let provision = h.host.provision(Path::new("/toolchain")).unwrap();
+    crate::artifact_api::refresh_toolchain_stamp(&h.repo, &provision).unwrap();
     let w = watches(&h.repo, &d).unwrap();
     for path in [
+        crate::artifact_api::toolchain_stamp_path(&h.repo),
+        crate::artifact_api::identity_stamp_path(&h.repo),
         h.host.source(),
         h.host.source().parent().unwrap().to_owned(),
         h.repo.join("sdk/lib/rust/beep-rust"),
