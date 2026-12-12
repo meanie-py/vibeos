@@ -37,8 +37,49 @@ static struct {
     WCHAR path[32];
     ULONGLONG bytes;
     volatile LONG reads;
+    /* ReadFile wall time, ms: splits a slow I/O path (long reads) from threads that are
+     * simply not running (short reads, few of them) when one disk falls behind. */
+    volatile LONG64 read_ms;
+    volatile LONG max_ms;
 } disks[MAX_DISKS];
 static int ndisks;
+/* Per thread: reads, and the CPU it last ran a read on. A disk that falls behind is only
+ * evidence about the disk if its threads are not all on one CPU. */
+static volatile LONG thread_reads[THREADS + 1], thread_cpu[THREADS + 1];
+DWORD WINAPI GetCurrentProcessorNumber(void);
+
+/* Per-CPU time split, from NtQuerySystemInformation(SystemProcessorPerformanceInformation):
+ * tells a CPU drowned in DPCs from one sitting IDLE while threads wait to run on it. */
+typedef struct {
+    LARGE_INTEGER IdleTime, KernelTime, UserTime, DpcTime, InterruptTime;
+    ULONG InterruptCount;
+} CPU_PERF;
+typedef LONG(WINAPI *NTQSI)(ULONG, PVOID, ULONG, PULONG);
+#define MAX_CPUS 8
+static CPU_PERF perf_last[MAX_CPUS];
+
+static void say_cpu_split(NTQSI q, DWORD ncpu)
+{
+    CPU_PERF now[MAX_CPUS];
+    ULONG ret;
+    if (!q || ncpu > MAX_CPUS || q(8 /* SystemProcessorPerformanceInformation */, now,
+                                  ncpu * sizeof(CPU_PERF), &ret) < 0)
+        return;
+    for (DWORD c = 0; c < ncpu; c++) {
+        /* KernelTime includes IdleTime; DPC and interrupt time are inside KernelTime too. */
+        LONGLONG idle = now[c].IdleTime.QuadPart - perf_last[c].IdleTime.QuadPart;
+        LONGLONG kern = now[c].KernelTime.QuadPart - perf_last[c].KernelTime.QuadPart;
+        LONGLONG user = now[c].UserTime.QuadPart - perf_last[c].UserTime.QuadPart;
+        LONGLONG dpc = now[c].DpcTime.QuadPart - perf_last[c].DpcTime.QuadPart;
+        LONGLONG intr = now[c].InterruptTime.QuadPart - perf_last[c].InterruptTime.QuadPart;
+        LONGLONG total = kern + user;
+        if (total > 0)
+            SAY("  cpu %lu: idle %I64d%% dpc %I64d%% intr %I64d%% kernel %I64d%% user %I64d%%\n",
+                c, idle * 100 / total, dpc * 100 / total, intr * 100 / total,
+                (kern - idle - dpc - intr) * 100 / total, user * 100 / total);
+        perf_last[c] = now[c];
+    }
+}
 
 /* The target, and why: the rig attaches livecd.iso as `-drive format=raw` behind a
  * `usb-storage` device, and QEMU presents a raw usb-storage drive as a HARD DISK
@@ -64,7 +105,10 @@ static ULONG rng(ULONG *s)
 static DWORD WINAPI reader(LPVOID p)
 {
     ULONG id = (ULONG)(ULONG_PTR)p;
-    int disk = (int)(id % ndisks); /* threads round-robin over the disks */
+    /* Pairs of threads round-robin over the disks: ids 1,2 -> disk 0, 3,4 -> disk 1, ...
+     * Plain id % ndisks gave every disk-1 thread an odd id, and new threads take their ideal
+     * processor round-robin, so a slow disk 1 could not be told from a slow CPU. */
+    int disk = (int)(((id - 1) / 2) % ndisks);
     ULONG seed = 0x9E3779B9u * id;
     ULONGLONG sectors = disks[disk].bytes / SECTOR;
     HANDLE h = CreateFileW(disks[disk].path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -81,6 +125,7 @@ static DWORD WINAPI reader(LPVOID p)
         LARGE_INTEGER off;
         DWORD got;
         off.QuadPart = (LONGLONG)((rng(&seed) % (ULONG)(sectors - MAX_BYTES / SECTOR)) * SECTOR);
+        DWORD t0 = GetTickCount();
         if (!SetFilePointerEx(h, off, NULL, FILE_BEGIN) ||
             !ReadFile(h, buf, n * SECTOR, &got, NULL) || got != n * SECTOR) {
             if (InterlockedIncrement(&errors) <= 5)
@@ -90,6 +135,13 @@ static DWORD WINAPI reader(LPVOID p)
         }
         InterlockedIncrement(&reads);
         InterlockedIncrement(&disks[disk].reads);
+        InterlockedIncrement(&thread_reads[id]);
+        thread_cpu[id] = (LONG)GetCurrentProcessorNumber();
+        LONG ms = (LONG)(GetTickCount() - t0), seen;
+        InterlockedExchangeAdd64(&disks[disk].read_ms, ms);
+        while (ms > (seen = disks[disk].max_ms) &&
+               InterlockedCompareExchange(&disks[disk].max_ms, ms, seen) != seen)
+            ;
         InterlockedExchangeAdd64(&bytes, got);
     }
     CloseHandle(h);
@@ -143,6 +195,10 @@ int main(void)
     int starved = 0;
 
     GetSystemInfo(&si);
+    NTQSI ntqsi = (NTQSI)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation");
+    /* The observer must not starve with the readers it is reporting on: it printed twice in
+     * 480 s at normal priority on a run where half the readers starved. */
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     find_usb_disks();
     if (ndisks < MIN_DISKS) {
         SAY("done VERDICT=FAIL (%d usb-storage disk(s); the race needs %d on one controller: "
@@ -151,6 +207,7 @@ int main(void)
     }
     SAY("start: %d threads over %d disks on %lu CPUs, %d s\n", THREADS, ndisks,
         si.dwNumberOfProcessors, DURATION_MS / 1000);
+    say_cpu_split(ntqsi, si.dwNumberOfProcessors); /* baseline, prints the boot-to-now split */
     start = GetTickCount();
     for (int i = 0; i < THREADS; i++)
         th[i] = CreateThread(NULL, 0, reader, (LPVOID)(ULONG_PTR)(i + 1), 0, NULL);
@@ -160,6 +217,13 @@ int main(void)
             SAY("t=%lus reads=%ld MiB=%I64d errors=%ld per-disk=%ld/%ld\n",
                 (GetTickCount() - start) / 1000, reads, bytes >> 20, errors, disks[0].reads,
                 disks[1].reads);
+            for (int t = 1; t <= THREADS; t++)
+                SAY("  thread %d: disk %d, %ld reads, last on cpu %ld\n", t,
+                    ((t - 1) / 2) % ndisks, thread_reads[t], thread_cpu[t]);
+            say_cpu_split(ntqsi, si.dwNumberOfProcessors);
+            for (int d = 0; d < ndisks; d++)
+                SAY("  disk %d: ReadFile avg %I64d ms, max %ld ms\n", d,
+                    disks[d].reads ? disks[d].read_ms / disks[d].reads : 0, disks[d].max_ms);
             next += 30000;
         }
     }
@@ -180,6 +244,25 @@ int main(void)
     }
     if (reads < 1000) {
         SAY("done VERDICT=FAIL (only %ld reads: the storm never ran)\n", reads);
+        return 1;
+    }
+    /* Starved THREAD: under a tenth of the busiest thread. Catches a scheduler that strands
+     * ready threads on a CPU pinned at DISPATCH_LEVEL (KiIdleSchedule was a stub until
+     * 2026-12-10): half the readers sat at 0-4 reads while the disk totals still balanced,
+     * because each disk had one healthy pair of threads. */
+    LONG most_thread = 0;
+    int starved_threads = 0;
+    for (int t = 1; t <= THREADS; t++)
+        most_thread = thread_reads[t] > most_thread ? thread_reads[t] : most_thread;
+    for (int t = 1; t <= THREADS; t++)
+        if (thread_reads[t] < most_thread / 10) {
+            SAY("  thread %d starved: %ld reads, busiest thread %ld\n", t, thread_reads[t],
+                most_thread);
+            starved_threads++;
+        }
+    if (starved_threads) {
+        SAY("done VERDICT=FAIL (%d reader thread(s) starved, under a tenth of the busiest: "
+            "ready threads stranded on a busy CPU?)\n", starved_threads);
         return 1;
     }
     if (starved) {
