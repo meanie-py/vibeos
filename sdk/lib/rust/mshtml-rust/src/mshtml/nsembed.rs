@@ -447,7 +447,7 @@ unsafe extern "system" fn nsDirectoryServiceProvider2_GetFile(
             let mut nsres: nsresult = 0;
 
             nsres = create_profile_directory();
-            if NS_FAILED!(nsres) != 0 {
+            if NS_FAILED!(nsres) {
                 return nsres;
             }
         }
@@ -534,7 +534,7 @@ unsafe extern "system" fn nsembed_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lP
             TRACE!("WM_PARENTNOTIFY %x\n", wParam as u32);
 
             match wParam {
-                w if w == WM_LBUTTONDOWN || w == WM_RBUTTONDOWN => {
+                w if w == WM_LBUTTONDOWN as WPARAM || w == WM_RBUTTONDOWN as WPARAM => {
                     nsIWebBrowserFocus_Activate((*This).focus);
                 }
                 _ => {}
@@ -876,8 +876,8 @@ unsafe extern "C" fn load_wine_gecko(mut gre_path: *mut PRUnichar) -> BOOL {
     ret = load_wine_gecko_v(
         gre_path,
         hkey,
-        (GECKO_VERSION).as_ptr(),
-        GECKO_VERSION_STRING,
+        GECKO_VERSION.as_ptr(),
+        GECKO_VERSION_STRING.as_ptr() as *const ::core::ffi::c_char,
     );
 
     RegCloseKey(hkey);

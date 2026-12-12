@@ -282,7 +282,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_href(
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetHref((*This).nsanchor, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if ((NS_FAILED!(nsres)) != 0) {
+    if (NS_FAILED!(nsres)) {
         return E_FAIL;
     }
 
@@ -351,7 +351,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_rel(iface: *mut IHTMLAnchorEleme
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetRel((*This).nsanchor, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if ((NS_FAILED!(nsres)) != 0) {
+    if (NS_FAILED!(nsres)) {
         return E_FAIL;
     }
 
@@ -428,7 +428,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_name(
     nsAString_InitDepend(&raw mut nsstr, v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetName((*This).nsanchor, &raw mut nsstr);
     nsAString_Finish(&raw mut nsstr);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -554,7 +554,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_search(iface: *mut IHTMLAnchorEl
     nsAString_InitDepend(&raw mut nsstr, v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetSearch((*This).nsanchor, &raw mut nsstr);
     nsAString_Finish(&raw mut nsstr);
-    if ((NS_FAILED!(nsres)) != 0) {
+    if (NS_FAILED!(nsres)) {
         return E_FAIL;
     }
 
@@ -728,14 +728,14 @@ unsafe extern "C" fn HTMLAnchorElement_handle_event(iface: *mut HTMLDOMNode, eid
         nsAString_Init(core::ptr::addr_of_mut!(href_str), core::ptr::null());
         nsres = nsIDOMHTMLAnchorElement_GetHref((*This).nsanchor, core::ptr::addr_of_mut!(href_str));
         'fallback: {
-            if NS_FAILED!(nsres) != 0 {
+            if NS_FAILED!(nsres) {
                 ERR!("Could not get anchor href: %08x\n", nsres);
                 break 'fallback;
             }
 
             nsAString_Init(core::ptr::addr_of_mut!(target_str), core::ptr::null());
             nsres = nsIDOMHTMLAnchorElement_GetTarget((*This).nsanchor, core::ptr::addr_of_mut!(target_str));
-            if NS_FAILED!(nsres) != 0 {
+            if NS_FAILED!(nsres) {
                 ERR!("Could not get anchor target: %08x\n", nsres);
                 break 'fallback;
             }

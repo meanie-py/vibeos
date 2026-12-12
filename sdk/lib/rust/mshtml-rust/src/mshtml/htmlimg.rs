@@ -143,7 +143,7 @@ unsafe extern "system" fn HTMLImgElement_get_isMap(
     }
 
     nsres = nsIDOMHTMLImageElement_GetIsMap((*This).nsimg, &raw mut b);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Get IsMap failed: %08x\n", nsres);
         return E_FAIL;
     }

@@ -670,8 +670,8 @@ pub unsafe extern "C" fn set_ready_state(window: *mut HTMLOuterWindow, readystat
 
         hres = push_task(
             core::ptr::addr_of_mut!((*task).header),
-            notif_readystate_proc as unsafe extern "C" fn(*mut task_t) -> (),
-            notif_readystate_destr as unsafe extern "C" fn(*mut task_t) -> (),
+            Some(notif_readystate_proc),
+            Some(notif_readystate_destr),
             (*window).task_magic,
         );
         if hres >= 0 {

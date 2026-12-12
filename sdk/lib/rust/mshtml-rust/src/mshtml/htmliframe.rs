@@ -272,7 +272,7 @@ unsafe extern "system" fn HTMLIFrameElement2_get_height(iface: *mut IHTMLIFrameE
     nsres = nsIDOMHTMLIFrameElement_GetHeight((*This).framebase.nsiframe, &raw mut nsstr);
 
     V_VT!(p) = VT_BSTR as VARTYPE;
-    return return_nsstr(nsres, &raw mut nsstr, &raw mut *V_BSTR!(p));
+    return return_nsstr(nsres, &raw mut nsstr, &raw mut V_BSTR!(p));
 }
 
 unsafe extern "system" fn HTMLIFrameElement2_put_width(
@@ -291,7 +291,7 @@ unsafe extern "system" fn HTMLIFrameElement2_put_width(
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), V_BSTR!(core::ptr::addr_of_mut!(v)));
     nsres = nsIDOMHTMLIFrameElement_SetWidth((*This).framebase.nsiframe, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetWidth failed: %08x\n", nsres);
         return E_FAIL;
     }

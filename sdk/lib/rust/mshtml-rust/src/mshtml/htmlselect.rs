@@ -254,7 +254,7 @@ unsafe extern "system" fn HTMLSelectElement_put_selectedIndex(iface: *mut IHTMLS
     let mut nsres: nsresult = 0;
 
     nsres = nsIDOMHTMLSelectElement_SetSelectedIndex((*This).nsselect, v);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetSelectedIndex failed: %08x\n", nsres);
     }
 
@@ -297,7 +297,7 @@ unsafe extern "system" fn HTMLSelectElement_put_value(iface: *mut IHTMLSelectEle
     nsAString_InitDepend(core::ptr::addr_of_mut!(value_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLSelectElement_SetValue((*This).nsselect, core::ptr::addr_of_mut!(value_str));
     nsAString_Finish(core::ptr::addr_of_mut!(value_str));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetValue failed: %08x\n", nsres);
     }
 

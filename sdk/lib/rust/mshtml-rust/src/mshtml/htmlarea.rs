@@ -399,14 +399,14 @@ unsafe extern "C" fn HTMLAreaElement_handle_event(
         'fallback: {
             nsAString_Init(core::ptr::addr_of_mut!(href_str), core::ptr::null_mut());
             nsres = nsIDOMHTMLAreaElement_GetHref((*This).nsarea, core::ptr::addr_of_mut!(href_str));
-            if NS_FAILED!(nsres) != 0 {
+            if NS_FAILED!(nsres) {
                 ERR!("Could not get area href: %08x\n", nsres);
                 break 'fallback;
             }
 
             nsAString_Init(core::ptr::addr_of_mut!(target_str), core::ptr::null_mut());
             nsres = nsIDOMHTMLAreaElement_GetTarget((*This).nsarea, core::ptr::addr_of_mut!(target_str));
-            if NS_FAILED!(nsres) != 0 {
+            if NS_FAILED!(nsres) {
                 ERR!("Could not get area target: %08x\n", nsres);
                 break 'fallback;
             }

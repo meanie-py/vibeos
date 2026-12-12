@@ -86,27 +86,28 @@ pub struct HTMLInputElement {
     pub nsinput: *mut nsIDOMHTMLInputElement,
 }
 
-// NodeImplVtbl (non-COM function-pointer table), 18 entries; NULL -> null.
-pub static mut HTMLInputElementImplVtbl: [*const (); 18] = [
-    HTMLInputElement_QI as *const (),
-    HTMLElement_destructor as *const (),
-    core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t as *const (),
-    HTMLElement_clone as *const (),
-    HTMLElement_handle_event as *const (),
-    HTMLElement_get_attr_col as *const (),
-    core::ptr::null(),
-    HTMLInputElementImpl_fire_event as *const (),
-    HTMLInputElementImpl_put_disabled as *const (),
-    HTMLInputElementImpl_get_disabled as *const (),
-    core::ptr::null(),
-    core::ptr::null(),
-    core::ptr::null(),
-    core::ptr::null(),
-    core::ptr::null(),
-    HTMLInputElement_traverse as *const (),
-    HTMLInputElement_unlink as *const (),
-    HTMLInputElement_is_text_edit as *const (),
-];
+// htmlinput.c `static const NodeImplVtbl HTMLInputElementImplVtbl` (hand-converted from an untyped pointer
+// array, which also under-sized the 6-entry one: unnamed C slots are NULL).
+pub static mut HTMLInputElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+    qi: Some(HTMLInputElement_QI),
+    destructor: Some(HTMLElement_destructor),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
+    clone: Some(HTMLElement_clone),
+    handle_event: Some(HTMLElement_handle_event),
+    get_attr_col: Some(HTMLElement_get_attr_col),
+    get_event_target_ptr: None,
+    fire_event: Some(HTMLInputElementImpl_fire_event),
+    put_disabled: Some(HTMLInputElementImpl_put_disabled),
+    get_disabled: Some(HTMLInputElementImpl_get_disabled),
+    get_document: None,
+    get_readystate: None,
+    get_dispid: None,
+    invoke: None,
+    bind_to_tree: None,
+    traverse: Some(HTMLInputElement_traverse),
+    unlink: Some(HTMLInputElement_unlink),
+    is_text_edit: Some(HTMLInputElement_is_text_edit),
+};
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -115,15 +116,28 @@ pub struct HTMLLabelElement {
     pub IHTMLLabelElement_iface: IHTMLLabelElement,
 }
 
-// NodeImplVtbl (non-COM function-pointer table), 6 entries.
-pub static mut HTMLLabelElementImplVtbl: [*const (); 6] = [
-    HTMLLabelElement_QI as *const (),
-    HTMLElement_destructor as *const (),
-    core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t as *const (),
-    HTMLElement_clone as *const (),
-    HTMLElement_handle_event as *const (),
-    HTMLElement_get_attr_col as *const (),
-];
+// htmlinput.c `static const NodeImplVtbl HTMLLabelElementImplVtbl` (hand-converted from an untyped pointer
+// array, which also under-sized the 6-entry one: unnamed C slots are NULL).
+pub static mut HTMLLabelElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+    qi: Some(HTMLLabelElement_QI),
+    destructor: Some(HTMLElement_destructor),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
+    clone: Some(HTMLElement_clone),
+    handle_event: Some(HTMLElement_handle_event),
+    get_attr_col: Some(HTMLElement_get_attr_col),
+    get_event_target_ptr: None,
+    fire_event: None,
+    put_disabled: None,
+    get_disabled: None,
+    get_document: None,
+    get_readystate: None,
+    get_dispid: None,
+    invoke: None,
+    bind_to_tree: None,
+    traverse: None,
+    unlink: None,
+    is_text_edit: None,
+};
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -133,27 +147,28 @@ pub struct HTMLButtonElement {
     pub nsbutton: *mut nsIDOMHTMLButtonElement,
 }
 
-// NodeImplVtbl (non-COM function-pointer table), 18 entries; NULL -> null.
-pub static mut HTMLButtonElementImplVtbl: [*const (); 18] = [
-    HTMLButtonElement_QI as *const (),
-    HTMLElement_destructor as *const (),
-    core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t as *const (),
-    HTMLElement_clone as *const (),
-    HTMLElement_handle_event as *const (),
-    HTMLElement_get_attr_col as *const (),
-    core::ptr::null(),
-    core::ptr::null(),
-    HTMLButtonElementImpl_put_disabled as *const (),
-    HTMLButtonElementImpl_get_disabled as *const (),
-    core::ptr::null(),
-    core::ptr::null(),
-    core::ptr::null(),
-    core::ptr::null(),
-    core::ptr::null(),
-    HTMLButtonElement_traverse as *const (),
-    HTMLButtonElement_unlink as *const (),
-    HTMLButtonElement_is_text_edit as *const (),
-];
+// htmlinput.c `static const NodeImplVtbl HTMLButtonElementImplVtbl` (hand-converted from an untyped pointer
+// array, which also under-sized the 6-entry one: unnamed C slots are NULL).
+pub static mut HTMLButtonElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
+    qi: Some(HTMLButtonElement_QI),
+    destructor: Some(HTMLElement_destructor),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
+    clone: Some(HTMLElement_clone),
+    handle_event: Some(HTMLElement_handle_event),
+    get_attr_col: Some(HTMLElement_get_attr_col),
+    get_event_target_ptr: None,
+    fire_event: None,
+    put_disabled: Some(HTMLButtonElementImpl_put_disabled),
+    get_disabled: Some(HTMLButtonElementImpl_get_disabled),
+    get_document: None,
+    get_readystate: None,
+    get_dispid: None,
+    invoke: None,
+    bind_to_tree: None,
+    traverse: Some(HTMLButtonElement_traverse),
+    unlink: Some(HTMLButtonElement_unlink),
+    is_text_edit: Some(HTMLButtonElement_is_text_edit),
+};
 unsafe extern "C" fn impl_from_IHTMLInputTextElement(
     iface: *mut IHTMLInputTextElement,
 ) -> *mut HTMLInputElement {
@@ -1576,7 +1591,7 @@ unsafe extern "system" fn HTMLButtonElement_put_name(iface: *mut IHTMLButtonElem
     nsAString_InitDepend(core::ptr::addr_of_mut!(name_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLButtonElement_SetName((*This).nsbutton, core::ptr::addr_of_mut!(name_str));
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetName failed: %08x\n", nsres);
         return E_FAIL;
     }

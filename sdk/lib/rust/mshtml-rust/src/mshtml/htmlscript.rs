@@ -183,13 +183,13 @@ unsafe extern "system" fn HTMLScriptElement_put_text(iface: *mut IHTMLScriptElem
     nsAString_InitDepend(&mut text_str, v as *const PRUnichar);
     nsres = nsIDOMHTMLScriptElement_SetText((*This).nsscript, &mut text_str);
     nsAString_Finish(&mut text_str);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetSrc failed: %08x\n", nsres);
         return E_FAIL;
     }
 
     nsres = nsIDOMHTMLElement_GetParentNode((*This).element.nselem, &mut parent);
-    if NS_FAILED!(nsres) != 0 || parent.is_null() {
+    if NS_FAILED!(nsres) || parent.is_null() {
         (*This).parse_on_bind = (TRUE as i32);
         return S_OK;
     }

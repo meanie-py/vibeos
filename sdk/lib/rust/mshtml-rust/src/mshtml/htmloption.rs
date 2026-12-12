@@ -164,7 +164,7 @@ unsafe extern "system" fn HTMLOptionElement_put_value(iface: *mut IHTMLOptionEle
     nsAString_InitDepend(core::ptr::addr_of_mut!(value_str), v as *const PRUnichar);
     nsres = nsIDOMHTMLOptionElement_SetValue((*This).nsoption, core::ptr::addr_of_mut!(value_str));
     nsAString_Finish(core::ptr::addr_of_mut!(value_str));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetValue failed: %08x\n", nsres);
     }
 
@@ -186,7 +186,7 @@ unsafe extern "system" fn HTMLOptionElement_get_value(iface: *mut IHTMLOptionEle
 unsafe extern "system" fn HTMLOptionElement_put_defaultSelected(iface: *mut IHTMLOptionElement, v: VARIANT_BOOL) -> HRESULT {
     let mut This: *mut HTMLOptionElement = impl_from_IHTMLOptionElement(iface);
     let mut val: cpp_bool;
-    let mut selected: cpp_bool;
+    let mut selected: cpp_bool = 0;
     let mut nsres: nsresult;
 
     val = (v == VARIANT_TRUE) as cpp_bool;
@@ -335,7 +335,7 @@ unsafe extern "system" fn HTMLOptionElement_get_form(iface: *mut IHTMLOptionElem
     }
 
     nsres = nsIDOMHTMLOptionElement_GetForm((*This).nsoption, core::ptr::addr_of_mut!(nsform));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("GetForm failed: %08x, nsform: %p\n", nsres, nsform);
         *p = core::ptr::null_mut();
         return E_FAIL;

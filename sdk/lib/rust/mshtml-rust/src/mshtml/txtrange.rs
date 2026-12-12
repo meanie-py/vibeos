@@ -1021,7 +1021,7 @@ unsafe extern "system" fn HTMLTxtRange_GetTypeInfo(iface: *mut IHTMLTxtRange, iT
     return IDispatchEx_GetTypeInfo(core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface), iTInfo, lcid, ppTInfo);
 }
 
-unsafe extern "system" fn HTMLTxtRange_GetIDsOfNames(iface: *mut IHTMLTxtRange, riid: *const GUID, rgszNames: *mut LPCWSTR, cNames: UINT32, lcid: LCID, rgDispId: *mut i32) -> HRESULT {
+unsafe extern "system" fn HTMLTxtRange_GetIDsOfNames(iface: *mut IHTMLTxtRange, riid: *const GUID, rgszNames: *mut LPOLESTR, cNames: UINT32, lcid: LCID, rgDispId: *mut i32) -> HRESULT {
     let This: *mut HTMLTxtRange = impl_from_IHTMLTxtRange(iface);
 
     return IDispatchEx_GetIDsOfNames(core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface), riid, rgszNames, cNames, lcid, rgDispId);

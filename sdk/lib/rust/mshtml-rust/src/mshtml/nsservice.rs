@@ -438,14 +438,14 @@ pub unsafe extern "C" fn register_nsservice(registrar: *mut nsIComponentRegistra
 
     nsres = nsIComponentRegistrar_RegisterFactory(registrar, core::ptr::addr_of!(NS_PROMPTSERVICE_CID),
             b"Prompt Service\0" as *const u8 as *const i8, NS_PROMPTSERVICE_CONTRACTID.as_ptr(), core::ptr::addr_of_mut!(nsPromptServiceFactory.nsIFactory_iface));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("RegisterFactory failed: %08x\n", nsres);
     }
 
     nsres = nsIComponentRegistrar_RegisterFactory(registrar, core::ptr::addr_of!(NS_TOOLTIPTEXTPROVIDER_CID),
             NS_TOOLTIPTEXTPROVIDER_CLASSNAME.as_ptr(), NS_TOOLTIPTEXTPROVIDER_CONTRACTID.as_ptr(),
             core::ptr::addr_of_mut!(nsTooltipTextFactory.nsIFactory_iface));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("RegisterFactory failed: %08x\n", nsres);
     }
 }

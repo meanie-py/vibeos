@@ -131,7 +131,7 @@ pub unsafe extern "C" fn update_title(mut This: *mut HTMLDocumentObj) {
             &raw mut title,
             ::core::ptr::null_mut::<VARIANT>(),
         );
-        SysFreeString(*V_BSTR!(&raw mut title));
+        SysFreeString(V_BSTR!(&raw mut title));
 
         IOleCommandTarget_Release(olecmd);
     }

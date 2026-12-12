@@ -1979,7 +1979,7 @@ unsafe extern "system" fn HTMLDocument_createStyleSheet(
             nsIDOMNode_Release(tmp_node);
         }
     }
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         IHTMLElement_Release(core::ptr::addr_of_mut!((*elem).IHTMLElement_iface));
         return E_FAIL;
     }
@@ -2100,7 +2100,7 @@ unsafe extern "system" fn HTMLDocument3_createTextNode(
 unsafe extern "system" fn HTMLDocument3_get_documentElement(iface: *mut IHTMLDocument3, p: *mut *mut IHTMLElement) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument3(iface);
     let mut nselem: *mut nsIDOMElement = core::ptr::null_mut();
-    let mut node: *mut HTMLDOMNode;
+    let mut node: *mut HTMLDOMNode = core::ptr::null_mut();
     let mut nsres: nsresult;
     let mut hres: HRESULT;
 
@@ -3908,13 +3908,13 @@ unsafe extern "C" fn dispid_from_elem_name(
         core::ptr::addr_of_mut!(node_list),
     );
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         return E_FAIL as HRESULT;
     }
 
     nsres = nsIDOMNodeList_GetLength(node_list, core::ptr::addr_of_mut!(len));
     nsIDOMNodeList_Release(node_list);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         return E_FAIL as HRESULT;
     }
 

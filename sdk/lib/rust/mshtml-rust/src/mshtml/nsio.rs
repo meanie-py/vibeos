@@ -1227,7 +1227,7 @@ unsafe extern "system" fn nsChannel_AsyncOpen(
 
     if TRACE_ON!(__wine_dbch_mshtml) != 0 {
         let mut hres: HRESULT;
-        let mut uri_str: BSTR;
+        let mut uri_str: BSTR = core::ptr::null_mut();
 
         hres = IUri_GetDisplayUri((*(*This).uri).uri, &mut uri_str);
         if hres >= 0 {

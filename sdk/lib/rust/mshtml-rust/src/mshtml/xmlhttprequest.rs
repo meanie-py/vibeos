@@ -103,7 +103,7 @@ unsafe extern "C" fn variant_to_nsastr(mut var: VARIANT, ret: *mut nsAString) ->
 unsafe extern "C" fn return_nscstr(mut nsres: nsresult, mut nscstr: *mut nsACString, mut p: *mut BSTR) -> HRESULT {
     let mut str: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
     let mut len: ::core::ffi::c_int = 0;
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("failed: %08x\n", nsres);
         nsACString_Finish(nscstr);
         return E_FAIL;
@@ -445,7 +445,7 @@ unsafe extern "system" fn HTMLXMLHttpRequest_abort(iface: *mut IHTMLXMLHttpReque
     return S_OK;
 }
 
-unsafe extern "system" fn HTMLXMLHttpRequest_open(iface: *mut IHTMLXMLHttpRequest, bstrMethod: BSTR, bstrUrl: BSTR, varAsync: VARIANT, varUser: VARIANT, varPassword: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLXMLHttpRequest_open(iface: *mut IHTMLXMLHttpRequest, bstrMethod: BSTR, bstrUrl: BSTR, mut varAsync: VARIANT, varUser: VARIANT, varPassword: VARIANT) -> HRESULT {
     let mut This: *mut HTMLXMLHttpRequest = impl_from_IHTMLXMLHttpRequest(iface);
     let mut method: nsACString = core::mem::zeroed();
     let mut url: nsACString = core::mem::zeroed();

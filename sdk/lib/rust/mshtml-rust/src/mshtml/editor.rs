@@ -496,12 +496,12 @@ pub unsafe extern "C" fn set_dirty(This: *mut HTMLDocument, dirty: VARIANT_BOOL)
 
     if dirty != 0 {
         nsres = nsIEditor_IncrementModificationCount((*(*(*This).doc_obj).nscontainer).editor, 1);
-        if ((NS_FAILED!(nsres)) != 0) {
+        if (NS_FAILED!(nsres)) {
             ERR!(b"IncrementModificationCount failed: %08x\n\0".as_ptr() as *const core::ffi::c_char, nsres);
         }
     } else {
         nsres = nsIEditor_ResetModificationCount((*(*(*This).doc_obj).nscontainer).editor);
-        if ((NS_FAILED!(nsres)) != 0) {
+        if (NS_FAILED!(nsres)) {
             ERR!(b"ResetModificationCount failed: %08x\n\0".as_ptr() as *const core::ffi::c_char, nsres);
         }
     }
@@ -512,7 +512,7 @@ unsafe extern "C" fn do_ns_editor_command(This: *mut NSContainer, cmd: *const co
         return;
     }
     nsres = nsIController_DoCommand((*This).editor_controller, cmd);
-    if ((NS_FAILED!(nsres)) != 0) {
+    if (NS_FAILED!(nsres)) {
         ERR!(
             b"DoCommand(%s) failed: %08x\n\0".as_ptr() as *const core::ffi::c_char,
             debugstr_a(cmd),
@@ -525,13 +525,13 @@ unsafe extern "C" fn get_ns_command_state(This: *mut NSContainer, cmd: *const co
     let mut nsres: nsresult;
 
     nsres = get_nsinterface((*This).webbrowser as *mut nsISupports, &IID_nsICommandManager, core::ptr::addr_of_mut!(cmdmgr) as *mut *mut core::ffi::c_void);
-    if ((NS_FAILED!(nsres)) != 0) {
+    if (NS_FAILED!(nsres)) {
         ERR!(b"Could not get nsICommandManager: %08x\n\0".as_ptr() as *const core::ffi::c_char, nsres);
         return nsres;
     }
 
     nsres = nsICommandManager_GetCommandState(cmdmgr, cmd, (*(*(*This).doc).basedoc.window).nswindow, nsparam);
-    if ((NS_FAILED!(nsres)) != 0) {
+    if (NS_FAILED!(nsres)) {
         ERR!(b"GetCommandState(%s) failed: %08x\n\0".as_ptr() as *const core::ffi::c_char, debugstr_a(cmd), nsres);
     }
 
@@ -595,7 +595,7 @@ unsafe extern "C" fn get_ns_selection(This: *mut HTMLDocument) -> *mut nsISelect
     let mut nsselection: *mut nsISelection = core::ptr::null_mut();
     let mut nsres: nsresult;
     nsres = nsIDOMWindow_GetSelection((*(*This).window).nswindow, &mut nsselection);
-    if ((NS_FAILED!(nsres)) != 0) {
+    if (NS_FAILED!(nsres)) {
         ERR!("GetSelection failed %08x\n", nsres);
     }
     nsselection
@@ -675,7 +675,7 @@ unsafe extern "C" fn get_font_size(This: *mut HTMLDocument, ret: *mut WCHAR) {
 
     while !node.is_null() {
         nsres = nsIDOMNode_GetNodeType(node, &mut node_type);
-        if ((NS_FAILED!(nsres)) != 0) || (node_type) as u32 == DOCUMENT_NODE {
+        if (NS_FAILED!(nsres)) || (node_type) as u32 == DOCUMENT_NODE {
             break;
         }
 
@@ -932,7 +932,7 @@ unsafe extern "C" fn exec_fontname(This: *mut HTMLDocument, cmdexecopt: DWORD, i
         nsparam = create_nscommand_params();
 
         nsres = get_ns_command_state((*(*This).doc_obj).nscontainer, (NSCMD_FONTFACE).as_ptr(), nsparam);
-        if ((NS_FAILED!(nsres)) != 0) {
+        if (NS_FAILED!(nsres)) {
             return S_OK;
         }
 

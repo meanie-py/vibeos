@@ -1018,7 +1018,7 @@ unsafe extern "system" fn HTMLRect_put_left(mut iface: *mut IHTMLRect, mut v: LO
 
 unsafe extern "system" fn HTMLRect_get_left(iface: *mut IHTMLRect, p: *mut LONG) -> HRESULT {
     let This: *mut HTMLRect = impl_from_IHTMLRect(iface);
-    let mut left: f32;
+    let mut left: f32 = 0.0;
     let mut nsres: nsresult;
 
     nsres = nsIDOMClientRect_GetLeft((*This).nsrect, core::ptr::addr_of_mut!(left));
@@ -1039,7 +1039,7 @@ unsafe extern "system" fn HTMLRect_put_top(iface: *mut IHTMLRect, v: LONG) -> HR
 
 unsafe extern "system" fn HTMLRect_get_top(iface: *mut IHTMLRect, p: *mut LONG) -> HRESULT {
     let mut This: *mut HTMLRect = impl_from_IHTMLRect(iface);
-    let mut top: f32;
+    let mut top: f32 = 0.0;
     let mut nsres: nsresult;
 
     nsres = nsIDOMClientRect_GetTop((*This).nsrect, core::ptr::addr_of_mut!(top));
@@ -1943,7 +1943,7 @@ unsafe extern "system" fn HTMLElement_get_offsetParent(iface: *mut IHTMLElement,
     }
 
     if !nsparent.is_null() {
-        let mut node: *mut HTMLDOMNode;
+        let mut node: *mut HTMLDOMNode = core::ptr::null_mut();
 
         hres = get_node((*This).node.doc, nsparent as *mut nsIDOMNode, (TRUE) as BOOL, &mut node);
         nsIDOMElement_Release(nsparent);
@@ -2006,7 +2006,7 @@ unsafe extern "system" fn HTMLElement_put_innerText(iface: *mut IHTMLElement, v:
 
     while 1 != 0 {
         nsres = nsIDOMHTMLElement_GetLastChild((*This).nselem, core::ptr::addr_of_mut!(nschild));
-        if NS_FAILED!(nsres) != 0 {
+        if NS_FAILED!(nsres) {
             ERR!("GetLastChild failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -2016,7 +2016,7 @@ unsafe extern "system" fn HTMLElement_put_innerText(iface: *mut IHTMLElement, v:
 
         nsres = nsIDOMHTMLElement_RemoveChild((*This).nselem, nschild, core::ptr::addr_of_mut!(tmp));
         nsIDOMNode_Release(nschild);
-        if NS_FAILED!(nsres) != 0 {
+        if NS_FAILED!(nsres) {
             ERR!("RemoveChild failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -2030,7 +2030,7 @@ unsafe extern "system" fn HTMLElement_put_innerText(iface: *mut IHTMLElement, v:
         core::ptr::addr_of_mut!(text_node),
     );
     nsAString_Finish(core::ptr::addr_of_mut!(text_str));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("CreateTextNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2040,7 +2040,7 @@ unsafe extern "system" fn HTMLElement_put_innerText(iface: *mut IHTMLElement, v:
         text_node as *mut nsIDOMNode,
         core::ptr::addr_of_mut!(tmp),
     );
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("AppendChild failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2268,7 +2268,7 @@ unsafe extern "system" fn HTMLElement_insertAdjacentText(
     );
     nsAString_Finish(core::ptr::addr_of_mut!(ns_text));
 
-    if NS_FAILED!(nsres) != 0 || nsnode.is_null() {
+    if NS_FAILED!(nsres) || nsnode.is_null() {
         ERR!("CreateTextNode failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -2966,7 +2966,7 @@ unsafe extern "system" fn HTMLElement2_put_accessKey(mut iface: *mut IHTMLElemen
     var.n1.n2.n3.bstrVal = v;
     return IHTMLElement_setAttribute(
         &raw mut (*This).IHTMLElement_iface,
-        core::ptr::addr_of_mut!(accessKeyW) as LPCWSTR,
+        core::ptr::addr_of_mut!(accessKeyW) as BSTR,
         var,
         0 as LONG,
     );
@@ -3435,24 +3435,7 @@ unsafe extern "system" fn HTMLElement2_put_tagUrn(iface: *mut IHTMLElement2, v: 
 }
 unsafe extern "system" fn HTMLElement2_get_tagUrn(iface: *mut IHTMLElement2, p: *mut BSTR) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    if ((*(*core::ptr::addr_of!(__wine_dbch___default))).flags as u32)
-        & (1u32 << __WINE_DBCL_FIXME)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
-        let __dbcl: u32 = (__WINE_DBCL_FIXME as u32);
-        ros_dbg_log(
-            ((__dbcl) as i32) as u32,
-            __dbch,
-            b"dll/win32/mshtml/htmlelem.c\0"
-                .as_ptr() as *const core::ffi::c_char,
-            b"HTMLElement2_get_tagUrn\0".as_ptr() as *const core::ffi::c_char,
-            2929,
-            b"(%p)->(%p)\n\0".as_ptr() as *const core::ffi::c_char,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 

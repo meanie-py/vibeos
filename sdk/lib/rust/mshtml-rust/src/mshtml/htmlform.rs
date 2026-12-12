@@ -265,7 +265,7 @@ unsafe extern "system" fn HTMLFormElement_put_method(iface: *mut IHTMLFormElemen
     nsAString_InitDepend(core::ptr::addr_of_mut!(method_str), v as *const u16);
     nsres = nsIDOMHTMLFormElement_SetMethod((*This).nsform, core::ptr::addr_of_mut!(method_str));
     nsAString_Finish(core::ptr::addr_of_mut!(method_str));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -352,7 +352,7 @@ unsafe extern "system" fn HTMLFormElement_put_name(
     nsAString_InitDepend(&raw mut name_str, v as *const PRUnichar);
     nsres = nsIDOMHTMLFormElement_SetName((*This).nsform, &raw mut name_str);
     nsAString_Finish(&raw mut name_str);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -471,7 +471,7 @@ unsafe extern "system" fn HTMLFormElement_submit(iface: *mut IHTMLFormElement) -
         nsres = nsIDOMHTMLFormElement_Submit((*This).nsform);
         nsAString_Finish(core::ptr::addr_of_mut!(target_str));
         IHTMLWindow2_Release(core::ptr::addr_of_mut!((*window).base.IHTMLWindow2_iface));
-        if NS_FAILED!(nsres) != 0 {
+        if NS_FAILED!(nsres) {
             ERR!("Submit failed: %08x\n", nsres);
             return E_FAIL;
         }
@@ -528,7 +528,7 @@ unsafe extern "system" fn HTMLFormElement_reset(mut iface: *mut IHTMLFormElement
     let mut This: *mut HTMLFormElement = impl_from_IHTMLFormElement(iface);
     let mut nsres: nsresult = 0;
     nsres = nsIDOMHTMLFormElement_Reset((*This).nsform);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Reset failed: %08x\n", nsres);
         return E_FAIL;
     }

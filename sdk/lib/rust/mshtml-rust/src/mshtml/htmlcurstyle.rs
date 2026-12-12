@@ -1115,7 +1115,7 @@ pub unsafe extern "C" fn HTMLCurrentStyle_Create(
     }
 
     nsres = nsIDOMHTMLDocument_GetDefaultView((*(*elem).node.doc).nsdoc, &raw mut nsview);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("GetDefaultView failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -1129,7 +1129,7 @@ pub unsafe extern "C" fn HTMLCurrentStyle_Create(
     );
     nsAString_Finish(&raw mut nsempty_str);
     nsIDOMWindow_Release(nsview);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("GetComputedStyle failed: %08x\n", nsres);
         return E_FAIL;
     }

@@ -686,7 +686,7 @@ unsafe extern "system" fn HTMLBodyElement_put_bgColor(iface: *mut IHTMLBodyEleme
 
     nsres = nsIDOMHTMLBodyElement_SetBgColor((*This).nsbody, core::ptr::addr_of_mut!(strColor));
     nsAString_Finish(core::ptr::addr_of_mut!(strColor));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetBgColor failed: %08x\n", nsres);
     }
 
@@ -706,7 +706,7 @@ unsafe extern "system" fn HTMLBodyElement_get_bgColor(iface: *mut IHTMLBodyEleme
 
         nsAString_GetData(core::ptr::addr_of_mut!(strColor), core::ptr::addr_of_mut!(color));
         V_VT!(p) = VT_BSTR as VARTYPE;
-        hres = nscolor_to_str(color as LPCWSTR, V_BSTR!(p));
+        hres = nscolor_to_str(color as LPCWSTR, &raw mut V_BSTR!(p));
     } else {
         ERR!("SetBgColor failed: %08x\n", nsres);
         hres = E_FAIL;
@@ -748,7 +748,7 @@ unsafe extern "system" fn HTMLBodyElement_get_text(iface: *mut IHTMLBodyElement,
 
         nsAString_GetData(core::ptr::addr_of_mut!(text), core::ptr::addr_of_mut!(color));
         V_VT!(p) = (VT_BSTR as u16);
-        hres = nscolor_to_str(color as LPCWSTR, V_BSTR!(p));
+        hres = nscolor_to_str(color as LPCWSTR, &raw mut V_BSTR!(p));
     } else {
         ERR!("GetText failed: %08x\n", nsres);
         hres = E_FAIL;
@@ -770,7 +770,7 @@ unsafe extern "system" fn HTMLBodyElement_put_link(iface: *mut IHTMLBodyElement,
 
     nsres = nsIDOMHTMLBodyElement_SetLink((*This).nsbody, core::ptr::addr_of_mut!(link_str));
     nsAString_Finish(core::ptr::addr_of_mut!(link_str));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetLink failed: %08x\n", nsres);
     }
 
@@ -788,7 +788,7 @@ unsafe extern "system" fn HTMLBodyElement_get_link(iface: *mut IHTMLBodyElement,
 }
 unsafe extern "system" fn HTMLBodyElement_put_vLink(
     iface: *mut IHTMLBodyElement,
-    v: VARIANT,
+    mut v: VARIANT,
 ) -> HRESULT {
     let This: *mut HTMLBodyElement = impl_from_IHTMLBodyElement(iface);
     let mut vlink_str: nsAString = core::mem::zeroed();
@@ -1116,7 +1116,7 @@ pub unsafe extern "C" fn HTMLBodyElement_Create(doc: *mut HTMLDocumentNode, nsel
     (*ret).textcont.element.node.vtbl = core::ptr::addr_of!(HTMLBodyElementImplVtbl);
 
     nsres = nsIDOMHTMLElement_QueryInterface(nselem, core::ptr::addr_of!(IID_nsIDOMHTMLBodyElement), core::ptr::addr_of_mut!((*ret).nsbody) as *mut *mut core::ffi::c_void);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Could not get nsDOMHTMLBodyElement: %08x\n", nsres);
         heap_free(ret as *mut core::ffi::c_void);
         return E_OUTOFMEMORY;

@@ -219,7 +219,7 @@ unsafe extern "system" fn HTMLFrameBase_put_name(iface: *mut IHTMLFrameBase, v: 
         nsres = nsIDOMHTMLIFrameElement_SetName((*This).nsiframe, core::ptr::addr_of_mut!(name_str));
     }
     nsAString_Finish(core::ptr::addr_of_mut!(name_str));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("SetName failed: %08x\n", nsres);
         return E_FAIL;
     }

@@ -92,7 +92,7 @@ unsafe extern "system" fn HTMLTableRow_put_align(iface: *mut IHTMLTableRow, v: B
 
     nsres = nsIDOMHTMLTableRowElement_SetAlign((*This).nsrow, core::ptr::addr_of_mut!(val));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Set Align(%s) failed!\n", debugstr_w(v));
         return E_FAIL;
     }
@@ -153,7 +153,7 @@ unsafe extern "system" fn HTMLTableRow_put_bgColor(iface: *mut IHTMLTableRow, mu
     nsres = nsIDOMHTMLTableRowElement_SetBgColor((*This).nsrow, core::ptr::addr_of_mut!(val));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
 
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Set BgColor(%s) failed!\n", debugstr_variant(core::ptr::addr_of_mut!(v)));
         return E_FAIL;
     }
@@ -259,7 +259,7 @@ unsafe extern "system" fn HTMLTableRow_get_cells(iface: *mut IHTMLTableRow, p: *
     TRACE!("(%p)->(%p)\n", This, p);
 
     nsres = nsIDOMHTMLTableRowElement_GetCells((*This).nsrow, core::ptr::addr_of_mut!(nscol));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("GetCells failed: %08x\n", nsres);
         return E_FAIL;
     }
@@ -278,7 +278,7 @@ unsafe extern "system" fn HTMLTableRow_insertCell(iface: *mut IHTMLTableRow, ind
     let mut hres: HRESULT = 0;
 
     nsres = nsIDOMHTMLTableRowElement_InsertCell((*This).nsrow, index, core::ptr::addr_of_mut!(nselem));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Insert Cell at %d failed: %08x\n", index, nsres);
         return E_FAIL;
     }

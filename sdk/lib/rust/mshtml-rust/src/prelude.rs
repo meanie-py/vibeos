@@ -2501,8 +2501,11 @@ pub use crate::{MAKELPARAM, MAKEWPARAM, V_ARRAY, V_BOOL, V_BSTR, V_BSTRREF, V_DI
 // dll/win32/mshtml/mshtml_private.h:83: #define NS_FAILED(res) ((res) & 0x80000000) // gen:64d5b533681f
 #[allow(unused_macros)]
 macro_rules! NS_FAILED {
+    // HAND-EDITED in a generated block: the lowered `((res) & 0x80000000)` is an int, but
+    // nsresult is i32 here (0x80000000 overflows it) and the translations use the macro as
+    // a condition. Same test, as a bool.
     ($res:expr $(,)?) => {
-        (($res) & 0x80000000)
+        ((($res) as u32 & 0x80000000) != 0)
     };
 }
 #[allow(unused_imports)]
@@ -2511,7 +2514,7 @@ pub(crate) use NS_FAILED;
 #[allow(unused_macros)]
 macro_rules! NS_SUCCEEDED {
     ($res:expr $(,)?) => {
-        (NS_FAILED!($res) == 0)
+        (!NS_FAILED!($res))
     };
 }
 #[allow(unused_imports)]
@@ -2531,13 +2534,13 @@ pub unsafe fn get_node_event(node: *mut HTMLDOMNode, eid: eventid_t, var: *mut V
 // dll/win32/mshtml/mshtml_private.h:1185: header-inline `heap_strdupA` // gen:b1791d7d3e73
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn heap_strdupA(str: *const char) -> *mut char {
-    let mut ret: *mut char = core::ptr::null_mut();
+pub unsafe fn heap_strdupA(str: *const c_char) -> *mut c_char {
+    let mut ret: *mut c_char = core::ptr::null_mut();
 
     if !str.is_null() {
         let size: DWORD = (strlen(str) + 1) as DWORD;
 
-        ret = heap_alloc((size) as _) as *mut char;
+        ret = heap_alloc((size) as _) as *mut c_char;
         if !ret.is_null() {
             memcpy((ret).cast(), (str).cast(), size as usize);
         }
@@ -2548,7 +2551,7 @@ pub unsafe fn heap_strdupA(str: *const char) -> *mut char {
 // dll/win32/mshtml/mshtml_private.h:1201: header-inline `heap_strdupAtoW` // gen:a8e6bcf03845
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn heap_strdupAtoW(str: *const char) -> WCHAR {
+pub unsafe fn heap_strdupAtoW(str: *const c_char) -> LPWSTR {
     let mut ret: LPWSTR = core::ptr::null_mut();
 
     if !str.is_null() {
@@ -2564,7 +2567,7 @@ pub unsafe fn heap_strdupAtoW(str: *const char) -> WCHAR {
 // dll/win32/mshtml/mshtml_private.h:1231: header-inline `heap_strdupUtoW` // gen:29899ff2013b
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn heap_strdupUtoW(str: *const char) -> *mut WCHAR {
+pub unsafe fn heap_strdupUtoW(str: *const c_char) -> *mut WCHAR {
     let mut ret: *mut WCHAR = core::ptr::null_mut();
 
     if !str.is_null() {
@@ -2597,12 +2600,12 @@ pub unsafe fn heap_strdupW(str: LPCWSTR) -> LPWSTR {
 // dll/win32/mshtml/mshtml_private.h:1217: header-inline `heap_strdupWtoA` // gen:c446f6267eee
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn heap_strdupWtoA(str: LPCWSTR) -> *mut char {
-    let mut ret: *mut char = core::ptr::null_mut();
+pub unsafe fn heap_strdupWtoA(str: LPCWSTR) -> *mut c_char {
+    let mut ret: *mut c_char = core::ptr::null_mut();
 
     if !str.is_null() {
         let size: DWORD = (WideCharToMultiByte(CP_ACP, 0, str, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut())) as DWORD;
-        ret = heap_alloc(size as usize) as *mut char;
+        ret = heap_alloc(size as usize) as *mut c_char;
         if !ret.is_null() {
             WideCharToMultiByte(CP_ACP, 0, str, -1, ret, (size) as i32, core::ptr::null_mut(), core::ptr::null_mut());
         }
@@ -2613,12 +2616,12 @@ pub unsafe fn heap_strdupWtoA(str: LPCWSTR) -> *mut char {
 // dll/win32/mshtml/mshtml_private.h:1247: header-inline `heap_strdupWtoU` // gen:015b5d56feae
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn heap_strdupWtoU(str: *const WCHAR) -> *mut char {
-    let mut ret: *mut char = core::ptr::null_mut();
+pub unsafe fn heap_strdupWtoU(str: *const WCHAR) -> *mut c_char {
+    let mut ret: *mut c_char = core::ptr::null_mut();
 
     if !str.is_null() {
         let size: size_t = WideCharToMultiByte(CP_UTF8, 0, str, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut()) as size_t;
-        ret = heap_alloc(size) as *mut char;
+        ret = heap_alloc(size) as *mut c_char;
         if !ret.is_null() {
             WideCharToMultiByte(CP_UTF8, 0, str, -1, ret, (size as DWORD) as i32, core::ptr::null_mut(), core::ptr::null_mut());
         }
@@ -3815,7 +3818,7 @@ extern "C" {
 // special case: the C hands `mem` straight to HeapReAlloc).
 #[inline]
 pub unsafe fn heap_realloc_zero(mem: *mut c_void, len: usize) -> *mut c_void {
-    HeapReAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, mem, len)
+    HeapReAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, mem, len as SIZE_T)
 }
 
 // guiddef.h: `#define IID_NULL GUID_NULL`.

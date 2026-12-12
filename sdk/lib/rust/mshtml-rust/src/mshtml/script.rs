@@ -1201,7 +1201,7 @@ unsafe extern "C" fn parse_script_elem(script_host: *mut ScriptHost, script_elem
     nsres = nsIDOMHTMLScriptElement_GetSrc((*script_elem).nsscript, core::ptr::addr_of_mut!(src_str));
     nsAString_GetData(core::ptr::addr_of_mut!(src_str), core::ptr::addr_of_mut!(src));
 
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("GetSrc failed: %08x\n", nsres);
     } else if *src != 0 {
         (*script_elem).parsed = (TRUE as i32);

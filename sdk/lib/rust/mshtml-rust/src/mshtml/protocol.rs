@@ -650,7 +650,7 @@ unsafe extern "system" fn ResProtocol_Start(
     src = FindResourceW(hdll, url_file, res_type);
     if src.is_null() {
         let mut endpoint: LPWSTR = core::ptr::null_mut();
-        let file_id: DWORD = strtolW!(url_file, &raw mut endpoint, 10);
+        let file_id: DWORD = strtolW!(url_file, &raw mut endpoint, 10) as DWORD;
         if endpoint == url_file.offset(strlenW(url_file) as isize) {
             src = FindResourceW(hdll, MAKEINTRESOURCEW!(file_id), res_type);
         }

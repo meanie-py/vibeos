@@ -185,7 +185,7 @@ unsafe extern "system" fn nsInputStream_Read(
 unsafe extern "system" fn nsInputStream_ReadSegments(
     iface: *mut nsIInputStream,
     aWriter: Option<
-        unsafe extern "C" fn(
+        unsafe extern "system" fn(
             *mut nsIInputStream,
             *mut ::core::ffi::c_void,
             *const ::core::ffi::c_char,
@@ -1029,7 +1029,7 @@ unsafe extern "C" fn read_post_data_stream(
     }
 
     nsres = nsIInputStream_Available(stream, &mut available);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         return E_FAIL;
     }
 
@@ -1040,7 +1040,7 @@ unsafe extern "C" fn read_post_data_stream(
     }
 
     nsres = nsIInputStream_Read(stream, data, available as UINT32, &mut data_len);
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         GlobalFree(data as HGLOBAL);
         return E_FAIL;
     }
@@ -1221,7 +1221,7 @@ unsafe extern "C" fn on_stop_nsrequest(This: *mut nsChannelBSC, result: HRESULT)
             (*This).nscontext,
             request_result,
         );
-        if NS_FAILED!(nsres) != 0 {
+        if NS_FAILED!(nsres) {
             WARN!("OnStopRequest failed: %08x\n", nsres);
         }
     }
@@ -1233,7 +1233,7 @@ unsafe extern "C" fn on_stop_nsrequest(This: *mut nsChannelBSC, result: HRESULT)
             core::ptr::null_mut(),
             request_result,
         );
-        if NS_FAILED!(nsres) != 0 {
+        if NS_FAILED!(nsres) {
             ERR!("RemoveRequest failed: %08x\n", nsres);
         }
     }
@@ -1312,9 +1312,9 @@ unsafe extern "C" fn read_stream_data(This: *mut nsChannelBSC, stream: *mut IStr
         if first_read != 0 {
             let bom = (*This).bsc.bom;
             if bom == BOM_UTF8 {
-                (*(*This).nschannel).charset = heap_strdupA(UTF8_STR);
+                (*(*This).nschannel).charset = heap_strdupA(UTF8_STR.as_ptr());
             } else if bom == BOM_UTF16 {
-                (*(*This).nschannel).charset = heap_strdupA(UTF16_STR);
+                (*(*This).nschannel).charset = heap_strdupA(UTF16_STR.as_ptr());
             } else if bom == BOM_NONE {
                 /* FIXME: Get charset from HTTP headers */
             }

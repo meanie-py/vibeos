@@ -703,9 +703,9 @@ unsafe extern "system" fn HTMLStyleSheet_put_cssText(
 unsafe extern "system" fn HTMLStyleSheet_get_cssText(iface: *mut IHTMLStyleSheet, p: *mut BSTR) -> HRESULT {
     let mut This: *mut HTMLStyleSheet = impl_from_IHTMLStyleSheet(iface);
     let mut nslist: *mut nsIDOMCSSRuleList = core::ptr::null_mut();
-    let mut nsrule: *mut nsIDOMCSSRule;
+    let mut nsrule: *mut nsIDOMCSSRule = core::ptr::null_mut();
     let mut nsstr: nsAString = core::mem::zeroed();
-    let mut len: UINT32;
+    let mut len: UINT32 = 0;
     let mut nsres: nsresult;
 
     nsres = nsIDOMCSSStyleSheet_GetCssRules((*This).nsstylesheet, core::ptr::addr_of_mut!(nslist));

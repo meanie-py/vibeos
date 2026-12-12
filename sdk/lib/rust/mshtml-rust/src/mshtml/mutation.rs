@@ -965,7 +965,7 @@ pub unsafe extern "C" fn init_document_mutation(doc: *mut HTMLDocumentNode) {
         core::ptr::addr_of!(IID_nsIDocument),
         core::ptr::addr_of_mut!(nsdoc) as *mut *mut core::ffi::c_void,
     );
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Could not get nsIDocument: %08x\n", nsres);
         return;
     }

@@ -304,10 +304,10 @@ unsafe extern "system" fn HTMLTable_get_cellSpacing(iface: *mut IHTMLTable, p: *
     nsAString_Init(core::ptr::addr_of_mut!(nsstr), core::ptr::null::<PRUnichar>());
     nsres = nsIDOMHTMLTableElement_GetCellSpacing((*This).nstable, core::ptr::addr_of_mut!(nsstr));
     V_VT!(p) = VT_BSTR as VARTYPE;
-    return return_nsstr(nsres, core::ptr::addr_of_mut!(nsstr), V_BSTR!(p));
+    return return_nsstr(nsres, core::ptr::addr_of_mut!(nsstr), &raw mut V_BSTR!(p));
 }
 
-unsafe extern "system" fn HTMLTable_put_cellPadding(iface: *mut IHTMLTable, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLTable_put_cellPadding(iface: *mut IHTMLTable, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
     let mut val: nsAString = core::mem::zeroed();
     let mut hres: HRESULT = 0;
@@ -361,7 +361,7 @@ unsafe extern "system" fn HTMLTable_put_bgColor(iface: *mut IHTMLTable, mut v: V
 
     nsres = nsIDOMHTMLTableElement_SetBgColor((*This).nstable, core::ptr::addr_of_mut!(val));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Set BgColor(%s) failed!\n", debugstr_variant(core::ptr::addr_of_mut!(v)));
         return E_FAIL;
     }
@@ -384,7 +384,7 @@ unsafe extern "system" fn HTMLTable_get_bgColor(iface: *mut IHTMLTable, p: *mut 
     if NS_SUCCEEDED!(nsres) != false {
         nsAString_GetData(core::ptr::addr_of_mut!(strColor), core::ptr::addr_of_mut!(color));
         V_VT!(p) = VT_BSTR as VARTYPE;
-        hres = nscolor_to_str(color as LPCWSTR, V_BSTR!(p));
+        hres = nscolor_to_str(color as LPCWSTR, &raw mut V_BSTR!(p));
     } else {
         ERR!("SetBgColor failed: %08x\n", nsres);
         hres = E_FAIL;
@@ -414,20 +414,7 @@ unsafe extern "system" fn HTMLTable_put_borderColorLight(iface: *mut IHTMLTable,
 
 unsafe extern "system" fn HTMLTable_get_borderColorLight(iface: *mut IHTMLTable, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLTable = impl_from_IHTMLTable(iface);
-    if (*(*core::ptr::addr_of_mut!(__wine_dbch___default))).flags as i32 & ((1i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME as __wine_debug_class;
-        ros_dbg_log(
-            (__dbcl) as u32,
-            __dbch,
-            b"dll/win32/mshtml/htmltable.c\0".as_ptr() as *const i8,
-            b"HTMLTable_get_borderColorLight\0".as_ptr() as *const i8,
-            395,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            p,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, p);
     return E_NOTIMPL;
 }
 
@@ -517,7 +504,7 @@ unsafe extern "system" fn HTMLTable_put_width(iface: *mut IHTMLTable, mut v: VAR
     nsres = nsIDOMHTMLTableElement_SetWidth((*This).nstable, core::ptr::addr_of_mut!(val));
     nsAString_Finish(core::ptr::addr_of_mut!(val));
 
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!(
             "Set Width(%s) failed, err = %08x\n",
             debugstr_variant(core::ptr::addr_of_mut!(v)),
@@ -537,7 +524,7 @@ unsafe extern "system" fn HTMLTable_get_width(iface: *mut IHTMLTable, p: *mut VA
 
     nsAString_Init(core::ptr::addr_of_mut!(val), core::ptr::null_mut());
     nsres = nsIDOMHTMLTableElement_GetWidth((*This).nstable, core::ptr::addr_of_mut!(val));
-    if NS_FAILED!(nsres) != 0 {
+    if NS_FAILED!(nsres) {
         ERR!("Get Width failed!\n");
         nsAString_Finish(core::ptr::addr_of_mut!(val));
         return E_FAIL;

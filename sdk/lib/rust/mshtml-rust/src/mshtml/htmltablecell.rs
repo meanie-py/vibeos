@@ -172,7 +172,7 @@ unsafe extern "system" fn HTMLTableCell_get_bgColor(iface: *mut IHTMLTableCell, 
         let mut color: *const PRUnichar = core::ptr::null();
         nsAString_GetData(&raw mut strColor, &raw mut color);
         V_VT!(p) = (VT_BSTR as u16);
-        hres = nscolor_to_str(color, V_BSTR!(p));
+        hres = nscolor_to_str(color, &raw mut V_BSTR!(p));
     } else {
         ERR!("GetBgColor failed: %08x\n", nsres);
         hres = E_FAIL;
