@@ -155,3 +155,20 @@ pub unsafe fn IServiceProvider_QueryService(This: *mut IServiceProvider, guidSer
 pub type REFCLSID = *const CLSID; // gen:4a91e3a9efb2
 pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
 // ==== end SDK header macros ====
+
+// ---- hand-ported ----
+// The widl `*_Remote*_Proxy` entry points: defined by the generated actxprxy_*_p.c that stays C
+// and links alongside, declared STDMETHODCALLTYPE in the widl headers (servprov.h, comcat.h,
+// docobj.h, shobjidl.h). `port resolve` left its externs section empty, so they are carried here.
+extern "system" {
+    pub fn IServiceProvider_RemoteQueryService_Proxy(This: *mut IServiceProvider, guidService: *const GUID, riid: *const IID, ppvObject: *mut *mut IUnknown) -> HRESULT;
+    pub fn ICatInformation_RemoteEnumClassesOfCategories_Proxy(This: *mut ICatInformation, cImplemented: ULONG, rgcatidImpl: *mut CATID, cRequired: ULONG, rgcatidReq: *mut CATID, ppenumClsid: *mut *mut IEnumGUID) -> HRESULT;
+    pub fn ICatInformation_RemoteIsClassOfCategories_Proxy(This: *mut ICatInformation, rclsid: *const CLSID, cImplemented: ULONG, rgcatidImpl: *mut CATID, cRequired: ULONG, rgcatidReq: *mut CATID) -> HRESULT;
+    pub fn IPrint_RemotePrint_Proxy(This: *mut IPrint, grfFlags: DWORD, pptd: *mut *mut DVTARGETDEVICE, pppageset: *mut *mut PAGESET, pstgmOptions: *mut RemSTGMEDIUM, pcallback: *mut IContinueCallback, nFirstPage: LONG, pcPagesPrinted: *mut LONG, pnLastPage: *mut LONG) -> HRESULT;
+    pub fn IEnumOleDocumentViews_RemoteNext_Proxy(This: *mut IEnumOleDocumentViews, cViews: ULONG, rgpView: *mut *mut IOleDocumentView, pcFetched: *mut ULONG) -> HRESULT;
+    pub fn IEnumShellItems_RemoteNext_Proxy(This: *mut IEnumShellItems, celt: ULONG, rgelt: *mut *mut IShellItem, pceltFetched: *mut ULONG) -> HRESULT;
+    pub fn IEnumExplorerCommand_RemoteNext_Proxy(This: *mut IEnumExplorerCommand, celt: ULONG, pUICommand: *mut *mut IExplorerCommand, pceltFetched: *mut ULONG) -> HRESULT;
+    pub fn IModalWindow_RemoteShow_Proxy(This: *mut IModalWindow, hwndOwner: HWND) -> HRESULT;
+    pub fn IFolderView2_RemoteGetGroupBy_Proxy(This: *mut IFolderView2, pkey: *mut PROPERTYKEY, ascending: *mut BOOL) -> HRESULT;
+    pub fn IParentAndItem_RemoteGetParentAndItem_Proxy(This: *mut IParentAndItem, parent: *mut PIDLIST_ABSOLUTE, folder: *mut *mut IShellFolder, child: *mut PITEMID_CHILD) -> HRESULT;
+}

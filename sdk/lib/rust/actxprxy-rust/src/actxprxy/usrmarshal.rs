@@ -9,6 +9,7 @@ pub unsafe extern "system" fn IServiceProvider_QueryService_Proxy(
     riid: *const IID,
     ppvObject: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
+    WINE_TRACE!("(%p, %s, %s, %p)\n", This, debugstr_guid(guidService as *const _GUID), debugstr_guid(riid as *const _GUID), ppvObject);
     return IServiceProvider_RemoteQueryService_Proxy(
         This,
         guidService,
@@ -41,6 +42,7 @@ pub unsafe extern "system" fn ICatInformation_EnumClassesOfCategories_Proxy(
     rgcatidReq: *mut CATID,
     ppenumClsid: *mut *mut IEnumCLSID,
 ) -> HRESULT {
+    WINE_TRACE!("(%p)\n", This);
     return ICatInformation_RemoteEnumClassesOfCategories_Proxy(
         This,
         cImplemented,
@@ -60,6 +62,7 @@ pub unsafe extern "system" fn ICatInformation_EnumClassesOfCategories_Stub(
     rgcatidReq: *mut CATID,
     ppenumClsid: *mut *mut IEnumCLSID,
 ) -> HRESULT {
+    WINE_TRACE!("(%p)\n", This);
     return ICatInformation_EnumClassesOfCategories(
         This,
         cImplemented,
@@ -147,6 +150,7 @@ pub unsafe extern "system" fn IPrint_Print_Stub(
     pcPagesPrinted: *mut LONG,
     pnLastPage: *mut LONG,
 ) -> HRESULT {
+    TRACE!("(%p)\n", This);
     return IPrint_Print(
         This,
         grfFlags,
@@ -203,6 +207,7 @@ pub unsafe extern "system" fn IEnumShellItems_Next_Stub(
     pceltFetched: *mut ULONG,
 ) -> HRESULT {
     let mut hr: HRESULT;
+    WINE_TRACE!("(%p)->(%ld, %p, %p)\n", This, celt, rgelt, pceltFetched);
     *pceltFetched = 0;
     hr = IEnumShellItems_Next(This, celt, rgelt, pceltFetched);
     if hr == S_OK {
@@ -233,6 +238,7 @@ pub unsafe extern "system" fn IEnumExplorerCommand_Next_Stub(
     pceltFetched: *mut ULONG,
 ) -> HRESULT {
     let mut hr: HRESULT;
+    TRACE!("(%p)->(%d, %p, %p)\n", This, celt, pUICommand, pceltFetched);
     *pceltFetched = 0;
     hr = IEnumExplorerCommand_Next(This, celt, pUICommand, pceltFetched);
     if hr == S_OK {
