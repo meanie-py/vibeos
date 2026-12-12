@@ -2019,6 +2019,7 @@ dll/win32/ntdsapi/CMakeLists.txt	1	# ntdsapi.c # replaced by Rust (sdk/lib/rust/
 dll/win32/ntlanman/CMakeLists.txt	1	# ntlanman.c # replaced by Rust (sdk/lib/rust/ntlanman-rust/src/ntlanman/ntlanman.rs)
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c → ntmarta-rust
 dll/win32/ntmarta/CMakeLists.txt	1	# ntmarta.c)
+dll/win32/objsel/CMakeLists.txt	1	# objsel.c # replaced by Rust (sdk/lib/rust/objsel-rust/src/objsel/objsel.rs)
 dll/win32/ole32/CMakeLists.txt	1	# SEH entry points and the WIDL proxies. guid.c's eight moniker CLSIDs are
 dll/win32/ole32/CMakeLists.txt	1	# antimoniker.c — replaced by Rust (ole32-rust ring/antimoniker.rs — IMoniker/IPersistStream/IROTData)
 dll/win32/ole32/CMakeLists.txt	1	# bindctx.c — replaced by Rust (ole32-rust ring/bindctx.rs — IBindCtx + bind options)
