@@ -6,66 +6,40 @@ cryptui.dll, qmgr.dll and odbccp32.dll to Rust (`sdk/lib/rust/<m>-rust`) with `r
 against Wine's winetest run on the module's own pre-flip C (`<m>_c`, c_oracle) — the ieflip /
 winedlls4 shape. Grading record: `~/vibeos-rust-staging/winedlls5-grades/`.
 
-## RESUME HERE (parked 2026-12-10 for the fleet park until 12-11 evening)
+## RESUME HERE — grading COMPLETE (2026-12-12)
 
-**State.** Grading is PARTIAL. Nothing is running. `~/vibeos-rust-staging/winedlls5-grades/PAUSE`
-exists, and runs.txt logs the stop of every runner script.
+All 12 module×arch runs graded after the merge (tip of origin/master merged 2026-12-11). **Each
+one is identical to the C**: the same per-test pass/fail counts and the same failing-assertion
+set (`rvc.py`). Records: `~/vibeos-rust-staging/winedlls5-grades/`, including `runs/<run id>/`
+(summary + serial), `tables-run2-arm64.txt`, `tables-run3.txt` and `runs.txt`.
 
-**The newest Rust fixes are not graded yet.** They came from the full check and from grading
-(rsaenh delete_container_key, cryptui show_cert_stores, qmgr Release). No run has used a build
-that contains them.
+| module | arch | Rust = C (pass/fail) | runs (Rust / C) |
+|---|---|---|---|
+| rsaenh | arm64 | 4433/10 | 20261212-004337-vHPMvc / 20261212-005256-dNGeGo |
+| rsaenh | amd64 | 4433/10 | 20261212-023311-279ATA / 20261212-023954-EKLLJt |
+| rsaenh | i386 | 4433/10 | 20261212-090408-UOLwB8 / 20261212-075114-qfPrkc |
+| cryptui | arm64 | 30/0 | 20261212-010232-cPbXj3 / 20261212-010830-C6TkYo |
+| cryptui | amd64 | 30/0 | 20261212-025039-IWcFIv / 20261212-025934-R5EYm4 |
+| cryptui | i386 | 30/0 | 20261212-080010-cJEM9K / 20261212-080722-xT9uuf |
+| qmgr | arm64 | 4 subtests clean + `job` 152/32 | 20261212-011155-8lGDnn / 20261212-011608-pHCDy5 |
+| qmgr | amd64 | 4 subtests clean + `job` 362/25 | 20261212-031122-hQ0Aap / 20261212-032520-VywH94 |
+| qmgr | i386 | 4 subtests clean + `job` 363/25 | 20261212-081826-QMTyZY / 20261212-083155-5z4Qfx |
+| odbccp32 | arm64 | 283/8 | 20261212-012050-NuKyYo / 20261212-012716-Mb2RZP |
+| odbccp32 | amd64 | 283/8 | 20261212-033416-8CqHbx / 20261212-033908-HbQf5U |
+| odbccp32 | i386 | 283/8 | 20261212-084453-yIFD1E / 20261212-085257-hwEcjd |
 
-Grading so far. Rust = `<m>winetest`, C = `<m>winetestc` (the c_oracle `<m>_c.dll`). The run dirs
-are copied to `~/vibeos-rust-staging/winedlls5-grades/runs/<run id>/`, and the tables to
-`tables.txt` there.
+How the shared failures classify:
+- **rsaenh 10:** C-shared.
+- **odbccp32 8:** C-shared. These are the registry/driver-install assertions misc.c:859-1026.
+- **qmgr `job`:** environment, and C-shared. BITS downloads `http://test.winehq.org/`; the
+  timeouts, "unexpected state", and local copy/compare failures follow from that. The count
+  varies by arch with timing, and on every arch Rust = C.
 
-| module | arch | Rust (pass/fail) | C (pass/fail) | runs (Rust / C) | verdict |
-|---|---|---|---|---|---|
-| rsaenh | arm64 | NO-END, 369 fail | 4433/10 | 20261209-233150-qDPMfv / 20261209-233606-zPEeW6 | Rust bug: 2-D table decay, fixed 3fd242a3a7b. Re-grade owed |
-| rsaenh | amd64 | 4431/12 | 4433/10 | 20261210-035307-Tu0GxO / 20261210-040119-Pmt90h | Row fix confirmed. The 2 extra failures (rsaenh.c:3268, :3475) are the inverted RegDeleteKeyA test, fixed in the park commit. Re-grade owed |
-| cryptui | arm64 | 30/0 | 30/0 | 20261209-234008-gpk4RJ / 20261210-035547-Csm43c | identical |
-| qmgr | arm64 | 4 subtests clean; `job` 152/32 | build failed (BUILD_INPUTS_MOVED, my lint edit mid-build) | 20261210-040056-bmowwe / none | **C comparison owed.** `job` failures are 29x job.c:783 "unexpected state: 4" plus time-outs; most likely BITS without network |
-| odbccp32 | all | none yet | none yet | | owed |
-| all | i386 | none yet | none yet | | owed |
-| cryptui/qmgr/odbccp32 | amd64 | none yet | none yet | | owed. The amd64 cryptuiwinetest build failed BUILD_INPUTS_MOVED |
-
-Plain smokes, all green: arm64 20261209-232534-vvS0VN, i386 20261209-232858-wAg14J, amd64
-20261210-014843-UisWCC.
-
-**Exact next step.**
-1. `rm ~/vibeos-rust-staging/winedlls5-grades/PAUSE`.
-2. Run arm64 and amd64 in parallel:
-   ```
-   bash ~/vibeos-rust-staging/winedlls5-grades/grade.sh <arch> rsaenhwinetest rsaenhwinetestc cryptuiwinetest cryptuiwinetestc qmgrwinetest qmgrwinetestc odbccp32winetest odbccp32winetestc >> runs.txt
-   ```
-   Re-run all eight payloads, since the Rust changed.
-3. AFTER amd64 finishes, never alongside it, run `bash tools/payloads/apitest/build.sh i386`,
-   then grade.sh i386 with the same eight payloads.
-4. Compare with `rvc.py <rust serial> <c serial>`. The serial log is `payload/*_serial.log`;
-   rvc.py globs it.
-5. Then run `./vibeos-cli check`. The last full check found the 6 new findings fixed below and
-   has not been re-run since.
-
-**Never run i386 and amd64 grading at once.** amd64 stages WOW64 from build-i386, and the two
-chains deadlock on the build-i386 dir lock (BUILD_POLICY_REFUSED after 60m). **Never edit ANY
-tracked file while a build runs.** A tools/ edit fails the build with BUILD_INPUTS_MOVED.
-
-**check / check-tooling.**
-- check-tooling: OK, 128/128 (20261209-212443-qrJUG5).
-- Full check 20261210-034751-4jPygC: FAIL with 6 new findings, all handled in the park commit
-  (lint unit tests pass):
-  - Rust bugs fixed: cryptui show_cert_stores loop with no `i += 1` (an infinite loop when the
-    cert manager opens); qmgr `BackgroundCopyJob_Release` `!ref_ == 0` (bitwise NOT, so jobs
-    were never freed).
-  - Lint false positives, with the rules fixed and tested: `compare_const_vs_c` counted a match
-    guard `x if x == NM_CLICK` as a comparison; `verify_lost_exports` paired odbccp32-rust with
-    dll/cpl/odbccp32 (odbccp32i's CPlApplet).
-  - cryptui `show_import_ui` sizeof: spelled `size_of::<PROPSHEETPAGEW>()` as the C's
-    `sizeof(pages[0])` resolves.
-  - `scan_const_contradictions` MAX_STRING_LEN: cryptui 0x200 and wininet 0x400 are each their
-    own C's value, a cross-module coincidence. Still open: a baseline row or a rule exemption is
-    owed.
-- Neither re-check (full check, and `--only` on the touched rules) has been run.
+Lessons for the next grading lane:
+- Grade the arches ONE AT A TIME, one build in the worktree at a time. Each queued build pins a
+  12G disk reservation; two of mine starved the integrator (2026-12-11).
+- Never edit a tracked file while a build runs. Doing so cost two builds with
+  BUILD_INPUTS_MOVED.
 
 ## Spend (Haiku 5.5)
 
