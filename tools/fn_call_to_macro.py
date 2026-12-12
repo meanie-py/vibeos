@@ -20,6 +20,11 @@ that has no `str` spelling (`\\xNN` with NN >= 0x80) is refused too. A refused s
 printed and left untouched, and so is the `extern` declaration that still serves it:
 the tool never leaves a call without a callee.
 
+A call already spelled as the macro but still handing it a pointer
+(`TRACE!(b"..\\0".as_ptr() as PCHAR, x)`, which a translation writes when it knows the
+name is a macro but not that the macro takes `$fmt:literal`) gets the same rewrite under
+`--fmt-literal`; any other `NAME!(..)` is left alone and is not a refusal.
+
 Without `--fmt-literal` the arguments are copied verbatim, which is only right when the
 macro discards its tokens (`($($t:tt)*) => {{}}`): ole32's TRACE/WARN.
 
@@ -147,7 +152,7 @@ def rewrite(
 ) -> tuple[str, int, list[tuple[int, str]]]:
     """(new source, converted count, (1-based line, name) of each refused call)."""
     alt = "|".join(sorted(names, key=len, reverse=True))
-    call = re.compile(rf"(?<![A-Za-z0-9_:!.])({alt})\s*\(")
+    call = re.compile(rf"(?<![A-Za-z0-9_:!.])({alt})(!?)\s*\(")
     out, i, converted, refused = [], 0, 0, []
     while i < len(src):
         skip = _skip_literal(src, i)
@@ -159,6 +164,11 @@ def rewrite(
         if m is None:
             out.append(src[i])
             i += 1
+            continue
+        bang = m.group(2) == "!"
+        if bang and not fmt_literal:
+            out.append(m.group(0))
+            i = m.end()
             continue
         # A declaration or definition (`fn TRACE(`), not a call.
         if re.search(r"\bfn\s+$", src[max(0, i - 16) : i]):
@@ -174,6 +184,10 @@ def rewrite(
         args = _split_args(src[m.end() : close])
         if fmt_literal:
             lit = fmt_to_str_literal(args[0]) if args else None
+            if lit is None and bang:
+                out.append(m.group(0))
+                i = m.end()
+                continue
             if lit is None:
                 refused.append((src.count("\n", 0, i) + 1, m.group(1)))
                 out.append(m.group(0))
@@ -267,6 +281,13 @@ SELF_TEST = [
     ),
     ("fn TRACE(fmt: *const i8, ...);", True, "fn TRACE(fmt: *const i8, ...);"),
     ('let s = "TRACE(b)"; // TRACE(c)', True, 'let s = "TRACE(b)"; // TRACE(c)'),
+    # a macro call that still hands the macro a pointer format
+    (
+        'DBG_TRACE!(b"hr=0x%08x\\n\\0".as_ptr() as PCHAR, hr);',
+        True,
+        'DBG_TRACE!("hr=0x%08x\\n", hr);',
+    ),
+    ('DBG_TRACE!(fmt, hr);', True, 'DBG_TRACE!(fmt, hr);'),
     # a macro exported by a dependency
     ("_Analysis_assume_(p != 0);", "ntkrnl_sys::", "ntkrnl_sys::_Analysis_assume_!(p != 0);"),
     # verbatim mode for discarding macros
@@ -280,7 +301,7 @@ SELF_TEST = [
 
 def self_test() -> int:
     bad = 0
-    names = {"TRACE", "ERR", "WARN", "_Analysis_assume_"}
+    names = {"TRACE", "ERR", "WARN", "DBG_TRACE", "_Analysis_assume_"}
     for src, mode, want in SELF_TEST:
         lit, prefix = (mode, "") if isinstance(mode, bool) else (False, mode)
         got, _, _ = rewrite(src, names, lit, prefix)

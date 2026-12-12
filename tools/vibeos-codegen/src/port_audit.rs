@@ -275,8 +275,25 @@ pub fn provenance(rel: &str, reg: &Registry, winesync: &[String]) -> &'static st
     "native"
 }
 
-/// (bucket, surface, note). Vendored is the ONLY provenance that removes a file from its
-/// surface; anything else unmatched is a hard failure, never a default bucket.
+/// The cohab plumbing every flip leaves behind: C that is kept BY DESIGN, so it is never a
+/// translation target and must not read as one. A cmake target needs one TU even when its
+/// body is all Rust (`rust_cohab_stub.c`, `*_rust_stub.c`: a typedef or an empty file), and
+/// stable Rust cannot define a C-variadic function, so `rust_varargs_shim.c` holds
+/// `va_start` trampolines into the Rust `<name>_v`. Matched by FILE NAME, the convention the
+/// generators (cargo_cell_gen, variadic_shim.py) write. A hand-written `*_rust_shim.c`
+/// provider is real code and stays counted. Before this class, a flipped module's dashboard
+/// row listed its placeholders as "leftovers" to translate (Piece 1 of the core residue
+/// tail, 2026-12-12).
+pub fn is_cohab_plumbing(rel: &str) -> bool {
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    matches!(
+        name,
+        "rust_cohab_stub.c" | "rust_cohab_stub.cpp" | "rust_varargs_shim.c" | "rust_variadic_shim.c"
+    ) || name.ends_with("_rust_stub.c")
+}
+
+/// (bucket, surface, note). Vendored and cohab plumbing are the ONLY classes that remove a
+/// file from its surface; anything else unmatched is a hard failure, never a default bucket.
 pub fn classify(
     rel: &str,
     reg: &Registry,
@@ -286,6 +303,13 @@ pub fn classify(
             EXCLUDED,
             "Vendored (vendor.yaml)",
             "third-party, kept in C as a versioned dep",
+        ));
+    }
+    if is_cohab_plumbing(rel) {
+        return Ok((
+            EXCLUDED,
+            "Cohab plumbing",
+            "kept C by design: placeholder TUs + C-variadic trampolines into Rust",
         ));
     }
     let mut best: Option<((&str, &str, &str), usize)> = None;
@@ -1233,6 +1257,25 @@ mod tests {
             classify("win32ss/user/ntuser/main.c", &r).unwrap().1,
             "win32k: USER"
         );
+    }
+
+    #[test]
+    fn cohab_plumbing_is_its_own_class_and_real_shims_stay_counted() {
+        let r = reg();
+        for rel in [
+            "base/applications/cmdutils/attrib/rust_varargs_shim.c",
+            "base/applications/cacls/rust_cohab_stub.c",
+            "base/shell/rshell/rust_cohab_stub.cpp",
+            "dll/ntdll/etw/etwtrace_rust_stub.c",
+        ] {
+            assert_eq!(classify(rel, &r).unwrap(), (EXCLUDED, "Cohab plumbing", classify(rel, &r).unwrap().2), "{rel}");
+        }
+        // A provider written by hand is code, and its module's row keeps it.
+        assert_eq!(
+            classify("win32ss/user/winsrv/consrv/consrv_rust_shim.c", &r).unwrap().0,
+            CORE
+        );
+        assert_eq!(classify("dll/win32/kernel32/client/proc.c", &r).unwrap().0, CORE);
     }
 
     #[test]

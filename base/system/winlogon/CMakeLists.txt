@@ -24,17 +24,14 @@ add_rpc_files(server ${REACTOS_SOURCE_DIR}/sdk/include/reactos/idl/winreg.idl)
 # c_from_compile_db("winlogon_c", …) at it.
 # ALL 4 GINA/SAS/RPC cores (rpcserver/winlogon/wlx/sas) flipped → winlogon-rust/
 # src/*.rs; winlogon.exe is now a FULL Rust flip (zero C in the cargo link). The
-# winlogon_c OBJECT lib survives only to compile the remaining vestigial sources
-# (winlogon_rust_stub.c + the generated winreg_s.c) into compile_commands.json
-# for the winreg-stub crate's decoration probe. The C stays on disk.
+# winlogon_c OBJECT lib survives only to compile the generated winreg_s.c into
+# compile_commands.json for the winreg-stub crate's decoration probe (and the
+# binary-drift check of winreg-stub's committed data). The C stays on disk.
 list(APPEND WINLOGON_C_RESIDUE
-    winlogon_rust_stub.c
+    # winlogon_rust_stub.c  # placeholder, not needed: the generated RPC stub keeps the library non-empty
     ${CMAKE_CURRENT_BINARY_DIR}/winreg_s.c)
 add_library(winlogon_c OBJECT ${WINLOGON_C_RESIDUE} winlogon.h)
 add_pch(winlogon_c winlogon.h "")
-# The Rust-cohab stub is self-contained — keep the PCH out of it (as the old
-# add_executable did).
-set_source_files_properties(winlogon_rust_stub.c PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 # winlogon.rc is LOAD-BEARING (the winlogon.ico application icon), so it cannot
 # be omitted. winlogon-cargo compiles it in-cargo through reactos-link's .rc().

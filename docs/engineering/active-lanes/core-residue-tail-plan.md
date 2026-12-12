@@ -117,9 +117,12 @@ attempts below.
   (i386 read EDX), and msvcrt's own `_finddata_t` aliases (32-bit time on amd64/arm64). All
   fixed; `scan_crt_time_width` (vibeos-lint) and `port resolve` now refuse the class, both
   reading the 13 names from msvcrt.spec.
-- **tftpd (owed): grade `processRequest` against its pre-flip C**, with `rustconv.c_oracle`
-  plus a modrun suite over its request parsing. Smoke never starts the service, and this is
-  the function that took nine attempts.
+- **tftpd `processRequest`: graded, PASS (783f8a266b6, 2026-12-05).** modrun suite `tftpd`
+  with probe `tools/payloads/modrun/probes/tftpd.c` drives the pre-flip C (`tftpd_c`) and the
+  Rust over loopback UDP: reads, option negotiation, netascii, a write and read-back, malformed
+  requests. amd64: C and Rust byte-identical. It found octet transfers opened in text mode
+  (strcmp polarity; now the rule `scan_strcmp_polarity_vs_c`) and an AFD defect that left a
+  socket bound on an exited thread deaf.
 - **installfreeldr (flipped 2026-12-06, $0.02): graded, PASS on i386/amd64** (the only arches
   that build it). `ninja installfreeldr` generates fat.h/fat32.h -- no bootcd needed -- and
   rustconv now derives it (a cargo cell and its `_shims` are one owner; arches whose
@@ -141,3 +144,24 @@ attempts below.
   `IGNORE_FIRST` offset survived until `-+`/`-a-` cases were added. Not graded: the
   Windows-ABI varargs glue (rust_varargs_shim.c -> warnx_v), which a SysV host cannot run.
 Next: the per-piece queue (CRT math/printf leftovers, sehtest, then the owed items above).
+
+### Piece 1 batch (2026-12-12), Haiku, all three seals: $0.04
+
+- **Translated and flipped:** localmon/ui (localui-rust, 694), bthprops, filebrowser, dxgthk,
+  win32u (DllMain hand-written: Haiku's preamble reply would not parse, twice; the exports are
+  the sys-stubs.S syscall stubs and stay asm), svchost `security.cxx` ($0.01; plain C in a
+  `.cxx`, so `rustconv translate --free-functions`; svchost now has no C).
+- **Retired, no translation needed:** the `consrv`, `usersrv` and `csrlib` cmake targets held
+  only a placeholder or shim TU, and nothing linked them. `consrv_rust_shim.c` already had a
+  Rust twin (`winsrv-rust/src/consrv/shim.rs`), and winsrv-cargo stopped linking `libconsrv.a`
+  at Axis B. The winlogon/services `*_rust_stub.c` placeholders are dropped; each `*_c` OBJECT
+  library keeps its generated RPC stub for the decoration probe and binary-drift check.
+- **Kept on purpose:** `rtl_um` (rostests' rtl_unittest links it) and `etwtrace`
+  (advapi32_shims links it), both stub-only.
+- **Excluded: sehtest.c** stays C by design: it is the clang native-SEH self-test, so a Rust
+  port would test nothing.
+- **Plumbing, not translation targets:** most of the remaining per-module "leftovers" are
+  generated `rust_cohab_stub.c` export anchors, `const int` stubs and varargs trampolines.
+  port-audit should classify these separately (owed).
+- **Still in the queue:** printui, ntprint, msctf/msctfime/msutb, ntgdi, dxapi, normaliz,
+  shimlib, the shell extensions.

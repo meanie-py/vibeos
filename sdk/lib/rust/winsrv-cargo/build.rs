@@ -8,16 +8,10 @@
 //!   -shared ; keep all sections ; exports via the spec2def-generated
 //!   winsrv.def ; image base 0x78860000 (i386) / 0x7ff86000000 (amd64/arm64).
 //!
-//! winsrv is a PARTIAL flip: init.c is Rust (winsrv-rust, `winsrv_dll_only`)
-//! but consrv + usersrv + concfg stay C. Those component libs are now almost
-//! entirely Rust-flipped — each cmake `.a` carries only a tiny shim/stub TU:
-//!   libconsrv.a  = consrv/consrv_rust_shim.c        (1 TU)
-//!   libusersrv.a = usersrv/usersrv_rust_stub.c (the strsafe shim is strsafe-rust now)
-//!   libconcfg.a  = concfg/concfg_rust_stub.c        (1 TU)
-//! Axis B: rather than reuse those whole cmake `.a`, compile the shims IN-cargo
-//! via `c_from_compile_db` (replaying cmake's flag-exact clang command per the
-//! existing consrv/usersrv/concfg cmake targets — all SKIP_PRECOMPILE_HEADERS,
-//! no PCH). Likewise the 8 import libs (ntdll/kernel32/user32/gdi32/advapi32/
+//! winsrv is all Rust: init.c, consrv and usersrv are winsrv-rust (consrv's macro
+//! and COBJMACRO providers in consrv/shim.rs), and concfg is concfg-rust. No
+//! component cmake `.a` is linked; consrv and usersrv have no cmake target at all
+//! (2026-12-12). Likewise the 8 import libs (ntdll/kernel32/user32/gdi32/advapi32/
 //! ole32/psapi/shell32) are self-hosted from each `.spec` via `.import_lib()`
 //! (like the other 6 spine binaries), not reused as cmake `lib<dll>.a`. Only
 //! the genuine shared leaf/runtime statics (uuid/win32ksys/libcntpr/pseh/

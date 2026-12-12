@@ -1515,6 +1515,11 @@ members = [
     "hnetcfg-rust",
     "inetcomm-rust",
     "d3dx9_36-rust",
+    "bthprops-rust",
+    "filebrowser-rust",
+    "dxgthk-rust",
+    "win32u-rust",
+    "localui-rust",
 ]
 resolver = "2"
 

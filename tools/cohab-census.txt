@@ -608,6 +608,7 @@ base/shell/explorer/CMakeLists.txt	1	# trayntfy.cpp — replaced by Rust (explor
 base/shell/explorer/CMakeLists.txt	1	# trayprop.cpp — replaced by Rust (explorer-rust trayprop.rs); the Taskbar &
 base/shell/explorer/CMakeLists.txt	1	# traywnd.cpp — replaced by Rust (explorer-rust traywnd.rs) — the taskbar
 base/shell/explorer/CMakeLists.txt	1	# util.cpp — replaced by Rust (sdk/lib/rust/explorer-rust/src/explorer/util.rs);
+base/shell/filebrowser/CMakeLists.txt	1	# filebrowser.c # replaced by Rust (sdk/lib/rust/filebrowser-rust/src/filebrowser/filebrowser.rs)
 base/shell/progman/CMakeLists.txt	1	# dialog.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/dialog.rs)
 base/shell/progman/CMakeLists.txt	1	# group.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/group.rs)
 base/shell/progman/CMakeLists.txt	1	# grpfile.c # replaced by Rust (sdk/lib/rust/progman-rust/src/progman/grpfile.rs)
@@ -851,6 +852,7 @@ dll/cpl/appwiz/CMakeLists.txt	1	# addons.c # replaced by Rust (sdk/lib/rust/appw
 dll/cpl/appwiz/CMakeLists.txt	1	# appwiz.c # replaced by Rust (sdk/lib/rust/appwiz-rust/src/appwiz/appwiz.rs)
 dll/cpl/appwiz/CMakeLists.txt	1	# createlink.c # replaced by Rust (sdk/lib/rust/appwiz-rust/src/appwiz/createlink.rs)
 dll/cpl/appwiz/CMakeLists.txt	1	# removestartmenuitems.c # replaced by Rust (sdk/lib/rust/appwiz-rust/src/appwiz/removestartmenuitems.rs)
+dll/cpl/bthprops/CMakeLists.txt	1	# bthprops_main.c # replaced by Rust (sdk/lib/rust/bthprops-rust/src/bthprops/bthprops_main.rs)
 dll/cpl/console/CMakeLists.txt	1	# colors.c # replaced by Rust (sdk/lib/rust/console-rust/src/console/colors.rs)
 dll/cpl/console/CMakeLists.txt	1	# console.c # replaced by Rust (sdk/lib/rust/console-rust/src/console/console.rs)
 dll/cpl/console/CMakeLists.txt	1	# font.c # replaced by Rust (sdk/lib/rust/console-rust/src/console/font.rs)
@@ -4119,6 +4121,7 @@ win32ss/printing/monitors/localmon/CMakeLists.txt	1	# main.c # replaced by Rust 
 win32ss/printing/monitors/localmon/CMakeLists.txt	1	# ports.c # replaced by Rust (sdk/lib/rust/localmon-rust/src/localmon/ports.rs)
 win32ss/printing/monitors/localmon/CMakeLists.txt	1	# tools.c # replaced by Rust (sdk/lib/rust/localmon-rust/src/localmon/tools.rs)
 win32ss/printing/monitors/localmon/CMakeLists.txt	1	# xcv.c # replaced by Rust (sdk/lib/rust/localmon-rust/src/localmon/xcv.rs)
+win32ss/printing/monitors/localmon/ui/CMakeLists.txt	1	# localui.c # replaced by Rust (sdk/lib/rust/localui-rust/src/localui/localui.rs)
 win32ss/printing/processors/winprint/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/winprint-rust/src/winprint/main.rs)
 win32ss/printing/processors/winprint/CMakeLists.txt	1	# raw.c # replaced by Rust (sdk/lib/rust/winprint-rust/src/winprint/raw.rs)
 win32ss/printing/providers/localspl/CMakeLists.txt	1	# forms.c # replaced by Rust (sdk/lib/rust/localspl-rust/src/localspl/forms.rs)
@@ -4146,6 +4149,7 @@ win32ss/reactx/dxg/CMakeLists.txt	1	# eng.c → dxg-rust/src/eng.rs
 win32ss/reactx/dxg/CMakeLists.txt	1	# historic.c → dxg-rust/src/historic.rs
 win32ss/reactx/dxg/CMakeLists.txt	1	# main.c ddhmg.c d3d.c dd.c ddraw.c ddsurf.c dxgallocator.c eng.c historic.c
 win32ss/reactx/dxg/CMakeLists.txt	1	# main.c → dxg-rust/src/driver_main.rs (+ gaDxgFuncs pdrvfn wiring)
+win32ss/reactx/dxgthk/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/dxgthk-rust/src/dxgthk/main.rs)
 win32ss/user/imm32/CMakeLists.txt	1	# candidate.c # replaced by Rust (sdk/lib/rust/imm32-rust/src/imm32/candidate.rs)
 win32ss/user/imm32/CMakeLists.txt	1	# compstr.c # replaced by Rust (sdk/lib/rust/imm32-rust/src/imm32/compstr.rs)
 win32ss/user/imm32/CMakeLists.txt	1	# ctf.c # replaced by Rust (sdk/lib/rust/imm32-rust/src/imm32/ctf.rs)
@@ -4263,3 +4267,4 @@ win32ss/user/winsrv/usersrv.cmake	1	# usersrv/harderror.c — replaced by Rust (
 win32ss/user/winsrv/usersrv.cmake	1	# usersrv/init.c — replaced by Rust (winsrv-rust/src/usersrv/init.rs)
 win32ss/user/winsrv/usersrv.cmake	1	# usersrv/register.c — replaced by Rust (winsrv-rust/src/usersrv/register.rs)
 win32ss/user/winsrv/usersrv.cmake	1	# usersrv/shutdown.c — replaced by Rust (winsrv-rust/src/usersrv/shutdown.rs)
+win32ss/win32u/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/win32u-rust/src/win32u/main.rs)

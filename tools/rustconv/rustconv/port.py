@@ -7573,6 +7573,26 @@ def _private_types(item: prelude_resolve.Item, visible: set[str]) -> set[str]:
     return own
 
 
+def _cast_macro_report(stem: str, state: dict, cast_macros: set[str]) -> str:
+    """The line naming the cast-topped SDK macros resolve leaves to `port macros`.
+
+    Resolve never copies these (see stage_resolve), so each one is unresolved until the
+    macros stage lowers it; a summary that omits them hides a declaration the model then
+    invents."""
+    ran = any(s.get("stage") == "macros" for s in state.get("stages", []))
+    names = sorted(cast_macros)
+    shown = ", ".join(names[:12]) + (" ..." if len(names) > 12 else "")
+    if not ran:
+        return (
+            f"resolve: {len(names)} name(s) are macros, and `port macros {stem}` has "
+            f"never run -- run it, then integrate: {shown}"
+        )
+    return (
+        f"resolve: {len(names)} name(s) are SDK cast macros that `port macros` has not "
+        f"lowered (code added since its last run?) -- re-run `port macros {stem}`: {shown}"
+    )
+
+
 def _cast_topped_sdk_macros(state: dict, names: set[str]) -> set[str]:
     """The constant-looking `names` that are SDK object macros whose expansion is a cast
     (`((HKEY)(LONG_PTR)(LONG)0x80000000)`), agreed on every arch -- see stage_resolve.
@@ -7739,10 +7759,25 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
         left |= _undefined_arm_names(
             state, prelude_resolve._visible_value_names(workspace, state["crate"])
         )
-        if not left or left <= seen:
+        if not left:
+            return
+        if left <= seen:
+            # A fixed point WITH names left: say which, so a round that resolved nothing new
+            # never reads as "done" (svchost's HKEY_LOCAL_MACHINE/E_FAIL went unmentioned).
+            print(_still_unresolved_report(left))
             return
         seen |= left
         print(f"resolve: another round for what the last one uncovered: {', '.join(sorted(left))}")
+    else:
+        print(_still_unresolved_report(left))
+
+
+def _still_unresolved_report(left: set[str]) -> str:
+    """The last line of a resolve that stopped with names rustc still cannot find."""
+    return (
+        f"resolve: STILL UNRESOLVED after the last round ({len(left)}), hand-declare them "
+        f"or fix their source: {', '.join(sorted(left))}"
+    )
 
 
 def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None = None) -> None:
@@ -8040,12 +8075,12 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # ...which leaves them unresolved, in silence, if that stage never ran: jscript and
         # wininet sat at 729 E0425 for S_OK (`_HRESULT_TYPEDEF_(0)`) through three resolve
         # passes, and wininet's own strdupAtoW/ZALLOC with it, until `port macros` was run.
-        if cast_macros and not any(s.get("stage") == "macros" for s in state.get("stages", [])):
-            print(
-                f"resolve: {len(cast_macros)} name(s) are macros, and `port macros {stem}` has "
-                f"never run -- run it, then integrate: {', '.join(sorted(cast_macros)[:12])}"
-                + (" ..." if len(cast_macros) > 12 else "")
-            )
+        # ...and just as silent when it ran BEFORE the code that uses them existed: svchost's
+        # macros stage predated security.rs, so HKEY_LOCAL_MACHINE and E_FAIL (both used
+        # there) were dropped from every round and the summary said nothing. Every such name
+        # is named, every round.
+        if cast_macros:
+            print(_cast_macro_report(stem, state, cast_macros))
         # Plus every enum member a C `case` label names (derive's SWITCH_CONST_ENUM_PREFIXED):
         # in a Rust pattern the bare name is a BINDING, never unresolved, so it would never
         # reach this alias step on its own. diskpart's FormatCallback matched `PROGRESS` and
@@ -8778,6 +8813,18 @@ def _split_top(params: str) -> list[str]:
     return [p.strip() for p in out if p.strip()]
 
 
+def _same_signature(new_params: str, new_ret: str | None, params: str, ret: str | None) -> bool:
+    """Whether two Rust parameter lists and return types differ only in layout."""
+
+    def norm(t: str | None) -> str:
+        return re.sub(r",\s*$", "", re.sub(r"\s+", " ", t or "").strip()).replace("( ", "(")
+
+    def plist(t: str) -> list[str]:
+        return [norm(p) for p in _split_top(t) if p.strip()]
+
+    return plist(new_params) == plist(params) and norm(new_ret) == norm(ret)
+
+
 def align_definition_returns(state: dict) -> dict[str, list[str]]:
     """Give a crate-defined function the signature its C prototype names.
 
@@ -8874,7 +8921,10 @@ def align_definition_returns(state: dict) -> dict[str, list[str]]:
             new_ret = c_ret
         elif c_ret and re.fullmatch(r"[A-Za-z_]\w*", c_ret) and not _PRIMITIVE_RET.match(c_ret):
             new_ret = c_ret
-        if (new_params, new_ret) == (params, ret):
+        # Compared as tokens: the rebuilt list is one line, so a definition written over
+        # several lines (or with a trailing comma) read as changed when every type agreed,
+        # and each resolve flattened svchost's untouched modules (2026-12-12).
+        if _same_signature(new_params, new_ret, params, ret):
             continue
         text = texts[path]
         head = re.search(

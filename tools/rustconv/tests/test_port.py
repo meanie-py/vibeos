@@ -2802,6 +2802,32 @@ def test_a_module_own_cast_macro_is_not_left_to_the_sdk_lowering(monkeypatch):
     }
 
 
+def test_resolve_names_cast_macros_even_after_the_macros_stage_ran():
+    # svchost: `port macros` ran before security.rs existed, so the HKEY_LOCAL_MACHINE and
+    # E_FAIL it used were cast macros resolve would not copy -- and nothing named them.
+    names = {"HKEY_LOCAL_MACHINE", "E_FAIL"}
+    never = port._cast_macro_report("svchost", {"stages": []}, names)
+    ran = port._cast_macro_report("svchost", {"stages": [{"stage": "macros"}]}, names)
+    for line in (never, ran):
+        assert "E_FAIL" in line and "HKEY_LOCAL_MACHINE" in line
+        assert "port macros svchost" in line
+    assert "never run" in never and "re-run" in ran
+
+
+def test_a_multiline_signature_with_the_same_types_is_not_rewritten():
+    # svchost: every resolve flattened ScDomainIdToSid's three-line signature to one line.
+    multi = "\n    SourceSid: PSID,\n    DomainId: ULONG,\n    DestinationSid: *mut PSID,\n"
+    one = "SourceSid: PSID, DomainId: ULONG, DestinationSid: *mut PSID"
+    assert port._same_signature(one, "NTSTATUS", multi, "NTSTATUS")
+    assert not port._same_signature(one.replace("ULONG", "DWORD"), "NTSTATUS", multi, "NTSTATUS")
+    assert not port._same_signature(one, "BOOL", multi, "NTSTATUS")
+
+
+def test_resolve_reports_what_its_last_round_left():
+    line = port._still_unresolved_report({"HKEY_LOCAL_MACHINE", "E_FAIL"})
+    assert "STILL UNRESOLVED" in line and "E_FAIL, HKEY_LOCAL_MACHINE" in line
+
+
 def test_a_fn_pointer_alias_takes_its_c_typedefs_convention(tmp_path, monkeypatch):
     # dsound: `typedef HRESULT (*FnCreateInstance)(..)` is cdecl; it came back extern "system".
     mod = tmp_path / "dll" / "m"

@@ -10,6 +10,5 @@
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
-    let _ = info;
-    panic_lean::panic_fastfail()
+    panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
