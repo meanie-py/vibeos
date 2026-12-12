@@ -3811,6 +3811,11 @@ extern "C" {
     pub fn wcstol(s: *const u16, endptr: *mut *mut u16, base: c_int) -> c_long;
     pub fn wcstoul(s: *const u16, endptr: *mut *mut u16, base: c_int) -> core::ffi::c_ulong;
     pub fn iswctype(c: u16, mask: u16) -> c_int;
+}
+
+// kernel32 is stdcall: in the cdecl block above this linked `_HeapReAlloc` on i386, not
+// `_HeapReAlloc@16` (amd64/arm64 have one convention, so only i386 caught it).
+extern "system" {
     pub fn HeapReAlloc(heap: HANDLE, flags: DWORD, mem: LPVOID, bytes: SIZE_T) -> LPVOID;
 }
 
