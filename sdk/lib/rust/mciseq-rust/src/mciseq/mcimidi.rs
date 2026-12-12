@@ -1169,7 +1169,7 @@ unsafe extern "C" fn MIDI_player(mut wmm: *mut WINE_MCIMIDI, mut dwFlags: DWORD)
                     }
                     0x59 => {
                         /* key signature */
-                        if TRACE_ON!(__wine_dbch_mcimidi) {
+                        if ((TRACE_ON!(__wine_dbch_mcimidi)) != 0) {
                             let mut sf: BYTE = 0;
                             let mut mm: BYTE = 0;
 
@@ -1650,17 +1650,17 @@ unsafe extern "C" fn MIDI_mciGetDevCaps(mut wmm: *mut WINE_MCIMIDI, mut dwFlags:
             }
             MCI_GETDEVCAPS_CAN_PLAY => {
                 TRACE!("MCI_GETDEVCAPS_CAN_PLAY !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE!(TRUE, MCI_TRUE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(TRUE, MCI_TRUE)) as u32;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_CAN_RECORD => {
                 TRACE!("MCI_GETDEVCAPS_CAN_RECORD !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
                 ret = MCI_RESOURCE_RETURNED;
             }
             MCI_GETDEVCAPS_CAN_SAVE => {
                 TRACE!("MCI_GETDEVCAPS_CAN_SAVE !\n");
-                (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+                (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
                 ret = MCI_RESOURCE_RETURNED;
             }
             _ => {

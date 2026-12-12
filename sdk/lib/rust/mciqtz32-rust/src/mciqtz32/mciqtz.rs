@@ -748,36 +748,36 @@ unsafe extern "C" fn MCIQTZ_mciGetDevCaps(wDevID: UINT, dwFlags: DWORD, lpParms:
             (*lpParms).dwReturn = (MAKEMCIRESOURCE!(TRUE, MCI_TRUE)) as u32;
         }
         MCI_GETDEVCAPS_CAN_EJECT => {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_GETDEVCAPS_CAN_PLAY => {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(TRUE, MCI_TRUE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(TRUE, MCI_TRUE)) as u32;
         }
         MCI_GETDEVCAPS_CAN_SAVE => {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_DGV_GETDEVCAPS_CAN_REVERSE => {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_DGV_GETDEVCAPS_CAN_STRETCH => {
             // FIXME
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_DGV_GETDEVCAPS_CAN_LOCK => {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_DGV_GETDEVCAPS_CAN_FREEZE => {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_DGV_GETDEVCAPS_CAN_STR_IN => {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_DGV_GETDEVCAPS_HAS_STILL => {
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_DGV_GETDEVCAPS_CAN_TEST => {
             // FIXME
-            (*lpParms).dwReturn = MAKEMCIRESOURCE!(FALSE, MCI_FALSE);
+            (*lpParms).dwReturn = (MAKEMCIRESOURCE!(FALSE, MCI_FALSE)) as u32;
         }
         MCI_DGV_GETDEVCAPS_MAX_WINDOWS => {
             (*lpParms).dwReturn = 1;

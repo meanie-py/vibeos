@@ -183,15 +183,14 @@ pub const AM_SEEKING_AbsolutePositioning: AM_SEEKING_SeekingFlags = AM_SEEKING_S
 pub const AM_SEEKING_NoPositioning: AM_SEEKING_SeekingFlags = AM_SEEKING_SeekingFlags_AM_SEEKING_NoPositioning; // island enum // gen:b087562bf3bb
 pub const CLSCTX_INPROC_SERVER: DWORD = 0x1; // acppage-rust/src/prelude.rs // gen:b43ac871f918
 pub const COINIT_MULTITHREADED: tagCOINIT = tagCOINIT_COINIT_MULTITHREADED; // island enum // gen:ebc1ee629743
-pub const DIB_RGB_COLORS: u32 = 0; // access-rust/src/types_amd64.rs // gen:af6f913a966a
 pub const EC_COMPLETE: u32 = 1; // amstream-rust/src/prelude.rs // gen:2ee66ac0a61d
 pub const MCI_FORMAT_RETURN_BASE: i32 = 0x215; // mciavi32-rust/src/prelude.rs // gen:1aafb9e1b497
-pub const SRCCOPY: u32 = 13369376; // access-rust/src/types_amd64.rs // gen:8f25426e7df3
 pub const State_Paused: _FilterState = _FilterState_State_Paused; // island enum // gen:b14b70855898
 pub const State_Running: _FilterState = _FilterState_State_Running; // island enum // gen:2413622763d1
 pub const State_Stopped: _FilterState = _FilterState_State_Stopped; // island enum // gen:c1dc0b45a622
 extern "C" {
     pub fn log10(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:9f652d43da42
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
     pub static CLSID_FilterGraph: GUID; // amstream-rust/src/types_amd64.rs // gen:4079bdd5c1f0
     pub static TIME_FORMAT_FRAME: GUID; // amstream-rust/src/types_amd64.rs // gen:d028bbd64802
     pub static TIME_FORMAT_MEDIA_TIME: GUID; // amstream-rust/src/types_amd64.rs // gen:044dca817462
@@ -241,8 +240,6 @@ pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FU
 // ==== end port facts ====
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
-// BITMAPINFO: c2rust, mciqtz.c
-pub type BITMAPINFO = tagBITMAPINFO;
 // ==== end port local types ====
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====

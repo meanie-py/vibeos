@@ -92,7 +92,7 @@ unsafe extern "C" fn MCI_SendCommandAsync(
         core::mem::size_of::<SCA>() + size as usize,
     ) as *mut SCA;
 
-    if sca == 0 {
+    if sca == core::ptr::null_mut() {
         return MCIERR_OUT_OF_MEMORY;
     }
 
@@ -117,8 +117,8 @@ unsafe extern "C" fn MCI_SendCommandAsync(
 
     handles[1] = CreateEventW(
         core::ptr::null_mut(),
-        FALSE,
-        FALSE,
+        (FALSE) as BOOL,
+        (FALSE) as BOOL,
         core::ptr::null_mut(),
     );
     (*sca).evt = handles[1];
@@ -126,22 +126,22 @@ unsafe extern "C" fn MCI_SendCommandAsync(
         handles[0] = CreateThread(
             core::ptr::null_mut(),
             0,
-            Some(MCI_SCAStarter as unsafe extern "C" fn(LPVOID) -> DWORD),
+            Some(MCI_SCAStarter),
             sca as LPVOID,
             0,
             core::ptr::null_mut(),
         );
-        handles[0] == 0
+        handles[0] == core::ptr::null_mut()
     } {
         WARN!("Couldn't allocate thread for async command handling, sending synchronously\n");
         if !handles[1].is_null() {
             CloseHandle(handles[1]);
         }
         (*sca).evt = core::ptr::null_mut();
-        return MCI_SCAStarter(sca);
+        return MCI_SCAStarter((sca).cast());
     }
 
-    SetThreadPriority(handles[0], THREAD_PRIORITY_TIME_CRITICAL);
+    SetThreadPriority(handles[0], (THREAD_PRIORITY_TIME_CRITICAL as i32));
     /* wait until either:
      * - the thread has finished (handles[0], likely an error)
      * - init phase of async command is done (handles[1])
@@ -149,7 +149,7 @@ unsafe extern "C" fn MCI_SendCommandAsync(
     WaitForMultipleObjects(
         2,
         core::ptr::addr_of_mut!(handles) as *const HANDLE,
-        FALSE,
+        (FALSE) as BOOL,
         INFINITE,
     );
     CloseHandle(handles[0]);
@@ -210,7 +210,7 @@ unsafe extern "C" fn WAVE_mciGetOpenDev(wDevID: MCIDEVICEID) -> *mut WINE_MCIWAV
 
     if wmw.is_null() || (*wmw).nUseCount == 0 {
         WARN!("Invalid wDevID=%u\n", wDevID);
-        return 0;
+        return core::ptr::null_mut();
     }
     return wmw;
 }
@@ -325,7 +325,7 @@ unsafe extern "C" fn WAVE_mciReadFmt(wmw: *mut WINE_MCIWAVE, pckMainRIFF: *const
     if r as usize >= core::mem::size_of::<WAVEFORMATEX>() {
         TRACE!("cbSize=%u !\n", (*pwfx).cbSize);
     }
-    if (*pwfx).wFormatTag != WAVE_FORMAT_PCM
+    if (*pwfx).wFormatTag != (WAVE_FORMAT_PCM as u16)
         && ((r as usize) < core::mem::size_of::<WAVEFORMATEX>()
             || (r as usize) < core::mem::size_of::<WAVEFORMATEX>().wrapping_add((*pwfx).cbSize as usize))
     {
@@ -470,7 +470,7 @@ unsafe extern "C" fn WAVE_mciCreateRIFFSkeleton(wmw: *mut WINE_MCIWAVE) -> DWORD
 }
 
 unsafe extern "C" fn create_tmp_file(hFile: *mut HMMIO, pszTmpFileName: *mut LPWSTR) -> DWORD {
-    let mut szTmpPath: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut szTmpPath: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut szPrefix: [WCHAR; 4] = [0; 4];
     let mut dwRet: DWORD = MMSYSERR_NOERROR;
 
@@ -490,8 +490,8 @@ unsafe extern "C" fn create_tmp_file(hFile: *mut HMMIO, pszTmpFileName: *mut LPW
     }
 
     *pszTmpFileName = calloc(
-        1 as usize,
-        MAX_PATH as usize * core::mem::size_of::<WCHAR>(),
+        (1 as usize) as _,
+        (MAX_PATH as usize * core::mem::size_of::<WCHAR>()) as _,
     ) as LPWSTR;
     if GetTempFileNameW(
         core::ptr::addr_of_mut!(szTmpPath) as *mut WCHAR as LPCWSTR,
@@ -513,7 +513,7 @@ unsafe extern "C" fn create_tmp_file(hFile: *mut HMMIO, pszTmpFileName: *mut LPW
             core::ptr::null_mut::<_MMIOINFO>(),
             (MMIO_ALLOCBUF | MMIO_READWRITE | MMIO_CREATE) as DWORD,
         );
-        if *hFile == 0 {
+        if *hFile == core::ptr::null_mut() {
             WARN!(
                 "can't create file=%s!\n",
                 debugstr_w(*pszTmpFileName as *const WCHAR)
@@ -527,12 +527,12 @@ unsafe extern "C" fn create_tmp_file(hFile: *mut HMMIO, pszTmpFileName: *mut LPW
 }
 
 unsafe extern "C" fn WAVE_mciOpenFile(wmw: *mut WINE_MCIWAVE, filename: LPCWSTR) -> LRESULT {
-    let mut dwRet: LRESULT = MMSYSERR_NOERROR;
+    let mut dwRet: LRESULT = (MMSYSERR_NOERROR) as LRESULT;
     let mut fn_0: LPWSTR;
 
     fn_0 = wcsdup(filename as *const wchar_t) as LPWSTR;
     if fn_0.is_null() {
-        return MCIERR_OUT_OF_MEMORY;
+        return (MCIERR_OUT_OF_MEMORY) as LRESULT;
     }
     free((*wmw).lpFileName as *mut ::core::ffi::c_void);
     (*wmw).lpFileName = fn_0;
@@ -544,14 +544,14 @@ unsafe extern "C" fn WAVE_mciOpenFile(wmw: *mut WINE_MCIWAVE, filename: LPCWSTR)
             (MMIO_ALLOCBUF | MMIO_DENYWRITE | MMIO_READ) as DWORD,
         );
 
-        if (*wmw).hFile == 0 {
+        if (*wmw).hFile == core::ptr::null_mut() {
             WARN!("can't find file=%s!\n", debugstr_w(filename as *const WCHAR));
-            dwRet = MCIERR_FILE_NOT_FOUND;
+            dwRet = (MCIERR_FILE_NOT_FOUND) as LRESULT;
         } else {
             let lpckMainRIFF: LPMMCKINFO = core::ptr::addr_of_mut!((*wmw).ckMainRIFF);
 
             /* make sure we're at the beginning of the file */
-            mmioSeek((*wmw).hFile, 0, SEEK_SET);
+            mmioSeek((*wmw).hFile, 0, (SEEK_SET as i32));
 
             /* first reading of this file. read the waveformat chunk */
             if mmioDescend(
@@ -561,12 +561,12 @@ unsafe extern "C" fn WAVE_mciOpenFile(wmw: *mut WINE_MCIWAVE, filename: LPCWSTR)
                 0,
             ) != 0
             {
-                dwRet = MCIERR_INVALID_FILE;
+                dwRet = (MCIERR_INVALID_FILE) as LRESULT;
             } else {
                 if (*lpckMainRIFF).ckid != FOURCC_RIFF
                     || (*lpckMainRIFF).fccType != mmioFOURCC!('W' as u8, 'A' as u8, 'V' as u8, 'E' as u8)
                 {
-                    dwRet = MCIERR_INVALID_FILE;
+                    dwRet = (MCIERR_INVALID_FILE) as LRESULT;
                 } else {
                     dwRet = WAVE_mciReadFmt(wmw, lpckMainRIFF) as LRESULT;
                 }
@@ -603,12 +603,12 @@ unsafe extern "C" fn WAVE_mciOpen(
     (*wmw).wOutput = WAVE_MAPPER as WORD;
     (*wmw).wInput = (*wmw).wOutput;
     (*wmw).fInput = FALSE as BOOL;
-    (*wmw).hWave = 0;
+    (*wmw).hWave = core::ptr::null_mut();
     ::core::ptr::write_volatile(
         &mut (*wmw).dwStatus as *mut WORD,
         MCI_MODE_NOT_READY as WORD,
     );
-    (*wmw).hFile = 0;
+    (*wmw).hFile = core::ptr::null_mut();
     (*wmw).lpFileName = core::ptr::null_mut();
     (*wmw).hCallback = core::ptr::null_mut();
     WAVE_mciDefaultFmt(wmw);
@@ -641,10 +641,10 @@ unsafe extern "C" fn WAVE_mciOpen(
         }
     } else {
         (*wmw).nUseCount -= 1;
-        if (*wmw).hFile != 0 {
+        if (*wmw).hFile != core::ptr::null_mut() {
             mmioClose((*wmw).hFile, 0 as UINT);
         }
-        (*wmw).hFile = 0;
+        (*wmw).hFile = core::ptr::null_mut();
         free((*wmw).lpFileName as *mut ::core::ffi::c_void);
         (*wmw).lpFileName = core::ptr::null_mut();
     }
@@ -661,7 +661,7 @@ unsafe extern "C" fn WAVE_mciCue(
     if wmw.is_null() {
         return MCIERR_INVALID_DEVICE_ID as DWORD;
     }
-    if (*wmw).dwStatus as i32 != MCI_MODE_STOP {
+    if (*wmw).dwStatus as i32 != (MCI_MODE_STOP as i32) {
         return MCIERR_NONAPPLICABLE_FUNCTION as DWORD;
     }
 
@@ -680,7 +680,7 @@ unsafe extern "C" fn WAVE_mciStop(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: 
         return MCIERR_INVALID_DEVICE_ID;
     }
 
-    if (*wmw).dwStatus as ::core::ffi::c_int != MCI_MODE_STOP {
+    if (*wmw).dwStatus as ::core::ffi::c_int != (MCI_MODE_STOP as i32) {
         let mut old: HANDLE = InterlockedExchangePointer(
             core::ptr::addr_of_mut!((*wmw).hCallback) as *mut *mut ::core::ffi::c_void,
             core::ptr::null_mut(),
@@ -691,7 +691,7 @@ unsafe extern "C" fn WAVE_mciStop(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: 
     }
 
     /* wait for playback thread (if any) to exit before processing further */
-    match (*wmw).dwStatus as ::core::ffi::c_int {
+    match ((*wmw).dwStatus as ::core::ffi::c_int) as u32 {
         MCI_MODE_PAUSE | MCI_MODE_PLAY | MCI_MODE_RECORD => {
             (*wmw).dwStatus = MCI_MODE_NOT_READY as WORD;
             dwRet = (if (*wmw).fInput != 0 {
@@ -699,7 +699,7 @@ unsafe extern "C" fn WAVE_mciStop(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: 
             } else {
                 waveOutReset((*wmw).hWave as HWAVEOUT)
             }) as DWORD;
-            while (*wmw).dwStatus as ::core::ffi::c_int != MCI_MODE_STOP {
+            while (*wmw).dwStatus as ::core::ffi::c_int != (MCI_MODE_STOP as i32) {
                 Sleep(10 as DWORD);
             }
         }
@@ -817,7 +817,7 @@ unsafe extern "C" fn WAVE_mciPlay(
             return MCIERR_NULL_PARAMETER_BLOCK as DWORD;
         }
 
-        if (*wmw).hFile == 0 {
+        if (*wmw).hFile == core::ptr::null_mut() {
             WARN!("Can't play: no file=%s!\n", debugstr_w((*wmw).lpFileName));
             return MCIERR_FILE_NOT_FOUND as DWORD;
         }
@@ -961,7 +961,7 @@ unsafe extern "C" fn WAVE_mciPlay(
         if dwRet != 0 as DWORD {
             /* (error path) */
             dwRet = MCIERR_DEVICE_OPEN as DWORD;
-            (*wmw).hWave = 0;
+            (*wmw).hWave = core::ptr::null_mut();
             break 'cleanUp;
         }
 
@@ -1102,7 +1102,7 @@ unsafe extern "C" fn WAVE_mciPlay(
 
     if !(*wmw).hWave.is_null() {
         waveOutClose((*wmw).hWave as HWAVEOUT);
-        (*wmw).hWave = 0;
+        (*wmw).hWave = core::ptr::null_mut();
     }
     CloseHandle((*wmw).hEvent);
     (*wmw).hEvent = core::ptr::null_mut();
@@ -1153,7 +1153,7 @@ unsafe extern "system" fn WAVE_mciRecordCallback(
             if count > 0 {
                 (*wmw).dwPosition = (*wmw).dwPosition.wrapping_add(count as DWORD);
             }
-            if (*wmw).dwStatus == MCI_MODE_RECORD {
+            if (*wmw).dwStatus == (MCI_MODE_RECORD as WORD) {
                 /* Only queue up another buffer if we are recording.  We could receive this
                    message also when waveInReset() is called, since it notifies on all wave
                    buffers that are outstanding.  Queueing up more sometimes causes waveInClose
@@ -1543,7 +1543,7 @@ unsafe extern "C" fn WAVE_mciResume(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms
         return MCIERR_INVALID_DEVICE_ID as DWORD;
     }
 
-    match (*wmw).dwStatus as i32 {
+    match ((*wmw).dwStatus as i32) as u32 {
         MCI_MODE_PAUSE => {
             /* Only update dwStatus if wave* succeeds and will exchange buffers buffers. */
             if (*wmw).fInput != 0 {
@@ -1608,7 +1608,7 @@ unsafe extern "C" fn WAVE_mciSeek(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: 
     }
 
     /* Stop sends MCI_NOTIFY_ABORTED when needed */
-    dwRet = WAVE_mciStop(wDevID, MCI_WAIT as DWORD, 0);
+    dwRet = WAVE_mciStop(wDevID, MCI_WAIT as DWORD, core::ptr::null_mut());
     if dwRet != MMSYSERR_NOERROR as DWORD {
         return dwRet;
     }
@@ -1709,31 +1709,31 @@ unsafe extern "C" fn WAVE_mciSet(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: L
         if (*lpParms).wInput >= waveInGetNumDevs() {
             return MCIERR_OUTOFRANGE as DWORD;
         }
-        if (*wmw).wInput != (*lpParms).wInput {
+        if ((*wmw).wInput) as u32 != (*lpParms).wInput {
             WAVE_mciStop(wDevID, MCI_WAIT as DWORD, core::ptr::null_mut());
         }
-        (*wmw).wInput = (*lpParms).wInput;
+        (*wmw).wInput = ((*lpParms).wInput) as u16;
     }
     if dwFlags & MCI_WAVE_OUTPUT as DWORD != 0 {
         TRACE!("MCI_WAVE_OUTPUT = %d\n", (*lpParms).wOutput);
         if (*lpParms).wOutput >= waveOutGetNumDevs() {
             return MCIERR_OUTOFRANGE as DWORD;
         }
-        if (*wmw).wOutput != (*lpParms).wOutput {
+        if ((*wmw).wOutput) as u32 != (*lpParms).wOutput {
             WAVE_mciStop(wDevID, MCI_WAIT as DWORD, core::ptr::null_mut());
         }
-        (*wmw).wOutput = (*lpParms).wOutput;
+        (*wmw).wOutput = ((*lpParms).wOutput) as u16;
     }
     if dwFlags & MCI_WAVE_SET_ANYINPUT as DWORD != 0 {
         TRACE!("MCI_WAVE_SET_ANYINPUT\n");
-        if (*wmw).wInput != (*lpParms).wInput {
+        if ((*wmw).wInput) as u32 != (*lpParms).wInput {
             WAVE_mciStop(wDevID, MCI_WAIT as DWORD, core::ptr::null_mut());
         }
         (*wmw).wInput = WAVE_MAPPER as WORD;
     }
     if dwFlags & MCI_WAVE_SET_ANYOUTPUT as DWORD != 0 {
         TRACE!("MCI_WAVE_SET_ANYOUTPUT\n");
-        if (*wmw).wOutput != (*lpParms).wOutput {
+        if ((*wmw).wOutput) as u32 != (*lpParms).wOutput {
             WAVE_mciStop(wDevID, MCI_WAIT as DWORD, core::ptr::null_mut());
         }
         (*wmw).wOutput = WAVE_MAPPER as WORD;
@@ -1744,7 +1744,7 @@ unsafe extern "C" fn WAVE_mciSet(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: L
         if (*wmw).lpWaveFormat != core::ptr::addr_of_mut!((*wmw).wfxRef) {
             return MCIERR_NONAPPLICABLE_FUNCTION as DWORD;
         }
-        if (*lpParms).wFormatTag != WAVE_FORMAT_PCM as DWORD {
+        if ((*lpParms).wFormatTag) as u32 != WAVE_FORMAT_PCM as DWORD {
             return MCIERR_OUTOFRANGE as DWORD;
         }
     }
@@ -1759,21 +1759,21 @@ unsafe extern "C" fn WAVE_mciSet(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: L
         if (*wmw).lpWaveFormat != core::ptr::addr_of_mut!((*wmw).wfxRef) {
             return MCIERR_NONAPPLICABLE_FUNCTION as DWORD;
         }
-        (*wmw).wfxRef.wBitsPerSample = (*lpParms).wBitsPerSample;
+        (*wmw).wfxRef.wBitsPerSample = ((*lpParms).wBitsPerSample) as u16;
         TRACE!("MCI_WAVE_SET_BITSPERSAMPLE = %d\n", (*wmw).wfxRef.wBitsPerSample as i32);
     }
     if dwFlags & MCI_WAVE_SET_BLOCKALIGN as DWORD != 0 {
         if (*wmw).lpWaveFormat != core::ptr::addr_of_mut!((*wmw).wfxRef) {
             return MCIERR_NONAPPLICABLE_FUNCTION as DWORD;
         }
-        (*wmw).wfxRef.nBlockAlign = (*lpParms).nBlockAlign;
+        (*wmw).wfxRef.nBlockAlign = ((*lpParms).nBlockAlign) as u16;
         TRACE!("MCI_WAVE_SET_BLOCKALIGN = %d\n", (*wmw).wfxRef.nBlockAlign as i32);
     }
     if dwFlags & MCI_WAVE_SET_CHANNELS as DWORD != 0 {
         if (*wmw).lpWaveFormat != core::ptr::addr_of_mut!((*wmw).wfxRef) {
             return MCIERR_NONAPPLICABLE_FUNCTION as DWORD;
         }
-        (*wmw).wfxRef.nChannels = (*lpParms).nChannels;
+        (*wmw).wfxRef.nChannels = ((*lpParms).nChannels) as u16;
         TRACE!("MCI_WAVE_SET_CHANNELS = %d\n", (*wmw).wfxRef.nChannels as i32);
     }
     if dwFlags & MCI_WAVE_SET_SAMPLESPERSEC as DWORD != 0 {
@@ -1812,7 +1812,7 @@ unsafe extern "C" fn WAVE_mciSave(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: 
     ret = mmioAscend((*wmw).hFile, core::ptr::addr_of_mut!((*wmw).ckMainRIFF), 0);
 
     ret = mmioClose((*wmw).hFile, 0);
-    (*wmw).hFile = 0;
+    (*wmw).hFile = core::ptr::null_mut();
 
     /*
       If the destination file already exists, it has to be overwritten.  (Behaviour
@@ -1829,7 +1829,7 @@ unsafe extern "C" fn WAVE_mciSave(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: 
 
     /* FIXME: Open file.wav; Save; must not rename the original file.
      * Nor must Save a.wav; Save b.wav rename a. */
-    if 0 == mmioRenameW((*wmw).lpFileName as LPCWSTR, (*lpParms).lpfilename, 0, 0) {
+    if 0 == mmioRenameW((*wmw).lpFileName as LPCWSTR, (*lpParms).lpfilename, core::ptr::null(), 0) {
         ret = MMSYSERR_NOERROR;
     }
 
@@ -1902,7 +1902,7 @@ unsafe extern "C" fn WAVE_mciStatus(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms
                 TRACE!("MCI_STATUS_POSITION => %Iu\n", (*lpParms).dwReturn);
             }
             MCI_STATUS_READY => {
-                (*lpParms).dwReturn = if (*wmw).dwStatus == MCI_MODE_NOT_READY {
+                (*lpParms).dwReturn = if (*wmw).dwStatus == (MCI_MODE_NOT_READY as WORD) {
                     MAKEMCIRESOURCE!(FALSE, MCI_FALSE) as DWORD_PTR
                 } else {
                     MAKEMCIRESOURCE!(TRUE, MCI_TRUE) as DWORD_PTR
@@ -1913,7 +1913,7 @@ unsafe extern "C" fn WAVE_mciStatus(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms
             MCI_STATUS_TIME_FORMAT => {
                 (*lpParms).dwReturn = MAKEMCIRESOURCE!(
                     (*wmw).dwMciTimeFormat,
-                    MCI_FORMAT_RETURN_BASE + (*wmw).dwMciTimeFormat,
+                    MCI_FORMAT_RETURN_BASE + ((*wmw).dwMciTimeFormat) as i32,
                 ) as DWORD_PTR;
                 TRACE!("MCI_STATUS_TIME_FORMAT => %Iu\n", (*lpParms).dwReturn);
                 ret = MCI_RESOURCE_RETURNED;
@@ -2059,7 +2059,7 @@ unsafe extern "C" fn WAVE_mciGetDevCaps(
 
 unsafe extern "C" fn WAVE_mciInfo(wDevID: MCIDEVICEID, dwFlags: DWORD, lpParms: LPMCI_INFO_PARMSW) -> DWORD {
     let mut ret: DWORD = 0;
-    let mut str: LPCWSTR = 0;
+    let mut str: LPCWSTR = core::ptr::null();
     let mut wmw: *mut WINE_MCIWAVE = WAVE_mciGetOpenDev(wDevID);
 
     if lpParms.is_null() || (*lpParms).lpstrReturn.is_null() {
@@ -2128,7 +2128,7 @@ pub unsafe extern "system" fn MCIWAVE_DriverProc(
         DRV_QUERYCONFIGURE => return 1,
         DRV_CONFIGURE => {
             MessageBoxA(
-                0,
+                core::ptr::null_mut(),
                 b"MCI waveaudio Driver !\0" as *const u8 as LPCSTR,
                 b"Wine Driver\0" as *const u8 as LPCSTR,
                 MB_OK,
