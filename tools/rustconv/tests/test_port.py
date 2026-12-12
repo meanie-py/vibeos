@@ -961,6 +961,83 @@ def test_flip_lists_the_variadic_shim_when_integrate_wrote_one(tmp_path, monkeyp
     assert port.flip_cmake(out, state) == out, "idempotent"
 
 
+
+def test_flip_lists_every_rust_shim_beside_the_varargs_one(tmp_path, monkeypatch):
+    """windowscodecs keeps libpng/libjpeg's setjmp guards in rust_setjmp_shim.c: a jmp_buf
+    cannot live in a Rust frame. flip must list it exactly like the variadic shim."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    for n in ("rust_varargs_shim.c", "rust_setjmp_shim.c"):
+        (tmp_path / "m" / n).write_text("/* shim */\n")
+    state = {"stem": "m", "crate": "m-rust", "target": "m", "module_dir": "m", "tus": ["m/a.c"]}
+    cml = "list(APPEND SOURCE\n    a.c\n    m.h)\n\nadd_executable(m ${SOURCE} m.rc)\n"
+    out = port.flip_cmake(cml, state)
+    assert "    rust_cohab_stub.c\n    rust_setjmp_shim.c\n    rust_varargs_shim.c\n    m.h)" in out
+    assert port.flip_cmake(out, state) == out, "idempotent"
+
+
+def test_shims_list_closing_on_its_last_source_still_names_every_live_source():
+    """windowscodecs: the list's `)` rode on a generated widl proxy, so the flip found no live
+    source at all and refused the cell half."""
+    cml = (
+        "add_library(windowscodecs_shims OBJECT\n"
+        "    # bitmap.c  # replaced by Rust (windowscodecs-rust/src/windowscodecs/bitmap.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    rust_setjmp_shim.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/windowscodecs_wincodec_p.c)\n"
+        "target_link_libraries(windowscodecs_shims PRIVATE wine)\n"
+    )
+    assert port._live_shim_sources(cml, "windowscodecs") == [
+        "rust_cohab_stub.c",
+        "rust_setjmp_shim.c",
+        "proxy.dlldata.c",
+        "windowscodecs_wincodec_p.c",
+    ]
+    own_line = "add_library(m_shims OBJECT\n    # a.c  # replaced by Rust (m-rust/src/a.rs)\n    rust_cohab_stub.c\n)\n"
+    assert port._live_shim_sources(own_line, "m") == ["rust_cohab_stub.c"]
+
+
+def test_a_cell_declared_inside_an_if_block_is_still_recognized():
+    """dbghelp's cell sits indented under `if(NOT (NOT CMAKE_CROSSCOMPILING))`: column-0
+    anchors missed it, so flip called a cell that compiled every TU 'already flipped'."""
+    cml = (
+        "if(NOT (NOT CMAKE_CROSSCOMPILING))\n"
+        "    add_library(dbghelp_shims OBJECT coff.c dbghelp.c rosstubs.c)\n"
+        "    add_cargo_module(dbghelp dbghelp-cargo dbghelp.dll\n"
+        "        KIND win32dll)\n"
+        "endif()\n"
+    )
+    state = {"stem": "dbghelp", "target": "dbghelp", "tus": ["dll/win32/dbghelp/coff.c"]}
+    assert port._body_less_cell(cml, "dbghelp") == "dbghelp-cargo"
+    assert port._cell_compiles_translated_tus(cml, state)
+    assert port._live_shim_sources(cml, "dbghelp") == ["coff.c", "dbghelp.c", "rosstubs.c"]
+    exploded = port._explode_inline_sources(cml, "dbghelp_shims")
+    assert "    add_library(dbghelp_shims OBJECT\n        coff.c\n        dbghelp.c\n        rosstubs.c)" in exploded
+
+
+def test_flip_comments_the_targets_own_list_not_a_host_list_naming_the_same_tu():
+    """dbghelp: the host `dbghelphost` SOURCE list (stays C) names dbghelp.c before the cell's
+    shims do; the flip commented the host list and left the shims compiling the C."""
+    cml = (
+        "if(NOT CMAKE_CROSSCOMPILING)\n"
+        "    list(APPEND SOURCE\n"
+        "        dbghelp.c\n"
+        "        )\n"
+        "    add_library(dbghelphost ${SOURCE})\n"
+        "else()\n"
+        "    add_library(dbghelp_shims OBJECT\n"
+        "        dbghelp.c\n"
+        "        rosstubs.c)\n"
+        "endif()\n"
+    )
+    state = {"stem": "dbghelp", "target": "dbghelp", "module_dir": "dll/win32/dbghelp",
+             "crate": "dbghelp-rust", "tus": ["dll/win32/dbghelp/dbghelp.c"]}
+    out = port._comment_out_tus(cml, state, "dbghelp_shims")
+    host, cell = out.split("else()")
+    assert "        dbghelp.c\n" in host and "# dbghelp.c" not in host
+    assert "# dbghelp.c  # replaced by Rust" in cell
+
 def test_crt_data_is_read_through_its_accessor(tmp_path):
     # clipbrd/mplay32: `__argc`/`__wargv` are dllimport data, reachable only via the IAT slot.
     rs = tmp_path / "main.rs"
@@ -3222,6 +3299,22 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert not port._unit_stale(state, tu)
     (tmp_path / tu).write_text("int f(void) { return 2; }\n")
     assert port._unit_stale(state, tu)
+
+
+
+def test_guid_values_reads_decimal_fields(tmp_path):
+    """gdiplusimaging.h spells Data4 bytes as bare `0`: a hex-only pattern found no value, so
+    ImageFormatEMF/WMF got no storage and gdiplus failed to link."""
+    h = tmp_path / "g.h"
+    h.write_text(
+        "DEFINE_GUID(ImageFormatEMF,       0xb96b3cac, 0x728, 0x11d3, "
+        "0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e);\n"
+        "DEFINE_GUID(IID_X, 0x1UL, 2, 0x3, 0x4, 5, 6, 7, 8, 9, 10, 11);\n"
+    )
+    assert port._guid_values("ImageFormatEMF", [h]) == {
+        ("0xb96b3cac", "0x728", "0x11d3", "0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e")
+    }
+    assert port._guid_values("IID_X", [h]) == {("0x1", "2", "0x3", "0x4, 5, 6, 7, 8, 9, 10, 11")}
 
 
 def test_a_c2rust_wide_literal_address_becomes_a_const_block(tmp_path):

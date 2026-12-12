@@ -87,6 +87,8 @@ binaries:
     dest: bin/chrome-pages/window.html
   - src: tools/payloads/chrome/winwatch-{arch}.exe
     dest: bin/winwatch/winwatch.exe
+  - src: tools/payloads/chrome/compprobe-{arch}.exe
+    dest: bin/compprobe/compprobe.exe
 binaries_from: tools/payloads/chrome/stage.py
 
 test:

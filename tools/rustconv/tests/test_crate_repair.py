@@ -5659,3 +5659,13 @@ def test_a_constant_expression_operand_is_cast_not_the_signed_side():
     assert _constant_expression_value("x / 100", consts) is None  # unknown name
     assert _constant_expression_value("f(A)", consts) is None
     assert _constant_expression_value("A / 0", consts) is None
+
+
+def test_sibling_declared_type_keeps_a_path_type_whole():
+    """`nFolder: core::ffi::c_int` once came back as `core`: `(CSIDL_FOLDER_MASK as core)`."""
+    from rustconv.crate_repair import _sibling_declared_type
+
+    src = b"fn f(nFolder: core::ffi::c_int) { if nFolder & CSIDL_FOLDER_MASK != 0 {} }"
+    start = src.index(b"CSIDL_FOLDER_MASK")
+    end = start + len(b"CSIDL_FOLDER_MASK")
+    assert _sibling_declared_type(src, start, end) == "core::ffi::c_int"

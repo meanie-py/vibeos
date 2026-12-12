@@ -77,6 +77,10 @@ _C_PRIM = {
     ("unsigned", "long", "long"): "u64",
     ("__int64",): "i64",
     ("unsigned", "__int64"): "u64",
+    # gdiplus `#define isnan(x) _isnan(x)` lowered as `(x) as double`: a bare C name.
+    ("float",): "f32",
+    ("double",): "f64",
+    ("long", "double"): "f64",  # 64-bit under the MSVC ABI these targets use
 }
 
 _TOKEN = re.compile(

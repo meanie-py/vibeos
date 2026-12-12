@@ -46,6 +46,25 @@ pub fn estimate_with(
     key: &str,
     use_profile: bool,
 ) -> io::Result<usize> {
+    // VIBEOS_HOST_JOB_MEMORY_MIB is read here and only here, so the estimate itself is a
+    // pure function the tests can call: a test that let it read the environment failed
+    // whenever its caller exported the variable (the same leak as VIBEOS_JOB_CLASS in
+    // diskspace's tests under the integrator's gate, 2026-12-12).
+    let explicit = match std::env::var_os("VIBEOS_HOST_JOB_MEMORY_MIB") {
+        Some(_) => Some(positive("VIBEOS_HOST_JOB_MEMORY_MIB", 1)?),
+        None => None,
+    };
+    estimate_from(kind, args, root, key, use_profile, explicit)
+}
+/// `estimate_with` given the explicit override (MiB) instead of reading it.
+fn estimate_from(
+    kind: &str,
+    args: &[OsString],
+    root: &Path,
+    key: &str,
+    use_profile: bool,
+    explicit_mib: Option<usize>,
+) -> io::Result<usize> {
     let rust = args
         .iter()
         .any(|a| a == "--crate-name" || a == "tools.artifact_executor")
@@ -54,17 +73,15 @@ pub fn estimate_with(
             .any(|a| Path::new(a).file_stem().is_some_and(|s| s == "rustc"));
     let floor = match kind {
         "lint" => 6 * GIB,
-        _ if rust => 4 * GIB,
+        _ if rust => rust_floor(args),
         "link" => 2 * GIB,
         _ => 512 * MIB,
     };
-    let explicit = std::env::var_os("VIBEOS_HOST_JOB_MEMORY_MIB").is_some();
-    let floor = positive("VIBEOS_HOST_JOB_MEMORY_MIB", floor / MIB)?
-        .checked_mul(MIB)
-        .ok_or_else(|| io::Error::other("memory estimate overflow"))?;
     // An explicit estimate is useful for known workloads and process fixtures.
-    if explicit {
-        return Ok(floor);
+    if let Some(mib) = explicit_mib {
+        return mib
+            .checked_mul(MIB)
+            .ok_or_else(|| io::Error::other("memory estimate overflow"));
     }
     let learned = if use_profile {
         profiles::load_peak(&root.join("memory-profiles"), key)?
@@ -76,7 +93,11 @@ pub fn estimate_with(
     // replaces the kind's guess: the 6 GiB lint floor held tonight's queue to four
     // concurrent pytest/ruff jobs whose real RSS was a few MiB (2026-12-08). Except cargo and
     // rustc: their compiler can run in an sccache server outside the sampled process tree,
-    // so a measured peak may miss it and the floor stays a minimum. Live MemAvailable is
+    // so a measured peak may miss it and the floor stays a minimum. It did, at scale: each
+    // canon-run is its own user namespace, a server in another one denies its environ, and
+    // 714 of 736 cache-miss rust compiles in the kept log (2026-12-10/11) recorded the 5-7 MiB
+    // client instead of rustc (cache_memory.rs now matches those workers by argv). Lower this
+    // floor only from records whose cache_observation is "worker". Live MemAvailable is
     // still checked at admission (`fits`), which catches a profile that undershoots.
     let cargo = args
         .first()
@@ -88,6 +109,47 @@ pub fn estimate_with(
     })
 }
 
+/// The unprofiled reservation for a rust unit, by what it builds. Measured 2026-12-12 by
+/// sampling VmHWM of every live rustc fleet-wide (unmediated /proc/<pid>/status, so it sees
+/// compilers running inside an sccache server) plus the kept log's worker-attributed peaks
+/// over 950 crates: the largest library compile was 1.41 GiB (mshtml_rust staticlib; next
+/// 1.20 ntkrnl_sys, 1.12 d3dwine_rust). A cell's bin unit is a tiny main.rs, but its PE
+/// link runs as rustc's child, outside rustc's own VmHWM: relinking mshtml (a 19 MB image)
+/// under `/usr/bin/time -v`, wrapper off so the whole tree was measured, peaked at 1.49 GiB.
+/// A build.rs compile stays small. The single 4 GiB floor
+/// was ~20x the p99 (0.21 GiB), and since `fits` counts a reservation's unused part against
+/// MemAvailable, 47 sub-second rustc tickets at 4 GiB closed admission to 0.2 GiB with 16
+/// GiB reserved and unused, the host half idle. A measured profile still raises these, and
+/// `fits` still checks live memory.
+fn rust_floor(args: &[OsString]) -> usize {
+    let after = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .map(|v| v.to_string_lossy().into_owned())
+    };
+    let crate_name = after("--crate-name");
+    let crate_type = after("--crate-type");
+    match (crate_name.as_deref(), crate_type.as_deref()) {
+        // `rustc - --print ...` / `-vV`: cargo's probes, no compile at all.
+        (None, _)
+            if args.iter().any(|a| {
+                a == "-vV" || a == "--print" || a.to_string_lossy().starts_with("--print=")
+            }) =>
+        {
+            512 * MIB
+        }
+        (Some("build_script_build"), _) => BUILD_SCRIPT_FLOOR,
+        // A cell's main.rs: tiny to compile, but rustc drives the PE link over the
+        // cell's whole staticlib.
+        (Some(_), Some("bin")) => 2 * GIB,
+        (Some(_), _) => 2 * GIB,
+        // tools.artifact_executor and anything unrecognised keep the old conservative floor.
+        (None, _) => 4 * GIB,
+    }
+}
+/// A build.rs compile: rustc peaks at 0.08 GiB (sampled p50) linking a small host binary.
+const BUILD_SCRIPT_FLOOR: usize = GIB;
 /// The least a profiled command reserves: a peak of a few MiB still gets room to vary.
 const MIN_PROFILED: usize = 256 * MIB;
 pub fn requested(body: &str) -> usize {
@@ -276,6 +338,81 @@ mod tests {
         assert!(!fits(1, 0, 0, p, 9));
     }
     #[test]
+    fn an_unprofiled_rust_unit_reserves_by_what_it_builds() {
+        let root = std::env::temp_dir().join(format!("admission-rustfloor-{}", std::process::id()));
+        let args = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
+        let est = |v: &[&str]| {
+            let a = args(v);
+            estimate_from(
+                "compile",
+                &a,
+                &root,
+                &profiles::identity("compile", &a),
+                true,
+                None,
+            )
+            .unwrap()
+        };
+        let rustc = "/usr/local/bin/sccache";
+        assert_eq!(
+            est(&[
+                rustc,
+                "rustc",
+                "--crate-name",
+                "msi_rust",
+                "--crate-type",
+                "staticlib"
+            ]),
+            2 * GIB
+        );
+        assert_eq!(
+            est(&[
+                rustc,
+                "rustc",
+                "--crate-name",
+                "ntkrnl_sys",
+                "--crate-type",
+                "rlib"
+            ]),
+            2 * GIB
+        );
+        assert_eq!(
+            est(&[
+                rustc,
+                "rustc",
+                "--crate-name",
+                "oleacc",
+                "--crate-type",
+                "bin"
+            ]),
+            2 * GIB
+        );
+        assert_eq!(
+            est(&[
+                rustc,
+                "rustc",
+                "--crate-name",
+                "build_script_build",
+                "build.rs"
+            ]),
+            GIB
+        );
+        assert_eq!(
+            est(&[
+                "/x/bin/rustc",
+                "-",
+                "--crate-type",
+                "lib",
+                "--print=file-names"
+            ]),
+            512 * MIB
+        );
+        assert_eq!(est(&["/x/bin/rustc", "-vV"]), 512 * MIB);
+        // Not a recognisable unit: the old conservative floor.
+        assert_eq!(est(&["python", "-m", "tools.artifact_executor"]), 4 * GIB);
+        let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
     fn a_matched_profile_replaces_the_floor_except_for_cargo_and_rustc() {
         let root = std::env::temp_dir().join(format!("admission-estimate-{}", std::process::id()));
         let profiles_dir = root.join("memory-profiles");
@@ -287,17 +424,26 @@ mod tests {
             profiles::identity("lint", &cargo),
         );
         // Unprofiled: the kind's conservative floor.
-        assert_eq!(estimate("lint", &pytest, &root, &kp).unwrap(), 6 * GIB);
+        assert_eq!(
+            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
+            6 * GIB
+        );
         profiles::record_peak(&profiles_dir, &kp, 8 * MIB, 0).unwrap();
         profiles::record_peak(&profiles_dir, &kc, 8 * MIB, 0).unwrap();
         // A few MiB measured: the minimum, not 6 GiB.
-        assert_eq!(estimate("lint", &pytest, &root, &kp).unwrap(), MIN_PROFILED);
+        assert_eq!(
+            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
+            MIN_PROFILED
+        );
         // cargo's compiler may run outside the sampled tree: the floor stays.
-        assert_eq!(estimate("lint", &cargo, &root, &kc).unwrap(), 6 * GIB);
+        assert_eq!(
+            estimate_from("lint", &cargo, &root, &kc, true, None).unwrap(),
+            6 * GIB
+        );
         // A large measured peak still raises it, for both.
         profiles::record_peak(&profiles_dir, &kp, 10 * GIB, 0).unwrap();
         assert_eq!(
-            estimate("lint", &pytest, &root, &kp).unwrap(),
+            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
             10 * GIB + 10 * GIB / 4 + 64 * MIB
         );
         let _ = fs::remove_dir_all(&root);

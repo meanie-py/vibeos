@@ -1,0 +1,28 @@
+# dbghelp's runtime oracle: Wine's dbghelp suite (dbghelpwinetest's list) against the
+# pre-flip C. build.sh builds dbghelp_c.dll (`python -m rustconv.c_oracle dll/win32/dbghelp`)
+# and a copy of the test exe whose "dbghelp" strings read "dbghelc" (same length; see
+# rename_module_refs.py). Diff the [APITEST:...] lines of the two runs.
+name: dbghelpwinetestc
+description: Wine dbghelp conformance suite against dbghelp's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate dbghelpwinetest's list first (its build.sh); bash tools/payloads/dbghelpwinetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/dbghelpwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/dbghelpwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/dbghelpwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/dbghelpwinetestc/dbghelp_winetest_c-{arch}.exe
+    dest: bin/dbghelp_winetest.exe
+  - src: tools/payloads/dbghelpwinetestc/dbghelp_c-{arch}.dll
+    dest: bin/dbghelc.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

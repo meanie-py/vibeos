@@ -2316,6 +2316,12 @@ flight is marked; in-flight lanes live in [`active-lanes/`](active-lanes/).*
   `8ac7f394963`/`26b45cebea8`/`35c272d4ca3` on 2026-10-14: shell32-rust, menuband-rust and
   recyclebin-rust took all 15 files' changes, including the `SHGetNewLinkInfoW` rewrite
   (PIDL input, NOUNIQUE/NOLNK/USEURLEXT) and CMenuToolbars no longer expanding `.zip`/`.cab`.
+  **`wine/shellpath.rs` re-ported from the Wine-11.16 sync (fe98aaf5443) on 2026-12-12**, the
+  one file the hand-sync could not carry: its known-folder table grew 63 → 118 rows and gained
+  IKnownFolder/IKnownFolderManager. Re-bought on Haiku with all seals ($0.25; the table is
+  c2rust preamble output, diffed field by field against the C: 118/118 rows match). The
+  hand-written SHGetKnownFolderPath/IDList in `wine/knownfolders.rs`, which answered
+  80070002 for every Vista-only folder, are gone. modrun `shell32.vista` checks nine of them.
 - **shell32 activatable COM surface — 33 of 33 classes Rust-owned.**
   Rust-owned activated classes now span `CDropTargetHelper`, `CActiveDesktop`,
   `COpenControlPanel`, `CExeDropHandler`, `CCopyAsPathMenu`, `CShellItem`, `CFontsFolder`,

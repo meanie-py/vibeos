@@ -51,6 +51,11 @@ pub fn execute(
     if cached {
         cmd.env(crate::cache_memory::MARKER, &token);
     }
+    use std::os::unix::ffi::OsStrExt;
+    let argv: Vec<Vec<u8>> = std::iter::once(cmd.get_program())
+        .chain(cmd.get_args())
+        .map(|a| a.as_bytes().to_vec())
+        .collect();
     let child = cmd.spawn()?;
     let mut usage = Usage::default();
     let mut status = 0;
@@ -64,7 +69,7 @@ pub fn execute(
         .name("memory-sampler".into())
         .spawn(move || {
             let mut peak = 0;
-            let mut workers = crate::cache_memory::Workers::new(&token);
+            let mut workers = crate::cache_memory::Workers::new(&token, &argv);
             let mut samples = 0;
             let mut error = None;
             loop {

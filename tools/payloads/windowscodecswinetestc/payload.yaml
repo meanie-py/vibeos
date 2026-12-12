@@ -1,0 +1,32 @@
+# windowscodecs's runtime oracle: Wine's windowscodecs suite against the pre-flip C. build.sh
+# builds windowscodecs_c.dll (`python -m rustconv.c_oracle dll/win32/windowscodecs`), ships it
+# as windowscodecc.dll with a copy of the test exe whose windowscodecs references read
+# windowscodecc, and REGISTERS it first (regsvr32), because the suite reaches the codecs
+# through CoCreateInstance (build.sh says why). Diff the [APITEST:...] lines against
+# windowscodecswinetest's run.
+name: windowscodecswinetestc
+description: Wine windowscodecs conformance suite against windowscodecs's pre-flip C (the Rust port's oracle)
+
+build_hint: "./vibeos-cli build --arch {arch} --winetests windowscodecs && bash tools/payloads/windowscodecswinetestc/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/windowscodecswinetestc/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/windowscodecswinetestc/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/windowscodecswinetestc/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/windowscodecswinetestc/windowscodecs_winetest_c-{arch}.exe
+    dest: bin/windowscodecs_winetest.exe
+  - src: tools/payloads/windowscodecswinetestc/windowscodecs_c-{arch}.dll
+    dest: bin/windowscodecc.dll
+  - src: tools/payloads/windowscodecswinetestc/regsvr32-{arch}.exe
+    dest: bin/regsvr32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

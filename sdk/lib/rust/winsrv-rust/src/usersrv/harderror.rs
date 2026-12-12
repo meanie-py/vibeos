@@ -66,29 +66,39 @@ use strsafe_rust::ntstrsafe::RtlStringCbCopyNW;
 use strsafe_rust::{RtlStringCbPrintfExW, RtlStringCbPrintfW};
 use winsrv_sys::nt::RtlInitEmptyUnicodeString;
 
-// `_scwprintf(fmt, ...)` returns the wide-char count that would be
-// written for the formatted string. Rust stable can't host variadic
-// `extern "C" fn` definitions, so we deliberately stub it via a
-// 4- and 5-positional-arg shim that conservatively over-estimates
-// (wcslen(fmt) + 256). Call sites also `* sizeof(u16)` the result
-// to size a buffer and pass the same args to `RtlStringCbPrintfW`
-// which truncates to fit — a short buffer is a write-truncation,
-// not UB. Memory: feedback_degraded_variadic_stubs.
-#[inline]
-unsafe fn _scwprintf_5(
-    format: *const u16,
-    _a: ULONG_PTR, _b: ULONG_PTR, _c: ULONG_PTR, _d: ULONG_PTR,
-) -> i32 {
-    (wcslen(format) as i32).saturating_add(256)
+// harderror.c defines its own `_scwprintf` over ntdll's `_vscwprintf`, the only one of the two
+// ntdll exports. Stable Rust cannot define the variadic, but every caller here passes four or
+// five integer-sized arguments, and on all three targets a va_list is `char *` walked upward over
+// pointer-sized slots (va-slots-rust's lib.rs has the ABI detail). So the arguments are staged
+// as slots and handed to the real `_vscwprintf`: an exact count, as the C gets, in place of the
+// old `wcslen(fmt) + 256` guess that a long %s argument overran. The stage's zeroed tail keeps a
+// message-table format with more specifiers than arguments reading zeros, not this frame.
+extern "C" {
+    fn _vscwprintf(format: *const u16, argptr: *mut core::ffi::c_char) -> i32;
+}
+
+unsafe fn scwprintf_slots(format: *const u16, args: &[ULONG_PTR]) -> i32 {
+    let mut stage: [ULONG_PTR; 16] = [0; 16];
+    stage[..args.len()].copy_from_slice(args);
+    _vscwprintf(format, stage.as_mut_ptr() as *mut core::ffi::c_char)
 }
 
 #[inline]
+unsafe fn _scwprintf_5(
+    format: *const u16,
+    a: ULONG_PTR, b: ULONG_PTR, c: ULONG_PTR, d: ULONG_PTR,
+) -> i32 {
+    scwprintf_slots(format, &[a, b, c, d])
+}
+
+/// `_scwprintf(fmt, Status, p0..p3)`: the NTSTATUS is an `int` argument, one slot.
+#[inline]
 unsafe fn _scwprintf(
     format: *const u16,
-    _e: i32,
-    _a: ULONG_PTR, _b: ULONG_PTR, _c: ULONG_PTR, _d: ULONG_PTR,
+    e: i32,
+    a: ULONG_PTR, b: ULONG_PTR, c: ULONG_PTR, d: ULONG_PTR,
 ) -> i32 {
-    (wcslen(format) as i32).saturating_add(256)
+    scwprintf_slots(format, &[e as u32 as ULONG_PTR, a, b, c, d])
 }
 
 // ---- file-scope preamble (translated) ----

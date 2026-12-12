@@ -1739,6 +1739,25 @@ pub fn placeholder_archive(root: &Path, arch: &str, lib: &str) -> Result<bool> {
     }
     Ok(true)
 }
+/// The body ahead of every import library. In C the target's own objects come first, so its
+/// own definitions win any name an import library also exports; cmake's line puts a cohab
+/// rust staticlib LAST, and the cell copied that. windowscodecs defines DllGetClassObject,
+/// ole32's import library exports one too, and with `import:ole32` first lld bound the
+/// export to ole32's thunk and then failed: `DllGetClassObject was replaced`. lld resolves
+/// archives in any order, so the move changes only which definition wins a collision.
+pub fn body_before_imports(seq: &mut Vec<String>) {
+    let Some(body) = seq.iter().position(|t| t == "body") else {
+        return;
+    };
+    let Some(first) = seq.iter().position(|t| t.starts_with("import:")) else {
+        return;
+    };
+    if first < body {
+        let b = seq.remove(body);
+        seq.insert(first, b);
+    }
+}
+
 pub fn links_delayimp(static_libs: &[String]) -> bool {
     static_libs
         .iter()
@@ -2033,6 +2052,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
                 "{target}: delay imports without the delayimp runtime"
             )));
         }
+        body_before_imports(&mut seq);
         orders.insert(a.to_owned(), seq);
         late.insert(a.to_owned(), late_a);
         per.insert(a.into(), (imports, static_libs, crt, delayed, order));
@@ -2618,6 +2638,33 @@ pub fn expand(items: &[String], lists: &BTreeMap<String, Vec<String>>) -> Result
 
 #[cfg(test)]
 mod multi_body_tests {
+    #[test]
+    fn body_moves_ahead_of_the_first_import_only() {
+        let mut v: Vec<String> = [
+            "x_r.o",
+            "engine:wine",
+            "import:ole32",
+            "import:kernel32",
+            "body",
+        ]
+        .map(String::from)
+        .to_vec();
+        super::body_before_imports(&mut v);
+        assert_eq!(
+            v,
+            [
+                "x_r.o",
+                "engine:wine",
+                "body",
+                "import:ole32",
+                "import:kernel32"
+            ]
+        );
+        let mut w: Vec<String> = ["body", "import:ole32"].map(String::from).to_vec();
+        super::body_before_imports(&mut w);
+        assert_eq!(w, ["body", "import:ole32"]);
+    }
+
     use super::{custom_body_for, obj_key};
 
     pub(super) fn cmd(var: &str, krate: &str, lib: &str, more: &str) -> String {

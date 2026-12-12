@@ -1,0 +1,30 @@
+# Wine's dbghelp conformance suite, run by the apitest sweep runner.
+#
+# dbghelp's 22 C TUs are Rust (dbghelp-rust, 2026-12-05); smoke reaches none of its symbol,
+# module, stack-walk, minidump or PDB/DWARF code. Wine's suite is ONE file (dbghelp.c: live
+# target enumeration, module/symbol queries), so this grades the process/module paths and not
+# the debug-format readers. Before/after: payload `dbghelpwinetestc` runs the same list
+# against the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is
+# olewinetest's gen_suites.py pointed at dbghelp (build.sh).
+name: dbghelpwinetest
+description: Wine dbghelp conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests dbghelp && bash tools/payloads/dbghelpwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/dbghelpwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/dbghelpwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/dbghelpwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/dbghelp/dbghelp_winetest.exe
+    dest: bin/dbghelp_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

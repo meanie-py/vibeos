@@ -8734,7 +8734,11 @@ def _sibling_declared_type(data: bytes, start: int, end: int) -> str | None:
     if m is None:
         return None
     decl = None
-    for d in re.finditer(rf"\b{re.escape(m.group(1))}\s*:\s*([A-Za-z_]\w*)\b", before):
+    # The whole path: `nFolder: core::ffi::c_int` read as `core` made shellpath's
+    # `(CSIDL_FOLDER_MASK as core)`, which is not a type.
+    for d in re.finditer(
+        rf"\b{re.escape(m.group(1))}\s*:\s*((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)\b(?!::)", before
+    ):
         decl = d.group(1)
     return decl if decl and decl not in INT_PRIMITIVES else None
 
