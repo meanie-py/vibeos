@@ -314,6 +314,7 @@ pub struct queue_desc {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct queue {
     pub IRtwqAsyncCallback_iface: IRtwqAsyncCallback,
     pub ops: *const queue_ops,
@@ -416,8 +417,8 @@ unsafe extern "C" fn queue_impl_from_IRtwqAsyncCallback(iface: *mut IRtwqAsyncCa
     return (iface as usize).wrapping_sub(core::mem::offset_of!(queue, IRtwqAsyncCallback_iface)) as *mut queue;
 }
 unsafe extern "system" fn queue_serial_callback_QueryInterface(iface: *mut IRtwqAsyncCallback, riid: *const GUID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IRtwqAsyncCallback)) != 0 ||
-            IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IRtwqAsyncCallback)) != 0 ||
+            IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *obj = iface as *mut core::ffi::c_void;
         IRtwqAsyncCallback_AddRef(iface);
@@ -570,7 +571,7 @@ unsafe extern "C" fn pool_queue_submit(queue: *mut queue, item: *mut work_item) 
         IUnknown_AddRef(&raw mut (*item).IUnknown_iface);
     }
     (*item).u.work_object = CreateThreadpoolWork(
-        standard_queue_worker,
+        Some(standard_queue_worker),
         item as PVOID,
         &raw mut env as *mut TP_CALLBACK_ENVIRON,
     );
@@ -717,7 +718,7 @@ unsafe extern "C" fn serial_queue_submit(queue: *mut queue, item: *mut work_item
 }
 
 unsafe extern "system" fn work_item_QueryInterface(iface: *mut IUnknown, riid: REFIID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0 {
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0 {
         *obj = iface as *mut core::ffi::c_void;
         IUnknown_AddRef(iface);
         return S_OK;
@@ -918,7 +919,7 @@ unsafe extern "C" fn queue_put_work_item(queue_id: DWORD, priority: LONG, result
 unsafe extern "C" fn invoke_async_callback(result: *mut IRtwqAsyncResult) -> HRESULT {
     let result_data: *mut RTWQASYNCRESULT = result as *mut RTWQASYNCRESULT;
     let mut queue: DWORD = RTWQ_CALLBACK_QUEUE_STANDARD;
-    let mut flags: DWORD;
+    let mut flags: DWORD = core::mem::zeroed();
     let mut hr: HRESULT;
 
     if (IRtwqAsyncCallback_GetParameters((*result_data).pCallback, core::ptr::addr_of_mut!(flags), core::ptr::addr_of_mut!(queue)) < 0) {
@@ -1319,8 +1320,8 @@ unsafe extern "C" fn async_result_cache_clear() {
 }
 
 unsafe extern "system" fn async_result_QueryInterface(iface: *mut IRtwqAsyncResult, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IRtwqAsyncResult))
-        || IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown))
+    if ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IRtwqAsyncResult))) != 0)
+        || ((IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown))) != 0)
     {
         *obj = iface as *mut core::ffi::c_void;
         IRtwqAsyncResult_AddRef(iface);
@@ -1609,8 +1610,8 @@ unsafe extern "C" fn impl_from_IRtwqAsyncCallback(
 }
 
 unsafe extern "system" fn periodic_callback_QueryInterface(iface: *mut IRtwqAsyncCallback, riid: REFIID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
-    if IsEqualIID(riid, core::ptr::addr_of!(IID_IRtwqAsyncCallback)) != 0 ||
-            IsEqualIID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+    if IsEqualIID!(riid, core::ptr::addr_of!(IID_IRtwqAsyncCallback)) != 0 ||
+            IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
     {
         *obj = iface as *mut core::ffi::c_void;
         IRtwqAsyncCallback_AddRef(iface);

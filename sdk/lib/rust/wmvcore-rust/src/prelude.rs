@@ -99,6 +99,9 @@ macro_rules! assert {
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
+extern "C" {
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
+}
 extern "system" {
     pub fn DisableThreadLibraryCalls(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:111127023c7f
 }
@@ -191,3 +194,27 @@ pub static IID_IWMWriterAdvanced2: GUID = GUID { Data1: 0x962dc1ec, Data2: 0xc04
 #[no_mangle]
 pub static IID_IWMWriterAdvanced3: GUID = GUID { Data1: 0x2cd6492d, Data2: 0x7c37, Data3: 0x4e76, Data4: [0x9d, 0x3b, 0x59, 0x26, 0x11, 0x83, 0xa2, 0x2e] };
 // ==== end INITGUID storage ====
+
+// ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+#[inline] // gen:6ad0b58c268c
+pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5b5914f0abf0
+pub unsafe fn IWMReader_AddRef(This: *mut IWMReader) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:895053d9f650
+pub unsafe fn IWMReader_QueryInterface(This: *mut IWMReader, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:bef416a08f37
+pub unsafe fn IWMReader_Release(This: *mut IWMReader) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:dd34d18773b8
+pub unsafe fn IWMWriter_AddRef(This: *mut IWMWriter) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3ba670173391
+pub unsafe fn IWMWriter_QueryInterface(This: *mut IWMWriter, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:39055e1ccd74
+pub unsafe fn IWMWriter_Release(This: *mut IWMWriter) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+pub const NS_E_INVALID_NAME: HRESULT = ((0xc00d001cu32) as HRESULT); // gen:a49a54c2a3a1
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
+// ==== end SDK header macros ====

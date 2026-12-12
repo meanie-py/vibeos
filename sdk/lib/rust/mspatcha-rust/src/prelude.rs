@@ -150,6 +150,9 @@ pub(crate) use REMOVE_BITS;
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
 pub const LENGTH: inflate_mode = 16207; // dbghelp-rust/src/dbghelp/inflate.rs // gen:22af6a77af77
+extern "C" {
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
+}
 extern "system" {
     pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
     pub fn CreateFileA( arg1: LPCSTR, arg2: DWORD, arg3: DWORD, arg4: LPSECURITY_ATTRIBUTES, arg5: DWORD, arg6: DWORD, arg7: HANDLE, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:1313a31ff51f

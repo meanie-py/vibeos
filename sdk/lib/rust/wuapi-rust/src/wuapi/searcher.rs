@@ -1,11 +1,6 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "system" {
-    fn HeapFree(hHeap: HANDLE, dwFlags: DWORD, lpMem: LPVOID) -> BOOL;
-    fn GetProcessHeap() -> HANDLE;
-}
-
 // ---- file-scope preamble (translated) ----
 // WINE_DEFAULT_DEBUG_CHANNEL(wuapi): debug channel name for ERR!/WARN!/DPRINT1!
 pub const WINE_DEFAULT_DEBUG_CHANNEL: &str = "wuapi";

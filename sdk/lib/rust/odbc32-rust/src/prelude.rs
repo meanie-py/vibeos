@@ -106,8 +106,16 @@ pub use crate::{ERR_};
 // ==== end SDK header macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
-pub const RTLD_GLOBAL: u32 = 256; // winegdi-rust/src/types_amd64.rs // gen:7a29fb5e5575
-pub const RTLD_LAZY: u32 = 1; // winegdi-rust/src/types_amd64.rs // gen:bc09eba7e801
+pub const RTLD_GLOBAL: u32 = 256; // vbscript-rust/src/types_amd64.rs // gen:70aea1df0950
+pub const RTLD_LAZY: u32 = 1; // vbscript-rust/src/types_amd64.rs // gen:5a5b7e130acc
+extern "C" {
+    pub fn __wine_dbg_get_channel_flags(channel: *mut __wine_debug_channel) -> ::core::ffi::c_uchar; // winegdi-rust/src/types_i386.rs // gen:87d449b869a7
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
+    pub fn wine_dbg_sprintf(format: *const ::core::ffi::c_char, ...) -> *const ::core::ffi::c_char; // winegdi-rust/src/types_i386.rs // gen:64f2d13938b7
+    pub fn wine_dlclose( handle: *mut ::core::ffi::c_void, error: *mut ::core::ffi::c_char, errorsize: usize, ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:b51efe285c14
+    pub fn wine_dlopen( filename: *const ::core::ffi::c_char, flag: ::core::ffi::c_int, error: *mut ::core::ffi::c_char, errorsize: usize, ) -> *mut ::core::ffi::c_void; // winegdi-rust/src/types_i386.rs // gen:e3c222497a7e
+    pub fn wine_dlsym( handle: *mut ::core::ffi::c_void, symbol: *const ::core::ffi::c_char, error: *mut ::core::ffi::c_char, errorsize: usize, ) -> *mut ::core::ffi::c_void; // winegdi-rust/src/types_i386.rs // gen:7e59298ed027
+}
 extern "system" {
     pub fn DisableThreadLibraryCalls(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:111127023c7f
     pub fn RegCloseKey(hKey: HKEY) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:d83c13224bef

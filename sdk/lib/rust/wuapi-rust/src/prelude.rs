@@ -99,6 +99,9 @@ macro_rules! assert {
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
+extern "C" {
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
+}
 extern "system" {
     pub fn GetProcessHeap() -> HANDLE; // aclui-rust/src/types_i386.rs // gen:8b50fa1e44f3
     pub fn HeapAlloc(arg1: HANDLE, arg2: DWORD, arg3: SIZE_T) -> PVOID; // aclui-rust/src/types_i386.rs // gen:3aaa7317691b
@@ -147,3 +150,30 @@ pub static mut __wine_dbch_wuapi: __wine_debug_channel = __wine_debug_channel {
 pub static mut __wine_dbch___default: *mut __wine_debug_channel =
     unsafe { &raw mut __wine_dbch_wuapi };
 // ==== end wine debug channels ====
+
+// ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
+pub const CLASS_E_NOAGGREGATION: HRESULT = ((0x80040110u32) as HRESULT); // gen:01676cfea511
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+#[inline] // gen:431519078963
+pub unsafe fn IAutomaticUpdates_AddRef(This: *mut IAutomaticUpdates) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:dc9a16403a7a
+pub unsafe fn IClassFactory_AddRef(This: *mut IClassFactory) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cadbabb17eeb
+pub unsafe fn IClassFactory_QueryInterface(This: *mut IClassFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:47e843abddf6
+pub unsafe fn ISystemInformation_AddRef(This: *mut ISystemInformation) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ad80191b2f61
+pub unsafe fn IUpdateDownloader_AddRef(This: *mut IUpdateDownloader) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a7d3861d61c8
+pub unsafe fn IUpdateInstaller_AddRef(This: *mut IUpdateInstaller) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6a5819924196
+pub unsafe fn IUpdateSearcher_AddRef(This: *mut IUpdateSearcher) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8e8c24544940
+pub unsafe fn IUpdateSession_AddRef(This: *mut IUpdateSession) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
+pub const VARIANT_FALSE: VARIANT_BOOL = 0x0usize as VARIANT_BOOL; // gen:80e3b4c527b0
+// ==== end SDK header macros ====

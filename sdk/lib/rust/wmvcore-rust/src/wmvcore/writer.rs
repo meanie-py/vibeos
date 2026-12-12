@@ -1,11 +1,6 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    static mut __wine_dbch___default: __wine_debug_channel;
-    fn ros_dbg_log( cls: ::core::ffi::c_int, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-}
-
 // ---- file-scope preamble (translated) ----
 // WINE_DEFAULT_DEBUG_CHANNEL(wmvcore); // debug channel declaration, no Rust equivalent emitted
 
@@ -53,14 +48,14 @@ unsafe extern "system" fn WMWriter_AddRef(iface: *mut IWMWriter) -> ULONG {
     let This: *mut WMWriter = impl_from_IWMWriter(iface);
     let ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as LONG;
 
-    if (*core::ptr::addr_of!(__wine_dbch___default)).flags as ::core::ffi::c_int
+    if (*(*core::ptr::addr_of!(__wine_dbch___default))).flags as ::core::ffi::c_int
         & ((1 as ::core::ffi::c_int) << (3 as ::core::ffi::c_int))
         != 0
     {
         let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
         let __dbcl: ::core::ffi::c_int = 3 as ::core::ffi::c_int; // __WINE_DBCL_TRACE
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             b"dll/win32/wmvcore/writer.c\0"
                 as *const u8 as *const ::core::ffi::c_char,

@@ -1,15 +1,6 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "C" {
-    fn ros_dbg_log( cls: __wine_debug_class, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, fmt: *const ::core::ffi::c_char, ... );
-    fn wine_dbgstr_longlong(v: ULONGLONG) -> *const core::ffi::c_char;
-    static __wine_dbch___default: *mut __wine_debug_channel;
-}
-extern "system" {
-    fn debugstr_w(s: *const WCHAR) -> *const ::core::ffi::c_char;
-}
-
 // ---- file-scope preamble (translated) ----
 // WINE_DEFAULT_DEBUG_CHANNEL(wmvcore)
 
@@ -837,7 +828,7 @@ unsafe extern "system" fn networkconfig_GetConnectionBandwidth(
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             CONNECTION_BANDWIDTH_FILE.as_ptr() as *const core::ffi::c_char,
             CONNECTION_BANDWIDTH_FUNC.as_ptr() as *const core::ffi::c_char,
@@ -1145,7 +1136,7 @@ unsafe extern "system" fn playlist_GetInitResults(iface: *mut IWMReaderPlaylistB
         let __dbch: *mut core::ffi::c_void = __wine_dbch___default as *mut core::ffi::c_void;
         let __dbcl: i32 = __WINE_DBCL_FIXME as i32;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             (__dbch).cast(),
             b"dll/win32/wmvcore/reader.c\0".as_ptr() as *const i8,
             b"playlist_GetInitResults\0".as_ptr() as *const i8,
@@ -1649,7 +1640,7 @@ unsafe extern "system" fn profile3_AddBandwidthSharing(
         let __dbch: *mut __wine_debug_channel = addr_of_mut!(__wine_dbch___default);
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME; // 0
         ros_dbg_log(
-            (__dbcl as u32) as i32,
+            ((__dbcl as u32) as i32) as u32,
             (__dbch as *mut core::ffi::c_void).cast(),
             b"dll/win32/wmvcore/reader.c\0".as_ptr()
                 as *const core::ffi::c_char,

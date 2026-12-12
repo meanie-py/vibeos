@@ -891,5 +891,5 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
             }
         }
     }
-    return DECR_OK;
+    return (DECR_OK as i32);
 }

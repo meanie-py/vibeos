@@ -105,6 +105,7 @@ pub const RTWQ_WINDOW_WORKQUEUE: __WIDL_rtworkq_generated_name_0000000A = __WIDL
 extern "C" {
     pub fn calloc(arg1: ::core::ffi::c_uint, arg2: ::core::ffi::c_uint) -> *mut ::core::ffi::c_void; // msvcrt-sys/src/bindgen_i386.rs // gen:d3193c100ce5
     pub fn free(p: *mut c_void); // activeds-rust/src/prelude.rs // gen:0ad441c3c230
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
 }
 extern "system" {
     pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
@@ -164,3 +165,39 @@ pub static mut __wine_dbch_mfplat: __wine_debug_channel = __wine_debug_channel {
 pub static mut __wine_dbch___default: *mut __wine_debug_channel =
     unsafe { &raw mut __wine_dbch_mfplat };
 // ==== end wine debug channels ====
+
+// ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp(((($p0) as *const _) as _), ((($p1) as *const _) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:bbd416b25dcd
+pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+pub const E_POINTER: HRESULT = ((0x80004003u32) as HRESULT); // gen:f72eeacc5d42
+#[inline] // gen:af754ad7141b
+pub unsafe fn IRtwqAsyncCallback_AddRef(This: *mut IRtwqAsyncCallback) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3c9362543c4c
+pub unsafe fn IRtwqAsyncCallback_GetParameters(This: *mut IRtwqAsyncCallback, flags: *mut DWORD, queue: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetParameters.unwrap_unchecked())(This, flags, queue) } // widl C wrapper
+#[inline] // gen:965a6771f9cb
+pub unsafe fn IRtwqAsyncCallback_Invoke(This: *mut IRtwqAsyncCallback, result: *mut IRtwqAsyncResult) -> HRESULT { ((*(*This).lpVtbl).Invoke.unwrap_unchecked())(This, result) } // widl C wrapper
+#[inline] // gen:5f2bca342dd1
+pub unsafe fn IRtwqAsyncCallback_Release(This: *mut IRtwqAsyncCallback) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e153da7d87e2
+pub unsafe fn IRtwqAsyncResult_AddRef(This: *mut IRtwqAsyncResult) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:310232a338dc
+pub unsafe fn IRtwqAsyncResult_GetObject(This: *mut IRtwqAsyncResult, object: *mut *mut IUnknown) -> HRESULT { ((*(*This).lpVtbl).GetObject.unwrap_unchecked())(This, object) } // widl C wrapper
+#[inline] // gen:36b84b09d5ef
+pub unsafe fn IRtwqAsyncResult_Release(This: *mut IRtwqAsyncResult) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:fb6dc5bf3233
+pub unsafe fn IRtwqAsyncResult_SetStatus(This: *mut IRtwqAsyncResult, status: HRESULT) -> HRESULT { ((*(*This).lpVtbl).SetStatus.unwrap_unchecked())(This, status) } // widl C wrapper
+#[inline] // gen:6ad0b58c268c
+pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:aa234a85a98a
+pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const RTWQ_E_INVALID_WORKQUEUE: HRESULT = (((0xc00d0000u32 + 14079)) as HRESULT); // gen:8719773d8da4
+pub const RTWQ_E_NOT_FOUND: HRESULT = (((0xc00d0000u32 + 14037)) as HRESULT); // gen:1560f0f3ec12
+pub const RTWQ_E_OPERATION_CANCELLED: HRESULT = (((0xc00d0000u32 + 14061)) as HRESULT); // gen:95490e2117e2
+pub const RTWQ_E_SHUTDOWN: HRESULT = (((0xc00d0000u32 + 16005)) as HRESULT); // gen:167091f5ac8b
+pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
+pub use crate::{IsEqualIID};
+// ==== end SDK header macros ====

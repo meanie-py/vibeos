@@ -1,10 +1,6 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "system" {
-    fn ros_dbg_log( cls: i32, ch: *mut core::ffi::c_void, file: *const i8, func: *const i8, line: i32, fmt: *const i8, );
-}
-
 // ---- file-scope preamble (translated) ----
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -228,8 +224,8 @@ unsafe extern "system" fn update_installer_get_IsBusy(
         let __dbch: *mut core::ffi::c_void = __wine_dbch___default as *mut core::ffi::c_void;
         let __dbcl: i32 = __WINE_DBCL_FIXME;
         ros_dbg_log(
-            __dbcl,
-            __dbch,
+            (__dbcl) as u32,
+            (__dbch).cast(),
             b"dll/win32/wuapi/installer.c\0".as_ptr() as *const i8,
             b"update_installer_get_IsBusy\0".as_ptr() as *const i8,
             277,

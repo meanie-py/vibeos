@@ -1301,7 +1301,7 @@ unsafe extern "C" fn ODBC_LoadDriverManager() -> BOOL {
         }
         dmHandle = wine_dlopen(
             s,
-            RTLD_LAZY | RTLD_GLOBAL,
+            ((RTLD_LAZY | RTLD_GLOBAL) as i32),
             error.as_mut_ptr(),
             ::core::mem::size_of::<[::core::ffi::c_char; 256]>() as size_t,
         );
