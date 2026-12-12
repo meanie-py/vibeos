@@ -696,6 +696,15 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **wininet urlcache reads garbage entry fields, Rust AND pre-flip C (OPEN, found 2026-12-10).**
+  Wine's urlcache subtest fails urlcache.c:405/409/433 (and sometimes 438) on both halves of
+  the wininet pair, with values that change run to run on the SAME binary. The C half reported
+  type 0x08, then 0x02; ExemptDelta 3, then 7143533; headers size 1246056. So it is an
+  uninitialised read in logic both share, not a translation bug. The C is
+  `dll/win32/wininet/urlcache.c`; the Rust is wininet-rust urlcache.rs. Runs (amd64):
+  `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
+  (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
+  the cache file never writes.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
