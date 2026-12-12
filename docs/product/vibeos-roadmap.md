@@ -64,7 +64,7 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
 
 - **⭐ Exported-symbol trampoline refactor** *(new; Size: M, mechanical)* — split every exported symbol into a snake_case **native `nt_foo()`** (plain Rust ABI, holds the logic) + a generated **`NtFoo` trampoline** that is the *only* place `extern "system"/"fastcall"/stdcall` lives. Done mechanically in Python across all ~1,700+ monolith exports (thousands fleet-wide). **This is the capstone of the ghost-tax "two copies of the truth" program**: internal callers hit the native fn, so there is no hand-written `extern` decl left to drift — it kills the ABI-mismatch bug class the crate-split flushes cross-crate, `scan_cc_mismatch` catches same-crate (316 baseline), and `verify_ffi` guards (161). Also the natural substrate for idiomation (§3) and for **generating** crate-split's cross-crate decls instead of hand-writing them — so do it *aware of* the crate-split. **Re-scoped 2026-07-25 — Size is L-XL, not M: the real surface is 24,823 `#[no_mangle]` exports fleet-wide** (the ~1,700 figure was ntoskrnl-only, and is accurate for it; win32k alone is 3,788). It also cannot be an edit campaign over the decls that exist — it must GENERATE them from one authority and retype call sites in the same pass. Two shortcuts were probed and closed as dead ends (decl-follows-def bakes in wrong ABIs; `verify_ffi`'s 6 ABI findings are correctly baselined local shims, not bugs) — see the warnings-burndown lane plan, 2026-07-25, before restarting.
 - **msvcrt / ucrtbase from pieces** *(Size: M-L; msvcrt DONE; ucrtbase DONE 2026-10-03 -- no Microsoft source or headers left)* — the CRT floor is still ~581 `.c`. Rather than translate it from scratch, **assemble** the Rust CRT from what already exists — `cnt-rust` (libcntpr kernel CRT subset) + the 39-crate `rtl-rust` umbrella — and NT-ify the gaps. Displaces the last big userland C floor. **ucrtbase now links Rust**: its shared TUs live in `crt-shared-rust` and it links `crt-shared-cargo`, deliberately NOT msvcrt's archive — those two collide with ucrtbase.spec on 891 names of which only 35 are ours, so the obvious wiring would have silently shadowed 856 genuine Microsoft UCRT bodies under `--allow-multiple-definition`. the `verify_ucrtbase_cohab` lint gates it; see rust-port-status.md's CRT row.
-- **ntoskrnl crate-split continuation** *(Size: M)* — debug + land **ex** (x86 hang, branch `ex-crate-split-x86-hang`), then split **ke** and **mm/ARM3**; then **win32k** (flat 257K single crate, textbook USER/GDI seam, `freetype` a free leaf — one coordinated pass in a quiet window). Detail + recipe: the crate-split plan.
+- **ntoskrnl crate-split continuation** *(Size: M; moved to Phase 1 item 3, 2026-12-11: less pressing since the slow builds were fixed by other means)* — debug + land **ex** (x86 hang, branch `ex-crate-split-x86-hang`), then split **ke** and **mm/ARM3**; then **win32k** (flat 257K single crate, textbook USER/GDI seam, `freetype` a free leaf — one coordinated pass in a quiet window). Detail + recipe: the crate-split plan.
 
 ### Tier 3 — Resume translation (the through-line)
 
@@ -105,69 +105,73 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 
 ---
 
-## 1. SQLite-Backed Registry — DROPPED 2026-12-11
+## Phase 1 — after the remainder (decided 2026-12-11)
 
-**Dropped (user, 2026-12-11):** an early idea; translating the registry (cmlib/configmgr) to Rust
-turned out not to be hard, so the hive format stays. Kept below for the record.
+**Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
+retirement (§9), then the Rust 1.100 bump, which it unblocks, and the Wine/DirectX
+translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
+that, these eight items in this order:
 
+1. **Reduce `unsafe`, measured.** Make unsafe density the headline number once translation %
+   saturates. Put it on the progress dashboard, count it per crate and per subsystem, and burn
+   it down subsystem by subsystem. Absorbs SEH → `Result`/RAII idiomation (§3) and C-shaped →
+   idiomatic Rust (§2c).
+2. **Replace the vendored C with Rust crates.** The 38 trees in `vendor.yaml` hold about
+   1.5M lines of `.c`/`.cpp` on disk (2026-12-11; not all of it is built). The translation %
+   does not count any of it. Use mature crates where they exist: zlib → zlib-rs, libpng →
+   `png`, libjpeg → `zune-jpeg`/`jpeg-decoder`, FreeType → fontations (skrifa), mbedTLS →
+   rustls, libxml2/libxslt → a Rust XML stack. Translate where none exists: ACPICA, WDF,
+   vkd3d, symcrypt. FEX stays vendored: it is an emulator we drive, not OS code.
+3. **Re-architect the kernel along Rust seams.** The ntoskrnl crate split (Tier 2) belongs
+   here. It still helps compile times, artifact reuse and seams, but the slow builds were
+   fixed by other means, so it waits for this pass. Also here: the exported-symbol trampoline
+   refactor (Tier 2, scoped, not started; 24,823 exports), the core data-structure work (§6),
+   and safe-Rust ownership of IRPs, MDLs and object references.
+4. **Real hardware as a daily driver, then self-hosting.** Install to disk on the OptiPlex
+   7010, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
+   Absorbs §10 (kill the VM-only shortcuts).
+5. **GPU acceleration.** In VMs first: virtio-gpu with a Vulkan path (Mesa venus, then DXVK
+   for Direct3D). Real GPUs are §12c.
+6. **Fuzz the parsers.** The difftest host harnesses already build kernel and DLL code for
+   Linux, so cargo-fuzz is close to free. Targets: PE loader, registry hives, FAT/NTFS/CDFS,
+   the INF parser, fonts, image codecs. Each crash class becomes a static check (AGENTS.md
+   step 5).
+7. **Finish the Windows 11 retarget.** The NT 10.0 build 22631 flip landed 2026-10-31
+   (`558865d4c44`). What remains is the API surface in
+   [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md),
+   measured against the Windows 11 reference VM ([`../engineering/winref.md`](../engineering/winref.md)).
+   Owner: the research lane ([`research-win11.md`](../engineering/active-lanes/research-win11.md)).
+8. **Miri.** Run the host-built Rust (the difftest and unit-test targets) under Miri, which
+   catches undefined behaviour in `unsafe` code as it executes. Pairs with item 1. Kani
+   (§4b) is the proof-based counterpart.
 
-Replace the NT registry hive format (binary blobs with transaction logs) with a SQLite database.
-
-**Why:** The registry is a hierarchical KV store with transactional semantics — almost a textbook SQLite workload. SQLite gives atomic commits, checksummed pages, crash recovery via WAL, and eliminates the entire hive flush/repair subsystem. No more chkdsk-style hive repair. Rollback to last known good becomes `ROLLBACK`.
-
-**What changes:**
-- New `sqlitereg.sys` (or integrate into cmlib) that implements `CmRegisterCallback`-compatible registry operations backed by SQLite
-- Schema: `nodes(id, parent_id, name, type)` + `values(node_id, name, type, data)`
-- Boot path: FreeLDR loads the `.db` file into ramdisk alongside ntoskrnl; kernel opens it during CmInit
-- WAL mode with periodic checkpointing; `-shm` eliminated via exclusive locking (single writer in kernel)
-- Migrate existing `.inf`-based hive generation to produce SQLite DB instead
-
-**NOT a filesystem.** Just the registry. The system volume stays as-is (FAT32 ramdisk for ARM64, LiveCD ISO for x86/amd64).
-
-**Risks:** SQLite in ring 0 means a SQL parser + B-tree + pager in kernel space. Bugs become bugchecks. Mitigated by SQLite's battle-tested robustness and the fact that we already run Rust in the kernel.
-
-**Size: L** — Core registry operations are well-scoped, but the boot-time integration and hive migration are significant. Probably 2-3 weeks of focused work.
+Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
+checks (§5a), boot-trace catalog (§5c), Linux-origin refresh (§7c), MSVC tail (§11), and the
+rest of the final bosses (§12).
 
 ---
 
-## 2. Rust Translation Pipeline Evolution
+## 1. SQLite-Backed Registry — DROPPED 2026-12-11
 
-The rustconv pipeline has evolved from file-level translation to dependency-aware per-function semantic lowering. Next steps:
+**Dropped (user, 2026-12-11):** an early idea to replace the hive format with SQLite.
+Translating the registry (cmlib/configmgr) to Rust turned out not to be hard, so the hive
+format stays. The design is in git history.
 
-### 2a. Header Semantic Reconstruction — Size: M
+---
 
-The next scaling bottleneck. C's semantic information lives outside translation units (headers, macros, build system, conventions). The pipeline needs to reconstruct this context more completely:
-- Expand the ntkrnl-sys catalog beyond bindgen (FORCEINLINE functions, macros, preprocessor constants)
-- Auto-detect `gap_functions.toml` entries from compile errors
-- Parse `#ifdef` conditionals to understand arch-specific code paths
+## 2. Rust Translation Pipeline Evolution — OVERTAKEN 2026-12-11
 
-### 2b. `cargo check` → Auto-Repair Loop — Size: M
-
-We're ~80% there. Compiler errors are structured data. The postprocessor already fixes type names and imports. Next:
-- Classify remaining error patterns (lifetime, mutability, unsafe boundary)
-- Generate targeted fixes per error class
-- Run iterative `translate → check → fix → check` until green (with a cycle limit)
-
-### 2c. C-Shaped Rust → Idiomatic Rust — Size: L
-
-Current translations are direct C transliterations (`unsafe` everywhere, raw pointers, manual resource management). Eventually:
-- Replace manual `ExFreePool` patterns with RAII guards (`PoolAllocGuard`, `ObjRefGuard`)
-- Replace `Status < 0` chains with `Result<T, NTSTATUS>` + `?` operator
-- Replace raw pointer arithmetic with typed wrapper structs
-- This is a LATER concern — correctness first, idioms second
-
-> **Concrete design → [`../engineering/idiomatic-rust-idiomization-design.md`](../engineering/kernel-rust-idioms-design.md)** (2026-07-16). The executable plan: a **two-phase** program — (1) a *mechanical* trampoline breakout (`rustconv breakout`, an AST transform, free + behavior-preserving, splits every `#[no_mangle] extern fn` into a thin ABI trampoline + a `_rs()` impl, lands gate-once across ~20–24K exports); (2) *incremental* idiomization of `_rs` to `Result<(T,NTSTATUS),NTSTATUS>` + references. Includes the **reachability ceiling** (public DDK ABI stays raw — `DeviceExtension` 15.6K, `IoStatus`, stack-locations; private plumbing idiomizes now — MMVAD/MMPFN/KWAIT_BLOCK/handle-table), the **IRP façade/DTO experiment** (idiomatic interior + `#[repr(C)]` mailbox, reconcile at owned API seams; soundness test = *async observation must be API-gated*), the **compile-collapse design rule** (hot-path primitives generic/`#[inline]` to cross the `lto=false`/`cgu=256` firewall; `#[no_mangle]` only at the ABI wall), and the **arm64/x86 asymmetry** (shared driver source shackles arm64 to x86's WDM ABI; the internal/external split is what lets it diverge). Sequencing: (a) finish translating → (b) idiomize *ABI-preserving* [this] → (c) driver-model XP→Win10 [§7-adjacent, separate later project, the only ABI-moving one].
-
-### 2d. Cross-Model Review Integration — Size: S
-
-Already proven with Codex. Formalize into the pipeline:
-- After translation, run verify_constants.py automatically
-- Optionally run a different model (Codex, Gemini) for review/audit pass
-- Track which model caught which bug class for pipeline improvement
+**Overtaken (user, 2026-12-11):** the translation will probably finish before this would pay
+off. What it asked for mostly exists in another form: substrate closure and sealing (2a's
+header reconstruction) and `rustconv crate-repair` (2b's auto-repair loop). 2c (idiomatic
+Rust) moved to Phase 1 item 1. 2d (cross-model review) is dropped. The original text is in
+git history.
 
 ---
 
 ## 3. SEH → Result/RAII Idiomation (Pipeline Stage 3)
+
+**Part of Phase 1 item 1 (reduce `unsafe`) since 2026-12-11.**
 
 Already designed, partially implemented. Transform `_SEH2_TRY`/`_SEH2_EXCEPT` patterns (which are dead code under DUMMY_PSEH) into proper Rust error handling.
 
@@ -237,6 +241,10 @@ Add lightweight runtime checks that catch semantic bugs:
 
 ### 5b. Differential Testing (C vs Rust) — Size: L
 
+**Done in another form:** `rustconv difftest-contract` grades shipping Rust against the genuine
+C on the host, and modrun runs a module against its own C in the guest (AGENTS.md, steps 5-6).
+The shadow-C plan below is superseded.
+
 For subsystems with both C and Rust versions available:
 - Run both, compare outputs at function boundary
 - Log divergences for investigation
@@ -252,6 +260,8 @@ Expand debugcon trace points beyond KE init:
 ---
 
 ## 6. Modernize Core Data Structures
+
+**Part of Phase 1 item 3 (re-architect the kernel) since 2026-12-11.**
 
 NT kernel internals use 1990s-era synchronization primitives. Some can be modernized without breaking the DDI contract.
 
@@ -461,6 +471,8 @@ After WoW64/WoWARM64 thunking is working:
 ---
 
 ## 10. Real-Hardware Device Path — kill the VM-only shortcuts — Size: L
+
+**Part of Phase 1 item 4 (daily driver, then self-hosting) since 2026-12-11.**
 
 Today the port leans on **paravirtual, VM-only devices** and dev shortcuts that won't
 survive real hardware: virtio-input/blk/net, an arm64 **RAM disk** (the whole OS in
@@ -6257,26 +6269,15 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
 - **KD continuation** (windbg handoff) — amd64 same-CPL `int 2Dh` resumed-context corruption;
   attach itself works. Low priority; also in the Check-back ledger.
 
-## Priority Order (suggested)
+## Priority Order (2026-12-11)
 
-**Near-term is the Phase 0 tiers above** (Opus-only, post-Fable): T1 finish unlocks (allow-multiple-def, DUMMY_PSEH) → T2 systemic Rust-native (trampoline refactor, msvcrt-from-pieces, crate-split ke/mm/win32k) → T3 resume translation (ROS-native DLL batches, then Wine) → T4 debt burndown (opportunistic). The table below orders the **longer-horizon architecture & future** items (§1–§9), which sit *after* the Phase 0 tiers:
+1. **Phase 0 remainder:** retire the i386 kernel (§9) → Rust 1.100 → the Wine/DirectX
+   translation tail (Tier 3, §7b). Upstream tracking (§7a) runs throughout; Tier 4 debt is
+   burned opportunistically.
+2. **Phase 1, in order:** reduce `unsafe` → replace vendored C with Rust crates →
+   re-architect the kernel along Rust seams → real hardware as a daily driver, then
+   self-hosting → GPU acceleration → fuzz the parsers → finish the Windows 11 retarget →
+   Miri.
+3. **Unranked backlog:** §4a/§4c, §5a, §5c, §7c, §11's tail, the rest of §12.
 
-| # | Item | Size | Blocked By | Impact |
-|---|------|------|-----------|--------|
-| 1 | Testing infrastructure (4a-c) | M | Nothing | Enables everything else safely |
-| 2 | SEH idiomation Stage 3 (3) | L | Trampoline refactor (§0 T2) helps | Correctness + code quality |
-| 3 | Pipeline auto-repair (2b) | M | Nothing | Translation velocity (feeds §0 T3) |
-| 4 | Boot trace expansion (5c) | S | Nothing | Debug velocity |
-| 5 | Semantic plateau mitigation (5a) | M | Testing infra | Runtime correctness |
-| 6 | ~~SQLite registry (1)~~ dropped 2026-12-11 | — | — | — |
-| 7 | Atomic refcounting (6a) | M | Testing infra | Performance + correctness |
-| 8 | Header reconstruction (2a) | M | Nothing | Translation coverage |
-| 9 | Idiomatic Rust (2c) | L | SEH idiomation | Code quality |
-| 10 | ReactOS upstream tracking (7a) | XL | Pipeline maturity | Sustainability |
-| 11 | Lock-free structures (6b) | L | Testing infra | Performance |
-| 12 | WoW64/WoWARM64 + FEX (8) | XL | Stable kernel | App compatibility |
-| 13 | x86 deprecation (9) | L | WoWARM64 working | Simplification |
-| 14 | Futex primitives (6c) | XL | Lock-free work | Architecture |
-| 15 | Wine DLL re-implementation (7b) | XXL | Pipeline + Rosetta | Full Rust userland (the §0 T3 Wine bucket) |
-| 16 | Linux-origin subsystem refresh (7c) | XL | Pipeline maturity | Remove stale ports |
-| 17 | Final bosses: Windows 10 drivers, GPUs, Chrome (12) | XXL | Real-hardware boot (10) | Runs today's Windows binaries unchanged |
+Dropped: SQLite registry (§1). Overtaken: translation-pipeline evolution (§2).
