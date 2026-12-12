@@ -1012,6 +1012,18 @@ fn timed<T>(stage: &str, action: impl FnOnce() -> T) -> T {
     result
 }
 
+/// The one message for every build dir a C-signature rule needs and this worktree lacks.
+fn missing_build_dirs(root: &Path, arches: &[&str]) -> String {
+    let dirs: Vec<String> = arches.iter().map(|a| format!("build-{a}")).collect();
+    format!(
+        "{} not found in {}: C signatures require generated headers from this worktree; \
+         run: for a in {}; do ./vibeos-cli build --arch $a --headers-only; done",
+        dirs.join(", "),
+        root.display(),
+        arches.join(" ")
+    )
+}
+
 pub fn execute(
     corpus: &Corpus,
     selected: &[&dyn Rule],
@@ -1022,6 +1034,17 @@ pub fn execute(
         .iter()
         .flat_map(|r| r.needs_c_signature_facts().iter().copied())
         .collect();
+    // Every missing build dir in ONE message: per arch, a fresh worktree learned them one
+    // failed check at a time (control-plane, 2026-12-11). Generated headers are all these
+    // need, so the cheap --headers-only build is the fix.
+    let missing: Vec<&str> = ast_arches
+        .iter()
+        .copied()
+        .filter(|a| !corpus.root.join(format!("build-{a}")).is_dir())
+        .collect();
+    if !missing.is_empty() {
+        return Err(missing_build_dirs(&corpus.root, &missing));
+    }
     if !ast_arches.is_empty() {
         timed("c_signature_facts", || {
             corpus.c_signature_facts.get_or_init(|| {
@@ -1118,6 +1141,16 @@ pub fn execute(
         );
     }
     results.into_iter().collect()
+}
+
+#[cfg(test)]
+mod missing_build_dir_tests {
+    #[test]
+    fn every_missing_build_dir_is_named_in_one_message() {
+        let m = super::missing_build_dirs(std::path::Path::new("/w"), &["amd64", "arm64"]);
+        assert!(m.starts_with("build-amd64, build-arm64 not found in /w"), "{m}");
+        assert!(m.contains("for a in amd64 arm64; do ./vibeos-cli build --arch $a --headers-only; done"), "{m}");
+    }
 }
 
 #[cfg(test)]
