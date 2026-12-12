@@ -1722,7 +1722,7 @@ unsafe extern "C" fn interp_string(ctx: *mut exec_ctx_t) -> HRESULT {
 
     V_VT!(core::ptr::addr_of_mut!(v)) = (VT_BSTR) as u16;
     V_BSTR!(core::ptr::addr_of_mut!(v)) = SysAllocString((*(*ctx).instr).arg1.str_ as *const OLECHAR);
-    if ((*V_BSTR!(core::ptr::addr_of_mut!(v))) == 0) {
+    if V_BSTR!(core::ptr::addr_of_mut!(v)).is_null() {
         return E_OUTOFMEMORY;
     }
 
