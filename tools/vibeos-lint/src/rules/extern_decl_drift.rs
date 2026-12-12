@@ -682,8 +682,32 @@ fn compare_statics(owner: &str, facts: &Facts, ty: &mut Types, out: &mut Vec<Str
         let _ = dd;
     }
 }
+/// A return-declaration site in `Facts::ret_decl`: its symbol and (path, line, type, ident).
+type RetSite<'a> = (&'a String, &'a (String, usize, String, String));
+/// `facts.ret_decl` split by owning crate, each list in ret_decl's own (symbol, site)
+/// order, for the owners in `owners`. A site belongs to every owner its path starts with
+/// (`ancestors` matches `Path::starts_with` component-wise), exactly as the per-crate
+/// `starts_with` filter decided. That filter ran once per crate over every site in the
+/// tree: 605 crates x all sites was 48 of the rule's ~95 s (2026-12-12).
+fn ret_sites_by_owner<'a>(
+    facts: &'a Facts,
+    owners: &BTreeSet<&Path>,
+) -> HashMap<PathBuf, Vec<RetSite<'a>>> {
+    let mut by = HashMap::<PathBuf, Vec<RetSite<'a>>>::new();
+    for (sym, sites) in &facts.ret_decl {
+        for site in sites {
+            for dir in Path::new(&site.0).ancestors() {
+                if owners.contains(dir) {
+                    by.entry(dir.to_path_buf()).or_default().push((sym, site));
+                }
+            }
+        }
+    }
+    by
+}
 fn compare_returns(
     owner: &str,
+    sites: &[RetSite<'_>],
     facts: &Facts,
     c_rets: &BTreeMap<String, (String, usize, String)>,
     crt_rdefs: Option<&BTreeMap<String, Vec<(String, String)>>>,
@@ -691,115 +715,110 @@ fn compare_returns(
     out: &mut Vec<String>,
 ) {
     const BOOLS: &[&str] = &["BOOL", "BOOLEAN", "bool", "WINBOOL", "u8", "UCHAR", "BYTE"];
-    for (sym, sites) in &facts.ret_decl {
-        for (path, line, rty, ident) in sites {
-            if !Path::new(path).starts_with(owner)
-                || rty.is_empty()
-                || !facts.called.get(path).is_some_and(|s| s.contains(ident))
-            {
+    for &(sym, (path, line, rty, ident)) in sites {
+        if rty.is_empty() || !facts.called.get(path).is_some_and(|s| s.contains(ident)) {
+            continue;
+        }
+        let local = facts
+            .ret_def
+            .get(sym)
+            .into_iter()
+            .flatten()
+            .filter(|(o, _, _)| o == owner)
+            .collect::<Vec<_>>();
+        let (dw, authority, dty) = if !local.is_empty() {
+            let shapes = local
+                .iter()
+                .map(|(_, _, t)| c_width(t, ty))
+                .collect::<BTreeSet<_>>();
+            if shapes.len() != 1 {
                 continue;
             }
-            let local = facts
-                .ret_def
-                .get(sym)
-                .into_iter()
-                .flatten()
-                .filter(|(o, _, _)| o == owner)
-                .collect::<Vec<_>>();
-            let (dw, authority, dty) = if !local.is_empty() {
-                let shapes = local
-                    .iter()
-                    .map(|(_, _, t)| c_width(t, ty))
-                    .collect::<BTreeSet<_>>();
-                if shapes.len() != 1 {
-                    continue;
-                }
-                let Some(w) = shapes.iter().next().unwrap().clone() else {
-                    continue;
-                };
-                (
-                    w,
-                    format!(
-                        "def `-> {}` ({})",
-                        local[0].2,
-                        Path::new(&local[0].1)
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                    ),
-                    local[0].2.clone(),
-                )
-            } else if let Some((cf, cl, ct)) = c_rets.get(sym) {
-                if ct == "void" || ct == "VOID" {
-                    continue;
-                }
-                let Some(w) = c_width(ct, ty) else {
-                    continue;
-                };
-                (
-                    w,
-                    format!(
-                        "C `{ct}` ({}:{cl})",
-                        Path::new(cf)
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                    ),
-                    ct.clone(),
-                )
-            } else if let Some(sites) = crt_rdefs.and_then(|defs| defs.get(sym)) {
-                let shapes = sites
-                    .iter()
-                    .map(|(_, ret)| {
-                        if ret.is_empty() {
-                            None
-                        } else {
-                            c_width(ret, ty)
-                        }
-                    })
-                    .collect::<BTreeSet<_>>();
-                if shapes.len() != 1 {
-                    continue; // disagreeing CRT definitions are not an authority
-                }
-                let Some(width) = shapes.iter().next().unwrap().clone() else {
-                    continue;
-                };
-                let (def_path, def_ty) = &sites[0];
-                (
-                    width,
-                    format!(
-                        "CRT def `-> {def_ty}` ({})",
-                        Path::new(def_path)
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                    ),
-                    def_ty.clone(),
-                )
-            } else {
+            let Some(w) = shapes.iter().next().unwrap().clone() else {
                 continue;
             };
-            let Some(mut cw) = c_width(rty, ty) else {
+            (
+                w,
+                format!(
+                    "def `-> {}` ({})",
+                    local[0].2,
+                    Path::new(&local[0].1)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                ),
+                local[0].2.clone(),
+            )
+        } else if let Some((cf, cl, ct)) = c_rets.get(sym) {
+            if ct == "void" || ct == "VOID" {
+                continue;
+            }
+            let Some(w) = c_width(ct, ty) else {
                 continue;
             };
-            let mut ow = dw.clone();
-            let pointer = cw == PTR || ow == PTR;
-            let ap = arch_ptr(path);
-            if cw == PTR && ap.is_some() {
-                cw = ap.unwrap().to_string();
+            (
+                w,
+                format!(
+                    "C `{ct}` ({}:{cl})",
+                    Path::new(cf)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                ),
+                ct.clone(),
+            )
+        } else if let Some(sites) = crt_rdefs.and_then(|defs| defs.get(sym)) {
+            let shapes = sites
+                .iter()
+                .map(|(_, ret)| {
+                    if ret.is_empty() {
+                        None
+                    } else {
+                        c_width(ret, ty)
+                    }
+                })
+                .collect::<BTreeSet<_>>();
+            if shapes.len() != 1 {
+                continue; // disagreeing CRT definitions are not an authority
             }
-            if ow == PTR && ap.is_some() {
-                ow = ap.unwrap().to_string();
-            }
-            if read_undefined(&ow, &cw) {
-                out.push(format!("{path}:{line}: {sym}: RETURN WIDTH decl `-> {rty}` ({cw}) wider than {authority} ({ow}){}",if pointer{" [pointer-sized: i386 differs]"}else{""}));
-            } else if bytes(&cw) < bytes(&ow)
-                && (ow == PTR
-                    || bytes(&ow) >= 8
-                    || (bytes(&cw) == 1 && !BOOLS.contains(&norm(&dty).as_str())))
-            {
-                out.push(format!("{path}:{line}: {sym}: RETURN NARROWED decl `-> {rty}` ({cw}) drops bits of {authority} ({ow})"));
-            }
+            let Some(width) = shapes.iter().next().unwrap().clone() else {
+                continue;
+            };
+            let (def_path, def_ty) = &sites[0];
+            (
+                width,
+                format!(
+                    "CRT def `-> {def_ty}` ({})",
+                    Path::new(def_path)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                ),
+                def_ty.clone(),
+            )
+        } else {
+            continue;
+        };
+        let Some(mut cw) = c_width(rty, ty) else {
+            continue;
+        };
+        let mut ow = dw.clone();
+        let pointer = cw == PTR || ow == PTR;
+        let ap = arch_ptr(path);
+        if cw == PTR && ap.is_some() {
+            cw = ap.unwrap().to_string();
+        }
+        if ow == PTR && ap.is_some() {
+            ow = ap.unwrap().to_string();
+        }
+        if read_undefined(&ow, &cw) {
+            out.push(format!("{path}:{line}: {sym}: RETURN WIDTH decl `-> {rty}` ({cw}) wider than {authority} ({ow}){}",if pointer{" [pointer-sized: i386 differs]"}else{""}));
+        } else if bytes(&cw) < bytes(&ow)
+            && (ow == PTR
+                || bytes(&ow) >= 8
+                || (bytes(&cw) == 1 && !BOOLS.contains(&norm(&dty).as_str())))
+        {
+            out.push(format!("{path}:{line}: {sym}: RETURN NARROWED decl `-> {rty}` ({cw}) drops bits of {authority} ({ow})"));
         }
     }
 }
@@ -853,15 +872,20 @@ impl Rule for ExternDeclDrift {
             .filter(|f| f.path.extension().is_some_and(|e| e == "rs"))
             .filter(|f| !f.declares_generic_externs())
             .collect::<Vec<_>>();
-        // Each file is independent during AST fact extraction. Bounded chunks
-        // cap concurrent large bindgen parses while ordered collection preserves
-        // the original source iteration order for every Vec-valued fact.
-        let chunk_size = files.len().max(1).div_ceil(8);
-        let chunks: Vec<Result<Vec<(Facts, Option<(PathBuf, Facts)>)>, String>> = files
-            .par_chunks(chunk_size)
-            .map(|chunk| {
-                chunk
-                    .iter()
+        // Each file is independent during AST fact extraction. A pool of at most 8
+        // threads caps concurrent large bindgen parses (memory), as the 8 fixed
+        // chunks did; the order-preserving parallel collect keeps the original source
+        // iteration order for every Vec-valued fact. Fixed chunks of 1,252 files
+        // balanced badly: the chunk holding the multi-MB bindgen/types files ran
+        // alone at the end (26.6 s of extraction, 2026-12-12).
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(rayon::current_num_threads().min(8))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let extracted: Vec<Result<(Facts, Option<(PathBuf, Facts)>), String>> =
+            pool.install(|| {
+                files
+                    .par_iter()
                     .map(|f| {
                         let owner = f.path.ancestors().find(|d| crate_dirs.contains(*d));
                         let owner_key = owner.map(|p| p.to_string_lossy().to_string());
@@ -899,20 +923,18 @@ impl Rule for ExternDeclDrift {
                         Ok((local, island))
                     })
                     .collect()
-            })
-            .collect();
+            });
         let mut facts = Facts::default();
-        for chunk in chunks {
-            for (local, island) in chunk? {
-                merge_facts(&mut facts, local);
-                if let Some((sd, local)) = island {
-                    let entry = islands.entry(sd).or_default();
-                    for (name, rows) in local.decls {
-                        entry
-                            .entry(name)
-                            .or_default()
-                            .extend(rows.into_iter().map(|(_, ln, sig, _, id)| (ln, sig, id)));
-                    }
+        for item in extracted {
+            let (local, island) = item?;
+            merge_facts(&mut facts, local);
+            if let Some((sd, local)) = island {
+                let entry = islands.entry(sd).or_default();
+                for (name, rows) in local.decls {
+                    entry
+                        .entry(name)
+                        .or_default()
+                        .extend(rows.into_iter().map(|(_, ln, sig, _, id)| (ln, sig, id)));
                 }
             }
         }
@@ -959,6 +981,11 @@ impl Rule for ExternDeclDrift {
             .filter(|f| f.path.extension().is_some_and(|e| e == "c"))
             .collect::<Vec<_>>();
         let c_rets = c_return_oracle(&cfiles);
+        let owners = sys_deps
+            .keys()
+            .map(|src| src.parent().unwrap_or(src))
+            .collect::<BTreeSet<_>>();
+        let ret_sites = ret_sites_by_owner(&facts, &owners);
         for (crate_src, deps) in &sys_deps {
             let crate_owner = crate_src.parent().unwrap_or(crate_src).to_string_lossy();
             let owner_path = crate_src.parent().unwrap_or(crate_src);
@@ -966,6 +993,7 @@ impl Rule for ExternDeclDrift {
             compare_statics(&crate_owner, &facts, &mut types, &mut out);
             compare_returns(
                 &crate_owner,
+                ret_sites.get(owner_path).map_or(&[][..], Vec::as_slice),
                 &facts,
                 &c_rets,
                 use_crt.then_some(&crt_rdefs),
