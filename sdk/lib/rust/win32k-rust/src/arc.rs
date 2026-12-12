@@ -3,17 +3,9 @@ use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
 use crate::floatobj::*;
 
-// KeSave/RestoreFloatingPointState: real KE functions on i386/amd64, but
-// FORCEINLINE no-ops (return STATUS_SUCCESS) on arm64 (xdk/arm64/ke.h) — no
-// symbol there. Provide inline no-ops on arm64 to match.
-#[cfg(not(target_arch = "aarch64"))]
-use ntkrnl_sys::ddk::{KeRestoreFloatingPointState, KeSaveFloatingPointState};
-#[cfg(target_arch = "aarch64")]
-#[inline(always)]
-unsafe fn KeSaveFloatingPointState(_fs: *mut c_void) -> NTSTATUS { 0 }
-#[cfg(target_arch = "aarch64")]
-#[inline(always)]
-unsafe fn KeRestoreFloatingPointState(_fs: *mut c_void) -> NTSTATUS { 0 }
+// KeSave/RestoreFloatingPointState: imported from ntoskrnl on i386, FORCEINLINE no-ops on
+// amd64 and arm64 (the C never reaches amd64's KxSave export). ntkrnl-sys ports that split once.
+use ntkrnl_sys::inline::ke::{KeRestoreFloatingPointState, KeSaveFloatingPointState};
 
 // NT_SUCCESS(s) = s >= 0  (NTSTATUS is i32)
 #[inline(always)]
