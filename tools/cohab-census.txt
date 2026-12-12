@@ -1460,6 +1460,7 @@ dll/win32/comdlg32/CMakeLists.txt	1	# finddlg.c # replaced by Rust (sdk/lib/rust
 dll/win32/comdlg32/CMakeLists.txt	1	# fontdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/fontdlg.rs)
 dll/win32/comdlg32/CMakeLists.txt	1	# itemdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/itemdlg.rs)
 dll/win32/comdlg32/CMakeLists.txt	1	# printdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/printdlg.rs)
+dll/win32/compstui/CMakeLists.txt	1	# compstui_main.c # replaced by Rust (sdk/lib/rust/compstui-rust/src/compstui/compstui_main.rs)
 dll/win32/credui/CMakeLists.txt	1	# credui_main.c # replaced by Rust (sdk/lib/rust/credui-rust/src/credui/credui_main.rs)
 dll/win32/crtdll/CMakeLists.txt	1	# advapi32: the shared CRT's rand_s calls SystemFunction036 (RtlGenRandom). dllmain.c used to
 dll/win32/crtdll/CMakeLists.txt	1	# dllmain.c is msvcrt-crt-rust src/legacy.rs (CRTDLL_* names, which crtdll.spec maps).

@@ -33,7 +33,7 @@ static mut compstui_hmod: HMODULE = ::core::ptr::null::<HINSTANCE__>() as *mut H
 
 static mut handles: [cps_data; 4096] = [cps_data {
     type_: HANDLE_FREE,
-    u: C2RustUnnamed_12 {
+    u: cps_data_u {
         data: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
     },
 }; 4096];
@@ -143,7 +143,7 @@ pub struct cps_data {
 unsafe extern "C" fn get_handle_data(handle: HANDLE) -> *mut cps_data {
     let mut ret: *mut cps_data;
 
-    if (handle as ULONG_PTR) < (HANDLE_FIRST as _) || (handle as ULONG_PTR) >= (HANDLE_FIRST + ARRAY_SIZE!(handles) as ULONG_PTR) as _ {
+    if (handle as ULONG_PTR) < (HANDLE_FIRST as _) || (handle as ULONG_PTR) >= (HANDLE_FIRST as ULONG_PTR + ARRAY_SIZE!(handles) as ULONG_PTR) {
         return core::ptr::null_mut();
     }
 
@@ -179,21 +179,21 @@ unsafe extern "C" fn alloc_handle(cps_data: *mut *mut cps_data, type_: i32) -> H
     let handles_base: *mut cps_data = core::ptr::addr_of_mut!(handles) as *mut cps_data;
     if first_free_handle >= handles_base.add((ARRAY_SIZE!(handles)) as _) {
         LeaveCriticalSection(core::ptr::addr_of_mut!(handles_cs));
-
+        FIXME!("out of handles\n");
         free(data);
         return core::ptr::null_mut();
     }
 
     *cps_data = first_free_handle;
-    if !(**cps_data).next_free.is_null() {
-        first_free_handle = (**cps_data).next_free;
+    if !(**cps_data).u.next_free.is_null() {
+        first_free_handle = (**cps_data).u.next_free;
     } else {
         first_free_handle = (*cps_data).offset(1 as isize);
     }
     LeaveCriticalSection(core::ptr::addr_of_mut!(handles_cs));
 
-    (**cps_data).type_ = type_ as C2RustUnnamed_13;
-    (**cps_data).data = data;
+    (**cps_data).type_ = type_;
+    (**cps_data).u.data = data;
     return (HANDLE_FIRST as isize
         + (*cps_data).offset_from(handles_base) as isize) as HANDLE;
 }
@@ -206,10 +206,10 @@ unsafe extern "C" fn free_handle(handle: HANDLE) {
     }
 
     (*data).type_ = HANDLE_FREE;
-    free((*data).data);
+    free((*data).u.data);
 
     EnterCriticalSection(core::ptr::addr_of_mut!(handles_cs));
-    (*data).next_free = first_free_handle;
+    (*data).u.next_free = first_free_handle;
     first_free_handle = data;
     LeaveCriticalSection(core::ptr::addr_of_mut!(handles_cs));
 }
@@ -227,8 +227,8 @@ unsafe extern "C" fn add_hpropsheetpage(mut hcps: HANDLE, mut hpsp: HPROPSHEETPA
         WINE_FIXME!("unsupported handle type %d\n", (*cps_data).type_ as ::core::ffi::c_uint);
         return core::ptr::null_mut();
     }
-    if (*(*cps_data).ps).pages_cnt as usize
-        == ARRAY_SIZE!((*(*cps_data).ps).pages) as usize
+    if (*(*cps_data).u.ps).pages_cnt as usize
+        == ARRAY_SIZE!((*(*cps_data).u.ps).pages) as usize
     {
         return core::ptr::null_mut();
     }
@@ -239,10 +239,10 @@ unsafe extern "C" fn add_hpropsheetpage(mut hcps: HANDLE, mut hpsp: HPROPSHEETPA
     if ret.is_null() {
         return core::ptr::null_mut();
     }
-    (*(*cpsp_data).psp).hpsp = hpsp;
-    let fresh18 = (*(*cps_data).ps).pages_cnt;
-    (*(*cps_data).ps).pages_cnt = (*(*cps_data).ps).pages_cnt + 1;
-    (*(*cps_data).ps).pages[fresh18 as usize] = ret;
+    (*(*cpsp_data).u.psp).hpsp = hpsp;
+    let fresh18 = (*(*cps_data).u.ps).pages_cnt;
+    (*(*cps_data).u.ps).pages_cnt = (*(*cps_data).u.ps).pages_cnt + 1;
+    (*(*cps_data).u.ps).pages[fresh18 as usize] = ret;
     return ret;
 }
 
@@ -264,6 +264,7 @@ unsafe extern "C" fn add_propsheetfunc(
     }
 
     if (*cps_data).type_ as ::core::ffi::c_uint != (HANDLE_PROPSHEET as u32) {
+        FIXME!("unsupported handle type %d\n", (*cps_data).type_ as ::core::ffi::c_uint);
         return core::ptr::null_mut();
     }
 
@@ -271,10 +272,10 @@ unsafe extern "C" fn add_propsheetfunc(
     if ret.is_null() {
         return core::ptr::null_mut();
     }
-    (*(*cpsf_data).psf).handle = ret;
-    (*(*cpsf_data).psf).func = func;
-    (*(*cpsf_data).psf).unicode = unicode;
-    (*(*cpsf_data).psf).lparam = lparam;
+    (*(*cpsf_data).u.psf).handle = ret;
+    (*(*cpsf_data).u.psf).func = func;
+    (*(*cpsf_data).u.psf).unicode = unicode;
+    (*(*cpsf_data).u.psf).lparam = lparam;
 
     memset(
         &raw mut info as *mut ::core::ffi::c_void,
@@ -296,21 +297,21 @@ unsafe extern "C" fn add_propsheetfunc(
 
     callback_info = info;
     lret = (func.unwrap_unchecked())(&raw mut callback_info, lparam);
-    (*(*cpsf_data).psf).user_data = callback_info.UserData;
-    (*(*cpsf_data).psf).result = callback_info.Result;
+    (*(*cpsf_data).u.psf).user_data = callback_info.UserData;
+    (*(*cpsf_data).u.psf).result = callback_info.Result;
     if lret <= 0 {
         callback_info = info;
         callback_info.Reason = PROPSHEETUI_REASON_DESTROY as WORD;
-        callback_info.UserData = (*(*cpsf_data).psf).user_data;
-        callback_info.Result = (*(*cpsf_data).psf).result;
+        callback_info.UserData = (*(*cpsf_data).u.psf).user_data;
+        callback_info.Result = (*(*cpsf_data).u.psf).result;
         free_handle(ret);
         (func.unwrap_unchecked())(&raw mut callback_info, 0);
         return core::ptr::null_mut();
     }
 
     list_add_tail(
-        &raw mut (*(*cps_data).ps).funcs,
-        &raw mut (*(*cpsf_data).psf).entry,
+        &raw mut (*(*cps_data).u.ps).funcs,
+        &raw mut (*(*cpsf_data).u.psf).entry,
     );
     return ret;
 }
@@ -339,8 +340,8 @@ unsafe extern "C" fn add_propsheetpage(
         return core::ptr::null_mut();
     }
 
-    if (*(*cps_data).ps).pages_cnt
-        == (ARRAY_SIZE!((*(*cps_data).ps).pages) as i32)
+    if (*(*cps_data).u.ps).pages_cnt
+        == (ARRAY_SIZE!((*(*cps_data).u.ps).pages) as i32)
     {
         return core::ptr::null_mut();
     }
@@ -367,11 +368,11 @@ unsafe extern "C" fn add_propsheetpage(
         return core::ptr::null_mut();
     }
 
-    (*(*cpsp_data).psp).hpsp = hpsp;
-    (*(*cpsp_data).psp).dlg_proc = dlg_proc;
-    let fresh = (*(*cps_data).ps).pages_cnt;
-    (*(*cps_data).ps).pages_cnt = fresh + 1;
-    (*(*cps_data).ps).pages[fresh as usize] = ret;
+    (*(*cpsp_data).u.psp).hpsp = hpsp;
+    (*(*cpsp_data).u.psp).dlg_proc = dlg_proc;
+    let fresh = (*(*cps_data).u.ps).pages_cnt;
+    (*(*cps_data).u.ps).pages_cnt = fresh + 1;
+    (*(*cps_data).u.ps).pages[fresh as usize] = ret;
     return ret;
 }
 
@@ -389,7 +390,7 @@ unsafe extern "system" fn propsheetpage_dlg_procW(
             as *mut PSPINFO;
         let mut cpsp_data: *mut cps_data = get_handle_data((*info).hCPSUIPage);
         (*psp).dwSize -= ::core::mem::size_of::<PSPINFO>() as DWORD;
-        (*psp).pfnDlgProc = (*(*cpsp_data).psp).dlg_proc;
+        (*psp).pfnDlgProc = (*(*cpsp_data).u.psp).dlg_proc;
         SetWindowLongPtrW(
             hwnd,
             DWLP_DLGPROC as ::core::ffi::c_int,
@@ -450,7 +451,7 @@ unsafe extern "system" fn propsheetpage_dlg_procA(
         let cpsp_data: *mut cps_data = get_handle_data((*info).hCPSUIPage);
 
         (*psp).dwSize -= core::mem::size_of::<PSPINFO>() as DWORD;
-        (*psp).pfnDlgProc = (*(*cpsp_data).psp).dlg_proc;
+        (*psp).pfnDlgProc = (*(*cpsp_data).u.psp).dlg_proc;
         SetWindowLongPtrA(
             hwnd,
             DWLP_DLGPROC,
@@ -500,6 +501,8 @@ unsafe extern "C" fn add_propsheetpageA(hcps: HANDLE, psp: *mut PROPSHEETPAGEA) 
 }
 
 unsafe extern "system" fn cps_callback(hcps: HANDLE, func: UINT, lparam1: LPARAM, lparam2: LPARAM) -> LONG_PTR {
+    TRACE!("(%p, %u, %Ix, %Ix\n", hcps, func, lparam1, lparam2);
+
     match func {
         CPSFUNC_ADD_HPROPSHEETPAGE => {
             return add_hpropsheetpage(hcps, lparam1 as HPROPSHEETPAGE) as LONG_PTR;
@@ -580,32 +583,32 @@ unsafe extern "C" fn create_property_sheetW(
     psh.pszCaption = core::ptr::addr_of_mut!(title) as *mut WCHAR as LPCWSTR;
 
     if (*header).flags as core::ffi::c_int & (PSUIHDRF_USEHICON as i32) == 0
-        && (*header).icon_id == 0
+        && (*header).u2.icon_id == 0
     {
-        (*header).icon_id = IDI_CPSUI_OPTION as ULONG_PTR;
+        (*header).u2.icon_id = IDI_CPSUI_OPTION as ULONG_PTR;
     }
 
     if (*header).flags as core::ffi::c_int & (PSUIHDRF_USEHICON as i32) != 0 {
         psh.dwFlags |= PSH_USEHICON as DWORD;
-        psh.__bindgen_anon_1.hIcon = (*header).hicon;
-    } else if (*header).icon_id >= IDI_CPSUI_ICONID_FIRST as ULONG_PTR
-        && (*header).icon_id <= IDI_CPSUI_ICONID_LAST as ULONG_PTR
+        psh.__bindgen_anon_1.hIcon = (*header).u2.hicon;
+    } else if (*header).u2.icon_id >= IDI_CPSUI_ICONID_FIRST as ULONG_PTR
+        && (*header).u2.icon_id <= IDI_CPSUI_ICONID_LAST as ULONG_PTR
     {
         FIXME!(
             "icon not implemented: %Id\n",
-            (*header).icon_id
+            (*header).u2.icon_id
         );
     } else {
         psh.dwFlags |= PSH_USEICONID as DWORD;
         psh.__bindgen_anon_1.pszIcon =
-            (*header).icon_id as *mut WCHAR as LPCWSTR;
+            (*header).u2.icon_id as *mut WCHAR as LPCWSTR;
     }
 
-    if !(*header).titleW.is_null() {
+    if !(*header).u1.titleW.is_null() {
         wcscpy_s(
             core::ptr::addr_of_mut!(title) as *mut WCHAR,
             ARRAY_SIZE!(title) as size_t,
-            (*header).titleW,
+            (*header).u1.titleW,
         );
     } else {
         LoadStringW(
@@ -617,7 +620,7 @@ unsafe extern "C" fn create_property_sheetW(
     }
 
     if (*header).flags as core::ffi::c_int & (PSUIHDRF_DEFTITLE as i32) != 0
-        && ((*header).titleW.is_null()
+        && ((*header).u1.titleW.is_null()
             || (*header).flags as core::ffi::c_int & (PSUIHDRF_EXACT_PTITLE as i32) == 0)
     {
         len = wcslen(core::ptr::addr_of_mut!(title) as *mut WCHAR)
@@ -637,7 +640,7 @@ unsafe extern "C" fn create_property_sheetW(
     }
 
     if (*header).flags as core::ffi::c_int & (PSUIHDRF_PROPTITLE as i32) != 0
-        && ((*header).titleW.is_null()
+        && ((*header).u1.titleW.is_null()
             || (*header).flags as core::ffi::c_int & (PSUIHDRF_EXACT_PTITLE as i32) == 0)
     {
         len = wcslen(core::ptr::addr_of_mut!(title) as *mut WCHAR)
@@ -660,9 +663,7 @@ unsafe extern "C" fn create_property_sheetW(
     psh.__bindgen_anon_3.phpage = core::ptr::addr_of_mut!(hpsp) as *mut HPROPSHEETPAGE;
     i = 0 as core::ffi::c_int;
     while i < (*ps).pages_cnt {
-        hpsp[i as usize] = (*(*get_handle_data((*ps).pages[i as usize]))
-
-            .psp)
+        hpsp[i as usize] = (*(*get_handle_data((*ps).pages[i as usize])).u.psp)
             .hpsp;
         i += 1;
     }
@@ -671,8 +672,8 @@ unsafe extern "C" fn create_property_sheetW(
 
     match ret {
         v if v == -1 => return ERR_CPSUI_GETLASTERROR as LONG,
-        v if (v) as u32 == ID_PSREBOOTSYSTEM => return CPSUI_REBOOTSYSTEM as LONG,
-        v if (v) as u32 == ID_PSRESTARTWINDOWS => return CPSUI_RESTARTWINDOWS as LONG,
+        v if v == ID_PSREBOOTSYSTEM as LONG_PTR => return CPSUI_REBOOTSYSTEM as LONG,
+        v if v == ID_PSRESTARTWINDOWS as LONG_PTR => return CPSUI_RESTARTWINDOWS as LONG,
         _ => return CPSUI_OK as LONG,
     };
 }
@@ -698,7 +699,7 @@ unsafe extern "C" fn create_prop_dlg(
         SetLastError(0);
         return ERR_CPSUI_GETLASTERROR;
     }
-    list_init(&raw mut (*(*cps_data).ps).funcs);
+    list_init(&raw mut (*(*cps_data).u.ps).funcs);
 
     memset(
         &raw mut info as *mut core::ffi::c_void,
@@ -752,14 +753,14 @@ unsafe extern "C" fn create_prop_dlg(
             break 'quit;
         }
 
-        ret = create_property_sheetW((*cps_data).ps, &raw mut header);
+        ret = create_property_sheetW((*cps_data).u.ps, &raw mut header);
     }
 
     // destroy:
     info.Reason = PROPSHEETUI_REASON_DESTROY as WORD;
-    while list_empty(&raw mut (*(*cps_data).ps).funcs) == 0 {
+    while list_empty(&raw mut (*(*cps_data).u.ps).funcs) == 0 {
         let mut func: *mut propsheetfunc = (list_head(
-            &raw mut (*(*cps_data).ps).funcs,
+            &raw mut (*(*cps_data).u.ps).funcs,
         ) as *mut u8)
             .sub(core::mem::offset_of!(propsheetfunc, entry))
             as *mut propsheetfunc;
@@ -797,8 +798,8 @@ unsafe extern "C" fn create_prop_dlg(
     );
 
     i = 0;
-    while i < (*(*cps_data).ps).pages_cnt {
-        free_handle((*(*cps_data).ps).pages[i as usize]);
+    while i < (*(*cps_data).u.ps).pages_cnt {
+        free_handle((*(*cps_data).u.ps).pages[i as usize]);
         i += 1;
     }
     free_handle(cps_handle);
@@ -822,6 +823,7 @@ pub unsafe extern "system" fn CommonPropertySheetUIA(
 
 #[no_mangle]
 pub unsafe extern "system" fn CommonPropertySheetUIW(hwnd: HWND, callback: PFNPROPSHEETUI, lparam: LPARAM, res: LPDWORD) -> LONG {
+    TRACE!("(%p, %p, 0x%Ix, %p)\n", hwnd, callback, lparam, res);
     return create_prop_dlg(hwnd, callback, lparam, res as *mut DWORD, (TRUE) as BOOL);
 }
 

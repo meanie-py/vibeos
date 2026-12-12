@@ -148,3 +148,9 @@ pub static mut __wine_dbch_compstui: __wine_debug_channel = __wine_debug_channel
 pub static mut __wine_dbch___default: *mut __wine_debug_channel =
     unsafe { &raw mut __wine_dbch_compstui };
 // ==== end wine debug channels ====
+
+// ---- hand-ported ----
+// prsht.h: `#define PROPSHEETPAGEW_V1_SIZE CCSIZEOF_STRUCT(PROPSHEETPAGEW, pcRefParent)`,
+// i.e. offsetof + sizeof of the member. `port macros` left it undefined.
+pub const PROPSHEETPAGEW_V1_SIZE: usize =
+    core::mem::offset_of!(PROPSHEETPAGEW, pcRefParent) + core::mem::size_of::<*mut UINT>();
