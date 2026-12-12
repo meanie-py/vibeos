@@ -793,12 +793,16 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 | Stock i386 apps and control-panel applets run | Launched after the graded program but neither graded nor captured | **Gap 2.** appstorm32 grades ~55 apps and applets as an x86 process, so every launch resolves to the i386 copy. It is pinned to arm64/FEX, though nothing in it needs FEX. **appstorm32 on amd64: unmeasured, owed.** It needs a `build-i386` built from the same tree, so it waits until the artifact-watch relink waves stop. |
 | Wine suites graded natively on i386 against the 32-bit DLL build: msxml3, the ~20 `portwinetest` modules, others in `rust-port-status.md` | Only `user32_winetest`, and not in the gate | **Gap 1**, plus one payload variant per suite: the test exe at `build_arch: i386`, its module staged into syswow64 (appstorm32's `guest_sets` is the mechanism) |
 | i386-only code paths in user mode: stdcall/thiscall decoration, the x87 CRT, `except_i386` SEH, i386 asm thunks | They run under WoW64, but only when a guest reaches them | fault32 (SEH) and selfmod32 cover some; the x87 CRT paths have no 32-bit guest. The CRT lane's `crtmath`/`fenv`/`matherrs` payloads are the candidates, at `build_arch: i386`. |
-| A 32-bit process can start a batch file or `cmd /c` | **Fails.** `cmd.exe` is not in the syswow64 set, so `CreateProcess("x.bat")` from a 32-bit process returns error 2 (vdmprobe, below). The same call from 64-bit runs it. | Stage `cmd.exe` (and the cmdutils an installer shells out to) in syswow64. Every installer or app that calls `system()` hits this. |
+| A 32-bit process can start a batch file, `cmd /c`, or any system program (reg, regsvr32, rundll32, msiexec, xcopy...) | **Failed** until the closure tool's `--system32-twins`: none of the 132 system32 programs had an i386 copy in syswow64 except ~20 hand-picked applets, so `CreateProcess("x.bat")` from a 32-bit process returned error 2 (vdmprobe, below). The same call from 64-bit runs it. | **Closed** on the amd64 livecd: every Win32 system32 program now gets an i386 twin, derived from the media manifests, and configure fails if an amd64 system32 program has no i386 build. spawn32 rung 15 grades `system32\cmd.exe /c exit 7`: it passes for both widths, with all 26 ladder guests PASS (run `20261212-185320-WPiBiP`, payload boot). **Owed:** the FEX ramdisk stages only cmd.exe, since all twins there would cost ~250 MB of guest RAM. |
 | Kernel-mode conformance (the kmtest ratchet) | Runs on amd64 and arm64 already | None for user mode: it retires with the kernel |
 
 ### NTVDM: what retiring the i386 kernel loses for DOS and 16-bit
 
-**Nothing, because there is nothing to lose: NTVDM is not in this tree on any arch.** There is
+**Decision (user, 2026-12-12): we do not carry NTVDM.** There is no DOS and no 16-bit
+Windows (WOW16 ran inside NTVDM), matching 64-bit Windows, which never shipped either. DOS
+users can use DOSBox. This is a decision, not an owed gap.
+
+**So retiring the i386 kernel loses nothing here: NTVDM is not in this tree on any arch.** There is
 no `subsystems/mvdm` and no `ntvdm.exe` in `build-i386` or `build-amd64`; only a stray
 `sdk/include/reactos/libs/fast486/fast486.h` remains. 64-bit Windows never ran 16-bit code
 either. Measured on amd64 with the `vdmprobe` payload (run `20261212-113658-XCeayi`):
@@ -808,13 +812,15 @@ either. Measured on amd64 with the `vdmprobe` payload (run `20261212-113658-XCea
 | `dos.com` (a DOS .COM) | error 2 (FILE_NOT_FOUND: kernel32 looks for the absent ntvdm.exe) | error 87 (INVALID_PARAMETER) |
 | `dosmz.exe` (an MZ-only DOS exe) | error 2 | error 87 |
 | `ne16.exe` (a 16-bit Windows NE exe) | error 2 | error 87 |
-| `ctl.bat` (control) | runs, exit 7 | **error 2: no cmd.exe in syswow64** |
+| `ctl.bat` (control) | runs, exit 7 | **error 2: no cmd.exe in syswow64**; with `--system32-twins`, runs, exit 7 (run `20261212-185320-WPiBiP`) |
 
 Not measured: i386 (no i386 builds this round). By the code, it takes the same path as the
-64-bit column, since `ntvdm.exe` is absent there too. Two follow-ups, neither blocking:
-- The error codes are not Windows'. Windows x64 refuses a 16-bit image with a bad-format
-  error, not "file not found" or "invalid parameter".
-- An installer's 16-bit setup stub will fail here with a confusing message.
+64-bit column, since `ntvdm.exe` is absent there too.
+
+**Target behaviour (owed, small):** do what x64 Windows does for every 16-bit and DOS image
+(`.com`, MZ-only, NE), from both 64-bit and WoW64 callers. That means `ERROR_BAD_EXE_FORMAT`
+and the "unsupported 16-bit application" path, not error 2 or 87, so a 16-bit installer stub
+fails with the message Windows gives. vdmprobe is the grader for it.
 
 ### The proposed post-i386 gate: what replaces `smoke:i386`
 
@@ -834,8 +840,14 @@ replacement is an amd64 boot that grades 32-bit user mode:
    Until then it stays the fallback that keeps a WoW64 regression survivable (Sequencing
    item 0).
 
-Owed, in order: stage `cmd.exe` in syswow64; rostests in the gate's i386 tree;
-appstorm32 on amd64 (measure it, then gate it); `build_arch: i386` variants of the Wine pairs.
+Owed, in order:
+1. The 16-bit/DOS bad-format behaviour above.
+2. Rostests in the gate's i386 tree.
+3. appstorm32 on amd64: measure it, then gate it.
+4. `build_arch: i386` variants of the Wine pairs.
+5. System32 twins on the FEX ramdisk.
+
+(Staging cmd.exe and every other system32 program in syswow64 is done: `--system32-twins`.)
 
 ---
 
