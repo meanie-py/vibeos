@@ -11,8 +11,11 @@ use crate::mshtml::task::set_task_timer;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "system" {
-    fn IHTMLEventObj_AddRef(This: *mut IHTMLEventObj) -> u32;
+// widl's IHTMLEventObj_AddRef is a C inline wrapper (no DLL exports it); an `extern` here
+// failed to link. Same body as every generated `IFoo_Method` wrapper.
+#[inline]
+unsafe fn IHTMLEventObj_AddRef(This: *mut IHTMLEventObj) -> ULONG {
+    ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This)
 }
 
 // ---- file-scope preamble (translated) ----
