@@ -1657,12 +1657,14 @@ unsafe extern "C" fn process_inf(file: *mut ciffile, inf: *mut inf_file) -> HRES
             return E_OUTOFMEMORY;
         }
 
-        if strcasecmp(section_name, b"Strings\0".as_ptr() as *const core::ffi::c_char) != 0
+        // The C is `!strcasecmp(..) || !strncasecmp(..)`: a match is 0. The bought body had
+        // `!= 0` on both, which is true for nearly every name, so every section was ignored.
+        if strcasecmp(section_name, b"Strings\0".as_ptr() as *const core::ffi::c_char) == 0
             || strncasecmp(
                 section_name,
                 b"Strings.\0".as_ptr() as *const core::ffi::c_char,
                 strlen(b"Strings.\0".as_ptr() as *const core::ffi::c_char),
-            ) != 0
+            ) == 0
         {
             /* Ignore string sections */
         } else if strcasecmp(
