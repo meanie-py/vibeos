@@ -830,16 +830,30 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
-  - **Pi 5 (arm64, 1920x1080):** the desktop icon labels are clipped at the screen's left edge
-    ("My Compu…", "Interr Brows…"); the same icons on i386 at 1280x800 are not.
+  - **Not a bug: the Pi 5 "clipped" icon labels.** In that capture Notepad's window starts at
+    x=45 and covers the right half of each label; at 1280x800 amd64 they render whole.
+  - **FIXED 2026-12-12: My Computer drew as a blank page on every arch.** vibeos's winlogon
+    starts the shell alongside the live CD's syssetup, so the desktop resolved My Computer before
+    RegistrationPhase2 wrote shell32's `CLSID\{20D04FE0-…}\DefaultIcon`, cached the blank-page
+    fallback and kept it. shellprobe (`tools/payloads/shellprobe`) showed both lookups (HKCU
+    override, HKCR) failing 41 s after logon and resolving to `SHELL32.dll,-16` after
+    registration. syssetup now sends `SHChangeNotify(SHCNE_ASSOCCHANGED)` when it finishes with a
+    shell already up, and the desktop redraws with the computer icon
+    (`20261212-132540-Eqv0GW-smoke-amd64`).
   - **i386 only:** timedate.cpl's analog clock draws as a few horizontal lines (amd64 draws the
     face); dxdiag's System page leaves manufacturer, model, BIOS, processor, memory, page file
-    and ReactX version blank (amd64 fills them).
-  - **amd64:** dxdiag's page file reads "21 MB used, 17592186044362 MB available", a value just
-    under 2^44, so an unsigned underflow or sign mix-up somewhere in that computation.
+    and ReactX version blank (amd64 fills them). Owed: check them as 32-bit binaries under amd64
+    WoW64 (the i386 kernel is being retired, its user mode is not); drop them if they are
+    i386-kernel-only.
+  - **FIXED 2026-12-12: amd64 dxdiag's page file read "21 MB used, 17592186044362 MB
+    available".** The C computes "available" as `ullTotalPageFile - ullTotalPhys`, which wraps
+    when there is no page file (the commit limit sits just under RAM). It now reports the commit
+    charge as Windows' dxdiag does (`ullAvailPageFile`).
   - **Both x86 arches:** My Computer draws both drives (C: and X:) with a red-X
     (disconnected) overlay.
-  - **Both x86 arches:** dxdiag names the machine "COMPUTERNAME", the literal placeholder.
+  - **FIXED 2026-12-12: dxdiag named the machine "COMPUTERNAME".** That was the live CD's
+    registry value itself (`hivesys.inf`, a placeholder setup replaces and the live CD never runs);
+    it is now "VIBEOS".
   - **Not a bug: the taskbar clock shows UTC on every arch.** The live CD's zone is Greenwich
     Standard Time, bias 0 (`boot/bootdata/hivesys.inf`); arm64 reads its RTC as UTC
     (`ExpRealTimeIsUniversal`), and QEMU's x86 CMOS holds UTC. So 21:38 EST shows as 2:38 AM.
