@@ -591,9 +591,7 @@ def _emit_cast_body(inner: Node, ty: str, _ptr: bool) -> tuple[str, str | None]:
     """`(ty)inner`, emitted with `ty` as the arithmetic context of `inner` (see _ARITH_CTX)."""
     itext, ity = _emit(inner)
     if ity in _OPTION_TYPES and ty not in _OPTION_TYPES:
-        return f"((core::mem::transmute::<{ity}, usize>({itext})) as {ty})", (
-            _PTR if _ptr else ty
-        )
+        return f"((core::mem::transmute::<{ity}, usize>({itext})) as {ty})", (_PTR if _ptr else ty)
     if inner.kind == "num":
         # Give the literal its C type: Rust infers it from the cast TARGET, so
         # `0x80000001 as LONG` is an out-of-range i32 literal (HKEY_CURRENT_USER), where C
