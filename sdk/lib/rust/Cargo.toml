@@ -1520,6 +1520,7 @@ members = [
     "l3codeca-rust",
     "msgsm32-rust",
     "msadp32-rust",
+    "imaadp32-rust",
 ]
 resolver = "2"
 

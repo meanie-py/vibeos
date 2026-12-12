@@ -1596,6 +1596,7 @@ dll/win32/ifmon/CMakeLists.txt	1	# ifmon.c # replaced by Rust (sdk/lib/rust/ifmo
 dll/win32/ifmon/CMakeLists.txt	1	# interface.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/interface.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# ip.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/ip.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# winsock.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/winsock.rs)
+dll/win32/imaadp32.acm/CMakeLists.txt	1	# imaadp32.c # replaced by Rust (sdk/lib/rust/imaadp32-rust/src/imaadp32/imaadp32.rs)
 dll/win32/imagehlp/CMakeLists.txt	1	# access.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/access.rs)
 dll/win32/imagehlp/CMakeLists.txt	1	# imagehlp_main.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/imagehlp_main.rs)
 dll/win32/imagehlp/CMakeLists.txt	1	# integrity.c # replaced by Rust (sdk/lib/rust/imagehlp-rust/src/imagehlp/integrity.rs)
