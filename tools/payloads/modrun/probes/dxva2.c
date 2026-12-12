@@ -423,8 +423,6 @@ static void manager_logic(void)
            IDirect3DDeviceManager9_GetVideoService(mgr, h2, &IID_IDirectXVideoProcessorService, (void **)&svc));
     printf("close invalid h2 hr=%08lx\n", IDirect3DDeviceManager9_CloseDeviceHandle(mgr, h2));
     printf("close h3 hr=%08lx\n", IDirect3DDeviceManager9_CloseDeviceHandle(mgr, h3));
-    hr = IDirect3DDeviceManager9_OpenDeviceHandle(mgr, &h);
-    printf("open after all closed hr=%08lx h %lu test hr=%08lx\n", hr, H(h), IDirect3DDeviceManager9_TestDevice(mgr, h));
     printf("mgr addref %lu release %lu\n", IDirect3DDeviceManager9_AddRef(mgr), IDirect3DDeviceManager9_Release(mgr));
     printf("mgr release %lu\n", IDirect3DDeviceManager9_Release(mgr));
     counts("after manager release");
@@ -507,7 +505,8 @@ static void stubs(void)
     }
 }
 
-/* The C's slot scan finds the closed handle 2, marks it open, then appends handle 4 anyway. */
+/* The C's slot scan finds the closed handle 2, marks it open, then appends handle 4 anyway;
+ * then the same after a reset, where the Rust's reused slot must not stay invalid. */
 static void reuse(void)
 {
     IDirect3DDeviceManager9 *mgr;
@@ -525,6 +524,12 @@ static void reuse(void)
     printf("slot 2 test hr=%08lx close hr=%08lx\n", IDirect3DDeviceManager9_TestDevice(mgr, (HANDLE)2),
            IDirect3DDeviceManager9_CloseDeviceHandle(mgr, (HANDLE)2));
     printf("slot 4 test hr=%08lx\n", IDirect3DDeviceManager9_TestDevice(mgr, (HANDLE)4));
+    /* A reset marks every slot invalid, closed ones included; a slot reused after it must be
+     * a fresh handle, not an invalid one. */
+    printf("reset hr=%08lx\n", IDirect3DDeviceManager9_ResetDevice(mgr, &fake_device, token));
+    printf("close h1 hr=%08lx\n", IDirect3DDeviceManager9_CloseDeviceHandle(mgr, h1));
+    printf("reopen after reset hr=%08lx h %lu\n", IDirect3DDeviceManager9_OpenDeviceHandle(mgr, &h4), H(h4));
+    printf("  test hr=%08lx\n", IDirect3DDeviceManager9_TestDevice(mgr, h4));
     printf("mgr release %lu\n", IDirect3DDeviceManager9_Release(mgr));
     counts("after reuse");
 }

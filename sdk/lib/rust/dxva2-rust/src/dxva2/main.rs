@@ -983,7 +983,11 @@ unsafe extern "system" fn device_manager_OpenDeviceHandle(iface: *mut IDirect3DD
         i = 0;
         while i < (*manager).count {
             if ((*(*manager).handles.add(i)).flags & (HANDLE_FLAG_OPEN as u32)) == 0 {
-                (*(*manager).handles.add(i)).flags |= HANDLE_FLAG_OPEN as u32;
+                // A reused slot is a NEW handle, as an appended one is (`flags = OPEN`): a
+                // ResetDevice marks every slot INVALID, closed ones too, and OR-ing OPEN in
+                // left a fresh handle reporting DXVA2_E_NEW_VIDEO_DEVICE.
+                (*(*manager).handles.add(i)).flags = HANDLE_FLAG_OPEN as u32;
+                (*(*manager).handles.add(i)).state_block = core::ptr::null_mut();
                 *hdevice = ULongToHandle!((i + 1) as ULONG) as HANDLE;
                 break;
             }
