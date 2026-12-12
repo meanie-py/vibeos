@@ -424,7 +424,7 @@ unsafe extern "C" fn debug_target_return_string(
     }
 
     if !buffer.is_null() && buffer_size != 0 {
-        dst_len = min(
+        dst_len = min!(
             len,
             buffer_size.wrapping_sub(1 as ::core::ffi::c_uint),
         );
@@ -456,7 +456,7 @@ unsafe extern "C" fn debug_target_get_module_machine(target: *mut target_process
         core::mem::size_of::<IMAGE_DOS_HEADER>() as SIZE_T,
         core::ptr::null_mut(),
     );
-    if dos.e_magic == IMAGE_DOS_SIGNATURE {
+    if dos.e_magic == (IMAGE_DOS_SIGNATURE as u16) {
         ReadProcessMemory(
             (*target).handle,
             (module as *const core::ffi::c_char)
@@ -481,7 +481,7 @@ unsafe extern "C" fn debug_target_get_module_timestamp(target: *mut target_proce
         core::mem::size_of::<IMAGE_DOS_HEADER>() as SIZE_T,
         core::ptr::null_mut::<ULONG_PTR>(),
     );
-    if dos.e_magic as ::core::ffi::c_int == IMAGE_DOS_SIGNATURE {
+    if dos.e_magic as ::core::ffi::c_int == (IMAGE_DOS_SIGNATURE as i32) {
         ReadProcessMemory(
             (*target).handle,
             (module as *const ::core::ffi::c_char)
@@ -524,7 +524,7 @@ unsafe extern "C" fn debug_target_init_modules_info(target: *mut target_process)
     }
 
     needed = 0 as DWORD;
-    EnumProcessModulesEx(
+    EnumProcessModulesEx!(
         (*target).handle,
         core::ptr::null_mut(),
         0 as DWORD,
@@ -538,23 +538,23 @@ unsafe extern "C" fn debug_target_init_modules_info(target: *mut target_process)
     count = ((needed as usize) / core::mem::size_of::<HMODULE>()) as u32;
 
     modules = calloc(
-        count as size_t,
-        core::mem::size_of::<HMODULE>() as size_t,
+        (count as size_t) as _,
+        (core::mem::size_of::<HMODULE>() as size_t) as _,
     ) as *mut HMODULE;
     if modules.is_null() {
         return E_OUTOFMEMORY;
     }
 
     (*target).modules.info = calloc(
-        count as size_t,
-        core::mem::size_of::<module_info>() as size_t,
+        (count as size_t) as _,
+        (core::mem::size_of::<module_info>() as size_t) as _,
     ) as *mut module_info;
     if (*target).modules.info.is_null() {
         free(modules as *mut core::ffi::c_void);
         return E_OUTOFMEMORY;
     }
 
-    if EnumProcessModulesEx(
+    if EnumProcessModulesEx!(
         (*target).handle,
         modules,
         (count as usize).wrapping_mul(core::mem::size_of::<HMODULE>()) as DWORD,
@@ -688,35 +688,35 @@ unsafe extern "C" fn impl_from_IDebugSystemObjects(mut iface: *mut IDebugSystemO
 unsafe extern "system" fn debugclient_QueryInterface(iface: *mut IDebugClient7, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut debug_client: *mut debug_client = impl_from_IDebugClient(iface);
 
-    if IsEqualIID(riid, &raw const IID_IDebugClient) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugClient2) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugClient3) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugClient4) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugClient5) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugClient6) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugClient7) != 0
-        || IsEqualIID(riid, &raw const IID_IUnknown) != 0
+    if IsEqualIID!(riid, &raw const IID_IDebugClient) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugClient2) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugClient3) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugClient4) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugClient5) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugClient6) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugClient7) != 0
+        || IsEqualIID!(riid, &raw const IID_IUnknown) != 0
     {
         *obj = iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IDebugDataSpaces) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_IDebugDataSpaces) != 0 {
         *obj = &raw mut (*debug_client).IDebugDataSpaces_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IDebugSymbols) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugSymbols2) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugSymbols3) != 0
+    } else if IsEqualIID!(riid, &raw const IID_IDebugSymbols) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugSymbols2) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugSymbols3) != 0
     {
         *obj = &raw mut (*debug_client).IDebugSymbols3_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IDebugControl4) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugControl3) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugControl2) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugControl) != 0
+    } else if IsEqualIID!(riid, &raw const IID_IDebugControl4) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugControl3) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugControl2) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugControl) != 0
     {
         *obj = &raw mut (*debug_client).IDebugControl4_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IDebugAdvanced3) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugAdvanced2) != 0
-        || IsEqualIID(riid, &raw const IID_IDebugAdvanced) != 0
+    } else if IsEqualIID!(riid, &raw const IID_IDebugAdvanced3) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugAdvanced2) != 0
+        || IsEqualIID!(riid, &raw const IID_IDebugAdvanced) != 0
     {
         *obj = &raw mut (*debug_client).IDebugAdvanced3_iface as *mut core::ffi::c_void;
-    } else if IsEqualIID(riid, &raw const IID_IDebugSystemObjects) != 0 {
+    } else if IsEqualIID!(riid, &raw const IID_IDebugSystemObjects) != 0 {
         *obj = &raw mut (*debug_client).IDebugSystemObjects_iface as *mut core::ffi::c_void;
     } else {
         WARN!("Unsupported interface %s.\n", debugstr_guid(riid));
@@ -890,7 +890,7 @@ unsafe extern "system" fn debugclient_AttachProcess(iface: *mut IDebugClient7, s
         return E_NOTIMPL;
     }
 
-    process = calloc(1 as size_t, core::mem::size_of::<target_process>() as size_t) as *mut target_process;
+    process = calloc((1 as size_t) as _, (core::mem::size_of::<target_process>() as size_t) as _) as *mut target_process;
     if process.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -1203,7 +1203,7 @@ unsafe extern "system" fn debugclient_AddDumpInformationFile(
     infofile: *const i8,
     r#type: ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %s, %lu.\n", iface, debugstr_a(infofile), type);
+    FIXME!("%p, %s, %lu.\n", iface, debugstr_a(infofile), r#type);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugclient_EndProcessServer(
@@ -1314,7 +1314,7 @@ unsafe extern "system" fn debugclient_AddDumpInformationFileWide(
     handle: ULONG64,
     r#type: ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %s, %s, %lu.\n", iface, debugstr_w(filename), wine_dbgstr_longlong(handle), type);
+    FIXME!("%p, %s, %s, %lu.\n", iface, debugstr_w(filename), wine_dbgstr_longlong(handle), r#type);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugclient_GetNumberDumpFiles(
@@ -1333,7 +1333,7 @@ unsafe extern "system" fn debugclient_GetDumpFile(
     handle: *mut ULONG64,
     r#type: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %lu, %p, %lu, %p, %p, %p.\n", iface, index, buffer, buf_size, name_size, handle, type);
+    FIXME!("%p, %lu, %p, %lu, %p, %p, %p.\n", iface, index, buffer, buf_size, name_size, handle, r#type);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugclient_GetDumpFileWide(
@@ -1345,7 +1345,7 @@ unsafe extern "system" fn debugclient_GetDumpFileWide(
     handle: *mut ULONG64,
     r#type: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %lu, %p, %lu, %p, %p, %p.\n", iface, index, buffer, buf_size, name_size, handle, type);
+    FIXME!("%p, %lu, %p, %lu, %p, %p, %p.\n", iface, index, buffer, buf_size, name_size, handle, r#type);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugclient_AttachKernelWide(
@@ -1614,16 +1614,16 @@ unsafe extern "system" fn debugclient_SetClientContext(
 
 unsafe extern "system" fn debugdataspaces_QueryInterface(iface: *mut IDebugDataSpaces, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let debug_client: *mut debug_client = impl_from_IDebugDataSpaces(iface);
-    return IUnknown_QueryInterface(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface), riid, obj);
+    return IUnknown_QueryInterface((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast(), riid, obj);
 }
 unsafe extern "system" fn debugdataspaces_AddRef(iface: *mut IDebugDataSpaces) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugDataSpaces(iface);
-    return IUnknown_AddRef(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_AddRef((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 
 unsafe extern "system" fn debugdataspaces_Release(iface: *mut IDebugDataSpaces) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugDataSpaces(iface);
-    return IUnknown_Release(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_Release((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 
 unsafe extern "system" fn debugdataspaces_ReadVirtual(iface: *mut IDebugDataSpaces, offset: ULONG64, buffer: *mut core::ffi::c_void, buffer_size: ULONG, read_len: *mut ULONG) -> HRESULT {
@@ -1765,7 +1765,7 @@ unsafe extern "system" fn debugdataspaces_ReadIo(
     buffer_size: ULONG,
     read_len: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %lu, %lu, %lu, %s, %p, %lu, %p stub.\n", iface, type, bus_number, address_space, wine_dbgstr_longlong(offset), buffer, buffer_size, read_len);
+    FIXME!("%p, %lu, %lu, %lu, %s, %p, %lu, %p stub.\n", iface, r#type, bus_number, address_space, wine_dbgstr_longlong(offset), buffer, buffer_size, read_len);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugdataspaces_WriteIo(
@@ -1778,7 +1778,7 @@ unsafe extern "system" fn debugdataspaces_WriteIo(
     buffer_size: ULONG,
     written: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %lu, %lu, %lu, %s, %p, %lu, %p stub.\n", iface, type, bus_number, address_space, wine_dbgstr_longlong(offset), buffer, buffer_size, written);
+    FIXME!("%p, %lu, %lu, %lu, %s, %p, %lu, %p stub.\n", iface, r#type, bus_number, address_space, wine_dbgstr_longlong(offset), buffer, buffer_size, written);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugdataspaces_ReadMsr(
@@ -1853,16 +1853,16 @@ unsafe extern "system" fn debugdataspaces_ReadProcessorSystemData(
 
 unsafe extern "system" fn debugsymbols_QueryInterface(iface: *mut IDebugSymbols3, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let debug_client: *mut debug_client = impl_from_IDebugSymbols3(iface);
-    return IUnknown_QueryInterface(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface), riid, obj);
+    return IUnknown_QueryInterface((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast(), riid, obj);
 }
 unsafe extern "system" fn debugsymbols_AddRef(iface: *mut IDebugSymbols3) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugSymbols3(iface);
-    return IUnknown_AddRef(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_AddRef((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 
 unsafe extern "system" fn debugsymbols_Release(iface: *mut IDebugSymbols3) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugSymbols3(iface);
-    return IUnknown_Release(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_Release((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 unsafe extern "system" fn debugsymbols_GetSymbolOptions(
     iface: *mut IDebugSymbols3,
@@ -2453,7 +2453,7 @@ unsafe extern "system" fn debugsymbols_GetModuleVersionInformation(iface: *mut I
             }
 
             if !buffer.is_null() && buffer_size != 0 {
-                let mut dst_len: ::core::ffi::c_uint = min(size as ULONG, buffer_size) as ::core::ffi::c_uint;
+                let mut dst_len: ::core::ffi::c_uint = min!(size as ULONG, buffer_size) as ::core::ffi::c_uint;
                 if dst_len != 0 {
                     memcpy(buffer, ptr, dst_len as usize);
                 }
@@ -3206,17 +3206,17 @@ unsafe extern "system" fn debugsymbols_GetSourceEntryBySourceEntry(
 
 unsafe extern "system" fn debugcontrol_QueryInterface(iface: *mut IDebugControl4, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let debug_client: *mut debug_client = impl_from_IDebugControl4(iface);
-    return IUnknown_QueryInterface(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface), riid, obj);
+    return IUnknown_QueryInterface((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast(), riid, obj);
 }
 
 unsafe extern "system" fn debugcontrol_AddRef(iface: *mut IDebugControl4) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugControl4(iface);
-    return IUnknown_AddRef(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_AddRef((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 
 unsafe extern "system" fn debugcontrol_Release(iface: *mut IDebugControl4) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugControl4(iface);
-    return IUnknown_Release(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_Release((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 unsafe extern "system" fn debugcontrol_GetInterrupt(iface: *mut IDebugControl4) -> HRESULT {
     FIXME!("%p stub.\n", iface);
@@ -3514,7 +3514,7 @@ unsafe extern "system" fn debugcontrol_GetActualProcessorType(
     iface: *mut IDebugControl4,
     r#type: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %p stub.\n", iface, type);
+    FIXME!("%p, %p stub.\n", iface, r#type);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_GetExecutingProcessorType(iface: *mut IDebugControl4, type_0: *mut ULONG) -> HRESULT {
@@ -3650,21 +3650,21 @@ unsafe extern "system" fn debugcontrol_GetProcessorTypeNames(
     abbrev_name_buffer_size: ULONG,
     abbrev_name_size: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %lu, %p, %lu, %p, %p, %lu, %p stub.\n", iface, type, full_name, full_name_buffer_size, full_name_size, abbrev_name, abbrev_name_buffer_size, abbrev_name_size);
+    FIXME!("%p, %lu, %p, %lu, %p, %p, %lu, %p stub.\n", iface, r#type, full_name, full_name_buffer_size, full_name_size, abbrev_name, abbrev_name_buffer_size, abbrev_name_size);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_GetEffectiveProcessorType(
     iface: *mut IDebugControl4,
     r#type: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %p stub.\n", iface, type);
+    FIXME!("%p, %p stub.\n", iface, r#type);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_SetEffectiveProcessorType(
     iface: *mut IDebugControl4,
     r#type: ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %lu stub.\n", iface, type);
+    FIXME!("%p, %lu stub.\n", iface, r#type);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_GetExecutionStatus(
@@ -3868,7 +3868,7 @@ unsafe extern "system" fn debugcontrol_AddBreakpoint(
     desired_id: ULONG,
     bp: *mut *mut IDebugBreakpoint,
 ) -> HRESULT {
-    FIXME!("%p, %lu, %lu, %p stub.\n", iface, type, desired_id, bp);
+    FIXME!("%p, %lu, %lu, %p stub.\n", iface, r#type, desired_id, bp);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_RemoveBreakpoint(
@@ -4066,7 +4066,7 @@ unsafe extern "system" fn debugcontrol_WaitForEvent(iface: *mut IDebugControl4, 
             access |= PROCESS_SUSPEND_RESUME as DWORD;
         }
 
-        (*target).handle = OpenProcess(access, FALSE, (*target).pid as DWORD);
+        (*target).handle = OpenProcess(access, (FALSE) as BOOL, (*target).pid as DWORD);
         if (*target).handle.is_null() {
             WARN!("Failed to get process handle for pid %#x.\n", (*target).pid);
             return E_UNEXPECTED;
@@ -4098,7 +4098,7 @@ unsafe extern "system" fn debugcontrol_GetLastEventInformation(
     desc_size: ULONG,
     desc_used: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %p, %p, %p, %p, %lu, %p, %p, %lu, %p stub.\n", iface, type, pid, tid, extra_info, extra_info_size, extra_info_used, description, desc_size, desc_used);
+    FIXME!("%p, %p, %p, %p, %p, %lu, %p, %p, %lu, %p stub.\n", iface, r#type, pid, tid, extra_info, extra_info_size, extra_info_used, description, desc_size, desc_used);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_GetCurrentTimeDate(
@@ -4412,7 +4412,7 @@ unsafe extern "system" fn debugcontrol_GetProcessorTypeNamesWide(
     abbrevname_buffer_size: ULONG,
     abbrevname_size: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %lu, %p, %lu, %p, %p, %lu, %p stub.\n", iface, type, fullname, fullname_buffer_size, fullname_size, abbrevname, abbrevname_buffer_size, abbrevname_size);
+    FIXME!("%p, %lu, %p, %lu, %p, %p, %lu, %p stub.\n", iface, r#type, fullname, fullname_buffer_size, fullname_size, abbrevname, abbrevname_buffer_size, abbrevname_size);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_GetTextMacroWide(
@@ -4483,7 +4483,7 @@ unsafe extern "system" fn debugcontrol_AddBreakpoint2(
     desired_id: ULONG,
     bp: *mut PDEBUG_BREAKPOINT2,
 ) -> HRESULT {
-    FIXME!("%p, %lu, %lu, %p stub.\n", iface, type, desired_id, bp);
+    FIXME!("%p, %lu, %lu, %p stub.\n", iface, r#type, desired_id, bp);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_RemoveBreakpoint2(
@@ -4604,7 +4604,7 @@ unsafe extern "system" fn debugcontrol_GetLastEventInformationWide(
     desc_size: ULONG,
     desc_used: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %p, %p, %p, %p, %lu, %p, %p, %lu, %p stub.\n", iface, type, processid, threadid, extra_info, extra_info_size, extra_info_used, desc, desc_size, desc_used);
+    FIXME!("%p, %p, %p, %p, %p, %lu, %p, %p, %lu, %p stub.\n", iface, r#type, processid, threadid, extra_info, extra_info_size, extra_info_used, desc, desc_size, desc_used);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_GetTextReplacementWide(
@@ -4766,7 +4766,7 @@ unsafe extern "system" fn debugcontrol_GetStoredEventInformation(
     extra_info_size: ULONG,
     extra_info_used: *mut ULONG,
 ) -> HRESULT {
-    FIXME!("%p, %p, %p, %p, %p, %lu, %p, %p, %lu, %p stub.\n", iface, type, processid, threadid, context, context_size, context_used, extra_info, extra_info_size, extra_info_used);
+    FIXME!("%p, %p, %p, %p, %p, %lu, %p, %p, %lu, %p stub.\n", iface, r#type, processid, threadid, context, context_size, context_used, extra_info, extra_info_size, extra_info_used);
     E_NOTIMPL
 }
 unsafe extern "system" fn debugcontrol_GetManagedStatus(
@@ -4801,15 +4801,15 @@ unsafe extern "system" fn debugcontrol_ResetManagedStatus(
 
 unsafe extern "system" fn debugadvanced_QueryInterface(iface: *mut IDebugAdvanced3, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let debug_client: *mut debug_client = impl_from_IDebugAdvanced3(iface);
-    return IUnknown_QueryInterface(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface), riid, obj);
+    return IUnknown_QueryInterface((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast(), riid, obj);
 }
 unsafe extern "system" fn debugadvanced_AddRef(iface: *mut IDebugAdvanced3) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugAdvanced3(iface);
-    return IUnknown_AddRef(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_AddRef((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 unsafe extern "system" fn debugadvanced_Release(iface: *mut IDebugAdvanced3) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugAdvanced3(iface);
-    return IUnknown_Release(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_Release((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 unsafe extern "system" fn debugadvanced_GetThreadContext(
     iface: *mut IDebugAdvanced3,
@@ -4942,16 +4942,16 @@ unsafe extern "system" fn debugadvanced_GetSymbolInformationWide(
 
 unsafe extern "system" fn debugsystemobjects_QueryInterface(iface: *mut IDebugSystemObjects, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let debug_client: *mut debug_client = impl_from_IDebugSystemObjects(iface);
-    return IUnknown_QueryInterface(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface), riid, obj);
+    return IUnknown_QueryInterface((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast(), riid, obj);
 }
 
 unsafe extern "system" fn debugsystemobjects_AddRef(iface: *mut IDebugSystemObjects) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugSystemObjects(iface);
-    return IUnknown_AddRef(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_AddRef((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 unsafe extern "system" fn debugsystemobjects_Release(iface: *mut IDebugSystemObjects) -> ULONG {
     let debug_client: *mut debug_client = impl_from_IDebugSystemObjects(iface);
-    return IUnknown_Release(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    return IUnknown_Release((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 }
 unsafe extern "system" fn debugsystemobjects_GetEventThread(
     iface: *mut IDebugSystemObjects,
@@ -5184,7 +5184,7 @@ pub unsafe extern "system" fn DebugCreate(riid: REFIID, obj: *mut *mut core::ffi
 
     TRACE!("%s, %p.\n", debugstr_guid(riid as *const _), obj);
 
-    debug_client = calloc(1, core::mem::size_of::<debug_client>()) as *mut debug_client;
+    debug_client = calloc(1, (core::mem::size_of::<debug_client>()) as _) as *mut debug_client;
     if debug_client.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -5198,8 +5198,8 @@ pub unsafe extern "system" fn DebugCreate(riid: REFIID, obj: *mut *mut core::ffi
     (*debug_client).refcount = 1;
     list_init(core::ptr::addr_of_mut!((*debug_client).targets));
 
-    hr = IUnknown_QueryInterface(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface), riid, obj);
-    IUnknown_Release(core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface));
+    hr = IUnknown_QueryInterface((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast(), riid, obj);
+    IUnknown_Release((core::ptr::addr_of_mut!((*debug_client).IDebugClient_iface)).cast());
 
     return hr;
 }

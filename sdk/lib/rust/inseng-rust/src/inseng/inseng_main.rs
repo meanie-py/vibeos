@@ -182,10 +182,10 @@ unsafe extern "system" fn downloadcb_QueryInterface(
 ) -> HRESULT {
     let mut This: *mut downloadcb = impl_from_IBindStatusCallback(iface);
 
-    if IsEqualGUID!(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         WINE_TRACE!("(%p)->(IID_IUnknown %p)\n", This, ppv);
         *ppv = &raw mut (*This).IBindStatusCallback_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(&raw const IID_IBindStatusCallback, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IBindStatusCallback, riid) != false {
         WINE_TRACE!("(%p)->(IID_IBindStatusCallback %p)\n", This, ppv);
         *ppv = &raw mut (*This).IBindStatusCallback_iface as *mut core::ffi::c_void;
     } else {
@@ -246,8 +246,8 @@ unsafe extern "system" fn downloadcb_OnLowResource(
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: u32 = __WINE_DBCL_FIXME;
         ros_dbg_log(
-            __dbcl,
-            __dbch as *mut core::ffi::c_void,
+            (__dbcl) as __wine_debug_class,
+            (__dbch as *mut core::ffi::c_void).cast(),
             b"dll/win32/inseng/inseng_main.c\0"
                 .as_ptr() as *const core::ffi::c_char,
             b"downloadcb_OnLowResource\0".as_ptr() as *const core::ffi::c_char,
@@ -321,7 +321,7 @@ unsafe extern "system" fn downloadcb_OnStopBinding(iface: *mut IBindStatusCallba
             (*This).hr = E_FAIL;
             break 'done;
         }
-        if CopyFileW((*This).cache_file as LPCWSTR, (*This).file_name as LPCWSTR, FALSE) != 0 {
+        if CopyFileW((*This).cache_file as LPCWSTR, (*This).file_name as LPCWSTR, (FALSE) as BOOL) != 0 {
             (*This).hr = S_OK;
         } else {
             ERR!("CopyFile failed: %u\n", GetLastError());
@@ -356,7 +356,7 @@ unsafe extern "system" fn downloadcb_OnObjectAvailable(iface: *mut IBindStatusCa
 
 unsafe extern "C" fn downloadcb_create(engine: *mut InstallEngine, event: HANDLE, file_name: *mut ::core::ffi::c_char, id: *mut ::core::ffi::c_char, display: *mut ::core::ffi::c_char, dl_size: DWORD, callback: *mut *mut downloadcb) -> HRESULT {
     let mut cb: *mut downloadcb;
-    cb = heap_alloc_zero(::core::mem::size_of::<downloadcb>() as SIZE_T) as *mut downloadcb;
+    cb = heap_alloc_zero((::core::mem::size_of::<downloadcb>() as SIZE_T) as _) as *mut downloadcb;
     if cb.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -385,13 +385,13 @@ unsafe extern "C" fn downloadcb_create(engine: *mut InstallEngine, event: HANDLE
 unsafe extern "system" fn InstallEngine_QueryInterface(iface: *mut IInstallEngine2, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut InstallEngine = impl_from_IInstallEngine2(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IInstallEngine2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IInstallEngine), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IInstallEngine), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IInstallEngine2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IInstallEngine2), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IInstallEngine2), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IInstallEngine2_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IInstallEngineTiming), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IInstallEngineTiming), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IInstallEngineTiming_iface) as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -454,7 +454,7 @@ unsafe extern "C" fn calc_sizes(enum_comp: *mut IEnumCifComponents, operation: D
         }
 
         /* FIXME: handle install options and find out the default options*/
-        if operation == OP_DOWNLOAD && ICifComponent_IsComponentDownloaded(comp) == S_FALSE {
+        if operation == (OP_DOWNLOAD as DWORD) && ICifComponent_IsComponentDownloaded(comp) == S_FALSE {
             download = ICifComponent_GetDownloadSize(comp);
         }
         /*
@@ -488,10 +488,10 @@ unsafe extern "C" fn get_next_component(
         }
 
         /* FIXME: handle install options and find out the default options*/
-        if operation == OP_DOWNLOAD && ICifComponent_IsComponentDownloaded(comp) != S_FALSE {
+        if operation == (OP_DOWNLOAD as DWORD) && ICifComponent_IsComponentDownloaded(comp) != S_FALSE {
             continue;
         }
-        if operation == OP_INSTALL && ICifComponent_IsComponentInstalled(comp) != S_FALSE {
+        if operation == (OP_INSTALL as DWORD) && ICifComponent_IsComponentInstalled(comp) != (S_FALSE) as u32 {
             continue;
         }
 
@@ -529,7 +529,7 @@ unsafe extern "C" fn get_url(
     loop {
         size *= 2 as ::core::ffi::c_int;
         heap_free(url_temp as *mut ::core::ffi::c_void);
-        url_temp = heap_alloc(size as SIZE_T) as *mut ::core::ffi::c_char;
+        url_temp = heap_alloc((size as SIZE_T) as _) as *mut ::core::ffi::c_char;
         if url_temp.is_null() {
             return E_OUTOFMEMORY as HRESULT;
         }
@@ -551,7 +551,7 @@ unsafe extern "C" fn combine_url(mut baseurl: *mut ::core::ffi::c_char, mut url:
     let mut len_base: ::core::ffi::c_int = strlen(baseurl) as ::core::ffi::c_int;
     let mut len_url: ::core::ffi::c_int = strlen(url) as ::core::ffi::c_int;
     let mut combined: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
-    combined = heap_alloc((len_base + len_url + 2) as SIZE_T) as *mut ::core::ffi::c_char;
+    combined = heap_alloc(((len_base + len_url + 2) as SIZE_T) as _) as *mut ::core::ffi::c_char;
     if combined.is_null() {
         return ::core::ptr::null_mut::<::core::ffi::c_char>();
     }
@@ -647,8 +647,8 @@ unsafe extern "C" fn download_url(
 
     event = CreateEventW(
         core::ptr::null_mut(),
-        TRUE,
-        FALSE,
+        (TRUE) as BOOL,
+        (FALSE) as BOOL,
         core::ptr::null_mut(),
     );
     if event.is_null() {
@@ -778,17 +778,17 @@ unsafe extern "C" fn process_component(This: *mut InstallEngine, comp: *mut ICif
     let mut size_dl: DWORD = 0;
     let mut size_install: DWORD = 0;
     let mut phase: DWORD = 0;
-    let mut display: [::core::ffi::c_char; MAX_DISPLAYNAME_LENGTH + 1] =
-        [0; MAX_DISPLAYNAME_LENGTH + 1];
-    let mut id: [::core::ffi::c_char; MAX_ID_LENGTH + 1] =
-        [0; MAX_ID_LENGTH + 1];
+    let mut display: [::core::ffi::c_char; (MAX_DISPLAYNAME_LENGTH + 1) as _] =
+        [0; (MAX_DISPLAYNAME_LENGTH + 1) as _];
+    let mut id: [::core::ffi::c_char; (MAX_ID_LENGTH + 1) as _] =
+        [0; (MAX_ID_LENGTH + 1) as _];
     let mut hr: HRESULT = 0;
     let mut i: ::core::ffi::c_int = 0;
 
     hr = ICifComponent_GetID(
         comp,
         core::ptr::addr_of_mut!(id) as *mut ::core::ffi::c_char,
-        core::mem::size_of::<[::core::ffi::c_char; MAX_ID_LENGTH + 1]>() as DWORD,
+        core::mem::size_of::<[::core::ffi::c_char; (MAX_ID_LENGTH + 1) as _]>() as DWORD,
     );
     if hr < 0 {
         return hr;
@@ -797,13 +797,13 @@ unsafe extern "C" fn process_component(This: *mut InstallEngine, comp: *mut ICif
     hr = ICifComponent_GetDescription(
         comp,
         core::ptr::addr_of_mut!(display) as *mut ::core::ffi::c_char,
-        core::mem::size_of::<[::core::ffi::c_char; MAX_DISPLAYNAME_LENGTH + 1]>() as DWORD,
+        core::mem::size_of::<[::core::ffi::c_char; (MAX_DISPLAYNAME_LENGTH + 1) as _]>() as DWORD,
     );
     if hr < 0 {
         return hr;
     }
 
-    size_dl = if (*This).thread.operation == OP_DOWNLOAD {
+    size_dl = if (*This).thread.operation == (OP_DOWNLOAD as DWORD) {
         ICifComponent_GetDownloadSize(comp)
     } else {
         0
@@ -836,7 +836,7 @@ unsafe extern "C" fn process_component(This: *mut InstallEngine, comp: *mut ICif
     }
 
     'done: {
-        if (*This).thread.operation == OP_DOWNLOAD {
+        if (*This).thread.operation == (OP_DOWNLOAD as DWORD) {
             i = 0;
             loop {
                 let mut flags: DWORD = 0;
@@ -897,7 +897,7 @@ unsafe extern "C" fn process_component(This: *mut InstallEngine, comp: *mut ICif
                 i += 1;
             }
 
-            component_set_downloaded(comp, TRUE);
+            component_set_downloaded(comp, (TRUE) as BOOL);
             phase = INSTALLSTATUS_DOWNLOADFINISHED;
         } else {
             FIXME!("Installation not yet implemented\n");
@@ -1002,7 +1002,7 @@ unsafe extern "C" fn start_installation(This: *mut InstallEngine, operation: DWO
         thread = CreateThread(
             core::ptr::null_mut(),
             0,
-            Some(thread_installation as unsafe extern "C" fn(LPVOID) -> DWORD),
+            Some(thread_installation),
             This as PVOID,
             0,
             core::ptr::null_mut(),
@@ -1271,7 +1271,7 @@ unsafe extern "system" fn InstallEngine_Suspend(iface: *mut IInstallEngine2) -> 
 
     if (*__wine_dbch___default).flags as i32 & ((1 as i32) << __WINE_DBCL_FIXME as i32) != 0 {
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
+        let __dbcl: __wine_debug_class = (__WINE_DBCL_FIXME) as __wine_debug_class;
         ros_dbg_log(
             __dbcl,
             __dbch,
@@ -1359,7 +1359,7 @@ unsafe extern "system" fn InstallEngineTiming_GetInstallProgress(iface: *mut IIn
         TRACE!("(%p)->(%p): semi-stub\n", This, progress);
     }
 
-    (*progress).dwDownloadKBRemaining = max((*This).thread.download_size, (*This).thread.downloaded_kb).wrapping_sub((*This).thread.downloaded_kb);
+    (*progress).dwDownloadKBRemaining = max!((*This).thread.download_size, (*This).thread.downloaded_kb).wrapping_sub((*This).thread.downloaded_kb);
 
     elapsed = GetTickCount64().wrapping_sub((*This).thread.download_start);
     if (*This).thread.download_start != 0 && (*This).thread.downloaded_kb != 0 && elapsed > 100 as ULONGLONG {
@@ -1380,10 +1380,10 @@ unsafe extern "system" fn InstallEngineTiming_GetInstallProgress(iface: *mut IIn
 unsafe extern "system" fn ClassFactory_QueryInterface(iface: *mut IClassFactory, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppv = core::ptr::null_mut();
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         WINE_TRACE!("(%p)->(IID_IUnknown %p)\n", iface, ppv);
         *ppv = iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IClassFactory), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IClassFactory), riid) != false {
         WINE_TRACE!("(%p)->(IID_IClassFactory %p)\n", iface, ppv);
         *ppv = iface as *mut core::ffi::c_void;
     }
@@ -1417,7 +1417,7 @@ unsafe extern "system" fn InstallEngineCF_CreateInstance(
     let mut engine: *mut InstallEngine = ::core::ptr::null_mut::<InstallEngine>();
     let mut hres: HRESULT = 0;
     WINE_TRACE!("(%p %s %p)\n", outer, debugstr_guid(riid as *const _GUID), ppv);
-    engine = heap_alloc_zero(core::mem::size_of::<InstallEngine>() as SIZE_T)
+    engine = heap_alloc_zero((core::mem::size_of::<InstallEngine>() as SIZE_T) as _)
         as *mut InstallEngine;
     if engine.is_null() {
         return E_OUTOFMEMORY;
@@ -1440,12 +1440,12 @@ pub unsafe extern "system" fn DllMain(mut hInstDLL: HINSTANCE, mut fdwReason: DW
         }
         _ => {}
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DllGetClassObject(rclsid: *const CLSID, iid: *const IID, ppv: *mut LPVOID) -> HRESULT {
-    if IsEqualGUID!(rclsid, core::ptr::addr_of!(CLSID_InstallEngine)) != 0 {
+    if IsEqualGUID!(rclsid, core::ptr::addr_of!(CLSID_InstallEngine)) != false {
         return IClassFactory_QueryInterface(core::ptr::addr_of_mut!(InstallEngineCF), iid, ppv);
     }
 
@@ -1476,12 +1476,12 @@ pub unsafe extern "system" fn CheckTrustEx(
     e: LPVOID,
 ) -> BOOL {
     FIXME!("%p %p %p %p %p\n", a, b, c, d, e );
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn DllInstall(bInstall: BOOL, cmdline: LPCWSTR) -> HRESULT {
-    FIXME!("(%s, %s): stub\n", bInstall ? "TRUE" : "FALSE", debugstr_w(cmdline));
+    FIXME!("(%s, %s): stub\n", if bInstall != 0 { c"TRUE".as_ptr() } else { c"FALSE".as_ptr() }, debugstr_w(cmdline));
     S_OK
 }
 

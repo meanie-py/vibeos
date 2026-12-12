@@ -110,6 +110,26 @@ extern "C" {
 // ==== end port variadic ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
+pub const __WINE_DBCL_FIXME: __wine_debug_class = __wine_debug_class___WINE_DBCL_FIXME; // island enum // gen:f2b6a937ca05
+pub const __WINE_DBCL_TRACE: __wine_debug_class = __wine_debug_class___WINE_DBCL_TRACE; // island enum // gen:344450ff492f
+extern "C" {
+    pub fn calloc(arg1: ::core::ffi::c_uint, arg2: ::core::ffi::c_uint) -> *mut ::core::ffi::c_void; // msvcrt-sys/src/bindgen_i386.rs // gen:d3193c100ce5
+    pub fn free(p: *mut c_void); // activeds-rust/src/prelude.rs // gen:0ad441c3c230
+    pub fn malloc(size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:86a212c6fd14
+}
+extern "system" {
+    pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
+    pub fn GetFileVersionInfoA(arg1: LPCSTR, arg2: DWORD, arg3: DWORD, arg4: PVOID) -> BOOL; // recyclebin-rust/src/types_i386.rs // gen:64ba2ffe7cd0
+    pub fn GetFileVersionInfoSizeA(arg1: LPCSTR, arg2: PDWORD) -> DWORD; // recyclebin-rust/src/types_i386.rs // gen:5fbc18662132
+    pub fn GetLastError() -> DWORD; // aclui-rust/src/types_i386.rs // gen:50e246193424
+    pub fn GetModuleFileNameExA(hProcess: HANDLE, hModule: HMODULE, lpFilename: LPSTR, nSize: DWORD,) -> DWORD; // psapi-rust/src/psapi/psapi.rs // gen:e131e35f95f1
+    pub fn GetModuleInformation( arg1: HANDLE, arg2: HMODULE, arg3: LPMODULEINFO, arg4: DWORD, ) -> BOOL; // dbghelp-rust/src/prelude.rs // gen:58779d1a2e8a
+    pub fn IsWow64Process(arg1: HANDLE, arg2: PBOOL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:6144d25fd435
+    pub fn OpenProcess(arg1: DWORD, arg2: BOOL, arg3: DWORD) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:1a246a26c648
+    pub fn ReadProcessMemory( arg1: HANDLE, arg2: LPCVOID, arg3: LPVOID, arg4: SIZE_T, arg5: PSIZE_T, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:76ecc9030e29
+    pub fn SetLastError(arg1: DWORD); // aclui-rust/src/types_i386.rs // gen:08f4ac87288b
+    pub fn VerQueryValueA(arg1: LPCVOID, arg2: LPCSTR, arg3: *mut LPVOID, arg4: PUINT) -> BOOL; // recyclebin-rust/src/types_i386.rs // gen:1f9b0dc6f42f
+}
 // ==== end port resolve ====
 pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
 pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCbLengthW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
@@ -127,6 +147,9 @@ pub type PWINDBG_EXTENSION_APIS64 = *mut _WINDBG_EXTENSION_APIS64;
 // ==== end port local types ====
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
+extern "C" {
+    pub fn strlen(_Str: *const ::core::ffi::c_char) -> size_t; // dbgeng.c
+}
 // ==== end port externs ====
 
 // ==== port resolve: wine debug channels (generated) ====
@@ -137,3 +160,37 @@ pub static mut __wine_dbch_dbgeng: __wine_debug_channel = __wine_debug_channel {
 pub static mut __wine_dbch___default: *mut __wine_debug_channel =
     unsafe { &raw mut __wine_dbch_dbgeng };
 // ==== end wine debug channels ====
+
+// ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp(((($p0) as *const _) as _), ((($p1) as *const _) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:bbd416b25dcd
+#[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
+pub const DEBUG_INVALID_OFFSET: ULONG64 = (((-(1 as c_int))) as ULONG64); // gen:ccc480cde85a
+pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
+pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+pub const E_UNEXPECTED: HRESULT = ((0x8000FFFFu32) as HRESULT); // gen:c1fe647c5e73
+#[inline] // gen:6ad0b58c268c
+pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:38acc17a31e7
+pub unsafe fn IUnknown_QueryInterface(This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:aa234a85a98a
+pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
+pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
+pub use crate::{IsEqualIID, min};
+// ==== end SDK header macros ====
+
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
+// dll/win32/dbgeng/dbgeng.c:41: #define EnumProcessModulesEx(a, b, c, d, e) EnumProcessModules(a, b, c, d) // gen:32353e2755f9
+#[allow(unused_macros)]
+macro_rules! EnumProcessModulesEx {
+    ($a:expr, $b:expr, $c:expr, $d:expr, $e:expr $(,)?) => {
+        (EnumProcessModules($a, $b, $c, $d))
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use EnumProcessModulesEx;
+// ==== end port macros ====

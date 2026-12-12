@@ -664,7 +664,7 @@ unsafe extern "system" fn component_SetCurrentPriority(
 unsafe extern "system" fn enum_components_QueryInterface(iface: *mut IEnumCifComponents, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut ciffenum_components = impl_from_IEnumCifComponents(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IEnumCifComponents_iface) as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -736,7 +736,7 @@ unsafe extern "system" fn enum_components_Reset(iface: *mut IEnumCifComponents) 
 
 unsafe extern "C" fn enum_components_create(mut file: *mut ICifFile, mut start: *mut list, mut group_id: *mut ::core::ffi::c_char, mut iface: *mut *mut IEnumCifComponents) -> HRESULT {
     let mut enumerator: *mut ciffenum_components = ::core::ptr::null_mut::<ciffenum_components>();
-    enumerator = heap_alloc_zero(core::mem::size_of::<ciffenum_components>() as SIZE_T) as *mut ciffenum_components;
+    enumerator = heap_alloc_zero((core::mem::size_of::<ciffenum_components>() as SIZE_T) as _) as *mut ciffenum_components;
     if enumerator.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -754,7 +754,7 @@ unsafe extern "C" fn enum_components_create(mut file: *mut ICifFile, mut start: 
 unsafe extern "system" fn enum_groups_QueryInterface(iface: *mut IEnumCifGroups, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut ciffenum_groups = impl_from_IEnumCifGroups(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IEnumCifGroups_iface) as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -821,7 +821,7 @@ unsafe extern "C" fn enum_groups_create(
 ) -> HRESULT {
     let mut enumerator: *mut ciffenum_groups = core::ptr::null_mut::<ciffenum_groups>();
 
-    enumerator = heap_alloc_zero(core::mem::size_of::<ciffenum_groups>() as SIZE_T)
+    enumerator = heap_alloc_zero((core::mem::size_of::<ciffenum_groups>() as SIZE_T) as _)
         as *mut ciffenum_groups;
     if enumerator.is_null() {
         return E_OUTOFMEMORY;
@@ -842,9 +842,9 @@ unsafe extern "C" fn enum_groups_create(
 unsafe extern "system" fn ciffile_QueryInterface(iface: *mut ICifFile, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut ciffile = impl_from_ICiffile(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).ICifFile_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_ICifFile), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_ICifFile), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).ICifFile_iface) as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -1012,13 +1012,13 @@ unsafe extern "C" fn copy_string(
 ) -> BOOL {
     if source.is_null() {
         *dest = ::core::ptr::null_mut::<::core::ffi::c_char>();
-        return TRUE;
+        return (TRUE) as BOOL;
     }
     *dest = strdupA(source);
     if dest.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn section_get_str(mut inf_sec: *mut inf_section, mut key: *const core::ffi::c_char, mut value: *mut *mut core::ffi::c_char, mut def: *const core::ffi::c_char) -> BOOL {
@@ -1031,10 +1031,10 @@ unsafe extern "C" fn section_get_str(mut inf_sec: *mut inf_section, mut key: *co
 
     *value = inf_value_get_value(inf_val);
     if (*value).is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn next_part(str: *mut *mut ::core::ffi::c_char, strip_quotes: BOOL) -> *mut ::core::ffi::c_char {
@@ -1066,13 +1066,13 @@ unsafe extern "C" fn value_get_str_field(
 
     line = inf_value_get_value(inf_val);
     if line.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     str = line;
     loop {
         i += 1;
-        next = next_part(core::ptr::addr_of_mut!(str), TRUE);
+        next = next_part(core::ptr::addr_of_mut!(str), (TRUE) as BOOL);
 
         if field == i {
             let ret: BOOL = copy_string(value, str);
@@ -1096,34 +1096,34 @@ unsafe extern "C" fn section_get_dword(inf_sec: *mut inf_section, key: *const ::
     inf_val = inf_get_value(inf_sec, key);
     if inf_val.is_null() {
         *value = def;
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     str = inf_value_get_value(inf_val);
     if str.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     *value = atoi(str) as DWORD;
     heap_free(str as *mut ::core::ffi::c_void);
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn value_get_dword_field(inf_val: *mut inf_value, field: ::core::ffi::c_int, value: *mut DWORD, def: DWORD) -> BOOL {
     let mut value_str: *mut ::core::ffi::c_char = core::ptr::null_mut();
     let mut ret: BOOL;
     ret = value_get_str_field(inf_val, field, core::ptr::addr_of_mut!(value_str), core::ptr::null());
-    if ret == 0 { return FALSE; }
+    if ret == 0 { return (FALSE) as BOOL; }
     if value_str.is_null() {
         *value = def;
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     *value = atoi(value_str) as DWORD;
     heap_free(value_str as *mut ::core::ffi::c_void);
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn section_get_dword_field(inf_sec: *mut inf_section, key: *const core::ffi::c_char, field: core::ffi::c_int, value: *mut DWORD, def: DWORD) -> BOOL {
@@ -1132,7 +1132,7 @@ unsafe extern "C" fn section_get_dword_field(inf_sec: *mut inf_section, key: *co
     inf_val = inf_get_value(inf_sec, key);
     if inf_val.is_null() {
         *value = def;
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     return value_get_dword_field(inf_val, field, value, def);
@@ -1143,7 +1143,7 @@ unsafe extern "C" fn process_version(file: *mut ciffile, section: *mut inf_secti
         section,
         b"DisplayName\0".as_ptr() as *const i8,
         core::ptr::addr_of_mut!((*file).name),
-        DEFAULT_INSTALLER_DESC,
+        (DEFAULT_INSTALLER_DESC).as_ptr(),
     ) == 0
     {
         return E_OUTOFMEMORY;
@@ -1160,7 +1160,7 @@ unsafe extern "C" fn read_version_entry(section: *mut inf_section, ret_ver: *mut
     let mut next: *mut c_char = core::ptr::null_mut();
 
     if section_get_str(section, b"Version\0".as_ptr() as *const c_char, core::ptr::addr_of_mut!(line), core::ptr::null()) == 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     'done: {
         if line.is_null() {
@@ -1169,35 +1169,35 @@ unsafe extern "C" fn read_version_entry(section: *mut inf_section, ret_ver: *mut
 
         str = line;
 
-        next = next_part(core::ptr::addr_of_mut!(str), TRUE);
+        next = next_part(core::ptr::addr_of_mut!(str), (TRUE) as BOOL);
         version |= (atoi(str) << 16) as DWORD;
         if next.is_null() {
             break 'done;
         }
         str = next;
 
-        next = next_part(core::ptr::addr_of_mut!(str), TRUE);
+        next = next_part(core::ptr::addr_of_mut!(str), (TRUE) as BOOL);
         version |= (atoi(str) & 0xffff) as DWORD;
         if next.is_null() {
             break 'done;
         }
         str = next;
 
-        next = next_part(core::ptr::addr_of_mut!(str), TRUE);
+        next = next_part(core::ptr::addr_of_mut!(str), (TRUE) as BOOL);
         build |= (atoi(str) << 16) as DWORD;
         if next.is_null() {
             break 'done;
         }
         str = next;
 
-        next_part(core::ptr::addr_of_mut!(str), TRUE);
+        next_part(core::ptr::addr_of_mut!(str), (TRUE) as BOOL);
         build |= (atoi(str) & 0xffff) as DWORD;
     }
 
     heap_free(line as *mut c_void);
     *ret_ver = version;
     *ret_build = build;
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn read_platform_entry(section: *mut inf_section, ret_platform: *mut DWORD) -> BOOL {
@@ -1213,7 +1213,7 @@ unsafe extern "C" fn read_platform_entry(section: *mut inf_section, ret_platform
         core::ptr::null(),
     ) == 0
     {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if line.is_null() {
         // goto done;
@@ -1221,7 +1221,7 @@ unsafe extern "C" fn read_platform_entry(section: *mut inf_section, ret_platform
         platform = 0;
         str = line;
         loop {
-            next = next_part(core::ptr::addr_of_mut!(str), TRUE);
+            next = next_part(core::ptr::addr_of_mut!(str), (TRUE) as BOOL);
 
             if strcasecmp(str, b"Win95\0".as_ptr() as *const ::core::ffi::c_char)
                 == 0
@@ -1274,7 +1274,7 @@ unsafe extern "C" fn read_platform_entry(section: *mut inf_section, ret_platform
     // done:
     heap_free(line as *mut ::core::ffi::c_void);
     *ret_platform = platform;
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn read_dependencies(component: *mut cifcomponent, section: *mut inf_section) -> BOOL {
@@ -1282,7 +1282,7 @@ unsafe extern "C" fn read_dependencies(component: *mut cifcomponent, section: *m
     let mut line: *mut core::ffi::c_char = core::ptr::null_mut();
     let mut str: *mut core::ffi::c_char = core::ptr::null_mut();
     let mut next: *mut core::ffi::c_char = core::ptr::null_mut();
-    let mut ret: BOOL = TRUE;
+    let mut ret: BOOL = (TRUE) as BOOL;
 
     if section_get_str(
         section,
@@ -1297,12 +1297,12 @@ unsafe extern "C" fn read_dependencies(component: *mut cifcomponent, section: *m
         if line.is_null() {
             break 'done;
         }
-        ret = FALSE;
+        ret = (FALSE) as BOOL;
         str = line;
         loop {
-            next = next_part(core::ptr::addr_of_mut!(str), TRUE);
+            next = next_part(core::ptr::addr_of_mut!(str), (TRUE) as BOOL);
 
-            dependency = heap_alloc_zero(core::mem::size_of::<dependency_info>() as SIZE_T)
+            dependency = heap_alloc_zero((core::mem::size_of::<dependency_info>() as SIZE_T) as _)
                 as *mut dependency_info;
             if dependency.is_null() {
                 break 'done;
@@ -1334,7 +1334,7 @@ unsafe extern "C" fn read_dependencies(component: *mut cifcomponent, section: *m
                 break;
             }
         }
-        ret = TRUE;
+        ret = (TRUE) as BOOL;
     }
     heap_free(line as *mut core::ffi::c_void);
     return ret;
@@ -1376,7 +1376,7 @@ unsafe extern "C" fn read_urls(component: *mut cifcomponent, section: *mut inf_s
                 }
                 index -= 1;
 
-                url_entry = heap_alloc_zero(core::mem::size_of::<url_info>() as SIZE_T) as *mut url_info;
+                url_entry = heap_alloc_zero((core::mem::size_of::<url_info>() as SIZE_T) as _) as *mut url_info;
                 if url_entry.is_null() {
                     break 'error;
                 }
@@ -1412,13 +1412,13 @@ unsafe extern "C" fn read_urls(component: *mut cifcomponent, section: *mut inf_s
             heap_free(str as *mut core::ffi::c_void);
         }
 
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     // error:
     heap_free(str as *mut core::ffi::c_void);
     url_entry_free(url_entry);
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn add_component_by_priority(file: *mut ciffile, component: *mut cifcomponent) {
@@ -1449,7 +1449,7 @@ unsafe extern "C" fn process_component(file: *mut ciffile, section: *mut inf_sec
     let mut component: *mut cifcomponent = core::ptr::null_mut();
     let hr: HRESULT = E_OUTOFMEMORY;
 
-    component = heap_alloc_zero(core::mem::size_of::<cifcomponent>() as SIZE_T) as *mut cifcomponent;
+    component = heap_alloc_zero((core::mem::size_of::<cifcomponent>() as SIZE_T) as _) as *mut cifcomponent;
     if component.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -1559,7 +1559,7 @@ unsafe extern "C" fn process_group(
     let mut group: *mut cifgroup = core::ptr::null_mut();
     let mut hr: HRESULT = E_OUTOFMEMORY;
 
-    group = heap_alloc_zero(core::mem::size_of::<cifgroup>() as SIZE_T) as *mut cifgroup;
+    group = heap_alloc_zero((core::mem::size_of::<cifgroup>() as SIZE_T) as _) as *mut cifgroup;
     if group.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -1680,7 +1680,7 @@ unsafe extern "C" fn process_inf(file: *mut ciffile, inf: *mut inf_file) -> HRES
 
     /* In case there was no version section, set the default installer description */
     if ((hr) >= 0) && (*file).name.is_null() {
-        (*file).name = strdupA(DEFAULT_INSTALLER_DESC);
+        (*file).name = strdupA((DEFAULT_INSTALLER_DESC).as_ptr());
         if (*file).name.is_null() {
             hr = E_OUTOFMEMORY;
         }
@@ -1694,7 +1694,7 @@ unsafe extern "C" fn load_ciffile(path: *const ::core::ffi::c_char, icif: *mut *
     let mut file: *mut ciffile;
     let mut hr: HRESULT = E_FAIL;
 
-    file = heap_alloc_zero(core::mem::size_of::<ciffile>() as SIZE_T) as *mut ciffile;
+    file = heap_alloc_zero((core::mem::size_of::<ciffile>() as SIZE_T) as _) as *mut ciffile;
     if file.is_null() {
         return E_OUTOFMEMORY;
     }

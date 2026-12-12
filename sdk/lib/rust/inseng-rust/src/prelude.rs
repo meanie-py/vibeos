@@ -99,6 +99,10 @@ macro_rules! assert {
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
+pub const ActionInstall: ComponentAction = ComponentAction_ActionInstall; // island enum // gen:b7cb35d492d8
+pub const ActionNone: ComponentAction = ComponentAction_ActionNone; // island enum // gen:782f0d448e24
+pub const BINDF_NEEDFILE: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_NEEDFILE; // island enum // gen:ecf1a5de7c7c
+pub const BINDF_PULLDATA: __WIDL_urlmon_generated_name_0000000F = __WIDL_urlmon_generated_name_0000000F_BINDF_PULLDATA; // island enum // gen:307f468057a5
 pub const BINDSTATUS_BEGINDOWNLOADDATA: BINDSTATUS = BINDSTATUS_BINDSTATUS_BEGINDOWNLOADDATA; // island enum // gen:95158e908733
 pub const BINDSTATUS_CACHEFILENAMEAVAILABLE: BINDSTATUS = BINDSTATUS_BINDSTATUS_CACHEFILENAMEAVAILABLE; // island enum // gen:6b6ce816d315
 pub const BINDSTATUS_CONNECTING: BINDSTATUS = BINDSTATUS_BINDSTATUS_CONNECTING; // island enum // gen:b6276c28ec62
@@ -107,6 +111,32 @@ pub const BINDSTATUS_ENDDOWNLOADDATA: BINDSTATUS = BINDSTATUS_BINDSTATUS_ENDDOWN
 pub const BINDSTATUS_FINDINGRESOURCE: BINDSTATUS = BINDSTATUS_BINDSTATUS_FINDINGRESOURCE; // island enum // gen:8af54724c303
 pub const BINDSTATUS_MIMETYPEAVAILABLE: BINDSTATUS = BINDSTATUS_BINDSTATUS_MIMETYPEAVAILABLE; // island enum // gen:7e128dce3f96
 pub const BINDSTATUS_SENDINGREQUEST: BINDSTATUS = BINDSTATUS_BINDSTATUS_SENDINGREQUEST; // island enum // gen:db4eb119719c
+pub const INSTALLSTATUS_CHECKINGTRUST: InstallStatus = InstallStatus_INSTALLSTATUS_CHECKINGTRUST; // island enum // gen:cfc89de3088d
+pub const INSTALLSTATUS_DOWNLOADFINISHED: InstallStatus = InstallStatus_INSTALLSTATUS_DOWNLOADFINISHED; // island enum // gen:be3f2b550279
+pub const INSTALLSTATUS_DOWNLOADING: InstallStatus = InstallStatus_INSTALLSTATUS_DOWNLOADING; // island enum // gen:56fb9b5104f9
+pub const INSTALLSTATUS_INITIALIZING: InstallStatus = InstallStatus_INSTALLSTATUS_INITIALIZING; // island enum // gen:ce6c5938ee26
+extern "system" {
+    pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
+    pub fn CoTaskMemAlloc(size: SIZE_T) -> LPVOID; // aclui-rust/src/types_i386.rs // gen:08edf66ac946
+    pub fn CopyFileW( lpExistingFileName: LPCWSTR, lpNewFileName: LPCWSTR, bFailIfExists: BOOL, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:7c1b132336eb
+    pub fn CreateAsyncBindCtx( _: u32, _: *mut IBindStatusCallback, _: *mut IEnumFORMATETC, _: *mut *mut IBindCtx, ) -> HRESULT; // inetcomm-rust/src/prelude.rs // gen:40b29fa5ef86
+    pub fn CreateEventW( arg1: LPSECURITY_ATTRIBUTES, bManualReset: BOOL, bInitialState: BOOL, lpName: LPCWSTR, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:f162982b6326
+    pub fn CreateFileA( arg1: LPCSTR, arg2: DWORD, arg3: DWORD, arg4: LPSECURITY_ATTRIBUTES, arg5: DWORD, arg6: DWORD, arg7: HANDLE, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:1313a31ff51f
+    pub fn CreateThread( arg1: LPSECURITY_ATTRIBUTES, arg2: DWORD, arg3: LPTHREAD_START_ROUTINE, arg4: PVOID, arg5: DWORD, arg6: PDWORD, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:29214eec4ab3
+    pub fn CreateURLMoniker( pMkCtx: *mut IMoniker, szURL: *const u16, ppmk: *mut *mut IMoniker, ) -> HRESULT; // hlink-rust/src/prelude.rs // gen:71fbeb681ff6
+    pub fn DisableThreadLibraryCalls(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:111127023c7f
+    pub fn GetFileSizeEx(arg1: HANDLE, arg2: PLARGE_INTEGER) -> BOOL; // aclui-rust/src/types_i386.rs // gen:42db974baa0e
+    pub fn GetLastError() -> DWORD; // aclui-rust/src/types_i386.rs // gen:50e246193424
+    pub fn GetProcessHeap() -> HANDLE; // aclui-rust/src/types_i386.rs // gen:8b50fa1e44f3
+    pub fn GetTickCount64() -> ULONGLONG; // winsrv-sys/src/bindgen_i386.rs // gen:ed4b80778ce9
+    pub fn HeapAlloc(arg1: HANDLE, arg2: DWORD, arg3: SIZE_T) -> PVOID; // aclui-rust/src/types_i386.rs // gen:3aaa7317691b
+    pub fn MultiByteToWideChar( arg1: UINT, arg2: DWORD, arg3: LPCSTR, arg4: ::core::ffi::c_int, arg5: LPWSTR, arg6: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:364345b52ec2
+    pub fn ReadFile( arg1: HANDLE, arg2: PVOID, arg3: DWORD, arg4: PDWORD, arg5: LPOVERLAPPED, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:49bda6930c6d
+    pub fn SetEvent(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:198f85e2baee
+    pub fn WaitForSingleObject(hHandle: HANDLE, dwMilliseconds: DWORD) -> DWORD; // aclui-rust/src/types_i386.rs // gen:0d4f240a125e
+    pub fn lstrcpyW(lpString1: LPWSTR, lpString2: LPCWSTR) -> LPWSTR; // aclui-rust/src/types_i386.rs // gen:eea6eb419b40
+    pub fn lstrlenW(arg1: LPCWSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:244f3df56f54
+}
 // ==== end port resolve ====
 pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
 pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCbLengthW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
@@ -120,6 +150,50 @@ pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add
 // ==== end port local types ====
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
+extern "C" {
+    pub fn _stricmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int; // icif.c
+    pub fn _strnicmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: size_t,
+    ) -> ::core::ffi::c_int; // icif.c
+    pub fn atoi(_Str: *const ::core::ffi::c_char) -> ::core::ffi::c_int; // icif.c
+    pub fn strcat(
+        _Dest: *mut ::core::ffi::c_char,
+        _Source: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char; // inseng_main.c
+    pub fn strchr(
+        _Str: *const ::core::ffi::c_char,
+        _Val: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char; // inf.c
+    pub fn strcmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int; // icif.c
+    pub fn strcpy(
+        _Dest: *mut ::core::ffi::c_char,
+        _Source: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char; // icif.c
+    pub fn strlen(_Str: *const ::core::ffi::c_char) -> size_t; // icif.c
+    pub fn strrchr(
+        _Str: *const ::core::ffi::c_char,
+        _Ch: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char; // inseng_main.c
+    pub fn strstr(
+        _Str: *const ::core::ffi::c_char,
+        _SubStr: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char; // icif.c
+    pub fn strtol(
+        _Str: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_long; // icif.c
+}
+pub use crate::prelude::_stricmp as strcasecmp; // sdk alias
+pub use crate::prelude::_strnicmp as strncasecmp; // sdk alias
 // ==== end port externs ====
 
 // ==== port resolve: wine debug channels (generated) ====
@@ -141,3 +215,148 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 #[no_mangle]
 pub static IID_ICifFile: GUID = GUID { Data1: 0x6e449688, Data2: 0xc509, Data3: 0x11cf, Data4: [0xaa, 0xfa, 0x00, 0xaa, 0x00, 0xb6, 0x01, 0x5c] };
 // ==== end INITGUID storage ====
+
+// ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
+pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
+pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+#[inline] // gen:6f23f50a8915
+pub unsafe fn IBindCtx_Release(This: *mut IBindCtx) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:11bd4094608a
+pub unsafe fn IBindStatusCallback_Release(This: *mut IBindStatusCallback) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1d2bff8b8641
+pub unsafe fn ICifComponent_GetDependency(This: *mut ICifComponent, index: UINT, id: *mut ::core::ffi::c_char, buf: DWORD, type_: *mut ::core::ffi::c_char, ver: *mut DWORD, build: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetDependency.unwrap_unchecked())(This, index, id, buf, type_, ver, build) } // widl C wrapper
+#[inline] // gen:b523169423d7
+pub unsafe fn ICifComponent_GetDescription(This: *mut ICifComponent, desc: *mut ::core::ffi::c_char, size: DWORD) -> HRESULT { ((*(*This).lpVtbl).GetDescription.unwrap_unchecked())(This, desc, size) } // widl C wrapper
+#[inline] // gen:ab0bbf93502f
+pub unsafe fn ICifComponent_GetDownloadSize(This: *mut ICifComponent) -> DWORD { ((*(*This).lpVtbl).GetDownloadSize.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:bd089364c59a
+pub unsafe fn ICifComponent_GetID(This: *mut ICifComponent, id: *mut ::core::ffi::c_char, size: DWORD) -> HRESULT { ((*(*This).lpVtbl).GetID.unwrap_unchecked())(This, id, size) } // widl C wrapper
+#[inline] // gen:a3fba54a22e5
+pub unsafe fn ICifComponent_GetInstallQueueState(This: *mut ICifComponent) -> DWORD { ((*(*This).lpVtbl).GetInstallQueueState.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:03da62726fed
+pub unsafe fn ICifComponent_GetUrl(This: *mut ICifComponent, index: UINT, url: *mut ::core::ffi::c_char, size: DWORD, flags: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetUrl.unwrap_unchecked())(This, index, url, size, flags) } // widl C wrapper
+#[inline] // gen:45b3b56bfaca
+pub unsafe fn ICifComponent_GetVersion(This: *mut ICifComponent, version: *mut DWORD, build: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetVersion.unwrap_unchecked())(This, version, build) } // widl C wrapper
+#[inline] // gen:7f242366090f
+pub unsafe fn ICifComponent_IsComponentDownloaded(This: *mut ICifComponent) -> HRESULT { ((*(*This).lpVtbl).IsComponentDownloaded.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c7281b8c4d2b
+pub unsafe fn ICifComponent_IsComponentInstalled(This: *mut ICifComponent) -> DWORD { ((*(*This).lpVtbl).IsComponentInstalled.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:055c2ac34312
+pub unsafe fn ICifComponent_SetCurrentPriority(This: *mut ICifComponent, priority: DWORD) -> HRESULT { ((*(*This).lpVtbl).SetCurrentPriority.unwrap_unchecked())(This, priority) } // widl C wrapper
+#[inline] // gen:f0cb194853a0
+pub unsafe fn ICifComponent_SetInstallQueueState(This: *mut ICifComponent, state: DWORD) -> HRESULT { ((*(*This).lpVtbl).SetInstallQueueState.unwrap_unchecked())(This, state) } // widl C wrapper
+#[inline] // gen:e5dd1a374f8d
+pub unsafe fn ICifFile_AddRef(This: *mut ICifFile) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:18fe77b91b68
+pub unsafe fn ICifFile_EnumComponents(This: *mut ICifFile, enum_components: *mut *mut IEnumCifComponents, filter: DWORD, pv: *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).EnumComponents.unwrap_unchecked())(This, enum_components, filter, pv) } // widl C wrapper
+#[inline] // gen:74af5a0e02b6
+pub unsafe fn ICifFile_FindComponent(This: *mut ICifFile, id: *const ::core::ffi::c_char, p: *mut *mut ICifComponent) -> HRESULT { ((*(*This).lpVtbl).FindComponent.unwrap_unchecked())(This, id, p) } // widl C wrapper
+#[inline] // gen:b253ecc4ac8e
+pub unsafe fn ICifFile_Release(This: *mut ICifFile) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cadbabb17eeb
+pub unsafe fn IClassFactory_QueryInterface(This: *mut IClassFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:b983794a35f1
+pub unsafe fn IEnumCifComponents_Next(This: *mut IEnumCifComponents, a: *mut *mut ICifComponent) -> HRESULT { ((*(*This).lpVtbl).Next.unwrap_unchecked())(This, a) } // widl C wrapper
+#[inline] // gen:44e605a88127
+pub unsafe fn IEnumCifComponents_Release(This: *mut IEnumCifComponents) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:88c24b22127a
+pub unsafe fn IEnumCifComponents_Reset(This: *mut IEnumCifComponents) -> HRESULT { ((*(*This).lpVtbl).Reset.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:974ccd1e0682
+pub unsafe fn IInstallEngine2_AddRef(This: *mut IInstallEngine2) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5059832e6b0a
+pub unsafe fn IInstallEngine2_QueryInterface(This: *mut IInstallEngine2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:fabad9e9a4a4
+pub unsafe fn IInstallEngine2_Release(This: *mut IInstallEngine2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8f76b7d99801
+pub unsafe fn IInstallEngineCallback_OnComponentProgress(This: *mut IInstallEngineCallback, id: *const ::core::ffi::c_char, phrase: DWORD, string: *const ::core::ffi::c_char, msg_string: *const ::core::ffi::c_char, progress: ULONG, max: ULONG) -> HRESULT { ((*(*This).lpVtbl).OnComponentProgress.unwrap_unchecked())(This, id, phrase, string, msg_string, progress, max) } // widl C wrapper
+#[inline] // gen:efc0eaeb009d
+pub unsafe fn IInstallEngineCallback_OnEngineProblem(This: *mut IInstallEngineCallback, problem: DWORD, action: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).OnEngineProblem.unwrap_unchecked())(This, problem, action) } // widl C wrapper
+#[inline] // gen:0805fe822812
+pub unsafe fn IInstallEngineCallback_OnEngineStatusChange(This: *mut IInstallEngineCallback, status: DWORD, substatus: DWORD) -> HRESULT { ((*(*This).lpVtbl).OnEngineStatusChange.unwrap_unchecked())(This, status, substatus) } // widl C wrapper
+#[inline] // gen:2f34cf29ced4
+pub unsafe fn IInstallEngineCallback_OnStartComponent(This: *mut IInstallEngineCallback, id: *const ::core::ffi::c_char, dl_size: DWORD, install_size: DWORD, string: *const ::core::ffi::c_char) -> HRESULT { ((*(*This).lpVtbl).OnStartComponent.unwrap_unchecked())(This, id, dl_size, install_size, string) } // widl C wrapper
+#[inline] // gen:c1c2f9830f37
+pub unsafe fn IInstallEngineCallback_OnStartInstall(This: *mut IInstallEngineCallback, dl_size: DWORD, install_size: DWORD) -> HRESULT { ((*(*This).lpVtbl).OnStartInstall.unwrap_unchecked())(This, dl_size, install_size) } // widl C wrapper
+#[inline] // gen:e8337c3bc756
+pub unsafe fn IInstallEngineCallback_OnStopComponent(This: *mut IInstallEngineCallback, id: *const ::core::ffi::c_char, error: HRESULT, phrase: DWORD, string: *const ::core::ffi::c_char, status: DWORD) -> HRESULT { ((*(*This).lpVtbl).OnStopComponent.unwrap_unchecked())(This, id, error, phrase, string, status) } // widl C wrapper
+#[inline] // gen:03398d75030e
+pub unsafe fn IInstallEngineCallback_OnStopInstall(This: *mut IInstallEngineCallback, error: HRESULT, error_string: *const ::core::ffi::c_char, status: DWORD) -> HRESULT { ((*(*This).lpVtbl).OnStopInstall.unwrap_unchecked())(This, error, error_string, status) } // widl C wrapper
+#[inline] // gen:7a3284198eb0
+pub unsafe fn IMoniker_BindToStorage(This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riid: *const IID, ppvObj: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).BindToStorage.unwrap_unchecked())(This, pbc, pmkToLeft, riid, ppvObj) } // widl C wrapper
+#[inline] // gen:614795dfe34f
+pub unsafe fn IMoniker_Release(This: *mut IMoniker) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6ad0b58c268c
+pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:aa234a85a98a
+pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
+pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
+pub use crate::{max};
+// ==== end SDK header macros ====
+
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
+// dll/win32/inseng/inseng_private.h:49: header-inline `strAtoW` // gen:48e0f4627957
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn strAtoW(str: *const ::core::ffi::c_char) -> LPWSTR {
+    let mut ret: LPWSTR = core::ptr::null_mut();
+
+    if !str.is_null() {
+        let len: DWORD = MultiByteToWideChar(CP_ACP, 0, str, -1, core::ptr::null_mut(), 0) as DWORD;
+        ret = (HeapAlloc(GetProcessHeap(), 0, (len * core::mem::size_of::<WCHAR>() as DWORD) as SIZE_T)).cast();
+        if !ret.is_null() {
+            MultiByteToWideChar(CP_ACP, 0, str, -1, ret, len as i32);
+        }
+    }
+
+    ret
+}
+// dll/win32/inseng/inseng_private.h:33: header-inline `strdupA` // gen:54caf242c005
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn strdupA(src: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char {
+    let dest: *mut ::core::ffi::c_char = (heap_alloc(strlen(src) + 1)).cast();
+    if !dest.is_null() {
+        strcpy(dest, src);
+    }
+    dest
+}
+// dll/win32/inseng/inseng_private.h:40: header-inline `strdupW` // gen:36d4b79b7b2b
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn strdupW(src: *const WCHAR) -> *mut WCHAR {
+    let dest: *mut WCHAR;
+    if src.is_null() {
+        return core::ptr::null_mut();
+    }
+    dest = (HeapAlloc(
+        GetProcessHeap(),
+        0,
+        ((lstrlenW(src) as usize + 1) * core::mem::size_of::<WCHAR>()) as SIZE_T,
+    )).cast();
+    if !dest.is_null() {
+        lstrcpyW(dest, src);
+    }
+    dest
+}
+// ==== end port macros ====
+
+// ==== port resolve: cross-TU definitions (generated) ====
+pub use crate::inseng::inf::inf_file;
+pub use crate::inseng::inf::inf_free;
+pub use crate::inseng::inf::inf_get_value;
+pub use crate::inseng::inf::inf_load;
+pub use crate::inseng::inf::inf_next_section;
+pub use crate::inseng::inf::inf_section;
+pub use crate::inseng::inf::inf_section_get_name;
+pub use crate::inseng::inf::inf_section_next_value;
+pub use crate::inseng::inf::inf_value;
+pub use crate::inseng::inf::inf_value_get_key;
+pub use crate::inseng::inf::inf_value_get_value;
+pub use crate::inseng::inf::trim;
+// ==== end cross-TU definitions ====

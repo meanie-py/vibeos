@@ -32,7 +32,7 @@ pub struct inf_file {
 }
 
 unsafe extern "C" fn inf_value_free(value: *mut inf_value) {
-    heap_free(value);
+    heap_free((value).cast());
 }
 
 unsafe extern "C" fn inf_section_free(section: *mut inf_section) {
@@ -184,12 +184,12 @@ pub unsafe extern "C" fn inf_next_section(inf: *mut inf_file, sec: *mut *mut inf
     }
     next_entry = list_next(core::ptr::addr_of_mut!((*inf).sections), cur_position);
     if next_entry.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     *sec = (next_entry as ULONG_PTR)
         .wrapping_sub(core::mem::offset_of!(inf_section, entry) as ULONG_PTR)
         as *mut inf_section;
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn inf_get_section(
@@ -222,11 +222,11 @@ pub unsafe extern "C" fn inf_section_next_value(sec: *mut inf_section, value: *m
 
     next_entry = list_next(core::ptr::addr_of_mut!((*sec).values), cur_position);
     if next_entry.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     *value = CONTAINING_RECORD!(next_entry, inf_value, entry);
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn inf_get_value(sec: *mut inf_section, key: *const core::ffi::c_char) -> *mut inf_value {
@@ -288,7 +288,7 @@ pub unsafe extern "C" fn trim(
 }
 
 unsafe extern "C" fn get_next_line(str: *mut *mut ::core::ffi::c_char, last_chr: *mut *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char {
-    let mut in_next_line: BOOL = FALSE;
+    let mut in_next_line: BOOL = (FALSE) as BOOL;
     let mut start: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut next: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
 
@@ -301,7 +301,7 @@ unsafe extern "C" fn get_next_line(str: *mut *mut ::core::ffi::c_char, last_chr:
     while *next != 0 {
         if *next as ::core::ffi::c_int == '\n' as i32 || *next as ::core::ffi::c_int == '\r' as i32 {
             *next = 0;
-            in_next_line = TRUE;
+            in_next_line = (TRUE) as BOOL;
         } else if in_next_line != 0 {
             break;
         }
@@ -309,7 +309,7 @@ unsafe extern "C" fn get_next_line(str: *mut *mut ::core::ffi::c_char, last_chr:
     }
 
     *str = next;
-    return trim(start, last_chr, FALSE);
+    return trim(start, last_chr, (FALSE) as BOOL);
 }
 
 unsafe extern "C" fn inf_section_parse(inf: *mut inf_file, mut line: *mut ::core::ffi::c_char, mut last_chr: *mut ::core::ffi::c_char, section: *mut *mut inf_section) -> HRESULT {
@@ -326,7 +326,7 @@ unsafe extern "C" fn inf_section_parse(inf: *mut inf_file, mut line: *mut ::core
     comment = strchr(line, ';' as i32);
     if !comment.is_null() {
         *comment = 0 as ::core::ffi::c_char;
-        line = trim(line, core::ptr::addr_of_mut!(last_chr), FALSE);
+        line = trim(line, core::ptr::addr_of_mut!(last_chr), (FALSE) as BOOL);
     }
 
     if *last_chr as ::core::ffi::c_int != ']' as i32 {
@@ -334,12 +334,12 @@ unsafe extern "C" fn inf_section_parse(inf: *mut inf_file, mut line: *mut ::core
     }
 
     *last_chr = 0 as ::core::ffi::c_char;
-    name = trim(line, core::ptr::null_mut::<*mut ::core::ffi::c_char>(), FALSE);
+    name = trim(line, core::ptr::null_mut::<*mut ::core::ffi::c_char>(), (FALSE) as BOOL);
     if name.is_null() {
         return S_OK;
     }
 
-    sec = heap_alloc_zero(core::mem::size_of::<inf_section>() as SIZE_T) as *mut inf_section;
+    sec = heap_alloc_zero((core::mem::size_of::<inf_section>() as SIZE_T) as _) as *mut inf_section;
     if sec.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -372,15 +372,15 @@ unsafe extern "C" fn inf_value_parse(sec: *mut inf_section, line: *mut core::ffi
     key = trim(
         key,
         core::ptr::null_mut::<*mut core::ffi::c_char>(),
-        FALSE,
+        (FALSE) as BOOL,
     );
     value = trim(
         value,
         core::ptr::null_mut::<*mut core::ffi::c_char>(),
-        TRUE,
+        (TRUE) as BOOL,
     );
 
-    key_val = heap_alloc_zero(core::mem::size_of::<inf_value>() as SIZE_T) as *mut inf_value;
+    key_val = heap_alloc_zero((core::mem::size_of::<inf_value>() as SIZE_T) as _) as *mut inf_value;
     if key_val.is_null() {
         return E_OUTOFMEMORY;
     }
@@ -430,7 +430,7 @@ pub unsafe extern "C" fn inf_load(path: *const core::ffi::c_char, inf_file: *mut
     }
 
     'error: {
-        inf = heap_alloc_zero(core::mem::size_of::<inf_file>() as SIZE_T) as *mut inf_file;
+        inf = heap_alloc_zero((core::mem::size_of::<inf_file>() as SIZE_T) as _) as *mut inf_file;
         if inf.is_null() {
             break 'error;
         }
@@ -441,7 +441,7 @@ pub unsafe extern "C" fn inf_load(path: *const core::ffi::c_char, inf_file: *mut
 
         (*inf).size = file_size.QuadPart as DWORD;
 
-        (*inf).content = heap_alloc_zero((*inf).size as SIZE_T) as *mut core::ffi::c_char;
+        (*inf).content = heap_alloc_zero(((*inf).size as SIZE_T) as _) as *mut core::ffi::c_char;
         if (*inf).content.is_null() {
             break 'error;
         }

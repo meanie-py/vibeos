@@ -894,6 +894,21 @@ def test_a_kept_diagnostic_raw_escapes_a_keyword_parameter():
     assert _escape_keyword_identifiers("'a', \"type\", type") == "'a', \"type\", r#type"
 
 
+def test_a_kept_diagnostic_with_c_only_syntax_goes_to_the_model():
+    # inseng DllInstall: `FIXME("(%s, %s): stub\\n", bInstall ? "TRUE" : "FALSE", ..)`.
+    for arg in ("b ? 1 : 0", "p->x", "sizeof(b)"):
+        body = f'DWORD WINAPI Stub(INT b)\n{{\n    ERR("%d\\n", {arg});\n    return 0;\n}}'
+        assert lower(body, name="Stub", params=[("INT", "b")], keep_diagnostics=True) is None, arg
+    # ... but a `?` inside the format string is just text.
+    ok = lower(
+        'DWORD WINAPI Stub(INT b)\n{\n    ERR("what? %d\\n", b);\n    return 0;\n}',
+        name="Stub",
+        params=[("INT", "b")],
+        keep_diagnostics=True,
+    )
+    assert ok is not None and 'ERR!("what? %d\\n", b);' in ok.rust
+
+
 def test_kept_diagnostic_calling_a_helper_goes_to_the_model():
     assert (
         lower(

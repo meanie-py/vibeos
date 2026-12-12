@@ -231,6 +231,11 @@ def _kept_rendering(statement: str) -> str | None:
     match = _RE_KEPT_STATEMENT.match(statement)
     if match is None:
         return None
+    # Verbatim is only Rust when the arguments use no C-only syntax: inseng's
+    # `FIXME("%s", bInstall ? "TRUE" : "FALSE")` reached the crate as a ternary.
+    bare = _RE_LITERAL_OR_IDENT.sub(lambda m: m.group(0) if m.group(1) else '""', match.group(2))
+    if re.search(r"\?|->|\bsizeof\b", bare):
+        return None
     args = _escape_keyword_identifiers(match.group(2))
     if args is None:
         return None
