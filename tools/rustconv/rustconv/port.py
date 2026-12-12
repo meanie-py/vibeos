@@ -676,22 +676,7 @@ def _keep_c_split(tus: list[Path], held: set[str], stem: str) -> tuple[list[Path
     return [p for p in tus if p not in stay], stay
 
 
-def _cargo_body_stem(module_dir: Path, target: str) -> str | None:
-    """The stem of the crate a flipped module's C belongs to, when `target` is the OBJECT
-    library its cargo link depends on: portcls's remaining C++ compiles in `portcls_shims`,
-    named by `add_cargo_module(portcls .. BODY_CRATE portcls-rust .. EXTRA_DEPENDS
-    portcls_shims ..)`. Derived without this, the port was keyed `portcls_shims` and named
-    a crate `portcls_shims-rust` beside the real one."""
-    cml = module_dir / "CMakeLists.txt"
-    if not cml.is_file():
-        return None
-    for m in re.finditer(r"\badd_cargo_module\(([^)]*)\)", cml.read_text(errors="replace")):
-        words = m.group(1).split()
-        body = re.search(r"\bBODY_CRATE\s+([\w-]+)-rust\b", m.group(1))
-        deps = re.search(r"\bEXTRA_DEPENDS\s+([^A-Z)]*)", m.group(1))
-        if body and deps and target in deps.group(1).split() and target != words[0]:
-            return body.group(1)
-    return None
+_cargo_body_stem = pd.cargo_body_stem  # moved: profile_derive's own CLI needs it too
 
 
 def stage_derive(
@@ -2386,6 +2371,53 @@ def guid_library_symbols(libs: list[str]) -> set[str]:
 _GUID_NAME = re.compile(r"^(?:IID|CLSID|GUID|DIID|LIBID|CATID|FMTID|MEDIATYPE|MEDIASUBTYPE)_\w+$")
 
 
+def kept_c_sources(state: dict) -> list[str]:
+    """C/C++ files the module's CMakeLists compiles that the port does not translate
+    (`${CMAKE_CURRENT_BINARY_DIR}/parser.tab.c`, a cohab stub), by basename."""
+    cml = REPO / state["module_dir"] / "CMakeLists.txt"
+    if not cml.is_file():
+        return []
+    text = re.sub(r"#[^\n]*", "", cml.read_text(errors="replace"))
+    named = {Path(m).name for m in re.findall(r"[\w${}./-]+\.(?:c|cpp)\b", text)}
+    return sorted(named - {Path(tu).name for tu in state["tus"]})
+
+
+def kept_c_guid_symbols(state: dict) -> set[str]:
+    """GUID storage the module's C objects the port does NOT translate still define.
+
+    A C file that stays C after the flip (vbscript's bison `parser.tab.c`) includes the same
+    header chain as the translated TUs; vbscript.h includes <initguid.h> itself, so that file
+    defines CLSID_VBScript as DECLSPEC_SELECTANY, and the translation's `#[no_mangle]` static
+    is a strong second definition: link-guard refuses the DLL on all three arches. Read
+    from the built objects by llvm-nm (the file may be generated, so no grep can see it).
+    HARD FAILS without a build, as guid_library_symbols does.
+    """
+    if not kept_c_sources(state):
+        return set()
+    build = REPO / "build-amd64"
+    if not build.is_dir():
+        raise PortError("kept C GUID storage: no build-amd64\nfix: ./vibeos-cli build --arch amd64")
+    nm = next(
+        iter(sorted((REPO / ".build-tools" / "llvm-mingw" / "bin").glob("*-w64-mingw32-nm"))), None
+    )
+    if nm is None:
+        raise PortError("kept C GUID storage: no llvm-mingw nm under .build-tools")
+    translated = {Path(tu).name for tu in state["tus"]}
+    objs = [
+        o
+        for o in sorted((build / state["module_dir"] / "CMakeFiles").glob("*.dir/**/*.obj"))
+        if o.name.removesuffix(".obj") not in translated
+        and o.name.removesuffix(".obj").endswith((".c", ".cpp"))
+    ]
+    out: set[str] = set()
+    for o in objs:
+        listing = subprocess.run(
+            [str(nm), "--defined-only", "-g", str(o)], capture_output=True, text=True, check=False
+        ).stdout
+        out |= {n for n in re.findall(r"^[0-9a-fA-F]* [RDB] (\w+)$", listing, re.M)}
+    return {n for n in out if _GUID_NAME.match(n)}
+
+
 def linked_library_guid_refs(cmakelists: Path) -> set[str]:
     """GUIDs a static library the target links REFERENCES but does not define, by llvm-nm.
 
@@ -2574,6 +2606,8 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     if libs:
         defined = guid_library_symbols(libs)
         want = {n for n in want if n not in defined}
+    # And a GUID a C file the flip keeps (a generated parser) defines: same SELECTANY case.
+    want -= kept_c_guid_symbols(state)
     out: dict[str, str] = {}
     refused: list[str] = []
     for name in sorted(want):
@@ -5880,8 +5914,11 @@ _WINE_DBCH_ITEM = re.compile(
     re.M,
 )
 #: wine/debug.h's own types, which resolve writes into the prelude beside the statics.
+#: ANY attribute run rides with the struct: c_pod.derive_copy puts `#[derive(Copy, Clone)]`
+#: between `#[repr(C)]` and `pub struct`, and matching only `#[repr(C)]` left both behind
+#: on the next item (vbscript_main.rs: E0774 on a `pub const`).
 _WINE_DBCH_TYPES = re.compile(
-    r"^(?:#\[repr\(C\)\]\n)?pub\s+struct\s+(__wine_debug_channel)\s*\{\n(?:[^\n]*\n)*?\}\n"
+    r"^(?:#\[[^\n]*\]\n)*pub\s+struct\s+(__wine_debug_channel)\s*\{\n(?:[^\n]*\n)*?\}\n"
     r"|^pub\s+type\s+(__wine_debug_class)\s*=[^\n]*;\n",
     re.M,
 )
@@ -6903,6 +6940,7 @@ def stage_integrate(stem: str) -> None:
     c_pointer_typedefs = _c_fn_pointer_typedefs(state)
     libs = guid_libraries(REPO / state["module_dir"] / "CMakeLists.txt")
     guid_symbols = guid_library_symbols(libs) if libs else set()
+    guid_symbols |= kept_c_guid_symbols(state)
     unit_c = {_module_name(tu): REPO / tu for tu in state["tus"]}
     for path in _unit_files(crate, stem):
         c_tu = unit_c.get(path.stem)
@@ -6985,8 +7023,8 @@ def stage_integrate(stem: str) -> None:
         if lib_copies:
             changed += 1
             print(
-                f"integrate: {path.stem}: GUID storage a linked library defines dropped: "
-                + ", ".join(lib_copies)
+                f"integrate: {path.stem}: GUID storage a linked library or kept C file "
+                "defines dropped: " + ", ".join(lib_copies)
             )
         shadow = _drop_island_shadows(path, island_consts)
         if shadow:
@@ -9577,6 +9615,10 @@ def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str
         if (prelude_resolve.looks_constant(n) or n in own or n in mentioned)
         and n not in facts
         and n not in _COMPILER_BUILTIN_MACROS
+        # Defined already (island, consensus block, siblings, a named import): the stale
+        # pass above just dropped such facts, and the switch-fact seed handed vbscript's 16
+        # VT_* straight back in, so each resolve re-wrote the E0428s it had announced fixing.
+        and n not in in_island
     )
     if not wanted:
         prelude_resolve.write_facts(prelude, prelude_resolve.render_facts(facts))
