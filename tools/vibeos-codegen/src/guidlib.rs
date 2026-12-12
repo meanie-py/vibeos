@@ -602,6 +602,23 @@ fn deps_of(text: &str) -> BTreeMap<String, Option<Vec<String>>> {
     out
 }
 
+/// `.ninja_log` (v5/v6: start, end, mtime in ns, output, command hash), as output -> the
+/// mtime ninja last recorded for it. Outputs logged under the canonical mount (`prefix`) are
+/// keyed build-relative like the rest; the latest entry wins, as in ninja.
+fn ninja_log(text: &str, prefix: &str) -> BTreeMap<String, u128> {
+    let mut out = BTreeMap::new();
+    for line in text.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() < 5 {
+            continue;
+        }
+        let Ok(mtime) = f[2].parse::<u128>() else { continue };
+        let path = f[3].strip_prefix(prefix).unwrap_or(f[3]);
+        out.insert(path.to_string(), mtime);
+    }
+    out
+}
+
 fn judge(
     root: &Path,
     arch: &str,
@@ -627,8 +644,25 @@ fn judge(
             None => build.join(p),
         }
     };
-    let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let ns = |p: &Path| {
+        std::fs::metadata(p)
+            .and_then(|m| m.modified())
+            .ok()
+            .map(|t| t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()))
+    };
     let rel = |p: &Path| p.strip_prefix(&build).unwrap_or(p).display().to_string();
+    // An OUTPUT is judged by the later of its file mtime and the mtime .ninja_log recorded for
+    // it, as ninja itself does: a `restat = 1` edge (cmake -E copy_if_different) that found the
+    // content unchanged leaves the file's mtime old and records the restat'd time in the log.
+    // Gate 349 on a cold build: psdk/winnt.h (a copy of xdk/winnt.h) looked "older than its
+    // input" on disk while ninja had nothing to do. Inputs are stat'd, as ninja stats them.
+    let logged = std::fs::read_to_string(build.join(".ninja_log"))
+        .map(|t| ninja_log(&t, &format!("/tmp/vibeos/build-{arch}/")))
+        .unwrap_or_default();
+    let output_ns = |p: &Path| {
+        let fs = ns(p)?;
+        Some(fs.max(logged.get(&rel(p)).copied().unwrap_or(0)))
+    };
     let absolute: Vec<PathBuf> = archives
         .iter()
         .map(|a| std::fs::canonicalize(a).map_err(|e| format!("{}: {e}", a.display())))
@@ -659,7 +693,7 @@ fn judge(
         query_inputs(&ninja(&build, &args)?)
     };
     let newer = |input: &Path, than: &Path| -> Option<String> {
-        match (mtime(input), mtime(than)) {
+        match (ns(input), output_ns(than)) {
             (None, _) => Some(format!("{} is missing", rel(input))),
             (_, None) => Some(format!("{} is missing", rel(than))),
             (Some(i), Some(t)) if i > t => Some(format!("{} is newer than {}", rel(input), rel(than))),
@@ -735,6 +769,17 @@ pub fn drift(root: &Path, arches: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ninja_log_keys_outputs_build_relative_and_keeps_the_latest_entry() {
+        let log = "# ninja log v5\n\
+                   1\t2\t100\tsdk/include/psdk/winnt.h\tab\n\
+                   3\t4\t1796876349404011857\t/tmp/vibeos/build-i386/sdk/include/psdk/winnt.h\tab\n\
+                   bad line\n";
+        let m = ninja_log(log, "/tmp/vibeos/build-i386/");
+        assert_eq!(m.len(), 1);
+        assert_eq!(m["sdk/include/psdk/winnt.h"], 1796876349404011857);
+    }
 
     #[test]
     fn ninja_query_and_deps_are_read_as_ninja_prints_them() {
