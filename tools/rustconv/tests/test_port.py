@@ -2621,6 +2621,40 @@ def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypa
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_kernel_body_imports_ntoskrnl_even_when_its_c_did_not(tmp_path, monkeypatch):
+    # dxgthk: the C imported only win32k; the Rust body's panic handler and memcpy bind in
+    # ntoskrnl, so the flipped link had KeBugCheckEx/DbgPrint/RtlWalkFrameChain undefined.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    state = {"stem": "x", "crate": "x-rust", "target": "x", "module_dir": "win32ss/x"}
+    state |= {"tus": ["win32ss/x/main.c"], "usermode": False}
+    new = "add_library(x_shims OBJECT\n    # main.c  # replaced by Rust (r)\n    rust_cohab_stub.c\n    )\n"
+    build_rs = (
+        "    let link_order: &[&str] = match arch.as_str() {\n"
+        '        "x86" => &["import:win32k"],\n'
+        "        _ => unreachable!(),\n"
+        "    };\n"
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("x_shims", &["win32ss/x/main.c"])\n'
+        '        .import_lib("win32ss/win32k.spec", "win32k.sys", "win32k")\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '"x86" => &["body", "import:ntoskrnl", "import:win32k"]' in out
+    assert '.import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")' in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+    # ...and a re-flip repairs a cell an earlier flip left without it.
+    broken = out.replace(port._NTOSKRNL_IMPORT, "").replace('"import:ntoskrnl", ', "")
+    assert port._flip_cell_build_rs(broken, state, new) == out
+
+
+def test_an_assembly_shim_stays_in_the_cell():
+    # win32u: sys-stubs.S is every export; the flip's live list held only C and dropped it.
+    cml = (
+        "add_library(win32u_shims OBJECT\n    # main.c  # replaced by Rust (r)\n"
+        "    rust_cohab_stub.c\n    sys-stubs.S)\n"
+    )
+    assert port._live_shim_sources(cml, "win32u") == ["rust_cohab_stub.c", "sys-stubs.S"]
+
+
 def test_a_dead_tu_is_recorded_not_a_module_wide_refusal(capsys):
     # dinput: four joystick/effect TUs >90% inside a FALSE `#if`. translate already scoped
     # DEAD_TU to its own file (24dad9bc219); derive refused every TU in the module.

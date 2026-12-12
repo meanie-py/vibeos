@@ -16,7 +16,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("win32u-rust")
-        .c_from_compile_db("win32u_shims", &["win32ss/win32u/rust_cohab_stub.c"])
+        .c_from_compile_db("win32u_shims", &["win32ss/win32u/rust_cohab_stub.c", "win32ss/win32u/sys-stubs.S"])
         .whole_c_objects("win32u_shims")
         .spec2def("win32ss/win32u/win32u.spec", "win32u.dll")
         // No code of its own: link nothing from rustc's bin (its panic

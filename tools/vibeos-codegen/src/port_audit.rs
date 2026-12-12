@@ -434,15 +434,89 @@ pub fn compiled_sources(
     repo: &Path,
     arches: &[&str],
 ) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
-    let (mut all, tests) = compiled_sources_split(repo, arches)?;
-    for (arch, t) in tests {
+    let (mut all, tests, unshipped) = compiled_sources_split(repo, arches)?;
+    for (arch, t) in tests.into_iter().chain(unshipped) {
         all.entry(arch).or_default().extend(t);
     }
     Ok(all)
 }
 
+/// The images the OS ships as; a source counts as live only if one of them needs it.
+const SHIP_IMAGES: &[&str] = &["boot/livecd", "boot/bootcd"];
+
+/// Repo-relative paths in the transitive inputs of the shipped images on one arch, with
+/// the images' rostests members left out first (ENABLE_ROSTESTS puts tests ON the CD, and
+/// a library only a test links -- pathcch_static, via rtl_unittest -- is not shipped).
+///
+/// Sources count, not objects: a cargo cell recompiles its C shims inside cargo
+/// (`c_from_compile_db`), so the cmake object of `<m>_shims` feeds nothing shipped, while
+/// the SOURCE is a declared input of the cell's link -- exactly the C the image carries.
+/// shell32's evalcmd and kernelbase's wine/path.c compile but reach no image: before
+/// this they read as 7,267 lines of live Win32 DLL residue (conformance, 2026-12-12).
+fn ship_closure(bd: &Path, repo: &Path) -> Result<BTreeSet<String>, String> {
+    let ninja = |args: &[&str]| -> Result<String, String> {
+        let p = Command::new("ninja")
+            .args(args)
+            .current_dir(bd)
+            .output()
+            .map_err(|e| format!("ninja {}: {e}", args.join(" ")))?;
+        if !p.status.success() {
+            return Err(String::from_utf8_lossy(&p.stderr).chars().take(300).collect());
+        }
+        Ok(String::from_utf8_lossy(&p.stdout).into_owned())
+    };
+    let mut roots: Vec<String> = vec![];
+    let mut images = 0;
+    for img in SHIP_IMAGES {
+        let Ok(q) = ninja(&["-t", "query", img]) else {
+            continue;
+        };
+        images += 1;
+        let mut inputs = false;
+        for line in q.lines() {
+            if line.starts_with("  input:") {
+                inputs = true;
+            } else if line.starts_with("  outputs:") {
+                inputs = false;
+            } else if inputs {
+                let item = line.trim().trim_start_matches('|').trim();
+                if !item.is_empty() && !item.starts_with("modules/rostests/") {
+                    roots.push(item.to_string());
+                }
+            }
+        }
+    }
+    if images == 0 {
+        return Err(format!(
+            "{} has none of the shipped images ({}), so nothing can be called shipped\n  \
+             fix: ./vibeos-cli build --arch <arch>",
+            bd.display(),
+            SHIP_IMAGES.join(", ")
+        ));
+    }
+    roots.sort();
+    roots.dedup();
+    let mut args = vec!["-t", "inputs"];
+    args.extend(roots.iter().map(String::as_str));
+    let out = ninja(&args)?;
+    let mut rels = BTreeSet::new();
+    for line in out.lines() {
+        let p = if line.starts_with('/') {
+            PathBuf::from(line)
+        } else {
+            bd.join(line)
+        };
+        if let Ok(r) = rebase(&p.to_string_lossy(), repo).strip_prefix(repo) {
+            rels.insert(r.to_string_lossy().into_owned());
+        }
+    }
+    Ok(rels)
+}
+
 /// [`compiled_sources`], split by who compiles them: `.0` has an edge into some non-test
-/// target, `.1` holds the sources ALL of whose edges (on that arch) belong to test targets.
+/// target and is an input of a shipped image, `.1` holds the sources ALL of whose edges
+/// (on that arch) belong to test targets, `.2` the rest: compiled for a non-test target
+/// that no shipped image needs (see [`ship_closure`]).
 pub fn compiled_sources_split(
     repo: &Path,
     arches: &[&str],
@@ -451,6 +525,7 @@ pub fn compiled_sources_split(
     let oracles = excluded_targets(repo);
     let mut out = BTreeMap::new();
     let mut tests = BTreeMap::new();
+    let mut unshipped = BTreeMap::new();
     for &arch in arches {
         let bd = repo.join(format!("build-{arch}"));
         let ninja = bd.join("build.ninja");
@@ -516,14 +591,20 @@ pub fn compiled_sources_split(
             }
         }
         test_srcs.retain(|s| !srcs.contains(s));
+        let shipped = ship_closure(&bd, repo)?;
+        let (srcs, not_shipped): (BTreeSet<String>, BTreeSet<String>) =
+            srcs.into_iter().partition(|s| shipped.contains(s));
         out.insert(arch.to_string(), srcs);
         tests.insert(arch.to_string(), test_srcs);
+        unshipped.insert(arch.to_string(), not_shipped);
     }
-    Ok((out, tests))
+    Ok((out, tests, unshipped))
 }
 
-/// Per arch: (sources with a shipping edge, sources compiled only into test targets).
+/// Per arch: (sources a shipped image needs, sources compiled only into test targets,
+/// sources compiled for a non-test target that no shipped image needs).
 pub type SourceSplit = (
+    BTreeMap<String, BTreeSet<String>>,
     BTreeMap<String, BTreeSet<String>>,
     BTreeMap<String, BTreeSet<String>>,
 );
@@ -581,13 +662,65 @@ pub fn twin_of(rel: &str, crates: &BTreeSet<String>, repo: &Path) -> Option<Stri
     None
 }
 
+/// The row of C that compiles for a non-test target but reaches no shipped image.
+const NOT_SHIPPED: (&str, &str, &str) = (
+    EXCLUDED,
+    "Compiled, not shipped",
+    "builds by default, linked into no image (evalcmd, pathcch_static)",
+);
+const NOT_SHIPPED_KEY: &str = "\0not-shipped";
+
+/// GUID storage TUs: `#include <initguid.h>` plus headers, and no code. Still C in a
+/// shipped binary, so they stay CORE; but `tools/codegen guid-port` converts one for $0,
+/// so the row says so instead of reading as paid translation debt.
+const GUID_TABLES: (&str, &str, &str) = (
+    CORE,
+    "GUID tables",
+    "$0 mechanical: tools/codegen guid-port (hhctrl, wshom)",
+);
+const GUID_TABLES_KEY: &str = "\0guid-tables";
+
+/// A TU that is only preprocessor lines and comments, and includes <initguid.h>: its whole
+/// output is the DEFINE_GUID storage the headers declare (hhctrl.ocx/guid.c).
+pub fn is_guid_table(text: &str) -> bool {
+    let mut code = String::new();
+    let mut rest = text;
+    // Drop /* */ and // comments; a string literal never appears in such a file, and one
+    // that does makes it code anyway.
+    while let Some(i) = rest.find("/*") {
+        code.push_str(&rest[..i]);
+        rest = rest[i + 2..].split_once("*/").map_or("", |(_, r)| r);
+    }
+    code.push_str(rest);
+    let mut initguid = false;
+    for line in code.lines() {
+        let line = line.split("//").next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if !line.starts_with('#') {
+            return false;
+        }
+        initguid |= line.contains("initguid.h");
+    }
+    initguid
+}
+
 /// The rows (in first-seen order, which breaks ties in the ledger) and the per-arch sets.
 pub fn survey(
     repo: &Path,
     arches: &[&str],
 ) -> Result<(Vec<Row>, BTreeMap<String, BTreeSet<String>>), String> {
-    let (shipped, test_built) = compiled_sources_split(repo, arches)?;
+    let (shipped, test_built, unshipped) = compiled_sources_split(repo, arches)?;
     let shipped_any: BTreeSet<&String> = shipped.values().flatten().collect();
+    // Shipped on NO arch: compiled for a non-test target no image needs (on some arch it
+    // may be test-only too; it is still not shipped anywhere).
+    let not_shipped: BTreeSet<String> = unshipped
+        .values()
+        .flatten()
+        .filter(|s| !shipped_any.contains(s))
+        .cloned()
+        .collect();
     // Test-only on EVERY arch it compiles for: an edge into a shipping target on any arch
     // makes the source live.
     let test_only: BTreeSet<String> = test_built
@@ -597,7 +730,7 @@ pub fn survey(
         .cloned()
         .collect();
     let mut per_arch = shipped.clone();
-    for (arch, t) in &test_built {
+    for (arch, t) in test_built.iter().chain(&unshipped) {
         per_arch.entry(arch.clone()).or_default().extend(t.iter().cloned());
     }
     let live: BTreeSet<&String> = per_arch.values().flatten().collect();
@@ -607,7 +740,13 @@ pub fn survey(
     let mut rows: Vec<Row> = vec![];
     let mut index: HashMap<&'static str, usize> = HashMap::new();
     let mut row_for = |rel: &str, rows: &mut Vec<Row>| -> Result<usize, String> {
-        let (bucket, surface, note) = classify(rel, &reg)?;
+        let (bucket, surface, note) = if rel == NOT_SHIPPED_KEY {
+            NOT_SHIPPED
+        } else if rel == GUID_TABLES_KEY {
+            GUID_TABLES
+        } else {
+            classify(rel, &reg)?
+        };
         Ok(*index.entry(surface).or_insert_with(|| {
             rows.push(Row {
                 surface: surface.into(),
@@ -621,6 +760,13 @@ pub fn survey(
     for rel in &live {
         let i = if test_only.contains(*rel) {
             row_for("modules/rostests/", &mut rows)?
+        } else if not_shipped.contains(*rel) {
+            row_for(NOT_SHIPPED_KEY, &mut rows)?
+        } else if !reg.is_vendored(rel)
+            && std::fs::read(repo.join(rel))
+                .is_ok_and(|b| is_guid_table(&String::from_utf8_lossy(&b)))
+        {
+            row_for(GUID_TABLES_KEY, &mut rows)?
         } else {
             row_for(rel, &mut rows)?
         };
@@ -1260,6 +1406,17 @@ mod tests {
     }
 
     #[test]
+    fn a_guid_table_is_only_preprocessor_lines_including_initguid() {
+        let hhctrl = "/* DO NOT USE THE PRECOMPILED HEADER */\n\n#include <stdarg.h>\n\
+                      #define WIN32_NO_STATUS\n#include <initguid.h>\n#include <wine/itss.h>\n\
+                      /* NO CODE HERE */\n";
+        assert!(is_guid_table(hhctrl));
+        assert!(!is_guid_table("#include <initguid.h>\nint x;\n"));
+        assert!(!is_guid_table("#include <windows.h>\n// initguid.h\n"));
+        assert!(!is_guid_table("#include <initguid.h>\nDEFINE_GUID(X, 1,2,3,4,5,6,7,8,9,10,11);\n"));
+    }
+
+    #[test]
     fn cohab_plumbing_is_its_own_class_and_real_shims_stay_counted() {
         let r = reg();
         for rel in [
@@ -1411,16 +1568,27 @@ mod tests {
                 "rule cc\n  command = cc -c $in -o $out\n\
                  build modules/rostests/k/CMakeFiles/kp.dir/__/a.c.obj: cc {l}/a.c\n\
                  build modules/rostests/k/CMakeFiles/kp.dir/__/b.c.obj: cc {l}/b.c\n\
-                 build lib/CMakeFiles/l.dir/b.c.obj: cc {l}/b.c\n"
+                 build lib/CMakeFiles/l.dir/b.c.obj: cc {l}/b.c\n\
+                 build lib/CMakeFiles/u.dir/c.c.obj: cc {l}/c.c\n\
+                 build lib/CMakeFiles/t.dir/c.c.obj: cc {l}/c.c\n\
+                 build modules/rostests/k/kp.exe: cc modules/rostests/k/CMakeFiles/kp.dir/__/a.c.obj lib/CMakeFiles/t.dir/c.c.obj\n\
+                 build boot/livecd: phony lib/CMakeFiles/l.dir/b.c.obj modules/rostests/k/kp.exe\n"
             ),
         )
         .unwrap();
-        let (shipped, tests) = compiled_sources_split(wt, &["x"]).unwrap();
+        std::fs::write(wt.join("lib/c.c"), "int y;\n").unwrap();
+        let (shipped, tests, unshipped) = compiled_sources_split(wt, &["x"]).unwrap();
         let one = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
         assert_eq!(shipped["x"], one(&["lib/b.c"]));
         assert_eq!(tests["x"], one(&["lib/a.c"]));
+        // lib/c.c builds for two non-test targets; one links only into a test exe that IS on
+        // the image (ENABLE_ROSTESTS), the other into nothing. Neither ships it.
+        assert_eq!(unshipped["x"], one(&["lib/c.c"]));
         // The union keeps its old meaning for --sources-json.
-        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"], one(&["lib/a.c", "lib/b.c"]));
+        assert_eq!(
+            compiled_sources(wt, &["x"]).unwrap()["x"],
+            one(&["lib/a.c", "lib/b.c", "lib/c.c"])
+        );
     }
 
     #[test]

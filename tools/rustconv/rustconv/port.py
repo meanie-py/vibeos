@@ -3646,13 +3646,42 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
             item = item.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
             if item.startswith(_REPO_SRC_PREFIXES):
                 # Outside the module dir, kept verbatim: the caller maps it to a repo path.
-                if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item.split("}/", 1)[1]):
+                if re.fullmatch(_SHIM_SOURCE, item.split("}/", 1)[1]):
                     out.append(item)
-            elif re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item):
+            elif re.fullmatch(_SHIM_SOURCE, item):
                 out.append(item)
         if closes:
             break
     return out
+
+
+# What a shims OBJECT library compiles that the cell must keep compiling: C, C++ and
+# assembly. `.S` was missing, so win32u's flip dropped sys-stubs.S -- every export of the
+# DLL -- and the arm64 link failed with all 1,400 NtGdi*/NtUser* stubs undefined.
+_SHIM_SOURCE = r"[\w./-]+\.(?:c|cpp|cc|cxx|S|s)"
+
+_NTOSKRNL_IMPORT = '        .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")\n'
+
+
+def _kernel_body_imports_ntoskrnl(out: str) -> str:
+    """A kernel body needs ntoskrnl even when its C did not: the Rust panic handler
+    (panic-common: KeBugCheckEx, DbgPrint, RtlWalkFrameChain) and the compiler's
+    memcpy/memset calls bind there. dxgthk's C imported only win32k, so its flip linked
+    with five undefined symbols. Adds the import library and `import:ntoskrnl` right after
+    `"body"` in each arch's link order (the other kernel cells' order). Idempotent."""
+    if '"ntoskrnl/ntoskrnl.spec"' not in out:
+        anchor = "        .rust_user_target()\n"
+        if anchor not in out:
+            raise PortError("flip: a kernel cell without `.rust_user_target()` to anchor ntoskrnl")
+        out = out.replace(anchor, anchor + _NTOSKRNL_IMPORT, 1)
+
+    def add(m: re.Match[str]) -> str:
+        items = m.group(2)
+        if '"body"' not in items or '"import:ntoskrnl"' in items:
+            return m.group(0)
+        return m.group(1) + items.replace('"body"', '"body", "import:ntoskrnl"', 1) + m.group(3)
+
+    return re.sub(_ARCH_LIST, add, out)
 
 
 _SSE_BODY_HEAD = (
@@ -3719,7 +3748,8 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     # TU live (rpcrt4's twice-listed cstub.c) is corrected by flipping again, not by hand.
     out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), build_rs, count=1)
     if f'.rust_staticlib("{crate}")' in out:
-        return out
+        # A re-flip repairs what an earlier flip got wrong (see _kernel_body_imports_ntoskrnl).
+        return _kernel_body_imports_ntoskrnl(out) if state.get("usermode", True) is False else out
     out = out.replace(
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
         f"//! The body is {crate}; reactos-link builds the PE.",
@@ -3769,6 +3799,8 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     out = re.sub(
         _ARCH_LIST, lambda m: _insert_body(m) if '"body"' in m.group(2) else m.group(0), out
     )
+    if state.get("usermode", True) is False:
+        out = _kernel_body_imports_ntoskrnl(out)
     return out
 
 

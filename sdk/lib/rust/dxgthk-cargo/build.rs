@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "import:win32k"],
-        "x86_64" => &["body", "import:win32k"],
-        "aarch64" => &["body", "import:win32k"],
+        "x86" => &["body", "import:ntoskrnl", "import:win32k"],
+        "x86_64" => &["body", "import:ntoskrnl", "import:win32k"],
+        "aarch64" => &["body", "import:ntoskrnl", "import:win32k"],
         _ => unreachable!(),
     };
 
@@ -46,6 +46,7 @@ fn main() {
     link
         .rust_staticlib("dxgthk-rust")
         .rust_user_target()
+        .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .c_from_compile_db("dxgthk_shims", &["win32ss/reactx/dxgthk/rust_cohab_stub.c"])
         .rc("win32ss/reactx/dxgthk/dxgthk.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("win32ss/reactx/dxgthk/dxgthk.spec", "dxgthk.sys")
