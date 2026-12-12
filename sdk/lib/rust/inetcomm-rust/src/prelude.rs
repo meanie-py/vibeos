@@ -120,7 +120,7 @@ pub const VT_LPWSTR: i32 = 0x1F; // clang, mimeintl.c
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp(((($p0) as *const _) as _), ((($p1) as *const _) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:bbd416b25dcd
 #[macro_export] macro_rules! STRTOPID { ($p0:expr $(,)?) => { (((($p0) as DWORD_PTR)) as DWORD) }; } // gen:ee028b057a82
 #[macro_export] macro_rules! TYPEDID_ID { ($p0:expr $(,)?) => { ((($p0) as ULONG) >> 16) }; } // gen:6a956a7ce33a
-#[macro_export] macro_rules! TYPEDID_TYPE { ($p0:expr $(,)?) => { ((($p0 & ((0xffff) as ULONG))) as VARTYPE) }; } // gen:bcf39104f1ec
+#[macro_export] macro_rules! TYPEDID_TYPE { ($p0:expr $(,)?) => { (((::win32macros_rust::c_arith::c_and($p0, ((0xffff) as ULONG)))) as VARTYPE) }; } // gen:6d8bb7082251
 pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
 pub const CLASS_E_NOAGGREGATION: HRESULT = ((0x80040110u32) as HRESULT); // gen:01676cfea511
 pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d

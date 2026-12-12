@@ -253,11 +253,11 @@ macro_rules! MSACM_DRIVER_SendMessage {
 }
 #[allow(unused_imports)]
 pub(crate) use MSACM_DRIVER_SendMessage;
-// dll/win32/msacm32/pcmconverter.c:73: #define NUM_OF(a, b) ((a)/(b)) // gen:8eb8f535b59d
+// dll/win32/msacm32/pcmconverter.c:73: #define NUM_OF(a, b) ((a)/(b)) // gen:72911f381f5f
 #[allow(unused_macros)]
 macro_rules! NUM_OF {
     ($a:expr, $b:expr $(,)?) => {
-        (($a) / ($b))
+        (::win32macros_rust::c_arith::c_div(($a), ($b)))
     };
 }
 #[allow(unused_imports)]

@@ -2770,6 +2770,12 @@ pub fn lrintf(x: f32) -> i32 {
     }
 }
 
+// C's integer promotion + usual arithmetic conversions for lowered macro bodies (c_arith.rs).
+pub mod c_arith;
+// The lowered bodies name `::win32macros_rust::c_arith`; this crate's own tests expand them.
+#[cfg(test)]
+extern crate self as win32macros_rust;
+
 // math.h's float/C99 inlines (sqrtf, roundf, fmin...): crt_math.rs says why they are not imports.
 mod crt_math;
 pub use crt_math::*;

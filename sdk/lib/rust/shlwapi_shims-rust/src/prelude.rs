@@ -149,20 +149,20 @@ pub use crate::{V_BSTR, V_UI4, V_UINT, V_UNKNOWN, V_VT, min};
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/shlwapi/propbag.cpp:22: #define MODE_CAN_READ(dwMode) (((dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_WRITE) // gen:23dfca4cacac
+// dll/win32/shlwapi/propbag.cpp:22: #define MODE_CAN_READ(dwMode) (((dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_WRITE) // gen:d62450773cb5
 #[allow(unused_macros)]
 macro_rules! MODE_CAN_READ {
     ($dwMode:expr $(,)?) => {
-        ((($dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_WRITE)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(($dwMode), (STGM_READ | STGM_WRITE | STGM_READWRITE))), STGM_WRITE))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use MODE_CAN_READ;
-// dll/win32/shlwapi/propbag.cpp:24: #define MODE_CAN_WRITE(dwMode) (((dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_READ) // gen:5e7a2f3cb8a1
+// dll/win32/shlwapi/propbag.cpp:24: #define MODE_CAN_WRITE(dwMode) (((dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_READ) // gen:5740326d6da0
 #[allow(unused_macros)]
 macro_rules! MODE_CAN_WRITE {
     ($dwMode:expr $(,)?) => {
-        ((($dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_READ)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(($dwMode), (STGM_READ | STGM_WRITE | STGM_READWRITE))), STGM_READ))
     };
 }
 #[allow(unused_imports)]

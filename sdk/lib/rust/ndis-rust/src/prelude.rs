@@ -574,7 +574,7 @@ pub type PTR_FILTER = *mut _X_FILTER;
 #[macro_export] macro_rules! MmGetMdlByteCount { ($p0:expr $(,)?) => { (*$p0).ByteCount }; }
 #[macro_export] macro_rules! MmGetMdlByteOffset { ($p0:expr $(,)?) => { (*$p0).ByteOffset }; }
 #[macro_export] macro_rules! MmGetMdlVirtualAddress { ($p0:expr $(,)?) => { ((((((*$p0).StartVa) as PCHAR)).wrapping_add(((*$p0).ByteOffset) as usize)) as PVOID) }; }
-#[macro_export] macro_rules! MmGetSystemAddressForMdl { ($p0:expr $(,)?) => { (if (((*$p0).MdlFlags & (0x0001 | 0x0004))) as isize != 0 { (*$p0).MappedSystemVa } else { MmMapLockedPages((($p0) as _), ((KernelMode) as _)) }) }; }
+#[macro_export] macro_rules! MmGetSystemAddressForMdl { ($p0:expr $(,)?) => { (if ((::win32macros_rust::c_arith::c_and((*$p0).MdlFlags, (0x0001 | 0x0004)))) as isize != 0 { (*$p0).MappedSystemVa } else { MmMapLockedPages((($p0) as _), ((KernelMode) as _)) }) }; }
 #[macro_export] macro_rules! NDIS_GET_PACKET_CANCEL_ID { ($p0:expr $(,)?) => { (*(((((($p0) as PUCHAR)).wrapping_add(((*$p0).Private.NdisPacketOobOffset) as usize)).wrapping_add((core::mem::size_of::<NDIS_PACKET_OOB_DATA>()) as usize)) as PNDIS_PACKET_EXTENSION)).NdisPacketInfo[(PacketCancelId) as usize] }; }
 #[macro_export] macro_rules! NDIS_GET_PACKET_HEADER_SIZE { ($p0:expr $(,)?) => { (*((((($p0) as PUCHAR)).wrapping_add(((*$p0).Private.NdisPacketOobOffset) as usize)) as PNDIS_PACKET_OOB_DATA)).HeaderSize }; }
 #[macro_export] macro_rules! NDIS_GET_PACKET_STATUS { ($p0:expr $(,)?) => { (*((((($p0) as PUCHAR)).wrapping_add(((*$p0).Private.NdisPacketOobOffset) as usize)) as PNDIS_PACKET_OOB_DATA)).Status }; }

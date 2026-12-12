@@ -7779,6 +7779,27 @@ def _arch_link_names(state: dict, prelude: Path) -> list[str]:
     return sorted(set(done))
 
 
+def _require_static_archives(state: dict) -> None:
+    """Stop before resolving when a static library the module links is configured but not
+    built: its exports are read off the archive, so every name it defines would be refused
+    as a header inline and resolve would still exit 0 (prelude_resolve.unbuilt_ninja_archives).
+    Building is left to the caller -- a ninja run in a shared build dir is not resolve's to
+    start -- so the error names the exact command."""
+    missing = prelude_resolve.unbuilt_ninja_archives(REPO / state["module_dir"], REPO)
+    if not missing:
+        return
+    cmds = "\n".join(
+        f"  cd build-{arch} && bash ../tools/canon-run.sh ninja {target}"
+        for _lib, arch, target in missing
+    )
+    raise PortError(
+        f"resolve: static librar{'y' if len(missing) == 1 else 'ies'} "
+        f"{', '.join(lib for lib, _a, _t in missing)} linked by {state['module_dir']} "
+        "configured but not built (a --headers-only build dir?), so their exports are "
+        f"invisible and every name they define would be refused. Build, then re-run:\n{cmds}"
+    )
+
+
 def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """Fill the prelude with what the tree already agrees on (prelude_resolve.py).
 
@@ -7790,6 +7811,7 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """
     workspace = REPO / "sdk" / "lib" / "rust"
     _ensure_integrated(stem)
+    _require_static_archives(load_state(stem))
     seen: set[str] = set()
     # Each round can uncover only the NEXT catch-all arm (the earlier one hid it), so a
     # long switch needs several; the loop stops as soon as a round uncovers nothing new.
@@ -9812,6 +9834,8 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
         macro_names |= set(re.findall(r"macro_rules!\s+(\w+)", rs.read_text(errors="replace")))
     lowered, self_ref = sdk_macros.bang_macro_calls(lowered, macro_names)
     refused.update(self_ref)
+    lowered, unpromoted = sdk_macros.promote(lowered)
+    refused.update(unpromoted)
     fresh = sdk_macros.render_items(lowered, items)
     kept = generated_items.preserve(
         prelude,
@@ -10100,12 +10124,18 @@ def _stage_macros(
         )
         for n, text in ported.items()
     }
+    from .c_promotion import PromotionError
+
+    try:
+        rendered = local_macros.render_items(ported, macros)
+    except PromotionError as e:
+        raise PortError(f"macros: {e}") from e
     items = generated_items.preserve(
         prelude,
         local_macros.BEGIN,
         local_macros.END,
         local_macros.split_block,
-        local_macros.render_items(ported, macros),
+        rendered,
     )
     changed = local_macros.write_block(prelude, local_macros.render_block(items))
     _record(state, "macros", started, ported=len(ported), usd=round(usd, 4), changed=changed)
@@ -11498,6 +11528,10 @@ def _hold(name: str):
 def main(args) -> int:
     if args.port_stage == "status":  # read-only: never waits on, or blocks, a running stage
         return _main(args)
+    if args.port_stage == "macros-rerender":  # works on preludes, not on a port's state
+        from . import macro_rerender
+
+        return macro_rerender.main(REPO / "sdk" / "lib" / "rust", args.crates, args.check)
     # derive's --stem NAMES a new port; every other stage's stem must already exist.
     stem = getattr(args, "stem", None) if args.port_stage != "derive" else None
     if stem and not _state_path(stem).is_file():
@@ -11798,6 +11832,15 @@ def add_parser(sub) -> None:
     q.add_argument("--cost-cap", type=float, default=0.30)
     q.add_argument("--dry-run", action="store_true")
     q.add_argument("--thinking", choices=("on", "off"), default="on")
+    q = stages.add_parser(
+        "macros-rerender",
+        help="re-apply `port macros`' render-time rewrites (C integer promotion) to the "
+        "generated macro blocks already in the tree, for $0 (macro_rerender.py)",
+    )
+    q.add_argument("crates", nargs="*", help="crate directories under sdk/lib/rust (default: all)")
+    q.add_argument(
+        "--check", action="store_true", help="write nothing; exit 1 if anything would change"
+    )
     q = stages.add_parser(
         "bank-import",
         help="copy this module's paid response banks from sibling worktrees (missing files "

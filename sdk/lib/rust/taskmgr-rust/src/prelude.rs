@@ -412,7 +412,7 @@ pub use crate::{CreateDialogW, DialogBoxW, Header_GetItemCount, ImageList_AddIco
 macro_rules! CMD_LINE_MIN {
     ($a:expr, $b:expr $(,)?) => {
         (if $a < $b {
-            $a - core::mem::size_of::<WCHAR>()
+            ::win32macros_rust::c_arith::c_sub($a, core::mem::size_of::<WCHAR>())
         } else {
             $b
         })
@@ -439,7 +439,7 @@ pub(crate) use CMP;
 #[allow(unused_macros)]
 macro_rules! CONST_STR_LEN {
     ($str:expr $(,)?) => {
-        (_countof!($str) - 1)
+        (::win32macros_rust::c_arith::c_sub(_countof!($str), 1i32))
     };
 }
 #[allow(unused_imports)]
