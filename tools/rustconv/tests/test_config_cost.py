@@ -81,11 +81,15 @@ class TestBackendDefault:
         assert config.get_backend() == "claude"
         assert resolve_model(None) == "claude-haiku-5-5"
 
-    def test_falls_back_to_deepseek_without_anthropic_key(self, monkeypatch):
+    def test_no_anthropic_key_refuses_rather_than_falling_back(self, monkeypatch):
+        # It used to fall back to DeepSeek here: a model nobody named, on a Haiku-only
+        # spend rule. The backend still routes an EXPLICIT -m; the implicit choice refuses.
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
         monkeypatch.setenv("DEEPSEEK_API_KEY", "x")
         assert config.get_backend() == "deepseek"
-        assert resolve_model(None) == config.DEEPSEEK_MODEL_V4_PRO
+        with pytest.raises(config.NoDefaultModel, match="ANTHROPIC_API_KEY"):
+            resolve_model(None)
+        assert resolve_model("deepseek") == config.DEEPSEEK_MODEL_V4_PRO
 
     def test_every_backend_has_a_default_model(self):
         # A backend get_backend() can return but DEFAULT_MODELS lacks is a KeyError at the
@@ -110,8 +114,9 @@ class TestBackendDefault:
 
 
 class TestResolveModel:
-    def test_none_falls_back_to_backend_default(self):
-        assert resolve_model(None) == config.DEFAULT_MODELS[config.get_backend()]
+    def test_none_is_haiku(self, monkeypatch):
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "y")
+        assert resolve_model(None) == config.DEFAULT_MODELS["claude"] == "claude-haiku-5-5"
 
     def test_escalation_aliases_still_reach_claude(self):
         # Switching the default must not strand the documented escalation route.
@@ -136,3 +141,54 @@ def test_concurrency_gate_is_by_price_not_vendor():
     assert _cheap_enough_to_fan_out("claude-haiku-5-5")
     assert not _cheap_enough_to_fan_out("claude-sonnet-4-6")
     assert not _cheap_enough_to_fan_out("no-such-model")
+
+
+def _model_defaults(parser, path=()):
+    """(subcommand path, option, default) for every model option in the whole CLI."""
+    import argparse
+
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for name, sub in action.choices.items():
+                yield from _model_defaults(sub, (*path, name))
+        elif (
+            action.dest in ("model", "fix_model", "llm_model") or "--model" in action.option_strings
+        ):
+            yield " ".join(path), "/".join(action.option_strings), action.default
+
+
+def test_no_subcommand_defaults_to_a_non_haiku_model():
+    """`semdiff --model` defaulted to deepseek, and `port replay` named it internally. The
+    lane rule is Haiku-only; any other model is an explicit `-m` the user approves. A new
+    subcommand cannot reintroduce the default without failing here."""
+    from rustconv.__main__ import MODEL_ALIASES, build_parser
+
+    found = list(_model_defaults(build_parser()))
+    assert len(found) >= 5, found  # the walk really reached the subcommands
+    bad = [
+        (cmd, opt, d)
+        for cmd, opt, d in found
+        if d is not None and not MODEL_ALIASES.get(d, d).startswith("claude-haiku-")
+    ]
+    assert not bad, bad
+
+
+def test_no_port_stage_defaults_to_a_non_haiku_model():
+    import inspect
+
+    from rustconv import port
+    from rustconv.__main__ import MODEL_ALIASES
+
+    bad = []
+    for name, fn in vars(port).items():
+        if not callable(fn) or getattr(fn, "__module__", "") != port.__name__:
+            continue
+        try:
+            params = inspect.signature(fn).parameters
+        except (TypeError, ValueError):
+            continue
+        m = params.get("model")
+        if m is not None and isinstance(m.default, str) and m.default:
+            if not MODEL_ALIASES.get(m.default, m.default).startswith("claude-haiku-"):
+                bad.append((name, m.default))
+    assert not bad, bad
