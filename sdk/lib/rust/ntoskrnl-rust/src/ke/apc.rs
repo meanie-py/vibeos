@@ -164,31 +164,13 @@ unsafe fn KiInsertQueueApcImpl(Apc: PKAPC, PriorityBoost: i32) {
         InsertHeadList(NextEntry, &mut (*Apc).ApcListEntry as *mut LIST_ENTRY);
     }
 
-    // Breadcrumb in the spare KAPC word: how this insert asked for delivery. Read back by
-    // iomgr's [IO-STRANDED] from an APC still queued after its IRP's caller got a final
-    // status (i386 idle-steal hunt, 2026-12-12). Bytes: path, inserting cpu,
-    // target NextProcessor, target State. Path: 1 local + interrupt requested,
-    // 2 local + SpecialApcDisable (no request), 3 remote Running (interrupt to
-    // NextProcessor), 4 remote Waiting -> unwait, 5 remote GateWait, 6 remote other
-    // state (no request), 7 user-mode APC, 8 other APC environment (detached).
-    let crumb = |path: u32| {
-        path | (ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber() & 0xff) << 8
-            | (*kt_NextProcessor(Thread) as u32) << 16
-            | (*kt_State(Thread) as u32) << 24
-    };
-    (*Apc).SpareLong0 = crumb(8);
     if (*Thread).ApcStateIndex as i8 == (*Apc).ApcStateIndex {
         if Thread == PsGetCurrentThread() {
             if ApcMode == 0i8 {
                 kt_ApcState(Thread).KernelApcPending = 1u8;
                 if *kt_SpecialApcDisable(Thread) == 0 {
-                    (*Apc).SpareLong0 = crumb(1);
                     HalRequestSoftwareInterrupt(APC_LEVEL);
-                } else {
-                    (*Apc).SpareLong0 = crumb(2);
                 }
-            } else {
-                (*Apc).SpareLong0 = crumb(7);
             }
         } else {
             KiAcquireDispatcherLock();
@@ -196,9 +178,7 @@ unsafe fn KiInsertQueueApcImpl(Apc: PKAPC, PriorityBoost: i32) {
             if ApcMode == 0i8 {
                 kt_ApcState(Thread).KernelApcPending = 1u8;
 
-                (*Apc).SpareLong0 = crumb(6);
                 if *kt_State(Thread) == THREAD_STATE_RUNNING {
-                    (*Apc).SpareLong0 = crumb(3);
                     RequestInterrupt = 1u8;
                 } else if *kt_State(Thread) == THREAD_STATE_WAITING
                     && *kt_WaitIrql(Thread) == PASSIVE_LEVEL
@@ -207,11 +187,9 @@ unsafe fn KiInsertQueueApcImpl(Apc: PKAPC, PriorityBoost: i32) {
                         || (*kt_KernelApcDisable(Thread) == 0
                             && kt_ApcState(Thread).KernelApcInProgress == 0u8))
                 {
-                    (*Apc).SpareLong0 = crumb(4);
                     Status = STATUS_KERNEL_APC as isize;
                     KiUnwaitThread(Thread, Status, PriorityBoost);
                 } else if *kt_State(Thread) == THREAD_STATE_GATE_WAIT {
-                    (*Apc).SpareLong0 = crumb(5);
                     KiAcquireThreadLock(Thread);
 
                     if *kt_State(Thread) == THREAD_STATE_GATE_WAIT
