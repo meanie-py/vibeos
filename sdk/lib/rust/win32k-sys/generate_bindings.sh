@@ -23,7 +23,7 @@ WRAPPER="${SCRIPT_DIR}/wrapper.h"
 # (win32ss/CMakeLists.txt, `win32k_residue`) compiles with the same include dirs,
 # defines and pch, so its TUs carry the flag set. The old `win32k.dir/…/main.c`
 # rule vanished with the C tree and left this generator unable to run at all.
-NINJA_RULE='win32k_residue.dir/user/ntuser/main_rust_shims.c.obj:'
+NINJA_RULE='win32k_residue.dir/gdi/dib/dib8gen.c.obj:'
 
 # Type allowlist '.+' (struct field types chain everywhere — need all).
 # Function allowlist covers the win32k-internal naming families; the

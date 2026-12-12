@@ -25,13 +25,9 @@ extern "C" {
     fn MsqDestroyMessageQueue(pti: PTHREADINFO);
     fn co_MsqInsertMouseMessage(msg: *mut MSG, flags: u32, extra: usize, hook: u32);
 }
-extern "C" {
-    // napi.h's W32K_SERVICE_TABLE: the service table (offset 0, what C calls Win32kSSDT),
-    // then the per-service failed-conversion bytes the kernel reads at Base + Limit.
-    static Win32kServiceTable: [usize; 0];
-    static Win32kSSPT: [u8; 0];
-    static Win32kNumberOfSysCalls: ULONG;
-}
+// napi.h's W32K_SERVICE_TABLE: the service table (Base, what C calls Win32kSSDT), then the
+// per-service failed-conversion bytes the kernel reads at Base + Limit (napi.rs, generated).
+use crate::napi::{Win32kNumberOfSysCalls, Win32kSSPT, Win32kServiceTable};
 // FreeFontSupport is FASTCALL (text.h: VOID FASTCALL FreeFontSupport(VOID)) —
 // the freetype.rs export is `@FreeFontSupport@0`, so declare it fastcall.
 #[cfg(target_arch = "x86")]
@@ -902,10 +898,10 @@ pub unsafe extern "system" fn DriverEntry(
     let mut GlobalUserHeapBase: PVOID = core::ptr::null_mut();
 
     let Result = KeAddSystemServiceTable(
-        Win32kServiceTable.as_ptr() as *mut _,
+        core::ptr::addr_of_mut!(Win32kServiceTable.Base) as *mut _,
         core::ptr::null_mut(),
         Win32kNumberOfSysCalls,
-        Win32kSSPT.as_ptr() as *mut _,
+        core::ptr::addr_of_mut!(Win32kSSPT) as *mut _,
         1,
     );
     if Result == 0u8 {

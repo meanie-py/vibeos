@@ -95,7 +95,7 @@ list(APPEND SOURCE
     # gdi/eng/engwindow.c     # replaced by Rust (cohabitation, bisect iter 7)
     # gdi/eng/xlateobj.c  # replaced by Rust (xlateobj.rs) — cohabitation [wave 2 sweep]
     # user/ntuser/main.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/main.rs) — cohabitation [ntuser frontier]
-    user/ntuser/main_rust_shims.c  # napi.h syscall dispatch tables (Win32kSSDT/SSPT/NumberOfSysCalls) for main.rs
+    # user/ntuser/main_rust_shims.c  # napi.h's tables: replaced by generated Rust (sdk/lib/rust/win32k-rust/src/napi.rs, `tools/codegen w32k-napi`)
     # user/ntuser/misc/file.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/file.rs) — cohabitation [ntuser wave 10]
     # user/ntuser/misc/rtlstr.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/rtlstr.rs) — cohabitation [ntuser wave 8]
     # user/ntuser/misc/copy.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/copy.rs) — cohabitation [ntuser wave 8]

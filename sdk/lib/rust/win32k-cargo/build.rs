@@ -81,20 +81,17 @@ fn main() {
     // after this group via rust_staticlib).
     // WS5 cmake-off (2026-06-21): libwin32k_residue.a is now compiled IN-cargo
     // (the last win32k cmake .a). Its members split by provenance:
-    //   - main_rust_shims.c → c_from_compile_db (replay when cmake configured; its
-    //     line of clibs/<arch>/win32k_residue.recipe when cmake-off). It is DATA, not a
-    //     shim: it includes napi.h, which defines the syscall tables Win32kSSPT /
-    //     Win32kServiceTable / Win32kNumberOfSysCalls from the generated w32ksvc32.h.
-    //     The other three *_rust_shims.c (FORCEINLINE wrappers) and i386's floatobj.c
-    //     (FLOATOBJ_GetLong) were retired to Rust 2026-12-10.
+    //   - main_rust_shims.c (napi.h's syscall tables) is gone: win32k-rust's napi.rs is
+    //     generated from the same headers by `tools/codegen w32k-napi` and proven
+    //     byte-identical to the C object on all three arches (2026-12-12). The three
+    //     FORCEINLINE *_rust_shims.c and i386's floatobj.c went to Rust 2026-12-10.
     //   - 3 gendib DIB tables (dib{8,16,32}gen.c, GENERATED) → the `.gendib()`
     //     marker: replay finds them under build-<arch>/; cmake-off runs the
     //     self-hosted native-gendib (byte-identical to cmake's) and puts them where
     //     the recipe's commands name them.
     //   - (i386) 4 asm (3 dib*_hline/colorfill.s + floatobj.S) → asm_archive.
-    // amd64/arm64 have only main_rust_shims.c + 3 gendib (no asm).
+    // amd64/arm64 have only the 3 gendib (no asm).
     let residue_c: Vec<&str> = vec![
-        "win32ss/user/ntuser/main_rust_shims.c",
         // gendib-generated (build-<arch>-relative; resolved per branch):
         "win32ss/gdi/dib/dib8gen.c",
         "win32ss/gdi/dib/dib16gen.c",

@@ -65,6 +65,7 @@ pub const GENERATORS: &[&str] = &[
     "winerror-consts",
     "lcid",
     "ssdt",
+    "w32k-napi",
     "nls",
     "msvcrt-errlist",
     "unorm",
@@ -155,6 +156,20 @@ pub fn generate(
                 })
             })
             .collect();
+    }
+    if name == "w32k-napi" {
+        let dir = root.join("win32ss");
+        let path = output
+            .map(Path::to_owned)
+            .unwrap_or_else(|| root.join("sdk/lib/rust/win32k-rust/src/napi.rs"));
+        return Ok(vec![Output {
+            path,
+            text: data::w32k_napi(
+                &read(&dir.join("w32ksvc32.h"))?,
+                &read(&dir.join("w32ksvc64.h"))?,
+                &read(&dir.join("w32ksvcfail.h"))?,
+            )?,
+        }]);
     }
     if name == "unorm" {
         let ucd = root.join("vendor/unicode-ucd").join(unorm::UCD_VERSION);

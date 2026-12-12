@@ -123,6 +123,118 @@ pub fn ssdt(source: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// One w32ksvc{32,64}.h list as napi.h's preprocessor sees it: `_WIN64` is the list's own
+/// width (w32ksvc32.h carries one `#ifdef _WIN64` row, dead there) and `DBG` is 1, as every
+/// vibeos build defines it (`-DDBG=1`). The user-mode syscall stubs number from the same
+/// header with the same defines, so the table must keep the DBG-only rows. Any other
+/// directive is refused rather than guessed.
+fn w32k_services(source: &str, file: &str, win64: bool) -> Result<Vec<(String, usize)>, String> {
+    let svc = Regex::new(r"^\s*SVC_\(\s*(\w+)\s*,\s*(\d+)\s*\)\s*$").unwrap();
+    let mut live: Vec<bool> = Vec::new();
+    let mut out = Vec::new();
+    let block = Regex::new(r"/\*.*?\*/").unwrap();
+    for (i, raw) in source.lines().enumerate() {
+        let stripped = block.replace_all(raw, "");
+        let line = stripped.split("//").next().unwrap().trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.contains("/*") {
+            return Err(format!("{file}:{}: multi-line comment not handled: {raw:?}", i + 1));
+        }
+        let at = || format!("{file}:{}", i + 1);
+        if let Some(d) = line.strip_prefix('#') {
+            match d.split_whitespace().collect::<Vec<_>>().as_slice() {
+                ["ifdef", "_WIN64"] => live.push(win64),
+                ["if", "DBG"] => live.push(true),
+                ["endif", ..] => {
+                    live.pop().ok_or_else(|| format!("{}: #endif without #if", at()))?;
+                }
+                _ => return Err(format!("{}: unhandled directive {raw:?}", at())),
+            }
+            continue;
+        }
+        let c = svc.captures(line).ok_or_else(|| format!("{}: unparsed line: {raw:?}", at()))?;
+        if live.iter().all(|&l| l) {
+            out.push((c[1].to_owned(), c[2].parse().map_err(|_| format!("{}: bad count", at()))?));
+        }
+    }
+    if !live.is_empty() {
+        return Err(format!("{file}: unterminated #if"));
+    }
+    if out.is_empty() {
+        return Err(format!("{file}: no services parsed"));
+    }
+    Ok(out)
+}
+
+/// win32ss/napi.h's tables in Rust: Win32kSSPT (argument bytes), Win32kServiceTable (the
+/// service table, then one failure byte per service, contiguous as NT lays them out) and
+/// Win32kNumberOfSysCalls, for both pointer widths.
+pub fn w32k_napi(svc32: &str, svc64: &str, fail: &str) -> Result<String, String> {
+    let def = Regex::new(r"^#define\s+W32KFAIL_(\w+)\s+(-?\d+)\b").unwrap();
+    let mut fails = std::collections::HashMap::new();
+    for line in fail.lines() {
+        if let Some(c) = def.captures(line) {
+            let v: i8 = c[2].parse().map_err(|_| format!("W32KFAIL_{}: not a signed byte", &c[1]))?;
+            fails.insert(c[1].to_owned(), v);
+        }
+    }
+    let mut out = String::from(
+        "// AUTO-GENERATED from win32ss/w32ksvc32.h, w32ksvc64.h and w32ksvcfail.h by\n\
+         // `tools/codegen w32k-napi`. Do not edit: regenerate.\n\
+         //\n\
+         // win32ss/napi.h's tables, which main_rust_shims.c used to compile from C. The entries\n\
+         // erase each service to `*const ()`: the dispatcher calls through the table with the\n\
+         // argument bytes from Win32kSSPT, so only the address matters. Each extern takes its\n\
+         // argument count in `usize`s, so i386's stdcall decoration (_Name@N) is the real one.\n\
+         #![allow(non_upper_case_globals)]\n\
+         #![allow(non_snake_case)]\n\
+         #![allow(improper_ctypes)]\n\
+         #![allow(clashing_extern_declarations)]\n\n\
+         pub type SSDTEntry = *const ();\n\n\
+         /// napi.h `struct W32K_SERVICE_TABLE`: NT reads the failure bytes at Base + Limit.\n\
+         #[repr(C)]\n\
+         pub struct W32K_SERVICE_TABLE<const N: usize> {\n    \
+             pub Base: [SSDTEntry; N],\n    \
+             pub FailureValue: [i8; N],\n\
+         }\n",
+    );
+    for (width, file, src) in [("32", "w32ksvc32.h", svc32), ("64", "w32ksvc64.h", svc64)] {
+        let services = w32k_services(src, file, width == "64")?;
+        let n = services.len();
+        writeln!(out, "\n#[cfg(target_pointer_width = \"{width}\")]\nmod tables {{\n    use super::*;\n").unwrap();
+        writeln!(out, "    pub const W32K_SYSCALL_COUNT: usize = {n};\n").unwrap();
+        out.push_str("    extern \"system\" {\n");
+        for (name, argc) in &services {
+            let args = vec!["_: usize"; *argc].join(", ");
+            writeln!(out, "        fn Nt{name}({args});").unwrap();
+        }
+        out.push_str("    }\n\n    #[no_mangle]\n");
+        writeln!(out, "    pub static mut Win32kSSPT: [u8; W32K_SYSCALL_COUNT] = [").unwrap();
+        for (name, argc) in &services {
+            if argc * 8 > 255 {
+                return Err(format!("{name}: argument byte count overflows Win32kSSPT"));
+            }
+            writeln!(out, "        ({argc} * core::mem::size_of::<usize>()) as u8,").unwrap();
+        }
+        out.push_str("    ];\n\n    #[no_mangle]\n");
+        writeln!(out, "    pub static mut Win32kServiceTable: W32K_SERVICE_TABLE<W32K_SYSCALL_COUNT> = W32K_SERVICE_TABLE {{\n        Base: [").unwrap();
+        for (name, _) in &services {
+            writeln!(out, "            Nt{name} as SSDTEntry,").unwrap();
+        }
+        out.push_str("        ],\n        FailureValue: [\n");
+        for (name, _) in &services {
+            let v = fails.get(name).ok_or_else(|| format!("{name}: no W32KFAIL_{name} in w32ksvcfail.h"))?;
+            writeln!(out, "            {v},").unwrap();
+        }
+        out.push_str("        ],\n    };\n\n    #[no_mangle]\n");
+        writeln!(out, "    pub static mut Win32kNumberOfSysCalls: u32 = W32K_SYSCALL_COUNT as u32;\n}}").unwrap();
+    }
+    out.push_str("\npub use tables::*;\n");
+    Ok(out)
+}
+
 pub fn nls(source: &str, filename: &str) -> Result<String, String> {
     let declarations = Regex::new(
         r"const\s+(unsigned\s+int|WCHAR)\s+(?:DECLSPEC_HIDDEN\s+)?(\w+)\s*\[\s*(\d+)\s*\]\s*=\s*\{",
@@ -328,6 +440,20 @@ mod tests {
         assert!(out.contains("[u8; MAIN_SYSCALL_COUNT] = ["));
         assert!(ssdt("SVC_(First, nope)").is_err());
         assert!(ssdt("").is_err());
+    }
+    #[test]
+    fn w32k_napi_evaluates_win64_and_dbg_and_needs_every_failure_byte() {
+        let s32 = "SVC_(A, 1)\n#ifdef _WIN64\nSVC_(Wide, 4)\n#endif\n#if DBG\nSVC_(Dbg, 2)\n#endif\n";
+        let s64 = "SVC_(A, 1)\n";
+        let fail = "#define W32KFAIL_A 0\n#define W32KFAIL_Dbg -1\n#define W32KFAIL_Wide 1\n";
+        let out = w32k_napi(s32, s64, fail).unwrap();
+        let t32 = &out[out.find("target_pointer_width = \"32\"").unwrap()..out.find("target_pointer_width = \"64\"").unwrap()];
+        assert!(t32.contains("W32K_SYSCALL_COUNT: usize = 2;"));
+        assert!(t32.contains("fn NtDbg(_: usize, _: usize);") && !t32.contains("NtWide"));
+        assert!(t32.contains("FailureValue: [\n            0,\n            -1,\n"));
+        assert!(w32k_napi("SVC_(B, 1)\n", s64, fail).unwrap_err().contains("W32KFAIL_B"));
+        assert!(w32k_napi("#if FOO\nSVC_(A, 1)\n#endif\n", s64, fail).is_err());
+        assert!(w32k_napi("#if DBG\nSVC_(A, 1)\n", s64, fail).is_err());
     }
     #[test]
     fn nls_checks_lengths_range_and_qualifiers() {
