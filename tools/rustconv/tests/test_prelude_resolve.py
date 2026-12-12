@@ -861,6 +861,36 @@ def test_a_grammar_the_module_compiles_counts_as_its_own_definitions(tmp_path):
     assert pr._grammar_definitions(tmp_path, cmake) == {"XSLPattern_to_XPath"}
 
 
+def test_math_h_float_inlines_render_as_wrappers_not_externs():
+    """gdiplus: sinf/cosf/powf/fmodf/hypotf copied as externs from cnt-rust (which IMPLEMENTS
+    them) linked on 64-bit and were undefined on i386, where msvcrt exports none of them and
+    math.h makes each an inline over the double function."""
+    copied = {
+        "sinf": Item("fn", "fn sinf(x: f32) -> f32;", "C", "cnt-rust/src/cabi/math.rs"),
+        "hypotf": Item("fn", "fn hypotf(x: f32, y: f32) -> f32;", "C", "x"),
+        "sin": Item("fn", "fn sin(x: f64) -> f64;", "C", "calc-rust/src/prelude.rs"),
+    }
+    out = render(copied)
+    # extern "C": the i686 cells build -sse,-sse2, where the Rust ABI refuses an f32.
+    assert 'pub unsafe extern "C" fn sinf(x: f32) -> f32' in out
+    assert "unsafe { sin(x as f64) as f32 }" in out
+    assert "unsafe { _hypot(x as f64, y as f64) as f32 }" in out
+    assert "pub fn sin(x: f64) -> f64;" in out
+    assert "pub fn sinf(" not in out and "pub fn hypotf(" not in out
+
+
+def test_rtl_byteswap_is_the_intrinsic_not_an_import():
+    """dbghelp: RtlUlongByteSwap copied from the byteswap crate was undefined at link."""
+    copied = {
+        "RtlUlongByteSwap": Item(
+            "fn", "fn RtlUlongByteSwap(source: u32) -> u32;", "C", "byteswap/src/lib.rs"
+        )
+    }
+    out = render(copied)
+    assert "pub fn RtlUlongByteSwap(source: u32) -> u32 {\n    source.swap_bytes()\n}" in out
+    assert 'extern "C"' not in out
+
+
 def test_a_kernel_driver_without_a_spec_exports_nothing(tmp_path):
     """cdrom-rust's own WDF_*_INIT bodies were copied into ucx01000 as imports (8 link errors)."""
     import subprocess

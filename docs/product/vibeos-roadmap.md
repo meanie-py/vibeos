@@ -712,6 +712,26 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
+  found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
+  generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
+  the user-mode syscall stubs are generated from the same header, so a caller's argument is
+  never copied to the kernel. Fix the header row and regenerate both halves together; the
+  scan_extern_arity baseline entry on napi.rs for this name goes with it.
+- **A successful build can exit 1 with "native operation after its run was finalized" (OPEN,
+  found 2026-12-12 by rustconv-speedrun; research owns).** `cli_controller.rs:106`
+  (`Bindings::run()` after the `finalize` op took the run). Every stage exit 0, livecd.iso
+  written, CLI rc=1: `/tmp/vibeos-cli/20261212-043529-b3MZCe-build-amd64`. First seen ~04:35
+  12-12. Until fixed, judge such builds by their artifacts.
+- **A host package upgrade relinks every cargo cell, and can fail a build in flight (OPEN,
+  found 2026-12-12 by fex and msvcrt-homebrew; lint-rs owns the code half).**
+  unattended-upgrades updated libgcc-s1/libstdc++6 at 06:06 12-12. The artifact supervisor's
+  toolchain key digests host libs in `ldd` of cargo/rustc, and that key sat in every cargo
+  link's command line, so every worktree relinked all ~704 cells on its next build; builds
+  spanning the upgrade died with "provisioned executable/runtime changed:
+  /lib/x86_64-linux-gnu/libgcc_s.so.1". Code fix (key off the link command line, cells watch
+  a toolchain stamp without host libs): branch artifact-watch-identity, in proof. Host half
+  (disable unattended-upgrades or hold the gcc runtimes) awaits the user.
 - **`test_artifact_store.py::test_killed_producer_publishes_nothing_and_gc_does_not_wait`
   flakes under load (OPEN, unproven cause, seen once 2026-12-11 by lint-rs).** After the
   producer is killed, `store.gc(apply=True, grace_seconds=0)` found 0 staging dirs and 0 stale
@@ -719,6 +739,15 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   concurrent with another worktree's check; it passed 3/3 alone and on that branch's re-run.
   Suspect: GC deciding a lease's holder is alive (pid reuse, or the kill not yet reaped) at a
   grace of 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
+- **wininet urlcache reads garbage entry fields, Rust AND pre-flip C (OPEN, found 2026-12-10).**
+  Wine's urlcache subtest fails urlcache.c:405/409/433 (and sometimes 438) on both halves of
+  the wininet pair, with values that change run to run on the SAME binary. The C half reported
+  type 0x08, then 0x02; ExemptDelta 3, then 7143533; headers size 1246056. So it is an
+  uninitialised read in logic both share, not a translation bug. The C is
+  `dll/win32/wininet/urlcache.c`; the Rust is wininet-rust urlcache.rs. Runs (amd64):
+  `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
+  (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
+  the cache file never writes.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -746,8 +775,8 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
   kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
   that part of their DIFF.
-- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, found 2026-12-10
-  by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
+- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, DEFERRED by the
+  user's decision 2026-12-12; found 2026-12-10 by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
   compositor (even under `--disable-gpu`) takes `SoftwareOutputDeviceWinSwapChain`:
   `D3D11CreateDevice(D3D_DRIVER_TYPE_WARP)`, `CreateDXGIFactory1`, `DCompositionCreateDevice`,
   then `CHECK_EQ(hr, E_ACCESSDENIED)` on any failure. Ours fail twice over: Wine's d3d11 maps
@@ -756,6 +785,18 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   usable" (`20261210-023547-oDICKq-smoke-amd64`). Rung 3 passes `--disable-direct-composition`
   meanwhile, which Chrome honours by taking its GDI `SoftwareOutputDeviceWinDirect` path. The real
   fix is a WARP device plus a DComp that can present a composition swap chain into an HWND.
+  `tools/payloads/chrome/compprobe.cpp` (sweep, before rung 3) replays Chrome's sequence and
+  names the first failing step. 2026-12-12 (`20261212-005142-W2cWTE-smoke-amd64`):
+  `D3D11CreateDevice` returns E_FAIL for every driver type (HARDWARE, REFERENCE, NULL, WARP),
+  because wined3d has no GL adapter and its no-3D fallback answers feature level 5. So DComp is
+  never reached. The real choices are (a) a resource/copy/present-only device on the no-3D adapter
+  that refuses draws loudly, enough for Chrome; or (b) real software rendering (wined3d's Vulkan
+  backend on a software ICD). Both also need a DComp that binds a composition swap chain to its
+  target HWND.
+  **Decision (user, 2026-12-12): neither for now.** Rung 3 keeps `--disable-direct-composition`.
+  Real software rendering (a software Vulkan ICD such as lavapipe under wined3d's Vulkan backend)
+  is to start Phase 1's GPU item, and a DComp that presents a composition swap chain comes with
+  it. compprobe stays in the sweep as the tracker: it goes green only when the whole path works.
 
 - **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
   (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack
@@ -765,6 +806,34 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `flake-report` has no matching signature. Serial excerpts:
   `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
   advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
+- **dbghelp StackWalk64 on arm64 stops after frame 0, in the C and the Rust alike (OPEN,
+  found 2026-12-08 by winedlls3; owner: unassigned).** modrun dbghelp.logic on arm64
+  (`20261208-003306-NBzOCd`) prints `frame 0 <probe>` then "stack frames 1 (depth 3)" under
+  both variants, so it is not a translation diff. i386 walks 6 frames and amd64 (Rust, since
+  211a4e1f7c3) walks 10. Owed: trace cpu_arm64's unwinder (.pdata/.xdata) on the probe's
+  do_walk to see why it finds no caller. The case's expected frame shape can tighten once
+  that walk is right.
+- **modrun certutil.hashfile fails in both variants: hash extraction returns 234 (OPEN, found
+  2026-12-08 by winedlls3; owner: unassigned, certutil's lane).** The case expects "no
+  context" because, per `suites/certutil.yaml`, the live CD registers no CSP, so
+  CryptAcquireContext fails first. On amd64 (`20261208-113250-T04luj`) the C and the Rust
+  both print "CertUtil: -hashfile command failed to extract hash: 234" (ERROR_MORE_DATA)
+  instead, identically, so it is not a translation diff. Either a CSP is now available and the
+  hash path runs into a short buffer, or the suite's premise is stale. Owed: find which, then
+  fix the buffer handling or update the case's expectation.
+- **CreateFileMappingW of a freshly written file fails 87 on amd64 and i386 (OPEN, found
+  2026-12-08 by winedlls3; owner: MM/section, unassigned).** The modrun dbghelp probe writes
+  a minidump with MiniDumpWriteDump (returns TRUE), then maps the same handle (opened
+  GENERIC_READ|GENERIC_WRITE, CREATE_ALWAYS) with `CreateFileMappingW(file, NULL,
+  PAGE_READONLY, 0, 0, NULL)`. On amd64 that call fails with ERROR_INVALID_PARAMETER (87)
+  under the C and the Rust dbghelp alike (run `20261208-113250-T04luj`, "minidump map failed
+  87 (mapping failed)"). i386 crashed at the same point before the probe checked the result
+  (`20261208-012031-954L2R`). arm64 maps it and reads every stream back
+  (`20261208-003306-NBzOCd`). Since f4fec0e24a6 the probe reports the failure and skips the
+  read-back, so the minidump stream checks are ungraded on amd64/i386 until this is fixed.
+  Owed: reproduce with a write-then-map test, then find which parameter NtCreateSection
+  rejects (the file size after the write is the first suspect, since max size 0 means
+  "the file's size").
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
