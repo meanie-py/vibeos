@@ -254,19 +254,31 @@ fn check_family_res(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Res
         let can_skip = family == "ntdll" && !ctx.root.join(&generated).is_file();
         let unverifiable = |rows: &mut Vec<Row>, error: String| {
             if can_skip {
-                add(rows, ".res", name.clone(), SKIP, format!("{generated} not built"));
+                add(
+                    rows,
+                    ".res",
+                    name.clone(),
+                    SKIP,
+                    format!("{generated} not built"),
+                );
             } else {
-                add(rows, ".res", name.clone(), DRIFT, format!("cannot regenerate: {error}"));
+                add(
+                    rows,
+                    ".res",
+                    name.clone(),
+                    DRIFT,
+                    format!("cannot regenerate: {error}"),
+                );
             }
         };
-        let job =
-            match vibeos_codegen::resources::plan(&ctx.root, family, module, arch, tmp.path()) {
-                Ok(job) => job,
-                Err(error) => {
-                    unverifiable(rows, error);
-                    continue;
-                }
-            };
+        let job = match vibeos_codegen::resources::plan(&ctx.root, family, module, arch, tmp.path())
+        {
+            Ok(job) => job,
+            Err(error) => {
+                unverifiable(rows, error);
+                continue;
+            }
+        };
         let fresh = match vibeos_codegen::resources::execute(&job, tmp.path()) {
             Ok(bytes) => bytes,
             Err(error) => {
@@ -552,10 +564,14 @@ fn check_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
     });
     let mut log = vec![];
     let generated = vibeos_codegen::module_offsets::blocks(&ctx.root, &mut log);
-    compare_module_offsets(ctx, rows, generated.and_then(|g| {
-        let unmanaged = vibeos_codegen::module_offsets::unmanaged(&ctx.root, &g)?;
-        Ok((g, unmanaged))
-    }));
+    compare_module_offsets(
+        ctx,
+        rows,
+        generated.and_then(|g| {
+            let unmanaged = vibeos_codegen::module_offsets::unmanaged(&ctx.root, &g)?;
+            Ok((g, unmanaged))
+        }),
+    );
     Ok(())
 }
 /// The kernel crates' committed "BEGIN OFFSET CHECKS" blocks vs this tree's C. A generator
@@ -563,12 +579,24 @@ fn check_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
 fn compare_module_offsets(
     ctx: &BinaryContext,
     rows: &mut Vec<Row>,
-    generated: Result<(std::collections::BTreeMap<std::path::PathBuf, String>, Vec<std::path::PathBuf>), String>,
+    generated: Result<
+        (
+            std::collections::BTreeMap<std::path::PathBuf, String>,
+            Vec<std::path::PathBuf>,
+        ),
+        String,
+    >,
 ) {
     let (status, detail) = match generated {
-        Err(e) => (DRIFT, format!("generator failed: {}", e.lines().next().unwrap_or(""))),
+        Err(e) => (
+            DRIFT,
+            format!("generator failed: {}", e.lines().next().unwrap_or("")),
+        ),
         Ok((blocks, unmanaged)) => {
-            let mut bad: Vec<String> = unmanaged.iter().map(|p| format!("{} (unmanaged)", p.display())).collect();
+            let mut bad: Vec<String> = unmanaged
+                .iter()
+                .map(|p| format!("{} (unmanaged)", p.display()))
+                .collect();
             for (rel, block) in &blocks {
                 let fresh = fs::read_to_string(ctx.root.join(rel)).is_ok_and(|content| {
                     vibeos_codegen::module_offsets::committed(&content) == Some(block.as_str())
@@ -578,7 +606,10 @@ fn compare_module_offsets(
                 }
             }
             if bad.is_empty() {
-                (OK, format!("C headers vs {} files' committed blocks", blocks.len()))
+                (
+                    OK,
+                    format!("C headers vs {} files' committed blocks", blocks.len()),
+                )
             } else {
                 (DRIFT, format!("stale: {}", bad.join(", ")))
             }
@@ -697,20 +728,30 @@ mod tests {
         fs::create_dir_all(t.0.join("sdk/lib/rust/x-rust/src")).unwrap();
         fs::write(t.0.join(&rel), format!("code\n{block}\n")).unwrap();
         let ctx = BinaryContext::new(t.0.clone(), t.0.clone(), "amd64".into());
-        let run = |g: Result<(std::collections::BTreeMap<std::path::PathBuf, String>, Vec<std::path::PathBuf>), String>| {
+        let run = |g: Result<
+            (
+                std::collections::BTreeMap<std::path::PathBuf, String>,
+                Vec<std::path::PathBuf>,
+            ),
+            String,
+        >| {
             let mut rows = vec![];
             compare_module_offsets(&ctx, &mut rows, g);
             (rows[0].2, rows[0].3.clone())
         };
         let ok = std::collections::BTreeMap::from([(rel.clone(), block.clone())]);
         assert_eq!(run(Ok((ok.clone(), vec![]))).0, OK);
-        let stale = std::collections::BTreeMap::from([(rel.clone(), format!("{BEGIN}\nnew\n{END}"))]);
+        let stale =
+            std::collections::BTreeMap::from([(rel.clone(), format!("{BEGIN}\nnew\n{END}"))]);
         assert_eq!(run(Ok((stale, vec![]))).0, DRIFT);
         let (status, detail) = run(Ok((ok, vec!["sdk/lib/rust/y.rs".into()])));
         assert!(status == DRIFT && detail.contains("unmanaged"));
         assert_eq!(run(Err("clang".into())).0, DRIFT);
         // Never writes the committed file.
-        assert_eq!(fs::read_to_string(t.0.join(&rel)).unwrap(), format!("code\n{block}\n"));
+        assert_eq!(
+            fs::read_to_string(t.0.join(&rel)).unwrap(),
+            format!("code\n{block}\n")
+        );
     }
     #[test]
     fn coff_section_and_asmdef_are_decoded() {

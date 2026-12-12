@@ -2245,9 +2245,13 @@ def set_expand_macros(stem: str, tus: list[str]) -> list[str]:
 
 
 # Literal suffixes allowed: ntddstor.h writes GUID_DEVINTERFACE_STORAGEPORT's Data1 `0x2accfe60L`.
+# Each field is a C integer literal in EITHER base: gdiplusimaging.h writes Data4 as
+# `0x9d, 0x7b, 0, 0, 0xf8, ..`, and a hex-only pattern found no value for ImageFormatEMF/WMF,
+# so port resolve refused their storage and gdiplus failed to link on every arch.
+_GUID_NUM = r"(?:0[xX][0-9A-Fa-f]+|\d+)[uUlL]*"
 _DEFINE_GUID_RE = re.compile(
-    r"^\s*DEFINE_GUID\(\s*(\w+)\s*,\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,"
-    r"\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,((?:\s*0x[0-9A-Fa-f]+[uUlL]*\s*,?){8})\)",
+    rf"^\s*DEFINE_GUID\(\s*(\w+)\s*,\s*({_GUID_NUM})\s*,\s*({_GUID_NUM})\s*,"
+    rf"\s*({_GUID_NUM})\s*,((?:\s*{_GUID_NUM}\s*,?){{8}})\)",
     re.M,
 )
 GUID_BEGIN = "// ==== port resolve: INITGUID storage (generated) ===="
@@ -2454,6 +2458,11 @@ def drop_guid_library_copies(path: Path, defined: set[str]) -> list[str]:
     return dropped
 
 
+def _guid_num(lit: str) -> str:
+    """A DEFINE_GUID field as a Rust literal: the C suffix dropped, the base kept."""
+    return re.sub(r"[uUlL]+$", "", lit.strip())
+
+
 def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]:
     """Every DEFINE_GUID value `files` give `name` (or a `#define` alias spelling it)."""
     values: set[tuple[str, str, str, str]] = set()
@@ -2467,8 +2476,9 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
         )
         for m in _DEFINE_GUID_RE.finditer(text):
             if m.group(1) in spelled:
-                d4 = ", ".join(re.findall(r"0x[0-9A-Fa-f]+", m.group(5)))
-                values.add((m.group(2), m.group(3), m.group(4), d4))
+                d4 = ", ".join(_guid_num(x) for x in re.findall(_GUID_NUM, m.group(5)))
+                d1, d2, d3 = (_guid_num(m.group(k)) for k in (2, 3, 4))
+                values.add((d1, d2, d3, d4))
         # DEFINE_OLEGUID(n, l, w1, w2) is guiddef.h's DEFINE_GUID(n, l, w1, w2, 0xC0,0,0,0,0,0,
         # 0,0x46), and headers wrap it again: mapiguid.h's every IID is
         # `DEFINE_MAPIGUID(IID_IMAPIProp,0x20303,0,0)`, so mapi32 linked with IID_IMAPIProp
@@ -3268,8 +3278,8 @@ def _explode_inline_sources(cml: str, target: str) -> str:
     target's own call (logonui's whole CMakeLists is four lines) had no line to comment and
     the flip refused. Only a one-line call is rewritten; a multi-line one is left alone.
     """
-    # Indented and `${_target}`-named inside a cmake function TEMPLATE (d3dx9.cmake), where
-    # `\b` never matches after the `}`.
+    # Indented too: dbghelp's cell sits inside an `if(...)` block. And `${_target}`-named
+    # inside a cmake function TEMPLATE (d3dx9.cmake), where `\b` never matches after the `}`.
     m = re.search(
         rf"^([ \t]*)add_(?:executable|library)\(\s*{re.escape(target)}(?!\w)[^\n()]*\)[ \t]*$",
         cml,
@@ -3304,6 +3314,42 @@ def _cxx_lane_tus(state: dict) -> list[str]:
     ]
 
 
+def _host_only_lines(lines: list[str]) -> set[int]:
+    """Line indices inside `if(NOT CMAKE_CROSSCOMPILING) .. endif()`: the host-tool build of
+    a module, which a flip never touches."""
+    out: set[int] = set()
+    depth = 0
+    for i, ln in enumerate(lines):
+        code = ln.split("#", 1)[0]
+        if depth:
+            if depth == 1 and re.match(r"^\s*else(?:if)?\s*\(", code):
+                depth = 0  # the cross-compiling arm (dbghelp's shims live under `else()`)
+                continue
+            if re.match(r"^\s*if\s*\(", code):
+                depth += 1
+            elif re.match(r"^\s*endif\s*\(", code):
+                depth -= 1
+            out.add(i)
+        elif re.match(r"^\s*if\s*\(\s*NOT\s+CMAKE_CROSSCOMPILING\s*\)", code):
+            depth = 1
+            out.add(i)
+    return out
+
+
+def _call_span(lines: list[str], target: str) -> range | None:
+    """Line indices of the `add_library(<target> ..)` / `add_executable(<target> ..)` call,
+    through the first `)` outside a `#` comment; None when the target has no such call."""
+    head = re.compile(rf"^[ \t]*add_(?:executable|library)\(\s*{re.escape(target)}(?!\w)")
+    start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
+    if start is None:
+        return None
+    for i in range(start, len(lines)):
+        code = lines[i].split("#", 1)[0]
+        if ")" in (code[code.index("(") + 1 :] if i == start else code):
+            return range(start, i + 1)
+    return range(start, len(lines))
+
+
 def _comment_out_tus(cml: str, state: dict, list_target: str, src_prefix: str = "") -> str:
     """Each translated TU's source line commented out naming its `.rs` (the C stays on disk),
     plus the stub TU (and the variadic trampolines) that keep the list non-empty. Shared by
@@ -3325,7 +3371,10 @@ def _comment_out_tus(cml: str, state: dict, list_target: str, src_prefix: str = 
         # EVERY live mention, not the first: rpcrt4 lists cstub.c/ndr_stubless.c/rpc_server.c
         # twice (a SEH-flags `set()` above the shims list), and commenting only the first
         # left the C live in the shims list beside its Rust -- a duplicate-symbol link.
-        hits = [i for i, ln in enumerate(lines) if pat.match(ln)]
+        # Except a HOST-only list: dbghelp lists the same TUs again for `dbghelphost` under
+        # `if(NOT CMAKE_CROSSCOMPILING)`, a build tool that stays C.
+        host = _host_only_lines(lines)
+        hits = [i for i, ln in enumerate(lines) if pat.match(ln) and i not in host]
         hit = hits[0] if hits else None
         if hit is None:
             if any(re.match(rf"^\s*#\s*{re.escape(rel)}\b", ln) for ln in lines):
@@ -3357,25 +3406,35 @@ def _comment_out_tus(cml: str, state: dict, list_target: str, src_prefix: str = 
         extra = []
         if not _list_has_stub(lines, last):
             extra.append(_stub_name(state))
-        # integrate's C trampolines for the module's variadic entry points (ftfd's sprintf,
-        # FT_Message): without them in a source list the variadic symbols do not exist.
-        if (module / "rust_varargs_shim.c").is_file() and "rust_varargs_shim.c" not in text:
-            extra.append("rust_varargs_shim.c")
+        # The module's C trampolines -- every `rust_*_shim.c`: integrate's variadic entry points
+        # (ftfd's sprintf, FT_Message) and the setjmp guards a Rust frame cannot hold
+        # (windowscodecs' libpng/libjpeg). Without them in a source list their symbols do not exist.
+        extra.extend(n for n in _shim_sources(module) if n not in text)
         for k, name in enumerate(extra):
             lines.insert(last + 1 + k, f"{indent}{src_prefix}{name}")
         text = "\n".join(lines)
     # The variadic stage's C trampolines (variadic_shim): without them in the source list
     # every caller of the C-variadic entry links nothing (fontview's ErrorMsgBox, mmc's
     # LoadAndFormatString). integrate only said so; the flip is where the list is written.
-    if (module / "rust_varargs_shim.c").is_file() and "rust_varargs_shim.c" not in text:
-        text = re.sub(
-            r"^(\s*)rust_cohab_stub\.c$",
-            r"\1rust_cohab_stub.c\n\1rust_varargs_shim.c",
-            text,
-            count=1,
-            flags=re.M,
-        )
+    for name in _shim_sources(module):
+        if name not in text:
+            text = re.sub(
+                r"^(\s*)rust_cohab_stub\.c$",
+                rf"\1rust_cohab_stub.c\n\1{name}",
+                text,
+                count=1,
+                flags=re.M,
+            )
     return text
+
+
+def _shim_sources(module: Path) -> list[str]:
+    """The module's hand-kept or generated C trampolines (`rust_<what>_shim.c`), sorted.
+
+    Each exists because stable Rust cannot express the construct (a C-variadic definition, a
+    frame that holds a `jmp_buf`), so it stays C by design and must be in the cell's source list.
+    """
+    return sorted(p.name for p in module.glob("rust_*_shim.c"))
 
 
 def flip_cmake(cml: str, state: dict) -> str:
@@ -3464,8 +3523,8 @@ def _body_less_cell(cml: str, target: str) -> str | None:
     `add_cargo_module(<target> <target>-cargo ..)` over a `<target>_shims` OBJECT library
     holding the C), else None. dsound was converted this way BEFORE it was translated, so
     the classic flip found no `add_library(dsound MODULE ..)` source list to edit."""
-    m = re.search(rf"^add_cargo_module\(\s*{re.escape(target)}\s+(\S+-cargo)\b", cml, re.M)
-    if m and re.search(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M):
+    m = re.search(rf"^[ \t]*add_cargo_module\(\s*{re.escape(target)}\s+(\S+-cargo)\b", cml, re.M)
+    if m and re.search(rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M):
         return m.group(1)
     return None
 
@@ -3477,7 +3536,7 @@ def _cell_compiles_translated_tus(cml: str, state: dict) -> bool:
     if not _body_less_cell(cml, target):
         return False
     shims = re.search(
-        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)\)", cml, re.M | re.S
+        rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)\)", cml, re.M | re.S
     )
     if shims is None:
         return False
@@ -3501,7 +3560,9 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
         count=1,
         flags=re.M,
     )
-    m = re.search(rf"^\s*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S)
+    m = re.search(
+        rf"^[ \t]*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S
+    )
     if m is None:
         raise PortError(f"flip: no add_cargo_module({target}) in the CMakeLists")
     call = m.group(0)
@@ -3524,18 +3585,19 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
 
     The flip explodes the list one source per line and comments each flipped TU as
     `# buffer.c  # replaced by Rust (..rs)` -- a comment that itself ends in `)`, so the
-    list's end is the first NON-comment line that closes it, which is either a bare `)` or
-    the last source with the paren attached: wbemprox's ends
-    `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its bison parser, generated, not translated),
-    which the old `^\s*\)` anchor never found, so the flip read the list as empty. A
-    generated source keeps the spelling the cell generator gives it, `<module>/<name>`.
-    A kept-C TU from a sibling directory (`port derive --keep-c`: dmband compiles
+    list ends at the first `)` OUTSIDE a `#` comment: either a bare `)` or the last source
+    with the paren attached. wbemprox's ends `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its
+    bison parser, generated, not translated) and windowscodecs' `.../windowscodecs_wincodec_p.c)`,
+    which the old `^\s*\)` anchor never found, so the flip read the list as empty. A generated
+    source keeps the spelling the cell generator gives it, `<module>/<name>`. A source outside
+    the module dir (`${REACTOS_SOURCE_DIR}/...`) is kept verbatim for the caller to map. A
+    kept-C TU from a sibling directory (`port derive --keep-c`: dmband compiles
     `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c`) comes back module-relative
     (`../dmusic/band.c`); the regex alone dropped it, and six flipped cells then linked
-    without the C their Rust calls.
+    without the C their Rust calls. The `add_library` itself may be indented (inside an `if()`).
     """
     lines = cml.splitlines()
-    head = re.compile(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
+    head = re.compile(rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
     start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
     if start is None:
         return []
@@ -3543,11 +3605,9 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
     body = [m.group(1) if m else "", *lines[start + 1 :]]
     out: list[str] = []
     for ln in body:
-        code = ln.strip()
-        if code.startswith("#"):
-            continue
-        closes = code.endswith(")")
-        for item in code.rstrip(")").split():
+        code = ln.split("#", 1)[0].strip()
+        closes = ")" in code
+        for item in code.split(")", 1)[0].split():
             item = item.replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
             item = item.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
             if item.startswith(_REPO_SRC_PREFIXES):
@@ -4108,6 +4168,15 @@ def stage_flip(stem: str) -> None:
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )
     new = flip_cmake(cml.read_text(), state)
+    # Both halves are computed BEFORE either is written: windowscodecs' cell half refused
+    # after the CMake half had been written, and the half-flipped tree then refused every
+    # re-run as "already a cargo cell".
+    own_cell = _body_less_cell(new, state["target"])
+    cell_rs: tuple[Path, str, str] | None = None
+    if own_cell:
+        build_rs = REPO / "sdk" / "lib" / "rust" / own_cell / "build.rs"
+        text = build_rs.read_text()
+        cell_rs = (build_rs, text, _flip_cell_build_rs(text, state, new))
     stub = module / _stub_name(state)
     # Rewritten while it is still only what a flip writes (an older flip's placeholder, or
     # a stale anchor list); a stub somebody edited by hand is theirs.
@@ -4125,11 +4194,8 @@ def stage_flip(stem: str) -> None:
         )
     _record(state, "flip", started, changed=changed)
     print(f"flip: {cml.relative_to(REPO)} {'rewritten' if changed else 'already flipped'}")
-    own_cell = _body_less_cell(cml.read_text(), state["target"])
-    if own_cell:
-        build_rs = REPO / "sdk" / "lib" / "rust" / own_cell / "build.rs"
-        text = build_rs.read_text()
-        flipped = _flip_cell_build_rs(text, state, cml.read_text())
+    if cell_rs is not None:
+        build_rs, text, flipped = cell_rs
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")

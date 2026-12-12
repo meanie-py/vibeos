@@ -5582,3 +5582,13 @@ def test_a_str_literal_for_a_c_char_pointer_becomes_its_nul_terminated_bytes():
         'b"[mpr] x %S\\n\\0".as_ptr() as *const i8',
         'b"done\\0".as_ptr() as *mut u8',
     ]
+
+
+def test_sibling_declared_type_keeps_a_path_type_whole():
+    """`nFolder: core::ffi::c_int` once came back as `core`: `(CSIDL_FOLDER_MASK as core)`."""
+    from rustconv.crate_repair import _sibling_declared_type
+
+    src = b"fn f(nFolder: core::ffi::c_int) { if nFolder & CSIDL_FOLDER_MASK != 0 {} }"
+    start = src.index(b"CSIDL_FOLDER_MASK")
+    end = start + len(b"CSIDL_FOLDER_MASK")
+    assert _sibling_declared_type(src, start, end) == "core::ffi::c_int"

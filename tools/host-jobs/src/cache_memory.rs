@@ -22,10 +22,35 @@ pub struct Workers {
     /// a worker that finished between polls, not a permission problem.
     pub exited: usize,
     endpoint: Option<Vec<u8>>,
+    /// The request's own output arguments (`-o`/`--out-dir` values, rustc's `metadata=`),
+    /// matched against a worker's world-readable cmdline when its environ is denied.
+    identity: Vec<Vec<u8>>,
+}
+
+/// The arguments that name ONE compile: what it writes, and rustc's per-crate metadata
+/// hash. The path alone is not enough across lanes (every canonical build writes under
+/// /tmp/vibeos), which is why a match must also come from exactly one server (`extend`).
+pub fn identity(argv: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for (i, a) in argv.iter().enumerate() {
+        if (a == b"-o" || a == b"--out-dir") && i + 1 < argv.len() {
+            out.push(argv[i + 1].clone());
+        } else if a.starts_with(b"metadata=") || a.starts_with(b"-Cmetadata=") {
+            out.push(a.clone());
+        }
+    }
+    out
+}
+
+fn cmdline_matches(cmdline: &[u8], identity: &[Vec<u8>]) -> bool {
+    !identity.is_empty()
+        && identity
+            .iter()
+            .all(|want| cmdline.split(|b| *b == 0).any(|field| field == want.as_slice()))
 }
 
 impl Workers {
-    pub fn new(token: &str) -> Self {
+    pub fn new(token: &str, argv: &[Vec<u8>]) -> Self {
         Self {
             marker: format!("{MARKER}={token}").into_bytes(),
             servers: vec![],
@@ -41,6 +66,7 @@ impl Workers {
                         .filter(|v| !v.is_empty())
                         .map(|value| format!("{key}={value}").into_bytes())
                 }),
+            identity: identity(argv),
         }
     }
 
@@ -68,9 +94,13 @@ impl Workers {
                         if let Some(endpoint) = &self.endpoint {
                             match fs::read(entry.path().join("environ")) {
                                 Ok(env) if matches_marker(&env, endpoint) => (),
+                                // A server in another canon-run user namespace (each run
+                                // makes its own): its environ is denied even to the same uid,
+                                // so its endpoint is unknown. Kept, not dropped: dropping it
+                                // left 765 of 880 slow rust compiles unattributed
+                                // (kept log, 2026-12-10/11). Its workers are matched by argv.
                                 Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
                                     self.unreadable += 1;
-                                    continue;
                                 }
                                 _ => continue,
                             }
@@ -83,17 +113,22 @@ impl Workers {
             }
             self.discovery = Instant::now();
         }
-        let mut candidates = HashSet::new();
+        let mut candidates: Vec<(u32, u32)> = Vec::new();
         // A newly started server may briefly still be in the client's tree.
         // Its persistent allocation belongs to the host, never this request.
         pids.retain(|pid| *pid == client || !self.servers.contains(pid));
         for &server in &self.servers {
             // Recheck the name in case a previously discovered PID was reused.
             if fs::read(format!("/proc/{server}/comm")).is_ok_and(|s| s == b"sccache\n") {
-                candidates.extend(memory::process_tree_pids(server));
+                candidates.extend(
+                    memory::process_tree_pids(server)
+                        .into_iter()
+                        .map(|p| (p, server)),
+                );
             }
         }
-        for pid in candidates {
+        let mut by_argv: Vec<(u32, u32)> = Vec::new();
+        for (pid, server) in candidates {
             if pids.contains(&pid) || self.servers.contains(&pid) || self.matched.contains(&pid) {
                 continue;
             }
@@ -105,12 +140,24 @@ impl Workers {
                 Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
                     if exiting(pid) {
                         self.exited += 1
+                    } else if fs::read(format!("/proc/{pid}/cmdline"))
+                        .is_ok_and(|c| cmdline_matches(&c, &self.identity))
+                    {
+                        by_argv.push((pid, server));
                     } else {
                         self.unreadable += 1
                     }
                 }
                 _ => (), // exited, or another request
             }
+        }
+        // Two lanes compiling the same crate at once look identical by argv (one canonical
+        // path); only a match under exactly ONE server is this request's.
+        let servers: HashSet<u32> = by_argv.iter().map(|(_, s)| *s).collect();
+        if servers.len() == 1 {
+            self.matched.extend(by_argv.iter().map(|(p, _)| *p));
+        } else {
+            self.unreadable += by_argv.len();
         }
     }
 }
@@ -153,6 +200,31 @@ mod tests {
         let mut child = child;
         child.wait().unwrap();
         assert!(super::exiting(pid), "reaped and gone counts as exited too");
+    }
+
+    #[test]
+    fn a_worker_is_identified_by_what_it_writes_and_its_metadata() {
+        let v = |s: &[&str]| s.iter().map(|a| a.as_bytes().to_vec()).collect::<Vec<_>>();
+        let argv = v(&[
+            "sccache",
+            "rustc",
+            "--crate-name",
+            "k",
+            "-C",
+            "metadata=ab12",
+            "--out-dir",
+            "/tmp/vibeos/build-i386/x",
+        ]);
+        let id = super::identity(&argv);
+        assert_eq!(id, v(&["metadata=ab12", "/tmp/vibeos/build-i386/x"]));
+        let worker =
+            b"rustc\0--crate-name\0k\0-C\0metadata=ab12\0--out-dir\0/tmp/vibeos/build-i386/x\0";
+        assert!(super::cmdline_matches(worker, &id));
+        let other = b"rustc\0-C\0metadata=ffff\0--out-dir\0/tmp/vibeos/build-i386/x\0";
+        assert!(!super::cmdline_matches(other, &id), "same dir, another crate");
+        assert!(!super::cmdline_matches(worker, &[]), "no identity, no argv match");
+        let c = super::identity(&v(&["sccache", "clang", "-c", "a.c", "-o", "a.o"]));
+        assert_eq!(c, v(&["a.o"]));
     }
 
     #[test]
@@ -199,7 +271,7 @@ for c in children: c.wait()
         let own: u32 = lines.next().unwrap().unwrap().parse().unwrap();
         let other: u32 = lines.next().unwrap().unwrap().parse().unwrap();
         let readable_other: u32 = lines.next().unwrap().unwrap().parse().unwrap();
-        let mut workers = super::Workers::new(&token);
+        let mut workers = super::Workers::new(&token, &[]);
         let mut pids = HashSet::from([server.id()]);
         workers.extend(&mut pids, 0);
         // Matched workers are charged by their own VmHWM, outside the client's RSS set.

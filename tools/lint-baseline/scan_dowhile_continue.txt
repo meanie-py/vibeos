@@ -48,7 +48,6 @@ sdk/lib/rust/serial-rust/src/rw.rs: fn SerialWrite: `continue` skips the while l
 sdk/lib/rust/shell32-rust/src/layout.rs: fn _layout_InitLayouts: `continue` skips the while loop's trailing `(*pInfo).m_margin2.cy` update
 sdk/lib/rust/shell32-rust/src/query_associations.rs: fn string_cch_format_one_w: `continue` skips the while loop's trailing `input` update
 sdk/lib/rust/shell32-rust/src/wine/shellord.rs: fn SHCreatePropSheetExtArrayEx: loop ends in a do-while condition that `continue` skips
-sdk/lib/rust/shell32-rust/src/wine/shellpath.rs: fn PathQualifyExW: `continue` skips the while loop's trailing `*pch_path` update
 sdk/lib/rust/sysdm-rust/src/sysdm/userprofile.rs: fn GetProfileSize: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/syssetup-rust/src/syssetup/netinstall.rs: fn ScanForInfFile: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: fn ApplyAuditEvents: loop ends in a do-while condition that `continue` skips
