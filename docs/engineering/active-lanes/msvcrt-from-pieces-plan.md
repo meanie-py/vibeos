@@ -163,43 +163,22 @@ same as linked: an archive member with no caller is never pulled, so several row
 - **Not yet sent:** `cf974fd4dad` (rustconv: five pre-payment refusals fixed, which a
   fully flipped C++ module's plain-C file hit). It needs check-tooling, then a merge
   request.
-- **shellpath re-translation** (the user approved this one file on Haiku):
-  - All 145 bodies are bought and banked: $0.216, in `tools/rustconv/.responses/`
-    (namespace `wine__shellpath__factseal_v1__callseal_v1`).
-  - The preamble truncated at 32K output tokens. It was re-run with
-    `RUSTCONV_CLAUDE_MAX_TOKENS=64000` and is now complete. Total spend is about $0.25:
-    $0.2349, then $0.02.
-  - The audit has 0 UNVERIFIED CONSTANTS and 2 preprocessor-arm notes (PathMakeUniqueNameW,
-    PathResolveW): check that each took the built arm.
-  - CSIDL_Data is c2rust's compiler-exact file-scope data, not model output, so it cannot be
-    recall-permuted. All 118 ids and types match the C in order. The exception is rows 0x54
-    and 0x55 (ProgramFilesX64, ProgramFilesCommonX64): they are `#ifdef _WIN64` in the C, and
-    c2rust took the 64-bit arm (CurrVer plus value/def_path). **i386 needs a cfg'd
-    NonExistent row** for both when integrating.
-  - The acceptance test has NOT been run yet, because integration waits until Friday.
-  - Staging: `~/vibeos-rust-staging/shellpath-retranslate-20261210/`. It holds:
-    - `shellpath.rs.before`, the backup of the shipping file;
-    - `translate*.log`;
-    - `c_table.tsv`, the C's 118 rows extracted per field, for the table diff.
-  - **Next:**
-    1. Diff the remaining table fields (value/def_path/parent/path/flags) against
-       `c_table.tsv`. Its extractor misses fields that carry a trailing `/* */` comment.
-    2. Review the UNVERIFIED CONSTANTS list against the C.
-    3. Integrate into `sdk/lib/rust/shell32-rust/src/wine/shellpath.rs`.
-    4. Run `rustconv crate-repair` on all three arches.
-    5. Build `MODRUN_SUITES=shell32` and check the acceptance case. Downloads,
-       SavedGames, Links, Contacts and Public must be S_OK, not 80070002. Widen the
-       suite's `vista` case to all five and drop its xfail.
+- **shellpath re-translation: DONE** (99cd24e0b3b, accepted for batch 353). $0.25 on Haiku.
+  The table matches the C on all 118 rows (`tools/table_diff.py` in
+  `~/vibeos-rust-staging/shellpath-retranslate-20261210/`). Rows 0x54/0x55 are cfg'd for
+  i386. modrun `shell32.vista` checks 9 Vista folders: PASS on amd64.
+- **Also done:** harderror `_scwprintf` now counts exactly (3122feb9c5e). arc.rs takes the FP-state
+  functions from ntkrnl-sys (0683f43b089). mediabtns landed as e59b95a16dd, and its WIP ref is
+  deleted.
 - **Owed, smaller:**
-  - win32k-rust's private RECTL_vSetRect/GDI_HANDLE_GET_TYPE duplicates;
+  - win32k-rust's private RECTL_vSetRect/GDI_HANDLE_GET_TYPE duplicates. Wait for the
+    unsafe-scope lane's rect.rs rewrite to land on master
+    (`git log origin/master -- sdk/lib/rust/win32k-rust/src/rect.rs`), then dedupe on top;
   - a gendib generator that emits Rust, plus napi syscall tables, so main_rust_shims.c
     can go;
   - freeldr LTO/build-std (roadmap, "BIOS freeldr links all of core").
-- **mediabtns** WIP is still at `refs/wip/msvcrt-homebrew-mediabtns` (ee39a46073e). The
-  blocker is unchanged: winmm caches the device count in a process that loaded before the
-  AC97.
 
-## Previous park (2026-12-06): batch 284 difftest red (since landed); mediabtns WIP above
+## Previous park (2026-12-06): batch 284 difftest red (since landed); mediabtns (since landed)
 
 ## Older park (2026-11-29; the lane stays up for one more weekend, for the bench items)
 
