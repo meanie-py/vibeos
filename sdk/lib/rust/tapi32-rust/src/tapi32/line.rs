@@ -1585,3 +1585,524 @@ pub unsafe extern "system" fn lineUnparkA(
     FIXME!("(%p, %08lx, %p, %s): stub.\n", hLine, dwAddressID, lphCall, lpszDestAddress);
     1
 }
+
+// Hand-ported: the bought body truncated at 32768 output tokens (a degenerate loop for
+// 337 C lines), so line.c was assembled without it (--skip-fn).
+#[no_mangle]
+pub unsafe extern "system" fn lineGetTranslateCapsA(
+    hLineApp: HLINEAPP,
+    dwAPIVersion: DWORD,
+    lpTranslateCaps: LPLINETRANSLATECAPS,
+) -> DWORD {
+    let mut hkLocations: HKEY = core::ptr::null_mut();
+    let mut hkCards: HKEY = core::ptr::null_mut();
+    let mut hkCardLocations: HKEY = core::ptr::null_mut();
+    let mut hsubkey: HKEY = core::ptr::null_mut();
+    let mut numlocations: c_int = 0;
+    let mut numcards: c_int = 0;
+    let mut maxlockeylen: DWORD = 0;
+    let mut maxcardkeylen: DWORD = 0;
+    let mut loc_key_name: *mut c_char = core::ptr::null_mut();
+    let mut card_key_name: *mut c_char = core::ptr::null_mut();
+    let mut strptr: LPBYTE = core::ptr::null_mut();
+    let mut length: c_int = 0;
+    let mut i: c_int = 0;
+    let mut lendword: DWORD = 0;
+    let mut currentid: DWORD = 0;
+    let mut pLocEntry: LPLINELOCATIONENTRY = core::ptr::null_mut();
+    let mut pCardEntry: LPLINECARDENTRY = core::ptr::null_mut();
+
+    TRACE!(
+        "(%p, %08lx, %p (tot. size %ld)\n",
+        hLineApp,
+        dwAPIVersion,
+        lpTranslateCaps,
+        (*lpTranslateCaps).dwTotalSize
+    );
+    if (*lpTranslateCaps).dwTotalSize < core::mem::size_of::<LINETRANSLATECAPS>() as DWORD {
+        return LINEERR_STRUCTURETOOSMALL as DWORD;
+    }
+    if RegCreateKeyA(
+        HKEY_LOCAL_MACHINE,
+        core::ptr::addr_of!(szLocationsKey) as LPCSTR,
+        core::ptr::addr_of_mut!(hkLocations),
+    ) != ERROR_SUCCESS as LSTATUS
+    {
+        ERR!("unexpected registry error 1.\n");
+        return LINEERR_INIFILECORRUPT as DWORD;
+    }
+    lendword = core::mem::size_of::<DWORD>() as DWORD;
+    if RegQueryValueExA(
+        hkLocations,
+        b"CurrentID\0".as_ptr() as LPCSTR,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!(currentid) as LPBYTE,
+        core::ptr::addr_of_mut!(lendword),
+    ) != ERROR_SUCCESS as LSTATUS
+    {
+        currentid = (-1i32) as DWORD; /* change this later */
+    }
+    if RegQueryInfoKeyA(
+        hkLocations,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!(maxlockeylen),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    ) != ERROR_SUCCESS as LSTATUS
+    {
+        RegCloseKey(hkLocations);
+        ERR!("unexpected registry error 2.\n");
+        return LINEERR_INIFILECORRUPT as DWORD;
+    }
+    maxlockeylen = maxlockeylen.wrapping_add(1);
+    if maxlockeylen < 10 {
+        maxlockeylen = 10; /* need this also if there is no key */
+    }
+    loc_key_name = HeapAlloc(GetProcessHeap(), 0, maxlockeylen as SIZE_T) as *mut c_char;
+    /* first time through: calculate needed space */
+    length = 0;
+    i = 0;
+    numlocations = 0;
+    while RegEnumKeyA(hkLocations, i as DWORD, loc_key_name, maxlockeylen) == ERROR_SUCCESS as LSTATUS {
+        let mut size_val: DWORD = 0;
+        i += 1;
+        if _strnicmp(loc_key_name, b"location\0".as_ptr() as LPCSTR, 8) != 0
+            || RegOpenKeyA(
+                hkLocations,
+                loc_key_name as LPCSTR,
+                core::ptr::addr_of_mut!(hsubkey),
+            ) != ERROR_SUCCESS as LSTATUS
+        {
+            continue;
+        }
+        numlocations += 1;
+        length = length.wrapping_add(core::mem::size_of::<LINELOCATIONENTRY>() as c_int);
+        RegQueryValueExA(hsubkey, b"Name\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+        length = length.wrapping_add(size_val as c_int);
+        RegQueryValueExA(hsubkey, b"AreaCode\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+        length = length.wrapping_add(size_val as c_int);
+        RegQueryValueExA(hsubkey, b"OutsideAccess\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+        length = length.wrapping_add(size_val as c_int);
+        RegQueryValueExA(hsubkey, b"LongDistanceAccess\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+        length = length.wrapping_add(size_val as c_int);
+        RegQueryValueExA(hsubkey, b"DisableCallWaiting\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+        length = length.wrapping_add(size_val as c_int);
+        /* fixme: what about TollPrefixList???? */
+        RegCloseKey(hsubkey);
+    }
+    if numlocations == 0 {
+        /* add one location */
+        if RegCreateKeyA(
+            hkLocations,
+            b"Location1\0".as_ptr() as LPCSTR,
+            core::ptr::addr_of_mut!(hsubkey),
+        ) == ERROR_SUCCESS as LSTATUS
+        {
+            let mut dwval: DWORD = 0;
+            let mut buf: [c_char; 10] = [0 as c_char; 10];
+            numlocations = 1;
+            length = length.wrapping_add((core::mem::size_of::<LINELOCATIONENTRY>() + 20) as c_int);
+            RegSetValueExA(hsubkey, b"AreaCode\0".as_ptr() as LPCSTR, 0, REG_SZ, b"010\0".as_ptr() as *const BYTE, 4);
+            GetLocaleInfoA(LOCALE_SYSTEM_DEFAULT, LOCALE_ICOUNTRY, buf.as_mut_ptr(), 8);
+            dwval = atoi(buf.as_ptr()) as DWORD;
+            RegSetValueExA(
+                hsubkey,
+                b"Country\0".as_ptr() as LPCSTR,
+                0,
+                REG_DWORD,
+                core::ptr::addr_of_mut!(dwval) as LPBYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
+            RegSetValueExA(hsubkey, b"DisableCallWaiting\0".as_ptr() as LPCSTR, 0, REG_SZ, b"\0".as_ptr() as *const BYTE, 1);
+            dwval = 1;
+            RegSetValueExA(
+                hsubkey,
+                b"Flags\0".as_ptr() as LPCSTR,
+                0,
+                REG_DWORD,
+                core::ptr::addr_of_mut!(dwval) as LPBYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
+            RegSetValueExA(hsubkey, b"LongDistanceAccess\0".as_ptr() as LPCSTR, 0, REG_SZ, b"\0".as_ptr() as *const BYTE, 1);
+            RegSetValueExA(hsubkey, b"Name\0".as_ptr() as LPCSTR, 0, REG_SZ, b"New Location\0".as_ptr() as *const BYTE, 13);
+            RegSetValueExA(hsubkey, b"OutsideAccess\0".as_ptr() as LPCSTR, 0, REG_SZ, b"\0".as_ptr() as *const BYTE, 1);
+            RegCloseKey(hsubkey);
+            dwval = 1;
+            RegSetValueExA(
+                hkLocations,
+                b"CurrentID\0".as_ptr() as LPCSTR,
+                0,
+                REG_DWORD,
+                core::ptr::addr_of_mut!(dwval) as LPBYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
+            dwval = 2;
+            RegSetValueExA(
+                hkLocations,
+                b"NextID\0".as_ptr() as LPCSTR,
+                0,
+                REG_DWORD,
+                core::ptr::addr_of_mut!(dwval) as LPBYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
+        }
+    }
+    /* do the card list */
+    numcards = 0;
+    if RegCreateKeyA(
+        HKEY_CURRENT_USER,
+        core::ptr::addr_of!(szCardsKey) as LPCSTR,
+        core::ptr::addr_of_mut!(hkCards),
+    ) == ERROR_SUCCESS as LSTATUS
+    {
+        if RegQueryInfoKeyA(
+            hkCards,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::addr_of_mut!(maxcardkeylen),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+        ) == ERROR_SUCCESS as LSTATUS
+        {
+            maxcardkeylen = maxcardkeylen.wrapping_add(1);
+            if maxcardkeylen < 6 {
+                maxcardkeylen = 6;
+            }
+            card_key_name = HeapAlloc(GetProcessHeap(), 0, maxcardkeylen as SIZE_T) as *mut c_char;
+            i = 0;
+            while RegEnumKeyA(hkCards, i as DWORD, card_key_name, maxcardkeylen) == ERROR_SUCCESS as LSTATUS {
+                let mut size_val: DWORD = 0;
+                i += 1;
+                if _strnicmp(card_key_name, b"card\0".as_ptr() as LPCSTR, 4) != 0
+                    || RegOpenKeyA(
+                        hkCards,
+                        card_key_name as LPCSTR,
+                        core::ptr::addr_of_mut!(hsubkey),
+                    ) != ERROR_SUCCESS as LSTATUS
+                {
+                    continue;
+                }
+                numcards += 1;
+                length = length.wrapping_add(core::mem::size_of::<LINECARDENTRY>() as c_int);
+                RegQueryValueExA(hsubkey, b"Name\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+                length = length.wrapping_add(size_val as c_int);
+                RegQueryValueExA(hsubkey, b"LocalRule\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+                length = length.wrapping_add(size_val as c_int);
+                RegQueryValueExA(hsubkey, b"LDRule\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+                length = length.wrapping_add(size_val as c_int);
+                RegQueryValueExA(hsubkey, b"InternationalRule\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(size_val));
+                length = length.wrapping_add(size_val as c_int);
+                RegCloseKey(hsubkey);
+            }
+        }
+        /* add one card (direct call) */
+        if numcards == 0
+            && ERROR_SUCCESS as LSTATUS
+                == RegCreateKeyA(
+                    hkCards,
+                    b"Card1\0".as_ptr() as LPCSTR,
+                    core::ptr::addr_of_mut!(hsubkey),
+                )
+        {
+            let mut dwval: DWORD = 0;
+            numcards = 1;
+            length = length.wrapping_add((core::mem::size_of::<LINECARDENTRY>() + 22) as c_int);
+            RegSetValueExA(hsubkey, b"Name\0".as_ptr() as LPCSTR, 0, REG_SZ, b"None (Direct Call)\0".as_ptr() as *const BYTE, 19);
+            dwval = 1;
+            RegSetValueExA(
+                hsubkey,
+                b"Flags\0".as_ptr() as LPCSTR,
+                0,
+                REG_DWORD,
+                core::ptr::addr_of_mut!(dwval) as LPBYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
+            RegSetValueExA(hsubkey, b"InternationalRule\0".as_ptr() as LPCSTR, 0, REG_SZ, b"\0".as_ptr() as *const BYTE, 1);
+            RegSetValueExA(hsubkey, b"LDRule\0".as_ptr() as LPCSTR, 0, REG_SZ, b"\0".as_ptr() as *const BYTE, 1);
+            RegSetValueExA(hsubkey, b"LocalRule\0".as_ptr() as LPCSTR, 0, REG_SZ, b"\0".as_ptr() as *const BYTE, 1);
+            RegCloseKey(hsubkey);
+            dwval = 2;
+            RegSetValueExA(
+                hkCards,
+                b"NextID\0".as_ptr() as LPCSTR,
+                0,
+                REG_DWORD,
+                core::ptr::addr_of_mut!(dwval) as LPBYTE,
+                core::mem::size_of::<DWORD>() as DWORD,
+            );
+        }
+    } else {
+        hkCards = core::ptr::null_mut(); /* should really fail */
+    }
+    /* check if sufficient room is available */
+    (*lpTranslateCaps).dwNeededSize = (core::mem::size_of::<LINETRANSLATECAPS>() as DWORD).wrapping_add(length as DWORD);
+    if (*lpTranslateCaps).dwNeededSize > (*lpTranslateCaps).dwTotalSize {
+        RegCloseKey(hkLocations);
+        if !hkCards.is_null() {
+            RegCloseKey(hkCards);
+        }
+        HeapFree(GetProcessHeap(), 0, loc_key_name as PVOID);
+        HeapFree(GetProcessHeap(), 0, card_key_name as PVOID);
+        (*lpTranslateCaps).dwUsedSize = core::mem::size_of::<LINETRANSLATECAPS>() as DWORD;
+        TRACE!(
+            "Insufficient space: total %ld needed %ld used %ld\n",
+            (*lpTranslateCaps).dwTotalSize,
+            (*lpTranslateCaps).dwNeededSize,
+            (*lpTranslateCaps).dwUsedSize
+        );
+        return 0;
+    }
+    /* fill in the LINETRANSLATECAPS structure */
+    (*lpTranslateCaps).dwUsedSize = (*lpTranslateCaps).dwNeededSize;
+    (*lpTranslateCaps).dwNumLocations = numlocations as DWORD;
+    (*lpTranslateCaps).dwLocationListSize =
+        (core::mem::size_of::<LINELOCATIONENTRY>() as DWORD).wrapping_mul((*lpTranslateCaps).dwNumLocations);
+    (*lpTranslateCaps).dwLocationListOffset = core::mem::size_of::<LINETRANSLATECAPS>() as DWORD;
+    (*lpTranslateCaps).dwCurrentLocationID = currentid;
+    (*lpTranslateCaps).dwNumCards = numcards as DWORD;
+    (*lpTranslateCaps).dwCardListSize =
+        (core::mem::size_of::<LINECARDENTRY>() as DWORD).wrapping_mul((*lpTranslateCaps).dwNumCards);
+    (*lpTranslateCaps).dwCardListOffset =
+        (*lpTranslateCaps).dwLocationListOffset.wrapping_add((*lpTranslateCaps).dwLocationListSize);
+    (*lpTranslateCaps).dwCurrentPreferredCardID = 0;
+    /* this is where the strings will be stored */
+    strptr = (lpTranslateCaps as LPBYTE)
+        .add((*lpTranslateCaps).dwCardListOffset as usize)
+        .add((*lpTranslateCaps).dwCardListSize as usize);
+    pLocEntry = lpTranslateCaps.add(1) as LPLINELOCATIONENTRY;
+    /* key with Preferred CardIDs */
+    if RegOpenKeyA(
+        HKEY_CURRENT_USER,
+        core::ptr::addr_of!(szLocationsKey) as LPCSTR,
+        core::ptr::addr_of_mut!(hkCardLocations),
+    ) != ERROR_SUCCESS as LSTATUS
+    {
+        hkCardLocations = core::ptr::null_mut();
+    }
+    /* second time through all locations */
+    i = 0;
+    while RegEnumKeyA(hkLocations, i as DWORD, loc_key_name, maxlockeylen) == ERROR_SUCCESS as LSTATUS {
+        let mut size_val: DWORD = 0;
+        i += 1;
+        if _strnicmp(loc_key_name, b"location\0".as_ptr() as LPCSTR, 8) != 0
+            || RegOpenKeyA(
+                hkLocations,
+                loc_key_name as LPCSTR,
+                core::ptr::addr_of_mut!(hsubkey),
+            ) != ERROR_SUCCESS as LSTATUS
+        {
+            continue;
+        }
+        size_val = core::mem::size_of::<DWORD>() as DWORD;
+        if RegQueryValueExA(
+            hsubkey,
+            b"ID\0".as_ptr() as LPCSTR,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::addr_of_mut!((*pLocEntry).dwPermanentLocationID) as LPBYTE,
+            core::ptr::addr_of_mut!(size_val),
+        ) != ERROR_SUCCESS as LSTATUS
+        {
+            (*pLocEntry).dwPermanentLocationID = atoi(loc_key_name.add(8)) as DWORD;
+        }
+        size_val = 2048;
+        RegQueryValueExA(hsubkey, b"Name\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+        (*pLocEntry).dwLocationNameSize = size_val;
+        (*pLocEntry).dwLocationNameOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+        strptr = strptr.add(size_val as usize);
+
+        size_val = 2048;
+        RegQueryValueExA(hsubkey, b"AreaCode\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+        (*pLocEntry).dwCityCodeSize = size_val;
+        (*pLocEntry).dwCityCodeOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+        strptr = strptr.add(size_val as usize);
+
+        size_val = 2048;
+        RegQueryValueExA(hsubkey, b"OutsideAccess\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+        (*pLocEntry).dwLocalAccessCodeSize = size_val;
+        (*pLocEntry).dwLocalAccessCodeOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+        strptr = strptr.add(size_val as usize);
+
+        size_val = 2048;
+        RegQueryValueExA(hsubkey, b"LongDistanceAccess\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+        (*pLocEntry).dwLongDistanceAccessCodeSize = size_val;
+        (*pLocEntry).dwLongDistanceAccessCodeOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+        strptr = strptr.add(size_val as usize);
+
+        size_val = 2048;
+        RegQueryValueExA(hsubkey, b"DisableCallWaiting\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+        (*pLocEntry).dwCancelCallWaitingSize = size_val;
+        (*pLocEntry).dwCancelCallWaitingOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+        strptr = strptr.add(size_val as usize);
+
+        (*pLocEntry).dwTollPrefixListSize = 0; /* FIXME */
+        (*pLocEntry).dwTollPrefixListOffset = 0; /* FIXME */
+
+        size_val = core::mem::size_of::<DWORD>() as DWORD;
+        RegQueryValueExA(
+            hsubkey,
+            b"Country\0".as_ptr() as LPCSTR,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::addr_of_mut!((*pLocEntry).dwCountryCode) as LPBYTE,
+            core::ptr::addr_of_mut!(size_val),
+        );
+        (*pLocEntry).dwCountryID = (*pLocEntry).dwCountryCode; /* FIXME */
+        RegQueryValueExA(
+            hsubkey,
+            b"Flags\0".as_ptr() as LPCSTR,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::addr_of_mut!((*pLocEntry).dwOptions) as LPBYTE,
+            core::ptr::addr_of_mut!(size_val),
+        );
+        RegCloseKey(hsubkey);
+        /* get preferred cardid */
+        (*pLocEntry).dwPreferredCardID = 0;
+        if !hkCardLocations.is_null() {
+            size_val = core::mem::size_of::<DWORD>() as DWORD;
+            if RegOpenKeyA(
+                hkCardLocations,
+                loc_key_name as LPCSTR,
+                core::ptr::addr_of_mut!(hsubkey),
+            ) == ERROR_SUCCESS as LSTATUS
+            {
+                RegQueryValueExA(
+                    hsubkey,
+                    b"CallingCard\0".as_ptr() as LPCSTR,
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!((*pLocEntry).dwPreferredCardID) as LPBYTE,
+                    core::ptr::addr_of_mut!(size_val),
+                );
+                RegCloseKey(hsubkey);
+            }
+        }
+        /* make sure there is a currentID */
+        if currentid == (-1i32) as DWORD {
+            currentid = (*pLocEntry).dwPermanentLocationID;
+            (*lpTranslateCaps).dwCurrentLocationID = currentid;
+        }
+        if (*pLocEntry).dwPermanentLocationID == currentid {
+            (*lpTranslateCaps).dwCurrentPreferredCardID = (*pLocEntry).dwPreferredCardID;
+        }
+        TRACE!(
+            "added: ID %ld %s CountryCode %ld CityCode %s CardID %ld LocalAccess: %s LongDistanceAccess: %s CountryID %ld Options %ld CancelCallWait %s\n",
+            (*pLocEntry).dwPermanentLocationID,
+            debugstr_a((lpTranslateCaps as LPBYTE).add((*pLocEntry).dwLocationNameOffset as usize) as LPCSTR),
+            (*pLocEntry).dwCountryCode,
+            debugstr_a((lpTranslateCaps as LPBYTE).add((*pLocEntry).dwCityCodeOffset as usize) as LPCSTR),
+            (*pLocEntry).dwPreferredCardID,
+            debugstr_a((lpTranslateCaps as LPBYTE).add((*pLocEntry).dwLocalAccessCodeOffset as usize) as LPCSTR),
+            debugstr_a((lpTranslateCaps as LPBYTE).add((*pLocEntry).dwLongDistanceAccessCodeOffset as usize) as LPCSTR),
+            (*pLocEntry).dwCountryID,
+            (*pLocEntry).dwOptions,
+            debugstr_a((lpTranslateCaps as LPBYTE).add((*pLocEntry).dwCancelCallWaitingOffset as usize) as LPCSTR)
+        );
+        pLocEntry = pLocEntry.add(1);
+    }
+    pCardEntry = pLocEntry as LPLINECARDENTRY;
+    /* do the card list */
+    if !hkCards.is_null() {
+        i = 0;
+        while RegEnumKeyA(hkCards, i as DWORD, card_key_name, maxcardkeylen) == ERROR_SUCCESS as LSTATUS {
+            let mut size_val: DWORD = 0;
+            i += 1;
+            if _strnicmp(card_key_name, b"card\0".as_ptr() as LPCSTR, 4) != 0
+                || RegOpenKeyA(
+                    hkCards,
+                    card_key_name as LPCSTR,
+                    core::ptr::addr_of_mut!(hsubkey),
+                ) != ERROR_SUCCESS as LSTATUS
+            {
+                continue;
+            }
+            size_val = core::mem::size_of::<DWORD>() as DWORD;
+            if RegQueryValueExA(
+                hsubkey,
+                b"ID\0".as_ptr() as LPCSTR,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::addr_of_mut!((*pCardEntry).dwPermanentCardID) as LPBYTE,
+                core::ptr::addr_of_mut!(size_val),
+            ) != ERROR_SUCCESS as LSTATUS
+            {
+                (*pCardEntry).dwPermanentCardID = atoi(card_key_name.add(4)) as DWORD;
+            }
+            size_val = 2048;
+            RegQueryValueExA(hsubkey, b"Name\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+            (*pCardEntry).dwCardNameSize = size_val;
+            (*pCardEntry).dwCardNameOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+            strptr = strptr.add(size_val as usize);
+            (*pCardEntry).dwCardNumberDigits = 1; /* FIXME */
+            size_val = 2048;
+            RegQueryValueExA(hsubkey, b"LocalRule\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+            (*pCardEntry).dwSameAreaRuleSize = size_val;
+            (*pCardEntry).dwSameAreaRuleOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+            strptr = strptr.add(size_val as usize);
+            size_val = 2048;
+            RegQueryValueExA(hsubkey, b"LDRule\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+            (*pCardEntry).dwLongDistanceRuleSize = size_val;
+            (*pCardEntry).dwLongDistanceRuleOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+            strptr = strptr.add(size_val as usize);
+            size_val = 2048;
+            RegQueryValueExA(hsubkey, b"InternationalRule\0".as_ptr() as LPCSTR, core::ptr::null_mut(), core::ptr::null_mut(), strptr, core::ptr::addr_of_mut!(size_val));
+            (*pCardEntry).dwInternationalRuleSize = size_val;
+            (*pCardEntry).dwInternationalRuleOffset = strptr.offset_from(lpTranslateCaps as LPBYTE) as DWORD;
+            strptr = strptr.add(size_val as usize);
+            size_val = core::mem::size_of::<DWORD>() as DWORD;
+            RegQueryValueExA(
+                hsubkey,
+                b"Flags\0".as_ptr() as LPCSTR,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::addr_of_mut!((*pCardEntry).dwOptions) as LPBYTE,
+                core::ptr::addr_of_mut!(size_val),
+            );
+            /* the C never closes hsubkey on this path; kept as-is */
+            TRACE!(
+                "added card: ID %ld name %s SameArea %s LongDistance %s International %s Options 0x%lx\n",
+                (*pCardEntry).dwPermanentCardID,
+                debugstr_a((lpTranslateCaps as LPBYTE).add((*pCardEntry).dwCardNameOffset as usize) as LPCSTR),
+                debugstr_a((lpTranslateCaps as LPBYTE).add((*pCardEntry).dwSameAreaRuleOffset as usize) as LPCSTR),
+                debugstr_a((lpTranslateCaps as LPBYTE).add((*pCardEntry).dwLongDistanceRuleOffset as usize) as LPCSTR),
+                debugstr_a((lpTranslateCaps as LPBYTE).add((*pCardEntry).dwInternationalRuleOffset as usize) as LPCSTR),
+                (*pCardEntry).dwOptions
+            );
+            pCardEntry = pCardEntry.add(1);
+        }
+    }
+
+    if !hkLocations.is_null() {
+        RegCloseKey(hkLocations);
+    }
+    if !hkCards.is_null() {
+        RegCloseKey(hkCards);
+    }
+    if !hkCardLocations.is_null() {
+        RegCloseKey(hkCardLocations);
+    }
+    HeapFree(GetProcessHeap(), 0, loc_key_name as PVOID);
+    HeapFree(GetProcessHeap(), 0, card_key_name as PVOID);
+    TRACE!(
+        " returning success tot %ld needed %ld used %ld\n",
+        (*lpTranslateCaps).dwTotalSize,
+        (*lpTranslateCaps).dwNeededSize,
+        (*lpTranslateCaps).dwUsedSize
+    );
+    return 0; /* success */
+}
