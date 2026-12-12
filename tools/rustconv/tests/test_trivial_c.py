@@ -877,6 +877,23 @@ def test_kept_diagnostic_is_re_emitted_as_the_crates_macro():
     assert "// ERR" not in result.rust
 
 
+def test_a_kept_diagnostic_raw_escapes_a_keyword_parameter():
+    # dbgeng debugcontrol_SetTextMacro: the parameter `macro` is `r#macro` in the signature,
+    # and the verbatim FIXME argument must say so too or the crate does not parse.
+    result = lower(
+        'DWORD WINAPI Stub(INT macro)\n{\n    ERR("macro type %d\\n", macro);\n    return 0;\n}',
+        name="Stub",
+        params=[("INT", "macro")],
+        keep_diagnostics=True,
+    )
+    assert result is not None
+    assert 'ERR!("macro type %d\\n", r#macro);' in result.rust
+    from rustconv.trivial_c import _escape_keyword_identifiers
+
+    assert _escape_keyword_identifiers("f(self)") is None
+    assert _escape_keyword_identifiers("'a', \"type\", type") == "'a', \"type\", r#type"
+
+
 def test_kept_diagnostic_calling_a_helper_goes_to_the_model():
     assert (
         lower(
