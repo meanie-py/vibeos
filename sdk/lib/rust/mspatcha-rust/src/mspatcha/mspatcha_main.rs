@@ -173,7 +173,7 @@ pub unsafe extern "system" fn ApplyPatchToFileA(patch_file: LPCSTR, old_file: LP
 #[no_mangle]
 pub unsafe extern "C" fn ParseHeader(Patch: *mut SAFE_READ, Header: *mut PATCH_HEADER) -> DWORD {
     let mut Crc: DWORD = 0;
-    let mut Unknown: DWORD = 0;
+    let mut Unknown_local: DWORD = 0; // the C local `Unknown` (a constant of that name is in scope)
     let mut Delta: ::core::ffi::c_int = 0;
 
     ZeroMemory!(

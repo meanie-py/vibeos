@@ -407,6 +407,90 @@ unsafe extern "C" fn lzx_read_lens(
     let mut inpos: *mut UBYTE = (*lb).ip;
     let mut hufftbl: *mut UWORD = ::core::ptr::null_mut();
 
+    // lzx.c's bit-stream and Huffman macros. They read and write THIS function's locals
+    // (bitbuf, bitsleft, inpos, hufftbl, i, j) and `return` from it, so each function that
+    // uses them defines them after its locals: a macro_rules! resolves a local at its
+    // definition site. `tbl##_len` token-pasting becomes one arm per table.
+    macro_rules! ENSURE_BITS {
+        ($n:expr) => {
+            while bitsleft < ($n) as i32 {
+                bitbuf |= (((*inpos.add(1) as ULONG) << 8) | (*inpos as ULONG))
+                    << ((ULONG::BITS as i32 - 16 - bitsleft) as u32);
+                bitsleft += 16;
+                inpos = inpos.add(2);
+            }
+        };
+    }
+    macro_rules! PEEK_BITS {
+        ($n:expr) => { (bitbuf >> ((ULONG::BITS as i32 - ($n) as i32) as u32)) };
+    }
+    macro_rules! REMOVE_BITS {
+        ($n:expr) => {{ bitbuf <<= (($n) as u32); bitsleft -= ($n) as i32; }};
+    }
+    macro_rules! READ_BITS {
+        ($v:expr, $n:expr) => {{ ENSURE_BITS!($n); $v = PEEK_BITS!($n) as _; REMOVE_BITS!($n); }};
+    }
+    macro_rules! TABLEBITS {
+        (PRETREE) => { LZX_PRETREE_TABLEBITS };
+        (MAINTREE) => { LZX_MAINTREE_TABLEBITS };
+        (LENGTH) => { LZX_LENGTH_TABLEBITS };
+        (ALIGNED) => { LZX_ALIGNED_TABLEBITS };
+    }
+    macro_rules! MAXSYMBOLS {
+        (PRETREE) => { LZX_PRETREE_MAXSYMBOLS };
+        (MAINTREE) => { LZX_MAINTREE_MAXSYMBOLS };
+        (LENGTH) => { LZX_LENGTH_MAXSYMBOLS };
+        (ALIGNED) => { LZX_ALIGNED_MAXSYMBOLS };
+    }
+    macro_rules! SYMTABLE {
+        (PRETREE) => { (*pState).PRETREE_table.as_mut_ptr() };
+        (MAINTREE) => { (*pState).MAINTREE_table.as_mut_ptr() };
+        (LENGTH) => { (*pState).LENGTH_table.as_mut_ptr() };
+        (ALIGNED) => { (*pState).ALIGNED_table.as_mut_ptr() };
+    }
+    macro_rules! LENTABLE {
+        (PRETREE) => { (*pState).PRETREE_len.as_mut_ptr() };
+        (MAINTREE) => { (*pState).MAINTREE_len.as_mut_ptr() };
+        (LENGTH) => { (*pState).LENGTH_len.as_mut_ptr() };
+        (ALIGNED) => { (*pState).ALIGNED_len.as_mut_ptr() };
+    }
+    macro_rules! BUILD_TABLE {
+        ($t:ident) => {
+            if make_decode_table(
+                MAXSYMBOLS!($t) as ULONG, TABLEBITS!($t) as ULONG, LENTABLE!($t), SYMTABLE!($t),
+            ) != 0
+            {
+                return DECR_ILLEGALDATA as _;
+            }
+        };
+    }
+    macro_rules! READ_HUFFSYM {
+        ($t:ident, $var:expr) => {{
+            ENSURE_BITS!(16);
+            hufftbl = SYMTABLE!($t);
+            i = *hufftbl.add(PEEK_BITS!(TABLEBITS!($t)) as usize) as _;
+            if i as i32 >= MAXSYMBOLS!($t) {
+                j = (1 as ULONG) << (ULONG::BITS as i32 - TABLEBITS!($t)) as u32;
+                loop {
+                    // the C's do { .. } while ((i = hufftbl[i]) >= MAXSYMBOLS!(tbl))
+                    j >>= 1;
+                    i <<= 1;
+                    i |= if (bitbuf & j as ULONG) != 0 { 1 } else { 0 };
+                    if j == 0 {
+                        return DECR_ILLEGALDATA as _;
+                    }
+                    i = *hufftbl.add(i as usize) as _;
+                    if (i as i32) < MAXSYMBOLS!($t) {
+                        break;
+                    }
+                }
+            }
+            $var = i as _;
+            j = *LENTABLE!($t).add(i as usize) as _;
+            REMOVE_BITS!(j);
+        }};
+    }
+
     x = 0 as ULONG;
     while x < 20 as ULONG {
         READ_BITS!(y, 4);
@@ -499,7 +583,107 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
     let mut verbatim_bits: i32 = 0;
     let mut copy_length: i32 = 0;
 
-    INIT_BITSTREAM;
+    // lzx.c's bit-stream and Huffman macros. They read and write THIS function's locals
+    // (bitbuf, bitsleft, inpos, hufftbl, i, j) and `return` from it, so each function that
+    // uses them defines them after its locals: a macro_rules! resolves a local at its
+    // definition site. `tbl##_len` token-pasting becomes one arm per table.
+    macro_rules! ENSURE_BITS {
+        ($n:expr) => {
+            while bitsleft < ($n) as i32 {
+                bitbuf |= (((*inpos.add(1) as ULONG) << 8) | (*inpos as ULONG))
+                    << ((ULONG::BITS as i32 - 16 - bitsleft) as u32);
+                bitsleft += 16;
+                inpos = inpos.add(2);
+            }
+        };
+    }
+    macro_rules! PEEK_BITS {
+        ($n:expr) => { (bitbuf >> ((ULONG::BITS as i32 - ($n) as i32) as u32)) };
+    }
+    macro_rules! REMOVE_BITS {
+        ($n:expr) => {{ bitbuf <<= (($n) as u32); bitsleft -= ($n) as i32; }};
+    }
+    macro_rules! READ_BITS {
+        ($v:expr, $n:expr) => {{ ENSURE_BITS!($n); $v = PEEK_BITS!($n) as _; REMOVE_BITS!($n); }};
+    }
+    macro_rules! TABLEBITS {
+        (PRETREE) => { LZX_PRETREE_TABLEBITS };
+        (MAINTREE) => { LZX_MAINTREE_TABLEBITS };
+        (LENGTH) => { LZX_LENGTH_TABLEBITS };
+        (ALIGNED) => { LZX_ALIGNED_TABLEBITS };
+    }
+    macro_rules! MAXSYMBOLS {
+        (PRETREE) => { LZX_PRETREE_MAXSYMBOLS };
+        (MAINTREE) => { LZX_MAINTREE_MAXSYMBOLS };
+        (LENGTH) => { LZX_LENGTH_MAXSYMBOLS };
+        (ALIGNED) => { LZX_ALIGNED_MAXSYMBOLS };
+    }
+    macro_rules! SYMTABLE {
+        (PRETREE) => { (*pState).PRETREE_table.as_mut_ptr() };
+        (MAINTREE) => { (*pState).MAINTREE_table.as_mut_ptr() };
+        (LENGTH) => { (*pState).LENGTH_table.as_mut_ptr() };
+        (ALIGNED) => { (*pState).ALIGNED_table.as_mut_ptr() };
+    }
+    macro_rules! LENTABLE {
+        (PRETREE) => { (*pState).PRETREE_len.as_mut_ptr() };
+        (MAINTREE) => { (*pState).MAINTREE_len.as_mut_ptr() };
+        (LENGTH) => { (*pState).LENGTH_len.as_mut_ptr() };
+        (ALIGNED) => { (*pState).ALIGNED_len.as_mut_ptr() };
+    }
+    macro_rules! BUILD_TABLE {
+        ($t:ident) => {
+            if make_decode_table(
+                MAXSYMBOLS!($t) as ULONG, TABLEBITS!($t) as ULONG, LENTABLE!($t), SYMTABLE!($t),
+            ) != 0
+            {
+                return DECR_ILLEGALDATA as _;
+            }
+        };
+    }
+    macro_rules! READ_HUFFSYM {
+        ($t:ident, $var:expr) => {{
+            ENSURE_BITS!(16);
+            hufftbl = SYMTABLE!($t);
+            i = *hufftbl.add(PEEK_BITS!(TABLEBITS!($t)) as usize) as _;
+            if i as i32 >= MAXSYMBOLS!($t) {
+                j = (1 as ULONG) << (ULONG::BITS as i32 - TABLEBITS!($t)) as u32;
+                loop {
+                    // the C's do { .. } while ((i = hufftbl[i]) >= MAXSYMBOLS!(tbl))
+                    j >>= 1;
+                    i <<= 1;
+                    i |= if (bitbuf & j as ULONG) != 0 { 1 } else { 0 };
+                    if j == 0 {
+                        return DECR_ILLEGALDATA as _;
+                    }
+                    i = *hufftbl.add(i as usize) as _;
+                    if (i as i32) < MAXSYMBOLS!($t) {
+                        break;
+                    }
+                }
+            }
+            $var = i as _;
+            j = *LENTABLE!($t).add(i as usize) as _;
+            REMOVE_BITS!(j);
+        }};
+    }
+    macro_rules! INIT_BITSTREAM {
+        () => {{ bitsleft = 0; bitbuf = 0; }};
+    }
+    macro_rules! READ_LENGTHS {
+        ($t:ident, $first:expr, $last:expr) => {{
+            lb.bb = bitbuf;
+            lb.bl = bitsleft as _;
+            lb.ip = inpos;
+            if lzx_read_lens(pState, LENTABLE!($t), ($first) as ULONG, ($last) as ULONG, &mut lb) != 0 {
+                return DECR_ILLEGALDATA as _;
+            }
+            bitbuf = lb.bb;
+            bitsleft = lb.bl as _;
+            inpos = lb.ip;
+        }};
+    }
+
+    INIT_BITSTREAM!();
 
     /* read header if necessary */
     if (*pState).header_read == 0 {
@@ -522,7 +706,7 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
                 if ((*pState).block_length & 1) != 0 {
                     inpos = inpos.offset(1);
                 } /* realign bitstream to word */
-                INIT_BITSTREAM;
+                INIT_BITSTREAM!();
             }
 
             READ_BITS!((*pState).block_type, 3);
@@ -543,24 +727,24 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
                 i = 0 as ULONG;
                 while i < 8 as ULONG {
                     READ_BITS!(j, 3);
-                    LENTABLE(ALIGNED)[i as usize] = j as UBYTE;
+                    (*LENTABLE!(ALIGNED).add(i as usize)) = j as UBYTE;
                     i += 1;
                 }
-                BUILD_TABLE(ALIGNED);
+                BUILD_TABLE!(ALIGNED);
                 /* rest of aligned header is same as verbatim */
             }
 
             /* case COMMENT_TOKEN_ECHO____ */
             if sw <= 1 {
-                READ_LENGTHS(MAINTREE, 0, 256);
-                READ_LENGTHS(MAINTREE, 256, (*pState).main_elements);
-                BUILD_TABLE(MAINTREE);
-                if LENTABLE(MAINTREE)[0xE8 as usize] != 0 {
+                READ_LENGTHS!(MAINTREE, 0, 256);
+                READ_LENGTHS!(MAINTREE, 256, (*pState).main_elements);
+                BUILD_TABLE!(MAINTREE);
+                if (*LENTABLE!(MAINTREE).add(0xE8 as usize)) != 0 {
                     (*pState).intel_started = 1;
                 }
 
-                READ_LENGTHS(LENGTH, 0, LZX_NUM_SECONDARY_LENGTHS);
-                BUILD_TABLE(LENGTH);
+                READ_LENGTHS!(LENGTH, 0, LZX_NUM_SECONDARY_LENGTHS);
+                BUILD_TABLE!(LENGTH);
             }
 
             /* case COMMENT_TOKEN_ECHO____ */
@@ -616,7 +800,7 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
             match (*pState).block_type as i32 {
                 LZX_BLOCKTYPE_VERBATIM => {
                     while this_run > 0 {
-                        READ_HUFFSYM(MAINTREE, main_element);
+                        READ_HUFFSYM!(MAINTREE, main_element);
 
                         if main_element < LZX_NUM_CHARS {
                             /* literal: 0 to LZX_NUM_CHARS-1 */
@@ -629,7 +813,7 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
 
                             match_length = main_element & LZX_NUM_PRIMARY_LENGTHS;
                             if match_length == LZX_NUM_PRIMARY_LENGTHS {
-                                READ_HUFFSYM(LENGTH, length_footer);
+                                READ_HUFFSYM!(LENGTH, length_footer);
                                 match_length += length_footer;
                             }
                             match_length += LZX_MIN_MATCH;
@@ -709,7 +893,7 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
 
                 LZX_BLOCKTYPE_ALIGNED => {
                     while this_run > 0 {
-                        READ_HUFFSYM(MAINTREE, main_element);
+                        READ_HUFFSYM!(MAINTREE, main_element);
 
                         if main_element < LZX_NUM_CHARS {
                             /* literal: 0 to LZX_NUM_CHARS-1 */
@@ -722,7 +906,7 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
 
                             match_length = main_element & LZX_NUM_PRIMARY_LENGTHS;
                             if match_length == LZX_NUM_PRIMARY_LENGTHS {
-                                READ_HUFFSYM(LENGTH, length_footer);
+                                READ_HUFFSYM!(LENGTH, length_footer);
                                 match_length += length_footer;
                             }
                             match_length += LZX_MIN_MATCH;
@@ -740,11 +924,11 @@ pub unsafe extern "C" fn LZXdecompress(pState: *mut LZXstate, inpos: *mut UBYTE,
                                     READ_BITS!(verbatim_bits, (extra) as usize);
                                     match_offset = match_offset
                                         .wrapping_add((verbatim_bits << 3) as ULONG);
-                                    READ_HUFFSYM(ALIGNED, aligned_bits);
+                                    READ_HUFFSYM!(ALIGNED, aligned_bits);
                                     match_offset = match_offset.wrapping_add(aligned_bits as ULONG);
                                 } else if extra == 3 {
                                     /* aligned bits only */
-                                    READ_HUFFSYM(ALIGNED, aligned_bits);
+                                    READ_HUFFSYM!(ALIGNED, aligned_bits);
                                     match_offset = match_offset.wrapping_add(aligned_bits as ULONG);
                                 } else if extra > 0 {
                                     /* extra==1, extra==2: verbatim bits only */
