@@ -865,7 +865,17 @@ pub unsafe extern "system" fn IoAllocateIrp(StackSize: CCHAR, ChargeQuota: BOOLE
 
     Prcb = KeGetCurrentPrcb();
 
-    if StackSize <= 8 && (ChargeQuota == 0 || (*Prcb).LookasideIrpFloat > 0) {
+    // A lookaside IRP never reaches the pool, so special pool armed for TAG_IRP (or `*`)
+    // would never see one, and a use-after-free on a recycled IRP stays silent. Allocate
+    // from pool while it is armed, as Windows' verifier does for the IRPs it tracks.
+    // IoFreeIrp then frees it to pool: IRP_ALLOCATED_FIXED_SIZE stays clear.
+    extern "system" {
+        fn MmUseSpecialPool(NumberOfBytes: SIZE_T, Tag: ULONG) -> BOOLEAN;
+    }
+    if StackSize <= 8
+        && (ChargeQuota == 0 || (*Prcb).LookasideIrpFloat > 0)
+        && MmUseSpecialPool(Size as SIZE_T, TAG_IRP) == 0
+    {
         Flags |= IRP_ALLOCATED_FIXED_SIZE;
 
         if StackSize != 1 {
@@ -1358,11 +1368,37 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     extern "C" {
         fn DbgPrint(format: *const u8, ...) -> u32;
     }
+    let Some((in_progress, pending, previous_irql, apcs_disabled)) = iop_irp_apc_queued_here(irp) else {
+        return;
+    };
+    static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+    if REPORTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= 16 {
+        return;
+    }
+    DbgPrint(
+        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u)\n\0".as_ptr(),
+        &raw const (*driver).DriverName,
+        status,
+        irp,
+        major as u32,
+        code,
+        previous_irql as u32,
+        apcs_disabled as u32,
+        in_progress as u32,
+        pending as u32,
+    );
+}
+
+/// Is `irp`'s completion APC (`Tail.Apc`) on one of the CURRENT thread's live kernel APC
+/// queues? Returns (KernelApcInProgress, KernelApcPending, irql before the APC lock,
+/// KeAreApcsDisabled). Compares addresses only, so `irp` may already be freed. The healthy
+/// case costs one read: no kernel APC queued to this thread.
+unsafe fn iop_irp_apc_queued_here(irp: PIRP) -> Option<(u8, u8, u8, u8)> {
     let apc = (irp as usize + core::mem::offset_of!(ntkrnl_sys::ddk::_IRP, Tail.Apc) + core::mem::offset_of!(ntkrnl_sys::ddk::_KAPC, ApcListEntry))
         as *mut LIST_ENTRY;
     let thread = PsGetCurrentThread();
     if thread.is_null() {
-        return;
+        return None;
     }
     let tcb = &mut (*thread).Tcb as *mut _ as *mut ntkrnl_sys::ddk::_KTHREAD;
     // Only the LIVE APC states. ApcStatePointer[1] is &SavedApcState whether or not the
@@ -1373,14 +1409,12 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     let live = if (*tcb).ApcStateIndex as u32 == 0 { 1 } else { 2 };
     let pointers = (*tcb).ApcStatePointer;
     let states = &pointers[..live];
-    // The healthy case costs one read: no kernel APC queued to this thread.
     let queued = states.iter().any(|&st| {
         !st.is_null() && (*st).ApcListHead[0].Flink != &raw mut (*st).ApcListHead[0]
     });
     if !queued {
-        return;
+        return None;
     }
-    static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
     extern "system" {
         fn KeAreApcsDisabled() -> u8; // in a critical or guarded region
     }
@@ -1413,24 +1447,44 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     }
     let previous_irql = handle.OldIrql;
     ntkrnl_sys::inline::ke::KiReleaseApcLock(&mut handle);
-    let Some((in_progress, pending)) = found else {
+    found.map(|(in_progress, pending)| (in_progress, pending, previous_irql, apcs_disabled))
+}
+
+/// IoFreeIrp's check: freeing an IRP whose completion APC is still queued to this thread
+/// frees the KAPC inside it, so the thread's next APC delivery walks freed (soon reused)
+/// memory. That faults far from the cause: a 0x1E in KiDeliverApc on the next
+/// guarded-mutex release (NtClose -> IopDeleteFile, i386 conformance --smp 2, 2026-12-12)
+/// or a 0x19 at a later free. Name the IRP and who freed it, plus its IRPTRACE history
+/// when armed. There is no faithful bugcheck code for it, so this reports and lets the
+/// crash follow.
+#[cold]
+#[inline(never)]
+unsafe fn iop_report_free_with_queued_apc(irp: PIRP) {
+    extern "C" {
+        fn DbgPrint(format: *const u8, ...) -> u32;
+    }
+    let Some((in_progress, pending, irql, apcs_disabled)) = iop_irp_apc_queued_here(irp) else {
         return;
     };
+    static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
     if REPORTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= 16 {
         return;
     }
+    let mut ret = [0usize; IRP_TRACE_FRAMES];
+    RtlCaptureStackBackTrace(1, IRP_TRACE_FRAMES as ULONG, ret.as_mut_ptr() as *mut PVOID, null_mut());
     DbgPrint(
-        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u)\n\0".as_ptr(),
-        &raw const (*driver).DriverName,
-        status,
+        b"[IO-FREED-QUEUED] IRP %p freed while its completion APC is queued to this thread %p (irql %u, apcs-disabled %u, in-apc %u, pending %u); freed at %p %p %p %p %p %p\n\0".as_ptr(),
         irp,
-        major as u32,
-        code,
-        previous_irql as u32,
+        PsGetCurrentThread(),
+        irql as u32,
         apcs_disabled as u32,
         in_progress as u32,
         pending as u32,
+        ret[0], ret[1], ret[2], ret[3], ret[4], ret[5],
     );
+    if irp_trace_armed() {
+        irp_trace_report(irp);
+    }
 }
 
 // IRPTRACE (tripwire): the life of an IRP address before the completion that raised 0x44.
@@ -1769,6 +1823,7 @@ pub unsafe extern "system" fn IoFreeIrp(Irp: PIRP) {
     if irp_trace_armed() {
         irp_trace_record(IRP_EV_FREE, Irp);
     }
+    iop_report_free_with_queued_apc(Irp);
     let mut List: PNPAGED_LOOKASIDE_LIST;
     let mut ListType: PP_NPAGED_LOOKASIDE_NUMBER = _PP_NPAGED_LOOKASIDE_NUMBER_LookasideSmallIrpList;
     let Prcb: PKPRCB;
