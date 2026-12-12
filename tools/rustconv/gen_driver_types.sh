@@ -14200,7 +14200,7 @@ case "$DRIVER" in
     # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/win32/msgsm32.acm"
-    WRAPPER_INC=$'#include "config.h"\n#include <wine/port.h>\n#include <assert.h>\n#include <stdarg.h>\n#include <string.h>\n#include <gsm.h>\n#include "windef.h"\n#include "winbase.h"\n#include "wingdi.h"\n#include "winuser.h"\n#include "winnls.h"\n#include "mmsystem.h"\n#include "mmreg.h"\n#include "msacm.h"\n#include "msacmdrv.h"\n#include "wine/library.h"\n#include "wine/debug.h"'
+    WRAPPER_INC=$'#include "config.h"\n#include <wine/port.h>\n#include <assert.h>\n#include <stdarg.h>\n#include <string.h>\n#include "windef.h"\n#include "winbase.h"\n#include "wingdi.h"\n#include "winuser.h"\n#include "winnls.h"\n#include "mmsystem.h"\n#include "mmreg.h"\n#include "msacm.h"\n#include "msacmdrv.h"\n#include "wine/library.h"\n#include "wine/debug.h"'
     ALLOW_FILES=( --allowlist-file '.*[/\\]config\.h' --allowlist-file '.*[/\\]mmreg\.h'
                   --allowlist-file '.*[/\\]mmsystem\.h'
                   --allowlist-file '.*[/\\]msacm\.h'

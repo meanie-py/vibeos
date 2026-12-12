@@ -1849,6 +1849,7 @@ dll/win32/msgina/CMakeLists.txt	1	# shutdown.c — replaced by Rust (sdk/lib/rus
 dll/win32/msgina/CMakeLists.txt	1	# stubs.c — replaced by Rust (sdk/lib/rust/msgina-rust/src/stubs.rs)
 dll/win32/msgina/CMakeLists.txt	1	# tui.c — replaced by Rust (sdk/lib/rust/msgina-rust/src/tui.rs)
 dll/win32/msgina/CMakeLists.txt	1	# utils.c — replaced by Rust (sdk/lib/rust/msgina-rust/src/utils.rs)
+dll/win32/msgsm32.acm/CMakeLists.txt	1	# msgsm32.c # replaced by Rust (sdk/lib/rust/msgsm32-rust/src/msgsm32/msgsm32.rs)
 dll/win32/msi/CMakeLists.txt	1	# The guarded client stubs (remote_*_guarded, winemsi_guard.c) run under RtlSehTryExcept, since
 dll/win32/msi/CMakeLists.txt	1	# action.c # replaced by Rust (sdk/lib/rust/msi-rust/src/msi/action.rs)
 dll/win32/msi/CMakeLists.txt	1	# alter.c # replaced by Rust (sdk/lib/rust/msi-rust/src/msi/alter.rs)

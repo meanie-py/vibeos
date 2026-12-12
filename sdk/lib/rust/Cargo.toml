@@ -1518,6 +1518,7 @@ members = [
     "inetcomm-rust",
     "d3dx9_36-rust",
     "l3codeca-rust",
+    "msgsm32-rust",
 ]
 resolver = "2"
 
