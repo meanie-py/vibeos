@@ -436,6 +436,7 @@ _INT = {
     "ULONG": (32, False),
     "c_ulong": (32, False),
     "COLORREF": (32, False),
+    "D3DCOLOR": (32, False),
     "LCID": (32, False),
     "i64": (64, True),
     "LONGLONG": (64, True),
@@ -559,9 +560,51 @@ def _cast_to(text: str, have: str | None, want: str) -> str:
     return text if have == want else f"(({text}) as {want})"
 
 
+# The integer type an enclosing cast gives the arithmetic beneath it, innermost last. C
+# computes `(BYTE)x << 24` in int (promotion); Rust computes `$p << 24` in whatever the caller's
+# argument is, so d3d9types.h's D3DCOLOR_XRGB -- `((D3DCOLOR)((((0xff)&0xff)<<24)|(((r)&0xff)
+# <<16)|...))` -- shifted a BYTE by 24: arithmetic_overflow, a hard error in the RELEASE build
+# only (dxva2's background colour; `cargo check` never saw it). Under a cast to integer type T,
+# an operand of `| & ^ + - * <<` whose type is unknown computes as T. Those operators' low bits
+# depend only on their operands' low bits, and the cast keeps exactly T's bits, so this equals
+# C whether the argument is narrower than T (C promotes it) or wider (the cast truncates).
+_ARITH_CTX: list[str | None] = []
+_CTX_BINARY = ("|", "&", "^", "+", "-", "*", "<<")
+_CTX_UNARY = ("~", "-", "+")
+
+
+def _carries_ctx(node: Node) -> bool:
+    return (node.kind == "binary" and node.text in _CTX_BINARY) or (
+        node.kind == "unary" and node.text in _CTX_UNARY
+    )
+
+
 def _emit(node: Node) -> tuple[str, str | None]:
     """(Rust text, its C integer type when known). Unknown types are never guessed: rustc
     then reports a mismatch, which is the loud outcome."""
+    if node.kind in ("cast", "num", "ident", "param") or _carries_ctx(node):
+        return _emit_node(node)
+    _ARITH_CTX.append(None)
+    try:
+        return _emit_node(node)
+    finally:
+        _ARITH_CTX.pop()
+
+
+def _emit_cast_body(inner: Node, ty: str, _ptr: bool) -> tuple[str, str | None]:
+    """`(ty)inner`, emitted with `ty` as the arithmetic context of `inner` (see _ARITH_CTX)."""
+    itext, ity = _emit(inner)
+    if ity in _OPTION_TYPES and ty not in _OPTION_TYPES:
+        return f"((core::mem::transmute::<{ity}, usize>({itext})) as {ty})", (_PTR if _ptr else ty)
+    if inner.kind == "num":
+        # Give the literal its C type: Rust infers it from the cast TARGET, so
+        # `0x80000001 as LONG` is an out-of-range i32 literal (HKEY_CURRENT_USER), where C
+        # reads an `unsigned int` and then converts.
+        return f"(({_c_literal(inner.text)}) as {ty})", (_PTR if _ptr else ty)
+    return f"(({itext}) as {ty})", (_PTR if _ptr else ty)
+
+
+def _emit_node(node: Node) -> tuple[str, str | None]:
     k = node.kind
     if k == "num":
         # A bare literal too gets the type C gives it: d3d8types.h's D3DPS_VERSION is
@@ -608,17 +651,11 @@ def _emit(node: Node) -> tuple[str, str | None]:
                     f"an integer cast to callback type {ty} is a sentinel with no Rust constant"
                 )
             return f"({{ let __cb: {ty} = {_emit(inner)[0]}; __cb }})", ty
-        itext, ity = _emit(inner)
-        if ity in _OPTION_TYPES and ty not in _OPTION_TYPES:
-            return f"((core::mem::transmute::<{ity}, usize>({itext})) as {ty})", (
-                _PTR if _ptr else ty
-            )
-        if inner.kind == "num":
-            # Give the literal its C type: Rust infers it from the cast TARGET, so
-            # `0x80000001 as LONG` is an out-of-range i32 literal (HKEY_CURRENT_USER), where C
-            # reads an `unsigned int` and then converts.
-            return f"(({_c_literal(inner.text)}) as {ty})", (_PTR if _ptr else ty)
-        return f"(({_emit(inner)[0]}) as {ty})", (_PTR if _ptr else ty)
+        _ARITH_CTX.append(ty if ty in _INT and not _ptr else None)
+        try:
+            return _emit_cast_body(inner, ty, _ptr)
+        finally:
+            _ARITH_CTX.pop()
     if k == "call":
         fn, *args = node.kids
         if fn.kind == "ident" and fn.text in ("__builtin_offsetof", "offsetof"):
@@ -717,6 +754,14 @@ def _emit(node: Node) -> tuple[str, str | None]:
             if yb == _PTR and ya != _PTR and op == "+":
                 return f"({tb}).wrapping_add(({ta}) as usize)", _PTR
             raise LowerError("pointer - pointer")
+        ctx = _ARITH_CTX[-1] if _ARITH_CTX else None
+        if ctx and op in _CTX_BINARY:
+            # Under an integer cast, an untyped operand computes in the cast's type (see
+            # _ARITH_CTX). A literal still infers, except as the shifted side of `<<`.
+            if ya is None and (op == "<<" or not _is_integer_literal(a)):
+                ta, ya = _cast_to(ta, None, ctx), ctx
+            if yb is None and op != "<<" and not _is_integer_literal(b):
+                tb, yb = _cast_to(tb, None, ctx), ctx
         pa, pb = _promoted(ya), _promoted(yb)
         if op in ("==", "!=", "<", ">", "<=", ">="):
             if pa in _INT and pb in _INT:

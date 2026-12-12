@@ -1204,6 +1204,7 @@ dll/directx/wine/dxgi/CMakeLists.txt	1	# output.c # replaced by Rust (sdk/lib/ru
 dll/directx/wine/dxgi/CMakeLists.txt	1	# resource.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/resource.rs)
 dll/directx/wine/dxgi/CMakeLists.txt	1	# swapchain.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/swapchain.rs)
 dll/directx/wine/dxgi/CMakeLists.txt	1	# utils.c # replaced by Rust (sdk/lib/rust/dxgi-rust/src/dxgi/utils.rs)
+dll/directx/wine/dxva2/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/dxva2-rust/src/dxva2/main.rs)
 dll/directx/wine/qcap/CMakeLists.txt	1	# audiorecord.c # replaced by Rust (sdk/lib/rust/qcap-rust/src/qcap/audiorecord.rs)
 dll/directx/wine/qcap/CMakeLists.txt	1	# avico.c # replaced by Rust (sdk/lib/rust/qcap-rust/src/qcap/avico.rs)
 dll/directx/wine/qcap/CMakeLists.txt	1	# avimux.c # replaced by Rust (sdk/lib/rust/qcap-rust/src/qcap/avimux.rs)

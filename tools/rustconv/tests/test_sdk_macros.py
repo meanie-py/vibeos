@@ -27,6 +27,27 @@ def test_a_narrow_left_shift_operand_is_promoted():
     assert low("((WORD)(__rcv_p0__)) << 16") == "((((($p0) as WORD)) as c_int) << 16)"
 
 
+def test_an_untyped_shift_under_an_integer_cast_computes_in_the_casts_type():
+    """d3d9types.h's D3DCOLOR_XRGB: C promotes each BYTE channel to int before `<< 24`; bare,
+    Rust shifted the caller's u8 and the release build failed on arithmetic_overflow."""
+    out = low(
+        "((D3DCOLOR)((((0xff)&0xff)<<24)|(((__rcv_p0__)&0xff)<<16)|"
+        "(((__rcv_p1__)&0xff)<<8)|((__rcv_p2__)&0xff)))"
+    )
+    assert out == (
+        "(((((((((0xff & 0xff)) as D3DCOLOR) << 24) | (((($p0) as D3DCOLOR) & 0xff) << 16)) | "
+        "(((($p1) as D3DCOLOR) & 0xff) << 8)) | ((($p2) as D3DCOLOR) & 0xff))) as D3DCOLOR)"
+    )
+
+
+def test_the_arithmetic_context_stops_at_a_call_or_comparison():
+    """Only the arithmetic chain under the cast takes its type: a call argument and a
+    comparison operand keep their own."""
+    out = low("((DWORD)(f(__rcv_p0__ << 2) | ((__rcv_p1__ << 1) == 4)))")
+    assert "f(((($p0 << 2)) as _))" in out
+    assert "(($p1 << 1) == 4) as c_int" in out
+
+
 def test_uncast_call_arguments_get_cs_implicit_conversion():
     out = low("SendMessageW(__rcv_p0__,(1024 +112),__rcv_p1__,0)")
     assert out == "SendMessageW((($p0) as _), (((1024 + 112)) as _), (($p1) as _), ((0) as _))"

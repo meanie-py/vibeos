@@ -1513,6 +1513,7 @@ members = [
     "d3dxof-rust",
     "hhctrl-rust",
     "dxdiagn-rust",
+    "dxva2-rust",
     "bcrypt-rust",
     "wbemdisp-rust",
     "hnetcfg-rust",
