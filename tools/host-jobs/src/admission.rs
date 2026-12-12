@@ -46,6 +46,25 @@ pub fn estimate_with(
     key: &str,
     use_profile: bool,
 ) -> io::Result<usize> {
+    // VIBEOS_HOST_JOB_MEMORY_MIB is read here and only here, so the estimate itself is a
+    // pure function the tests can call: a test that let it read the environment failed
+    // whenever its caller exported the variable (the same leak as VIBEOS_JOB_CLASS in
+    // diskspace's tests under the integrator's gate, 2026-12-12).
+    let explicit = match std::env::var_os("VIBEOS_HOST_JOB_MEMORY_MIB") {
+        Some(_) => Some(positive("VIBEOS_HOST_JOB_MEMORY_MIB", 1)?),
+        None => None,
+    };
+    estimate_from(kind, args, root, key, use_profile, explicit)
+}
+/// `estimate_with` given the explicit override (MiB) instead of reading it.
+fn estimate_from(
+    kind: &str,
+    args: &[OsString],
+    root: &Path,
+    key: &str,
+    use_profile: bool,
+    explicit_mib: Option<usize>,
+) -> io::Result<usize> {
     let rust = args
         .iter()
         .any(|a| a == "--crate-name" || a == "tools.artifact_executor")
@@ -58,13 +77,11 @@ pub fn estimate_with(
         "link" => 2 * GIB,
         _ => 512 * MIB,
     };
-    let explicit = std::env::var_os("VIBEOS_HOST_JOB_MEMORY_MIB").is_some();
-    let floor = positive("VIBEOS_HOST_JOB_MEMORY_MIB", floor / MIB)?
-        .checked_mul(MIB)
-        .ok_or_else(|| io::Error::other("memory estimate overflow"))?;
     // An explicit estimate is useful for known workloads and process fixtures.
-    if explicit {
-        return Ok(floor);
+    if let Some(mib) = explicit_mib {
+        return mib
+            .checked_mul(MIB)
+            .ok_or_else(|| io::Error::other("memory estimate overflow"));
     }
     let learned = if use_profile {
         profiles::load_peak(&root.join("memory-profiles"), key)?
@@ -322,7 +339,15 @@ mod tests {
         let args = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
         let est = |v: &[&str]| {
             let a = args(v);
-            estimate("compile", &a, &root, &profiles::identity("compile", &a)).unwrap()
+            estimate_from(
+                "compile",
+                &a,
+                &root,
+                &profiles::identity("compile", &a),
+                true,
+                None,
+            )
+            .unwrap()
         };
         let rustc = "/usr/local/bin/sccache";
         assert_eq!(
@@ -395,17 +420,26 @@ mod tests {
             profiles::identity("lint", &cargo),
         );
         // Unprofiled: the kind's conservative floor.
-        assert_eq!(estimate("lint", &pytest, &root, &kp).unwrap(), 6 * GIB);
+        assert_eq!(
+            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
+            6 * GIB
+        );
         profiles::record_peak(&profiles_dir, &kp, 8 * MIB, 0).unwrap();
         profiles::record_peak(&profiles_dir, &kc, 8 * MIB, 0).unwrap();
         // A few MiB measured: the minimum, not 6 GiB.
-        assert_eq!(estimate("lint", &pytest, &root, &kp).unwrap(), MIN_PROFILED);
+        assert_eq!(
+            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
+            MIN_PROFILED
+        );
         // cargo's compiler may run outside the sampled tree: the floor stays.
-        assert_eq!(estimate("lint", &cargo, &root, &kc).unwrap(), 6 * GIB);
+        assert_eq!(
+            estimate_from("lint", &cargo, &root, &kc, true, None).unwrap(),
+            6 * GIB
+        );
         // A large measured peak still raises it, for both.
         profiles::record_peak(&profiles_dir, &kp, 10 * GIB, 0).unwrap();
         assert_eq!(
-            estimate("lint", &pytest, &root, &kp).unwrap(),
+            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
             10 * GIB + 10 * GIB / 4 + 64 * MIB
         );
         let _ = fs::remove_dir_all(&root);
