@@ -76,7 +76,11 @@ pub fn estimate_with(
     // replaces the kind's guess: the 6 GiB lint floor held tonight's queue to four
     // concurrent pytest/ruff jobs whose real RSS was a few MiB (2026-12-08). Except cargo and
     // rustc: their compiler can run in an sccache server outside the sampled process tree,
-    // so a measured peak may miss it and the floor stays a minimum. Live MemAvailable is
+    // so a measured peak may miss it and the floor stays a minimum. It did, at scale: each
+    // canon-run is its own user namespace, a server in another one denies its environ, and
+    // 714 of 736 cache-miss rust compiles in the kept log (2026-12-10/11) recorded the 5-7 MiB
+    // client instead of rustc (cache_memory.rs now matches those workers by argv). Lower this
+    // floor only from records whose cache_observation is "worker". Live MemAvailable is
     // still checked at admission (`fits`), which catches a profile that undershoots.
     let cargo = args
         .first()

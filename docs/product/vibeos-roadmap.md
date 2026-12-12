@@ -712,6 +712,13 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **`test_artifact_store.py::test_killed_producer_publishes_nothing_and_gc_does_not_wait`
+  flakes under load (OPEN, unproven cause, seen once 2026-12-11 by lint-rs).** After the
+  producer is killed, `store.gc(apply=True, grace_seconds=0)` found 0 staging dirs and 0 stale
+  leases instead of 1 each (`tools/test_artifact_store.py:219`). Seen in a check-tooling run
+  concurrent with another worktree's check; it passed 3/3 alone and on that branch's re-run.
+  Suspect: GC deciding a lease's holder is alive (pid reuse, or the kill not yet reaped) at a
+  grace of 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
