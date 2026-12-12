@@ -1709,7 +1709,7 @@ dependencies = [
 name = "cryptdlg-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 

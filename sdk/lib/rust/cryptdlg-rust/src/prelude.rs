@@ -197,3 +197,9 @@ pub const X509_CERT_POLICIES: LPCSTR = 0x10usize as LPCSTR; // gen:5ca2e95ccdf9
 pub const X509_PKIX_POLICY_QUALIFIER_USERNOTICE: LPCSTR = 0x2eusize as LPCSTR; // gen:75f36585b3da
 pub const X509_UNICODE_ANY_STRING: LPCSTR = 0x18usize as LPCSTR; // gen:aea4bdfa8b12
 // ==== end SDK header macros ====
+
+// ---- hand-ported ----
+// windef.h: `#define TRUE 1` / `#define FALSE 0` are C ints (BOOL); bindgen types the macros
+// u32 (ntdll-sys), which mismatches every BOOL the module assigns or returns. As advapi32 does.
+pub const TRUE: BOOL = 1;
+pub const FALSE: BOOL = 0;

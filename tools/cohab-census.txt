@@ -1490,6 +1490,7 @@ dll/win32/crypt32/CMakeLists.txt	1	# serialize.c # replaced by Rust (sdk/lib/rus
 dll/win32/crypt32/CMakeLists.txt	1	# sip.c # replaced by Rust (sdk/lib/rust/crypt32-rust/src/crypt32/sip.rs)
 dll/win32/crypt32/CMakeLists.txt	1	# store.c # replaced by Rust (sdk/lib/rust/crypt32-rust/src/crypt32/store.rs)
 dll/win32/crypt32/CMakeLists.txt	1	# str.c # replaced by Rust (sdk/lib/rust/crypt32-rust/src/crypt32/str.rs)
+dll/win32/cryptdlg/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/cryptdlg-rust/src/cryptdlg/main.rs)
 dll/win32/cryptnet/CMakeLists.txt	1	# cryptnet_main.c # replaced by Rust (sdk/lib/rust/cryptnet-rust/src/cryptnet/cryptnet_main.rs)
 dll/win32/dbghelp/CMakeLists.txt	1	# coff.c # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/coff.rs)
 dll/win32/dbghelp/CMakeLists.txt	1	# cpu_arm.c # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_arm.rs)

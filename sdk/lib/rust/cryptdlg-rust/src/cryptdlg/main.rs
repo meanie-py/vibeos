@@ -74,6 +74,8 @@ pub const szOID_MICROSOFT_Encryption_Key_Preference: [::core::ffi::c_char; 21] =
 
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpvReserved: LPVOID) -> BOOL {
+    TRACE!("(0x%p, %ld, %p)\n", hinstDLL, fdwReason, lpvReserved);
+
     if fdwReason == DLL_PROCESS_ATTACH {
         DisableThreadLibraryCalls(hinstDLL as HMODULE);
         hInstance = hinstDLL;
@@ -114,7 +116,7 @@ pub unsafe extern "system" fn CertTrustCertPolicy(
     fCounterSignerChain: BOOL,
     idxCounterSigner: DWORD,
 ) -> BOOL {
-    FIXME!("(%p, %ld, %s, %ld)\n", pProvData, idxSigner, (if fCounterSignerChain { "TRUE" } else { "FALSE" }), idxCounterSigner);
+    FIXME!("(%p, %ld, %s, %ld)\n", pProvData, idxSigner, (if fCounterSignerChain != 0 { c"TRUE" } else { c"FALSE" }).as_ptr(), idxCounterSigner);
     FALSE
 }
 
@@ -292,14 +294,14 @@ unsafe extern "C" fn CRYPTDLG_GetVerifyData(
     let mut pCert: *mut CERT_VERIFY_CERTIFICATE_TRUST =
         ::core::ptr::null_mut::<CERT_VERIFY_CERTIFICATE_TRUST>();
     if (*(*data).pWintrustData).dwUnionChoice == WTD_CHOICE_BLOB as DWORD
-        && !(*(*data).pWintrustData).pBlob.is_null()
-        && (*(*(*data).pWintrustData).pBlob).cbMemObject as usize
+        && !(*(*data).pWintrustData).__bindgen_anon_1.pBlob.is_null()
+        && (*(*(*data).pWintrustData).__bindgen_anon_1.pBlob).cbMemObject as usize
             == ::core::mem::size_of::<CERT_VERIFY_CERTIFICATE_TRUST>() as usize
-        && !(*(*(*data).pWintrustData).pBlob)
+        && !(*(*(*data).pWintrustData).__bindgen_anon_1.pBlob)
             .pbMemObject
             .is_null()
     {
-        pCert = (*(*(*data).pWintrustData).pBlob).pbMemObject
+        pCert = (*(*(*data).pWintrustData).__bindgen_anon_1.pBlob).pbMemObject
             as *mut CERT_VERIFY_CERTIFICATE_TRUST;
     }
     return pCert;
@@ -380,7 +382,7 @@ unsafe extern "C" fn CRYPTDLG_MakeEngine(cert: *mut CERT_VERIFY_CERTIFICATE_TRUS
 #[no_mangle]
 pub unsafe extern "system" fn CertTrustFinalPolicy(data: *mut CRYPT_PROVIDER_DATA) -> HRESULT {
     let mut ret: BOOL;
-    let mut err: DWORD = S_OK;
+    let mut err: DWORD = S_OK as DWORD;
     let mut pCert: *mut CERT_VERIFY_CERTIFICATE_TRUST = CRYPTDLG_GetVerifyData(data);
 
     TRACE!("(%p)\n", data);
@@ -423,8 +425,8 @@ pub unsafe extern "system" fn CertTrustFinalPolicy(data: *mut CRYPT_PROVIDER_DAT
             );
             if ret != 0 {
                 if (*chain).cChain != 1 {
-                    ERR!("unimplemented for more than 1 simple chain\n");
-                    err = TRUST_E_SUBJECT_FORM_UNKNOWN;
+                    FIXME!("unimplemented for more than 1 simple chain\n");
+                    err = TRUST_E_SUBJECT_FORM_UNKNOWN as DWORD;
                     ret = FALSE;
                 } else {
                     ret = CRYPTDLG_CopyChain(data, chain);
@@ -435,21 +437,21 @@ pub unsafe extern "system" fn CertTrustFinalPolicy(data: *mut CRYPT_PROVIDER_DAT
                         ) != 0
                         {
                             ret = FALSE;
-                            err = CERT_E_EXPIRED;
+                            err = CERT_E_EXPIRED as DWORD;
                         }
                     } else {
-                        err = TRUST_E_SYSTEM_ERROR;
+                        err = TRUST_E_SYSTEM_ERROR as DWORD;
                     }
                 }
                 CertFreeCertificateChain(chain);
             } else {
-                err = TRUST_E_SUBJECT_NOT_TRUSTED;
+                err = TRUST_E_SUBJECT_NOT_TRUSTED as DWORD;
             }
         }
         CertFreeCertificateChainEngine(engine);
     } else {
         ret = FALSE;
-        err = TRUST_E_NOSIGNATURE;
+        err = TRUST_E_NOSIGNATURE as DWORD;
     }
     if ret == 0 {
         (*data).dwFinalError = err;
@@ -463,6 +465,8 @@ pub unsafe extern "system" fn CertViewPropertiesA(info: *mut CERT_VIEWPROPERTIES
     let mut infoW: CERT_VIEWPROPERTIES_STRUCT_W = core::mem::zeroed();
     let mut title: LPWSTR = core::ptr::null_mut();
     let mut ret: BOOL = 0;
+
+    TRACE!("(%p)\n", info);
 
     memcpy(
         core::ptr::addr_of_mut!(infoW) as *mut core::ffi::c_void,
@@ -552,7 +556,7 @@ pub unsafe extern "system" fn CertViewPropertiesW(info: *mut CERT_VIEWPROPERTIES
     wtd.cbStruct = core::mem::size_of::<WINTRUST_DATA>() as DWORD;
     wtd.dwUIChoice = WTD_UI_NONE as DWORD;
     wtd.dwUnionChoice = WTD_CHOICE_BLOB as DWORD;
-    wtd.pBlob = core::ptr::addr_of_mut!(blob) as *mut WINTRUST_BLOB_INFO_;
+    wtd.__bindgen_anon_1.pBlob = core::ptr::addr_of_mut!(blob) as *mut WINTRUST_BLOB_INFO_;
     wtd.dwStateAction = WTD_STATEACTION_VERIFY as DWORD;
     err = WinVerifyTrust(
         core::ptr::null_mut::<HWND__>(),
@@ -576,7 +580,7 @@ pub unsafe extern "system" fn CertViewPropertiesW(info: *mut CERT_VIEWPROPERTIES
         uiInfo.pCertContext = (*info).pCertContext;
         uiInfo.cPurposes = (*info).cArrayPurposes;
         uiInfo.rgszPurposes = (*info).arrayPurposes as *mut LPCSTR;
-        uiInfo.hWVTStateData = wtd.hWVTStateData;
+        uiInfo.__bindgen_anon_1.hWVTStateData = wtd.hWVTStateData;
         uiInfo.fpCryptProviderDataTrustedUsage = TRUE as BOOL;
         uiInfo.cPropSheetPages = (*info).cArrayPropSheetPages;
         uiInfo.rgPropSheetPages = (*info).arrayPropSheetPages as LPCPROPSHEETPAGEW;
@@ -900,7 +904,7 @@ unsafe extern "C" fn CRYPT_FormatUserNotice(
                 }
                 swprintf(
                     core::ptr::addr_of_mut!(noticeNumStr) as *mut WCHAR,
-                    ARRAY_SIZE!(core::ptr::addr_of!(noticeNumStr)),
+                    ARRAY_SIZE!(noticeNumStr) as size_t,
                     RUSTCONV_WSTR_A9EDBA2FC474.as_ptr(),
                     k.wrapping_add(1),
                 );
@@ -991,7 +995,7 @@ pub unsafe extern "system" fn FormatVerisignExtension(
     let mut ret: BOOL = FALSE;
 
     if cbEncoded == 0 {
-        SetLastError(E_INVALIDARG);
+        SetLastError(E_INVALIDARG as DWORD);
         return FALSE;
     }
     ret = CryptDecodeObjectEx(
@@ -1129,8 +1133,8 @@ pub unsafe extern "system" fn FormatVerisignExtension(
                     >= (charsNeeded as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
             {
                 memcpy(
-                    str,
-                    certPolicy,
+                    str as *mut ::core::ffi::c_void,
+                    certPolicy as *const ::core::ffi::c_void,
                     (certPolicyLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>()),
                 );
                 str = str.offset(certPolicyLen as isize);
@@ -1162,8 +1166,8 @@ pub unsafe extern "system" fn FormatVerisignExtension(
                     >= (charsNeeded as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
             {
                 memcpy(
-                    str,
-                    policyId,
+                    str as *mut ::core::ffi::c_void,
+                    policyId as *const ::core::ffi::c_void,
                     (policyIdLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>()),
                 );
                 str = str.offset(policyIdLen as isize);
@@ -1280,8 +1284,8 @@ pub unsafe extern "system" fn FormatVerisignExtension(
                         >= (charsNeeded as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
                 {
                     memcpy(
-                        str,
-                        policyQualifierInfo,
+                        str as *mut ::core::ffi::c_void,
+                        policyQualifierInfo as *const ::core::ffi::c_void,
                         (policyQualifierInfoLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>()),
                     );
                     str = str.offset(policyQualifierInfoLen as isize);
@@ -1319,8 +1323,8 @@ pub unsafe extern "system" fn FormatVerisignExtension(
                         >= (charsNeeded as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
                 {
                     memcpy(
-                        str,
-                        policyQualifierId,
+                        str as *mut ::core::ffi::c_void,
+                        policyQualifierId as *const ::core::ffi::c_void,
                         (policyQualifierIdLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>()),
                     );
                     str = str.offset(policyQualifierIdLen as isize);
@@ -1336,8 +1340,8 @@ pub unsafe extern "system" fn FormatVerisignExtension(
                             >= (charsNeeded as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
                     {
                         memcpy(
-                            str,
-                            cps,
+                            str as *mut ::core::ffi::c_void,
+                            cps as *const ::core::ffi::c_void,
                             (cpsLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>()),
                         );
                         str = str.offset(cpsLen as isize);
@@ -1353,8 +1357,8 @@ pub unsafe extern "system" fn FormatVerisignExtension(
                             >= (charsNeeded as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
                     {
                         memcpy(
-                            str,
-                            userNotice,
+                            str as *mut ::core::ffi::c_void,
+                            userNotice as *const ::core::ffi::c_void,
                             (userNoticeLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>()),
                         );
                         str = str.offset(userNoticeLen as isize);
@@ -1410,8 +1414,8 @@ pub unsafe extern "system" fn FormatVerisignExtension(
                         >= (charsNeeded as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
                 {
                     memcpy(
-                        str,
-                        qualifier,
+                        str as *mut ::core::ffi::c_void,
+                        qualifier as *const ::core::ffi::c_void,
                         (qualifierLen as size_t).wrapping_mul(core::mem::size_of::<WCHAR>()),
                     );
                     str = str.offset(qualifierLen as isize);
@@ -1652,42 +1656,42 @@ pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
     }
     CryptRegisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_ENCODE_OBJECT_FUNC,
+        CRYPT_OID_ENCODE_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.4.1.311.16.1.1\0" as *const u8 as LPCSTR,
         RUSTCONV_WSTR_60D66E63DB29.as_ptr(),
         b"EncodeAttrSequence\0" as *const u8 as LPCSTR,
     );
     CryptRegisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_ENCODE_OBJECT_FUNC,
+        CRYPT_OID_ENCODE_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.4.1.311.16.4\0" as *const u8 as LPCSTR, // szOID_MICROSOFT_Encryption_Key_Preference
         RUSTCONV_WSTR_60D66E63DB29.as_ptr(),
         b"EncodeRecipientID\0" as *const u8 as LPCSTR,
     );
     CryptRegisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_DECODE_OBJECT_FUNC,
+        CRYPT_OID_DECODE_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.4.1.311.16.1.1\0" as *const u8 as LPCSTR,
         RUSTCONV_WSTR_60D66E63DB29.as_ptr(),
         b"DecodeAttrSequence\0" as *const u8 as LPCSTR,
     );
     CryptRegisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_DECODE_OBJECT_FUNC,
+        CRYPT_OID_DECODE_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.4.1.311.16.4\0" as *const u8 as LPCSTR, // szOID_MICROSOFT_Encryption_Key_Preference
         RUSTCONV_WSTR_60D66E63DB29.as_ptr(),
         b"DecodeRecipientID\0" as *const u8 as LPCSTR,
     );
     CryptRegisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_FORMAT_OBJECT_FUNC,
+        CRYPT_OID_FORMAT_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.5.5.7.3.4\0" as *const u8 as LPCSTR, // szOID_PKIX_KP_EMAIL_PROTECTION
         RUSTCONV_WSTR_60D66E63DB29.as_ptr(),
         b"FormatPKIXEmailProtection\0" as *const u8 as LPCSTR,
     );
     CryptRegisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_FORMAT_OBJECT_FUNC,
+        CRYPT_OID_FORMAT_OBJECT_FUNC.as_ptr(),
         b"2.5.29.32\0" as *const u8 as LPCSTR, // szOID_CERT_POLICIES
         RUSTCONV_WSTR_60D66E63DB29.as_ptr(),
         b"FormatVerisignExtension\0" as *const u8 as LPCSTR,
@@ -1702,32 +1706,32 @@ pub unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
     WintrustRemoveActionID(core::ptr::addr_of_mut!(guid));
     CryptUnregisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_ENCODE_OBJECT_FUNC,
+        CRYPT_OID_ENCODE_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.4.1.311.16.1.1\0".as_ptr() as LPCSTR,
     );
     CryptUnregisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_ENCODE_OBJECT_FUNC,
+        CRYPT_OID_ENCODE_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.4.1.311.16.4\0".as_ptr() as LPCSTR,
     );
     CryptUnregisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_DECODE_OBJECT_FUNC,
+        CRYPT_OID_DECODE_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.4.1.311.16.1.1\0".as_ptr() as LPCSTR,
     );
     CryptUnregisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_DECODE_OBJECT_FUNC,
+        CRYPT_OID_DECODE_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.4.1.311.16.4\0".as_ptr() as LPCSTR,
     );
     CryptUnregisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_FORMAT_OBJECT_FUNC,
+        CRYPT_OID_FORMAT_OBJECT_FUNC.as_ptr(),
         b"1.3.6.1.5.5.7.3.4\0".as_ptr() as LPCSTR, // szOID_PKIX_KP_EMAIL_PROTECTION
     );
     CryptUnregisterOIDFunction(
         X509_ASN_ENCODING,
-        CRYPT_OID_FORMAT_OBJECT_FUNC,
+        CRYPT_OID_FORMAT_OBJECT_FUNC.as_ptr(),
         b"2.5.29.32\0".as_ptr() as LPCSTR, // szOID_CERT_POLICIES
     );
     return S_OK;
