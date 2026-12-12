@@ -78,7 +78,11 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, assert, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ARRAY_SIZE_PACKED, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_UNIMPLEMENTED, WINE_WARN, WINE_WARN_, ZeroMemory, __FUNCTION__, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __va_call, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _copysignf, _countof, acosf, array_len_raw, asinf, atan2f, atanf, ceilf, copysignf, cosf, coshf, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, expf, fabsf, floorf, fmax, fmaxf, fmin, fminf, fmodf, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, log10f, log2, log2f, logf, lrint, lrintf, powf, rint, rintf, round, roundf, sinf, sinhf, sqrtf, strlenW, tanf, tanhf, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
+// <assert.h>-style `assert!`: win32macros_rust's, forwarded so it beats core's prelude `assert!`.
+macro_rules! assert {
+    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };
+}
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
@@ -112,6 +116,7 @@ pub const OLECMDERR_E_CANCELED: i32 = 0x80040103_u32 as i32; // clang, editor.c
 pub const OLECMDERR_E_NOTSUPPORTED: i32 = 0x80040100_u32 as i32; // clang, htmldoc.c
 pub const OLECMDERR_E_UNKNOWNGROUP: i32 = 0x80040104_u32 as i32; // clang, olecmd.c
 pub const S_OK: HRESULT = 0; // clang, conpoint.c
+pub const Uri_HAS_FRAGMENT: i32 = 0x20; // clang, nsio.c
 pub const VT_ARRAY: i32 = 0x2000; // clang, htmlwindow.c
 pub const VT_BOOL: i32 = 0xB; // clang, dispex.c
 pub const VT_BSTR: i32 = 8; // clang, dispex.c
@@ -1280,7 +1285,7 @@ pub const BSCF_FIRSTDATANOTIFICATION: __WIDL_urlmon_generated_name_00000012 = __
 pub const BSCF_LASTDATANOTIFICATION: __WIDL_urlmon_generated_name_00000012 = __WIDL_urlmon_generated_name_00000012_BSCF_LASTDATANOTIFICATION; // island enum // gen:f990d07af297
 pub const CC_STDCALL: tagCALLCONV = tagCALLCONV_CC_STDCALL; // island enum // gen:f1d14783859d
 pub const CLASSIDPROP: __WIDL_urlmon_generated_name_00000016 = __WIDL_urlmon_generated_name_00000016_CLASSIDPROP; // island enum // gen:ade5b4404af8
-pub const CLSCTX_INPROC_HANDLER: DWORD = 0x2; // jsproxy-rust/src/prelude.rs // gen:67ed6a384669
+pub const CLSCTX_INPROC_HANDLER: DWORD = 0x2; // inetcomm-rust/src/prelude.rs // gen:51a8fad54881
 pub const CLSCTX_INPROC_SERVER: DWORD = 0x1; // acppage-rust/src/prelude.rs // gen:b43ac871f918
 pub const CLSCTX_LOCAL_SERVER: DWORD = 0x4; // jscript-rust/src/prelude.rs // gen:2046e55f353f
 pub const COMMENT_NODE: NSNODETYPE = NSNODETYPE_COMMENT_NODE; // island enum // gen:52f242078d80
@@ -1644,7 +1649,7 @@ pub const Uri_PROPERTY_QUERY: __WIDL_urlmon_generated_name_0000001A = __WIDL_url
 pub const Uri_PROPERTY_SCHEME_NAME: __WIDL_urlmon_generated_name_0000001A = __WIDL_urlmon_generated_name_0000001A_Uri_PROPERTY_SCHEME_NAME; // island enum // gen:743c03044a3d
 pub const Uri_PROPERTY_USER_NAME: __WIDL_urlmon_generated_name_0000001A = __WIDL_urlmon_generated_name_0000001A_Uri_PROPERTY_USER_NAME; // island enum // gen:b37718253c1c
 pub const VT_PTR: i32 = 26; // msvcrt-crt-rust/src/printf.rs // gen:5c44e2c6d5e6
-pub const VT_UI1: i32 = 0x11; // jscript-rust/src/prelude.rs // gen:f1e368706e09
+pub const VT_UI1: i32 = 0x11; // devenum-rust/src/prelude.rs // gen:d74bd5526765
 pub const VT_UNKNOWN: u16 = 13; // mf-rust/src/prelude.rs // gen:e39bfb010e19
 pub const VT_VARIANT: u16 = 12; // activeds-rust/src/prelude.rs // gen:3d19dd1e00fe
 pub const VT_VOID: u16 = 24; // oleaut32-rust/src/consts.rs // gen:7a6d966bb3ce
@@ -1657,12 +1662,8 @@ extern "C" {
     pub fn __wine_register_resources(module: HMODULE) -> HRESULT; // ddraw-rust/src/types_i386.rs // gen:dc8ad721bc93
     pub fn __wine_unregister_resources(module: HMODULE) -> HRESULT; // ddraw-rust/src/types_i386.rs // gen:b6b85bb09cf2
     pub fn floor(x: f64) -> f64; // cnt-rust/src/cabi/math.rs // gen:76be2167a6a3
-    pub fn qsort( _Base: *mut ::core::ffi::c_void, _NumOfElements: usize, _SizeOfElements: usize, _PtFuncCompare: ::core::option::Option< unsafe extern "C" fn( arg1: *const ::core::ffi::c_void, arg2: *const ::core::ffi::c_void, ) -> ::core::ffi::c_int, >, ); // tftpd-rust/src/types_i386.rs // gen:d097b5aa8efd
+    pub fn qsort(base: *mut c_void, num: usize, width: usize, comp: Option<unsafe extern "C" fn(*const c_void, *const c_void) -> c_int>); // cmd-rust/src/prelude.rs // gen:038a9bc4bb3d
     pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
-    pub fn sprintf( _Dest: *mut ::core::ffi::c_char, _Format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:511e7f039c95
-    pub fn strcmp( _Str1: *const ::core::ffi::c_char, _Str2: *const ::core::ffi::c_char, ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:a2142618ede5
-    pub fn strlen(_Str: *const ::core::ffi::c_char) -> usize; // tftpd-rust/src/types_i386.rs // gen:94aae5f3c72f
-    pub fn strncmp( _Str1: *const ::core::ffi::c_char, _Str2: *const ::core::ffi::c_char, _MaxCount: usize, ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs // gen:a59498802d20
     pub fn wine_dbg_sprintf(format: *const ::core::ffi::c_char, ...) -> *const ::core::ffi::c_char; // winegdi-rust/src/types_i386.rs // gen:64f2d13938b7
     pub fn wsprintfW(arg1: LPWSTR, arg2: LPCWSTR, ...) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:4bffac11aa02
     pub static GUID_NULL: IID; // evr-rust/src/types_amd64.rs // gen:baf72c332eee
@@ -1689,7 +1690,7 @@ extern "system" {
     pub fn CoTaskMemAlloc(size: SIZE_T) -> LPVOID; // aclui-rust/src/types_i386.rs // gen:08edf66ac946
     pub fn CoTaskMemFree(ptr: LPVOID); // aclui-rust/src/types_i386.rs // gen:846a5162273d
     pub fn CompareStringW( Locale: LCID, dwCmpFlags: DWORD, lpString1: LPCWSTR, cchCount1: ::core::ffi::c_int, lpString2: LPCWSTR, cchCount2: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:56e947675cd0
-    pub fn CreateAsyncBindCtx( _: DWORD, _: *mut IBindStatusCallback, _: *mut IEnumFORMATETC, _: *mut *mut IBindCtx, ) -> HRESULT; // msxml3-rust/src/prelude.rs // gen:15b6739e852e
+    pub fn CreateAsyncBindCtx( _: u32, _: *mut IBindStatusCallback, _: *mut IEnumFORMATETC, _: *mut *mut IBindCtx, ) -> HRESULT; // inetcomm-rust/src/prelude.rs // gen:40b29fa5ef86
     pub fn CreateBindCtx(reserved: DWORD, ppbc: *mut LPBC) -> HRESULT; // aclui-rust/src/types_i386.rs // gen:1679e744220f
     pub fn CreateFileW( arg1: LPCWSTR, arg2: DWORD, arg3: DWORD, arg4: LPSECURITY_ATTRIBUTES, arg5: DWORD, arg6: DWORD, arg7: HANDLE, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:90b2fdf62411
     pub fn CreateICW(arg1: LPCWSTR, arg2: LPCWSTR, arg3: LPCWSTR, arg4: *const DEVMODEW) -> HDC; // aclui-rust/src/types_i386.rs // gen:27573eb0a36e
@@ -1705,12 +1706,12 @@ extern "system" {
     pub fn DestroyMenu(arg1: HMENU) -> BOOL; // aclui-rust/src/types_i386.rs // gen:5f33e0f590fb
     pub fn DestroyWindow(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:b6137cacf702
     pub fn DialogBoxParamW( arg1: HINSTANCE, arg2: LPCWSTR, arg3: HWND, arg4: DLGPROC, arg5: LPARAM, ) -> INT_PTR; // aclui-rust/src/types_i386.rs // gen:ff91da798971
-    pub fn DispCallFunc( arg1: *mut ::core::ffi::c_void, arg2: ULONG_PTR, arg3: CALLCONV, arg4: ::core::ffi::c_ushort, arg5: UINT, arg6: *mut VARTYPE, arg7: *mut *mut VARIANTARG, arg8: *mut VARIANT, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:f317a2e5ce34
+    pub fn DispCallFunc(pvInstance: *mut c_void, oVft: usize, cc: i32, vtReturn: u16, cActuals: u32, prgvt: *mut VARTYPE, prgpvarg: *mut *mut VARIANTARG, pvargResult: *mut VARIANT,) -> HRESULT; // oleaut32-rust/src/typelib/dispcall.rs // gen:592dd443006d
     pub fn DrawEdge(arg1: HDC, arg2: LPRECT, arg3: UINT, arg4: UINT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:8f7568b73769
     pub fn EndDialog(arg1: HWND, arg2: INT_PTR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:0772d2cbe8ed
     pub fn EndPaint(arg1: HWND, arg2: *const PAINTSTRUCT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:18adc222a446
     pub fn EnterCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:b4d73724c7aa
-    pub fn FindMimeFromData(pBC: LPBC, pwzUrl: LPCWSTR, pBuffer: LPVOID, cbSize: DWORD, pwzMimeProposed: LPCWSTR, dwMimeFlags: DWORD, ppwzMimeOut: *mut LPWSTR, dwReserved: DWORD,) -> HRESULT; // urlmon-rust/src/urlmon/mimefilter.rs // gen:0a88c82145a3
+    pub fn FindMimeFromData( _: LPBC, _: LPCWSTR, _: LPVOID, _: DWORD, _: LPCWSTR, _: DWORD, _: *mut LPWSTR, _: DWORD, ) -> HRESULT; // itss-rust/src/prelude.rs // gen:bb7475d32ba3
     pub fn FindResourceW(arg1: HMODULE, arg2: LPCWSTR, arg3: LPCWSTR) -> HRSRC; // aclui-rust/src/types_i386.rs // gen:dfe1c91ccd15
     pub fn FreeLibrary(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:fcc80d36382e
     pub fn GetClientRect(arg1: HWND, arg2: LPRECT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:ef10fc0cc6f5
@@ -1744,10 +1745,10 @@ extern "system" {
     pub fn GlobalFree(arg1: HGLOBAL) -> HGLOBAL; // aclui-rust/src/types_i386.rs // gen:02a360224daf
     pub fn HeapAlloc(arg1: HANDLE, arg2: DWORD, arg3: SIZE_T) -> PVOID; // aclui-rust/src/types_i386.rs // gen:3aaa7317691b
     pub fn HeapFree(arg1: HANDLE, arg2: DWORD, arg3: PVOID) -> BOOL; // aclui-rust/src/types_i386.rs // gen:cd40b76d9b6b
-    pub fn InternetCrackUrlW( lpszUrl: LPCWSTR, dwUrlLength: u32, dwFlags: u32, lpUrlComponents: LPURL_COMPONENTSW, ) -> BOOL; // shell32-rust/src/island_i386.rs // gen:130356d572d6
-    pub fn InternetCreateUrlW( lpUrlComponents: LPURL_COMPONENTSW, dwFlags: u32, lpszUrl: LPWSTR, lpdwUrlLength: LPDWORD, ) -> BOOL; // shell32-rust/src/island_i386.rs // gen:9560171b1892
-    pub fn InternetGetCookieExW( lpszUrl: LPCWSTR, lpszCookieName: LPCWSTR, lpszCookieData: LPWSTR, lpdwSize: LPDWORD, dwFlags: u32, lpReserved: *mut c_void, ) -> BOOL; // shell32-rust/src/island_i386.rs // gen:412cd4aafe5f
-    pub fn InternetSetCookieExW( arg1: LPCWSTR, arg2: LPCWSTR, arg3: LPCWSTR, arg4: u32, arg5: DWORD_PTR, ) -> DWORD; // shell32-rust/src/island_i386.rs // gen:7249fd4fb5c4
+    pub fn InternetCrackUrlW(lpszUrl: *const WCHAR, dwUrlLength: DWORD, dwFlags: DWORD, lpUC: *mut URL_COMPONENTSW,) -> BOOL; // wininet-rust/src/wininet/internet.rs // gen:7e728af22601
+    pub fn InternetCreateUrlW( lpUrlComponents: LPURL_COMPONENTSW, dwFlags: u32, lpszUrl: LPWSTR, lpdwUrlLength: LPDWORD, ) -> BOOL; // rpcrt4-rust/src/prelude.rs // gen:d7f7487148bc
+    pub fn InternetGetCookieExW(lpszUrl: LPCWSTR, lpszCookieName: LPCWSTR, lpCookieData: LPWSTR, lpdwSize: LPDWORD, flags: DWORD, reserved: *mut core::ffi::c_void,) -> BOOL; // wininet-rust/src/wininet/cookie.rs // gen:489cfaf87586
+    pub fn InternetSetCookieExW(lpszUrl: LPCWSTR, lpszCookieName: LPCWSTR, lpCookieData: LPCWSTR, flags: DWORD, reserved: DWORD_PTR) -> DWORD; // wininet-rust/src/wininet/cookie.rs // gen:497624eafae2
     pub fn InvalidateRect(arg1: HWND, arg2: LPCRECT, arg3: BOOL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:614a217ea4ab
     pub fn IsWindowVisible(arg1: HWND) -> BOOL; // aclui-rust/src/types_i386.rs // gen:284c2890a15a
     pub fn KillTimer(arg1: HWND, arg2: UINT_PTR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:ba76aa7174f9
@@ -1755,10 +1756,10 @@ extern "system" {
     pub fn LoadLibraryExW(arg1: LPCWSTR, arg2: HANDLE, arg3: DWORD) -> HINSTANCE; // aclui-rust/src/types_i386.rs // gen:04330743bd1e
     pub fn LoadLibraryW(arg1: LPCWSTR) -> HINSTANCE; // aclui-rust/src/types_i386.rs // gen:5bdbdeebfcb7
     pub fn LoadMenuW(arg1: HINSTANCE, arg2: LPCWSTR) -> HMENU; // aclui-rust/src/types_i386.rs // gen:48f45fc09854
-    pub fn LoadRegTypeLib( arg1: *const GUID, arg2: WORD, arg3: WORD, arg4: LCID, arg5: *mut *mut ITypeLib, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:ebb4b88a684c
+    pub fn LoadRegTypeLib( arg1: *const GUID, arg2: WORD, arg3: WORD, arg4: LCID, arg5: *mut *mut ITypeLib, ) -> HRESULT; // hnetcfg-rust/src/prelude.rs // gen:e6cbb19d2927
     pub fn LoadResource(arg1: HINSTANCE, arg2: HRSRC) -> HGLOBAL; // aclui-rust/src/types_i386.rs // gen:d8e6509045a9
     pub fn LoadStringW( hInstance: HINSTANCE, uID: UINT, lpBuffer: LPWSTR, cchBufferMax: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:cb1bdfb02278
-    pub fn LoadTypeLibEx(arg1: LPCOLESTR, arg2: REGKIND, arg3: *mut *mut ITypeLib) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:1171548468b3
+    pub fn LoadTypeLibEx(arg1: LPCOLESTR, arg2: REGKIND, arg3: *mut *mut ITypeLib) -> HRESULT; // msi-rust/src/prelude.rs // gen:c105c6a98dc6
     pub fn MessageBoxW( hWnd: HWND, lpText: LPCWSTR, lpCaption: LPCWSTR, uType: UINT, ) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:b02599d26998
     pub fn MultiByteToWideChar( arg1: UINT, arg2: DWORD, arg3: LPCSTR, arg4: ::core::ffi::c_int, arg5: LPWSTR, arg6: ::core::ffi::c_int, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:364345b52ec2
     pub fn ObtainUserAgentString(option: DWORD, ret: *mut CHAR, ret_size: *mut DWORD) -> HRESULT; // urlmon-rust/src/urlmon/session.rs // gen:647cb7ebdf8b
@@ -1773,12 +1774,12 @@ extern "system" {
     pub fn RegQueryValueExW( hKey: HKEY, lpValueName: LPCWSTR, lpReserved: LPDWORD, lpType: LPDWORD, lpData: LPBYTE, lpcbData: LPDWORD, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:cef016468a4f
     pub fn RegisterBindStatusCallback( pbc: *mut IBindCtx, pbsc: *mut IBindStatusCallback, ppbsc: *mut *mut IBindStatusCallback, dwReserved: DWORD, ) -> HRESULT; // hlink-rust/src/prelude.rs // gen:be75c07a5eb9
     pub fn RegisterClassExW(arg1: *const WNDCLASSEXW) -> ATOM; // aclui-rust/src/types_i386.rs // gen:e47f01fe05d8
-    pub fn SHGetFolderPathW( hwnd: HWND, nFolder: ::core::ffi::c_int, hToken: HANDLE, dwFlags: DWORD, pszPath: LPWSTR, ) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:540c4cbc1403
-    pub fn SafeArrayAccessData( arg1: *mut SAFEARRAY, arg2: *mut *mut ::core::ffi::c_void, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:a317d39637f0
-    pub fn SafeArrayCreate(arg1: ::core::ffi::c_ushort, arg2: UINT, arg3: *mut SAFEARRAYBOUND) -> *mut SAFEARRAY; // msctf-rust/src/types_i386.rs // gen:0be7f8c96e97
-    pub fn SafeArrayDestroy(arg1: *mut SAFEARRAY) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:4de9b7305497
-    pub fn SafeArrayPutElement( arg1: *mut SAFEARRAY, arg2: *mut LONG, arg3: *mut ::core::ffi::c_void, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:1d9ade71e88e
-    pub fn SafeArrayUnaccessData(arg1: *mut SAFEARRAY) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:ba1bb9061edb
+    pub fn SHGetFolderPathW( hwnd: HWND, nFolder: ::core::ffi::c_int, hToken: HANDLE, dwFlags: DWORD, pszPath: LPWSTR, ) -> HRESULT; // desk-rust/src/types_i386.rs // gen:54834ae47caa
+    pub fn SafeArrayAccessData( arg1: *mut SAFEARRAY, arg2: *mut *mut ::core::ffi::c_void, ) -> HRESULT; // devenum-rust/src/prelude.rs // gen:80040393c938
+    pub fn SafeArrayCreate(arg1: ::core::ffi::c_ushort, arg2: UINT, arg3: *mut SAFEARRAYBOUND) -> *mut SAFEARRAY; // devenum-rust/src/prelude.rs // gen:f49a45431f3b
+    pub fn SafeArrayDestroy(arg1: *mut SAFEARRAY) -> HRESULT; // activeds-rust/src/prelude.rs // gen:fd12f7bf229d
+    pub fn SafeArrayPutElement( arg1: *mut SAFEARRAY, arg2: *mut LONG, arg3: *mut ::core::ffi::c_void, ) -> HRESULT; // activeds-rust/src/prelude.rs // gen:7ce884e0a411
+    pub fn SafeArrayUnaccessData(arg1: *mut SAFEARRAY) -> HRESULT; // devenum-rust/src/prelude.rs // gen:2da8b3e5732d
     pub fn SearchPathW( lpPath: LPCWSTR, lpFileName: LPCWSTR, lpExtension: LPCWSTR, nBufferLength: DWORD, lpBuffer: LPWSTR, lpFilePart: *mut LPWSTR, ) -> DWORD; // aclui-rust/src/types_i386.rs // gen:48975d036414
     pub fn SendMessageW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT; // aclui-rust/src/types_i386.rs // gen:9028b9ea3245
     pub fn SetEnvironmentVariableW(arg1: LPCWSTR, arg2: LPCWSTR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:6fe3bfff9e9d
@@ -1793,27 +1794,27 @@ extern "system" {
     pub fn SetWindowTextW(arg1: HWND, arg2: LPCWSTR) -> BOOL; // aclui-rust/src/types_i386.rs // gen:ae46b8770144
     pub fn ShowWindow(arg1: HWND, arg2: ::core::ffi::c_int) -> BOOL; // aclui-rust/src/types_i386.rs // gen:a99a94e9f6ba
     pub fn SizeofResource(arg1: HINSTANCE, arg2: HRSRC) -> DWORD; // aclui-rust/src/types_i386.rs // gen:c7c25cdaea0f
-    pub fn SysAllocString(arg1: *const OLECHAR) -> BSTR; // msctf-rust/src/types_i386.rs // gen:03b4c5b87ae3
-    pub fn SysAllocStringLen(arg1: *const OLECHAR, ui: UINT) -> BSTR; // msctf-rust/src/types_i386.rs // gen:7656d3e73f6d
-    pub fn SysFreeString(arg1: BSTR); // msctf-rust/src/types_i386.rs // gen:08ee99caa9e6
-    pub fn SysStringLen(pbstr: BSTR) -> UINT; // msctf-rust/src/types_i386.rs // gen:3187d3f98618
+    pub fn SysAllocString(arg1: *const OLECHAR) -> BSTR; // activeds-rust/src/prelude.rs // gen:bb844d95f870
+    pub fn SysAllocStringLen(arg1: *const OLECHAR, ui: UINT) -> BSTR; // activeds-rust/src/prelude.rs // gen:418ec14b9fd7
+    pub fn SysFreeString(arg1: BSTR); // activeds-rust/src/prelude.rs // gen:452c92741609
+    pub fn SysStringLen(pbstr: BSTR) -> UINT; // jscript-rust/src/prelude.rs // gen:409debe7800a
     pub fn SystemParametersInfoW( uiAction: UINT, uiParam: UINT, pvParam: PVOID, fWinIni: UINT, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4749b0b0b1c0
     pub fn TlsAlloc() -> DWORD; // aclui-rust/src/types_i386.rs // gen:67961a36e037
     pub fn TlsFree(arg1: DWORD) -> BOOL; // aclui-rust/src/types_i386.rs // gen:c939accad583
     pub fn TlsGetValue(arg1: DWORD) -> PVOID; // aclui-rust/src/types_i386.rs // gen:b6c80b186b22
     pub fn TlsSetValue(arg1: DWORD, arg2: PVOID) -> BOOL; // aclui-rust/src/types_i386.rs // gen:3adc17cda88c
     pub fn TrackPopupMenu( arg1: HMENU, arg2: UINT, arg3: ::core::ffi::c_int, arg4: ::core::ffi::c_int, arg5: ::core::ffi::c_int, arg6: HWND, arg7: LPCRECT, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:61823a6c41db
-    pub fn UnRegisterTypeLib( arg1: *const GUID, arg2: WORD, arg3: WORD, arg4: LCID, arg5: SYSKIND, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:247304c2ffb1
-    pub fn UrlUnescapeW(arg1: LPWSTR, arg2: LPWSTR, pcchUnescaped: LPDWORD, arg3: DWORD) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:c60a469dfff6
-    pub fn VarBstrFromI4(arg1: LONG, arg2: LCID, arg3: ULONG, arg4: *mut BSTR) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:862d8747dda2
-    pub fn VarBstrFromR4(arg1: FLOAT, arg2: LCID, arg3: ULONG, arg4: *mut BSTR) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:a5a54fb2e393
-    pub fn VarBstrFromR8(arg1: DOUBLE, arg2: LCID, arg3: ULONG, arg4: *mut BSTR) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:4b7fcdf97e25
-    pub fn VarI4FromStr(arg1: *const OLECHAR, arg2: LCID, arg3: ULONG, arg4: *mut LONG) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:a6452ef2da2a
-    pub fn VariantChangeType( arg1: *mut VARIANTARG, arg2: *const VARIANTARG, arg3: USHORT, arg4: ::core::ffi::c_ushort, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:2b9e75060127
-    pub fn VariantChangeTypeEx( arg1: *mut VARIANTARG, arg2: *const VARIANTARG, arg3: LCID, arg4: USHORT, arg5: ::core::ffi::c_ushort, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:deaca2e35318
-    pub fn VariantClear(arg1: *mut VARIANT) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:8c6dc22b6e59
-    pub fn VariantCopy(arg1: *mut VARIANTARG, arg2: *const VARIANTARG) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:2c505245827f
-    pub fn VariantInit(arg1: *mut VARIANT); // msctf-rust/src/types_i386.rs // gen:fca98c79a4f1
+    pub fn UnRegisterTypeLib( arg1: *const GUID, arg2: WORD, arg3: WORD, arg4: LCID, arg5: SYSKIND, ) -> HRESULT; // msi-rust/src/prelude.rs // gen:27fc494b5cd7
+    pub fn UrlUnescapeW(arg1: LPWSTR, arg2: LPWSTR, pcchUnescaped: LPDWORD, arg3: DWORD) -> HRESULT; // desk-rust/src/types_i386.rs // gen:f8ce11036382
+    pub fn VarBstrFromI4(lIn: i32, lcid: u32, dwFlags: u32, pbstrOut: *mut *mut u16) -> i32; // oleaut32-rust/src/vartype.rs // gen:121db2ff18f8
+    pub fn VarBstrFromR4(fltIn: f32, lcid: u32, dwFlags: u32, pbstrOut: *mut *mut u16,) -> HRESULT; // oleaut32-rust/src/vartype.rs // gen:b2232723b8e7
+    pub fn VarBstrFromR8(dblIn: f64, lcid: u32, dwFlags: u32, pbstrOut: *mut *mut u16,) -> HRESULT; // oleaut32-rust/src/vartype.rs // gen:c2217c20b68a
+    pub fn VarI4FromStr(strIn: *mut u16, lcid: u32, dwFlags: u32, piOut: *mut i32,) -> HRESULT; // oleaut32-rust/src/vartype.rs // gen:53770e4f27f5
+    pub fn VariantChangeType( arg1: *mut VARIANTARG, arg2: *const VARIANTARG, arg3: USHORT, arg4: ::core::ffi::c_ushort, ) -> HRESULT; // dxdiagn-rust/src/prelude.rs // gen:1083ba8c67d8
+    pub fn VariantChangeTypeEx( arg1: *mut VARIANTARG, arg2: *const VARIANTARG, arg3: LCID, arg4: USHORT, arg5: ::core::ffi::c_ushort, ) -> HRESULT; // jscript-rust/src/prelude.rs // gen:953be37b97b9
+    pub fn VariantClear(arg1: *mut VARIANT) -> HRESULT; // devenum-rust/src/prelude.rs // gen:40ba11814fc8
+    pub fn VariantCopy(arg1: *mut VARIANTARG, arg2: *const VARIANTARG) -> HRESULT; // dxdiagn-rust/src/prelude.rs // gen:d61fcd245bab
+    pub fn VariantInit(arg1: *mut VARIANT); // activeds-rust/src/prelude.rs // gen:a4e1209262e9
     pub fn WideCharToMultiByte( arg1: UINT, arg2: DWORD, arg3: LPCWSTR, arg4: ::core::ffi::c_int, arg5: LPSTR, arg6: ::core::ffi::c_int, arg7: LPCSTR, arg8: LPBOOL, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:0e129f7cfff2
     pub fn WriteFile( arg1: HANDLE, arg2: LPCVOID, arg3: DWORD, arg4: LPDWORD, arg5: LPOVERLAPPED, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:5af3a6d97065
     pub fn lstrcmpiW(arg1: LPCWSTR, arg2: LPCWSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:f3454dea79d1
@@ -1937,6 +1938,7 @@ pub use crate::mshtml::nsembed::get_editor_controller;
 pub use crate::mshtml::htmlelem::get_elem;
 pub use crate::mshtml::htmlelem::get_elem_attr_value;
 pub use crate::mshtml::htmlelemcol::get_elem_source_index;
+pub use crate::mshtml::htmlevent::get_event_handler;
 pub use crate::mshtml::htmlnode::get_node;
 pub use crate::mshtml::txtrange::get_node_text;
 pub use crate::mshtml::nsembed::get_nsinterface;
@@ -1975,6 +1977,7 @@ pub use crate::mshtml::nsembed::return_nsstr;
 pub use crate::mshtml::script::script_parse_event;
 pub use crate::mshtml::persist::set_current_mon;
 pub use crate::mshtml::persist::set_download_state;
+pub use crate::mshtml::htmlevent::set_event_handler;
 pub use crate::mshtml::htmlframebase::set_frame_doc;
 pub use crate::mshtml::persist::set_ready_state;
 pub use crate::mshtml::script::set_script_mode;
@@ -2067,6 +2070,21 @@ extern "C" {
         _MaxCount: size_t,
     ) -> ::core::ffi::c_int; // nsio.c
     pub fn _swprintf(_Dest: *mut wchar_t, _Format: *const wchar_t, ...) -> ::core::ffi::c_int; // htmlbody.c
+    pub fn sprintf(
+        _Dest: *mut ::core::ffi::c_char,
+        _Format: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int; // editor.c
+    pub fn strcmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int; // navigate.c
+    pub fn strlen(_Str: *const ::core::ffi::c_char) -> size_t; // conpoint.c
+    pub fn strncmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: size_t,
+    ) -> ::core::ffi::c_int; // nsio.c
     pub fn wine_dbg_printf(format: *const ::core::ffi::c_char, ...) -> ::core::ffi::c_int; // nsembed.c
 }
 extern "system" {
