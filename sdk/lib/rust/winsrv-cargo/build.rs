@@ -12,7 +12,7 @@
 //! but consrv + usersrv + concfg stay C. Those component libs are now almost
 //! entirely Rust-flipped — each cmake `.a` carries only a tiny shim/stub TU:
 //!   libconsrv.a  = consrv/consrv_rust_shim.c        (1 TU)
-//!   libusersrv.a = usersrv/{usersrv_rust_stub,usersrv_rust_strsafe_shim}.c (2)
+//!   libusersrv.a = usersrv/usersrv_rust_stub.c (the strsafe shim is strsafe-rust now)
 //!   libconcfg.a  = concfg/concfg_rust_stub.c        (1 TU)
 //! Axis B: rather than reuse those whole cmake `.a`, compile the shims IN-cargo
 //! via `c_from_compile_db` (replaying cmake's flag-exact clang command per the
@@ -59,18 +59,12 @@ fn main() {
         // in-cargo from dummy.c (was libpseh.a). Both proven on the other spine
         // binaries / ntdll / hal; dummy.c provides exactly libpseh.a's 2 symbols.
         .rust_lib("cnt-rust-lib", cnt_feats, true)
-        // c_shims: dummy.c (DUMMY_PSEH _SEH2_Volatile* globals, was libpseh.a) +
-        // the usersrv strsafe shim (the real strsafe/_Interlocked/IsListEmpty
-        // provider harderror.rs needs). The strsafe shim was ALREADY headerless
-        // (only <stdarg.h>; it hand-defines NTSTATUS/WCHAR/UNICODE_STRING etc. on
-        // purpose to avoid colliding with ntstrsafe.h's __forceinline decls), so
-        // WS1 cmake-off (2026-06-21) just moved it off c_from_compile_db onto
-        // c_shims — verified symbol-identical (WS1 harness). winsrv now links free
-        // of cmake's compile_commands.json. (consrv_rust_shim.c / usersrv_rust_stub
-        // / concfg_rust_stub were already dropped — Rust-provided / vestigial.)
+        // c_shims: dummy.c (DUMMY_PSEH _SEH2_Volatile* globals, was libpseh.a).
+        // The usersrv strsafe shim that used to sit here is gone (2026-12-10):
+        // harderror.rs calls strsafe-rust's port of ntstrsafe.h, whose printf
+        // forms are macros, so nothing variadic needs a C definition.
         .c_shims(&[
             "sdk/lib/pseh/dummy.c",
-            "win32ss/user/winsrv/usersrv/usersrv_rust_strsafe_shim.c",
             // WS5 cmake-off: the 3 shell GUIDs winsrv pulls from the cmake
             // libuuid.a (CLSID_ShellLink / IID_IShellLinkW / IID_IPersistFile —
             // shortcut creation). Verbatim midl values, selectany → byte- and

@@ -1,0 +1,43 @@
+# mediabtns (base/shell/explorer/mediabtns.cpp -> explorer-rust mediabtns.rs): the volume keys.
+# modrun boots with an AC97 (payload.yaml), whose mixer has a speakers line.
+# One probe (probes/mediabtns.c), built twice:
+# - mediabtns_probe.exe sends each key into the running explorer, as the shell hook's last hop
+#   (SendMessage of HSHELL_APPCOMMAND to MSTaskSwWClass, synchronous).
+# - mediabtns_c.exe (the mediabtns_c cmake target) calls upstream's C class directly.
+# Both set the same starting state and print the master Mute and per-channel Volume after
+# every key, so they must match byte for byte.
+# args: the starting volume in per-mille of the range per channel (`m` = muted), then the keys.
+module: mediabtns
+variants:
+  c: '%SystemRoot%\bin\modrun\mediabtns_c.exe'
+  rust: '%SystemRoot%\bin\modrun\mediabtns_probe.exe'
+ninja: [mediabtns_c]
+stage:
+  - {src: 'build-{arch}/base/shell/explorer/mediabtns_c.exe', dest: bin/modrun/mediabtns_c.exe}
+  - {src: 'tools/payloads/modrun/probes/mediabtns-{arch}.exe', dest: bin/modrun/mediabtns_probe.exe}
+cases:
+  # Up and down from the middle, then mute toggled twice.
+  - id: middle
+    args: 500 up up up down down down down down mute mute
+    expect: ['device present', 'probe done']
+  # Unbalanced channels keep their ratio: the louder moves a full step, the other in proportion.
+  # Down past the floor clamps there.
+  - id: balance
+    args: 600,200 up down down down down down down down down down down down down down down down down down
+    expect: ['device present', 'probe done']
+  # At the ceiling, up changes nothing; a muted line unmutes on up.
+  - id: ceiling
+    args: 1000m up down
+    expect: ['device present', 'probe done']
+  # Up from silence on a backend that has never stepped. The C's step sizes come from a
+  # non-zeroing HeapAlloc, and CalculateSteps leaves them "unchanged" when every channel is at
+  # minimum: the first press added garbage, the overflow guard clamped it, and the left speaker
+  # went from silence to FULL volume (65535,0 on the guest AC97). The Rust starts every step
+  # at the loudest-channel step (range/25), so silence rises one even step per press.
+  - id: silence
+    args: 0 up up
+    expect: ['device present', 'probe done']
+    diverge:
+    - why: 'the C steps by uninitialised heap memory from silence (one speaker to full volume)'
+      c: '^up    mute=0 vol=65535,0$'
+      rust: '^up    mute=0 vol=(2621,2621|5242,5242)$'

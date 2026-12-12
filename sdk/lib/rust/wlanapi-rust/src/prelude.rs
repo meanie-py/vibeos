@@ -8,9 +8,9 @@ pub use core::ffi::{c_char, c_int, c_long, c_short, c_uchar, c_uint, c_ushort, c
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// The wine/debug.h channel (TRACE/ERR/WARN/FIXME). Kept as no-op MACROS, never
-// out-of-line fns: an out-of-line no-op is an optimization barrier that uncloaks latent
-// ABI mismatches into ud2 (field manual §9.65).
+// The wine/debug.h channel (TRACE/ERR/WARN/FIXME) is winedebug-rust's
+// (`#[macro_use] extern crate winedebug_rust` in lib.rs): ERR and FIXME print, WARN/TRACE
+// type-check, as libwine's default flags have it.
 
 // ================= CRT ========================================================================
 // NEVER hand-write memcpy/memset/memmove/memcmp in Rust: LLVM folds any byte-copy loop back into
@@ -31,12 +31,15 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
-// wine/debug.h: `#define UNIMPLEMENTED WINE_FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`.
-// A MACRO, not a fn — an out-of-line no-op is an optimization barrier that uncloaks latent
-// ABI mismatches into ud2 (field manual §9.65).
+// wine/debug.h: `#define UNIMPLEMENTED WINE_FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`,
+// through winedebug-rust's FIXME (which prints, as the C's does).
 #[macro_export]
 macro_rules! UNIMPLEMENTED {
-    () => {{}};
+    () => {{
+        let mut __unimpl_fn = [0u8; 128];
+        let __unimpl_name = ::win32macros_rust::__FUNCTION__!(&mut __unimpl_fn);
+        ::winedebug_rust::FIXME!("%s is UNIMPLEMENTED!\n", __unimpl_name);
+    }};
 }
 pub use crate::UNIMPLEMENTED;
 

@@ -1,7 +1,6 @@
 use win32k_sys::win32k::*;
 use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
-use crate::floatobj::*;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 
 // Not in ntkrnl_sys::base; declared per-file, as the crate does elsewhere.
@@ -57,54 +56,25 @@ unsafe fn PATH_IsPathOpen(dclevel: *mut c_void) -> BOOL {
 unsafe fn PATH_UnlockPath(ppath: POBJ) { GDIOBJ_vDereferenceObject(ppath); }
 // IntIsEffectiveWidePen (pen.h macro) — inline via BRUSHBODY view.
 #[inline(always)]
-unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
+pub(crate) unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
     let b = pbrushbody(pbr);
     (((*b).lWidth > 1)
         && (((*b).flAttrs & BR_IS_OLDSTYLEPEN) != 0
             || ((*b).ulPenStyle & PS_TYPE_MASK) == PS_GEOMETRIC)) as BOOL
 }
 
-// coord.h transform chain — INTERNAL_APPLY_MATRIX + Int{LP,DP}toDP / CoordLPtoDP
-// are all static inline / macros (no symbols). Inline via the FLOATOBJ shim.
-#[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, mut count: u32) -> u8 {
-    while count != 0 {
-        count -= 1;
-        let p = points.offset(count as isize);
-        let mut x: FLOATOBJ = core::mem::zeroed();
-        let mut y: FLOATOBJ = core::mem::zeroed();
-        let mut tmp: FLOATOBJ;
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(x), (*p).x);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efM11));
-        tmp = (*matrix).efM21;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).y);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efDx));
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(y), (*p).y);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efM22));
-        tmp = (*matrix).efM12;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return 0; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return 0; }
-    }
-    1
-}
+// coord.h transform chain: crate::coord's single port, in this file's types.
 #[inline(always)]
 unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt, count as u32) as BOOL
+    crate::coord::IntLPtoDP(pdc, ppt, count as u32) as BOOL
 }
 #[inline(always)]
 unsafe fn IntDPtoLP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateDeviceToWorld(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxDeviceToWorld) as PMATRIX, ppt, count as u32) as BOOL
+    crate::coord::IntDPtoLP(pdc, ppt, count as u32) as BOOL
 }
-// CoordLPtoDP(pdc, ppt) = INTERNAL_LPTODP(pdc, ppt, 1)  [no DC update]
 #[inline(always)]
 unsafe fn CoordLPtoDP(pdc: *mut DC, ppt: LPPOINT) -> BOOL {
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt, 1) as BOOL
+    crate::coord::CoordLPtoDP(pdc, ppt) as BOOL
 }
 
 // ProbeArrayForRead — FORCEINLINE (reactos probe.h). Validate-only under

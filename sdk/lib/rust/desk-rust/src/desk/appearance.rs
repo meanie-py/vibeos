@@ -81,7 +81,7 @@ unsafe extern "C" fn AppearancePage_OnInit(hwndDlg: HWND) -> INT_PTR {
         return (FALSE) as LPARAM;
     }
 
-    SetWindowLongPtr(hwndDlg, DWLP_USER, ((g as isize) as i32) as LPARAM);
+    SetWindowLongPtr(hwndDlg, DWLP_USER, g as LPARAM);
 
     (*g).bInitializing = (TRUE) as i32;
 
@@ -209,6 +209,9 @@ pub unsafe extern "system" fn AppearancePageProc(
                         PropSheet_Changed!(GetParent(hwndDlg), hwndDlg);
                         (*g).Scheme = (*g).SchemeAdv;
                         (*g).bSchemeChanged = (TRUE) as i32;
+
+                        // Upstream 56746c29df0: the preview shows e.g. flat menus at once.
+                        AppearancePage_UpdateThemePreview(hwndDlg, g);
                     }
                 }
 

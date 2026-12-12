@@ -1,0 +1,91 @@
+# Every Wine-suite before/after pair: <m>winetest (the shipping Rust) and <m>winetestc (the
+# pre-flip C from `python -m rustconv.c_oracle`). `tools/codegen winetest-pair --all` writes
+# both payload directories from this file; the `winetest_pairs_fresh` check fails when they
+# differ from it. An empty table is an import pair; see tools/vibeos-codegen/src/payload/pair.rs
+# for the fields. A `<m>winetest/skips.txt`, when present, is honoured by both halves.
+
+[comdlg32]
+
+[crypt32]
+
+[fusion]
+also_stage = [
+    "Microsoft.NET/Framework/v1.0.3705",
+    "Microsoft.NET/Framework/v1.1.4322",
+    "Microsoft.NET/Framework/v2.0.50727",
+]
+
+[itss]
+reach = "com"
+
+[jscript]
+reach = "replace"
+why = """
+A renamed copy reaches only the test exe's OWN imports: jscript is also loaded through
+other paths (KnownDlls for urlmon/wininet, every importer in the process, and COM
+activation from the registered InprocServer32 for urlmon's and jscript's classes),
+and all of those would still bind the shipping Rust.
+"""
+c_timeouts = "a suite that hangs on the C is the oracle's own result."
+
+[msacm32]
+
+[msvfw32]
+
+[msxml3]
+reach = "com"
+forwarders = { msxml2 = "msxmlb", msxml4 = "msxmld", msxml6 = "msxmlf" }
+
+[riched20]
+
+[scrrun]
+reach = "com"
+
+[setupapi]
+
+[shlwapi]
+
+[urlmon]
+reach = "replace"
+why = """
+A renamed copy reaches only the test exe's OWN imports: urlmon is also loaded through
+other paths (KnownDlls for urlmon/wininet, every importer in the process, and COM
+activation from the registered InprocServer32 for urlmon's and jscript's classes),
+and all of those would still bind the shipping Rust.
+"""
+c_timeouts = "a suite that hangs on the C is the oracle's own result."
+
+[usp10]
+
+[uxtheme]
+
+[winhttp]
+c_timeouts = "a suite that hangs on the C is the oracle's own result (notification without DNS)."
+
+[wininet]
+reach = "replace"
+why = """
+A renamed copy reaches only the test exe's OWN imports: wininet is also loaded through
+other paths (KnownDlls for urlmon/wininet, every importer in the process, and COM
+activation from the registered InprocServer32 for urlmon's and jscript's classes),
+and all of those would still bind the shipping Rust.
+"""
+c_timeouts = "a suite that hangs on the C is the oracle's own result."
+
+[winmm]
+reach = "replace"
+why = """
+The audio mappers are single-instance drivers loaded from the shared Drivers32 registry
+key (midimap's MIDIMAP_drvOpen refuses a second open), so with two winmm instances in the
+process whichever opens the mappers second gets none, and the C did. Its "MIDI mapper"
+and wave-mapper subtests then silently re-tested device 0 (midiOutGetDevCaps(MIDI_MAPPER)
+= INVALHANDLE, DRVM_MAPPER_PREFERRED_GET failed: 5), grading nothing.
+"""
+c_timeouts = """
+the pre-flip C deadlocks in midi's MIDI-mapper section on i386 (midiOutClose never
+returns); that hang is the oracle's own result.
+"""
+
+[wintrust]
+
+[xmllite]

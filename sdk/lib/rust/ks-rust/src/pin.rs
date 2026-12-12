@@ -770,7 +770,7 @@ pub unsafe extern "system" fn IKsPin_fnDiscardKsIrp(
     OutTransport: *mut *mut IKsTransport,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"IKsPin_fnDiscardKsIrp\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const ::core::ffi::c_char,
         561i32,
@@ -805,7 +805,7 @@ pub unsafe extern "system" fn IKsPin_fnSetResetState(
     OutTransportOut: *mut *mut IKsTransport,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsPin_fnSetResetState\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         597i32,
@@ -849,7 +849,7 @@ pub unsafe extern "system" fn IKsPin_fnAttemptBypass(
     iface: *mut IKsPin,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsPin_fnAttemptBypass\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         658i32,
@@ -862,7 +862,7 @@ pub unsafe extern "system" fn IKsPin_fnAttemptUnbypass(
     iface: *mut IKsPin,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"IKsPin_fnAttemptUnbypass\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         667i32,
@@ -876,7 +876,7 @@ pub unsafe extern "system" fn IKsPin_fnGenerateConnectionEvents(
     EventMask: ULONG,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsPin_fnGenerateConnectionEvents\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         677i32,
@@ -890,7 +890,7 @@ pub unsafe extern "system" fn IKsPin_fnClientSetDeviceState(
     StateOut: KSSTATE,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsPin_fnClientSetDeviceState\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         687i32,
@@ -1175,7 +1175,7 @@ pub unsafe extern "system" fn KsPinGetCopyRelationships(
     DelegateBranch: *mut PKSPIN,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"KsPinGetCopyRelationships\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/pin.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -1307,7 +1307,7 @@ pub unsafe extern "system" fn KsPinSetPinClockTime(
     Time: LONGLONG,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"KsPinSetPinClockTime\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/pin.c\0"
             .as_ptr() as *const ::core::ffi::c_char,

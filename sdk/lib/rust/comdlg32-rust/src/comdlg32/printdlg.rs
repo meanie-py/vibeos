@@ -243,7 +243,6 @@ pub const MAX_COPIES: i32 = 9999;
 
 #[repr(C)]
 pub struct PRINT_PTRA {
-    pub lpDevMode: LPDEVMODEA,
     pub lpPrintDlg: LPPRINTDLGA,
     pub lpPrinterInfo: LPPRINTER_INFO_2A,
     pub lpDriverInfo: LPDRIVER_INFO_3A,
@@ -258,7 +257,6 @@ pub type PPRINT_PTRA = *mut PRINT_PTRA;
 
 #[repr(C)]
 pub struct PRINT_PTRW {
-    pub lpDevMode: LPDEVMODEW,
     pub lpPrintDlg: LPPRINTDLGW,
     pub lpPrinterInfo: LPPRINTER_INFO_2W,
     pub lpDriverInfo: LPDRIVER_INFO_3W,
@@ -941,75 +939,188 @@ unsafe extern "C" fn PRINTDLG_CreateDevNamesW(
     return TRUE as BOOL;
 }
 
-unsafe extern "C" fn PRINTDLG_UpdatePrintDlgA(
-    mut hDlg: HWND,
-    mut PrintStructures: *mut PRINT_PTRA,
-) -> BOOL {
-    let mut lppd: LPPRINTDLGA = (*PrintStructures).lpPrintDlg;
-    let mut lpdm: PDEVMODEA = (*PrintStructures).lpDevMode as PDEVMODEA;
-    let mut pi: LPPRINTER_INFO_2A = (*PrintStructures).lpPrinterInfo;
+unsafe extern "C" fn PRINTDLG_UpdatePrintDlgA(hDlg: HWND, PrintStructures: *mut PRINT_PTRA) -> BOOL {
+    let lppd: LPPRINTDLGA = (*PrintStructures).lpPrintDlg;
+    let lpdm: PDEVMODEA = GlobalLock((*lppd).hDevMode) as PDEVMODEA;
+    let pi: LPPRINTER_INFO_2A = (*PrintStructures).lpPrinterInfo;
 
     if lpdm.is_null() {
-        WINE_FIXME!("No lpdm ptr?\n");
-        return FALSE as BOOL;
+        return FALSE;
     }
 
-    if (*lppd).Flags & (PD_PRINTSETUP as DWORD) == 0 {
+    if ((*lppd).Flags & (PD_PRINTSETUP as DWORD)) == 0 {
         if IsDlgButtonChecked(hDlg, (rad3 as i32)) == (BST_CHECKED as UINT) {
             let mut nToPage: WORD = 0;
             let mut nFromPage: WORD = 0;
             let mut translated: BOOL = 0;
-            nFromPage = GetDlgItemInt(
-                hDlg,
-                (edt1 as i32),
-                ::core::ptr::null_mut::<BOOL>(),
-                (FALSE as BOOL),
-            ) as WORD;
-            nToPage = GetDlgItemInt(
-                hDlg,
-                (edt2 as i32),
-                &raw mut translated,
-                (FALSE as BOOL),
-            ) as WORD;
+            nFromPage = GetDlgItemInt(hDlg, (edt1 as i32), core::ptr::null_mut::<BOOL>(), FALSE) as WORD;
+            nToPage = GetDlgItemInt(hDlg, (edt2 as i32), &raw mut translated, FALSE) as WORD;
 
-            /* if no ToPage value is entered, use the FromPage value */
             if translated == 0 {
                 nToPage = nFromPage;
             }
 
-            if (nFromPage as ::core::ffi::c_int) < (*lppd).nMinPage as ::core::ffi::c_int
-                || nFromPage as ::core::ffi::c_int > (*lppd).nMaxPage as ::core::ffi::c_int
-                || (nToPage as ::core::ffi::c_int) < (*lppd).nMinPage as ::core::ffi::c_int
-                || nToPage as ::core::ffi::c_int > (*lppd).nMaxPage as ::core::ffi::c_int
+            if nFromPage < (*lppd).nMinPage
+                || nFromPage > (*lppd).nMaxPage
+                || nToPage < (*lppd).nMinPage
+                || nToPage > (*lppd).nMaxPage
             {
-                let mut resourcestr: [WCHAR; 256] =
-                    [0; 256];
-                let mut resultstr: [WCHAR; 256] =
-                    [0; 256];
+                let mut resourcestr: [WCHAR; 256] = [0; 256];
+                let mut resultstr: [WCHAR; 256] = [0; 256];
                 LoadStringW(
                     COMDLG32_hInstance,
                     PD32_INVALID_PAGE_RANGE as UINT,
-                    &raw mut resourcestr as LPWSTR,
-                    (255 as ::core::ffi::c_int),
+                    resourcestr.as_mut_ptr() as LPWSTR,
+                    255 as ::core::ffi::c_int,
                 );
                 wsprintfW(
-                    &raw mut resultstr as LPWSTR,
-                    &raw mut resourcestr as *mut WCHAR as LPCWSTR,
+                    resultstr.as_mut_ptr() as LPWSTR,
+                    resourcestr.as_ptr() as LPCWSTR,
                     (*lppd).nMinPage as ::core::ffi::c_int,
                     (*lppd).nMaxPage as ::core::ffi::c_int,
                 );
                 LoadStringW(
                     COMDLG32_hInstance,
                     PD32_PRINT_TITLE as UINT,
-                    &raw mut resourcestr as LPWSTR,
-                    (255 as ::core::ffi::c_int),
+                    resourcestr.as_mut_ptr() as LPWSTR,
+                    255 as ::core::ffi::c_int,
                 );
                 MessageBoxW(
                     hDlg,
-                    &raw mut resultstr as *mut WCHAR as LPCWSTR,
-                    &raw mut resourcestr as *mut WCHAR as LPCWSTR,
-                    ((MB_OK as UINT) | (MB_ICONWARNING as UINT)),
+                    resultstr.as_ptr() as LPCWSTR,
+                    resourcestr.as_ptr() as LPCWSTR,
+                    (MB_OK | MB_ICONWARNING) as UINT,
                 );
+                GlobalUnlock((*lppd).hDevMode);
+                return FALSE;
+            }
+            (*lppd).nFromPage = nFromPage;
+            (*lppd).nToPage = nToPage;
+            (*lppd).Flags |= PD_PAGENUMS as DWORD;
+        } else {
+            (*lppd).Flags &= !(PD_PAGENUMS as DWORD);
+        }
+
+        if IsDlgButtonChecked(hDlg, (rad2 as i32)) == (BST_CHECKED as UINT) {
+            (*lppd).Flags |= PD_SELECTION as DWORD;
+        } else {
+            (*lppd).Flags &= !(PD_SELECTION as DWORD);
+        }
+
+        if IsDlgButtonChecked(hDlg, (chx1 as i32)) == (BST_CHECKED as UINT) {
+            (*lppd).Flags |= PD_PRINTTOFILE as DWORD;
+            (*pi).pPortName = b"FILE:\0".as_ptr() as LPSTR;
+        }
+
+        if IsDlgButtonChecked(hDlg, (chx2 as i32)) == (BST_CHECKED as UINT) {
+        }
+
+        if ((*lppd).Flags & (PD_USEDEVMODECOPIESANDCOLLATE as DWORD)) != 0 {
+            (*lppd).Flags &= !(PD_COLLATE as DWORD);
+            (*lppd).nCopies = 1 as WORD;
+            if ((*lpdm).dmFields & (DM_COLLATE as DWORD)) != 0 {
+                (*lpdm).dmCollate = (IsDlgButtonChecked(hDlg, (chx2 as i32)) == (BST_CHECKED as UINT)) as ::core::ffi::c_int as ::core::ffi::c_short;
+            }
+            if ((*lpdm).dmFields & (DM_COPIES as DWORD)) != 0 {
+                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies =
+                    GetDlgItemInt(hDlg, (edt3 as i32), core::ptr::null_mut::<BOOL>(), FALSE) as ::core::ffi::c_short;
+            }
+        } else {
+            if IsDlgButtonChecked(hDlg, (chx2 as i32)) == (BST_CHECKED as UINT) {
+                (*lppd).Flags |= PD_COLLATE as DWORD;
+            } else {
+                (*lppd).Flags &= !(PD_COLLATE as DWORD);
+            }
+            (*lppd).nCopies = GetDlgItemInt(hDlg, (edt3 as i32), core::ptr::null_mut::<BOOL>(), FALSE) as WORD;
+            (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies = 1 as ::core::ffi::c_short;
+        }
+
+        if !GetDlgItem(hDlg, (cmb1 as i32)).is_null() {
+            let hQuality: HWND = GetDlgItem(hDlg, (cmb1 as i32));
+            let Sel: ::core::ffi::c_int = SendMessageA(
+                hQuality,
+                CB_GETCURSEL as UINT,
+                0 as WPARAM,
+                0 as LPARAM,
+            ) as ::core::ffi::c_int;
+
+            if Sel != (CB_ERR as ::core::ffi::c_int) {
+                let dpi: LONG = SendMessageA(
+                    hQuality,
+                    CB_GETITEMDATA as UINT,
+                    Sel as WPARAM,
+                    0 as LPARAM,
+                ) as LONG;
+                (*lpdm).dmFields |= (DM_PRINTQUALITY | DM_YRESOLUTION) as DWORD;
+                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmPrintQuality = LOWORD!(dpi as DWORD) as ::core::ffi::c_short;
+                (*lpdm).dmYResolution = HIWORD!(dpi as DWORD) as ::core::ffi::c_short;
+            }
+        }
+    }
+    GlobalUnlock((*lppd).hDevMode);
+    return TRUE;
+}
+
+unsafe extern "C" fn PRINTDLG_UpdatePrintDlgW(hDlg: HWND, PrintStructures: *mut PRINT_PTRW) -> BOOL {
+    let lppd: LPPRINTDLGW = (*PrintStructures).lpPrintDlg;
+    let lpdm: PDEVMODEW = GlobalLock((*lppd).hDevMode) as PDEVMODEW;
+    let pi: LPPRINTER_INFO_2W = (*PrintStructures).lpPrinterInfo;
+
+    if lpdm.is_null() {
+        return FALSE as BOOL;
+    }
+
+    if (*lppd).Flags & (PD_PRINTSETUP as DWORD) == 0 {
+        if IsDlgButtonChecked(hDlg, (rad3 as i32)) == BST_CHECKED as UINT {
+            let mut nToPage: WORD = 0;
+            let mut nFromPage: WORD = 0;
+            let mut translated: BOOL = 0;
+            nFromPage = GetDlgItemInt(hDlg, (edt1 as i32), core::ptr::null_mut::<BOOL>(), FALSE as BOOL) as WORD;
+            nToPage = GetDlgItemInt(hDlg, (edt2 as i32), &raw mut translated, FALSE as BOOL) as WORD;
+
+            if translated == 0 {
+                nToPage = nFromPage;
+            }
+
+            if (nFromPage as core::ffi::c_int) < (*lppd).nMinPage as core::ffi::c_int
+                || nFromPage as core::ffi::c_int > (*lppd).nMaxPage as core::ffi::c_int
+                || (nToPage as core::ffi::c_int) < (*lppd).nMinPage as core::ffi::c_int
+                || nToPage as core::ffi::c_int > (*lppd).nMaxPage as core::ffi::c_int
+            {
+                let mut resourcestr: [WCHAR; 256] = [0; 256];
+                let mut resultstr: [WCHAR; 256] = [0; 256];
+                let mut args: [DWORD_PTR; 2] = [0; 2];
+
+                LoadStringW(
+                    COMDLG32_hInstance,
+                    PD32_INVALID_PAGE_RANGE as UINT,
+                    resourcestr.as_mut_ptr() as LPWSTR,
+                    255 as core::ffi::c_int,
+                );
+                args[0 as usize] = (*lppd).nMinPage as DWORD_PTR;
+                args[1 as usize] = (*lppd).nMaxPage as DWORD_PTR;
+                FormatMessageW(
+                    (FORMAT_MESSAGE_FROM_STRING | FORMAT_MESSAGE_ARGUMENT_ARRAY) as DWORD,
+                    resourcestr.as_mut_ptr() as LPCVOID,
+                    0 as DWORD,
+                    0 as DWORD,
+                    resultstr.as_mut_ptr() as LPWSTR,
+                    ARRAY_SIZE!(resultstr) as DWORD,
+                    args.as_mut_ptr() as *mut DWORD_PTR as _,
+                );
+                LoadStringW(
+                    COMDLG32_hInstance,
+                    PD32_PRINT_TITLE as UINT,
+                    resourcestr.as_mut_ptr() as LPWSTR,
+                    255 as core::ffi::c_int,
+                );
+                MessageBoxW(
+                    hDlg,
+                    resultstr.as_mut_ptr() as LPCWSTR,
+                    resourcestr.as_mut_ptr() as LPCWSTR,
+                    (MB_OK | MB_ICONWARNING) as UINT,
+                );
+                GlobalUnlock((*lppd).hDevMode);
                 return FALSE as BOOL;
             }
             (*lppd).nFromPage = nFromPage;
@@ -1019,216 +1130,43 @@ unsafe extern "C" fn PRINTDLG_UpdatePrintDlgA(
             (*lppd).Flags &= !(PD_PAGENUMS as DWORD);
         }
 
-        if IsDlgButtonChecked(hDlg, (rad2 as i32)) == (BST_CHECKED as UINT) {
+        if IsDlgButtonChecked(hDlg, (rad2 as i32)) == BST_CHECKED as UINT {
             (*lppd).Flags |= PD_SELECTION as DWORD;
         } else {
             (*lppd).Flags &= !(PD_SELECTION as DWORD);
         }
 
-        if IsDlgButtonChecked(hDlg, (chx1 as i32)) == (BST_CHECKED as UINT) {
-            static mut file: [::core::ffi::c_char; 6] =
-                unsafe { ::core::mem::transmute::<[u8; 6], [::core::ffi::c_char; 6]>(*b"FILE:\0") };
-            (*lppd).Flags |= PD_PRINTTOFILE as DWORD;
-            (*pi).pPortName = &raw mut file as *mut ::core::ffi::c_char as LPSTR;
-        }
-
-        if IsDlgButtonChecked(hDlg, (chx2 as i32)) == (BST_CHECKED as UINT) {
-            /* Collate */
-            WINE_FIXME!("Collate lppd not yet implemented as output\n");
-        }
-
-        /* set PD_Collate and nCopies */
-        if (*lppd).Flags & (PD_USEDEVMODECOPIESANDCOLLATE as DWORD) != 0 {
-            /*  The application doesn't support multiple copies or collate...
-             */
-            (*lppd).Flags &= !(PD_COLLATE as DWORD);
-            (*lppd).nCopies = 1 as WORD;
-            /* if the printer driver supports it... store info there
-             * otherwise no collate & multiple copies !
-             */
-            if (*lpdm).dmFields & (DM_COLLATE as DWORD) != 0 {
-                (*lpdm).dmCollate = ((IsDlgButtonChecked(hDlg, (chx2 as i32))
-                    == (BST_CHECKED as UINT))
-                    as ::core::ffi::c_int) as ::core::ffi::c_short;
-            }
-            if (*lpdm).dmFields & (DM_COPIES as DWORD) != 0 {
-                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies = GetDlgItemInt(
-                    hDlg,
-                    (edt3 as i32),
-                    ::core::ptr::null_mut::<BOOL>(),
-                    (FALSE as BOOL),
-                ) as ::core::ffi::c_short;
-            }
-        } else {
-            /* Application is responsible for multiple copies */
-            if IsDlgButtonChecked(hDlg, (chx2 as i32)) == (BST_CHECKED as UINT) {
-                (*lppd).Flags |= PD_COLLATE as DWORD;
-            } else {
-                (*lppd).Flags &= !(PD_COLLATE as DWORD);
-            }
-            (*lppd).nCopies = GetDlgItemInt(
-                hDlg,
-                (edt3 as i32),
-                ::core::ptr::null_mut::<BOOL>(),
-                (FALSE as BOOL),
-            ) as WORD;
-            /* multiple copies already included in the document. Driver must print only one copy */
-            (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies =
-                1 as ::core::ffi::c_short;
-        }
-
-        /* Print quality, PrintDlg16 */
-        if GetDlgItem(hDlg, (cmb1 as i32)) != core::ptr::null_mut() {
-            let mut hQuality: HWND = GetDlgItem(hDlg, (cmb1 as i32));
-            let mut Sel: ::core::ffi::c_int = SendMessageA(
-                hQuality,
-                CB_GETCURSEL as UINT,
-                (0 as WPARAM),
-                (0 as LPARAM),
-            ) as ::core::ffi::c_int;
-
-            if Sel != (CB_ERR as ::core::ffi::c_int) {
-                let mut dpi: LONG = SendMessageA(
-                    hQuality,
-                    CB_GETITEMDATA as UINT,
-                    Sel as WPARAM,
-                    (0 as LPARAM),
-                ) as LONG;
-                (*lpdm).dmFields |=
-                    ((DM_PRINTQUALITY as DWORD) | (DM_YRESOLUTION as DWORD)) as DWORD;
-                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmPrintQuality = LOWORD!(dpi as DWORD) as ::core::ffi::c_short;
-                (*lpdm).dmYResolution = HIWORD!(dpi as DWORD) as ::core::ffi::c_short;
-            }
-        }
-    }
-    return TRUE as BOOL;
-}
-
-unsafe extern "C" fn PRINTDLG_UpdatePrintDlgW(
-    mut hDlg: HWND,
-    mut PrintStructures: *mut PRINT_PTRW,
-) -> BOOL {
-    let mut lppd: LPPRINTDLGW = (*PrintStructures).lpPrintDlg;
-    let mut lpdm: PDEVMODEW = (*PrintStructures).lpDevMode as PDEVMODEW;
-    let mut pi: LPPRINTER_INFO_2W = (*PrintStructures).lpPrinterInfo;
-    if lpdm.is_null() {
-        WINE_FIXME!("No lpdm ptr?\n");
-        return (FALSE) as BOOL;
-    }
-    // C: !(lppd->Flags & PD_PRINTSETUP) is LOGICAL not, so compare to zero (not bitwise !)
-    if ((*lppd).Flags & (PD_PRINTSETUP as DWORD)) == 0 {
-        if IsDlgButtonChecked(hDlg, (rad3 as i32)) == (BST_CHECKED as UINT) {
-            let mut nToPage: WORD = 0;
-            let mut nFromPage: WORD = 0;
-            let mut translated: BOOL = 0;
-            nFromPage = GetDlgItemInt(
-                hDlg,
-                (edt1 as i32),
-                ::core::ptr::null_mut::<BOOL>(),
-                (FALSE) as BOOL,
-            ) as WORD;
-            nToPage = GetDlgItemInt(
-                hDlg,
-                (edt2 as i32),
-                &raw mut translated,
-                (FALSE) as BOOL,
-            ) as WORD;
-            if translated == 0 {
-                nToPage = nFromPage;
-            }
-            if (nFromPage as ::core::ffi::c_int) < (*lppd).nMinPage as ::core::ffi::c_int
-                || nFromPage as ::core::ffi::c_int > (*lppd).nMaxPage as ::core::ffi::c_int
-                || (nToPage as ::core::ffi::c_int) < (*lppd).nMinPage as ::core::ffi::c_int
-                || nToPage as ::core::ffi::c_int > (*lppd).nMaxPage as ::core::ffi::c_int
-            {
-                let mut resourcestr: [WCHAR; 256 as usize] =
-                    [0; 256 as usize];
-                let mut resultstr: [WCHAR; 256 as usize] =
-                    [0; 256 as usize];
-                let mut args: [DWORD_PTR; 2 as usize] =
-                    [0; 2 as usize];
-                LoadStringW(
-                    COMDLG32_hInstance,
-                    PD32_INVALID_PAGE_RANGE as UINT,
-                    &raw mut resourcestr as LPWSTR,
-                    255 as ::core::ffi::c_int,
-                );
-                args[0 as usize] = (*lppd).nMinPage as DWORD_PTR;
-                args[1 as usize] = (*lppd).nMaxPage as DWORD_PTR;
-                FormatMessageW(
-                    (FORMAT_MESSAGE_FROM_STRING | FORMAT_MESSAGE_ARGUMENT_ARRAY) as DWORD,
-                    &raw mut resourcestr as *mut WCHAR as LPCVOID,
-                    0 as DWORD,
-                    0 as DWORD,
-                    &raw mut resultstr as LPWSTR,
-                    ARRAY_SIZE!(resultstr) as DWORD,
-                    &raw mut args as *mut DWORD_PTR as *mut va_list,
-                );
-                LoadStringW(
-                    COMDLG32_hInstance,
-                    PD32_PRINT_TITLE as UINT,
-                    &raw mut resourcestr as LPWSTR,
-                    255 as ::core::ffi::c_int,
-                );
-                MessageBoxW(
-                    hDlg,
-                    &raw mut resultstr as *mut WCHAR as LPCWSTR,
-                    &raw mut resourcestr as *mut WCHAR as LPCWSTR,
-                    (MB_OK | MB_ICONWARNING) as UINT,
-                );
-                return (FALSE) as BOOL;
-            }
-            (*lppd).nFromPage = nFromPage;
-            (*lppd).nToPage = nToPage;
-            (*lppd).Flags |= PD_PAGENUMS as DWORD;
-        } else {
-            (*lppd).Flags &= !(PD_PAGENUMS as DWORD);
-        }
-        if IsDlgButtonChecked(hDlg, (rad2 as i32)) == (BST_CHECKED as UINT) {
-            (*lppd).Flags |= PD_SELECTION as DWORD;
-        } else {
-            (*lppd).Flags &= !(PD_SELECTION as DWORD);
-        }
-        if IsDlgButtonChecked(hDlg, (chx1 as i32)) == (BST_CHECKED as UINT) {
+        if IsDlgButtonChecked(hDlg, (chx1 as i32)) == BST_CHECKED as UINT {
             static mut file: [WCHAR; 6] = [0x0046u16, 0x0049, 0x004C, 0x0045, 0x003A, 0x0000];
             (*lppd).Flags |= PD_PRINTTOFILE as DWORD;
             (*pi).pPortName = &raw mut file as *mut WCHAR as LPWSTR;
         }
-        if IsDlgButtonChecked(hDlg, (chx2 as i32)) == (BST_CHECKED as UINT) {
-            WINE_FIXME!("Collate lppd not yet implemented as output\n");
+
+        if IsDlgButtonChecked(hDlg, (chx2 as i32)) == BST_CHECKED as UINT {
         }
+
         if (*lppd).Flags & (PD_USEDEVMODECOPIESANDCOLLATE as DWORD) != 0 {
             (*lppd).Flags &= !(PD_COLLATE as DWORD);
             (*lppd).nCopies = 1 as WORD;
             if (*lpdm).dmFields & (DM_COLLATE as DWORD) != 0 {
-                (*lpdm).dmCollate = (IsDlgButtonChecked(hDlg, (chx2 as i32))
-                    == (BST_CHECKED as UINT))
-                    as ::core::ffi::c_int
-                    as ::core::ffi::c_short;
+                (*lpdm).dmCollate = (IsDlgButtonChecked(hDlg, (chx2 as i32)) == BST_CHECKED as UINT) as core::ffi::c_int as core::ffi::c_short;
             }
             if (*lpdm).dmFields & (DM_COPIES as DWORD) != 0 {
-                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies = GetDlgItemInt(
-                    hDlg,
-                    (edt3 as i32),
-                    ::core::ptr::null_mut::<BOOL>(),
-                    (FALSE) as BOOL,
-                ) as ::core::ffi::c_short;
+                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies =
+                    GetDlgItemInt(hDlg, (edt3 as i32), core::ptr::null_mut::<BOOL>(), FALSE as BOOL) as core::ffi::c_short;
             }
         } else {
-            if IsDlgButtonChecked(hDlg, (chx2 as i32)) == (BST_CHECKED as UINT) {
+            if IsDlgButtonChecked(hDlg, (chx2 as i32)) == BST_CHECKED as UINT {
                 (*lppd).Flags |= PD_COLLATE as DWORD;
             } else {
                 (*lppd).Flags &= !(PD_COLLATE as DWORD);
             }
-            (*lppd).nCopies = GetDlgItemInt(
-                hDlg,
-                (edt3 as i32),
-                ::core::ptr::null_mut::<BOOL>(),
-                (FALSE) as BOOL,
-            ) as WORD;
+            (*lppd).nCopies = GetDlgItemInt(hDlg, (edt3 as i32), core::ptr::null_mut::<BOOL>(), FALSE as BOOL) as WORD;
+            (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies = 1 as core::ffi::c_short;
         }
     }
-    return (TRUE) as BOOL;
+    GlobalUnlock((*lppd).hDevMode);
+    return TRUE as BOOL;
 }
 
 unsafe extern "C" fn PRINTDLG_SetUpPaperComboBoxA(
@@ -1433,32 +1371,39 @@ unsafe extern "C" fn PRINTDLG_SetUpPaperComboBoxA(
 
 unsafe extern "C" fn PRINTDLG_SetUpPaperComboBoxW(
     hDlg: HWND,
-    mut nIDComboBox: ::core::ffi::c_int,
+    mut nIDComboBox: core::ffi::c_int,
     PrinterName: *const WCHAR,
     PortName: *const WCHAR,
     dm: LPDEVMODEW,
 ) -> BOOL {
-    let mut i: ::core::ffi::c_int = 0;
-    let mut NrOfEntries: ::core::ffi::c_int = 0;
-    let mut Names: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    let mut Words: *mut WORD = ::core::ptr::null_mut();
+    let mut i: core::ffi::c_int = 0;
+    let mut NrOfEntries: core::ffi::c_int = 0;
+    let mut Names: *mut WCHAR = core::ptr::null_mut();
+    let mut Words: *mut WORD = core::ptr::null_mut();
     let mut Sel: DWORD = 0;
     let mut old_Sel: DWORD = 0;
-    let mut oldWord: WORD = 0;
-    let mut newWord: WORD = 0;
-    let mut NamesSize: ::core::ffi::c_int = 0;
-    let mut fwCapability_Names: ::core::ffi::c_int = 0;
-    let mut fwCapability_Words: ::core::ffi::c_int = 0;
+    let mut oldWord: WORD = 0 as WORD;
+    let mut newWord: WORD = 0 as WORD;
+    let mut NamesSize: core::ffi::c_int = 0;
+    let mut fwCapability_Names: core::ffi::c_int = 0;
+    let mut fwCapability_Words: core::ffi::c_int = 0;
+
+    TRACE!(
+        b" Printer: %s, Port: %s, ComboID: %d\n\0".as_ptr() as *const core::ffi::c_char,
+        debugstr_w(PrinterName),
+        debugstr_w(PortName),
+        nIDComboBox,
+    );
 
     /* query the dialog box for the current selected value */
     Sel = SendDlgItemMessageW(
         hDlg,
         nIDComboBox,
-        CB_GETCURSEL,
-        0,
-        0,
+        CB_GETCURSEL as UINT,
+        0 as WPARAM,
+        0 as LPARAM,
     ) as DWORD;
-    if Sel != (CB_ERR) as u32 {
+    if Sel != CB_ERR as DWORD {
         /* we enter here only if a different printer is selected after
          * the Print Setup dialog is opened. The current settings are
          * stored into the newly selected printer.
@@ -1466,71 +1411,65 @@ unsafe extern "C" fn PRINTDLG_SetUpPaperComboBoxW(
         oldWord = SendDlgItemMessageW(
             hDlg,
             nIDComboBox,
-            CB_GETITEMDATA,
+            CB_GETITEMDATA as UINT,
             Sel as WPARAM,
-            0,
+            0 as LPARAM,
         ) as WORD;
 
-        if oldWord as ::core::ffi::c_int >= (DMPAPER_USER as i32) {
-            /* DMPAPER_USER == DMBIN_USER */
-            oldWord = 0;
-            /* There's no point in trying to keep custom
-               paper / bin sizes across printers */
+        if oldWord as core::ffi::c_int >= DMPAPER_USER as core::ffi::c_int {
+            oldWord = 0 as WORD;
         }
     }
 
     if !dm.is_null() {
-        newWord = (if nIDComboBox == (cmb2 as i32) {
-            (*dm).__bindgen_anon_1.__bindgen_anon_1.dmPaperSize as ::core::ffi::c_int
+        newWord = (if nIDComboBox == (cmb2 as _) {
+            (*dm).__bindgen_anon_1.__bindgen_anon_1.dmPaperSize as core::ffi::c_int
         } else {
-            (*dm).__bindgen_anon_1.__bindgen_anon_1.dmDefaultSource as ::core::ffi::c_int
+            (*dm).__bindgen_anon_1.__bindgen_anon_1.dmDefaultSource as core::ffi::c_int
         }) as WORD;
     }
 
-    if nIDComboBox == (cmb2 as i32) {
-        NamesSize = 64;
-        fwCapability_Names = (DC_PAPERNAMES as i32);
-        fwCapability_Words = (DC_PAPERS as i32);
+    if nIDComboBox == (cmb2 as _) {
+        NamesSize = 64 as core::ffi::c_int;
+        fwCapability_Names = DC_PAPERNAMES as core::ffi::c_int;
+        fwCapability_Words = DC_PAPERS as core::ffi::c_int;
     } else {
         nIDComboBox = (cmb3 as i32);
-        NamesSize = 24;
-        fwCapability_Names = (DC_BINNAMES as i32);
-        fwCapability_Words = (DC_BINS as i32);
+        NamesSize = 24 as core::ffi::c_int;
+        fwCapability_Names = DC_BINNAMES as core::ffi::c_int;
+        fwCapability_Words = DC_BINS as core::ffi::c_int;
     }
 
     NrOfEntries = DeviceCapabilitiesW(
         PrinterName as LPCWSTR,
         PortName as LPCWSTR,
         fwCapability_Names as WORD,
-        ::core::ptr::null_mut::<WCHAR>(),
+        core::ptr::null_mut(),
         dm as *const DEVMODEW,
-    ) as ::core::ffi::c_int;
-    if NrOfEntries == 0 {
-        WARN!("no Name Entries found!\n");
-    } else if NrOfEntries < 0 {
-        return (FALSE) as BOOL;
+    ) as core::ffi::c_int;
+    if NrOfEntries == 0 as core::ffi::c_int {
+        WARN!(b"no Name Entries found!\n\0".as_ptr() as *const core::ffi::c_char);
+    } else if NrOfEntries < 0 as core::ffi::c_int {
+        return FALSE as BOOL;
     }
 
-    if (DeviceCapabilitiesW(
+    if DeviceCapabilitiesW(
         PrinterName as LPCWSTR,
         PortName as LPCWSTR,
         fwCapability_Words as WORD,
-        ::core::ptr::null_mut::<WCHAR>(),
+        core::ptr::null_mut(),
         dm as *const DEVMODEW,
-    ) as DWORD) != NrOfEntries as DWORD
+    ) != NrOfEntries as DWORD
     {
-        ERR!("Number of caps is different\n");
-        NrOfEntries = 0;
+        ERR!(b"Number of caps is different\n\0".as_ptr() as *const core::ffi::c_char);
+        NrOfEntries = 0 as core::ffi::c_int;
     }
 
     Names = malloc(
-        (NrOfEntries as usize)
-            .wrapping_mul(::core::mem::size_of::<WCHAR>())
-            .wrapping_mul(NamesSize as usize),
+        (NrOfEntries as usize) * core::mem::size_of::<WCHAR>() * (NamesSize as usize),
     ) as *mut WCHAR;
     Words = malloc(
-        (NrOfEntries as usize)
-            .wrapping_mul(::core::mem::size_of::<WORD>()),
+        (NrOfEntries as usize) * core::mem::size_of::<WORD>(),
     ) as *mut WORD;
     DeviceCapabilitiesW(
         PrinterName as LPCWSTR,
@@ -1545,31 +1484,31 @@ unsafe extern "C" fn PRINTDLG_SetUpPaperComboBoxW(
         fwCapability_Words as WORD,
         Words as LPWSTR,
         dm as *const DEVMODEW,
-    ) as ::core::ffi::c_int;
+    ) as core::ffi::c_int;
 
     /* reset any current content in the combobox */
     SendDlgItemMessageW(
         hDlg,
         nIDComboBox,
-        CB_RESETCONTENT,
-        0,
-        0,
+        CB_RESETCONTENT as UINT,
+        0 as WPARAM,
+        0 as LPARAM,
     );
 
     /* store new content */
-    i = 0;
+    i = 0 as core::ffi::c_int;
     while i < NrOfEntries {
         let pos: DWORD = SendDlgItemMessageW(
             hDlg,
             nIDComboBox,
-            CB_ADDSTRING,
-            0,
+            CB_ADDSTRING as UINT,
+            0 as WPARAM,
             Names.offset((i * NamesSize) as isize) as LPARAM,
         ) as DWORD;
         SendDlgItemMessageW(
             hDlg,
             nIDComboBox,
-            CB_SETITEMDATA,
+            CB_SETITEMDATA as UINT,
             pos as WPARAM,
             *Words.offset(i as isize) as LPARAM,
         );
@@ -1578,27 +1517,27 @@ unsafe extern "C" fn PRINTDLG_SetUpPaperComboBoxW(
 
     /* Look for old selection or the new default.
        Can't do this is previous loop since item order will change as more items are added */
-    Sel = 0;
+    Sel = 0 as DWORD;
     old_Sel = NrOfEntries as DWORD;
-    i = 0;
+    i = 0 as core::ffi::c_int;
     while i < NrOfEntries {
         if SendDlgItemMessageW(
             hDlg,
             nIDComboBox,
-            CB_GETITEMDATA,
+            CB_GETITEMDATA as UINT,
             i as WPARAM,
-            0,
+            0 as LPARAM,
         ) == oldWord as LRESULT
         {
             old_Sel = i as DWORD;
             break;
         }
-        if SendDlgItemMessageA(
+        if SendDlgItemMessageW(
             hDlg,
             nIDComboBox,
-            CB_GETITEMDATA,
+            CB_GETITEMDATA as UINT,
             i as WPARAM,
-            0,
+            0 as LPARAM,
         ) == newWord as LRESULT
         {
             Sel = i as DWORD;
@@ -1608,10 +1547,11 @@ unsafe extern "C" fn PRINTDLG_SetUpPaperComboBoxW(
 
     if old_Sel < NrOfEntries as DWORD {
         if !dm.is_null() {
-            if nIDComboBox == (cmb2 as i32) {
-                (*dm).__bindgen_anon_1.__bindgen_anon_1.dmPaperSize = oldWord as ::core::ffi::c_short;
+            if nIDComboBox == (cmb2 as _) {
+                (*dm).__bindgen_anon_1.__bindgen_anon_1.dmPaperSize = oldWord as core::ffi::c_short;
             } else {
-                (*dm).__bindgen_anon_1.__bindgen_anon_1.dmDefaultSource = oldWord as ::core::ffi::c_short;
+                (*dm).__bindgen_anon_1.__bindgen_anon_1.dmDefaultSource =
+                    oldWord as core::ffi::c_short;
             }
         }
         Sel = old_Sel;
@@ -1620,14 +1560,14 @@ unsafe extern "C" fn PRINTDLG_SetUpPaperComboBoxW(
     SendDlgItemMessageW(
         hDlg,
         nIDComboBox,
-        CB_SETCURSEL,
+        CB_SETCURSEL as UINT,
         Sel as WPARAM,
-        0,
+        0 as LPARAM,
     );
 
-    free(Words as *mut ::core::ffi::c_void);
-    free(Names as *mut ::core::ffi::c_void);
-    return (TRUE) as BOOL;
+    free(Words as *mut core::ffi::c_void);
+    free(Names as *mut core::ffi::c_void);
+    return TRUE as BOOL;
 }
 
 unsafe extern "C" fn PRINTDLG_UpdatePrinterInfoTextsA(
@@ -1797,100 +1737,495 @@ unsafe extern "C" fn PRINTDLG_UpdatePrinterInfoTextsW(hDlg: HWND, flags: DWORD, 
 unsafe extern "C" fn PRINTDLG_ChangePrinterA(hDlg: HWND, name: *mut ::core::ffi::c_char, PrintStructures: *mut PRINT_PTRA) -> BOOL {
     let lppd: LPPRINTDLGA = (*PrintStructures).lpPrintDlg;
     let mut lpdm: LPDEVMODEA = core::ptr::null_mut();
-    let mut dmSize: LONG = 0;
+    let mut dm_tmp: LPDEVMODEA = core::ptr::null_mut();
+    let mut dmSize: LONG;
     let mut needed: DWORD = 0;
     let mut hprn: HANDLE = core::ptr::null_mut();
 
     free((*PrintStructures).lpPrinterInfo as *mut ::core::ffi::c_void);
     free((*PrintStructures).lpDriverInfo as *mut ::core::ffi::c_void);
-    if OpenPrinterA(name as LPSTR, core::ptr::addr_of_mut!(hprn), core::ptr::null_mut()) == 0 {
-        ERR!("Can't open printer %s\n", name);
-        return FALSE as BOOL;
+    if OpenPrinterA(name as LPSTR, &raw mut hprn, core::ptr::null_mut()) == 0 {
+        ERR!(b"Can't open printer %s\n\0".as_ptr() as *const ::core::ffi::c_char, name);
+        return FALSE;
     }
-    GetPrinterA(hprn, 2 as DWORD, core::ptr::null_mut(), 0 as DWORD, core::ptr::addr_of_mut!(needed));
-    (*PrintStructures).lpPrinterInfo = malloc(needed as usize) as LPPRINTER_INFO_2A;
-    GetPrinterA(hprn, 2 as DWORD, (*PrintStructures).lpPrinterInfo as LPBYTE, needed, core::ptr::addr_of_mut!(needed));
-    GetPrinterDriverA(hprn, core::ptr::null_mut(), 3 as DWORD, core::ptr::null_mut(), 0 as DWORD, core::ptr::addr_of_mut!(needed));
-    (*PrintStructures).lpDriverInfo = malloc(needed as usize) as LPDRIVER_INFO_3A;
-    if GetPrinterDriverA(hprn, core::ptr::null_mut(), 3 as DWORD, (*PrintStructures).lpDriverInfo as LPBYTE, needed, core::ptr::addr_of_mut!(needed)) == 0 {
-        ERR!("GetPrinterDriverA failed for %s, fix your config!\n", (*(*PrintStructures).lpPrinterInfo).pPrinterName);
-        return FALSE as BOOL;
+    GetPrinterA(hprn, 2, core::ptr::null_mut(), 0, &raw mut needed);
+    (*PrintStructures).lpPrinterInfo = malloc(needed as size_t) as LPPRINTER_INFO_2A;
+    GetPrinterA(hprn, 2, (*PrintStructures).lpPrinterInfo as LPBYTE, needed, &raw mut needed);
+    GetPrinterDriverA(hprn, core::ptr::null_mut(), 3, core::ptr::null_mut(), 0, &raw mut needed);
+    (*PrintStructures).lpDriverInfo = malloc(needed as size_t) as LPDRIVER_INFO_3A;
+    if GetPrinterDriverA(hprn, core::ptr::null_mut(), 3, (*PrintStructures).lpDriverInfo as LPBYTE, needed, &raw mut needed) == 0 {
+        ERR!(
+            b"GetPrinterDriverA failed for %s, fix your config!\n\0".as_ptr() as *const ::core::ffi::c_char,
+            (*(*PrintStructures).lpPrinterInfo).pPrinterName,
+        );
+        return FALSE;
     }
     ClosePrinter(hprn);
 
     PRINTDLG_UpdatePrinterInfoTextsA(hDlg, (*lppd).Flags, (*PrintStructures).lpPrinterInfo as *const PRINTER_INFO_2A);
 
-    free((*PrintStructures).lpDevMode as *mut ::core::ffi::c_void);
-    (*PrintStructures).lpDevMode = core::ptr::null_mut();
-
-    dmSize = DocumentPropertiesA(0 as HWND, 0 as *mut ::core::ffi::c_void, name as LPSTR, core::ptr::null_mut(), core::ptr::null_mut(), 0 as DWORD);
+    dmSize = DocumentPropertiesA(
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        name as LPSTR,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        0,
+    );
     if dmSize == -(1 as LONG) {
-        ERR!("DocumentProperties fails on %s\n", debugstr_a(name));
-        return FALSE as BOOL;
+        ERR!(
+            b"DocumentProperties fails on %s\n\0".as_ptr() as *const ::core::ffi::c_char,
+            debugstr_a(name as LPCSTR),
+        );
+        return FALSE;
     }
-    (*PrintStructures).lpDevMode = malloc(dmSize as usize) as LPDEVMODEA;
-    dmSize = DocumentPropertiesA(0 as HWND, 0 as *mut ::core::ffi::c_void, name as LPSTR, (*PrintStructures).lpDevMode as PDEVMODEA, core::ptr::null_mut(), DM_OUT_BUFFER as DWORD);
-    if !(*lppd).hDevMode.is_null()
-        && {
-            lpdm = GlobalLock((*lppd).hDevMode) as LPDEVMODEA;
-            !lpdm.is_null()
-        }
-        && lstrcmpA(
-            core::ptr::addr_of_mut!((*lpdm).dmDeviceName) as *mut BYTE as LPSTR as LPCSTR,
-            core::ptr::addr_of_mut!((*(*PrintStructures).lpDevMode).dmDeviceName) as *mut BYTE as LPSTR as LPCSTR,
+    dm_tmp = malloc(dmSize as size_t) as LPDEVMODEA;
+    dmSize = DocumentPropertiesA(
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        name as LPSTR,
+        dm_tmp as PDEVMODEA,
+        core::ptr::null_mut(),
+        DM_OUT_BUFFER,
+    );
+    if !(*lppd).hDevMode.is_null() {
+        lpdm = GlobalLock((*lppd).hDevMode) as LPDEVMODEA;
+        if lstrcmpA(
+            (*lpdm).dmDeviceName.as_mut_ptr() as LPSTR,
+            (*dm_tmp).dmDeviceName.as_mut_ptr() as LPSTR,
         ) == 0
-    {
-        DocumentPropertiesA(0 as HWND, 0 as *mut ::core::ffi::c_void, name as LPSTR, (*PrintStructures).lpDevMode as PDEVMODEA, lpdm as PDEVMODEA, (DM_OUT_BUFFER | DM_IN_BUFFER) as DWORD);
-    }
-    if !lpdm.is_null() {
-        GlobalUnlock((*lppd).hDevMode);
-    }
-
-    lpdm = (*PrintStructures).lpDevMode;
-
-    if ((*lppd).Flags & PD_PRINTSETUP as DWORD) == 0 {
-        if ((*lppd).nFromPage as ::core::ffi::c_int) != (0xffff as ::core::ffi::c_int) {
-            SetDlgItemInt(hDlg, (edt1 as i32), (*lppd).nFromPage as UINT, FALSE as BOOL);
+        {
+            DocumentPropertiesA(
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                name as LPSTR,
+                dm_tmp as PDEVMODEA,
+                lpdm as PDEVMODEA,
+                DM_OUT_BUFFER | DM_IN_BUFFER,
+            );
         }
-        if ((*lppd).nToPage as ::core::ffi::c_int) != (0xffff as ::core::ffi::c_int) {
-            SetDlgItemInt(hDlg, (edt2 as i32), (*lppd).nToPage as UINT, FALSE as BOOL);
+        GlobalUnlock((*lppd).hDevMode);
+        (*lppd).hDevMode = GlobalReAlloc(
+            (*lppd).hDevMode,
+            ((*dm_tmp).dmSize as ::core::ffi::c_int + (*dm_tmp).dmDriverExtra as ::core::ffi::c_int) as SIZE_T,
+            GMEM_MOVEABLE,
+        );
+    } else {
+        (*lppd).hDevMode = GlobalAlloc(
+            GMEM_MOVEABLE,
+            ((*dm_tmp).dmSize as ::core::ffi::c_int + (*dm_tmp).dmDriverExtra as ::core::ffi::c_int) as SIZE_T,
+        );
+    }
+    lpdm = GlobalLock((*lppd).hDevMode) as LPDEVMODEA;
+    memcpy(
+        lpdm as *mut ::core::ffi::c_void,
+        dm_tmp as *const ::core::ffi::c_void,
+        ((*dm_tmp).dmSize as ::core::ffi::c_int + (*dm_tmp).dmDriverExtra as ::core::ffi::c_int) as size_t,
+    );
+    free(dm_tmp as *mut ::core::ffi::c_void);
+
+    if (*lppd).Flags & PD_PRINTSETUP == 0 {
+        if (*lppd).nFromPage as ::core::ffi::c_int != 0xffff {
+            SetDlgItemInt(hDlg, (edt1 as i32), (*lppd).nFromPage as UINT, FALSE);
+        }
+        if (*lppd).nToPage as ::core::ffi::c_int != 0xffff {
+            SetDlgItemInt(hDlg, (edt2 as i32), (*lppd).nToPage as UINT, FALSE);
         }
 
         CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad1 as i32));
-        if ((*lppd).Flags & PD_NOSELECTION as DWORD) != 0 {
-            EnableWindow(GetDlgItem(hDlg, (rad2 as i32)), FALSE as BOOL);
-        } else if ((*lppd).Flags & PD_SELECTION as DWORD) != 0 {
+        if (*lppd).Flags & PD_NOSELECTION != 0 {
+            EnableWindow(GetDlgItem(hDlg, (rad2 as i32)), FALSE);
+        } else if (*lppd).Flags & PD_SELECTION != 0 {
             CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad2 as i32));
         }
-        if ((*lppd).Flags & PD_NOPAGENUMS as DWORD) != 0 {
+        if (*lppd).Flags & PD_NOPAGENUMS != 0 {
+            EnableWindow(GetDlgItem(hDlg, (rad3 as i32)), FALSE);
+            EnableWindow(GetDlgItem(hDlg, (stc2 as i32)), FALSE);
+            EnableWindow(GetDlgItem(hDlg, (edt1 as i32)), FALSE);
+            EnableWindow(GetDlgItem(hDlg, (stc3 as i32)), FALSE);
+            EnableWindow(GetDlgItem(hDlg, (edt2 as i32)), FALSE);
+        } else {
+            if (*lppd).Flags & PD_PAGENUMS != 0 {
+                CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad3 as i32));
+            }
+        }
+
+        if (*lppd).Flags & PD_COLLATE != 0 {
+            SendDlgItemMessageA(
+                hDlg,
+                (ico3 as i32),
+                STM_SETIMAGE,
+                (IMAGE_ICON) as WPARAM,
+                (*PrintStructures).hCollateIcon as LPARAM,
+            );
+            CheckDlgButton(hDlg, (chx2 as i32), 1);
+        } else {
+            SendDlgItemMessageA(
+                hDlg,
+                (ico3 as i32),
+                STM_SETIMAGE,
+                (IMAGE_ICON) as WPARAM,
+                (*PrintStructures).hNoCollateIcon as LPARAM,
+            );
+            CheckDlgButton(hDlg, (chx2 as i32), 0);
+        }
+
+        if (*lppd).Flags & PD_USEDEVMODECOPIESANDCOLLATE != 0 {
+            if (*lpdm).dmFields & DM_COLLATE == 0 {
+                EnableWindow(GetDlgItem(hDlg, (chx2 as i32)), FALSE);
+                EnableWindow(GetDlgItem(hDlg, (ico3 as i32)), FALSE);
+            }
+        }
+
+        {
+            let mut copies: INT;
+            if (*lppd).hDevMode == 0 as HGLOBAL {
+                copies = (*lppd).nCopies as INT;
+            } else {
+                copies = (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies as INT;
+            }
+            if copies == 0 {
+                copies = 1;
+            } else if copies < 0 {
+                copies = MAX_COPIES;
+            }
+            SetDlgItemInt(hDlg, (edt3 as i32), copies as UINT, FALSE);
+        }
+
+        if (*lppd).Flags & PD_USEDEVMODECOPIESANDCOLLATE != 0 {
+            if (*lpdm).dmFields & DM_COPIES == 0 {
+                EnableWindow(GetDlgItem(hDlg, (edt3 as i32)), FALSE);
+                EnableWindow(GetDlgItem(hDlg, (stc5 as i32)), FALSE);
+            }
+        }
+
+        CheckDlgButton(
+            hDlg,
+            (chx1 as i32),
+            if (*lppd).Flags & PD_PRINTTOFILE != 0 {
+                1
+            } else {
+                0
+            },
+        );
+        if (*lppd).Flags & PD_DISABLEPRINTTOFILE != 0 {
+            EnableWindow(GetDlgItem(hDlg, (chx1 as i32)), FALSE);
+        }
+        if (*lppd).Flags & PD_HIDEPRINTTOFILE != 0 {
+            ShowWindow(GetDlgItem(hDlg, (chx1 as i32)), (SW_HIDE as i32));
+        }
+
+        if !GetDlgItem(hDlg, (cmb1 as i32)).is_null() {
+            let numResolutions: DWORD = DeviceCapabilitiesA(
+                (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCSTR,
+                (*(*PrintStructures).lpPrinterInfo).pPortName as LPCSTR,
+                (DC_ENUMRESOLUTIONS) as WORD,
+                core::ptr::null_mut(),
+                lpdm as *const DEVMODEA,
+            );
+
+            if numResolutions != (-(1 as i32)) as DWORD {
+                let hQuality: HWND = GetDlgItem(hDlg, (cmb1 as i32));
+                let mut Resolutions: *mut LONG;
+                let mut buf: [::core::ffi::c_char; 255] = [0; 255];
+                let mut i: DWORD;
+                let mut dpiX: ::core::ffi::c_int;
+                let mut dpiY: ::core::ffi::c_int;
+                let hPrinterDC: HDC = CreateDCA(
+                    (*(*PrintStructures).lpPrinterInfo).pDriverName as LPCSTR,
+                    (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCSTR,
+                    core::ptr::null(),
+                    lpdm as *const DEVMODEA,
+                );
+
+                Resolutions = malloc(
+                    (numResolutions as size_t)
+                        .wrapping_mul(::core::mem::size_of::<LONG>() as size_t)
+                        .wrapping_mul(2 as size_t),
+                ) as *mut LONG;
+                DeviceCapabilitiesA(
+                    (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCSTR,
+                    (*(*PrintStructures).lpPrinterInfo).pPortName as LPCSTR,
+                    (DC_ENUMRESOLUTIONS) as WORD,
+                    Resolutions as LPSTR,
+                    lpdm as *const DEVMODEA,
+                );
+
+                dpiX = GetDeviceCaps(hPrinterDC, (LOGPIXELSX as i32)) as ::core::ffi::c_int;
+                dpiY = GetDeviceCaps(hPrinterDC, (LOGPIXELSY as i32)) as ::core::ffi::c_int;
+                DeleteDC(hPrinterDC);
+
+                SendMessageA(hQuality, CB_RESETCONTENT, 0, 0);
+                i = 0;
+                while i < numResolutions.wrapping_mul(2 as DWORD) {
+                    let mut IsDefault: BOOL = FALSE;
+                    let Index: LRESULT;
+
+                    if *Resolutions.offset(i as isize)
+                        == *Resolutions.offset(i.wrapping_add(1 as DWORD) as isize)
+                    {
+                        if dpiX as LONG == *Resolutions.offset(i as isize) {
+                            IsDefault = TRUE;
+                        }
+                        sprintf(
+                            &raw mut buf as *mut ::core::ffi::c_char,
+                            b"%ld dpi\0".as_ptr() as *const ::core::ffi::c_char,
+                            *Resolutions.offset(i as isize),
+                        );
+                    } else {
+                        if dpiX as LONG == *Resolutions.offset(i as isize)
+                            && dpiY as LONG == *Resolutions.offset(i.wrapping_add(1 as DWORD) as isize)
+                        {
+                            IsDefault = TRUE;
+                        }
+                        sprintf(
+                            &raw mut buf as *mut ::core::ffi::c_char,
+                            b"%ld dpi x %ld dpi\0".as_ptr() as *const ::core::ffi::c_char,
+                            *Resolutions.offset(i as isize),
+                            *Resolutions.offset(i.wrapping_add(1 as DWORD) as isize),
+                        );
+                    }
+
+                    Index = SendMessageA(
+                        hQuality,
+                        CB_ADDSTRING,
+                        0,
+                        &raw mut buf as *mut ::core::ffi::c_char as LPARAM,
+                    );
+
+                    if IsDefault != 0 {
+                        SendMessageA(hQuality, CB_SETCURSEL, Index as WPARAM, 0);
+                    }
+
+                    SendMessageA(
+                        hQuality,
+                        CB_SETITEMDATA,
+                        Index as WPARAM,
+                        MAKELONG!(
+                            *Resolutions.offset(i as isize),
+                            *Resolutions.offset(i.wrapping_add(1 as DWORD) as isize),
+                        ) as LPARAM,
+                    );
+                    i = i.wrapping_add(2 as DWORD);
+                }
+                free(Resolutions as *mut ::core::ffi::c_void);
+            }
+        }
+    } else {
+        let bPortrait: BOOL = ((*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation as ::core::ffi::c_int
+            == DMORIENT_PORTRAIT as ::core::ffi::c_int) as BOOL;
+
+        PRINTDLG_SetUpPaperComboBoxA(
+            hDlg,
+            (cmb2 as i32),
+            (*(*PrintStructures).lpPrinterInfo).pPrinterName,
+            (*(*PrintStructures).lpPrinterInfo).pPortName,
+            lpdm,
+        );
+        PRINTDLG_SetUpPaperComboBoxA(
+            hDlg,
+            (cmb3 as i32),
+            (*(*PrintStructures).lpPrinterInfo).pPrinterName,
+            (*(*PrintStructures).lpPrinterInfo).pPortName,
+            lpdm,
+        );
+        CheckRadioButton(hDlg, (rad1 as i32), (rad2 as i32), if bPortrait != 0 { (rad1 as i32) } else { (rad2 as i32) });
+        SendDlgItemMessageA(
+            hDlg,
+            (ico1 as i32),
+            STM_SETIMAGE,
+            (IMAGE_ICON) as WPARAM,
+            (if bPortrait != 0 {
+                (*PrintStructures).hPortraitIcon
+            } else {
+                (*PrintStructures).hLandscapeIcon
+            }) as LPARAM,
+        );
+    }
+
+    if (*lppd).Flags & PD_SHOWHELP == 0 as DWORD {
+        ShowWindow(GetDlgItem(hDlg, (pshHelp as i32)), (SW_HIDE as i32));
+    }
+    GlobalUnlock((*lppd).hDevMode);
+    return TRUE;
+}
+
+unsafe extern "C" fn PRINTDLG_ChangePrinterW(hDlg: HWND, name: *mut WCHAR, PrintStructures: *mut PRINT_PTRW) -> BOOL {
+    let lppd: LPPRINTDLGW = (*PrintStructures).lpPrintDlg;
+    let mut lpdm: LPDEVMODEW = core::ptr::null_mut();
+    let mut dm_tmp: LPDEVMODEW = core::ptr::null_mut();
+    let mut dmSize: LONG;
+    let mut needed: DWORD = 0;
+    let mut hprn: HANDLE = core::ptr::null_mut();
+
+    free((*PrintStructures).lpPrinterInfo as *mut core::ffi::c_void);
+    free((*PrintStructures).lpDriverInfo as *mut core::ffi::c_void);
+    if OpenPrinterW(name as LPWSTR, &raw mut hprn, core::ptr::null_mut()) == 0 {
+        ERR!(b"Can't open printer %s\n\0".as_ptr() as PCHAR, debugstr_w(name));
+        return FALSE;
+    }
+    GetPrinterW(
+        hprn,
+        2 as DWORD,
+        core::ptr::null_mut(),
+        0 as DWORD,
+        &raw mut needed,
+    );
+    (*PrintStructures).lpPrinterInfo = malloc(needed as size_t) as LPPRINTER_INFO_2W;
+    GetPrinterW(
+        hprn,
+        2 as DWORD,
+        (*PrintStructures).lpPrinterInfo as LPBYTE,
+        needed,
+        &raw mut needed,
+    );
+    GetPrinterDriverW(
+        hprn,
+        core::ptr::null_mut(),
+        3 as DWORD,
+        core::ptr::null_mut(),
+        0 as DWORD,
+        &raw mut needed,
+    );
+    (*PrintStructures).lpDriverInfo = malloc(needed as size_t) as LPDRIVER_INFO_3W;
+    if GetPrinterDriverW(
+        hprn,
+        core::ptr::null_mut(),
+        3 as DWORD,
+        (*PrintStructures).lpDriverInfo as LPBYTE,
+        needed,
+        &raw mut needed,
+    ) == 0
+    {
+        ERR!(
+            b"GetPrinterDriverA failed for %s, fix your config!\n\0".as_ptr() as PCHAR,
+            debugstr_w((*(*PrintStructures).lpPrinterInfo).pPrinterName as *const WCHAR),
+        );
+        return FALSE;
+    }
+    ClosePrinter(hprn);
+
+    PRINTDLG_UpdatePrinterInfoTextsW(hDlg, (*lppd).Flags, (*PrintStructures).lpPrinterInfo as *const PRINTER_INFO_2W);
+
+    dmSize = DocumentPropertiesW(
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        name as LPWSTR,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        0 as DWORD,
+    );
+    if dmSize == -(1 as LONG) {
+        ERR!(b"DocumentProperties fails on %s\n\0".as_ptr() as PCHAR, debugstr_w(name as *const WCHAR));
+        return FALSE;
+    }
+    dm_tmp = malloc(dmSize as size_t) as LPDEVMODEW;
+    dmSize = DocumentPropertiesW(
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        name as LPWSTR,
+        dm_tmp as PDEVMODEW,
+        core::ptr::null_mut(),
+        DM_OUT_BUFFER as DWORD,
+    );
+    if !(*lppd).hDevMode.is_null() {
+        lpdm = GlobalLock((*lppd).hDevMode) as LPDEVMODEW;
+        if lstrcmpW(
+            &raw mut (*lpdm).dmDeviceName as *mut WCHAR as LPCWSTR,
+            &raw mut (*dm_tmp).dmDeviceName as *mut WCHAR as LPCWSTR,
+        ) == 0
+        {
+            DocumentPropertiesW(
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                name as LPWSTR,
+                dm_tmp as PDEVMODEW,
+                lpdm as PDEVMODEW,
+                (DM_OUT_BUFFER as DWORD) | (DM_IN_BUFFER as DWORD),
+            );
+        }
+        GlobalUnlock((*lppd).hDevMode);
+        (*lppd).hDevMode = GlobalReAlloc(
+            (*lppd).hDevMode,
+            ((*dm_tmp).dmSize as usize + (*dm_tmp).dmDriverExtra as usize) as SIZE_T,
+            GMEM_MOVEABLE as UINT,
+        );
+    } else {
+        (*lppd).hDevMode = GlobalAlloc(
+            GMEM_MOVEABLE as UINT,
+            ((*dm_tmp).dmSize as usize + (*dm_tmp).dmDriverExtra as usize) as SIZE_T,
+        );
+    }
+    lpdm = GlobalLock((*lppd).hDevMode) as LPDEVMODEW;
+    memcpy(
+        lpdm as *mut core::ffi::c_void,
+        dm_tmp as *const core::ffi::c_void,
+        ((*dm_tmp).dmSize as usize + (*dm_tmp).dmDriverExtra as usize) as size_t,
+    );
+    free(dm_tmp as *mut core::ffi::c_void);
+
+    if (*lppd).Flags & (PD_PRINTSETUP as DWORD) == 0 {
+        /* Print range (All/Range/Selection) */
+        if (*lppd).nFromPage as INT != 0xffff as INT {
+            SetDlgItemInt(hDlg, (edt1 as i32), (*lppd).nFromPage as UINT, FALSE as BOOL);
+        }
+        if (*lppd).nToPage as INT != 0xffff as INT {
+            SetDlgItemInt(hDlg, (edt2 as i32), (*lppd).nToPage as UINT, FALSE as BOOL);
+        }
+
+        CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad1 as i32)); /* default */
+        if (*lppd).Flags & (PD_NOSELECTION as DWORD) != 0 {
+            EnableWindow(GetDlgItem(hDlg, (rad2 as i32)), FALSE as BOOL);
+        } else if (*lppd).Flags & (PD_SELECTION as DWORD) != 0 {
+            CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad2 as i32));
+        }
+        if (*lppd).Flags & (PD_NOPAGENUMS as DWORD) != 0 {
             EnableWindow(GetDlgItem(hDlg, (rad3 as i32)), FALSE as BOOL);
             EnableWindow(GetDlgItem(hDlg, (stc2 as i32)), FALSE as BOOL);
             EnableWindow(GetDlgItem(hDlg, (edt1 as i32)), FALSE as BOOL);
             EnableWindow(GetDlgItem(hDlg, (stc3 as i32)), FALSE as BOOL);
             EnableWindow(GetDlgItem(hDlg, (edt2 as i32)), FALSE as BOOL);
         } else {
-            if (*lppd).Flags & PD_PAGENUMS as DWORD != 0 {
+            if (*lppd).Flags & (PD_PAGENUMS as DWORD) != 0 {
                 CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad3 as i32));
             }
         }
 
-        if ((*lppd).Flags & PD_COLLATE as DWORD) != 0 {
-            SendDlgItemMessageA(hDlg, (ico3 as i32), STM_SETIMAGE as UINT, IMAGE_ICON as WPARAM, (*PrintStructures).hCollateIcon as LPARAM);
+        /* Collate pages
+         *
+         * FIXME: The ico3 is not displayed for some reason. I don't know why.
+         */
+        if (*lppd).Flags & (PD_COLLATE as DWORD) != 0 {
+            SendDlgItemMessageW(
+                hDlg,
+                (ico3 as i32),
+                STM_SETIMAGE as UINT,
+                IMAGE_ICON as WPARAM,
+                (*PrintStructures).hCollateIcon as LPARAM,
+            );
             CheckDlgButton(hDlg, (chx2 as i32), 1 as UINT);
         } else {
-            SendDlgItemMessageA(hDlg, (ico3 as i32), STM_SETIMAGE as UINT, IMAGE_ICON as WPARAM, (*PrintStructures).hNoCollateIcon as LPARAM);
+            SendDlgItemMessageW(
+                hDlg,
+                (ico3 as i32),
+                STM_SETIMAGE as UINT,
+                IMAGE_ICON as WPARAM,
+                (*PrintStructures).hNoCollateIcon as LPARAM,
+            );
             CheckDlgButton(hDlg, (chx2 as i32), 0 as UINT);
         }
 
-        if ((*lppd).Flags & PD_USEDEVMODECOPIESANDCOLLATE as DWORD) != 0 {
-            if ((*lpdm).dmFields & DM_COLLATE as DWORD) == 0 {
+        if (*lppd).Flags & (PD_USEDEVMODECOPIESANDCOLLATE as DWORD) != 0 {
+            /* if printer doesn't support it: no Collate */
+            if (*lpdm).dmFields & (DM_COLLATE as DWORD) == 0 {
                 EnableWindow(GetDlgItem(hDlg, (chx2 as i32)), FALSE as BOOL);
                 EnableWindow(GetDlgItem(hDlg, (ico3 as i32)), FALSE as BOOL);
             }
         }
 
+        /* nCopies */
         {
-            let mut copies: INT = 0;
+            let mut copies: INT;
             if (*lppd).hDevMode == 0 as HGLOBAL {
                 copies = (*lppd).nCopies as INT;
             } else {
@@ -1904,337 +2239,11 @@ unsafe extern "C" fn PRINTDLG_ChangePrinterA(hDlg: HWND, name: *mut ::core::ffi:
             SetDlgItemInt(hDlg, (edt3 as i32), copies as UINT, FALSE as BOOL);
         }
 
-        if ((*lppd).Flags & PD_USEDEVMODECOPIESANDCOLLATE as DWORD) != 0 {
-            if ((*lpdm).dmFields & DM_COPIES as DWORD) == 0 {
+        if (*lppd).Flags & (PD_USEDEVMODECOPIESANDCOLLATE as DWORD) != 0 {
+            /* if printer doesn't support it: no nCopies */
+            if (*lpdm).dmFields & (DM_COPIES as DWORD) == 0 {
                 EnableWindow(GetDlgItem(hDlg, (edt3 as i32)), FALSE as BOOL);
                 EnableWindow(GetDlgItem(hDlg, (stc5 as i32)), FALSE as BOOL);
-            }
-        }
-
-        CheckDlgButton(hDlg, (chx1 as i32), (if ((*lppd).Flags & PD_PRINTTOFILE as DWORD) != 0 { 1 as UINT } else { 0 as UINT }));
-        if ((*lppd).Flags & PD_DISABLEPRINTTOFILE as DWORD) != 0 {
-            EnableWindow(GetDlgItem(hDlg, (chx1 as i32)), FALSE as BOOL);
-        }
-        if ((*lppd).Flags & PD_HIDEPRINTTOFILE as DWORD) != 0 {
-            ShowWindow(GetDlgItem(hDlg, (chx1 as i32)), SW_HIDE as ::core::ffi::c_int);
-        }
-
-        if !GetDlgItem(hDlg, (cmb1 as i32)).is_null() {
-            let mut numResolutions: DWORD = DeviceCapabilitiesA(
-                (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCSTR,
-                (*(*PrintStructures).lpPrinterInfo).pPortName as LPCSTR,
-                DC_ENUMRESOLUTIONS as WORD,
-                core::ptr::null_mut(),
-                lpdm as *const DEVMODEA,
-            );
-
-            if numResolutions != ((-(1 as ::core::ffi::c_int)) as DWORD) {
-                let mut hQuality: HWND = GetDlgItem(hDlg, (cmb1 as i32));
-                let mut Resolutions: *mut LONG = core::ptr::null_mut();
-                let mut buf: [::core::ffi::c_char; 255] = [0 as ::core::ffi::c_char; 255];
-                let mut i: DWORD = 0;
-                let mut dpiX: ::core::ffi::c_int = 0;
-                let mut dpiY: ::core::ffi::c_int = 0;
-                let mut hPrinterDC: HDC = CreateDCA(
-                    (*(*PrintStructures).lpPrinterInfo).pDriverName as LPCSTR,
-                    (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCSTR,
-                    0 as *const ::core::ffi::c_char,
-                    lpdm as *const DEVMODEA,
-                );
-
-                Resolutions = malloc(
-                    (numResolutions as usize)
-                        .wrapping_mul(core::mem::size_of::<LONG>())
-                        .wrapping_mul(2 as usize),
-                ) as *mut LONG;
-                DeviceCapabilitiesA(
-                    (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCSTR,
-                    (*(*PrintStructures).lpPrinterInfo).pPortName as LPCSTR,
-                    DC_ENUMRESOLUTIONS as WORD,
-                    Resolutions as LPSTR,
-                    lpdm as *const DEVMODEA,
-                );
-
-                dpiX = GetDeviceCaps(hPrinterDC, LOGPIXELSX as ::core::ffi::c_int);
-                dpiY = GetDeviceCaps(hPrinterDC, LOGPIXELSY as ::core::ffi::c_int);
-                DeleteDC(hPrinterDC);
-
-                SendMessageA(hQuality, CB_RESETCONTENT as UINT, 0 as WPARAM, 0 as LPARAM);
-                i = 0 as DWORD;
-                while i < numResolutions.wrapping_mul(2 as DWORD) {
-                    let mut IsDefault: BOOL = FALSE as BOOL;
-                    let mut Index: LRESULT = 0;
-
-                    if *Resolutions.offset(i as isize)
-                        == *Resolutions.offset(i.wrapping_add(1 as DWORD) as isize)
-                    {
-                        if dpiX as LONG == *Resolutions.offset(i as isize) {
-                            IsDefault = TRUE as BOOL;
-                        }
-                        sprintf(
-                            core::ptr::addr_of_mut!(buf) as *mut ::core::ffi::c_char,
-                            b"%ld dpi\0" as *const u8 as *const ::core::ffi::c_char,
-                            *Resolutions.offset(i as isize),
-                        );
-                    } else {
-                        if dpiX as LONG == *Resolutions.offset(i as isize)
-                            && dpiY as LONG == *Resolutions.offset(i.wrapping_add(1 as DWORD) as isize)
-                        {
-                            IsDefault = TRUE as BOOL;
-                        }
-                        sprintf(
-                            core::ptr::addr_of_mut!(buf) as *mut ::core::ffi::c_char,
-                            b"%ld dpi x %ld dpi\0" as *const u8 as *const ::core::ffi::c_char,
-                            *Resolutions.offset(i as isize),
-                            *Resolutions.offset(i.wrapping_add(1 as DWORD) as isize),
-                        );
-                    }
-
-                    Index = SendMessageA(
-                        hQuality,
-                        CB_ADDSTRING as UINT,
-                        0 as WPARAM,
-                        core::ptr::addr_of_mut!(buf) as *mut ::core::ffi::c_char as LPARAM,
-                    );
-
-                    if IsDefault != 0 {
-                        SendMessageA(hQuality, CB_SETCURSEL as UINT, Index as WPARAM, 0 as LPARAM);
-                    }
-
-                    SendMessageA(
-                        hQuality,
-                        CB_SETITEMDATA as UINT,
-                        Index as WPARAM,
-                        MAKELONG!(
-                            *Resolutions.offset(i as isize) as WORD,
-                            *Resolutions.offset(i.wrapping_add(1 as DWORD) as isize) as WORD,
-                        ) as LPARAM,
-                    );
-                    i = i.wrapping_add(2 as DWORD);
-                }
-                free(Resolutions as *mut ::core::ffi::c_void);
-            }
-        }
-    } else {
-        let mut bPortrait: BOOL = ((((*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation as ::core::ffi::c_int) == (DMORIENT_PORTRAIT as ::core::ffi::c_int)) as ::core::ffi::c_int) as BOOL;
-
-        PRINTDLG_SetUpPaperComboBoxA(
-            hDlg,
-            (cmb2 as i32),
-            (*(*PrintStructures).lpPrinterInfo).pPrinterName as *mut ::core::ffi::c_char,
-            (*(*PrintStructures).lpPrinterInfo).pPortName as *mut ::core::ffi::c_char,
-            lpdm,
-        );
-        PRINTDLG_SetUpPaperComboBoxA(
-            hDlg,
-            (cmb3 as i32),
-            (*(*PrintStructures).lpPrinterInfo).pPrinterName as *mut ::core::ffi::c_char,
-            (*(*PrintStructures).lpPrinterInfo).pPortName as *mut ::core::ffi::c_char,
-            lpdm,
-        );
-        CheckRadioButton(hDlg, (rad1 as i32), (rad2 as i32), if bPortrait != 0 { (rad1 as i32) } else { (rad2 as i32) });
-        SendDlgItemMessageA(
-            hDlg,
-            (ico1 as i32),
-            STM_SETIMAGE as UINT,
-            IMAGE_ICON as WPARAM,
-            (if bPortrait != 0 {
-                (*PrintStructures).hPortraitIcon
-            } else {
-                (*PrintStructures).hLandscapeIcon
-            }) as LPARAM,
-        );
-    }
-
-    /* help button */
-    if ((*lppd).Flags & PD_SHOWHELP as DWORD) == (0 as DWORD) {
-        /* hide if PD_SHOWHELP not specified */
-        ShowWindow(GetDlgItem(hDlg, (pshHelp as i32)), SW_HIDE as ::core::ffi::c_int);
-    }
-    return TRUE as BOOL;
-}
-
-unsafe extern "C" fn PRINTDLG_ChangePrinterW(hDlg: HWND, name: *mut WCHAR, PrintStructures: *mut PRINT_PTRW) -> BOOL {
-    let lppd: LPPRINTDLGW = (*PrintStructures).lpPrintDlg;
-    let mut lpdm: LPDEVMODEW = core::ptr::null_mut();
-    let mut dmSize: LONG = 0;
-    let mut needed: DWORD = 0;
-    let mut hprn: HANDLE = core::ptr::null_mut();
-
-    free((*PrintStructures).lpPrinterInfo as *mut core::ffi::c_void);
-    free((*PrintStructures).lpDriverInfo as *mut core::ffi::c_void);
-    if OpenPrinterW(name as LPWSTR, core::ptr::addr_of_mut!(hprn), core::ptr::null_mut()) == 0 {
-        ERR!("Can't open printer %s\n", debugstr_w(name));
-        return (FALSE) as BOOL;
-    }
-    GetPrinterW(hprn, 2, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(needed));
-    (*PrintStructures).lpPrinterInfo = malloc(needed as size_t) as LPPRINTER_INFO_2W;
-    GetPrinterW(
-        hprn,
-        2,
-        (*PrintStructures).lpPrinterInfo as LPBYTE,
-        needed,
-        core::ptr::addr_of_mut!(needed),
-    );
-    GetPrinterDriverW(
-        hprn,
-        core::ptr::null_mut(),
-        3,
-        core::ptr::null_mut(),
-        0,
-        core::ptr::addr_of_mut!(needed),
-    );
-    (*PrintStructures).lpDriverInfo = malloc(needed as size_t) as LPDRIVER_INFO_3W;
-    if GetPrinterDriverW(
-        hprn,
-        core::ptr::null_mut(),
-        3,
-        (*PrintStructures).lpDriverInfo as LPBYTE,
-        needed,
-        core::ptr::addr_of_mut!(needed),
-    ) == 0
-    {
-        ERR!(
-            "GetPrinterDriverA failed for %s, fix your config!\n",
-            debugstr_w((*(*PrintStructures).lpPrinterInfo).pPrinterName as *const WCHAR)
-        );
-        return (FALSE) as BOOL;
-    }
-    ClosePrinter(hprn);
-
-    PRINTDLG_UpdatePrinterInfoTextsW(hDlg, (*lppd).Flags, (*PrintStructures).lpPrinterInfo as *const PRINTER_INFO_2W);
-
-    free((*PrintStructures).lpDevMode as *mut core::ffi::c_void);
-    (*PrintStructures).lpDevMode = core::ptr::null_mut();
-
-    dmSize = DocumentPropertiesW(
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        name as LPWSTR,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        0,
-    );
-    if dmSize == (-(1)) {
-        ERR!("DocumentProperties fails on %s\n", debugstr_w(name));
-        return (FALSE) as BOOL;
-    }
-    (*PrintStructures).lpDevMode = malloc(dmSize as size_t) as LPDEVMODEW;
-    dmSize = DocumentPropertiesW(
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        name as LPWSTR,
-        (*PrintStructures).lpDevMode as PDEVMODEW,
-        core::ptr::null_mut(),
-        DM_OUT_BUFFER,
-    );
-    if !(*lppd).hDevMode.is_null()
-        && {
-            lpdm = GlobalLock((*lppd).hDevMode) as LPDEVMODEW;
-            !lpdm.is_null()
-        }
-        && lstrcmpW(
-            core::ptr::addr_of_mut!((*lpdm).dmDeviceName) as *mut WCHAR as LPCWSTR,
-            core::ptr::addr_of_mut!((*(*PrintStructures).lpDevMode).dmDeviceName) as *mut WCHAR as LPCWSTR,
-        ) == 0
-    {
-        DocumentPropertiesW(
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            name as LPWSTR,
-            (*PrintStructures).lpDevMode as PDEVMODEW,
-            lpdm as PDEVMODEW,
-            (DM_OUT_BUFFER | DM_IN_BUFFER),
-        );
-    }
-    if !lpdm.is_null() {
-        GlobalUnlock((*lppd).hDevMode);
-    }
-
-    lpdm = (*PrintStructures).lpDevMode;
-
-    if ((*lppd).Flags & PD_PRINTSETUP) == 0 {
-        /* Print range (All/Range/Selection) */
-        if (*lppd).nFromPage != 0xffff {
-            SetDlgItemInt(hDlg, (edt1 as i32), (*lppd).nFromPage as UINT, (FALSE) as BOOL);
-        }
-        if (*lppd).nToPage != 0xffff {
-            SetDlgItemInt(hDlg, (edt2 as i32), (*lppd).nToPage as UINT, (FALSE) as BOOL);
-        }
-
-        CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad1 as i32)); /* default */
-        if ((*lppd).Flags & PD_NOSELECTION) != 0 {
-            EnableWindow(GetDlgItem(hDlg, (rad2 as i32)), (FALSE) as BOOL);
-        } else {
-            if ((*lppd).Flags & PD_SELECTION) != 0 {
-                CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad2 as i32));
-            }
-        }
-        if ((*lppd).Flags & PD_NOPAGENUMS) != 0 {
-            EnableWindow(GetDlgItem(hDlg, (rad3 as i32)), (FALSE) as BOOL);
-            EnableWindow(GetDlgItem(hDlg, (stc2 as i32)), (FALSE) as BOOL);
-            EnableWindow(GetDlgItem(hDlg, (edt1 as i32)), (FALSE) as BOOL);
-            EnableWindow(GetDlgItem(hDlg, (stc3 as i32)), (FALSE) as BOOL);
-            EnableWindow(GetDlgItem(hDlg, (edt2 as i32)), (FALSE) as BOOL);
-        } else {
-            if ((*lppd).Flags & PD_PAGENUMS) != 0 {
-                CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad3 as i32));
-            }
-        }
-
-        /* Collate pages
-         *
-         * FIXME: The ico3 is not displayed for some reason. I don't know why.
-         */
-        if ((*lppd).Flags & PD_COLLATE) != 0 {
-            SendDlgItemMessageW(
-                hDlg,
-                (ico3 as i32),
-                STM_SETIMAGE,
-                (IMAGE_ICON) as WPARAM,
-                (*PrintStructures).hCollateIcon as LPARAM,
-            );
-            CheckDlgButton(hDlg, (chx2 as i32), 1);
-        } else {
-            SendDlgItemMessageW(
-                hDlg,
-                (ico3 as i32),
-                STM_SETIMAGE,
-                (IMAGE_ICON) as WPARAM,
-                (*PrintStructures).hNoCollateIcon as LPARAM,
-            );
-            CheckDlgButton(hDlg, (chx2 as i32), 0);
-        }
-
-        if ((*lppd).Flags & PD_USEDEVMODECOPIESANDCOLLATE) != 0 {
-            /* if printer doesn't support it: no Collate */
-            if ((*lpdm).dmFields & DM_COLLATE) == 0 {
-                EnableWindow(GetDlgItem(hDlg, (chx2 as i32)), (FALSE) as BOOL);
-                EnableWindow(GetDlgItem(hDlg, (ico3 as i32)), (FALSE) as BOOL);
-            }
-        }
-
-        /* nCopies */
-        {
-            let mut copies: INT = 0;
-            if (*lppd).hDevMode == core::ptr::null_mut() {
-                copies = (*lppd).nCopies as INT;
-            } else {
-                copies = (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmCopies as INT;
-            }
-            if copies == 0 {
-                copies = 1;
-            } else if copies < 0 {
-                copies = MAX_COPIES;
-            }
-            SetDlgItemInt(hDlg, (edt3 as i32), copies as UINT, (FALSE) as BOOL);
-        }
-
-        if ((*lppd).Flags & PD_USEDEVMODECOPIESANDCOLLATE) != 0 {
-            /* if printer doesn't support it: no nCopies */
-            if ((*lpdm).dmFields & DM_COPIES) == 0 {
-                EnableWindow(GetDlgItem(hDlg, (edt3 as i32)), (FALSE) as BOOL);
-                EnableWindow(GetDlgItem(hDlg, (stc5 as i32)), (FALSE) as BOOL);
             }
         }
 
@@ -2242,22 +2251,22 @@ unsafe extern "C" fn PRINTDLG_ChangePrinterW(hDlg: HWND, name: *mut WCHAR, Print
         CheckDlgButton(
             hDlg,
             (chx1 as i32),
-            (if ((*lppd).Flags & PD_PRINTTOFILE) != 0 {
-                1
+            if (*lppd).Flags & (PD_PRINTTOFILE as DWORD) != 0 {
+                1 as UINT
             } else {
-                0
-            }) as UINT,
+                0 as UINT
+            },
         );
-        if ((*lppd).Flags & PD_DISABLEPRINTTOFILE) != 0 {
-            EnableWindow(GetDlgItem(hDlg, (chx1 as i32)), (FALSE) as BOOL);
+        if (*lppd).Flags & (PD_DISABLEPRINTTOFILE as DWORD) != 0 {
+            EnableWindow(GetDlgItem(hDlg, (chx1 as i32)), FALSE as BOOL);
         }
-        if ((*lppd).Flags & PD_HIDEPRINTTOFILE) != 0 {
-            ShowWindow(GetDlgItem(hDlg, (chx1 as i32)), (SW_HIDE as i32));
+        if (*lppd).Flags & (PD_HIDEPRINTTOFILE as DWORD) != 0 {
+            ShowWindow(GetDlgItem(hDlg, (chx1 as i32)), SW_HIDE as INT);
         }
 
         /* Fill print quality combo, PrintDlg16 */
         if !GetDlgItem(hDlg, (cmb1 as i32)).is_null() {
-            let mut num_resolutions: DWORD = DeviceCapabilitiesW(
+            let num_resolutions: DWORD = DeviceCapabilitiesW(
                 (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCWSTR,
                 (*(*PrintStructures).lpPrinterInfo).pPortName as LPCWSTR,
                 DC_ENUMRESOLUTIONS as WORD,
@@ -2265,14 +2274,14 @@ unsafe extern "C" fn PRINTDLG_ChangePrinterW(hDlg: HWND, name: *mut WCHAR, Print
                 lpdm as *const DEVMODEW,
             );
 
-            if num_resolutions != ((1 as u32).wrapping_neg() as DWORD) {
-                let mut quality: HWND = GetDlgItem(hDlg, (cmb1 as i32));
-                let mut resolutions: *mut LONG = core::ptr::null_mut::<LONG>();
-                let mut buf: [WCHAR; 255] = [0; 255];
-                let mut i: DWORD = 0;
-                let mut dpiX: core::ffi::c_int = 0;
-                let mut dpiY: core::ffi::c_int = 0;
-                let mut printer: HDC = CreateDCW(
+            if num_resolutions != -(1 as LONG) as DWORD {
+                let quality: HWND = GetDlgItem(hDlg, (cmb1 as i32));
+                let mut resolutions: *mut LONG;
+                let mut buf: [WCHAR; 255 as usize] = [0; 255 as usize];
+                let mut i: DWORD;
+                let mut dpiX: core::ffi::c_int;
+                let mut dpiY: core::ffi::c_int;
+                let printer: HDC = CreateDCW(
                     (*(*PrintStructures).lpPrinterInfo).pDriverName as LPCWSTR,
                     (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCWSTR,
                     core::ptr::null(),
@@ -2280,9 +2289,7 @@ unsafe extern "C" fn PRINTDLG_ChangePrinterW(hDlg: HWND, name: *mut WCHAR, Print
                 );
 
                 resolutions = malloc(
-                    (num_resolutions as size_t)
-                        .wrapping_mul(core::mem::size_of::<LONG>() as size_t)
-                        .wrapping_mul(2 as size_t),
+                    (num_resolutions as usize) * core::mem::size_of::<LONG>() * (2 as usize),
                 ) as *mut LONG;
                 DeviceCapabilitiesW(
                     (*(*PrintStructures).lpPrinterInfo).pPrinterName as LPCWSTR,
@@ -2292,72 +2299,83 @@ unsafe extern "C" fn PRINTDLG_ChangePrinterW(hDlg: HWND, name: *mut WCHAR, Print
                     lpdm as *const DEVMODEW,
                 );
 
-                dpiX = GetDeviceCaps(printer, (LOGPIXELSX as i32));
-                dpiY = GetDeviceCaps(printer, (LOGPIXELSY as i32));
+                dpiX = GetDeviceCaps(printer, LOGPIXELSX as core::ffi::c_int);
+                dpiY = GetDeviceCaps(printer, LOGPIXELSY as core::ffi::c_int);
                 DeleteDC(printer);
 
-                SendMessageW(quality, CB_RESETCONTENT, 0, 0);
-                i = 0;
-                while i < num_resolutions.wrapping_mul(2) {
-                    let mut is_default: BOOL = (FALSE as i32);
-                    let mut index: LRESULT = 0;
+                SendMessageW(
+                    quality,
+                    CB_RESETCONTENT as UINT,
+                    0 as WPARAM,
+                    0 as LPARAM,
+                );
+                i = 0 as DWORD;
+                while i < num_resolutions * (2 as DWORD) {
+                    let mut is_default: BOOL = FALSE as BOOL;
+                    let index: LRESULT;
 
-                    if *resolutions.offset(i as isize)
-                        == *resolutions.offset(i.wrapping_add(1) as isize)
+                    if *resolutions.add(i as usize)
+                        == *resolutions.add((i + 1 as DWORD) as usize)
                     {
-                        if dpiX as LONG == *resolutions.offset(i as isize) {
-                            is_default = (TRUE as i32);
+                        if dpiX as LONG == *resolutions.add(i as usize) {
+                            is_default = TRUE as BOOL;
                         }
                         swprintf(
-                            core::ptr::addr_of_mut!(buf) as *mut wchar_t,
-                            core::mem::size_of::<[WCHAR; 255]>() as size_t,
+                            buf.as_mut_ptr() as *mut wchar_t,
+                            core::mem::size_of_val(&buf) as size_t,
                             RUSTCONV_WSTR_A4BED7A491B3.as_ptr(),
-                            *resolutions.offset(i as isize),
+                            *resolutions.add(i as usize),
                         );
                     } else {
-                        if dpiX as LONG == *resolutions.offset(i as isize)
+                        if dpiX as LONG == *resolutions.add(i as usize)
                             && dpiY as LONG
-                                == *resolutions.offset(i.wrapping_add(1) as isize)
+                                == *resolutions.add((i + 1 as DWORD) as usize)
                         {
-                            is_default = (TRUE as i32);
+                            is_default = TRUE as BOOL;
                         }
                         swprintf(
-                            core::ptr::addr_of_mut!(buf) as *mut wchar_t,
-                            core::mem::size_of::<[WCHAR; 255]>() as size_t,
+                            buf.as_mut_ptr() as *mut wchar_t,
+                            core::mem::size_of_val(&buf) as size_t,
                             RUSTCONV_WSTR_ED7520D05496.as_ptr(),
-                            *resolutions.offset(i as isize),
-                            *resolutions.offset(i.wrapping_add(1) as isize),
+                            *resolutions.add(i as usize),
+                            *resolutions.add((i + 1 as DWORD) as usize),
                         );
                     }
 
                     index = SendMessageW(
                         quality,
-                        CB_ADDSTRING,
+                        CB_ADDSTRING as UINT,
                         0 as WPARAM,
-                        core::ptr::addr_of_mut!(buf) as *mut WCHAR as LPARAM,
+                        buf.as_mut_ptr() as LPARAM,
                     );
 
                     if is_default != 0 {
-                        SendMessageW(quality, CB_SETCURSEL, index as WPARAM, 0);
+                        SendMessageW(
+                            quality,
+                            CB_SETCURSEL as UINT,
+                            index as WPARAM,
+                            0 as LPARAM,
+                        );
                     }
 
                     SendMessageW(
                         quality,
-                        CB_SETITEMDATA,
+                        CB_SETITEMDATA as UINT,
                         index as WPARAM,
                         MAKELONG!(
-                            *resolutions.offset(i as isize),
-                            *resolutions.offset(i.wrapping_add(1) as isize),
+                            *resolutions.add(i as usize) as WORD,
+                            *resolutions.add((i + 1 as DWORD) as usize) as WORD,
                         ) as LPARAM,
                     );
-                    i = i.wrapping_add(2);
+                    i += 2;
                 }
                 free(resolutions as *mut core::ffi::c_void);
             }
         }
-    } else { /* PD_PRINTSETUP */
-        let mut bPortrait: BOOL = ((*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation as core::ffi::c_int
-            == (DMORIENT_PORTRAIT as i32)) as core::ffi::c_int;
+    } else {
+        /* PD_PRINTSETUP */
+        let bPortrait: BOOL = ((*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation as INT
+            == DMORIENT_PORTRAIT as INT) as BOOL;
 
         PRINTDLG_SetUpPaperComboBoxW(
             hDlg,
@@ -2377,8 +2395,8 @@ unsafe extern "C" fn PRINTDLG_ChangePrinterW(hDlg: HWND, name: *mut WCHAR, Print
         SendDlgItemMessageW(
             hDlg,
             (ico1 as i32),
-            STM_SETIMAGE,
-            (IMAGE_ICON) as WPARAM,
+            STM_SETIMAGE as UINT,
+            IMAGE_ICON as WPARAM,
             (if bPortrait != 0 {
                 (*PrintStructures).hPortraitIcon
             } else {
@@ -2388,11 +2406,12 @@ unsafe extern "C" fn PRINTDLG_ChangePrinterW(hDlg: HWND, name: *mut WCHAR, Print
     }
 
     /* help button */
-    if ((*lppd).Flags & PD_SHOWHELP) == 0 {
+    if ((*lppd).Flags & (PD_SHOWHELP as DWORD)) == (0 as DWORD) {
         /* hide if PD_SHOWHELP not specified */
-        ShowWindow(GetDlgItem(hDlg, (pshHelp as i32)), (SW_HIDE as i32));
+        ShowWindow(GetDlgItem(hDlg, (pshHelp as i32)), SW_HIDE as INT);
     }
-    return (TRUE) as BOOL;
+    GlobalUnlock((*lppd).hDevMode);
+    return TRUE;
 }
 
 unsafe extern "C" fn check_printer_setup(mut hDlg: HWND) -> LRESULT {
@@ -2775,35 +2794,35 @@ unsafe extern "C" fn PRINTDLG_WMInitDialogW(mut hDlg: HWND, mut PrintStructures:
     return (TRUE) as LRESULT;
 }
 
-unsafe extern "C" fn PRINTDLG_WMCommandA(
-    hDlg: HWND,
-    wParam: WPARAM,
-    PrintStructures: *mut PRINT_PTRA,
-) -> LRESULT {
+unsafe extern "C" fn PRINTDLG_WMCommandA(hDlg: HWND, wParam: WPARAM, PrintStructures: *mut PRINT_PTRA) -> LRESULT {
     let lppd: LPPRINTDLGA = (*PrintStructures).lpPrintDlg;
-    let PrinterComboID: UINT =
-        (if (*lppd).Flags & PD_PRINTSETUP != 0 { cmb1 } else { cmb4 }) as UINT;
-    let lpdm: LPDEVMODEA = (*PrintStructures).lpDevMode;
-    // block == 1 selects the cmb4 body (reached by fall-through from cmb1 or directly)
-    let mut block: u8 = 0;
+    let PrinterComboID: UINT = (if (*lppd).Flags & PD_PRINTSETUP != 0 {
+        cmb1
+    } else {
+        cmb4
+    }) as UINT;
+    let lpdm: LPDEVMODEA = GlobalLock((*lppd).hDevMode) as LPDEVMODEA;
+    let mut fall_cmb4: bool = false;
 
-    match (LOWORD!(wParam)) as u32 {
+    match (LOWORD!(wParam) as ::core::ffi::c_int) as u32 {
         IDOK => {
-            TRACE!(" OK button was hit\n");
+            TRACE!(b" OK button was hit\n\0".as_ptr() as PCHAR);
             if PRINTDLG_UpdatePrintDlgA(hDlg, PrintStructures) == 0 {
-                FIXME!("Update printdlg was not successful!\n");
-                return (FALSE) as LRESULT;
+                GlobalUnlock((*lppd).hDevMode);
+                return FALSE as LRESULT;
             }
-            EndDialog(hDlg, (TRUE) as INT_PTR);
-            return (TRUE) as LRESULT;
+            EndDialog(hDlg, TRUE as INT_PTR);
+            GlobalUnlock((*lppd).hDevMode);
+            return TRUE as LRESULT;
         }
         IDCANCEL => {
-            TRACE!(" CANCEL button was hit\n");
-            EndDialog(hDlg, (FALSE) as INT_PTR);
-            return (FALSE) as LRESULT;
+            TRACE!(b" CANCEL button was hit\n\0".as_ptr() as PCHAR);
+            EndDialog(hDlg, FALSE as INT_PTR);
+            GlobalUnlock((*lppd).hDevMode);
+            return FALSE as LRESULT;
         }
         pshHelp => {
-            TRACE!(" HELP button was hit\n");
+            TRACE!(b" HELP button was hit\n\0".as_ptr() as PCHAR);
             SendMessageA(
                 (*lppd).hwndOwner,
                 (*PrintStructures).HelpMessageID,
@@ -2831,75 +2850,81 @@ unsafe extern "C" fn PRINTDLG_WMCommandA(
             }
         }
         edt1 | edt2 => {
-            if HIWORD!(wParam) == (EN_CHANGE as u16) {
-                let mut nToPage: WORD;
-                let mut nFromPage: WORD;
+            if HIWORD!(wParam) as ::core::ffi::c_int == (EN_CHANGE as i32) {
+                let mut nToPage: WORD = 0;
+                let mut nFromPage: WORD = 0;
                 nFromPage = GetDlgItemInt(
                     hDlg,
                     (edt1 as i32),
-                    core::ptr::null_mut::<BOOL>(),
-                    (FALSE) as BOOL,
+                    ::core::ptr::null_mut(),
+                    FALSE,
                 ) as WORD;
                 nToPage = GetDlgItemInt(
                     hDlg,
                     (edt2 as i32),
-                    core::ptr::null_mut::<BOOL>(),
-                    (FALSE) as BOOL,
+                    ::core::ptr::null_mut(),
+                    FALSE,
                 ) as WORD;
-                if nFromPage != (*lppd).nFromPage || nToPage != (*lppd).nToPage {
+                if nFromPage as ::core::ffi::c_int != (*lppd).nFromPage as ::core::ffi::c_int
+                    || nToPage as ::core::ffi::c_int != (*lppd).nToPage as ::core::ffi::c_int
+                {
                     CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad3 as i32));
                 }
             }
         }
         edt3 => {
-            if HIWORD!(wParam) == (EN_CHANGE as u16) {
+            if HIWORD!(wParam) as ::core::ffi::c_int == (EN_CHANGE as i32) {
                 let copies: INT = GetDlgItemInt(
                     hDlg,
                     (edt3 as i32),
-                    core::ptr::null_mut::<BOOL>(),
-                    (FALSE) as BOOL,
+                    ::core::ptr::null_mut(),
+                    FALSE,
                 ) as INT;
                 if copies <= 1 {
-                    EnableWindow(GetDlgItem(hDlg, (chx2 as i32)), (FALSE) as BOOL);
+                    EnableWindow(
+                        GetDlgItem(hDlg, (chx2 as i32)),
+                        FALSE,
+                    );
                 } else {
-                    EnableWindow(GetDlgItem(hDlg, (chx2 as i32)), (TRUE) as BOOL);
+                    EnableWindow(
+                        GetDlgItem(hDlg, (chx2 as i32)),
+                        TRUE,
+                    );
                 }
             }
         }
         psh1 | psh2 => {
-            let mut hPrinter: HANDLE = core::ptr::null_mut::<core::ffi::c_void>();
-            let mut PrinterName: [core::ffi::c_char; 256] =
-                [0; 256];
+            let mut hPrinter: HANDLE = ::core::ptr::null_mut();
+            let mut PrinterName: [::core::ffi::c_char; 256 as usize] =
+                [0 as ::core::ffi::c_char; 256 as usize];
 
             GetDlgItemTextA(
                 hDlg,
-                PrinterComboID as INT,
+                PrinterComboID as ::core::ffi::c_int,
                 PrinterName.as_mut_ptr() as LPSTR,
                 255,
             );
             if OpenPrinterA(
                 PrinterName.as_mut_ptr() as LPSTR,
-                core::ptr::addr_of_mut!(hPrinter),
-                core::ptr::null_mut(),
-            ) == 0
+                &raw mut hPrinter,
+                ::core::ptr::null_mut(),
+            ) != 0
             {
-                FIXME!("Call to OpenPrinter did not succeed!\n");
-            } else {
                 DocumentPropertiesA(
                     hDlg,
                     hPrinter,
                     PrinterName.as_mut_ptr() as LPSTR,
-                    (*PrintStructures).lpDevMode,
-                    (*PrintStructures).lpDevMode,
-                    (DM_IN_BUFFER | DM_OUT_BUFFER | DM_IN_PROMPT)
-                        as DWORD,
+                    lpdm as PDEVMODEA,
+                    lpdm as PDEVMODEA,
+                    (DM_IN_BUFFER | DM_OUT_BUFFER | DM_IN_PROMPT) as DWORD,
                 );
                 ClosePrinter(hPrinter);
             }
         }
         rad1 => {
             if (*lppd).Flags & PD_PRINTSETUP != 0 {
-                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation = (DMORIENT_PORTRAIT as i16);
+                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation =
+                    DMORIENT_PORTRAIT as ::core::ffi::c_short;
                 SendDlgItemMessageA(
                     hDlg,
                     (ico1 as i32),
@@ -2911,7 +2936,8 @@ unsafe extern "C" fn PRINTDLG_WMCommandA(
         }
         rad2 => {
             if (*lppd).Flags & PD_PRINTSETUP != 0 {
-                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation = (DMORIENT_LANDSCAPE as i16);
+                (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation =
+                    DMORIENT_LANDSCAPE as ::core::ffi::c_short;
                 SendDlgItemMessageA(
                     hDlg,
                     (ico1 as i32),
@@ -2922,15 +2948,12 @@ unsafe extern "C" fn PRINTDLG_WMCommandA(
             }
         }
         cmb1 => {
-            // FALLTHROUGH into cmb4 when the combo id matches
-            if PrinterComboID != (LOWORD!(wParam) as UINT) {
-                // break
-            } else {
-                block = 1;
+            if PrinterComboID == LOWORD!(wParam) as UINT {
+                fall_cmb4 = true;
             }
         }
         cmb4 => {
-            block = 1;
+            fall_cmb4 = true;
         }
         cmb2 => {
             let Sel: DWORD = SendDlgItemMessageA(
@@ -2947,7 +2970,7 @@ unsafe extern "C" fn PRINTDLG_WMCommandA(
                     CB_GETITEMDATA,
                     Sel as WPARAM,
                     0,
-                ) as i16;
+                ) as ::core::ffi::c_short;
                 GetDlgItemTextA(
                     hDlg,
                     (cmb2 as i32),
@@ -2957,64 +2980,65 @@ unsafe extern "C" fn PRINTDLG_WMCommandA(
             }
         }
         cmb3 => {
-            let Sel_0: DWORD = SendDlgItemMessageA(
+            let Sel: DWORD = SendDlgItemMessageA(
                 hDlg,
                 (cmb3 as i32),
                 CB_GETCURSEL,
                 0,
                 0,
             ) as DWORD;
-            if Sel_0 != (CB_ERR) as u32 {
+            if Sel != (CB_ERR) as u32 {
                 (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmDefaultSource = SendDlgItemMessageA(
                     hDlg,
                     (cmb3 as i32),
                     CB_GETITEMDATA,
-                    Sel_0 as WPARAM,
+                    Sel as WPARAM,
                     0,
-                ) as i16;
+                ) as ::core::ffi::c_short;
             }
         }
         _ => {}
     }
 
-    if block == 1 {
-        // cmb4 body (printer combobox)
-        if HIWORD!(wParam) == (CBN_SELCHANGE as u16) {
-            let mut PrinterName_0: *mut core::ffi::c_char = core::ptr::null_mut();
+    if fall_cmb4 {
+        if HIWORD!(wParam) as ::core::ffi::c_int == (CBN_SELCHANGE as i32) {
             let index: INT = SendDlgItemMessageA(
                 hDlg,
-                LOWORD!(wParam) as INT,
+                LOWORD!(wParam) as ::core::ffi::c_int,
                 CB_GETCURSEL,
                 0,
                 0,
             ) as INT;
             let length: INT = SendDlgItemMessageA(
                 hDlg,
-                LOWORD!(wParam) as INT,
+                LOWORD!(wParam) as ::core::ffi::c_int,
                 CB_GETLBTEXTLEN,
                 index as WPARAM,
                 0,
             ) as INT;
-            PrinterName_0 =
-                malloc((length + 1) as usize) as *mut core::ffi::c_char;
+            let PrinterName: *mut ::core::ffi::c_char =
+                malloc((length + 1) as size_t) as *mut ::core::ffi::c_char;
             SendDlgItemMessageA(
                 hDlg,
-                LOWORD!(wParam) as INT,
+                LOWORD!(wParam) as ::core::ffi::c_int,
                 CB_GETLBTEXT,
                 index as WPARAM,
-                PrinterName_0 as LPARAM,
+                PrinterName as LPARAM,
             );
-            PRINTDLG_ChangePrinterA(hDlg, PrinterName_0, PrintStructures);
-            free(PrinterName_0 as *mut core::ffi::c_void);
+            PRINTDLG_ChangePrinterA(hDlg, PrinterName, PrintStructures);
+            free(PrinterName as *mut ::core::ffi::c_void);
         }
     }
 
     if (*lppd).Flags & PD_PRINTSETUP != 0 {
-        match (LOWORD!(wParam)) as u32 {
+        match (LOWORD!(wParam) as ::core::ffi::c_int) as u32 {
             rad1 | rad2 => {
                 if IsDlgButtonChecked(hDlg, (rad1 as i32)) == BST_CHECKED {
-                    if (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation != (DMORIENT_PORTRAIT as i16) {
-                        (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation = (DMORIENT_PORTRAIT as i16);
+                    if (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation as ::core::ffi::c_int
+                        != (DMORIENT_PORTRAIT as i32)
+                    {
+                        (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation =
+                            DMORIENT_PORTRAIT as ::core::ffi::c_short;
                         SendDlgItemMessageA(
                             hDlg,
                             (stc10 as i32),
@@ -3031,8 +3055,11 @@ unsafe extern "C" fn PRINTDLG_WMCommandA(
                         );
                     }
                 } else {
-                    if (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation != (DMORIENT_LANDSCAPE as i16) {
-                        (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation = (DMORIENT_LANDSCAPE as i16);
+                    if (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation as ::core::ffi::c_int
+                        != (DMORIENT_LANDSCAPE as i32)
+                    {
+                        (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation =
+                            DMORIENT_LANDSCAPE as ::core::ffi::c_short;
                         SendDlgItemMessageA(
                             hDlg,
                             (stc10 as i32),
@@ -3053,39 +3080,40 @@ unsafe extern "C" fn PRINTDLG_WMCommandA(
             _ => {}
         }
     }
-    return (FALSE) as LRESULT;
+
+    GlobalUnlock((*lppd).hDevMode);
+    return FALSE as LRESULT;
 }
 
-unsafe extern "C" fn PRINTDLG_WMCommandW(
-    hDlg: HWND,
-    wParam: WPARAM,
-    PrintStructures: *mut PRINT_PTRW,
-) -> LRESULT {
+unsafe extern "C" fn PRINTDLG_WMCommandW(hDlg: HWND, wParam: WPARAM, PrintStructures: *mut PRINT_PTRW) -> LRESULT {
     let lppd: LPPRINTDLGW = (*PrintStructures).lpPrintDlg;
-    let mut PrinterComboID: UINT = (if ((*lppd).Flags & PD_PRINTSETUP) != 0 {
+    let PrinterComboID: UINT = (if ((*lppd).Flags & PD_PRINTSETUP as DWORD) != 0 {
         cmb1
     } else {
         cmb4
     }) as UINT;
-    let lpdm: LPDEVMODEW = (*PrintStructures).lpDevMode;
+    let lpdm: LPDEVMODEW = GlobalLock((*lppd).hDevMode) as LPDEVMODEW;
     let mut do_cmb4: bool = false;
+
     match (LOWORD!(wParam) as ::core::ffi::c_int) as u32 {
         IDOK => {
-            TRACE!(" OK button was hit\n");
+            TRACE!(b" OK button was hit\n\0".as_ptr() as *const ::core::ffi::c_char);
             if PRINTDLG_UpdatePrintDlgW(hDlg, PrintStructures) == 0 {
-                FIXME!("Update printdlg was not successful!\n");
+                GlobalUnlock((*lppd).hDevMode);
                 return FALSE as LRESULT;
             }
             EndDialog(hDlg, TRUE as INT_PTR);
+            GlobalUnlock((*lppd).hDevMode);
             return TRUE as LRESULT;
         }
         IDCANCEL => {
-            TRACE!(" CANCEL button was hit\n");
+            TRACE!(b" CANCEL button was hit\n\0".as_ptr() as *const ::core::ffi::c_char);
             EndDialog(hDlg, FALSE as INT_PTR);
+            GlobalUnlock((*lppd).hDevMode);
             return FALSE as LRESULT;
         }
         pshHelp => {
-            TRACE!(" HELP button was hit\n");
+            TRACE!(b" HELP button was hit\n\0".as_ptr() as *const ::core::ffi::c_char);
             SendMessageW(
                 (*lppd).hwndOwner,
                 (*PrintStructures).HelpMessageID,
@@ -3094,54 +3122,54 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
             );
         }
         chx2 => {
-            if IsDlgButtonChecked(hDlg, (chx2 as i32)) == BST_CHECKED as UINT {
+            if IsDlgButtonChecked(hDlg, (chx2 as i32)) == BST_CHECKED {
                 SendDlgItemMessageW(
                     hDlg,
                     (ico3 as i32),
-                    STM_SETIMAGE as UINT,
-                    IMAGE_ICON as WPARAM,
+                    STM_SETIMAGE,
+                    (IMAGE_ICON) as WPARAM,
                     (*PrintStructures).hCollateIcon as LPARAM,
                 );
             } else {
                 SendDlgItemMessageW(
                     hDlg,
                     (ico3 as i32),
-                    STM_SETIMAGE as UINT,
-                    IMAGE_ICON as WPARAM,
+                    STM_SETIMAGE,
+                    (IMAGE_ICON) as WPARAM,
                     (*PrintStructures).hNoCollateIcon as LPARAM,
                 );
             }
         }
         edt1 | edt2 => {
-            if (HIWORD!(wParam) as ::core::ffi::c_int) == (EN_CHANGE as i32) {
+            if HIWORD!(wParam) as ::core::ffi::c_int == (EN_CHANGE as i32) {
                 let mut nToPage: WORD = 0;
                 let mut nFromPage: WORD = 0;
                 nFromPage = GetDlgItemInt(
                     hDlg,
                     (edt1 as i32),
-                    ::core::ptr::null_mut::<BOOL>(),
-                    (FALSE) as BOOL,
+                    core::ptr::null_mut(),
+                    FALSE,
                 ) as WORD;
                 nToPage = GetDlgItemInt(
                     hDlg,
                     (edt2 as i32),
-                    ::core::ptr::null_mut::<BOOL>(),
-                    (FALSE) as BOOL,
+                    core::ptr::null_mut(),
+                    FALSE,
                 ) as WORD;
-                if (nFromPage as ::core::ffi::c_int) != ((*lppd).nFromPage as ::core::ffi::c_int)
-                    || (nToPage as ::core::ffi::c_int) != ((*lppd).nToPage as ::core::ffi::c_int)
+                if nFromPage as ::core::ffi::c_int != (*lppd).nFromPage as ::core::ffi::c_int
+                    || nToPage as ::core::ffi::c_int != (*lppd).nToPage as ::core::ffi::c_int
                 {
                     CheckRadioButton(hDlg, (rad1 as i32), (rad3 as i32), (rad3 as i32));
                 }
             }
         }
         edt3 => {
-            if (HIWORD!(wParam) as ::core::ffi::c_int) == (EN_CHANGE as i32) {
+            if HIWORD!(wParam) as ::core::ffi::c_int == (EN_CHANGE as i32) {
                 let copies: INT = GetDlgItemInt(
                     hDlg,
                     (edt3 as i32),
-                    ::core::ptr::null_mut::<BOOL>(),
-                    (FALSE) as BOOL,
+                    core::ptr::null_mut(),
+                    FALSE,
                 ) as INT;
                 if copies <= 1 {
                     EnableWindow(
@@ -3157,33 +3185,27 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
             }
         }
         psh1 | psh2 => {
-            let mut hPrinter: HANDLE = ::core::ptr::null_mut::<::core::ffi::c_void>();
-            let mut PrinterName: [WCHAR; 256] =
-                [0; 256];
-            'psh: {
-                if GetDlgItemTextW(
-                    hDlg,
-                    PrinterComboID as ::core::ffi::c_int,
-                    core::ptr::addr_of_mut!(PrinterName) as LPWSTR,
-                    255,
-                ) == 0
-                {
-                    break 'psh;
-                }
+            let mut hPrinter: HANDLE = core::ptr::null_mut();
+            let mut PrinterName: [WCHAR; 256] = [0; 256];
+            if GetDlgItemTextW(
+                hDlg,
+                PrinterComboID as ::core::ffi::c_int,
+                PrinterName.as_mut_ptr(),
+                255,
+            ) != 0
+            {
                 if OpenPrinterW(
-                    core::ptr::addr_of_mut!(PrinterName) as LPWSTR,
-                    core::ptr::addr_of_mut!(hPrinter),
-                    ::core::ptr::null_mut::<_PRINTER_DEFAULTSW>(),
-                ) == 0
+                    PrinterName.as_mut_ptr(),
+                    &raw mut hPrinter,
+                    core::ptr::null_mut(),
+                ) != 0
                 {
-                    FIXME!(" Call to OpenPrinter did not succeed!\n");
-                } else {
                     DocumentPropertiesW(
                         hDlg,
                         hPrinter,
-                        core::ptr::addr_of_mut!(PrinterName) as LPWSTR,
-                        (*PrintStructures).lpDevMode,
-                        (*PrintStructures).lpDevMode,
+                        PrinterName.as_mut_ptr(),
+                        lpdm,
+                        lpdm,
                         (DM_IN_BUFFER | DM_OUT_BUFFER | DM_IN_PROMPT)
                             as DWORD,
                     );
@@ -3192,33 +3214,34 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
             }
         }
         rad1 => {
-            if ((*lppd).Flags & PD_PRINTSETUP) != 0 {
+            if ((*lppd).Flags & PD_PRINTSETUP as DWORD) != 0 {
                 (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation =
-                    DMORIENT_PORTRAIT as ::core::ffi::c_short;
+                    DMORIENT_PORTRAIT as c_short;
                 SendDlgItemMessageW(
                     hDlg,
                     (ico1 as i32),
-                    STM_SETIMAGE as UINT,
-                    IMAGE_ICON as WPARAM,
+                    STM_SETIMAGE,
+                    (IMAGE_ICON) as WPARAM,
                     (*PrintStructures).hPortraitIcon as LPARAM,
                 );
             }
         }
         rad2 => {
-            if ((*lppd).Flags & PD_PRINTSETUP) != 0 {
+            if ((*lppd).Flags & PD_PRINTSETUP as DWORD) != 0 {
                 (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation =
-                    DMORIENT_LANDSCAPE as ::core::ffi::c_short;
+                    DMORIENT_LANDSCAPE as c_short;
                 SendDlgItemMessageW(
                     hDlg,
                     (ico1 as i32),
-                    STM_SETIMAGE as UINT,
-                    IMAGE_ICON as WPARAM,
+                    STM_SETIMAGE,
+                    (IMAGE_ICON) as WPARAM,
                     (*PrintStructures).hLandscapeIcon as LPARAM,
                 );
             }
         }
         cmb1 => {
-            if PrinterComboID == (LOWORD!(wParam) as UINT) {
+            if PrinterComboID != LOWORD!(wParam) as UINT {
+            } else {
                 do_cmb4 = true;
             }
         }
@@ -3229,7 +3252,7 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
             let Sel: DWORD = SendDlgItemMessageW(
                 hDlg,
                 (cmb2 as i32),
-                CB_GETCURSEL as UINT,
+                CB_GETCURSEL,
                 0 as WPARAM,
                 0 as LPARAM,
             ) as DWORD;
@@ -3237,14 +3260,14 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
                 (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmPaperSize = SendDlgItemMessageW(
                     hDlg,
                     (cmb2 as i32),
-                    CB_GETITEMDATA as UINT,
+                    CB_GETITEMDATA,
                     Sel as WPARAM,
                     0 as LPARAM,
-                ) as ::core::ffi::c_short;
+                ) as c_short;
                 GetDlgItemTextW(
                     hDlg,
                     (cmb2 as i32),
-                    core::ptr::addr_of_mut!((*lpdm).dmFormName) as LPWSTR,
+                    (*lpdm).dmFormName.as_mut_ptr(),
                     (CCHFORMNAME as i32),
                 );
             }
@@ -3253,7 +3276,7 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
             let Sel_0: DWORD = SendDlgItemMessageW(
                 hDlg,
                 (cmb3 as i32),
-                CB_GETCURSEL as UINT,
+                CB_GETCURSEL,
                 0 as WPARAM,
                 0 as LPARAM,
             ) as DWORD;
@@ -3261,39 +3284,41 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
                 (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmDefaultSource = SendDlgItemMessageW(
                     hDlg,
                     (cmb3 as i32),
-                    CB_GETITEMDATA as UINT,
+                    CB_GETITEMDATA,
                     Sel_0 as WPARAM,
                     0 as LPARAM,
-                ) as ::core::ffi::c_short;
+                ) as c_short;
             }
         }
         _ => {}
     }
+
     if do_cmb4 {
-        if (HIWORD!(wParam) as ::core::ffi::c_int) == (CBN_SELCHANGE as i32) {
-            let mut PrinterName: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
+        if HIWORD!(wParam) as ::core::ffi::c_int == (CBN_SELCHANGE as i32) {
+            let PrinterName: *mut WCHAR;
             let index: INT = SendDlgItemMessageW(
                 hDlg,
                 LOWORD!(wParam) as ::core::ffi::c_int,
-                CB_GETCURSEL as UINT,
+                CB_GETCURSEL,
                 0 as WPARAM,
                 0 as LPARAM,
             ) as INT;
             let length: INT = SendDlgItemMessageW(
                 hDlg,
                 LOWORD!(wParam) as ::core::ffi::c_int,
-                CB_GETLBTEXTLEN as UINT,
+                CB_GETLBTEXTLEN,
                 index as WPARAM,
                 0 as LPARAM,
             ) as INT;
+
             PrinterName = malloc(
-                (core::mem::size_of::<WCHAR>() as size_t)
+                (::core::mem::size_of::<WCHAR>() as size_t)
                     .wrapping_mul((length + 1) as size_t),
             ) as *mut WCHAR;
             SendDlgItemMessageW(
                 hDlg,
                 LOWORD!(wParam) as ::core::ffi::c_int,
-                CB_GETLBTEXT as UINT,
+                CB_GETLBTEXT,
                 index as WPARAM,
                 PrinterName as LPARAM,
             );
@@ -3301,7 +3326,8 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
             free(PrinterName as *mut ::core::ffi::c_void);
         }
     }
-    if ((*lppd).Flags & PD_PRINTSETUP) != 0 {
+
+    if ((*lppd).Flags & PD_PRINTSETUP as DWORD) != 0 {
         match (LOWORD!(wParam) as ::core::ffi::c_int) as u32 {
             rad1 | rad2 => {
                 if IsDlgButtonChecked(hDlg, (rad1 as i32)) == BST_CHECKED as UINT {
@@ -3310,19 +3336,19 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
                         != (DMORIENT_PORTRAIT as i32)
                     {
                         (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation =
-                            DMORIENT_PORTRAIT as ::core::ffi::c_short;
+                            DMORIENT_PORTRAIT as c_short;
                         SendDlgItemMessageW(
                             hDlg,
                             (stc10 as i32),
-                            STM_SETIMAGE as UINT,
-                            IMAGE_ICON as WPARAM,
+                            STM_SETIMAGE,
+                            (IMAGE_ICON) as WPARAM,
                             (*PrintStructures).hPortraitIcon as LPARAM,
                         );
                         SendDlgItemMessageW(
                             hDlg,
                             (ico1 as i32),
-                            STM_SETIMAGE as UINT,
-                            IMAGE_ICON as WPARAM,
+                            STM_SETIMAGE,
+                            (IMAGE_ICON) as WPARAM,
                             (*PrintStructures).hPortraitIcon as LPARAM,
                         );
                     }
@@ -3332,19 +3358,19 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
                         != (DMORIENT_LANDSCAPE as i32)
                     {
                         (*lpdm).__bindgen_anon_1.__bindgen_anon_1.dmOrientation =
-                            DMORIENT_LANDSCAPE as ::core::ffi::c_short;
+                            DMORIENT_LANDSCAPE as c_short;
                         SendDlgItemMessageW(
                             hDlg,
                             (stc10 as i32),
-                            STM_SETIMAGE as UINT,
-                            IMAGE_ICON as WPARAM,
+                            STM_SETIMAGE,
+                            (IMAGE_ICON) as WPARAM,
                             (*PrintStructures).hLandscapeIcon as LPARAM,
                         );
                         SendDlgItemMessageW(
                             hDlg,
                             (ico1 as i32),
-                            STM_SETIMAGE as UINT,
-                            IMAGE_ICON as WPARAM,
+                            STM_SETIMAGE,
+                            (IMAGE_ICON) as WPARAM,
                             (*PrintStructures).hLandscapeIcon as LPARAM,
                         );
                     }
@@ -3353,6 +3379,8 @@ unsafe extern "C" fn PRINTDLG_WMCommandW(
             _ => {}
         }
     }
+
+    GlobalUnlock((*lppd).hDevMode);
     return FALSE as LRESULT;
 }
 
@@ -3637,49 +3665,31 @@ unsafe extern "C" fn PRINTDLG_CreateDCW(mut lppd: LPPRINTDLGW) -> BOOL {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PrintDlgA(mut lppd: LPPRINTDLGA) -> BOOL {
-    let mut bRet: BOOL = (FALSE as i32);
-    let mut ptr: LPVOID = core::ptr::null_mut();
-    let mut hInst: HINSTANCE = core::ptr::null_mut();
+pub unsafe extern "system" fn PrintDlgA(lppd: LPPRINTDLGA) -> BOOL {
+    let mut bRet: BOOL = FALSE;
+    let mut ptr: LPVOID;
+    let mut hInst: HINSTANCE;
 
     if lppd.is_null() {
         COMDLG32_SetCommDlgExtendedError(CDERR_INITIALIZATION);
-        return (FALSE) as BOOL;
+        return FALSE;
     }
 
     if ((TRACE_ON!(__wine_dbch_commdlg)) != 0) {
-        let mut flagstr: [::core::ffi::c_char; 1000] = [0; 1000];
+        let mut flagstr: [core::ffi::c_char; 1000] = [0; 1000];
         let mut pflag: *const pd_flags = core::ptr::addr_of!(pd_flags) as *const pd_flags;
         while !(*pflag).name.is_null() {
             if ((*lppd).Flags & (*pflag).flag) != 0 {
-                strcat(
-                    core::ptr::addr_of_mut!(flagstr) as *mut ::core::ffi::c_char,
-                    (*pflag).name as *const ::core::ffi::c_char,
-                );
+                strcat(flagstr.as_mut_ptr(), (*pflag).name);
             }
             pflag = pflag.offset(1);
         }
-        TRACE!(
-            "(%p): hwndOwner = %p, hDevMode = %p, hDevNames = %p\npp. %d-%d, min p %d, max p %d, copies %d, hinst %p\nflags %08lx (%s)\n",
-            lppd,
-            (*lppd).hwndOwner,
-            (*lppd).hDevMode,
-            (*lppd).hDevNames,
-            (*lppd).nFromPage as ::core::ffi::c_int,
-            (*lppd).nToPage as ::core::ffi::c_int,
-            (*lppd).nMinPage as ::core::ffi::c_int,
-            (*lppd).nMaxPage as ::core::ffi::c_int,
-            (*lppd).nCopies as ::core::ffi::c_int,
-            (*lppd).hInstance,
-            (*lppd).Flags,
-            core::ptr::addr_of_mut!(flagstr) as *mut ::core::ffi::c_char,
-        );
     }
 
     if (*lppd).lStructSize as usize != core::mem::size_of::<PRINTDLGA>() {
-        WARN!("structure size failure!!!\n");
+        WARN!(b"structure size failure!!!\n\0".as_ptr() as PCHAR);
         COMDLG32_SetCommDlgExtendedError(CDERR_STRUCTSIZE);
-        return (FALSE) as BOOL;
+        return FALSE;
     }
 
     if ((*lppd).Flags & PD_RETURNDEFAULT) != 0 {
@@ -3689,14 +3699,14 @@ pub unsafe extern "system" fn PrintDlgA(mut lppd: LPPRINTDLGA) -> BOOL {
         let mut needed: DWORD = 0;
 
         if !(*lppd).hDevMode.is_null() || !(*lppd).hDevNames.is_null() {
-            WARN!("hDevMode or hDevNames non-zero for PD_RETURNDEFAULT\n");
+            WARN!(b"hDevMode or hDevNames non-zero for PD_RETURNDEFAULT\n\0".as_ptr() as PCHAR);
             COMDLG32_SetCommDlgExtendedError(PDERR_RETDEFFAILURE);
-            return (FALSE) as BOOL;
+            return FALSE;
         }
         if PRINTDLG_OpenDefaultPrinter(core::ptr::addr_of_mut!(hprn)) == 0 {
-            WARN!("Can't find default printer\n");
+            WARN!(b"Can't find default printer\n\0".as_ptr() as PCHAR);
             COMDLG32_SetCommDlgExtendedError(PDERR_NODEFAULTPRN);
-            return (FALSE) as BOOL;
+            return FALSE;
         }
 
         GetPrinterA(
@@ -3706,7 +3716,7 @@ pub unsafe extern "system" fn PrintDlgA(mut lppd: LPPRINTDLGA) -> BOOL {
             0,
             core::ptr::addr_of_mut!(needed),
         );
-        pbuf = malloc(needed as usize) as *mut PRINTER_INFO_2A;
+        pbuf = malloc(needed as size_t) as *mut PRINTER_INFO_2A;
         GetPrinterA(
             hprn,
             2,
@@ -3723,7 +3733,7 @@ pub unsafe extern "system" fn PrintDlgA(mut lppd: LPPRINTDLGA) -> BOOL {
             0,
             core::ptr::addr_of_mut!(needed),
         );
-        dbuf = malloc(needed as usize) as *mut DRIVER_INFO_3A;
+        dbuf = malloc(needed as size_t) as *mut DRIVER_INFO_3A;
         if GetPrinterDriverA(
             hprn,
             core::ptr::null_mut(),
@@ -3734,57 +3744,57 @@ pub unsafe extern "system" fn PrintDlgA(mut lppd: LPPRINTDLGA) -> BOOL {
         ) == 0
         {
             ERR!(
-                "GetPrinterDriverA failed, le %ld, fix your config for printer %s!\n",
+                b"GetPrinterDriverA failed, le %ld, fix your config for printer %s!\n\0".as_ptr() as PCHAR,
                 GetLastError(),
                 (*pbuf).pPrinterName,
             );
-            free(dbuf as *mut ::core::ffi::c_void);
-            free(pbuf as *mut ::core::ffi::c_void);
+            free(dbuf as *mut core::ffi::c_void);
+            free(pbuf as *mut core::ffi::c_void);
             COMDLG32_SetCommDlgExtendedError(PDERR_RETDEFFAILURE);
-            return (FALSE) as BOOL;
+            return FALSE;
         }
         ClosePrinter(hprn);
 
         PRINTDLG_CreateDevNames(
             core::ptr::addr_of_mut!((*lppd).hDevNames),
-            (*dbuf).pDriverPath as *const ::core::ffi::c_char,
-            (*pbuf).pPrinterName as *const ::core::ffi::c_char,
-            (*pbuf).pPortName as *const ::core::ffi::c_char,
+            (*dbuf).pDriverPath as *const core::ffi::c_char,
+            (*pbuf).pPrinterName as *const core::ffi::c_char,
+            (*pbuf).pPortName as *const core::ffi::c_char,
         );
         (*lppd).hDevMode = GlobalAlloc(
             GMEM_MOVEABLE as UINT,
-            ((*(*pbuf).pDevMode).dmSize as ::core::ffi::c_int
-                + (*(*pbuf).pDevMode).dmDriverExtra as ::core::ffi::c_int) as SIZE_T,
+            (((*(*pbuf).pDevMode).dmSize as core::ffi::c_int)
+                + ((*(*pbuf).pDevMode).dmDriverExtra as core::ffi::c_int)) as SIZE_T,
         );
         ptr = GlobalLock((*lppd).hDevMode);
         memcpy(
-            ptr as *mut ::core::ffi::c_void,
-            (*pbuf).pDevMode as *const ::core::ffi::c_void,
-            ((*(*pbuf).pDevMode).dmSize as ::core::ffi::c_int
-                + (*(*pbuf).pDevMode).dmDriverExtra as ::core::ffi::c_int) as usize,
+            ptr,
+            (*pbuf).pDevMode as *const core::ffi::c_void,
+            (((*(*pbuf).pDevMode).dmSize as core::ffi::c_int)
+                + ((*(*pbuf).pDevMode).dmDriverExtra as core::ffi::c_int)) as size_t,
         );
         GlobalUnlock((*lppd).hDevMode);
-        free(pbuf as *mut ::core::ffi::c_void);
-        free(dbuf as *mut ::core::ffi::c_void);
-        bRet = (TRUE as i32);
+        free(pbuf as *mut core::ffi::c_void);
+        free(dbuf as *mut core::ffi::c_void);
+        bRet = TRUE;
     } else {
-        let mut hDlgTmpl: HGLOBAL = core::ptr::null_mut();
-        let mut PrintStructures: *mut PRINT_PTRA = core::ptr::null_mut();
+        let mut hDlgTmpl: HGLOBAL;
+        let mut PrintStructures: *mut PRINT_PTRA;
 
         hDlgTmpl = PRINTDLG_GetDlgTemplateA(lppd as *const PRINTDLGA);
         if hDlgTmpl.is_null() {
             COMDLG32_SetCommDlgExtendedError(CDERR_LOADRESFAILURE);
-            return (FALSE) as BOOL;
+            return FALSE;
         }
-        ptr = LockResource(hDlgTmpl) as LPVOID;
+        ptr = LockResource(hDlgTmpl);
         if ptr.is_null() {
             COMDLG32_SetCommDlgExtendedError(CDERR_LOADRESFAILURE);
             return FALSE;
         }
 
         PrintStructures = calloc(
-            (1 as usize) as _,
-            (core::mem::size_of::<PRINT_PTRA>()) as _,
+            (1 as size_t) as _,
+            (core::mem::size_of::<PRINT_PTRA>() as size_t) as _,
         ) as *mut PRINT_PTRA;
         (*PrintStructures).lpPrintDlg = lppd;
 
@@ -3795,80 +3805,53 @@ pub unsafe extern "system" fn PrintDlgA(mut lppd: LPPRINTDLGA) -> BOOL {
         bRet = (0
             < DialogBoxIndirectParamA(
                 hInst,
-                ptr as LPCDLGTEMPLATE,
+                (ptr).cast_const().cast(),
                 (*lppd).hwndOwner,
-                Some(PrintDlgProcA as unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> INT_PTR),
+                Some(PrintDlgProcA),
                 PrintStructures as LPARAM,
             )) as BOOL;
 
         if bRet != 0 {
-            let mut lpdm: *mut DEVMODEA = (*PrintStructures).lpDevMode as *mut DEVMODEA;
-            let mut lpdmReturn: *mut DEVMODEA = core::ptr::null_mut();
-            let mut pi: *mut PRINTER_INFO_2A = (*PrintStructures).lpPrinterInfo as *mut PRINTER_INFO_2A;
-            let mut di: *mut DRIVER_INFO_3A = (*PrintStructures).lpDriverInfo as *mut DRIVER_INFO_3A;
-
-            if (*lppd).hDevMode as usize == 0 as usize {
-                (*lppd).hDevMode = GlobalAlloc(
-                    GMEM_MOVEABLE as UINT,
-                    ((*lpdm).dmSize as ::core::ffi::c_int
-                        + (*lpdm).dmDriverExtra as ::core::ffi::c_int) as SIZE_T,
-                );
-            } else {
-                (*lppd).hDevMode = GlobalReAlloc(
-                    (*lppd).hDevMode,
-                    ((*lpdm).dmSize as ::core::ffi::c_int
-                        + (*lpdm).dmDriverExtra as ::core::ffi::c_int) as SIZE_T,
-                    GMEM_MOVEABLE as UINT,
-                );
-            }
-            lpdmReturn = GlobalLock((*lppd).hDevMode) as *mut DEVMODEA;
-            memcpy(
-                lpdmReturn as *mut ::core::ffi::c_void,
-                lpdm as *const ::core::ffi::c_void,
-                ((*lpdm).dmSize as ::core::ffi::c_int
-                    + (*lpdm).dmDriverExtra as ::core::ffi::c_int) as usize,
-            );
+            let mut pi: *mut PRINTER_INFO_2A = (*PrintStructures).lpPrinterInfo;
+            let mut di: *mut DRIVER_INFO_3A = (*PrintStructures).lpDriverInfo;
 
             PRINTDLG_CreateDevNames(
                 core::ptr::addr_of_mut!((*lppd).hDevNames),
-                (*di).pDriverPath as *const ::core::ffi::c_char,
-                (*pi).pPrinterName as *const ::core::ffi::c_char,
-                (*pi).pPortName as *const ::core::ffi::c_char,
+                (*di).pDriverPath as *const core::ffi::c_char,
+                (*pi).pPrinterName as *const core::ffi::c_char,
+                (*pi).pPortName as *const core::ffi::c_char,
             );
             GlobalUnlock((*lppd).hDevMode);
         }
-        free((*PrintStructures).lpDevMode as *mut ::core::ffi::c_void);
-        free((*PrintStructures).lpPrinterInfo as *mut ::core::ffi::c_void);
-        free((*PrintStructures).lpDriverInfo as *mut ::core::ffi::c_void);
-        free(PrintStructures as *mut ::core::ffi::c_void);
+        free((*PrintStructures).lpPrinterInfo as *mut core::ffi::c_void);
+        free((*PrintStructures).lpDriverInfo as *mut core::ffi::c_void);
+        free(PrintStructures as *mut core::ffi::c_void);
     }
-
     if bRet != 0
-        && (((*lppd).Flags & PD_RETURNDC) != 0 || ((*lppd).Flags & PD_RETURNIC) != 0)
+        && (((*lppd).Flags & PD_RETURNDC) != 0
+            || ((*lppd).Flags & PD_RETURNIC) != 0)
     {
         bRet = PRINTDLG_CreateDCA(lppd);
     }
 
-    if ((TRACE_ON!(__wine_dbch_commdlg)) != 0) {
-        TRACE!("exit! (%d)\n", bRet);
-    }
     return bRet;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn PrintDlgW(lppd: LPPRINTDLGW) -> BOOL {
-    let mut bRet: BOOL = (FALSE as i32);
-    let mut ptr: LPVOID = core::ptr::null_mut();
-    let mut hInst: HINSTANCE = core::ptr::null_mut();
+    let mut bRet: BOOL = FALSE as BOOL;
+    let mut ptr: LPVOID;
+    let mut hInst: HINSTANCE;
 
     if lppd.is_null() {
-        COMDLG32_SetCommDlgExtendedError(CDERR_INITIALIZATION);
-        return (FALSE) as BOOL;
+        COMDLG32_SetCommDlgExtendedError(CDERR_INITIALIZATION as DWORD);
+        return FALSE as BOOL;
     }
 
     if ((TRACE_ON!(__wine_dbch_commdlg)) != 0) {
-        let mut flagstr: [::core::ffi::c_char; 1000] = [0; 1000];
-        let mut pflag: *const pd_flags = core::ptr::addr_of!(pd_flags) as *const pd_flags;
+        let mut flagstr: [c_char; 1000 as usize] =
+            [0 as c_char; 1000 as usize];
+        let mut pflag: *const pd_flags = &raw const pd_flags as *const pd_flags;
         while !(*pflag).name.is_null() {
             if ((*lppd).Flags & (*pflag).flag) != 0 {
                 strcat(flagstr.as_mut_ptr(), (*pflag).name);
@@ -3877,208 +3860,166 @@ pub unsafe extern "system" fn PrintDlgW(lppd: LPPRINTDLGW) -> BOOL {
         }
     }
 
-    if (*lppd).lStructSize != core::mem::size_of::<PRINTDLGW>() as DWORD {
-        WARN!("structure size failure!!!\n");
-        COMDLG32_SetCommDlgExtendedError(CDERR_STRUCTSIZE);
-        return (FALSE) as BOOL;
+    if (*lppd).lStructSize as usize != core::mem::size_of::<PRINTDLGW>() as usize {
+        WARN!(b"structure size failure!!!\n\0".as_ptr() as LPCSTR);
+        COMDLG32_SetCommDlgExtendedError(CDERR_STRUCTSIZE as DWORD);
+        return FALSE as BOOL;
     }
 
-    if ((*lppd).Flags & PD_RETURNDEFAULT) != 0 {
-        let mut pbuf: *mut PRINTER_INFO_2W = core::ptr::null_mut();
-        let mut dbuf: *mut DRIVER_INFO_3W = core::ptr::null_mut();
+    if ((*lppd).Flags & (PD_RETURNDEFAULT as DWORD)) != 0 {
+        let mut pbuf: *mut PRINTER_INFO_2W;
+        let mut dbuf: *mut DRIVER_INFO_3W;
         let mut hprn: HANDLE = core::ptr::null_mut();
         let mut needed: DWORD = 0;
 
         if !(*lppd).hDevMode.is_null() || !(*lppd).hDevNames.is_null() {
-            WARN!("hDevMode or hDevNames non-zero for PD_RETURNDEFAULT\n");
-            COMDLG32_SetCommDlgExtendedError(PDERR_RETDEFFAILURE);
-            return (FALSE) as BOOL;
+            WARN!(b"hDevMode or hDevNames non-zero for PD_RETURNDEFAULT\n\0".as_ptr() as LPCSTR);
+            COMDLG32_SetCommDlgExtendedError(PDERR_RETDEFFAILURE as DWORD);
+            return FALSE as BOOL;
         }
-        if PRINTDLG_OpenDefaultPrinter(core::ptr::addr_of_mut!(hprn)) == 0 {
-            WARN!("Can't find default printer\n");
-            COMDLG32_SetCommDlgExtendedError(PDERR_NODEFAULTPRN);
-            return (FALSE) as BOOL;
+        if PRINTDLG_OpenDefaultPrinter(&mut hprn) == 0 {
+            WARN!(b"Can't find default printer\n\0".as_ptr() as LPCSTR);
+            COMDLG32_SetCommDlgExtendedError(PDERR_NODEFAULTPRN as DWORD);
+            return FALSE as BOOL;
         }
 
         GetPrinterW(
             hprn,
-            2,
+            2 as DWORD,
             core::ptr::null_mut(),
-            0,
-            core::ptr::addr_of_mut!(needed),
+            0 as DWORD,
+            &mut needed,
         );
         pbuf = malloc(needed as size_t) as *mut PRINTER_INFO_2W;
         GetPrinterW(
             hprn,
-            2,
+            2 as DWORD,
             pbuf as LPBYTE,
             needed,
-            core::ptr::addr_of_mut!(needed),
+            &mut needed,
         );
 
         GetPrinterDriverW(
             hprn,
             core::ptr::null_mut(),
-            3,
+            3 as DWORD,
             core::ptr::null_mut(),
-            0,
-            core::ptr::addr_of_mut!(needed),
+            0 as DWORD,
+            &mut needed,
         );
         dbuf = malloc(needed as size_t) as *mut DRIVER_INFO_3W;
         if GetPrinterDriverW(
             hprn,
             core::ptr::null_mut(),
-            3,
+            3 as DWORD,
             dbuf as LPBYTE,
             needed,
-            core::ptr::addr_of_mut!(needed),
+            &mut needed,
         ) == 0
         {
             ERR!(
-                "GetPrinterDriverA failed, le %ld, fix your config for printer %s!\n",
+                b"GetPrinterDriverA failed, le %ld, fix your config for printer %s!\n\0".as_ptr()
+                    as LPCSTR,
                 GetLastError(),
-                debugstr_w((*pbuf).pPrinterName as *const WCHAR)
+                debugstr_w((*pbuf).pPrinterName as *const WCHAR),
             );
-            free(dbuf as *mut ::core::ffi::c_void);
-            free(pbuf as *mut ::core::ffi::c_void);
-            COMDLG32_SetCommDlgExtendedError(PDERR_RETDEFFAILURE);
-            return (FALSE) as BOOL;
+            free(dbuf as *mut c_void);
+            free(pbuf as *mut c_void);
+            COMDLG32_SetCommDlgExtendedError(PDERR_RETDEFFAILURE as DWORD);
+            return FALSE as BOOL;
         }
         ClosePrinter(hprn);
 
         PRINTDLG_CreateDevNamesW(
-            core::ptr::addr_of_mut!((*lppd).hDevNames),
+            &raw mut (*lppd).hDevNames,
             (*dbuf).pDriverPath as LPCWSTR,
             (*pbuf).pPrinterName as LPCWSTR,
             (*pbuf).pPortName as LPCWSTR,
         );
         (*lppd).hDevMode = GlobalAlloc(
-            GMEM_MOVEABLE,
-            ((*(*pbuf).pDevMode).dmSize as ::core::ffi::c_int
-                + (*(*pbuf).pDevMode).dmDriverExtra as ::core::ffi::c_int) as SIZE_T,
+            GMEM_MOVEABLE as UINT,
+            ((*(*pbuf).pDevMode).dmSize as i32 + (*(*pbuf).pDevMode).dmDriverExtra as i32)
+                as SIZE_T,
         );
         ptr = GlobalLock((*lppd).hDevMode);
         memcpy(
-            ptr as *mut ::core::ffi::c_void,
-            (*pbuf).pDevMode as *const ::core::ffi::c_void,
-            ((*(*pbuf).pDevMode).dmSize as ::core::ffi::c_int
-                + (*(*pbuf).pDevMode).dmDriverExtra as ::core::ffi::c_int) as size_t,
+            ptr,
+            (*pbuf).pDevMode as *const c_void,
+            ((*(*pbuf).pDevMode).dmSize as i32 + (*(*pbuf).pDevMode).dmDriverExtra as i32)
+                as size_t,
         );
         GlobalUnlock((*lppd).hDevMode);
-        free(pbuf as *mut ::core::ffi::c_void);
-        free(dbuf as *mut ::core::ffi::c_void);
-        bRet = (TRUE as i32);
+        free(pbuf as *mut c_void);
+        free(dbuf as *mut c_void);
+        bRet = TRUE as BOOL;
     } else {
-        let mut hDlgTmpl: HGLOBAL = core::ptr::null_mut();
-        let mut PrintStructures: *mut PRINT_PTRW = core::ptr::null_mut();
+        let mut hDlgTmpl: HGLOBAL;
+        let mut PrintStructures: *mut PRINT_PTRW;
 
-        /* load Dialog resources,
-         * depending on Flags indicates Print32 or Print32_setup dialog
-         */
         hDlgTmpl = PRINTDLG_GetDlgTemplateW(lppd as *const PRINTDLGW);
         if hDlgTmpl.is_null() {
-            COMDLG32_SetCommDlgExtendedError(CDERR_LOADRESFAILURE);
-            return (FALSE) as BOOL;
+            COMDLG32_SetCommDlgExtendedError(CDERR_LOADRESFAILURE as DWORD);
+            return FALSE as BOOL;
         }
         ptr = LockResource(hDlgTmpl) as LPVOID;
         if ptr.is_null() {
-            COMDLG32_SetCommDlgExtendedError(CDERR_LOADRESFAILURE);
-            return FALSE;
+            COMDLG32_SetCommDlgExtendedError(CDERR_LOADRESFAILURE as DWORD);
+            return FALSE as BOOL;
         }
 
         PrintStructures = calloc(
-            1,
+            (1 as size_t) as _,
             (core::mem::size_of::<PRINT_PTRW>() as size_t) as _,
         ) as *mut PRINT_PTRW;
         (*PrintStructures).lpPrintDlg = lppd;
 
-        /* and create & process the dialog .
-         * -1 is failure, 0 is broken hwnd, everything else is ok.
-         */
         hInst = COMDLG32_hInstance;
-        if ((*lppd).Flags & (PD_ENABLESETUPTEMPLATE | PD_ENABLEPRINTTEMPLATE)) != 0 {
+        if ((*lppd).Flags & ((PD_ENABLESETUPTEMPLATE | PD_ENABLEPRINTTEMPLATE) as DWORD)) != 0 {
             hInst = (*lppd).hInstance;
         }
-        bRet = (0
+        bRet = ((0 as INT_PTR)
             < DialogBoxIndirectParamW(
                 hInst,
                 ptr as LPCDLGTEMPLATE,
                 (*lppd).hwndOwner,
                 Some(PrintDlgProcW),
                 PrintStructures as LPARAM,
-            )) as ::core::ffi::c_int as BOOL;
+            )) as i32 as BOOL;
 
         if bRet != 0 {
-            let mut lpdm: *mut DEVMODEW = (*PrintStructures).lpDevMode as *mut DEVMODEW;
-            let mut lpdmReturn: *mut DEVMODEW = core::ptr::null_mut();
-            let mut pi: *mut PRINTER_INFO_2W = (*PrintStructures).lpPrinterInfo as *mut PRINTER_INFO_2W;
-            let mut di: *mut DRIVER_INFO_3W = (*PrintStructures).lpDriverInfo as *mut DRIVER_INFO_3W;
+            let pi: *mut PRINTER_INFO_2W = (*PrintStructures).lpPrinterInfo as *mut PRINTER_INFO_2W;
+            let di: *mut DRIVER_INFO_3W = (*PrintStructures).lpDriverInfo as *mut DRIVER_INFO_3W;
 
-            if (*lppd).hDevMode == core::ptr::null_mut() {
-                (*lppd).hDevMode = GlobalAlloc(
-                    GMEM_MOVEABLE,
-                    ((*lpdm).dmSize as ::core::ffi::c_int
-                        + (*lpdm).dmDriverExtra as ::core::ffi::c_int) as SIZE_T,
-                );
-            } else {
-                let mut locks: WORD = 0;
-                locks = (GlobalFlags((*lppd).hDevMode) & GMEM_LOCKCOUNT) as WORD;
+            if (*lppd).hDevNames != 0 as HGLOBAL {
+                let mut locks: WORD;
+                locks = (GlobalFlags((*lppd).hDevNames)
+                    & (GMEM_LOCKCOUNT as UINT)) as WORD;
                 if locks != 0 {
-                    WARN!("hDevMode has %d locks on it. Unlocking it now\n", locks as ::core::ffi::c_int);
-                    loop {
-                        let fresh15 = locks;
+                    WARN!(
+                        b"hDevNames has %d locks on it. Unlocking it now\n\0".as_ptr() as LPCSTR,
+                        locks as i32,
+                    );
+                    while locks != 0 {
                         locks = locks.wrapping_sub(1);
-                        if !(fresh15 != 0) {
-                            break;
-                        }
-                        GlobalUnlock((*lppd).hDevMode);
-                    }
-                }
-                (*lppd).hDevMode = GlobalReAlloc(
-                    (*lppd).hDevMode,
-                    ((*lpdm).dmSize as ::core::ffi::c_int
-                        + (*lpdm).dmDriverExtra as ::core::ffi::c_int) as SIZE_T,
-                    GMEM_MOVEABLE,
-                );
-            }
-            lpdmReturn = GlobalLock((*lppd).hDevMode) as *mut DEVMODEW;
-            memcpy(
-                lpdmReturn as *mut ::core::ffi::c_void,
-                lpdm as *const ::core::ffi::c_void,
-                ((*lpdm).dmSize as ::core::ffi::c_int + (*lpdm).dmDriverExtra as ::core::ffi::c_int)
-                    as size_t,
-            );
-
-            if (*lppd).hDevNames != core::ptr::null_mut() {
-                let mut locks_0: WORD = 0;
-                locks_0 = (GlobalFlags((*lppd).hDevNames) & GMEM_LOCKCOUNT) as WORD;
-                if locks_0 != 0 {
-                    WARN!("hDevNames has %d locks on it. Unlocking it now\n", locks_0 as ::core::ffi::c_int);
-                    loop {
-                        let fresh16 = locks_0;
-                        locks_0 = locks_0.wrapping_sub(1);
-                        if !(fresh16 != 0) {
-                            break;
-                        }
                         GlobalUnlock((*lppd).hDevNames);
                     }
                 }
             }
             PRINTDLG_CreateDevNamesW(
-                core::ptr::addr_of_mut!((*lppd).hDevNames),
+                &raw mut (*lppd).hDevNames,
                 (*di).pDriverPath as LPCWSTR,
                 (*pi).pPrinterName as LPCWSTR,
                 (*pi).pPortName as LPCWSTR,
             );
             GlobalUnlock((*lppd).hDevMode);
         }
-        free((*PrintStructures).lpDevMode as *mut ::core::ffi::c_void);
-        free((*PrintStructures).lpPrinterInfo as *mut ::core::ffi::c_void);
-        free((*PrintStructures).lpDriverInfo as *mut ::core::ffi::c_void);
-        free(PrintStructures as *mut ::core::ffi::c_void);
+        free((*PrintStructures).lpPrinterInfo as *mut c_void);
+        free((*PrintStructures).lpDriverInfo as *mut c_void);
+        free(PrintStructures as *mut c_void);
     }
     if bRet != 0
-        && (((*lppd).Flags & PD_RETURNDC) != 0 || ((*lppd).Flags & PD_RETURNIC) != 0)
+        && (((*lppd).Flags & (PD_RETURNDC as DWORD)) != 0
+            || ((*lppd).Flags & (PD_RETURNIC as DWORD)) != 0)
     {
         bRet = PRINTDLG_CreateDCW(lppd);
     }
@@ -5727,21 +5668,15 @@ unsafe extern "C" fn pdlg_to_pdlgex(pdlg: *const PRINTDLGW, pdlgex: *mut PRINTDL
     (*pdlgex).hDevMode = (*pdlg).hDevMode;
     (*pdlgex).hDevNames = (*pdlg).hDevNames;
     (*pdlgex).hDC = (*pdlg).hDC;
-    if ((*pdlgex).Flags & (PD_NOPAGENUMS as DWORD)) == 0
-        && (*pdlgex).nPageRanges != 0
+    (*pdlgex).Flags = (*pdlg).Flags;
+    if ((*pdlgex).Flags & PD_PAGENUMS) != 0
+        && (*pdlgex).nMaxPageRanges != 0
         && !(*pdlgex).lpPageRanges.is_null()
     {
-        (*(*pdlgex)
-            .lpPageRanges
-            .offset(0 as isize))
-        .nFromPage = (*pdlg).nFromPage as DWORD;
-        (*(*pdlgex)
-            .lpPageRanges
-            .offset(0 as isize))
-        .nToPage = (*pdlg).nToPage as DWORD;
+        (*pdlgex).nPageRanges = 1;
+        (*(*pdlgex).lpPageRanges.add(0 as usize)).nFromPage = (*pdlg).nFromPage as DWORD;
+        (*(*pdlgex).lpPageRanges.add(0 as usize)).nToPage = (*pdlg).nToPage as DWORD;
     }
-    (*pdlgex).nMinPage = (*pdlg).nMinPage as DWORD;
-    (*pdlgex).nMaxPage = (*pdlg).nMaxPage as DWORD;
     (*pdlgex).nCopies = (*pdlg).nCopies as DWORD;
 }
 

@@ -43,7 +43,7 @@ static GLenum get_texture_view_target(const struct wined3d_gl_info *gl_info,
     }
     view_types[] =
     {
-        {GL_TEXTURE_CUBE_MAP,  0, GL_TEXTURE_CUBE_MAP},
+        {GL_TEXTURE_CUBE_MAP,  WINED3D_VIEW_TEXTURE_CUBE, GL_TEXTURE_CUBE_MAP},
         {GL_TEXTURE_3D,        0, GL_TEXTURE_3D},
 
         {GL_TEXTURE_2D,       0,                          GL_TEXTURE_2D},
@@ -81,11 +81,28 @@ static GLenum get_texture_view_target(const struct wined3d_gl_info *gl_info,
     return texture_gl->target;
 }
 
+static bool find_format_plane_idx(const struct wined3d_format *resource_format,
+        const struct wined3d_format *plane_format, unsigned int *plane_idx)
+{
+    if (plane_format->typeless_id == resource_format->plane_formats[0]->typeless_id)
+    {
+        *plane_idx = 0;
+        return true;
+    }
+    if (plane_format->typeless_id == resource_format->plane_formats[1]->typeless_id)
+    {
+        *plane_idx = 1;
+        return true;
+    }
+    return false;
+}
+
 static const struct wined3d_format *validate_resource_view(const struct wined3d_view_desc *desc,
         struct wined3d_resource *resource, BOOL mip_slice, BOOL allow_srgb_toggle)
 {
     const struct wined3d_adapter *adapter = resource->device->adapter;
     const struct wined3d_format *format;
+    unsigned int plane_idx;
 
     format = wined3d_get_format(adapter, desc->format_id, resource->bind_flags);
     if (resource->type == WINED3D_RTYPE_BUFFER && (desc->flags & WINED3D_VIEW_BUFFER_RAW))
@@ -138,7 +155,16 @@ static const struct wined3d_format *validate_resource_view(const struct wined3d_
         struct wined3d_texture *texture = texture_from_resource(resource);
         unsigned int depth_or_layer_count;
 
-        if (resource->format->id != format->id && !wined3d_format_is_typeless(resource->format)
+        if (resource->format->attrs & WINED3D_FORMAT_ATTR_PLANAR)
+        {
+            if (!find_format_plane_idx(resource->format, format, &plane_idx))
+            {
+                WARN("Invalid view format %s for planar format %s.\n",
+                        debug_d3dformat(format->id), debug_d3dformat(resource->format->id));
+                return NULL;
+            }
+        }
+        else if (resource->format->id != format->id && !wined3d_format_is_typeless(resource->format)
                 && (!allow_srgb_toggle || !wined3d_formats_are_srgb_variants(resource->format->id, format->id)))
         {
             WARN("Trying to create incompatible view for non typeless format %s.\n",
@@ -176,6 +202,12 @@ static void create_texture_view(struct wined3d_gl_view *view, GLenum view_target
     view_format_gl = wined3d_format_gl(view_format);
     view->target = view_target;
 
+    if (texture_gl->t.resource.format->attrs & WINED3D_FORMAT_ATTR_PLANAR)
+    {
+        FIXME("Planar views are not implemented for OpenGL.\n");
+        return;
+    }
+
     context = context_acquire(texture_gl->t.resource.device, NULL, 0);
     context_gl = wined3d_context_gl(context);
     gl_info = context_gl->gl_info;
@@ -187,7 +219,7 @@ static void create_texture_view(struct wined3d_gl_view *view, GLenum view_target
         return;
     }
 
-    wined3d_texture_gl_prepare_texture(texture_gl, context_gl, FALSE);
+    wined3d_texture_gl_prepare_texture(texture_gl, context_gl, false);
     texture_name = wined3d_texture_gl_get_texture_name(texture_gl, context, FALSE);
 
     level_idx = desc->u.texture.level_idx;
@@ -241,7 +273,9 @@ static void create_texture_view(struct wined3d_gl_view *view, GLenum view_target
     context_release(context);
 }
 
-static void create_buffer_texture(struct wined3d_gl_view *view, struct wined3d_context_gl *context_gl,
+/* Returns false if the view can't be created, in which case the caller must
+ * not add it to buffer->buffer_object->users. */
+static bool create_buffer_texture(struct wined3d_gl_view *view, struct wined3d_context_gl *context_gl,
         struct wined3d_buffer *buffer, const struct wined3d_format_gl *view_format_gl,
         unsigned int offset, unsigned int size)
 {
@@ -251,7 +285,7 @@ static void create_buffer_texture(struct wined3d_gl_view *view, struct wined3d_c
     if (!gl_info->supported[ARB_TEXTURE_BUFFER_OBJECT])
     {
         FIXME("OpenGL implementation does not support buffer textures.\n");
-        return;
+        return false;
     }
 
     wined3d_buffer_load_location(buffer, &context_gl->c, WINED3D_LOCATION_BUFFER);
@@ -262,7 +296,7 @@ static void create_buffer_texture(struct wined3d_gl_view *view, struct wined3d_c
     {
         FIXME("Buffer offset %u is not %u byte aligned.\n",
                 offset, gl_info->limits.texture_buffer_offset_alignment);
-        return;
+        return true;
     }
 
     view->target = GL_TEXTURE_BUFFER;
@@ -286,6 +320,7 @@ static void create_buffer_texture(struct wined3d_gl_view *view, struct wined3d_c
 
     context_invalidate_compute_state(&context_gl->c, STATE_COMPUTE_SHADER_RESOURCE_BINDING);
     context_invalidate_state(&context_gl->c, STATE_GRAPHICS_SHADER_RESOURCE_BINDING);
+    return true;
 }
 
 static void get_buffer_view_range(const struct wined3d_buffer *buffer,
@@ -304,14 +339,15 @@ static void get_buffer_view_range(const struct wined3d_buffer *buffer,
     }
 }
 
-static void create_buffer_view(struct wined3d_gl_view *view, struct wined3d_context *context,
+static bool create_buffer_view(struct wined3d_gl_view *view, struct wined3d_context *context,
         const struct wined3d_view_desc *desc, struct wined3d_buffer *buffer,
         const struct wined3d_format *view_format)
 {
     unsigned int offset, size;
 
     get_buffer_view_range(buffer, desc, view_format, &offset, &size);
-    create_buffer_texture(view, wined3d_context_gl(context), buffer, wined3d_format_gl(view_format), offset, size);
+    return create_buffer_texture(view, wined3d_context_gl(context), buffer,
+            wined3d_format_gl(view_format), offset, size);
 }
 
 static void wined3d_view_invalidate_location(struct wined3d_resource *resource,
@@ -558,6 +594,9 @@ static void wined3d_render_target_view_gl_cs_init(void *object)
     struct wined3d_rendertarget_view_gl *view_gl = object;
     struct wined3d_resource *resource = view_gl->v.resource;
     const struct wined3d_view_desc *desc = &view_gl->v.desc;
+    struct wined3d_texture **back_buffers;
+    struct wined3d_swapchain *swapchain;
+    unsigned int i;
 
     TRACE("view_gl %p.\n", view_gl);
 
@@ -588,13 +627,15 @@ static void wined3d_render_target_view_gl_cs_init(void *object)
                         debug_d3dformat(resource->format->id), debug_d3dformat(view_gl->v.format->id));
                 return;
             }
-            if (texture_gl->t.swapchain && texture_gl->t.swapchain->state.desc.backbuffer_count > 1)
-            {
-                FIXME("Swapchain views not supported.\n");
-                return;
-            }
 
-            create_texture_view(&view_gl->gl_view, texture_gl->target, desc, texture_gl, view_gl->v.format);
+            create_texture_view(&view_gl->gl_view[0], texture_gl->target, desc, texture_gl, view_gl->v.format);
+            for (i = 1; i < view_gl->view_count; ++i)
+            {
+                swapchain = texture_gl->t.swapchain;
+                back_buffers = swapchain->back_buffers;
+                create_texture_view(&view_gl->gl_view[i], texture_gl->target, desc,
+                        wined3d_texture_gl(back_buffers[i]), view_gl->v.format);
+            }
         }
     }
 }
@@ -820,6 +861,13 @@ static VkImageView wined3d_view_vk_create_vk_image_view(struct wined3d_context_v
         if (view_format_vk->f.green_size)
             create_info.subresourceRange.aspectMask |= VK_IMAGE_ASPECT_STENCIL_BIT;
     }
+    else if (resource->format->attrs & WINED3D_FORMAT_ATTR_PLANAR)
+    {
+        unsigned int plane_idx = 0;
+
+        find_format_plane_idx(resource->format, &view_format_vk->f, &plane_idx);
+        create_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_PLANE_0_BIT << plane_idx;
+    }
     else
     {
         create_info.subresourceRange.aspectMask = vk_aspect_mask_from_format(&format_vk->f);
@@ -859,12 +907,15 @@ static void wined3d_render_target_view_vk_cs_init(void *object)
 {
     struct wined3d_rendertarget_view_vk *view_vk = object;
     struct wined3d_view_desc *desc = &view_vk->v.desc;
+    struct wined3d_texture **back_buffers = NULL;
+    struct wined3d_swapchain *swapchain = NULL;
     const struct wined3d_format_vk *format_vk;
     struct wined3d_texture_vk *texture_vk;
     struct wined3d_resource *resource;
     struct wined3d_context *context;
     VkImageUsageFlags vk_usage = 0;
     uint32_t default_flags = 0;
+    unsigned int i;
 
     TRACE("view_vk %p.\n", view_vk);
 
@@ -891,26 +942,37 @@ static void wined3d_render_target_view_vk_cs_init(void *object)
         return;
     }
 
-    if (texture_vk->t.swapchain && texture_vk->t.swapchain->state.desc.backbuffer_count > 1)
-    {
-        FIXME("Swapchain views not supported.\n");
-        return;
-    }
-
     if (resource->bind_flags & WINED3D_BIND_RENDER_TARGET)
         vk_usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (resource->bind_flags & WINED3D_BIND_DEPTH_STENCIL)
         vk_usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
 
     context = context_acquire(resource->device, NULL, 0);
-    view_vk->vk_image_view = wined3d_view_vk_create_vk_image_view(wined3d_context_vk(context),
+
+    view_vk->vk_image_view[0] = wined3d_view_vk_create_vk_image_view(wined3d_context_vk(context),
             desc, texture_vk, format_vk, COLOR_FIXUP_IDENTITY, true, vk_usage);
+    if (!view_vk->vk_image_view[0])
+        goto release;
+
+    TRACE("Created image view 0x%s.\n", wine_dbgstr_longlong(view_vk->vk_image_view[0]));
+
+    for (i = 1; i < view_vk->view_count; ++i)
+    {
+        /* A RTV can only be created on backbuffer 0, not higher buffers. So we don't have to worry
+         * about a start offset here. */
+        swapchain = texture_vk->t.swapchain;
+        back_buffers = swapchain->back_buffers;
+        texture_vk = wined3d_texture_vk(back_buffers[i]);
+        view_vk->vk_image_view[i] = wined3d_view_vk_create_vk_image_view(wined3d_context_vk(context),
+                desc, texture_vk, format_vk, COLOR_FIXUP_IDENTITY, true, vk_usage);
+        if (!view_vk->vk_image_view[i])
+            goto release;
+
+        TRACE("Created image view[%u] 0x%s.\n", i, wine_dbgstr_longlong(view_vk->vk_image_view[i]));
+    }
+
+release:
     context_release(context);
-
-    if (!view_vk->vk_image_view)
-        return;
-
-    TRACE("Created image view 0x%s.\n", wine_dbgstr_longlong(view_vk->vk_image_view));
 }
 
 HRESULT wined3d_rendertarget_view_vk_init(struct wined3d_rendertarget_view_vk *view_vk,
@@ -1024,12 +1086,14 @@ void wined3d_shader_resource_view_gl_update(struct wined3d_shader_resource_view_
         struct wined3d_context_gl *context_gl)
 {
     struct wined3d_buffer *buffer = buffer_from_resource(srv_gl->v.resource);
+    bool created;
 
     assert(!srv_gl->bo_user.valid);
 
-    create_buffer_view(&srv_gl->gl_view, &context_gl->c, &srv_gl->v.desc, buffer, srv_gl->v.format);
+    created = create_buffer_view(&srv_gl->gl_view, &context_gl->c, &srv_gl->v.desc, buffer, srv_gl->v.format);
     srv_gl->bo_user.valid = true;
-    list_add_head(&buffer->buffer_object->users, &srv_gl->bo_user.entry);
+    if (created)
+        list_add_head(&buffer->buffer_object->users, &srv_gl->bo_user.entry);
 }
 
 static void wined3d_shader_resource_view_gl_cs_init(void *object)
@@ -1051,11 +1115,13 @@ static void wined3d_shader_resource_view_gl_cs_init(void *object)
     {
         struct wined3d_buffer *buffer = buffer_from_resource(resource);
         struct wined3d_context *context;
+        bool created;
 
         context = context_acquire(resource->device, NULL, 0);
-        create_buffer_view(&view_gl->gl_view, context, desc, buffer, view_format);
+        created = create_buffer_view(&view_gl->gl_view, context, desc, buffer, view_format);
         view_gl->bo_user.valid = true;
-        list_add_head(&buffer->buffer_object->users, &view_gl->bo_user.entry);
+        if (created)
+            list_add_head(&buffer->buffer_object->users, &view_gl->bo_user.entry);
         context_release(context);
     }
     else
@@ -1164,6 +1230,35 @@ void wined3d_shader_resource_view_vk_update_layout(struct wined3d_shader_resourc
     srv_vk->view_vk.u.vk_image_info.imageLayout = layout;
 }
 
+static void wined3d_shader_resource_view_vk_create_image_view(struct wined3d_shader_resource_view_vk *srv_vk,
+        struct wined3d_context_vk *context_vk)
+{
+    struct wined3d_view_vk *view_vk = &srv_vk->view_vk;
+    const struct wined3d_view_desc *desc = &srv_vk->v.desc;
+    struct wined3d_texture_vk *texture_vk;
+    const struct wined3d_format *format;
+    VkImageView vk_image_view;
+
+    texture_vk = wined3d_texture_vk(texture_from_resource(srv_vk->v.resource));
+    format = srv_vk->v.format;
+
+    vk_image_view = wined3d_view_vk_create_vk_image_view(context_vk,
+            desc, texture_vk, wined3d_format_vk(format), format->color_fixup, false, VK_IMAGE_USAGE_SAMPLED_BIT);
+
+    if (!vk_image_view)
+        return;
+
+    view_vk->image_generation = texture_vk->image_generation;
+    view_vk->u.vk_image_info.imageView = vk_image_view;
+    view_vk->u.vk_image_info.sampler = VK_NULL_HANDLE;
+    if (texture_vk->layout == VK_IMAGE_LAYOUT_GENERAL)
+        view_vk->u.vk_image_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+    else
+        view_vk->u.vk_image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+    TRACE("Created image view 0x%s.\n", wine_dbgstr_longlong(vk_image_view));
+}
+
 static void wined3d_shader_resource_view_vk_cs_init(void *object)
 {
     struct wined3d_shader_resource_view_vk *srv_vk = object;
@@ -1175,7 +1270,6 @@ static void wined3d_shader_resource_view_vk_cs_init(void *object)
     struct wined3d_context *context;
     VkBufferView vk_buffer_view;
     uint32_t default_flags = 0;
-    VkImageView vk_image_view;
     struct wined3d_bo_vk *bo;
 
     TRACE("srv_vk %p.\n", srv_vk);
@@ -1223,21 +1317,41 @@ static void wined3d_shader_resource_view_vk_cs_init(void *object)
         FIXME("Swapchain shader resource views not supported.\n");
 
     context = context_acquire(resource->device, NULL, 0);
-    vk_image_view = wined3d_view_vk_create_vk_image_view(wined3d_context_vk(context),
-            desc, texture_vk, wined3d_format_vk(format), format->color_fixup, false, VK_IMAGE_USAGE_SAMPLED_BIT);
+    wined3d_shader_resource_view_vk_create_image_view(srv_vk, wined3d_context_vk(context));
     context_release(context);
+}
 
-    if (!vk_image_view)
-        return;
+const VkDescriptorImageInfo *wined3d_shader_resource_view_vk_get_image_info(
+        struct wined3d_shader_resource_view_vk *srv_vk, struct wined3d_context_vk *context_vk)
+{
+    struct wined3d_view_vk *view_vk = &srv_vk->view_vk;
+    struct wined3d_texture_vk *texture_vk;
 
-    TRACE("Created image view 0x%s.\n", wine_dbgstr_longlong(vk_image_view));
+    texture_vk = wined3d_texture_vk(texture_from_resource(srv_vk->v.resource));
 
-    srv_vk->view_vk.u.vk_image_info.imageView = vk_image_view;
-    srv_vk->view_vk.u.vk_image_info.sampler = VK_NULL_HANDLE;
-    if (texture_vk->layout == VK_IMAGE_LAYOUT_GENERAL)
-        srv_vk->view_vk.u.vk_image_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-    else
-        srv_vk->view_vk.u.vk_image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    if (view_vk->u.vk_image_info.imageView)
+    {
+        wined3d_texture_vk_prepare_texture(texture_vk, context_vk);
+
+        if (view_vk->image_generation != texture_vk->image_generation)
+        {
+            TRACE("Image view 0x%s for srv_vk %p is stale, recreating.\n",
+                    wine_dbgstr_longlong(view_vk->u.vk_image_info.imageView), srv_vk);
+            wined3d_context_vk_destroy_vk_image_view(context_vk,
+                    view_vk->u.vk_image_info.imageView, view_vk->command_buffer_id);
+            view_vk->u.vk_image_info.imageView = VK_NULL_HANDLE;
+            wined3d_shader_resource_view_vk_create_image_view(srv_vk, context_vk);
+        }
+    }
+
+    if (view_vk->u.vk_image_info.imageView)
+    {
+        if (view_vk->u.vk_image_info.imageLayout != texture_vk->layout)
+            wined3d_shader_resource_view_vk_update_layout(srv_vk, texture_vk->layout);
+        return &view_vk->u.vk_image_info;
+    }
+
+    return wined3d_texture_vk_get_default_image_info(texture_vk, context_vk);
 }
 
 HRESULT wined3d_shader_resource_view_vk_init(struct wined3d_shader_resource_view_vk *view_vk,
@@ -1701,6 +1815,7 @@ void wined3d_unordered_access_view_gl_clear(struct wined3d_unordered_access_view
         wined3d_buffer_acquire_bo_for_write(buffer, &context_gl->c);
         wined3d_buffer_load_location(buffer, &context_gl->c, WINED3D_LOCATION_BUFFER);
     }
+    wined3d_buffer_validate_location(buffer, WINED3D_LOCATION_BUFFER);
     wined3d_unordered_access_view_invalidate_location(&view_gl->v, ~WINED3D_LOCATION_BUFFER);
 
     bo_gl = wined3d_bo_gl(buffer->buffer_object);
@@ -1754,11 +1869,13 @@ void wined3d_unordered_access_view_gl_update(struct wined3d_unordered_access_vie
         struct wined3d_context_gl *context_gl)
 {
     struct wined3d_buffer *buffer = buffer_from_resource(uav_gl->v.resource);
+    bool created;
 
     assert(!uav_gl->bo_user.valid);
-    create_buffer_view(&uav_gl->gl_view, &context_gl->c, &uav_gl->v.desc, buffer, uav_gl->v.format);
+    created = create_buffer_view(&uav_gl->gl_view, &context_gl->c, &uav_gl->v.desc, buffer, uav_gl->v.format);
     uav_gl->bo_user.valid = true;
-    list_add_head(&buffer->buffer_object->users, &uav_gl->bo_user.entry);
+    if (created)
+        list_add_head(&buffer->buffer_object->users, &uav_gl->bo_user.entry);
 }
 
 static void wined3d_unordered_access_view_gl_cs_init(void *object)
@@ -1777,11 +1894,13 @@ static void wined3d_unordered_access_view_gl_cs_init(void *object)
         struct wined3d_device_gl *device_gl = wined3d_device_gl(resource->device);
         struct wined3d_buffer *buffer = buffer_from_resource(resource);
         struct wined3d_context_gl *context_gl;
+        bool created;
 
         context_gl = wined3d_context_gl(context_acquire(&device_gl->d, NULL, 0));
-        create_buffer_view(&view_gl->gl_view, &context_gl->c, desc, buffer, view_gl->v.format);
+        created = create_buffer_view(&view_gl->gl_view, &context_gl->c, desc, buffer, view_gl->v.format);
         view_gl->bo_user.valid = true;
-        list_add_head(&buffer->buffer_object->users, &view_gl->bo_user.entry);
+        if (created)
+            list_add_head(&buffer->buffer_object->users, &view_gl->bo_user.entry);
         if (desc->flags & (WINED3D_VIEW_BUFFER_COUNTER | WINED3D_VIEW_BUFFER_APPEND))
         {
             struct wined3d_bo_gl *bo = &view_gl->counter_bo;
@@ -2160,7 +2279,6 @@ void wined3d_unordered_access_view_vk_clear(struct wined3d_unordered_access_view
     vk_writes[0].dstBinding = 1;
     vk_writes[0].dstArrayElement = 0;
     vk_writes[0].descriptorCount = 1;
-    vk_writes[0].pImageInfo = NULL;
     vk_writes[0].pTexelBufferView = &vk_buffer_view;
     vk_writes[0].pImageInfo = &vk_image_info;
 
@@ -2559,4 +2677,97 @@ HRESULT CDECL wined3d_unordered_access_view_create(const struct wined3d_view_des
 
     adapter_ops = resource->device->adapter->adapter_ops;
     return adapter_ops->adapter_create_unordered_access_view(desc, resource, parent, parent_ops, view);
+}
+
+ULONG CDECL wined3d_decoder_output_view_incref(struct wined3d_decoder_output_view *view)
+{
+    unsigned int refcount;
+
+    if (view->desc.flags & WINED3D_VIEW_FORWARD_REFERENCE)
+        return wined3d_texture_incref(view->texture);
+
+    refcount = InterlockedIncrement(&view->refcount);
+    TRACE("%p increasing refcount to %u.\n", view, refcount);
+
+    return refcount;
+}
+
+void wined3d_decoder_output_view_cleanup(struct wined3d_decoder_output_view *view)
+{
+    view->parent_ops->wined3d_object_destroyed(view->parent);
+}
+
+ULONG CDECL wined3d_decoder_output_view_decref(struct wined3d_decoder_output_view *view)
+{
+    unsigned int refcount;
+
+    if (view->desc.flags & WINED3D_VIEW_FORWARD_REFERENCE)
+        return wined3d_texture_decref(view->texture);
+
+    refcount = InterlockedDecrement(&view->refcount);
+    TRACE("%p decreasing refcount to %u.\n", view, refcount);
+
+    if (!refcount)
+    {
+        struct wined3d_texture *texture = view->texture;
+
+        /* Release the resource after destroying the view.
+         * See wined3d_shader_resource_view_decref(). */
+        wined3d_mutex_lock();
+        texture->resource.device->adapter->adapter_ops->adapter_destroy_video_decoder_output_view(view);
+        wined3d_mutex_unlock();
+        wined3d_texture_decref(texture);
+    }
+
+    return refcount;
+}
+
+static HRESULT wined3d_decoder_output_view_init(struct wined3d_decoder_output_view *view,
+        const struct wined3d_view_desc *desc, struct wined3d_texture *texture,
+        void *parent, const struct wined3d_parent_ops *parent_ops)
+{
+    view->refcount = 1;
+    view->parent = parent;
+    view->parent_ops = parent_ops;
+
+    if (!(texture->resource.bind_flags & WINED3D_BIND_DECODER_OUTPUT))
+        return E_INVALIDARG;
+    /* validate_resource_view() checks that we are creating a view of a plane,
+     * which is required for all other types of views.
+     * At the same time, the only parameter that Direct3D 11 passes, and
+     * therefore the only parameter to validate, is the layer index. */
+    if (desc->u.texture.layer_idx >= texture->layer_count)
+        return E_INVALIDARG;
+    view->desc = *desc;
+
+    /* If WINED3D_VIEW_FORWARD_REFERENCE, the view shouldn't take a reference
+     * to the resource. However, the reference to the view returned by this
+     * function should translate to a resource reference, so we increment the
+     * resource's reference count anyway. */
+    wined3d_texture_incref(view->texture = texture);
+
+    return WINED3D_OK;
+}
+
+HRESULT wined3d_decoder_output_view_vk_init(struct wined3d_decoder_output_view_vk *view_vk,
+        const struct wined3d_view_desc *desc, struct wined3d_texture *texture,
+        void *parent, const struct wined3d_parent_ops *parent_ops)
+{
+    TRACE("view_vk %p, desc %s, texture %p, parent %p, parent_ops %p.\n",
+            view_vk, wined3d_debug_view_desc(desc, &texture->resource), texture, parent, parent_ops);
+
+    return wined3d_decoder_output_view_init(&view_vk->v, desc, texture, parent, parent_ops);
+}
+
+HRESULT CDECL wined3d_decoder_output_view_create(const struct wined3d_view_desc *desc,
+        struct wined3d_texture *texture, void *parent, const struct wined3d_parent_ops *parent_ops,
+        struct wined3d_decoder_output_view **view)
+{
+    const struct wined3d_adapter_ops *adapter_ops;
+
+    TRACE("desc %s, texture %p, parent %p, parent_ops %p, view %p.\n",
+            wined3d_debug_view_desc(desc, &texture->resource), texture, parent, parent_ops, view);
+
+    adapter_ops = texture->resource.device->adapter->adapter_ops;
+    return adapter_ops->adapter_create_video_decoder_output_view(desc, texture, parent, parent_ops, view);
 }

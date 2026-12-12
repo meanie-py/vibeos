@@ -190,11 +190,14 @@ unsafe extern "C" fn ParseCommandLine(mut argc: ::core::ffi::c_int, mut argv: *m
         let c: WCHAR = *arg.offset(0 as isize);
         match c {
             x if x == 0x002Du16 || x == 0x002Fu16 => {
+                // C: `!_wcsnicmp(&argv[i][1], L"FS:", 3)` (and "A:", "V:"), i.e. the switch
+                // MATCHES. The translation had all three as `!= 0`, so `/FS:FAT` fell through
+                // to the cluster-size arm and any other switch was taken as a file system.
                 if _wcsnicmp(
                     arg.offset(1 as isize),
                     RUSTCONV_WSTR_86C8C3DF2BBA.as_ptr(),
                     3 as size_t,
-                ) != 0
+                ) == 0
                 {
                     if gotFormat != 0 {
                         return -(1);
@@ -205,7 +208,7 @@ unsafe extern "C" fn ParseCommandLine(mut argc: ::core::ffi::c_int, mut argv: *m
                     arg.offset(1 as isize),
                     RUSTCONV_WSTR_74A76815B25D.as_ptr(),
                     2 as size_t,
-                ) != 0
+                ) == 0
                 {
                     if gotSize != 0 {
                         return -(1);
@@ -230,7 +233,7 @@ unsafe extern "C" fn ParseCommandLine(mut argc: ::core::ffi::c_int, mut argv: *m
                     arg.offset(1 as isize),
                     RUSTCONV_WSTR_9B9CBE4966E1.as_ptr(),
                     2 as size_t,
-                ) != 0
+                ) == 0
                 {
                     if gotLabel != 0 {
                         return -(1);

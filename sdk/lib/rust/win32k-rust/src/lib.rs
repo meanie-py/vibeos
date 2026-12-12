@@ -420,5 +420,5 @@ pub mod ntddraw_mocomp;
 // with the already-active bitblt.rs + copybits.rs cohabitation. Flip on only
 // when USE_DIBLIB flips AND bitblt.rs/copybits.rs flip off the same way.
 //
-// pub mod drvdbg;
-// pub mod bitblt_new;
+// pub mod drvdbg; // nolint(hidden_translation_module): orphan by design, upstream builds no drvdbg.c
+// pub mod bitblt_new; // nolint(hidden_translation_module): USE_DIBLIB is FALSE; collides with bitblt.rs + copybits.rs

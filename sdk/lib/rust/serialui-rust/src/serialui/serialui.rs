@@ -150,16 +150,14 @@ pub unsafe extern "system" fn drvSetDefaultCommConfigW(
 	lpCommConfig: LPCOMMCONFIG,
 	dwSize: DWORD,
 ) -> DWORD {
-	UNIMPLEMENTED!();
-	0
+	// serialui.h: `return ERROR_CALL_NOT_IMPLEMENTED;` (was `0`, i.e. ERROR_SUCCESS).
+	UNIMPLEMENTED!()
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn drvSetDefaultCommConfigA(mut lpszDevice: LPCSTR, mut lpCommConfig: LPCOMMCONFIG, mut dwSize: DWORD) -> DWORD {
-    // The C body is a bare UNIMPLEMENTED with no return, an indeterminate value; 0 as in
-    // drvSetDefaultCommConfigW.
-    UNIMPLEMENTED!();
-    0
+    // serialui.h: `return ERROR_CALL_NOT_IMPLEMENTED;` (was `0`, i.e. ERROR_SUCCESS).
+    UNIMPLEMENTED!()
 }
 
 #[no_mangle]
@@ -168,9 +166,8 @@ pub unsafe extern "system" fn drvGetDefaultCommConfigW(
     lpCommConfig: LPCOMMCONFIG,
     lpdwSize: LPDWORD,
 ) -> DWORD {
-    // A bare UNIMPLEMENTED with no return in the C: 0, as its siblings.
-    UNIMPLEMENTED!();
-    0
+    // serialui.h: `return ERROR_CALL_NOT_IMPLEMENTED;` (was `0`, i.e. ERROR_SUCCESS).
+    UNIMPLEMENTED!()
 }
 
 #[no_mangle]
@@ -179,9 +176,8 @@ pub unsafe extern "system" fn drvGetDefaultCommConfigA(
     mut lpCommConfig: LPCOMMCONFIG,
     mut lpdwSize: LPDWORD,
 ) -> DWORD {
-    // A bare UNIMPLEMENTED with no return in the C: 0, as its siblings.
-    UNIMPLEMENTED!();
-    0
+    // serialui.h: `return ERROR_CALL_NOT_IMPLEMENTED;` (was `0`, i.e. ERROR_SUCCESS).
+    UNIMPLEMENTED!()
 }
 
 #[no_mangle]

@@ -60,7 +60,9 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
     // operator, `[^>=]` after `>`) keep `<<`, `>>`, `<=`, `>=`, `->` and `=>` out.
     let re = CMP.get_or_init(|| {
         Regex::new(&format!(
-            r"(?:[^<>=\-]<\s*\(?\s*0\s+as\s+(?:{u})\b)|(?:\b0\s+as\s+(?:{u})\s*\)?\s*>[^>=])",
+            // The zero-first form's `)` must close a GROUPING paren, `(0 as U) > n`, never a
+            // call's: d3dx9's `*b1.add(0 as usize) > *b2.add(0 as usize)` compares two bytes.
+            r"(?:[^<>=\-]<\s*\(?\s*0\s+as\s+(?:{u})\b)|(?:(?:(?:^|[^\w\])!?])\(\s*0\s+as\s+(?:{u})\s*\)|\b0\s+as\s+(?:{u}))\s*>[^>=])",
             u = UNSIGNED
         ))
         .unwrap()
@@ -88,5 +90,11 @@ mod tests {
     fn quiet_on_signed_shifts_and_comments() {
         let text = "fn f(ret: DWORD) {\n    if (ret as HRESULT) < 0 {}\n    if (ret as i32) < 0 as i32 {}\n    let m = 1u32 << 0 as u32;\n    let s = x >> 0 as u32;\n    if n > 0 as DWORD {}\n    if n == 0 as DWORD {}\n    // if ret < 0 as DWORD {\n    if n >= 0 as LONG {}\n    if n >= 0 as u32 {}\n    if (0 as ULONG) <= i && i <= 25 {}\n}\n";
         assert_eq!(scan_text(text), vec![]);
+    }
+    #[test]
+    fn quiet_on_a_zero_call_argument() {
+        let text = "fn f() {\n    let d = if *b1.add(0 as usize) > *b2.add(0 as usize) { 1 } else { 2 };\n    if f(0 as u32) > 3 {}\n    if (0 as u32) > n {}\n}\n";
+        let hits: Vec<_> = scan_text(text).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(hits, vec![4]);
     }
 }

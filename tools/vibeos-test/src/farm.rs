@@ -205,6 +205,21 @@ pub fn preserve_failure(farm: &Path, run_dir: &Path, record: &Value) -> Result<P
             }
         }
     }
+    // A payload boot's serial and pytest log live under `payload/` (smoke points the payload
+    // stage's VIBEOS_ARTIFACT_DIR there), which the loop above never enters either. Only
+    // full.log was kept, which cuts off before the bugcheck parameter block: of ten usbstorm
+    // 0xFE boots, six were kept with no P1 at all, so the double-map ones could not be told
+    // from any other 0xFE once /tmp was pruned.
+    let payload = run_dir.join("payload");
+    if payload.is_dir() {
+        for entry in fs::read_dir(&payload)? {
+            let src = entry?.path();
+            let name = src.file_name().unwrap_or_default().to_string_lossy();
+            if src.is_file() && name.ends_with(".log") {
+                fs::copy(&src, dst.join(format!("payload-{name}")))?;
+            }
+        }
+    }
     // A hang's vCPU sample lives in the boot's own dir (`boot0/hang-cpustate.txt`), which
     // the loop above never enters. Left behind in /tmp it died with the run dir at the next
     // reboot, and a hang that recurs 1 in 19 is useless without it (the amd64-bios SMSS stall
@@ -1204,6 +1219,28 @@ mod tests {
             fs::read(kept.join("guest_serial.log")).unwrap(),
             b"serial evidence"
         );
+    }
+    #[test]
+    fn a_payload_boots_serial_is_preserved_with_its_failure() {
+        let d = tempfile::tempdir().unwrap();
+        let run = d.path().join("run");
+        fs::create_dir_all(run.join("payload")).unwrap();
+        fs::write(run.join("full.log"), "payload suite (usbstorm) FAILED\n").unwrap();
+        fs::write(
+            run.join("payload/amd64-bios_serial.log"),
+            "*** BUGCHECK: 0x000000FE (0x00000000000d0b1e, ...)\n",
+        )
+        .unwrap();
+        fs::write(run.join("payload/pytest.log"), "1 failed").unwrap();
+        fs::write(run.join("payload/amd64-bios_launch.json"), "{}").unwrap();
+        let record =
+            json!({"classification":"BUGCHECK","outcome":"payload_fail","ts":"t","arch":"amd64-bios"});
+        let kept = preserve_failure(&d.path().join("farm"), &run, &record).unwrap();
+        assert!(fs::read_to_string(kept.join("payload-amd64-bios_serial.log"))
+            .unwrap()
+            .contains("0x00000000000d0b1e"));
+        assert!(kept.join("payload-pytest.log").is_file());
+        assert!(!kept.join("payload-amd64-bios_launch.json").exists());
     }
     #[test]
     fn report_separates_tripwire_signals_from_red_boots() {

@@ -1,5 +1,6 @@
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -88,6 +89,7 @@ def test_archive_same_label_and_unit_do_not_overwrite(monkeypatch, tmp_path):
     from rustconv import sink
 
     monkeypatch.setattr(sink, "RUSTCONV_RESPONSES_DIR", tmp_path)
+    monkeypatch.setenv("RUSTCONV_ALLOW_TMP_BANK", "1")
     a = sink.RunArchive("same", "deepseek-v4-pro", "target")
     b = sink.RunArchive("same", "deepseek-v4-pro", "target")
     assert a.dir != b.dir
@@ -219,3 +221,12 @@ def test_a_thinking_only_claude_reply_retries_once_with_thinking_off(monkeypatch
     assert len(calls) == 2 and calls[1]["thinking"] == {"type": "disabled"}
     assert "thinking" not in calls[0]
     assert (r.input_tokens, r.output_tokens) == (2000, 270)
+
+
+def test_run_archive_refuses_a_tmp_bank(tmp_path, monkeypatch):
+    from rustconv import sink
+
+    monkeypatch.delenv("RUSTCONV_ALLOW_TMP_BANK", raising=False)
+    monkeypatch.setattr(sink, "RUSTCONV_RESPONSES_DIR", Path("/tmp") / tmp_path.name)
+    with pytest.raises(RuntimeError, match="temp dir"):
+        sink.RunArchive("x", "haiku", "target")

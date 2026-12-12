@@ -347,12 +347,16 @@ unsafe extern "C" fn encodeBase64A(
         }
         _ => {}
     }
-    ptr = ptr.offset(stradd(
-        ptr,
-        end,
-        sep,
-        strlen(sep as *const ::core::ffi::c_char) as DWORD,
-    ) as isize);
+    // wine-11.19: no trailing separator when the last line was already ended by the
+    // every-64-chars separator in the loop (a full final line, no padding).
+    if pad_bytes != 0 || i % 64 != 0 {
+        ptr = ptr.offset(stradd(
+            ptr,
+            end,
+            sep,
+            strlen(sep as *const ::core::ffi::c_char) as DWORD,
+        ) as isize);
+    }
 
     return ptr.offset_from(out_buf) as ::core::ffi::c_longlong as DWORD;
 }
@@ -738,7 +742,11 @@ unsafe extern "C" fn encodeBase64W(
         _ => {}
     }
 
-    lstrcpyW(ptr, sep);
+    // wine-11.19: skip the separator when the loop's every-64-chars lstrcpyW already ended
+    // the last line (that copy left the NUL at `ptr`, so the string stays terminated).
+    if pad_bytes != 0 || i % 64 != 0 {
+        lstrcpyW(ptr, sep);
+    }
 
     return ERROR_SUCCESS as LONG;
 }

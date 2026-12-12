@@ -1662,7 +1662,6 @@ pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG {
     ((*(*This).lpVtbl).Release.unwrap_unchecked())(This)
 }
 
-
 // ===== WIC (wincodec.h): vtbls come from the win_sys island, not com-sys =====
 
 // ---- IWICBitmapDecoder ----
@@ -1917,6 +1916,60 @@ pub unsafe fn IWICImagingFactory_CreateQueryWriterFromReader(This: *mut IWICImag
     ((*(*This).lpVtbl).CreateQueryWriterFromReader.unwrap_unchecked())(This, pIQueryReader, pguidVendor, ppIQueryWriter)
 }
 
+// ---- IWICPalette ----
+#[inline]
+pub unsafe fn IWICPalette_QueryInterface(This: *mut IWICPalette, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject)
+}
+#[inline]
+pub unsafe fn IWICPalette_AddRef(This: *mut IWICPalette) -> ULONG {
+    ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This)
+}
+#[inline]
+pub unsafe fn IWICPalette_Release(This: *mut IWICPalette) -> ULONG {
+    ((*(*This).lpVtbl).Release.unwrap_unchecked())(This)
+}
+#[inline]
+pub unsafe fn IWICPalette_InitializePredefined(This: *mut IWICPalette, ePaletteType: WICBitmapPaletteType, fAddTransparentColor: BOOL) -> HRESULT {
+    ((*(*This).lpVtbl).InitializePredefined.unwrap_unchecked())(This, ePaletteType, fAddTransparentColor)
+}
+#[inline]
+pub unsafe fn IWICPalette_InitializeCustom(This: *mut IWICPalette, pColors: *mut WICColor, colorCount: UINT) -> HRESULT {
+    ((*(*This).lpVtbl).InitializeCustom.unwrap_unchecked())(This, pColors, colorCount)
+}
+#[inline]
+pub unsafe fn IWICPalette_InitializeFromBitmap(This: *mut IWICPalette, pISurface: *mut IWICBitmapSource, colorCount: UINT, fAddTransparentColor: BOOL) -> HRESULT {
+    ((*(*This).lpVtbl).InitializeFromBitmap.unwrap_unchecked())(This, pISurface, colorCount, fAddTransparentColor)
+}
+#[inline]
+pub unsafe fn IWICPalette_InitializeFromPalette(This: *mut IWICPalette, pIPalette: *mut IWICPalette) -> HRESULT {
+    ((*(*This).lpVtbl).InitializeFromPalette.unwrap_unchecked())(This, pIPalette)
+}
+#[inline]
+pub unsafe fn IWICPalette_GetType(This: *mut IWICPalette, pePaletteType: *mut WICBitmapPaletteType) -> HRESULT {
+    ((*(*This).lpVtbl).GetType.unwrap_unchecked())(This, pePaletteType)
+}
+#[inline]
+pub unsafe fn IWICPalette_GetColorCount(This: *mut IWICPalette, pcCount: *mut UINT) -> HRESULT {
+    ((*(*This).lpVtbl).GetColorCount.unwrap_unchecked())(This, pcCount)
+}
+#[inline]
+pub unsafe fn IWICPalette_GetColors(This: *mut IWICPalette, colorCount: UINT, pColors: *mut WICColor, pcActualColors: *mut UINT) -> HRESULT {
+    ((*(*This).lpVtbl).GetColors.unwrap_unchecked())(This, colorCount, pColors, pcActualColors)
+}
+#[inline]
+pub unsafe fn IWICPalette_IsBlackWhite(This: *mut IWICPalette, pfIsBlackWhite: *mut BOOL) -> HRESULT {
+    ((*(*This).lpVtbl).IsBlackWhite.unwrap_unchecked())(This, pfIsBlackWhite)
+}
+#[inline]
+pub unsafe fn IWICPalette_IsGrayscale(This: *mut IWICPalette, pfIsGrayscale: *mut BOOL) -> HRESULT {
+    ((*(*This).lpVtbl).IsGrayscale.unwrap_unchecked())(This, pfIsGrayscale)
+}
+#[inline]
+pub unsafe fn IWICPalette_HasAlpha(This: *mut IWICPalette, pfHasAlpha: *mut BOOL) -> HRESULT {
+    ((*(*This).lpVtbl).HasAlpha.unwrap_unchecked())(This, pfHasAlpha)
+}
+
 // ---- IWICStream ----
 #[inline]
 pub unsafe fn IWICStream_QueryInterface(This: *mut IWICStream, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
@@ -1990,4 +2043,3 @@ pub unsafe fn IWICStream_InitializeFromMemory(This: *mut IWICStream, pbBuffer: *
 pub unsafe fn IWICStream_InitializeFromIStreamRegion(This: *mut IWICStream, pIStream: *mut IStream, ulOffset: ULARGE_INTEGER, ulMaxSize: ULARGE_INTEGER) -> HRESULT {
     ((*(*This).lpVtbl).InitializeFromIStreamRegion.unwrap_unchecked())(This, pIStream, ulOffset, ulMaxSize)
 }
-

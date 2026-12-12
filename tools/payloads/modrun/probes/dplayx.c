@@ -175,8 +175,8 @@ static BOOL CALLBACK enum_addr_stop(REFGUID type, DWORD size, const void *data, 
 
 static void address(IDirectPlayLobby3A *la, IDirectPlayLobby3 *lw)
 {
-    static const char ip[] = "192.168.1.31";
-    static const WCHAR ipw[] = L"192.168.1.31";
+    static const char ip[] = "192.0.2.31";
+    static const WCHAR ipw[] = L"192.0.2.31";
     static const WORD port = 2300;
     DPCOMPOUNDADDRESSELEMENT el[4];
     BYTE buf[512];

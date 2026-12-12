@@ -38,18 +38,18 @@ pub type ptrdiff_t = isize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -92,13 +92,14 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! D3D11_DECODE_FILTER_REDUCTION { ($p0:expr $(,)?) => { (((($p0 >> 7) & 0x3)) as D3D11_FILTER_REDUCTION_TYPE) }; } // gen:0e948010e6f4
 #[macro_export] macro_rules! D3D11_DECODE_IS_ANISOTROPIC_FILTER { ($p0:expr $(,)?) => { (((((((((((((((($p0 & 0x40)) as isize) != 0) && (((((D3D11_FILTER_TYPE_LINEAR == (((($p0 >> 4) & 0x3)) as D3D11_FILTER_TYPE)) as c_int)) as isize) != 0)) as c_int)) as isize) != 0) && (((((D3D11_FILTER_TYPE_LINEAR == (((($p0 >> 2) & 0x3)) as D3D11_FILTER_TYPE)) as c_int)) as isize) != 0)) as c_int)) as isize) != 0) && (((((D3D11_FILTER_TYPE_LINEAR == (((($p0 >> 0) & 0x3)) as D3D11_FILTER_TYPE)) as c_int)) as isize) != 0)) as c_int) }; } // gen:e9e3135c4d57
-#[macro_export] macro_rules! D3D11_DECODE_IS_COMPARISON_FILTER { ($p0:expr $(,)?) => { ($p0 & 0x80) }; } // gen:e2a7fa45c845
+#[macro_export] macro_rules! D3D11_DECODE_IS_COMPARISON_FILTER { ($p0:expr $(,)?) => { (((((($p0 >> 7) & 0x3)) as D3D11_FILTER_REDUCTION_TYPE) == D3D11_FILTER_REDUCTION_TYPE_COMPARISON) as c_int) }; } // gen:1674b32c36a6
 #[macro_export] macro_rules! D3D11_DECODE_MAG_FILTER { ($p0:expr $(,)?) => { (((($p0 >> 2) & 0x3)) as D3D11_FILTER_TYPE) }; } // gen:ff49596d6704
 #[macro_export] macro_rules! D3D11_DECODE_MIN_FILTER { ($p0:expr $(,)?) => { (((($p0 >> 4) & 0x3)) as D3D11_FILTER_TYPE) }; } // gen:57f0d5c99e52
 #[macro_export] macro_rules! D3D11_DECODE_MIP_FILTER { ($p0:expr $(,)?) => { (((($p0 >> 0) & 0x3)) as D3D11_FILTER_TYPE) }; } // gen:4c1df4618a7c
@@ -112,6 +113,7 @@ pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171
 pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
 pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
 pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+pub const E_UNEXPECTED: HRESULT = ((0x8000FFFFu32) as HRESULT); // gen:c1fe647c5e73
 #[inline] // gen:f2b07c20b01d
 pub unsafe fn ID3D10BlendState1_AddRef(This: *mut ID3D10BlendState1) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:8014fcd28e44
@@ -166,6 +168,8 @@ pub unsafe fn ID3D11Buffer_Release(This: *mut ID3D11Buffer) -> ULONG { ((*(*This
 pub unsafe fn ID3D11ClassLinkage_AddRef(This: *mut ID3D11ClassLinkage) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:8a06af6048d6
 pub unsafe fn ID3D11CommandList_AddRef(This: *mut ID3D11CommandList) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:37703b53a2de
+pub unsafe fn ID3D11CommandList_Release(This: *mut ID3D11CommandList) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:3ea25d8ad560
 pub unsafe fn ID3D11ComputeShader_AddRef(This: *mut ID3D11ComputeShader) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:a8f6dc833d9b
@@ -180,10 +184,20 @@ pub unsafe fn ID3D11Device2_AddRef(This: *mut ID3D11Device2) -> ULONG { ((*(*Thi
 pub unsafe fn ID3D11Device2_QueryInterface(This: *mut ID3D11Device2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
 #[inline] // gen:e674b5c195d1
 pub unsafe fn ID3D11Device2_Release(This: *mut ID3D11Device2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b72cbc49a1ea
+pub unsafe fn ID3D11Device5_AddRef(This: *mut ID3D11Device5) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3819110ac953
+pub unsafe fn ID3D11Device5_QueryInterface(This: *mut ID3D11Device5, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:0418ed5bd849
+pub unsafe fn ID3D11Device5_Release(This: *mut ID3D11Device5) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:9df4d2540fad
 pub unsafe fn ID3D11DeviceContext1_AddRef(This: *mut ID3D11DeviceContext1) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:d38a1e4cf6d1
 pub unsafe fn ID3D11DeviceContext1_Release(This: *mut ID3D11DeviceContext1) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d40c412f8b03
+pub unsafe fn ID3D11DeviceContext4_AddRef(This: *mut ID3D11DeviceContext4) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:31e341131b95
+pub unsafe fn ID3D11DeviceContext4_Release(This: *mut ID3D11DeviceContext4) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:8af44fbe8765
 pub unsafe fn ID3D11DeviceContext_AddRef(This: *mut ID3D11DeviceContext) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:780156956a99
@@ -216,6 +230,8 @@ pub unsafe fn ID3D11Query_AddRef(This: *mut ID3D11Query) -> ULONG { ((*(*This).l
 pub unsafe fn ID3D11Query_Release(This: *mut ID3D11Query) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:0e91ae9393f7
 pub unsafe fn ID3D11RasterizerState1_AddRef(This: *mut ID3D11RasterizerState1) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f930a4eb1e1f
+pub unsafe fn ID3D11RasterizerState2_AddRef(This: *mut ID3D11RasterizerState2) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:f127a1c3de5f
 pub unsafe fn ID3D11RasterizerState_AddRef(This: *mut ID3D11RasterizerState) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:ce79c657858b
@@ -252,6 +268,8 @@ pub unsafe fn ID3D11VertexShader_AddRef(This: *mut ID3D11VertexShader) -> ULONG 
 pub unsafe fn ID3D11VideoDecoderOutputView_AddRef(This: *mut ID3D11VideoDecoderOutputView) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:4a32d1edf0ff
 pub unsafe fn ID3D11VideoDecoder_AddRef(This: *mut ID3D11VideoDecoder) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b1bcfc2dc5d7
+pub unsafe fn ID3D11View_GetResource(This: *mut ID3D11View, ppResource: *mut *mut ID3D11Resource) { ((*(*This).lpVtbl).GetResource.unwrap_unchecked())(This, ppResource) } // widl C wrapper
 #[inline] // gen:b9ca538f3218
 pub unsafe fn ID3DDeviceContextState_AddRef(This: *mut ID3DDeviceContextState) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:952057ccc631
@@ -307,11 +325,43 @@ pub const WINED3DERR_NOTAVAILABLE: HRESULT = (((((((1) as c_uint) << 31) | (((0x
 pub const WINED3DOK_NOMIPGEN: HRESULT = (((((((0) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((2159) as c_uint))) as HRESULT); // gen:6960a27191f9
 pub const WINED3D_OK: HRESULT = ((0) as HRESULT); // gen:7d6ca58d383b
 pub type wine_rb_entry = rb_entry; // gen:50fa556f323c
-pub use crate::{D3D11_DECODE_IS_ANISOTROPIC_FILTER, D3D11_DECODE_IS_COMPARISON_FILTER, D3D11_DECODE_MAG_FILTER, D3D11_DECODE_MIN_FILTER, D3D11_DECODE_MIP_FILTER, max, min};
+pub use crate::{D3D11_DECODE_FILTER_REDUCTION, D3D11_DECODE_IS_ANISOTROPIC_FILTER, D3D11_DECODE_IS_COMPARISON_FILTER, D3D11_DECODE_MAG_FILTER, D3D11_DECODE_MIN_FILTER, D3D11_DECODE_MIP_FILTER, max, min};
 // ==== end SDK header macros ====
 
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/d3d11/d3d11_private.h:609: header-inline `impl_from_ID3D11Device`
+// (wine-11.23: the device's primary interface is ID3D11Device5; hand-ported, the buy is $0.)
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn impl_from_ID3D11Device(iface: *mut ID3D11Device) -> *mut d3d_device {
+    CONTAINING_RECORD!(iface as *mut ID3D11Device5, d3d_device, ID3D11Device5_iface)
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/directx/wine/d3d11/d3d11_private.h:86: header-inline `wined3d_bind_flags_from_d3d11`
+// (wine-11.23 adds D3D11_BIND_DECODER to the pass-through mask; hand-ported.)
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn wined3d_bind_flags_from_d3d11(bind_flags: UINT, misc_flags: UINT) -> c_uint {
+    let mut wined3d_flags: c_uint = bind_flags
+        & (D3D11_BIND_VERTEX_BUFFER
+            | D3D11_BIND_INDEX_BUFFER
+            | D3D11_BIND_CONSTANT_BUFFER
+            | D3D11_BIND_SHADER_RESOURCE
+            | D3D11_BIND_STREAM_OUTPUT
+            | D3D11_BIND_RENDER_TARGET
+            | D3D11_BIND_DEPTH_STENCIL
+            | D3D11_BIND_DECODER
+            | D3D11_BIND_UNORDERED_ACCESS);
+
+    if misc_flags & D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS != 0 {
+        wined3d_flags |= WINED3D_BIND_INDIRECT_BUFFER;
+    }
+
+    wined3d_flags
+}
+
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/d3d11/d3d11_private.h:102: header-inline `d3d11_bind_flags_from_wined3d` // gen:0bb0d6e21e73
+// dll/directx/wine/d3d11/d3d11_private.h:104: header-inline `d3d11_bind_flags_from_wined3d` // gen:e6891392a3e8
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn d3d11_bind_flags_from_wined3d(bind_flags: c_uint) -> UINT {
@@ -324,19 +374,19 @@ pub unsafe fn d3d11_bind_flags_from_wined3d(bind_flags: c_uint) -> UINT {
         | WINED3D_BIND_DEPTH_STENCIL
         | WINED3D_BIND_UNORDERED_ACCESS)
 }
-// dll/directx/wine/d3d11/d3d11_private.h:612: header-inline `impl_from_ID3D10Device` // gen:514eac71fa06
+// dll/directx/wine/d3d11/d3d11_private.h:619: header-inline `impl_from_ID3D10Device` // gen:2601eaa6e362
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_ID3D10Device(iface: *mut ID3D10Device1) -> *mut d3d_device {
     CONTAINING_RECORD!(iface, d3d_device, ID3D10Device1_iface)
 }
-// dll/directx/wine/d3d11/d3d11_private.h:428: header-inline `impl_from_ID3D11BlendState1` // gen:b58b63ba514f
+// dll/directx/wine/d3d11/d3d11_private.h:435: header-inline `impl_from_ID3D11BlendState1` // gen:11fa9255492e
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_ID3D11BlendState1(iface: *mut ID3D11BlendState1) -> *mut d3d_blend_state {
     CONTAINING_RECORD!(iface, d3d_blend_state, ID3D11BlendState1_iface)
 }
-// dll/directx/wine/d3d11/d3d11_private.h:452: header-inline `impl_from_ID3D11DepthStencilState` // gen:c33954f76f30
+// dll/directx/wine/d3d11/d3d11_private.h:459: header-inline `impl_from_ID3D11DepthStencilState` // gen:4e4a13776dce
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_ID3D11DepthStencilState(
@@ -344,43 +394,17 @@ pub unsafe fn impl_from_ID3D11DepthStencilState(
 ) -> *mut d3d_depthstencil_state {
     CONTAINING_RECORD!(iface, d3d_depthstencil_state, ID3D11DepthStencilState_iface)
 }
-// dll/directx/wine/d3d11/d3d11_private.h:602: header-inline `impl_from_ID3D11Device` // gen:cd8af8a07d45
+// dll/directx/wine/d3d11/d3d11_private.h:614: header-inline `impl_from_ID3D11Device5` // gen:31b649f591ad
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn impl_from_ID3D11Device(iface: *mut ID3D11Device) -> *mut d3d_device {
-    CONTAINING_RECORD!(iface as *mut ID3D11Device2, d3d_device, ID3D11Device2_iface)
+pub unsafe fn impl_from_ID3D11Device5(iface: *mut ID3D11Device5) -> *mut d3d_device {
+    CONTAINING_RECORD!(iface, d3d_device, ID3D11Device5_iface)
 }
-// dll/directx/wine/d3d11/d3d11_private.h:607: header-inline `impl_from_ID3D11Device2` // gen:42b7e56b7c7f
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn impl_from_ID3D11Device2(iface: *mut ID3D11Device2) -> *mut d3d_device {
-    CONTAINING_RECORD!(iface, d3d_device, ID3D11Device2_iface)
-}
-// dll/directx/wine/d3d11/d3d11_private.h:146: header-inline `impl_from_ID3D11Texture2D` // gen:95c7e0ac39ae
+// dll/directx/wine/d3d11/d3d11_private.h:148: header-inline `impl_from_ID3D11Texture2D` // gen:99ef0ca13bd2
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn impl_from_ID3D11Texture2D(iface: *mut ID3D11Texture2D) -> *mut d3d_texture2d {
     CONTAINING_RECORD!(iface, d3d_texture2d, ID3D11Texture2D_iface)
-}
-// dll/directx/wine/d3d11/d3d11_private.h:85: header-inline `wined3d_bind_flags_from_d3d11` // gen:dcf3fb200821
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn wined3d_bind_flags_from_d3d11(bind_flags: UINT, misc_flags: UINT) -> c_uint {
-    let mut wined3d_flags: c_uint = bind_flags
-        & (D3D11_BIND_VERTEX_BUFFER
-            | D3D11_BIND_INDEX_BUFFER
-            | D3D11_BIND_CONSTANT_BUFFER
-            | D3D11_BIND_SHADER_RESOURCE
-            | D3D11_BIND_STREAM_OUTPUT
-            | D3D11_BIND_RENDER_TARGET
-            | D3D11_BIND_DEPTH_STENCIL
-            | D3D11_BIND_UNORDERED_ACCESS);
-
-    if misc_flags & D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS != 0 {
-        wined3d_flags |= WINED3D_BIND_INDIRECT_BUFFER;
-    }
-
-    wined3d_flags
 }
 // ==== end port macros ====
 
@@ -437,9 +461,11 @@ pub const D3D11_CLEAR_STENCIL: D3D11_CLEAR_FLAG = D3D11_CLEAR_FLAG_D3D11_CLEAR_S
 pub const D3D11_COMPARISON_ALWAYS: D3D11_COMPARISON_FUNC = D3D11_COMPARISON_FUNC_D3D11_COMPARISON_ALWAYS; // island enum // gen:d5c5097ec5be
 pub const D3D11_COMPARISON_LESS: D3D11_COMPARISON_FUNC = D3D11_COMPARISON_FUNC_D3D11_COMPARISON_LESS; // island enum // gen:07dc9853b67a
 pub const D3D11_COMPARISON_NEVER: D3D11_COMPARISON_FUNC = D3D11_COMPARISON_FUNC_D3D11_COMPARISON_NEVER; // island enum // gen:3e160605df19
+pub const D3D11_CONSERVATIVE_RASTERIZATION_MODE_OFF: D3D11_CONSERVATIVE_RASTERIZATION_MODE = D3D11_CONSERVATIVE_RASTERIZATION_MODE_D3D11_CONSERVATIVE_RASTERIZATION_MODE_OFF; // island enum // gen:61306bb8ee33
 pub const D3D11_CONSERVATIVE_RASTERIZATION_NOT_SUPPORTED: D3D11_CONSERVATIVE_RASTERIZATION_TIER = D3D11_CONSERVATIVE_RASTERIZATION_TIER_D3D11_CONSERVATIVE_RASTERIZATION_NOT_SUPPORTED; // island enum // gen:7a3d224fea0d
 pub const D3D11_CPU_ACCESS_READ: D3D11_CPU_ACCESS_FLAG = D3D11_CPU_ACCESS_FLAG_D3D11_CPU_ACCESS_READ; // island enum // gen:13de03e5b776
 pub const D3D11_CPU_ACCESS_WRITE: D3D11_CPU_ACCESS_FLAG = D3D11_CPU_ACCESS_FLAG_D3D11_CPU_ACCESS_WRITE; // island enum // gen:0422a86bdf5b
+pub const D3D11_CREATE_DEVICE_VIDEO_SUPPORT: D3D11_CREATE_DEVICE_FLAG = D3D11_CREATE_DEVICE_FLAG_D3D11_CREATE_DEVICE_VIDEO_SUPPORT; // island enum // gen:8ed0de102ae8
 pub const D3D11_DEPTH_WRITE_MASK_ALL: D3D11_DEPTH_WRITE_MASK = D3D11_DEPTH_WRITE_MASK_D3D11_DEPTH_WRITE_MASK_ALL; // island enum // gen:a193d2162e92
 pub const D3D11_DEVICE_CONTEXT_DEFERRED: D3D11_DEVICE_CONTEXT_TYPE = D3D11_DEVICE_CONTEXT_TYPE_D3D11_DEVICE_CONTEXT_DEFERRED; // island enum // gen:0edab05f57df
 pub const D3D11_DEVICE_CONTEXT_IMMEDIATE: D3D11_DEVICE_CONTEXT_TYPE = D3D11_DEVICE_CONTEXT_TYPE_D3D11_DEVICE_CONTEXT_IMMEDIATE; // island enum // gen:58307d7a6ed0
@@ -449,7 +475,6 @@ pub const D3D11_DSV_DIMENSION_TEXTURE2D: D3D11_DSV_DIMENSION = D3D11_DSV_DIMENSI
 pub const D3D11_DSV_DIMENSION_TEXTURE2DARRAY: D3D11_DSV_DIMENSION = D3D11_DSV_DIMENSION_D3D11_DSV_DIMENSION_TEXTURE2DARRAY; // island enum // gen:7318c6154eb7
 pub const D3D11_DSV_DIMENSION_TEXTURE2DMS: D3D11_DSV_DIMENSION = D3D11_DSV_DIMENSION_D3D11_DSV_DIMENSION_TEXTURE2DMS; // island enum // gen:9ca8854b69c0
 pub const D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY: D3D11_DSV_DIMENSION = D3D11_DSV_DIMENSION_D3D11_DSV_DIMENSION_TEXTURE2DMSARRAY; // island enum // gen:27a4ebb788d4
-pub const D3D11_DSV_DIMENSION_UNKNOWN: D3D11_DSV_DIMENSION = D3D11_DSV_DIMENSION_D3D11_DSV_DIMENSION_UNKNOWN; // island enum // gen:36321238193e
 pub const D3D11_DSV_READ_ONLY_DEPTH: D3D11_DSV_FLAG = D3D11_DSV_FLAG_D3D11_DSV_READ_ONLY_DEPTH; // island enum // gen:e44417d33682
 pub const D3D11_DSV_READ_ONLY_STENCIL: D3D11_DSV_FLAG = D3D11_DSV_FLAG_D3D11_DSV_READ_ONLY_STENCIL; // island enum // gen:e30d3ec9e830
 pub const D3D11_FEATURE_ARCHITECTURE_INFO: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEATURE_ARCHITECTURE_INFO; // island enum // gen:6f143968274d
@@ -459,9 +484,11 @@ pub const D3D11_FEATURE_D3D11_OPTIONS2: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEAT
 pub const D3D11_FEATURE_D3D11_OPTIONS3: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEATURE_D3D11_OPTIONS3; // island enum // gen:4b4b4df0ac25
 pub const D3D11_FEATURE_D3D11_OPTIONS: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEATURE_D3D11_OPTIONS; // island enum // gen:6d4eb14679a4
 pub const D3D11_FEATURE_D3D9_OPTIONS: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEATURE_D3D9_OPTIONS; // island enum // gen:c447f380310e
+pub const D3D11_FEATURE_D3D9_SIMPLE_INSTANCING_SUPPORT: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEATURE_D3D9_SIMPLE_INSTANCING_SUPPORT; // island enum // gen:bae287517842
 pub const D3D11_FEATURE_DOUBLES: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEATURE_DOUBLES; // island enum // gen:8435488bdbd8
 pub const D3D11_FEATURE_FORMAT_SUPPORT: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEATURE_FORMAT_SUPPORT; // island enum // gen:ea4b84886f51
 pub const D3D11_FEATURE_THREADING: D3D11_FEATURE = D3D11_FEATURE_D3D11_FEATURE_THREADING; // island enum // gen:bb003ef7ad2b
+pub const D3D11_FILTER_REDUCTION_TYPE_COMPARISON: D3D11_FILTER_REDUCTION_TYPE = D3D11_FILTER_REDUCTION_TYPE_D3D11_FILTER_REDUCTION_TYPE_COMPARISON; // island enum // gen:ad7fce129fe7
 pub const D3D11_FILTER_TYPE_LINEAR: D3D11_FILTER_TYPE = D3D11_FILTER_TYPE_D3D11_FILTER_TYPE_LINEAR; // island enum // gen:56d21c4215ee
 pub const D3D11_FORMAT_SUPPORT_BLENDABLE: D3D11_FORMAT_SUPPORT = D3D11_FORMAT_SUPPORT_D3D11_FORMAT_SUPPORT_BLENDABLE; // island enum // gen:a8a5c7d272a6
 pub const D3D11_FORMAT_SUPPORT_BUFFER: D3D11_FORMAT_SUPPORT = D3D11_FORMAT_SUPPORT_D3D11_FORMAT_SUPPORT_BUFFER; // island enum // gen:ba5afbff9855
@@ -548,6 +575,9 @@ pub const D3D11_USAGE_DEFAULT: D3D11_USAGE = D3D11_USAGE_D3D11_USAGE_DEFAULT; //
 pub const D3D11_USAGE_DYNAMIC: D3D11_USAGE = D3D11_USAGE_D3D11_USAGE_DYNAMIC; // island enum // gen:7c38256fdbbf
 pub const D3D11_USAGE_IMMUTABLE: D3D11_USAGE = D3D11_USAGE_D3D11_USAGE_IMMUTABLE; // island enum // gen:2963926cfb8e
 pub const D3D11_USAGE_STAGING: D3D11_USAGE = D3D11_USAGE_D3D11_USAGE_STAGING; // island enum // gen:f1845f11a361
+pub const D3D11_VDOV_DIMENSION_TEXTURE2D: D3D11_VDOV_DIMENSION = D3D11_VDOV_DIMENSION_D3D11_VDOV_DIMENSION_TEXTURE2D; // island enum // gen:4ced4f690e40
+pub const D3D11_VIDEO_DECODER_BUFFER_BITSTREAM: D3D11_VIDEO_DECODER_BUFFER_TYPE = D3D11_VIDEO_DECODER_BUFFER_TYPE_D3D11_VIDEO_DECODER_BUFFER_BITSTREAM; // island enum // gen:ba7a57df07c0
+pub const D3D11_VIDEO_DECODER_BUFFER_SLICE_CONTROL: D3D11_VIDEO_DECODER_BUFFER_TYPE = D3D11_VIDEO_DECODER_BUFFER_TYPE_D3D11_VIDEO_DECODER_BUFFER_SLICE_CONTROL; // island enum // gen:19110d44f74f
 pub const D3D_DRIVER_TYPE_HARDWARE: D3D_DRIVER_TYPE = D3D_DRIVER_TYPE_D3D_DRIVER_TYPE_HARDWARE; // island enum // gen:5d407ba31ad9
 pub const D3D_DRIVER_TYPE_NULL: D3D_DRIVER_TYPE = D3D_DRIVER_TYPE_D3D_DRIVER_TYPE_NULL; // island enum // gen:27d4b3aa6207
 pub const D3D_DRIVER_TYPE_REFERENCE: D3D_DRIVER_TYPE = D3D_DRIVER_TYPE_D3D_DRIVER_TYPE_REFERENCE; // island enum // gen:56521dc6da35
@@ -701,6 +731,7 @@ pub const WINED3DFMT_D32_FLOAT: wined3d_format_id = wined3d_format_id_WINED3DFMT
 pub const WINED3DFMT_D32_FLOAT_S8X24_UINT: wined3d_format_id = wined3d_format_id_WINED3DFMT_D32_FLOAT_S8X24_UINT; // island enum // gen:8e1b483ba3ab
 pub const WINED3DFMT_G8R8_G8B8_UNORM: wined3d_format_id = wined3d_format_id_WINED3DFMT_G8R8_G8B8_UNORM; // island enum // gen:e7643f36a3b2
 pub const WINED3DFMT_NV12: wined3d_format_id = wined3d_format_id_WINED3DFMT_NV12; // island enum // gen:740135c26db6
+pub const WINED3DFMT_NV12_PLANAR: wined3d_format_id = wined3d_format_id_WINED3DFMT_NV12_PLANAR; // island enum // gen:cef99188db40
 pub const WINED3DFMT_R10G10B10A2_TYPELESS: wined3d_format_id = wined3d_format_id_WINED3DFMT_R10G10B10A2_TYPELESS; // island enum // gen:8c03a133429c
 pub const WINED3DFMT_R10G10B10A2_UINT: wined3d_format_id = wined3d_format_id_WINED3DFMT_R10G10B10A2_UINT; // island enum // gen:efd52b485d52
 pub const WINED3DFMT_R10G10B10A2_UNORM: wined3d_format_id = wined3d_format_id_WINED3DFMT_R10G10B10A2_UNORM; // island enum // gen:1c4034896072
@@ -769,6 +800,7 @@ pub const WINED3DFMT_X32_TYPELESS_G8X24_UINT: wined3d_format_id = wined3d_format
 pub const WINED3DFMT_YUY2: wined3d_format_id = wined3d_format_id_WINED3DFMT_YUY2; // island enum // gen:a2c4bf4f1ef3
 pub const WINED3D_DECL_METHOD_DEFAULT: wined3d_decl_method = wined3d_decl_method_WINED3D_DECL_METHOD_DEFAULT; // island enum // gen:317b339f67b0
 pub const WINED3D_FEATURE_LEVEL_11: wined3d_feature_level = wined3d_feature_level_WINED3D_FEATURE_LEVEL_11; // island enum // gen:ca926f110819
+pub const WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE: wined3d_filter_reduction_mode = wined3d_filter_reduction_mode_WINED3D_FILTER_REDUCTION_WEIGHTED_AVERAGE; // island enum // gen:af6e2a5031f5
 pub const WINED3D_MULTISAMPLE_4_SAMPLES: wined3d_multisample_type = wined3d_multisample_type_WINED3D_MULTISAMPLE_4_SAMPLES; // island enum // gen:4573682ae561
 pub const WINED3D_MULTISAMPLE_8_SAMPLES: wined3d_multisample_type = wined3d_multisample_type_WINED3D_MULTISAMPLE_8_SAMPLES; // island enum // gen:9eb8554e775a
 pub const WINED3D_MULTISAMPLE_NONE: wined3d_multisample_type = wined3d_multisample_type_WINED3D_MULTISAMPLE_NONE; // island enum // gen:bfa66121fcaa
@@ -804,157 +836,22 @@ pub const WINED3D_SHADER_TYPE_HULL: wined3d_shader_type = wined3d_shader_type_WI
 pub const WINED3D_SHADER_TYPE_PIXEL: wined3d_shader_type = wined3d_shader_type_WINED3D_SHADER_TYPE_PIXEL; // island enum // gen:262c46a9d6e6
 pub const WINED3D_SHADER_TYPE_VERTEX: wined3d_shader_type = wined3d_shader_type_WINED3D_SHADER_TYPE_VERTEX; // island enum // gen:00e043d762ba
 pub const WINED3D_TEXF_LINEAR: wined3d_texture_filter_type = wined3d_texture_filter_type_WINED3D_TEXF_LINEAR; // island enum // gen:a0db557e9dc5
+pub const WINED3D_TEXF_NONE: wined3d_texture_filter_type = wined3d_texture_filter_type_WINED3D_TEXF_NONE; // island enum // gen:68af396e0aaf
 pub const WINED3D_TEXF_POINT: wined3d_texture_filter_type = wined3d_texture_filter_type_WINED3D_TEXF_POINT; // island enum // gen:db8018ba15af
+pub const __WINE_DBCL_FIXME: __wine_debug_class = 0; // comctl32-rust/src/prelude.rs // gen:2780c6213b17
+pub const __WINE_DBCL_TRACE: __wine_debug_class = 3; // activeds-rust/src/prelude.rs // gen:845fcd2ce5ae
+pub const __WINE_DBCL_WARN: __wine_debug_class = 2; // appwiz-rust/src/prelude.rs // gen:c0e447c40572
 extern "C" {
-    pub fn calloc(arg1: ::core::ffi::c_uint, arg2: ::core::ffi::c_uint) -> *mut ::core::ffi::c_void; // msvcrt-sys/src/bindgen_i386.rs // gen:d3193c100ce5
-    pub fn free(p: *mut c_void); // activeds-rust/src/prelude.rs // gen:0ad441c3c230
-    pub fn realloc(p: *mut c_void, size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:ce18447a16eb
-    pub fn stricmp(a: *const c_char, b: *const c_char) -> c_int; // d3d10-rust/src/prelude.rs // gen:c5e32e081339
+    pub fn calloc(_NumOfElements: usize, _SizeOfElements: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:ac9fcfaa03b4
+    pub fn free(_Memory: *mut ::core::ffi::c_void); // tftpd-rust/src/types_i386.rs // gen:129efe726342
+    pub fn realloc(_Memory: *mut ::core::ffi::c_void, _NewSize: usize) -> *mut ::core::ffi::c_void; // tftpd-rust/src/types_i386.rs // gen:005a307f30f1
     pub fn wine_dbg_sprintf(format: *const ::core::ffi::c_char, ...) -> *const ::core::ffi::c_char; // winegdi-rust/src/types_i386.rs // gen:64f2d13938b7
-    pub fn wined3d_blend_state_create( device: *mut wined3d_device, desc: *const wined3d_blend_state_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, state: *mut *mut wined3d_blend_state, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:33ec35b66fa3
-    pub fn wined3d_blend_state_decref(state: *mut wined3d_blend_state) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:6b31f404e45e
-    pub fn wined3d_blend_state_get_parent( state: *const wined3d_blend_state, ) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:554e76acc796
-    pub fn wined3d_blend_state_incref(state: *mut wined3d_blend_state) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:fbe6abf5aa9f
-    pub fn wined3d_buffer_create( device: *mut wined3d_device, desc: *const wined3d_buffer_desc, data: *const wined3d_sub_resource_data, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, buffer: *mut *mut wined3d_buffer, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:053cd6cb492f
-    pub fn wined3d_buffer_decref(buffer: *mut wined3d_buffer) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:0dd95e15951a
-    pub fn wined3d_buffer_get_parent(buffer: *const wined3d_buffer) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:0897f26b322d
-    pub fn wined3d_buffer_get_resource(buffer: *mut wined3d_buffer) -> *mut wined3d_resource; // d3d8-rust/src/types_i386.rs // gen:9db8b7357550
-    pub fn wined3d_buffer_incref(buffer: *mut wined3d_buffer) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:79c68476bb90
-    pub fn wined3d_check_device_format( wined3d: *const wined3d, adapter: *const wined3d_adapter, device_type: ::core::ffi::c_uint, adapter_format_id: ::core::ffi::c_uint, usage: u32, bind_flags: ::core::ffi::c_uint, resource_type: ::core::ffi::c_uint, check_format_id: ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:f8b3390c1a0b
-    pub fn wined3d_check_device_multisample_type( adapter: *const wined3d_adapter, device_type: ::core::ffi::c_uint, surface_format_id: ::core::ffi::c_uint, windowed: BOOL, multisample_type: ::core::ffi::c_uint, quality_levels: *mut ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:e74c2aca8cab
-    pub fn wined3d_command_list_decref(list: *mut wined3d_command_list) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:0cab550dd29c
-    pub fn wined3d_deferred_context_create( device: *mut wined3d_device, context: *mut *mut wined3d_device_context, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:ce1e2f6768d6
-    pub fn wined3d_deferred_context_destroy(context: *mut wined3d_device_context); // d3d8-rust/src/types_i386.rs // gen:fbbaafb24788
-    pub fn wined3d_deferred_context_record_command_list( context: *mut wined3d_device_context, restore: bool, list: *mut *mut wined3d_command_list, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:22d3dbae4e62
-    pub fn wined3d_depth_stencil_state_create( device: *mut wined3d_device, desc: *const wined3d_depth_stencil_state_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, state: *mut *mut wined3d_depth_stencil_state, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:57a6b364a288
-    pub fn wined3d_depth_stencil_state_decref(state: *mut wined3d_depth_stencil_state) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:a1e2a9d0047d
-    pub fn wined3d_depth_stencil_state_get_parent( state: *const wined3d_depth_stencil_state, ) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:8417a28d7d79
-    pub fn wined3d_depth_stencil_state_incref(state: *mut wined3d_depth_stencil_state) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:e8a62a000749
-    pub fn wined3d_device_context_clear_rendertarget_view( context: *mut wined3d_device_context, view: *mut wined3d_rendertarget_view, rect: *const RECT, flags: ::core::ffi::c_uint, color: *const wined3d_color, depth: f32, stencil: ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:2085e84ea68d
-    pub fn wined3d_device_context_clear_uav_float( context: *mut wined3d_device_context, view: *mut wined3d_unordered_access_view, clear_value: *const wined3d_vec4, ); // d3d8-rust/src/types_i386.rs // gen:66d141408641
-    pub fn wined3d_device_context_clear_uav_uint( context: *mut wined3d_device_context, view: *mut wined3d_unordered_access_view, clear_value: *const wined3d_uvec4, ); // d3d8-rust/src/types_i386.rs // gen:fca09cfc105c
-    pub fn wined3d_device_context_copy_resource( context: *mut wined3d_device_context, dst_resource: *mut wined3d_resource, src_resource: *mut wined3d_resource, ); // d3d8-rust/src/types_i386.rs // gen:6ca4619db666
-    pub fn wined3d_device_context_copy_sub_resource_region( context: *mut wined3d_device_context, dst_resource: *mut wined3d_resource, dst_sub_resource_idx: ::core::ffi::c_uint, dst_x: ::core::ffi::c_uint, dst_y: ::core::ffi::c_uint, dst_z: ::core::ffi::c_uint, src_resource: *mut wined3d_resource, src_sub_resource_idx: ::core::ffi::c_uint, src_box: *const wined3d_box, flags: ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:a856f4783c97
-    pub fn wined3d_device_context_copy_uav_counter( context: *mut wined3d_device_context, dst_buffer: *mut wined3d_buffer, offset: ::core::ffi::c_uint, uav: *mut wined3d_unordered_access_view, ); // d3d8-rust/src/types_i386.rs // gen:4b835292659b
-    pub fn wined3d_device_context_dispatch( context: *mut wined3d_device_context, group_count_x: ::core::ffi::c_uint, group_count_y: ::core::ffi::c_uint, group_count_z: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:696d65fc6981
-    pub fn wined3d_device_context_dispatch_indirect( context: *mut wined3d_device_context, buffer: *mut wined3d_buffer, offset: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:9ce00c257c98
-    pub fn wined3d_device_context_draw( context: *mut wined3d_device_context, start_vertex: ::core::ffi::c_uint, vertex_count: ::core::ffi::c_uint, start_instance: ::core::ffi::c_uint, instance_count: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:e695087759f9
-    pub fn wined3d_device_context_draw_indexed( context: *mut wined3d_device_context, base_vertex_index: ::core::ffi::c_int, start_index: ::core::ffi::c_uint, index_count: ::core::ffi::c_uint, start_instance: ::core::ffi::c_uint, instance_count: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:c657216ed3ea
-    pub fn wined3d_device_context_draw_indirect( context: *mut wined3d_device_context, buffer: *mut wined3d_buffer, offset: ::core::ffi::c_uint, indexed: bool, ); // d3d8-rust/src/types_i386.rs // gen:b82c316c4e34
-    pub fn wined3d_device_context_execute_command_list( context: *mut wined3d_device_context, list: *mut wined3d_command_list, restore_state: bool, ); // d3d8-rust/src/types_i386.rs // gen:f36770b6e9a5
-    pub fn wined3d_device_context_flush(context: *mut wined3d_device_context); // d3d8-rust/src/types_i386.rs // gen:a9a4c29942c1
-    pub fn wined3d_device_context_generate_mipmaps( context: *mut wined3d_device_context, view: *mut wined3d_shader_resource_view, ); // d3d8-rust/src/types_i386.rs // gen:def67c80a46f
-    pub fn wined3d_device_context_get_blend_state( context: *const wined3d_device_context, blend_factor: *mut wined3d_color, sample_mask: *mut ::core::ffi::c_uint, ) -> *mut wined3d_blend_state; // d3d8-rust/src/types_i386.rs // gen:65b326eff82b
-    pub fn wined3d_device_context_get_constant_buffer( context: *const wined3d_device_context, shader_type: ::core::ffi::c_uint, idx: ::core::ffi::c_uint, state: *mut wined3d_constant_buffer_state, ); // d3d8-rust/src/types_i386.rs // gen:6691d8353595
-    pub fn wined3d_device_context_get_depth_stencil_state( context: *const wined3d_device_context, stencil_ref: *mut ::core::ffi::c_uint, ) -> *mut wined3d_depth_stencil_state; // d3d8-rust/src/types_i386.rs // gen:92288b12d028
-    pub fn wined3d_device_context_get_depth_stencil_view( context: *const wined3d_device_context, ) -> *mut wined3d_rendertarget_view; // d3d8-rust/src/types_i386.rs // gen:1d3ebf835fd8
-    pub fn wined3d_device_context_get_index_buffer( context: *const wined3d_device_context, format: *mut wined3d_format_id, offset: *mut ::core::ffi::c_uint, ) -> *mut wined3d_buffer; // d3d8-rust/src/types_i386.rs // gen:3d91639233af
-    pub fn wined3d_device_context_get_predication( context: *mut wined3d_device_context, value: *mut BOOL, ) -> *mut wined3d_query; // d3d8-rust/src/types_i386.rs // gen:4f47709a5d20
-    pub fn wined3d_device_context_get_primitive_type( context: *const wined3d_device_context, primitive_topology: *mut wined3d_primitive_type, patch_vertex_count: *mut ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:fcc13d0bf6c2
-    pub fn wined3d_device_context_get_rasterizer_state( context: *mut wined3d_device_context, ) -> *mut wined3d_rasterizer_state; // d3d8-rust/src/types_i386.rs // gen:d50c237b110b
-    pub fn wined3d_device_context_get_rendertarget_view( context: *const wined3d_device_context, view_idx: ::core::ffi::c_uint, ) -> *mut wined3d_rendertarget_view; // d3d8-rust/src/types_i386.rs // gen:df4b068bc5db
-    pub fn wined3d_device_context_get_sampler( context: *const wined3d_device_context, shader_type: ::core::ffi::c_uint, idx: ::core::ffi::c_uint, ) -> *mut wined3d_sampler; // d3d8-rust/src/types_i386.rs // gen:e2bf0860a3ff
-    pub fn wined3d_device_context_get_scissor_rects( context: *const wined3d_device_context, rect_count: *mut ::core::ffi::c_uint, rects: *mut RECT, ); // d3d8-rust/src/types_i386.rs // gen:865fe5bdff5b
-    pub fn wined3d_device_context_get_shader( context: *const wined3d_device_context, type_: ::core::ffi::c_uint, ) -> *mut wined3d_shader; // d3d8-rust/src/types_i386.rs // gen:55953b3f7eb5
-    pub fn wined3d_device_context_get_shader_resource_view( context: *const wined3d_device_context, shader_type: ::core::ffi::c_uint, idx: ::core::ffi::c_uint, ) -> *mut wined3d_shader_resource_view; // d3d8-rust/src/types_i386.rs // gen:994534365f15
-    pub fn wined3d_device_context_get_stream_output( context: *mut wined3d_device_context, idx: ::core::ffi::c_uint, offset: *mut ::core::ffi::c_uint, ) -> *mut wined3d_buffer; // d3d8-rust/src/types_i386.rs // gen:e414e48dc8a4
-    pub fn wined3d_device_context_get_stream_source( context: *const wined3d_device_context, stream_idx: ::core::ffi::c_uint, buffer: *mut *mut wined3d_buffer, offset: *mut ::core::ffi::c_uint, stride: *mut ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:8ef2fd47b44e
-    pub fn wined3d_device_context_get_unordered_access_view( context: *const wined3d_device_context, pipeline: ::core::ffi::c_uint, idx: ::core::ffi::c_uint, ) -> *mut wined3d_unordered_access_view; // d3d8-rust/src/types_i386.rs // gen:1769c1476066
-    pub fn wined3d_device_context_get_vertex_declaration( device: *const wined3d_device_context, ) -> *mut wined3d_vertex_declaration; // d3d8-rust/src/types_i386.rs // gen:fbd9c59a3b9a
-    pub fn wined3d_device_context_get_viewports( context: *const wined3d_device_context, viewport_count: *mut ::core::ffi::c_uint, viewports: *mut wined3d_viewport, ); // d3d8-rust/src/types_i386.rs // gen:801b584c1aa7
-    pub fn wined3d_device_context_issue_query( context: *mut wined3d_device_context, query: *mut wined3d_query, flags: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:cc61407765f5
-    pub fn wined3d_device_context_map( context: *mut wined3d_device_context, resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, map_desc: *mut wined3d_map_desc, box_: *const wined3d_box, flags: ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:c40b2ac66aa7
-    pub fn wined3d_device_context_reset_state(context: *mut wined3d_device_context); // d3d8-rust/src/types_i386.rs // gen:111054ddb5c3
-    pub fn wined3d_device_context_resolve_sub_resource( context: *mut wined3d_device_context, dst_resource: *mut wined3d_resource, dst_sub_resource_idx: ::core::ffi::c_uint, src_resource: *mut wined3d_resource, src_sub_resource_idx: ::core::ffi::c_uint, format_id: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:c074b65fc5b9
-    pub fn wined3d_device_context_set_blend_state( context: *mut wined3d_device_context, state: *mut wined3d_blend_state, blend_factor: *const wined3d_color, sample_mask: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:1e0f0f564fac
-    pub fn wined3d_device_context_set_constant_buffers( context: *mut wined3d_device_context, type_: ::core::ffi::c_uint, start_idx: ::core::ffi::c_uint, count: ::core::ffi::c_uint, buffers: *const wined3d_constant_buffer_state, ); // d3d8-rust/src/types_i386.rs // gen:e04b68a50ba9
-    pub fn wined3d_device_context_set_depth_stencil_state( context: *mut wined3d_device_context, depth_stencil_state: *mut wined3d_depth_stencil_state, stencil_ref: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:76496b53ce45
-    pub fn wined3d_device_context_set_index_buffer( context: *mut wined3d_device_context, buffer: *mut wined3d_buffer, format_id: ::core::ffi::c_uint, offset: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:bc4de09c006d
-    pub fn wined3d_device_context_set_predication( context: *mut wined3d_device_context, predicate: *mut wined3d_query, value: BOOL, ); // d3d8-rust/src/types_i386.rs // gen:bff33e6dfe1c
-    pub fn wined3d_device_context_set_primitive_type( context: *mut wined3d_device_context, primitive_topology: ::core::ffi::c_uint, patch_vertex_count: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:1b30196c9184
-    pub fn wined3d_device_context_set_rasterizer_state( context: *mut wined3d_device_context, rasterizer_state: *mut wined3d_rasterizer_state, ); // d3d8-rust/src/types_i386.rs // gen:57c08828cfd7
-    pub fn wined3d_device_context_set_render_targets_and_unordered_access_views( context: *mut wined3d_device_context, rtv_count: ::core::ffi::c_uint, render_target_views: *const *mut wined3d_rendertarget_view, depth_stencil_view: *mut wined3d_rendertarget_view, uav_count: UINT, unordered_access_views: *const *mut wined3d_unordered_access_view, initial_counts: *const ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:55c27c7b6c33
-    pub fn wined3d_device_context_set_samplers( context: *mut wined3d_device_context, type_: ::core::ffi::c_uint, start_idx: ::core::ffi::c_uint, count: ::core::ffi::c_uint, samplers: *const *mut wined3d_sampler, ); // d3d8-rust/src/types_i386.rs // gen:93d8c7fe9e8d
-    pub fn wined3d_device_context_set_scissor_rects( context: *mut wined3d_device_context, rect_count: ::core::ffi::c_uint, rects: *const RECT, ); // d3d8-rust/src/types_i386.rs // gen:b29183a8f766
-    pub fn wined3d_device_context_set_shader( context: *mut wined3d_device_context, type_: ::core::ffi::c_uint, shader: *mut wined3d_shader, ); // d3d8-rust/src/types_i386.rs // gen:2b56fbf72251
-    pub fn wined3d_device_context_set_shader_resource_views( context: *mut wined3d_device_context, type_: ::core::ffi::c_uint, start_idx: ::core::ffi::c_uint, count: ::core::ffi::c_uint, views: *const *mut wined3d_shader_resource_view, ); // d3d8-rust/src/types_i386.rs // gen:97af27a6803a
-    pub fn wined3d_device_context_set_state( context: *mut wined3d_device_context, state: *mut wined3d_state, ); // d3d8-rust/src/types_i386.rs // gen:c31077eb7366
-    pub fn wined3d_device_context_set_stream_outputs( context: *mut wined3d_device_context, outputs: *const wined3d_stream_output, ); // d3d8-rust/src/types_i386.rs // gen:ddb9b7700bcc
-    pub fn wined3d_device_context_set_stream_sources( context: *mut wined3d_device_context, start_idx: ::core::ffi::c_uint, count: ::core::ffi::c_uint, streams: *const wined3d_stream_state, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:f1820149be7a
-    pub fn wined3d_device_context_set_unordered_access_views( context: *mut wined3d_device_context, pipeline: ::core::ffi::c_uint, start_idx: ::core::ffi::c_uint, count: ::core::ffi::c_uint, uavs: *const *mut wined3d_unordered_access_view, initial_counts: *const ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:c5732ea4ce1c
-    pub fn wined3d_device_context_set_vertex_declaration( context: *mut wined3d_device_context, declaration: *mut wined3d_vertex_declaration, ); // d3d8-rust/src/types_i386.rs // gen:4cedbdf6958a
-    pub fn wined3d_device_context_set_viewports( context: *mut wined3d_device_context, viewport_count: ::core::ffi::c_uint, viewports: *const wined3d_viewport, ); // d3d8-rust/src/types_i386.rs // gen:5a053561c0f9
-    pub fn wined3d_device_context_unmap( context: *mut wined3d_device_context, resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:9bdaaaf7ff90
-    pub fn wined3d_device_context_update_sub_resource( context: *mut wined3d_device_context, resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, box_: *const wined3d_box, data: *const ::core::ffi::c_void, row_pitch: ::core::ffi::c_uint, depth_pitch: ::core::ffi::c_uint, flags: ::core::ffi::c_uint, ); // d3d8-rust/src/types_i386.rs // gen:59cbdc77fc38
-    pub fn wined3d_device_decref(device: *mut wined3d_device) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:3021ece9ac98
-    pub fn wined3d_device_get_creation_parameters( device: *const wined3d_device, creation_parameters: *mut wined3d_device_creation_parameters, ); // d3d8-rust/src/types_i386.rs // gen:b41c89251b51
-    pub fn wined3d_device_get_device_caps( device: *const wined3d_device, caps: *mut wined3d_caps, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:4d84969fa581
-    pub fn wined3d_device_get_immediate_context( device: *mut wined3d_device, ) -> *mut wined3d_device_context; // d3d8-rust/src/types_i386.rs // gen:331ac499d4d4
-    pub fn wined3d_device_get_state(device: *mut wined3d_device) -> *mut wined3d_state; // d3d8-rust/src/types_i386.rs // gen:ac0caa23c4dc
-    pub fn wined3d_device_get_wined3d(device: *const wined3d_device) -> *mut wined3d; // d3d8-rust/src/types_i386.rs // gen:204d60018f0a
-    pub fn wined3d_device_incref(device: *mut wined3d_device) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:886d6d644572
-    pub fn wined3d_get_adapter( wined3d: *const wined3d, idx: ::core::ffi::c_uint, ) -> *mut wined3d_adapter; // d3d8-rust/src/types_i386.rs // gen:2fae16d76138
-    pub fn wined3d_query_create( device: *mut wined3d_device, type_: ::core::ffi::c_uint, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, query: *mut *mut wined3d_query, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:1956a4bef26f
-    pub fn wined3d_query_decref(query: *mut wined3d_query) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:0038e5d13f2b
-    pub fn wined3d_query_get_data( query: *mut wined3d_query, data: *mut ::core::ffi::c_void, data_size: UINT, flags: u32, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:9d65e7238561
-    pub fn wined3d_query_get_data_size(query: *const wined3d_query) -> UINT; // d3d8-rust/src/types_i386.rs // gen:d277adfd7451
-    pub fn wined3d_query_get_parent(query: *const wined3d_query) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:cdbb65a936a4
-    pub fn wined3d_query_incref(query: *mut wined3d_query) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:f3079e2f29b8
-    pub fn wined3d_query_issue(query: *mut wined3d_query, flags: u32) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:b90d373fba79
-    pub fn wined3d_rasterizer_state_create( device: *mut wined3d_device, desc: *const wined3d_rasterizer_state_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, state: *mut *mut wined3d_rasterizer_state, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:1514f2b1f99b
-    pub fn wined3d_rasterizer_state_decref(state: *mut wined3d_rasterizer_state) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:890feef3d6ab
-    pub fn wined3d_rasterizer_state_get_parent( state: *const wined3d_rasterizer_state, ) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:34c9e19d2a09
-    pub fn wined3d_rasterizer_state_incref(state: *mut wined3d_rasterizer_state) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:5979addab0d9
-    pub fn wined3d_rendertarget_view_create( desc: *const wined3d_view_desc, resource: *mut wined3d_resource, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, view: *mut *mut wined3d_rendertarget_view, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:936c8d66cb88
-    pub fn wined3d_rendertarget_view_decref(view: *mut wined3d_rendertarget_view) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:347b16631c74
-    pub fn wined3d_rendertarget_view_get_parent( view: *const wined3d_rendertarget_view, ) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:170b0b474626
-    pub fn wined3d_rendertarget_view_incref(view: *mut wined3d_rendertarget_view) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:d1c787f20ed3
-    pub fn wined3d_resource_get_desc( resource: *const wined3d_resource, desc: *mut wined3d_resource_desc, ); // d3d8-rust/src/types_i386.rs // gen:02528e4f66e3
-    pub fn wined3d_resource_map( resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, map_desc: *mut wined3d_map_desc, box_: *const wined3d_box, flags: u32, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:1a84f6f13fa9
-    pub fn wined3d_resource_set_parent( resource: *mut wined3d_resource, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, ); // d3d8-rust/src/types_i386.rs // gen:1ba38bec0575
-    pub fn wined3d_resource_unmap( resource: *mut wined3d_resource, sub_resource_idx: ::core::ffi::c_uint, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:e66bfbfba521
-    pub fn wined3d_sampler_create( device: *mut wined3d_device, desc: *const wined3d_sampler_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, sampler: *mut *mut wined3d_sampler, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:939d6125712f
-    pub fn wined3d_sampler_decref(sampler: *mut wined3d_sampler) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:8f96d7ba89de
-    pub fn wined3d_sampler_get_parent(sampler: *const wined3d_sampler) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:df01f482f75b
-    pub fn wined3d_sampler_incref(sampler: *mut wined3d_sampler) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:531b7b9d76b5
-    pub fn wined3d_shader_create_cs( device: *mut wined3d_device, desc: *const wined3d_shader_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, shader: *mut *mut wined3d_shader, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:5ed8b6e4da9d
-    pub fn wined3d_shader_create_ds( device: *mut wined3d_device, desc: *const wined3d_shader_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, shader: *mut *mut wined3d_shader, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:ea3c817dde83
-    pub fn wined3d_shader_create_gs( device: *mut wined3d_device, desc: *const wined3d_shader_desc, so_desc: *const wined3d_stream_output_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, shader: *mut *mut wined3d_shader, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:71845167cdbf
-    pub fn wined3d_shader_create_hs( device: *mut wined3d_device, desc: *const wined3d_shader_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, shader: *mut *mut wined3d_shader, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:74098e0f413d
-    pub fn wined3d_shader_create_ps( device: *mut wined3d_device, desc: *const wined3d_shader_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, shader: *mut *mut wined3d_shader, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:decd7fad7328
-    pub fn wined3d_shader_create_vs( device: *mut wined3d_device, desc: *const wined3d_shader_desc, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, shader: *mut *mut wined3d_shader, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:33d714e2f07d
-    pub fn wined3d_shader_decref(shader: *mut wined3d_shader) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:530117339950
-    pub fn wined3d_shader_get_parent(shader: *const wined3d_shader) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:efe7afcde430
-    pub fn wined3d_shader_incref(shader: *mut wined3d_shader) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:61c67e8f717f
-    pub fn wined3d_shader_resource_view_create( desc: *const wined3d_view_desc, resource: *mut wined3d_resource, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, view: *mut *mut wined3d_shader_resource_view, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:4a98bd30774c
-    pub fn wined3d_shader_resource_view_decref(view: *mut wined3d_shader_resource_view) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:1cc243eafa17
-    pub fn wined3d_shader_resource_view_get_parent( view: *const wined3d_shader_resource_view, ) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:7c91cb008691
-    pub fn wined3d_shader_resource_view_incref(view: *mut wined3d_shader_resource_view) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:9ce399a261d7
-    pub fn wined3d_state_create( device: *mut wined3d_device, levels: *const wined3d_feature_level, level_count: ::core::ffi::c_uint, state: *mut *mut wined3d_state, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:78a8301942fd
-    pub fn wined3d_state_destroy(state: *mut wined3d_state); // d3d8-rust/src/types_i386.rs // gen:cbddee2e8989
-    pub fn wined3d_state_get_feature_level(state: *const wined3d_state) -> wined3d_feature_level; // d3d8-rust/src/types_i386.rs // gen:25bb3c5018db
-    pub fn wined3d_swapchain_decref(swapchain: *mut wined3d_swapchain) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:97553d3ddbe8
-    pub fn wined3d_swapchain_incref(swapchain: *mut wined3d_swapchain) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:949daf494c02
-    pub fn wined3d_texture_create( device: *mut wined3d_device, desc: *const wined3d_resource_desc, layer_count: UINT, level_count: ::core::ffi::c_uint, flags: u32, data: *const wined3d_sub_resource_data, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, texture: *mut *mut wined3d_texture, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:44757943c1f2
-    pub fn wined3d_texture_decref(texture: *mut wined3d_texture) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:caa7739976ed
-    pub fn wined3d_texture_get_resource(texture: *mut wined3d_texture) -> *mut wined3d_resource; // d3d8-rust/src/types_i386.rs // gen:66d3183970dc
-    pub fn wined3d_texture_get_swapchain(texture: *mut wined3d_texture) -> *mut wined3d_swapchain; // d3d8-rust/src/types_i386.rs // gen:2fa3a01265d6
-    pub fn wined3d_texture_incref(texture: *mut wined3d_texture) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:cfcd76466cd9
-    pub fn wined3d_unordered_access_view_create( desc: *const wined3d_view_desc, resource: *mut wined3d_resource, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, view: *mut *mut wined3d_unordered_access_view, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:a93a6d0f1556
-    pub fn wined3d_unordered_access_view_decref(view: *mut wined3d_unordered_access_view) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:45530ddcb18c
-    pub fn wined3d_unordered_access_view_get_parent( view: *const wined3d_unordered_access_view, ) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:740a45fb0147
-    pub fn wined3d_unordered_access_view_incref(view: *mut wined3d_unordered_access_view) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:e5251058278d
-    pub fn wined3d_vertex_declaration_create( device: *mut wined3d_device, elements: *const wined3d_vertex_element, element_count: UINT, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, declaration: *mut *mut wined3d_vertex_declaration, ) -> HRESULT; // d3d8-rust/src/types_i386.rs // gen:2fa72094aaae
-    pub fn wined3d_vertex_declaration_decref(declaration: *mut wined3d_vertex_declaration) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:a4b6d8d5c46c
-    pub fn wined3d_vertex_declaration_get_parent( declaration: *const wined3d_vertex_declaration, ) -> *mut ::core::ffi::c_void; // d3d8-rust/src/types_i386.rs // gen:ffdc6cf55462
-    pub fn wined3d_vertex_declaration_incref(declaration: *mut wined3d_vertex_declaration) -> ULONG; // d3d8-rust/src/types_i386.rs // gen:2d1fa3810e79
 }
 extern "system" {
     pub fn FreeLibrary(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:fcc80d36382e
     pub fn GetModuleHandleA(arg1: LPCSTR) -> HMODULE; // aclui-rust/src/types_i386.rs // gen:f6b080237bcc
+    pub fn GetModuleHandleExW(arg1: DWORD, arg2: LPCWSTR, arg3: *mut HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:e24f313d56d9
     pub fn LoadLibraryA(arg1: LPCSTR) -> HINSTANCE; // aclui-rust/src/types_i386.rs // gen:fd1cf5811182
-    pub fn wined3d_mutex_lock(); // d3d8-rust/src/types_i386.rs // gen:c8cd90ece7be
-    pub fn wined3d_mutex_unlock(); // d3d8-rust/src/types_i386.rs // gen:1e8141aff84a
 }
 // ==== end port resolve ====
 
@@ -1022,7 +919,9 @@ pub use crate::d3d11::state::unsafe_impl_from_ID3D11SamplerState;
 pub use crate::d3d11::view::unsafe_impl_from_ID3D11ShaderResourceView;
 pub use crate::d3d11::view::unsafe_impl_from_ID3D11UnorderedAccessView;
 pub use crate::d3d11::shader::unsafe_impl_from_ID3D11VertexShader;
-pub use crate::d3d11::utils::validate_d3d11_resource_access_flags;
+pub use crate::d3d11::decoder::unsafe_impl_from_ID3D11VideoDecoder;
+pub use crate::d3d11::view::unsafe_impl_from_ID3D11VideoDecoderOutputView;
+pub use crate::d3d11::utils::validate_d3d11_resource_flags;
 pub use crate::d3d11::utils::wined3d_access_from_d3d11;
 pub use crate::d3d11::utils::wined3d_clear_flags_from_d3d11_clear_flags;
 pub use crate::d3d11::utils::wined3d_getdata_flags_from_d3d11_async_getdata_flags;
@@ -1032,10 +931,11 @@ pub use crate::d3d11::utils::wined3d_primitive_type_from_d3d11_primitive_topolog
 pub use crate::d3d11::utils::wined3d_resource_from_d3d10_resource;
 pub use crate::d3d11::utils::wined3d_resource_from_d3d11_resource;
 pub use crate::d3d11::utils::wined3d_usage_from_d3d11;
+pub use crate::d3d11::view::wined3d_view_desc_from_d3d11_view;
 pub use crate::d3d11::utils::wined3dformat_from_dxgi_format;
 // ==== end cross-TU definitions ====
-pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
-pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
+pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
+pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCbLengthW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
 pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPrintfV, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPrintfV, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};
 pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add_tail, list_count, list_empty, list_head, list_init, list_move_head, list_move_tail, list_next, list_prev, list_remove, list_tail};
 
@@ -1047,6 +947,7 @@ pub use winelist_rust::{list_add_after, list_add_before, list_add_head, list_add
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
 extern "C" {
+    pub fn _stricmp( _Str1: *const ::core::ffi::c_char, _Str2: *const ::core::ffi::c_char, ) -> ::core::ffi::c_int; // tftpd-rust/src/types_i386.rs
     pub fn ros_dbg_log(
         cls: __wine_debug_class,
         ch: *mut __wine_debug_channel,
@@ -1062,6 +963,627 @@ extern "C" {
         signature: *mut vkd3d_shader_signature,
         messages: *mut *mut ::core::ffi::c_char,
     ) -> ::core::ffi::c_int; // inputlayout.c
+    pub fn wined3d_adapter_get_decode_profile(
+        adapter: *mut wined3d_adapter,
+        idx: ::core::ffi::c_uint,
+        profile: *mut GUID,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_adapter_get_decode_profile_count(
+        adapter: *mut wined3d_adapter,
+    ) -> ::core::ffi::c_uint; // device.c
+    pub fn wined3d_blend_state_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_blend_state_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        state: *mut *mut wined3d_blend_state,
+    ) -> HRESULT; // state.c
+    pub fn wined3d_blend_state_decref(state: *mut wined3d_blend_state) -> ULONG; // state.c
+    pub fn wined3d_blend_state_get_parent(
+        state: *const wined3d_blend_state,
+    ) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_blend_state_incref(state: *mut wined3d_blend_state) -> ULONG; // state.c
+    pub fn wined3d_buffer_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_buffer_desc,
+        data: *const wined3d_sub_resource_data,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        buffer: *mut *mut wined3d_buffer,
+    ) -> HRESULT; // buffer.c
+    pub fn wined3d_buffer_decref(buffer: *mut wined3d_buffer) -> ULONG; // async.c
+    pub fn wined3d_buffer_get_parent(buffer: *const wined3d_buffer) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_buffer_get_resource(buffer: *mut wined3d_buffer) -> *mut wined3d_resource; // buffer.c
+    pub fn wined3d_buffer_incref(buffer: *mut wined3d_buffer) -> ULONG; // buffer.c
+    pub fn wined3d_check_device_format(
+        wined3d: *const wined3d,
+        adapter: *const wined3d_adapter,
+        device_type: wined3d_device_type,
+        adapter_format_id: wined3d_format_id,
+        usage: uint32_t,
+        bind_flags: ::core::ffi::c_uint,
+        resource_type: wined3d_resource_type,
+        check_format_id: wined3d_format_id,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_check_device_multisample_type(
+        adapter: *const wined3d_adapter,
+        device_type: wined3d_device_type,
+        surface_format_id: wined3d_format_id,
+        windowed: BOOL,
+        multisample_type: wined3d_multisample_type,
+        quality_levels: *mut ::core::ffi::c_uint,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_command_list_decref(list: *mut wined3d_command_list) -> ULONG; // device.c
+    pub fn wined3d_decoder_begin_frame(
+        decoder: *mut wined3d_decoder,
+        view: *mut wined3d_decoder_output_view,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_decoder_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_decoder_desc,
+        decoder: *mut *mut wined3d_decoder,
+    ) -> HRESULT; // decoder.c
+    pub fn wined3d_decoder_decode(
+        decoder: *mut wined3d_decoder,
+        bitstream_size: ::core::ffi::c_uint,
+        slice_control_size: ::core::ffi::c_uint,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_decoder_decref(decoder: *mut wined3d_decoder) -> ULONG; // decoder.c
+    pub fn wined3d_decoder_end_frame(decoder: *mut wined3d_decoder) -> HRESULT; // device.c
+    pub fn wined3d_decoder_extension(
+        decoder: *mut wined3d_decoder,
+        function: ::core::ffi::c_uint,
+        input: *const ::core::ffi::c_void,
+        input_size: ::core::ffi::c_uint,
+        output: *mut ::core::ffi::c_void,
+        output_size: ::core::ffi::c_uint,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_decoder_get_buffer(
+        decoder: *mut wined3d_decoder,
+        type_0: wined3d_decoder_buffer_type,
+    ) -> *mut wined3d_resource; // device.c
+    pub fn wined3d_decoder_output_view_create(
+        desc: *const wined3d_view_desc,
+        texture: *mut wined3d_texture,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        view: *mut *mut wined3d_decoder_output_view,
+    ) -> HRESULT; // view.c
+    pub fn wined3d_decoder_output_view_decref(view: *mut wined3d_decoder_output_view) -> ULONG; // view.c
+    pub fn wined3d_deferred_context_create(
+        device: *mut wined3d_device,
+        context: *mut *mut wined3d_device_context,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_deferred_context_destroy(context: *mut wined3d_device_context); // device.c
+    pub fn wined3d_deferred_context_record_command_list(
+        context: *mut wined3d_device_context,
+        restore: bool,
+        list: *mut *mut wined3d_command_list,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_depth_stencil_state_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_depth_stencil_state_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        state: *mut *mut wined3d_depth_stencil_state,
+    ) -> HRESULT; // state.c
+    pub fn wined3d_depth_stencil_state_decref(state: *mut wined3d_depth_stencil_state) -> ULONG; // state.c
+    pub fn wined3d_depth_stencil_state_get_parent(
+        state: *const wined3d_depth_stencil_state,
+    ) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_depth_stencil_state_incref(state: *mut wined3d_depth_stencil_state) -> ULONG; // state.c
+    pub fn wined3d_device_context_clear_rendertarget_view(
+        context: *mut wined3d_device_context,
+        view: *mut wined3d_rendertarget_view,
+        rect: *const RECT,
+        flags: ::core::ffi::c_uint,
+        color: *const wined3d_color,
+        depth: ::core::ffi::c_float,
+        stencil: ::core::ffi::c_uint,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_device_context_clear_uav_float(
+        context: *mut wined3d_device_context,
+        view: *mut wined3d_unordered_access_view,
+        clear_value: *const wined3d_vec4,
+    ); // device.c
+    pub fn wined3d_device_context_clear_uav_uint(
+        context: *mut wined3d_device_context,
+        view: *mut wined3d_unordered_access_view,
+        clear_value: *const wined3d_uvec4,
+    ); // device.c
+    pub fn wined3d_device_context_copy_resource(
+        context: *mut wined3d_device_context,
+        dst_resource: *mut wined3d_resource,
+        src_resource: *mut wined3d_resource,
+    ); // device.c
+    pub fn wined3d_device_context_copy_sub_resource_region(
+        context: *mut wined3d_device_context,
+        dst_resource: *mut wined3d_resource,
+        dst_sub_resource_idx: ::core::ffi::c_uint,
+        dst_x: ::core::ffi::c_uint,
+        dst_y: ::core::ffi::c_uint,
+        dst_z: ::core::ffi::c_uint,
+        src_resource: *mut wined3d_resource,
+        src_sub_resource_idx: ::core::ffi::c_uint,
+        src_box: *const wined3d_box,
+        flags: ::core::ffi::c_uint,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_device_context_copy_uav_counter(
+        context: *mut wined3d_device_context,
+        dst_buffer: *mut wined3d_buffer,
+        offset: ::core::ffi::c_uint,
+        uav: *mut wined3d_unordered_access_view,
+    ); // device.c
+    pub fn wined3d_device_context_discard_resource(
+        context: *mut wined3d_device_context,
+        resource: *mut wined3d_resource,
+        desc: *const wined3d_view_desc,
+    ); // device.c
+    pub fn wined3d_device_context_dispatch(
+        context: *mut wined3d_device_context,
+        group_count_x: ::core::ffi::c_uint,
+        group_count_y: ::core::ffi::c_uint,
+        group_count_z: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_dispatch_indirect(
+        context: *mut wined3d_device_context,
+        buffer: *mut wined3d_buffer,
+        offset: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_draw(
+        context: *mut wined3d_device_context,
+        start_vertex: ::core::ffi::c_uint,
+        vertex_count: ::core::ffi::c_uint,
+        start_instance: ::core::ffi::c_uint,
+        instance_count: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_draw_indexed(
+        context: *mut wined3d_device_context,
+        base_vertex_index: ::core::ffi::c_int,
+        start_index: ::core::ffi::c_uint,
+        index_count: ::core::ffi::c_uint,
+        start_instance: ::core::ffi::c_uint,
+        instance_count: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_draw_indirect(
+        context: *mut wined3d_device_context,
+        buffer: *mut wined3d_buffer,
+        offset: ::core::ffi::c_uint,
+        indexed: bool,
+    ); // device.c
+    pub fn wined3d_device_context_execute_command_list(
+        context: *mut wined3d_device_context,
+        list: *mut wined3d_command_list,
+        restore_state: bool,
+    ); // device.c
+    pub fn wined3d_device_context_flush(context: *mut wined3d_device_context); // device.c
+    pub fn wined3d_device_context_generate_mipmaps(
+        context: *mut wined3d_device_context,
+        view: *mut wined3d_shader_resource_view,
+    ); // device.c
+    pub fn wined3d_device_context_get_blend_state(
+        context: *const wined3d_device_context,
+        blend_factor: *mut wined3d_color,
+        sample_mask: *mut ::core::ffi::c_uint,
+    ) -> *mut wined3d_blend_state; // device.c
+    pub fn wined3d_device_context_get_constant_buffer(
+        context: *const wined3d_device_context,
+        shader_type: wined3d_shader_type,
+        idx: ::core::ffi::c_uint,
+        state: *mut wined3d_constant_buffer_state,
+    ); // device.c
+    pub fn wined3d_device_context_get_depth_stencil_state(
+        context: *const wined3d_device_context,
+        stencil_ref: *mut ::core::ffi::c_uint,
+    ) -> *mut wined3d_depth_stencil_state; // device.c
+    pub fn wined3d_device_context_get_depth_stencil_view(
+        context: *const wined3d_device_context,
+    ) -> *mut wined3d_rendertarget_view; // device.c
+    pub fn wined3d_device_context_get_index_buffer(
+        context: *const wined3d_device_context,
+        format: *mut wined3d_format_id,
+        offset: *mut ::core::ffi::c_uint,
+    ) -> *mut wined3d_buffer; // device.c
+    pub fn wined3d_device_context_get_predication(
+        context: *mut wined3d_device_context,
+        value: *mut BOOL,
+    ) -> *mut wined3d_query; // device.c
+    pub fn wined3d_device_context_get_primitive_type(
+        context: *const wined3d_device_context,
+        primitive_topology: *mut wined3d_primitive_type,
+        patch_vertex_count: *mut ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_get_rasterizer_state(
+        context: *mut wined3d_device_context,
+    ) -> *mut wined3d_rasterizer_state; // device.c
+    pub fn wined3d_device_context_get_rendertarget_view(
+        context: *const wined3d_device_context,
+        view_idx: ::core::ffi::c_uint,
+    ) -> *mut wined3d_rendertarget_view; // device.c
+    pub fn wined3d_device_context_get_sampler(
+        context: *const wined3d_device_context,
+        shader_type: wined3d_shader_type,
+        idx: ::core::ffi::c_uint,
+    ) -> *mut wined3d_sampler; // device.c
+    pub fn wined3d_device_context_get_scissor_rects(
+        context: *const wined3d_device_context,
+        rect_count: *mut ::core::ffi::c_uint,
+        rects: *mut RECT,
+    ); // device.c
+    pub fn wined3d_device_context_get_shader(
+        context: *const wined3d_device_context,
+        type_0: wined3d_shader_type,
+    ) -> *mut wined3d_shader; // device.c
+    pub fn wined3d_device_context_get_shader_resource_view(
+        context: *const wined3d_device_context,
+        shader_type: wined3d_shader_type,
+        idx: ::core::ffi::c_uint,
+    ) -> *mut wined3d_shader_resource_view; // device.c
+    pub fn wined3d_device_context_get_stream_output(
+        context: *mut wined3d_device_context,
+        idx: ::core::ffi::c_uint,
+        offset: *mut ::core::ffi::c_uint,
+    ) -> *mut wined3d_buffer; // device.c
+    pub fn wined3d_device_context_get_stream_source(
+        context: *const wined3d_device_context,
+        stream_idx: ::core::ffi::c_uint,
+        buffer: *mut *mut wined3d_buffer,
+        offset: *mut ::core::ffi::c_uint,
+        stride: *mut ::core::ffi::c_uint,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_device_context_get_unordered_access_view(
+        context: *const wined3d_device_context,
+        pipeline: wined3d_pipeline,
+        idx: ::core::ffi::c_uint,
+    ) -> *mut wined3d_unordered_access_view; // device.c
+    pub fn wined3d_device_context_get_vertex_declaration(
+        device: *const wined3d_device_context,
+    ) -> *mut wined3d_vertex_declaration; // device.c
+    pub fn wined3d_device_context_get_viewports(
+        context: *const wined3d_device_context,
+        viewport_count: *mut ::core::ffi::c_uint,
+        viewports: *mut wined3d_viewport,
+    ); // device.c
+    pub fn wined3d_device_context_issue_query(
+        context: *mut wined3d_device_context,
+        query: *mut wined3d_query,
+        flags: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_map(
+        context: *mut wined3d_device_context,
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+        map_desc: *mut wined3d_map_desc,
+        box_0: *const wined3d_box,
+        flags: ::core::ffi::c_uint,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_device_context_reset_state(context: *mut wined3d_device_context); // device.c
+    pub fn wined3d_device_context_resolve_sub_resource(
+        context: *mut wined3d_device_context,
+        dst_resource: *mut wined3d_resource,
+        dst_sub_resource_idx: ::core::ffi::c_uint,
+        src_resource: *mut wined3d_resource,
+        src_sub_resource_idx: ::core::ffi::c_uint,
+        flags: uint32_t,
+        format_id: wined3d_format_id,
+    ); // device.c
+    pub fn wined3d_device_context_set_blend_state(
+        context: *mut wined3d_device_context,
+        state: *mut wined3d_blend_state,
+        blend_factor: *const wined3d_color,
+        sample_mask: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_set_constant_buffers(
+        context: *mut wined3d_device_context,
+        type_0: wined3d_shader_type,
+        start_idx: ::core::ffi::c_uint,
+        count: ::core::ffi::c_uint,
+        buffers: *const wined3d_constant_buffer_state,
+    ); // device.c
+    pub fn wined3d_device_context_set_depth_stencil_state(
+        context: *mut wined3d_device_context,
+        depth_stencil_state: *mut wined3d_depth_stencil_state,
+        stencil_ref: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_set_index_buffer(
+        context: *mut wined3d_device_context,
+        buffer: *mut wined3d_buffer,
+        format_id: wined3d_format_id,
+        offset: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_set_predication(
+        context: *mut wined3d_device_context,
+        predicate: *mut wined3d_query,
+        value: BOOL,
+    ); // device.c
+    pub fn wined3d_device_context_set_primitive_type(
+        context: *mut wined3d_device_context,
+        primitive_topology: wined3d_primitive_type,
+        patch_vertex_count: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_set_rasterizer_state(
+        context: *mut wined3d_device_context,
+        rasterizer_state: *mut wined3d_rasterizer_state,
+    ); // device.c
+    pub fn wined3d_device_context_set_render_targets_and_unordered_access_views(
+        context: *mut wined3d_device_context,
+        rtv_count: ::core::ffi::c_uint,
+        render_target_views: *const *mut wined3d_rendertarget_view,
+        depth_stencil_view: *mut wined3d_rendertarget_view,
+        uav_count: UINT,
+        unordered_access_views: *const *mut wined3d_unordered_access_view,
+        initial_counts: *const ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_set_samplers(
+        context: *mut wined3d_device_context,
+        type_0: wined3d_shader_type,
+        start_idx: ::core::ffi::c_uint,
+        count: ::core::ffi::c_uint,
+        samplers: *const *mut wined3d_sampler,
+    ); // device.c
+    pub fn wined3d_device_context_set_scissor_rects(
+        context: *mut wined3d_device_context,
+        rect_count: ::core::ffi::c_uint,
+        rects: *const RECT,
+    ); // device.c
+    pub fn wined3d_device_context_set_shader(
+        context: *mut wined3d_device_context,
+        type_0: wined3d_shader_type,
+        shader: *mut wined3d_shader,
+    ); // device.c
+    pub fn wined3d_device_context_set_shader_resource_views(
+        context: *mut wined3d_device_context,
+        type_0: wined3d_shader_type,
+        start_idx: ::core::ffi::c_uint,
+        count: ::core::ffi::c_uint,
+        views: *const *mut wined3d_shader_resource_view,
+    ); // device.c
+    pub fn wined3d_device_context_set_state(
+        context: *mut wined3d_device_context,
+        state: *mut wined3d_state,
+    ); // device.c
+    pub fn wined3d_device_context_set_stream_outputs(
+        context: *mut wined3d_device_context,
+        outputs: *const wined3d_stream_output,
+    ); // device.c
+    pub fn wined3d_device_context_set_stream_sources(
+        context: *mut wined3d_device_context,
+        start_idx: ::core::ffi::c_uint,
+        count: ::core::ffi::c_uint,
+        streams: *const wined3d_stream_state,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_device_context_set_unordered_access_views(
+        context: *mut wined3d_device_context,
+        pipeline: wined3d_pipeline,
+        start_idx: ::core::ffi::c_uint,
+        count: ::core::ffi::c_uint,
+        uavs: *const *mut wined3d_unordered_access_view,
+        initial_counts: *const ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_context_set_vertex_declaration(
+        context: *mut wined3d_device_context,
+        declaration: *mut wined3d_vertex_declaration,
+    ); // device.c
+    pub fn wined3d_device_context_set_viewports(
+        context: *mut wined3d_device_context,
+        viewport_count: ::core::ffi::c_uint,
+        viewports: *const wined3d_viewport,
+    ); // device.c
+    pub fn wined3d_device_context_unmap(
+        context: *mut wined3d_device_context,
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_device_context_update_sub_resource(
+        context: *mut wined3d_device_context,
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+        box_0: *const wined3d_box,
+        data: *const ::core::ffi::c_void,
+        row_pitch: ::core::ffi::c_uint,
+        depth_pitch: ::core::ffi::c_uint,
+        flags: ::core::ffi::c_uint,
+    ); // device.c
+    pub fn wined3d_device_decref(device: *mut wined3d_device) -> ULONG; // device.c
+    pub fn wined3d_device_get_creation_parameters(
+        device: *const wined3d_device,
+        creation_parameters: *mut wined3d_device_creation_parameters,
+    ); // device.c
+    pub fn wined3d_device_get_device_caps(
+        device: *const wined3d_device,
+        caps: *mut wined3d_caps,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_device_get_immediate_context(
+        device: *mut wined3d_device,
+    ) -> *mut wined3d_device_context; // device.c
+    pub fn wined3d_device_get_state(device: *mut wined3d_device) -> *mut wined3d_state; // device.c
+    pub fn wined3d_device_get_wined3d(device: *const wined3d_device) -> *mut wined3d; // device.c
+    pub fn wined3d_device_incref(device: *mut wined3d_device) -> ULONG; // device.c
+    pub fn wined3d_get_adapter(
+        wined3d: *const wined3d,
+        idx: ::core::ffi::c_uint,
+    ) -> *mut wined3d_adapter; // device.c
+    pub fn wined3d_query_create(
+        device: *mut wined3d_device,
+        type_0: wined3d_query_type,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        query: *mut *mut wined3d_query,
+    ) -> HRESULT; // async.c
+    pub fn wined3d_query_decref(query: *mut wined3d_query) -> ULONG; // async.c
+    pub fn wined3d_query_get_data(
+        query: *mut wined3d_query,
+        data: *mut ::core::ffi::c_void,
+        data_size: UINT,
+        flags: uint32_t,
+    ) -> HRESULT; // async.c
+    pub fn wined3d_query_get_data_size(query: *const wined3d_query) -> UINT; // async.c
+    pub fn wined3d_query_get_parent(query: *const wined3d_query) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_query_incref(query: *mut wined3d_query) -> ULONG; // async.c
+    pub fn wined3d_query_issue(query: *mut wined3d_query, flags: uint32_t) -> HRESULT; // async.c
+    pub fn wined3d_rasterizer_state_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_rasterizer_state_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        state: *mut *mut wined3d_rasterizer_state,
+    ) -> HRESULT; // state.c
+    pub fn wined3d_rasterizer_state_decref(state: *mut wined3d_rasterizer_state) -> ULONG; // state.c
+    pub fn wined3d_rasterizer_state_get_parent(
+        state: *const wined3d_rasterizer_state,
+    ) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_rasterizer_state_incref(state: *mut wined3d_rasterizer_state) -> ULONG; // state.c
+    pub fn wined3d_rendertarget_view_create(
+        desc: *const wined3d_view_desc,
+        resource: *mut wined3d_resource,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        view: *mut *mut wined3d_rendertarget_view,
+    ) -> HRESULT; // view.c
+    pub fn wined3d_rendertarget_view_decref(view: *mut wined3d_rendertarget_view) -> ULONG; // view.c
+    pub fn wined3d_rendertarget_view_get_parent(
+        view: *const wined3d_rendertarget_view,
+    ) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_rendertarget_view_incref(view: *mut wined3d_rendertarget_view) -> ULONG; // view.c
+    pub fn wined3d_resource_get_desc(
+        resource: *const wined3d_resource,
+        desc: *mut wined3d_resource_desc,
+    ); // device.c
+    pub fn wined3d_resource_map(
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+        map_desc: *mut wined3d_map_desc,
+        box_0: *const wined3d_box,
+        flags: uint32_t,
+    ) -> HRESULT; // buffer.c
+    pub fn wined3d_resource_set_parent(
+        resource: *mut wined3d_resource,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+    ); // texture.c
+    pub fn wined3d_resource_unmap(
+        resource: *mut wined3d_resource,
+        sub_resource_idx: ::core::ffi::c_uint,
+    ) -> HRESULT; // buffer.c
+    pub fn wined3d_sampler_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_sampler_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        sampler: *mut *mut wined3d_sampler,
+    ) -> HRESULT; // state.c
+    pub fn wined3d_sampler_decref(sampler: *mut wined3d_sampler) -> ULONG; // state.c
+    pub fn wined3d_sampler_get_parent(sampler: *const wined3d_sampler) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_sampler_incref(sampler: *mut wined3d_sampler) -> ULONG; // state.c
+    pub fn wined3d_shader_create_cs(
+        device: *mut wined3d_device,
+        desc: *const wined3d_shader_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        shader: *mut *mut wined3d_shader,
+    ) -> HRESULT; // shader.c
+    pub fn wined3d_shader_create_ds(
+        device: *mut wined3d_device,
+        desc: *const wined3d_shader_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        shader: *mut *mut wined3d_shader,
+    ) -> HRESULT; // shader.c
+    pub fn wined3d_shader_create_gs(
+        device: *mut wined3d_device,
+        desc: *const wined3d_shader_desc,
+        so_desc: *const wined3d_stream_output_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        shader: *mut *mut wined3d_shader,
+    ) -> HRESULT; // shader.c
+    pub fn wined3d_shader_create_hs(
+        device: *mut wined3d_device,
+        desc: *const wined3d_shader_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        shader: *mut *mut wined3d_shader,
+    ) -> HRESULT; // shader.c
+    pub fn wined3d_shader_create_ps(
+        device: *mut wined3d_device,
+        desc: *const wined3d_shader_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        shader: *mut *mut wined3d_shader,
+    ) -> HRESULT; // shader.c
+    pub fn wined3d_shader_create_vs(
+        device: *mut wined3d_device,
+        desc: *const wined3d_shader_desc,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        shader: *mut *mut wined3d_shader,
+    ) -> HRESULT; // shader.c
+    pub fn wined3d_shader_decref(shader: *mut wined3d_shader) -> ULONG; // shader.c
+    pub fn wined3d_shader_get_parent(shader: *const wined3d_shader) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_shader_incref(shader: *mut wined3d_shader) -> ULONG; // shader.c
+    pub fn wined3d_shader_resource_view_create(
+        desc: *const wined3d_view_desc,
+        resource: *mut wined3d_resource,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        view: *mut *mut wined3d_shader_resource_view,
+    ) -> HRESULT; // view.c
+    pub fn wined3d_shader_resource_view_decref(view: *mut wined3d_shader_resource_view) -> ULONG; // view.c
+    pub fn wined3d_shader_resource_view_get_parent(
+        view: *const wined3d_shader_resource_view,
+    ) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_shader_resource_view_incref(view: *mut wined3d_shader_resource_view) -> ULONG; // view.c
+    pub fn wined3d_state_create(
+        device: *mut wined3d_device,
+        levels: *const wined3d_feature_level,
+        level_count: ::core::ffi::c_uint,
+        state: *mut *mut wined3d_state,
+    ) -> HRESULT; // device.c
+    pub fn wined3d_state_destroy(state: *mut wined3d_state); // device.c
+    pub fn wined3d_state_get_feature_level(state: *const wined3d_state) -> wined3d_feature_level; // device.c
+    pub fn wined3d_swapchain_decref(swapchain: *mut wined3d_swapchain) -> ULONG; // texture.c
+    pub fn wined3d_swapchain_incref(swapchain: *mut wined3d_swapchain) -> ULONG; // texture.c
+    pub fn wined3d_texture_create(
+        device: *mut wined3d_device,
+        desc: *const wined3d_resource_desc,
+        layer_count: UINT,
+        level_count: ::core::ffi::c_uint,
+        flags: uint32_t,
+        data: *const wined3d_sub_resource_data,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        texture: *mut *mut wined3d_texture,
+    ) -> HRESULT; // texture.c
+    pub fn wined3d_texture_decref(texture: *mut wined3d_texture) -> ULONG; // texture.c
+    pub fn wined3d_texture_get_resource(texture: *mut wined3d_texture) -> *mut wined3d_resource; // device.c
+    pub fn wined3d_texture_get_swapchain(texture: *mut wined3d_texture) -> *mut wined3d_swapchain; // texture.c
+    pub fn wined3d_texture_incref(texture: *mut wined3d_texture) -> ULONG; // texture.c
+    pub fn wined3d_unordered_access_view_create(
+        desc: *const wined3d_view_desc,
+        resource: *mut wined3d_resource,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        view: *mut *mut wined3d_unordered_access_view,
+    ) -> HRESULT; // view.c
+    pub fn wined3d_unordered_access_view_decref(view: *mut wined3d_unordered_access_view) -> ULONG; // view.c
+    pub fn wined3d_unordered_access_view_get_parent(
+        view: *const wined3d_unordered_access_view,
+    ) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_unordered_access_view_incref(view: *mut wined3d_unordered_access_view) -> ULONG; // view.c
+    pub fn wined3d_vertex_declaration_create(
+        device: *mut wined3d_device,
+        elements: *const wined3d_vertex_element,
+        element_count: UINT,
+        shader: *const wined3d_shader,
+        parent: *mut ::core::ffi::c_void,
+        parent_ops: *const wined3d_parent_ops,
+        declaration: *mut *mut wined3d_vertex_declaration,
+    ) -> HRESULT; // inputlayout.c
+    pub fn wined3d_vertex_declaration_decref(declaration: *mut wined3d_vertex_declaration) -> ULONG; // inputlayout.c
+    pub fn wined3d_vertex_declaration_get_parent(
+        declaration: *const wined3d_vertex_declaration,
+    ) -> *mut ::core::ffi::c_void; // device.c
+    pub fn wined3d_vertex_declaration_incref(declaration: *mut wined3d_vertex_declaration) -> ULONG; // inputlayout.c
 }
 extern "system" {
     pub fn CreateDXGIFactory1(riid: *const IID, factory: *mut *mut ::core::ffi::c_void) -> HRESULT; // d3d11_main.c
@@ -1075,11 +1597,15 @@ extern "system" {
         device: *mut *mut ::core::ffi::c_void,
     ) -> HRESULT; // d3d11_main.c
     pub fn DXGID3D10RegisterLayers(layers: *const dxgi_device_layer, layer_count: UINT) -> HRESULT; // d3d11_main.c
+    pub fn wined3d_mutex_lock(); // async.c
+    pub fn wined3d_mutex_unlock(); // async.c
 }
+pub use crate::types::DXVA_ModeH264_E as DXVA_ModeH264_VLD_NoFGT; // sdk alias
 pub use win32macros_rust::WINE_ERR as ERR; // sdk alias
 pub use win32macros_rust::WINE_FIXME as FIXME; // sdk alias
 pub use win32macros_rust::WINE_TRACE as TRACE; // sdk alias
 pub use win32macros_rust::WINE_WARN as WARN; // sdk alias
+pub use crate::prelude::_stricmp as stricmp; // sdk alias
 // ==== end port externs ====
 
 // ==== port resolve: wine debug channels (generated) ====
@@ -1111,6 +1637,8 @@ pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
 // ==== port resolve: INITGUID storage (generated) ====
+#[no_mangle]
+pub static DXVA_ModeH264_E: GUID = GUID { Data1: 0x1b81be68, Data2: 0xa0c7, Data3: 0x11d3, Data4: [0xb9, 0x84, 0x00, 0xc0, 0x4f, 0x2e, 0x73, 0xc5] };
 #[no_mangle]
 pub static IID_IWineDXGIDevice: GUID = GUID { Data1: 0x3e1ff30b, Data2: 0xc951, Data3: 0x48c3, Data4: [0xb0, 0x10, 0x0f, 0xb4, 0x9f, 0x3d, 0xca, 0x71] };
 #[no_mangle]

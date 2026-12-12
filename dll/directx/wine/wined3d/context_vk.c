@@ -167,6 +167,22 @@ static VkColorComponentFlags vk_colour_write_mask_from_wined3d(uint32_t wined3d_
     return vk_mask;
 }
 
+static VkPolygonMode vk_polygon_mode_from_wined3d(enum wined3d_fill_mode mode)
+{
+    switch (mode)
+    {
+        case WINED3D_FILL_POINT:
+            return VK_POLYGON_MODE_POINT;
+        case WINED3D_FILL_SOLID:
+            return VK_POLYGON_MODE_FILL;
+        case WINED3D_FILL_WIREFRAME:
+            return VK_POLYGON_MODE_LINE;
+        default:
+            FIXME("Unhandled fill mode %#x.\n", mode);
+            return VK_POLYGON_MODE_FILL;
+    }
+}
+
 static VkCullModeFlags vk_cull_mode_from_wined3d(enum wined3d_cull mode)
 {
     switch (mode)
@@ -381,7 +397,7 @@ VkDeviceMemory wined3d_context_vk_allocate_vram_chunk_memory(struct wined3d_cont
     return vk_memory;
 }
 
-static struct wined3d_allocator_block *wined3d_context_vk_allocate_memory(struct wined3d_context_vk *context_vk,
+struct wined3d_allocator_block *wined3d_context_vk_allocate_memory(struct wined3d_context_vk *context_vk,
         unsigned int memory_type, VkDeviceSize size, VkDeviceMemory *vk_memory)
 {
     struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
@@ -410,7 +426,7 @@ static struct wined3d_allocator_block *wined3d_context_vk_allocate_memory(struct
     return block;
 }
 
-static void wined3d_context_vk_free_memory(struct wined3d_context_vk *context_vk, struct wined3d_allocator_block *block)
+void wined3d_context_vk_free_memory(struct wined3d_context_vk *context_vk, struct wined3d_allocator_block *block)
 {
     struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
 
@@ -607,45 +623,24 @@ BOOL wined3d_context_vk_create_bo(struct wined3d_context_vk *context_vk, VkDevic
     return TRUE;
 }
 
-BOOL wined3d_context_vk_create_image(struct wined3d_context_vk *context_vk, VkImageType vk_image_type,
-        VkImageUsageFlags usage, VkFormat vk_format, unsigned int width, unsigned int height, unsigned int depth,
-        unsigned int sample_count, unsigned int mip_levels, unsigned int layer_count, unsigned int flags,
-        struct wined3d_image_vk *image)
+bool wined3d_context_vk_create_image(struct wined3d_context_vk *context_vk,
+        const VkImageCreateInfo *desc, struct wined3d_image_vk *image)
 {
     struct wined3d_adapter_vk *adapter_vk = wined3d_adapter_vk(context_vk->c.device->adapter);
     struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
     const struct wined3d_vk_info *vk_info = context_vk->vk_info;
     VkMemoryRequirements memory_requirements;
-    VkImageCreateInfo create_info;
     unsigned int memory_type_idx;
     VkResult vr;
 
-    create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    create_info.pNext = NULL;
-    create_info.flags = flags;
-    create_info.imageType = vk_image_type;
-    create_info.format = vk_format;
-    create_info.extent.width = width;
-    create_info.extent.height = height;
-    create_info.extent.depth = depth;
-    create_info.mipLevels = mip_levels;
-    create_info.arrayLayers = layer_count;
-    create_info.samples = sample_count;
-    create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    create_info.usage = usage;
-    create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    create_info.queueFamilyIndexCount = 0;
-    create_info.pQueueFamilyIndices = NULL;
-    create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
     image->command_buffer_id = 0;
 
-    vr = VK_CALL(vkCreateImage(device_vk->vk_device, &create_info, NULL, &image->vk_image));
+    vr = VK_CALL(vkCreateImage(device_vk->vk_device, desc, NULL, &image->vk_image));
     if (vr != VK_SUCCESS)
     {
         ERR("Failed to create image, vr %s.\n", wined3d_debug_vkresult(vr));
         image->vk_image = VK_NULL_HANDLE;
-        return FALSE;
+        return false;
     }
 
     VK_CALL(vkGetImageMemoryRequirements(device_vk->vk_device, image->vk_image,
@@ -658,7 +653,7 @@ BOOL wined3d_context_vk_create_image(struct wined3d_context_vk *context_vk, VkIm
         ERR("Failed to find suitable image memory type.\n");
         VK_CALL(vkDestroyImage(device_vk->vk_device, image->vk_image, NULL));
         image->vk_image = VK_NULL_HANDLE;
-        return FALSE;
+        return false;
     }
 
     image->memory = wined3d_context_vk_allocate_memory(context_vk, memory_type_idx,
@@ -668,7 +663,7 @@ BOOL wined3d_context_vk_create_image(struct wined3d_context_vk *context_vk, VkIm
         ERR("Failed to allocate image memory.\n");
         VK_CALL(vkDestroyImage(device_vk->vk_device, image->vk_image, NULL));
         image->vk_image = VK_NULL_HANDLE;
-        return FALSE;
+        return false;
     }
 
     vr = VK_CALL(vkBindImageMemory(device_vk->vk_device, image->vk_image, image->vk_memory,
@@ -684,10 +679,10 @@ BOOL wined3d_context_vk_create_image(struct wined3d_context_vk *context_vk, VkIm
         image->memory = NULL;
         image->vk_memory = VK_NULL_HANDLE;
         image->vk_image = VK_NULL_HANDLE;
-        return FALSE;
+        return false;
     }
 
-    return TRUE;
+    return true;
 }
 
 static struct wined3d_retired_object_vk *wined3d_context_vk_get_retired_object_vk(struct wined3d_context_vk *context_vk)
@@ -1089,6 +1084,84 @@ void wined3d_context_vk_destroy_vk_event(struct wined3d_context_vk *context_vk,
     o->command_buffer_id = command_buffer_id;
 }
 
+void wined3d_context_vk_destroy_vk_video_session(struct wined3d_context_vk *context_vk,
+        VkVideoSessionKHR vk_video_session, uint64_t command_buffer_id)
+{
+    struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
+    const struct wined3d_vk_info *vk_info = context_vk->vk_info;
+    struct wined3d_retired_object_vk *o;
+
+    /* The spec does not mention that the session may not be referenced by any
+     * active command buffers, but is probably an accidental omission.
+     * The proposal says "no longer used by any pending command buffers". */
+
+    if (context_vk->completed_command_buffer_id >= command_buffer_id)
+    {
+        VK_CALL(vkDestroyVideoSessionKHR(device_vk->vk_device, vk_video_session, NULL));
+        TRACE("Destroyed video session 0x%s.\n", wine_dbgstr_longlong(vk_video_session));
+        return;
+    }
+
+    if (!(o = wined3d_context_vk_get_retired_object_vk(context_vk)))
+    {
+        ERR("Leaking video session 0x%s.\n", wine_dbgstr_longlong(vk_video_session));
+        return;
+    }
+
+    o->type = WINED3D_RETIRED_VIDEO_SESSION_VK;
+    o->u.vk_video_session = vk_video_session;
+    o->command_buffer_id = command_buffer_id;
+}
+
+void wined3d_context_vk_destroy_vk_video_parameters(struct wined3d_context_vk *context_vk,
+        VkVideoSessionParametersKHR vk_video_parameters, uint64_t command_buffer_id)
+{
+    struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
+    const struct wined3d_vk_info *vk_info = context_vk->vk_info;
+    struct wined3d_retired_object_vk *o;
+
+    if (context_vk->completed_command_buffer_id >= command_buffer_id)
+    {
+        VK_CALL(vkDestroyVideoSessionParametersKHR(device_vk->vk_device, vk_video_parameters, NULL));
+        TRACE("Destroyed video parameters 0x%s.\n", wine_dbgstr_longlong(vk_video_parameters));
+        return;
+    }
+
+    if (!(o = wined3d_context_vk_get_retired_object_vk(context_vk)))
+    {
+        ERR("Leaking video parameters 0x%s.\n", wine_dbgstr_longlong(vk_video_parameters));
+        return;
+    }
+
+    o->type = WINED3D_RETIRED_VIDEO_PARAMETERS_VK;
+    o->u.vk_video_parameters = vk_video_parameters;
+    o->command_buffer_id = command_buffer_id;
+}
+
+void wined3d_context_vk_destroy_va_decoder(struct wined3d_context_vk *context_vk,
+        uint64_t handle, uint64_t command_buffer_id)
+{
+    struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
+    struct wined3d_retired_object_vk *o;
+
+    if (context_vk->completed_command_buffer_id >= command_buffer_id)
+    {
+        wined3d_decoder_va_vk_destroy_va_decoder(device_vk, handle);
+        TRACE("Destroyed VA decoder 0x%s.\n", wine_dbgstr_longlong(handle));
+        return;
+    }
+
+    if (!(o = wined3d_context_vk_get_retired_object_vk(context_vk)))
+    {
+        ERR("Leaking VA decoder 0x%s.\n", wine_dbgstr_longlong(handle));
+        return;
+    }
+
+    o->type = WINED3D_RETIRED_DECODER_VA_VK;
+    o->u.va_decoder = handle;
+    o->command_buffer_id = command_buffer_id;
+}
+
 void wined3d_context_vk_destroy_image(struct wined3d_context_vk *context_vk, struct wined3d_image_vk *image)
 {
     wined3d_context_vk_destroy_vk_image(context_vk, image->vk_image, image->command_buffer_id);
@@ -1169,6 +1242,116 @@ static void wined3d_context_vk_remove_command_buffer(struct wined3d_context_vk *
         free_command_buffer(context_vk, buffer);
 
     *buffer = context_vk->submitted.buffers[--context_vk->submitted.buffer_count];
+}
+
+bool wined3d_aux_command_pool_vk_get_buffer(struct wined3d_context_vk *context_vk,
+        struct wined3d_aux_command_pool_vk *pool, struct wined3d_aux_command_buffer_vk *buffer)
+{
+    VkCommandBufferBeginInfo begin_info = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
+    const struct wined3d_vk_info *vk_info = context_vk->vk_info;
+    VkResult vr;
+
+    if (pool->buffer_count)
+    {
+        *buffer = pool->buffers[--pool->buffer_count];
+    }
+    else
+    {
+        VkCommandBufferAllocateInfo command_buffer_info = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        VkSemaphoreCreateInfo semaphore_info = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+
+        if ((vr = VK_CALL(vkCreateSemaphore(device_vk->vk_device, &semaphore_info, NULL, &buffer->signal_semaphore))) < 0)
+        {
+            ERR("Failed to create signal_semaphore, vr %s.\n", wined3d_debug_vkresult(vr));
+            return false;
+        }
+
+        if ((vr = VK_CALL(vkCreateSemaphore(device_vk->vk_device, &semaphore_info, NULL, &buffer->wait_semaphore))) < 0)
+        {
+            ERR("Failed to create wait_semaphore, vr %s.\n", wined3d_debug_vkresult(vr));
+            VK_CALL(vkDestroySemaphore(device_vk->vk_device, buffer->signal_semaphore, NULL));
+            return false;
+        }
+
+        command_buffer_info.commandPool = pool->vk_pool;
+        command_buffer_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        command_buffer_info.commandBufferCount = 1;
+        if ((vr = VK_CALL(vkAllocateCommandBuffers(device_vk->vk_device,
+                &command_buffer_info, &buffer->vk_command_buffer))) < 0)
+        {
+            WARN("Failed to allocate Vulkan command buffer, vr %s.\n", wined3d_debug_vkresult(vr));
+            VK_CALL(vkDestroySemaphore(device_vk->vk_device, buffer->signal_semaphore, NULL));
+            VK_CALL(vkDestroySemaphore(device_vk->vk_device, buffer->wait_semaphore, NULL));
+            return false;
+        }
+    }
+
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if ((vr = VK_CALL(vkBeginCommandBuffer(buffer->vk_command_buffer, &begin_info))) < 0)
+    {
+        WARN("Failed to begin command buffer, vr %s.\n", wined3d_debug_vkresult(vr));
+        VK_CALL(vkFreeCommandBuffers(device_vk->vk_device, pool->vk_pool, 1, &buffer->vk_command_buffer));
+        return false;
+    }
+
+    return true;
+}
+
+void wined3d_aux_command_pool_vk_retire_buffer(
+        struct wined3d_context_vk *context_vk, struct wined3d_aux_command_pool_vk *pool,
+        const struct wined3d_aux_command_buffer_vk *buffer, uint64_t command_buffer_id)
+{
+    struct wined3d_retired_object_vk *o;
+
+    /* No point checking if it's complete. Auxiliary command buffers are
+     * always submitted before the main command buffer that depends on them. */
+
+    if (!(o = wined3d_context_vk_get_retired_object_vk(context_vk)))
+    {
+        ERR("Leaking auxiliary command buffer %p.\n", buffer->vk_command_buffer);
+        return;
+    }
+
+    o->type = WINED3D_RETIRED_AUX_COMMAND_BUFFER_VK;
+    o->u.aux_command_buffer.buffer = *buffer;
+    o->u.aux_command_buffer.pool = pool;
+    o->command_buffer_id = command_buffer_id;
+}
+
+static void wined3d_aux_command_pool_vk_complete_buffer(struct wined3d_context_vk *context_vk,
+        struct wined3d_aux_command_pool_vk *pool, const struct wined3d_aux_command_buffer_vk *buffer)
+{
+    struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
+    const struct wined3d_vk_info *vk_info = context_vk->vk_info;
+
+    if (!wined3d_array_reserve((void **)&pool->buffers, &pool->buffers_size,
+            pool->buffer_count + 1, sizeof(*pool->buffers)))
+    {
+        VK_CALL(vkFreeCommandBuffers(device_vk->vk_device, pool->vk_pool, 1, &buffer->vk_command_buffer));
+        return;
+    }
+
+    pool->buffers[pool->buffer_count++] = *buffer;
+}
+
+static void wined3d_aux_command_pool_vk_cleanup(struct wined3d_context_vk *context_vk,
+        struct wined3d_aux_command_pool_vk *pool)
+{
+    struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
+    const struct wined3d_vk_info *vk_info = context_vk->vk_info;
+
+    for (unsigned int i = 0; i < pool->buffer_count; ++i)
+    {
+        struct wined3d_aux_command_buffer_vk *buffer = &pool->buffers[i];
+
+        VK_CALL(vkDestroySemaphore(device_vk->vk_device, buffer->wait_semaphore, NULL));
+        VK_CALL(vkDestroySemaphore(device_vk->vk_device, buffer->signal_semaphore, NULL));
+        VK_CALL(vkFreeCommandBuffers(device_vk->vk_device,
+                pool->vk_pool, 1, &buffer->vk_command_buffer));
+    }
+    VK_CALL(vkDestroyCommandPool(device_vk->vk_device, pool->vk_pool, NULL));
+    free(pool->buffers);
 }
 
 static void wined3d_context_vk_cleanup_resources(struct wined3d_context_vk *context_vk, VkFence vk_fence)
@@ -1275,6 +1458,25 @@ static void wined3d_context_vk_cleanup_resources(struct wined3d_context_vk *cont
             case WINED3D_RETIRED_PIPELINE_VK:
                 VK_CALL(vkDestroyPipeline(device_vk->vk_device, o->u.vk_pipeline, NULL));
                 TRACE("Destroyed pipeline 0x%s.\n", wine_dbgstr_longlong(o->u.vk_pipeline));
+                break;
+
+            case WINED3D_RETIRED_VIDEO_SESSION_VK:
+                VK_CALL(vkDestroyVideoSessionKHR(device_vk->vk_device, o->u.vk_video_session, NULL));
+                TRACE("Destroyed video session 0x%s.\n", wine_dbgstr_longlong(o->u.vk_video_session));
+                break;
+
+            case WINED3D_RETIRED_VIDEO_PARAMETERS_VK:
+                VK_CALL(vkDestroyVideoSessionParametersKHR(device_vk->vk_device, o->u.vk_video_parameters, NULL));
+                TRACE("Destroyed video parameters 0x%s.\n", wine_dbgstr_longlong(o->u.vk_video_parameters));
+                break;
+
+            case WINED3D_RETIRED_AUX_COMMAND_BUFFER_VK:
+                wined3d_aux_command_pool_vk_complete_buffer(context_vk,
+                        o->u.aux_command_buffer.pool, &o->u.aux_command_buffer.buffer);
+                break;
+
+            case WINED3D_RETIRED_DECODER_VA_VK:
+                wined3d_decoder_va_vk_destroy_va_decoder(device_vk, o->u.va_decoder);
                 break;
 
             default:
@@ -1754,6 +1956,7 @@ void wined3d_context_vk_cleanup(struct wined3d_context_vk *context_vk)
      * this needs to happen after all command buffers are freed, because
      * vkFreeCommandBuffers() requires a valid pool handle. */
     VK_CALL(vkDestroyCommandPool(device_vk->vk_device, context_vk->vk_command_pool, NULL));
+    wined3d_aux_command_pool_vk_cleanup(context_vk, &context_vk->decode_pool);
     wined3d_context_vk_destroy_query_pools(context_vk, &context_vk->free_occlusion_query_pools);
     wined3d_context_vk_destroy_query_pools(context_vk, &context_vk->free_timestamp_query_pools);
     wined3d_context_vk_destroy_query_pools(context_vk, &context_vk->free_pipeline_statistics_query_pools);
@@ -1898,11 +2101,11 @@ void wined3d_context_vk_submit_command_buffer(struct wined3d_context_vk *context
         unsigned int signal_semaphore_count, const VkSemaphore *signal_semaphores)
 {
     struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
+    VkSubmitInfo submit_info = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO};
     const struct wined3d_vk_info *vk_info = context_vk->vk_info;
     struct wined3d_query_pool_vk *pool_vk, *pool_vk_next;
     struct wined3d_command_buffer_vk *buffer;
     struct wined3d_query_vk *query_vk;
-    VkSubmitInfo submit_info;
     VkResult vr;
 
     TRACE("context_vk %p, wait_semaphore_count %u, wait_semaphores %p, wait_stages %p,"
@@ -1911,63 +2114,89 @@ void wined3d_context_vk_submit_command_buffer(struct wined3d_context_vk *context
             signal_semaphore_count, signal_semaphores);
 
     buffer = &context_vk->current_command_buffer;
-    if (!buffer->vk_command_buffer)
+    if (!buffer->vk_command_buffer && !signal_semaphore_count
+            && !wait_semaphore_count && !context_vk->wait_semaphore_count)
         return;
 
-    TRACE("Submitting command buffer %p with id 0x%s.\n",
-            buffer->vk_command_buffer, wine_dbgstr_longlong(buffer->id));
-
-    wined3d_context_vk_end_current_render_pass(context_vk);
-
-    LIST_FOR_EACH_ENTRY_SAFE(pool_vk, pool_vk_next, &context_vk->completed_query_pools,
-            struct wined3d_query_pool_vk, completed_entry)
+    if (buffer->vk_command_buffer)
     {
-        list_remove(&pool_vk->completed_entry);
-        list_init(&pool_vk->completed_entry);
+        TRACE("Submitting command buffer %p with id 0x%s.\n",
+                buffer->vk_command_buffer, wine_dbgstr_longlong(buffer->id));
 
-        wined3d_context_vk_reset_completed_queries(context_vk, pool_vk, buffer);
+        wined3d_context_vk_end_current_render_pass(context_vk);
+
+        LIST_FOR_EACH_ENTRY_SAFE(pool_vk, pool_vk_next, &context_vk->completed_query_pools,
+                struct wined3d_query_pool_vk, completed_entry)
+        {
+            list_remove(&pool_vk->completed_entry);
+            list_init(&pool_vk->completed_entry);
+
+            wined3d_context_vk_reset_completed_queries(context_vk, pool_vk, buffer);
+        }
+
+        LIST_FOR_EACH_ENTRY(query_vk, &context_vk->active_queries, struct wined3d_query_vk, entry)
+            wined3d_query_vk_suspend(query_vk, context_vk);
+
+        context_vk->graphics.vk_pipeline = VK_NULL_HANDLE;
+        context_vk->update_compute_pipeline = 1;
+        context_vk->update_stream_output = 1;
+        context_vk->c.update_shader_resource_bindings = 1;
+        context_vk->c.update_compute_shader_resource_bindings = 1;
+        context_vk->c.update_unordered_access_view_bindings = 1;
+        context_vk->c.update_compute_unordered_access_view_bindings = 1;
+        context_vk->c.update_primitive_type = 1;
+        context_vk->c.update_patch_vertex_count = 1;
+        context_vk->c.update_multisample_state = 1;
+        context_invalidate_state(&context_vk->c, STATE_STREAMSRC);
+        context_invalidate_state(&context_vk->c, STATE_INDEXBUFFER);
+        context_invalidate_state(&context_vk->c, STATE_BLEND);
+        context_invalidate_state(&context_vk->c, STATE_BLEND_FACTOR);
+        context_invalidate_state(&context_vk->c, STATE_DEPTH_STENCIL);
+        context_invalidate_state(&context_vk->c, STATE_RASTERIZER);
+        context_invalidate_state(&context_vk->c, STATE_STENCIL_REF);
+        context_invalidate_state(&context_vk->c, STATE_VIEWPORT);
+        context_invalidate_state(&context_vk->c, STATE_SCISSORRECT);
+
+        VK_CALL(vkEndCommandBuffer(buffer->vk_command_buffer));
+
+        VK_CALL(vkResetFences(device_vk->vk_device, 1, &buffer->vk_fence));
     }
 
-    LIST_FOR_EACH_ENTRY(query_vk, &context_vk->active_queries, struct wined3d_query_vk, entry)
-        wined3d_query_vk_suspend(query_vk, context_vk);
+    if (wait_semaphore_count)
+    {
+        wined3d_array_reserve((void **)&context_vk->wait_semaphores, &context_vk->wait_semaphores_size,
+                context_vk->wait_semaphore_count + wait_semaphore_count, sizeof(*context_vk->wait_semaphores));
+        memcpy(context_vk->wait_semaphores + context_vk->wait_semaphore_count,
+                wait_semaphores, wait_semaphore_count * sizeof(VkSemaphore));
 
-    context_vk->graphics.vk_pipeline = VK_NULL_HANDLE;
-    context_vk->update_compute_pipeline = 1;
-    context_vk->update_stream_output = 1;
-    context_vk->c.update_shader_resource_bindings = 1;
-    context_vk->c.update_compute_shader_resource_bindings = 1;
-    context_vk->c.update_unordered_access_view_bindings = 1;
-    context_vk->c.update_compute_unordered_access_view_bindings = 1;
-    context_vk->c.update_primitive_type = 1;
-    context_vk->c.update_patch_vertex_count = 1;
-    context_vk->c.update_multisample_state = 1;
-    context_invalidate_state(&context_vk->c, STATE_STREAMSRC);
-    context_invalidate_state(&context_vk->c, STATE_INDEXBUFFER);
-    context_invalidate_state(&context_vk->c, STATE_BLEND);
-    context_invalidate_state(&context_vk->c, STATE_BLEND_FACTOR);
-    context_invalidate_state(&context_vk->c, STATE_DEPTH_STENCIL);
-    context_invalidate_state(&context_vk->c, STATE_RASTERIZER);
-    context_invalidate_state(&context_vk->c, STATE_STENCIL_REF);
-    context_invalidate_state(&context_vk->c, STATE_VIEWPORT);
-    context_invalidate_state(&context_vk->c, STATE_SCISSORRECT);
+        wined3d_array_reserve((void **)&context_vk->wait_stages, &context_vk->wait_stages_size,
+                context_vk->wait_semaphore_count + wait_semaphore_count, sizeof(*context_vk->wait_stages));
+        memcpy(context_vk->wait_stages + context_vk->wait_semaphore_count,
+                wait_stages, wait_semaphore_count * sizeof(VkPipelineStageFlags));
 
-    VK_CALL(vkEndCommandBuffer(buffer->vk_command_buffer));
+        context_vk->wait_semaphore_count += wait_semaphore_count;
+    }
 
-    VK_CALL(vkResetFences(device_vk->vk_device, 1, &buffer->vk_fence));
-
-    submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit_info.pNext = NULL;
-    submit_info.waitSemaphoreCount = wait_semaphore_count;
-    submit_info.pWaitSemaphores = wait_semaphores;
-    submit_info.pWaitDstStageMask = wait_stages;
-    submit_info.commandBufferCount = 1;
-    submit_info.pCommandBuffers = &buffer->vk_command_buffer;
+    submit_info.waitSemaphoreCount = context_vk->wait_semaphore_count;
+    submit_info.pWaitSemaphores = context_vk->wait_semaphores;
+    submit_info.pWaitDstStageMask = context_vk->wait_stages;
+    if (buffer->vk_command_buffer)
+    {
+        submit_info.commandBufferCount = 1;
+        submit_info.pCommandBuffers = &buffer->vk_command_buffer;
+    }
     submit_info.signalSemaphoreCount = signal_semaphore_count;
     submit_info.pSignalSemaphores = signal_semaphores;
 
-    if ((vr = VK_CALL(vkQueueSubmit(device_vk->vk_queue, 1, &submit_info, buffer->vk_fence))) < 0)
+    if ((vr = VK_CALL(vkQueueSubmit(device_vk->graphics_queue.vk_queue, 1, &submit_info,
+            buffer->vk_command_buffer ? buffer->vk_fence : VK_NULL_HANDLE))) < 0)
         ERR("Failed to submit command buffer %p, vr %s.\n",
                 buffer->vk_command_buffer, wined3d_debug_vkresult(vr));
+
+    context_vk->wait_semaphore_count = 0;
+
+    if (!buffer->vk_command_buffer)
+        return;
 
     if (!wined3d_array_reserve((void **)&context_vk->submitted.buffers, &context_vk->submitted.buffers_size,
             context_vk->submitted.buffer_count + 1, sizeof(*context_vk->submitted.buffers)))
@@ -2176,7 +2405,7 @@ static void wined3d_context_vk_init_graphics_pipeline_key(struct wined3d_context
     if (vk_info->dynamic_state2)
     {
         dynamic_states[dynamic_state_count++] = VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY_EXT;
-        if (!(context_vk->c.d3d_info->wined3d_creation_flags & WINED3D_NO_PRIMITIVE_RESTART))
+        if (!(context_vk->c.d3d_info->wined3d_creation_flags & WINED3D_LEGACY))
             dynamic_states[dynamic_state_count++] = VK_DYNAMIC_STATE_PRIMITIVE_RESTART_ENABLE_EXT;
     }
     if (vk_info->dynamic_patch_vertex_count)
@@ -2197,6 +2426,7 @@ static void wined3d_context_vk_init_graphics_pipeline_key(struct wined3d_context
     {
         dynamic_states[dynamic_state_count++] = VK_DYNAMIC_STATE_DEPTH_CLAMP_ENABLE_EXT;
         dynamic_states[dynamic_state_count++] = VK_DYNAMIC_STATE_RASTERIZER_DISCARD_ENABLE_EXT;
+        dynamic_states[dynamic_state_count++] = VK_DYNAMIC_STATE_POLYGON_MODE_EXT;
         dynamic_states[dynamic_state_count++] = VK_DYNAMIC_STATE_CULL_MODE_EXT;
         dynamic_states[dynamic_state_count++] = VK_DYNAMIC_STATE_FRONT_FACE_EXT;
         dynamic_states[dynamic_state_count++] = VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE_EXT;
@@ -2280,6 +2510,7 @@ static void rasterizer_state_from_wined3d(VkPipelineRasterizationStateCreateInfo
     {
         desc->depthClampEnable = VK_FALSE;
         desc->rasterizerDiscardEnable = is_rasterization_disabled(state->shader[WINED3D_SHADER_TYPE_GEOMETRY]);
+        desc->polygonMode = VK_POLYGON_MODE_FILL;
         desc->cullMode = VK_CULL_MODE_BACK_BIT;
         desc->frontFace = VK_FRONT_FACE_CLOCKWISE;
         desc->depthBiasEnable = VK_FALSE;
@@ -2293,6 +2524,7 @@ static void rasterizer_state_from_wined3d(VkPipelineRasterizationStateCreateInfo
     r = &state->rasterizer_state->desc;
     desc->depthClampEnable = !r->depth_clip;
     desc->rasterizerDiscardEnable = is_rasterization_disabled(state->shader[WINED3D_SHADER_TYPE_GEOMETRY]);
+    desc->polygonMode = vk_polygon_mode_from_wined3d(r->fill_mode);
     desc->cullMode = vk_cull_mode_from_wined3d(r->cull_mode);
     desc->frontFace = r->front_ccw ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
 
@@ -2341,6 +2573,7 @@ static void wined3d_context_vk_set_dynamic_rasterizer_state(const struct wined3d
 
     VK_CALL(vkCmdSetRasterizerDiscardEnableEXT(vk_command_buffer, desc.rasterizerDiscardEnable));
     VK_CALL(vkCmdSetDepthClampEnableEXT(vk_command_buffer, desc.depthClampEnable));
+    VK_CALL(vkCmdSetPolygonModeEXT(vk_command_buffer, desc.polygonMode));
     VK_CALL(vkCmdSetCullModeEXT(vk_command_buffer, desc.cullMode));
     VK_CALL(vkCmdSetFrontFaceEXT(vk_command_buffer, desc.frontFace));
     VK_CALL(vkCmdSetDepthBiasEnableEXT(vk_command_buffer, desc.depthBiasEnable));
@@ -2440,8 +2673,11 @@ static void wined3d_context_vk_set_dynamic_blend_state(const struct wined3d_cont
         static const VkColorComponentFlags default_write_mask[WINED3D_MAX_RENDER_TARGETS] = {X, X, X, X, X, X, X, X};
 #undef X
 
-        VK_CALL(vkCmdSetColorBlendEnableEXT(vk_command_buffer, 0, rt_count, default_enable));
-        VK_CALL(vkCmdSetColorWriteMaskEXT(vk_command_buffer, 0, rt_count, default_write_mask));
+        if (rt_count)
+        {
+            VK_CALL(vkCmdSetColorBlendEnableEXT(vk_command_buffer, 0, rt_count, default_enable));
+            VK_CALL(vkCmdSetColorWriteMaskEXT(vk_command_buffer, 0, rt_count, default_write_mask));
+        }
         return;
     }
 
@@ -2459,9 +2695,12 @@ static void wined3d_context_vk_set_dynamic_blend_state(const struct wined3d_cont
         blend_equation_from_wined3d(context_vk, &equations[i], rt, state->fb.render_targets[i]);
     }
 
-    VK_CALL(vkCmdSetColorBlendEnableEXT(vk_command_buffer, 0, rt_count, enable));
-    VK_CALL(vkCmdSetColorWriteMaskEXT(vk_command_buffer, 0, rt_count, write_mask));
-    VK_CALL(vkCmdSetColorBlendEquationEXT(vk_command_buffer, 0, rt_count, equations));
+    if (rt_count)
+    {
+        VK_CALL(vkCmdSetColorBlendEnableEXT(vk_command_buffer, 0, rt_count, enable));
+        VK_CALL(vkCmdSetColorWriteMaskEXT(vk_command_buffer, 0, rt_count, write_mask));
+        VK_CALL(vkCmdSetColorBlendEquationEXT(vk_command_buffer, 0, rt_count, equations));
+    }
 }
 
 static VkFormat vk_format_from_component_type(enum wined3d_component_type component_type)
@@ -2627,7 +2866,7 @@ static bool wined3d_context_vk_update_graphics_pipeline_key(struct wined3d_conte
         if (key->ia_desc.topology != vk_topology)
         {
             key->ia_desc.topology = vk_topology;
-            key->ia_desc.primitiveRestartEnable = !(d3d_info->wined3d_creation_flags & WINED3D_NO_PRIMITIVE_RESTART)
+            key->ia_desc.primitiveRestartEnable = !(d3d_info->wined3d_creation_flags & WINED3D_LEGACY)
                     && !wined3d_primitive_type_is_list(state->primitive_type);
 
             update = true;
@@ -2732,7 +2971,8 @@ static bool wined3d_context_vk_update_graphics_pipeline_key(struct wined3d_conte
 }
 
 static bool wined3d_context_vk_begin_render_pass(struct wined3d_context_vk *context_vk,
-        const struct wined3d_state *state, const struct wined3d_vk_info *vk_info)
+        const struct wined3d_state *state, struct wined3d_rendertarget_view *dsv,
+        const struct wined3d_vk_info *vk_info)
 {
     struct wined3d_device_vk *device_vk = wined3d_device_vk(context_vk->c.device);
     VkClearValue clear_values[WINED3D_MAX_RENDER_TARGETS + 1];
@@ -2806,7 +3046,7 @@ static bool wined3d_context_vk_begin_render_pass(struct wined3d_context_vk *cont
         ++attachment_count;
     }
 
-    if ((view = state->fb.depth_stencil))
+    if ((view = dsv))
     {
         rtv_vk = wined3d_rendertarget_view_vk(view);
 
@@ -2855,7 +3095,7 @@ static bool wined3d_context_vk_begin_render_pass(struct wined3d_context_vk *cont
     }
 
     if (!(context_vk->vk_render_pass = wined3d_context_vk_get_render_pass(context_vk, &state->fb,
-            ARRAY_SIZE(state->fb.render_targets), !!state->fb.depth_stencil, 0)))
+            ARRAY_SIZE(state->fb.render_targets), !!dsv, 0)))
     {
         ERR("Failed to get render pass.\n");
         return false;
@@ -3224,16 +3464,7 @@ static bool wined3d_shader_descriptor_writes_vk_add_srv_write(struct wined3d_sha
     }
     else
     {
-        struct wined3d_texture_vk *texture_vk = wined3d_texture_vk(texture_from_resource(resource));
-
-        if (view_vk->u.vk_image_info.imageView)
-        {
-            image_info = &view_vk->u.vk_image_info;
-            if (image_info->imageLayout != texture_vk->layout)
-                wined3d_shader_resource_view_vk_update_layout(srv_vk, texture_vk->layout);
-        }
-        else
-            image_info = wined3d_texture_vk_get_default_image_info(texture_vk, context_vk);
+        image_info = wined3d_shader_resource_view_vk_get_image_info(srv_vk, context_vk);
         buffer_view = NULL;
         type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     }
@@ -3502,6 +3733,42 @@ fail:
     free(layout->key.bindings);
     free(layout);
     return NULL;
+}
+
+static bool wined3d_graphics_pipeline_vk_uses_module(const struct wined3d_graphics_pipeline_vk *pipeline_vk,
+        VkShaderModule vk_module)
+{
+    unsigned int i;
+
+    for (i = 0; i < pipeline_vk->key.pipeline_desc.stageCount; ++i)
+    {
+        if (pipeline_vk->key.stages[i].module == vk_module)
+            return true;
+    }
+
+    return false;
+}
+
+void wined3d_context_vk_remove_graphics_pipelines(struct wined3d_context_vk *context_vk, VkShaderModule vk_module)
+{
+    struct wined3d_graphics_pipeline_vk *pipeline_vk;
+    struct wine_rb_entry *entry, *next;
+
+    for (entry = rb_head(context_vk->graphics_pipelines.root); entry; entry = next)
+    {
+        next = rb_next(entry);
+        pipeline_vk = WINE_RB_ENTRY_VALUE(entry, struct wined3d_graphics_pipeline_vk, entry);
+
+        if (!wined3d_graphics_pipeline_vk_uses_module(pipeline_vk, vk_module))
+            continue;
+
+        if (context_vk->graphics.vk_pipeline == pipeline_vk->vk_pipeline)
+            context_vk->graphics.vk_pipeline = VK_NULL_HANDLE;
+        wine_rb_remove(&context_vk->graphics_pipelines, entry);
+        wined3d_context_vk_destroy_vk_pipeline(context_vk, pipeline_vk->vk_pipeline,
+                context_vk->current_command_buffer.id);
+        free(pipeline_vk);
+    }
 }
 
 static VkPipeline wined3d_context_vk_get_graphics_pipeline(struct wined3d_context_vk *context_vk)
@@ -3780,6 +4047,21 @@ VkCommandBuffer wined3d_context_vk_apply_draw_state(struct wined3d_context_vk *c
 
     if ((dsv = state->fb.depth_stencil))
     {
+        sample_count = max(1, wined3d_resource_get_sample_count(dsv->resource));
+        if (!context_vk->sample_count)
+        {
+            context_vk->sample_count = sample_count;
+        }
+        else if (context_vk->sample_count != sample_count)
+        {
+            WARN("Colour buffers have %u samples, depth stencil has %u samples, disabling ds buffer.\n",
+                    context_vk->sample_count, sample_count);
+            dsv = NULL;
+        }
+    }
+
+    if (dsv)
+    {
         if (wined3d_state_uses_depth_buffer(state))
             wined3d_context_vk_prepare_used_rtv(context_vk, dsv);
         else
@@ -3787,12 +4069,6 @@ VkCommandBuffer wined3d_context_vk_apply_draw_state(struct wined3d_context_vk *c
 
         if (!state->depth_stencil_state || state->depth_stencil_state->writes_ds)
             invalidate_ds = true;
-
-        sample_count = max(1, wined3d_resource_get_sample_count(dsv->resource));
-        if (!context_vk->sample_count)
-            context_vk->sample_count = sample_count;
-        else if (context_vk->sample_count != sample_count)
-            FIXME("Inconsistent sample counts (%u != %u).\n", context_vk->sample_count, sample_count);
     }
 
     if (!context_vk->sample_count)
@@ -3820,7 +4096,7 @@ VkCommandBuffer wined3d_context_vk_apply_draw_state(struct wined3d_context_vk *c
     if (wined3d_context_is_graphics_state_dirty(&context_vk->c, STATE_FRAMEBUFFER))
         wined3d_context_vk_end_current_render_pass(context_vk);
 
-    if (!wined3d_context_vk_begin_render_pass(context_vk, state, vk_info))
+    if (!wined3d_context_vk_begin_render_pass(context_vk, state, dsv, vk_info))
     {
         ERR("Failed to begin render pass.\n");
         return VK_NULL_HANDLE;
@@ -3998,7 +4274,7 @@ VkCommandBuffer wined3d_context_vk_apply_draw_state(struct wined3d_context_vk *c
     if (vk_info->dynamic_state2 && context_vk->c.update_primitive_type)
     {
         VK_CALL(vkCmdSetPrimitiveTopologyEXT(vk_command_buffer, vk_topology_from_wined3d(state->primitive_type)));
-        if (!(d3d_info->wined3d_creation_flags & WINED3D_NO_PRIMITIVE_RESTART))
+        if (!(d3d_info->wined3d_creation_flags & WINED3D_LEGACY))
             VK_CALL(vkCmdSetPrimitiveRestartEnableEXT(vk_command_buffer,
                     !wined3d_primitive_type_is_list(state->primitive_type)));
         context_vk->c.update_primitive_type = 0;
@@ -4148,34 +4424,49 @@ VkCommandBuffer wined3d_context_vk_apply_compute_state(struct wined3d_context_vk
     return vk_command_buffer;
 }
 
+static VkCommandPool create_command_pool(struct wined3d_device_vk *device_vk,
+        const struct wined3d_vk_info *vk_info, uint32_t queue_family_index)
+{
+    VkCommandPoolCreateInfo command_pool_info = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    VkCommandPool pool;
+    VkResult vr;
+
+    command_pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    command_pool_info.queueFamilyIndex = queue_family_index;
+    if ((vr = VK_CALL(vkCreateCommandPool(device_vk->vk_device, &command_pool_info, NULL, &pool))) == VK_SUCCESS)
+        return pool;
+    ERR("Failed to create Vulkan command pool, vr %s.\n", wined3d_debug_vkresult(vr));
+    return VK_NULL_HANDLE;
+}
+
 HRESULT wined3d_context_vk_init(struct wined3d_context_vk *context_vk, struct wined3d_swapchain *swapchain)
 {
-    VkCommandPoolCreateInfo command_pool_info;
     const struct wined3d_vk_info *vk_info;
-    struct wined3d_adapter_vk *adapter_vk;
     struct wined3d_device_vk *device_vk;
-    VkResult vr;
 
     TRACE("context_vk %p, swapchain %p.\n", context_vk, swapchain);
 
     memset(context_vk, 0, sizeof(*context_vk));
     wined3d_context_init(&context_vk->c, swapchain);
     device_vk = wined3d_device_vk(swapchain->device);
-    adapter_vk = wined3d_adapter_vk(device_vk->d.adapter);
-    context_vk->vk_info = vk_info = &adapter_vk->vk_info;
+    context_vk->vk_info = vk_info = &device_vk->vk_info;
 
-    command_pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    command_pool_info.pNext = NULL;
-    command_pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-    command_pool_info.queueFamilyIndex = device_vk->vk_queue_family_index;
-    if ((vr = VK_CALL(vkCreateCommandPool(device_vk->vk_device,
-            &command_pool_info, NULL, &context_vk->vk_command_pool))) < 0)
+    if (!(context_vk->vk_command_pool = create_command_pool(device_vk,
+            vk_info, device_vk->graphics_queue.vk_queue_family_index)))
     {
-        ERR("Failed to create Vulkan command pool, vr %s.\n", wined3d_debug_vkresult(vr));
         wined3d_context_cleanup(&context_vk->c);
         return E_FAIL;
     }
     context_vk->current_command_buffer.id = 1;
+
+    if (device_vk->decode_queue.vk_queue
+            && !(context_vk->decode_pool.vk_pool = create_command_pool(device_vk,
+                    vk_info, device_vk->decode_queue.vk_queue_family_index)))
+    {
+        VK_CALL(vkDestroyCommandPool(device_vk->vk_device, context_vk->vk_command_pool, NULL));
+        wined3d_context_cleanup(&context_vk->c);
+        return E_FAIL;
+    }
 
     wined3d_context_vk_init_graphics_pipeline_key(context_vk);
 

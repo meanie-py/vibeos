@@ -517,6 +517,9 @@ pub struct Linker {
     /// `-C target-feature=-sse,-sse2`. Only consulted in the `kernel=false`
     /// (user-target) build path; `None` → no override.
     rust_build_rustflags: Option<String>,
+    /// Flags APPENDED to each `rust_lib` sibling's own RUSTFLAGS (after the per-crate
+    /// defaults, so cnt-rust-lib keeps `-C no-prepopulate-passes`). `None` → defaults only.
+    rust_lib_extra_rustflags: Option<String>,
     /// Extra source dirs (repo-relative) to `rerun-if-changed`, beyond each
     /// rust crate's own dir (which build_rust_crate tracks). For path-DEPS of
     /// the body crate living in OTHER workspace crates — e.g. freeldr-rust
@@ -660,6 +663,7 @@ impl Linker {
             rust_features: Vec::new(),
             rust_user_target: false,
             rust_build_rustflags: None,
+            rust_lib_extra_rustflags: None,
             rust_watch_dirs: Vec::new(),
             rust_libs: Vec::new(),
             c_shims: Vec::new(),
@@ -873,6 +877,15 @@ impl Linker {
     /// per-arch. Chainable.
     pub fn rust_build_rustflags(mut self, flags: &str) -> Self {
         self.rust_build_rustflags = Some(flags.to_string());
+        self
+    }
+
+    /// `RUSTFLAGS` appended to every `.rust_lib()` sibling build, after that crate's own
+    /// defaults (i386 no-SSE, cnt-rust-lib's `-C no-prepopulate-passes`), which it never
+    /// replaces. For a size-capped image whose siblings would otherwise build at the
+    /// workspace opt-level, e.g. the BIOS freeldr's `-C opt-level=z`. Chainable.
+    pub fn rust_lib_rustflags(mut self, flags: &str) -> Self {
+        self.rust_lib_extra_rustflags = Some(flags.to_string());
         self
     }
 
@@ -2359,6 +2372,11 @@ impl Linker {
                 if crate_name == "cnt-rust-lib" {
                     parts.push("-C no-prepopulate-passes");
                 }
+                if let Some(extra) = self.rust_lib_extra_rustflags.as_deref() {
+                    if self.rust_libs.iter().any(|(name, _, _)| name == crate_name) {
+                        parts.push(extra);
+                    }
+                }
                 if !parts.is_empty() {
                     cmd.env("RUSTFLAGS", parts.join(" "));
                 }
@@ -2689,6 +2707,9 @@ impl Linker {
             // shell32's menuband and recyclebin, wdf01000's usbdex.
             "cardlib_rust" => self.engine_crate("cardlib-rust", &[], true),
             "menuband_rust" => self.engine_crate("menuband-rust", &[], true),
+            // browseui's shellbars object library in Rust, for rshell (browseui's own object
+            // map still instantiates the C++ classes, so browseui keeps compiling those).
+            "shellbars_rust" => self.engine_crate("shellbars-rust", &[], true),
             "recyclebin_rust" => self.engine_crate("recyclebin-rust", &[], true),
             "usbdex_rust" => self.engine_crate("usbdex-rust", &[], true),
             "ntoskrnl_vista_rust" => self.engine_crate("ntoskrnl_vista-rust", &[], true),

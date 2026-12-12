@@ -135,7 +135,7 @@ The TFTP and HTTP services are **Windows** processes, started from WSL:
 - **TFTP server** (`serve_tftp.py`, Windows python at `PI4_WINPY`). Read-only,
   serves `<bench>/payload`. It has to run on Windows because WSL2 in NAT mode
   (172.x) is not reachable from the LAN. It needs one inbound firewall rule: UDP
-  69, Private profile, remote 192.168.1.0/24, scoped to that python.exe.
+  69, Private profile, remote <lan>/24, scoped to that python.exe.
 
 The bench directory is `PI4_BENCH` (default `/mnt/d/home/vibeos-rpi4-setup`).
 `bench.sh up` copies the repo's scripts into it before starting them, so the
@@ -230,7 +230,7 @@ created once by the bench owner in an elevated PowerShell (this bench has it):
 
 ```powershell
 New-NetFirewallRule -DisplayName "VibeOS Pi4 sanboot HTTP (bring-up)" -Direction Inbound `
-  -Protocol TCP -LocalPort 8069 -RemoteAddress 192.168.1.0/24 -Profile Private `
+  -Protocol TCP -LocalPort 8069 -RemoteAddress <lan>/24 -Profile Private `
   -Program "C:\Users\Lambda\AppData\Local\Programs\Python\Python313\python.exe" -Action Allow
 ```
 

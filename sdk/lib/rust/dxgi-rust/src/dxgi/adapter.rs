@@ -314,14 +314,14 @@ unsafe extern "system" fn dxgi_adapter_RegisterHardwareContentProtectionTeardown
     event: HANDLE,
     cookie: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
+    FIXME!("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
     E_NOTIMPL
 }
 unsafe extern "system" fn dxgi_adapter_UnregisterHardwareContentProtectionTeardownStatus(
     iface: *mut IWineDXGIAdapter,
     cookie: DWORD,
 ) {
-    // FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
+    FIXME!("iface %p, cookie %#lx stub!\n", iface, cookie);
 }
 
 unsafe extern "system" fn dxgi_adapter_QueryVideoMemoryInfo(
@@ -368,7 +368,7 @@ unsafe extern "system" fn dxgi_adapter_SetVideoMemoryReservation(
     segment_group: DXGI_MEMORY_SEGMENT_GROUP,
     reservation: UINT64,
 ) -> HRESULT {
-    // FIXME("iface %p, node_index %u, segment_group %#x, reservation 0x%s stub!\n", iface, node_index, segment_group, wine_dbgstr_longlong(reservation));
+    FIXME!("iface %p, node_index %u, segment_group %#x, reservation 0x%s stub!\n", iface, node_index, segment_group, wine_dbgstr_longlong(reservation));
     S_OK
 }
 

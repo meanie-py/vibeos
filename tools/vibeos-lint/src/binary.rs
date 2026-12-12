@@ -19,6 +19,7 @@ mod freeldr;
 mod i386_abi;
 mod imports;
 mod ir;
+mod lost_fns;
 mod sacred;
 mod shim_members;
 mod sign_compare;
@@ -48,6 +49,7 @@ pub const RULES: &[&str] = &[
     "scan_captures",
     "scan_ir_mismatch",
     "scan_sign_compare_minmax",
+    "scan_lost_functions",
     "scan_dropped_shim_members",
 ];
 pub const STAGING: &[&str] = &[
@@ -546,6 +548,7 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "scan_captures" => ir::captures(ctx, &ctx.inputs),
             "scan_ir_mismatch" => ir::mismatch(ctx, &ctx.inputs, ctx.include_declarations),
             "scan_sign_compare_minmax" => sign_compare::run(ctx),
+            "scan_lost_functions" => lost_fns::run(ctx),
             "scan_dropped_shim_members" => shim_members::run(ctx),
             _ => unreachable!(),
         }

@@ -109,86 +109,7 @@ static mut spirv_shader_backend_vk: wined3d_shader_backend_ops = unsafe {
         ),
     }
 };
-
-static mut spirv_vertex_pipe_vk_vp_states: [wined3d_state_entry_template; 7] = [
-        wined3d_state_entry_template {
-            state: WINED3D_RS_CLIPPING as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_CLIPPING as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_CLIPPLANEENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_CLIPPLANEENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_POINTSIZE as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_POINTSIZE as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_POINTSIZE_MIN as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_POINTSIZE_MIN as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_POINTSIZE_MAX as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_POINTSIZE_MAX as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
+static mut spirv_vertex_pipe_vk_vp_states: [wined3d_state_entry_template; 2] = [
         wined3d_state_entry_template {
             state: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
                 != WINED3D_SHADER_TYPE_COMPUTE as ::core::ffi::c_int
@@ -216,7 +137,6 @@ static mut spirv_vertex_pipe_vk_vp_states: [wined3d_state_entry_template; 7] = [
                     + 1 as ::core::ffi::c_int
                     + 1 as ::core::ffi::c_int
                     + 1 as ::core::ffi::c_int
-                    + 8 as ::core::ffi::c_int
                     + 1 as ::core::ffi::c_int
                     + 1 as ::core::ffi::c_int
                     + 1 as ::core::ffi::c_int
@@ -255,7 +175,6 @@ static mut spirv_vertex_pipe_vk_vp_states: [wined3d_state_entry_template; 7] = [
                         + 1 as ::core::ffi::c_int
                         + 1 as ::core::ffi::c_int
                         + 1 as ::core::ffi::c_int
-                        + 8 as ::core::ffi::c_int
                         + 1 as ::core::ffi::c_int
                         + 1 as ::core::ffi::c_int
                         + 1 as ::core::ffi::c_int
@@ -319,182 +238,12 @@ static mut spirv_vertex_pipe_vk: wined3d_vertex_pipe_ops = unsafe {
         vp_states: &raw const spirv_vertex_pipe_vk_vp_states as *const wined3d_state_entry_template,
     }
 };
-
-static mut spirv_fragment_pipe_vk_fp_states: [wined3d_state_entry_template; 13] = unsafe {
+static mut spirv_fragment_pipe_vk_fp_states: [wined3d_state_entry_template; 2] = unsafe {
     [
-        wined3d_state_entry_template {
-            state: WINED3D_RS_SHADEMODE as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_SHADEMODE as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_ALPHATESTENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_ALPHATESTENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_ALPHAFUNC as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_ALPHAFUNC as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_FOGCOLOR as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGCOLOR as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_FOGTABLEMODE as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGTABLEMODE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_FOGSTART as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGSTART as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_FOGEND as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGEND as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_FOGDENSITY as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_FOGDENSITY as ::core::ffi::c_int as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
         wined3d_state_entry_template {
             state: WINED3D_RS_FOGVERTEXMODE as ::core::ffi::c_int as ::core::ffi::c_uint,
             content: wined3d_state_entry {
                 representative: WINED3D_RS_FOGVERTEXMODE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_POINTSPRITEENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_POINTSPRITEENABLE as ::core::ffi::c_int
-                    as ::core::ffi::c_uint,
-                apply: Some(
-                    state_nop
-                        as unsafe extern "C" fn(
-                            *mut wined3d_context,
-                            *const wined3d_state,
-                            DWORD,
-                        ) -> (),
-                ),
-            },
-            extension: 0,
-        },
-        wined3d_state_entry_template {
-            state: WINED3D_RS_SRGBWRITEENABLE as ::core::ffi::c_int as ::core::ffi::c_uint,
-            content: wined3d_state_entry {
-                representative: WINED3D_RS_SRGBWRITEENABLE as ::core::ffi::c_int
                     as ::core::ffi::c_uint,
                 apply: Some(
                     state_nop
@@ -562,60 +311,62 @@ static mut spirv_fragment_pipe_vk: wined3d_fragment_pipe_ops = unsafe {
 };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d_shader);  -- debug channel declaration; provided by the crate's debug macros
-
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct shader_spirv_resource_bindings {
     pub bindings: *mut vkd3d_shader_resource_binding,
-    pub bindings_size: usize,
-    pub binding_count: usize,
-
-    pub uav_counters: [vkd3d_shader_uav_counter_binding; (MAX_UNORDERED_ACCESS_VIEWS as _)],
-    pub uav_counter_count: usize,
-
+    pub bindings_size: SIZE_T,
+    pub binding_count: SIZE_T,
+    pub uav_counters: [vkd3d_shader_uav_counter_binding; 8],
+    pub uav_counter_count: SIZE_T,
     pub vk_bindings: *mut VkDescriptorSetLayoutBinding,
-    pub vk_bindings_size: usize,
-    pub vk_binding_count: usize,
-
-    pub binding_base: [usize; (WINED3D_SHADER_TYPE_COUNT) as _],
+    pub vk_bindings_size: SIZE_T,
+    pub vk_binding_count: SIZE_T,
+    pub binding_base: [size_t; 6],
     pub so_stage: wined3d_shader_type,
-
-    pub ffp_extra_binding: [u32; 2],
+    pub ffp_ps_extra_binding: uint32_t,
+    pub ffp_vs_extra_binding: uint32_t,
 }
 
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct shader_spirv_priv {
     pub vertex_pipe: *const wined3d_vertex_pipe_ops,
     pub fragment_pipe: *const wined3d_fragment_pipe_ops,
-
     pub bindings: shader_spirv_resource_bindings,
+    pub compile_options: [vkd3d_shader_compile_option; 3],
 }
-
 pub const MAX_SM1_INTER_STAGE_VARYINGS: usize = 12;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct shader_spirv_compile_arguments_vs {
     pub varying_map: [vkd3d_shader_varying_map; MAX_SM1_INTER_STAGE_VARYINGS],
     pub varying_count: u32,
+    pub clip_planes: u8, // wine-11.23
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct shader_spirv_compile_arguments_fs {
     pub args: ps_compile_args,
     pub sample_count: u32,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub union shader_spirv_compile_arguments_u {
-    pub vs: core::mem::ManuallyDrop<shader_spirv_compile_arguments_vs>,
-    pub fs: core::mem::ManuallyDrop<shader_spirv_compile_arguments_fs>,
-}
+    pub vs: shader_spirv_compile_arguments_vs,
+    pub fs: shader_spirv_compile_arguments_fs,}
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct shader_spirv_compile_arguments {
     pub u: shader_spirv_compile_arguments_u,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct shader_spirv_graphics_program_variant_vk {
     pub compile_args: shader_spirv_compile_arguments,
     pub so_desc: *const wined3d_stream_output_desc,
@@ -625,6 +376,7 @@ pub struct shader_spirv_graphics_program_variant_vk {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct shader_spirv_graphics_program_vk {
     pub variants: *mut shader_spirv_graphics_program_variant_vk,
     pub variants_size: usize,
@@ -635,6 +387,7 @@ pub struct shader_spirv_graphics_program_vk {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct shader_spirv_compute_program_vk {
     pub vk_module: VkShaderModule,
     pub vk_pipeline: VkPipeline,
@@ -643,18 +396,20 @@ pub struct shader_spirv_compute_program_vk {
 
     pub descriptor_info: vkd3d_shader_scan_descriptor_info,
 }
-
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct wined3d_shader_spirv_compile_args {
     pub varying_map: vkd3d_shader_varying_map_info,
     pub spirv_target: vkd3d_shader_spirv_target_info,
     pub parameter_info: vkd3d_shader_parameter_info,
+    pub d3dbc_info: vkd3d_shader_d3dbc_source_info,
     pub extensions: [vkd3d_shader_spirv_extension; 1],
-    pub parameters: [vkd3d_shader_parameter1; 4],
-    pub ps_alpha_swizzle: [u32; (WINED3D_MAX_RENDER_TARGETS as _)],
+    pub parameters: [vkd3d_shader_parameter1; 12],
+    pub ps_alpha_swizzle: [::core::ffi::c_uint; 8],
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_shader_spirv_shader_interface {
     pub vkd3d_interface: vkd3d_shader_interface_info,
     pub xfb_info: vkd3d_shader_transform_feedback_info,
@@ -669,124 +424,122 @@ pub struct wined3d_shader_spirv_shader_interface {
 unsafe extern "C" fn shader_spirv_handle_instruction(ins: *const wined3d_shader_instruction) {}
 
 unsafe extern "C" fn shader_spirv_compile_arguments_init(
-    mut args: *mut shader_spirv_compile_arguments,
-    mut context: *const wined3d_context,
-    mut shader: *const wined3d_shader,
-    mut state: *const wined3d_state,
-    mut sample_count: ::core::ffi::c_uint,
+    args: *mut shader_spirv_compile_arguments,
+    context: *const wined3d_context,
+    shader: *const wined3d_shader,
+    state: *const wined3d_state,
+    sample_count: ::core::ffi::c_uint,
 ) {
-    memset(
-        args as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<shader_spirv_compile_arguments>() as size_t,
-    );
+    memset(args as *mut ::core::ffi::c_void, 0, ::core::mem::size_of::<shader_spirv_compile_arguments>() as size_t);
 
     match (*shader).reg_maps.shader_version.type_ as ::core::ffi::c_uint {
         WINED3D_SHADER_TYPE_PIXEL => {
-            /* The context here doesn't have a valid stream info, but that's
-             * fine, because we have full_ffp_varyings. */
             find_ps_compile_args(
                 state,
                 shader,
                 (!(*state).vertex_declaration.is_null()
-                    && (*(*state).vertex_declaration).position_transformed as ::core::ffi::c_int
-                        != 0) as ::core::ffi::c_int,
-                &raw mut (*(*args).u.fs).args,
+                    && (*(*state).vertex_declaration).position_transformed != false) as ::core::ffi::c_int,
+                &raw mut (*args).u.fs.args,
                 context,
             );
-            (*(*args).u.fs).sample_count = sample_count;
+            (*args).u.fs.sample_count = sample_count;
         }
-
         WINED3D_SHADER_TYPE_VERTEX => {
-            let mut ps: *mut wined3d_shader =
+            let ps: *mut wined3d_shader =
                 (*state).shader[WINED3D_SHADER_TYPE_PIXEL as usize];
 
-            if ((*shader).reg_maps.shader_version.major as ::core::ffi::c_int)
-                < 4 as ::core::ffi::c_int
+            if ((*shader).reg_maps.shader_version.major as ::core::ffi::c_int) < 4
                 && !ps.is_null()
             {
-                let mut vs_program: *mut shader_spirv_graphics_program_vk =
+                let vs_program: *mut shader_spirv_graphics_program_vk =
                     (*shader).backend_data as *mut shader_spirv_graphics_program_vk;
-                let mut ps_program: *mut shader_spirv_graphics_program_vk =
+                let ps_program: *mut shader_spirv_graphics_program_vk =
                     (*ps).backend_data as *mut shader_spirv_graphics_program_vk;
 
                 if (*ps_program).signature_info.input.element_count as usize
-                    > ARRAY_SIZE!((*(*args).u.vs).varying_map) as usize
+                    > ARRAY_SIZE!((*args).u.vs.varying_map) as usize
                 {
                     ERR!(
-                        "Unexpected inter-stage varying count %u.\n",
-                        (*ps_program).signature_info.input.element_count
+                        b"Unexpected inter-stage varying count %u.\n\0".as_ptr() as PCHAR,
+                        (*ps_program).signature_info.input.element_count,
                     );
                 }
                 vkd3d_shader_build_varying_map(
                     &raw mut (*vs_program).signature_info.output,
                     &raw mut (*ps_program).signature_info.input,
-                    &raw mut (*(*args).u.vs).varying_count,
-                    &raw mut (*(*args).u.vs).varying_map as *mut vkd3d_shader_varying_map,
+                    &raw mut (*args).u.vs.varying_count,
+                    &raw mut (*args).u.vs.varying_map as *mut vkd3d_shader_varying_map,
                 );
             }
-            // break;
-        }
 
+            (*args).u.vs.clip_planes = (*state).extra_vs_args.clip_planes;
+        }
         _ => {}
-    };
+    }
 }
 
 unsafe extern "C" fn fill_ps_parameters(
-    mut vkd3d_args: *mut wined3d_shader_spirv_compile_args,
-    mut compile_args: *const shader_spirv_compile_arguments,
-    mut ffp_extra_binding: uint32_t,
+    vkd3d_args: *mut wined3d_shader_spirv_compile_args,
+    source_type: vkd3d_shader_source_type,
+    compile_args: *const shader_spirv_compile_arguments,
+    ffp_extra_binding: uint32_t,
 ) {
-    let mut parameters: *mut vkd3d_shader_parameter1 =
-        core::ptr::addr_of_mut!((*vkd3d_args).parameters) as *mut vkd3d_shader_parameter1;
+    let parameters: *mut vkd3d_shader_parameter1 =
+        &raw mut (*vkd3d_args).parameters as *mut vkd3d_shader_parameter1;
 
-    (*parameters.offset(0 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_RASTERIZER_SAMPLE_COUNT;
-    (*parameters.offset(0 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT;
-    (*parameters.offset(0 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32;
-    (*parameters.offset(0 as isize))
-        .u
-        .immediate_constant
-        .u
-        .u32_ = (&(*compile_args).u.fs).sample_count as uint32_t;
-
-    (*parameters.offset(1 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_FLAT_INTERPOLATION;
-    (*parameters.offset(1 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT;
-    (*parameters.offset(1 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32;
-    (*parameters.offset(1 as isize))
-        .u
-        .immediate_constant
-        .u
-        .u32_ = (&(*compile_args).u.fs).args.flatshading() as uint32_t;
-
-    (*parameters.offset(2 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_FUNC;
-    (*parameters.offset(2 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT;
-    (*parameters.offset(2 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32;
-    (*parameters.offset(2 as isize))
-        .u
-        .immediate_constant
-        .u
-        .u32_ = ((&(*compile_args).u.fs).args.alpha_test_func() as ::core::ffi::c_int
-        + 1) as uint32_t;
-
-    (*parameters.offset(3 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_REF;
-    (*parameters.offset(3 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_BUFFER;
-    (*parameters.offset(3 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32;
-    (*parameters.offset(3 as isize))
-        .u
-        .buffer
-        .set = 0;
-    (*parameters.offset(3 as isize))
-        .u
-        .buffer
-        .binding = ffp_extra_binding;
-    (*parameters.offset(3 as isize))
-        .u
-        .buffer
-        .offset = core::mem::offset_of!(wined3d_ffp_ps_constants, alpha_test_ref) as uint32_t;
-
-    (*vkd3d_args).parameter_info.parameter_count = 4;
     (*vkd3d_args).parameter_info.parameters =
-        core::ptr::addr_of_mut!((*vkd3d_args).parameters) as *mut vkd3d_shader_parameter1;
+        &raw mut (*vkd3d_args).parameters as *mut vkd3d_shader_parameter1;
+
+    if source_type == VKD3D_SHADER_SOURCE_DXBC_TPF {
+        (*parameters.offset(0 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_RASTERIZER_SAMPLE_COUNT;
+        (*parameters.offset(0 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT;
+        (*parameters.offset(0 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32;
+        (*parameters.offset(0 as isize))
+            .u
+            .immediate_constant
+            .u
+            .u32_ = (*compile_args).u.fs.sample_count as uint32_t;
+
+        (*vkd3d_args).parameter_info.parameter_count = 1 as uint32_t;
+    } else {
+        (*parameters.offset(0 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_FLAT_INTERPOLATION;
+        (*parameters.offset(0 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT;
+        (*parameters.offset(0 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32;
+        (*parameters.offset(0 as isize))
+            .u
+            .immediate_constant
+            .u
+            .u32_ = (*compile_args).u.fs.args.flatshading() as uint32_t;
+
+        (*parameters.offset(1 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_FUNC;
+        (*parameters.offset(1 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT;
+        (*parameters.offset(1 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32;
+        (*parameters.offset(1 as isize))
+            .u
+            .immediate_constant
+            .u
+            .u32_ = ((*compile_args).u.fs.args.alpha_test_func() as ::core::ffi::c_int
+            + 1) as uint32_t;
+
+        fill_buffer_parameter(
+            parameters.offset(2 as isize),
+            ffp_extra_binding,
+            VKD3D_SHADER_PARAMETER_NAME_ALPHA_TEST_REF,
+            VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32,
+            core::mem::offset_of!(wined3d_ffp_ps_constants, alpha_test_ref) as uint32_t,
+        );
+
+        (*parameters.offset(3 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_POINT_SPRITE;
+        (*parameters.offset(3 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT;
+        (*parameters.offset(3 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32;
+        (*parameters.offset(3 as isize))
+            .u
+            .immediate_constant
+            .u
+            .u32_ = (*compile_args).u.fs.args.pointsprite() as uint32_t;
+
+        (*vkd3d_args).parameter_info.parameter_count = 4 as uint32_t;
+    }
 }
 
 unsafe extern "C" fn shader_spirv_init_compile_args(
@@ -799,29 +552,30 @@ unsafe extern "C" fn shader_spirv_init_compile_args(
     compile_args: *const shader_spirv_compile_arguments,
     bindings: *const shader_spirv_resource_bindings,
 ) {
-    let mut i: u32;
-
+    let mut i: ::core::ffi::c_uint = 0;
     memset(
-        args as *mut core::ffi::c_void,
+        args as *mut ::core::ffi::c_void,
         0,
-        core::mem::size_of::<wined3d_shader_spirv_compile_args>(),
+        ::core::mem::size_of::<wined3d_shader_spirv_compile_args>() as size_t,
     );
     (*args).spirv_target.type_ = VKD3D_SHADER_STRUCTURE_TYPE_SPIRV_TARGET_INFO;
-    (*args).spirv_target.next =
-        core::ptr::addr_of_mut!((*args).parameter_info) as *const core::ffi::c_void;
-    (*args).spirv_target.entry_point = b"main\0".as_ptr() as *const core::ffi::c_char;
+    (*args).spirv_target.next = &raw mut (*args).parameter_info as *const ::core::ffi::c_void;
+    (*args).spirv_target.entry_point = b"main\0" as *const u8 as *const ::core::ffi::c_char;
     (*args).spirv_target.environment = environment;
 
     (*args).parameter_info.type_ = VKD3D_SHADER_STRUCTURE_TYPE_PARAMETER_INFO;
-    (*args).parameter_info.next = vkd3d_interface as *const core::ffi::c_void;
+    (*args).parameter_info.next = &raw mut (*args).d3dbc_info as *const ::core::ffi::c_void;
+
+    (*args).d3dbc_info.type_ = VKD3D_SHADER_STRUCTURE_TYPE_D3DBC_SOURCE_INFO;
+    (*args).d3dbc_info.next = vkd3d_interface as *const ::core::ffi::c_void;
 
     (*args).spirv_target.extensions =
-        core::ptr::addr_of_mut!((*args).extensions) as *mut vkd3d_shader_spirv_extension;
+        &raw mut (*args).extensions as *mut vkd3d_shader_spirv_extension;
 
     if (*vk_info).supported[WINED3D_VK_EXT_SHADER_STENCIL_EXPORT as usize] != 0 {
-        let fresh15 = (*args).spirv_target.extension_count;
-        (*args).spirv_target.extension_count = fresh15.wrapping_add(1);
-        (*args).extensions[fresh15 as usize] = VKD3D_SHADER_SPIRV_EXTENSION_EXT_STENCIL_EXPORT;
+        let fresh = (*args).spirv_target.extension_count;
+        (*args).spirv_target.extension_count = (*args).spirv_target.extension_count.wrapping_add(1);
+        (*args).extensions[fresh as usize] = VKD3D_SHADER_SPIRV_EXTENSION_EXT_STENCIL_EXPORT;
     }
     assert!(
         ((*args).spirv_target.extension_count as usize)
@@ -829,29 +583,23 @@ unsafe extern "C" fn shader_spirv_init_compile_args(
     );
 
     if shader_type == WINED3D_SHADER_TYPE_PIXEL {
-        let rt_alpha_swizzle: u32 = (&(*compile_args).u.fs).args.rt_alpha_swizzle() as u32;
+        let rt_alpha_swizzle: ::core::ffi::c_uint =
+            (*compile_args).u.fs.args.rt_alpha_swizzle() as ::core::ffi::c_uint;
 
         fill_ps_parameters(
             args,
+            source_type,
             compile_args,
-            (*bindings).ffp_extra_binding[WINED3D_SHADER_TYPE_PIXEL as usize],
+            (*bindings).ffp_ps_extra_binding,
         );
 
         (*args).spirv_target.dual_source_blending =
-            (&(*compile_args).u.fs).args.dual_source_blend() != 0;
+            (*compile_args).u.fs.args.dual_source_blend() != 0;
 
         i = 0;
-        while (i as usize) < (ARRAY_SIZE!((*args).ps_alpha_swizzle) as usize) {
-            // DIVERGES from the C, which tests `rt_alpha_swizzle && (1u << i)`: the second
-            // operand is a nonzero constant, so every render target was swizzled whenever ANY
-            // was. rt_alpha_swizzle is a per-RT bit mask; test this RT's bit.
-            if rt_alpha_swizzle & (1u32 << i) != 0 {
-                // VKD3D_SHADER_SWIZZLE(W, X, Y, Z): component i in byte i (vkd3d_shader.h).
-                (*args).ps_alpha_swizzle[i as usize] =
-                    (vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_W as u32)
-                        | (vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_X as u32) << 8
-                        | (vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_Y as u32) << 16
-                        | (vkd3d_shader_swizzle_component_VKD3D_SHADER_SWIZZLE_Z as u32) << 24;
+        while (i as usize) < ARRAY_SIZE!((*args).ps_alpha_swizzle) as usize {
+            if rt_alpha_swizzle & (1 << i) != 0 {
+                (*args).ps_alpha_swizzle[i as usize] = VKD3D_SHADER_SWIZZLE!(W, X, Y, Z);
             } else {
                 (*args).ps_alpha_swizzle[i as usize] = (VKD3D_SHADER_NO_SWIZZLE as u32);
             }
@@ -859,19 +607,44 @@ unsafe extern "C" fn shader_spirv_init_compile_args(
         }
 
         (*args).spirv_target.output_swizzles =
-            core::ptr::addr_of_mut!((*args).ps_alpha_swizzle) as *mut u32;
+            &raw mut (*args).ps_alpha_swizzle as *mut ::core::ffi::c_uint;
         (*args).spirv_target.output_swizzle_count =
-            ARRAY_SIZE!((*args).ps_alpha_swizzle) as u32;
-    } else if shader_type == WINED3D_SHADER_TYPE_VERTEX {
-        if source_type == VKD3D_SHADER_SOURCE_D3D_BYTECODE {
-            (*args).spirv_target.next =
-                core::ptr::addr_of_mut!((*args).varying_map) as *const core::ffi::c_void;
+            ARRAY_SIZE!((*args).ps_alpha_swizzle) as ::core::ffi::c_uint;
 
+        i = 0;
+        while (i as usize) < ARRAY_SIZE!((*args).d3dbc_info.texture_dimensions) as usize {
+            let type_0: wined3d_shader_tex_types = (((*compile_args).u.fs.args.tex_types
+                as ::core::ffi::c_uint
+                >> (i.wrapping_mul(WINED3D_PSARGS_TEXTYPE_SHIFT)))
+                & WINED3D_PSARGS_TEXTYPE_MASK) as wined3d_shader_tex_types;
+
+            if type_0 == WINED3D_SHADER_TEX_3D {
+                (*args).d3dbc_info.texture_dimensions[i as usize] = VKD3D_SHADER_RESOURCE_TEXTURE_3D;
+            } else if type_0 == WINED3D_SHADER_TEX_CUBE {
+                (*args).d3dbc_info.texture_dimensions[i as usize] = VKD3D_SHADER_RESOURCE_TEXTURE_CUBE;
+            } else {
+                (*args).d3dbc_info.texture_dimensions[i as usize] = VKD3D_SHADER_RESOURCE_TEXTURE_2D;
+            }
+            i = i.wrapping_add(1);
+        }
+
+        (*args).d3dbc_info.shadow_samplers = (*compile_args).u.fs.args.shadow as uint32_t;
+    } else if shader_type == WINED3D_SHADER_TYPE_VERTEX {
+        fill_vs_parameters(
+            args,
+            source_type,
+            compile_args,
+            (*bindings).ffp_vs_extra_binding,
+        );
+
+        if source_type == VKD3D_SHADER_SOURCE_D3D_BYTECODE {
             (*args).varying_map.type_ = VKD3D_SHADER_STRUCTURE_TYPE_VARYING_MAP_INFO;
-            (*args).varying_map.next = vkd3d_interface as *const core::ffi::c_void;
+            (*args).varying_map.next = (*args).spirv_target.next;
             (*args).varying_map.varying_map =
-                core::ptr::addr_of!((&(*compile_args).u.vs).varying_map) as *const vkd3d_shader_varying_map;
-            (*args).varying_map.varying_count = (&(*compile_args).u.vs).varying_count;
+                &raw const (*compile_args).u.vs.varying_map as *const vkd3d_shader_varying_map;
+            (*args).varying_map.varying_count = (*compile_args).u.vs.varying_count;
+
+            (*args).spirv_target.next = &raw mut (*args).varying_map as *const ::core::ffi::c_void;
         }
     }
 }
@@ -915,6 +688,7 @@ unsafe extern "C" fn shader_spirv_compile_shader(
     so_desc: *const wined3d_stream_output_desc,
 ) -> VkShaderModule {
     let device_vk: *mut wined3d_device_vk = wined3d_device_vk((*context_vk).c.device);
+    let priv_: *const shader_spirv_priv = (*device_vk).d.shader_priv as *const shader_spirv_priv;
     let vk_info: *const wined3d_vk_info = core::ptr::addr_of!((*device_vk).vk_info);
     let mut compile_args: wined3d_shader_spirv_compile_args = core::mem::zeroed();
     let mut iface: wined3d_shader_spirv_shader_interface = core::mem::zeroed();
@@ -924,7 +698,7 @@ unsafe extern "C" fn shader_spirv_compile_shader(
     let mut module: VkShaderModule = 0;
     let mut messages: *mut core::ffi::c_char = core::ptr::null_mut();
     let mut vr: VkResult = 0;
-    let mut ret: core::ffi::c_int = 0;
+    let mut ret: core::ffi::c_int;
 
     shader_spirv_init_shader_interface_vk(core::ptr::addr_of_mut!(iface), bindings, so_desc);
     shader_spirv_init_compile_args(
@@ -944,8 +718,8 @@ unsafe extern "C" fn shader_spirv_compile_shader(
     info.source.size = (*shader_desc).byte_code_size;
     info.source_type = source_type;
     info.target_type = VKD3D_SHADER_TARGET_SPIRV_BINARY;
-    info.options = core::ptr::addr_of!(spirv_compile_options) as *const vkd3d_shader_compile_option;
-    info.option_count = ARRAY_SIZE!(spirv_compile_options) as u32;
+    info.options = (*priv_).compile_options.as_ptr();
+    info.option_count = ARRAY_SIZE!((*priv_).compile_options) as core::ffi::c_uint;
     info.log_level = VKD3D_SHADER_LOG_WARNING;
     info.source_name = core::ptr::null();
 
@@ -956,24 +730,22 @@ unsafe extern "C" fn shader_spirv_compile_shader(
     );
     if !messages.is_null() && *messages != 0 && ((FIXME_ON!(__wine_dbch_d3d_shader)) != 0) {
         let mut ptr: *const core::ffi::c_char = core::ptr::null();
-        let mut end: *const core::ffi::c_char = core::ptr::null();
-        let mut line: *const core::ffi::c_char = core::ptr::null();
+        let end: *const core::ffi::c_char;
+        let mut line: *const core::ffi::c_char;
 
         ptr = messages;
-        end = ptr.offset(strlen(ptr) as isize);
+        end = ptr.add(strlen(ptr) as usize);
         loop {
             line = wined3d_get_line(core::ptr::addr_of_mut!(ptr), end);
             if line.is_null() {
                 break;
             }
-            FIXME!("    %.*s\n", ptr.offset_from(line) as core::ffi::c_int, line);
         }
-        FIXME!("\n");
     }
     vkd3d_shader_free_messages(messages);
 
     if ret < 0 {
-        ERR!("Failed to compile shader, ret %d.\n", ret);
+        ERR!(b"Failed to compile shader, ret %d.\n\0".as_ptr() as *const core::ffi::c_char, ret);
         return (VK_NULL_HANDLE) as VkShaderModule;
     }
 
@@ -984,22 +756,22 @@ unsafe extern "C" fn shader_spirv_compile_shader(
     shader_create_info.pCode = spirv.code as *const u32;
     vr = ((*vk_info).vk_ops.vkCreateShaderModule.unwrap_unchecked())(
         (*device_vk).vk_device,
-        core::ptr::addr_of_mut!(shader_create_info),
+        core::ptr::addr_of!(shader_create_info),
         core::ptr::null(),
         core::ptr::addr_of_mut!(module),
     );
-    if (vr as i32) < 0 {
+    if (vr as core::ffi::c_int) < 0 {
         vkd3d_shader_free_shader_code(core::ptr::addr_of_mut!(spirv));
         WARN!(
-            "Failed to create Vulkan shader module, vr %s.\n",
-            wined3d_debug_vkresult(vr)
+            b"Failed to create Vulkan shader module, vr %s.\n\0".as_ptr() as *const core::ffi::c_char,
+            wined3d_debug_vkresult(vr),
         );
         return (VK_NULL_HANDLE) as VkShaderModule;
     }
 
     vkd3d_shader_free_shader_code(core::ptr::addr_of_mut!(spirv));
 
-    return module;
+    module
 }
 
 unsafe extern "C" fn shader_spirv_find_graphics_program_variant_vk(
@@ -1411,42 +1183,44 @@ unsafe extern "C" fn shader_spirv_resource_bindings_init(
     state: *const wined3d_state,
     shader_mask: uint32_t,
 ) -> bool {
-    let mut descriptor_info: *const vkd3d_shader_scan_descriptor_info =
-        core::ptr::null::<vkd3d_shader_scan_descriptor_info>();
-    let mut wined3d_type: wined3d_shader_descriptor_type = WINED3D_SHADER_DESCRIPTOR_TYPE_CBV;
-    let mut shader_visibility: vkd3d_shader_visibility = VKD3D_SHADER_VISIBILITY_ALL;
-    let mut shader_type: wined3d_shader_type = WINED3D_SHADER_TYPE_PIXEL;
-    let mut vk_descriptor_type: VkDescriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-    let mut vk_stage: VkShaderStageFlagBits = 0 as VkShaderStageFlagBits;
-    let mut shader: *mut wined3d_shader = core::ptr::null_mut::<wined3d_shader>();
+    let mut descriptor_info: *const vkd3d_shader_scan_descriptor_info = core::ptr::null();
+    let mut wined3d_type: wined3d_shader_descriptor_type;
+    let mut shader_visibility: vkd3d_shader_visibility;
+    let mut shader_type: wined3d_shader_type;
+    let mut vk_descriptor_type: VkDescriptorType;
+    let mut vk_stage: VkShaderStageFlagBits;
+    let mut shader: *mut wined3d_shader;
     let mut binding_idx: size_t = 0;
-    let mut i: core::ffi::c_uint = 0;
+    let mut i: core::ffi::c_uint;
 
-    (*bindings).binding_count = (0 as SIZE_T) as _;
-    (*bindings).uav_counter_count = (0 as SIZE_T) as _;
-    (*bindings).vk_binding_count = (0 as SIZE_T) as _;
+    (*bindings).binding_count = 0;
+    (*bindings).uav_counter_count = 0;
+    (*bindings).vk_binding_count = 0;
     (*bindings).so_stage = WINED3D_SHADER_TYPE_GEOMETRY;
-    (*wined3d_bindings).count = 0 as SIZE_T;
+    (*wined3d_bindings).count = 0;
 
     shader_type = 0;
-    while shader_type < WINED3D_SHADER_TYPE_COUNT {
-        (*bindings).binding_base[shader_type as usize] = (*bindings).vk_binding_count as size_t;
+    while (shader_type as u32) < (WINED3D_SHADER_TYPE_COUNT as u32) {
+        'body: {
+            (*bindings).binding_base[shader_type as usize] = (*bindings).vk_binding_count as size_t;
 
-        if !((shader_mask & (1 << shader_type)) == 0 || {
+            if (shader_mask & ((1 as uint32_t) << (shader_type as u32))) == 0 {
+                break 'body;
+            }
             shader = (*state).shader[shader_type as usize];
-            shader.is_null()
-        }) {
-            if shader_type == WINED3D_SHADER_TYPE_COMPUTE {
+            if shader.is_null() {
+                break 'body;
+            }
+
+            if shader_type as u32 == WINED3D_SHADER_TYPE_COMPUTE as u32 {
                 descriptor_info = core::ptr::addr_of!(
-                    (*((*shader).backend_data as *mut shader_spirv_compute_program_vk))
-                        .descriptor_info
+                    (*((*shader).backend_data as *mut shader_spirv_compute_program_vk)).descriptor_info
                 );
             } else {
                 descriptor_info = core::ptr::addr_of!(
-                    (*((*shader).backend_data as *mut shader_spirv_graphics_program_vk))
-                        .descriptor_info
+                    (*((*shader).backend_data as *mut shader_spirv_graphics_program_vk)).descriptor_info
                 );
-                if shader_type == WINED3D_SHADER_TYPE_GEOMETRY && (*shader).function.is_null() {
+                if shader_type as u32 == WINED3D_SHADER_TYPE_GEOMETRY as u32 && (*shader).function.is_null() {
                     (*bindings).so_stage = WINED3D_SHADER_TYPE_VERTEX;
                 }
             }
@@ -1457,15 +1231,15 @@ unsafe extern "C" fn shader_spirv_resource_bindings_init(
             i = 0;
             while i < (*descriptor_info).descriptor_count {
                 let d: *const vkd3d_shader_descriptor_info =
-                    (*descriptor_info).descriptors.offset(i as isize) as *const vkd3d_shader_descriptor_info;
-                let mut flags: uint32_t = 0;
+                    (*descriptor_info).descriptors.add(i as usize);
+                let mut flags: uint32_t;
 
                 if (*d).register_space != 0 {
                     WARN!("Unsupported register space %u.\n", (*d).register_space);
                     return false;
                 }
 
-                if (*d).resource_type == VKD3D_SHADER_RESOURCE_BUFFER {
+                if (*d).resource_type as u32 == VKD3D_SHADER_RESOURCE_BUFFER as u32 {
                     flags = VKD3D_SHADER_BINDING_FLAG_BUFFER;
                 } else {
                     flags = VKD3D_SHADER_BINDING_FLAG_IMAGE;
@@ -1480,7 +1254,7 @@ unsafe extern "C" fn shader_spirv_resource_bindings_init(
                     shader_visibility,
                     vk_stage,
                     flags,
-                    core::ptr::addr_of_mut!(binding_idx),
+                    &mut binding_idx,
                 ) {
                     return false;
                 }
@@ -1498,7 +1272,7 @@ unsafe extern "C" fn shader_spirv_resource_bindings_init(
                     return false;
                 }
 
-                if (*d).type_ == VKD3D_SHADER_DESCRIPTOR_TYPE_UAV
+                if (*d).type_ as u32 == VKD3D_SHADER_DESCRIPTOR_TYPE_UAV as u32
                     && ((*d).flags & VKD3D_SHADER_DESCRIPTOR_INFO_FLAG_UAV_COUNTER) != 0
                 {
                     if !shader_spirv_resource_bindings_add_uav_counter_binding(
@@ -1506,7 +1280,7 @@ unsafe extern "C" fn shader_spirv_resource_bindings_init(
                         (*d).register_index as size_t,
                         shader_visibility,
                         vk_stage,
-                        core::ptr::addr_of_mut!(binding_idx),
+                        &mut binding_idx,
                     ) {
                         return false;
                     }
@@ -1534,7 +1308,7 @@ unsafe extern "C" fn shader_spirv_resource_bindings_init(
              * Note that vkd3d-shader will ignore the extra binding specified in
              * struct shader_spirv_resource_bindings, but we use it elsewhere. */
 
-            if (*shader).source_type == VKD3D_SHADER_SOURCE_D3D_BYTECODE {
+            if (*shader).source_type as u32 == VKD3D_SHADER_SOURCE_D3D_BYTECODE as u32 {
                 if !shader_spirv_resource_bindings_add_binding(
                     bindings,
                     VKD3D_SHADER_DESCRIPTOR_TYPE_CBV,
@@ -1543,7 +1317,7 @@ unsafe extern "C" fn shader_spirv_resource_bindings_init(
                     shader_visibility,
                     vk_stage,
                     VKD3D_SHADER_BINDING_FLAG_BUFFER,
-                    core::ptr::addr_of_mut!(binding_idx),
+                    &mut binding_idx,
                 ) {
                     return false;
                 }
@@ -1558,42 +1332,34 @@ unsafe extern "C" fn shader_spirv_resource_bindings_init(
                 ) {
                     return false;
                 }
-                (*bindings).ffp_extra_binding[shader_type as usize] = binding_idx as uint32_t;
+
+                if shader_type as u32 == WINED3D_SHADER_TYPE_PIXEL as u32 {
+                    (*bindings).ffp_ps_extra_binding = binding_idx as uint32_t;
+                } else {
+                    (*bindings).ffp_vs_extra_binding = binding_idx as uint32_t;
+                }
             }
         }
-
         shader_type += 1;
     }
 
-    return true;
+    true
 }
 
 unsafe extern "C" fn shader_spirv_scan_shader(
-    mut shader: *mut wined3d_shader,
-    mut descriptor_info: *mut vkd3d_shader_scan_descriptor_info,
-    mut signature_info: *mut vkd3d_shader_scan_signature_info,
+    shader: *mut wined3d_shader,
+    descriptor_info: *mut vkd3d_shader_scan_descriptor_info,
+    signature_info: *mut vkd3d_shader_scan_signature_info,
 ) {
-    let mut info: vkd3d_shader_compile_info = vkd3d_shader_compile_info {
-        type_: VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO,
-        next: core::ptr::null::<core::ffi::c_void>(),
-        source: vkd3d_shader_code {
-            code: core::ptr::null::<core::ffi::c_void>(),
-            size: 0,
-        },
-        source_type: VKD3D_SHADER_SOURCE_NONE,
-        target_type: VKD3D_SHADER_TARGET_NONE,
-        options: core::ptr::null::<vkd3d_shader_compile_option>(),
-        option_count: 0,
-        log_level: VKD3D_SHADER_LOG_NONE,
-        source_name: core::ptr::null::<core::ffi::c_char>(),
-    };
-    let mut messages: *mut core::ffi::c_char = core::ptr::null_mut::<core::ffi::c_char>();
+    let priv_0: *const shader_spirv_priv = (*(*shader).device).shader_priv as *const shader_spirv_priv;
+    let mut info: vkd3d_shader_compile_info = core::mem::zeroed();
+    let mut messages: *mut core::ffi::c_char = core::ptr::null_mut();
     let mut ret: core::ffi::c_int = 0;
 
     memset(
         descriptor_info as *mut core::ffi::c_void,
         0,
-        core::mem::size_of::<vkd3d_shader_scan_descriptor_info>() as usize,
+        core::mem::size_of::<vkd3d_shader_scan_descriptor_info>() as size_t,
     );
     (*descriptor_info).type_ = VKD3D_SHADER_STRUCTURE_TYPE_SCAN_DESCRIPTOR_INFO;
 
@@ -1601,7 +1367,7 @@ unsafe extern "C" fn shader_spirv_scan_shader(
         memset(
             signature_info as *mut core::ffi::c_void,
             0,
-            core::mem::size_of::<vkd3d_shader_scan_signature_info>() as usize,
+            core::mem::size_of::<vkd3d_shader_scan_signature_info>() as size_t,
         );
         (*signature_info).type_ = VKD3D_SHADER_STRUCTURE_TYPE_SCAN_SIGNATURE_INFO;
         (*descriptor_info).next = signature_info as *const core::ffi::c_void;
@@ -1609,35 +1375,33 @@ unsafe extern "C" fn shader_spirv_scan_shader(
 
     info.type_ = VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO;
     info.next = descriptor_info as *const core::ffi::c_void;
-    if (*shader).source_type as core::ffi::c_uint
-        == VKD3D_SHADER_SOURCE_D3D_BYTECODE as core::ffi::c_int as core::ffi::c_uint
-    {
+    if (*shader).source_type == VKD3D_SHADER_SOURCE_D3D_BYTECODE {
         info.source.code = (*shader).function as *const core::ffi::c_void;
-        info.source.size = (*shader).functionLength as usize;
+        info.source.size = (*shader).functionLength as size_t;
     } else {
         info.source.code = (*shader).byte_code;
-        info.source.size = (*shader).byte_code_size as usize;
+        info.source.size = (*shader).byte_code_size as size_t;
     }
     info.source_type = (*shader).source_type;
     info.target_type = VKD3D_SHADER_TARGET_SPIRV_BINARY;
-    info.options = &raw const spirv_compile_options as *const vkd3d_shader_compile_option;
-    info.option_count = ARRAY_SIZE!(spirv_compile_options) as core::ffi::c_uint;
+    info.options = &raw const (*priv_0).compile_options as *const vkd3d_shader_compile_option;
+    info.option_count = ARRAY_SIZE!((*priv_0).compile_options) as core::ffi::c_uint;
     info.log_level = VKD3D_SHADER_LOG_WARNING;
-    info.source_name = core::ptr::null::<core::ffi::c_char>();
+    info.source_name = core::ptr::null();
 
-    ret = vkd3d_shader_scan(&raw mut info, &raw mut messages);
+    ret = vkd3d_shader_scan(&mut info, &mut messages);
     if ret < 0 {
-        ERR!("Failed to scan shader, ret %d.\n", ret);
+        ERR!(b"Failed to scan shader, ret %d.\n\0".as_ptr() as PCHAR, ret);
     }
-    if !messages.is_null() && *messages != 0 && FIXME_ON!(__wine_dbch_d3d_shader) != 0 {
-        let mut ptr: *const core::ffi::c_char = core::ptr::null::<core::ffi::c_char>();
-        let mut end: *const core::ffi::c_char = core::ptr::null::<core::ffi::c_char>();
-        let mut line: *const core::ffi::c_char = core::ptr::null::<core::ffi::c_char>();
+    if !messages.is_null() && *messages != 0 && ((FIXME_ON!(__wine_dbch_d3d_shader)) != 0) {
+        let mut ptr: *const core::ffi::c_char = core::ptr::null();
+        let end: *const core::ffi::c_char;
+        let mut line: *const core::ffi::c_char;
 
         ptr = messages;
         end = ptr.offset(strlen(ptr) as isize);
         loop {
-            line = wined3d_get_line(&raw mut ptr, end);
+            line = wined3d_get_line(&mut ptr, end);
             if line.is_null() {
                 break;
             }
@@ -1857,19 +1621,22 @@ unsafe extern "C" fn shader_spirv_invalidate_contexts_compute_program(device: *m
 }
 
 unsafe extern "C" fn shader_spirv_invalidate_graphics_program_variant(
-    mut context_vk: *mut wined3d_context_vk,
-    mut variant: *const shader_spirv_graphics_program_variant_vk,
+    context_vk: *mut wined3d_context_vk,
+    variant: *const shader_spirv_graphics_program_variant_vk,
 ) {
-    let mut shader_type: wined3d_shader_type = 0;
+    let mut shader_type: wined3d_shader_type;
+
+    wined3d_context_vk_remove_graphics_pipelines(context_vk, (*variant).vk_module);
+
     shader_type = 0;
-    while (shader_type as ::core::ffi::c_uint)
-        < WINED3D_SHADER_TYPE_GRAPHICS_COUNT as ::core::ffi::c_uint
-    {
-        if !((*context_vk).graphics.vk_modules[shader_type as usize] != (*variant).vk_module) {
-            (*context_vk).graphics.vk_modules[shader_type as usize] =
-                VK_NULL_HANDLE as VkShaderModule;
-            (*context_vk).c.set_shader_update_mask(((*context_vk).c.shader_update_mask() | ((1 << shader_type as ::core::ffi::c_uint) as DWORD)) as _);
+    while shader_type < WINED3D_SHADER_TYPE_GRAPHICS_COUNT {
+        if (*context_vk).graphics.vk_modules[shader_type as usize] != (*variant).vk_module {
+            shader_type += 1;
+            continue;
         }
+
+        (*context_vk).graphics.vk_modules[shader_type as usize] = (VK_NULL_HANDLE as _);
+        (*context_vk).c.set_shader_update_mask(((*context_vk).c.shader_update_mask() | ((1 << shader_type as ::core::ffi::c_uint) as DWORD)) as _);
         shader_type += 1;
     }
 }
@@ -1957,50 +1724,62 @@ unsafe extern "C" fn shader_spirv_alloc(
     vertex_pipe: *const wined3d_vertex_pipe_ops,
     fragment_pipe: *const wined3d_fragment_pipe_ops,
 ) -> HRESULT {
-    let mut vertex_priv: *mut core::ffi::c_void;
-    let mut fragment_priv: *mut core::ffi::c_void;
-    let mut priv_: *mut shader_spirv_priv;
+    let vk_info: *const wined3d_vk_info = &raw const (*wined3d_adapter_vk((*device).adapter)).vk_info;
+    let mut vertex_priv: *mut ::core::ffi::c_void = ::core::ptr::null_mut();
+    let mut fragment_priv: *mut ::core::ffi::c_void = ::core::ptr::null_mut();
+    let priv_: *mut shader_spirv_priv;
 
-    priv_ = malloc(core::mem::size_of::<shader_spirv_priv>()) as *mut shader_spirv_priv;
+    priv_ = malloc(::core::mem::size_of::<shader_spirv_priv>() as size_t) as *mut shader_spirv_priv;
     if priv_.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    vertex_priv = ((*vertex_pipe).vp_alloc.unwrap_unchecked())(
-        core::ptr::addr_of!(spirv_shader_backend_vk),
-        priv_ as *mut core::ffi::c_void,
+    vertex_priv = (*vertex_pipe).vp_alloc.unwrap_unchecked()(
+        &raw const spirv_shader_backend_vk,
+        priv_ as *mut ::core::ffi::c_void,
     );
     if vertex_priv.is_null() {
-        ERR!("Failed to initialise vertex pipe.\n");
-        free(priv_ as *mut core::ffi::c_void);
+        ERR!(b"Failed to initialise vertex pipe.\n\0".as_ptr() as PCHAR);
+        free(priv_ as *mut ::core::ffi::c_void);
         return E_FAIL;
     }
 
-    fragment_priv = ((*fragment_pipe).alloc_private.unwrap_unchecked())(
-        core::ptr::addr_of!(spirv_shader_backend_vk),
-        priv_ as *mut core::ffi::c_void,
+    fragment_priv = (*fragment_pipe).alloc_private.unwrap_unchecked()(
+        &raw const spirv_shader_backend_vk,
+        priv_ as *mut ::core::ffi::c_void,
     );
     if fragment_priv.is_null() {
-        ERR!("Failed to initialise fragment pipe.\n");
-        ((*vertex_pipe).vp_free.unwrap_unchecked())(
+        ERR!(b"Failed to initialise fragment pipe.\n\0".as_ptr() as PCHAR);
+        (*vertex_pipe).vp_free.unwrap_unchecked()(
             device,
-            core::ptr::null_mut(),
+            core::ptr::null_mut::<wined3d_context>(),
         );
-        free(priv_ as *mut core::ffi::c_void);
+        free(priv_ as *mut ::core::ffi::c_void);
         return E_FAIL;
     }
 
     (*priv_).vertex_pipe = vertex_pipe;
     (*priv_).fragment_pipe = fragment_pipe;
     memset(
-        core::ptr::addr_of_mut!((*priv_).bindings) as *mut core::ffi::c_void,
-        0,
-        core::mem::size_of::<shader_spirv_resource_bindings>(),
+        &raw mut (*priv_).bindings as *mut ::core::ffi::c_void,
+        0 as ::core::ffi::c_int,
+        ::core::mem::size_of::<shader_spirv_resource_bindings>() as size_t,
     );
 
     (*device).vertex_priv = vertex_priv;
     (*device).fragment_priv = fragment_priv;
-    (*device).shader_priv = priv_ as *mut core::ffi::c_void;
+    (*device).shader_priv = priv_ as *mut ::core::ffi::c_void;
+
+    (*priv_).compile_options[0 as usize].name = VKD3D_SHADER_COMPILE_OPTION_API_VERSION;
+    (*priv_).compile_options[0 as usize].value = VKD3D_SHADER_API_VERSION_1_7 as ::core::ffi::c_uint;
+    (*priv_).compile_options[1 as usize].name = VKD3D_SHADER_COMPILE_OPTION_WRITE_TESS_GEOM_POINT_SIZE;
+    (*priv_).compile_options[1 as usize].value = 0 as ::core::ffi::c_uint;
+    (*priv_).compile_options[2 as usize].name = VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV;
+    if (*vk_info).uav_read_without_format {
+        (*priv_).compile_options[2 as usize].value = VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_UNKNOWN as ::core::ffi::c_uint;
+    } else {
+        (*priv_).compile_options[2 as usize].value = VKD3D_SHADER_COMPILE_OPTION_TYPED_UAV_READ_FORMAT_R32 as ::core::ffi::c_uint;
+    }
 
     return WINED3D_OK;
 }
@@ -2034,7 +1813,7 @@ unsafe extern "C" fn shader_spirv_get_caps(adapter: *const wined3d_adapter, caps
     (*caps).vs_uniform_count = WINED3D_MAX_VS_CONSTS_F;
     (*caps).ps_uniform_count = WINED3D_MAX_PS_CONSTS_F;
     (*caps).ps_1x_max_value = FLT_MAX;
-    (*caps).varying_count = 0;
+    (*caps).varying_count = (*wined3d_adapter_vk_const(adapter)).device_limits.maxFragmentInputComponents;
     (*caps).wined3d_caps = WINED3D_SHADER_CAP_FULL_FFP_VARYINGS;
 }
 
@@ -2072,16 +1851,28 @@ unsafe extern "C" fn spirv_vertex_pipe_vk_vp_apply_draw_state(
 
 unsafe extern "C" fn spirv_vertex_pipe_vk_vp_disable(context: *const wined3d_context) {}
 
-unsafe extern "C" fn spirv_vertex_pipe_vk_vp_get_caps(
-    mut adapter: *const wined3d_adapter,
-    mut caps: *mut wined3d_vertex_caps,
-) {
+unsafe extern "C" fn spirv_vertex_pipe_vk_vp_get_caps(adapter: *const wined3d_adapter, caps: *mut wined3d_vertex_caps) {
     memset(
-        caps as *mut ::core::ffi::c_void,
-        0,
-        ::core::mem::size_of::<wined3d_vertex_caps>() as size_t,
+        caps as *mut core::ffi::c_void,
+        0 as core::ffi::c_int,
+        core::mem::size_of::<wined3d_vertex_caps>(),
     );
-    (*caps).emulated_flatshading = true as BOOL;
+    (*caps).emulated_flatshading = 1 as BOOL;
+    (*caps).max_active_lights = WINED3D_MAX_ACTIVE_LIGHTS as DWORD;
+    (*caps).max_vertex_blend_matrices = MAX_VERTEX_BLENDS as DWORD;
+    (*caps).max_vertex_blend_matrix_index = 0 as DWORD;
+    (*caps).vertex_processing_caps = (WINED3DVTXPCAPS_TEXGEN
+        | WINED3DVTXPCAPS_MATERIALSOURCE7
+        | WINED3DVTXPCAPS_VERTEXFOG
+        | WINED3DVTXPCAPS_DIRECTIONALLIGHTS
+        | WINED3DVTXPCAPS_POSITIONALLIGHTS
+        | WINED3DVTXPCAPS_LOCALVIEWER
+        | WINED3DVTXPCAPS_TEXGEN_SPHEREMAP) as DWORD;
+    (*caps).fvf_caps = (WINED3DFVFCAPS_PSIZE | 8) as DWORD;
+    (*caps).max_user_clip_planes = (*wined3d_adapter_vk_const(adapter))
+        .device_limits
+        .maxClipDistances as DWORD;
+    (*caps).raster_caps = WINED3DPRASTERCAPS_FOGRANGE as DWORD;
 }
 
 unsafe extern "C" fn spirv_vertex_pipe_vk_vp_get_emul_mask(
@@ -2118,16 +1909,37 @@ unsafe extern "C" fn spirv_fragment_pipe_vk_fp_apply_draw_state(
 
 unsafe extern "C" fn spirv_fragment_pipe_vk_fp_disable(context: *const wined3d_context) {}
 
-unsafe extern "C" fn spirv_fragment_pipe_vk_fp_get_caps(
-    adapter: *const wined3d_adapter,
-    caps: *mut fragment_caps,
-) {
-    memset(
-        caps as *mut core::ffi::c_void,
-        0 as core::ffi::c_int,
-        core::mem::size_of::<fragment_caps>() as usize,
-    );
+unsafe extern "C" fn spirv_fragment_pipe_vk_fp_get_caps(adapter: *const wined3d_adapter, caps: *mut fragment_caps) {
+    memset(caps as *mut core::ffi::c_void, 0 as core::ffi::c_int, core::mem::size_of::<fragment_caps>() as size_t);
+    (*caps).PrimitiveMiscCaps = (WINED3DPMISCCAPS_TSSARGTEMP
+        | WINED3DPMISCCAPS_PERSTAGECONSTANT) as core::ffi::c_uint;
+    (*caps).TextureOpCaps = (WINED3DTEXOPCAPS_DISABLE
+        | WINED3DTEXOPCAPS_SELECTARG1
+        | WINED3DTEXOPCAPS_SELECTARG2
+        | WINED3DTEXOPCAPS_MODULATE4X
+        | WINED3DTEXOPCAPS_MODULATE2X
+        | WINED3DTEXOPCAPS_MODULATE
+        | WINED3DTEXOPCAPS_ADDSIGNED2X
+        | WINED3DTEXOPCAPS_ADDSIGNED
+        | WINED3DTEXOPCAPS_ADD
+        | WINED3DTEXOPCAPS_SUBTRACT
+        | WINED3DTEXOPCAPS_ADDSMOOTH
+        | WINED3DTEXOPCAPS_BLENDCURRENTALPHA
+        | WINED3DTEXOPCAPS_BLENDFACTORALPHA
+        | WINED3DTEXOPCAPS_BLENDTEXTUREALPHA
+        | WINED3DTEXOPCAPS_BLENDDIFFUSEALPHA
+        | WINED3DTEXOPCAPS_BLENDTEXTUREALPHAPM
+        | WINED3DTEXOPCAPS_MODULATEALPHA_ADDCOLOR
+        | WINED3DTEXOPCAPS_MODULATECOLOR_ADDALPHA
+        | WINED3DTEXOPCAPS_MODULATEINVCOLOR_ADDALPHA
+        | WINED3DTEXOPCAPS_MODULATEINVALPHA_ADDCOLOR
+        | WINED3DTEXOPCAPS_DOTPRODUCT3
+        | WINED3DTEXOPCAPS_MULTIPLYADD
+        | WINED3DTEXOPCAPS_LERP
+        | WINED3DTEXOPCAPS_BUMPENVMAP
+        | WINED3DTEXOPCAPS_BUMPENVMAPLUMINANCE) as core::ffi::c_uint;
     (*caps).max_blend_stages = WINED3D_MAX_FFP_TEXTURES as core::ffi::c_uint;
+    (*caps).max_textures = WINED3D_MAX_FFP_TEXTURES as core::ffi::c_uint;
 }
 
 unsafe extern "C" fn spirv_fragment_pipe_vk_fp_get_emul_mask(
@@ -2166,4 +1978,79 @@ unsafe extern "C" fn spirv_fragment_pipe_vk_fp_free_context_data(
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_spirv_fragment_pipe_init_vk() -> *const wined3d_fragment_pipe_ops {
     return core::ptr::addr_of!(spirv_fragment_pipe_vk);
+}
+
+unsafe extern "C" fn fill_buffer_parameter(
+    parameter: *mut vkd3d_shader_parameter1,
+    binding: uint32_t,
+    name: vkd3d_shader_parameter_name,
+    data_type: vkd3d_shader_parameter_data_type,
+    offset: uint32_t,
+) {
+    (*parameter).name = name;
+    (*parameter).type_ = VKD3D_SHADER_PARAMETER_TYPE_BUFFER;
+    (*parameter).data_type = data_type;
+    (*parameter).u.buffer.set = 0;
+    (*parameter).u.buffer.binding = binding;
+    (*parameter).u.buffer.offset = offset;
+}
+
+unsafe extern "C" fn fill_vs_parameters(
+    vkd3d_args: *mut wined3d_shader_spirv_compile_args,
+    source_type: vkd3d_shader_source_type,
+    compile_args: *const shader_spirv_compile_arguments,
+    ffp_extra_binding: uint32_t,
+) {
+    let parameters: *mut vkd3d_shader_parameter1 =
+        &raw mut (*vkd3d_args).parameters as *mut vkd3d_shader_parameter1;
+    if source_type as ::core::ffi::c_uint != VKD3D_SHADER_SOURCE_D3D_BYTECODE as ::core::ffi::c_uint {
+        return;
+    }
+    let mut i: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    while i < WINED3D_MAX_CLIP_DISTANCES as ::core::ffi::c_uint {
+        fill_buffer_parameter(
+            parameters.offset(i as isize) as *mut vkd3d_shader_parameter1,
+            ffp_extra_binding,
+            ((VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_0 as ::core::ffi::c_uint).wrapping_add(i))
+                as vkd3d_shader_parameter_name,
+            VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32_VEC4,
+            (FIELD_OFFSET!(wined3d_ffp_vs_constants, clip_planes[i as usize]) as usize) as uint32_t,
+        );
+        i = i.wrapping_add(1);
+    }
+    (*parameters.offset(8 as isize)).name = VKD3D_SHADER_PARAMETER_NAME_CLIP_PLANE_MASK;
+    (*parameters.offset(8 as isize)).type_ = VKD3D_SHADER_PARAMETER_TYPE_IMMEDIATE_CONSTANT;
+    (*parameters.offset(8 as isize)).data_type = VKD3D_SHADER_PARAMETER_DATA_TYPE_UINT32;
+    (*parameters.offset(8 as isize))
+        .u
+        .immediate_constant
+        .u
+        .u32_ = (*compile_args).u.vs.clip_planes as uint32_t;
+
+    fill_buffer_parameter(
+        parameters.offset(9 as isize) as *mut vkd3d_shader_parameter1,
+        ffp_extra_binding,
+        VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE,
+        VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32,
+        core::mem::offset_of!(wined3d_ffp_vs_constants, point.size) as uint32_t,
+    );
+    fill_buffer_parameter(
+        parameters.offset(10 as isize) as *mut vkd3d_shader_parameter1,
+        ffp_extra_binding,
+        VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MIN,
+        VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32,
+        core::mem::offset_of!(wined3d_ffp_vs_constants, point_clamp.min) as uint32_t,
+    );
+    fill_buffer_parameter(
+        parameters.offset(11 as isize) as *mut vkd3d_shader_parameter1,
+        ffp_extra_binding,
+        VKD3D_SHADER_PARAMETER_NAME_POINT_SIZE_MAX,
+        VKD3D_SHADER_PARAMETER_DATA_TYPE_FLOAT32,
+        core::mem::offset_of!(wined3d_ffp_vs_constants, point_clamp.max) as uint32_t,
+    );
+
+    (*vkd3d_args).parameter_info.parameter_count =
+        12 as ::core::ffi::c_uint;
+    (*vkd3d_args).parameter_info.parameters =
+        &raw mut (*vkd3d_args).parameters as *mut vkd3d_shader_parameter1;
 }

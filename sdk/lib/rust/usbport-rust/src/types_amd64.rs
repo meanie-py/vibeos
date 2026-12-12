@@ -5770,6 +5770,7 @@ pub struct _USBPORT_DEVICE_EXTENSION {
     pub WorkerList: LIST_ENTRY,
     pub MapTransferList: LIST_ENTRY,
     pub MapTransferSpinLock: KSPIN_LOCK,
+    pub MapTransferBusy: LONG,
     pub DoneTransferList: LIST_ENTRY,
     pub DoneTransferSpinLock: KSPIN_LOCK,
     pub TransferFlushDpc: KDPC,
@@ -5812,7 +5813,7 @@ pub struct _USBPORT_DEVICE_EXTENSION {
     pub Usb2Extension: PUSB2_HC_EXTENSION,
     pub Bandwidth: [ULONG; 32usize],
     pub TtSpinLock: KSPIN_LOCK,
-    pub Padded: [ULONG; 30usize],
+    pub Padded: [ULONG; 28usize],
 }
 pub type USBPORT_DEVICE_EXTENSION = _USBPORT_DEVICE_EXTENSION;
 pub type PUSBPORT_DEVICE_EXTENSION = *mut _USBPORT_DEVICE_EXTENSION;

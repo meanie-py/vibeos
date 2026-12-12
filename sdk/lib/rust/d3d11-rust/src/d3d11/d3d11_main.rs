@@ -84,7 +84,11 @@ pub unsafe extern "system" fn D3D11CoreCreateDevice(
     let mut d3d11: HMODULE = core::ptr::null_mut();
     let mut hr: HRESULT;
 
-    d3d11 = GetModuleHandleA(b"d3d11.dll\0".as_ptr() as LPCSTR);
+    GetModuleHandleExW(
+        (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT) as DWORD,
+        D3D11CoreCreateDevice as *const () as LPCWSTR,
+        &mut d3d11,
+    );
     hr = DXGID3D10CreateDevice(
         d3d11,
         factory,
@@ -95,7 +99,10 @@ pub unsafe extern "system" fn D3D11CoreCreateDevice(
         &mut dxgi_device as *mut *mut IUnknown as *mut *mut core::ffi::c_void,
     );
     if hr < 0 {
-        WARN!(b"Failed to create device, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
+        WARN!(
+            b"Failed to create device, returning %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         return hr;
     }
 
@@ -115,7 +122,7 @@ pub unsafe extern "system" fn D3D11CoreCreateDevice(
         ERR!(b"Failed to retrieve device impl, returning E_FAIL.\n\0".as_ptr() as PCHAR);
         return E_FAIL;
     }
-    (*d3d_device).d3d11_only = (TRUE as i32);
+    (*d3d_device).d3d11_only = TRUE as BOOL;
 
     return S_OK;
 }
@@ -123,7 +130,7 @@ unsafe extern "C" fn d3d11_create_device(
     mut adapter: *mut IDXGIAdapter,
     driver_type: D3D_DRIVER_TYPE,
     swrast: HMODULE,
-    flags: UINT,
+    mut flags: UINT,
     mut feature_levels: *const D3D_FEATURE_LEVEL,
     mut levels: UINT,
     sdk_version: UINT,
@@ -131,7 +138,7 @@ unsafe extern "C" fn d3d11_create_device(
     obtained_feature_level: *mut D3D_FEATURE_LEVEL,
     immediate_context: *mut *mut ID3D11DeviceContext,
 ) -> HRESULT {
-    static mut default_feature_levels: [D3D_FEATURE_LEVEL; 6] = [
+    static default_feature_levels: [D3D_FEATURE_LEVEL; 6] = [
         D3D_FEATURE_LEVEL_11_0,
         D3D_FEATURE_LEVEL_10_1,
         D3D_FEATURE_LEVEL_10_0,
@@ -141,22 +148,7 @@ unsafe extern "C" fn d3d11_create_device(
     ];
     let mut factory: *mut IDXGIFactory = core::ptr::null_mut();
     let mut device: *mut ID3D11Device = core::ptr::null_mut();
-    let mut hr: HRESULT;
-
-    TRACE!(
-        b"adapter %p, driver_type %s, swrast %p, flags %#x, feature_levels %p, levels %u, sdk_version %u, device %p, obtained_feature_level %p, immediate_context %p.\n\0"
-            .as_ptr() as *const core::ffi::c_char,
-        adapter,
-        debug_d3d_driver_type(driver_type),
-        swrast,
-        flags,
-        feature_levels,
-        levels,
-        sdk_version,
-        device_out,
-        obtained_feature_level,
-        immediate_context,
-    );
+    let mut hr: HRESULT = 0;
 
     if !device_out.is_null() {
         *device_out = core::ptr::null_mut();
@@ -169,129 +161,74 @@ unsafe extern "C" fn d3d11_create_device(
     }
 
     if !adapter.is_null() {
-        IDXGIAdapter_AddRef(adapter);
         hr = IDXGIAdapter_GetParent(
             adapter,
-            &IID_IDXGIFactory,
-            &mut factory as *mut *mut IDXGIFactory as *mut *mut core::ffi::c_void,
+            &raw const IID_IDXGIFactory,
+            core::ptr::addr_of_mut!(factory) as *mut *mut core::ffi::c_void,
         );
         if hr < 0 {
-            WARN!(
-                b"Failed to get dxgi factory, returning %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
-                hr,
-            );
+            WARN!(b"Failed to get dxgi factory, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
             return hr;
         }
+        IDXGIAdapter_AddRef(adapter);
     } else {
+        if driver_type == D3D_DRIVER_TYPE_HARDWARE {
+            flags &= !D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+        }
+
         hr = CreateDXGIFactory1(
-            &IID_IDXGIFactory,
-            &mut factory as *mut *mut IDXGIFactory as *mut *mut core::ffi::c_void,
+            &raw const IID_IDXGIFactory,
+            core::ptr::addr_of_mut!(factory) as *mut *mut core::ffi::c_void,
         );
         if hr < 0 {
-            WARN!(
-                b"Failed to create dxgi factory, returning %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
-                hr,
-            );
+            WARN!(b"Failed to create dxgi factory, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
             return hr;
         }
 
-        match driver_type {
-            D3D_DRIVER_TYPE_WARP => {
-                FIXME!(
-                    b"WARP driver not implemented, falling back to hardware.\n\0".as_ptr() as *const core::ffi::c_char,
-                );
-                hr = IDXGIFactory_EnumAdapters(factory, 0, &mut adapter);
-                if hr < 0 {
-                    WARN!(
-                        b"No adapters found, returning %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
-                        hr,
-                    );
-                    IDXGIFactory_Release(factory);
-                    return hr;
-                }
+        if driver_type == D3D_DRIVER_TYPE_WARP || driver_type == D3D_DRIVER_TYPE_HARDWARE {
+            if driver_type == D3D_DRIVER_TYPE_WARP {
+                FIXME!(b"WARP driver not implemented, falling back to hardware.\n\0".as_ptr() as PCHAR);
             }
-            D3D_DRIVER_TYPE_HARDWARE => {
-                hr = IDXGIFactory_EnumAdapters(factory, 0, &mut adapter);
-                if hr < 0 {
-                    WARN!(
-                        b"No adapters found, returning %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
-                        hr,
-                    );
-                    IDXGIFactory_Release(factory);
-                    return hr;
-                }
+            hr = IDXGIFactory_EnumAdapters(factory, 0, &raw mut adapter);
+            if hr < 0 {
+                WARN!(b"No adapters found, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
+                IDXGIFactory_Release(factory);
+                return hr;
             }
-            D3D_DRIVER_TYPE_NULL => {
-                FIXME!(
-                    b"NULL device not implemented, falling back to refrast.\n\0".as_ptr() as *const core::ffi::c_char,
-                );
-                let refrast: HMODULE =
-                    LoadLibraryA(b"d3d11ref.dll\0".as_ptr() as LPCSTR) as HMODULE;
-                if refrast.is_null() {
-                    WARN!(
-                        b"Failed to load refrast, returning E_FAIL.\n\0".as_ptr() as *const core::ffi::c_char,
-                    );
-                    IDXGIFactory_Release(factory);
-                    return E_FAIL;
-                }
-                hr = IDXGIFactory_CreateSoftwareAdapter(factory, refrast, &mut adapter);
-                FreeLibrary(refrast);
-                if hr < 0 {
-                    WARN!(
-                        b"Failed to create a software adapter, returning %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
-                        hr,
-                    );
-                    IDXGIFactory_Release(factory);
-                    return hr;
-                }
+        } else if driver_type == D3D_DRIVER_TYPE_NULL || driver_type == D3D_DRIVER_TYPE_REFERENCE {
+            if driver_type == D3D_DRIVER_TYPE_NULL {
+                FIXME!(b"NULL device not implemented, falling back to refrast.\n\0".as_ptr() as PCHAR);
             }
-            D3D_DRIVER_TYPE_REFERENCE => {
-                let refrast: HMODULE =
-                    LoadLibraryA(b"d3d11ref.dll\0".as_ptr() as LPCSTR) as HMODULE;
-                if refrast.is_null() {
-                    WARN!(
-                        b"Failed to load refrast, returning E_FAIL.\n\0".as_ptr() as *const core::ffi::c_char,
-                    );
-                    IDXGIFactory_Release(factory);
-                    return E_FAIL;
-                }
-                hr = IDXGIFactory_CreateSoftwareAdapter(factory, refrast, &mut adapter);
-                FreeLibrary(refrast);
-                if hr < 0 {
-                    WARN!(
-                        b"Failed to create a software adapter, returning %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
-                        hr,
-                    );
-                    IDXGIFactory_Release(factory);
-                    return hr;
-                }
-            }
-            D3D_DRIVER_TYPE_SOFTWARE => {
-                if swrast.is_null() {
-                    WARN!(
-                        b"Software device requested, but NULL swrast passed, returning E_FAIL.\n\0".as_ptr() as *const core::ffi::c_char,
-                    );
-                    IDXGIFactory_Release(factory);
-                    return E_FAIL;
-                }
-                hr = IDXGIFactory_CreateSoftwareAdapter(factory, swrast, &mut adapter);
-                if hr < 0 {
-                    WARN!(
-                        b"Failed to create a software adapter, returning %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
-                        hr,
-                    );
-                    IDXGIFactory_Release(factory);
-                    return hr;
-                }
-            }
-            _ => {
-                FIXME!(
-                    b"Unhandled driver type %#x.\n\0".as_ptr() as *const core::ffi::c_char,
-                    driver_type as core::ffi::c_uint,
-                );
+            let refrast: HMODULE =
+                LoadLibraryA(b"d3d11ref.dll\0".as_ptr() as LPCSTR) as HMODULE;
+            if refrast.is_null() {
+                WARN!(b"Failed to load refrast, returning E_FAIL.\n\0".as_ptr() as PCHAR);
                 IDXGIFactory_Release(factory);
                 return E_FAIL;
             }
+            hr = IDXGIFactory_CreateSoftwareAdapter(factory, refrast, &raw mut adapter);
+            FreeLibrary(refrast);
+            if hr < 0 {
+                WARN!(b"Failed to create a software adapter, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
+                IDXGIFactory_Release(factory);
+                return hr;
+            }
+        } else if driver_type == D3D_DRIVER_TYPE_SOFTWARE {
+            if swrast.is_null() {
+                WARN!(b"Software device requested, but NULL swrast passed, returning E_FAIL.\n\0".as_ptr() as PCHAR);
+                IDXGIFactory_Release(factory);
+                return E_FAIL;
+            }
+            hr = IDXGIFactory_CreateSoftwareAdapter(factory, swrast, &raw mut adapter);
+            if hr < 0 {
+                WARN!(b"Failed to create a software adapter, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
+                IDXGIFactory_Release(factory);
+                return hr;
+            }
+        } else {
+            FIXME!(b"Unhandled driver type %#x.\n\0".as_ptr() as PCHAR, driver_type as UINT);
+            IDXGIFactory_Release(factory);
+            return E_FAIL;
         }
     }
 
@@ -305,22 +242,14 @@ unsafe extern "C" fn d3d11_create_device(
         flags,
         feature_levels,
         levels,
-        &mut device,
+        &raw mut device,
     );
     IDXGIAdapter_Release(adapter);
     IDXGIFactory_Release(factory);
     if hr < 0 {
-        WARN!(
-            b"Failed to create a device, returning %#lx.\n\0".as_ptr() as *const core::ffi::c_char,
-            hr,
-        );
+        WARN!(b"Failed to create a device, returning %#lx.\n\0".as_ptr() as PCHAR, hr);
         return hr;
     }
-
-    TRACE!(
-        b"Created ID3D11Device %p.\n\0".as_ptr() as *const core::ffi::c_char,
-        device,
-    );
 
     if !obtained_feature_level.is_null() {
         *obtained_feature_level = ID3D11Device_GetFeatureLevel(device);

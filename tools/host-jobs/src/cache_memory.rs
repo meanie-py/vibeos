@@ -7,6 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Unique per request. sccache keeps it out of the rust cache key only while nothing
+/// reads it at compile time: an `env!`/`option_env!` of it or a `rerun-if-env-changed` of it
+/// makes it an env-dep, hashed, and every compile misses. `scan_cache_key_env` enforces that.
 pub const MARKER: &str = "VIBEOS_HOST_MEMORY_REQUEST";
 
 pub struct Workers {
@@ -15,6 +18,9 @@ pub struct Workers {
     discovery: Instant,
     pub matched: HashSet<u32>,
     pub unreadable: usize,
+    /// Candidates whose environ refused us because they were exiting (zombie or gone):
+    /// a worker that finished between polls, not a permission problem.
+    pub exited: usize,
     endpoint: Option<Vec<u8>>,
 }
 
@@ -26,6 +32,7 @@ impl Workers {
             discovery: Instant::now() - Duration::from_secs(1),
             matched: HashSet::new(),
             unreadable: 0,
+            exited: 0,
             endpoint: ["SCCACHE_SERVER_UDS", "SCCACHE_SERVER_PORT"]
                 .iter()
                 .find_map(|key| {
@@ -35,6 +42,16 @@ impl Workers {
                         .map(|value| format!("{key}={value}").into_bytes())
                 }),
         }
+    }
+
+    /// The matched workers still alive: their summed VmHWM is the request's daemon-side
+    /// memory at this sample (memory::process_hwm_kib).
+    pub fn live(&self) -> HashSet<u32> {
+        self.matched
+            .iter()
+            .copied()
+            .filter(|pid| fs::metadata(format!("/proc/{pid}")).is_ok())
+            .collect()
     }
 
     pub fn extend(&mut self, pids: &mut HashSet<u32>, client: u32) {
@@ -77,18 +94,36 @@ impl Workers {
             }
         }
         for pid in candidates {
-            if pids.contains(&pid) || self.servers.contains(&pid) {
+            if pids.contains(&pid) || self.servers.contains(&pid) || self.matched.contains(&pid) {
                 continue;
             }
             match fs::read(format!("/proc/{pid}/environ")) {
+                // Charged by VmHWM through `live()`, not put in the client's RSS set.
                 Ok(env) if matches_marker(&env, &self.marker) => {
-                    pids.insert(pid);
                     self.matched.insert(pid);
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => self.unreadable += 1,
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    if exiting(pid) {
+                        self.exited += 1
+                    } else {
+                        self.unreadable += 1
+                    }
+                }
                 _ => (), // exited, or another request
             }
         }
+    }
+}
+
+/// Same uid, so EACCES on environ means the process is tearing down (its mm is gone):
+/// state Z or X, or already reaped.
+fn exiting(pid: u32) -> bool {
+    match fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => stat
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.split_whitespace().next())
+            .is_some_and(|state| state == "Z" || state == "X"),
+        Err(_) => true,
     }
 }
 
@@ -103,6 +138,22 @@ mod tests {
         io::{BufRead, BufReader},
         process::{Command, Stdio},
     };
+
+    #[test]
+    fn a_zombie_is_exiting_and_a_live_process_is_not() {
+        let child = Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        // Unreaped: it stays a zombie (state Z) until `wait`.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !super::exiting(pid) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(super::exiting(pid), "an exited, unreaped child");
+        assert!(!super::exiting(std::process::id()), "this live test process");
+        let mut child = child;
+        child.wait().unwrap();
+        assert!(super::exiting(pid), "reaped and gone counts as exited too");
+    }
 
     #[test]
     fn marker_is_an_exact_environment_field() {
@@ -151,14 +202,16 @@ for c in children: c.wait()
         let mut workers = super::Workers::new(&token);
         let mut pids = HashSet::from([server.id()]);
         workers.extend(&mut pids, 0);
-        let rss = crate::memory::process_rss_kib(&pids);
+        // Matched workers are charged by their own VmHWM, outside the client's RSS set.
+        let hwm = crate::memory::process_hwm_kib(&workers.live());
         drop(server.stdin.take());
         assert!(server.wait().unwrap().success());
-        assert!(pids.contains(&own));
-        assert!(!pids.contains(&other));
-        assert!(!pids.contains(&readable_other));
+        assert_eq!(workers.matched, HashSet::from([own]));
+        assert!(!workers.matched.contains(&other) && !workers.matched.contains(&readable_other));
         assert!(!pids.contains(&server.id()));
-        assert!(rss >= 64 * 1024);
+        assert!(hwm >= 64 * 1024, "the 64 MiB worker's peak, got {hwm} KiB");
+        // `other` is alive but non-dumpable: a real denial, not an exiting worker.
         assert!(workers.unreadable > 0);
+        assert_eq!(workers.exited, 0);
     }
 }

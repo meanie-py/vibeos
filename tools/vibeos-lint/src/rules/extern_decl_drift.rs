@@ -1380,13 +1380,13 @@ extern "C" {
             ),
             ("dll/win32/mlang/rust_cohab_stub.c", c),
         ]);
-        assert!(
-            got.iter()
-                // Match the file and finding, not a line number: the fixture is the live
-                // mlang.rs, so any edit above the decl (cvc-widen's const fixes) moves it.
-                .any(|x| x.contains("mlang.rs:") && x.contains(": IsEqualGUID: RETURN NARROWED")),
-            "{got:?}"
-        );
+        // The declaration's line, read from the file: any edit above it moves it.
+        let line = 1 + rust
+            .lines()
+            .position(|l| l.contains("fn IsEqualGUID("))
+            .expect("mlang.rs declares IsEqualGUID");
+        let want = format!("mlang.rs:{line}: IsEqualGUID: RETURN NARROWED");
+        assert!(got.iter().any(|x| x.contains(&want)), "{got:?}");
     }
 
     #[test]

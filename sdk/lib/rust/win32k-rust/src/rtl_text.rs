@@ -24,12 +24,8 @@ extern "fastcall" {
 extern "C" {
     fn GreGetTextExtentExW( hdc: HDC, lpwsz: LPCWSTR, cwc: i32, dxMax: i32, pcCh: *mut u32, pdxOut: *mut i32, psize: *mut SIZE, fl: u32, ) -> i32;
 }
-extern "C" {
-    // RtlStringCchCopyNW is a header-only ntstrsafe inline (no exported symbol);
-    // call the existing cdecl re-export shim (freetype_rust_shims.c, in residue).
-    #[link_name = "w32r_RtlStringCchCopyNW"]
-    fn RtlStringCchCopyNW( pszDest: LPWSTR, cchDest: usize, pszSrc: LPCWSTR, cchToCopy: usize, ) -> NTSTATUS;
-}
+// RtlStringCchCopyNW is a header-only ntstrsafe inline (no exported symbol): strsafe-rust's port.
+use strsafe_rust::ntstrsafe::RtlStringCchCopyNW;
 unsafe extern "system" {
     fn SafeProbeForRead(address: *const core::ffi::c_void, length: usize, alignment: u32) -> i32;
     fn GetTextExtentExPointW( hdc: HDC, lpszString: LPCWSTR, cchString: i32, nMaxExtent: i32, lpnFit: *mut i32, lpnDx: *mut i32, lpSize: *mut SIZE, ) -> i32;

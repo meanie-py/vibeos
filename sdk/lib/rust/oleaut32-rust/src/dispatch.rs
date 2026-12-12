@@ -143,9 +143,14 @@ pub unsafe extern "system" fn DispGetParam(
 // StdDispatch — the standard IDispatch implementation (CreateStdDispatch)
 // ---------------------------------------------------------------------------
 
+// wine-11.19: StdDispatch is aggregatable. The IDispatch methods delegate their IUnknown
+// half to `outer_unk` -- the caller's controlling unknown, or our own `IUnknown_inner` when
+// there is none -- and the object's identity and lifetime live on the inner IUnknown.
 #[repr(C)]
 struct StdDispatch {
     IDispatch_iface: IDispatch,
+    IUnknown_inner: IUnknown,
+    outer_unk: *mut IUnknown,
     pvThis: *mut c_void,
     pTypeInfo: *mut ITypeInfo,
     ref_: LONG,
@@ -156,47 +161,81 @@ unsafe fn impl_from_IDispatch(iface: *mut IDispatch) -> *mut StdDispatch {
     (iface as *mut u8).sub(offset_of!(StdDispatch, IDispatch_iface)) as *mut StdDispatch
 }
 
+#[inline]
+unsafe fn impl_from_IUnknown(iface: *mut IUnknown) -> *mut StdDispatch {
+    (iface as *mut u8).sub(offset_of!(StdDispatch, IUnknown_inner)) as *mut StdDispatch
+}
+
 unsafe extern "system" fn StdDispatch_QueryInterface(
     iface: LPDISPATCH,
     riid: REFIID,
     ppvObject: *mut *mut c_void,
 ) -> HRESULT {
-    let This = impl_from_IDispatch(iface);
-    TRACE!();
-
-    *ppvObject = null_mut();
-
-    if guid_eq(riid, &IID_IDispatch) || guid_eq(riid, &IID_IUnknown) {
-        *ppvObject = iface as *mut c_void;
-        ((*(*iface).lpVtbl).AddRef)(iface);
-        return S_OK;
-    }
-    E_NOINTERFACE
+    let outer = (*impl_from_IDispatch(iface)).outer_unk;
+    ((*(*outer).lpVtbl).QueryInterface)(outer, riid, ppvObject)
 }
 
 unsafe extern "system" fn StdDispatch_AddRef(iface: LPDISPATCH) -> ULONG {
-    let This = impl_from_IDispatch(iface);
-    let refCount = InterlockedIncrement(&raw mut (*This).ref_) as ULONG;
-
-    TRACE!();
-
-    refCount
+    let outer = (*impl_from_IDispatch(iface)).outer_unk;
+    ((*(*outer).lpVtbl).AddRef)(outer)
 }
 
 unsafe extern "system" fn StdDispatch_Release(iface: LPDISPATCH) -> ULONG {
-    let This = impl_from_IDispatch(iface);
-    let refCount = InterlockedDecrement(&raw mut (*This).ref_) as ULONG;
+    let outer = (*impl_from_IDispatch(iface)).outer_unk;
+    ((*(*outer).lpVtbl).Release)(outer)
+}
+
+unsafe extern "system" fn std_dispatch_inner_QueryInterface(
+    iface: *mut IUnknown,
+    riid: REFIID,
+    obj: *mut *mut c_void,
+) -> HRESULT {
+    let dispatch = impl_from_IUnknown(iface);
+
+    if guid_eq(riid, &IID_IUnknown) {
+        *obj = iface as *mut c_void;
+    } else if guid_eq(riid, &IID_IDispatch) {
+        *obj = &raw mut (*dispatch).IDispatch_iface as *mut c_void;
+    } else {
+        TRACE!(); // C: WARN("Unsupported interface %s.\n")
+        *obj = null_mut();
+        return E_NOINTERFACE;
+    }
+
+    let unk = *obj as *mut IUnknown;
+    ((*(*unk).lpVtbl).AddRef)(unk);
+    S_OK
+}
+
+unsafe extern "system" fn std_dispatch_inner_AddRef(iface: *mut IUnknown) -> ULONG {
+    let dispatch = impl_from_IUnknown(iface);
+    let refcount = InterlockedIncrement(&raw mut (*dispatch).ref_) as ULONG;
 
     TRACE!();
 
-    if refCount == 0 {
-        let ti = (*This).pTypeInfo;
+    refcount
+}
+
+unsafe extern "system" fn std_dispatch_inner_Release(iface: *mut IUnknown) -> ULONG {
+    let dispatch = impl_from_IUnknown(iface);
+    let refcount = InterlockedDecrement(&raw mut (*dispatch).ref_) as ULONG;
+
+    TRACE!();
+
+    if refcount == 0 {
+        let ti = (*dispatch).pTypeInfo;
         ((*(*ti).lpVtbl).Release)(ti);
-        CoTaskMemFree(This as PVOID);
+        CoTaskMemFree(dispatch as PVOID);
     }
 
-    refCount
+    refcount
 }
+
+static std_dispatch_inner_vtbl: IUnknownVtbl = IUnknownVtbl {
+    QueryInterface: std_dispatch_inner_QueryInterface,
+    AddRef: std_dispatch_inner_AddRef,
+    Release: std_dispatch_inner_Release,
+};
 
 unsafe extern "system" fn StdDispatch_GetTypeInfoCount(
     iface: LPDISPATCH,
@@ -291,7 +330,7 @@ static StdDispatch_VTable: IDispatchVtbl = IDispatchVtbl {
  * Create and return a standard IDispatch object.
  *
  * NOTES
- *  Outer unknown appears to be completely ignored.
+ *  Aggregatable since wine-11.19: punkOuter, when given, is the controlling unknown.
  */
 #[no_mangle]
 pub unsafe extern "system" fn CreateStdDispatch(
@@ -312,6 +351,12 @@ pub unsafe extern "system" fn CreateStdDispatch(
     }
 
     (*pStdDispatch).IDispatch_iface.lpVtbl = &StdDispatch_VTable;
+    (*pStdDispatch).IUnknown_inner.lpVtbl = &std_dispatch_inner_vtbl;
+    (*pStdDispatch).outer_unk = if punkOuter.is_null() {
+        &raw mut (*pStdDispatch).IUnknown_inner
+    } else {
+        punkOuter
+    };
     (*pStdDispatch).pvThis = pvThis;
     (*pStdDispatch).pTypeInfo = ptinfo;
     (*pStdDispatch).ref_ = 1;
@@ -319,7 +364,8 @@ pub unsafe extern "system" fn CreateStdDispatch(
     /* we keep a reference to the type info so prevent it from
      * being destroyed until we are done with it */
     ((*(*ptinfo).lpVtbl).AddRef)(ptinfo);
-    *stddisp = &raw mut (*pStdDispatch).IDispatch_iface as *mut IUnknown;
+    // wine-11.19: the caller gets the INNER unknown, which is what an aggregator holds.
+    *stddisp = &raw mut (*pStdDispatch).IUnknown_inner;
 
     S_OK
 }

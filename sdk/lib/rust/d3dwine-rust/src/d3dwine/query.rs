@@ -11,9 +11,6 @@ use crate::d3dwine::context_gl::wined3d_context_gl_free_timestamp_query;
 use crate::d3dwine::context_gl::wined3d_context_gl_reacquire;
 use crate::d3dwine::context_vk::wined3d_context_vk_allocate_query;
 use crate::d3dwine::context_vk::wined3d_context_vk_destroy_vk_event;
-use crate::d3dwine::context_vk::wined3d_context_vk_end_current_render_pass;
-use crate::d3dwine::context_vk::wined3d_context_vk_get_command_buffer;
-use crate::d3dwine::cs::wined3d_cs_destroy_object;
 use crate::d3dwine::device::wined3d_device_context_issue_query;
 use crate::prelude::*;
 use core::ffi::c_void;
@@ -705,7 +702,7 @@ pub unsafe extern "C" fn wined3d_query_get_data(
 
 #[no_mangle]
 pub unsafe extern "C" fn wined3d_query_get_data_size(query: *const wined3d_query) -> UINT {
-    // TRACE("query %p.\n", query);
+    TRACE!("query %p.\n", query);
     (*query).data_size
 }
 #[no_mangle]
@@ -784,7 +781,7 @@ unsafe extern "C" fn wined3d_event_query_ops_poll(query: *mut wined3d_query, fla
 pub unsafe extern "C" fn wined3d_query_get_parent(
     query: *const wined3d_query,
 ) -> *mut core::ffi::c_void {
-    // TRACE("query %p.\n", query);
+    TRACE!("query %p.\n", query);
     (*query).parent
 }
 
@@ -792,7 +789,7 @@ pub unsafe extern "C" fn wined3d_query_get_parent(
 pub unsafe extern "C" fn wined3d_query_get_type(
     query: *const wined3d_query,
 ) -> wined3d_query_type {
-    // TRACE("query %p.\n", query);
+    TRACE!("query %p.\n", query);
     (*query).type_
 }
 
@@ -935,7 +932,7 @@ unsafe extern "C" fn wined3d_timestamp_disjoint_query_ops_poll(
     query: *mut wined3d_query,
     flags: uint32_t,
 ) -> BOOL {
-    // TRACE("query %p, flags %#x.\n", query, flags);
+    TRACE!("query %p, flags %#x.\n", query, flags);
     (TRUE as i32)
 }
 
@@ -943,7 +940,7 @@ unsafe extern "C" fn wined3d_timestamp_disjoint_query_ops_issue(
     query: *mut wined3d_query,
     flags: uint32_t,
 ) -> BOOL {
-    // TRACE("query %p, flags %#x.\n", query, flags);
+    TRACE!("query %p, flags %#x.\n", query, flags);
     (FALSE as i32)
 }
 
@@ -2321,44 +2318,35 @@ unsafe extern "C" fn wined3d_query_timestamp_vk_issue(query: *mut wined3d_query,
     return (FALSE) as BOOL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn wined3d_query_vk_create(device: *mut wined3d_device, type_0: wined3d_query_type, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, query: *mut *mut wined3d_query) -> HRESULT {
+pub unsafe extern "C" fn wined3d_query_vk_create(device: *mut wined3d_device, type_: wined3d_query_type, parent: *mut ::core::ffi::c_void, parent_ops: *const wined3d_parent_ops, query: *mut *mut wined3d_query) -> HRESULT {
     let mut disjoint_data: *mut wined3d_query_data_timestamp_disjoint = core::ptr::null_mut();
-    let mut ops: *const wined3d_query_ops = core::ptr::addr_of!(wined3d_query_vk_ops);
+    let mut ops: *const wined3d_query_ops = &raw const wined3d_query_vk_ops;
     let mut query_vk: *mut wined3d_query_vk = core::ptr::null_mut();
     let mut data_size: u32 = 0;
-    let mut data: *mut ::core::ffi::c_void = core::ptr::null_mut();
+    let mut data: *mut core::ffi::c_void = core::ptr::null_mut();
 
-    TRACE!(
-        "device %p, type %#x, parent %p, parent_ops %p, query %p.\n",
-        device,
-        type_0 as u32,
-        parent,
-        parent_ops,
-        query
-    );
-
-    match type_0 as u32 {
+    match type_ as u32 {
         WINED3D_QUERY_TYPE_EVENT => {
-            ops = core::ptr::addr_of!(wined3d_query_event_vk_ops);
+            ops = &raw const wined3d_query_event_vk_ops;
             data_size = core::mem::size_of::<BOOL>() as u32;
         }
         WINED3D_QUERY_TYPE_OCCLUSION => {
-            data_size = core::mem::size_of::<uint64_t>() as u32;
+            data_size = core::mem::size_of::<u64>() as u32;
         }
         WINED3D_QUERY_TYPE_TIMESTAMP => {
-            if (*wined3d_device_vk(device)).timestamp_bits == 0 {
-                WARN!("Timestamp queries not supported.\n");
+            if (*wined3d_device_vk(device)).graphics_queue.timestamp_bits == 0 {
+                WARN!(b"Timestamp queries not supported.\n\0".as_ptr() as PCHAR);
                 return WINED3DERR_NOTAVAILABLE;
             }
-            ops = core::ptr::addr_of!(wined3d_query_timestamp_vk_ops);
-            data_size = core::mem::size_of::<uint64_t>() as u32;
+            ops = &raw const wined3d_query_timestamp_vk_ops;
+            data_size = core::mem::size_of::<u64>() as u32;
         }
         WINED3D_QUERY_TYPE_TIMESTAMP_DISJOINT => {
-            if (*wined3d_device_vk(device)).timestamp_bits == 0 {
-                WARN!("Timestamp queries not supported.\n");
+            if (*wined3d_device_vk(device)).graphics_queue.timestamp_bits == 0 {
+                WARN!(b"Timestamp queries not supported.\n\0".as_ptr() as PCHAR);
                 return WINED3DERR_NOTAVAILABLE;
             }
-            ops = core::ptr::addr_of!(wined3d_query_timestamp_disjoint_vk_ops);
+            ops = &raw const wined3d_query_timestamp_disjoint_vk_ops;
             data_size = core::mem::size_of::<wined3d_query_data_timestamp_disjoint>() as u32;
         }
         WINED3D_QUERY_TYPE_PIPELINE_STATISTICS => {
@@ -2373,30 +2361,33 @@ pub unsafe extern "C" fn wined3d_query_vk_create(device: *mut wined3d_device, ty
                 [WINED3D_VK_EXT_TRANSFORM_FEEDBACK as usize]
                 == 0
             {
-                WARN!("Stream output queries not supported.\n");
+                WARN!(b"Stream output queries not supported.\n\0".as_ptr() as PCHAR);
                 return WINED3DERR_NOTAVAILABLE;
             }
             data_size = core::mem::size_of::<wined3d_query_data_so_statistics>() as u32;
         }
         _ => {
-            FIXME!("Unhandled query type %#x.\n", type_0 as u32);
+            FIXME!(
+                b"Unhandled query type %#x.\n\0".as_ptr() as PCHAR,
+                type_ as u32,
+            );
             return WINED3DERR_NOTAVAILABLE;
         }
     }
 
     query_vk = calloc(
-        (1 as usize) as _,
-        (core::mem::size_of::<wined3d_query_vk>().wrapping_add(data_size as usize)) as _,
+        (1 as size_t) as _,
+        ((core::mem::size_of::<wined3d_query_vk>() as size_t).wrapping_add(data_size as size_t)) as _,
     ) as *mut wined3d_query_vk;
     if query_vk.is_null() {
         return E_OUTOFMEMORY;
     }
-    data = query_vk.offset(1 as isize) as *mut ::core::ffi::c_void;
+    data = query_vk.add(1 as usize) as *mut core::ffi::c_void;
 
     wined3d_query_init(
-        core::ptr::addr_of_mut!((*query_vk).q),
+        &raw mut (*query_vk).q,
         device,
-        type_0,
+        type_,
         data,
         data_size as DWORD,
         ops,
@@ -2405,23 +2396,22 @@ pub unsafe extern "C" fn wined3d_query_vk_create(device: *mut wined3d_device, ty
     );
     (*query_vk).q.poll_in_cs = false;
 
-    match type_0 as u32 {
+    match type_ as u32 {
         WINED3D_QUERY_TYPE_OCCLUSION => {
             (*query_vk).control_flags = VK_QUERY_CONTROL_PRECISE_BIT as uint32_t;
         }
         WINED3D_QUERY_TYPE_TIMESTAMP_DISJOINT => {
             disjoint_data = data as *mut wined3d_query_data_timestamp_disjoint;
             (*disjoint_data).frequency = (1000000000 as f32
-                / (*wined3d_adapter_vk((*device).adapter)).device_limits.timestampPeriod)
-                as UINT64;
+                / (*wined3d_adapter_vk((*device).adapter))
+                    .device_limits
+                    .timestampPeriod) as UINT64;
             (*disjoint_data).disjoint = FALSE as BOOL;
         }
         _ => {}
     }
 
-    TRACE!("Created query %p.\n", query_vk);
-
-    *query = core::ptr::addr_of_mut!((*query_vk).q);
+    *query = &raw mut (*query_vk).q;
 
     return WINED3D_OK;
 }

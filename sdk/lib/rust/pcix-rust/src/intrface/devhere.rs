@@ -72,7 +72,7 @@ pub unsafe extern "system" fn devpresent_Constructor(
     }
     // UNIMPLEMENTED_DBGBREAK()
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"devpresent_Constructor\0".as_ptr() as *const i8,
         b"drivers/bus/pcix/intrface/devhere.c\0".as_ptr() as *const i8,
         62i32,

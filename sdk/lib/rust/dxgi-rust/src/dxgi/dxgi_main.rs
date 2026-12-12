@@ -12,6 +12,7 @@ static mut dxgi_main: dxgi_main = dxgi_main {
 
 #[allow(non_camel_case_types)]
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct dxgi_main {
     pub d3d10core: HMODULE,
     pub device_layers: *mut dxgi_device_layer,
@@ -135,41 +136,67 @@ unsafe extern "C" fn register_d3d10core_layers(d3d10core: HMODULE) -> HRESULT {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DXGID3D10CreateDevice(d3d10core: HMODULE, factory: *mut IDXGIFactory, adapter: *mut IDXGIAdapter, flags: u32, feature_levels: *const D3D_FEATURE_LEVEL, level_count: u32, device: *mut *mut core::ffi::c_void) -> HRESULT {
-    let mut get_size_args: layer_get_size_args = core::mem::zeroed();
-    let mut d3d10_layer: dxgi_device_layer = core::mem::zeroed();
-    let mut dxgi_device: *mut dxgi_device;
+pub unsafe extern "system" fn DXGID3D10CreateDevice(
+    d3d10core: HMODULE,
+    factory: *mut IDXGIFactory,
+    adapter: *mut IDXGIAdapter,
+    flags: UINT,
+    feature_levels: *const D3D_FEATURE_LEVEL,
+    level_count: UINT,
+    device: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    let mut get_size_args: layer_get_size_args = layer_get_size_args {
+        unknown0: 0,
+        unknown1: 0,
+        unknown2: core::ptr::null_mut(),
+        unknown3: core::ptr::null_mut(),
+        adapter: core::ptr::null_mut(),
+        interface_major: 0,
+        interface_minor: 0,
+        version_build: 0,
+        version_revision: 0,
+    };
+    let mut d3d10_layer: dxgi_device_layer = dxgi_device_layer {
+        id: 0 as dxgi_device_layer_id,
+        init: None,
+        get_size: None,
+        create: None,
+    };
+    let mut dxgi_device: *mut dxgi_device = core::ptr::null_mut();
     let mut device_size: UINT;
     let mut count: DWORD;
     let mut hr: HRESULT;
 
-    if flags != 0 {
-        FIXME!("Ignoring flags %#x.\n", flags);
+    if flags & !(D3D11_CREATE_DEVICE_VIDEO_SUPPORT as UINT) != 0 {
+        FIXME!(b"Ignoring flags %#x.\n\0".as_ptr() as PCHAR, flags);
     }
 
-    if ((TRACE_ON!(__wine_dbch_dxgi)) != 0) {
+    if TRACE_ON!(__wine_dbch_dxgi) != 0 {
         dump_feature_levels(feature_levels, level_count);
     }
 
     hr = register_d3d10core_layers(d3d10core);
     if hr < 0 {
-        ERR!("Failed to register d3d10core layers, returning %#lx.\n", hr);
+        ERR!(
+            b"Failed to register d3d10core layers, returning %#lx.\n\0".as_ptr() as PCHAR,
+            hr,
+        );
         return hr;
     }
 
-    if get_layer(DXGI_DEVICE_LAYER_D3D10_DEVICE, core::ptr::addr_of_mut!(d3d10_layer)) == 0 {
-        ERR!("Failed to get D3D10 device layer.\n");
+    if get_layer(DXGI_DEVICE_LAYER_D3D10_DEVICE, &mut d3d10_layer) == 0 {
+        ERR!(b"Failed to get D3D10 device layer.\n\0".as_ptr() as PCHAR);
         return E_FAIL;
     }
 
     count = 0;
-    hr = (d3d10_layer.init.unwrap_unchecked())(
+    hr = d3d10_layer.init.unwrap_unchecked()(
         d3d10_layer.id,
-        core::ptr::addr_of_mut!(count),
+        &mut count,
         core::ptr::null_mut(),
     );
     if hr < 0 {
-        WARN!("Failed to initialize D3D10 device layer.\n");
+        WARN!(b"Failed to initialize D3D10 device layer.\n\0".as_ptr() as PCHAR);
         return E_FAIL;
     }
 
@@ -183,35 +210,36 @@ pub unsafe extern "system" fn DXGID3D10CreateDevice(d3d10core: HMODULE, factory:
     get_size_args.version_build = 4;
     get_size_args.version_revision = 6000;
 
-    device_size = (d3d10_layer.get_size.unwrap_unchecked())(
+    device_size = d3d10_layer.get_size.unwrap_unchecked()(
         d3d10_layer.id,
-        core::ptr::addr_of_mut!(get_size_args),
+        &mut get_size_args,
         0,
     );
     device_size = device_size.wrapping_add(core::mem::size_of::<dxgi_device>() as UINT);
 
-    dxgi_device = calloc(1 as usize, device_size as usize) as *mut dxgi_device;
+    dxgi_device = calloc(1, device_size as usize)
+        as *mut dxgi_device;
     if dxgi_device.is_null() {
-        ERR!("Failed to allocate device memory.\n");
+        ERR!(b"Failed to allocate device memory.\n\0".as_ptr() as PCHAR);
         return E_OUTOFMEMORY;
     }
 
     hr = dxgi_device_init(
         dxgi_device,
-        core::ptr::addr_of_mut!(d3d10_layer),
+        &mut d3d10_layer,
         factory,
         adapter,
+        flags,
         feature_levels,
         level_count,
     );
     if hr < 0 {
-        WARN!("Failed to initialize device, hr %#lx.\n", hr);
+        WARN!(b"Failed to initialize device, hr %#lx.\n\0".as_ptr() as PCHAR, hr);
         free(dxgi_device as *mut core::ffi::c_void);
         *device = core::ptr::null_mut();
         return hr;
     }
 
-    TRACE!("Created device %p.\n", dxgi_device);
     *device = core::ptr::addr_of_mut!((*dxgi_device).IWineDXGIDevice_iface) as *mut core::ffi::c_void;
 
     return S_OK;
@@ -258,7 +286,7 @@ pub unsafe extern "system" fn DXGIGetDebugInterface1(
     iid: REFIID,
     debug: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    // TRACE("flags %#x, iid %s, debug %p.\n", flags, debugstr_guid(iid), debug);
+    TRACE!("flags %#x, iid %s, debug %p.\n", flags, debugstr_guid(iid), debug);
     WARN!("Returning DXGI_ERROR_SDK_COMPONENT_MISSING.\n");
     DXGI_ERROR_SDK_COMPONENT_MISSING
 }

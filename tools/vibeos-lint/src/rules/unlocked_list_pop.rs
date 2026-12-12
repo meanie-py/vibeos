@@ -16,6 +16,11 @@
 //! under their lock argument. Known blind spot, deliberately accepted: a helper whose
 //! CALLER holds the lock is flagged too -- the finding is then a line in the baseline,
 //! and reading it confirms the caller.
+//!
+//! A pop proven safe some other way is waived IN the popping function, per list, with the
+//! proof: `// nolint: unlocked-list-pop <Field>: <why>` (the caller holds the lock; an event
+//! hands the list over; ...). A waiver with no reason, or naming a list the function does not
+//! pop, is itself a finding -- a waiver must not outlive the pop it excuses.
 use crate::{Corpus, Rule};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,10 +128,17 @@ fn locks(c: &str) -> BTreeSet<String> {
     out
 }
 
+/// `// nolint: unlocked-list-pop <Field>: <reason>`; the reason may be empty (then flagged).
+static WAIVER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"//[ \t]*nolint:[ \t]*unlocked-list-pop\b[ \t]*(\w*)[ \t]*:?[ \t]*([^\n]*)").unwrap()
+});
+
 struct Fn {
     file: String,
     line: usize,
     name: String,
+    /// list field -> the waiver's reason (possibly empty), from comments in the body.
+    waivers: BTreeMap<String, String>,
     inserts: BTreeSet<String>,
     pops: BTreeSet<String>,
     locks: BTreeSet<String>,
@@ -153,10 +165,15 @@ fn functions(src: &str, root: Node<'_>, file: &str) -> Vec<Fn> {
                 .filter_map(|m| field_of(first_arg(&c, m.end() - 1), &binds))
                 .collect()
         };
+        let waivers = WAIVER
+            .captures_iter(text(body, src))
+            .map(|m| (m[1].to_string(), m[2].trim().to_string()))
+            .collect();
         out.push(Fn {
             file: file.to_string(),
             line: f.start_position().row + 1,
             name: text(name, src).to_string(),
+            waivers,
             inserts: fields(&INSERT),
             pops: fields(&POP),
             locks: locks(&c),
@@ -186,7 +203,25 @@ fn judge(fns: &[Fn]) -> Vec<String> {
     }
     let mut out = Vec::new();
     for f in fns {
+        for (field, why) in &f.waivers {
+            if field.is_empty() || !f.pops.contains(field) {
+                out.push(format!(
+                    "{}:{}: {} waives unlocked-list-pop for `{}`, which it does not pop -- name \
+                     the popped list's field, or delete the stale waiver",
+                    f.file, f.line, f.name, field
+                ));
+            } else if why.is_empty() {
+                out.push(format!(
+                    "{}:{}: {} waives unlocked-list-pop for `{}` without a reason -- write the \
+                     proof the pop is safe after the colon",
+                    f.file, f.line, f.name, field
+                ));
+            }
+        }
         for field in &f.pops {
+            if f.waivers.get(field).is_some_and(|why| !why.is_empty()) {
+                continue;
+            }
             let Some(want) = guarded.get(field.as_str()) else {
                 continue;
             };
@@ -285,5 +320,18 @@ mod tests {
         // popping under a DIFFERENT lock is still flagged
         let other = "unsafe fn Flush(fdo: P) { KeAcquireSpinLock(&mut (*fdo).EndpointSpinLock, &mut i); RemoveHeadList(&mut (*fdo).MapTransferList); }";
         assert_eq!(hits(&format!("{PRODUCER}{other}")).len(), 1);
+    }
+
+    #[test]
+    fn a_waiver_needs_the_popped_field_and_a_reason() {
+        let pop = |w: &str| {
+            format!("{PRODUCER}unsafe fn Flush(fdo: P) {{\n    {w}\n    RemoveHeadList(&mut (*fdo).MapTransferList);\n}}\n")
+        };
+        let ok = pop("// nolint: unlocked-list-pop MapTransferList: the only caller holds MapTransferSpinLock");
+        assert_eq!(hits(&ok), Vec::<String>::new());
+        let bare = hits(&pop("// nolint: unlocked-list-pop MapTransferList:"));
+        assert!(bare.len() == 2 && bare.iter().any(|h| h.contains("without a reason")), "{bare:?}");
+        let wrong = hits(&pop("// nolint: unlocked-list-pop OtherList: reasons"));
+        assert!(wrong.len() == 2 && wrong.iter().any(|h| h.contains("does not pop")), "{wrong:?}");
     }
 }

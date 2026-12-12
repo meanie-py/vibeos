@@ -1,4 +1,9 @@
 use win32k_sys::win32k::*;
+
+// The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
+// until 2026-12-10. They forward to the crate's single Rust port of each header inline.
+#[inline(always)] unsafe fn w32r_TEXTOBJ_LockText(hfont: HFONT) -> PTEXTOBJ { crate::text::TEXTOBJ_LockText(hfont as _) as _ }
+#[inline(always)] unsafe fn w32r_TEXTOBJ_UnlockText(pto: PTEXTOBJ) { crate::text::TEXTOBJ_UnlockText(pto as _); }
 use ntkrnl_sys::ddk::{ExAllocatePoolWithQuotaTag, KeEnterCriticalRegion, KeLeaveCriticalRegion};
 
 // ExAllocatePoolZero is a FORCEINLINE (alloc + zero) with no exported symbol — inline it.
@@ -84,11 +89,7 @@ extern "C" {
     static mut GdiHandleTable: PGDI_HANDLE_TABLE;
 }
 
-// cdecl shims (font_rust_shims.c) over the FORCEINLINE TEXTOBJ_LockText/UnlockText.
-extern "C" {
-    fn w32r_TEXTOBJ_LockText(hfont: HFONT) -> PTEXTOBJ;
-    fn w32r_TEXTOBJ_UnlockText(pto: PTEXTOBJ);
-}
+// TEXTOBJ_LockText/UnlockText (FORCEINLINE in text.h): crate::text, via the forwarders at the top.
 
 // C macro: ObjToGDI(ClipObj, Type) = (Type##GDI *)(ClipObj). Only used with FONT here,
 // so the type token is ignored and the value is a plain cast to PFONTGDI.
@@ -1124,7 +1125,6 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
     bIgnoreRotation: i32,
 ) -> u32 {
 
-
     let mut Ret: u32 = GDI_ERROR;
     let dc: PDC;
     let mut pvBuf: *mut core::ffi::c_void = core::ptr::null_mut();
@@ -1211,7 +1211,6 @@ pub unsafe extern "system" fn NtGdiGetGlyphOutline(
     pmat2: *const MAT2,
     bIgnoreRotation: i32,
 ) -> u32 {
-
 
     let mut Ret: u32 = GDI_ERROR;
     let dc: PDC;
@@ -2199,7 +2198,6 @@ pub unsafe extern "system" fn NtGdiHfontCreate(
         pvCliData,
     )
 }
-
 
 // ============================================================================
 // ORIGINAL C SOURCE

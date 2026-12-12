@@ -119,3 +119,63 @@ pub unsafe fn FLOATOBJ_bConvertToLong(pf: *const FLOATOBJ, pl: *mut i32) -> i32 
 #[cfg(not(target_arch = "x86"))]
 #[inline(always)]
 pub unsafe fn FLOATOBJ_Set0(pf: *mut core::ffi::c_void) { *(pf as *mut f32) = 0.0; }
+
+// ── Group C — the rest of floatobj.h / winddi.h that callers need (2026-12-10) ──
+// These were reached through path_rust_shims.c's cdecl `w32r_*` wrappers until the
+// shim was retired; they are ported once here instead.
+
+/// i386: `LONG APIENTRY FLOATOBJ_GetLong(FLOATOBJ*)`, the whole of gdi/eng/i386/floatobj.c
+/// (an exported engine function, win32k.spec `@ stdcall -arch=i386`). It truncates through
+/// FLOATOBJ_bConvertToLong and returns 0 when that overflows.
+#[cfg(target_arch = "x86")]
+#[no_mangle]
+pub unsafe extern "system" fn FLOATOBJ_GetLong(pf: *mut FLOATOBJ) -> i32 {
+    let mut val: i32 = 0;
+    let _ = FLOATOBJ_bConvertToLong(pf, &mut val);
+    val
+}
+/// winddi.h: `#define FLOATOBJ_GetLong(pf) ((LONG)*(pf))`.
+#[cfg(not(target_arch = "x86"))]
+#[inline(always)]
+pub unsafe fn FLOATOBJ_GetLong(pf: *const FLOATOBJ) -> i32 { *pf as i32 }
+
+/// floatobj.h `_FLOATOBJ_Equal` (i386): mantissa and exponent both equal.
+#[cfg(target_arch = "x86")]
+#[inline(always)]
+pub unsafe fn FLOATOBJ_Equal(pf1: *const FLOATOBJ, pf2: *const FLOATOBJ) -> i32 {
+    ((*pf1).ul1 == (*pf2).ul1 && (*pf1).ul2 == (*pf2).ul2) as i32
+}
+/// winddi.h: `#define FLOATOBJ_Equal(pf, pf1) (*(pf) == *(pf1))`.
+#[cfg(not(target_arch = "x86"))]
+#[inline(always)]
+pub unsafe fn FLOATOBJ_Equal(pf1: *const FLOATOBJ, pf2: *const FLOATOBJ) -> i32 { (*pf1 == *pf2) as i32 }
+
+/// floatobj.h `FLOATOBJ_Set1`: i386 `{0x40000000, 2}`, else `*(fo) = 1`.
+#[cfg(target_arch = "x86")]
+#[inline(always)]
+pub unsafe fn FLOATOBJ_Set1(pf: *mut FLOATOBJ) {
+    (*pf).ul1 = 0x4000_0000;
+    (*pf).ul2 = 2;
+}
+#[cfg(not(target_arch = "x86"))]
+#[inline(always)]
+pub unsafe fn FLOATOBJ_Set1(pf: *mut FLOATOBJ) { *pf = 1.0; }
+
+// The constants gef0/1/2/16. On i386 they are data in gdi/eng/i386/floatobj.S (`_gef1` etc.);
+// elsewhere floatobj.h makes them `static const FLOATOBJ`. Callers pass `&gefN` where a
+// PFLOATOBJ is wanted, exactly as the C casts it, and the ops only read through it.
+#[cfg(target_arch = "x86")]
+extern "C" {
+    pub static gef0: FLOATOBJ;
+    pub static gef1: FLOATOBJ;
+    pub static gef2: FLOATOBJ;
+    pub static gef16: FLOATOBJ;
+}
+#[cfg(not(target_arch = "x86"))]
+pub static gef0: FLOATOBJ = 0.0;
+#[cfg(not(target_arch = "x86"))]
+pub static gef1: FLOATOBJ = 1.0;
+#[cfg(not(target_arch = "x86"))]
+pub static gef2: FLOATOBJ = 2.0;
+#[cfg(not(target_arch = "x86"))]
+pub static gef16: FLOATOBJ = 16.0;

@@ -254,10 +254,11 @@ fn run() -> Result<(), String> {
         }
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!(
-                "TIMING\tsource_snapshot\t{:.3}\t{} files\t{} bytes",
+                "TIMING\tsource_snapshot\t{:.3}\t{} files\t{} bytes{}",
                 started.elapsed().as_secs_f64(),
                 corpus.files.len(),
-                corpus.files.iter().map(|f| f.bytes().len()).sum::<usize>()
+                corpus.files.iter().map(|f| f.bytes().len()).sum::<usize>(),
+                vibeos_lint::memory_note()
             );
         }
         let started = std::time::Instant::now();

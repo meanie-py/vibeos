@@ -148,6 +148,10 @@ pub unsafe extern "system" fn ServiceMain(argc: DWORD, argv: LPWSTR) {
     service_status.dwCurrentState = SERVICE_RUNNING;
     service_status.dwControlsAccepted = SERVICE_ACCEPT_STOP;
     SetServiceStatus(service_status_handle, core::ptr::addr_of_mut!(service_status));
+
+    // Devices that arrived while we were START_PENDING were never announced; see
+    // BroadcastWinMMDeviceChange.
+    crate::audiosrv::pnp::BroadcastWinMMDeviceChange();
 }
 #[no_mangle]
 pub unsafe extern "C" fn wmain() -> ::core::ffi::c_int {

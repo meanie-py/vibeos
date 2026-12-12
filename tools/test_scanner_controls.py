@@ -2552,6 +2552,22 @@ unsafe fn paint(t: *mut u16, f: *const u16, scroll: i32) {
 }
 """
 
+# scan_marker_width. Seeded from dwrite-rust analyzer.rs (2026-12-10): the C's size_t marker
+# `count = ~0u` stored at 32 bits but compared as `== !0` (usize::MAX), so it never matched.
+_MARKER_BAD = """\
+unsafe fn pick(f: *mut fallback) -> bool {
+    (*f).data.count = !(0 as core::ffi::c_uint) as size_t;
+    (*f).data.count == !0
+}
+"""
+_MARKER_GOOD = """\
+const SYSTEM_FALLBACK_COUNT: size_t = !0u32 as size_t;
+unsafe fn pick(f: *mut fallback) -> bool {
+    (*f).data.count = SYSTEM_FALLBACK_COUNT;
+    (*f).data.count == SYSTEM_FALLBACK_COUNT
+}
+"""
+
 # scan_byteptr_stride. Seeded from oleaut32 IRecordInfoImpl_RecordCopy (2026-10-04): the C's
 # `((BYTE*)src_rec) + offset` translated through `*mut PBYTE`, an 8x stride.
 _BYTEPTR_BAD = """\
@@ -2736,6 +2752,14 @@ pub unsafe extern "C" fn _vsnwprintf(b: *mut u16, n: usize, fmt: *const u16, ap:
 
 _SWALLOWING_DEBUG_MACRO_BAD = """\
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => {{}}; }
+"""
+_SILENT_UNIMPLEMENTED_BAD = """\
+#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
+fn f() { unimplemented!(); }
+"""
+_SILENT_UNIMPLEMENTED_GOOD = """\
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+fn f() { UNIMPLEMENTED!(); }
 """
 _SWALLOWING_DEBUG_MACRO_GOOD = """\
 #[macro_export] macro_rules! DPRINT {
@@ -3679,6 +3703,13 @@ CONTROLS: list[Control] = [
         good={"good.rs": _BYTE_STEP_ONE_GOOD},
     ),
     Control(
+        name="scan_silent_unimplemented",
+        script="tools/scan_silent_unimplemented.py",
+        argv=["--lint"],
+        bad={"bad.rs": _SILENT_UNIMPLEMENTED_BAD},
+        good={"good.rs": _SILENT_UNIMPLEMENTED_GOOD},
+    ),
+    Control(
         name="scan_swallowing_debug_macro",
         script="tools/scan_swallowing_debug_macro.py",
         argv=["--lint"],
@@ -3782,6 +3813,12 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"bad.rs": _FNABI_BAD, "bad_typed.rs": _FNABI_BAD_TYPED},
         good={"good.rs": _FNABI_GOOD},
+    ),
+    Control(
+        name="scan_marker_width",
+        script="tools/vibeos-lint/src/rules/marker_width.rs",
+        bad={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_BAD},
+        good={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_GOOD},
     ),
     Control(
         name="scan_undeclared_cfg",
@@ -3973,11 +4010,52 @@ CONTROLS: list[Control] = [
             "sdk/lib/rust/foo-rust/src/lib.rs": _STUBS_GOOD_RS,
         },
     ),
+    Control(
+        # scrrun delete_folder (2026-12-10): `if 0 == 0 { break; }` in front of the do-while's
+        # FindNextFileW test, so only `.` was ever seen and DeleteFolder failed on any
+        # non-empty folder. A trailing constant break is a do-while(0) exit, and is fine.
+        name="scan_loop_const_exit",
+        script="tools/vibeos-lint/src/rules/loop_const_exit.rs",
+        bad={
+            "filesystem.rs": "fn f() {\n    loop {\n        work();\n        if 0 == 0 {\n"
+            "            break;\n        }\n        if FindNextFileW(f, p) == 0 {\n"
+            "            break;\n        }\n    }\n}\n"
+        },
+        good={
+            "filesystem.rs": "fn f() {\n    loop {\n        work();\n"
+            "        if FindNextFileW(f, p) == 0 {\n            break;\n        }\n    }\n}\n"
+        },
+    ),
+    Control(
+        # fusion GetCachePath (2026-12-10): a local `fn swprintf(buf, n, fmt, ...)` import bound
+        # msvcrt's legacy (buf, fmt, ...) export, which read MAX_PATH as the format pointer.
+        name="scan_swprintf_iso_import",
+        script="tools/vibeos-lint/src/rules/swprintf_iso_import.rs",
+        bad={
+            "fusion.rs": 'extern "C" {\n'
+            "    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;\n}\n"
+        },
+        good={
+            "fusion.rs": 'extern "C" {\n    #[link_name = "_snwprintf"]\n'
+            "    fn swprintf(buffer: *mut u16, n: usize, format: *const u16, ...) -> i32;\n}\n"
+        },
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "hidden_translation_module": (
+        "it is a native Rust rule with no Python script for a Control to run. Its fixtures are "
+        "the unit tests in tools/vibeos-lint/src/rules/hidden_translation_module.rs: a "
+        "commented-out mod whose file exists (beside lib.rs and beside a child module's stem) "
+        "must be flagged; a missing file, a live mod and a nolint must not."
+    ),
+    "smoke_markers_pinned": (
+        "it reads two fixed vibeos-test sources, not a fixture tree. Its unit tests in "
+        "tools/vibeos-lint/src/rules/smoke_markers_pinned.rs check the real tree passes, a "
+        "dropped milestone and a lowered boot marker are flagged, and a moved config errors."
+    ),
     "lint_rules_accounted": (
         "it reads this file, not a fixture tree: its unit tests in "
         "tools/vibeos-lint/src/rules/lint_rules_accounted.rs feed it a ledger with Controls, "
@@ -4119,6 +4197,15 @@ UNCOVERED: dict[str, str] = {
         "tree at 2a927d4d28f (cells converted, manifests not regenerated) reported all three "
         "cell and media manifests stale, and 9b71f2c02ec reported none."
     ),
+    "winetest_pairs_fresh": (
+        "its known-good input is the generator's own output, which a fixture would have to "
+        "freeze a copy of; the renderer's cases (import/com/replace reach, forwarders, skips, "
+        "C-only timeouts, refusals) are unit tests in tools/vibeos-codegen/src/payload/pair.rs, "
+        "and the committed manifest is rendered by its the_committed_manifest_loads_and_renders "
+        "test. Driven on a real tree when it landed: a hand edit to one generated build.sh is "
+        "reported `differs from its manifest entry`, a deleted one `missing`, and "
+        "`tools/codegen winetest-pair --all` restores both."
+    ),
     "guid_libs_fresh": (
         "it regenerates the GUID data crates from the C `<lib>_c` archives of the configured "
         "build-<arch>, which a fixture directory does not have. Driven on a real tree when it "
@@ -4241,6 +4328,10 @@ UNCOVERED: dict[str, str] = {
     "py-syntax": "stdlib compileall; liveness is not in question",
     "ruff": "third-party linter over our python; check-tooling runs the same roots",
     "scan_nightly_surface": "no positional path arg; scans a fixed workspace root",
+    "scan_cache_key_env": (
+        "fixed workspace roots; flag/no-flag fixtures are unit tests in "
+        "tools/vibeos-lint/src/rules/cache_key_env.rs"
+    ),
     "verify_conv_macros": "needs a populated sdk/include header tree",
     "verify_lost_exports": "needs matching .spec + crate layout",
     "verify_ffi": "needs the whole workspace to resolve cross-crate ABI",
@@ -4496,6 +4587,15 @@ UNCOVERED: dict[str, str] = {
         'and a `*mut u8` cast as positive controls, and b".." strings, *W calls, u16 '
         "pointers and comments as negatives."
     ),
+    "scan_struct_step_vs_c": (
+        "pairs each Rust function with its same-module C twin and asks whether a byte-pointer "
+        "step `(X as *const u8).add(N)` stands where the C steps the struct, `(T *)(X + N)`, "
+        "so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/struct_step_vs_c.rs drives the shape that shipped "
+        "(bcrypt import_rsa_key reading the exponent one BYTE past the blob header) as the "
+        "positive, and a C twin that steps bytes itself, a byte-pointer parameter, and "
+        "nolint as negatives."
+    ),
     "scan_strcmp_polarity_vs_c": (
         "pairs each Rust function with its same-module C twin and compares string-compare "
         "polarity per literal, so a fixture dir would only restate its unit tests. "
@@ -4509,6 +4609,28 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/res_named_types.rs with synthetic COFF objects: a "
         "string-typed "
         "MESSAGETABLE fires, the integer type 11 and a genuinely custom string type do not."
+    ),
+    "scan_res_id_vs_c": (
+        "needs the real tree on BOTH sides: a flipped crate's MAKEINTRESOURCE ids and the "
+        ".c/.cpp of the C module its CMakeLists.txt names, so a fixture dir would only restate "
+        "its unit tests. tools/vibeos-lint/src/rules/res_id_vs_c.rs drives scan with msgina's "
+        "IDI_ROSLOGO (dropped from the C: positive), a still-named id, a commented line, a "
+        "nolint, a NULL-instance system icon and an unmapped crate (negatives), plus a C file "
+        "in a module subdirectory."
+    ),
+    "scan_ptr_long_narrowed": (
+        "a single-line text pattern, fully exercised by the unit test in "
+        "tools/vibeos-lint/src/rules/ptr_long_narrowed.rs: desk's "
+        "((g as isize) as i32) and a usize->u32 SetClassLongPtrW (positives), an exact "
+        "LONG_PTR store, a 32-bit style value, a commented line and a narrowing outside any "
+        "*LongPtr call (negatives); a fixture dir would only restate it."
+    ),
+    "scan_deref_out_address": (
+        "a single-line text pattern, fully exercised by the unit test in "
+        "tools/vibeos-lint/src/rules/deref_out_address.rs: rshell's ResizeBorderDW "
+        "`(*pIDB.GetAddressOf()) as *mut *mut` and a field-path variant (positives), the "
+        "correct `x.GetAddressOf()`, a plain read of the slot and a commented line "
+        "(negatives); a fixture dir would only restate it."
     ),
     "scan_invented_constants": (
         "needs the real tree on BOTH sides: the self-labelled Rust const and the C module "

@@ -204,11 +204,11 @@ only when asked to (`VIBEOS_PI_WIFI_FIRMWARE`), so an image built without it is 
         [NETSTACK] NDIS: bound adapter MAC b8:27:eb:74:f2:6c
        [BWFM] 4-way handshake complete in 2788 ms: link up, keys installed (2 EAPOL in, 2 out)
        [BWFM] link up at 72 Mb/s: carrying traffic
-        [NETSTACK] dhcp lease 192.168.1.150
+        [NETSTACK] dhcp lease <pi-wifi-lease>
         [NETSTACK] ping gateway OK
         [NETSTACK] dns OK (example.com resolved)
 
-   The host pinged 192.168.1.150 back, 5 of 5. Soak, 2026-10-17 12:08 to 21:00 (run
+   The host pinged <pi-wifi-lease> back, 5 of 5. Soak, 2026-10-17 12:08 to 21:00 (run
    `20261017-120821-szwfl2oe`, serial `serial-20261015-162157`, host ping log one ping a
    minute): one 4-way handshake at boot, then 9 group rekeys, each answered and its key
    installed, no EAPOL refused, no link loss, no rejoin; 526 of 528 pings answered, the two
@@ -249,8 +249,8 @@ only when asked to (`VIBEOS_PI_WIFI_FIRMWARE`), so an image built without it is 
     high-speed bit in that register, so the bus stays at 25 MHz. The card reads
     02d0:a9a6, the chip 0x4345 rev 6, the same firmware as the Pi 5's.
     Run `20261018-224456-m19qzmlp` (serial `serial-20261018-210137`): firmware loaded and verified
-    in 124 ms, joined 'Piconet', 4-way handshake in 2793 ms, lease 192.168.1.217 beside the
-    GENET's 192.168.1.216; host pings 60/60 (4.98 ms average) and 300/300 of 1390 bytes.
+    in 124 ms, joined 'Piconet', 4-way handshake in 2793 ms, lease <pi4-wifi-lease> beside the
+    GENET's <pi4-lease>; host pings 60/60 (4.98 ms average) and 300/300 of 1390 bytes.
 11. Rejoining after the network goes away (2026-11-01). The first Pi 4 soak (2026-10-18/19,
     one boot) carried Wi-Fi for 3h44m (28,023 frames, 3 group rekeys) until the router's
     nightly restart at 02:31 (event 16, reason 2). The router was back in minutes, but the

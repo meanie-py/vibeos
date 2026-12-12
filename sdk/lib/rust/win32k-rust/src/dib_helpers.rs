@@ -115,6 +115,15 @@ pub(crate) unsafe fn RECTL_lGetHeight(prcl: *const RECTL) -> i32 {
     (*prcl).bottom - (*prcl).top
 }
 
+// RECTL_vSetRect(prcl, l, t, r, b)                      [rect.h FORCEINLINE]
+#[inline(always)]
+pub(crate) unsafe fn RECTL_vSetRect(prcl: *mut RECTL, left: i32, top: i32, right: i32, bottom: i32) {
+    (*prcl).left = left;
+    (*prcl).top = top;
+    (*prcl).right = right;
+    (*prcl).bottom = bottom;
+}
+
 // BitsPerFormat(Format) = gajBitsPerFormat[Format]     [surface.h] — mirror engmisc.rs
 #[inline(always)]
 pub(crate) unsafe fn BitsPerFormat(format: u32) -> u32 {

@@ -189,12 +189,14 @@ pub static mut tss_lookup: [tss_lookup_tag; 25] = [
 ];
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub union TssLookupU {
     pub texture_state: i32,
     pub sampler_state: i32,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct TssLookup {
     pub sampler_state: BOOL,
     pub u: TssLookupU,
@@ -2704,7 +2706,7 @@ unsafe extern "system" fn d3d_device2_SetRenderState(iface: *mut IDirect3DDevice
 }
 
 unsafe extern "system" fn d3d_device3_SetLightState(iface: *mut IDirect3DDevice3, state: D3DLIGHTSTATETYPE, value: DWORD) -> HRESULT {
-    let mut device: *mut d3d_device = impl_from_IDirect3DDevice3(iface);
+    let device: *mut d3d_device = impl_from_IDirect3DDevice3(iface);
     let mut hr: HRESULT;
 
     if state == 0 || (state > D3DLIGHTSTATE_COLORVERTEX) {
@@ -2716,28 +2718,27 @@ unsafe extern "system" fn d3d_device3_SetLightState(iface: *mut IDirect3DDevice3
         if value != 0 {
             let mut m: *mut d3d_material;
 
-            m = ddraw_get_object(core::ptr::null_mut(), value.wrapping_sub(1), DDRAW_HANDLE_MATERIAL) as *mut d3d_material;
+            m = ddraw_get_object(core::ptr::null_mut(), value - 1, DDRAW_HANDLE_MATERIAL) as *mut d3d_material;
             if m.is_null() {
-                WARN!("Invalid material handle.\n");
+                WARN!(b"Invalid material handle.\n\0".as_ptr() as PCHAR);
                 wined3d_mutex_unlock();
                 return DDERR_INVALIDPARAMS;
             }
 
-            material_activate(m);
+            material_activate(device, m);
         }
 
         (*device).material = value;
     } else if state == D3DLIGHTSTATE_COLORMODEL {
         match value {
             D3DCOLOR_MONO => {
-                ERR!("DDCOLOR_MONO should not happen!\n");
+                ERR!(b"DDCOLOR_MONO should not happen!\n\0".as_ptr() as PCHAR);
             }
             D3DCOLOR_RGB => {
-                /* We are already in this mode */
-                TRACE!("Setting color model to RGB (no-op).\n");
+                TRACE!(b"Setting color model to RGB (no-op).\n\0".as_ptr() as PCHAR);
             }
             _ => {
-                ERR!("Unknown color model!\n");
+                ERR!(b"Unknown color model!\n\0".as_ptr() as PCHAR);
                 wined3d_mutex_unlock();
                 return DDERR_INVALIDPARAMS;
             }
@@ -2764,7 +2765,7 @@ unsafe extern "system" fn d3d_device3_SetLightState(iface: *mut IDirect3DDevice3
                 rs = D3DRENDERSTATE_COLORVERTEX;
             }
             _ => {
-                FIXME!("Unhandled D3DLIGHTSTATETYPE %#x.\n", state);
+                FIXME!(b"Unhandled D3DLIGHTSTATETYPE %#x.\n\0".as_ptr() as PCHAR, state);
                 wined3d_mutex_unlock();
                 return DDERR_INVALIDPARAMS;
             }

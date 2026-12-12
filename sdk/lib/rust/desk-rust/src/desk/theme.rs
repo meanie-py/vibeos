@@ -379,6 +379,21 @@ pub unsafe extern "C" fn ApplyScheme(scheme: *mut COLOR_SCHEME, pSelectedTheme: 
         RegCloseKey(hKey);
     }
 
+    // Upstream 56746c29df0: save the icon size too (the Effects dialog's "Use large icons").
+    Result = RegCreateKeyW(HKEY_CURRENT_USER, g_CPMetrics.as_ptr(), core::ptr::addr_of_mut!(hKey));
+    if Result == (ERROR_SUCCESS) as i32 {
+        wsprintf(clText.as_mut_ptr(), w!("%d"), (*scheme).iIconSize as c_int);
+        RegSetValueExW(
+            hKey,
+            w!("Shell Icon Size"),
+            0,
+            REG_SZ,
+            clText.as_mut_ptr() as LPBYTE,
+            ((lstrlen(clText.as_ptr()) + 1) * (core::mem::size_of::<u16>()) as i32) as DWORD
+        );
+        RegCloseKey(hKey);
+    }
+
     SystemParametersInfoW(
         SPI_SETNONCLIENTMETRICS,
         core::mem::size_of::<NONCLIENTMETRICS>() as u32,

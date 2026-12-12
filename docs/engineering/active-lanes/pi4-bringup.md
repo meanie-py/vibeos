@@ -70,6 +70,20 @@ a plug, the Pico and the capture card back: GENET interrupts (GIC SPI 189/190) a
 socket buffers, and the long multi-core soak. FAT writes on the board are done (Session 8,
 continued).
 
+## RESUME HERE (parked 2026-12-10 evening, until 12-11 evening)
+
+The lane's QEMU work this stretch was Chrome rather than the Pi:
+- **On master:** the dwrite ~0u fix (323) and Chrome rung 3 painting a page (330, `29cceefad7d`).
+- **Owed, Chrome side:**
+  - DirectComposition plus a WARP D3D11 device (roadmap bug registry; rung 3 passes
+    `--disable-direct-composition` until then).
+  - A lint for `~0u` stored in a wider type and compared as Rust `!0` (field manual entry).
+  - Watch rung S for a recurrence of the one-off `RtlVirtualUnwind` null read
+    (`20261210-044752-x1mXXU-smoke-amd64`).
+- **Pi side:** GENET interrupts and the MP soak are still blocked on a plug for the Pi 4 (above).
+- **Clean state:** nothing is uncommitted or left only in /tmp, and `build-amd64` was deleted
+  for disk. Rebuild with `VIBEOS_PAYLOAD=chrome ./vibeos-cli build --arch amd64`.
+
 ## Bench tools
 
 The setup directory holds `Prepare-Rpi4Card.ps1` (one-time guarded formatting),
@@ -276,9 +290,9 @@ Run this on the Pi and the level that reports INVALID is the answer.
 - `Serve-Tftp.py` — read-only TFTP server, run with **Windows** python
   (`C:\Users\Lambda\AppData\Local\Programs\Python\Python313\python.exe`), not
   WSL's: WSL2 is NAT'd here (172.26.x.x) and the Pi cannot reach it. The host is
-  192.168.1.183 on "Ethernet", the same subnet the Pi DHCPs into.
+  <bench-host> on "Ethernet", the same subnet the Pi DHCPs into.
 - `Add-TftpFirewallRule.ps1` — one narrow inbound rule (UDP, program-scoped to
-  that python.exe, remote address 192.168.1.0/24). Needs elevation; the owner
+  that python.exe, remote address <lan>/24). Needs elevation; the owner
   approved it. Remove with `Get-NetFirewallRule -DisplayName 'VibeOS Pi4 TFTP
   (bring-up)' | Remove-NetFirewallRule`.
 - Ethernet is now connected. The firmware tries PXE v4/v6 then HTTP v4/v6,
@@ -435,9 +449,9 @@ the capture listener mid-session; `Capture-RpiSerial.ps1` now retries instead of
 dying.
 
 Serving side: `Serve-Tftp.py` under **Windows** python (WSL2 is NAT'd at
-172.26.x.x and the Pi cannot reach it; the host is 192.168.1.183 on "Ethernet",
-the Pi DHCPs to 192.168.1.216). One narrow firewall rule, program-scoped, remote
-address 192.168.1.0/24 - remove with
+172.26.x.x and the Pi cannot reach it; the host is <bench-host> on "Ethernet",
+the Pi DHCPs to <pi4-lease>). One narrow firewall rule, program-scoped, remote
+address <lan>/24 - remove with
 `Get-NetFirewallRule -DisplayName 'VibeOS Pi4 TFTP (bring-up)' | Remove-NetFirewallRule`.
 
 Still worth doing: make the UEFI Shell boot option #1 via `bcfg` and drop a
@@ -666,7 +680,7 @@ Field manual entries cover 3-6.
 The board's GENET Ethernet works under VibeOS: the HAL publishes `ACPI\BCM6E4E`
 from the DSDT, netstack binds to it through the critical device database and drives
 it as `GenetPhy`. First boot: PHY BCM54213PE at MDIO 1, link 1000 Mb/s full duplex,
-DHCP lease 192.168.1.216 from the LAN router; the host pings it and its TCP echo
+DHCP lease <pi4-lease> from the LAN router; the host pings it and its TCP echo
 (port 7777) returned 1 MiB intact. Polled, so latency is the engine's poll cadence
 and the echo runs at ~60 KiB/s. Next: GENET interrupts (GIC SPI 189/190), larger
 socket buffers. Design notes: `smoltcp-netstack-design.md`, "Direct hardware backends".

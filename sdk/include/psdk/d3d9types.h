@@ -22,7 +22,7 @@
 #define __WINE_D3D9TYPES_H
 
 #ifdef __i386__
-#include <pshpack4.h>
+#pragma pack(push,4)
 #endif
 
 /*****************************************************************************
@@ -31,13 +31,6 @@
 #define D3DCLEAR_TARGET   __MSABI_LONG(0x00000001)
 #define D3DCLEAR_ZBUFFER  __MSABI_LONG(0x00000002)
 #define D3DCLEAR_STENCIL  __MSABI_LONG(0x00000004)
-
-#define D3DCLIPPLANE0 (1 << 0)
-#define D3DCLIPPLANE1 (1 << 1)
-#define D3DCLIPPLANE2 (1 << 2)
-#define D3DCLIPPLANE3 (1 << 3)
-#define D3DCLIPPLANE4 (1 << 4)
-#define D3DCLIPPLANE5 (1 << 5)
 
 #define D3DCOLOR_ARGB(a,r,g,b)       ((D3DCOLOR)((((a)&0xffu)<<24)|(((r)&0xffu)<<16)|(((g)&0xffu)<<8)|((b)&0xffu)))
 #define D3DCOLOR_COLORVALUE(r,g,b,a) D3DCOLOR_RGBA((DWORD)((r)*255.f),(DWORD)((g)*255.f),(DWORD)((b)*255.f),(DWORD)((a)*255.f))
@@ -1366,9 +1359,9 @@ typedef struct D3DRESOURCESTATS {
     DWORD               TotalBytes;
 } D3DRESOURCESTATS;
 
-typedef struct _D3DDEVINFO_D3DRESOURCEMANAGER {
+typedef struct _D3DDEVINFO_RESOURCEMANAGER {
     D3DRESOURCESTATS stats[D3DRTYPECOUNT];
-} D3DDEVINFO_D3DRESOURCEMANAGER;
+} D3DDEVINFO_RESOURCEMANAGER;
 
 typedef struct _D3DDEVINFO_D3DVERTEXSTATS {
     DWORD NumRenderedTriangles;
@@ -1632,7 +1625,7 @@ typedef enum _D3DSHADER_COMPARISON
 } D3DSHADER_COMPARISON;
 
 #ifdef __i386__
-#include <poppack.h>
+#pragma pack(pop)
 #endif
 
 #endif /* __WINE_D3D9TYPES_H */

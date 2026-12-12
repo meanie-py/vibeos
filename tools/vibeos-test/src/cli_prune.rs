@@ -384,9 +384,9 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     plans.sort_by_key(|(_, p)| std::cmp::Reverse(total(p)));
     for (wt, p) in &plans {
         if p["paths"].as_array().is_some_and(|a| !a.is_empty()) {
-            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches)",
+            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches, {} stale incremental)",
                 fmt_size(total(p)), name(wt), n(p, "superseded_units"), n(p, "adhoc_dirs"), n(p, "dead_targets"),
-                n(p, "retired_dirs"), n(p, "idle_caches"));
+                n(p, "retired_dirs"), n(p, "idle_caches"), n(p, "stale_incremental"));
         }
     }
     // The rustconv port staging root is shared by every lane, so it is outside any --only.
@@ -411,7 +411,8 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     let (mut freed, mut failures) = (0u64, 0usize);
     for (wt, p) in &plans {
         let plan = json!({"paths": p["paths"], "superseded_units": n(p, "superseded_units"), "adhoc_dirs": n(p, "adhoc_dirs"),
-            "dead_targets": n(p, "dead_targets"), "retired_dirs": n(p, "retired_dirs"), "idle_caches": n(p, "idle_caches")});
+            "dead_targets": n(p, "dead_targets"), "retired_dirs": n(p, "retired_dirs"), "idle_caches": n(p, "idle_caches"),
+            "stale_incremental": n(p, "stale_incremental")});
         let r = match op(f.repo, "trim_apply", json!({"root": wt, "plan": plan})) {
             Ok(r) => r,
             Err(_) if vanished(wt) => {

@@ -16,6 +16,9 @@ pub mod explorer {
     pub mod util;
     // Tier A (procedural) — translated + integrated 2026-07-04.
     pub mod notifyiconscust;
+    // mediabtns.cpp — CMultimediaBackend, the WinMM mixer behind the volume
+    // keys; a member of taskswnd's CTaskSwitchWnd.
+    pub mod mediabtns;
     pub mod rshell;
     pub mod shellservice;
     pub mod startmnu;

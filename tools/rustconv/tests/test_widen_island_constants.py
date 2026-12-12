@@ -69,3 +69,12 @@ def test_an_island_without_tchar_takes_the_charset_from_the_compile():
     new, widened, _ = wic.widen(text, wide, aliases, "W")
     assert widened == ["INDICATOR_CLASSW"]
     assert "pub const INDICATOR_CLASS: &[u16; 10] = &[0x0049," in new
+
+
+def test_a_rustfmt_wrapped_narrow_constant_is_widened():
+    """wincrypt.h's MS_ENH_RSA_AES_PROV_W is long enough that rustfmt puts its bytes on the
+    next line; the one-line pattern skipped it and crypt32's island kept `&[u8; 54]`."""
+    text = 'pub const LONG_W: &[u8; 4] =\n    b"abc\\0";\n'
+    out, widened, refused = wic.widen(text, {"LONG_W": "abc"})
+    assert widened == ["LONG_W"] and not refused
+    assert out.startswith("pub const LONG_W: &[u16; 4] = &[0x0061, 0x0062, 0x0063, 0x0000];")
