@@ -769,6 +769,14 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   usable" (`20261210-023547-oDICKq-smoke-amd64`). Rung 3 passes `--disable-direct-composition`
   meanwhile, which Chrome honours by taking its GDI `SoftwareOutputDeviceWinDirect` path. The real
   fix is a WARP device plus a DComp that can present a composition swap chain into an HWND.
+  `tools/payloads/chrome/compprobe.cpp` (sweep, before rung 3) replays Chrome's sequence and
+  names the first failing step. 2026-12-12 (`20261212-005142-W2cWTE-smoke-amd64`):
+  `D3D11CreateDevice` returns E_FAIL for every driver type (HARDWARE, REFERENCE, NULL, WARP),
+  because wined3d has no GL adapter and its no-3D fallback answers feature level 5. So DComp is
+  never reached. The real choices are (a) a resource/copy/present-only device on the no-3D adapter
+  that refuses draws loudly, enough for Chrome; or (b) real software rendering (wined3d's Vulkan
+  backend on a software ICD). Both also need a DComp that binds a composition swap chain to its
+  target HWND.
 
 - **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
   (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack
