@@ -597,6 +597,8 @@ impl Broker {
             .map(|r| weight(&r.4))
             .sum();
         let reserve = non_negative("VIBEOS_HOST_JOB_LAND_RESERVE", self.slots / 2)?;
+        let drain_after_ms =
+            non_negative("VIBEOS_HOST_JOB_DRAIN_AFTER_S", DRAIN_AFTER_S)? as u64 * 1000;
         // Nested tickets first: their parents already hold grants and wait on them.
         //
         // ONE clock reading, and each key computed ONCE. The key used to call `now()` per
@@ -696,7 +698,7 @@ impl Broker {
                             }
                             break;
                         }
-                        if holds_memory_head(landing, now().saturating_sub(born)) {
+                        if holds_memory_head(landing, now().saturating_sub(born), drain_after_ms) {
                             blocked_head = Some(weight);
                             behind_head = admitted_since
                                 .iter()
@@ -1075,12 +1077,27 @@ fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, 
         born,
     )
 }
-/// May a ticket memory holds back become the head that only backfill may pass: after 2 min
-/// for a lane, at once for a landing (gate) ticket. A gate that had to age first lost every
-/// memory race to the lane jobs starting meanwhile, the CPU reserve no longer fencing them
+/// How long a LANE ticket that memory holds back waits before it becomes the memory head
+/// that only backfill may pass. While it is the head, nothing may start that would delay it,
+/// so the fleet drains for it.
+///
+/// Draining for a lane head after the 2 min aging line idled the box. 2026-12-12 05:03:
+/// - starve-i386's 11.2 GiB lint became the head at 491 s.
+/// - The memory it needed was reserved by four pytest jobs (2.3-3.2 GiB each, 5-8 min
+///   long), all admitted after it was filed but before it aged.
+/// - "Never delay the head" then let nothing start until those finished. 87 tickets, most
+///   of them sub-second 0.2 GiB compiles, waited with 9 of 18 slots free and the host 62%
+///   idle (replayed from the snapshot with dispatch's own rules).
+/// A lane head now keeps its rank-0 priority from 2 min, but drains the fleet only after 10
+/// min, which still bounds its starvation. A landing (gate) ticket drains at once. Memory
+/// admission is unchanged for every job, so nothing oversubscribes.
+const DRAIN_AFTER_S: usize = 600;
+/// May a ticket memory holds back become the memory head: at once for a landing (gate)
+/// ticket, after `drain_after_ms` for a lane. A gate that had to wait first lost every memory
+/// race to the lane jobs starting meanwhile, because the CPU reserve no longer fences them
 /// once the gate is memory-blocked (`reserve_engaged`).
-fn holds_memory_head(landing: bool, waited_ms: u64) -> bool {
-    landing || waited_ms >= 120_000
+fn holds_memory_head(landing: bool, waited_ms: u64, drain_after_ms: u64) -> bool {
+    landing || waited_ms >= drain_after_ms
 }
 fn effective_rank(rank: u8, born: u64, current: u64) -> u8 {
     if current.saturating_sub(born) >= 120_000 {
@@ -1443,9 +1460,12 @@ mod tests {
         assert!(new_gate < old_lane);
         // A fresh lane ticket still sorts after an aged one.
         assert!(old_lane < dispatch_order(lane, 1, at - 1_000, at));
-        assert!(holds_memory_head(true, 0));
-        assert!(!holds_memory_head(false, 119_999));
-        assert!(holds_memory_head(false, 120_000));
+        let drain = DRAIN_AFTER_S as u64 * 1000;
+        assert!(holds_memory_head(true, 0, drain));
+        // A lane ticket aged past 2 min ranks first but does not yet drain the fleet.
+        assert!(!holds_memory_head(false, 120_000, drain));
+        assert!(!holds_memory_head(false, drain - 1, drain));
+        assert!(holds_memory_head(false, drain, drain));
     }
     #[test]
     fn a_landing_ticket_memory_holds_back_does_not_fence_lane_slots() {
