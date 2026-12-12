@@ -144,3 +144,33 @@ def test_an_extern_static_its_own_crate_defines_is_not_donated(tmp_path):
     found = workspace_items({"data", "IID_IDropTarget"}, ws, ws / "mine-rust")
     assert found["data"] == []
     assert [i.path for i in found["IID_IDropTarget"]] == ["shell32-rust/src/a.rs"]
+
+
+def test_a_no_mangle_body_donates_only_to_a_module_that_links_its_crate(tmp_path):
+    """dmime links ntdll, not byteswap: byteswap's `RtlUshortByteSwap` body became an extern
+    with the wrong ABI on i386 and no symbol at all on amd64/arm64 (research-win11, 12-08)."""
+    body = '#[no_mangle]\npub unsafe extern "C" fn {}(x: u16) -> u16 {{ x }}\n'
+    ws = _repo(
+        tmp_path,
+        {
+            "byteswap/src/lib.rs": "//! (usermode module type `win32dll`).\n"
+            + body.format("RtlUshortByteSwap"),
+            "byteswap/Cargo.toml": '[package]\nname = "byteswap"\n',
+            # ucrtbase's exports are ucrt-rust's bodies, reached only through its cell:
+            # ucrtbase-cargo's build.rs links crt-shared-cargo, which path-depends on ucrt-rust.
+            "ucrt-rust/src/lib.rs": "//! (usermode module type `win32dll`).\n"
+            + body.format("_wcsdup_probe"),
+            "ucrt-rust/Cargo.toml": '[package]\nname = "ucrt-rust"\n',
+            "crt-shared-cargo/Cargo.toml": 'ucrt-rust = { path = "../ucrt-rust" }\n',
+            "ucrtbase-cargo/Cargo.toml": '[package]\nname = "ucrtbase-cargo"\n',
+            "ucrtbase-cargo/build.rs": '    .rust_staticlib("crt-shared-cargo")\n',
+            "mine-rust/src/lib.rs": "",
+        },
+    )
+    wanted = {"RtlUshortByteSwap", "_wcsdup_probe"}
+    dmime = workspace_items(wanted, ws, ws / "mine-rust", {"ntdll", "msvcrt", "ucrtbase"})
+    assert dmime["RtlUshortByteSwap"] == [], "links ntdll, not byteswap"
+    assert [i.path for i in dmime["_wcsdup_probe"]] == ["ucrt-rust/src/lib.rs"]
+    assert workspace_items(wanted, ws, ws / "mine-rust", {"ntdll"})["_wcsdup_probe"] == []
+    unknowable = workspace_items(wanted, ws, ws / "mine-rust", None)
+    assert [i.path for i in unknowable["RtlUshortByteSwap"]] == ["byteswap/src/lib.rs"]
