@@ -482,8 +482,10 @@ def workspace_items(
         # handed byteswap-rust's `RtlUshortByteSwap` as an extern: the wrong ABI on i386 (ntdll's
         # is fastcall) and no symbol at all on amd64/arm64. Left unresolved, such a name goes to
         # the substrate, which decides it per arch. None (unknowable) keeps every donor.
-        donates = links is None or bool(crate_libraries(workspace).get(top, {_crate_library(top)}) & links)
-        for name, decl, abi in [] if exes[top] or not donates else exported_definitions(src, present):
+        provides = crate_libraries(workspace).get(top, {_crate_library(top)})
+        donates = links is None or bool(provides & links)
+        exported = [] if exes[top] or not donates else exported_definitions(src, present)
+        for name, decl, abi in exported:
             decl = _inline_core_aliases(decl, workspace / top, aliases)
             found[name].append(Item("fn", _norm(decl), abi, rel))
     return found
