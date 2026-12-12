@@ -15,9 +15,9 @@ from .config import (
     CLAUDE_MAX_TOKENS,
     DEEPSEEK_BASE_URL,
     DEEPSEEK_MAX_TOKENS,
-    DEFAULT_MODELS,
     GEMINI_MAX_TOKENS,
     MODEL_PRICING,
+    default_model,
     get_backend,
 )
 
@@ -534,7 +534,7 @@ def submit_single(
     prompt: str, model: str = "", system_prompt: str = "", file_context: str = "", sink=None
 ) -> TranslationResult:
     """Preserve each purchase and reserve its maximum charge before contacting the API."""
-    model = model or DEFAULT_MODELS[get_backend()]
+    model = model or default_model()
     thinking = os.environ.get("RUSTCONV_DEEPSEEK_THINKING", "enabled")
     if thinking not in {"enabled", "disabled"}:
         raise ValueError("RUSTCONV_DEEPSEEK_THINKING must be enabled or disabled")
@@ -615,10 +615,9 @@ def _submit_single_backend(
         on Gemini (no caching) it's prepended inline.
     sink: optional ResponseSink for durable stream-to-disk (Claude/DeepSeek).
     """
-    backend = get_backend()
-
     if not model:
-        model = DEFAULT_MODELS[backend]
+        model = default_model()
+    backend = get_backend()
 
     # Override backend based on model name
     if model.startswith("claude-"):
@@ -661,7 +660,7 @@ def submit_batch(
     total = len(prompts)
 
     if not model:
-        model = DEFAULT_MODELS[get_backend()]
+        model = default_model()
 
     for i, (filename, prompt) in enumerate(prompts.items(), 1):
         print(f"  [{i}/{total}] Submitting {filename}...", file=sys.stderr)

@@ -77,8 +77,8 @@ from .config import (
     SHELL32_ISLAND_FILES,
     TARGETS,
     cost_usd,
+    default_model,
     detect_target,
-    get_backend,
     make_user_dll_target,
 )
 from .cpp_bridge import validate_reference, write_bridge
@@ -395,7 +395,7 @@ MODEL_ALIASES = {
 def resolve_model(model_str: str | None) -> str:
     """Resolve model name, supporting aliases."""
     if not model_str:
-        return DEFAULT_MODELS[get_backend()]
+        return default_model()
     return MODEL_ALIASES.get(model_str, model_str)
 
 
@@ -2645,7 +2645,12 @@ def cmd_translate(args):
         spec = {}
     catalog_fn_names = set(catalog.functions.keys())
 
-    model = resolve_model(args.model)
+    if getattr(args, "deterministic_only", False) and not args.model:
+        # This run buys nothing, so the model is only a label: the same Haiku name a paid
+        # default run would carry, never the NoDefaultModel refusal (no key is needed).
+        model = DEFAULT_MODELS["claude"]
+    else:
+        model = resolve_model(args.model)
     mode = getattr(args, "mode", "idiomatic")
     # `use_claude` here means "this backend takes a separate system prompt"
     # (Claude cached block / DeepSeek system message). Gemini gets the rules
@@ -5514,7 +5519,9 @@ def _c2rust_renamed_definitions(code: str, expected: set[str]) -> str:
     return code
 
 
-def main():
+def build_parser() -> argparse.ArgumentParser:
+    """The whole rustconv CLI, every subcommand: main() parses with it, and the tests walk
+    it (no paid subcommand may default to a non-Haiku model)."""
     parser = argparse.ArgumentParser(
         prog="rustconv",
         description="C-to-Rust translation pipeline for ReactOS ntoskrnl",
@@ -5717,7 +5724,7 @@ def main():
     p = sub.add_parser("semdiff", help="Find C↔Rust semantic/behavioral divergences (LLM)")
     p.add_argument("file", help="C source file (.c)")
     p.add_argument("--rust", default=None, help="Rust file (.rs); auto-located by stem if omitted")
-    p.add_argument("--model", default="deepseek", help="Model (default deepseek-v4-pro)")
+    p.add_argument("--model", default="haiku", help="Model (default haiku)")
     p.add_argument("--only", default=None, help="Comma-separated function names to diff")
     p.add_argument("--max-fns", type=int, default=None, help="Cap number of functions diffed")
     p.add_argument("--no-cache", action="store_true", help="Ignore per-pair response cache")
@@ -6203,7 +6210,11 @@ def main():
 
     port_mod.add_parser(sub)
     fn_alias_audit.add_parser(sub)
+    return parser
 
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
 
     commands = {

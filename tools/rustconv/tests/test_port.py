@@ -3563,3 +3563,26 @@ def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatc
     assert asked == [["streamtypeVIDEO"]]
     assert left == ["inCommentOnly", "inStringOnly"]
     assert "streamtypeVIDEO" in prelude.read_text()
+
+
+
+def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
+    """`port replay dbgeng --fix-cap 0` opened a deepseek-v4-pro run dir on a Haiku lane:
+    its translate and first macros passes hardcoded "deepseek"."""
+    seen: list[str] = []
+
+    def record(*_a, model=None, **_k):
+        seen.append(model)
+
+    monkeypatch.setattr(port, "stage_translate", record)
+    monkeypatch.setattr(port, "stage_macros", record)
+    monkeypatch.setattr(port, "stage_fix", record, raising=False)
+    for name in ("apply_hand", "stage_resolve", "stage_integrate", "_module_texts"):
+        monkeypatch.setattr(port, name, lambda *a, **k: {})
+    monkeypatch.setattr(port, "load_state", lambda *_a: {"crate": "x-rust"})
+    monkeypatch.setattr(port, "_repair", lambda *_a: "ok")
+    try:
+        port.stage_replay("x", model="haiku")
+    except Exception:
+        pass  # the later stages are not this test's business
+    assert seen and set(seen) == {"haiku"}, seen
