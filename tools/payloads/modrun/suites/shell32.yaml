@@ -30,14 +30,21 @@ cases:
       - 'known programdata 00000000 %ALLUSERSPROFILE%'
       - 'probe done'
     timeout: 120
-  # Rows 0x3f.. (Vista+ folders with no classic CSIDL). Upstream's Wine-11.16 sync of
-  # shellpath.c (fe98aaf5443) compiled them in for ReactOS; before it they were
-  # #ifndef __REACTOS__, and shell32-rust still has the pre-sync 63-row table, so every one
-  # of these is 80070002 (ERROR_FILE_NOT_FOUND). Downloads in the C: parent FOLDERID_Profile
-  # (root, CSIDL_Type_User -> %USERPROFILE%) + path "Downloads".
+  # Rows 0x3f.. (Vista+ folders with no classic CSIDL), from upstream's Wine-11.16 sync of
+  # shellpath.c (fe98aaf5443). shell32-rust had the pre-sync 63-row table and answered
+  # 80070002 for every one until shellpath.rs was re-ported from the synced C (118 rows).
+  # Each resolves through its parent: Downloads = FOLDERID_Profile (CSIDL_Type_User,
+  # %USERPROFILE%) + "Downloads"; Public = %PUBLIC%, which the probe prints expanded.
   - id: vista
     expect:
       - 'known downloads 00000000 %USERPROFILE%\Downloads'
+      - 'known savedgames 00000000 %USERPROFILE%\Saved Games'
+      - 'known links 00000000 %USERPROFILE%\Links'
+      - 'known contacts 00000000 %USERPROFILE%\Contacts'
+      - 'known searches 00000000 %USERPROFILE%\Searches'
+      - 'known localapplow 00000000 %USERPROFILE%\AppData\LocalLow'
+      - 'known public 00000000 X:\Users\Public'
+      - 'known publicdownloads 00000000 X:\Users\Public\Downloads'
+      - 'known userprofiles 00000000 X:\Users'
       - 'probe done'
-    xfail: "shell32-rust's CSIDL table predates upstream's Wine-11.16 shellpath.c sync: no rows past 0x3e (Downloads, SavedGames, Links, ... return 80070002)"
     timeout: 120
