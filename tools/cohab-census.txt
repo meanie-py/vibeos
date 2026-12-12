@@ -1968,6 +1968,7 @@ dll/win32/msxml3/CMakeLists.txt	1	# xmldoc.c # replaced by Rust (sdk/lib/rust/ms
 dll/win32/msxml3/CMakeLists.txt	1	# xmlelem.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlelem.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# xmlparser.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlparser.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# xmlview.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlview.rs)
+dll/win32/ncrypt/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/ncrypt-rust/src/ncrypt/main.rs)
 dll/win32/nddeapi/CMakeLists.txt	1	# nddeapi.c # replaced by Rust (sdk/lib/rust/nddeapi-rust/src/nddeapi/nddeapi.rs)
 dll/win32/ndfapi/CMakeLists.txt	1	# ndfapi_main.c # replaced by Rust (sdk/lib/rust/ndfapi-rust/src/ndfapi/ndfapi_main.rs)
 dll/win32/netapi32/CMakeLists.txt	1	# STILL C (correctly): the WIDL-generated MIDL client stubs (*_c.c, built by add_rpc_files above)
