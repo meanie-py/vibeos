@@ -869,6 +869,9 @@ pub unsafe extern "system" fn IoAllocateIrp(StackSize: CCHAR, ChargeQuota: BOOLE
     // would never see one, and a use-after-free on a recycled IRP stays silent. Allocate
     // from pool while it is armed, as Windows' verifier does for the IRPs it tracks.
     // IoFreeIrp then frees it to pool: IRP_ALLOCATED_FIXED_SIZE stays clear.
+    // Expected side effect: kmtest IoIrp checks those allocation flags, so with
+    // SPECIALPOOL=Irp (or `*`) armed it drops 22 -> 19 passes. That is this bypass,
+    // not a regression; unarmed runs keep the lookaside and the C's flags.
     extern "system" {
         fn MmUseSpecialPool(NumberOfBytes: SIZE_T, Tag: ULONG) -> BOOLEAN;
     }
