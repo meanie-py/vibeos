@@ -3113,13 +3113,20 @@ def _integer_handle_is_null_rule(
     """E0599 `no method named is_null found for type u64`: a handle C declares as an
     INTEGER. wine/vulkan.h makes every non-dispatchable Vulkan handle (VkPipeline,
     VkBuffer, ..) `uint64_t` on every target, and the model tested them like pointers;
-    C's `!pipeline` / `pipeline == VK_NULL_HANDLE` is a compare with 0."""
+    C's `!pipeline` / `pipeline == VK_NULL_HANDLE` is a compare with 0.
+
+    A CHARACTER width (u8/u16/i8/i16) is refused: no handle is that narrow, so `.is_null()`
+    there means the model dereferenced a string pointer -- vbscript's
+    `(*V_BSTR(v)).is_null()` for C's `!V_BSTR(v)`. Rewriting it to `== 0` compiles and turns
+    the NULL test into an empty-string test (an empty regexp submatch then reported
+    E_OUTOFMEMORY); left red, the deref is fixed where it was made."""
     if (diagnostic.get("code") or {}).get("code") != "E0599":
         return [], [], False
-    if not re.match(
-        r"no method named `is_null` found for type `[iu](?:8|16|32|64|size)`",
+    m = re.match(
+        r"no method named `is_null` found for type `[iu](8|16|32|64|size)`",
         str(diagnostic.get("message") or ""),
-    ):
+    )
+    if not m:
         return [], [], False
     got = _primary_bytes(diagnostic, load)
     if got is None:
@@ -3128,6 +3135,10 @@ def _integer_handle_is_null_rule(
     call = re.compile(rb"\s*\(\s*\)").match(masked, end)
     if data[start:end] != b"is_null" or call is None or masked[start - 1 : start] != b".":
         return [], [], False
+    if m.group(1) in ("8", "16"):
+        line = data.count(b"\n", 0, start) + 1
+        reason = "is_null on a character-width integer: a dereferenced string, not a handle"
+        return [], [Skipped(RULE_OBJECT_DEREF, reason, file_name, line)], True
     recv = _receiver_start(masked, start - 1)
     if recv is None:
         return [], [], False

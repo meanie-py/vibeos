@@ -409,7 +409,7 @@ unsafe extern "system" fn SubMatches_get_Item(
                 as UINT,
         );
 
-        if ((*V_BSTR!(pSubMatch)) == 0) {
+        if V_BSTR!(pSubMatch).is_null() {
             return E_OUTOFMEMORY;
         }
     }

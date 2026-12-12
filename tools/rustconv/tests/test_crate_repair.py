@@ -4153,6 +4153,26 @@ def test_is_null_on_an_integer_vulkan_handle_compares_with_zero():
     )
 
 
+def test_is_null_on_a_character_width_integer_is_refused_not_compared_with_zero():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # vbscript SubMatches_get_Item: C `!V_BSTR(v)` came back as `(*V_BSTR(v)).is_null()`.
+    # `== 0` would test the first WCHAR -- an empty submatch reported E_OUTOFMEMORY.
+    src = b"if (*V_BSTR!(v)).is_null() { return E_OUTOFMEMORY; }"
+    at = src.index(b"is_null")
+    for ty in ("u16", "u8", "i16"):
+        d = _diag(
+            f"no method named `is_null` found for type `{ty}` in the current scope",
+            code="E0599",
+            spans=[_span("src/a.rs", at, at + len(b"is_null"), is_primary=True)],
+        )
+        plan = propose_edits(
+            [d], _reader({"src/a.rs": src}), target="amd64", rules=[RULE_OBJECT_DEREF]
+        )
+        assert not plan.edits, ty
+        assert [s.rule for s in plan.skipped] == [RULE_OBJECT_DEREF], ty
+
+
 def test_a_const_vtable_stored_into_lpvtbl_borrows_it_shared():
     """msxml3: `(*d).IDispatchEx_iface.lpVtbl = core::ptr::addr_of_mut!(DispatchExVtbl);`."""
     from rustconv.crate_repair import _const_vtbl_addr_rule, _Ctx
