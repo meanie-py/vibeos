@@ -22,14 +22,14 @@ MEMOIZED = ["scan_ud2", "scan_self_recursive", "scan_flex_array_panic", "scan_ex
 def _invoke(cache: str):
     def run(cmd):
         env = dict(os.environ, VIBEOS_LINT_FINDINGS_CACHE=cache)
-        return subprocess.run(cmd, cwd=REPO, env=env, capture_output=True, text=True, timeout=1800)
+        return subprocess.run(cmd, cwd=REPO, env=env, capture_output=True, text=True, timeout=2400)
 
     return run
 
 
-# Three full passes of four rules over a whole build dir (the uncached one ~60 s on an idle
-# host), plus a possible vibeos-lint bootstrap.
-@pytest.mark.timeout(3600)
+# Three full passes of four rules over a whole build dir (67 s in all on a quiet host, but
+# one run at fleet peak took 2,166 s), plus a possible vibeos-lint bootstrap.
+@pytest.mark.timeout(7200)
 def test_cached_binary_findings_equal_uncached():
     arch = next((a for a in ("amd64", "i386", "arm64") if (REPO / f"build-{a}").is_dir()), None)
     assert arch, "needs a provisioned build dir: ./vibeos-cli build --arch amd64"
