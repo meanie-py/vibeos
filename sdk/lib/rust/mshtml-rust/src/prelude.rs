@@ -130,9 +130,904 @@ pub const VT_UINT: i32 = 0x17; // clang, htmlelemcol.c
 // ==== end port facts ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! MAKELPARAM { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p1) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG)) as DWORD)) as LPARAM) }; } // gen:b08956c0c0dd
+#[macro_export] macro_rules! MAKEWPARAM { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p1) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG)) as DWORD)) as WPARAM) }; } // gen:979dbeb9a840
+#[macro_export] macro_rules! V_ARRAY { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.parray }; } // gen:3d65c5e7153c
+#[macro_export] macro_rules! V_BOOL { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.boolVal }; } // gen:10deecc53a7c
 #[macro_export] macro_rules! V_BSTR { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.bstrVal }; } // gen:4066e24ecd24
+#[macro_export] macro_rules! V_BSTRREF { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.pbstrVal }; } // gen:01ec1384c039
+#[macro_export] macro_rules! V_DISPATCH { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.pdispVal }; } // gen:6140ee7924c5
+#[macro_export] macro_rules! V_ERROR { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.scode }; } // gen:d57be90ab767
+#[macro_export] macro_rules! V_I2 { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.iVal }; } // gen:de2ee070a5e0
+#[macro_export] macro_rules! V_I4 { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.lVal }; } // gen:2acba8bc60fa
+#[macro_export] macro_rules! V_R4 { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.fltVal }; } // gen:8d89520730d8
+#[macro_export] macro_rules! V_R8 { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.dblVal }; } // gen:ee78e50acb47
+#[macro_export] macro_rules! V_UINT { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.uintVal }; } // gen:13fc198118f2
+#[macro_export] macro_rules! V_UNKNOWN { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.punkVal }; } // gen:79ae51ee2046
 #[macro_export] macro_rules! V_VT { ($p0:expr $(,)?) => { (*$p0).n1.n2.vt }; } // gen:bb0eb6ad6416
-pub use crate::{V_BSTR, V_VT};
+#[macro_export] macro_rules! isalnumW { ($p0:expr $(,)?) => { iswctype((($p0) as _), (((((0x0100 | 0x1) | 0x2) | 0x4)) as _)) }; } // gen:e3717c787abe
+#[macro_export] macro_rules! isdigitW { ($p0:expr $(,)?) => { iswctype((($p0) as _), ((0x4) as _)) }; } // gen:b54b8534a56c
+#[macro_export] macro_rules! isspaceW { ($p0:expr $(,)?) => { iswctype((($p0) as _), ((0x8) as _)) }; } // gen:0896377c66e6
+#[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
+#[macro_export] macro_rules! memicmpW { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { _wcsnicmp((($p0) as _), (($p1) as _), (($p2) as _)) }; } // gen:5e770392fe8d
+#[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
+#[macro_export] macro_rules! strcatW { ($p0:expr, $p1:expr $(,)?) => { wcscat((($p0) as _), (($p1) as _)) }; } // gen:4beeb00700cf
+#[macro_export] macro_rules! strchrW { ($p0:expr, $p1:expr $(,)?) => { wcschr((($p0) as _), (($p1) as _)) }; } // gen:8b2976cd818c
+#[macro_export] macro_rules! strcmpW { ($p0:expr, $p1:expr $(,)?) => { wcscmp((($p0) as _), (($p1) as _)) }; } // gen:190f72af0ac0
+#[macro_export] macro_rules! strcmpiW { ($p0:expr, $p1:expr $(,)?) => { _wcsicmp((($p0) as _), (($p1) as _)) }; } // gen:0fb11c747e64
+#[macro_export] macro_rules! strcpyW { ($p0:expr, $p1:expr $(,)?) => { wcscpy((($p0) as _), (($p1) as _)) }; } // gen:e40c0222f10c
+#[macro_export] macro_rules! strncmpW { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { wcsncmp((($p0) as _), (($p1) as _), (($p2) as _)) }; } // gen:e63748b5d881
+#[macro_export] macro_rules! strncmpiW { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { _wcsnicmp((($p0) as _), (($p1) as _), (($p2) as _)) }; } // gen:fc92b80e457d
+#[macro_export] macro_rules! strrchrW { ($p0:expr, $p1:expr $(,)?) => { wcsrchr((($p0) as _), (($p1) as _)) }; } // gen:e3c9b19b6a59
+#[macro_export] macro_rules! strstrW { ($p0:expr, $p1:expr $(,)?) => { wcsstr((($p0) as _), (($p1) as _)) }; } // gen:55d685185873
+#[macro_export] macro_rules! strtolW { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { wcstol((($p0) as _), (($p1) as _), (($p2) as _)) }; } // gen:27e5bebab3f2
+#[macro_export] macro_rules! strtoulW { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { wcstoul((($p0) as _), (($p1) as _), (($p2) as _)) }; } // gen:071a3731585f
+pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
+pub const CO_E_CLASSSTRING: HRESULT = ((0x800401F3u32) as HRESULT); // gen:6540f65d9a83
+pub const CTL_E_INVALIDPROPERTYVALUE: SCODE = 0x800a017cusize as SCODE; // gen:28a7baaa6d6e
+pub const CW_USEDEFAULT: c_int = ((0x80000000u32) as c_int); // gen:5affe1df4577
+pub const DISP_E_BADVARTYPE: HRESULT = ((0x80020008u32) as HRESULT); // gen:fe6e0ba7c0f1
+pub const DISP_E_MEMBERNOTFOUND: HRESULT = ((0x80020003u32) as HRESULT); // gen:55554da60ac3
+pub const DISP_E_UNKNOWNNAME: HRESULT = ((0x80020006u32) as HRESULT); // gen:73760490f905
+pub const E_ACCESSDENIED: HRESULT = ((0x80070005u32) as HRESULT); // gen:97ace9e06777
+pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
+pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
+pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6
+pub const E_NOTIMPL: HRESULT = ((0x80004001u32) as HRESULT); // gen:cbf314acc21c
+pub const E_OUTOFMEMORY: HRESULT = ((0x8007000Eu32) as HRESULT); // gen:98bee37aa995
+pub const E_PENDING: HRESULT = ((0x8000000Au32) as HRESULT); // gen:4bb18c9e0f1c
+pub const E_POINTER: HRESULT = ((0x80004003u32) as HRESULT); // gen:f72eeacc5d42
+pub const E_UNEXPECTED: HRESULT = ((0x8000FFFFu32) as HRESULT); // gen:c1fe647c5e73
+pub const HKEY_CURRENT_USER: HKEY = ((((((0x80000001u32) as LONG)) as LONG_PTR)) as HKEY); // gen:f003d9cba1a1
+pub const HKEY_LOCAL_MACHINE: HKEY = ((((((0x80000002u32) as LONG)) as LONG_PTR)) as HKEY); // gen:6463b26ca00d
+pub const HWND_TOP: HWND = 0x0usize as HWND; // gen:1312707d72c6
+pub const HWND_TOPMOST: HWND = (((-(1 as c_int))) as HWND); // gen:cd45f4c88f71
+#[inline] // gen:98a0909d0a50
+pub unsafe fn IActiveScriptProperty_Release(This: *mut IActiveScriptProperty) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cce3d5e16891
+pub unsafe fn IActiveScriptProperty_SetProperty(This: *mut IActiveScriptProperty, dwProperty: DWORD, pvarIndex: *mut VARIANT, pvarValue: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).SetProperty.unwrap_unchecked())(This, dwProperty, pvarIndex, pvarValue) } // widl C wrapper
+#[inline] // gen:91066cfce4cd
+pub unsafe fn IActiveScriptSite_AddRef(This: *mut IActiveScriptSite) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:89e8ab6fc3c8
+pub unsafe fn IActiveScriptSite_QueryInterface(This: *mut IActiveScriptSite, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:814e03ce7647
+pub unsafe fn IActiveScriptSite_Release(This: *mut IActiveScriptSite) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d9ae3aa8d2e3
+pub unsafe fn IActiveScript_AddNamedItem(This: *mut IActiveScript, pstrName: LPCOLESTR, dwFlags: DWORD) -> HRESULT { ((*(*This).lpVtbl).AddNamedItem.unwrap_unchecked())(This, pstrName, dwFlags) } // widl C wrapper
+#[inline] // gen:2857ca7cbb47
+pub unsafe fn IActiveScript_Close(This: *mut IActiveScript) -> HRESULT { ((*(*This).lpVtbl).Close.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e3556806a156
+pub unsafe fn IActiveScript_GetScriptDispatch(This: *mut IActiveScript, pstrItemName: LPCOLESTR, ppdisp: *mut *mut IDispatch) -> HRESULT { ((*(*This).lpVtbl).GetScriptDispatch.unwrap_unchecked())(This, pstrItemName, ppdisp) } // widl C wrapper
+#[inline] // gen:eaf8652e9f44
+pub unsafe fn IActiveScript_GetScriptState(This: *mut IActiveScript, pssState: *mut SCRIPTSTATE) -> HRESULT { ((*(*This).lpVtbl).GetScriptState.unwrap_unchecked())(This, pssState) } // widl C wrapper
+#[inline] // gen:a8aa151fdfb5
+pub unsafe fn IActiveScript_QueryInterface(This: *mut IActiveScript, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:66052458aa6b
+pub unsafe fn IActiveScript_Release(This: *mut IActiveScript) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d8f9eabf531f
+pub unsafe fn IActiveScript_SetScriptSite(This: *mut IActiveScript, pass: *mut IActiveScriptSite) -> HRESULT { ((*(*This).lpVtbl).SetScriptSite.unwrap_unchecked())(This, pass) } // widl C wrapper
+#[inline] // gen:c1a62fe6e4ba
+pub unsafe fn IActiveScript_SetScriptState(This: *mut IActiveScript, ss: SCRIPTSTATE) -> HRESULT { ((*(*This).lpVtbl).SetScriptState.unwrap_unchecked())(This, ss) } // widl C wrapper
+#[inline] // gen:347622843527
+pub unsafe fn IAdviseSink_AddRef(This: *mut IAdviseSink) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d9e8c38f75cd
+pub unsafe fn IAdviseSink_OnViewChange(This: *mut IAdviseSink, dwAspect: DWORD, lindex: LONG) { ((*(*This).lpVtbl).OnViewChange.unwrap_unchecked())(This, dwAspect, lindex) } // widl C wrapper
+#[inline] // gen:0eac437d9735
+pub unsafe fn IAdviseSink_Release(This: *mut IAdviseSink) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:76f4c5a3aed9
+pub unsafe fn IBindCtx_AddRef(This: *mut IBindCtx) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ac6dac8d11ae
+pub unsafe fn IBindCtx_GetObjectParam(This: *mut IBindCtx, pszKey: LPOLESTR, ppunk: *mut *mut IUnknown) -> HRESULT { ((*(*This).lpVtbl).GetObjectParam.unwrap_unchecked())(This, pszKey, ppunk) } // widl C wrapper
+#[inline] // gen:6f23f50a8915
+pub unsafe fn IBindCtx_Release(This: *mut IBindCtx) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:54f09c37d6ef
+pub unsafe fn IBindStatusCallback_AddRef(This: *mut IBindStatusCallback) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:eacb33d15cb1
+pub unsafe fn IBindStatusCallback_OnStopBinding(This: *mut IBindStatusCallback, hresult: HRESULT, szError: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).OnStopBinding.unwrap_unchecked())(This, hresult, szError) } // widl C wrapper
+#[inline] // gen:a6bd7bae2c10
+pub unsafe fn IBindStatusCallback_QueryInterface(This: *mut IBindStatusCallback, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:11bd4094608a
+pub unsafe fn IBindStatusCallback_Release(This: *mut IBindStatusCallback) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1d81a050d892
+pub unsafe fn IBinding_Abort(This: *mut IBinding) -> HRESULT { ((*(*This).lpVtbl).Abort.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:63069879aafa
+pub unsafe fn IBinding_AddRef(This: *mut IBinding) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ff32aa02b5b4
+pub unsafe fn IBinding_QueryInterface(This: *mut IBinding, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:a9aec022a9e2
+pub unsafe fn IBinding_Release(This: *mut IBinding) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e2f9191dae93
+pub unsafe fn IBrowserService_GetTravelLog(This: *mut IBrowserService, pptl: *mut *mut ITravelLog) -> HRESULT { ((*(*This).lpVtbl).GetTravelLog.unwrap_unchecked())(This, pptl) } // widl C wrapper
+#[inline] // gen:041615b73a19
+pub unsafe fn IBrowserService_QueryInterface(This: *mut IBrowserService, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:50384549f692
+pub unsafe fn ICatInformation_IsClassOfCategories(This: *mut ICatInformation, rclsid: *const CLSID, cImplemented: ULONG, rgcatidImpl: *mut CATID, cRequired: ULONG, rgcatidReq: *mut CATID) -> HRESULT { ((*(*This).lpVtbl).IsClassOfCategories.unwrap_unchecked())(This, rclsid, cImplemented, rgcatidImpl, cRequired, rgcatidReq) } // widl C wrapper
+#[inline] // gen:5bb87edfbe45
+pub unsafe fn ICatInformation_Release(This: *mut ICatInformation) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:11144a400000
+pub unsafe fn IClassFactoryEx_Release(This: *mut IClassFactoryEx) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:dc9a16403a7a
+pub unsafe fn IClassFactory_AddRef(This: *mut IClassFactory) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:753028696ce2
+pub unsafe fn IClassFactory_CreateInstance(This: *mut IClassFactory, pUnkOuter: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).CreateInstance.unwrap_unchecked())(This, pUnkOuter, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:cadbabb17eeb
+pub unsafe fn IClassFactory_QueryInterface(This: *mut IClassFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:766761f8085d
+pub unsafe fn IClassFactory_Release(This: *mut IClassFactory) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:59f044686fe4
+pub unsafe fn IConnectionPointContainer_AddRef(This: *mut IConnectionPointContainer) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c61e27f1df65
+pub unsafe fn IConnectionPointContainer_FindConnectionPoint(This: *mut IConnectionPointContainer, riid: *const IID, ppCP: *mut *mut IConnectionPoint) -> HRESULT { ((*(*This).lpVtbl).FindConnectionPoint.unwrap_unchecked())(This, riid, ppCP) } // widl C wrapper
+#[inline] // gen:9735df059a4c
+pub unsafe fn IConnectionPointContainer_Release(This: *mut IConnectionPointContainer) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c4d34dd7b029
+pub unsafe fn IConnectionPoint_AddRef(This: *mut IConnectionPoint) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ec11aabc41eb
+pub unsafe fn IConnectionPoint_Advise(This: *mut IConnectionPoint, pUnkSink: *mut IUnknown, pdwCookie: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).Advise.unwrap_unchecked())(This, pUnkSink, pdwCookie) } // widl C wrapper
+#[inline] // gen:2fa8f7f06794
+pub unsafe fn IConnectionPoint_EnumConnections(This: *mut IConnectionPoint, ppEnum: *mut *mut IEnumConnections) -> HRESULT { ((*(*This).lpVtbl).EnumConnections.unwrap_unchecked())(This, ppEnum) } // widl C wrapper
+#[inline] // gen:bec7969f18ef
+pub unsafe fn IConnectionPoint_Release(This: *mut IConnectionPoint) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:481991cddfa5
+pub unsafe fn IConnectionPoint_Unadvise(This: *mut IConnectionPoint, dwCookie: DWORD) -> HRESULT { ((*(*This).lpVtbl).Unadvise.unwrap_unchecked())(This, dwCookie) } // widl C wrapper
+#[inline] // gen:a221f4075832
+pub unsafe fn ICustomDoc_AddRef(This: *mut ICustomDoc) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c21541cb0dd8
+pub unsafe fn ICustomDoc_QueryInterface(This: *mut ICustomDoc, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:13f213343807
+pub unsafe fn ICustomDoc_Release(This: *mut ICustomDoc) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:07bb617b9242
+pub unsafe fn ICustomDoc_SetUIHandler(This: *mut ICustomDoc, pUIHandler: *mut IDocHostUIHandler) -> HRESULT { ((*(*This).lpVtbl).SetUIHandler.unwrap_unchecked())(This, pUIHandler) } // widl C wrapper
+#[inline] // gen:4c7fd74354e9
+pub unsafe fn IDispatchEx_AddRef(This: *mut IDispatchEx) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a00814214a93
+pub unsafe fn IDispatchEx_DeleteMemberByDispID(This: *mut IDispatchEx, id: DISPID) -> HRESULT { ((*(*This).lpVtbl).DeleteMemberByDispID.unwrap_unchecked())(This, id) } // widl C wrapper
+#[inline] // gen:f3203fcfbe86
+pub unsafe fn IDispatchEx_DeleteMemberByName(This: *mut IDispatchEx, bstrName: BSTR, grfdex: DWORD) -> HRESULT { ((*(*This).lpVtbl).DeleteMemberByName.unwrap_unchecked())(This, bstrName, grfdex) } // widl C wrapper
+#[inline] // gen:ce2e1583c751
+pub unsafe fn IDispatchEx_GetDispID(This: *mut IDispatchEx, bstrName: BSTR, grfdex: DWORD, pid: *mut DISPID) -> HRESULT { ((*(*This).lpVtbl).GetDispID.unwrap_unchecked())(This, bstrName, grfdex, pid) } // widl C wrapper
+#[inline] // gen:275113fa42e1
+pub unsafe fn IDispatchEx_GetIDsOfNames(This: *mut IDispatchEx, riid: *const IID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID) -> HRESULT { ((*(*This).lpVtbl).GetIDsOfNames.unwrap_unchecked())(This, riid, rgszNames, cNames, lcid, rgDispId) } // widl C wrapper
+#[inline] // gen:542cfe0cacbe
+pub unsafe fn IDispatchEx_GetMemberName(This: *mut IDispatchEx, id: DISPID, pbstrName: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetMemberName.unwrap_unchecked())(This, id, pbstrName) } // widl C wrapper
+#[inline] // gen:c02e353c7e48
+pub unsafe fn IDispatchEx_GetMemberProperties(This: *mut IDispatchEx, id: DISPID, grfdexFetch: DWORD, pgrfdex: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetMemberProperties.unwrap_unchecked())(This, id, grfdexFetch, pgrfdex) } // widl C wrapper
+#[inline] // gen:fe0ae34243a7
+pub unsafe fn IDispatchEx_GetNameSpaceParent(This: *mut IDispatchEx, ppunk: *mut *mut IUnknown) -> HRESULT { ((*(*This).lpVtbl).GetNameSpaceParent.unwrap_unchecked())(This, ppunk) } // widl C wrapper
+#[inline] // gen:8f5731812f50
+pub unsafe fn IDispatchEx_GetNextDispID(This: *mut IDispatchEx, grfdex: DWORD, id: DISPID, pid: *mut DISPID) -> HRESULT { ((*(*This).lpVtbl).GetNextDispID.unwrap_unchecked())(This, grfdex, id, pid) } // widl C wrapper
+#[inline] // gen:7ec9163d00cd
+pub unsafe fn IDispatchEx_GetTypeInfo(This: *mut IDispatchEx, iTInfo: UINT, lcid: LCID, ppTInfo: *mut *mut ITypeInfo) -> HRESULT { ((*(*This).lpVtbl).GetTypeInfo.unwrap_unchecked())(This, iTInfo, lcid, ppTInfo) } // widl C wrapper
+#[inline] // gen:f6d49bb51e92
+pub unsafe fn IDispatchEx_GetTypeInfoCount(This: *mut IDispatchEx, pctinfo: *mut UINT) -> HRESULT { ((*(*This).lpVtbl).GetTypeInfoCount.unwrap_unchecked())(This, pctinfo) } // widl C wrapper
+#[inline] // gen:ef27c97a2dc7
+pub unsafe fn IDispatchEx_Invoke(This: *mut IDispatchEx, dispIdMember: DISPID, riid: *const IID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT { ((*(*This).lpVtbl).Invoke.unwrap_unchecked())(This, dispIdMember, riid, lcid, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr) } // widl C wrapper
+#[inline] // gen:c93bd308af8f
+pub unsafe fn IDispatchEx_InvokeEx(This: *mut IDispatchEx, id: DISPID, lcid: LCID, wFlags: WORD, pdp: *mut DISPPARAMS, pvarRes: *mut VARIANT, pei: *mut EXCEPINFO, pspCaller: *mut IServiceProvider) -> HRESULT { ((*(*This).lpVtbl).InvokeEx.unwrap_unchecked())(This, id, lcid, wFlags, pdp, pvarRes, pei, pspCaller) } // widl C wrapper
+#[inline] // gen:bca0d295e69f
+pub unsafe fn IDispatchEx_QueryInterface(This: *mut IDispatchEx, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:d15e7403d618
+pub unsafe fn IDispatchEx_Release(This: *mut IDispatchEx) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:26419aa8cc16
+pub unsafe fn IDispatch_AddRef(This: *mut IDispatch) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:56d170a628cb
+pub unsafe fn IDispatch_GetIDsOfNames(This: *mut IDispatch, riid: *const IID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID) -> HRESULT { ((*(*This).lpVtbl).GetIDsOfNames.unwrap_unchecked())(This, riid, rgszNames, cNames, lcid, rgDispId) } // widl C wrapper
+#[inline] // gen:0e6599a31c2e
+pub unsafe fn IDispatch_Invoke(This: *mut IDispatch, dispIdMember: DISPID, riid: *const IID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT { ((*(*This).lpVtbl).Invoke.unwrap_unchecked())(This, dispIdMember, riid, lcid, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr) } // widl C wrapper
+#[inline] // gen:87dc4bda7a0f
+pub unsafe fn IDispatch_QueryInterface(This: *mut IDispatch, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:2dd34cc31a72
+pub unsafe fn IDispatch_Release(This: *mut IDispatch) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:198c2412ad3e
+pub unsafe fn IDocHostUIHandler2_GetOverrideKeyPath(This: *mut IDocHostUIHandler2, pchKey: *mut LPOLESTR, dw: DWORD) -> HRESULT { ((*(*This).lpVtbl).GetOverrideKeyPath.unwrap_unchecked())(This, pchKey, dw) } // widl C wrapper
+#[inline] // gen:43da8279b9f6
+pub unsafe fn IDocHostUIHandler2_Release(This: *mut IDocHostUIHandler2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:44109d7b8725
+pub unsafe fn IDocHostUIHandler_AddRef(This: *mut IDocHostUIHandler) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f2063c0727de
+pub unsafe fn IDocHostUIHandler_GetDropTarget(This: *mut IDocHostUIHandler, pDropTarget: *mut IDropTarget, ppDropTarget: *mut *mut IDropTarget) -> HRESULT { ((*(*This).lpVtbl).GetDropTarget.unwrap_unchecked())(This, pDropTarget, ppDropTarget) } // widl C wrapper
+#[inline] // gen:da987e4a4b2a
+pub unsafe fn IDocHostUIHandler_GetExternal(This: *mut IDocHostUIHandler, ppDispatch: *mut *mut IDispatch) -> HRESULT { ((*(*This).lpVtbl).GetExternal.unwrap_unchecked())(This, ppDispatch) } // widl C wrapper
+#[inline] // gen:d11ee7090de3
+pub unsafe fn IDocHostUIHandler_GetHostInfo(This: *mut IDocHostUIHandler, pInfo: *mut DOCHOSTUIINFO) -> HRESULT { ((*(*This).lpVtbl).GetHostInfo.unwrap_unchecked())(This, pInfo) } // widl C wrapper
+#[inline] // gen:faa02016611d
+pub unsafe fn IDocHostUIHandler_GetOptionKeyPath(This: *mut IDocHostUIHandler, pchKey: *mut LPOLESTR, dw: DWORD) -> HRESULT { ((*(*This).lpVtbl).GetOptionKeyPath.unwrap_unchecked())(This, pchKey, dw) } // widl C wrapper
+#[inline] // gen:0999ca86dcb4
+pub unsafe fn IDocHostUIHandler_HideUI(This: *mut IDocHostUIHandler) -> HRESULT { ((*(*This).lpVtbl).HideUI.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4d5a1f80d519
+pub unsafe fn IDocHostUIHandler_OnFrameWindowActivate(This: *mut IDocHostUIHandler, fActivate: BOOL) -> HRESULT { ((*(*This).lpVtbl).OnFrameWindowActivate.unwrap_unchecked())(This, fActivate) } // widl C wrapper
+#[inline] // gen:9e0a7aa12af1
+pub unsafe fn IDocHostUIHandler_QueryInterface(This: *mut IDocHostUIHandler, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:15e5eaf6e7c6
+pub unsafe fn IDocHostUIHandler_Release(This: *mut IDocHostUIHandler) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cfa31a9c4d3d
+pub unsafe fn IDocHostUIHandler_ShowContextMenu(This: *mut IDocHostUIHandler, dwID: DWORD, ppt: *mut POINT, pcmdtReserved: *mut IUnknown, pdispReserved: *mut IDispatch) -> HRESULT { ((*(*This).lpVtbl).ShowContextMenu.unwrap_unchecked())(This, dwID, ppt, pcmdtReserved, pdispReserved) } // widl C wrapper
+#[inline] // gen:60bedc614b16
+pub unsafe fn IDocHostUIHandler_ShowUI(This: *mut IDocHostUIHandler, dwID: DWORD, pActiveObject: *mut IOleInPlaceActiveObject, pCommandTarget: *mut IOleCommandTarget, pFrame: *mut IOleInPlaceFrame, pDoc: *mut IOleInPlaceUIWindow) -> HRESULT { ((*(*This).lpVtbl).ShowUI.unwrap_unchecked())(This, dwID, pActiveObject, pCommandTarget, pFrame, pDoc) } // widl C wrapper
+#[inline] // gen:3b368c00f275
+pub unsafe fn IDocHostUIHandler_TranslateUrl(This: *mut IDocHostUIHandler, dwTranslate: DWORD, pchURLIn: *mut OLECHAR, ppchURLOut: *mut *mut OLECHAR) -> HRESULT { ((*(*This).lpVtbl).TranslateUrl.unwrap_unchecked())(This, dwTranslate, pchURLIn, ppchURLOut) } // widl C wrapper
+#[inline] // gen:3f43310888f0
+pub unsafe fn IDocHostUIHandler_UpdateUI(This: *mut IDocHostUIHandler) -> HRESULT { ((*(*This).lpVtbl).UpdateUI.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:de3774fd683f
+pub unsafe fn IDocObjectService_FireBeforeNavigate2(This: *mut IDocObjectService, pDispatch: *mut IDispatch, lpszUrl: LPCWSTR, dwFlags: DWORD, lpszFrameName: LPCWSTR, pPostData: *mut BYTE, cbPostData: DWORD, lpszHeaders: LPCWSTR, fPlayNavSound: BOOL, pfCancel: *mut BOOL) -> HRESULT { ((*(*This).lpVtbl).FireBeforeNavigate2.unwrap_unchecked())(This, pDispatch, lpszUrl, dwFlags, lpszFrameName, pPostData, cbPostData, lpszHeaders, fPlayNavSound, pfCancel) } // widl C wrapper
+#[inline] // gen:7806b795ef41
+pub unsafe fn IDocObjectService_FireDocumentComplete(This: *mut IDocObjectService, pHTMLWindow: *mut IHTMLWindow2, dwFlags: DWORD) -> HRESULT { ((*(*This).lpVtbl).FireDocumentComplete.unwrap_unchecked())(This, pHTMLWindow, dwFlags) } // widl C wrapper
+#[inline] // gen:bd3c56c14662
+pub unsafe fn IDocObjectService_FireNavigateComplete2(This: *mut IDocObjectService, pHTMLWindow2: *mut IHTMLWindow2, dwFlags: DWORD) -> HRESULT { ((*(*This).lpVtbl).FireNavigateComplete2.unwrap_unchecked())(This, pHTMLWindow2, dwFlags) } // widl C wrapper
+#[inline] // gen:5a82597d933e
+pub unsafe fn IDocObjectService_IsErrorUrl(This: *mut IDocObjectService, lpszUrl: LPCWSTR, pfIsError: *mut BOOL) -> HRESULT { ((*(*This).lpVtbl).IsErrorUrl.unwrap_unchecked())(This, lpszUrl, pfIsError) } // widl C wrapper
+#[inline] // gen:7d380326a42b
+pub unsafe fn IDocObjectService_Release(This: *mut IDocObjectService) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:31f30e247cde
+pub unsafe fn IDropTarget_Release(This: *mut IDropTarget) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1645fea352b8
+pub unsafe fn IEnumConnections_Next(This: *mut IEnumConnections, cConnections: ULONG, rgcd: LPCONNECTDATA, pcFetched: *mut ULONG) -> HRESULT { ((*(*This).lpVtbl).Next.unwrap_unchecked())(This, cConnections, rgcd, pcFetched) } // widl C wrapper
+#[inline] // gen:b685a9d0fb25
+pub unsafe fn IEnumConnections_Release(This: *mut IEnumConnections) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cac8633425e9
+pub unsafe fn IHTMLAttributeCollection2_getNamedItem(This: *mut IHTMLAttributeCollection2, bstrName: BSTR, newretNode: *mut *mut IHTMLDOMAttribute) -> HRESULT { ((*(*This).lpVtbl).getNamedItem.unwrap_unchecked())(This, bstrName, newretNode) } // widl C wrapper
+#[inline] // gen:12a6cfe08864
+pub unsafe fn IHTMLAttributeCollection_AddRef(This: *mut IHTMLAttributeCollection) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3fce4278c1cc
+pub unsafe fn IHTMLAttributeCollection_QueryInterface(This: *mut IHTMLAttributeCollection, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:59c7fcee28d1
+pub unsafe fn IHTMLAttributeCollection_Release(This: *mut IHTMLAttributeCollection) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6ddd86cf2572
+pub unsafe fn IHTMLAttributeCollection_get_length(This: *mut IHTMLAttributeCollection, p: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_length.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:2796217ea719
+pub unsafe fn IHTMLButtonElement_get_disabled(This: *mut IHTMLButtonElement, p: *mut VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).get_disabled.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:7ea8c55f15aa
+pub unsafe fn IHTMLButtonElement_put_disabled(This: *mut IHTMLButtonElement, v: VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).put_disabled.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:9744e8d6a98d
+pub unsafe fn IHTMLCurrentStyle_AddRef(This: *mut IHTMLCurrentStyle) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4eb5e6f5ff27
+pub unsafe fn IHTMLCurrentStyle_QueryInterface(This: *mut IHTMLCurrentStyle, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:d915719ce920
+pub unsafe fn IHTMLCurrentStyle_Release(This: *mut IHTMLCurrentStyle) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:409dc0284970
+pub unsafe fn IHTMLDOMAttribute_AddRef(This: *mut IHTMLDOMAttribute) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:db86ad387b22
+pub unsafe fn IHTMLDOMAttribute_QueryInterface(This: *mut IHTMLDOMAttribute, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:115a715d7479
+pub unsafe fn IHTMLDOMAttribute_Release(This: *mut IHTMLDOMAttribute) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3865c0c9bdc0
+pub unsafe fn IHTMLDOMChildrenCollection_AddRef(This: *mut IHTMLDOMChildrenCollection) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:49c2d7cc71da
+pub unsafe fn IHTMLDOMChildrenCollection_Release(This: *mut IHTMLDOMChildrenCollection) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:aa147daaca55
+pub unsafe fn IHTMLDOMChildrenCollection_item(This: *mut IHTMLDOMChildrenCollection, index: LONG, ppItem: *mut *mut IDispatch) -> HRESULT { ((*(*This).lpVtbl).item.unwrap_unchecked())(This, index, ppItem) } // widl C wrapper
+#[inline] // gen:a9ab10292efd
+pub unsafe fn IHTMLDOMImplementation_AddRef(This: *mut IHTMLDOMImplementation) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:16575da9c46f
+pub unsafe fn IHTMLDOMNode_AddRef(This: *mut IHTMLDOMNode) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4e77ad666650
+pub unsafe fn IHTMLDOMNode_QueryInterface(This: *mut IHTMLDOMNode, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:0d4248ed7a46
+pub unsafe fn IHTMLDOMNode_Release(This: *mut IHTMLDOMNode) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:337f04d4ecc0
+pub unsafe fn IHTMLDOMNode_get_childNodes(This: *mut IHTMLDOMNode, p: *mut *mut IDispatch) -> HRESULT { ((*(*This).lpVtbl).get_childNodes.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:0e050e8052f7
+pub unsafe fn IHTMLDOMNode_get_parentNode(This: *mut IHTMLDOMNode, p: *mut *mut IHTMLDOMNode) -> HRESULT { ((*(*This).lpVtbl).get_parentNode.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:33f868e98ff8
+pub unsafe fn IHTMLDocument2_AddRef(This: *mut IHTMLDocument2) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5cd1e0fe93a3
+pub unsafe fn IHTMLDocument2_QueryInterface(This: *mut IHTMLDocument2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:2f73e6639602
+pub unsafe fn IHTMLDocument2_get_readyState(This: *mut IHTMLDocument2, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_readyState.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:6c22bbb504bb
+pub unsafe fn IHTMLDocument3_getElementById(This: *mut IHTMLDocument3, v: BSTR, pel: *mut *mut IHTMLElement) -> HRESULT { ((*(*This).lpVtbl).getElementById.unwrap_unchecked())(This, v, pel) } // widl C wrapper
+#[inline] // gen:6b5d44ff0e75
+pub unsafe fn IHTMLEditServices_QueryInterface(This: *mut IHTMLEditServices, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:ba355a4ef552
+pub unsafe fn IHTMLEditServices_Release(This: *mut IHTMLEditServices) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:af4d3329b3a3
+pub unsafe fn IHTMLElement2_blur(This: *mut IHTMLElement2) -> HRESULT { ((*(*This).lpVtbl).blur.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:31ddece665be
+pub unsafe fn IHTMLElement2_focus(This: *mut IHTMLElement2) -> HRESULT { ((*(*This).lpVtbl).focus.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7817a97f8d47
+pub unsafe fn IHTMLElement2_get_accessKey(This: *mut IHTMLElement2, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_accessKey.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:9088f258ae2a
+pub unsafe fn IHTMLElement2_get_onblur(This: *mut IHTMLElement2, p: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_onblur.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:937caebe18af
+pub unsafe fn IHTMLElement2_get_onfocus(This: *mut IHTMLElement2, p: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_onfocus.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:85db4cccf7fc
+pub unsafe fn IHTMLElement2_get_scrollHeight(This: *mut IHTMLElement2, p: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_scrollHeight.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:d55f1016df6c
+pub unsafe fn IHTMLElement2_get_scrollLeft(This: *mut IHTMLElement2, p: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_scrollLeft.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:80d89678dbff
+pub unsafe fn IHTMLElement2_get_scrollTop(This: *mut IHTMLElement2, p: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_scrollTop.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:7ab1a6ffb0b4
+pub unsafe fn IHTMLElement2_get_scrollWidth(This: *mut IHTMLElement2, p: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_scrollWidth.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:6c887f05f6a1
+pub unsafe fn IHTMLElement2_get_tabIndex(This: *mut IHTMLElement2, p: *mut ::core::ffi::c_short) -> HRESULT { ((*(*This).lpVtbl).get_tabIndex.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:9a5f426a33d2
+pub unsafe fn IHTMLElement2_put_accessKey(This: *mut IHTMLElement2, v: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_accessKey.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:5eee9f8d823d
+pub unsafe fn IHTMLElement2_put_onblur(This: *mut IHTMLElement2, v: VARIANT) -> HRESULT { ((*(*This).lpVtbl).put_onblur.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:e5d247d7cbc7
+pub unsafe fn IHTMLElement2_put_onfocus(This: *mut IHTMLElement2, v: VARIANT) -> HRESULT { ((*(*This).lpVtbl).put_onfocus.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:d92810a34710
+pub unsafe fn IHTMLElement2_put_scrollLeft(This: *mut IHTMLElement2, v: LONG) -> HRESULT { ((*(*This).lpVtbl).put_scrollLeft.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:3505e30f006e
+pub unsafe fn IHTMLElement2_put_scrollTop(This: *mut IHTMLElement2, v: LONG) -> HRESULT { ((*(*This).lpVtbl).put_scrollTop.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:e54e8bd2fb89
+pub unsafe fn IHTMLElement2_put_tabIndex(This: *mut IHTMLElement2, v: ::core::ffi::c_short) -> HRESULT { ((*(*This).lpVtbl).put_tabIndex.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:0175ec68cfb7
+pub unsafe fn IHTMLElementCollection_AddRef(This: *mut IHTMLElementCollection) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8d38c9f1ec07
+pub unsafe fn IHTMLElementCollection_Release(This: *mut IHTMLElementCollection) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:88323d70c157
+pub unsafe fn IHTMLElement_AddRef(This: *mut IHTMLElement) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e3443fb30911
+pub unsafe fn IHTMLElement_QueryInterface(This: *mut IHTMLElement, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:f2705f4becdb
+pub unsafe fn IHTMLElement_Release(This: *mut IHTMLElement) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c71614132185
+pub unsafe fn IHTMLElement_get_id(This: *mut IHTMLElement, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_id.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:d072551c9fd2
+pub unsafe fn IHTMLElement_get_outerHTML(This: *mut IHTMLElement, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_outerHTML.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:9726edbb9fe9
+pub unsafe fn IHTMLElement_get_style(This: *mut IHTMLElement, p: *mut *mut IHTMLStyle) -> HRESULT { ((*(*This).lpVtbl).get_style.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:8f13bd2c993d
+pub unsafe fn IHTMLElement_setAttribute(This: *mut IHTMLElement, strAttributeName: BSTR, AttributeValue: VARIANT, lFlags: LONG) -> HRESULT { ((*(*This).lpVtbl).setAttribute.unwrap_unchecked())(This, strAttributeName, AttributeValue, lFlags) } // widl C wrapper
+#[inline] // gen:2065f5401231
+pub unsafe fn IHTMLEventObj_Release(This: *mut IHTMLEventObj) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a01fd5d7852c
+pub unsafe fn IHTMLFormElement_submit(This: *mut IHTMLFormElement) -> HRESULT { ((*(*This).lpVtbl).submit.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d8ad93877cc5
+pub unsafe fn IHTMLFrameBase2_get_readyState(This: *mut IHTMLFrameBase2, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_readyState.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:c307f5a61d01
+pub unsafe fn IHTMLFrameBase_AddRef(This: *mut IHTMLFrameBase) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0b1f5e648be6
+pub unsafe fn IHTMLImageElementFactory_AddRef(This: *mut IHTMLImageElementFactory) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:db3046b67d78
+pub unsafe fn IHTMLImageElementFactory_Release(This: *mut IHTMLImageElementFactory) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:46239669d120
+pub unsafe fn IHTMLImageElementFactory_create(This: *mut IHTMLImageElementFactory, width: VARIANT, height: VARIANT, elem: *mut *mut IHTMLImgElement) -> HRESULT { ((*(*This).lpVtbl).create.unwrap_unchecked())(This, width, height, elem) } // widl C wrapper
+#[inline] // gen:b440cc082bb3
+pub unsafe fn IHTMLImgElement_get_readyState(This: *mut IHTMLImgElement, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_readyState.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:d9858aa4e930
+pub unsafe fn IHTMLImgElement_put_height(This: *mut IHTMLImgElement, v: LONG) -> HRESULT { ((*(*This).lpVtbl).put_height.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:096bed98c066
+pub unsafe fn IHTMLImgElement_put_width(This: *mut IHTMLImgElement, v: LONG) -> HRESULT { ((*(*This).lpVtbl).put_width.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:1b7ebebd7c2f
+pub unsafe fn IHTMLInputElement_createTextRange(This: *mut IHTMLInputElement, range: *mut *mut IHTMLTxtRange) -> HRESULT { ((*(*This).lpVtbl).createTextRange.unwrap_unchecked())(This, range) } // widl C wrapper
+#[inline] // gen:4271bc0093b3
+pub unsafe fn IHTMLInputElement_get_defaultValue(This: *mut IHTMLInputElement, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_defaultValue.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:a2c9258833fd
+pub unsafe fn IHTMLInputElement_get_disabled(This: *mut IHTMLInputElement, p: *mut VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).get_disabled.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:eb1e7bf9234c
+pub unsafe fn IHTMLInputElement_get_form(This: *mut IHTMLInputElement, p: *mut *mut IHTMLFormElement) -> HRESULT { ((*(*This).lpVtbl).get_form.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:a00f92cf61c3
+pub unsafe fn IHTMLInputElement_get_maxLength(This: *mut IHTMLInputElement, p: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_maxLength.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:51838e40269c
+pub unsafe fn IHTMLInputElement_get_name(This: *mut IHTMLInputElement, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_name.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:cfc659b6c326
+pub unsafe fn IHTMLInputElement_get_onchange(This: *mut IHTMLInputElement, p: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_onchange.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:df2685090a79
+pub unsafe fn IHTMLInputElement_get_onselect(This: *mut IHTMLInputElement, p: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).get_onselect.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:76d6005843fa
+pub unsafe fn IHTMLInputElement_get_readOnly(This: *mut IHTMLInputElement, p: *mut VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).get_readOnly.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:6a5bccf190d2
+pub unsafe fn IHTMLInputElement_get_size(This: *mut IHTMLInputElement, p: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_size.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:2812070aea05
+pub unsafe fn IHTMLInputElement_get_type(This: *mut IHTMLInputElement, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_type.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:f71230f35df8
+pub unsafe fn IHTMLInputElement_get_value(This: *mut IHTMLInputElement, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_value.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:95e0a696aa46
+pub unsafe fn IHTMLInputElement_put_defaultValue(This: *mut IHTMLInputElement, v: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_defaultValue.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:1707ef4aa402
+pub unsafe fn IHTMLInputElement_put_disabled(This: *mut IHTMLInputElement, v: VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).put_disabled.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:64c5e52c80da
+pub unsafe fn IHTMLInputElement_put_maxLength(This: *mut IHTMLInputElement, v: LONG) -> HRESULT { ((*(*This).lpVtbl).put_maxLength.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:47fa60d66d33
+pub unsafe fn IHTMLInputElement_put_name(This: *mut IHTMLInputElement, v: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_name.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:d990404ee9aa
+pub unsafe fn IHTMLInputElement_put_onchange(This: *mut IHTMLInputElement, v: VARIANT) -> HRESULT { ((*(*This).lpVtbl).put_onchange.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:fe39fbf5a146
+pub unsafe fn IHTMLInputElement_put_onselect(This: *mut IHTMLInputElement, v: VARIANT) -> HRESULT { ((*(*This).lpVtbl).put_onselect.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:e9730c01eb88
+pub unsafe fn IHTMLInputElement_put_readOnly(This: *mut IHTMLInputElement, v: VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).put_readOnly.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:4d845f141336
+pub unsafe fn IHTMLInputElement_put_size(This: *mut IHTMLInputElement, v: LONG) -> HRESULT { ((*(*This).lpVtbl).put_size.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:b121c14b045d
+pub unsafe fn IHTMLInputElement_put_value(This: *mut IHTMLInputElement, v: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_value.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:5e99c2ff8fa0
+pub unsafe fn IHTMLInputElement_select(This: *mut IHTMLInputElement) -> HRESULT { ((*(*This).lpVtbl).select.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c7476326c2e3
+pub unsafe fn IHTMLLinkElement_get_disabled(This: *mut IHTMLLinkElement, p: *mut VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).get_disabled.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:8a85e847c713
+pub unsafe fn IHTMLLinkElement_put_disabled(This: *mut IHTMLLinkElement, v: VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).put_disabled.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:6adff1702ecd
+pub unsafe fn IHTMLLocation_AddRef(This: *mut IHTMLLocation) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b25f18efb38a
+pub unsafe fn IHTMLLocation_Release(This: *mut IHTMLLocation) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:af2148c9a8e5
+pub unsafe fn IHTMLLocation_get_href(This: *mut IHTMLLocation, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_href.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:9701f8af7bcd
+pub unsafe fn IHTMLLocation_put_href(This: *mut IHTMLLocation, v: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_href.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:5cba3f2d7df7
+pub unsafe fn IHTMLMimeTypesCollection_AddRef(This: *mut IHTMLMimeTypesCollection) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d3ea95f3dd87
+pub unsafe fn IHTMLObjectElement2_get_classid(This: *mut IHTMLObjectElement2, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_classid.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:0df452847ac6
+pub unsafe fn IHTMLObjectElement2_get_data(This: *mut IHTMLObjectElement2, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_data.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:ed164e3cedf5
+pub unsafe fn IHTMLOptionElementFactory_AddRef(This: *mut IHTMLOptionElementFactory) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ad9d036bdfd2
+pub unsafe fn IHTMLOptionElementFactory_Release(This: *mut IHTMLOptionElementFactory) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c9f5ffc025e0
+pub unsafe fn IHTMLOptionElement_put_text(This: *mut IHTMLOptionElement, v: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_text.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:e98e97454268
+pub unsafe fn IHTMLOptionElement_put_value(This: *mut IHTMLOptionElement, v: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_value.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:1c67bab5c897
+pub unsafe fn IHTMLPluginsCollection_AddRef(This: *mut IHTMLPluginsCollection) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:43a89ffb6a75
+pub unsafe fn IHTMLScreen_AddRef(This: *mut IHTMLScreen) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:aaafd3e12e74
+pub unsafe fn IHTMLScreen_Release(This: *mut IHTMLScreen) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:abcd8b3bc0da
+pub unsafe fn IHTMLScriptElement_AddRef(This: *mut IHTMLScriptElement) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a545e275809e
+pub unsafe fn IHTMLScriptElement_Release(This: *mut IHTMLScriptElement) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b7757f43a5e6
+pub unsafe fn IHTMLScriptElement_get_readyState(This: *mut IHTMLScriptElement, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_readyState.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:8854b967caed
+pub unsafe fn IHTMLSelectElement_get_disabled(This: *mut IHTMLSelectElement, p: *mut VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).get_disabled.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:e572a981d21b
+pub unsafe fn IHTMLSelectElement_put_disabled(This: *mut IHTMLSelectElement, v: VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).put_disabled.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:69bcfcd5a89b
+pub unsafe fn IHTMLSelectionObject_AddRef(This: *mut IHTMLSelectionObject) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d3931256731d
+pub unsafe fn IHTMLSelectionObject_QueryInterface(This: *mut IHTMLSelectionObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:2c4b4da59cb5
+pub unsafe fn IHTMLSelectionObject_Release(This: *mut IHTMLSelectionObject) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:935d85d1b4e7
+pub unsafe fn IHTMLStorage_AddRef(This: *mut IHTMLStorage) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0ac09ea6214a
+pub unsafe fn IHTMLStorage_Release(This: *mut IHTMLStorage) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1b49060008c0
+pub unsafe fn IHTMLStyle2_get_position(This: *mut IHTMLStyle2, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_position.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:82a36d86cad6
+pub unsafe fn IHTMLStyleElement_Release(This: *mut IHTMLStyleElement) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7b28902955d3
+pub unsafe fn IHTMLStyleElement_get_styleSheet(This: *mut IHTMLStyleElement, p: *mut *mut IHTMLStyleSheet) -> HRESULT { ((*(*This).lpVtbl).get_styleSheet.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:8c502f88ccb1
+pub unsafe fn IHTMLStyleSheet_AddRef(This: *mut IHTMLStyleSheet) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d9339743c937
+pub unsafe fn IHTMLStyleSheet_Release(This: *mut IHTMLStyleSheet) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ece56e3620c4
+pub unsafe fn IHTMLStyle_AddRef(This: *mut IHTMLStyle) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5bc5aede1de8
+pub unsafe fn IHTMLStyle_QueryInterface(This: *mut IHTMLStyle, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:3318d09b2c82
+pub unsafe fn IHTMLStyle_Release(This: *mut IHTMLStyle) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:76d7cd102284
+pub unsafe fn IHTMLStyle_put_cssText(This: *mut IHTMLStyle, v: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_cssText.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:781a305c2eae
+pub unsafe fn IHTMLTextAreaElement_get_disabled(This: *mut IHTMLTextAreaElement, p: *mut VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).get_disabled.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:fbbfaa6913df
+pub unsafe fn IHTMLTextAreaElement_put_disabled(This: *mut IHTMLTextAreaElement, v: VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).put_disabled.unwrap_unchecked())(This, v) } // widl C wrapper
+#[inline] // gen:aecaef66a2fb
+pub unsafe fn IHTMLTxtRange_AddRef(This: *mut IHTMLTxtRange) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:215086ed7c53
+pub unsafe fn IHTMLTxtRange_QueryInterface(This: *mut IHTMLTxtRange, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:344c93e4bc13
+pub unsafe fn IHTMLTxtRange_Release(This: *mut IHTMLTxtRange) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a4540fd55207
+pub unsafe fn IHTMLTxtRange_collapse(This: *mut IHTMLTxtRange, Start: VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).collapse.unwrap_unchecked())(This, Start) } // widl C wrapper
+#[inline] // gen:351cac01a821
+pub unsafe fn IHTMLWindow2_AddRef(This: *mut IHTMLWindow2) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cff0730e1784
+pub unsafe fn IHTMLWindow2_QueryInterface(This: *mut IHTMLWindow2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:d506bf8dd4e6
+pub unsafe fn IHTMLWindow2_Release(This: *mut IHTMLWindow2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:81496c9872cc
+pub unsafe fn IHTMLWindow2_alert(This: *mut IHTMLWindow2, message: BSTR) -> HRESULT { ((*(*This).lpVtbl).alert.unwrap_unchecked())(This, message) } // widl C wrapper
+#[inline] // gen:a1972c00046b
+pub unsafe fn IHTMLWindow2_get_document(This: *mut IHTMLWindow2, p: *mut *mut IHTMLDocument2) -> HRESULT { ((*(*This).lpVtbl).get_document.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:b30e659aed2f
+pub unsafe fn IHTMLWindow2_get_frames(This: *mut IHTMLWindow2, p: *mut *mut IHTMLFramesCollection2) -> HRESULT { ((*(*This).lpVtbl).get_frames.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:eec7f43a57bb
+pub unsafe fn IHTMLWindow2_get_location(This: *mut IHTMLWindow2, p: *mut *mut IHTMLLocation) -> HRESULT { ((*(*This).lpVtbl).get_location.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:5dd813c5436d
+pub unsafe fn IHTMLWindow2_get_name(This: *mut IHTMLWindow2, p: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).get_name.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:066d73fc50a4
+pub unsafe fn IHTMLWindow2_get_self(This: *mut IHTMLWindow2, p: *mut *mut IHTMLWindow2) -> HRESULT { ((*(*This).lpVtbl).get_self.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:9063791afec0
+pub unsafe fn IHTMLWindow2_navigate(This: *mut IHTMLWindow2, url: BSTR) -> HRESULT { ((*(*This).lpVtbl).navigate.unwrap_unchecked())(This, url) } // widl C wrapper
+#[inline] // gen:a6c4b55be9b6
+pub unsafe fn IHTMLWindow3_setInterval(This: *mut IHTMLWindow3, expression: *mut VARIANT, msec: LONG, language: *mut VARIANT, timerID: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).setInterval.unwrap_unchecked())(This, expression, msec, language, timerID) } // widl C wrapper
+#[inline] // gen:6244dd0e3297
+pub unsafe fn IHTMLWindow3_setTimeout(This: *mut IHTMLWindow3, expression: *mut VARIANT, msec: LONG, language: *mut VARIANT, timerID: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).setTimeout.unwrap_unchecked())(This, expression, msec, language, timerID) } // widl C wrapper
+#[inline] // gen:1065d78e3420
+pub unsafe fn IHTMLXMLHttpRequestFactory_Release(This: *mut IHTMLXMLHttpRequestFactory) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4c3b5eb6dd85
+pub unsafe fn IHTMLXMLHttpRequest_get_readyState(This: *mut IHTMLXMLHttpRequest, p: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).get_readyState.unwrap_unchecked())(This, p) } // widl C wrapper
+#[inline] // gen:f6f4df2ec9cc
+pub unsafe fn IHlinkFrame_Navigate(This: *mut IHlinkFrame, grfHLNF: DWORD, pbc: LPBC, pibsc: *mut IBindStatusCallback, pihlNavigate: *mut IHlink) -> HRESULT { ((*(*This).lpVtbl).Navigate.unwrap_unchecked())(This, grfHLNF, pbc, pibsc, pihlNavigate) } // widl C wrapper
+#[inline] // gen:6590bde20b3b
+pub unsafe fn IHlinkFrame_Release(This: *mut IHlinkFrame) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:5aaff2966be1
+pub unsafe fn IHlink_SetMonikerReference(This: *mut IHlink, grfHLSETF: DWORD, pimkTarget: *mut IMoniker, pwzLocation: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetMonikerReference.unwrap_unchecked())(This, grfHLSETF, pimkTarget, pwzLocation) } // widl C wrapper
+#[inline] // gen:adf14cb5b96c
+pub unsafe fn IHlink_SetTargetFrameName(This: *mut IHlink, pwzTargetFrameName: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetTargetFrameName.unwrap_unchecked())(This, pwzTargetFrameName) } // widl C wrapper
+#[inline] // gen:e9fefbc8d358
+pub unsafe fn IHtmlLoadOptions_QueryInterface(This: *mut IHtmlLoadOptions, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:e43927481cfb
+pub unsafe fn IHtmlLoadOptions_Release(This: *mut IHtmlLoadOptions) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:d1edaf6f1420
+pub unsafe fn IInternetBindInfo_GetBindInfo(This: *mut IInternetBindInfo, grfBINDF: *mut DWORD, pbindinfo: *mut BINDINFO) -> HRESULT { ((*(*This).lpVtbl).GetBindInfo.unwrap_unchecked())(This, grfBINDF, pbindinfo) } // widl C wrapper
+#[inline] // gen:f06278eb0a22
+pub unsafe fn IInternetHostSecurityManager_ProcessUrlAction(This: *mut IInternetHostSecurityManager, dwAction: DWORD, pPolicy: *mut BYTE, cbPolicy: DWORD, pContext: *mut BYTE, cbContext: DWORD, dwFlags: DWORD, dwReserved: DWORD) -> HRESULT { ((*(*This).lpVtbl).ProcessUrlAction.unwrap_unchecked())(This, dwAction, pPolicy, cbPolicy, pContext, cbContext, dwFlags, dwReserved) } // widl C wrapper
+#[inline] // gen:23bb9fe6cdc7
+pub unsafe fn IInternetHostSecurityManager_QueryCustomPolicy(This: *mut IInternetHostSecurityManager, guidKey: *const GUID, ppPolicy: *mut *mut BYTE, pcbPolicy: *mut DWORD, pContext: *mut BYTE, cbContext: DWORD, dwReserved: DWORD) -> HRESULT { ((*(*This).lpVtbl).QueryCustomPolicy.unwrap_unchecked())(This, guidKey, ppPolicy, pcbPolicy, pContext, cbContext, dwReserved) } // widl C wrapper
+#[inline] // gen:0fd884bc7656
+pub unsafe fn IInternetHostSecurityManager_QueryInterface(This: *mut IInternetHostSecurityManager, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:8c26c6791bdc
+pub unsafe fn IInternetProtocolInfo_AddRef(This: *mut IInternetProtocolInfo) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b3805e38a1ad
+pub unsafe fn IInternetProtocolInfo_QueryInterface(This: *mut IInternetProtocolInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:56f6f40d0828
+pub unsafe fn IInternetProtocolInfo_Release(This: *mut IInternetProtocolInfo) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8c33a64ed0fd
+pub unsafe fn IInternetProtocolSink_ReportData(This: *mut IInternetProtocolSink, grfBSCF: DWORD, ulProgress: ULONG, ulProgressMax: ULONG) -> HRESULT { ((*(*This).lpVtbl).ReportData.unwrap_unchecked())(This, grfBSCF, ulProgress, ulProgressMax) } // widl C wrapper
+#[inline] // gen:3d506e02ba64
+pub unsafe fn IInternetProtocolSink_ReportProgress(This: *mut IInternetProtocolSink, ulStatusCode: ULONG, szStatusText: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).ReportProgress.unwrap_unchecked())(This, ulStatusCode, szStatusText) } // widl C wrapper
+#[inline] // gen:928fa1611c07
+pub unsafe fn IInternetProtocolSink_ReportResult(This: *mut IInternetProtocolSink, hrResult: HRESULT, dwError: DWORD, szResult: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).ReportResult.unwrap_unchecked())(This, hrResult, dwError, szResult) } // widl C wrapper
+#[inline] // gen:ec6118064b61
+pub unsafe fn IInternetProtocol_AddRef(This: *mut IInternetProtocol) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:88db4a5d074b
+pub unsafe fn IInternetProtocol_QueryInterface(This: *mut IInternetProtocol, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:f1c9ca903264
+pub unsafe fn IInternetSecurityManager_MapUrlToZone(This: *mut IInternetSecurityManager, pwszUrl: LPCWSTR, pdwZone: *mut DWORD, dwFlags: DWORD) -> HRESULT { ((*(*This).lpVtbl).MapUrlToZone.unwrap_unchecked())(This, pwszUrl, pdwZone, dwFlags) } // widl C wrapper
+#[inline] // gen:3f290becb92e
+pub unsafe fn IInternetSecurityManager_ProcessUrlAction(This: *mut IInternetSecurityManager, pwszUrl: LPCWSTR, dwAction: DWORD, pPolicy: *mut BYTE, cbPolicy: DWORD, pContext: *mut BYTE, cbContext: DWORD, dwFlags: DWORD, dwReserved: DWORD) -> HRESULT { ((*(*This).lpVtbl).ProcessUrlAction.unwrap_unchecked())(This, pwszUrl, dwAction, pPolicy, cbPolicy, pContext, cbContext, dwFlags, dwReserved) } // widl C wrapper
+#[inline] // gen:64c57d8f1d9b
+pub unsafe fn IInternetSecurityManager_QueryCustomPolicy(This: *mut IInternetSecurityManager, pwszUrl: LPCWSTR, guidKey: *const GUID, ppPolicy: *mut *mut BYTE, pcbPolicy: *mut DWORD, pContext: *mut BYTE, cbContext: DWORD, dwReserved: DWORD) -> HRESULT { ((*(*This).lpVtbl).QueryCustomPolicy.unwrap_unchecked())(This, pwszUrl, guidKey, ppPolicy, pcbPolicy, pContext, cbContext, dwReserved) } // widl C wrapper
+#[inline] // gen:86ed9463e787
+pub unsafe fn IInternetSecurityManager_Release(This: *mut IInternetSecurityManager) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:da886eba39c7
+pub unsafe fn IMoniker_AddRef(This: *mut IMoniker) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:7a3284198eb0
+pub unsafe fn IMoniker_BindToStorage(This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riid: *const IID, ppvObj: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).BindToStorage.unwrap_unchecked())(This, pbc, pmkToLeft, riid, ppvObj) } // widl C wrapper
+#[inline] // gen:03078e2abb39
+pub unsafe fn IMoniker_GetClassID(This: *mut IMoniker, pClassID: *mut CLSID) -> HRESULT { ((*(*This).lpVtbl).GetClassID.unwrap_unchecked())(This, pClassID) } // widl C wrapper
+#[inline] // gen:a73daeddcc95
+pub unsafe fn IMoniker_GetDisplayName(This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, ppszDisplayName: *mut LPOLESTR) -> HRESULT { ((*(*This).lpVtbl).GetDisplayName.unwrap_unchecked())(This, pbc, pmkToLeft, ppszDisplayName) } // widl C wrapper
+#[inline] // gen:1a73284c7b43
+pub unsafe fn IMoniker_QueryInterface(This: *mut IMoniker, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:614795dfe34f
+pub unsafe fn IMoniker_Release(This: *mut IMoniker) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b1d283fe613a
+pub unsafe fn IMultiLanguage2_GetCharsetInfo(This: *mut IMultiLanguage2, Charset: BSTR, pCharsetInfo: PMIMECSETINFO) -> HRESULT { ((*(*This).lpVtbl).GetCharsetInfo.unwrap_unchecked())(This, Charset, pCharsetInfo) } // widl C wrapper
+#[inline] // gen:c11b2f09d4da
+pub unsafe fn IMultiLanguage2_Release(This: *mut IMultiLanguage2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+pub const INET_E_DEFAULT_ACTION: HRESULT = ((0x800C0011u32) as HRESULT); // gen:2d93e5c86e16
+pub const INET_E_USE_DEFAULT_PROTOCOLHANDLER: HRESULT = ((0x800C0011u32) as HRESULT); // gen:2552cedc95f6
+#[inline] // gen:a619241f0384
+pub unsafe fn INewWindowManager_EvaluateNewWindow(This: *mut INewWindowManager, pszUrl: LPCWSTR, pszName: LPCWSTR, pszUrlContext: LPCWSTR, pszFeatures: LPCWSTR, fReplace: BOOL, dwFlags: DWORD, dwUserActionTime: DWORD) -> HRESULT { ((*(*This).lpVtbl).EvaluateNewWindow.unwrap_unchecked())(This, pszUrl, pszName, pszUrlContext, pszFeatures, fReplace, dwFlags, dwUserActionTime) } // widl C wrapper
+#[inline] // gen:9f544fa0c648
+pub unsafe fn INewWindowManager_Release(This: *mut INewWindowManager) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:13122ba9c1b9
+pub unsafe fn IObjectSafety_GetInterfaceSafetyOptions(This: *mut IObjectSafety, riid: *const IID, pdwSupportedOptions: *mut DWORD, pdwEnabledOptions: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetInterfaceSafetyOptions.unwrap_unchecked())(This, riid, pdwSupportedOptions, pdwEnabledOptions) } // widl C wrapper
+#[inline] // gen:3a496591707a
+pub unsafe fn IObjectSafety_Release(This: *mut IObjectSafety) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0a80f65b74a7
+pub unsafe fn IObjectSafety_SetInterfaceSafetyOptions(This: *mut IObjectSafety, riid: *const IID, dwOptionSetMask: DWORD, dwEnabledOptions: DWORD) -> HRESULT { ((*(*This).lpVtbl).SetInterfaceSafetyOptions.unwrap_unchecked())(This, riid, dwOptionSetMask, dwEnabledOptions) } // widl C wrapper
+#[inline] // gen:b989d10ef23c
+pub unsafe fn IOleAdviseHolder_Advise(This: *mut IOleAdviseHolder, pAdvise: *mut IAdviseSink, pdwConnection: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).Advise.unwrap_unchecked())(This, pAdvise, pdwConnection) } // widl C wrapper
+#[inline] // gen:a38955cc1baf
+pub unsafe fn IOleAdviseHolder_EnumAdvise(This: *mut IOleAdviseHolder, ppenumAdvise: *mut *mut IEnumSTATDATA) -> HRESULT { ((*(*This).lpVtbl).EnumAdvise.unwrap_unchecked())(This, ppenumAdvise) } // widl C wrapper
+#[inline] // gen:2e0da979312d
+pub unsafe fn IOleAdviseHolder_Release(This: *mut IOleAdviseHolder) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:795ba29cedf7
+pub unsafe fn IOleAdviseHolder_SendOnClose(This: *mut IOleAdviseHolder) -> HRESULT { ((*(*This).lpVtbl).SendOnClose.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b77a217f2447
+pub unsafe fn IOleAdviseHolder_Unadvise(This: *mut IOleAdviseHolder, dwConnection: DWORD) -> HRESULT { ((*(*This).lpVtbl).Unadvise.unwrap_unchecked())(This, dwConnection) } // widl C wrapper
+#[inline] // gen:1c62146fe9c9
+pub unsafe fn IOleClientSite_AddRef(This: *mut IOleClientSite) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:80a75992f885
+pub unsafe fn IOleClientSite_GetContainer(This: *mut IOleClientSite, ppContainer: *mut *mut IOleContainer) -> HRESULT { ((*(*This).lpVtbl).GetContainer.unwrap_unchecked())(This, ppContainer) } // widl C wrapper
+#[inline] // gen:8b97da3aa306
+pub unsafe fn IOleClientSite_QueryInterface(This: *mut IOleClientSite, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:67097c59366f
+pub unsafe fn IOleClientSite_Release(This: *mut IOleClientSite) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:77df342103ff
+pub unsafe fn IOleCommandTarget_Exec(This: *mut IOleCommandTarget, pguidCmdGroup: *const GUID, nCmdID: DWORD, nCmdexecopt: DWORD, pvaIn: *mut VARIANT, pvaOut: *mut VARIANT) -> HRESULT { ((*(*This).lpVtbl).Exec.unwrap_unchecked())(This, pguidCmdGroup, nCmdID, nCmdexecopt, pvaIn, pvaOut) } // widl C wrapper
+#[inline] // gen:50de878d0c7c
+pub unsafe fn IOleCommandTarget_QueryStatus(This: *mut IOleCommandTarget, pguidCmdGroup: *const GUID, cCmds: ULONG, prgCmds: *mut OLECMD, pCmdText: *mut OLECMDTEXT) -> HRESULT { ((*(*This).lpVtbl).QueryStatus.unwrap_unchecked())(This, pguidCmdGroup, cCmds, prgCmds, pCmdText) } // widl C wrapper
+#[inline] // gen:3b56447766ad
+pub unsafe fn IOleCommandTarget_Release(This: *mut IOleCommandTarget) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:585f1b8ff0bb
+pub unsafe fn IOleContainer_AddRef(This: *mut IOleContainer) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b5248c04140b
+pub unsafe fn IOleContainer_LockContainer(This: *mut IOleContainer, fLock: BOOL) -> HRESULT { ((*(*This).lpVtbl).LockContainer.unwrap_unchecked())(This, fLock) } // widl C wrapper
+#[inline] // gen:8c88d8e6699b
+pub unsafe fn IOleContainer_Release(This: *mut IOleContainer) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6b2ad61c3b6b
+pub unsafe fn IOleControlSite_OnFocus(This: *mut IOleControlSite, fGotFocus: BOOL) -> HRESULT { ((*(*This).lpVtbl).OnFocus.unwrap_unchecked())(This, fGotFocus) } // widl C wrapper
+#[inline] // gen:9ef08a005711
+pub unsafe fn IOleControlSite_Release(This: *mut IOleControlSite) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8fa9a84d624e
+pub unsafe fn IOleControl_OnAmbientPropertyChange(This: *mut IOleControl, dispID: DISPID) -> HRESULT { ((*(*This).lpVtbl).OnAmbientPropertyChange.unwrap_unchecked())(This, dispID) } // widl C wrapper
+#[inline] // gen:e1a11695d691
+pub unsafe fn IOleControl_Release(This: *mut IOleControl) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c60f7962cb51
+pub unsafe fn IOleDocumentSite_ActivateMe(This: *mut IOleDocumentSite, pViewToActivate: *mut IOleDocumentView) -> HRESULT { ((*(*This).lpVtbl).ActivateMe.unwrap_unchecked())(This, pViewToActivate) } // widl C wrapper
+#[inline] // gen:d51ac654842e
+pub unsafe fn IOleDocumentSite_Release(This: *mut IOleDocumentSite) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b115a80e185a
+pub unsafe fn IOleDocumentView_AddRef(This: *mut IOleDocumentView) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:cf9b0372cf42
+pub unsafe fn IOleDocumentView_SetInPlaceSite(This: *mut IOleDocumentView, pIPSite: *mut IOleInPlaceSite) -> HRESULT { ((*(*This).lpVtbl).SetInPlaceSite.unwrap_unchecked())(This, pIPSite) } // widl C wrapper
+#[inline] // gen:825c4449c0ea
+pub unsafe fn IOleDocumentView_SetRect(This: *mut IOleDocumentView, prcView: LPRECT) -> HRESULT { ((*(*This).lpVtbl).SetRect.unwrap_unchecked())(This, prcView) } // widl C wrapper
+#[inline] // gen:dc8b1923ca11
+pub unsafe fn IOleDocumentView_Show(This: *mut IOleDocumentView, fShow: BOOL) -> HRESULT { ((*(*This).lpVtbl).Show.unwrap_unchecked())(This, fShow) } // widl C wrapper
+#[inline] // gen:b73a6777cf03
+pub unsafe fn IOleDocumentView_UIActivate(This: *mut IOleDocumentView, fUIActivate: BOOL) -> HRESULT { ((*(*This).lpVtbl).UIActivate.unwrap_unchecked())(This, fUIActivate) } // widl C wrapper
+#[inline] // gen:7770cc6ce035
+pub unsafe fn IOleInPlaceActiveObject_ContextSensitiveHelp(This: *mut IOleInPlaceActiveObject, fEnterMode: BOOL) -> HRESULT { ((*(*This).lpVtbl).ContextSensitiveHelp.unwrap_unchecked())(This, fEnterMode) } // widl C wrapper
+#[inline] // gen:460dc452ea9b
+pub unsafe fn IOleInPlaceActiveObject_GetWindow(This: *mut IOleInPlaceActiveObject, phwnd: *mut HWND) -> HRESULT { ((*(*This).lpVtbl).GetWindow.unwrap_unchecked())(This, phwnd) } // widl C wrapper
+#[inline] // gen:1d7556194f0c
+pub unsafe fn IOleInPlaceFrame_Release(This: *mut IOleInPlaceFrame) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:66bf63d8a03e
+pub unsafe fn IOleInPlaceFrame_SetBorderSpace(This: *mut IOleInPlaceFrame, pborderwidths: LPCBORDERWIDTHS) -> HRESULT { ((*(*This).lpVtbl).SetBorderSpace.unwrap_unchecked())(This, pborderwidths) } // widl C wrapper
+#[inline] // gen:bb67b4bc2c65
+pub unsafe fn IOleInPlaceFrame_SetStatusText(This: *mut IOleInPlaceFrame, pszStatusText: LPCOLESTR) -> HRESULT { ((*(*This).lpVtbl).SetStatusText.unwrap_unchecked())(This, pszStatusText) } // widl C wrapper
+#[inline] // gen:628350303d65
+pub unsafe fn IOleInPlaceObjectWindowless_InPlaceDeactivate(This: *mut IOleInPlaceObjectWindowless) -> HRESULT { ((*(*This).lpVtbl).InPlaceDeactivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:89be225d9cf9
+pub unsafe fn IOleInPlaceObject_GetWindow(This: *mut IOleInPlaceObject, phwnd: *mut HWND) -> HRESULT { ((*(*This).lpVtbl).GetWindow.unwrap_unchecked())(This, phwnd) } // widl C wrapper
+#[inline] // gen:f8a61ced04af
+pub unsafe fn IOleInPlaceObject_InPlaceDeactivate(This: *mut IOleInPlaceObject) -> HRESULT { ((*(*This).lpVtbl).InPlaceDeactivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:dc210048bda9
+pub unsafe fn IOleInPlaceObject_Release(This: *mut IOleInPlaceObject) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:9d788885ba79
+pub unsafe fn IOleInPlaceObject_SetObjectRects(This: *mut IOleInPlaceObject, lprcPosRect: LPCRECT, lprcClipRect: LPCRECT) -> HRESULT { ((*(*This).lpVtbl).SetObjectRects.unwrap_unchecked())(This, lprcPosRect, lprcClipRect) } // widl C wrapper
+#[inline] // gen:8d63d4078729
+pub unsafe fn IOleInPlaceObject_UIDeactivate(This: *mut IOleInPlaceObject) -> HRESULT { ((*(*This).lpVtbl).UIDeactivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:ace99f8b1275
+pub unsafe fn IOleInPlaceSiteEx_OnInPlaceActivateEx(This: *mut IOleInPlaceSiteEx, pfNoRedraw: *mut BOOL, dwFlags: DWORD) -> HRESULT { ((*(*This).lpVtbl).OnInPlaceActivateEx.unwrap_unchecked())(This, pfNoRedraw, dwFlags) } // widl C wrapper
+#[inline] // gen:81d7831765f9
+pub unsafe fn IOleInPlaceSiteEx_OnInPlaceDeactivateEx(This: *mut IOleInPlaceSiteEx, fNoRedraw: BOOL) -> HRESULT { ((*(*This).lpVtbl).OnInPlaceDeactivateEx.unwrap_unchecked())(This, fNoRedraw) } // widl C wrapper
+#[inline] // gen:fa7afe3af808
+pub unsafe fn IOleInPlaceSiteEx_Release(This: *mut IOleInPlaceSiteEx) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a7d820385f21
+pub unsafe fn IOleInPlaceSiteEx_RequestUIActivate(This: *mut IOleInPlaceSiteEx) -> HRESULT { ((*(*This).lpVtbl).RequestUIActivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:87d8a3308b1e
+pub unsafe fn IOleInPlaceSite_AddRef(This: *mut IOleInPlaceSite) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:81dcf74d6e0c
+pub unsafe fn IOleInPlaceSite_CanInPlaceActivate(This: *mut IOleInPlaceSite) -> HRESULT { ((*(*This).lpVtbl).CanInPlaceActivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6ba5212667b6
+pub unsafe fn IOleInPlaceSite_GetWindow(This: *mut IOleInPlaceSite, phwnd: *mut HWND) -> HRESULT { ((*(*This).lpVtbl).GetWindow.unwrap_unchecked())(This, phwnd) } // widl C wrapper
+#[inline] // gen:691594451cee
+pub unsafe fn IOleInPlaceSite_GetWindowContext(This: *mut IOleInPlaceSite, ppFrame: *mut *mut IOleInPlaceFrame, ppDoc: *mut *mut IOleInPlaceUIWindow, lprcPosRect: LPRECT, lprcClipRect: LPRECT, lpFrameInfo: LPOLEINPLACEFRAMEINFO) -> HRESULT { ((*(*This).lpVtbl).GetWindowContext.unwrap_unchecked())(This, ppFrame, ppDoc, lprcPosRect, lprcClipRect, lpFrameInfo) } // widl C wrapper
+#[inline] // gen:6ecabd799ca3
+pub unsafe fn IOleInPlaceSite_OnInPlaceActivate(This: *mut IOleInPlaceSite) -> HRESULT { ((*(*This).lpVtbl).OnInPlaceActivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:42f957ad6d3a
+pub unsafe fn IOleInPlaceSite_OnInPlaceDeactivate(This: *mut IOleInPlaceSite) -> HRESULT { ((*(*This).lpVtbl).OnInPlaceDeactivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a5f0fa22e596
+pub unsafe fn IOleInPlaceSite_OnUIActivate(This: *mut IOleInPlaceSite) -> HRESULT { ((*(*This).lpVtbl).OnUIActivate.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:63bdb71d4011
+pub unsafe fn IOleInPlaceSite_OnUIDeactivate(This: *mut IOleInPlaceSite, fUndoable: BOOL) -> HRESULT { ((*(*This).lpVtbl).OnUIDeactivate.unwrap_unchecked())(This, fUndoable) } // widl C wrapper
+#[inline] // gen:ab49c73faa88
+pub unsafe fn IOleInPlaceSite_QueryInterface(This: *mut IOleInPlaceSite, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:1dd2d64668b4
+pub unsafe fn IOleInPlaceSite_Release(This: *mut IOleInPlaceSite) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:396c580d50e3
+pub unsafe fn IOleInPlaceUIWindow_Release(This: *mut IOleInPlaceUIWindow) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:23ea46cd2a73
+pub unsafe fn IOleInPlaceUIWindow_SetActiveObject(This: *mut IOleInPlaceUIWindow, pActiveObject: *mut IOleInPlaceActiveObject, pszObjName: LPCOLESTR) -> HRESULT { ((*(*This).lpVtbl).SetActiveObject.unwrap_unchecked())(This, pActiveObject, pszObjName) } // widl C wrapper
+#[inline] // gen:a8b33b55c68c
+pub unsafe fn IOleObject_Close(This: *mut IOleObject, dwSaveOption: DWORD) -> HRESULT { ((*(*This).lpVtbl).Close.unwrap_unchecked())(This, dwSaveOption) } // widl C wrapper
+#[inline] // gen:5d4f9f3e0d59
+pub unsafe fn IOleObject_DoVerb(This: *mut IOleObject, iVerb: LONG, lpmsg: LPMSG, pActiveSite: *mut IOleClientSite, lindex: LONG, hwndParent: HWND, lprcPosRect: LPCRECT) -> HRESULT { ((*(*This).lpVtbl).DoVerb.unwrap_unchecked())(This, iVerb, lpmsg, pActiveSite, lindex, hwndParent, lprcPosRect) } // widl C wrapper
+#[inline] // gen:65d947b0d8b0
+pub unsafe fn IOleObject_GetMiscStatus(This: *mut IOleObject, dwAspect: DWORD, pdwStatus: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetMiscStatus.unwrap_unchecked())(This, dwAspect, pdwStatus) } // widl C wrapper
+#[inline] // gen:ad39217e203d
+pub unsafe fn IOleObject_Release(This: *mut IOleObject) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3b94ba76b0f2
+pub unsafe fn IOleObject_SetClientSite(This: *mut IOleObject, pClientSite: *mut IOleClientSite) -> HRESULT { ((*(*This).lpVtbl).SetClientSite.unwrap_unchecked())(This, pClientSite) } // widl C wrapper
+#[inline] // gen:8586641b8fdd
+pub unsafe fn IOleUndoManager_QueryInterface(This: *mut IOleUndoManager, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:e5f187e4346d
+pub unsafe fn IOleUndoManager_Release(This: *mut IOleUndoManager) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:c93df0b8635a
+pub unsafe fn IOleWindow_GetWindow(This: *mut IOleWindow, phwnd: *mut HWND) -> HRESULT { ((*(*This).lpVtbl).GetWindow.unwrap_unchecked())(This, phwnd) } // widl C wrapper
+#[inline] // gen:45b6eded6dcb
+pub unsafe fn IOleWindow_Release(This: *mut IOleWindow) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:64efdc1732bc
+pub unsafe fn IOmHistory_AddRef(This: *mut IOmHistory) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0cd9b18a61fa
+pub unsafe fn IOmHistory_Release(This: *mut IOmHistory) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:48a98eb22d42
+pub unsafe fn IPersistFile_GetClassID(This: *mut IPersistFile, pClassID: *mut CLSID) -> HRESULT { ((*(*This).lpVtbl).GetClassID.unwrap_unchecked())(This, pClassID) } // widl C wrapper
+#[inline] // gen:f08e00e09f2f
+pub unsafe fn IPersistMoniker_Load(This: *mut IPersistMoniker, fFullyAvailable: BOOL, pimkName: *mut IMoniker, pibc: LPBC, grfMode: DWORD) -> HRESULT { ((*(*This).lpVtbl).Load.unwrap_unchecked())(This, fFullyAvailable, pimkName, pibc, grfMode) } // widl C wrapper
+#[inline] // gen:9307efefe53a
+pub unsafe fn IPersistPropertyBag2_Release(This: *mut IPersistPropertyBag2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:052711f3ec45
+pub unsafe fn IPersistPropertyBag_InitNew(This: *mut IPersistPropertyBag) -> HRESULT { ((*(*This).lpVtbl).InitNew.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3419e79287c1
+pub unsafe fn IPersistPropertyBag_Load(This: *mut IPersistPropertyBag, pPropBag: *mut IPropertyBag, pErrorLog: *mut IErrorLog) -> HRESULT { ((*(*This).lpVtbl).Load.unwrap_unchecked())(This, pPropBag, pErrorLog) } // widl C wrapper
+#[inline] // gen:c62c66abb6b8
+pub unsafe fn IPersistPropertyBag_Release(This: *mut IPersistPropertyBag) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:39f749731c8f
+pub unsafe fn IPersistStreamInit_IsDirty(This: *mut IPersistStreamInit) -> HRESULT { ((*(*This).lpVtbl).IsDirty.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:714bd34d5f34
+pub unsafe fn IPropertyBag_AddRef(This: *mut IPropertyBag) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f07bcbba457e
+pub unsafe fn IPropertyBag_QueryInterface(This: *mut IPropertyBag, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:649f7e739631
+pub unsafe fn IPropertyBag_Release(This: *mut IPropertyBag) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:9c66587a52f4
+pub unsafe fn IPropertyNotifySink_OnChanged(This: *mut IPropertyNotifySink, dispID: DISPID) -> HRESULT { ((*(*This).lpVtbl).OnChanged.unwrap_unchecked())(This, dispID) } // widl C wrapper
+#[inline] // gen:036eca666188
+pub unsafe fn IProvideClassInfo_GetClassInfo(This: *mut IProvideClassInfo, ppTI: *mut *mut ITypeInfo) -> HRESULT { ((*(*This).lpVtbl).GetClassInfo.unwrap_unchecked())(This, ppTI) } // widl C wrapper
+#[inline] // gen:2ec176873385
+pub unsafe fn IProvideClassInfo_Release(This: *mut IProvideClassInfo) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:e20f63992a11
+pub unsafe fn IQuickActivate_QuickActivate(This: *mut IQuickActivate, pQaContainer: *mut QACONTAINER, pQaControl: *mut QACONTROL) -> HRESULT { ((*(*This).lpVtbl).QuickActivate.unwrap_unchecked())(This, pQaContainer, pQaControl) } // widl C wrapper
+#[inline] // gen:1d1ed3d33d9a
+pub unsafe fn IQuickActivate_Release(This: *mut IQuickActivate) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:95899110c9d2
+pub unsafe fn IServiceProvider_QueryService(This: *mut IServiceProvider, guidService: *const GUID, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryService.unwrap_unchecked())(This, guidService, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:8748b95f2e30
+pub unsafe fn IServiceProvider_Release(This: *mut IServiceProvider) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:57df1036880d
+pub unsafe fn IStream_Read(This: *mut IStream, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG) -> HRESULT { ((*(*This).lpVtbl).Read.unwrap_unchecked())(This, pv, cb, pcbRead) } // widl C wrapper
+#[inline] // gen:41d6f1edc6ec
+pub unsafe fn IStream_Release(This: *mut IStream) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:79f3871c5a05
+pub unsafe fn IStream_Write(This: *mut IStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG) -> HRESULT { ((*(*This).lpVtbl).Write.unwrap_unchecked())(This, pv, cb, pcbWritten) } // widl C wrapper
+#[inline] // gen:969309c576dd
+pub unsafe fn ITargetFramePriv2_AggregatedNavigation2(This: *mut ITargetFramePriv2, grfHLNF: DWORD, pbc: LPBC, pibsc: *mut IBindStatusCallback, pszTargetName: LPCWSTR, pUri: *mut IUri, pszLocation: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).AggregatedNavigation2.unwrap_unchecked())(This, grfHLNF, pbc, pibsc, pszTargetName, pUri, pszLocation) } // widl C wrapper
+#[inline] // gen:38f9ea433190
+pub unsafe fn ITargetFramePriv2_Release(This: *mut ITargetFramePriv2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:41aceb2fa4b0
+pub unsafe fn ITravelLog_CountEntries(This: *mut ITravelLog, punk: *mut IUnknown) -> DWORD { ((*(*This).lpVtbl).CountEntries.unwrap_unchecked())(This, punk) } // widl C wrapper
+#[inline] // gen:002b5ebb872a
+pub unsafe fn ITravelLog_Release(This: *mut ITravelLog) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3bd05b3f957e
+pub unsafe fn ITypeInfo_AddRef(This: *mut ITypeInfo) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:beaaa87989d4
+pub unsafe fn ITypeInfo_GetDocumentation(This: *mut ITypeInfo, memid: MEMBERID, pBstrName: *mut BSTR, pBstrDocString: *mut BSTR, pdwHelpContext: *mut DWORD, pBstrHelpFile: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetDocumentation.unwrap_unchecked())(This, memid, pBstrName, pBstrDocString, pdwHelpContext, pBstrHelpFile) } // widl C wrapper
+#[inline] // gen:cc9f6088a104
+pub unsafe fn ITypeInfo_GetFuncDesc(This: *mut ITypeInfo, index: UINT, ppFuncDesc: *mut *mut FUNCDESC) -> HRESULT { ((*(*This).lpVtbl).GetFuncDesc.unwrap_unchecked())(This, index, ppFuncDesc) } // widl C wrapper
+#[inline] // gen:93881e12eb8c
+pub unsafe fn ITypeInfo_GetIDsOfNames(This: *mut ITypeInfo, rgszNames: *mut LPOLESTR, cNames: UINT, pMemId: *mut MEMBERID) -> HRESULT { ((*(*This).lpVtbl).GetIDsOfNames.unwrap_unchecked())(This, rgszNames, cNames, pMemId) } // widl C wrapper
+#[inline] // gen:8d6ae19e2ebf
+pub unsafe fn ITypeInfo_GetImplTypeFlags(This: *mut ITypeInfo, index: UINT, pImplTypeFlags: *mut INT) -> HRESULT { ((*(*This).lpVtbl).GetImplTypeFlags.unwrap_unchecked())(This, index, pImplTypeFlags) } // widl C wrapper
+#[inline] // gen:82684c7111ef
+pub unsafe fn ITypeInfo_GetRefTypeInfo(This: *mut ITypeInfo, hRefType: HREFTYPE, ppTInfo: *mut *mut ITypeInfo) -> HRESULT { ((*(*This).lpVtbl).GetRefTypeInfo.unwrap_unchecked())(This, hRefType, ppTInfo) } // widl C wrapper
+#[inline] // gen:269427c01e35
+pub unsafe fn ITypeInfo_GetRefTypeOfImplType(This: *mut ITypeInfo, index: UINT, pRefType: *mut HREFTYPE) -> HRESULT { ((*(*This).lpVtbl).GetRefTypeOfImplType.unwrap_unchecked())(This, index, pRefType) } // widl C wrapper
+#[inline] // gen:e590d0e2e432
+pub unsafe fn ITypeInfo_GetTypeAttr(This: *mut ITypeInfo, ppTypeAttr: *mut *mut TYPEATTR) -> HRESULT { ((*(*This).lpVtbl).GetTypeAttr.unwrap_unchecked())(This, ppTypeAttr) } // widl C wrapper
+#[inline] // gen:5f2092d45c2f
+pub unsafe fn ITypeInfo_Invoke(This: *mut ITypeInfo, pvInstance: PVOID, memid: MEMBERID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT { ((*(*This).lpVtbl).Invoke.unwrap_unchecked())(This, pvInstance, memid, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr) } // widl C wrapper
+#[inline] // gen:6efeb03b8a4a
+pub unsafe fn ITypeInfo_Release(This: *mut ITypeInfo) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8b74bd070afb
+pub unsafe fn ITypeInfo_ReleaseFuncDesc(This: *mut ITypeInfo, pFuncDesc: *mut FUNCDESC) { ((*(*This).lpVtbl).ReleaseFuncDesc.unwrap_unchecked())(This, pFuncDesc) } // widl C wrapper
+#[inline] // gen:bd57d7e7a51b
+pub unsafe fn ITypeInfo_ReleaseTypeAttr(This: *mut ITypeInfo, pTypeAttr: *mut TYPEATTR) { ((*(*This).lpVtbl).ReleaseTypeAttr.unwrap_unchecked())(This, pTypeAttr) } // widl C wrapper
+#[inline] // gen:990088eb9f80
+pub unsafe fn ITypeLib_GetTypeInfoOfGuid(This: *mut ITypeLib, guid: *const GUID, ppTinfo: *mut *mut ITypeInfo) -> HRESULT { ((*(*This).lpVtbl).GetTypeInfoOfGuid.unwrap_unchecked())(This, guid, ppTinfo) } // widl C wrapper
+#[inline] // gen:dd27972783fa
+pub unsafe fn ITypeLib_Release(This: *mut ITypeLib) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:6ad0b58c268c
+pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:38acc17a31e7
+pub unsafe fn IUnknown_QueryInterface(This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:aa234a85a98a
+pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:28b4c348088b
+pub unsafe fn IUriBuilder_CreateUriSimple(This: *mut IUriBuilder, dwAllowEncodingPropertyMask: DWORD, dwReserved: DWORD_PTR, ppIUri: *mut *mut IUri) -> HRESULT { ((*(*This).lpVtbl).CreateUriSimple.unwrap_unchecked())(This, dwAllowEncodingPropertyMask, dwReserved, ppIUri) } // widl C wrapper
+#[inline] // gen:f6d714db3d2a
+pub unsafe fn IUriBuilder_Release(This: *mut IUriBuilder) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:bbe239fa66b7
+pub unsafe fn IUriBuilder_RemoveProperties(This: *mut IUriBuilder, dwPropertyMask: DWORD) -> HRESULT { ((*(*This).lpVtbl).RemoveProperties.unwrap_unchecked())(This, dwPropertyMask) } // widl C wrapper
+#[inline] // gen:498f2a54b5de
+pub unsafe fn IUriBuilder_SetFragment(This: *mut IUriBuilder, pwzNewValue: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetFragment.unwrap_unchecked())(This, pwzNewValue) } // widl C wrapper
+#[inline] // gen:4e0f4b026530
+pub unsafe fn IUriBuilder_SetHost(This: *mut IUriBuilder, pwzNewValue: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetHost.unwrap_unchecked())(This, pwzNewValue) } // widl C wrapper
+#[inline] // gen:85643e78c6ac
+pub unsafe fn IUriBuilder_SetPassword(This: *mut IUriBuilder, pwzNewValue: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetPassword.unwrap_unchecked())(This, pwzNewValue) } // widl C wrapper
+#[inline] // gen:0e478ffc8838
+pub unsafe fn IUriBuilder_SetPath(This: *mut IUriBuilder, pwzNewValue: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetPath.unwrap_unchecked())(This, pwzNewValue) } // widl C wrapper
+#[inline] // gen:03baeaa9905d
+pub unsafe fn IUriBuilder_SetPort(This: *mut IUriBuilder, fHasPort: BOOL, dwNewValue: DWORD) -> HRESULT { ((*(*This).lpVtbl).SetPort.unwrap_unchecked())(This, fHasPort, dwNewValue) } // widl C wrapper
+#[inline] // gen:5392494f7ec2
+pub unsafe fn IUriBuilder_SetQuery(This: *mut IUriBuilder, pwzNewValue: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetQuery.unwrap_unchecked())(This, pwzNewValue) } // widl C wrapper
+#[inline] // gen:d2db865c2646
+pub unsafe fn IUriBuilder_SetSchemeName(This: *mut IUriBuilder, pwzNewValue: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetSchemeName.unwrap_unchecked())(This, pwzNewValue) } // widl C wrapper
+#[inline] // gen:972442c5a537
+pub unsafe fn IUriBuilder_SetUserName(This: *mut IUriBuilder, pwzNewValue: LPCWSTR) -> HRESULT { ((*(*This).lpVtbl).SetUserName.unwrap_unchecked())(This, pwzNewValue) } // widl C wrapper
+#[inline] // gen:3e352e2d2e80
+pub unsafe fn IUriContainer_GetIUri(This: *mut IUriContainer, ppIUri: *mut *mut IUri) -> HRESULT { ((*(*This).lpVtbl).GetIUri.unwrap_unchecked())(This, ppIUri) } // widl C wrapper
+#[inline] // gen:88f666d1f77f
+pub unsafe fn IUriContainer_Release(This: *mut IUriContainer) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:fe841f2f4159
+pub unsafe fn IUri_AddRef(This: *mut IUri) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:848c40d1d661
+pub unsafe fn IUri_GetAuthority(This: *mut IUri, pbstrAuthority: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetAuthority.unwrap_unchecked())(This, pbstrAuthority) } // widl C wrapper
+#[inline] // gen:8e7cae2fa6c9
+pub unsafe fn IUri_GetDisplayUri(This: *mut IUri, pbstrDisplayString: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetDisplayUri.unwrap_unchecked())(This, pbstrDisplayString) } // widl C wrapper
+#[inline] // gen:44de9411b1b9
+pub unsafe fn IUri_GetFragment(This: *mut IUri, pbstrFragment: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetFragment.unwrap_unchecked())(This, pbstrFragment) } // widl C wrapper
+#[inline] // gen:77c3e441deeb
+pub unsafe fn IUri_GetHost(This: *mut IUri, pbstrHost: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetHost.unwrap_unchecked())(This, pbstrHost) } // widl C wrapper
+#[inline] // gen:2695eb511ea3
+pub unsafe fn IUri_GetPassword(This: *mut IUri, pbstrPassword: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetPassword.unwrap_unchecked())(This, pbstrPassword) } // widl C wrapper
+#[inline] // gen:dcc179c8cfbc
+pub unsafe fn IUri_GetPath(This: *mut IUri, pbstrPath: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetPath.unwrap_unchecked())(This, pbstrPath) } // widl C wrapper
+#[inline] // gen:c54ed94b9d9f
+pub unsafe fn IUri_GetPort(This: *mut IUri, pdwPort: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetPort.unwrap_unchecked())(This, pdwPort) } // widl C wrapper
+#[inline] // gen:4c27253bc110
+pub unsafe fn IUri_GetPropertyBSTR(This: *mut IUri, uriProp: Uri_PROPERTY, pbstrProperty: *mut BSTR, dwFlags: DWORD) -> HRESULT { ((*(*This).lpVtbl).GetPropertyBSTR.unwrap_unchecked())(This, uriProp, pbstrProperty, dwFlags) } // widl C wrapper
+#[inline] // gen:ca5b975cf478
+pub unsafe fn IUri_GetQuery(This: *mut IUri, pbstrQuery: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetQuery.unwrap_unchecked())(This, pbstrQuery) } // widl C wrapper
+#[inline] // gen:aa77d834f652
+pub unsafe fn IUri_GetScheme(This: *mut IUri, pdwScheme: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetScheme.unwrap_unchecked())(This, pdwScheme) } // widl C wrapper
+#[inline] // gen:2601027ccabf
+pub unsafe fn IUri_GetSchemeName(This: *mut IUri, pbstrSchemeName: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetSchemeName.unwrap_unchecked())(This, pbstrSchemeName) } // widl C wrapper
+#[inline] // gen:fbed48ed85fb
+pub unsafe fn IUri_GetUserName(This: *mut IUri, pbstrUserName: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).GetUserName.unwrap_unchecked())(This, pbstrUserName) } // widl C wrapper
+#[inline] // gen:72c5c7a6a516
+pub unsafe fn IUri_HasProperty(This: *mut IUri, uriProp: Uri_PROPERTY, pfHasProperty: *mut BOOL) -> HRESULT { ((*(*This).lpVtbl).HasProperty.unwrap_unchecked())(This, uriProp, pfHasProperty) } // widl C wrapper
+#[inline] // gen:4facdd692b5a
+pub unsafe fn IUri_IsEqual(This: *mut IUri, pUri: *mut IUri, pfEqual: *mut BOOL) -> HRESULT { ((*(*This).lpVtbl).IsEqual.unwrap_unchecked())(This, pUri, pfEqual) } // widl C wrapper
+#[inline] // gen:599d481a5021
+pub unsafe fn IUri_Release(This: *mut IUri) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:65122ad3bf35
+pub unsafe fn IVariantChangeType_ChangeType(This: *mut IVariantChangeType, pvarDst: *mut VARIANT, pvarSrc: *mut VARIANT, lcid: LCID, vtNew: VARTYPE) -> HRESULT { ((*(*This).lpVtbl).ChangeType.unwrap_unchecked())(This, pvarDst, pvarSrc, lcid, vtNew) } // widl C wrapper
+#[inline] // gen:e766a391ce52
+pub unsafe fn IVariantChangeType_Release(This: *mut IVariantChangeType) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:4997da618fd5
+pub unsafe fn IViewObjectEx_GetViewStatus(This: *mut IViewObjectEx, pdwStatus: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).GetViewStatus.unwrap_unchecked())(This, pdwStatus) } // widl C wrapper
+#[inline] // gen:bf1c9aed76a9
+pub unsafe fn IViewObjectEx_Release(This: *mut IViewObjectEx) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:8d77b3d109c5
+pub unsafe fn IViewObjectEx_SetAdvise(This: *mut IViewObjectEx, aspects: DWORD, advf: DWORD, pAdvSink: *mut IAdviseSink) -> HRESULT { ((*(*This).lpVtbl).SetAdvise.unwrap_unchecked())(This, aspects, advf, pAdvSink) } // widl C wrapper
+#[inline] // gen:df135258ff82
+pub unsafe fn IWebBrowser2_QueryInterface(This: *mut IWebBrowser2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:c6aa105d55e3
+pub unsafe fn IWebBrowser2_Quit(This: *mut IWebBrowser2) -> HRESULT { ((*(*This).lpVtbl).Quit.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:3a80db585fc4
+pub unsafe fn IWebBrowser2_Release(This: *mut IWebBrowser2) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:fbccf4625e3d
+pub unsafe fn IWebBrowser2_put_Visible(This: *mut IWebBrowser2, Value: VARIANT_BOOL) -> HRESULT { ((*(*This).lpVtbl).put_Visible.unwrap_unchecked())(This, Value) } // widl C wrapper
+#[inline] // gen:1771bf57c00f
+pub unsafe fn IWebBrowserPriv2IE9_NavigateWithBindCtx2(This: *mut IWebBrowserPriv2IE9, uri: *mut IUri, flags: *mut VARIANT, target_frame: *mut VARIANT, post_data: *mut VARIANT, headers: *mut VARIANT, bind_ctx: *mut IBindCtx, url_fragment: LPOLESTR, unused: DWORD) -> HRESULT { ((*(*This).lpVtbl).NavigateWithBindCtx2.unwrap_unchecked())(This, uri, flags, target_frame, post_data, headers, bind_ctx, url_fragment, unused) } // widl C wrapper
+#[inline] // gen:988660c35218
+pub unsafe fn IWebBrowserPriv2IE9_Release(This: *mut IWebBrowserPriv2IE9) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:1e5a662e643b
+pub unsafe fn IWebBrowserPriv_NavigateWithBindCtx(This: *mut IWebBrowserPriv, uri: *mut VARIANT, flags: *mut VARIANT, target_frame: *mut VARIANT, post_data: *mut VARIANT, headers: *mut VARIANT, bind_ctx: *mut IBindCtx, url_fragment: LPOLESTR) -> HRESULT { ((*(*This).lpVtbl).NavigateWithBindCtx.unwrap_unchecked())(This, uri, flags, target_frame, post_data, headers, bind_ctx, url_fragment) } // widl C wrapper
+#[inline] // gen:bf23da57654f
+pub unsafe fn IWebBrowserPriv_Release(This: *mut IWebBrowserPriv) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:2e7ebfbf5fc7
+pub unsafe fn IWinInetHttpInfo_QueryInfo(This: *mut IWinInetHttpInfo, dwOption: DWORD, pBuffer: LPVOID, pcbBuf: *mut DWORD, pdwFlags: *mut DWORD, pdwReserved: *mut DWORD) -> HRESULT { ((*(*This).lpVtbl).QueryInfo.unwrap_unchecked())(This, dwOption, pBuffer, pcbBuf, pdwFlags, pdwReserved) } // widl C wrapper
+#[inline] // gen:6c0ce2c127a9
+pub unsafe fn IWinInetHttpInfo_Release(This: *mut IWinInetHttpInfo) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:b306b4c9ea62
+pub unsafe fn IWindowForBindingUI_QueryInterface(This: *mut IWindowForBindingUI, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+pub const LOCALE_NEUTRAL: DWORD = ((((((((0x0) as USHORT)) as DWORD) << 16) | ((((((((((0x00) as USHORT)) as c_int) << 10) | ((((0x00) as USHORT)) as c_int))) as USHORT)) as DWORD))) as DWORD); // gen:a7635abb06b7
+pub const LOCALE_SYSTEM_DEFAULT: DWORD = ((((((((0x0) as USHORT)) as DWORD) << 16) | ((((((((((0x02) as USHORT)) as c_int) << 10) | ((((0x00) as USHORT)) as c_int))) as USHORT)) as DWORD))) as DWORD); // gen:2e6e0be784d6
+pub const LOCALE_USER_DEFAULT: DWORD = ((((((((0x0) as USHORT)) as DWORD) << 16) | ((((((((((0x01) as USHORT)) as c_int) << 10) | ((((0x00) as USHORT)) as c_int))) as USHORT)) as DWORD))) as DWORD); // gen:2d64a44f0c5a
+pub const MK_E_SYNTAX: HRESULT = ((0x800401E4u32) as HRESULT); // gen:6cdf4aa23f4b
+pub const OLE_E_NOCONNECTION: HRESULT = ((0x80040004u32) as HRESULT); // gen:9741f7f85ff6
+pub type REFIID = *const IID; // gen:c79168ffaea6
+pub const REGDB_E_CLASSNOTREG: HRESULT = ((0x80040154u32) as HRESULT); // gen:b3928eb86c06
+pub const RT_HTML: ULONG_PTR = ((((23) as WORD)) as ULONG_PTR); // gen:c409c01ccd23
+pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
+pub const VARIANT_FALSE: VARIANT_BOOL = 0x0usize as VARIANT_BOOL; // gen:80e3b4c527b0
+pub const VARIANT_TRUE: VARIANT_BOOL = 0xffffusize as VARIANT_BOOL; // gen:80f078b25726
+pub use crate::{MAKELPARAM, MAKEWPARAM, V_ARRAY, V_BOOL, V_BSTR, V_BSTRREF, V_DISPATCH, V_ERROR, V_I2, V_I4, V_R4, V_R8, V_UINT, V_UNKNOWN, V_VT, isalnumW, isdigitW, isspaceW, max, memicmpW, min, strcatW, strchrW, strcmpW, strcmpiW, strcpyW, strncmpW, strncmpiW, strrchrW, strstrW, strtolW, strtoulW};
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
@@ -154,6 +1049,212 @@ macro_rules! NS_SUCCEEDED {
 }
 #[allow(unused_imports)]
 pub(crate) use NS_SUCCEEDED;
+// dll/win32/mshtml/htmlevent.h:95: header-inline `get_doc_event` // gen:136934082aab
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn get_doc_event(doc: *mut HTMLDocument, eid: eventid_t, var: *mut VARIANT) -> HRESULT {
+    get_node_event(&mut (*(*doc).doc_node).node, eid, var)
+}
+// dll/win32/mshtml/htmlevent.h:85: header-inline `get_node_event` // gen:4eb2054d7a09
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn get_node_event(node: *mut HTMLDOMNode, eid: eventid_t, var: *mut VARIANT) -> HRESULT {
+    get_event_handler(&mut (*node).event_target, eid, var)
+}
+// dll/win32/mshtml/mshtml_private.h:1185: header-inline `heap_strdupA` // gen:b1791d7d3e73
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn heap_strdupA(str: *const char) -> *mut char {
+    let mut ret: *mut char = core::ptr::null_mut();
+
+    if !str.is_null() {
+        let size: DWORD = (strlen(str) + 1) as DWORD;
+
+        ret = heap_alloc(size) as *mut char;
+        if !ret.is_null() {
+            memcpy(ret, str, size as usize);
+        }
+    }
+
+    ret
+}
+// dll/win32/mshtml/mshtml_private.h:1201: header-inline `heap_strdupAtoW` // gen:a8e6bcf03845
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn heap_strdupAtoW(str: *const char) -> WCHAR {
+    let mut ret: LPWSTR = core::ptr::null_mut();
+
+    if !str.is_null() {
+        let len: DWORD = MultiByteToWideChar(CP_ACP, 0, str, -1, core::ptr::null_mut(), 0);
+        ret = heap_alloc((len as usize) * core::mem::size_of::<WCHAR>()) as LPWSTR;
+        if !ret.is_null() {
+            MultiByteToWideChar(CP_ACP, 0, str, -1, ret, len);
+        }
+    }
+
+    ret
+}
+// dll/win32/mshtml/mshtml_private.h:1231: header-inline `heap_strdupUtoW` // gen:29899ff2013b
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn heap_strdupUtoW(str: *const char) -> *mut WCHAR {
+    let mut ret: *mut WCHAR = core::ptr::null_mut();
+
+    if !str.is_null() {
+        let len: size_t = MultiByteToWideChar(CP_UTF8, 0, str, -1, core::ptr::null_mut(), 0) as size_t;
+        ret = heap_alloc(len * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+        if !ret.is_null() {
+            MultiByteToWideChar(CP_UTF8, 0, str, -1, ret, len as DWORD);
+        }
+    }
+
+    ret
+}
+// dll/win32/mshtml/mshtml_private.h:1153: header-inline `heap_strdupW` // gen:5fb4fd412859
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn heap_strdupW(str: LPCWSTR) -> LPWSTR {
+    let mut ret: LPWSTR = core::ptr::null_mut();
+
+    if !str.is_null() {
+        let size: DWORD = ((strlenW(str) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
+
+        ret = heap_alloc(size as usize) as LPWSTR;
+        if !ret.is_null() {
+            memcpy(ret, str, size as usize);
+        }
+    }
+
+    ret
+}
+// dll/win32/mshtml/mshtml_private.h:1217: header-inline `heap_strdupWtoA` // gen:c446f6267eee
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn heap_strdupWtoA(str: LPCWSTR) -> *mut char {
+    let mut ret: *mut char = core::ptr::null_mut();
+
+    if !str.is_null() {
+        let size: DWORD = WideCharToMultiByte(CP_ACP, 0, str, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut());
+        ret = heap_alloc(size as usize) as *mut char;
+        if !ret.is_null() {
+            WideCharToMultiByte(CP_ACP, 0, str, -1, ret, size, core::ptr::null_mut(), core::ptr::null_mut());
+        }
+    }
+
+    ret
+}
+// dll/win32/mshtml/mshtml_private.h:1247: header-inline `heap_strdupWtoU` // gen:015b5d56feae
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn heap_strdupWtoU(str: *const WCHAR) -> *mut char {
+    let mut ret: *mut char = core::ptr::null_mut();
+
+    if !str.is_null() {
+        let size: size_t = WideCharToMultiByte(CP_UTF8, 0, str, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut()) as size_t;
+        ret = heap_alloc(size) as *mut char;
+        if !ret.is_null() {
+            WideCharToMultiByte(CP_UTF8, 0, str, -1, ret, size as DWORD, core::ptr::null_mut(), core::ptr::null_mut());
+        }
+    }
+
+    ret
+}
+// dll/win32/mshtml/mshtml_private.h:1169: header-inline `heap_strndupW` // gen:12b8f0014688
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn heap_strndupW(str: LPCWSTR, len: unsigned) -> LPWSTR {
+    let mut ret: LPWSTR = core::ptr::null_mut();
+
+    if !str.is_null() {
+        ret = heap_alloc(((len as usize) + 1) * core::mem::size_of::<WCHAR>()) as LPWSTR;
+        if !ret.is_null() {
+            memcpy(ret, str, (len as usize) * core::mem::size_of::<WCHAR>());
+            *ret.add(len as usize) = 0;
+        }
+    }
+
+    ret
+}
+// dll/win32/mshtml/mshtml_private.h:1261: header-inline `heap_strndupWtoU` // gen:a87a7b66f232
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn heap_strndupWtoU(str: LPCWSTR, len: unsigned) -> *mut char {
+    let mut ret: *mut char = core::ptr::null_mut();
+
+    if !str.is_null() && len != 0 {
+        let size: DWORD = WideCharToMultiByte(CP_UTF8, 0, str, len, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut());
+        ret = heap_alloc((size as usize) + 1) as *mut char;
+        if !ret.is_null() {
+            WideCharToMultiByte(CP_UTF8, 0, str, len, ret, size, core::ptr::null_mut(), core::ptr::null_mut());
+            *ret.add(size as usize) = '\0';
+        }
+    }
+
+    ret
+}
+// dll/win32/mshtml/mshtml_private.h:589: header-inline `htmldoc_addref` // gen:ef0cb7738230
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn htmldoc_addref(This: *mut HTMLDocument) -> ULONG {
+    IUnknown_AddRef((*This).unk_impl)
+}
+// dll/win32/mshtml/mshtml_private.h:584: header-inline `htmldoc_query_interface` // gen:58713e5464f7
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn htmldoc_query_interface(This: *mut HTMLDocument, riid: REFIID, ppv: *mut *mut void) -> HRESULT {
+    IUnknown_QueryInterface((*This).unk_impl, riid, ppv)
+}
+// dll/win32/mshtml/mshtml_private.h:594: header-inline `htmldoc_release` // gen:2af2d1f282b1
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn htmldoc_release(This: *mut HTMLDocument) -> ULONG {
+    IUnknown_Release((*This).unk_impl)
+}
+// dll/win32/mshtml/mshtml_private.h:713: header-inline `node_addref` // gen:ebf50711d617
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn node_addref(node: *mut HTMLDOMNode) {
+    IHTMLDOMNode_AddRef(&mut (*node).IHTMLDOMNode_iface);
+}
+// dll/win32/mshtml/mshtml_private.h:718: header-inline `node_release` // gen:8a8039b20bd3
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn node_release(node: *mut HTMLDOMNode) {
+    IHTMLDOMNode_Release(&mut (*node).IHTMLDOMNode_iface);
+}
+// dll/win32/mshtml/mshtml_private.h:897: header-inline `return_nsstr_variant` // gen:196280462d2b
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn return_nsstr_variant(nsres: nsresult, nsstr: *mut nsAString, p: *mut VARIANT) -> HRESULT {
+    V_VT!(p) = VT_BSTR;
+    return_nsstr(nsres, nsstr, &mut V_BSTR!(p))
+}
+// dll/win32/mshtml/htmlevent.h:90: header-inline `set_doc_event` // gen:a88c337009f5
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn set_doc_event(doc: *mut HTMLDocument, eid: eventid_t, var: *mut VARIANT) -> HRESULT {
+    set_node_event(&mut (*(*doc).doc_node).node, eid, var)
+}
+// dll/win32/mshtml/htmlevent.h:80: header-inline `set_node_event` // gen:c061d1ec7d9f
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn set_node_event(node: *mut HTMLDOMNode, eid: eventid_t, var: *mut VARIANT) -> HRESULT {
+    set_event_handler(&mut (*node).event_target, eid, var)
+}
+// dll/win32/mshtml/mshtml_private.h:1278: header-inline `windowref_addref` // gen:5d16f519346f
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn windowref_addref(r#ref: *mut windowref_t) {
+    InterlockedIncrement(&mut (*r#ref).ref_);
+}
+// dll/win32/mshtml/mshtml_private.h:1283: header-inline `windowref_release` // gen:5c0fa876bc20
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn windowref_release(r#ref: *mut windowref_t) {
+    if InterlockedDecrement(&mut (*r#ref).ref_) == 0 {
+        heap_free(r#ref as *mut void);
+    }
+}
 // ==== end port macros ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
