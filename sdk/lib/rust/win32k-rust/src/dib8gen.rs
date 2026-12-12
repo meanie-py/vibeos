@@ -81,7 +81,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -156,7 +156,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         PatternY = PatternY.wrapping_add(1);
@@ -203,7 +203,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -278,7 +278,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         PatternY = PatternY.wrapping_add(1);
@@ -327,7 +327,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 for _ in 0..CenterCount {
@@ -402,7 +402,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 PatternY = PatternY.wrapping_add(1);
@@ -448,7 +448,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 for _ in 0..CenterCount {
@@ -523,7 +523,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 let PatternYWasZero = 0 == PatternY;
@@ -572,7 +572,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 for _ in 0..CenterCount {
@@ -647,7 +647,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 PatternY = PatternY.wrapping_add(1);
@@ -693,7 +693,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 for _ in 0..CenterCount {
@@ -768,7 +768,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 let PatternYWasZero = 0 == PatternY;
@@ -818,7 +818,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -893,7 +893,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         PatternY = PatternY.wrapping_add(1);
@@ -922,7 +922,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                         for _ in 0..LeftCount {
                             Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
                             Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                             PatternX = PatternX.wrapping_add(1);
                             if (*(*BltInfo).PatternSurface).sizlBitmap.cx <= PatternX {
@@ -931,18 +931,18 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
                             Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
                             Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
                             Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
                             Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                             Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                             PatternX = PatternX.wrapping_add(1);
@@ -972,7 +972,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                         for _ in 0..RightCount {
                             Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
                             Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                             PatternX = PatternX.wrapping_add(1);
                             if (*(*BltInfo).PatternSurface).sizlBitmap.cx <= PatternX {
@@ -981,7 +981,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         PatternY = PatternY.wrapping_add(1);
@@ -1018,7 +1018,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -1063,7 +1063,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         PatternY = PatternY.wrapping_add(1);
@@ -1099,7 +1099,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -1138,7 +1138,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 PatternY = PatternY.wrapping_add(1);
@@ -1186,7 +1186,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -1235,7 +1235,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -1270,7 +1270,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -1319,7 +1319,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -1355,7 +1355,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                                     SourcePixels = SourcePixels.wrapping_sub(1);
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 for _ in 0..CenterCount {
@@ -1403,7 +1403,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                                     SourcePixels = SourcePixels.wrapping_sub(1);
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -1436,7 +1436,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                                     SourcePixels = SourcePixels.wrapping_sub(1);
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 for _ in 0..CenterCount {
@@ -1484,7 +1484,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                                     SourcePixels = SourcePixels.wrapping_sub(1);
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -1519,7 +1519,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                                     SourcePixels = SourcePixels.wrapping_sub(1);
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 for _ in 0..CenterCount {
@@ -1567,7 +1567,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                                     SourcePixels = SourcePixels.wrapping_sub(1);
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -1600,7 +1600,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                                     SourcePixels = SourcePixels.wrapping_sub(1);
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 for _ in 0..CenterCount {
@@ -1648,7 +1648,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                                     SourcePixels = SourcePixels.wrapping_sub(1);
                                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                    DestPtr = DestPtr.wrapping_byte_add(1);
                                 }
 
                                 SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -1685,7 +1685,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -1734,7 +1734,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -1756,22 +1756,22 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                         for _ in 0..LeftCount {
                             Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
                             Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
                             Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
                             Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
                             Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                             DestPtr.write_unaligned((DIB_DoRop((*BltInfo).Rop4, DestPtr.read_unaligned(), Source, Pattern)));
 
@@ -1780,11 +1780,11 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                         for _ in 0..RightCount {
                             Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                            SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                            SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -1809,7 +1809,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -1828,7 +1828,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
 
                             (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -1851,7 +1851,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                 for _ in 0..LeftCount {
                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -1863,7 +1863,7 @@ unsafe fn DIB_8BPP_BitBlt_Generic(BltInfo: PBLTINFO) {
                 for _ in 0..RightCount {
                     (DestPtr as *mut u8).write_unaligned((DIB_DoRop((*BltInfo).Rop4, ((DestPtr as *mut u8).read_unaligned() as u32), Source, Pattern)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 DestBase = DestBase.wrapping_offset((*(*BltInfo).DestSurface).lDelta as isize);
@@ -1921,7 +1921,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -1970,7 +1970,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2005,7 +2005,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -2054,7 +2054,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2090,7 +2090,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -2138,7 +2138,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2171,7 +2171,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -2219,7 +2219,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -2254,7 +2254,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -2302,7 +2302,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2335,7 +2335,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -2383,7 +2383,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -2420,7 +2420,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -2469,7 +2469,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2491,22 +2491,22 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                 for _ in 0..LeftCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     DestPtr.write_unaligned((!(DestPtr.read_unaligned() | Source)));
 
@@ -2515,11 +2515,11 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                 for _ in 0..RightCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2544,7 +2544,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -2563,7 +2563,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2619,7 +2619,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -2668,7 +2668,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2703,7 +2703,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -2752,7 +2752,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2788,7 +2788,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -2836,7 +2836,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -2869,7 +2869,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -2917,7 +2917,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -2952,7 +2952,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -3000,7 +3000,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3033,7 +3033,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -3081,7 +3081,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -3118,7 +3118,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -3167,7 +3167,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3189,22 +3189,22 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                 for _ in 0..LeftCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     DestPtr.write_unaligned((!Source));
 
@@ -3213,11 +3213,11 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                 for _ in 0..RightCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3242,7 +3242,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -3261,7 +3261,7 @@ unsafe fn DIB_8BPP_BitBlt_NOTSRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((!(Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3317,7 +3317,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -3366,7 +3366,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3401,7 +3401,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -3450,7 +3450,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3486,7 +3486,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -3534,7 +3534,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3567,7 +3567,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -3615,7 +3615,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -3650,7 +3650,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -3698,7 +3698,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3731,7 +3731,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -3779,7 +3779,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -3816,7 +3816,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -3865,7 +3865,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3887,22 +3887,22 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                 for _ in 0..LeftCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     DestPtr.write_unaligned(((!DestPtr.read_unaligned()) & Source));
 
@@ -3911,11 +3911,11 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                 for _ in 0..RightCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3940,7 +3940,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -3959,7 +3959,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCERASE(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((!((DestPtr as *mut u8).read_unaligned() as u32)) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -3993,7 +3993,7 @@ unsafe fn DIB_8BPP_BitBlt_DSTINVERT(BltInfo: PBLTINFO) {
         for _ in 0..LeftCount {
             (DestPtr as *mut u8).write_unaligned((!((DestPtr as *mut u8).read_unaligned() as u32)) as u8);
 
-            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+            DestPtr = DestPtr.wrapping_byte_add(1);
         }
 
         for _ in 0..CenterCount {
@@ -4005,7 +4005,7 @@ unsafe fn DIB_8BPP_BitBlt_DSTINVERT(BltInfo: PBLTINFO) {
         for _ in 0..RightCount {
             (DestPtr as *mut u8).write_unaligned((!((DestPtr as *mut u8).read_unaligned() as u32)) as u8);
 
-            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+            DestPtr = DestPtr.wrapping_byte_add(1);
         }
 
         DestBase = DestBase.wrapping_offset((*(*BltInfo).DestSurface).lDelta as isize);
@@ -4049,7 +4049,7 @@ unsafe fn DIB_8BPP_BitBlt_PATINVERT(BltInfo: PBLTINFO) {
 
                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Pattern as u8 as u32)) as u8);
 
-                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                DestPtr = DestPtr.wrapping_byte_add(1);
             }
 
             for _ in 0..CenterCount {
@@ -4088,7 +4088,7 @@ unsafe fn DIB_8BPP_BitBlt_PATINVERT(BltInfo: PBLTINFO) {
 
                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Pattern as u8 as u32)) as u8);
 
-                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                DestPtr = DestPtr.wrapping_byte_add(1);
             }
 
             PatternY = PatternY.wrapping_add(1);
@@ -4112,7 +4112,7 @@ unsafe fn DIB_8BPP_BitBlt_PATINVERT(BltInfo: PBLTINFO) {
             for _ in 0..LeftCount {
                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Pattern as u8 as u32)) as u8);
 
-                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                DestPtr = DestPtr.wrapping_byte_add(1);
             }
 
             for _ in 0..CenterCount {
@@ -4124,7 +4124,7 @@ unsafe fn DIB_8BPP_BitBlt_PATINVERT(BltInfo: PBLTINFO) {
             for _ in 0..RightCount {
                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Pattern as u8 as u32)) as u8);
 
-                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                DestPtr = DestPtr.wrapping_byte_add(1);
             }
 
             DestBase = DestBase.wrapping_offset((*(*BltInfo).DestSurface).lDelta as isize);
@@ -4177,7 +4177,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -4226,7 +4226,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -4261,7 +4261,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -4310,7 +4310,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -4346,7 +4346,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -4394,7 +4394,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -4427,7 +4427,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -4475,7 +4475,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -4510,7 +4510,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -4558,7 +4558,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -4591,7 +4591,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -4639,7 +4639,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -4676,7 +4676,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -4725,7 +4725,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -4747,22 +4747,22 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                 for _ in 0..LeftCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     DestPtr.write_unaligned((DestPtr.read_unaligned() ^ Source));
 
@@ -4771,11 +4771,11 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                 for _ in 0..RightCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -4800,7 +4800,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -4819,7 +4819,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCINVERT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) ^ (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -4875,7 +4875,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -4924,7 +4924,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -4959,7 +4959,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -5008,7 +5008,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5044,7 +5044,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -5092,7 +5092,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5125,7 +5125,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -5173,7 +5173,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -5208,7 +5208,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -5256,7 +5256,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5289,7 +5289,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -5337,7 +5337,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -5374,7 +5374,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -5423,7 +5423,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5445,22 +5445,22 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                 for _ in 0..LeftCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     DestPtr.write_unaligned((DestPtr.read_unaligned() & Source));
 
@@ -5469,11 +5469,11 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                 for _ in 0..RightCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5498,7 +5498,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -5517,7 +5517,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCAND(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) & (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5577,7 +5577,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -5626,7 +5626,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5661,7 +5661,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -5710,7 +5710,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5746,7 +5746,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -5794,7 +5794,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5827,7 +5827,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -5875,7 +5875,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -5910,7 +5910,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -5958,7 +5958,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -5991,7 +5991,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -6039,7 +6039,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -6076,7 +6076,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -6125,7 +6125,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -6147,22 +6147,22 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                 for _ in 0..LeftCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     DestPtr.write_unaligned((DestPtr.read_unaligned() | (!Source)));
 
@@ -6171,11 +6171,11 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                 for _ in 0..RightCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -6200,7 +6200,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -6219,7 +6219,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGEPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32))) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -6288,7 +6288,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -6363,7 +6363,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -6410,7 +6410,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -6485,7 +6485,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -6534,7 +6534,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -6609,7 +6609,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             PatternY = PatternY.wrapping_add(1);
@@ -6655,7 +6655,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -6730,7 +6730,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             let PatternYWasZero = 0 == PatternY;
@@ -6779,7 +6779,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -6854,7 +6854,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             PatternY = PatternY.wrapping_add(1);
@@ -6900,7 +6900,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -6975,7 +6975,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             let PatternYWasZero = 0 == PatternY;
@@ -7025,7 +7025,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -7100,7 +7100,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -7129,7 +7129,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                     for _ in 0..LeftCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                         PatternX = PatternX.wrapping_add(1);
                         if (*(*BltInfo).PatternSurface).sizlBitmap.cx <= PatternX {
@@ -7138,18 +7138,18 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                         Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                         PatternX = PatternX.wrapping_add(1);
@@ -7179,7 +7179,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                     for _ in 0..RightCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                         PatternX = PatternX.wrapping_add(1);
                         if (*(*BltInfo).PatternSurface).sizlBitmap.cx <= PatternX {
@@ -7188,7 +7188,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -7225,7 +7225,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -7270,7 +7270,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -7322,7 +7322,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -7371,7 +7371,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -7406,7 +7406,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -7455,7 +7455,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -7491,7 +7491,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -7539,7 +7539,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -7572,7 +7572,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -7620,7 +7620,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -7655,7 +7655,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -7703,7 +7703,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -7736,7 +7736,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -7784,7 +7784,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -7821,7 +7821,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -7870,7 +7870,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -7892,22 +7892,22 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                     for _ in 0..LeftCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                         DestPtr.write_unaligned((Source & Pattern));
 
@@ -7916,11 +7916,11 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                     for _ in 0..RightCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -7945,7 +7945,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -7964,7 +7964,7 @@ unsafe fn DIB_8BPP_BitBlt_MERGECOPY(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32) & (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8021,7 +8021,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -8070,7 +8070,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8105,7 +8105,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -8154,7 +8154,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8226,7 +8226,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -8274,7 +8274,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8307,7 +8307,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -8355,7 +8355,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -8392,7 +8392,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -8441,7 +8441,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8463,22 +8463,22 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                 for _ in 0..LeftCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     DestPtr.write_unaligned((Source));
 
@@ -8487,11 +8487,11 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                 for _ in 0..RightCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8516,7 +8516,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -8535,7 +8535,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCCOPY(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned(((Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8591,7 +8591,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -8640,7 +8640,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8675,7 +8675,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -8724,7 +8724,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8760,7 +8760,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -8808,7 +8808,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -8841,7 +8841,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -8889,7 +8889,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -8924,7 +8924,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -8972,7 +8972,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -9005,7 +9005,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         for _ in 0..CenterCount {
@@ -9053,7 +9053,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
                             SourcePixels = SourcePixels.wrapping_sub(1);
                             (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                            DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                            DestPtr = DestPtr.wrapping_byte_add(1);
                         }
 
                         SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -9090,7 +9090,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -9139,7 +9139,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -9161,22 +9161,22 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                 for _ in 0..LeftCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
                     Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     DestPtr.write_unaligned((DestPtr.read_unaligned() | Source));
 
@@ -9185,11 +9185,11 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                 for _ in 0..RightCount {
                     Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                    SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                    SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -9214,7 +9214,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 for _ in 0..CenterCount {
@@ -9233,7 +9233,7 @@ unsafe fn DIB_8BPP_BitBlt_SRCPAINT(BltInfo: PBLTINFO) {
 
                     (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (Source as u8 as u32)) as u8);
 
-                    DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                    DestPtr = DestPtr.wrapping_byte_add(1);
                 }
 
                 SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -9281,7 +9281,7 @@ unsafe fn DIB_8BPP_BitBlt_PATCOPY(BltInfo: PBLTINFO) {
 
                 (DestPtr as *mut u8).write_unaligned(((Pattern as u8 as u32)) as u8);
 
-                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                DestPtr = DestPtr.wrapping_byte_add(1);
             }
 
             for _ in 0..CenterCount {
@@ -9320,7 +9320,7 @@ unsafe fn DIB_8BPP_BitBlt_PATCOPY(BltInfo: PBLTINFO) {
 
                 (DestPtr as *mut u8).write_unaligned(((Pattern as u8 as u32)) as u8);
 
-                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                DestPtr = DestPtr.wrapping_byte_add(1);
             }
 
             PatternY = PatternY.wrapping_add(1);
@@ -9341,7 +9341,7 @@ unsafe fn DIB_8BPP_BitBlt_PATCOPY(BltInfo: PBLTINFO) {
             for _ in 0..LeftCount {
                 (DestPtr as *mut u8).write_unaligned(((Pattern as u8 as u32)) as u8);
 
-                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                DestPtr = DestPtr.wrapping_byte_add(1);
             }
 
             for _ in 0..CenterCount {
@@ -9353,7 +9353,7 @@ unsafe fn DIB_8BPP_BitBlt_PATCOPY(BltInfo: PBLTINFO) {
             for _ in 0..RightCount {
                 (DestPtr as *mut u8).write_unaligned(((Pattern as u8 as u32)) as u8);
 
-                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                DestPtr = DestPtr.wrapping_byte_add(1);
             }
 
             DestBase = DestBase.wrapping_offset((*(*BltInfo).DestSurface).lDelta as isize);
@@ -9419,7 +9419,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -9494,7 +9494,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -9541,7 +9541,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -9616,7 +9616,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -9665,7 +9665,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -9740,7 +9740,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             PatternY = PatternY.wrapping_add(1);
@@ -9786,7 +9786,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -9861,7 +9861,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             let PatternYWasZero = 0 == PatternY;
@@ -9910,7 +9910,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -9985,7 +9985,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             PatternY = PatternY.wrapping_add(1);
@@ -10031,7 +10031,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -10106,7 +10106,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             let PatternYWasZero = 0 == PatternY;
@@ -10156,7 +10156,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -10231,7 +10231,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -10260,7 +10260,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                     for _ in 0..LeftCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                         PatternX = PatternX.wrapping_add(1);
                         if (*(*BltInfo).PatternSurface).sizlBitmap.cx <= PatternX {
@@ -10269,18 +10269,18 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                         Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                         PatternX = PatternX.wrapping_add(1);
@@ -10310,7 +10310,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                     for _ in 0..RightCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Pattern = DIB_GetSourceIndex((*BltInfo).PatternSurface, PatternX, PatternY);
                         PatternX = PatternX.wrapping_add(1);
                         if (*(*BltInfo).PatternSurface).sizlBitmap.cx <= PatternX {
@@ -10319,7 +10319,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -10356,7 +10356,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -10401,7 +10401,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     PatternY = PatternY.wrapping_add(1);
@@ -10453,7 +10453,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -10502,7 +10502,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -10537,7 +10537,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -10586,7 +10586,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -10622,7 +10622,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -10670,7 +10670,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -10703,7 +10703,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -10751,7 +10751,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -10786,7 +10786,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -10834,7 +10834,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -10867,7 +10867,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             for _ in 0..CenterCount {
@@ -10915,7 +10915,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
                                 SourcePixels = SourcePixels.wrapping_sub(1);
                                 (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                                DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                                DestPtr = DestPtr.wrapping_byte_add(1);
                             }
 
                             SourceBase = SourceBase.wrapping_offset(-((*(*BltInfo).SourceSurface).lDelta as isize));
@@ -10952,7 +10952,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -11001,7 +11001,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -11023,22 +11023,22 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                     for _ in 0..LeftCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 8;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 16;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
                         Source |= (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff) << 24;
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                         DestPtr.write_unaligned((DestPtr.read_unaligned() | (!Source) | Pattern));
 
@@ -11047,11 +11047,11 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                     for _ in 0..RightCount {
                         Source = (XLATEOBJ_iXlate((*BltInfo).XlateSourceToDest, ((SourcePtr as *const u16).read_unaligned() as u32).wrapping_add(((SourcePtr as *const u8).wrapping_add(2).read_unaligned() as u32) << 16)) & 0xff);
-                        SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;
+                        SourcePtr = SourcePtr.wrapping_byte_add(3);
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);
@@ -11076,7 +11076,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     for _ in 0..CenterCount {
@@ -11095,7 +11095,7 @@ unsafe fn DIB_8BPP_BitBlt_PATPAINT(BltInfo: PBLTINFO) {
 
                         (DestPtr as *mut u8).write_unaligned((((DestPtr as *mut u8).read_unaligned() as u32) | (!(Source as u8 as u32)) | (Pattern as u8 as u32)) as u8);
 
-                        DestPtr = (DestPtr as *mut u8).wrapping_add(1) as *mut u32;
+                        DestPtr = DestPtr.wrapping_byte_add(1);
                     }
 
                     SourceBase = SourceBase.wrapping_offset((*(*BltInfo).SourceSurface).lDelta as isize);

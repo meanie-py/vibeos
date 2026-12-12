@@ -173,7 +173,7 @@ mod tests {
         }
     }
 
-    const GUARD: usize = 64;
+    const ARENA_GUARD_BYTES: usize = 64;
 
     fn bits(format: u32) -> usize {
         [0, 1, 4, 8, 16, 24, 32][format as usize]
@@ -232,15 +232,15 @@ mod tests {
 
     fn rand_case(r: &mut Rng, bpp: u32, rop: u32) -> Case {
         let dfmt = match bpp { 8 => BMF_8BPP, 16 => BMF_16BPP, _ => BMF_32BPP };
-        let dest = Geo::new(r, dfmt, GUARD);
-        let mut end = dest.offset + dest.size() + GUARD;
+        let dest = Geo::new(r, dfmt, ARENA_GUARD_BYTES);
+        let mut end = dest.offset + dest.size() + ARENA_GUARD_BYTES;
         let shared = r.below(4) == 0;
         let source = if shared {
             None
         } else {
             let fmt = 1 + r.below(6);
             let g = Geo::new(r, fmt, end);
-            end = g.offset + g.size() + GUARD;
+            end = g.offset + g.size() + ARENA_GUARD_BYTES;
             Some(g)
         };
         let pattern = if r.below(2) == 0 {
@@ -249,7 +249,7 @@ mod tests {
             g.cx = 1 + r.below(9) as i32;
             g.cy = 1 + r.below(9) as i32;
             g.delta = ((g.cx as usize * bits(fmt) + 31) / 32) * 4;
-            end = g.offset + g.size() + GUARD;
+            end = g.offset + g.size() + ARENA_GUARD_BYTES;
             Some(g)
         } else {
             None

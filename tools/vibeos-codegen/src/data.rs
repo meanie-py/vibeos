@@ -204,14 +204,16 @@ pub fn w32k_napi(svc32: &str, svc64: &str, fail: &str) -> Result<String, String>
         let services = w32k_services(src, file, width == "64")?;
         let n = services.len();
         writeln!(out, "\n#[cfg(target_pointer_width = \"{width}\")]\nmod tables {{\n    use super::*;\n").unwrap();
-        writeln!(out, "    pub const W32K_SYSCALL_COUNT: usize = {n};\n").unwrap();
+        // Named per width: one name with two values reads as a contradiction to the
+        // constant scanners, which do not evaluate the cfg.
+        writeln!(out, "    pub const W32K_SYSCALL_COUNT_{width}: usize = {n};\n").unwrap();
         out.push_str("    extern \"system\" {\n");
         for (name, argc) in &services {
             let args = vec!["_: usize"; *argc].join(", ");
             writeln!(out, "        fn Nt{name}({args});").unwrap();
         }
         out.push_str("    }\n\n    #[no_mangle]\n");
-        writeln!(out, "    pub static mut Win32kSSPT: [u8; W32K_SYSCALL_COUNT] = [").unwrap();
+        writeln!(out, "    pub static mut Win32kSSPT: [u8; W32K_SYSCALL_COUNT_{width}] = [").unwrap();
         for (name, argc) in &services {
             if argc * 8 > 255 {
                 return Err(format!("{name}: argument byte count overflows Win32kSSPT"));
@@ -219,7 +221,7 @@ pub fn w32k_napi(svc32: &str, svc64: &str, fail: &str) -> Result<String, String>
             writeln!(out, "        ({argc} * core::mem::size_of::<usize>()) as u8,").unwrap();
         }
         out.push_str("    ];\n\n    #[no_mangle]\n");
-        writeln!(out, "    pub static mut Win32kServiceTable: W32K_SERVICE_TABLE<W32K_SYSCALL_COUNT> = W32K_SERVICE_TABLE {{\n        Base: [").unwrap();
+        writeln!(out, "    pub static mut Win32kServiceTable: W32K_SERVICE_TABLE<W32K_SYSCALL_COUNT_{width}> = W32K_SERVICE_TABLE {{\n        Base: [").unwrap();
         for (name, _) in &services {
             writeln!(out, "            Nt{name} as SSDTEntry,").unwrap();
         }
@@ -229,7 +231,7 @@ pub fn w32k_napi(svc32: &str, svc64: &str, fail: &str) -> Result<String, String>
             writeln!(out, "            {v},").unwrap();
         }
         out.push_str("        ],\n    };\n\n    #[no_mangle]\n");
-        writeln!(out, "    pub static mut Win32kNumberOfSysCalls: u32 = W32K_SYSCALL_COUNT as u32;\n}}").unwrap();
+        writeln!(out, "    pub static mut Win32kNumberOfSysCalls: u32 = W32K_SYSCALL_COUNT_{width} as u32;\n}}").unwrap();
     }
     out.push_str("\npub use tables::*;\n");
     Ok(out)
@@ -448,7 +450,7 @@ mod tests {
         let fail = "#define W32KFAIL_A 0\n#define W32KFAIL_Dbg -1\n#define W32KFAIL_Wide 1\n";
         let out = w32k_napi(s32, s64, fail).unwrap();
         let t32 = &out[out.find("target_pointer_width = \"32\"").unwrap()..out.find("target_pointer_width = \"64\"").unwrap()];
-        assert!(t32.contains("W32K_SYSCALL_COUNT: usize = 2;"));
+        assert!(t32.contains("W32K_SYSCALL_COUNT_32: usize = 2;"));
         assert!(t32.contains("fn NtDbg(_: usize, _: usize);") && !t32.contains("NtWide"));
         assert!(t32.contains("FailureValue: [\n            0,\n            -1,\n"));
         assert!(w32k_napi("SVC_(B, 1)\n", s64, fail).unwrap_err().contains("W32KFAIL_B"));

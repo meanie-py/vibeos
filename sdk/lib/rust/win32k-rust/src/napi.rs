@@ -23,7 +23,7 @@ pub struct W32K_SERVICE_TABLE<const N: usize> {
 mod tables {
     use super::*;
 
-    pub const W32K_SYSCALL_COUNT: usize = 740;
+    pub const W32K_SYSCALL_COUNT_32: usize = 740;
 
     extern "system" {
         fn NtGdiAbortDoc(_: usize);
@@ -769,7 +769,7 @@ mod tables {
     }
 
     #[no_mangle]
-    pub static mut Win32kSSPT: [u8; W32K_SYSCALL_COUNT] = [
+    pub static mut Win32kSSPT: [u8; W32K_SYSCALL_COUNT_32] = [
         (1 * core::mem::size_of::<usize>()) as u8,
         (1 * core::mem::size_of::<usize>()) as u8,
         (6 * core::mem::size_of::<usize>()) as u8,
@@ -1513,7 +1513,7 @@ mod tables {
     ];
 
     #[no_mangle]
-    pub static mut Win32kServiceTable: W32K_SERVICE_TABLE<W32K_SYSCALL_COUNT> = W32K_SERVICE_TABLE {
+    pub static mut Win32kServiceTable: W32K_SERVICE_TABLE<W32K_SYSCALL_COUNT_32> = W32K_SERVICE_TABLE {
         Base: [
             NtGdiAbortDoc as SSDTEntry,
             NtGdiAbortPath as SSDTEntry,
@@ -3001,14 +3001,14 @@ mod tables {
     };
 
     #[no_mangle]
-    pub static mut Win32kNumberOfSysCalls: u32 = W32K_SYSCALL_COUNT as u32;
+    pub static mut Win32kNumberOfSysCalls: u32 = W32K_SYSCALL_COUNT_32 as u32;
 }
 
 #[cfg(target_pointer_width = "64")]
 mod tables {
     use super::*;
 
-    pub const W32K_SYSCALL_COUNT: usize = 743;
+    pub const W32K_SYSCALL_COUNT_64: usize = 743;
 
     extern "system" {
         fn NtUserGetThreadState(_: usize);
@@ -3757,7 +3757,7 @@ mod tables {
     }
 
     #[no_mangle]
-    pub static mut Win32kSSPT: [u8; W32K_SYSCALL_COUNT] = [
+    pub static mut Win32kSSPT: [u8; W32K_SYSCALL_COUNT_64] = [
         (1 * core::mem::size_of::<usize>()) as u8,
         (5 * core::mem::size_of::<usize>()) as u8,
         (2 * core::mem::size_of::<usize>()) as u8,
@@ -4504,7 +4504,7 @@ mod tables {
     ];
 
     #[no_mangle]
-    pub static mut Win32kServiceTable: W32K_SERVICE_TABLE<W32K_SYSCALL_COUNT> = W32K_SERVICE_TABLE {
+    pub static mut Win32kServiceTable: W32K_SERVICE_TABLE<W32K_SYSCALL_COUNT_64> = W32K_SERVICE_TABLE {
         Base: [
             NtUserGetThreadState as SSDTEntry,
             NtUserPeekMessage as SSDTEntry,
@@ -5998,7 +5998,7 @@ mod tables {
     };
 
     #[no_mangle]
-    pub static mut Win32kNumberOfSysCalls: u32 = W32K_SYSCALL_COUNT as u32;
+    pub static mut Win32kNumberOfSysCalls: u32 = W32K_SYSCALL_COUNT_64 as u32;
 }
 
 pub use tables::*;

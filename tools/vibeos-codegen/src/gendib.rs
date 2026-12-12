@@ -249,7 +249,7 @@ fn get_source(o: &mut Out, bpp: u32, r: &RopInfo, flags: u32, sbpp: u32, shift: 
     if sbpp <= 16 {
         o.line("SourcePixels = SourcePixels.wrapping_sub(1);");
     } else if sbpp == 24 {
-        o.line("SourcePtr = (SourcePtr as *mut u8).wrapping_add(3) as *mut u32;");
+        o.line("SourcePtr = SourcePtr.wrapping_byte_add(3);");
     }
 }
 
@@ -306,7 +306,7 @@ fn single_pixel(o: &mut Out, bpp: u32, r: &RopInfo, flags: u32, sbpp: u32) {
     }
     o.line(&format!("{};", operation(bpp, r, 16)));
     o.line("");
-    o.line(&format!("DestPtr = (DestPtr as *mut u8).wrapping_add({}) as *mut u32;", bpp / 8));
+    o.line(&format!("DestPtr = DestPtr.wrapping_byte_add({});", bpp / 8));
 }
 
 /// CreateBitCase: one fully specialised pass over the destination rectangle.
