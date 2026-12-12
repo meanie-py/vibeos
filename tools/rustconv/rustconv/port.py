@@ -48,6 +48,7 @@ from . import (
     bitfield_inits,
     c2rust_debug_fold,
     c_pod,
+    cmp_polarity,
     cohab_stub,
     crate_integrate,
     dead_regions,
@@ -7197,6 +7198,7 @@ def stage_integrate(stem: str) -> None:
         text = path.read_text()
         new, fixes = pointer_depth.repair(text, decls, ptr_types, ptr_targets)
         new, not_fixed, not_refused = logical_not.repair(new, decls)
+        new, pol_fixed, pol_refused = cmp_polarity.repair(new, decls)
         # C indexes a trailing `T Arr[1]` past its declared length; Rust's bounds check on the
         # bindgen `[T; 1]` panics instead (pciidex's resource walk, on the PIIX3's second
         # descriptor, was the --ata-stack boot's first Rust panic).
@@ -7212,6 +7214,15 @@ def stage_integrate(stem: str) -> None:
         for f in not_refused:
             print(
                 f"integrate: {path.stem}::{f} has `!(x) ==/!= 0` and its C uses `~`: check by hand"
+            )
+        for f in pol_fixed:
+            print(
+                f"integrate: {path.stem}::{f} comparator tested for the opposite of the C, flipped"
+            )
+        for f in pol_refused:
+            print(
+                f"integrate: {path.stem}::{f} comparator polarity disagrees with the C: "
+                "check by hand"
             )
     variadic, variadic_refused = _variadic_twins(state, crate, stem)
     changed += bool(variadic)
@@ -11291,6 +11302,12 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
     ]
     for line in falls:
         print(f"check: match arm falls through where the C jumps -- {line}")
+    # `!wcscmp(a, b)` (equal) bought as `wcscmp(a, b) != 0`: msxml3's xpath_is_axis_name
+    # matched every axis name but the right one. integrate flips what it can decide.
+    for f in sorted(_crate_dir(state).glob("src/**/*.rs")):
+        _, pfix, pref = cmp_polarity.repair(f.read_text(errors="replace"), decls)
+        for h in pfix + pref:
+            print(f"check: comparator tests the opposite of the C -- {f.relative_to(REPO)} {h}")
     for r in result.values():
         r["loop_skips"] = len(stuck)
         r["union_reslots"] = len(reslots)

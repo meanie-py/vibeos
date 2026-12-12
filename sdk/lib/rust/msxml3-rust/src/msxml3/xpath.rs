@@ -1,5 +1,13 @@
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
-use ntdll_sys::nt::*;
+use crate::prelude::*;
+
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct C2RustUnnamed_17 {
+    pub name: *const WCHAR,
+    pub type_0: xpath_type,
+}
+
 pub static RUSTCONV_WSTR_007DF2855BFC: [u16; 4] = [0x0061u16, 0x006E, 0x0064, 0x0000];
 pub static RUSTCONV_WSTR_03407BB93EAC: [u16; 6] = [0x0024u16, 0x006E, 0x006F, 0x0074, 0x0024, 0x0000];
 pub static RUSTCONV_WSTR_03C602A9F6CE: [u16; 3] = [0x0026u16, 0x0026, 0x0000];
@@ -202,21 +210,19 @@ pub const NODE_TEST_ALL: i32 = 3;
 pub const NODE_TEST_NAME: i32 = 4;
 
 pub const NODE_TYPE_NODE: i32 = 0;
-pub const NODE_TYPE_COMMENT: i32 = NODE_COMMENT;
-pub const NODE_TYPE_TEXT: i32 = NODE_TEXT;
-pub const NODE_TYPE_PI: i32 = NODE_PROCESSING_INSTRUCTION;
-pub const NODE_TYPE_ELEMENT: i32 = NODE_ELEMENT;
-pub const NODE_TYPE_ATTRIBUTE: i32 = NODE_ATTRIBUTE;
-pub const NODE_TYPE_CDATA: i32 = NODE_CDATA_SECTION;
+pub const NODE_TYPE_COMMENT: i32 = (NODE_COMMENT) as i32;
+pub const NODE_TYPE_TEXT: i32 = (NODE_TEXT) as i32;
+pub const NODE_TYPE_PI: i32 = (NODE_PROCESSING_INSTRUCTION) as i32;
+pub const NODE_TYPE_ELEMENT: i32 = (NODE_ELEMENT) as i32;
+pub const NODE_TYPE_ATTRIBUTE: i32 = (NODE_ATTRIBUTE) as i32;
+pub const NODE_TYPE_CDATA: i32 = (NODE_CDATA_SECTION) as i32;
 
-#[repr(C)]
-pub struct xpath_parser_context {
-    _opaque: [u8; 0],
-}
+// struct xpath_parser_context: forward-declared at xpath.c:126/192; defined below.
 
 pub type xpath_function_ptr = Option<unsafe extern "C" fn(ctxt: *mut xpath_parser_context, nargs: i32)>;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_function {
     pub name: *mut WCHAR,
     pub uri: *mut WCHAR,
@@ -224,6 +230,7 @@ pub struct xpath_function {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_context {
     pub root: *mut domnode,
     pub node: *mut domnode,
@@ -240,6 +247,7 @@ pub struct xpath_context {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_context_functions {
     pub entries: *mut xpath_function,
     pub count: usize,
@@ -281,6 +289,7 @@ pub type xpath_nodeset_merge_function = Option<
 >;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_step_op {
     pub op: i32,
     pub ch1: i32,
@@ -295,6 +304,7 @@ pub struct xpath_step_op {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_comp_expr {
     pub steps: xpath_comp_expr_steps,
     pub last: i32,
@@ -302,6 +312,7 @@ pub struct xpath_comp_expr {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_comp_expr_steps {
     pub count: usize,
     pub capacity: usize,
@@ -309,7 +320,8 @@ pub struct xpath_comp_expr_steps {
 }
 
 #[repr(C)]
-pub struct xpath_parser_context_full {
+#[derive(Copy, Clone)]
+pub struct xpath_parser_context {
     pub cur: *const WCHAR,
     pub base: *const WCHAR,
     pub error: i32,
@@ -322,6 +334,7 @@ pub struct xpath_parser_context_full {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_parser_context_stack {
     pub count: usize,
     pub capacity: usize,
@@ -329,15 +342,18 @@ pub struct xpath_parser_context_stack {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_parser_context_namespaces {
     pub count: usize,
     pub capacity: usize,
     pub nodes: *mut *mut domnode,
 }
 
-pub type xpath_function = Option<unsafe extern "C" fn(ctxt: *mut xpath_parser_context, nargs: i32)>;
+// C: `typedef void (*xpath_function)(...)` (xpath.c:534) -- the same type as
+// xpath_function_ptr, and a name C keeps apart from `struct xpath_function` but Rust cannot.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xpath_qname {
     pub prefix: *mut WCHAR,
     pub name: *mut WCHAR,
@@ -363,8 +379,8 @@ unsafe extern "C" fn xpath_get_parent(node: *const domnode) -> *mut domnode {
 }
 
 unsafe extern "C" fn xpath_isinf(val: f64) -> i32 {
-    if isinf(val) != 0 {
-        if val > 0 {
+    if isinf!(val) != 0 {
+        if val > 0.0 {
             1
         } else {
             -1
@@ -428,7 +444,7 @@ unsafe extern "C" fn xpath_debug_dump_object(cur: *const xpath_object, depth: i3
                 _ => {
                     if (*cur).floatval.is_nan() {
                         MESSAGE!("NaN\n");
-                    } else if (*cur).floatval == 0 {
+                    } else if (*cur).floatval == 0.0 {
                         /* Omit sign for negative zero. */
                         MESSAGE!("0\n");
                     } else {
@@ -457,7 +473,7 @@ unsafe extern "C" fn xpath_debug_dump_step_op(comp: *const xpath_comp_expr, idx:
 
     let mut finish_needed = false;
 
-    match (*op).op as u32 {
+    match ((*op).op as u32) as i32 {
         XPATH_OP_END => {
             wine_dbg_printf(b"END\0".as_ptr() as *const i8);
         }
@@ -470,14 +486,14 @@ unsafe extern "C" fn xpath_debug_dump_step_op(comp: *const xpath_comp_expr, idx:
         XPATH_OP_EQUAL | XPATH_OP_IEQUAL => {
             wine_dbg_printf(
                 b"%sEQUAL %s\0".as_ptr() as *const i8,
-                if (*op).op as u32 == XPATH_OP_IEQUAL { b"I\0".as_ptr() } else { b"\0".as_ptr() } as *const i8,
+                if (*op).op as u32 == (XPATH_OP_IEQUAL as u32) { b"I\0".as_ptr() } else { b"\0".as_ptr() } as *const i8,
                 if (*op).value != 0 { b"=\0".as_ptr() } else { b"!=\0".as_ptr() } as *const i8,
             );
         }
         XPATH_OP_CMP | XPATH_OP_ICMP => {
             wine_dbg_printf(
                 b"%sCMP %s\0".as_ptr() as *const i8,
-                if (*op).op as u32 == XPATH_OP_ICMP { b"I\0".as_ptr() } else { b"\0".as_ptr() } as *const i8,
+                if (*op).op as u32 == (XPATH_OP_ICMP as u32) { b"I\0".as_ptr() } else { b"\0".as_ptr() } as *const i8,
                 if (*op).value != 0 { b"<\0".as_ptr() } else { b">\0".as_ptr() } as *const i8,
             );
             if (*op).value2 == 0 {
@@ -526,7 +542,7 @@ unsafe extern "C" fn xpath_debug_dump_step_op(comp: *const xpath_comp_expr, idx:
             let name = (*op).value5 as *const u16;
 
             wine_dbg_printf(b"COLLECT\0".as_ptr() as *const i8);
-            match axis {
+            match (axis) as i32 {
                 AXIS_ANCESTOR => { wine_dbg_printf(b" 'ancestor' \0".as_ptr() as *const i8); }
                 AXIS_ANCESTOR_OR_SELF => { wine_dbg_printf(b" 'ancestor-or-self' \0".as_ptr() as *const i8); }
                 AXIS_ATTRIBUTE => { wine_dbg_printf(b" 'attribute' \0".as_ptr() as *const i8); }
@@ -543,7 +559,7 @@ unsafe extern "C" fn xpath_debug_dump_step_op(comp: *const xpath_comp_expr, idx:
                 AXIS_UNDEFINED => { wine_dbg_printf(b" 'undefined' \0".as_ptr() as *const i8); }
                 _ => {}
             }
-            match test {
+            match (test) as i32 {
                 NODE_TEST_NONE => { wine_dbg_printf(b"'none' \0".as_ptr() as *const i8); }
                 NODE_TEST_TYPE => { wine_dbg_printf(b"'type' \0".as_ptr() as *const i8); }
                 NODE_TEST_PI => { wine_dbg_printf(b"'PI' \0".as_ptr() as *const i8); }
@@ -551,7 +567,7 @@ unsafe extern "C" fn xpath_debug_dump_step_op(comp: *const xpath_comp_expr, idx:
                 NODE_TEST_NAME => { wine_dbg_printf(b"'name' \0".as_ptr() as *const i8); }
                 _ => {}
             }
-            match ty {
+            match (ty) as i32 {
                 NODE_TYPE_NODE => { wine_dbg_printf(b"'node' \0".as_ptr() as *const i8); }
                 NODE_TYPE_COMMENT => { wine_dbg_printf(b"'comment' \0".as_ptr() as *const i8); }
                 NODE_TYPE_TEXT => { wine_dbg_printf(b"'text' \0".as_ptr() as *const i8); }
@@ -626,7 +642,7 @@ unsafe extern "C" fn xpath_debug_dump_comp_expr(comp: *const xpath_comp_expr, de
 }
 
 unsafe extern "C" fn xpath_parser_context_set_error(ctxt: *mut xpath_parser_context, error: i32) {
-    if (*ctxt).error == XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 == XPATH_EXPRESSION_OK {
         (*ctxt).error = error;
     }
 }
@@ -639,10 +655,10 @@ unsafe extern "C" fn xpath_calloc(
     let mut ret: *mut ::core::ffi::c_void = ::core::ptr::null_mut();
 
     if {
-        ret = calloc(count, size);
+        ret = calloc((count) as _, (size) as _);
         ret.is_null()
     } {
-        xpath_parser_context_set_error(ctxt, XPATH_MEMORY_ERROR);
+        xpath_parser_context_set_error(ctxt, (XPATH_MEMORY_ERROR) as i32);
     }
 
     ret
@@ -656,7 +672,7 @@ unsafe extern "C" fn xpath_malloc(
 
     ret = malloc(size);
     if ret.is_null() {
-        xpath_parser_context_set_error(ctxt, XPATH_MEMORY_ERROR);
+        xpath_parser_context_set_error(ctxt, (XPATH_MEMORY_ERROR) as i32);
     }
 
     ret
@@ -671,7 +687,7 @@ unsafe extern "C" fn xpath_array_reserve(
     let ret: bool = array_reserve(elements, capacity, count, size);
 
     if !ret {
-        xpath_parser_context_set_error(ctxt, XPATH_MEMORY_ERROR);
+        xpath_parser_context_set_error(ctxt, (XPATH_MEMORY_ERROR) as i32);
     }
 
     return ret;
@@ -714,7 +730,7 @@ unsafe extern "C" fn xpath_pop_value(ctxt: *mut xpath_parser_context) -> *mut xp
 
 unsafe extern "C" fn xpath_push_value(ctxt: *mut xpath_parser_context, value: *mut xpath_object) {
     if value.is_null() {
-        return xpath_parser_context_set_error(ctxt, XPATH_MEMORY_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_MEMORY_ERROR) as i32);
     }
     if xpath_array_reserve(
         ctxt,
@@ -749,7 +765,7 @@ unsafe extern "C" fn xpath_create_parser_context(
 
     ret = calloc(
         1,
-        core::mem::size_of::<xpath_parser_context>(),
+        (core::mem::size_of::<xpath_parser_context>()) as _,
     ) as *mut xpath_parser_context;
     if ret.is_null() {
         return core::ptr::null_mut::<xpath_parser_context>();
@@ -878,7 +894,7 @@ unsafe extern "C" fn xpath_push_long_step(
         return false;
     }
 
-    (*step).op = op;
+    (*step).op = (op) as i32;
     (*step).ch1 = last;
     (*step).ch2 = -1;
     (*step).value = value;
@@ -908,7 +924,7 @@ unsafe extern "C" fn xpath_push_full_step(
         return false;
     }
 
-    (*step).op = op;
+    (*step).op = (op) as i32;
     (*step).ch1 = ch1;
     (*step).ch2 = ch2;
     (*step).value = value;
@@ -930,7 +946,7 @@ unsafe extern "C" fn xpath_push_leave_step(
     if step.is_null() {
         return;
     }
-    (*step).op = op;
+    (*step).op = (op) as i32;
     (*step).ch1 = -1;
     (*step).ch2 = -1;
     (*step).value = value;
@@ -945,7 +961,7 @@ unsafe extern "C" fn xpath_push_unary_step(ctxt: *mut xpath_parser_context, op: 
         return;
     }
 
-    (*step).op = op;
+    (*step).op = (op) as i32;
     (*step).ch1 = ch;
     (*step).value = value;
     (*step).value2 = value2;
@@ -964,7 +980,7 @@ unsafe extern "C" fn xpath_push_binary_step(
     if step.is_null() {
         return;
     }
-    (*step).op = op;
+    (*step).op = (op) as i32;
     (*step).ch1 = ch1;
     (*step).ch2 = ch2;
     (*step).value = value;
@@ -1041,47 +1057,47 @@ unsafe extern "C" fn is_ascii_letter(c: WCHAR) -> bool {
 }
 
 unsafe extern "C" fn xpath_is_axis_name(name: *const WCHAR) -> xpath_axis {
-    if wcscmp(name, RUSTCONV_WSTR_4EFD2FC3C7FC.as_ptr()) != 0 {
-        return AXIS_ANCESTOR;
+    if wcscmp(name, RUSTCONV_WSTR_4EFD2FC3C7FC.as_ptr()) == 0 {
+        return (AXIS_ANCESTOR) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_210D38BE0062.as_ptr()) != 0 {
-        return AXIS_ANCESTOR_OR_SELF;
+    if wcscmp(name, RUSTCONV_WSTR_210D38BE0062.as_ptr()) == 0 {
+        return (AXIS_ANCESTOR_OR_SELF) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_CD845AB7758B.as_ptr()) != 0 {
-        return AXIS_ATTRIBUTE;
+    if wcscmp(name, RUSTCONV_WSTR_CD845AB7758B.as_ptr()) == 0 {
+        return (AXIS_ATTRIBUTE) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_0C6777DBF67E.as_ptr()) != 0 {
-        return AXIS_CHILD;
+    if wcscmp(name, RUSTCONV_WSTR_0C6777DBF67E.as_ptr()) == 0 {
+        return (AXIS_CHILD) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_799535663EB8.as_ptr()) != 0 {
-        return AXIS_DESCENDANT;
+    if wcscmp(name, RUSTCONV_WSTR_799535663EB8.as_ptr()) == 0 {
+        return (AXIS_DESCENDANT) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_A0E234D43A30.as_ptr()) != 0 {
-        return AXIS_DESCENDANT_OR_SELF;
+    if wcscmp(name, RUSTCONV_WSTR_A0E234D43A30.as_ptr()) == 0 {
+        return (AXIS_DESCENDANT_OR_SELF) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_BFCE38A0D4A0.as_ptr()) != 0 {
-        return AXIS_FOLLOWING;
+    if wcscmp(name, RUSTCONV_WSTR_BFCE38A0D4A0.as_ptr()) == 0 {
+        return AXIS_FOLLOWING as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_D23AEC86BEE2.as_ptr()) != 0 {
-        return AXIS_FOLLOWING_SIBLING;
+    if wcscmp(name, RUSTCONV_WSTR_D23AEC86BEE2.as_ptr()) == 0 {
+        return (AXIS_FOLLOWING_SIBLING) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_34CC81353560.as_ptr()) != 0 {
-        return AXIS_NAMESPACE;
+    if wcscmp(name, RUSTCONV_WSTR_34CC81353560.as_ptr()) == 0 {
+        return (AXIS_NAMESPACE) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_EE967FDB95CB.as_ptr()) != 0 {
-        return AXIS_PARENT;
+    if wcscmp(name, RUSTCONV_WSTR_EE967FDB95CB.as_ptr()) == 0 {
+        return (AXIS_PARENT) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_D4E921823F38.as_ptr()) != 0 {
-        return AXIS_PRECEDING;
+    if wcscmp(name, RUSTCONV_WSTR_D4E921823F38.as_ptr()) == 0 {
+        return (AXIS_PRECEDING) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_C70514B214BC.as_ptr()) != 0 {
-        return AXIS_PRECEDING_SIBLING;
+    if wcscmp(name, RUSTCONV_WSTR_C70514B214BC.as_ptr()) == 0 {
+        return (AXIS_PRECEDING_SIBLING) as xpath_axis;
     }
-    if wcscmp(name, RUSTCONV_WSTR_DDA0301496C5.as_ptr()) != 0 {
-        return AXIS_SELF;
+    if wcscmp(name, RUSTCONV_WSTR_DDA0301496C5.as_ptr()) == 0 {
+        return (AXIS_SELF) as xpath_axis;
     }
 
-    AXIS_UNDEFINED
+    (AXIS_UNDEFINED as u32)
 }
 
 unsafe extern "C" fn is_char(c: WCHAR) -> bool {
@@ -1129,7 +1145,7 @@ unsafe extern "C" fn xpath_compile_nodetest(
 
     if name.is_null() && *(*ctxt).cur as i32 == '*' as i32 {
         xpath_parse_next(ctxt);
-        *test = NODE_TEST_ALL;
+        *test = (NODE_TEST_ALL as u32);
         return core::ptr::null_mut();
     }
 
@@ -1137,7 +1153,7 @@ unsafe extern "C" fn xpath_compile_nodetest(
         name = xpath_parse_nc_name(ctxt);
     }
     if name.is_null() {
-        xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+        xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
         return core::ptr::null_mut();
     }
 
@@ -1148,23 +1164,23 @@ unsafe extern "C" fn xpath_compile_nodetest(
          * NodeType or PI search
          */
         if wcscmp(name, RUSTCONV_WSTR_ACE171ABF32A.as_ptr()) == 0 {
-            *type_ = NODE_TYPE_COMMENT;
+            *type_ = (NODE_TYPE_COMMENT) as u32;
         } else if wcscmp(name, RUSTCONV_WSTR_8628E621E2C8.as_ptr()) == 0 {
-            *type_ = NODE_TYPE_NODE;
+            *type_ = (NODE_TYPE_NODE as u32);
         } else if wcscmp(name, RUSTCONV_WSTR_0497C5B3FD67.as_ptr()) == 0 {
-            *type_ = NODE_TYPE_PI;
+            *type_ = (NODE_TYPE_PI) as u32;
         } else if wcscmp(name, RUSTCONV_WSTR_E2B44273047F.as_ptr()) == 0 {
-            *type_ = NODE_TYPE_TEXT;
+            *type_ = (NODE_TYPE_TEXT) as u32;
         } else {
             free(name as *mut core::ffi::c_void);
-            xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+            xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
             return core::ptr::null_mut();
         }
 
-        *test = NODE_TEST_TYPE;
+        *test = (NODE_TEST_TYPE as u32);
 
         xpath_parse_skipspaces(ctxt);
-        if *type_ == NODE_TYPE_PI {
+        if *type_ == (NODE_TYPE_PI) as u32 {
             /*
              * Specific case: search a PI by name.
              */
@@ -1173,36 +1189,36 @@ unsafe extern "C" fn xpath_compile_nodetest(
             if *(*ctxt).cur as i32 != ')' as i32 {
                 name = xpath_parse_literal(ctxt);
                 if name.is_null() {
-                    xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+                    xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
                     return core::ptr::null_mut();
                 }
-                *test = NODE_TEST_PI;
+                *test = (NODE_TEST_PI as u32);
                 xpath_parse_skipspaces(ctxt);
             }
         }
         if *(*ctxt).cur as i32 != ')' as i32 {
             free(name as *mut core::ffi::c_void);
-            xpath_parser_context_set_error(ctxt, XPATH_UNCLOSED_ERROR);
+            xpath_parser_context_set_error(ctxt, (XPATH_UNCLOSED_ERROR) as i32);
             return core::ptr::null_mut();
         }
         xpath_parse_next(ctxt);
         return name;
     }
 
-    *test = NODE_TEST_NAME;
+    *test = (NODE_TEST_NAME as u32);
     if !blanks && *(*ctxt).cur as i32 == ':' as i32 {
         xpath_parse_next(ctxt);
 
         *prefix = name;
 
         if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_E8A4B2EE7EDE.as_ptr()) {
-            *test = NODE_TEST_ALL;
+            *test = (NODE_TEST_ALL as u32);
             return core::ptr::null_mut();
         }
 
         name = xpath_parse_nc_name(ctxt);
         if name.is_null() {
-            xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+            xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
             return core::ptr::null_mut();
         }
     }
@@ -1211,14 +1227,14 @@ unsafe extern "C" fn xpath_compile_nodetest(
 }
 
 unsafe extern "C" fn xpath_compile_step(ctxt: *mut xpath_parser_context) {
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
     xpath_parse_skipspaces(ctxt);
     if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_77ECA80E282A.as_ptr()) {
         xpath_parse_skipspaces(ctxt);
-        xpath_push_long_step(ctxt, XPATH_OP_COLLECT, AXIS_PARENT, NODE_TEST_TYPE, NODE_TYPE_NODE, core::ptr::null_mut(), core::ptr::null_mut());
+        xpath_push_long_step(ctxt, (XPATH_OP_COLLECT) as xpath_op, AXIS_PARENT, NODE_TEST_TYPE, NODE_TYPE_NODE, core::ptr::null_mut(), core::ptr::null_mut());
     } else if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_C245AFF91259.as_ptr()) {
         xpath_parse_skipspaces(ctxt);
     } else {
@@ -1230,7 +1246,7 @@ unsafe extern "C" fn xpath_compile_step(ctxt: *mut xpath_parser_context) {
         let mut op1: i32;
 
         if *(*ctxt).cur == '*' as WCHAR {
-            axis = AXIS_CHILD;
+            axis = (AXIS_CHILD) as xpath_axis;
         } else {
             name = xpath_parse_nc_name(ctxt);
             if !name.is_null() {
@@ -1241,19 +1257,19 @@ unsafe extern "C" fn xpath_compile_step(ctxt: *mut xpath_parser_context) {
                         free(name as *mut core::ffi::c_void);
                         name = core::ptr::null_mut();
                     } else {
-                        axis = AXIS_CHILD;
+                        axis = (AXIS_CHILD) as xpath_axis;
                     }
                 } else {
-                    axis = AXIS_CHILD;
+                    axis = (AXIS_CHILD) as xpath_axis;
                 }
             } else if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_C31425B44A7E.as_ptr()) {
-                axis = AXIS_ATTRIBUTE;
+                axis = (AXIS_ATTRIBUTE) as xpath_axis;
             } else {
-                axis = AXIS_CHILD;
+                axis = (AXIS_CHILD) as xpath_axis;
             }
         }
 
-        if (*ctxt).error != XPATH_EXPRESSION_OK {
+        if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
             free(name as *mut core::ffi::c_void);
             return;
         }
@@ -1273,12 +1289,12 @@ unsafe extern "C" fn xpath_compile_step(ctxt: *mut xpath_parser_context) {
 
         if !xpath_push_full_step(
             ctxt,
-            XPATH_OP_COLLECT,
+            (XPATH_OP_COLLECT) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
-            axis,
-            test,
-            type_,
+            (axis) as i32,
+            (test) as i32,
+            (type_) as i32,
             prefix as *mut core::ffi::c_void,
             name as *mut core::ffi::c_void,
         ) {
@@ -1294,7 +1310,7 @@ unsafe extern "C" fn xpath_compile_relative_location_path(ctxt: *mut xpath_parse
         xpath_parse_skipspaces(ctxt);
         xpath_push_long_step(
             ctxt,
-            XPATH_OP_COLLECT,
+            (XPATH_OP_COLLECT) as xpath_op,
             AXIS_DESCENDANT_OR_SELF,
             NODE_TEST_TYPE,
             NODE_TYPE_NODE,
@@ -1305,7 +1321,7 @@ unsafe extern "C" fn xpath_compile_relative_location_path(ctxt: *mut xpath_parse
         xpath_parse_skipspaces(ctxt);
     }
     xpath_compile_step(ctxt);
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
@@ -1315,7 +1331,7 @@ unsafe extern "C" fn xpath_compile_relative_location_path(ctxt: *mut xpath_parse
             xpath_parse_skipspaces(ctxt);
             xpath_push_long_step(
                 ctxt,
-                XPATH_OP_COLLECT,
+                (XPATH_OP_COLLECT) as xpath_op,
                 AXIS_DESCENDANT_OR_SELF,
                 NODE_TEST_TYPE,
                 NODE_TYPE_NODE,
@@ -1341,7 +1357,7 @@ unsafe extern "C" fn xpath_compile_location_path(ctxt: *mut xpath_parser_context
                 xpath_parse_skipspaces(ctxt);
                 xpath_push_long_step(
                     ctxt,
-                    XPATH_OP_COLLECT,
+                    (XPATH_OP_COLLECT) as xpath_op,
                     AXIS_DESCENDANT_OR_SELF,
                     NODE_TEST_TYPE,
                     NODE_TYPE_NODE,
@@ -1362,7 +1378,7 @@ unsafe extern "C" fn xpath_compile_location_path(ctxt: *mut xpath_parser_context
                     xpath_compile_relative_location_path(ctxt);
                 }
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return;
             }
         }
@@ -1375,24 +1391,24 @@ unsafe extern "C" fn xpath_compile_variable_reference(ctxt: *mut xpath_parser_co
         name: core::ptr::null_mut::<WCHAR>(),
     };
 
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
     xpath_parse_skipspaces(ctxt);
     if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_DE6D696C194F.as_ptr()) {
-        return xpath_parser_context_set_error(ctxt, XPATH_VARIABLE_REF_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_VARIABLE_REF_ERROR) as i32);
     }
 
     xpath_parse_qname(ctxt, &raw mut name);
     if name.name.is_null() {
         xpath_free_qname(&raw mut name);
-        return xpath_parser_context_set_error(ctxt, XPATH_VARIABLE_REF_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_VARIABLE_REF_ERROR) as i32);
     }
     (*(*ctxt).comp).last = -1;
     if !xpath_push_long_step(
         ctxt,
-        XPATH_OP_VARIABLE,
+        (XPATH_OP_VARIABLE) as xpath_op,
         0,
         0,
         0,
@@ -1453,7 +1469,7 @@ unsafe extern "C" fn xpath_new_string(
     }
     (*ret).stringval = wcsdup(val as *const wchar_t) as *mut WCHAR;
     if (*ret).stringval.is_null() {
-        xpath_parser_context_set_error(ctxt, XPATH_MEMORY_ERROR);
+        xpath_parser_context_set_error(ctxt, (XPATH_MEMORY_ERROR) as i32);
         free(ret as *mut ::core::ffi::c_void);
         return ::core::ptr::null_mut::<xpath_object>();
     }
@@ -1567,7 +1583,7 @@ unsafe extern "C" fn xpath_new_nodeset(
         core::mem::size_of::<xpath_object>(),
     ) as *mut xpath_object;
     if ret.is_null() {
-        xpath_parser_context_set_error(ctxt, XPATH_MEMORY_ERROR);
+        xpath_parser_context_set_error(ctxt, (XPATH_MEMORY_ERROR) as i32);
         return core::ptr::null_mut();
     }
     (*ret).type_ = _XPATH_NODESET;
@@ -1662,13 +1678,13 @@ unsafe extern "C" fn xpath_compile_literal(ctxt: *mut xpath_parser_context) {
     lit = xpath_new_string(ctxt, ret);
     if xpath_push_long_step(
         ctxt,
-        XPATH_OP_VALUE,
-        XPATH_STRING,
+        (XPATH_OP_VALUE) as xpath_op,
+        (XPATH_STRING) as i32,
         0,
         0,
         lit as *mut core::ffi::c_void,
         core::ptr::null_mut(),
-    ) == 0
+    ) == false
     {
         xpath_object_release((*ctxt).context, lit);
     }
@@ -1683,7 +1699,7 @@ unsafe extern "C" fn xpath_compile_number(ctxt: *mut xpath_parser_context) {
     let mut ret: f64 = 0.0;
     let mut exponent: i32 = 0;
 
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
@@ -1691,13 +1707,13 @@ unsafe extern "C" fn xpath_compile_number(ctxt: *mut xpath_parser_context) {
         && (*(*ctxt).cur.offset(0) as (i32) < '0' as i32
             || *(*ctxt).cur.offset(0) as i32 > '9' as i32)
     {
-        return xpath_parser_context_set_error(ctxt, XPATH_NUMBER_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_NUMBER_ERROR) as i32);
     }
 
-    ret = 0;
+    ret = 0.0;
 
     while is_ascii_digit(*(*ctxt).cur) {
-        ret = ret * 10 + (*(*ctxt).cur as i32 - '0' as i32) as f64;
+        ret = ret * 10.0 + (*(*ctxt).cur as i32 - '0' as i32) as f64;
         ok = true;
         xpath_parse_next(ctxt);
     }
@@ -1705,11 +1721,11 @@ unsafe extern "C" fn xpath_compile_number(ctxt: *mut xpath_parser_context) {
         let mut v: i32;
         let mut frac: i32 = 0;
         let mut max: i32;
-        let mut fraction: f64 = 0;
+        let mut fraction: f64 = 0.0;
 
         xpath_parse_next(ctxt);
         if !is_ascii_digit(*(*ctxt).cur) && !ok {
-            return xpath_parser_context_set_error(ctxt, XPATH_NUMBER_ERROR);
+            return xpath_parser_context_set_error(ctxt, (XPATH_NUMBER_ERROR) as i32);
         }
 
         while *(*ctxt).cur as i32 == '0' as i32 {
@@ -1719,7 +1735,7 @@ unsafe extern "C" fn xpath_compile_number(ctxt: *mut xpath_parser_context) {
         max = frac + XPATH_MAX_FRAC;
         while is_ascii_digit(*(*ctxt).cur) && (frac < max) {
             v = (*(*ctxt).cur as i32 - '0' as i32);
-            fraction = fraction * 10 + v as f64;
+            fraction = fraction * 10.0 + v as f64;
             frac = frac + 1;
             xpath_parse_next(ctxt);
         }
@@ -1753,8 +1769,8 @@ unsafe extern "C" fn xpath_compile_number(ctxt: *mut xpath_parser_context) {
     num = xpath_new_number(ctxt, ret);
     if !xpath_push_long_step(
         ctxt,
-        XPATH_OP_VALUE,
-        _XPATH_NUMBER,
+        (XPATH_OP_VALUE) as xpath_op,
+        (_XPATH_NUMBER) as i32,
         0,
         0,
         num as *mut core::ffi::c_void,
@@ -1775,19 +1791,20 @@ unsafe extern "C" fn xpath_compile_function_call(ctxt: *mut xpath_parser_context
     xpath_parse_qname(ctxt, core::ptr::addr_of_mut!(name));
     if name.name.is_null() {
         xpath_free_qname(core::ptr::addr_of_mut!(name));
-        return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
     }
     xpath_parse_skipspaces(ctxt);
 
     if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_1A00F51F3029.as_ptr()) {
         xpath_free_qname(core::ptr::addr_of_mut!(name));
-        return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
     }
     xpath_parse_skipspaces(ctxt);
 
     /*
     * Optimization for count(): we don't need the node-set to be sorted.
     */
+    // cmp-polarity: inverted (C: `if (!name.prefix && !wcscmp(name.name, L"count")) sort = false;`)
     if !name.prefix.is_null() || wcscmp(name.name, RUSTCONV_WSTR_06F479563B37.as_ptr()) != 0 {
         // no-op: prefixed or non-count name keeps sort = true
     } else {
@@ -1799,13 +1816,13 @@ unsafe extern "C" fn xpath_compile_function_call(ctxt: *mut xpath_parser_context
             let op1: core::ffi::c_int = (*(*ctxt).comp).last;
             (*(*ctxt).comp).last = -1;
             xpath_compile_expr(ctxt, sort);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 xpath_free_qname(core::ptr::addr_of_mut!(name));
                 return;
             }
             xpath_push_binary_step(
                 ctxt,
-                XPATH_OP_ARG,
+                (XPATH_OP_ARG) as xpath_op,
                 op1,
                 (*(*ctxt).comp).last,
                 0,
@@ -1817,7 +1834,7 @@ unsafe extern "C" fn xpath_compile_function_call(ctxt: *mut xpath_parser_context
             }
             if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_32434DC5B0F7.as_ptr()) {
                 xpath_free_qname(core::ptr::addr_of_mut!(name));
-                return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+                return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
             }
             xpath_parse_skipspaces(ctxt);
         }
@@ -1825,7 +1842,7 @@ unsafe extern "C" fn xpath_compile_function_call(ctxt: *mut xpath_parser_context
 
     xpath_push_long_step(
         ctxt,
-        XPATH_OP_FUNCTION,
+        (XPATH_OP_FUNCTION) as xpath_op,
         nbargs,
         0,
         0,
@@ -1844,7 +1861,7 @@ unsafe extern "C" fn xpath_compile_primary_expr(ctxt: *mut xpath_parser_context)
         xpath_parse_skipspaces(ctxt);
         xpath_compile_expr(ctxt, true);
         if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_4F2D892D6AF4.as_ptr()) {
-            return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+            return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
         }
         xpath_parse_skipspaces(ctxt);
     } else if is_ascii_digit(*(*ctxt).cur)
@@ -1863,24 +1880,24 @@ unsafe extern "C" fn xpath_compile_predicate(ctxt: *mut xpath_parser_context, fi
 
     xpath_parse_skipspaces(ctxt);
     if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_2EA111B9F81F.as_ptr()) {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_PREDICATE_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_PREDICATE_ERROR) as i32);
     }
     xpath_parse_skipspaces(ctxt);
 
     (*(*ctxt).comp).last = -1;
     xpath_compile_expr(ctxt, filter);
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
     if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_F16013A12CB2.as_ptr()) {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_PREDICATE_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_PREDICATE_ERROR) as i32);
     }
 
     if filter {
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_FILTER,
+            (XPATH_OP_FILTER) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             0,
@@ -1889,7 +1906,7 @@ unsafe extern "C" fn xpath_compile_predicate(ctxt: *mut xpath_parser_context, fi
     } else {
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_PREDICATE,
+            (XPATH_OP_PREDICATE) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             0,
@@ -1975,7 +1992,7 @@ unsafe extern "C" fn xpath_compile_path_expr(mut ctxt: *mut xpath_parser_context
             let mut len: i32 = wcslen(name) as i32;
 
             while *(*ctxt).cur.offset(len as isize) != 0 {
-                if xml_is_space(*(*ctxt).cur.offset(len as isize)) == 0 {
+                if xml_is_space(*(*ctxt).cur.offset(len as isize)) == false {
                     break;
                 }
                 len += 1;
@@ -1987,7 +2004,7 @@ unsafe extern "C" fn xpath_compile_path_expr(mut ctxt: *mut xpath_parser_context
                 len += 1;
                 *(*ctxt).cur.offset(old as isize) as i32 == '(' as i32
             } {
-                location_path = xpath_is_nodetype(name) != 0;
+                location_path = xpath_is_nodetype(name) != false;
             }
 
             if *(*ctxt).cur.offset(len as isize) == 0 {
@@ -1999,19 +2016,19 @@ unsafe extern "C" fn xpath_compile_path_expr(mut ctxt: *mut xpath_parser_context
 
     if location_path {
         if *(*ctxt).cur as i32 == '/' as i32 {
-            xpath_push_leave_step(ctxt, XPATH_OP_ROOT, 0, 0);
+            xpath_push_leave_step(ctxt, (XPATH_OP_ROOT) as xpath_op, 0, 0);
         } else {
-            xpath_push_leave_step(ctxt, XPATH_OP_NODE, 0, 0);
+            xpath_push_leave_step(ctxt, (XPATH_OP_NODE) as xpath_op, 0, 0);
         }
         xpath_compile_location_path(ctxt);
     } else {
         xpath_compile_filter_expr(ctxt);
 
-        if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_46CDAD7D658B.as_ptr()) != 0 {
+        if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_46CDAD7D658B.as_ptr()) != false {
             xpath_parse_skipspaces(ctxt);
             xpath_push_long_step(
                 ctxt,
-                XPATH_OP_COLLECT,
+                (XPATH_OP_COLLECT) as xpath_op,
                 AXIS_DESCENDANT_OR_SELF,
                 NODE_TEST_TYPE,
                 NODE_TYPE_NODE,
@@ -2033,14 +2050,14 @@ unsafe extern "C" fn xpath_compile_union_expr(mut ctxt: *mut xpath_parser_contex
     while xpath_parse_cmp(ctxt, RUSTCONV_WSTR_041F8C928EFC.as_ptr()) {
         let mut op1: ::core::ffi::c_int = (*(*ctxt).comp).last;
 
-        xpath_push_leave_step(ctxt, XPATH_OP_NODE, 0, 0);
+        xpath_push_leave_step(ctxt, (XPATH_OP_NODE) as xpath_op, 0, 0);
 
         xpath_parse_skipspaces(ctxt);
         xpath_compile_path_expr(ctxt);
 
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_UNION,
+            (XPATH_OP_UNION) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             0,
@@ -2055,7 +2072,7 @@ unsafe extern "C" fn xpath_compile_unary_expr(ctxt: *mut xpath_parser_context) {
     let mut minus: core::ffi::c_int = 0;
 
     xpath_parse_skipspaces(ctxt);
-    while xpath_parse_cmp(ctxt, RUSTCONV_WSTR_28276425D458.as_ptr()) != 0 {
+    while xpath_parse_cmp(ctxt, RUSTCONV_WSTR_28276425D458.as_ptr()) != false {
         minus = 1 - minus;
         found = true;
         xpath_parse_skipspaces(ctxt);
@@ -2065,9 +2082,9 @@ unsafe extern "C" fn xpath_compile_unary_expr(ctxt: *mut xpath_parser_context) {
 
     if found {
         if minus != 0 {
-            xpath_push_unary_step(ctxt, XPATH_OP_PLUS, (*(*ctxt).comp).last, 2, 0);
+            xpath_push_unary_step(ctxt, (XPATH_OP_PLUS) as xpath_op, (*(*ctxt).comp).last, 2, 0);
         } else {
-            xpath_push_unary_step(ctxt, XPATH_OP_PLUS, (*(*ctxt).comp).last, 3, 0);
+            xpath_push_unary_step(ctxt, (XPATH_OP_PLUS) as xpath_op, (*(*ctxt).comp).last, 3, 0);
         }
     }
 }
@@ -2095,7 +2112,7 @@ unsafe extern "C" fn xpath_compile_multiplicative_expr(ctxt: *mut xpath_parser_c
         }
         xpath_parse_skipspaces(ctxt);
         xpath_compile_unary_expr(ctxt);
-        xpath_push_binary_step(ctxt, XPATH_OP_MULT, op1, (*(*ctxt).comp).last, op, 0);
+        xpath_push_binary_step(ctxt, (XPATH_OP_MULT) as xpath_op, op1, (*(*ctxt).comp).last, op, 0);
         xpath_parse_skipspaces(ctxt);
     }
 }
@@ -2117,7 +2134,7 @@ unsafe extern "C" fn xpath_compile_additive_expr(ctxt: *mut xpath_parser_context
         xpath_compile_multiplicative_expr(ctxt);
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_PLUS,
+            (XPATH_OP_PLUS) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             plus,
@@ -2147,7 +2164,7 @@ unsafe extern "C" fn xpath_compile_relational_expr(ctxt: *mut xpath_parser_conte
         xpath_compile_additive_expr(ctxt);
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_CMP,
+            (XPATH_OP_CMP) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             inf as ::core::ffi::c_int,
@@ -2174,7 +2191,7 @@ unsafe extern "C" fn xpath_compile_equality_expr(ctxt: *mut xpath_parser_context
         xpath_compile_relational_expr(ctxt);
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_EQUAL,
+            (XPATH_OP_EQUAL) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             eq as i32,
@@ -2194,7 +2211,7 @@ unsafe extern "C" fn xpath_compile_and_expr(ctxt: *mut xpath_parser_context) {
         xpath_compile_equality_expr(ctxt);
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_AND,
+            (XPATH_OP_AND) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             0,
@@ -2207,13 +2224,13 @@ unsafe extern "C" fn xpath_compile_and_expr(ctxt: *mut xpath_parser_context) {
 unsafe extern "C" fn xpath_compile_expr(ctxt: *mut xpath_parser_context, sort: bool) {
     let xpctxt: *mut xpath_context = (*ctxt).context;
 
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
     if !xpctxt.is_null() {
         if (*xpctxt).depth >= XPATH_MAX_RECURSION_DEPTH {
-            return xpath_parser_context_set_error(ctxt, XPATH_RECURSION_LIMIT_EXCEEDED);
+            return xpath_parser_context_set_error(ctxt, (XPATH_RECURSION_LIMIT_EXCEEDED) as i32);
         }
 
         (*xpctxt).depth += 10;
@@ -2228,7 +2245,7 @@ unsafe extern "C" fn xpath_compile_expr(ctxt: *mut xpath_parser_context, sort: b
         xpath_compile_and_expr(ctxt);
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_OR,
+            (XPATH_OP_OR) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             0,
@@ -2237,9 +2254,9 @@ unsafe extern "C" fn xpath_compile_expr(ctxt: *mut xpath_parser_context, sort: b
         xpath_parse_skipspaces(ctxt);
     }
 
-    if (*ctxt).error == XPATH_EXPRESSION_OK
+    if ((*ctxt).error) as u32 == XPATH_EXPRESSION_OK
         && sort
-        && ((*(*ctxt).comp).steps.values.offset((*(*ctxt).comp).last as isize)).op
+        && (*((*(*ctxt).comp).steps.values.offset((*(*ctxt).comp).last as isize))).op
             != XPATH_OP_VALUE
     {
         /* more ops could be optimized too */
@@ -2250,7 +2267,7 @@ unsafe extern "C" fn xpath_compile_expr(ctxt: *mut xpath_parser_context, sort: b
         */
         xpath_push_unary_step(
             ctxt,
-            XPATH_OP_SORT,
+            (XPATH_OP_SORT) as xpath_op,
             (*(*ctxt).comp).last,
             0,
             0,
@@ -2433,7 +2450,7 @@ unsafe extern "C" fn xpath_cast_string_to_boolean(val: *const WCHAR) -> i32 {
 }
 
 unsafe extern "C" fn xpath_cast_number_to_boolean(val: f64) -> i32 {
-    (!(isnan(val) != 0) && val != 0.0f64) as i32
+    (!(isnan!(val) != 0) && val != 0.0f64) as i32
 }
 
 unsafe extern "C" fn xpath_cast_nodeset_to_boolean(set: *mut xpath_nodeset) -> i32 {
@@ -2459,9 +2476,9 @@ unsafe extern "C" fn xpath_cast_nodeset_to_string(set: *mut xpath_nodeset) -> *m
     return xpath_cast_node_to_string(*(*set).nodes.offset(0 as isize));
 }
 
-unsafe extern "C" fn xpath_cast_nodeset_to_number(set: *mut xpath_nodeset) -> double {
+unsafe extern "C" fn xpath_cast_nodeset_to_number(set: *mut xpath_nodeset) -> f64 {
     let mut str: *mut WCHAR;
-    let mut ret: double;
+    let mut ret: f64;
 
     if set.is_null() {
         return NAN;
@@ -2512,12 +2529,12 @@ unsafe extern "C" fn xpath_builtin_check_stack(
     count: core::ffi::c_int,
 ) -> bool {
     if nargs != count {
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_ARITY);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_ARITY) as i32);
         return false;
     }
 
     if (*ctxt).stack.count < count as usize {
-        xpath_parser_context_set_error(ctxt, XPATH_STACK_ERROR);
+        xpath_parser_context_set_error(ctxt, (XPATH_STACK_ERROR) as i32);
         return false;
     }
 
@@ -2533,7 +2550,7 @@ unsafe extern "C" fn xpath_builtin_boolean(mut ctxt: *mut xpath_parser_context, 
 
     cur = xpath_pop_value(ctxt);
     if cur.is_null() {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
     }
 
     cur = xpath_convert_boolean(ctxt, cur);
@@ -2546,8 +2563,8 @@ unsafe extern "C" fn xpath_arg_cast_to_number(ctxt: *mut xpath_parser_context) {
     }
 }
 unsafe extern "C" fn xpath_check_type(ctxt: *mut xpath_parser_context, type_: i32) -> bool {
-    if (*ctxt).value.is_null() || (*(*ctxt).value).type_ != type_ {
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+    if (*ctxt).value.is_null() || (*(*ctxt).value).type_ != (type_) as u32 {
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
         return false;
     }
 
@@ -2559,7 +2576,7 @@ unsafe extern "C" fn xpath_value_flip_sign(ctxt: *mut xpath_parser_context) {
         return;
     }
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
     (*(*ctxt).value).floatval = -(*(*ctxt).value).floatval;
@@ -2585,12 +2602,12 @@ unsafe extern "C" fn xpath_sub_values(ctxt: *mut xpath_parser_context) {
     let mut arg: *mut xpath_object = xpath_pop_value(ctxt);
     let mut val: f64 = 0.0;
     if arg.is_null() {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
     }
     val = xpath_cast_to_number(arg);
     xpath_object_release((*ctxt).context, arg);
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
     (*(*ctxt).value).floatval -= val;
@@ -2601,12 +2618,12 @@ unsafe extern "C" fn xpath_mult_values(ctxt: *mut xpath_parser_context) {
     let mut val: f64 = 0.0;
     arg = xpath_pop_value(ctxt);
     if arg.is_null() {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
     }
     val = xpath_cast_to_number(arg);
     xpath_object_release((*ctxt).context, arg);
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
     (*(*ctxt).value).floatval *= val;
@@ -2615,13 +2632,13 @@ unsafe extern "C" fn xpath_mult_values(ctxt: *mut xpath_parser_context) {
 unsafe extern "C" fn xpath_div_values(ctxt: *mut xpath_parser_context) {
     let arg: *mut xpath_object = xpath_pop_value(ctxt);
     if arg.is_null() {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
     }
 
     let val: f64 = xpath_cast_to_number(arg);
     xpath_object_release((*ctxt).context, arg);
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
 
@@ -2631,18 +2648,18 @@ unsafe extern "C" fn xpath_div_values(ctxt: *mut xpath_parser_context) {
 unsafe extern "C" fn xpath_mod_values(ctxt: *mut xpath_parser_context) {
     let arg: *mut xpath_object = xpath_pop_value(ctxt);
     if arg.is_null() {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
     }
 
     let val: f64 = xpath_cast_to_number(arg);
     xpath_object_release((*ctxt).context, arg);
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
 
     let arg1: f64 = (*(*ctxt).value).floatval;
-    if val == 0 {
+    if val == 0.0 {
         (*(*ctxt).value).floatval = NAN;
     } else {
         (*(*ctxt).value).floatval = fmod(arg1, val);
@@ -2654,7 +2671,7 @@ unsafe extern "C" fn xpath_check_op_limit(ctxt: *mut xpath_parser_context, count
 
     if count > (*xpctxt).opLimit || (*xpctxt).opCount > (*xpctxt).opLimit.wrapping_sub(count) {
         (*xpctxt).opCount = (*xpctxt).opLimit;
-        xpath_parser_context_set_error(ctxt, XPATH_OP_LIMIT_EXCEEDED);
+        xpath_parser_context_set_error(ctxt, (XPATH_OP_LIMIT_EXCEEDED) as i32);
         return -1;
     }
 
@@ -2665,7 +2682,7 @@ unsafe extern "C" fn xpath_check_op_limit(ctxt: *mut xpath_parser_context, count
 unsafe extern "C" fn xpath_equal_number_values(arg1: f64, arg2: f64) -> i32 {
     let mut ret: i32;
 
-    if isnan(arg1) != 0 || isnan(arg2) != 0 {
+    if isnan!(arg1) != 0 || isnan!(arg2) != 0 {
         ret = 0;
     } else if xpath_isinf(arg1) == 1 {
         ret = (xpath_isinf(arg2) == 1) as i32;
@@ -2689,7 +2706,7 @@ unsafe extern "C" fn xpath_strequal(str1: *const WCHAR, str2: *const WCHAR) -> b
     if str1.is_null() || str2.is_null() {
         return false;
     }
-    return !wcscmp(str1, str2);
+    return ((wcscmp(str1, str2)) == 0);
 }
 
 unsafe extern "C" fn xpath_equal_values_common(
@@ -3035,7 +3052,7 @@ unsafe extern "C" fn xpath_equal_nodeset_float(
                 val = xpath_pop_value(ctxt);
                 v = (*val).floatval;
                 xpath_object_release((*ctxt).context, val);
-                if !(isnan(v) != 0) {
+                if !(isnan!(v) != 0) {
                     if !neq && v == f {
                         ret = true;
                         break;
@@ -3140,7 +3157,7 @@ unsafe extern "C" fn xpath_equal_values(ctxt: *mut xpath_parser_context) -> bool
     if arg1.is_null() || arg2.is_null() {
         xpath_object_release((*ctxt).context, arg1);
         xpath_object_release((*ctxt).context, arg2);
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
         return false;
     }
 
@@ -3203,7 +3220,7 @@ unsafe extern "C" fn xpath_not_equal_values(ctxt: *mut xpath_parser_context) -> 
     if arg1.is_null() || arg2.is_null() {
         xpath_object_release((*ctxt).context, arg1);
         xpath_object_release((*ctxt).context, arg2);
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
         return false;
     }
 
@@ -3270,7 +3287,7 @@ unsafe extern "C" fn xpath_next_following(
 
     if !cur.is_null()
         && ((*cur).type_ as u32) != (NODE_ATTRIBUTE as u32)
-        && !list_empty(core::ptr::addr_of_mut!((*cur).children))
+        && ((list_empty(core::ptr::addr_of_mut!((*cur).children))) == 0)
     {
         return domnode_get_first_child(cur);
     }
@@ -3735,7 +3752,7 @@ unsafe extern "C" fn xpath_has_namespace(
     let mut i: size_t = 0;
     while i < (*ctxt).namespaces.count {
         let n: *const domnode = *(*ctxt).namespaces.nodes.offset(i as isize);
-        if !wcscmp((*node).name as *const wchar_t, (*n).name as *const wchar_t) == 0 {
+        if wcscmp((*node).name as *const wchar_t, (*n).name as *const wchar_t) == 0 {
             return true;
         }
         i = i.wrapping_add(1);
@@ -3766,7 +3783,7 @@ unsafe extern "C" fn xpath_eval_collect_namespaces(ctxt: *mut xpath_parser_conte
     memset(
         core::ptr::addr_of_mut!((*ctxt).namespaces) as *mut core::ffi::c_void,
         0,
-        core::mem::size_of::<C2RustUnnamed_14>(),
+        core::mem::size_of_val(&(*ctxt).namespaces),
     );
 
     node = (*(*ctxt).context).node;
@@ -3775,8 +3792,8 @@ unsafe extern "C" fn xpath_eval_collect_namespaces(ctxt: *mut xpath_parser_conte
             attr = domnode_get_first_attribute(node);
 
             while !attr.is_null() {
-                if domnode_is_namespace_declaration(attr) != 0 {
-                    if xpath_has_namespace(ctxt, attr) == 0 {
+                if domnode_is_namespace_declaration(attr) != false {
+                    if xpath_has_namespace(ctxt, attr) == false {
                         xpath_eval_add_namespace(ctxt, attr);
                     }
                 }
@@ -3837,11 +3854,11 @@ unsafe extern "C" fn xpath_comp_op_eval_predicate(
 
         /* Process inner predicates first. */
         if (*(*comp).steps.values.offset((*op).ch1 as isize)).op != XPATH_OP_PREDICATE {
-            return xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+            return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
         }
 
         if (*(*ctxt).context).depth >= XPATH_MAX_RECURSION_DEPTH {
-            return xpath_parser_context_set_error(ctxt, XPATH_RECURSION_LIMIT_EXCEEDED);
+            return xpath_parser_context_set_error(ctxt, (XPATH_RECURSION_LIMIT_EXCEEDED) as i32);
         }
 
         (*(*ctxt).context).depth += 1;
@@ -3854,7 +3871,7 @@ unsafe extern "C" fn xpath_comp_op_eval_predicate(
             hasNsNodes,
         );
         (*(*ctxt).context).depth -= 1;
-        if (*ctxt).error != XPATH_EXPRESSION_OK {
+        if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
             return;
         }
     }
@@ -3946,7 +3963,7 @@ unsafe extern "C" fn xpath_get_default_ns_uri(node: *const domnode) -> *const WC
     let mut node = node;
     let mut attr: *mut domnode = ::core::ptr::null_mut::<domnode>();
     attr = ((*node).attributes.next as *mut ::core::ffi::c_char).offset(
-        -(&raw mut (*::core::ptr::null_mut::<domnode>()).entry as ::core::ffi::c_ulonglong
+        -(core::mem::offset_of!(domnode, entry) as ::core::ffi::c_ulonglong
             as isize),
     ) as *mut domnode;
     while &raw mut (*attr).entry != &raw const (*node).attributes as *mut list {
@@ -3963,7 +3980,7 @@ unsafe extern "C" fn xpath_get_default_ns_uri(node: *const domnode) -> *const WC
             }) as *const WCHAR;
         }
         attr = ((*attr).entry.next as *mut ::core::ffi::c_char).offset(
-            -(&raw mut (*::core::ptr::null_mut::<domnode>()).entry as ::core::ffi::c_ulonglong
+            -(core::mem::offset_of!(domnode, entry) as ::core::ffi::c_ulonglong
                 as isize),
         ) as *mut domnode;
     }
@@ -4012,7 +4029,7 @@ unsafe extern "C" fn xpath_nodeset_add_namespace(
             && wcscmp(
                 (**(*set).nodes.offset(i as isize)).name as *const wchar_t,
                 (*ns).name as *const wchar_t,
-            ) != 0
+            ) == 0
         {
             return 0 as ::core::ffi::c_int;
         }
@@ -4059,7 +4076,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
     let mut oldContextNode: *mut domnode;
     let xpctxt: *mut xpath_context = (*ctxt).context;
 
-    if !xpath_check_type(ctxt, _XPATH_NODESET) {
+    if !xpath_check_type(ctxt, (_XPATH_NODESET) as i32) {
         return 0;
     }
     obj = xpath_pop_value(ctxt);
@@ -4069,7 +4086,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
 
         if uri.is_null() && (*ctxt).context.as_ref().unwrap().xpath {
             xpath_object_release(xpctxt, obj);
-            xpath_parser_context_set_error(ctxt, XPATH_UNDEF_PREFIX_ERROR);
+            xpath_parser_context_set_error(ctxt, (XPATH_UNDEF_PREFIX_ERROR) as i32);
             return 0;
         }
     }
@@ -4188,7 +4205,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
     contextIdx = 0;
 
     'outer: while ((contextIdx as usize) < (*contextSeq).count || !contextNode.is_null())
-        && (*ctxt).error == XPATH_EXPRESSION_OK
+        && ((*ctxt).error) as u32 == XPATH_EXPRESSION_OK
     {
         (*xpctxt).node = *(*contextSeq).nodes.add(contextIdx as usize);
         contextIdx += 1;
@@ -4215,7 +4232,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 break 'outer;
             }
 
-            cur = next(ctxt, cur);
+            cur = (next.unwrap_unchecked())(ctxt, cur);
             if cur.is_null() {
                 break;
             }
@@ -4277,7 +4294,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                                 }
                             }
                             x if x == NODE_ATTRIBUTE as core::ffi::c_uint => {
-                                if domnode_is_namespace_declaration(cur) != 0 {
+                                if domnode_is_namespace_declaration(cur) != false {
                                     if axis as core::ffi::c_uint == AXIS_NAMESPACE as core::ffi::c_uint {
                                         if hasAxisRange {
                                             pos += 1;
@@ -4332,7 +4349,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                             _ => {}
                         }
                     } else if (*cur).type_ as core::ffi::c_uint == type_ as core::ffi::c_uint {
-                        if domnode_is_namespace_declaration(cur) != 0 {
+                        if domnode_is_namespace_declaration(cur) != false {
                             if hasAxisRange {
                                 pos += 1;
                                 if pos == maxPos {
@@ -4386,7 +4403,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 }
                 x if x == NODE_TEST_PI as core::ffi::c_uint => {
                     if (*cur).type_ as core::ffi::c_uint == NODE_PROCESSING_INSTRUCTION as core::ffi::c_uint
-                        && (name.is_null() || wcscmp(name, (*cur).name) != 0)
+                        && (name.is_null() || wcscmp(name, (*cur).name) == 0)
                     {
                         if hasAxisRange {
                             pos += 1;
@@ -4425,7 +4442,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                             }
                         }
                     } else if axis as core::ffi::c_uint == AXIS_NAMESPACE as core::ffi::c_uint {
-                        if domnode_is_namespace_declaration(cur) != 0 {
+                        if domnode_is_namespace_declaration(cur) != false {
                             if hasAxisRange {
                                 pos += 1;
                                 if pos == maxPos {
@@ -4470,7 +4487,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                             continue;
                         }
                     } else if axis as core::ffi::c_uint == AXIS_NAMESPACE as core::ffi::c_uint {
-                        if domnode_is_namespace_declaration(cur) == 0 {
+                        if domnode_is_namespace_declaration(cur) == false {
                             continue;
                         }
                     } else {
@@ -4539,7 +4556,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                             }
                         }
                         x if x == NODE_ATTRIBUTE as core::ffi::c_uint => {
-                            if domnode_is_namespace_declaration(cur) != 0 {
+                            if domnode_is_namespace_declaration(cur) != false {
                                 if !(*cur).name.is_null() && !name.is_null() && wcscmp((*cur).name, name) == 0 {
                                     if hasAxisRange {
                                         pos += 1;
@@ -4601,7 +4618,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 }
                 _ => {}
             }
-            if !(!cur.is_null() && (*ctxt).error == XPATH_EXPRESSION_OK) {
+            if !(!cur.is_null() && ((*ctxt).error) as u32 == XPATH_EXPRESSION_OK) {
                 break;
             }
         }
@@ -4616,7 +4633,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 outSeq = seq;
                 seq = core::ptr::null_mut();
             } else {
-                outSeq = mergeAndClear(ctxt, outSeq, seq);
+                outSeq = (mergeAndClear.unwrap_unchecked())(ctxt, outSeq, seq);
             }
             continue 'outer;
         }
@@ -4627,13 +4644,13 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 outSeq = seq;
                 seq = core::ptr::null_mut();
             } else {
-                outSeq = mergeAndClear(ctxt, outSeq, seq);
+                outSeq = (mergeAndClear.unwrap_unchecked())(ctxt, outSeq, seq);
             }
             break 'outer;
         }
 
         // apply_predicates
-        if (*ctxt).error != XPATH_EXPRESSION_OK {
+        if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
             break 'outer;
         }
 
@@ -4644,7 +4661,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 xpath_comp_op_eval_predicate(ctxt, predOp, seq, 1, (*seq).count as core::ffi::c_int, hasNsNodes);
             }
 
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 total = 0;
                 break 'outer;
             }
@@ -4655,7 +4672,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 outSeq = seq;
                 seq = core::ptr::null_mut();
             } else {
-                outSeq = mergeAndClear(ctxt, outSeq, seq);
+                outSeq = (mergeAndClear.unwrap_unchecked())(ctxt, outSeq, seq);
             }
         }
     }
@@ -4678,7 +4695,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
     xpath_push_value(ctxt, xpath_wrap_nodeset(ctxt, outSeq));
     (*xpctxt).node = oldContextNode;
 
-    free((*ctxt).namespaces.nodes);
+    free(((*ctxt).namespaces.nodes).cast());
 
     total
 }
@@ -4735,7 +4752,7 @@ unsafe extern "C" fn xpath_compare_nodesets(
     i = 0 as i32;
     while (i as usize) < (*ns1).count {
         val1 = xpath_cast_node_to_number(*(*ns1).nodes.offset(i as isize));
-        if isnan(val1) {
+        if ((isnan!(val1)) != 0) {
             i += 1;
             continue;
         }
@@ -4747,7 +4764,7 @@ unsafe extern "C" fn xpath_compare_nodesets(
                     xpath_cast_node_to_number(*(*ns2).nodes.offset(j as isize));
             }
 
-            if isnan(*values2.offset(j as isize)) {
+            if ((isnan!(*values2.offset(j as isize))) != 0) {
                 j += 1;
                 continue;
             }
@@ -4877,7 +4894,7 @@ unsafe extern "C" fn xpath_compare_nodeset_value(
             return xpath_compare_nodeset_float(ctxt, inf, strict, arg, val);
         }
         _XPATH_NODESET => {
-            return xpath_compare_nodesets(ctxt, inf, strict, arg, val);
+            return ((xpath_compare_nodesets(ctxt, inf, strict, arg, val)) != 0);
         }
         _XPATH_STRING => {
             return xpath_compare_nodeset_string(ctxt, inf, strict, arg, val);
@@ -4891,7 +4908,7 @@ unsafe extern "C" fn xpath_compare_nodeset_value(
         _ => {
             xpath_object_release((*ctxt).context, arg);
             xpath_object_release((*ctxt).context, val);
-            xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+            xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
         }
     }
 
@@ -4918,7 +4935,7 @@ unsafe extern "C" fn xpath_compare_values(
     if arg1.is_null() || arg2.is_null() {
         xpath_object_release((*ctxt).context, arg1);
         xpath_object_release((*ctxt).context, arg2);
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
         return false;
     }
 
@@ -4958,7 +4975,7 @@ unsafe extern "C" fn xpath_compare_values(
         }
 
         /* Hand check NaN and Infinity comparisons */
-        if isnan((*arg1).floatval) || isnan((*arg2).floatval) {
+        if ((isnan!((*arg1).floatval)) != 0) || ((isnan!((*arg2).floatval)) != 0) {
             ret = false;
         } else {
             arg1i = xpath_isinf((*arg1).floatval);
@@ -5041,7 +5058,7 @@ unsafe extern "C" fn xpath_comp_op_eval_first(
     (*(*ctxt).context).depth += 1 as ::core::ffi::c_int;
 
     comp = (*ctxt).comp;
-    match (*op).op as ::core::ffi::c_uint {
+    match ((*op).op as ::core::ffi::c_uint) as i32 {
         XPATH_OP_END => {}
         XPATH_OP_UNION => {
             total = xpath_comp_op_eval_first(
@@ -5197,7 +5214,7 @@ unsafe extern "C" fn xpath_comp_op_eval_last(
     let mut total: ::core::ffi::c_int = 0;
     let mut cur: ::core::ffi::c_int;
 
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return 0;
     }
     if (*(*ctxt).context).opLimit != 0
@@ -5206,21 +5223,21 @@ unsafe extern "C" fn xpath_comp_op_eval_last(
         return 0;
     }
     if (*(*ctxt).context).depth >= XPATH_MAX_RECURSION_DEPTH {
-        xpath_parser_context_set_error(ctxt, XPATH_RECURSION_LIMIT_EXCEEDED);
+        xpath_parser_context_set_error(ctxt, (XPATH_RECURSION_LIMIT_EXCEEDED) as i32);
         return 0;
     }
     (*(*ctxt).context).depth += 1;
 
     comp = (*ctxt).comp;
-    match (*op).op as ::core::ffi::c_uint {
+    match ((*op).op as ::core::ffi::c_uint) as i32 {
         XPATH_OP_END => {}
-        XPATH_OP_UNION => {
+        XPATH_OP_UNION => 'union_arm: {  // C `break;` leaves the switch case
             total = xpath_comp_op_eval_last(
                 ctxt,
                 (*comp).steps.values.offset((*op).ch1 as isize),
                 last,
             );
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if !(*ctxt).value.is_null()
@@ -5238,7 +5255,7 @@ unsafe extern "C" fn xpath_comp_op_eval_last(
                 (*comp).steps.values.offset((*op).ch2 as isize),
                 last,
             );
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
 
@@ -5251,7 +5268,7 @@ unsafe extern "C" fn xpath_comp_op_eval_last(
             {
                 xpath_object_release((*ctxt).context, arg1);
                 xpath_object_release((*ctxt).context, arg2);
-                xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+                xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
                 return 0;
             }
             if (*(*ctxt).context).opLimit != 0
@@ -5262,7 +5279,7 @@ unsafe extern "C" fn xpath_comp_op_eval_last(
             {
                 xpath_object_release((*ctxt).context, arg1);
                 xpath_object_release((*ctxt).context, arg2);
-                break;
+                break 'union_arm;
             }
 
             (*arg1).nodesetval = xpath_nodeset_merge(ctxt, (*arg1).nodesetval, (*arg2).nodesetval);
@@ -5280,20 +5297,20 @@ unsafe extern "C" fn xpath_comp_op_eval_last(
             if (*op).ch1 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize));
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if (*op).ch2 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize));
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             xpath_push_value(ctxt, xpath_new_nodeset(ctxt, (*(*ctxt).context).node));
         }
         XPATH_OP_COLLECT => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize));
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             total += xpath_node_collect_and_test(ctxt, op, core::ptr::null_mut(), last, false);
@@ -5305,7 +5322,7 @@ unsafe extern "C" fn xpath_comp_op_eval_last(
             if (*op).ch1 != -1 {
                 total += xpath_comp_op_eval_last(ctxt, (*comp).steps.values.offset((*op).ch1 as isize), last);
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
 
@@ -5378,7 +5395,7 @@ unsafe extern "C" fn xpath_comp_op_eval_to_boolean(
             return 0;
         }
 
-        match (*op).op as ::core::ffi::c_uint {
+        match ((*op).op as ::core::ffi::c_uint) as i32 {
             XPATH_OP_END => {
                 return 0;
             }
@@ -5408,7 +5425,7 @@ unsafe extern "C" fn xpath_comp_op_eval_to_boolean(
                     ctxt,
                     (*(*ctxt).comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op,
                 );
-                if (*ctxt).error != XPATH_EXPRESSION_OK {
+                if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                     return -1;
                 }
 
@@ -5419,7 +5436,7 @@ unsafe extern "C" fn xpath_comp_op_eval_to_boolean(
                     ::core::ptr::null_mut::<*mut domnode>(),
                     true,
                 );
-                if (*ctxt).error != XPATH_EXPRESSION_OK {
+                if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                     return -1;
                 }
 
@@ -5431,7 +5448,7 @@ unsafe extern "C" fn xpath_comp_op_eval_to_boolean(
             }
             _ => {
                 xpath_comp_op_eval(ctxt, op);
-                if (*ctxt).error != XPATH_EXPRESSION_OK {
+                if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                     return -1;
                 }
 
@@ -5508,11 +5525,11 @@ unsafe extern "C" fn xpath_nodeset_filter(ctxt: *mut xpath_parser_context, set: 
 
         res = xpath_comp_op_eval_to_boolean(ctxt, filterOp, 1);
 
-        if (*ctxt).error != XPATH_EXPRESSION_OK {
+        if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
             break;
         }
         if res < 0 {
-            xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+            xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
             break;
         }
 
@@ -5551,8 +5568,8 @@ unsafe extern "C" fn xpath_lookup_variable(
     name: *const WCHAR,
     uri: *const WCHAR,
 ) -> *mut xpath_object {
-    // FIXME("Registering variables is not implemented.\n");
-    NULL
+    FIXME!("Registering variables is not implemented.\n");
+    (NULL).cast()
 }
 
 unsafe extern "C" fn xpath_lookup_function(
@@ -5581,7 +5598,7 @@ unsafe extern "C" fn xpath_lookup_function(
         debugstr_w(uri)
     );
 
-    core::ptr::null_mut()
+    None
 }
 unsafe extern "C" fn xpath_icompare_values(ctxt: *mut xpath_parser_context, inf: bool, strict: bool) -> i32 {
     let mut arg1: *mut WCHAR;
@@ -5628,24 +5645,24 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
     let mut total: ::core::ffi::c_int = 0;
     let mut equal: ::core::ffi::c_int = 0;
     let mut ret: ::core::ffi::c_int = 0;
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return 0;
     }
     if (*(*ctxt).context).opLimit != 0 && xpath_check_op_limit(ctxt, 1) < 0 {
         return 0;
     }
     if (*(*ctxt).context).depth >= XPATH_MAX_RECURSION_DEPTH {
-        xpath_parser_context_set_error(ctxt, XPATH_RECURSION_LIMIT_EXCEEDED);
+        xpath_parser_context_set_error(ctxt, (XPATH_RECURSION_LIMIT_EXCEEDED) as i32);
         return 0;
     }
     (*(*ctxt).context).depth += 1;
     comp = (*ctxt).comp;
     let mut current_block_231: u64;
-    match (*op).op as ::core::ffi::c_uint {
+    match ((*op).op as ::core::ffi::c_uint) as i32 {
         XPATH_OP_END => {}
         XPATH_OP_AND => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             xpath_builtin_boolean(ctxt, 1);
@@ -5665,7 +5682,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
         }
         XPATH_OP_OR => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             xpath_builtin_boolean(ctxt, 1);
@@ -5685,11 +5702,11 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
         }
         XPATH_OP_EQUAL => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if (*op).value != 0 {
@@ -5701,25 +5718,25 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
         }
         XPATH_OP_CMP => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
-            ret = xpath_compare_values(ctxt, (*op).value, (*op).value2);
+            ret = (xpath_compare_values(ctxt, (((*op).value) != 0), (((*op).value2) != 0))) as i32;
             xpath_push_value(ctxt, xpath_new_boolean(ctxt, ret));
         }
         XPATH_OP_PLUS => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if (*op).ch2 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if (*op).value == 0 {
@@ -5730,18 +5747,18 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                 xpath_value_flip_sign(ctxt);
             } else if (*op).value == 3 {
                 xpath_arg_cast_to_number(ctxt);
-                if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+                if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
                     return 0;
                 }
             }
         }
         XPATH_OP_MULT => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if (*op).value == 0 {
@@ -5754,11 +5771,11 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
         }
         XPATH_OP_UNION => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             arg2 = xpath_pop_value(ctxt);
@@ -5768,7 +5785,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
             {
                 xpath_object_release((*ctxt).context, arg1);
                 xpath_object_release((*ctxt).context, arg2);
-                xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+                xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
                 return 0;
             }
             if (*(*ctxt).context).opLimit != 0
@@ -5794,13 +5811,13 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
             if (*op).ch1 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if (*op).ch2 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             xpath_push_value(ctxt, xpath_new_nodeset(ctxt, (*(*ctxt).context).node));
@@ -5810,10 +5827,10 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                 // break
             } else {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-                if (*ctxt).error != XPATH_EXPRESSION_OK {
+                if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                     return 0;
                 }
-                total += xpath_node_collect_and_test(ctxt, op, ::core::ptr::null_mut(), ::core::ptr::null_mut(), 0);
+                total += xpath_node_collect_and_test(ctxt, op, ::core::ptr::null_mut(), ::core::ptr::null_mut(), false);
             }
         }
         XPATH_OP_VALUE => {
@@ -5827,7 +5844,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
             if !(*op).value5.is_null() {
                 let uri: *const WCHAR = xpath_ns_lookup((*ctxt).context, (*op).value5 as *const WCHAR);
                 if uri.is_null() {
-                    xpath_parser_context_set_error(ctxt, XPATH_UNDEF_PREFIX_ERROR);
+                    xpath_parser_context_set_error(ctxt, (XPATH_UNDEF_PREFIX_ERROR) as i32);
                     current_block_231 = 9239588423676249671;
                 } else {
                     val = xpath_lookup_variable((*ctxt).context, (*op).value4 as *const WCHAR, uri);
@@ -5841,7 +5858,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                 9239588423676249671 => {}
                 _ => {
                     if val.is_null() {
-                        xpath_parser_context_set_error(ctxt, XPATH_UNDEF_VARIABLE_ERROR);
+                        xpath_parser_context_set_error(ctxt, (XPATH_UNDEF_VARIABLE_ERROR) as i32);
                         return 0;
                     }
                     xpath_push_value(ctxt, val);
@@ -5857,7 +5874,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
             frame = (*ctxt).stack.count as ::core::ffi::c_int;
             if (*op).ch1 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-                if (*ctxt).error != XPATH_EXPRESSION_OK {
+                if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                     current_block_231 = 9239588423676249671;
                 } else {
                     current_block_231 = 17623951255125923504;
@@ -5869,7 +5886,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                 9239588423676249671 => {}
                 _ => {
                     if (*ctxt).stack.count < (frame + (*op).value) as size_t {
-                        (*ctxt).error = XPATH_INVALID_OPERAND;
+                        (*ctxt).error = (XPATH_INVALID_OPERAND) as i32;
                     } else {
                         i = 0;
                         while i < (*op).value {
@@ -5878,7 +5895,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                             ))
                             .is_null()
                             {
-                                (*ctxt).error = XPATH_INVALID_OPERAND;
+                                (*ctxt).error = (XPATH_INVALID_OPERAND) as i32;
                                 break;
                             }
                             i += 1;
@@ -5891,7 +5908,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                             if !(*op).value5.is_null() {
                                 uri_0 = xpath_ns_lookup((*ctxt).context, (*op).value5 as *const WCHAR);
                                 if uri_0.is_null() {
-                                    xpath_parser_context_set_error(ctxt, XPATH_UNDEF_PREFIX_ERROR);
+                                    xpath_parser_context_set_error(ctxt, (XPATH_UNDEF_PREFIX_ERROR) as i32);
                                     current_block_231 = 9239588423676249671;
                                 } else {
                                     func = xpath_lookup_function((*ctxt).context, (*op).value4 as *const WCHAR, uri_0);
@@ -5905,7 +5922,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                                 9239588423676249671 => {}
                                 _ => {
                                     if func.is_none() {
-                                        xpath_parser_context_set_error(ctxt, XPATH_UNKNOWN_FUNC_ERROR);
+                                        xpath_parser_context_set_error(ctxt, (XPATH_UNKNOWN_FUNC_ERROR) as i32);
                                         return 0;
                                     }
                                     (*op).cache = func;
@@ -5921,11 +5938,11 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                                 oldFuncURI = (*(*ctxt).context).functionURI;
                                 (*(*ctxt).context).function = (*op).value4 as *const WCHAR;
                                 (*(*ctxt).context).functionURI = (*op).cacheURI as *const WCHAR;
-                                func(ctxt, (*op).value);
+                                (func.unwrap_unchecked())(ctxt, (*op).value);
                                 (*(*ctxt).context).function = oldFunc;
                                 (*(*ctxt).context).functionURI = oldFuncURI;
-                                if (*ctxt).error == XPATH_EXPRESSION_OK && (*ctxt).stack.count != (frame + 1) as size_t {
-                                    xpath_parser_context_set_error(ctxt, XPATH_STACK_ERROR);
+                                if ((*ctxt).error) as u32 == XPATH_EXPRESSION_OK && (*ctxt).stack.count != (frame + 1) as size_t {
+                                    xpath_parser_context_set_error(ctxt, (XPATH_STACK_ERROR) as i32);
                                     return 0;
                                 }
                             }
@@ -5937,13 +5954,13 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
         XPATH_OP_ARG => {
             if (*op).ch1 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-                if (*ctxt).error != XPATH_EXPRESSION_OK {
+                if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                     return 0;
                 }
             }
             if (*op).ch2 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
-                if (*ctxt).error != XPATH_EXPRESSION_OK {
+                if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                     return 0;
                 }
             }
@@ -5961,7 +5978,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                 if !val_0.is_null() && (*val_0).type_ as ::core::ffi::c_uint == _XPATH_NUMBER as ::core::ffi::c_uint && (*val_0).floatval == 1.0f64 {
                     let mut first: *mut domnode = ::core::ptr::null_mut();
                     total += xpath_comp_op_eval_first(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op, &raw mut first);
-                    if (*ctxt).error != XPATH_EXPRESSION_OK {
+                    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                         return 0;
                     }
                     if !(*ctxt).value.is_null()
@@ -5993,11 +6010,11 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                             && (*(*comp).steps.values.offset(f as isize)).value5.is_null()
                             && (*(*comp).steps.values.offset(f as isize)).value == 0
                             && !(*(*comp).steps.values.offset(f as isize)).value4.is_null()
-                            && wcscmp((*(*comp).steps.values.offset(f as isize)).value4, RUSTCONV_WSTR_345EBAA1580D.as_ptr()) == 0
+                            && wcscmp(((*(*comp).steps.values.offset(f as isize)).value4).cast_const().cast(), RUSTCONV_WSTR_345EBAA1580D.as_ptr()) == 0
                         {
                             let mut last: *mut domnode = ::core::ptr::null_mut();
                             total += xpath_comp_op_eval_last(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op, &raw mut last);
-                            if (*ctxt).error != XPATH_EXPRESSION_OK {
+                            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                                 return 0;
                             }
                             if !(*ctxt).value.is_null()
@@ -6013,11 +6030,11 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                             if (*op).ch1 != -1 {
                                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
                             }
-                            if (*ctxt).error != XPATH_EXPRESSION_OK {
+                            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                                 return 0;
                             }
                             if (*op).ch2 != -1 && !(*ctxt).value.is_null() {
-                                if !xpath_check_type(ctxt, _XPATH_NODESET) {
+                                if !xpath_check_type(ctxt, (_XPATH_NODESET) as i32) {
                                     return 0;
                                 }
                                 obj = xpath_pop_value(ctxt);
@@ -6032,11 +6049,11 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
                         if (*op).ch1 != -1 {
                             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
                         }
-                        if (*ctxt).error != XPATH_EXPRESSION_OK {
+                        if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                             return 0;
                         }
                         if (*op).ch2 != -1 && !(*ctxt).value.is_null() {
-                            if !xpath_check_type(ctxt, _XPATH_NODESET) {
+                            if !xpath_check_type(ctxt, (_XPATH_NODESET) as i32) {
                                 return 0;
                             }
                             obj = xpath_pop_value(ctxt);
@@ -6054,7 +6071,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
             if (*op).ch1 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if !(*ctxt).value.is_null() && (*(*ctxt).value).type_ as ::core::ffi::c_uint == _XPATH_NODESET as ::core::ffi::c_uint {
@@ -6065,30 +6082,30 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
             if (*op).ch1 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             xpath_builtin_not(ctxt, 1);
         }
         XPATH_OP_ICMP => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
-            ret = xpath_icompare_values(ctxt, (*op).value, (*op).value2);
+            ret = xpath_icompare_values(ctxt, (((*op).value) != 0), (((*op).value2) != 0));
             xpath_push_value(ctxt, xpath_new_boolean(ctxt, ret));
         }
         XPATH_OP_IEQUAL => {
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch2 as isize) as *mut xpath_step_op);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             equal = xpath_iequal_values(ctxt) as ::core::ffi::c_int;
@@ -6101,7 +6118,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
             if (*op).ch1 != -1 {
                 total += xpath_comp_op_eval(ctxt, (*comp).steps.values.offset((*op).ch1 as isize) as *mut xpath_step_op);
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return 0;
             }
             if !(*ctxt).value.is_null() {
@@ -6110,7 +6127,7 @@ unsafe extern "C" fn xpath_comp_op_eval(ctxt: *mut xpath_parser_context, op: *mu
         }
         _ => {
             WARN!("Unknown precompiled operation %d.\n", (*op).op as ::core::ffi::c_uint);
-            (*ctxt).error = XPATH_INVALID_OPERAND;
+            (*ctxt).error = (XPATH_INVALID_OPERAND) as i32;
         }
     }
     (*(*ctxt).context).depth -= 1;
@@ -6155,13 +6172,13 @@ unsafe extern "C" fn xpath_eval_expr(ctxt: *mut xpath_parser_context) {
         (*(*ctxt).context).depth = oldDepth;
     }
 
-    if TRACE_ON(msxml_xpath) {
+    if ((TRACE_ON!(__wine_dbch_msxml_xpath)) != 0) {
         xpath_debug_dump_comp_expr((*ctxt).comp, 0);
     }
 
     /* Check for trailing characters. */
     if *(*ctxt).cur != 0 {
-        return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
     }
 
     /* TODO: optimization pass */
@@ -6179,7 +6196,7 @@ pub unsafe extern "C" fn xpath_eval(str: *const WCHAR, ctx: *mut xpath_context) 
     }
     xpath_eval_expr(ctxt);
 
-    if (*ctxt).error == XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 == XPATH_EXPRESSION_OK {
         res = xpath_pop_value(ctxt);
         if res.is_null() {
             ERR!("No results\n");
@@ -6218,7 +6235,7 @@ unsafe extern "C" fn xpath_register_func_uri(
 unsafe extern "C" fn xpath_register_func(
     ctxt: *mut xpath_context,
     name: *const WCHAR,
-    f: xpath_function,
+    f: xpath_function_ptr,
 ) {
     xpath_register_func_uri(ctxt, name, core::ptr::null(), f);
 }
@@ -6239,16 +6256,16 @@ unsafe extern "C" fn xpath_string_eval_number(str: *const WCHAR) -> f64 {
     }
 
     if *cur == '-' as WCHAR {
-        isneg = 1;
+        isneg = true;
         cur = cur.offset(1);
     }
     if *cur != '.' as WCHAR && (*cur < '0' as WCHAR || *cur > '9' as WCHAR) {
         return NAN;
     }
 
-    ret = 0;
+    ret = 0.0;
     while *cur >= '0' as WCHAR && *cur <= '9' as WCHAR {
-        ret = ret * 10 + (*cur as i32 - '0' as i32) as f64;
+        ret = ret * 10.0 + (*cur as i32 - '0' as i32) as f64;
         ok = true;
         cur = cur.offset(1);
     }
@@ -6257,7 +6274,7 @@ unsafe extern "C" fn xpath_string_eval_number(str: *const WCHAR) -> f64 {
         let mut v: i32;
         let mut frac: i32 = 0;
         let mut max: i32;
-        let mut fraction: f64 = 0;
+        let mut fraction: f64 = 0.0;
 
         cur = cur.offset(1);
         if (*cur < '0' as WCHAR || *cur > '9' as WCHAR) && !ok {
@@ -6271,7 +6288,7 @@ unsafe extern "C" fn xpath_string_eval_number(str: *const WCHAR) -> f64 {
         max = frac + XPATH_MAX_FRAC;
         while *cur >= '0' as WCHAR && *cur <= '9' as WCHAR && frac < max {
             v = *cur as i32 - '0' as i32;
-            fraction = fraction * 10 + v as f64;
+            fraction = fraction * 10.0 + v as f64;
             frac = frac + 1;
             cur = cur.offset(1);
         }
@@ -6314,7 +6331,7 @@ unsafe extern "C" fn xpath_string_eval_number(str: *const WCHAR) -> f64 {
     ret
 }
 
-unsafe extern "C" fn xpath_cast_string_to_number(val: *const WCHAR) -> double {
+unsafe extern "C" fn xpath_cast_string_to_number(val: *const WCHAR) -> f64 {
     xpath_string_eval_number(val)
 }
 unsafe extern "C" fn xpath_cast_node_to_number(node: *mut domnode) -> f64 {
@@ -6340,7 +6357,7 @@ unsafe extern "C" fn xpath_cast_boolean_to_number(val: i32) -> f64 {
     if val != 0 { 1.0 } else { 0.0 }
 }
 
-unsafe extern "C" fn xpath_cast_to_number(val: *mut xpath_object) -> double {
+unsafe extern "C" fn xpath_cast_to_number(val: *mut xpath_object) -> f64 {
     if val.is_null() {
         return NAN;
     }
@@ -6359,7 +6376,7 @@ unsafe extern "C" fn xpath_cast_boolean_to_string(val: i32) -> *mut WCHAR {
 }
 
 unsafe extern "C" fn xpath_format_number(number: f64, buffer: *mut WCHAR, buffersize: i32) {
-    if (number > INT_MIN) && (number < INT_MAX) && (number == (number as i32) as f64)
+    if (number > INT_MIN as f64) && (number < INT_MAX as f64) && (number == (number as i32) as f64)
     {
         let value: i32 = number as i32;
         let mut ptr: *mut WCHAR;
@@ -6386,8 +6403,8 @@ unsafe extern "C" fn xpath_format_number(number: f64, buffer: *mut WCHAR, buffer
             *ptr = 0 as WCHAR;
         }
     } else {
-        let mut work: [WCHAR; XPATH_DBL_DIG + XPATH_EXPONENT_DIGITS + 3 + XPATH_LOWER_DOUBLE_EXP] =
-            [0; XPATH_DBL_DIG + XPATH_EXPONENT_DIGITS + 3 + XPATH_LOWER_DOUBLE_EXP];
+        let mut work: [WCHAR; (XPATH_DBL_DIG + XPATH_EXPONENT_DIGITS + 3 + XPATH_LOWER_DOUBLE_EXP) as usize] =
+            [0; (XPATH_DBL_DIG + XPATH_EXPONENT_DIGITS + 3 + XPATH_LOWER_DOUBLE_EXP) as usize];
         let mut integer_place: i32;
         let mut fraction_place: i32;
         let mut ptr: *mut WCHAR;
@@ -6400,7 +6417,7 @@ unsafe extern "C" fn xpath_format_number(number: f64, buffer: *mut WCHAR, buffer
         if ((absolute_value > XPATH_UPPER_DOUBLE) || (absolute_value < XPATH_LOWER_DOUBLE)) && (absolute_value != 0.0) {
             integer_place = XPATH_DBL_DIG + XPATH_EXPONENT_DIGITS + 1;
             fraction_place = XPATH_DBL_DIG - 1;
-            size = _snwprintf(work.as_mut_ptr(), ARRAYSIZE(work), RUSTCONV_WSTR_6658BFD310D0.as_ptr(), integer_place, fraction_place, number);
+            size = _snwprintf(work.as_mut_ptr(), (ARRAYSIZE!(work)) as _, RUSTCONV_WSTR_6658BFD310D0.as_ptr(), integer_place, fraction_place, number);
             while (size > 0) && (work[size as usize] != 'e' as WCHAR) {
                 size -= 1;
             }
@@ -6415,7 +6432,7 @@ unsafe extern "C" fn xpath_format_number(number: f64, buffer: *mut WCHAR, buffer
             } else {
                 fraction_place = 1;
             }
-            size = _snwprintf(work.as_mut_ptr(), ARRAYSIZE(work), RUSTCONV_WSTR_8AFAEB5D9279.as_ptr(), fraction_place, number);
+            size = _snwprintf(work.as_mut_ptr(), (ARRAYSIZE!(work)) as _, RUSTCONV_WSTR_8AFAEB5D9279.as_ptr(), fraction_place, number);
         }
 
         while work[0 as usize] == ' ' as WCHAR {
@@ -6452,7 +6469,7 @@ unsafe extern "C" fn xpath_format_number(number: f64, buffer: *mut WCHAR, buffer
         if size > buffersize {
             size = buffersize;
         }
-        memmove(buffer, work.as_mut_ptr(), size as usize);
+        memmove((buffer).cast(), (work.as_mut_ptr()).cast_const().cast(), size as usize);
     }
 }
 
@@ -6469,9 +6486,9 @@ unsafe extern "C" fn xpath_cast_number_to_string(val: f64) -> *mut WCHAR {
         _ => {}
     }
 
-    if isnan(val) != 0 {
+    if isnan!(val) != 0 {
         return wcsdup(RUSTCONV_WSTR_19B09F673A79.as_ptr()) as *mut WCHAR;
-    } else if val == 0 {
+    } else if val == 0.0 {
         /* Omit sign for negative zero. */
         ret = wcsdup(RUSTCONV_WSTR_4F8320D91E97.as_ptr()) as *mut WCHAR;
     } else {
@@ -6563,7 +6580,7 @@ unsafe extern "C" fn xpath_builtin_ceiling(ctxt: *mut xpath_parser_context, narg
     }
 
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
 
@@ -6578,7 +6595,7 @@ unsafe extern "C" fn xpath_builtin_count(mut ctxt: *mut xpath_parser_context, mu
     }
 
     if (*ctxt).value.is_null() || ((*(*ctxt).value).type_ as u32 != _XPATH_NODESET as u32) {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
     }
 
     cur = xpath_pop_value(ctxt);
@@ -6636,7 +6653,7 @@ unsafe extern "C" fn xpath_builtin_string(ctxt: *mut xpath_parser_context, nargs
 
     cur = xpath_pop_value(ctxt);
     if cur.is_null() {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
     }
 
     xpath_push_value(ctxt, xpath_convert_string(ctxt, cur));
@@ -6691,7 +6708,7 @@ unsafe extern "C" fn xpath_builtin_concat(ctxt: *mut xpath_parser_context, mut n
     }
 
     if nargs < 2 {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_ARITY);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_ARITY) as i32);
     }
 
     xpath_arg_cast_to_string(ctxt);
@@ -6708,7 +6725,7 @@ unsafe extern "C" fn xpath_builtin_concat(ctxt: *mut xpath_parser_context, mut n
         if newobj.is_null() || (*newobj).type_ != _XPATH_STRING {
             xpath_object_release((*ctxt).context, newobj);
             xpath_object_release((*ctxt).context, cur);
-            return xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+            return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
         }
 
         tmp = xpath_strcat(ctxt, (*newobj).stringval, (*cur).stringval);
@@ -6738,7 +6755,7 @@ unsafe extern "C" fn xpath_builtin_contains(ctxt: *mut xpath_parser_context, nar
     }
 
     xpath_arg_cast_to_string(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_STRING) {
+    if !xpath_check_type(ctxt, (_XPATH_STRING) as i32) {
         return;
     }
     needle = xpath_pop_value(ctxt);
@@ -6753,7 +6770,7 @@ unsafe extern "C" fn xpath_builtin_contains(ctxt: *mut xpath_parser_context, nar
     } else {
         xpath_object_release((*ctxt).context, hay);
         xpath_object_release((*ctxt).context, needle);
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
     }
 }
 
@@ -6769,7 +6786,7 @@ unsafe extern "C" fn xpath_builtin_floor(ctxt: *mut xpath_parser_context, nargs:
         return;
     }
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
 
@@ -6780,8 +6797,8 @@ unsafe extern "C" fn xpath_get_elements_by_id(
     root: *mut domnode,
     ids: *const WCHAR,
 ) -> *mut xpath_nodeset {
-    // FIXME("Id set is not supported.\n");
-    NULL
+    FIXME!("Id set is not supported.\n");
+    (NULL).cast()
 }
 
 unsafe extern "C" fn xpath_builtin_id(ctxt: *mut xpath_parser_context, nargs: core::ffi::c_int) {
@@ -6794,7 +6811,7 @@ unsafe extern "C" fn xpath_builtin_id(ctxt: *mut xpath_parser_context, nargs: co
     }
     obj = xpath_pop_value(ctxt);
     if obj.is_null() {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
     }
 
     if (*obj).type_ as core::ffi::c_uint == _XPATH_NODESET as core::ffi::c_uint {
@@ -6837,7 +6854,7 @@ unsafe extern "C" fn xpath_builtin_last(ctxt: *mut xpath_parser_context, nargs: 
     if (*(*ctxt).context).contextSize >= 0 {
         xpath_push_value(ctxt, xpath_new_number(ctxt, (*(*ctxt).context).contextSize as f64));
     } else {
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_CTXT_SIZE);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_CTXT_SIZE) as i32);
     }
 }
 
@@ -6851,7 +6868,7 @@ unsafe extern "C" fn xpath_node_get_lang(mut node: *mut domnode) -> *mut WCHAR {
 
     while !node.is_null() {
         if node_get_attribute_value(node, RUSTCONV_WSTR_CD6946A31445.as_ptr(), &mut v) == S_OK {
-            lang = wcsdup(V_BSTR(&mut v) as *const WCHAR) as *mut WCHAR;
+            lang = wcsdup(V_BSTR!(&mut v) as *const WCHAR) as *mut WCHAR;
             VariantClear(&mut v);
             return lang;
         }
@@ -6873,7 +6890,7 @@ unsafe extern "C" fn xpath_builtin_lang(ctxt: *mut xpath_parser_context, nargs: 
     }
 
     xpath_arg_cast_to_string(ctxt);
-    if !xpath_check_type(ctxt, XPATH_STRING) {
+    if !xpath_check_type(ctxt, (XPATH_STRING) as i32) {
         return;
     }
 
@@ -6882,8 +6899,7 @@ unsafe extern "C" fn xpath_builtin_lang(ctxt: *mut xpath_parser_context, nargs: 
 
     nodelang = xpath_node_get_lang((*(*ctxt).context).node);
     if !nodelang.is_null() && !lang.is_null() {
-        ret = (wcsicmp(nodelang, lang) != 0) as i32;
-        ret = !ret;
+        ret = (wcsicmp(nodelang, lang) == 0) as i32;
     }
 
     free(nodelang as *mut core::ffi::c_void);
@@ -6898,7 +6914,7 @@ unsafe extern "C" fn xpath_builtin_not(ctxt: *mut xpath_parser_context, nargs: i
     }
 
     xpath_arg_cast_to_boolean(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_BOOLEAN) {
+    if !xpath_check_type(ctxt, (_XPATH_BOOLEAN) as i32) {
         return;
     }
 
@@ -6926,7 +6942,7 @@ unsafe extern "C" fn xpath_builtin_normalize_space(
         return;
     }
     xpath_arg_cast_to_string(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_STRING) {
+    if !xpath_check_type(ctxt, (_XPATH_STRING) as i32) {
         return;
     }
     source = (*(*ctxt).value).stringval;
@@ -6974,7 +6990,7 @@ unsafe extern "C" fn xpath_builtin_local_name(
         return;
     }
     if (*ctxt).value.is_null() || (*(*ctxt).value).type_ as ::core::ffi::c_uint != _XPATH_NODESET as ::core::ffi::c_uint {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
     }
     cur = xpath_pop_value(ctxt);
     if (*cur).nodesetval.is_null() || (*(*cur).nodesetval).count == 0 as size_t {
@@ -7007,7 +7023,7 @@ unsafe extern "C" fn xpath_builtin_name(ctxt: *mut xpath_parser_context, mut nar
     }
 
     if (*ctxt).value.is_null() || (*(*ctxt).value).type_ as u32 != _XPATH_NODESET as u32 {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
     }
 
     cur = xpath_pop_value(ctxt);
@@ -7049,7 +7065,7 @@ unsafe extern "C" fn xpath_builtin_namespace_uri(
     }
 
     if (*ctxt).value.is_null() || (*(*ctxt).value).type_ as core::ffi::c_uint != _XPATH_NODESET as core::ffi::c_uint {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
     }
 
     cur = xpath_pop_value(ctxt);
@@ -7092,7 +7108,7 @@ unsafe extern "C" fn xpath_builtin_round(mut ctxt: *mut xpath_parser_context, mu
         return;
     }
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
     f = (*(*ctxt).value).floatval;
@@ -7120,7 +7136,7 @@ unsafe extern "C" fn xpath_builtin_string_length(ctxt: *mut xpath_parser_context
             let mut content: *mut WCHAR = core::ptr::null_mut();
 
             content = xpath_cast_node_to_string((*(*ctxt).context).node);
-            xpath_push_value(ctxt, xpath_new_number(ctxt, wcslen(content)));
+            xpath_push_value(ctxt, xpath_new_number(ctxt, wcslen(content) as f64));
             free(content as *mut core::ffi::c_void);
         }
 
@@ -7130,11 +7146,11 @@ unsafe extern "C" fn xpath_builtin_string_length(ctxt: *mut xpath_parser_context
         return;
     }
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_STRING) {
+    if !xpath_check_type(ctxt, (_XPATH_STRING) as i32) {
         return;
     }
     cur = xpath_pop_value(ctxt);
-    xpath_push_value(ctxt, xpath_new_number(ctxt, wcslen((*cur).stringval)));
+    xpath_push_value(ctxt, xpath_new_number(ctxt, wcslen((*cur).stringval) as f64));
     xpath_object_release((*ctxt).context, cur);
 }
 
@@ -7148,7 +7164,7 @@ unsafe extern "C" fn xpath_builtin_startswith(ctxt: *mut xpath_parser_context, n
         return;
     }
     xpath_arg_cast_to_string(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_STRING) {
+    if !xpath_check_type(ctxt, (_XPATH_STRING) as i32) {
         return;
     }
     needle = xpath_pop_value(ctxt);
@@ -7158,10 +7174,10 @@ unsafe extern "C" fn xpath_builtin_startswith(ctxt: *mut xpath_parser_context, n
     if hay.is_null() || ((*hay).type_ != _XPATH_STRING) {
         xpath_object_release((*ctxt).context, hay);
         xpath_object_release((*ctxt).context, needle);
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
     }
     n = wcslen((*needle).stringval) as i32;
-    match_ = (!(wcsncmp((*hay).stringval, (*needle).stringval, n as usize) == 0)) as i32;
+    match_ = (!(wcsncmp((*hay).stringval, (*needle).stringval, n as usize) != 0)) as i32;
     xpath_push_value(ctxt, xpath_new_boolean(ctxt, (match_ != 0) as i32));
     xpath_object_release((*ctxt).context, hay);
     xpath_object_release((*ctxt).context, needle);
@@ -7195,18 +7211,18 @@ unsafe extern "C" fn xpath_builtin_substring(ctxt: *mut xpath_parser_context, na
     let mut start: *mut xpath_object = core::ptr::null_mut();
     let mut len: *mut xpath_object = core::ptr::null_mut();
     let mut i: core::ffi::c_int = 1;
-    let mut j: core::ffi::c_int = INT_MAX;
-    let mut le: core::ffi::c_double = 0;
+    let mut j: core::ffi::c_int = (INT_MAX as i32);
+    let mut le: core::ffi::c_double = 0.0;
     let mut in_0: core::ffi::c_double = 0.;
 
     if nargs < 2 || nargs > 3 {
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_ARITY);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_ARITY) as i32);
         return;
     }
 
     if nargs == 3 {
         xpath_arg_cast_to_number(ctxt);
-        if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+        if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
             return;
         }
         len = xpath_pop_value(ctxt);
@@ -7215,20 +7231,20 @@ unsafe extern "C" fn xpath_builtin_substring(ctxt: *mut xpath_parser_context, na
     }
 
     xpath_arg_cast_to_number(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_NUMBER) {
+    if !xpath_check_type(ctxt, (_XPATH_NUMBER) as i32) {
         return;
     }
     start = xpath_pop_value(ctxt);
     in_0 = (*start).floatval;
     xpath_object_release((*ctxt).context, start);
     xpath_arg_cast_to_string(ctxt);
-    if !xpath_check_type(ctxt, _XPATH_STRING) {
+    if !xpath_check_type(ctxt, (_XPATH_STRING) as i32) {
         return;
     }
     str = xpath_pop_value(ctxt);
 
-    if !(in_0 < INT_MAX) {
-        i = INT_MAX;
+    if !(in_0 < INT_MAX as f64) {
+        i = (INT_MAX as i32);
     } else if in_0 >= 1.0f64 {
         i = in_0 as core::ffi::c_int;
         if in_0 - floor(in_0) >= 0.5f64 {
@@ -7254,7 +7270,7 @@ unsafe extern "C" fn xpath_builtin_substring(ctxt: *mut xpath_parser_context, na
         end = rin + rle;
         if !(end >= 1.0f64) {
             j = 1;
-        } else if end < INT_MAX {
+        } else if end < INT_MAX as f64 {
             j = end as core::ffi::c_int;
         }
     }
@@ -7343,7 +7359,7 @@ unsafe extern "C" fn xpath_builtin_sum(ctxt: *mut xpath_parser_context, nargs: i
         return;
     }
     if (*ctxt).value.is_null() || ((*(*ctxt).value).type_ != _XPATH_NODESET) {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_TYPE);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_TYPE) as i32);
     }
     cur = xpath_pop_value(ctxt);
 
@@ -7398,7 +7414,7 @@ unsafe extern "C" fn xpath_pop_number(ctxt: *mut xpath_parser_context) -> f64 {
     let mut ret: f64;
     obj = xpath_pop_value(ctxt);
     if obj.is_null() {
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
         return 0.0f64;
     }
     if (*obj).type_ as u32 != _XPATH_NUMBER as u32 {
@@ -7416,7 +7432,7 @@ unsafe extern "C" fn xpath_pop_string(ctxt: *mut xpath_parser_context) -> *mut W
 
     obj = xpath_pop_value(ctxt);
     if obj.is_null() {
-        xpath_parser_context_set_error(ctxt, XPATH_INVALID_OPERAND);
+        xpath_parser_context_set_error(ctxt, (XPATH_INVALID_OPERAND) as i32);
         return core::ptr::null_mut();
     }
 
@@ -7439,13 +7455,13 @@ unsafe extern "C" fn xslpattern_compile_function_call(ctxt: *mut xpath_parser_co
     xpath_parse_qname(ctxt, core::ptr::addr_of_mut!(name));
     if (*core::ptr::addr_of!(name)).name.is_null() {
         xpath_free_qname(core::ptr::addr_of_mut!(name));
-        return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
     }
     xpath_parse_skipspaces(ctxt);
 
     if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_1A00F51F3029.as_ptr()) {
         xpath_free_qname(core::ptr::addr_of_mut!(name));
-        return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
     }
     xpath_parse_skipspaces(ctxt);
 
@@ -7455,13 +7471,13 @@ unsafe extern "C" fn xslpattern_compile_function_call(ctxt: *mut xpath_parser_co
             let op1: i32 = (*(*ctxt).comp).last;
             (*(*ctxt).comp).last = -1;
             xslpattern_compile_expr(ctxt, true);
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 xpath_free_qname(core::ptr::addr_of_mut!(name));
                 return;
             }
             xpath_push_binary_step(
                 ctxt,
-                XPATH_OP_ARG,
+                (XPATH_OP_ARG) as xpath_op,
                 op1,
                 (*(*ctxt).comp).last,
                 0,
@@ -7473,7 +7489,7 @@ unsafe extern "C" fn xslpattern_compile_function_call(ctxt: *mut xpath_parser_co
             }
             if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_32434DC5B0F7.as_ptr()) {
                 xpath_free_qname(core::ptr::addr_of_mut!(name));
-                return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+                return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
             }
             xpath_parse_skipspaces(ctxt);
         }
@@ -7481,7 +7497,7 @@ unsafe extern "C" fn xslpattern_compile_function_call(ctxt: *mut xpath_parser_co
 
     xpath_push_long_step(
         ctxt,
-        XPATH_OP_FUNCTION,
+        (XPATH_OP_FUNCTION) as xpath_op,
         nbargs,
         0,
         0,
@@ -7498,7 +7514,7 @@ unsafe extern "C" fn xslpattern_compile_primary_expr(ctxt: *mut xpath_parser_con
         xpath_parse_skipspaces(ctxt);
         xslpattern_compile_expr(ctxt, 1 != 0);
         if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_4F2D892D6AF4.as_ptr()) {
-            return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+            return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
         }
         xpath_parse_skipspaces(ctxt);
     } else if is_ascii_digit(*(*ctxt).cur) as i32 != 0
@@ -7527,14 +7543,14 @@ unsafe extern "C" fn xslpattern_compile_filter_expr(ctxt: *mut xpath_parser_cont
 unsafe extern "C" fn xslpattern_is_nodetype(mut name: *const WCHAR, mut type_0: *mut xpath_type) -> bool {
     static mut types: [C2RustUnnamed_17; 8] = unsafe {
         [
-            C2RustUnnamed_17 { name: RUSTCONV_WSTR_8628E621E2C8.as_ptr(), type_0: NODE_TYPE_NODE },
-            C2RustUnnamed_17 { name: RUSTCONV_WSTR_ACE171ABF32A.as_ptr(), type_0: NODE_TYPE_COMMENT },
-            C2RustUnnamed_17 { name: RUSTCONV_WSTR_E2B44273047F.as_ptr(), type_0: NODE_TYPE_TEXT },
-            C2RustUnnamed_17 { name: RUSTCONV_WSTR_56FC0B784D5A.as_ptr(), type_0: NODE_TYPE_TEXT },
-            C2RustUnnamed_17 { name: RUSTCONV_WSTR_0F82E4BB404B.as_ptr(), type_0: NODE_TYPE_PI },
-            C2RustUnnamed_17 { name: RUSTCONV_WSTR_D4DB961D65CA.as_ptr(), type_0: NODE_TYPE_ELEMENT },
-            C2RustUnnamed_17 { name: RUSTCONV_WSTR_CD845AB7758B.as_ptr(), type_0: NODE_TYPE_ATTRIBUTE },
-            C2RustUnnamed_17 { name: RUSTCONV_WSTR_BD802CF8CE57.as_ptr(), type_0: NODE_TYPE_CDATA },
+            C2RustUnnamed_17 { name: RUSTCONV_WSTR_8628E621E2C8.as_ptr(), type_0: (NODE_TYPE_NODE as u32) },
+            C2RustUnnamed_17 { name: RUSTCONV_WSTR_ACE171ABF32A.as_ptr(), type_0: (NODE_TYPE_COMMENT) as u32 },
+            C2RustUnnamed_17 { name: RUSTCONV_WSTR_E2B44273047F.as_ptr(), type_0: (NODE_TYPE_TEXT) as u32 },
+            C2RustUnnamed_17 { name: RUSTCONV_WSTR_56FC0B784D5A.as_ptr(), type_0: (NODE_TYPE_TEXT) as u32 },
+            C2RustUnnamed_17 { name: RUSTCONV_WSTR_0F82E4BB404B.as_ptr(), type_0: (NODE_TYPE_PI) as u32 },
+            C2RustUnnamed_17 { name: RUSTCONV_WSTR_D4DB961D65CA.as_ptr(), type_0: (NODE_TYPE_ELEMENT) as u32 },
+            C2RustUnnamed_17 { name: RUSTCONV_WSTR_CD845AB7758B.as_ptr(), type_0: (NODE_TYPE_ATTRIBUTE) as u32 },
+            C2RustUnnamed_17 { name: RUSTCONV_WSTR_BD802CF8CE57.as_ptr(), type_0: (NODE_TYPE_CDATA) as u32 },
         ]
     };
     let mut i: ::core::ffi::c_int = 0;
@@ -7547,13 +7563,13 @@ unsafe extern "C" fn xslpattern_is_nodetype(mut name: *const WCHAR, mut type_0: 
         }
         if wcscmp(types[i as usize].name, name) == 0 {
             if !type_0.is_null() {
-                *type_0 = types[i as usize].type_;
+                *type_0 = types[i as usize].type_0;
             }
-            return true_0 != 0;
+            return true;
         }
         i += 1;
     }
-    return false_0 != 0;
+    return false;
 }
 
 unsafe extern "C" fn xslpattern_compile_predicate(ctxt: *mut xpath_parser_context, filter: bool) {
@@ -7561,24 +7577,24 @@ unsafe extern "C" fn xslpattern_compile_predicate(ctxt: *mut xpath_parser_contex
 
     xpath_parse_skipspaces(ctxt);
     if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_2EA111B9F81F.as_ptr()) {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_PREDICATE_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_PREDICATE_ERROR) as i32);
     }
     xpath_parse_skipspaces(ctxt);
 
     (*(*ctxt).comp).last = -1;
     xslpattern_compile_expr(ctxt, filter);
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
     if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_F16013A12CB2.as_ptr()) {
-        return xpath_parser_context_set_error(ctxt, XPATH_INVALID_PREDICATE_ERROR);
+        return xpath_parser_context_set_error(ctxt, (XPATH_INVALID_PREDICATE_ERROR) as i32);
     }
 
     if filter {
-        xpath_push_binary_step(ctxt, XPATH_OP_FILTER, op1, (*(*ctxt).comp).last, 0, 0);
+        xpath_push_binary_step(ctxt, (XPATH_OP_FILTER) as xpath_op, op1, (*(*ctxt).comp).last, 0, 0);
     } else {
-        xpath_push_binary_step(ctxt, XPATH_OP_PREDICATE, op1, (*(*ctxt).comp).last, 0, 0);
+        xpath_push_binary_step(ctxt, (XPATH_OP_PREDICATE) as xpath_op, op1, (*(*ctxt).comp).last, 0, 0);
     }
 
     xpath_parse_skipspaces(ctxt);
@@ -7601,7 +7617,7 @@ unsafe extern "C" fn xslpattern_compile_nodetest(
 
     if name.is_null() && *(*ctxt).cur == '*' as WCHAR {
         xpath_parse_next(ctxt);
-        *test = NODE_TEST_ALL;
+        *test = (NODE_TEST_ALL as u32);
         return core::ptr::null_mut();
     }
 
@@ -7609,33 +7625,33 @@ unsafe extern "C" fn xslpattern_compile_nodetest(
         name = xpath_parse_nc_name(ctxt);
     }
     if name.is_null() {
-        xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+        xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
         return core::ptr::null_mut();
     }
 
     blanks = xml_is_space(*(*ctxt).cur);
     xpath_parse_skipspaces(ctxt);
-    if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_1A00F51F3029.as_ptr()) != 0 {
-        if xslpattern_is_nodetype(name, type_0) == 0 {
-            free(name);
-            xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+    if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_1A00F51F3029.as_ptr()) != false {
+        if xslpattern_is_nodetype(name, type_0) == false {
+            free((name).cast());
+            xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
             return core::ptr::null_mut();
         }
 
-        if *type_0 == NODE_TYPE_ATTRIBUTE {
-            *axis = AXIS_ATTRIBUTE;
+        if *type_0 == (NODE_TYPE_ATTRIBUTE) as u32 {
+            *axis = (AXIS_ATTRIBUTE as u32);
         }
 
-        *test = NODE_TEST_TYPE;
+        *test = (NODE_TEST_TYPE as u32);
 
         xpath_parse_skipspaces(ctxt);
 
         /* Optional node name */
-        if *type_0 == NODE_TYPE_PI
-            || *type_0 == NODE_TYPE_ATTRIBUTE
-            || *type_0 == NODE_TYPE_ELEMENT
+        if *type_0 == (NODE_TYPE_PI) as u32
+            || *type_0 == (NODE_TYPE_ATTRIBUTE) as u32
+            || *type_0 == (NODE_TYPE_ELEMENT) as u32
         {
-            free(name);
+            free((name).cast());
             name = core::ptr::null_mut();
             if *(*ctxt).cur != ')' as WCHAR {
                 let p: *const WCHAR = (*ctxt).cur;
@@ -7643,25 +7659,25 @@ unsafe extern "C" fn xslpattern_compile_nodetest(
 
                 name = xpath_parse_literal(ctxt);
                 if name.is_null() {
-                    xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+                    xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
                     return core::ptr::null_mut();
                 }
 
                 /* XPath does not support such notation, it's equivalent to empty braces. */
                 if wcscmp(name, RUSTCONV_WSTR_E8A4B2EE7EDE.as_ptr()) == 0 {
                     star = true;
-                    free(name);
+                    free((name).cast());
                     name = core::ptr::null_mut();
                 }
 
-                if *type_0 == NODE_TYPE_PI {
-                    *test = NODE_TEST_PI;
+                if *type_0 == (NODE_TYPE_PI) as u32 {
+                    *test = (NODE_TEST_PI as u32);
                 } else if !star {
                     let mut qname: xpath_qname = core::mem::zeroed();
 
-                    *test = NODE_TEST_NAME;
+                    *test = (NODE_TEST_NAME as u32);
 
-                    free(name);
+                    free((name).cast());
                     name = core::ptr::null_mut();
 
                     (*ctxt).cur = p;
@@ -7677,29 +7693,29 @@ unsafe extern "C" fn xslpattern_compile_nodetest(
             }
         }
         if *(*ctxt).cur != ')' as WCHAR {
-            free(*prefix);
-            free(name);
-            xpath_parser_context_set_error(ctxt, XPATH_UNCLOSED_ERROR);
+            free((*prefix).cast());
+            free((name).cast());
+            xpath_parser_context_set_error(ctxt, (XPATH_UNCLOSED_ERROR) as i32);
             return core::ptr::null_mut();
         }
         xpath_parse_next(ctxt);
         return name;
     }
 
-    *test = NODE_TEST_NAME;
+    *test = (NODE_TEST_NAME as u32);
     if blanks == false && *(*ctxt).cur == ':' as WCHAR {
         xpath_parse_next(ctxt);
 
         *prefix = name;
 
-        if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_E8A4B2EE7EDE.as_ptr()) != 0 {
-            *test = NODE_TEST_ALL;
+        if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_E8A4B2EE7EDE.as_ptr()) != false {
+            *test = (NODE_TEST_ALL as u32);
             return core::ptr::null_mut();
         }
 
         name = xpath_parse_nc_name(ctxt);
         if name.is_null() {
-            xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+            xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
             return core::ptr::null_mut();
         }
     }
@@ -7715,7 +7731,7 @@ unsafe extern "C" fn xslpattern_compile_step(mut ctxt: *mut xpath_parser_context
     let mut type_0: xpath_type = 0;
     let mut op1: i32;
 
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
@@ -7725,7 +7741,7 @@ unsafe extern "C" fn xslpattern_compile_step(mut ctxt: *mut xpath_parser_context
         xpath_parse_skipspaces(ctxt);
         xpath_push_long_step(
             ctxt,
-            XPATH_OP_COLLECT,
+            (XPATH_OP_COLLECT) as xpath_op,
             AXIS_PARENT,
             NODE_TEST_TYPE,
             NODE_TYPE_NODE,
@@ -7737,17 +7753,17 @@ unsafe extern "C" fn xslpattern_compile_step(mut ctxt: *mut xpath_parser_context
     } else {
         // Peek ahead into NodeTest
         if *(*ctxt).cur == '*' as WCHAR {
-            axis = AXIS_CHILD;
+            axis = (AXIS_CHILD) as xpath_axis;
         } else {
-            axis = AXIS_CHILD;
+            axis = (AXIS_CHILD) as xpath_axis;
 
             name = xpath_parse_nc_name(ctxt);
             if name.is_null() && xpath_parse_cmp(ctxt, RUSTCONV_WSTR_C31425B44A7E.as_ptr()) {
-                axis = AXIS_ATTRIBUTE;
+                axis = (AXIS_ATTRIBUTE) as xpath_axis;
             }
         }
 
-        if (*ctxt).error != XPATH_EXPRESSION_OK {
+        if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
             free(name as *mut core::ffi::c_void);
             return;
         }
@@ -7767,14 +7783,14 @@ unsafe extern "C" fn xslpattern_compile_step(mut ctxt: *mut xpath_parser_context
 
         if !xpath_push_full_step(
             ctxt,
-            XPATH_OP_COLLECT,
+            (XPATH_OP_COLLECT) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
-            axis,
-            test,
-            type_0,
-            prefix,
-            name,
+            (axis) as i32,
+            (test) as i32,
+            (type_0) as i32,
+            (prefix).cast(),
+            (name).cast(),
         ) {
             free(prefix as *mut core::ffi::c_void);
             free(name as *mut core::ffi::c_void);
@@ -7789,7 +7805,7 @@ unsafe extern "C" fn xslpattern_compile_relative_location_path(ctxt: *mut xpath_
         xpath_parse_skipspaces(ctxt);
         xpath_push_long_step(
             ctxt,
-            XPATH_OP_COLLECT,
+            (XPATH_OP_COLLECT) as xpath_op,
             AXIS_DESCENDANT_OR_SELF,
             NODE_TEST_TYPE,
             NODE_TYPE_NODE,
@@ -7800,7 +7816,7 @@ unsafe extern "C" fn xslpattern_compile_relative_location_path(ctxt: *mut xpath_
         xpath_parse_skipspaces(ctxt);
     }
     xslpattern_compile_step(ctxt);
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
@@ -7813,7 +7829,7 @@ unsafe extern "C" fn xslpattern_compile_relative_location_path(ctxt: *mut xpath_
             xpath_parse_skipspaces(ctxt);
             xpath_push_long_step(
                 ctxt,
-                XPATH_OP_COLLECT,
+                (XPATH_OP_COLLECT) as xpath_op,
                 AXIS_DESCENDANT_OR_SELF,
                 NODE_TEST_TYPE,
                 NODE_TYPE_NODE,
@@ -7840,7 +7856,7 @@ unsafe extern "C" fn xslpattern_compile_relative_location_path(ctxt: *mut xpath_
                 if *p as i32 == '(' as i32 {
                     xslpattern_compile_step(ctxt);
                 } else {
-                    xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+                    xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
                 }
             } else {
                 xslpattern_compile_function_call(ctxt);
@@ -7857,11 +7873,11 @@ unsafe extern "C" fn xslpattern_compile_location_path(ctxt: *mut xpath_parser_co
         xslpattern_compile_relative_location_path(ctxt);
     } else {
         while *(*ctxt).cur as i32 == '/' as i32 {
-            if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_46CDAD7D658B.as_ptr()) != 0 {
+            if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_46CDAD7D658B.as_ptr()) != false {
                 xpath_parse_skipspaces(ctxt);
                 xpath_push_long_step(
                     ctxt,
-                    XPATH_OP_COLLECT,
+                    (XPATH_OP_COLLECT) as xpath_op,
                     AXIS_DESCENDANT_OR_SELF,
                     NODE_TEST_TYPE,
                     NODE_TYPE_NODE,
@@ -7869,10 +7885,10 @@ unsafe extern "C" fn xslpattern_compile_location_path(ctxt: *mut xpath_parser_co
                     core::ptr::null_mut(),
                 );
                 xslpattern_compile_relative_location_path(ctxt);
-            } else if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_BCE941D196C2.as_ptr()) != 0 {
+            } else if xpath_parse_cmp(ctxt, RUSTCONV_WSTR_BCE941D196C2.as_ptr()) != false {
                 xpath_parse_skipspaces(ctxt);
                 if *(*ctxt).cur != 0
-                    && (is_ascii_letter(*(*ctxt).cur) != 0
+                    && (is_ascii_letter(*(*ctxt).cur) != false
                         || *(*ctxt).cur as i32 >= 0x80
                         || *(*ctxt).cur as i32 == '_' as i32
                         || *(*ctxt).cur as i32 == '.' as i32
@@ -7882,7 +7898,7 @@ unsafe extern "C" fn xslpattern_compile_location_path(ctxt: *mut xpath_parser_co
                     xslpattern_compile_relative_location_path(ctxt);
                 }
             }
-            if (*ctxt).error != XPATH_EXPRESSION_OK {
+            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
                 return;
             }
         }
@@ -7937,9 +7953,9 @@ unsafe extern "C" fn xslpattern_compile_path_expr(ctxt: *mut xpath_parser_contex
 
     if location_path {
         if *(*ctxt).cur as i32 == '/' as i32 {
-            xpath_push_leave_step(ctxt, XPATH_OP_ROOT, 0, 0);
+            xpath_push_leave_step(ctxt, (XPATH_OP_ROOT) as xpath_op, 0, 0);
         } else {
-            xpath_push_leave_step(ctxt, XPATH_OP_NODE, 0, 0);
+            xpath_push_leave_step(ctxt, (XPATH_OP_NODE) as xpath_op, 0, 0);
         }
         xslpattern_compile_location_path(ctxt);
     } else {
@@ -7948,7 +7964,7 @@ unsafe extern "C" fn xslpattern_compile_path_expr(ctxt: *mut xpath_parser_contex
             xpath_parse_skipspaces(ctxt);
             xpath_push_long_step(
                 ctxt,
-                XPATH_OP_COLLECT,
+                (XPATH_OP_COLLECT) as xpath_op,
                 AXIS_DESCENDANT_OR_SELF as i32,
                 NODE_TEST_TYPE as i32,
                 NODE_TYPE_NODE as i32,
@@ -7973,7 +7989,7 @@ unsafe extern "C" fn xslpattern_compile_union_expr(ctxt: *mut xpath_parser_conte
         let op1: ::core::ffi::c_int = (*(*ctxt).comp).last;
         xpath_push_leave_step(
             ctxt,
-            XPATH_OP_NODE,
+            (XPATH_OP_NODE) as xpath_op,
             0,
             0,
         );
@@ -7982,7 +7998,7 @@ unsafe extern "C" fn xslpattern_compile_union_expr(ctxt: *mut xpath_parser_conte
         xslpattern_compile_path_expr(ctxt);
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_UNION,
+            (XPATH_OP_UNION) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             0,
@@ -7998,7 +8014,7 @@ unsafe extern "C" fn xslpattern_parse_relation_op(ctxt: *mut xpath_parser_contex
         name: *const u16,
         flags: ::core::ffi::c_int,
     }
-    static ops: [RelOp; 12] = [
+    static mut ops: [RelOp; 12] = [
         RelOp { name: RUSTCONV_WSTR_63264AD2ED50.as_ptr(), flags: COMPOP_LE },
         RelOp { name: RUSTCONV_WSTR_621293836CAF.as_ptr(), flags: COMPOP_LT },
         RelOp { name: RUSTCONV_WSTR_FCD9A5933A00.as_ptr(), flags: COMPOP_GE },
@@ -8041,26 +8057,32 @@ unsafe extern "C" fn xslpattern_compile_relational_expr(ctxt: *mut xpath_parser_
     all = xslpattern_parse_compare_modifiers(ctxt);
     xslpattern_compile_union_expr(ctxt);
     if all {
-        xpath_push_unary_step(ctxt, XPATH_OP_ALL, (*(*ctxt).comp).last, 0, 0);
+        xpath_push_unary_step(ctxt, (XPATH_OP_ALL) as xpath_op, (*(*ctxt).comp).last, 0, 0);
     }
     xpath_parse_skipspaces(ctxt);
 
     op = xslpattern_parse_relation_op(ctxt);
-    if op != COMPOP_NONE {
+    if op != (COMPOP_NONE as u32) {
         let op1: ::core::ffi::c_int = (*(*ctxt).comp).last;
 
         xpath_parse_skipspaces(ctxt);
         xslpattern_compile_union_expr(ctxt);
-        if op & COMPOP_I != 0 {
-            xpath_push_binary_step(ctxt, XPATH_OP_ICMP, op1, (*(*ctxt).comp).last, (op & COMPOP_LT) as ::core::ffi::c_int, (op & COMPOP_NOTSTRICT == 0) as ::core::ffi::c_int);
+        if op & (COMPOP_I as u32) != 0 {
+            xpath_push_binary_step(ctxt, (XPATH_OP_ICMP) as xpath_op, op1, (*(*ctxt).comp).last, (op & (COMPOP_LT as u32)) as ::core::ffi::c_int, (op & (COMPOP_NOTSTRICT as u32) == 0) as ::core::ffi::c_int);
         } else {
-            xpath_push_binary_step(ctxt, XPATH_OP_CMP, op1, (*(*ctxt).comp).last, (op & COMPOP_LT) as ::core::ffi::c_int, (op & COMPOP_NOTSTRICT == 0) as ::core::ffi::c_int);
+            xpath_push_binary_step(ctxt, (XPATH_OP_CMP) as xpath_op, op1, (*(*ctxt).comp).last, (op & (COMPOP_LT as u32)) as ::core::ffi::c_int, (op & (COMPOP_NOTSTRICT as u32) == 0) as ::core::ffi::c_int);
         }
         xpath_parse_skipspaces(ctxt);
     }
 }
 unsafe extern "C" fn xslpattern_parse_eq_op(ctxt: *mut xpath_parser_context) -> ::core::ffi::c_uint {
-    static ops: [xslpattern_op; 6] = [
+    // C: an anonymous `static const struct { const WCHAR *name; int flags; } ops[]`.
+    #[repr(C)]
+    struct xslpattern_op {
+        name: *const u16,
+        flags: ::core::ffi::c_int,
+    }
+    static mut ops: [xslpattern_op; 6] = [
         xslpattern_op { name: RUSTCONV_WSTR_4B4C91EDBEEC.as_ptr(), flags: COMPOP_EQ },
         xslpattern_op { name: RUSTCONV_WSTR_C35F185C9299.as_ptr(), flags: COMPOP_NE },
         xslpattern_op { name: RUSTCONV_WSTR_8D534FB79EC5.as_ptr(), flags: COMPOP_EQ },
@@ -8092,7 +8114,7 @@ unsafe extern "C" fn xslpattern_compile_equality_expr(ctxt: *mut xpath_parser_co
     if all {
         xpath_push_unary_step(
             ctxt,
-            XPATH_OP_ALL,
+            (XPATH_OP_ALL) as xpath_op,
             (*(*ctxt).comp).last,
             0,
             0,
@@ -8101,27 +8123,27 @@ unsafe extern "C" fn xslpattern_compile_equality_expr(ctxt: *mut xpath_parser_co
     xpath_parse_skipspaces(ctxt);
 
     op = xslpattern_parse_eq_op(ctxt);
-    if op != COMPOP_NONE {
+    if op != (COMPOP_NONE as u32) {
         let op1: ::core::ffi::c_int = (*(*ctxt).comp).last;
 
         xpath_parse_skipspaces(ctxt);
         xslpattern_compile_relational_expr(ctxt);
-        if op & COMPOP_I != 0 {
+        if op & (COMPOP_I as u32) != 0 {
             xpath_push_binary_step(
                 ctxt,
-                XPATH_OP_IEQUAL,
+                (XPATH_OP_IEQUAL) as xpath_op,
                 op1,
                 (*(*ctxt).comp).last,
-                (op & COMPOP_EQ) as ::core::ffi::c_int,
+                (op & (COMPOP_EQ as u32)) as ::core::ffi::c_int,
                 0,
             );
         } else {
             xpath_push_binary_step(
                 ctxt,
-                XPATH_OP_EQUAL,
+                (XPATH_OP_EQUAL) as xpath_op,
                 op1,
                 (*(*ctxt).comp).last,
-                (op & COMPOP_EQ) as ::core::ffi::c_int,
+                (op & (COMPOP_EQ as u32)) as ::core::ffi::c_int,
                 0,
             );
         }
@@ -8168,14 +8190,14 @@ unsafe extern "C" fn xslpattern_compile_negation_expr(mut ctxt: *mut xpath_parse
     if functional {
         xpath_parse_skipspaces(ctxt);
         if !xpath_parse_cmp(ctxt, RUSTCONV_WSTR_4F2D892D6AF4.as_ptr()) {
-            return xpath_parser_context_set_error(ctxt, XPATH_EXPR_ERROR);
+            return xpath_parser_context_set_error(ctxt, (XPATH_EXPR_ERROR) as i32);
         }
     }
 
     if neg {
         xpath_push_unary_step(
             ctxt,
-            XPATH_OP_NOT,
+            (XPATH_OP_NOT) as xpath_op,
             (*(*ctxt).comp).last,
             0,
             0,
@@ -8191,7 +8213,7 @@ unsafe extern "C" fn xslpattern_is_and_operator(ctxt: *mut xpath_parser_context)
     if *(*ctxt).cur.offset(0 as isize) == 'a' as WCHAR
         && *(*ctxt).cur.offset(1 as isize) == 'n' as WCHAR
         && *(*ctxt).cur.offset(2 as isize) == 'd' as WCHAR
-        && xml_is_space(*(*ctxt).cur.offset(3 as isize)) != 0
+        && xml_is_space(*(*ctxt).cur.offset(3 as isize)) != false
     {
         xpath_parse_skip(ctxt, 3 as i32);
         return true;
@@ -8210,7 +8232,7 @@ unsafe extern "C" fn xslpattern_compile_and_expr(ctxt: *mut xpath_parser_context
         xslpattern_compile_negation_expr(ctxt);
         xpath_push_binary_step(
             ctxt,
-            XPATH_OP_AND,
+            (XPATH_OP_AND) as xpath_op,
             op1,
             (*(*ctxt).comp).last,
             0,
@@ -8238,13 +8260,13 @@ unsafe extern "C" fn xslpattern_is_or_operator(mut ctxt: *mut xpath_parser_conte
 unsafe extern "C" fn xslpattern_compile_expr(ctxt: *mut xpath_parser_context, sort: bool) {
     let xpctxt: *mut xpath_context = (*ctxt).context;
 
-    if (*ctxt).error != XPATH_EXPRESSION_OK {
+    if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK {
         return;
     }
 
     if !xpctxt.is_null() {
         if (*xpctxt).depth >= XPATH_MAX_RECURSION_DEPTH {
-            return xpath_parser_context_set_error(ctxt, XPATH_RECURSION_LIMIT_EXCEEDED);
+            return xpath_parser_context_set_error(ctxt, (XPATH_RECURSION_LIMIT_EXCEEDED) as i32);
         }
 
         (*xpctxt).depth += 10;
@@ -8258,11 +8280,11 @@ unsafe extern "C" fn xslpattern_compile_expr(ctxt: *mut xpath_parser_context, so
 
         xpath_parse_skipspaces(ctxt);
         xslpattern_compile_and_expr(ctxt);
-        xpath_push_binary_step(ctxt, XPATH_OP_OR, op1, (*(*ctxt).comp).last, 0, 0);
+        xpath_push_binary_step(ctxt, (XPATH_OP_OR) as xpath_op, op1, (*(*ctxt).comp).last, 0, 0);
         xpath_parse_skipspaces(ctxt);
     }
 
-    if (*ctxt).error == XPATH_EXPRESSION_OK
+    if ((*ctxt).error) as u32 == XPATH_EXPRESSION_OK
         && sort
         && (*(*(*ctxt).comp).steps.values.offset((*(*ctxt).comp).last as isize)).op != XPATH_OP_VALUE
     {
@@ -8272,7 +8294,7 @@ unsafe extern "C" fn xslpattern_compile_expr(ctxt: *mut xpath_parser_context, so
         * operations which don't require a sorted node-set.
         * E.g. count().
         */
-        xpath_push_unary_step(ctxt, XPATH_OP_SORT, (*(*ctxt).comp).last, 0, 0);
+        xpath_push_unary_step(ctxt, (XPATH_OP_SORT) as xpath_op, (*(*ctxt).comp).last, 0, 0);
     }
 
     if !xpctxt.is_null() {
@@ -8331,40 +8353,40 @@ unsafe extern "C" fn xslpattern_builtin_node_name(ctxt: *mut xpath_parser_contex
 }
 
 unsafe extern "C" fn xpath_register_xpath_functions(ctxt: *mut xpath_context) {
-    xpath_register_func(ctxt, RUSTCONV_WSTR_A88A50CB5DF7.as_ptr(), xpath_builtin_boolean);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_C2C2A77915C9.as_ptr(), xpath_builtin_ceiling);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_06F479563B37.as_ptr(), xpath_builtin_count);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_7D189C20DD26.as_ptr(), xpath_builtin_concat);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_9BD44D2415F5.as_ptr(), xpath_builtin_contains);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_44C8518BCAAF.as_ptr(), xpath_builtin_false);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_6DADDDFE964E.as_ptr(), xpath_builtin_floor);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_4934C6B2C567.as_ptr(), xpath_builtin_id);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_345EBAA1580D.as_ptr(), xpath_builtin_last);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_B26DBB93DDC6.as_ptr(), xpath_builtin_lang);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_D66326016118.as_ptr(), xpath_builtin_local_name);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_1FFB47139094.as_ptr(), xpath_builtin_not);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_9773654AA6CF.as_ptr(), xpath_builtin_name);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_BA0089B29113.as_ptr(), xpath_builtin_namespace_uri);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_B4AE8ACFA586.as_ptr(), xpath_builtin_normalize_space);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_FFEB1A284CBA.as_ptr(), xpath_builtin_number);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_47A148A4E736.as_ptr(), xpath_builtin_position);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_0FFAC408E4A1.as_ptr(), xpath_builtin_round);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_F1BB1BF3F07D.as_ptr(), xpath_builtin_string);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_168DB71C494C.as_ptr(), xpath_builtin_string_length);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_0AB677318ED7.as_ptr(), xpath_builtin_startswith);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_2059927DEC4D.as_ptr(), xpath_builtin_substring);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_7461D2EF91B9.as_ptr(), xpath_builtin_substringbefore);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_FB9D9E4EE1D1.as_ptr(), xpath_builtin_substringafter);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_522AECF28661.as_ptr(), xpath_builtin_sum);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_CD28B1A69262.as_ptr(), xpath_builtin_true);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_5EA50B9ED429.as_ptr(), xpath_builtin_translate);
+    xpath_register_func(ctxt, RUSTCONV_WSTR_A88A50CB5DF7.as_ptr(), Some(xpath_builtin_boolean));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_C2C2A77915C9.as_ptr(), Some(xpath_builtin_ceiling));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_06F479563B37.as_ptr(), Some(xpath_builtin_count));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_7D189C20DD26.as_ptr(), Some(xpath_builtin_concat));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_9BD44D2415F5.as_ptr(), Some(xpath_builtin_contains));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_44C8518BCAAF.as_ptr(), Some(xpath_builtin_false));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_6DADDDFE964E.as_ptr(), Some(xpath_builtin_floor));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_4934C6B2C567.as_ptr(), Some(xpath_builtin_id));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_345EBAA1580D.as_ptr(), Some(xpath_builtin_last));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_B26DBB93DDC6.as_ptr(), Some(xpath_builtin_lang));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_D66326016118.as_ptr(), Some(xpath_builtin_local_name));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_1FFB47139094.as_ptr(), Some(xpath_builtin_not));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_9773654AA6CF.as_ptr(), Some(xpath_builtin_name));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_BA0089B29113.as_ptr(), Some(xpath_builtin_namespace_uri));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_B4AE8ACFA586.as_ptr(), Some(xpath_builtin_normalize_space));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_FFEB1A284CBA.as_ptr(), Some(xpath_builtin_number));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_47A148A4E736.as_ptr(), Some(xpath_builtin_position));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_0FFAC408E4A1.as_ptr(), Some(xpath_builtin_round));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_F1BB1BF3F07D.as_ptr(), Some(xpath_builtin_string));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_168DB71C494C.as_ptr(), Some(xpath_builtin_string_length));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_0AB677318ED7.as_ptr(), Some(xpath_builtin_startswith));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_2059927DEC4D.as_ptr(), Some(xpath_builtin_substring));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_7461D2EF91B9.as_ptr(), Some(xpath_builtin_substringbefore));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_FB9D9E4EE1D1.as_ptr(), Some(xpath_builtin_substringafter));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_522AECF28661.as_ptr(), Some(xpath_builtin_sum));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_CD28B1A69262.as_ptr(), Some(xpath_builtin_true));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_5EA50B9ED429.as_ptr(), Some(xpath_builtin_translate));
 }
 
 unsafe extern "C" fn xpath_register_xslpattern_functions(ctxt: *mut xpath_context) {
-    xpath_register_func(ctxt, RUSTCONV_WSTR_E915AB65F974.as_ptr(), xslpattern_builtin_index);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_4AC749315A07.as_ptr(), xslpattern_builtin_end);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_7F8CDFA495A0.as_ptr(), xslpattern_builtin_node_type);
-    xpath_register_func(ctxt, RUSTCONV_WSTR_77A8C6198B09.as_ptr(), xslpattern_builtin_node_name);
+    xpath_register_func(ctxt, RUSTCONV_WSTR_E915AB65F974.as_ptr(), Some(xslpattern_builtin_index));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_4AC749315A07.as_ptr(), Some(xslpattern_builtin_end));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_7F8CDFA495A0.as_ptr(), Some(xslpattern_builtin_node_type));
+    xpath_register_func(ctxt, RUSTCONV_WSTR_77A8C6198B09.as_ptr(), Some(xslpattern_builtin_node_name));
 }
 
 #[no_mangle]
@@ -8376,7 +8398,7 @@ pub unsafe extern "C" fn xpath_create_context(xpath: bool, node: *mut domnode) -
     };
     let mut ret: *mut xpath_context = core::ptr::null_mut();
 
-    ret = calloc(1, core::mem::size_of::<xpath_context>()) as *mut xpath_context;
+    ret = calloc(1, (core::mem::size_of::<xpath_context>()) as _) as *mut xpath_context;
     if ret.is_null() {
         return core::ptr::null_mut();
     }
@@ -8386,7 +8408,7 @@ pub unsafe extern "C" fn xpath_create_context(xpath: bool, node: *mut domnode) -
         (*ret).root = xpath_get_parent((*ret).root);
     }
     (*ret).node = node;
-    (*ret).properties = (*doc).properties;
+    (*ret).properties = (*doc).__bindgen_anon_1.properties;
 
     (*ret).xpath = xpath;
     (*ret).contextSize = -1;
@@ -8412,24 +8434,21 @@ pub unsafe extern "C" fn xpath_free_context(ctxt: *mut xpath_context) {
     free(ctxt as *mut ::core::ffi::c_void);
 }
 #[no_mangle]
-pub unsafe extern "C" fn xpath_parse_selection_namespaces(
-    value: *const WCHAR,
-    properties: *mut domdoc_properties,
-) -> HRESULT {
+pub unsafe extern "C" fn xpath_parse_selection_namespaces(value: *const WCHAR, properties: *mut domdoc_properties) -> HRESULT {
     let mut ctxt: xpath_parser_context = xpath_parser_context {
         cur: core::ptr::null::<WCHAR>(),
         base: core::ptr::null::<WCHAR>(),
         error: 0,
         context: core::ptr::null_mut::<xpath_context>(),
         value: core::ptr::null_mut::<xpath_object>(),
-        stack: C2RustUnnamed_16 {
+        stack: xpath_parser_context_stack {
             count: 0,
             capacity: 0,
             values: core::ptr::null_mut::<*mut xpath_object>(),
         },
         comp: core::ptr::null_mut::<xpath_comp_expr>(),
         ancestor: core::ptr::null_mut::<domnode>(),
-        namespaces: C2RustUnnamed_14 {
+        namespaces: xpath_parser_context_namespaces {
             count: 0,
             capacity: 0,
             nodes: core::ptr::null_mut::<*mut domnode>(),

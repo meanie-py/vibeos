@@ -1,6 +1,4 @@
-use crate::msxml3::xmldoc::bsc;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -8,16 +6,6 @@ use core::ffi::c_void;
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug channel declaration, handled by the crate's DPRINT macros
 
-#[repr(C)]
-pub struct bsc_t {
-    pub IBindStatusCallback_iface: IBindStatusCallback,
-    pub ref_: LONG,
-    pub obj: *mut core::ffi::c_void,
-    pub onDataAvailable: Option<unsafe extern "system" fn(*mut core::ffi::c_void, *mut i8, DWORD) -> HRESULT>,
-    pub binding: *mut IBinding,
-    pub memstream: *mut IStream,
-    pub hres: HRESULT,
-}
 
 pub type Pbsc_t = *mut bsc_t;
 
@@ -33,8 +21,8 @@ unsafe extern "system" fn bsc_QueryInterface(
     riid: *const IID,
     ppobj: *mut LPVOID,
 ) -> HRESULT {
-    if IsEqualGUID(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
-        || IsEqualGUID(riid, core::ptr::addr_of!(IID_IBindStatusCallback)) != 0
+    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false
+        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IBindStatusCallback)) != false
     {
         IBindStatusCallback_AddRef(iface);
         *ppobj = iface as LPVOID;
@@ -79,7 +67,7 @@ unsafe extern "system" fn bsc_OnStartBinding(
     (*This).binding = pib;
     IBinding_AddRef(pib);
 
-    hr = CreateStreamOnHGlobal(core::ptr::null_mut(), TRUE, core::ptr::addr_of_mut!((*This).memstream));
+    hr = CreateStreamOnHGlobal(core::ptr::null_mut(), (TRUE) as BOOL, core::ptr::addr_of_mut!((*This).memstream));
     if (hr < 0) {
         return hr;
     }
@@ -130,7 +118,7 @@ unsafe extern "system" fn bsc_OnStopBinding(
             let len: DWORD = GlobalSize(hglobal) as DWORD;
             let ptr: *mut core::ffi::c_char = GlobalLock(hglobal) as *mut core::ffi::c_char;
 
-            (*This).hres = (*This).onDataAvailable.expect("non-null function pointer")((*This).obj, ptr, len);
+            (*This).hres = (*This).onDataAvailable.unwrap_unchecked()((*This).obj, ptr, len);
 
             GlobalUnlock(hglobal);
         }
@@ -164,7 +152,7 @@ unsafe extern "system" fn bsc_OnDataAvailable(
 
     loop {
         hr = IStream_Read(
-            (*pstgmed).pstm,
+            (*pstgmed).__bindgen_anon_1.pstm,
             core::ptr::addr_of_mut!(buf) as *mut BYTE as *mut core::ffi::c_void,
             core::mem::size_of::<[BYTE; 4096]>() as ULONG,
             core::ptr::addr_of_mut!(read),
@@ -202,13 +190,13 @@ pub unsafe extern "C" fn create_uri(mut base: *mut IUri, mut url: *const WCHAR, 
     TRACE!("%s\n", debugstr_w(url));
 
     if PathIsURLW(url) == 0 {
-        let mut fullpath: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-        let mut needed: DWORD = ARRAY_SIZE(fileUrl) as DWORD;
+        let mut fullpath: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+        let mut needed: DWORD = ARRAY_SIZE!(fileUrl) as DWORD;
 
         lstrcpynW(
             core::ptr::addr_of_mut!(fileUrl) as *mut WCHAR,
             url,
-            ARRAY_SIZE(fileUrl) as i32,
+            ARRAY_SIZE!(fileUrl) as i32,
         );
         UrlUnescapeW(
             core::ptr::addr_of_mut!(fileUrl) as *mut WCHAR,
@@ -220,7 +208,7 @@ pub unsafe extern "C" fn create_uri(mut base: *mut IUri, mut url: *const WCHAR, 
         if PathSearchAndQualifyW(
             core::ptr::addr_of_mut!(fileUrl) as *mut WCHAR as *const WCHAR,
             core::ptr::addr_of_mut!(fullpath) as *mut WCHAR,
-            ARRAY_SIZE(fullpath) as UINT,
+            ARRAY_SIZE!(fullpath) as UINT,
         ) == 0
         {
             WARN!("can't find path\n");
@@ -270,17 +258,18 @@ pub unsafe extern "C" fn create_moniker_from_url(url: LPCWSTR, mon: *mut *mut IM
     if hr < 0 {
         return hr;
     }
-    hr = CreateURLMonikerEx2(core::ptr::null_mut::<IUri>(), uri, mon, 0 as DWORD);
+    hr = CreateURLMonikerEx2((core::ptr::null_mut::<IUri>()).cast(), uri, mon, 0 as DWORD);
     IUri_Release(uri);
     return hr;
 }
 #[no_mangle]
-pub unsafe extern "C" fn bind_url(
-    mon: *mut IMoniker,
-    onDataAvailable: Option<unsafe extern "C" fn(*mut c_void, *mut c_char, DWORD) -> HRESULT>,
-    obj: *mut c_void,
-    ret: *mut *mut bsc_t,
-) -> HRESULT {
+pub unsafe extern "C" fn bind_url(mon: *mut IMoniker, onDataAvailable: Option<
+            unsafe extern "C" fn(
+                *mut ::core::ffi::c_void,
+                *mut ::core::ffi::c_char,
+                DWORD,
+            ) -> HRESULT,
+        >, obj: *mut ::core::ffi::c_void, ret: *mut *mut bsc_t) -> HRESULT {
     let mut bsc: *mut bsc_t = core::ptr::null_mut();
     let mut pbc: *mut IBindCtx = core::ptr::null_mut();
     let mut hr: HRESULT;
@@ -358,3 +347,8 @@ pub static bsc_vtbl: IBindStatusCallbackVtbl = IBindStatusCallbackVtbl {
     OnDataAvailable: Some(bsc_OnDataAvailable),
     OnObjectAvailable: Some(bsc_OnObjectAvailable),
 };
+
+#[no_mangle]
+/// bsc.c's `HRESULT (*onDataAvailable)(void*,char*,DWORD)`.
+pub type bsc_on_data_available =
+    Option<unsafe extern "C" fn(*mut ::core::ffi::c_void, *mut ::core::ffi::c_char, DWORD) -> HRESULT>;

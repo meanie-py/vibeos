@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -32,6 +32,7 @@ pub const XML_REGEXP_MARK_START: i32 = 1;
 pub const XML_REGEXP_MARK_VISITED: i32 = 2;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_atom {
     pub no: i32,
     pub type_: i32,
@@ -51,6 +52,7 @@ pub struct xmlregex_atom {
 pub type Pxmlregex_atom = *mut xmlregex_atom;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_counter {
     pub min: i32,
     pub max: i32,
@@ -58,6 +60,7 @@ pub struct xmlregex_counter {
 pub type Pxmlregex_counter = *mut xmlregex_counter;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_trans {
     pub atom: *mut xmlregex_atom,
     pub to: i32,
@@ -68,6 +71,7 @@ pub struct xmlregex_trans {
 pub type Pxmlregex_trans = *mut xmlregex_trans;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_state {
     pub type_: i32,
     pub mark: i32,
@@ -83,6 +87,7 @@ pub struct xmlregex_state {
 pub type Pxmlregex_state = *mut xmlregex_state;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_state_trans {
     pub count: usize,
     pub capacity: usize,
@@ -90,6 +95,7 @@ pub struct xmlregex_state_trans {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_state_to {
     pub count: usize,
     pub capacity: usize,
@@ -99,6 +105,7 @@ pub struct xmlregex_state_to {
 pub const AM_AUTOMATA_RNG: i32 = 1;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_parser_context {
     pub string: *mut WCHAR,
     pub cur: *mut WCHAR,
@@ -129,6 +136,7 @@ pub struct xmlregex_parser_context {
 pub type Pxmlregex_parser_context = *mut xmlregex_parser_context;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_parser_context_atoms {
     pub count: usize,
     pub capacity: usize,
@@ -136,6 +144,7 @@ pub struct xmlregex_parser_context_atoms {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_parser_context_states {
     pub count: usize,
     pub capacity: usize,
@@ -143,6 +152,7 @@ pub struct xmlregex_parser_context_states {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex {
     pub string: *mut WCHAR,
     pub nbStates: i32,
@@ -174,6 +184,7 @@ pub struct xmlregex_exec_rollback {
 pub type Pxmlregex_exec_rollback = *mut xmlregex_exec_rollback;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_input_token {
     pub value: *mut WCHAR,
     pub data: *mut core::ffi::c_void,
@@ -181,6 +192,7 @@ pub struct xmlregex_input_token {
 pub type Pxmlregex_input_token = *mut xmlregex_input_token;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_exec_context {
     pub status: i32,      /* execution status != 0 indicate an error */
     pub determinist: i32, /* did we find an indeterministic behaviour */
@@ -212,6 +224,7 @@ pub struct xmlregex_exec_context {
 pub type Pxmlregex_exec_context = *mut xmlregex_exec_context;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_exec_context_rollbacks {
     pub count: usize,
     pub capacity: usize,
@@ -219,6 +232,7 @@ pub struct xmlregex_exec_context_rollbacks {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlregex_exec_context_input_stack {
     pub count: usize,
     pub capacity: usize,
@@ -251,7 +265,7 @@ unsafe extern "C" fn xmlregex_calloc(
     let mut ret: *mut core::ffi::c_void = core::ptr::null_mut();
 
     if {
-        ret = calloc(count, size);
+        ret = calloc((count) as _, (size) as _);
         ret.is_null()
     } {
         xmlregex_parser_context_set_error(ctxt, XML_REGEXP_OUT_OF_MEMORY);
@@ -276,7 +290,7 @@ unsafe extern "C" fn xmlregex_calloc2(
         return core::ptr::null_mut();
     }
 
-    ret = calloc(dim1, dim2.wrapping_mul(size));
+    ret = calloc((dim1) as _, (dim2.wrapping_mul(size)) as _);
     if ret.is_null() {
         xmlregex_parser_context_set_error(ctxt, XML_REGEXP_OUT_OF_MEMORY as ::core::ffi::c_int);
     }
@@ -324,7 +338,7 @@ unsafe extern "C" fn xmlRegEpxFromParse(ctxt: *mut xmlregex_parser_context) -> *
         && xmlregex_is_determinist(ret) < 0 as ::core::ffi::c_int
     {
         (*ctxt).error = XML_REGEXP_OUT_OF_MEMORY as ::core::ffi::c_int;
-        free(ret);
+        free((ret).cast());
         return ::core::ptr::null_mut::<xmlregex>();
     }
     if (*ret).determinist != 0
@@ -354,7 +368,7 @@ unsafe extern "C" fn xmlRegEpxFromParse(ctxt: *mut xmlregex_parser_context) -> *
                 .wrapping_mul(::core::mem::size_of::<::core::ffi::c_int>() as size_t),
         ) as *mut ::core::ffi::c_int;
         if stateRemap.is_null() {
-            free(ret);
+            free((ret).cast());
             return ::core::ptr::null_mut::<xmlregex>();
         }
         i = 0 as ::core::ffi::c_int;
@@ -373,8 +387,8 @@ unsafe extern "C" fn xmlRegEpxFromParse(ctxt: *mut xmlregex_parser_context) -> *
                 .wrapping_mul(::core::mem::size_of::<*mut ::core::ffi::c_char>() as size_t),
         ) as *mut *mut WCHAR;
         if stringMap.is_null() {
-            free(stateRemap);
-            free(ret);
+            free((stateRemap).cast());
+            free((ret).cast());
             return ::core::ptr::null_mut::<xmlregex>();
         }
         stringRemap = xmlregex_malloc(
@@ -383,9 +397,9 @@ unsafe extern "C" fn xmlRegEpxFromParse(ctxt: *mut xmlregex_parser_context) -> *
                 .wrapping_mul(::core::mem::size_of::<::core::ffi::c_int>() as size_t),
         ) as *mut ::core::ffi::c_int;
         if stringRemap.is_null() {
-            free(stringMap);
-            free(stateRemap);
-            free(ret);
+            free((stringMap).cast());
+            free((stateRemap).cast());
+            free((ret).cast());
             return ::core::ptr::null_mut::<xmlregex>();
         }
         i = 0 as ::core::ffi::c_int;
@@ -564,12 +578,12 @@ unsafe extern "C" fn xmlRegEpxFromParse(ctxt: *mut xmlregex_parser_context) -> *
     memset(
         &raw mut (*ctxt).states as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<C2RustUnnamed_12>() as size_t,
+        ::core::mem::size_of_val(&(*ctxt).states) as size_t,
     );
     memset(
         &raw mut (*ctxt).atoms as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<C2RustUnnamed_13>() as size_t,
+        ::core::mem::size_of_val(&(*ctxt).atoms) as size_t,
     );
     (*ctxt).nbCounters = 0 as ::core::ffi::c_int;
     (*ctxt).counters = ::core::ptr::null_mut::<xmlregex_counter>();
@@ -590,7 +604,7 @@ unsafe extern "C" fn xmlregex_new_atom(
         return core::ptr::null_mut::<xmlregex_atom>();
     }
 
-    (*ret).type_ = type_;
+    (*ret).type_ = (type_) as i32;
     (*ret).quant = XML_REGEXP_QUANT_ONCE;
     return ret;
 }
@@ -664,7 +678,7 @@ unsafe extern "C" fn xmlregex_push_atom(
     atom: *mut xmlregex_atom,
 ) -> i32 {
     if atom.is_null() {
-        xmlregex_parser_context_set_error(ctxt, XML_REGEXP_COMPILE_ERROR);
+        xmlregex_parser_context_set_error(ctxt, (XML_REGEXP_COMPILE_ERROR) as i32);
         return -1;
     }
 
@@ -704,7 +718,7 @@ unsafe extern "C" fn xmlRegStateAddTrans(ctxt: *mut xmlregex_parser_context, sta
     let mut nrtrans: ::core::ffi::c_int;
 
     if state.is_null() || target.is_null() {
-        return xmlregex_parser_context_set_error(ctxt, XML_REGEXP_COMPILE_ERROR);
+        return xmlregex_parser_context_set_error(ctxt, (XML_REGEXP_COMPILE_ERROR) as i32);
     }
 
     nrtrans = (*state).trans.count.wrapping_sub(1 as size_t) as ::core::ffi::c_int;
@@ -739,9 +753,7 @@ unsafe extern "C" fn xmlRegStateAddTrans(ctxt: *mut xmlregex_parser_context, sta
     xmlRegStateAddTransTo(ctxt, target, (*state).no);
 }
 #[no_mangle]
-pub unsafe extern "C" fn xmlregex_parser_push_state(
-    ctxt: *mut xmlregex_parser_context,
-) -> *mut xmlregex_state {
+pub unsafe extern "C" fn xmlregex_parser_push_state(ctxt: *mut xmlregex_parser_context) -> *mut xmlregex_state {
     let mut state: *mut xmlregex_state;
 
     if !xmlregex_array_reserve(
@@ -1229,12 +1241,12 @@ unsafe extern "C" fn xmlFAEqualAtoms(
         return false;
     }
 
-    match (*atom1).type_ as ::core::ffi::c_uint {
+    match ((*atom1).type_ as ::core::ffi::c_uint) as i32 {
         XML_REGEXP_STRING => {
             if deep == 0 {
                 ret = (*atom1).valuep == (*atom2).valuep;
             } else {
-                ret = !(wcscmp((*atom1).valuep as *mut WCHAR, (*atom2).valuep as *mut WCHAR) == 0);
+                ret = !(wcscmp((*atom1).valuep as *mut WCHAR, (*atom2).valuep as *mut WCHAR) != 0);
             }
         }
         _ => {}
@@ -1265,12 +1277,12 @@ unsafe extern "C" fn xmlFACompareAtoms(
     }
 
     if (*atom1).type_ as u32 != (*atom2).type_ as u32 {
-        ret = xmlFACompareAtomTypes((*atom1).type_, (*atom2).type_);
+        ret = xmlFACompareAtomTypes(((*atom1).type_) as regex_atom_type, ((*atom2).type_) as regex_atom_type);
         if ret == 0 {
             return false;
         }
     }
-    match (*atom1).type_ as u32 {
+    match ((*atom1).type_ as u32) as i32 {
         XML_REGEXP_STRING => {
             if deep == 0 {
                 ret = ((*atom1).valuep != (*atom2).valuep) as i32;
@@ -1281,7 +1293,7 @@ unsafe extern "C" fn xmlFACompareAtoms(
                 let compound2: i32 = !wcschr(val2, '|' as u16).is_null() as i32;
 
                 if compound1 != compound2 {
-                    return 0;
+                    return false;
                 }
 
                 ret = xmlRegStrEqualWildcard(val1, val2);
@@ -1358,9 +1370,9 @@ unsafe extern "C" fn xmlFARecurseDeterminism(
             continue;
         }
 
-        if xmlFACompareAtoms((*t1).atom, atom, deep) != 0 {
+        if xmlFACompareAtoms((*t1).atom, atom, deep) != false {
             /* Treat equal transitions as deterministic. */
-            if ((*t1).to != tonr) || xmlFAEqualAtoms((*t1).atom, atom, deep) == 0 {
+            if ((*t1).to != tonr) || xmlFAEqualAtoms((*t1).atom, atom, deep) == false {
                 ret = 0;
             }
 
@@ -1524,7 +1536,7 @@ unsafe extern "C" fn xmlFARegExecSave(exec: *mut xmlregex_exec_context) {
         &raw mut (*exec).rollbacks.capacity,
         (*exec).rollbacks.count + 1,
         ::core::mem::size_of::<xmlregex_exec_rollback>() as size_t,
-    ) != 0)
+    ) != false)
     {
         (*exec).status = XML_REGEXP_OUT_OF_MEMORY;
         return;
@@ -1601,11 +1613,7 @@ unsafe extern "C" fn xmlFARegExecRollBack(exec: *mut xmlregex_exec_context) {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn xmlregex_new_exec_context(
-    mut comp: *mut xmlregex,
-    mut callback: xmlregex_exec_callbacks,
-    mut data: *mut ::core::ffi::c_void,
-) -> *mut xmlregex_exec_context {
+pub unsafe extern "C" fn xmlregex_new_exec_context(mut comp: *mut xmlregex, mut callback: xmlregex_exec_callbacks, mut data: *mut ::core::ffi::c_void) -> *mut xmlregex_exec_context {
     let mut exec: *mut xmlregex_exec_context = ::core::ptr::null_mut::<xmlregex_exec_context>();
     if comp.is_null() {
         return ::core::ptr::null_mut::<xmlregex_exec_context>();
@@ -1614,8 +1622,8 @@ pub unsafe extern "C" fn xmlregex_new_exec_context(
         return ::core::ptr::null_mut::<xmlregex_exec_context>();
     }
     exec = calloc(
-        1 as size_t,
-        ::core::mem::size_of::<xmlregex_exec_context>() as size_t,
+        (1 as size_t) as _,
+        (::core::mem::size_of::<xmlregex_exec_context>() as size_t) as _,
     ) as *mut xmlregex_exec_context;
     if exec.is_null() {
         return ::core::ptr::null_mut::<xmlregex_exec_context>();
@@ -1692,7 +1700,7 @@ unsafe extern "C" fn xmlFARegExecSaveInputString(
             2
         },
         ::core::mem::size_of::<xmlregex_input_token>(),
-    ) != 0)
+    ) != false)
     {
         return;
     }
@@ -1752,9 +1760,8 @@ unsafe extern "C" fn xmlRegStrEqualWildcard(
             }
             expStr = expStr.offset(1);
             valStr = valStr.offset(1);
-            if !(0) {
-                break;
-            }
+            // `do { .. } while (0)`: the wrapper that lowers C's `continue` to `break`.
+            break;
         }
         if *valStr == 0 {
             break;
@@ -1788,8 +1795,8 @@ unsafe extern "C" fn xmlRegCompactPushString(exec: *mut xmlregex_exec_context, c
             if xmlRegStrEqualWildcard(*(*comp).stringMap.offset(i as isize), value) != 0 {
                 (*exec).index = target;
                 if (*exec).callback.is_some() && !(*comp).transdata.is_null() {
-                    (*exec).callback.expect("non-null function pointer")(
-                        (*exec).data,
+                    (*exec).callback.unwrap_unchecked()(
+                        ((*exec).data).cast(),
                         value,
                         *(*comp).transdata.offset((state * (*comp).nbstrings + i) as isize),
                         data,
@@ -1872,13 +1879,13 @@ unsafe extern "C" fn xmlRegExecPushStringInternal(
                     != XML_REGEXP_SINK_STATE as ::core::ffi::c_uint
             {
                 progress = 0;
-                free((*exec).errString);
+                free(((*exec).errString).cast());
                 (*exec).errString = wcsdup(value);
                 (*exec).errState = (*exec).state;
                 if (*(*exec).comp).nbCounters != 0 {
                     memcpy(
-                        (*exec).errCounts,
-                        (*exec).counts,
+                        ((*exec).errCounts).cast(),
+                        ((*exec).counts).cast_const().cast(),
                         ((*(*exec).comp).nbCounters as size_t)
                             .wrapping_mul(::core::mem::size_of::<::core::ffi::c_int>() as size_t),
                     );
@@ -1931,7 +1938,7 @@ unsafe extern "C" fn xmlRegExecPushStringInternal(
                         count = *(*exec).counts.offset((*t).counter as isize);
                         if count < (*counter).max
                             && !(*t).atom.is_null()
-                            && wcscmp(value, (*(*t).atom).valuep) == 0
+                            && wcscmp(value, ((*(*t).atom).valuep).cast_const().cast()) == 0
                         {
                             ret = 0;
                             break;
@@ -1939,7 +1946,7 @@ unsafe extern "C" fn xmlRegExecPushStringInternal(
                         if count >= (*counter).min
                             && count < (*counter).max
                             && !(*t).atom.is_null()
-                            && wcscmp(value, (*(*t).atom).valuep) == 0
+                            && wcscmp(value, ((*(*t).atom).valuep).cast_const().cast()) == 0
                         {
                             ret = 1;
                             break;
@@ -1983,7 +1990,7 @@ unsafe extern "C" fn xmlRegExecPushStringInternal(
                 (*exec).status = XML_REGEXP_INTERNAL_ERROR;
                 break;
             } else if !value.is_null() {
-                ret = xmlRegStrEqualWildcard((*atom).valuep, value);
+                ret = xmlRegStrEqualWildcard(((*atom).valuep).cast_const().cast(), value);
                 if (*atom).neg != 0 {
                     ret = (ret == 0) as ::core::ffi::c_int;
                     if compound == 0 {
@@ -2043,7 +2050,7 @@ unsafe extern "C" fn xmlRegExecPushStringInternal(
                             (*exec).transno = transno;
                             (*exec).state = state;
                         }
-                        ret = !wcscmp(value, (*atom).valuep);
+                        ret = !wcscmp(value, ((*atom).valuep).cast_const().cast());
                         (*exec).transcount += 1;
                         if ret != 1 {
                             break;
@@ -2064,9 +2071,9 @@ unsafe extern "C" fn xmlRegExecPushStringInternal(
             }
             if ret == 1 {
                 if (*exec).callback.is_some() && !atom.is_null() && !data.is_null() {
-                    (*exec).callback.unwrap()(
-                        (*exec).data,
-                        (*atom).valuep,
+                    (*exec).callback.unwrap_unchecked()(
+                        ((*exec).data).cast(),
+                        ((*atom).valuep).cast_const().cast(),
                         (*atom).data,
                         data,
                     );
@@ -2173,13 +2180,13 @@ unsafe extern "C" fn xmlRegExecPushStringInternal(
     (*exec).status
 }
 #[no_mangle]
-pub unsafe extern "C" fn xmlregex_exec_push_string(exec: *mut xmlregex_exec_context, value: *const WCHAR, data: *mut core::ffi::c_void) -> core::ffi::c_int {
+pub unsafe extern "C" fn xmlregex_exec_push_string(exec: *mut xmlregex_exec_context, value: *const WCHAR, data: *mut ::core::ffi::c_void) -> ::core::ffi::c_int {
     return xmlRegExecPushStringInternal(exec, value, data, 0);
 }
 
 unsafe extern "C" fn xmlregex_new_parser_context(string: *const WCHAR) -> *mut xmlregex_parser_context {
     let mut ret: *mut xmlregex_parser_context = core::ptr::null_mut();
-    ret = calloc(1 as size_t, core::mem::size_of::<xmlregex_parser_context>() as size_t) as *mut xmlregex_parser_context;
+    ret = calloc((1 as size_t) as _, (core::mem::size_of::<xmlregex_parser_context>() as size_t) as _) as *mut xmlregex_parser_context;
     if ret.is_null() {
         return core::ptr::null_mut();
     }
@@ -2214,12 +2221,12 @@ pub unsafe extern "C" fn xmlregex_is_determinist(mut comp: *mut xmlregex) -> ::c
     memset(
         &raw mut (*ctxt).atoms as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<C2RustUnnamed_13>() as size_t,
+        ::core::mem::size_of_val(&(*ctxt).atoms) as size_t,
     );
     memset(
         &raw mut (*ctxt).states as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<C2RustUnnamed_12>() as size_t,
+        ::core::mem::size_of_val(&(*ctxt).states) as size_t,
     );
     xmlregex_free_parser_context(ctxt);
     (*comp).determinist = ret;
@@ -2282,9 +2289,7 @@ pub unsafe extern "C" fn xmlregex_new_fa() -> *mut xmlregex_parser_context {
     return ctxt;
 }
 #[no_mangle]
-pub unsafe extern "C" fn xmlregex_parser_get_init_state(
-    ctxt: *mut xmlregex_parser_context,
-) -> *mut xmlregex_state {
+pub unsafe extern "C" fn xmlregex_parser_get_init_state(ctxt: *mut xmlregex_parser_context) -> *mut xmlregex_state {
     if !ctxt.is_null() {
         (*ctxt).start
     } else {
@@ -2292,7 +2297,7 @@ pub unsafe extern "C" fn xmlregex_parser_get_init_state(
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn xmlregex_parser_set_final_state(ctxt: *mut xmlregex_parser_context, state: *mut xmlregex_state) -> i32 {
+pub unsafe extern "C" fn xmlregex_parser_set_final_state(ctxt: *mut xmlregex_parser_context, state: *mut xmlregex_state) -> ::core::ffi::c_int {
     if ctxt.is_null() || state.is_null() {
         return -1;
     }
@@ -2300,18 +2305,12 @@ pub unsafe extern "C" fn xmlregex_parser_set_final_state(ctxt: *mut xmlregex_par
     return 0;
 }
 #[no_mangle]
-pub unsafe extern "C" fn xmlregex_parser_new_transition(
-    ctxt: *mut xmlregex_parser_context,
-    from: *mut xmlregex_state,
-    to: *mut xmlregex_state,
-    token: *const WCHAR,
-    data: *mut ::core::ffi::c_void,
-) -> *mut xmlregex_state {
+pub unsafe extern "C" fn xmlregex_parser_new_transition(ctxt: *mut xmlregex_parser_context, from: *mut xmlregex_state, to: *mut xmlregex_state, token: *const WCHAR, data: *mut ::core::ffi::c_void) -> *mut xmlregex_state {
     let mut atom: *mut xmlregex_atom = ::core::ptr::null_mut::<xmlregex_atom>();
     if from.is_null() || token.is_null() {
         return ::core::ptr::null_mut::<xmlregex_state>();
     }
-    atom = xmlregex_new_atom(ctxt, XML_REGEXP_STRING);
+    atom = xmlregex_new_atom(ctxt, (XML_REGEXP_STRING) as regex_atom_type);
     if atom.is_null() {
         return ::core::ptr::null_mut::<xmlregex_state>();
     }
@@ -2324,11 +2323,7 @@ pub unsafe extern "C" fn xmlregex_parser_new_transition(
     return if !to.is_null() { to } else { (*ctxt).state };
 }
 #[no_mangle]
-pub unsafe extern "C" fn xmlregex_parser_new_epsilon(
-    ctxt: *mut xmlregex_parser_context,
-    from: *mut xmlregex_state,
-    to: *mut xmlregex_state,
-) -> *mut xmlregex_state {
+pub unsafe extern "C" fn xmlregex_parser_new_epsilon(ctxt: *mut xmlregex_parser_context, from: *mut xmlregex_state, to: *mut xmlregex_state) -> *mut xmlregex_state {
     if ctxt.is_null() || from.is_null() {
         return core::ptr::null_mut();
     }

@@ -33344,11 +33344,7 @@ pub struct XMLParser26 {
 pub struct XMLParser30 {
     _unused: [u8; 0],
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct XMLView {
-    _unused: [u8; 0],
-}
+use crate::prelude::XMLView; // whole in the TU that defines it (port resolve)
 pub const __WIDL_xmlparser_generated_name_0000000D_XML_ELEMENT:
     __WIDL_xmlparser_generated_name_0000000D = 1;
 pub const __WIDL_xmlparser_generated_name_0000000D_XML_ATTRIBUTE:
@@ -33891,11 +33887,7 @@ pub const tid_t_IVBMXNamespaceManager_tid: tid_t = 41;
 pub const tid_t_IServerXMLHTTPRequest_tid: tid_t = 42;
 pub const tid_t_LAST_tid: tid_t = 43;
 pub type tid_t = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug)]
-pub struct dispex_data_t {
-    _unused: [u8; 0],
-}
+use crate::prelude::dispex_data_t; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct dispex_static_data_vtbl_t {
@@ -33917,11 +33909,7 @@ pub struct DispatchEx {
     pub outer: *mut IUnknown,
     pub data: *mut dispex_static_data_t,
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct bsc_t {
-    _unused: [u8; 0],
-}
+use crate::prelude::bsc_t; // whole in the TU that defines it (port resolve)
 pub const error_codes_E_SAX_UNDEFINEDREF: error_codes = 3222069250;
 pub const error_codes_E_SAX_INFINITEREFLOOP: error_codes = 3222069251;
 pub const error_codes_E_SAX_UNPARSEDENTITYREF: error_codes = 3222069254;
@@ -34154,31 +34142,11 @@ pub struct validation_context__bindgen_ty_2__bindgen_ty_1 {
     pub value: BSTR,
     pub decl: *mut attlist_attr,
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct element_decl {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct xmlregex {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct xmlregex_state {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct xmlregex_parser_context {
-    _unused: [u8; 0],
-}
-#[repr(C)]
-#[derive(Debug)]
-pub struct xmlregex_exec_context {
-    _unused: [u8; 0],
-}
+use crate::msxml3::saxreader::element_decl; // whole in the TU that defines it (port resolve)
+use crate::msxml3::xmlregexp::xmlregex; // whole in the TU that defines it (port resolve)
+use crate::msxml3::xmlregexp::xmlregex_state; // whole in the TU that defines it (port resolve)
+use crate::msxml3::xmlregexp::xmlregex_parser_context; // whole in the TU that defines it (port resolve)
+use crate::msxml3::xmlregexp::xmlregex_exec_context; // whole in the TU that defines it (port resolve)
 pub type xmlregex_exec_callbacks = ::core::option::Option<
     unsafe extern "C" fn(
         exec: *mut xmlregex_exec_context,
@@ -34187,11 +34155,7 @@ pub type xmlregex_exec_callbacks = ::core::option::Option<
         inputdata: *mut ::core::ffi::c_void,
     ),
 >;
-#[repr(C)]
-#[derive(Debug)]
-pub struct dtd {
-    _unused: [u8; 0],
-}
+use crate::msxml3::saxreader::dtd; // whole in the TU that defines it (port resolve)
 unsafe extern "C" {
     pub static IID_ISAXExtensionHandler: GUID;
 }
@@ -34257,11 +34221,7 @@ pub struct xpath_namespace {
     pub prefix: *mut WCHAR,
     pub uri: *mut WCHAR,
 }
-#[repr(C)]
-#[derive(Debug)]
-pub struct xpath_context {
-    _unused: [u8; 0],
-}
+use crate::msxml3::xpath::xpath_context; // whole in the TU that defines it (port resolve)
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _xmlDict {
@@ -34278,8 +34238,4 @@ pub type __builtin_ms_va_list = *mut ::core::ffi::c_char;
 pub struct _LDRP_LOAD_CONTEXT {
     pub _address: u8,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct attlist_attr {
-    pub _address: u8,
-}
+use crate::msxml3::saxreader::attlist_attr; // whole in the TU that defines it (port resolve)

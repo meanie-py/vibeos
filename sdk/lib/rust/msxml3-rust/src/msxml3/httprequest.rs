@@ -1,38 +1,35 @@
 use crate::msxml3::domdoc::dom_document_create;
 use crate::msxml3::dispex::get_typeinfo;
+// Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
-use core::ffi::c_void;
+pub static RUSTCONV_WSTR_1E44DA017EAA: [u16; 10] = [0x0052u16, 0x0065, 0x0066, 0x0065, 0x0072, 0x0065, 0x0072, 0x003A, 0x0020, 0x0000];
+pub static RUSTCONV_WSTR_243FB8942E24: [u16; 5] = [0x0048u16, 0x0045, 0x0041, 0x0044, 0x0000];
+pub static RUSTCONV_WSTR_38CD0149DAD0: [u16; 7] = [0x0044u16, 0x0045, 0x004C, 0x0045, 0x0054, 0x0045, 0x0000];
+pub static RUSTCONV_WSTR_3E3BF16FC0A8: [u16; 9] = [0x0050u16, 0x0052, 0x004F, 0x0050, 0x0046, 0x0049, 0x004E, 0x0044, 0x0000];
+pub static RUSTCONV_WSTR_80E09B2F645F: [u16; 3] = [0x000Du16, 0x000A, 0x0000];
+pub static RUSTCONV_WSTR_826F849197B1: [u16; 4] = [0x0050u16, 0x0055, 0x0054, 0x0000];
+pub static RUSTCONV_WSTR_997B10FEC0D2: [u16; 3] = [0x003Au16, 0x0020, 0x0000];
+pub static RUSTCONV_WSTR_DA5B461B9DEA: [u16; 5] = [0x0050u16, 0x004F, 0x0053, 0x0054, 0x0000];
+pub static RUSTCONV_WSTR_E74DEDC2DB88: [u16; 4] = [0x0047u16, 0x0045, 0x0054, 0x0000];
 
+use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut colspaceW: [WCHAR; 3] = [
-    ':' as i32 as WCHAR,
-    ' ' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut crlfW: [WCHAR; 3] = [
-    '\r' as i32 as WCHAR,
-    '\n' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
 static mut safety_supported_options: DWORD = (INTERFACESAFE_FOR_UNTRUSTED_CALLER
     | INTERFACESAFE_FOR_UNTRUSTED_DATA
     | INTERFACE_USES_SECURITY_MANAGER) as DWORD;
 
-// #define COBJMACROS: flag-only define with no value, nothing to emit.
-// WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel macro, handled by the crate's DPRINT1! plumbing.
-// typedef struct BindStatusCallback BindStatusCallback;: forward typedef, the full struct is defined below.
+// WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug channel registration is handled by the crate's DPRINT macros.
+// #define COBJMACROS: no declaration emitted.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct httpheader {
     pub entry: list,
     pub header: BSTR,
     pub value: BSTR,
 }
-pub type Phttpheader = *mut httpheader;
 
 #[repr(C)]
 pub struct httprequest {
@@ -86,6 +83,7 @@ pub struct serverhttp {
 pub type Pserverhttp = *mut serverhttp;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct BindStatusCallback {
     pub IBindStatusCallback_iface: IBindStatusCallback,
     pub IHttpNegotiate_iface: IHttpNegotiate,
@@ -111,11 +109,6 @@ pub const RESPONSE_ENCODING_EBCDIC: i32 = 5;
 pub const RESPONSE_ENCODING_UTF8: i32 = 6;
 pub const RESPONSE_ENCODING_UTF16LE: i32 = 7;
 pub const RESPONSE_ENCODING_UTF16BE: i32 = 8;
-
-// The static const *Vtbl tables (BindStatusCallbackVtbl, BSCHttpNegotiateVtbl,
-// AuthenticateVtbl, XMLHTTPRequestVtbl, ObjectWithSiteVtbl, ObjectSafetyVtbl,
-// SupportErrorInfoVtbl, ServerXMLHTTPRequestVtbl) are skipped: they are generated
-// from the bindgen structs by vtbl_gen.py.
 
 unsafe extern "C" fn impl_from_IXMLHTTPRequest(mut iface: *mut IXMLHTTPRequest) -> *mut httprequest {
     return (iface as usize).wrapping_sub(core::mem::offset_of!(httprequest, IXMLHTTPRequest_iface))
@@ -167,7 +160,7 @@ unsafe extern "C" fn httprequest_setreadystate(mut This: *mut httprequest, mut s
         IDispatch_Invoke(
             (*This).sink,
             0,
-            &raw const GUID_NULL, // guiddef.h: #define IID_NULL GUID_NULL
+            &raw const IID_NULL,
             LOCALE_SYSTEM_DEFAULT,
             DISPATCH_METHOD as WORD,
             &raw mut params,
@@ -310,7 +303,7 @@ unsafe extern "system" fn BindStatusCallback_OnLowResource(
     iface: *mut IBindStatusCallback,
     reserved: DWORD,
 ) -> HRESULT {
-    // TRACE("%p, %ld.\n", iface, reserved);
+    TRACE!("%p, %ld.\n", iface, reserved);
     E_NOTIMPL
 }
 unsafe extern "system" fn BindStatusCallback_OnProgress(
@@ -320,7 +313,7 @@ unsafe extern "system" fn BindStatusCallback_OnProgress(
     ulStatusCode: ULONG,
     szStatusText: LPCWSTR,
 ) -> HRESULT {
-    // TRACE("%p, %lu, %lu, %lu, %s.\n", iface, ulProgress, ulProgressMax, ulStatusCode, debugstr_w(szStatusText));
+    TRACE!("%p, %lu, %lu, %lu, %s.\n", iface, ulProgress, ulProgressMax, ulStatusCode, debugstr_w(szStatusText));
     S_OK
 }
 
@@ -478,40 +471,38 @@ unsafe extern "system" fn BSCHttpNegotiate_BeginningTransaction(
     0x0065, 0x0074, 0x003D, 0x0075, 0x0074, 0x0066, 0x002D, 0x0038, 0x000D, 0x000A,
     0x0000,
 ];
-    static refererW: [WCHAR; 10] = [0x0052u16, 0x0065, 0x0066, 0x0065, 0x0072, 0x0065, 0x0072, 0x003A, 0x0020, 0x0000];
 
     let mut This: *mut BindStatusCallback = impl_from_IHttpNegotiate(iface);
-    let mut entry: *const httpheader = core::ptr::null();
-    let mut base_uri: BSTR = core::ptr::null_mut();
-    let mut buff: *mut WCHAR = core::ptr::null_mut();
-    let mut ptr: *mut WCHAR = core::ptr::null_mut();
-    let mut size: i32 = 0;
+    let mut entry: *const httpheader = ::core::ptr::null::<httpheader>();
+    let mut base_uri: BSTR = ::core::ptr::null_mut::<OLECHAR>();
+    let mut buff: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
+    let mut ptr: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
+    let mut size: ::core::ffi::c_int = 0;
 
-    *add_headers = core::ptr::null_mut();
+    *add_headers = ::core::ptr::null_mut::<WCHAR>();
 
     if (*(*This).request).use_utf8_content != 0 {
-        size = core::mem::size_of::<[WCHAR; 41]>() as i32;
+        size = ::core::mem::size_of::<[WCHAR; 41]>() as ::core::ffi::c_int;
     }
 
-    if list_empty(core::ptr::addr_of_mut!((*(*This).request).reqheaders)) == 0 {
-        size = size.wrapping_add(
-            (*(*This).request)
-                .reqheader_size
-                .wrapping_mul(core::mem::size_of::<WCHAR>() as i32),
-        );
+    if list_empty(::core::ptr::addr_of_mut!((*(*This).request).reqheaders)) == 0 {
+        size = (size as usize).wrapping_add(
+            ((*(*This).request).reqheader_size as usize)
+                .wrapping_mul(::core::mem::size_of::<WCHAR>()),
+        ) as ::core::ffi::c_int;
     }
 
     if !(*(*This).request).base_uri.is_null() {
         IUri_GetRawUri(
             (*(*This).request).base_uri,
-            core::ptr::addr_of_mut!(base_uri),
+            ::core::ptr::addr_of_mut!(base_uri),
         );
-        size = size.wrapping_add(
-            (SysStringLen(base_uri) as i32)
-                .wrapping_mul(core::mem::size_of::<WCHAR>() as i32)
-                .wrapping_add(core::mem::size_of::<[WCHAR; 10]>() as i32)
-                .wrapping_add(core::mem::size_of::<[WCHAR; 3]>() as i32),
-        );
+        size = (size as usize).wrapping_add(
+            (SysStringLen(base_uri) as usize)
+                .wrapping_mul(::core::mem::size_of::<WCHAR>())
+                .wrapping_add(::core::mem::size_of_val(&[0x0052u16, 0x0065, 0x0066, 0x0065, 0x0072, 0x0065, 0x0072, 0x003A, 0x0020, 0x0000]))
+                .wrapping_add(::core::mem::size_of_val(&[0x000Du16, 0x000A, 0x0000])),
+        ) as ::core::ffi::c_int;
     }
 
     if size == 0 {
@@ -529,49 +520,49 @@ unsafe extern "system" fn BSCHttpNegotiate_BeginningTransaction(
     if (*(*This).request).use_utf8_content != 0 {
         lstrcpyW(
             ptr as LPWSTR,
-            core::ptr::addr_of!(content_type_utf8W) as LPCWSTR,
+            ::core::ptr::addr_of!(content_type_utf8W) as LPCWSTR,
         );
         ptr = ptr.offset(
-            (ARRAY_SIZE!(content_type_utf8W) - 1) as isize,
+            ARRAY_SIZE!(content_type_utf8W) as isize
+                - (1) as isize,
         );
     }
 
     if !base_uri.is_null() {
-        lstrcpyW(ptr as LPWSTR, core::ptr::addr_of!(refererW) as LPCWSTR);
+        lstrcpyW(ptr as LPWSTR, RUSTCONV_WSTR_1E44DA017EAA.as_ptr() as LPCWSTR);
         lstrcatW(ptr as LPWSTR, base_uri as LPCWSTR);
-        lstrcatW(ptr as LPWSTR, core::ptr::addr_of!(crlfW) as LPCWSTR);
+        lstrcatW(ptr as LPWSTR, RUSTCONV_WSTR_80E09B2F645F.as_ptr() as LPCWSTR);
         ptr = ptr.offset(
-            (lstrlenW(core::ptr::addr_of!(refererW) as LPCWSTR) as UINT)
-                .wrapping_add(SysStringLen(base_uri))
-                .wrapping_add(
-                    lstrlenW(core::ptr::addr_of!(crlfW) as LPCWSTR) as UINT,
-                ) as isize,
+            (lstrlenW(RUSTCONV_WSTR_1E44DA017EAA.as_ptr() as LPCWSTR) as UINT)
+                .wrapping_add(SysStringLen(base_uri) as UINT)
+                .wrapping_add(lstrlenW(RUSTCONV_WSTR_80E09B2F645F.as_ptr() as LPCWSTR) as UINT)
+                as isize,
         );
         SysFreeString(base_uri);
     }
 
     /* user headers */
-    entry = ((*(*This).request).reqheaders.next as *mut i8)
-        .offset(-(core::mem::offset_of!(httpheader, entry) as isize))
-        as *mut httpheader;
-    while core::ptr::addr_of!((*entry).entry)
-        != core::ptr::addr_of_mut!((*(*This).request).reqheaders) as *const list
+    entry = ((*(*This).request).reqheaders.next as *mut ::core::ffi::c_char).offset(
+        -(::core::mem::offset_of!(httpheader, entry) as isize),
+    ) as *mut httpheader;
+    while ::core::ptr::addr_of!((*entry).entry)
+        != ::core::ptr::addr_of_mut!((*(*This).request).reqheaders) as *const list
     {
         lstrcpyW(ptr as LPWSTR, (*entry).header as LPCWSTR);
         ptr = ptr.offset(SysStringLen((*entry).header) as isize);
 
-        lstrcpyW(ptr as LPWSTR, core::ptr::addr_of!(colspaceW) as LPCWSTR);
-        ptr = ptr.offset((ARRAY_SIZE!(colspaceW) - 1) as isize);
+        lstrcpyW(ptr as LPWSTR, RUSTCONV_WSTR_997B10FEC0D2.as_ptr() as LPCWSTR);
+        ptr = ptr.offset((2) as isize);
 
         lstrcpyW(ptr as LPWSTR, (*entry).value as LPCWSTR);
         ptr = ptr.offset(SysStringLen((*entry).value) as isize);
 
-        lstrcpyW(ptr as LPWSTR, core::ptr::addr_of!(crlfW) as LPCWSTR);
-        ptr = ptr.offset((ARRAY_SIZE!(crlfW) - 1) as isize);
+        lstrcpyW(ptr as LPWSTR, RUSTCONV_WSTR_80E09B2F645F.as_ptr() as LPCWSTR);
+        ptr = ptr.offset((2) as isize);
 
-        entry = ((*entry).entry.next as *mut i8)
-            .offset(-(core::mem::offset_of!(httpheader, entry) as isize))
-            as *mut httpheader;
+        entry = ((*entry).entry.next as *mut ::core::ffi::c_char).offset(
+            -(::core::mem::offset_of!(httpheader, entry) as isize),
+        ) as *mut httpheader;
     }
 
     *add_headers = buff as LPWSTR;
@@ -947,17 +938,21 @@ unsafe extern "C" fn verify_uri(This: *mut httprequest, uri: *mut IUri) -> HRESU
     return hr;
 }
 
-unsafe extern "C" fn httprequest_open(This: *mut httprequest, method: BSTR, url: BSTR, mut async_0: VARIANT, mut user: VARIANT, mut password: VARIANT) -> HRESULT {
-    static MethodHeadW: [WCHAR; 5] = [0x0048u16, 0x0045, 0x0041, 0x0044, 0x0000];
-    static MethodGetW: [WCHAR; 4] = [0x0047u16, 0x0045, 0x0054, 0x0000];
-    static MethodPutW: [WCHAR; 4] = [0x0050u16, 0x0055, 0x0054, 0x0000];
-    static MethodPostW: [WCHAR; 5] = [0x0050u16, 0x004F, 0x0053, 0x0054, 0x0000];
-    static MethodDeleteW: [WCHAR; 7] = [0x0044u16, 0x0045, 0x004C, 0x0045, 0x0054, 0x0045, 0x0000];
-    static MethodPropFindW: [WCHAR; 9] = [0x0050u16, 0x0052, 0x004F, 0x0050, 0x0046, 0x0049, 0x004E, 0x0044, 0x0000];
+unsafe extern "C" fn httprequest_open(
+    This: *mut httprequest,
+    method: BSTR,
+    url: BSTR,
+    async_0: VARIANT,
+    user: VARIANT,
+    password: VARIANT,
+) -> HRESULT {
     let mut str: VARIANT = core::mem::zeroed();
     let mut is_async: VARIANT = core::mem::zeroed();
     let mut uri: *mut IUri = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+    let mut hr: HRESULT;
+    let mut user = user;
+    let mut password = password;
+    let mut async_0 = async_0;
 
     if method.is_null() || url.is_null() {
         return E_INVALIDARG;
@@ -971,42 +966,46 @@ unsafe extern "C" fn httprequest_open(This: *mut httprequest, method: BSTR, url:
 
     SysFreeString((*This).user);
     SysFreeString((*This).password);
+    (*This).user = core::ptr::null_mut();
     (*This).password = core::ptr::null_mut();
-    (*This).user = (*This).password;
+    (*This).password = (*This).user;
     free_request_headers(This);
 
-    if wcsicmp(method as *const WCHAR, core::ptr::addr_of!(MethodGetW) as *const WCHAR) == 0
-    {
+    if wcsicmp(method as *const u16, RUSTCONV_WSTR_E74DEDC2DB88.as_ptr()) == 0 {
         (*This).verb = (BINDVERB_GET as u32);
-    }
-    else if wcsicmp(method as *const WCHAR, core::ptr::addr_of!(MethodPutW) as *const WCHAR) == 0
-    {
+    } else if wcsicmp(method as *const u16, RUSTCONV_WSTR_826F849197B1.as_ptr()) == 0 {
         (*This).verb = (BINDVERB_PUT as u32);
-    }
-    else if wcsicmp(method as *const WCHAR, core::ptr::addr_of!(MethodPostW) as *const WCHAR) == 0
-    {
+    } else if wcsicmp(method as *const u16, RUSTCONV_WSTR_DA5B461B9DEA.as_ptr()) == 0 {
         (*This).verb = (BINDVERB_POST as u32);
-    }
-    else if wcsicmp(method as *const WCHAR, core::ptr::addr_of!(MethodDeleteW) as *const WCHAR) == 0
-        || wcsicmp(method as *const WCHAR, core::ptr::addr_of!(MethodHeadW) as *const WCHAR) == 0
-        || wcsicmp(method as *const WCHAR, core::ptr::addr_of!(MethodPropFindW) as *const WCHAR) == 0
+    } else if wcsicmp(method as *const u16, RUSTCONV_WSTR_38CD0149DAD0.as_ptr()) == 0
+        || wcsicmp(method as *const u16, RUSTCONV_WSTR_243FB8942E24.as_ptr()) == 0
+        || wcsicmp(method as *const u16, RUSTCONV_WSTR_3E3BF16FC0A8.as_ptr()) == 0
     {
         (*This).verb = (BINDVERB_CUSTOM as u32);
-        SysReAllocString(core::ptr::addr_of_mut!((*This).custom), method as *const OLECHAR);
-    }
-    else
-    {
+        SysReAllocString(&raw mut (*This).custom, method);
+    } else {
         (*This).verb = (1 as u32).wrapping_neg();
         return E_FAIL;
     }
 
     if !(*This).base_uri.is_null() {
-        hr = CoInternetCombineUrlEx((*This).base_uri, url as LPCWSTR, 0, core::ptr::addr_of_mut!(uri), 0);
+        hr = CoInternetCombineUrlEx(
+            (*This).base_uri,
+            url,
+            0,
+            &raw mut uri,
+            0,
+        );
     } else {
-        hr = CreateUri(url as LPCWSTR, 0, 0, core::ptr::addr_of_mut!(uri));
+        hr = CreateUri(
+            url,
+            0,
+            0,
+            &raw mut uri,
+        );
     }
     if hr < 0 {
-        WARN!("Could not create IUri object, hr %#lx.\n", hr);
+        WARN!("Could not create IUri object, hr {:#x}.\n", hr);
         return hr;
     }
 
@@ -1016,115 +1015,119 @@ unsafe extern "C" fn httprequest_open(This: *mut httprequest, method: BSTR, url:
         return hr;
     }
 
-    VariantInit(core::ptr::addr_of_mut!(str));
-    hr = VariantChangeType(core::ptr::addr_of_mut!(str), core::ptr::addr_of_mut!(user), 0, (VT_BSTR as u16));
+    VariantInit(&raw mut str);
+    hr = VariantChangeType(
+        &raw mut str,
+        &raw mut user,
+        0,
+        (VT_BSTR as u16),
+    );
     if hr == S_OK {
-        (*This).user = V_BSTR!(core::ptr::addr_of_mut!(str));
+        (*This).user = V_BSTR!(&raw mut str);
     }
 
-    VariantInit(core::ptr::addr_of_mut!(str));
-    hr = VariantChangeType(core::ptr::addr_of_mut!(str), core::ptr::addr_of_mut!(password), 0, (VT_BSTR as u16));
+    VariantInit(&raw mut str);
+    hr = VariantChangeType(
+        &raw mut str,
+        &raw mut password,
+        0,
+        (VT_BSTR as u16),
+    );
     if hr == S_OK {
-        (*This).password = V_BSTR!(core::ptr::addr_of_mut!(str));
+        (*This).password = V_BSTR!(&raw mut str);
     }
 
     /* add authentication info */
-    if !(*This).user.is_null() && *(*This).user != 0
-    {
+    if !(*This).user.is_null() && *(*This).user != 0 {
         let mut builder: *mut IUriBuilder = core::ptr::null_mut();
 
-        hr = CreateIUriBuilder(uri, 0, 0, core::ptr::addr_of_mut!(builder));
-        if hr == S_OK
-        {
+        hr = CreateIUriBuilder(
+            uri,
+            0,
+            0,
+            &raw mut builder,
+        );
+        if hr == S_OK {
             let mut full_uri: *mut IUri = core::ptr::null_mut();
 
             IUriBuilder_SetUserName(builder, (*This).user);
             IUriBuilder_SetPassword(builder, (*This).password);
-            hr = IUriBuilder_CreateUri(builder, (1 as u32).wrapping_neg(), 0, 0, core::ptr::addr_of_mut!(full_uri));
-            if hr == S_OK
-            {
+            hr = IUriBuilder_CreateUri(
+                builder,
+                (1 as u32).wrapping_neg(),
+                0,
+                0,
+                &raw mut full_uri,
+            );
+            if hr == S_OK {
                 IUri_Release(uri);
                 uri = full_uri;
-            }
-            else {
-                WARN!("failed to create modified uri, hr %#lx.\n", hr);
+            } else {
+                WARN!("failed to create modified uri, hr {:#x}.\n", hr);
             }
             IUriBuilder_Release(builder);
-        }
-        else {
-            WARN!("IUriBuilder creation failed, hr %#lx.\n", hr);
+        } else {
+            WARN!("IUriBuilder creation failed, hr {:#x}.\n", hr);
         }
     }
 
     (*This).uri = uri;
 
-    VariantInit(core::ptr::addr_of_mut!(is_async));
-    hr = VariantChangeType(core::ptr::addr_of_mut!(is_async), core::ptr::addr_of_mut!(async_0), 0, VT_BOOL);
-    (*This).async_ = (hr == S_OK && V_BOOL!(core::ptr::addr_of_mut!(is_async)) != 0) as BOOL;
+    VariantInit(&raw mut is_async);
+    hr = VariantChangeType(
+        &raw mut is_async,
+        &raw mut async_0,
+        0,
+        VT_BOOL,
+    );
+    (*This).async_ = (hr == S_OK && V_BOOL!(&raw mut is_async) != 0) as BOOL;
 
     httprequest_setreadystate(This, READYSTATE_LOADING);
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "C" fn httprequest_setRequestHeader(This: *mut httprequest, header: BSTR, value: BSTR) -> HRESULT {
-    let mut entry: *mut httpheader = ::core::ptr::null_mut::<httpheader>();
-    if header.is_null() || *header == 0 {
-        return E_INVALIDARG;
-    }
-    if (*This).state as ::core::ffi::c_uint != READYSTATE_LOADING as ::core::ffi::c_uint {
-        return E_FAIL;
-    }
-    if value.is_null() {
-        return E_INVALIDARG;
-    }
-    entry = ((*This).reqheaders.next as *mut ::core::ffi::c_char).offset(
-        -(core::mem::offset_of!(httpheader, entry) as isize),
-    ) as *mut httpheader;
-    while core::ptr::addr_of_mut!((*entry).entry) != core::ptr::addr_of_mut!((*This).reqheaders) {
-        if wcscmp((*entry).header as *const wchar_t, header as *const wchar_t)
-            == 0
-        {
-            let length: LONG = SysStringLen((*entry).value) as LONG;
-            let mut hr: HRESULT = 0;
+    let mut entry: *mut httpheader;
 
-            hr = if SysReAllocString(core::ptr::addr_of_mut!((*entry).value), value as *const OLECHAR) != 0 {
-                S_OK
-            } else {
-                E_OUTOFMEMORY
-            };
+    if header.is_null() || *header == 0 { return E_INVALIDARG; }
+    if (*This).state as u32 != READYSTATE_LOADING as u32 { return E_FAIL; }
+    if value.is_null() { return E_INVALIDARG; }
+
+    /* replace existing header value if already added */
+    entry = ((*This).reqheaders.next as *mut u8).offset(-(core::mem::offset_of!(httpheader, entry) as isize)) as *mut httpheader;
+    while &raw mut (*entry).entry != &raw mut (*This).reqheaders {
+        if wcscmp((*entry).header, header) == 0 {
+            let length: LONG = SysStringLen((*entry).value) as LONG;
+            let mut hr: HRESULT;
+
+            hr = if SysReAllocString(&raw mut (*entry).value, value) != 0 { S_OK } else { E_OUTOFMEMORY };
 
             if hr == S_OK {
-                (*This).reqheader_size = ((*This).reqheader_size as UINT)
-                    .wrapping_add(
-                        (SysStringLen((*entry).value) as UINT).wrapping_sub(length as UINT),
-                    ) as LONG;
+                (*This).reqheader_size += (SysStringLen((*entry).value) as LONG) - length;
             }
+
             return hr;
         }
-        entry = ((*entry).entry.next as *mut ::core::ffi::c_char).offset(
-            -(core::mem::offset_of!(httpheader, entry) as isize),
-        ) as *mut httpheader;
+        entry = ((*entry).entry.next as *mut u8).offset(-(core::mem::offset_of!(httpheader, entry) as isize)) as *mut httpheader;
     }
 
-    entry = malloc(core::mem::size_of::<httpheader>() as size_t) as *mut httpheader;
-    if entry.is_null() {
-        return E_OUTOFMEMORY;
-    }
+    entry = malloc(core::mem::size_of::<httpheader>()) as *mut httpheader;
+    if entry.is_null() { return E_OUTOFMEMORY; }
 
-    (*entry).header = SysAllocString(header as *const OLECHAR);
-    (*entry).value = SysAllocString(value as *const OLECHAR);
+    /* new header */
+    (*entry).header = SysAllocString(header);
+    (*entry).value = SysAllocString(value);
 
-    (*This).reqheader_size = ((*This).reqheader_size as UINT)
-        .wrapping_add(SysStringLen((*entry).header) as UINT)
-        .wrapping_add(ARRAY_SIZE!(colspaceW) as UINT)
-        .wrapping_add(SysStringLen((*entry).value) as UINT)
-        .wrapping_add(ARRAY_SIZE!(crlfW) as UINT)
-        .wrapping_sub(1 as UINT) as LONG;
+    /* header length including null terminator */
+    (*This).reqheader_size += (SysStringLen((*entry).header) as LONG)
+        + (core::mem::size_of::<[u8; 3]>() as LONG) - 1
+        + (SysStringLen((*entry).value) as LONG)
+        + (core::mem::size_of::<[u8; 3]>() as LONG);
 
-    list_add_head(core::ptr::addr_of_mut!((*This).reqheaders), core::ptr::addr_of_mut!((*entry).entry));
+    list_add_head(&raw mut (*This).reqheaders, &raw mut (*entry).entry);
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "C" fn httprequest_getResponseHeader(
@@ -2104,7 +2107,7 @@ unsafe extern "system" fn ServerXMLHTTPRequest_setTimeouts(
     sendTimeout: LONG,
     receiveTimeout: LONG,
 ) -> HRESULT {
-    // FIXME("%p, %ld, %ld, %ld, %ld: stub\n", iface, resolveTimeout, connectTimeout, sendTimeout, receiveTimeout);
+    FIXME!("%p, %ld, %ld, %ld, %ld: stub\n", iface, resolveTimeout, connectTimeout, sendTimeout, receiveTimeout);
     S_OK
 }
 
@@ -2197,7 +2200,7 @@ pub unsafe extern "C" fn ServerXMLHTTP_create(obj: *mut *mut ::core::ffi::c_void
 }
 
 // COM vtable tables — generated from httprequest.c by vtbl_gen.py
-/// httprequest.c:426 `static const IBindStatusCallbackVtbl BindStatusCallbackVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// httprequest.c:424 `static const IBindStatusCallbackVtbl BindStatusCallbackVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static BindStatusCallbackVtbl: IBindStatusCallbackVtbl = IBindStatusCallbackVtbl {
     QueryInterface: Some(BindStatusCallback_QueryInterface),
     AddRef: Some(BindStatusCallback_AddRef),
@@ -2212,7 +2215,7 @@ pub static BindStatusCallbackVtbl: IBindStatusCallbackVtbl = IBindStatusCallback
     OnObjectAvailable: Some(BindStatusCallback_OnObjectAvailable),
 };
 
-/// httprequest.c:619 `static const IHttpNegotiateVtbl BSCHttpNegotiateVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// httprequest.c:615 `static const IHttpNegotiateVtbl BSCHttpNegotiateVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static BSCHttpNegotiateVtbl: IHttpNegotiateVtbl = IHttpNegotiateVtbl {
     QueryInterface: Some(BSCHttpNegotiate_QueryInterface),
     AddRef: Some(BSCHttpNegotiate_AddRef),
@@ -2221,7 +2224,7 @@ pub static BSCHttpNegotiateVtbl: IHttpNegotiateVtbl = IHttpNegotiateVtbl {
     OnResponse: Some(BSCHttpNegotiate_OnResponse),
 };
 
-/// httprequest.c:673 `static const IAuthenticateVtbl AuthenticateVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// httprequest.c:669 `static const IAuthenticateVtbl AuthenticateVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static AuthenticateVtbl: IAuthenticateVtbl = IAuthenticateVtbl {
     QueryInterface: Some(Authenticate_QueryInterface),
     AddRef: Some(Authenticate_AddRef),
@@ -2229,7 +2232,7 @@ pub static AuthenticateVtbl: IAuthenticateVtbl = IAuthenticateVtbl {
     Authenticate: Some(Authenticate_Authenticate),
 };
 
-/// httprequest.c:1572 `static const IXMLHTTPRequestVtbl XMLHTTPRequestVtbl`  (slot order: rust:types_amd64.rs)
+/// httprequest.c:1562 `static const IXMLHTTPRequestVtbl XMLHTTPRequestVtbl`  (slot order: rust:types_amd64.rs)
 pub static XMLHTTPRequestVtbl: IXMLHTTPRequestVtbl = IXMLHTTPRequestVtbl {
     QueryInterface: Some(XMLHTTPRequest_QueryInterface),
     AddRef: Some(XMLHTTPRequest_AddRef),
@@ -2254,7 +2257,7 @@ pub static XMLHTTPRequestVtbl: IXMLHTTPRequestVtbl = IXMLHTTPRequestVtbl {
     put_onreadystatechange: Some(XMLHTTPRequest_put_onreadystatechange),
 };
 
-/// httprequest.c:1685 `static const IObjectWithSiteVtbl ObjectWithSiteVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// httprequest.c:1675 `static const IObjectWithSiteVtbl ObjectWithSiteVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static ObjectWithSiteVtbl: IObjectWithSiteVtbl = IObjectWithSiteVtbl {
     QueryInterface: Some(httprequest_ObjectWithSite_QueryInterface),
     AddRef: Some(httprequest_ObjectWithSite_AddRef),
@@ -2263,7 +2266,7 @@ pub static ObjectWithSiteVtbl: IObjectWithSiteVtbl = IObjectWithSiteVtbl {
     GetSite: Some(httprequest_ObjectWithSite_GetSite),
 };
 
-/// httprequest.c:1743 `static const IObjectSafetyVtbl ObjectSafetyVtbl`  (slot order: rust:types_amd64.rs)
+/// httprequest.c:1733 `static const IObjectSafetyVtbl ObjectSafetyVtbl`  (slot order: rust:types_amd64.rs)
 pub static ObjectSafetyVtbl: IObjectSafetyVtbl = IObjectSafetyVtbl {
     QueryInterface: Some(httprequest_Safety_QueryInterface),
     AddRef: Some(httprequest_Safety_AddRef),
@@ -2272,7 +2275,7 @@ pub static ObjectSafetyVtbl: IObjectSafetyVtbl = IObjectSafetyVtbl {
     SetInterfaceSafetyOptions: Some(httprequest_Safety_SetInterfaceSafetyOptions),
 };
 
-/// httprequest.c:1778 `static const ISupportErrorInfoVtbl SupportErrorInfoVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// httprequest.c:1768 `static const ISupportErrorInfoVtbl SupportErrorInfoVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static SupportErrorInfoVtbl: ISupportErrorInfoVtbl = ISupportErrorInfoVtbl {
     QueryInterface: Some(SupportErrorInfo_QueryInterface),
     AddRef: Some(SupportErrorInfo_AddRef),
@@ -2280,7 +2283,7 @@ pub static SupportErrorInfoVtbl: ISupportErrorInfoVtbl = ISupportErrorInfoVtbl {
     InterfaceSupportsErrorInfo: Some(SupportErrorInfo_InterfaceSupportsErrorInfo),
 };
 
-/// httprequest.c:2028 `static const IServerXMLHTTPRequestVtbl ServerXMLHTTPRequestVtbl`  (slot order: rust:types_amd64.rs)
+/// httprequest.c:2018 `static const IServerXMLHTTPRequestVtbl ServerXMLHTTPRequestVtbl`  (slot order: rust:types_amd64.rs)
 pub static ServerXMLHTTPRequestVtbl: IServerXMLHTTPRequestVtbl = IServerXMLHTTPRequestVtbl {
     QueryInterface: Some(ServerXMLHTTPRequest_QueryInterface),
     AddRef: Some(ServerXMLHTTPRequest_AddRef),

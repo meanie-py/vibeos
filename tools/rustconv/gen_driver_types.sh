@@ -11165,7 +11165,7 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x602 -D_WIN32_WINNT=0x602 -DNTDDI_VERSION=0x06020000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_CRYPT32_ -D_DLL -D_WINE -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   msxml3)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-10 from dll/win32/msxml3/CMakeLists.txt
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-11 from dll/win32/msxml3/CMakeLists.txt
     # (36 compiled TU(s), 219 headers in the include closure, 193 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.

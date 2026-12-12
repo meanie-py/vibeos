@@ -1,452 +1,261 @@
 use crate::msxml3::dispex::dispex_query_interface;
 use crate::msxml3::dispex::get_typeinfo;
 use crate::msxml3::dispex::init_dispex;
+// Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+pub static RUSTCONV_WSTR_124B5098A7F2: [u16; 11] = [
+    0x003Cu16, 0x0021, 0x0041, 0x0054, 0x0054, 0x004C, 0x0049, 0x0053, 0x0054, 0x0020,
+    0x0000,
+];
+pub static RUSTCONV_WSTR_189678AA61E3: [u16; 6] = [0x0026u16, 0x0023, 0x0078, 0x0041, 0x003B, 0x0000];
+pub static RUSTCONV_WSTR_1B9334FEECE6: [u16; 2] = [0x0022u16, 0x0000];
+pub static RUSTCONV_WSTR_1F5E3113EC92: [u16; 3] = [0x003Cu16, 0x002F, 0x0000];
+pub static RUSTCONV_WSTR_2A9A62982560: [u16; 3] = [0x003Cu16, 0x003F, 0x0000];
+pub static RUSTCONV_WSTR_2B2DC5F3F91C: [u16; 5] = [0x005Du16, 0x003E, 0x000D, 0x000A, 0x0000];
+pub static RUSTCONV_WSTR_2B8E61CAC5C5: [u16; 4] = [0x005Bu16, 0x000D, 0x000A, 0x0000];
+pub static RUSTCONV_WSTR_3ABFFC2BA08F: [u16; 10] = [0x003Cu16, 0x0021, 0x005B, 0x0043, 0x0044, 0x0041, 0x0054, 0x0041, 0x005B, 0x0000];
+pub static RUSTCONV_WSTR_3C5E51FF7B23: [u16; 5] = [0x0026u16, 0x0067, 0x0074, 0x003B, 0x0000];
+pub static RUSTCONV_WSTR_3ED39A5B9164: [u16; 11] = [
+    0x003Cu16, 0x0021, 0x0044, 0x004F, 0x0043, 0x0054, 0x0059, 0x0050, 0x0045, 0x0020,
+    0x0000,
+];
+pub static RUSTCONV_WSTR_41D1ECF22FF1: [u16; 8] = [0x0050u16, 0x0055, 0x0042, 0x004C, 0x0049, 0x0043, 0x0020, 0x0000];
+pub static RUSTCONV_WSTR_48B06AB93347: [u16; 5] = [0x0026u16, 0x006C, 0x0074, 0x003B, 0x0000];
+pub static RUSTCONV_WSTR_4B4C91EDBEEC: [u16; 2] = [0x003Du16, 0x0000];
+pub static RUSTCONV_WSTR_5719CCA82868: [u16; 15] = [
+    0x003Cu16, 0x003F, 0x0078, 0x006D, 0x006C, 0x0020, 0x0076, 0x0065, 0x0072, 0x0073,
+    0x0069, 0x006F, 0x006E, 0x003D, 0x0000,
+];
+pub static RUSTCONV_WSTR_621293836CAF: [u16; 2] = [0x003Cu16, 0x0000];
+pub static RUSTCONV_WSTR_6392234AD10A: [u16; 11] = [
+    0x0020u16, 0x0065, 0x006E, 0x0063, 0x006F, 0x0064, 0x0069, 0x006E, 0x0067, 0x003D,
+    0x0000,
+];
+pub static RUSTCONV_WSTR_63D562C9CB74: [u16; 6] = [0x0026u16, 0x0061, 0x006D, 0x0070, 0x003B, 0x0000];
+pub static RUSTCONV_WSTR_6422AEC88597: [u16; 4] = [0x003Eu16, 0x000D, 0x000A, 0x0000];
+pub static RUSTCONV_WSTR_68414C00E896: [u16; 11] = [
+    0x003Cu16, 0x0021, 0x0045, 0x004C, 0x0045, 0x004D, 0x0045, 0x004E, 0x0054, 0x0020,
+    0x0000,
+];
+pub static RUSTCONV_WSTR_6870ADE50E75: [u16; 13] = [
+    0x0020u16, 0x0073, 0x0074, 0x0061, 0x006E, 0x0064, 0x0061, 0x006C, 0x006F, 0x006E,
+    0x0065, 0x003D, 0x0000,
+];
+pub static RUSTCONV_WSTR_6D1618CC9381: [u16; 4] = [0x0079u16, 0x0065, 0x0073, 0x0000];
+pub static RUSTCONV_WSTR_71FD03B0C186: [u16; 3] = [0x002Fu16, 0x003E, 0x0000];
+pub static RUSTCONV_WSTR_79F036CF0D9B: [u16; 3] = [0x003Fu16, 0x003E, 0x0000];
+pub static RUSTCONV_WSTR_80E09B2F645F: [u16; 3] = [0x000Du16, 0x000A, 0x0000];
+pub static RUSTCONV_WSTR_833AD7EF6992: [u16; 3] = [0x006Eu16, 0x006F, 0x0000];
+pub static RUSTCONV_WSTR_8D71B3FAAB82: [u16; 2] = [0x0020u16, 0x0000];
+pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
+pub static RUSTCONV_WSTR_9E910C7AB76F: [u16; 8] = [0x0053u16, 0x0059, 0x0053, 0x0054, 0x0045, 0x004D, 0x0020, 0x0000];
+pub static RUSTCONV_WSTR_9F076B7EB7FD: [u16; 2] = [0x0009u16, 0x0000];
+pub static RUSTCONV_WSTR_9FD63677ACC7: [u16; 12] = [
+    0x003Cu16, 0x0021, 0x004E, 0x004F, 0x0054, 0x0041, 0x0054, 0x0049, 0x004F, 0x004E,
+    0x0020, 0x0000,
+];
+pub static RUSTCONV_WSTR_B98E282E4861: [u16; 7] = [0x0055u16, 0x0054, 0x0046, 0x002D, 0x0031, 0x0036, 0x0000];
+pub static RUSTCONV_WSTR_C5D24A653DA6: [u16; 7] = [0x0026u16, 0x0071, 0x0075, 0x006F, 0x0074, 0x003B, 0x0000];
+pub static RUSTCONV_WSTR_D698E77C4A4C: [u16; 4] = [0x0031u16, 0x002E, 0x0030, 0x0000];
+pub static RUSTCONV_WSTR_DFE87E479C01: [u16; 6] = [0x002Du16, 0x002D, 0x003E, 0x000D, 0x000A, 0x0000];
+pub static RUSTCONV_WSTR_E94502BF4D1C: [u16; 5] = [0x003Fu16, 0x003E, 0x000D, 0x000A, 0x0000];
+pub static RUSTCONV_WSTR_EE738FEE0093: [u16; 10] = [0x003Cu16, 0x0021, 0x0045, 0x004E, 0x0054, 0x0049, 0x0054, 0x0059, 0x0020, 0x0000];
+pub static RUSTCONV_WSTR_EEA078F18CE7: [u16; 5] = [0x003Cu16, 0x0021, 0x002D, 0x002D, 0x0000];
+pub static RUSTCONV_WSTR_F5411BD97DAA: [u16; 4] = [0x005Du16, 0x005D, 0x003E, 0x0000];
+pub static RUSTCONV_WSTR_FA802ED35611: [u16; 2] = [0x003Eu16, 0x0000];
+
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut emptyW: [WCHAR; 1] = [0 as ::core::ffi::c_int as WCHAR];
-
-static mut spaceW: [WCHAR; 1] = [' ' as i32 as WCHAR];
-
-static mut quotW: [WCHAR; 1] = ['"' as i32 as WCHAR];
-
-static mut closetagW: [WCHAR; 3] = [
-    '>' as i32 as WCHAR,
-    '\r' as i32 as WCHAR,
-    '\n' as i32 as WCHAR,
+pub static RUSTCONV_C2R_WSTR_00C6241C3611: [u16; 11] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0039,
+    0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_05BDB12F743B: [u16; 12] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0031,
+    0x0033, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_071387C1C40A: [u16; 11] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0034,
+    0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_1111718DF3E8: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0033, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_16BE4AB09160: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0031, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_24F03B403EB7: [u16; 11] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0032,
+    0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_273B81FE2F12: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0030, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_292C96544132: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0034, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_298AA1513E7A: [u16; 11] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0037,
+    0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_53EB35CFA6D9: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0038, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_5D7C3C9CA61E: [u16; 6] = [0x0055u16, 0x0054, 0x0046, 0x002D, 0x0038, 0x0000];
+pub static RUSTCONV_C2R_WSTR_6BE956BDB4A8: [u16; 8] = [0x0075u16, 0x006E, 0x0069, 0x0063, 0x006F, 0x0064, 0x0065, 0x0000];
+pub static RUSTCONV_C2R_WSTR_6D943A78E10F: [u16; 12] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0031,
+    0x0035, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_6ECEF2858E29: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0036, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_856A36E7BC4D: [u16; 11] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0031,
+    0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_A5A8BBA12976: [u16; 11] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0033,
+    0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_B98E282E4861: [u16; 7] = [0x0055u16, 0x0054, 0x0046, 0x002D, 0x0031, 0x0036, 0x0000];
+pub static RUSTCONV_C2R_WSTR_C4CFC097755E: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0032, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_CE5B66F40FC7: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0037, 0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_D9CD04DD4510: [u16; 11] = [
+    0x0069u16, 0x0073, 0x006F, 0x002D, 0x0038, 0x0038, 0x0035, 0x0039, 0x002D, 0x0035,
+    0x0000,
+];
+pub static RUSTCONV_C2R_WSTR_F32E9C993F42: [u16; 13] = [
+    0x0077u16, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x002D, 0x0031, 0x0032,
+    0x0035, 0x0035, 0x0000,
 ];
 
-static mut crlfW: [WCHAR; 2] = ['\r' as i32 as WCHAR, '\n' as i32 as WCHAR];
-
-static mut entityW: [WCHAR; 9] = [
-    '<' as i32 as WCHAR,
-    '!' as i32 as WCHAR,
-    'E' as i32 as WCHAR,
-    'N' as i32 as WCHAR,
-    'T' as i32 as WCHAR,
-    'I' as i32 as WCHAR,
-    'T' as i32 as WCHAR,
-    'Y' as i32 as WCHAR,
-    ' ' as i32 as WCHAR,
-];
-
-static mut publicW: [WCHAR; 7] = [
-    'P' as i32 as WCHAR,
-    'U' as i32 as WCHAR,
-    'B' as i32 as WCHAR,
-    'L' as i32 as WCHAR,
-    'I' as i32 as WCHAR,
-    'C' as i32 as WCHAR,
-    ' ' as i32 as WCHAR,
-];
-
-static mut systemW: [WCHAR; 7] = [
-    'S' as i32 as WCHAR,
-    'Y' as i32 as WCHAR,
-    'S' as i32 as WCHAR,
-    'T' as i32 as WCHAR,
-    'E' as i32 as WCHAR,
-    'M' as i32 as WCHAR,
-    ' ' as i32 as WCHAR,
-];
-
-static mut iso_8859_1W: [WCHAR; 11] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut iso_8859_2W: [WCHAR; 11] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut iso_8859_3W: [WCHAR; 11] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '3' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut iso_8859_4W: [WCHAR; 11] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '4' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut iso_8859_5W: [WCHAR; 11] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut iso_8859_7W: [WCHAR; 11] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '7' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut iso_8859_9W: [WCHAR; 11] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut iso_8859_13W: [WCHAR; 12] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '3' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut iso_8859_15W: [WCHAR; 12] = [
-    'i' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut utf16W: [WCHAR; 7] = [
-    'U' as i32 as WCHAR,
-    'T' as i32 as WCHAR,
-    'F' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '6' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut utf8W: [WCHAR; 6] = [
-    'U' as i32 as WCHAR,
-    'T' as i32 as WCHAR,
-    'F' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1250W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '0' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1251W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1252W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1253W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '3' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1254W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '4' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1255W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1256W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '6' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1257W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '7' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut windows_1258W: [WCHAR; 13] = [
-    'w' as i32 as WCHAR,
-    'i' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'd' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    '-' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '2' as i32 as WCHAR,
-    '5' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut xml_encoding_map: [xml_encoding_data; 20] = unsafe {
+static mut xml_encoding_map: [xml_encoding_data; 21] = unsafe {
     [
         xml_encoding_data {
-            encoding: &raw const iso_8859_1W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_856A36E7BC4D.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_1,
-            cp: 28591 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const iso_8859_13W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_05BDB12F743B.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_13,
-            cp: 28603 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const iso_8859_15W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_6D943A78E10F.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_15,
-            cp: 28605 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const iso_8859_2W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_24F03B403EB7.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_2,
-            cp: 28592 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const iso_8859_3W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_A5A8BBA12976.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_3,
-            cp: 28593 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const iso_8859_4W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_071387C1C40A.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_4,
-            cp: 28594 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const iso_8859_5W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_D9CD04DD4510.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_5,
-            cp: 28595 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const iso_8859_7W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_298AA1513E7A.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_7,
-            cp: 28597 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const iso_8859_9W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_00C6241C3611.as_ptr() as *const WCHAR,
             enc: XmlEncoding_ISO_8859_9,
-            cp: 28599 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const utf16W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_6BE956BDB4A8.as_ptr() as *const WCHAR,
             enc: XmlEncoding_UTF16,
-            cp: !(0 as ::core::ffi::c_int) as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const utf8W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_B98E282E4861.as_ptr() as *const WCHAR,
+            enc: XmlEncoding_UTF16,
+        },
+        xml_encoding_data {
+            encoding: RUSTCONV_C2R_WSTR_5D7C3C9CA61E.as_ptr() as *const WCHAR,
             enc: XmlEncoding_UTF8,
-            cp: CP_UTF8 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1250W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_273B81FE2F12.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1250,
-            cp: 1250 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1251W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_16BE4AB09160.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1251,
-            cp: 1251 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1252W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_C4CFC097755E.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1252,
-            cp: 1252 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1253W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_1111718DF3E8.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1253,
-            cp: 1253 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1254W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_292C96544132.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1254,
-            cp: 1254 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1255W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_F32E9C993F42.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1255,
-            cp: 1255 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1256W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_6ECEF2858E29.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1256,
-            cp: 1256 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1257W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_CE5B66F40FC7.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1257,
-            cp: 1257 as UINT,
         },
         xml_encoding_data {
-            encoding: &raw const windows_1258W as *const WCHAR,
+            encoding: RUSTCONV_C2R_WSTR_53EB35CFA6D9.as_ptr() as *const WCHAR,
             enc: XmlEncoding_windows_1258,
-            cp: 1258 as UINT,
         },
     ]
 };
+
+static mut encoding_to_cp_map: [UINT; 21] = [
+    0,
+    28591 as ::core::ffi::c_int as UINT,
+    28592 as ::core::ffi::c_int as UINT,
+    28593 as ::core::ffi::c_int as UINT,
+    28594 as ::core::ffi::c_int as UINT,
+    28595 as ::core::ffi::c_int as UINT,
+    28597 as ::core::ffi::c_int as UINT,
+    28599 as ::core::ffi::c_int as UINT,
+    28603 as ::core::ffi::c_int as UINT,
+    28605 as ::core::ffi::c_int as UINT,
+    CP_UTF8 as UINT,
+    !(0 as ::core::ffi::c_int) as UINT,
+    1250 as ::core::ffi::c_int as UINT,
+    1251 as ::core::ffi::c_int as UINT,
+    1252 as ::core::ffi::c_int as UINT,
+    1253 as ::core::ffi::c_int as UINT,
+    1254 as ::core::ffi::c_int as UINT,
+    1255 as ::core::ffi::c_int as UINT,
+    1256 as ::core::ffi::c_int as UINT,
+    1257 as ::core::ffi::c_int as UINT,
+    1258 as ::core::ffi::c_int as UINT,
+];
 
 static mut mxwriter_iface_tids: [tid_t; 2] = [IMXWriter_tid, NULL_tid];
 
@@ -470,49 +279,54 @@ static mut mxattrs_dispex: dispex_static_data_t = unsafe {
     }
 };
 
+// xml_encoding (C enum)
 pub type xml_encoding = i32;
-pub const XmlEncoding_ISO_8859_1: i32 = 0;
-pub const XmlEncoding_ISO_8859_13: i32 = 1;
-pub const XmlEncoding_ISO_8859_15: i32 = 2;
-pub const XmlEncoding_ISO_8859_2: i32 = 3;
-pub const XmlEncoding_ISO_8859_3: i32 = 4;
-pub const XmlEncoding_ISO_8859_4: i32 = 5;
-pub const XmlEncoding_ISO_8859_5: i32 = 6;
-pub const XmlEncoding_ISO_8859_7: i32 = 7;
-pub const XmlEncoding_ISO_8859_9: i32 = 8;
-pub const XmlEncoding_UTF16: i32 = 9;
-pub const XmlEncoding_UTF8: i32 = 10;
-pub const XmlEncoding_windows_1250: i32 = 11;
-pub const XmlEncoding_windows_1251: i32 = 12;
-pub const XmlEncoding_windows_1252: i32 = 13;
-pub const XmlEncoding_windows_1253: i32 = 14;
-pub const XmlEncoding_windows_1254: i32 = 15;
-pub const XmlEncoding_windows_1255: i32 = 16;
-pub const XmlEncoding_windows_1256: i32 = 17;
-pub const XmlEncoding_windows_1257: i32 = 18;
-pub const XmlEncoding_windows_1258: i32 = 19;
-pub const XmlEncoding_Unknown: i32 = 20;
+pub const XmlEncoding_Unknown: xml_encoding = 0;
+pub const XmlEncoding_ISO_8859_1: xml_encoding = 1;
+pub const XmlEncoding_ISO_8859_2: xml_encoding = 2;
+pub const XmlEncoding_ISO_8859_3: xml_encoding = 3;
+pub const XmlEncoding_ISO_8859_4: xml_encoding = 4;
+pub const XmlEncoding_ISO_8859_5: xml_encoding = 5;
+pub const XmlEncoding_ISO_8859_7: xml_encoding = 6;
+pub const XmlEncoding_ISO_8859_9: xml_encoding = 7;
+pub const XmlEncoding_ISO_8859_13: xml_encoding = 8;
+pub const XmlEncoding_ISO_8859_15: xml_encoding = 9;
+pub const XmlEncoding_UTF8: xml_encoding = 10;
+pub const XmlEncoding_UTF16: xml_encoding = 11;
+pub const XmlEncoding_windows_1250: xml_encoding = 12;
+pub const XmlEncoding_windows_1251: xml_encoding = 13;
+pub const XmlEncoding_windows_1252: xml_encoding = 14;
+pub const XmlEncoding_windows_1253: xml_encoding = 15;
+pub const XmlEncoding_windows_1254: xml_encoding = 16;
+pub const XmlEncoding_windows_1255: xml_encoding = 17;
+pub const XmlEncoding_windows_1256: xml_encoding = 18;
+pub const XmlEncoding_windows_1257: xml_encoding = 19;
+pub const XmlEncoding_windows_1258: xml_encoding = 20;
+pub const XmlEncoding_Last: xml_encoding = XmlEncoding_windows_1258;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xml_encoding_data {
-    pub encoding: *const WCHAR,
+    pub encoding: *const u16,
     pub enc: xml_encoding,
-    pub cp: UINT,
 }
 
+// mxwriter_prop (C enum)
 pub type mxwriter_prop = i32;
-pub const MXWriter_BOM: i32 = 0;
-pub const MXWriter_DisableEscaping: i32 = 1;
-pub const MXWriter_Indent: i32 = 2;
-pub const MXWriter_OmitXmlDecl: i32 = 3;
-pub const MXWriter_Standalone: i32 = 4;
-pub const MXWriter_LastProp: i32 = 5;
+pub const MXWriter_BOM: mxwriter_prop = 0;
+pub const MXWriter_DisableEscaping: mxwriter_prop = 1;
+pub const MXWriter_Indent: mxwriter_prop = 2;
+pub const MXWriter_OmitXmlDecl: mxwriter_prop = 3;
+pub const MXWriter_Standalone: mxwriter_prop = 4;
+pub const MXWriter_LastProp: mxwriter_prop = 5;
 
+// escape_mode (C enum)
 pub type escape_mode = i32;
-pub const EscapeValue: i32 = 0;
-pub const EscapeText: i32 = 1;
+pub const EscapeValue: escape_mode = 0;
+pub const EscapeText: escape_mode = 1;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct encoded_buffer {
     pub entry: list,
     pub data: *mut i8,
@@ -521,14 +335,16 @@ pub struct encoded_buffer {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct output_buffer {
     pub encoded: encoded_buffer,
-    pub code_page: UINT,
-    pub utf16_total: UINT,
+    pub code_page: u32,
+    pub utf16_total: u32,
     pub blocks: list,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct mxwriter {
     pub dispex: DispatchEx,
     pub IMXWriter_iface: IMXWriter,
@@ -546,7 +362,7 @@ pub struct mxwriter {
     pub ref_: LONG,
     pub class_version: MSXML_VERSION,
 
-    pub props: [VARIANT_BOOL; MXWriter_LastProp as usize],
+    pub props: [VARIANT_BOOL; 5],
     pub prop_changed: BOOL,
     pub cdata: BOOL,
 
@@ -565,8 +381,10 @@ pub struct mxwriter {
 
     pub buffer: output_buffer,
 }
+pub type PMXWriter = *mut mxwriter;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct mxattribute {
     pub qname: BSTR,
     pub local: BSTR,
@@ -576,6 +394,7 @@ pub struct mxattribute {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct mxattributes {
     pub dispex: DispatchEx,
     pub IMXAttributes_iface: IMXAttributes,
@@ -589,6 +408,7 @@ pub struct mxattributes {
     pub length: i32,
     pub allocated: i32,
 }
+
 unsafe extern "C" fn impl_from_IMXAttributes(iface: *mut IMXAttributes) -> *mut mxattributes {
     return CONTAINING_RECORD!(iface, mxattributes, IMXAttributes_iface) as *mut mxattributes;
 }
@@ -661,15 +481,29 @@ unsafe extern "C" fn free_encoded_buffer(buffer: *mut encoded_buffer) {
 }
 
 unsafe extern "C" fn get_code_page(encoding: xml_encoding, cp: *mut UINT) -> HRESULT {
-    let mut data: *const xml_encoding_data = core::ptr::null::<xml_encoding_data>();
-    if encoding as u32 == XmlEncoding_Unknown as u32 {
-        FIXME!("unsupported encoding %d\n", encoding as u32);
+    if encoding == XmlEncoding_Unknown {
         return E_NOTIMPL;
     }
-    data = (core::ptr::addr_of!(xml_encoding_map) as *const xml_encoding_data).offset(encoding as isize)
-        as *const xml_encoding_data;
-    *cp = (*data).cp;
+
+    if encoding > XmlEncoding_Last {
+        return E_UNEXPECTED;
+    }
+
+    *cp = encoding_to_cp_map[encoding as usize];
+
     return S_OK;
+}
+#[no_mangle]
+pub unsafe extern "C" fn get_codepage_for_encoding(encoding: *const WCHAR) -> UINT {
+    let mut i: i32 = 0;
+    while (i as usize) < ARRAYSIZE!(xml_encoding_map) as usize {
+        if wcsicmp(encoding, (*xml_encoding_map.as_ptr().add(i as usize)).encoding) == 0 {
+            return *encoding_to_cp_map.as_ptr().add((*xml_encoding_map.as_ptr().add(i as usize)).enc as usize);
+        }
+        i += 1;
+    }
+
+    return 0;
 }
 
 unsafe extern "C" fn init_output_buffer(
@@ -709,204 +543,137 @@ unsafe extern "C" fn free_output_buffer(buffer: *mut output_buffer) {
     }
 }
 
-unsafe extern "C" fn write_output_buffer(
-    mut writer: *mut mxwriter,
-    mut data: *const WCHAR,
-    mut len: ::core::ffi::c_int,
-) -> HRESULT {
-    let mut buffer: *mut output_buffer = &raw mut (*writer).buffer;
-    let mut buff: *mut encoded_buffer = ::core::ptr::null_mut::<encoded_buffer>();
+unsafe extern "C" fn write_output_buffer(writer: *mut mxwriter, data: *const WCHAR, len: i32) -> HRESULT {
+    let buffer: *mut output_buffer = core::ptr::addr_of_mut!((*writer).buffer);
+    let mut buff: *mut encoded_buffer = core::ptr::null_mut();
     let mut written: ULONG = 0;
-    let mut src_len: ::core::ffi::c_int = 0;
-    if len == 0 || *data == 0 {
+    let mut data = data;
+    let mut src_len: i32;
+
+    if len == 0 {
         return S_OK;
     }
-    src_len = if len == -(1 as ::core::ffi::c_int) {
-        lstrlenW(data as LPCWSTR)
-    } else {
-        len
-    };
+
+    src_len = if len == -1 { lstrlenW(data) } else { len };
     if !(*writer).dest.is_null() {
-        buff = &raw mut (*buffer).encoded;
-        if (*buffer).code_page == !(0 as ::core::ffi::c_int) as UINT {
-            let mut avail: ::core::ffi::c_uint = (*buff).allocated.wrapping_sub((*buff).written);
-            src_len = (src_len as ::core::ffi::c_ulonglong)
-                .wrapping_mul(::core::mem::size_of::<WCHAR>() as usize as ::core::ffi::c_ulonglong)
-                as ::core::ffi::c_int as ::core::ffi::c_int;
-            written = (if avail < src_len as ::core::ffi::c_uint {
-                avail
-            } else {
-                src_len as ::core::ffi::c_uint
-            }) as ULONG;
+        buff = core::ptr::addr_of_mut!((*buffer).encoded);
+
+        if (*buffer).code_page == !0 {
+            let mut avail: u32 = (*buff).allocated - (*buff).written;
+
+            src_len *= core::mem::size_of::<WCHAR>() as i32;
+            written = core::cmp::min(avail, src_len as u32);
+
+            /* fill internal buffer first */
             if avail != 0 {
-                memcpy(
-                    (*buff).data.offset((*buff).written as isize) as *mut ::core::ffi::c_void,
-                    data as *const ::core::ffi::c_void,
-                    written as usize,
-                );
-                data = data.offset(
-                    (written as usize).wrapping_div(::core::mem::size_of::<WCHAR>() as usize)
-                        as isize,
-                );
-                (*buff).written = (*buff).written.wrapping_add(written as ::core::ffi::c_uint);
-                avail = avail.wrapping_sub(written as ::core::ffi::c_uint);
-                src_len = (src_len as ULONG).wrapping_sub(written) as ::core::ffi::c_int
-                    as ::core::ffi::c_int;
+                memcpy(((*buff).data.add((*buff).written as usize)).cast(), data as *const _, written as usize);
+                data = data.add(written as usize / core::mem::size_of::<WCHAR>());
+                (*buff).written += written;
+                avail -= written;
+                src_len -= written as i32;
             }
+
             if avail == 0 {
-                IStream_Write(
-                    (*writer).dest,
-                    (*buff).data as *const ::core::ffi::c_void,
-                    (*buff).written as ULONG,
-                    &raw mut written,
-                );
-                (*buff).written = 0 as ::core::ffi::c_uint;
-                if src_len as ::core::ffi::c_uint >= (*buff).allocated {
-                    IStream_Write(
-                        (*writer).dest,
-                        data as *const ::core::ffi::c_void,
-                        src_len as ULONG,
-                        &raw mut written,
-                    );
+                IStream_Write((*writer).dest, (*buff).data as *const _, (*buff).written, &mut written);
+                (*buff).written = 0;
+                if src_len as u32 >= (*buff).allocated {
+                    IStream_Write((*writer).dest, data as *const _, src_len as u32, &mut written);
                 } else if src_len != 0 {
-                    memcpy(
-                        (*buff).data as *mut ::core::ffi::c_void,
-                        data as *const ::core::ffi::c_void,
-                        src_len as usize,
-                    );
-                    (*buff).written = (*buff).written.wrapping_add(src_len as ::core::ffi::c_uint);
+                    memcpy((*buff).data as *mut _, data as *const _, src_len as usize);
+                    (*buff).written += src_len as u32;
                 }
             }
         } else {
-            let mut avail_0: ::core::ffi::c_uint = (*buff).allocated.wrapping_sub((*buff).written);
-            let mut length: ::core::ffi::c_int = 0;
-            length = WideCharToMultiByte(
-                (*buffer).code_page,
-                0 as DWORD,
-                data as LPCWSTR,
-                src_len,
-                ::core::ptr::null_mut::<CHAR>(),
-                0 as ::core::ffi::c_int,
-                ::core::ptr::null::<CHAR>(),
-                ::core::ptr::null_mut::<BOOL>(),
-            );
-            if avail_0 >= length as ::core::ffi::c_uint {
-                length = WideCharToMultiByte(
-                    (*buffer).code_page,
-                    0 as DWORD,
-                    data as LPCWSTR,
-                    src_len,
-                    (*buff).data.offset((*buff).written as isize),
-                    length,
-                    ::core::ptr::null::<CHAR>(),
-                    ::core::ptr::null_mut::<BOOL>(),
-                );
-                (*buff).written = (*buff).written.wrapping_add(length as ::core::ffi::c_uint);
+            let mut avail: u32 = (*buff).allocated - (*buff).written;
+            let mut length: i32;
+
+            length = WideCharToMultiByte((*buffer).code_page, 0, data, src_len, core::ptr::null_mut(), 0, core::ptr::null(), core::ptr::null_mut());
+            if avail >= length as u32 {
+                length = WideCharToMultiByte((*buffer).code_page, 0, data, src_len, (*buff).data.add((*buff).written as usize), length, core::ptr::null(), core::ptr::null_mut());
+                (*buff).written += length as u32;
             } else {
+                /* drain what we go so far */
                 if (*buff).written != 0 {
-                    IStream_Write(
-                        (*writer).dest,
-                        (*buff).data as *const ::core::ffi::c_void,
-                        (*buff).written as ULONG,
-                        &raw mut written,
-                    );
-                    (*buff).written = 0 as ::core::ffi::c_uint;
-                    avail_0 = (*buff).allocated;
+                    IStream_Write((*writer).dest, (*buff).data as *const _, (*buff).written, &mut written);
+                    (*buff).written = 0;
+                    avail = (*buff).allocated;
                 }
-                if avail_0 >= length as ::core::ffi::c_uint {
-                    length = WideCharToMultiByte(
-                        (*buffer).code_page,
-                        0 as DWORD,
-                        data as LPCWSTR,
-                        src_len,
-                        (*buff).data.offset((*buff).written as isize),
-                        length,
-                        ::core::ptr::null::<CHAR>(),
-                        ::core::ptr::null_mut::<BOOL>(),
-                    );
-                    (*buff).written = (*buff).written.wrapping_add(length as ::core::ffi::c_uint);
+
+                if avail >= length as u32 {
+                    length = WideCharToMultiByte((*buffer).code_page, 0, data, src_len, (*buff).data.add((*buff).written as usize), length, core::ptr::null(), core::ptr::null_mut());
+                    (*buff).written += length as u32;
                 } else {
-                    let mut mb: *mut ::core::ffi::c_char =
-                        ::core::ptr::null_mut::<::core::ffi::c_char>();
-                    mb = malloc(length as usize) as *mut ::core::ffi::c_char;
+                    /* if current chunk is larger than total buffer size, convert it at once using temporary allocated buffer */
+                    let mb: *mut i8 = malloc(length as usize) as *mut i8;
                     if mb.is_null() {
                         return E_OUTOFMEMORY;
                     }
-                    length = WideCharToMultiByte(
-                        (*buffer).code_page,
-                        0 as DWORD,
-                        data as LPCWSTR,
-                        src_len,
-                        mb as LPSTR,
-                        length,
-                        ::core::ptr::null::<CHAR>(),
-                        ::core::ptr::null_mut::<BOOL>(),
-                    );
-                    IStream_Write(
-                        (*writer).dest,
-                        mb as *const ::core::ffi::c_void,
-                        length as ULONG,
-                        &raw mut written,
-                    );
-                    free(mb as *mut ::core::ffi::c_void);
+
+                    length = WideCharToMultiByte((*buffer).code_page, 0, data, src_len, mb, length, core::ptr::null(), core::ptr::null_mut());
+                    IStream_Write((*writer).dest, mb as *const _, length as u32, &mut written);
+                    free(mb as *mut _);
                 }
             }
         }
-    } else {
-        if list_empty(&raw mut (*buffer).blocks) != 0 {
-            buff = &raw mut (*buffer).encoded;
+    }
+    /* When writer has no output set we have to accumulate everything to return it later in a form of BSTR.
+       To achieve that:
+
+       - fill a buffer already allocated as part of output buffer;
+       - when current buffer is full, allocate another one and switch to it; buffers themselves never grow,
+         but are linked together, with head pointing to first allocated buffer after initial one got filled;
+       - later during get_output() contents are concatenated by copying one after another to destination BSTR buffer,
+         that's returned to the client. */
+    else {
+        /* select last used block */
+        if list_empty(core::ptr::addr_of_mut!((*buffer).blocks)) != 0 {
+            buff = core::ptr::addr_of_mut!((*buffer).encoded);
         } else {
-            buff = (list_tail(&raw mut (*buffer).blocks) as *mut ::core::ffi::c_char)
-                .sub(::core::mem::offset_of!(encoded_buffer, entry))
-                as *mut encoded_buffer;
+            buff = LIST_ENTRY!(list_tail(core::ptr::addr_of_mut!((*buffer).blocks)), encoded_buffer, entry);
         }
-        src_len = (src_len as ::core::ffi::c_ulonglong)
-            .wrapping_mul(::core::mem::size_of::<WCHAR>() as usize as ::core::ffi::c_ulonglong)
-            as ::core::ffi::c_int as ::core::ffi::c_int;
+
+        src_len *= core::mem::size_of::<WCHAR>() as i32;
         while src_len != 0 {
-            let mut avail_1: ::core::ffi::c_uint = (*buff).allocated.wrapping_sub((*buff).written);
-            let mut written_0: ::core::ffi::c_uint = if avail_1 < src_len as ::core::ffi::c_uint {
-                avail_1
-            } else {
-                src_len as ::core::ffi::c_uint
-            };
-            if avail_1 != 0 {
-                memcpy(
-                    (*buff).data.offset((*buff).written as isize) as *mut ::core::ffi::c_void,
-                    data as *const ::core::ffi::c_void,
-                    written_0 as usize,
-                );
-                (*buff).written = (*buff).written.wrapping_add(written_0);
-                (*buffer).utf16_total = ((*buffer).utf16_total as ::core::ffi::c_uint)
-                    .wrapping_add(written_0) as UINT
-                    as UINT;
-                src_len = (src_len as ::core::ffi::c_uint).wrapping_sub(written_0)
-                    as ::core::ffi::c_int as ::core::ffi::c_int;
+            let avail: u32 = (*buff).allocated - (*buff).written;
+            let written: u32 = core::cmp::min(avail, src_len as u32);
+
+            if avail != 0 {
+                memcpy(((*buff).data.add((*buff).written as usize)).cast(), data as *const _, written as usize);
+                (*buff).written += written;
+                (*buffer).utf16_total += written;
+                src_len -= written as i32;
             }
+
+            /* alloc new block if needed and retry */
             if src_len != 0 {
-                let mut next: *mut encoded_buffer =
-                    malloc(::core::mem::size_of::<encoded_buffer>() as usize)
-                        as *mut encoded_buffer;
-                let mut hr: HRESULT = 0;
+                let next: *mut encoded_buffer = malloc(core::mem::size_of::<encoded_buffer>()) as *mut encoded_buffer;
+                let hr: HRESULT;
+
                 hr = init_encoded_buffer(next);
-                if hr < 0 as HRESULT {
-                    free(next as *mut ::core::ffi::c_void);
+                if hr < 0 {
+                    free(next as *mut _);
                     return hr;
                 }
-                list_add_tail(&raw mut (*buffer).blocks, &raw mut (*next).entry);
+
+                list_add_tail(core::ptr::addr_of_mut!((*buffer).blocks), core::ptr::addr_of_mut!((*next).entry));
                 buff = next;
             }
         }
     }
-    return S_OK;
+
+    S_OK
 }
 
-unsafe extern "C" fn write_output_buffer_quoted(writer: *mut mxwriter, data: *const WCHAR, len: i32) -> HRESULT {
-    write_output_buffer(writer, core::ptr::addr_of!(quotW) as *const WCHAR, 1);
+unsafe extern "C" fn write_output_buffer_quoted(
+    writer: *mut mxwriter,
+    data: *const WCHAR,
+    len: i32,
+) -> HRESULT {
+    write_output_buffer(writer, RUSTCONV_WSTR_1B9334FEECE6.as_ptr(), 1);
     write_output_buffer(writer, data, len);
-    write_output_buffer(writer, core::ptr::addr_of!(quotW) as *const WCHAR, 1);
+    write_output_buffer(writer, RUSTCONV_WSTR_1B9334FEECE6.as_ptr(), 1);
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "C" fn close_output_buffer(writer: *mut mxwriter) {
@@ -931,118 +698,98 @@ unsafe extern "C" fn close_output_buffer(writer: *mut mxwriter) {
     list_init(core::ptr::addr_of_mut!((*writer).buffer.blocks));
 }
 
-unsafe extern "C" fn get_escaped_string(mut str: *const WCHAR, mut mode: escape_mode, mut len: *mut core::ffi::c_int) -> *mut WCHAR {
-    static ltW: [WCHAR; 4] = [0x0026u16, 0x006C, 0x0074, 0x003B];
-    static ampW: [WCHAR; 5] = [0x0026u16, 0x0061, 0x006D, 0x0070, 0x003B];
-    static equotW: [WCHAR; 6] = [0x0026u16, 0x0071, 0x0075, 0x006F, 0x0074, 0x003B];
-    static gtW: [WCHAR; 4] = [0x0026u16, 0x0067, 0x0074, 0x003B];
+unsafe extern "C" fn write_crlf(writer: *mut mxwriter, mode: escape_mode) {
+    let use_charref_lf: bool = (*writer).class_version as u32 >= MSXML4 as u32
+        && mode as u32 == EscapeValue as u32;
 
-    let default_alloc: core::ffi::c_int = 100;
-    let grow_thresh: core::ffi::c_int = 10;
-    let mut p: core::ffi::c_int = *len;
-    let mut conv_len: core::ffi::c_int;
-    let mut ptr: *mut WCHAR;
-    let mut ret: *mut WCHAR;
-
-    /* default buffer size to something if length is unknown */
-    conv_len = max!(2 * *len, default_alloc);
-    ret = malloc((conv_len as usize) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
-    ptr = ret;
-
-    while p != 0 {
-        if (ptr.offset_from(ret) as i64) > ((conv_len - grow_thresh) as i64) {
-            let written: core::ffi::c_int = ptr.offset_from(ret) as core::ffi::c_int;
-            conv_len *= 2;
-            ret = realloc(ret as *mut core::ffi::c_void, (conv_len as usize) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
-            ptr = ret;
-            ptr = ptr.offset(written as isize);
-        }
-
-        match *str {
-            60 => {
-                /* '<' */
-                memcpy(ptr as *mut core::ffi::c_void, core::ptr::addr_of!(ltW) as *const WCHAR as *const core::ffi::c_void, core::mem::size_of_val(&ltW));
-                ptr = ptr.offset(ARRAY_SIZE!(ltW) as isize);
-
-            }
-            38 => {
-                /* '&' */
-                memcpy(ptr as *mut core::ffi::c_void, core::ptr::addr_of!(ampW) as *const WCHAR as *const core::ffi::c_void, core::mem::size_of_val(&ampW));
-                ptr = ptr.offset(ARRAY_SIZE!(ampW) as isize);
-            }
-            62 => {
-                /* '>' */
-                memcpy(ptr as *mut core::ffi::c_void, core::ptr::addr_of!(gtW) as *const WCHAR as *const core::ffi::c_void, core::mem::size_of_val(&gtW));
-                ptr = ptr.offset(ARRAY_SIZE!(gtW) as isize);
-            }
-            34 => {
-                /* '"' */
-                if mode == EscapeValue {
-                    memcpy(ptr as *mut core::ffi::c_void, core::ptr::addr_of!(equotW) as *const WCHAR as *const core::ffi::c_void, core::mem::size_of_val(&equotW));
-                    ptr = ptr.offset(ARRAY_SIZE!(equotW) as isize);
-                } else {
-                    /* fallthrough for text mode */
-                    *ptr = *str;
-                    ptr = ptr.offset(1);
-                }
-            }
-            _ => {
-                *ptr = *str;
-                ptr = ptr.offset(1);
-            }
-        }
-
-        str = str.offset(1);
-        p -= 1;
+    if use_charref_lf {
+        write_output_buffer(writer, RUSTCONV_WSTR_189678AA61E3.as_ptr(), 5);
+    } else {
+        write_output_buffer(writer, RUSTCONV_WSTR_80E09B2F645F.as_ptr(), 2);
     }
+}
 
-    *len = ptr.offset_from(ret) as core::ffi::c_int;
-    ptr = ptr.offset(1);
-    *ptr = 0;
+unsafe extern "C" fn write_escaped_string(writer: *mut mxwriter, str: *const WCHAR, len: i32, mode: escape_mode) {
+    let mut p: *const WCHAR = str;
+    let mut len = len;
+    loop {
+        let fresh15 = len;
+        len = len - 1;
+        if !(fresh15 > 0) {
+            break;
+        }
+        if *p as i32 == '<' as i32 {
+            write_output_buffer(writer, RUSTCONV_WSTR_48B06AB93347.as_ptr(), 4);
+        } else if *p as i32 == '&' as i32 {
+            write_output_buffer(writer, RUSTCONV_WSTR_63D562C9CB74.as_ptr(), 5);
+        } else if *p as i32 == '>' as i32 {
+            write_output_buffer(writer, RUSTCONV_WSTR_3C5E51FF7B23.as_ptr(), 4);
+        } else if *p as i32 == '"' as i32 && mode == EscapeValue {
+            write_output_buffer(writer, RUSTCONV_WSTR_C5D24A653DA6.as_ptr(), 6);
+        } else if *p as i32 == '\n' as i32 {
+            write_crlf(writer, mode);
+        } else if *p as i32 == '\r' as i32 {
+            if len > 0 && *p.offset(1) as i32 == '\n' as i32 {
+                write_crlf(writer, mode);
+                p = p.offset(1);
+                len -= 1;
+            } else {
+                write_crlf(writer, mode);
+            }
+        } else {
+            write_output_buffer(writer, p, 1);
+        }
+        p = p.offset(1);
+    }
+}
 
-    return ret;
+unsafe extern "C" fn write_string_with_crlf(writer: *mut mxwriter, str: *const WCHAR, len: i32) {
+    let mut p: *const WCHAR = str;
+    let mut len = len;
+    while {
+        let fresh = len;
+        len -= 1;
+        fresh > 0
+    } {
+        if *p == '\n' as WCHAR {
+            write_crlf(writer, EscapeText);
+        } else if *p == '\r' as WCHAR {
+            if len > 0 && *p.offset(1) == '\n' as WCHAR {
+                write_crlf(writer, EscapeText);
+                p = p.offset(1);
+                len -= 1;
+            } else {
+                write_crlf(writer, EscapeText);
+            }
+        } else {
+            write_output_buffer(writer, p, 1);
+        }
+        p = p.offset(1);
+    }
 }
 
 unsafe extern "C" fn write_prolog_buffer(writer: *mut mxwriter) {
-    static versionW: [u16; 14] = [
-    0x003Cu16, 0x003F, 0x0078, 0x006D, 0x006C, 0x0020, 0x0076, 0x0065, 0x0072, 0x0073,
-    0x0069, 0x006F, 0x006E, 0x003D,
-];
-    static encodingW: [u16; 11] = [
-    0x0020u16, 0x0065, 0x006E, 0x0063, 0x006F, 0x0064, 0x0069, 0x006E, 0x0067, 0x003D,
-    0x0022,
-];
-    static standaloneW: [u16; 13] = [
-    0x0020u16, 0x0073, 0x0074, 0x0061, 0x006E, 0x0064, 0x0061, 0x006C, 0x006F, 0x006E,
-    0x0065, 0x003D, 0x0022,
-];
-    static yesW: [u16; 6] = [0x0079u16, 0x0065, 0x0073, 0x0022, 0x003F, 0x003E];
-    static noW: [u16; 5] = [0x006Eu16, 0x006F, 0x0022, 0x003F, 0x003E];
+    write_output_buffer(writer, RUSTCONV_WSTR_5719CCA82868.as_ptr(), 14 as i32);
+    write_output_buffer_quoted(writer, (*writer).version as *const u16, -1 as i32);
 
-    /* version */
-    write_output_buffer(writer, core::ptr::addr_of!(versionW) as *const WCHAR, (ARRAY_SIZE!(versionW)) as i32);
-    write_output_buffer_quoted(writer, (*writer).version as *const WCHAR, -1);
-
-    /* encoding */
-    write_output_buffer(writer, core::ptr::addr_of!(encodingW) as *const WCHAR, (ARRAY_SIZE!(encodingW)) as i32);
+    write_output_buffer(writer, RUSTCONV_WSTR_6392234AD10A.as_ptr(), 10 as i32);
 
     if !(*writer).dest.is_null() {
-        write_output_buffer(writer, (*writer).encoding as *const WCHAR, -1);
+        write_output_buffer_quoted(writer, (*writer).encoding as *const u16, -1 as i32);
     } else {
-        write_output_buffer(writer, core::ptr::addr_of!(utf16W) as *const WCHAR, (ARRAY_SIZE!(utf16W) - 1) as i32);
-    }
-    write_output_buffer(writer, core::ptr::addr_of!(quotW) as *const WCHAR, 1);
-
-    /* standalone */
-    write_output_buffer(writer, core::ptr::addr_of!(standaloneW) as *const WCHAR, (ARRAY_SIZE!(standaloneW)) as i32);
-    if (*writer).props[MXWriter_Standalone as usize] == VARIANT_TRUE {
-        write_output_buffer(writer, core::ptr::addr_of!(yesW) as *const WCHAR, (ARRAY_SIZE!(yesW)) as i32);
-    } else {
-        write_output_buffer(writer, core::ptr::addr_of!(noW) as *const WCHAR, (ARRAY_SIZE!(noW)) as i32);
+        write_output_buffer_quoted(writer, RUSTCONV_WSTR_B98E282E4861.as_ptr(), 6 as i32);
     }
 
-    write_output_buffer(writer, core::ptr::addr_of!(crlfW) as *const WCHAR, (ARRAY_SIZE!(crlfW)) as i32);
-    (*writer).newline = (TRUE as i32);
+    write_output_buffer(writer, RUSTCONV_WSTR_6870ADE50E75.as_ptr(), 12 as i32);
+    if (*writer).props[MXWriter_Standalone as usize] as i32 == VARIANT_TRUE as i32 {
+        write_output_buffer_quoted(writer, RUSTCONV_WSTR_6D1618CC9381.as_ptr(), 3 as i32);
+    } else {
+        write_output_buffer_quoted(writer, RUSTCONV_WSTR_833AD7EF6992.as_ptr(), 2 as i32);
+    }
+    write_output_buffer(writer, RUSTCONV_WSTR_79F036CF0D9B.as_ptr(), 2 as i32);
+
+    write_output_buffer(writer, RUSTCONV_WSTR_80E09B2F645F.as_ptr(), 2 as i32);
+    (*writer).newline = TRUE as BOOL;
 }
 
 unsafe extern "C" fn write_data_to_stream(writer: *mut mxwriter) -> HRESULT {
@@ -1076,48 +823,33 @@ unsafe extern "C" fn write_data_to_stream(writer: *mut mxwriter) -> HRESULT {
 
     return S_OK;
 }
-
 unsafe extern "C" fn close_element_starttag(writer: *mut mxwriter) {
-    static gtW: [u16; 1] = [0x003Eu16];
     if (*writer).element.is_null() {
         return;
     }
-    write_output_buffer(writer, core::ptr::addr_of!(gtW) as *const u16, 1);
+    write_output_buffer(writer, RUSTCONV_WSTR_FA802ED35611.as_ptr(), 1);
 }
 
 unsafe extern "C" fn write_node_indent(writer: *mut mxwriter) {
-    static tabW: [WCHAR; 1] = [0x0009u16];
     let mut indent: i32 = (*writer).indent as i32;
 
     if (*writer).props[MXWriter_Indent as usize] == 0 || (*writer).text != 0 {
-        (*writer).text = (FALSE as i32);
+        (*writer).text = FALSE as BOOL;
         return;
     }
 
     /* This is to workaround PI output logic that always puts newline chars,
        document prolog PI does that too. */
     if (*writer).newline == 0 {
-        write_output_buffer(
-            writer,
-            core::ptr::addr_of!(crlfW) as *const WCHAR,
-            ARRAY_SIZE!(crlfW) as i32,
-        );
+        write_output_buffer(writer, RUSTCONV_WSTR_80E09B2F645F.as_ptr(), 2);
     }
-    loop {
-        let fresh16 = indent;
-        indent = indent.wrapping_sub(1);
-        if !(fresh16 != 0) {
-            break;
-        }
-        write_output_buffer(
-            writer,
-            core::ptr::addr_of!(tabW) as *const WCHAR,
-            1,
-        );
+    while indent != 0 {
+        indent -= 1;
+        write_output_buffer(writer, RUSTCONV_WSTR_9F076B7EB7FD.as_ptr(), 1);
     }
 
-    (*writer).newline = (FALSE as i32);
-    (*writer).text = (FALSE as i32);
+    (*writer).newline = FALSE as BOOL;
+    (*writer).text = FALSE as BOOL;
 }
 
 unsafe extern "C" fn writer_inc_indent(This: *mut mxwriter) {
@@ -1128,7 +860,6 @@ unsafe extern "C" fn writer_dec_indent(This: *mut mxwriter) {
     if (*This).indent != 0 {
         (*This).indent = (*This).indent.wrapping_sub(1);
     }
-    (*This).text = FALSE as BOOL;
 }
 
 unsafe extern "C" fn set_element_name(This: *mut mxwriter, name: *const WCHAR, len: core::ffi::c_int) {
@@ -1616,9 +1347,8 @@ unsafe extern "system" fn SAXContentHandler_putDocumentLocator(
     iface: *mut ISAXContentHandler,
     locator: *mut ISAXLocator,
 ) -> HRESULT {
-    let mut This: *mut mxwriter = impl_from_ISAXContentHandler(iface);
-    FIXME!("(%p)->(%p)\n", This, locator);
-    return E_NOTIMPL;
+    TRACE!("%p, %p.\n", iface, locator);
+    S_OK
 }
 
 unsafe extern "system" fn SAXContentHandler_startDocument(iface: *mut ISAXContentHandler) -> HRESULT {
@@ -1692,40 +1422,42 @@ unsafe extern "system" fn SAXContentHandler_endPrefixMapping(
     return S_OK;
 }
 
-unsafe extern "C" fn mxwriter_write_attribute(writer: *mut mxwriter, qname: *const WCHAR, qname_len: i32, value: *const WCHAR, value_len: i32, escape: BOOL) {
-    static mut eqW: [u16; 1] = [0x003Du16];
-    let mut value_len = value_len;
-
+unsafe extern "C" fn mxwriter_write_attribute(
+    writer: *mut mxwriter,
+    qname: *const WCHAR,
+    qname_len: core::ffi::c_int,
+    value: *const WCHAR,
+    value_len: core::ffi::c_int,
+    escape: BOOL,
+) {
     /* space separator in front of every attribute */
-    write_output_buffer(writer, core::ptr::addr_of!(spaceW) as *const WCHAR, 1);
+    write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     write_output_buffer(writer, qname, qname_len);
-    write_output_buffer(writer, core::ptr::addr_of!(eqW) as *const WCHAR, 1);
+    write_output_buffer(writer, RUSTCONV_WSTR_4B4C91EDBEEC.as_ptr(), 1);
 
+    write_output_buffer(writer, RUSTCONV_WSTR_1B9334FEECE6.as_ptr(), 1);
     if escape != 0 {
-        let escaped: *mut WCHAR = get_escaped_string(value, EscapeValue, core::ptr::addr_of_mut!(value_len));
-        write_output_buffer_quoted(writer, escaped, value_len);
-        free(escaped as *mut core::ffi::c_void);
+        write_escaped_string(writer, value, value_len, EscapeValue);
     } else {
-        write_output_buffer_quoted(writer, value, value_len);
+        write_string_with_crlf(writer, value, value_len);
     }
+    write_output_buffer(writer, RUSTCONV_WSTR_1B9334FEECE6.as_ptr(), 1);
 }
 
-unsafe extern "C" fn mxwriter_write_starttag(writer: *mut mxwriter, qname: *const WCHAR, len: ::core::ffi::c_int) {
-    static ltW: [u16; 1] = [0x003Cu16];
-
+unsafe extern "C" fn mxwriter_write_starttag(writer: *mut mxwriter, qname: *const WCHAR, len: core::ffi::c_int) {
     close_element_starttag(writer);
     set_element_name(
         writer,
-        if !qname.is_null() { qname } else { core::ptr::addr_of!(emptyW) as *const WCHAR },
+        if !qname.is_null() { qname } else { RUSTCONV_WSTR_96A296D224F2.as_ptr() },
         if !qname.is_null() { len } else { 0 },
     );
 
     write_node_indent(writer);
 
-    write_output_buffer(writer, core::ptr::addr_of!(ltW) as *const WCHAR, 1);
+    write_output_buffer(writer, RUSTCONV_WSTR_621293836CAF.as_ptr(), 1);
     write_output_buffer(
         writer,
-        if !qname.is_null() { qname } else { core::ptr::addr_of!(emptyW) as *const WCHAR },
+        if !qname.is_null() { qname } else { RUSTCONV_WSTR_96A296D224F2.as_ptr() },
         if !qname.is_null() { len } else { 0 },
     );
     writer_inc_indent(writer);
@@ -1790,7 +1522,6 @@ unsafe extern "system" fn SAXContentHandler_startElement(
     }
     return S_OK;
 }
-
 unsafe extern "system" fn SAXContentHandler_endElement(
     iface: *mut ISAXContentHandler,
     namespaceUri: *const WCHAR,
@@ -1801,66 +1532,54 @@ unsafe extern "system" fn SAXContentHandler_endElement(
     nQName: core::ffi::c_int,
 ) -> HRESULT {
     let This: *mut mxwriter = impl_from_ISAXContentHandler(iface);
-    WINE_TRACE!("(%p)->(%s:%d %s:%d %s:%d)\n", This, debugstr_wn(namespaceUri, nnamespaceUri), nnamespaceUri, debugstr_wn(local_name, nlocal_name), nlocal_name, debugstr_wn(QName, nQName), nQName);
 
-    if (((namespaceUri.is_null() || local_name.is_null() || QName.is_null())
-        && (*This).class_version != MSXML6)
-        || (nQName == -1 && (*This).class_version == MSXML6))
+    if (((namespaceUri.is_null() || local_name.is_null() || QName.is_null()) && (*This).class_version != MSXML6) ||
+         (nQName == -1 && (*This).class_version == MSXML6))
     {
         return E_INVALIDARG;
     }
 
     writer_dec_indent(This);
 
-    if !(*This).element.is_null() {
-        static closeW: [u16; 2] = [0x002Fu16, 0x003E];
-        write_output_buffer(This, closeW.as_ptr() as *const WCHAR, 2);
-    } else {
-        static closetagW: [u16; 2] = [0x003Cu16, 0x002F];
-        static gtW: [u16; 1] = [0x003Eu16];
-
+    if !(*This).element.is_null()
+    {
+        write_output_buffer(This, RUSTCONV_WSTR_71FD03B0C186.as_ptr() as *const WCHAR, 2);
+    }
+    else
+    {
         write_node_indent(This);
-        write_output_buffer(This, closetagW.as_ptr() as *const WCHAR, 2);
+        write_output_buffer(This, RUSTCONV_WSTR_1F5E3113EC92.as_ptr() as *const WCHAR, 2);
         write_output_buffer(This, QName, nQName);
-        write_output_buffer(This, gtW.as_ptr() as *const WCHAR, 1);
+        write_output_buffer(This, RUSTCONV_WSTR_FA802ED35611.as_ptr() as *const WCHAR, 1);
     }
 
-    set_element_name(This, core::ptr::null::<WCHAR>(), 0);
+    set_element_name(This, core::ptr::null(), 0);
 
-    return S_OK;
+    S_OK
 }
+unsafe extern "system" fn SAXContentHandler_characters(iface: *mut ISAXContentHandler, chars: *const WCHAR, nchars: core::ffi::c_int) -> HRESULT {
+    let writer: *mut mxwriter = impl_from_ISAXContentHandler(iface);
 
-unsafe extern "system" fn SAXContentHandler_characters(
-    iface: *mut ISAXContentHandler,
-    chars: *const WCHAR,
-    nchars: i32,
-) -> HRESULT {
-    let This: *mut mxwriter = impl_from_ISAXContentHandler(iface);
-    WINE_TRACE!("(%p)->(%s:%d)\n", This, debugstr_wn(chars, nchars), nchars);
+    WINE_TRACE!("%p, %s, %d.\n", iface, debugstr_wn(chars, nchars), nchars);
 
     if chars.is_null() {
         return E_INVALIDARG;
     }
 
-    close_element_starttag(This);
-    set_element_name(This, core::ptr::null::<WCHAR>(), 0);
+    close_element_starttag(writer);
+    set_element_name(writer, core::ptr::null::<WCHAR>(), 0);
 
-    if (*This).cdata == 0 {
-        (*This).text = (TRUE as i32);
+    if (*writer).cdata == 0 {
+        (*writer).text = (TRUE as i32);
     }
 
     if nchars != 0 {
-        if (*This).cdata != 0
-            || (*This).props[MXWriter_DisableEscaping as usize] == VARIANT_TRUE
-        {
-            write_output_buffer(This, chars, nchars);
+        if (*writer).cdata != 0 {
+            write_string_with_crlf(writer, chars, nchars);
+        } else if (*writer).props[MXWriter_DisableEscaping as core::ffi::c_int as usize] as core::ffi::c_int == (VARIANT_TRUE) as _ {
+            write_output_buffer(writer, chars, nchars);
         } else {
-            let mut len: i32 = nchars;
-            let mut escaped: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
-
-            escaped = get_escaped_string(chars, EscapeText, core::ptr::addr_of_mut!(len));
-            write_output_buffer(This, escaped, len);
-            free(escaped as *mut core::ffi::c_void);
+            write_escaped_string(writer, chars, nchars, EscapeText);
         }
     }
 
@@ -1882,50 +1601,37 @@ unsafe extern "system" fn SAXContentHandler_ignorableWhitespace(
 
     return S_OK;
 }
-
 unsafe extern "system" fn SAXContentHandler_processingInstruction(
     iface: *mut ISAXContentHandler,
-    target: *const u16,
+    target: *const WCHAR,
     ntarget: i32,
-    data: *const u16,
+    data: *const WCHAR,
     ndata: i32,
 ) -> HRESULT {
-    let This: *mut mxwriter = impl_from_ISAXContentHandler(iface);
-    static openpiW: [u16; 2] = [0x003Cu16, 0x003F];
-    static closepiW: [u16; 4] = [0x003Fu16, 0x003E, 0x000D, 0x000A];
+    let writer: *mut mxwriter = impl_from_ISAXContentHandler(iface);
+
+    impl_from_ISAXContentHandler(iface);
 
     if target.is_null() {
         return E_INVALIDARG;
     }
 
-    write_node_indent(This);
-    write_output_buffer(
-        This,
-        core::ptr::addr_of!(openpiW) as *const u16,
-        (ARRAY_SIZE!(openpiW)) as i32,
-    );
+    write_node_indent(writer);
+    write_output_buffer(writer, RUSTCONV_WSTR_2A9A62982560.as_ptr(), 2);
 
     if *target != 0 {
-        write_output_buffer(This, target, ntarget);
+        write_output_buffer(writer, target, ntarget);
     }
 
     if !data.is_null() && *data != 0 && ndata != 0 {
-        write_output_buffer(
-            This,
-            core::ptr::addr_of!(spaceW) as *const u16,
-            1,
-        );
-        write_output_buffer(This, data, ndata);
+        write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
+        write_output_buffer(writer, data, ndata);
     }
 
-    write_output_buffer(
-        This,
-        core::ptr::addr_of!(closepiW) as *const u16,
-        ARRAY_SIZE!(closepiW) as c_int,
-    );
-    (*This).newline = (TRUE as i32);
+    write_output_buffer(writer, RUSTCONV_WSTR_E94502BF4D1C.as_ptr(), 4);
+    (*writer).newline = (TRUE as i32);
 
-    return S_OK;
+    S_OK
 }
 unsafe extern "system" fn SAXContentHandler_skippedEntity(
     mut iface: *mut ISAXContentHandler,
@@ -1955,61 +1661,61 @@ unsafe extern "system" fn SAXLexicalHandler_Release(iface: *mut ISAXLexicalHandl
     let This: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
     return IMXWriter_Release(core::ptr::addr_of_mut!((*This).IMXWriter_iface));
 }
-
-unsafe extern "system" fn SAXLexicalHandler_startDTD(iface: *mut ISAXLexicalHandler, name: *const WCHAR, name_len: ::core::ffi::c_int, publicId: *const WCHAR, publicId_len: ::core::ffi::c_int, systemId: *const WCHAR, systemId_len: ::core::ffi::c_int) -> HRESULT {
-    static doctypeW: [u16; 10] = [0x003Cu16, 0x0021, 0x0044, 0x004F, 0x0043, 0x0054, 0x0059, 0x0050, 0x0045, 0x0020];
-    static openintW: [u16; 3] = [0x005Bu16, 0x000D, 0x000A];
-
-    let mut This: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
-
-    WINE_TRACE!("(%p)->(%s %s %s)\n", This, debugstr_wn(name, name_len), debugstr_wn(publicId, publicId_len), debugstr_wn(systemId, systemId_len));
+unsafe extern "system" fn SAXLexicalHandler_startDTD(
+    iface: *mut ISAXLexicalHandler,
+    name: *const WCHAR,
+    name_len: i32,
+    publicId: *const WCHAR,
+    publicId_len: i32,
+    systemId: *const WCHAR,
+    systemId_len: i32,
+) -> HRESULT {
+    let writer: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
 
     if name.is_null() {
         return E_INVALIDARG;
     }
 
-    write_output_buffer(This, core::ptr::addr_of!(doctypeW) as *const WCHAR, ARRAY_SIZE!(doctypeW) as ::core::ffi::c_int);
+    write_output_buffer(writer, RUSTCONV_WSTR_3ED39A5B9164.as_ptr(), 10);
 
     if *name != 0 {
-        write_output_buffer(This, name, name_len);
-        write_output_buffer(This, core::ptr::addr_of!(spaceW) as *const WCHAR, 1);
+        write_output_buffer(writer, name, name_len);
+        write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     }
 
     if !publicId.is_null() {
-        write_output_buffer(This, core::ptr::addr_of!(publicW) as *const WCHAR, ARRAY_SIZE!(publicW) as ::core::ffi::c_int);
-        write_output_buffer_quoted(This, publicId, publicId_len);
+        write_output_buffer(writer, RUSTCONV_WSTR_41D1ECF22FF1.as_ptr(), 7);
+        write_output_buffer_quoted(writer, publicId, publicId_len);
 
         if systemId.is_null() {
             return E_INVALIDARG;
         }
 
         if *publicId != 0 {
-            write_output_buffer(This, core::ptr::addr_of!(spaceW) as *const WCHAR, 1);
+            write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
         }
 
-        write_output_buffer_quoted(This, systemId, systemId_len);
+        write_output_buffer_quoted(writer, systemId, systemId_len);
 
         if *systemId != 0 {
-            write_output_buffer(This, core::ptr::addr_of!(spaceW) as *const WCHAR, 1);
+            write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
         }
     } else if !systemId.is_null() {
-        write_output_buffer(This, core::ptr::addr_of!(systemW) as *const WCHAR, ARRAY_SIZE!(systemW) as ::core::ffi::c_int);
-        write_output_buffer_quoted(This, systemId, systemId_len);
+        write_output_buffer(writer, RUSTCONV_WSTR_9E910C7AB76F.as_ptr(), 7);
+        write_output_buffer_quoted(writer, systemId, systemId_len);
         if *systemId != 0 {
-            write_output_buffer(This, core::ptr::addr_of!(spaceW) as *const WCHAR, 1);
+            write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
         }
     }
 
-    write_output_buffer(This, core::ptr::addr_of!(openintW) as *const WCHAR, ARRAY_SIZE!(openintW) as ::core::ffi::c_int);
+    write_output_buffer(writer, RUSTCONV_WSTR_2B8E61CAC5C5.as_ptr(), 3);
 
     return S_OK;
 }
-
 unsafe extern "system" fn SAXLexicalHandler_endDTD(iface: *mut ISAXLexicalHandler) -> HRESULT {
-    let This: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
-    static closedtdW: [u16; 4] = [0x005Du16, 0x003E, 0x000D, 0x000A];
+    let writer: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
 
-    write_output_buffer(This, core::ptr::addr_of!(closedtdW) as *const u16, ARRAY_SIZE!(closedtdW) as i32);
+    write_output_buffer(writer, RUSTCONV_WSTR_2B2DC5F3F91C.as_ptr(), 4);
 
     return S_OK;
 }
@@ -2031,43 +1737,36 @@ unsafe extern "system" fn SAXLexicalHandler_endEntity(
 }
 
 unsafe extern "system" fn SAXLexicalHandler_startCDATA(iface: *mut ISAXLexicalHandler) -> HRESULT {
-    static scdataW: [u16; 9] = [0x003Cu16, 0x0021, 0x005B, 0x0043, 0x0044, 0x0041, 0x0054, 0x0041, 0x005B];
-    let mut This: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
+    let writer: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
 
-    write_node_indent(This);
-    write_output_buffer(This, core::ptr::addr_of!(scdataW) as *const u16, ARRAY_SIZE!(scdataW) as i32);
-    (*This).cdata = (TRUE as i32);
+    write_node_indent(writer);
+    write_output_buffer(writer, RUSTCONV_WSTR_3ABFFC2BA08F.as_ptr(), 9);
+    (*writer).cdata = (TRUE as i32);
 
     return S_OK;
 }
-
 unsafe extern "system" fn SAXLexicalHandler_endCDATA(iface: *mut ISAXLexicalHandler) -> HRESULT {
-    let This: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
-    static ecdataW: [u16; 3] = [0x005Du16, 0x005D, 0x003E];
+    let writer: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
 
-    write_output_buffer(This, core::ptr::addr_of!(ecdataW) as *const WCHAR, (ARRAY_SIZE!(ecdataW)) as i32);
-    (*This).cdata = (FALSE as i32);
+    write_output_buffer(writer, RUSTCONV_WSTR_F5411BD97DAA.as_ptr(), 3);
+    (*writer).cdata = (FALSE as i32);
 
     return S_OK;
 }
 
-unsafe extern "system" fn SAXLexicalHandler_comment(iface: *mut ISAXLexicalHandler, chars: *const WCHAR, nchars: i32) -> HRESULT {
-    let This: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
-    static copenW: [u16; 4] = [0x003Cu16, 0x0021, 0x002D, 0x002D];
-    static ccloseW: [u16; 5] = [0x002Du16, 0x002D, 0x003E, 0x000D, 0x000A];
+unsafe extern "system" fn SAXLexicalHandler_comment(iface: *mut ISAXLexicalHandler, chars: *const u16, nchars: i32) -> HRESULT {
+    let writer: *mut mxwriter = impl_from_ISAXLexicalHandler(iface);
 
-    if chars.is_null() {
-        return E_INVALIDARG;
-    }
+    if chars.is_null() { return E_INVALIDARG; }
 
-    close_element_starttag(This);
-    write_node_indent(This);
+    close_element_starttag(writer);
+    write_node_indent(writer);
 
-    write_output_buffer(This, core::ptr::addr_of!(copenW) as *const WCHAR, ARRAY_SIZE!(copenW) as i32);
+    write_output_buffer(writer, RUSTCONV_WSTR_EEA078F18CE7.as_ptr(), 4);
     if nchars != 0 {
-        write_output_buffer(This, chars, nchars);
+        write_output_buffer(writer, chars, nchars);
     }
-    write_output_buffer(This, core::ptr::addr_of!(ccloseW) as *const WCHAR, ARRAY_SIZE!(ccloseW) as i32);
+    write_output_buffer(writer, RUSTCONV_WSTR_DFE87E479C01.as_ptr(), 5);
 
     return S_OK;
 }
@@ -2090,169 +1789,126 @@ unsafe extern "system" fn SAXDeclHandler_Release(iface: *mut ISAXDeclHandler) ->
     return IMXWriter_Release(core::ptr::addr_of_mut!((*This).IMXWriter_iface));
 }
 unsafe extern "system" fn SAXDeclHandler_elementDecl(
-    mut iface: *mut ISAXDeclHandler,
-    mut name: *const WCHAR,
-    mut n_name: ::core::ffi::c_int,
-    mut model: *const WCHAR,
-    mut n_model: ::core::ffi::c_int,
+    iface: *mut ISAXDeclHandler,
+    name: *const u16,
+    n_name: i32,
+    model: *const u16,
+    n_model: i32,
 ) -> HRESULT {
-    static elementW: [u16; 10] = [0x003Cu16, 0x0021, 0x0045, 0x004C, 0x0045, 0x004D, 0x0045, 0x004E, 0x0054, 0x0020];
-    let mut This: *mut mxwriter = impl_from_ISAXDeclHandler(iface);
+    let This: *mut mxwriter = impl_from_ISAXDeclHandler(iface);
 
     if name.is_null() || model.is_null() {
         return E_INVALIDARG;
     }
 
-    write_output_buffer(
-        This,
-        core::ptr::addr_of!(elementW) as *const WCHAR,
-        ARRAY_SIZE!(elementW) as ::core::ffi::c_int,
-    );
+    write_output_buffer(This, RUSTCONV_WSTR_68414C00E896.as_ptr(), 10);
     if n_name != 0 {
         write_output_buffer(This, name, n_name);
-        write_output_buffer(
-            This,
-            core::ptr::addr_of!(spaceW) as *const WCHAR,
-            ARRAY_SIZE!(spaceW) as ::core::ffi::c_int,
-        );
+        write_output_buffer(This, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     }
     if n_model != 0 {
         write_output_buffer(This, model, n_model);
     }
-    write_output_buffer(
-        This,
-        core::ptr::addr_of!(closetagW) as *const WCHAR,
-        ARRAY_SIZE!(closetagW) as ::core::ffi::c_int,
-    );
+    write_output_buffer(This, RUSTCONV_WSTR_6422AEC88597.as_ptr(), 3);
 
     return S_OK;
 }
 
 unsafe extern "system" fn SAXDeclHandler_attributeDecl(
     iface: *mut ISAXDeclHandler,
-    element: *const WCHAR,
+    element: *const u16,
     n_element: i32,
-    attr: *const WCHAR,
+    attr: *const u16,
     n_attr: i32,
-    type_0: *const WCHAR,
+    type_: *const u16,
     n_type: i32,
-    Default: *const WCHAR,
+    Default: *const u16,
     n_default: i32,
-    value: *const WCHAR,
+    value: *const u16,
     n_value: i32,
 ) -> HRESULT {
     let This: *mut mxwriter = impl_from_ISAXDeclHandler(iface);
-    static attlistW: [u16; 10] = [0x003Cu16, 0x0021, 0x0041, 0x0054, 0x0054, 0x004C, 0x0049, 0x0053, 0x0054, 0x0020];
-    static closetagW: [u16; 3] = [0x003Eu16, 0x000D, 0x000A];
 
-    WINE_TRACE!("(%p)->(%s:%d %s:%d %s:%d %s:%d %s:%d)\n", This, debugstr_wn(element, n_element), n_element, debugstr_wn(attr, n_attr), n_attr, debugstr_wn(type_0, n_type), n_type, debugstr_wn(Default, n_default), n_default, debugstr_wn(value, n_value), n_value);
-
-    write_output_buffer(
-        This,
-        core::ptr::addr_of!(attlistW) as *const WCHAR,
-        ARRAY_SIZE!(attlistW) as i32,
-    );
+    write_output_buffer(This, RUSTCONV_WSTR_124B5098A7F2.as_ptr(), 10);
     if n_element != 0 {
         write_output_buffer(This, element, n_element);
-        write_output_buffer(
-            This,
-            core::ptr::addr_of!(spaceW) as *const WCHAR,
-            ARRAY_SIZE!(spaceW) as i32,
-        );
+        write_output_buffer(This, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     }
 
     if n_attr != 0 {
         write_output_buffer(This, attr, n_attr);
-        write_output_buffer(
-            This,
-            core::ptr::addr_of!(spaceW) as *const WCHAR,
-            ARRAY_SIZE!(spaceW) as i32,
-        );
+        write_output_buffer(This, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     }
 
     if n_type != 0 {
-        write_output_buffer(This, type_0, n_type);
-        write_output_buffer(
-            This,
-            core::ptr::addr_of!(spaceW) as *const WCHAR,
-            ARRAY_SIZE!(spaceW) as i32,
-        );
+        write_output_buffer(This, type_, n_type);
+        write_output_buffer(This, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     }
 
     if n_default != 0 {
         write_output_buffer(This, Default, n_default);
-        write_output_buffer(
-            This,
-            core::ptr::addr_of!(spaceW) as *const WCHAR,
-            ARRAY_SIZE!(spaceW) as i32,
-        );
+        write_output_buffer(This, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     }
 
     if n_value != 0 {
         write_output_buffer_quoted(This, value, n_value);
     }
 
-    write_output_buffer(
-        This,
-        core::ptr::addr_of!(closetagW) as *const WCHAR,
-        ARRAY_SIZE!(closetagW) as i32,
-    );
+    write_output_buffer(This, RUSTCONV_WSTR_6422AEC88597.as_ptr(), 3);
 
-    return S_OK;
+    S_OK
 }
 
-unsafe extern "system" fn SAXDeclHandler_internalEntityDecl(iface: *mut ISAXDeclHandler, name: *const WCHAR, n_name: core::ffi::c_int, value: *const WCHAR, n_value: core::ffi::c_int) -> HRESULT {
-    let This: *mut mxwriter = impl_from_ISAXDeclHandler(iface);
-
-    if name.is_null() || value.is_null() { return E_INVALIDARG; }
-
-    write_output_buffer(This, &raw const entityW as *const WCHAR, ARRAY_SIZE!(entityW) as core::ffi::c_int);
-    if n_name != 0 {
-        write_output_buffer(This, name, n_name);
-        write_output_buffer(This, &raw const spaceW as *const WCHAR, ARRAY_SIZE!(spaceW) as core::ffi::c_int);
-    }
-
-    if n_value != 0 {
-        write_output_buffer_quoted(This, value, n_value);
-    }
-
-    write_output_buffer(This, &raw const closetagW as *const WCHAR, ARRAY_SIZE!(closetagW) as core::ffi::c_int);
-
-    return S_OK;
-}
-unsafe extern "system" fn SAXDeclHandler_externalEntityDecl(
+unsafe extern "system" fn SAXDeclHandler_internalEntityDecl(
     iface: *mut ISAXDeclHandler,
-    name: *const WCHAR,
-    n_name: ::core::ffi::c_int,
-    publicId: *const WCHAR,
-    n_publicId: ::core::ffi::c_int,
-    systemId: *const WCHAR,
-    n_systemId: ::core::ffi::c_int,
+    name: *const u16,
+    n_name: i32,
+    value: *const u16,
+    n_value: i32,
 ) -> HRESULT {
-    let This: *mut mxwriter = impl_from_ISAXDeclHandler(iface);
-    WINE_TRACE!("(%p)->(%s:%d %s:%d %s:%d)\n", This, debugstr_wn(name, n_name), n_name, debugstr_wn(publicId, n_publicId), n_publicId, debugstr_wn(systemId, n_systemId), n_systemId);
+    let writer: *mut mxwriter = impl_from_ISAXDeclHandler(iface);
 
-    if name.is_null() || systemId.is_null() {
+    if name.is_null() || value.is_null() {
         return E_INVALIDARG;
     }
 
-    write_output_buffer(This, &raw const entityW as *const WCHAR, ARRAY_SIZE!(entityW) as ::core::ffi::c_int);
+    write_output_buffer(writer, RUSTCONV_WSTR_EE738FEE0093.as_ptr(), 9);
     if n_name != 0 {
-        write_output_buffer(This, name, n_name);
-        write_output_buffer(This, &raw const spaceW as *const WCHAR, ARRAY_SIZE!(spaceW) as ::core::ffi::c_int);
+        write_output_buffer(writer, name, n_name);
+        write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
+    }
+
+    if n_value != 0 {
+        write_output_buffer_quoted(writer, value, n_value);
+    }
+
+    write_output_buffer(writer, RUSTCONV_WSTR_6422AEC88597.as_ptr(), 3);
+
+    return S_OK;
+}
+
+unsafe extern "system" fn SAXDeclHandler_externalEntityDecl(iface: *mut ISAXDeclHandler, name: *const WCHAR, n_name: i32, publicId: *const WCHAR, n_publicId: i32, systemId: *const WCHAR, n_systemId: i32) -> HRESULT {
+    let writer: *mut mxwriter = impl_from_ISAXDeclHandler(iface);
+
+    if name.is_null() || systemId.is_null() { return E_INVALIDARG; }
+
+    write_output_buffer(writer, RUSTCONV_WSTR_EE738FEE0093.as_ptr(), 9);
+    if n_name != 0 {
+        write_output_buffer(writer, name, n_name);
+        write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     }
 
     if !publicId.is_null() {
-        write_output_buffer(This, &raw const publicW as *const WCHAR, ARRAY_SIZE!(publicW) as ::core::ffi::c_int);
-        write_output_buffer_quoted(This, publicId, n_publicId);
-        write_output_buffer(This, &raw const spaceW as *const WCHAR, ARRAY_SIZE!(spaceW) as ::core::ffi::c_int);
-        write_output_buffer_quoted(This, systemId, n_systemId);
+        write_output_buffer(writer, RUSTCONV_WSTR_41D1ECF22FF1.as_ptr(), 7);
+        write_output_buffer_quoted(writer, publicId, n_publicId);
+        write_output_buffer(writer, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
+        write_output_buffer_quoted(writer, systemId, n_systemId);
     } else {
-        write_output_buffer(This, &raw const systemW as *const WCHAR, ARRAY_SIZE!(systemW) as ::core::ffi::c_int);
-        write_output_buffer_quoted(This, systemId, n_systemId);
+        write_output_buffer(writer, RUSTCONV_WSTR_9E910C7AB76F.as_ptr(), 7);
+        write_output_buffer_quoted(writer, systemId, n_systemId);
     }
 
-    write_output_buffer(This, &raw const closetagW as *const WCHAR, ARRAY_SIZE!(closetagW) as ::core::ffi::c_int);
+    write_output_buffer(writer, RUSTCONV_WSTR_6422AEC88597.as_ptr(), 3);
 
     return S_OK;
 }
@@ -2490,10 +2146,12 @@ unsafe extern "system" fn VBSAXContentHandler_Invoke(iface: *mut IVBSAXContentHa
     let This: *mut mxwriter = impl_from_IVBSAXContentHandler(iface);
     return IMXWriter_Invoke(core::ptr::addr_of_mut!((*This).IMXWriter_iface), dispIdMember, riid, lcid, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr);
 }
-
-unsafe extern "system" fn VBSAXContentHandler_putref_documentLocator(iface: *mut IVBSAXContentHandler, locator: *mut IVBSAXLocator) -> HRESULT {
-    let mut This: *mut mxwriter = impl_from_IVBSAXContentHandler(iface);
-    return S_OK;
+unsafe extern "system" fn VBSAXContentHandler_putref_documentLocator(
+    iface: *mut IVBSAXContentHandler,
+    locator: *mut IVBSAXLocator,
+) -> HRESULT {
+    TRACE!("%p, %p.\n", iface, locator);
+    S_OK
 }
 
 unsafe extern "system" fn VBSAXContentHandler_startDocument(iface: *mut IVBSAXContentHandler) -> HRESULT {
@@ -2706,7 +2364,6 @@ unsafe extern "system" fn SAXDTDHandler_Release(iface: *mut ISAXDTDHandler) -> U
     let mut This: *mut mxwriter = impl_from_ISAXDTDHandler(iface);
     return IMXWriter_Release(core::ptr::addr_of_mut!((*This).IMXWriter_iface));
 }
-
 unsafe extern "system" fn SAXDTDHandler_notationDecl(
     iface: *mut ISAXDTDHandler,
     name: *const WCHAR,
@@ -2716,37 +2373,33 @@ unsafe extern "system" fn SAXDTDHandler_notationDecl(
     systemid: *const WCHAR,
     n_systemid: INT,
 ) -> HRESULT {
-    static notationW: [u16; 11] = [
-    0x003Cu16, 0x0021, 0x004E, 0x004F, 0x0054, 0x0041, 0x0054, 0x0049, 0x004F, 0x004E,
-    0x0020,
-];
-    let mut This: *mut mxwriter = impl_from_ISAXDTDHandler(iface);
+    let This: *mut mxwriter = impl_from_ISAXDTDHandler(iface);
 
     if name.is_null() || n_name == 0 {
         return E_INVALIDARG;
     }
 
-    write_output_buffer(This, core::ptr::addr_of!(notationW) as *const WCHAR, ARRAY_SIZE!(notationW) as INT);
+    write_output_buffer(This, RUSTCONV_WSTR_9FD63677ACC7.as_ptr(), 11);
     write_output_buffer(This, name, n_name);
 
     if publicid.is_null() && systemid.is_null() {
         return E_INVALIDARG;
     }
 
-    write_output_buffer(This, core::ptr::addr_of!(spaceW) as *const WCHAR, ARRAY_SIZE!(spaceW) as INT);
+    write_output_buffer(This, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
     if !publicid.is_null() {
-        write_output_buffer(This, core::ptr::addr_of!(publicW) as *const WCHAR, ARRAY_SIZE!(publicW) as INT);
+        write_output_buffer(This, RUSTCONV_WSTR_41D1ECF22FF1.as_ptr(), 7);
         write_output_buffer_quoted(This, publicid, n_publicid);
         if !systemid.is_null() {
-            write_output_buffer(This, core::ptr::addr_of!(spaceW) as *const WCHAR, ARRAY_SIZE!(spaceW) as INT);
+            write_output_buffer(This, RUSTCONV_WSTR_8D71B3FAAB82.as_ptr(), 1);
             write_output_buffer_quoted(This, systemid, n_systemid);
         }
     } else {
-        write_output_buffer(This, core::ptr::addr_of!(systemW) as *const WCHAR, ARRAY_SIZE!(systemW) as INT);
+        write_output_buffer(This, RUSTCONV_WSTR_9E910C7AB76F.as_ptr(), 7);
         write_output_buffer_quoted(This, systemid, n_systemid);
     }
 
-    write_output_buffer(This, core::ptr::addr_of!(closetagW) as *const WCHAR, ARRAY_SIZE!(closetagW) as INT);
+    write_output_buffer(This, RUSTCONV_WSTR_6422AEC88597.as_ptr(), 3);
 
     return S_OK;
 }
@@ -2863,7 +2516,7 @@ unsafe extern "system" fn SAXErrorHandler_error(
     message: *const WCHAR,
     hr: HRESULT,
 ) -> HRESULT {
-    // FIXME("%p, %p, %s, %#lx.\n", iface, locator, debugstr_w(message), hr);
+    FIXME!("%p, %p, %s, %#lx.\n", iface, locator, debugstr_w(message), hr);
     E_NOTIMPL
 }
 unsafe extern "system" fn SAXErrorHandler_fatalError(
@@ -2872,7 +2525,7 @@ unsafe extern "system" fn SAXErrorHandler_fatalError(
     message: *const WCHAR,
     hr: HRESULT,
 ) -> HRESULT {
-    // FIXME("%p, %p, %s, %#lx.\n", iface, locator, debugstr_w(message), hr);
+    FIXME!("%p, %p, %s, %#lx.\n", iface, locator, debugstr_w(message), hr);
     E_NOTIMPL
 }
 unsafe extern "system" fn SAXErrorHandler_ignorableWarning(
@@ -2881,7 +2534,7 @@ unsafe extern "system" fn SAXErrorHandler_ignorableWarning(
     message: *const WCHAR,
     hr: HRESULT,
 ) -> HRESULT {
-    // FIXME("%p, %p, %s, %#lx.\n", iface, locator, debugstr_w(message), hr);
+    FIXME!("%p, %p, %s, %#lx.\n", iface, locator, debugstr_w(message), hr);
     E_NOTIMPL
 }
 
@@ -2925,7 +2578,7 @@ unsafe extern "system" fn VBSAXErrorHandler_error(
     message: *mut BSTR,
     code: LONG,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p, %lx: stub\n", iface, locator, message, code);
+    FIXME!("%p, %p, %p, %lx: stub\n", iface, locator, message, code);
     E_NOTIMPL
 }
 unsafe extern "system" fn VBSAXErrorHandler_fatalError(
@@ -2934,7 +2587,7 @@ unsafe extern "system" fn VBSAXErrorHandler_fatalError(
     message: *mut BSTR,
     code: LONG,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p, %lx: stub\n", iface, locator, message, code);
+    FIXME!("%p, %p, %p, %lx: stub\n", iface, locator, message, code);
     E_NOTIMPL
 }
 unsafe extern "system" fn VBSAXErrorHandler_ignorableWarning(
@@ -2943,31 +2596,30 @@ unsafe extern "system" fn VBSAXErrorHandler_ignorableWarning(
     message: *mut BSTR,
     code: LONG,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p, %lx: stub\n", iface, locator, message, code);
+    FIXME!("%p, %p, %p, %lx: stub\n", iface, locator, message, code);
     E_NOTIMPL
 }
 #[no_mangle]
-pub unsafe extern "C" fn MXWriter_create(version: MSXML_VERSION, ppObj: *mut *mut ::core::ffi::c_void) -> HRESULT {
-    static mut version10W: [u16; 4] = [0x0031u16, 0x002E, 0x0030, 0x0000];
-    let mut This: *mut mxwriter = core::ptr::null_mut();
+pub unsafe extern "C" fn MXWriter_create(mut version: MSXML_VERSION, mut ppObj: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    let mut This: *mut mxwriter;
     let mut hr: HRESULT;
 
-    This = malloc(core::mem::size_of::<mxwriter>() as usize) as *mut mxwriter;
+    This = malloc(core::mem::size_of::<mxwriter>() as size_t) as *mut mxwriter;
     if This.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    (*This).IMXWriter_iface.lpVtbl = core::ptr::addr_of!(MXWriterVtbl) as _;
-    (*This).ISAXContentHandler_iface.lpVtbl = core::ptr::addr_of!(SAXContentHandlerVtbl) as _;
-    (*This).ISAXLexicalHandler_iface.lpVtbl = core::ptr::addr_of!(SAXLexicalHandlerVtbl) as _;
-    (*This).ISAXDeclHandler_iface.lpVtbl = core::ptr::addr_of!(SAXDeclHandlerVtbl) as _;
-    (*This).ISAXDTDHandler_iface.lpVtbl = core::ptr::addr_of!(SAXDTDHandlerVtbl) as _;
-    (*This).ISAXErrorHandler_iface.lpVtbl = core::ptr::addr_of!(SAXErrorHandlerVtbl) as _;
-    (*This).IVBSAXDeclHandler_iface.lpVtbl = core::ptr::addr_of!(VBSAXDeclHandlerVtbl) as _;
-    (*This).IVBSAXLexicalHandler_iface.lpVtbl = core::ptr::addr_of!(VBSAXLexicalHandlerVtbl) as _;
-    (*This).IVBSAXContentHandler_iface.lpVtbl = core::ptr::addr_of!(VBSAXContentHandlerVtbl) as _;
-    (*This).IVBSAXDTDHandler_iface.lpVtbl = core::ptr::addr_of!(VBSAXDTDHandlerVtbl) as _;
-    (*This).IVBSAXErrorHandler_iface.lpVtbl = core::ptr::addr_of!(VBSAXErrorHandlerVtbl) as _;
+    (*This).IMXWriter_iface.lpVtbl = &raw const MXWriterVtbl as *const IMXWriterVtbl;
+    (*This).ISAXContentHandler_iface.lpVtbl = &raw const SAXContentHandlerVtbl as *const ISAXContentHandlerVtbl;
+    (*This).ISAXLexicalHandler_iface.lpVtbl = &raw const SAXLexicalHandlerVtbl as *const ISAXLexicalHandlerVtbl;
+    (*This).ISAXDeclHandler_iface.lpVtbl = &raw const SAXDeclHandlerVtbl;
+    (*This).ISAXDTDHandler_iface.lpVtbl = &raw const SAXDTDHandlerVtbl;
+    (*This).ISAXErrorHandler_iface.lpVtbl = &raw const SAXErrorHandlerVtbl;
+    (*This).IVBSAXDeclHandler_iface.lpVtbl = &raw const VBSAXDeclHandlerVtbl;
+    (*This).IVBSAXLexicalHandler_iface.lpVtbl = &raw const VBSAXLexicalHandlerVtbl;
+    (*This).IVBSAXContentHandler_iface.lpVtbl = &raw const VBSAXContentHandlerVtbl;
+    (*This).IVBSAXDTDHandler_iface.lpVtbl = &raw const VBSAXDTDHandlerVtbl;
+    (*This).IVBSAXErrorHandler_iface.lpVtbl = &raw const VBSAXErrorHandlerVtbl;
     (*This).ref_ = 1;
     (*This).class_version = version;
 
@@ -2977,33 +2629,33 @@ pub unsafe extern "C" fn MXWriter_create(version: MSXML_VERSION, ppObj: *mut *mu
     (*This).props[MXWriter_OmitXmlDecl as usize] = VARIANT_FALSE;
     (*This).props[MXWriter_Standalone as usize] = VARIANT_FALSE;
     (*This).prop_changed = (FALSE as i32);
-    (*This).encoding = SysAllocString(core::ptr::addr_of!(utf16W) as *const OLECHAR);
-    (*This).version = SysAllocString(core::ptr::addr_of!(version10W) as *const OLECHAR);
+    (*This).encoding = SysAllocString(RUSTCONV_WSTR_B98E282E4861.as_ptr());
+    (*This).version = SysAllocString(RUSTCONV_WSTR_D698E77C4A4C.as_ptr());
     (*This).xml_enc = XmlEncoding_UTF16;
 
     (*This).element = core::ptr::null_mut();
     (*This).cdata = (FALSE as i32);
     (*This).indent = 0;
     (*This).text = (FALSE as i32);
-    (*This).newline = (FALSE as i32);
+    (*This).newline = (TRUE as i32);
 
     (*This).dest = core::ptr::null_mut();
 
-    hr = init_output_buffer((*This).xml_enc, core::ptr::addr_of_mut!((*This).buffer));
+    hr = init_output_buffer((*This).xml_enc, &raw mut (*This).buffer);
     if hr != S_OK {
         SysFreeString((*This).encoding);
         SysFreeString((*This).version);
-        free(This as *mut core::ffi::c_void);
+        free((This).cast());
         return hr;
     }
 
     init_dispex(
-        core::ptr::addr_of_mut!((*This).dispex),
-        core::ptr::addr_of_mut!((*This).IMXWriter_iface) as *mut IUnknown,
-        core::ptr::addr_of_mut!(mxwriter_dispex),
+        &raw mut (*This).dispex,
+        &raw mut (*This).IMXWriter_iface as *mut IUnknown,
+        &raw mut mxwriter_dispex,
     );
 
-    *ppObj = core::ptr::addr_of_mut!((*This).IMXWriter_iface) as *mut core::ffi::c_void;
+    *ppObj = &raw mut (*This).IMXWriter_iface as *mut core::ffi::c_void;
 
     return S_OK;
 }
@@ -3115,36 +2767,13 @@ unsafe extern "system" fn MXAttributes_Invoke(
         puArgErr,
     );
 }
+unsafe extern "system" fn MXAttributes_addAttribute(iface: *mut IMXAttributes, uri: BSTR, localName: BSTR, QName: BSTR, type_: BSTR, value: BSTR) -> HRESULT {
+    let This: *mut mxattributes = impl_from_IMXAttributes(iface);
+    let mut attr: *mut mxattribute;
+    let mut hr: HRESULT;
 
-unsafe extern "system" fn MXAttributes_addAttribute(
-    iface: *mut IMXAttributes,
-    uri: BSTR,
-    localName: BSTR,
-    QName: BSTR,
-    type_0: BSTR,
-    value: BSTR,
-) -> HRESULT {
-    let mut This: *mut mxattributes = impl_from_IMXAttributes(iface);
-    let mut attr: *mut mxattribute = core::ptr::null_mut::<mxattribute>();
-    let mut hr: HRESULT = 0;
-
-    TRACE!(
-        "(%p)->(%s %s %s %s %s)\n",
-        This,
-        debugstr_w(uri as *const WCHAR),
-        debugstr_w(localName as *const WCHAR),
-        debugstr_w(QName as *const WCHAR),
-        debugstr_w(type_0 as *const WCHAR),
-        debugstr_w(value as *const WCHAR)
-    );
-
-    if (uri.is_null()
-        || localName.is_null()
-        || QName.is_null()
-        || type_0.is_null()
-        || value.is_null())
-        && (*This).class_version as ::core::ffi::c_uint
-            != MSXML6 as ::core::ffi::c_uint
+    if (uri.is_null() || localName.is_null() || QName.is_null() || type_.is_null() || value.is_null())
+        && (*This).class_version != MSXML6
     {
         return E_INVALIDARG;
     }
@@ -3155,15 +2784,15 @@ unsafe extern "system" fn MXAttributes_addAttribute(
         return hr;
     }
 
-    attr = (*This).attr.offset((*This).length as isize) as *mut mxattribute;
+    attr = (*This).attr.add((*This).length as usize);
 
     (*attr).qname = SysAllocString(QName as *const OLECHAR);
     (*attr).local = SysAllocString(localName as *const OLECHAR);
     (*attr).uri = SysAllocString(uri as *const OLECHAR);
-    (*attr).type_ = SysAllocString(if !type_0.is_null() {
-        type_0 as *const OLECHAR
+    (*attr).type_ = SysAllocString(if !type_.is_null() {
+        type_ as *const OLECHAR
     } else {
-        &raw const emptyW as *const OLECHAR
+        RUSTCONV_WSTR_96A296D224F2.as_ptr() as *const OLECHAR
     });
     (*attr).value = SysAllocString(value as *const OLECHAR);
     (*This).length += 1;
@@ -3497,6 +3126,7 @@ unsafe extern "system" fn SAXAttributes_getIndexFromQName(
     i = 0;
     while i < (*This).length {
         if !(len as UINT != SysStringLen((*(*This).attr.offset(i as isize)).qname)) {
+            // cmp-polarity: inverted (C: `if (wcsncmp(..)) continue;`, the equal case kept here)
             if !(wcsncmp(
                 qname as *const wchar_t,
                 (*(*This).attr.offset(i as isize)).qname as *const wchar_t,
@@ -3751,7 +3381,7 @@ unsafe extern "system" fn VBSAXAttributes_getLocalName(iface: *mut IVBSAXAttribu
     let mut This: *mut mxattributes = impl_from_IVBSAXAttributes(iface);
     let mut nameW: *const WCHAR = core::ptr::null::<WCHAR>();
     let mut hr: HRESULT;
-    let mut len: i32 = 0;
+    let mut len: i32 = core::mem::zeroed();
 
     if name.is_null() {
         return E_POINTER;
@@ -3996,7 +3626,7 @@ pub unsafe extern "C" fn SAXAttributes_create(version: MSXML_VERSION, ppObj: *mu
 }
 
 // COM vtable tables — generated from mxwriter.c by vtbl_gen.py
-/// mxwriter.c:1148 `static const IMXWriterVtbl MXWriterVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:1165 `static const IMXWriterVtbl MXWriterVtbl`  (slot order: rust:types_amd64.rs)
 pub static MXWriterVtbl: IMXWriterVtbl = IMXWriterVtbl {
     QueryInterface: Some(mxwriter_QueryInterface),
     AddRef: Some(mxwriter_AddRef),
@@ -4024,7 +3654,7 @@ pub static MXWriterVtbl: IMXWriterVtbl = IMXWriterVtbl {
     flush: Some(mxwriter_flush),
 };
 
-/// mxwriter.c:1489 `static const ISAXContentHandlerVtbl SAXContentHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:1484 `static const ISAXContentHandlerVtbl SAXContentHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static SAXContentHandlerVtbl: ISAXContentHandlerVtbl = ISAXContentHandlerVtbl {
     QueryInterface: Some(SAXContentHandler_QueryInterface),
     AddRef: Some(SAXContentHandler_AddRef),
@@ -4042,7 +3672,7 @@ pub static SAXContentHandlerVtbl: ISAXContentHandlerVtbl = ISAXContentHandlerVtb
     skippedEntity: Some(SAXContentHandler_skippedEntity),
 };
 
-/// mxwriter.c:1651 `static const ISAXLexicalHandlerVtbl SAXLexicalHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:1638 `static const ISAXLexicalHandlerVtbl SAXLexicalHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static SAXLexicalHandlerVtbl: ISAXLexicalHandlerVtbl = ISAXLexicalHandlerVtbl {
     QueryInterface: Some(SAXLexicalHandler_QueryInterface),
     AddRef: Some(SAXLexicalHandler_AddRef),
@@ -4056,7 +3686,7 @@ pub static SAXLexicalHandlerVtbl: ISAXLexicalHandlerVtbl = ISAXLexicalHandlerVtb
     comment: Some(SAXLexicalHandler_comment),
 };
 
-/// mxwriter.c:1809 `static const ISAXDeclHandlerVtbl SAXDeclHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:1793 `static const ISAXDeclHandlerVtbl SAXDeclHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static SAXDeclHandlerVtbl: ISAXDeclHandlerVtbl = ISAXDeclHandlerVtbl {
     QueryInterface: Some(SAXDeclHandler_QueryInterface),
     AddRef: Some(SAXDeclHandler_AddRef),
@@ -4067,7 +3697,7 @@ pub static SAXDeclHandlerVtbl: ISAXDeclHandlerVtbl = ISAXDeclHandlerVtbl {
     externalEntityDecl: Some(SAXDeclHandler_externalEntityDecl),
 };
 
-/// mxwriter.c:1917 `static const IVBSAXDeclHandlerVtbl VBSAXDeclHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:1901 `static const IVBSAXDeclHandlerVtbl VBSAXDeclHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static VBSAXDeclHandlerVtbl: IVBSAXDeclHandlerVtbl = IVBSAXDeclHandlerVtbl {
     QueryInterface: Some(VBSAXDeclHandler_QueryInterface),
     AddRef: Some(VBSAXDeclHandler_AddRef),
@@ -4082,7 +3712,7 @@ pub static VBSAXDeclHandlerVtbl: IVBSAXDeclHandlerVtbl = IVBSAXDeclHandlerVtbl {
     externalEntityDecl: Some(VBSAXDeclHandler_externalEntityDecl),
 };
 
-/// mxwriter.c:2044 `static const IVBSAXLexicalHandlerVtbl VBSAXLexicalHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:2028 `static const IVBSAXLexicalHandlerVtbl VBSAXLexicalHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static VBSAXLexicalHandlerVtbl: IVBSAXLexicalHandlerVtbl = IVBSAXLexicalHandlerVtbl {
     QueryInterface: Some(VBSAXLexicalHandler_QueryInterface),
     AddRef: Some(VBSAXLexicalHandler_AddRef),
@@ -4100,7 +3730,7 @@ pub static VBSAXLexicalHandlerVtbl: IVBSAXLexicalHandlerVtbl = IVBSAXLexicalHand
     comment: Some(VBSAXLexicalHandler_comment),
 };
 
-/// mxwriter.c:2263 `static const IVBSAXContentHandlerVtbl VBSAXContentHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:2247 `static const IVBSAXContentHandlerVtbl VBSAXContentHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static VBSAXContentHandlerVtbl: IVBSAXContentHandlerVtbl = IVBSAXContentHandlerVtbl {
     QueryInterface: Some(VBSAXContentHandler_QueryInterface),
     AddRef: Some(VBSAXContentHandler_AddRef),
@@ -4122,7 +3752,7 @@ pub static VBSAXContentHandlerVtbl: IVBSAXContentHandlerVtbl = IVBSAXContentHand
     skippedEntity: Some(VBSAXContentHandler_skippedEntity),
 };
 
-/// mxwriter.c:2357 `static const ISAXDTDHandlerVtbl SAXDTDHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:2340 `static const ISAXDTDHandlerVtbl SAXDTDHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static SAXDTDHandlerVtbl: ISAXDTDHandlerVtbl = ISAXDTDHandlerVtbl {
     QueryInterface: Some(SAXDTDHandler_QueryInterface),
     AddRef: Some(SAXDTDHandler_AddRef),
@@ -4131,7 +3761,7 @@ pub static SAXDTDHandlerVtbl: ISAXDTDHandlerVtbl = ISAXDTDHandlerVtbl {
     unparsedEntityDecl: Some(SAXDTDHandler_unparsedEntityDecl),
 };
 
-/// mxwriter.c:2437 `static const IVBSAXDTDHandlerVtbl VBSAXDTDHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:2420 `static const IVBSAXDTDHandlerVtbl VBSAXDTDHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static VBSAXDTDHandlerVtbl: IVBSAXDTDHandlerVtbl = IVBSAXDTDHandlerVtbl {
     QueryInterface: Some(VBSAXDTDHandler_QueryInterface),
     AddRef: Some(VBSAXDTDHandler_AddRef),
@@ -4144,7 +3774,7 @@ pub static VBSAXDTDHandlerVtbl: IVBSAXDTDHandlerVtbl = IVBSAXDTDHandlerVtbl {
     unparsedEntityDecl: Some(VBSAXDTDHandler_unparsedEntityDecl),
 };
 
-/// mxwriter.c:2492 `static const ISAXErrorHandlerVtbl SAXErrorHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:2475 `static const ISAXErrorHandlerVtbl SAXErrorHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static SAXErrorHandlerVtbl: ISAXErrorHandlerVtbl = ISAXErrorHandlerVtbl {
     QueryInterface: Some(SAXErrorHandler_QueryInterface),
     AddRef: Some(SAXErrorHandler_AddRef),
@@ -4154,7 +3784,7 @@ pub static SAXErrorHandlerVtbl: ISAXErrorHandlerVtbl = ISAXErrorHandlerVtbl {
     ignorableWarning: Some(SAXErrorHandler_ignorableWarning),
 };
 
-/// mxwriter.c:2565 `static const IVBSAXErrorHandlerVtbl VBSAXErrorHandlerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:2548 `static const IVBSAXErrorHandlerVtbl VBSAXErrorHandlerVtbl`  (slot order: rust:types_amd64.rs)
 pub static VBSAXErrorHandlerVtbl: IVBSAXErrorHandlerVtbl = IVBSAXErrorHandlerVtbl {
     QueryInterface: Some(VBSAXErrorHandler_QueryInterface),
     AddRef: Some(VBSAXErrorHandler_AddRef),
@@ -4168,7 +3798,7 @@ pub static VBSAXErrorHandlerVtbl: IVBSAXErrorHandlerVtbl = IVBSAXErrorHandlerVtb
     ignorableWarning: Some(VBSAXErrorHandler_ignorableWarning),
 };
 
-/// mxwriter.c:2948 `static const IMXAttributesVtbl MXAttributesVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:2930 `static const IMXAttributesVtbl MXAttributesVtbl`  (slot order: rust:types_amd64.rs)
 pub static MXAttributesVtbl: IMXAttributesVtbl = IMXAttributesVtbl {
     QueryInterface: Some(MXAttributes_QueryInterface),
     AddRef: Some(MXAttributes_AddRef),
@@ -4190,7 +3820,7 @@ pub static MXAttributesVtbl: IMXAttributesVtbl = IMXAttributesVtbl {
     setValue: Some(MXAttributes_setValue),
 };
 
-/// mxwriter.c:3222 `static const ISAXAttributesVtbl SAXAttributesVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:3204 `static const ISAXAttributesVtbl SAXAttributesVtbl`  (slot order: rust:types_amd64.rs)
 pub static SAXAttributesVtbl: ISAXAttributesVtbl = ISAXAttributesVtbl {
     QueryInterface: Some(SAXAttributes_QueryInterface),
     AddRef: Some(SAXAttributes_AddRef),
@@ -4210,7 +3840,7 @@ pub static SAXAttributesVtbl: ISAXAttributesVtbl = ISAXAttributesVtbl {
     getValueFromQName: Some(SAXAttributes_getValueFromQName),
 };
 
-/// mxwriter.c:3543 `static const IVBSAXAttributesVtbl VBSAXAttributesVtbl`  (slot order: rust:types_amd64.rs)
+/// mxwriter.c:3525 `static const IVBSAXAttributesVtbl VBSAXAttributesVtbl`  (slot order: rust:types_amd64.rs)
 pub static VBSAXAttributesVtbl: IVBSAXAttributesVtbl = IVBSAXAttributesVtbl {
     QueryInterface: Some(VBSAXAttributes_QueryInterface),
     AddRef: Some(VBSAXAttributes_AddRef),

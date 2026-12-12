@@ -1,11 +1,10 @@
 use crate::msxml3::dispex::dispex_query_interface;
 use crate::msxml3::dispex::init_dispex;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 pub static RUSTCONV_WSTR_7932150022FB: [u16; 9] = [0x006Eu16, 0x006F, 0x0074, 0x0061, 0x0074, 0x0069, 0x006F, 0x006E, 0x0000];
 pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 
-use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -73,6 +72,7 @@ static mut domnotation_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct domnotation {
     pub dispex: DispatchEx,
     pub IXMLDOMNotation_iface: IXMLDOMNotation,
@@ -86,17 +86,17 @@ unsafe extern "C" fn impl_from_IXMLDOMNotation(iface: *mut IXMLDOMNotation) -> *
 unsafe extern "system" fn domnotation_QueryInterface(iface: *mut IXMLDOMNotation, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
     let notation: *mut domnotation = impl_from_IXMLDOMNotation(iface);
 
-    if IsEqualGUID(riid, &raw const IID_IXMLDOMNotation)
-        || IsEqualGUID(riid, &raw const IID_IXMLDOMNode)
-        || IsEqualGUID(riid, &raw const IID_IDispatch)
-        || IsEqualGUID(riid, &raw const IID_IUnknown)
+    if IsEqualGUID!(riid, &raw const IID_IXMLDOMNotation)
+        || IsEqualGUID!(riid, &raw const IID_IXMLDOMNode)
+        || IsEqualGUID!(riid, &raw const IID_IDispatch)
+        || IsEqualGUID!(riid, &raw const IID_IUnknown)
     {
         *obj = &raw mut (*notation).IXMLDOMNotation_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*notation).dispex, riid, obj) != 0 {
         return if !(*obj).is_null() { S_OK } else { E_NOINTERFACE };
-    } else if node_query_interface((*notation).node, riid, obj) != 0 {
+    } else if node_query_interface((*notation).node, riid, obj) != false {
         return if !(*obj).is_null() { S_OK } else { E_NOINTERFACE };
-    } else if IsEqualGUID(riid, &raw const IID_ISupportErrorInfo) {
+    } else if IsEqualGUID!(riid, &raw const IID_ISupportErrorInfo) {
         return node_create_supporterrorinfo(&raw const notation_se_tids as *const tid_t, obj);
     } else {
         *obj = core::ptr::null_mut();
@@ -199,34 +199,21 @@ unsafe extern "system" fn domnotation_get_nodeValue(
     iface: *mut IXMLDOMNotation,
     v: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_put_nodeValue(
     iface: *mut IXMLDOMNotation,
     v: VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %s: stub\n", iface, debugstr_variant(&v));
+    FIXME!("%p, %s: stub\n", iface, debugstr_variant(&v));
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_nodeType(
     iface: *mut IXMLDOMNotation,
     type_: *mut DOMNodeType,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as u32 & (1u32 << __WINE_DBCL_TRACE as u32) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/msxml3/notation.c\0".as_ptr() as *const i8,
-            b"domnotation_get_nodeType\0".as_ptr() as *const i8,
-            172,
-            b"%p, %p.\n\0".as_ptr() as *const i8,
-            iface,
-            type_,
-        );
-    }
+    WINE_TRACE!("%p, %p.\n", iface, type_);
     *type_ = NODE_NOTATION;
     return S_OK;
 }
@@ -240,7 +227,7 @@ unsafe extern "system" fn domnotation_get_childNodes(
     iface: *mut IXMLDOMNotation,
     list: *mut *mut IXMLDOMNodeList,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, list);
+    FIXME!("%p, %p: stub\n", iface, list);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_firstChild(iface: *mut IXMLDOMNotation, node: *mut *mut IXMLDOMNode) -> HRESULT {
@@ -274,7 +261,7 @@ unsafe extern "system" fn domnotation_insertBefore(
     refChild: VARIANT,
     out_node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p, %s, %p: stub\n", iface, node, debugstr_variant(&refChild), out_node);
+    FIXME!("%p, %p, %s, %p: stub\n", iface, node, debugstr_variant(&refChild), out_node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_replaceChild(
@@ -283,7 +270,7 @@ unsafe extern "system" fn domnotation_replaceChild(
     oldNode: *mut IXMLDOMNode,
     outOldNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p, %p: stub\n", iface, newNode, oldNode, outOldNode);
+    FIXME!("%p, %p, %p, %p: stub\n", iface, newNode, oldNode, outOldNode);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_removeChild(
@@ -291,7 +278,7 @@ unsafe extern "system" fn domnotation_removeChild(
     node: *mut IXMLDOMNode,
     oldNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p: stub\n", iface, node, oldNode);
+    FIXME!("%p, %p, %p: stub\n", iface, node, oldNode);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_appendChild(
@@ -299,7 +286,7 @@ unsafe extern "system" fn domnotation_appendChild(
     newNode: *mut IXMLDOMNode,
     outNewNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p: stub\n", iface, newNode, outNewNode);
+    FIXME!("%p, %p, %p: stub\n", iface, newNode, outNewNode);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_hasChildNodes(iface: *mut IXMLDOMNotation, v: *mut VARIANT_BOOL) -> HRESULT {
@@ -318,7 +305,7 @@ unsafe extern "system" fn domnotation_cloneNode(
     deep: VARIANT_BOOL,
     node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %d, %p: stub\n", iface, deep, node);
+    FIXME!("%p, %d, %p: stub\n", iface, deep, node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_nodeTypeString(iface: *mut IXMLDOMNotation, p: *mut BSTR) -> HRESULT {
@@ -332,49 +319,49 @@ unsafe extern "system" fn domnotation_put_text(
     iface: *mut IXMLDOMNotation,
     p: BSTR,
 ) -> HRESULT {
-    // TRACE("%p, %s.\n", iface, debugstr_w(p));
+    TRACE!("%p, %s.\n", iface, debugstr_w(p));
     E_FAIL
 }
 unsafe extern "system" fn domnotation_get_specified(
     iface: *mut IXMLDOMNotation,
     v: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_definition(
     iface: *mut IXMLDOMNotation,
     node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, node);
+    FIXME!("%p, %p: stub\n", iface, node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_nodeTypedValue(
     iface: *mut IXMLDOMNotation,
     v: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_put_nodeTypedValue(
     iface: *mut IXMLDOMNotation,
     value: VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %s: stub\n", iface, debugstr_variant(&value));
+    FIXME!("%p, %s: stub\n", iface, debugstr_variant(&value));
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_dataType(
     iface: *mut IXMLDOMNotation,
     v: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_put_dataType(
     iface: *mut IXMLDOMNotation,
     p: BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %s: stub\n", iface, debugstr_w(p));
+    FIXME!("%p, %s: stub\n", iface, debugstr_w(p));
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_xml(iface: *mut IXMLDOMNotation, p: *mut BSTR) -> HRESULT {
@@ -387,7 +374,7 @@ unsafe extern "system" fn domnotation_transformNode(
     node: *mut IXMLDOMNode,
     p: *mut BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p: stub\n", iface, node, p);
+    FIXME!("%p, %p, %p: stub\n", iface, node, p);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_selectNodes(
@@ -395,7 +382,7 @@ unsafe extern "system" fn domnotation_selectNodes(
     p: BSTR,
     list: *mut *mut IXMLDOMNodeList,
 ) -> HRESULT {
-    // FIXME("%p, %s, %p: stub\n", iface, debugstr_w(p), list);
+    FIXME!("%p, %s, %p: stub\n", iface, debugstr_w(p), list);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_selectSingleNode(
@@ -403,28 +390,28 @@ unsafe extern "system" fn domnotation_selectSingleNode(
     p: BSTR,
     node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %s, %p: stub\n", iface, debugstr_w(p), node);
+    FIXME!("%p, %s, %p: stub\n", iface, debugstr_w(p), node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_parsed(
     iface: *mut IXMLDOMNotation,
     v: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_namespaceURI(
     iface: *mut IXMLDOMNotation,
     p: *mut BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, p);
+    FIXME!("%p, %p: stub\n", iface, p);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_prefix(
     iface: *mut IXMLDOMNotation,
     prefix: *mut BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, prefix);
+    FIXME!("%p, %p: stub\n", iface, prefix);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_baseName(iface: *mut IXMLDOMNotation, name: *mut BSTR) -> HRESULT {
@@ -437,21 +424,21 @@ unsafe extern "system" fn domnotation_transformNodeToObject(
     node: *mut IXMLDOMNode,
     var1: VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p, %s: stub\n", iface, node, debugstr_variant(&var1));
+    FIXME!("%p, %p, %s: stub\n", iface, node, debugstr_variant(&var1));
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_publicId(
     iface: *mut IXMLDOMNotation,
     id: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, id);
+    FIXME!("%p, %p: stub\n", iface, id);
     E_NOTIMPL
 }
 unsafe extern "system" fn domnotation_get_systemId(
     iface: *mut IXMLDOMNotation,
     id: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, id);
+    FIXME!("%p, %p: stub\n", iface, id);
     E_NOTIMPL
 }
 
@@ -473,25 +460,7 @@ unsafe extern "C" fn domnotation_get_named_item(
     name: BSTR,
     item: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    if (*__wine_dbch___default).flags as i32
-        & (1i32) << __WINE_DBCL_TRACE as i32
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/msxml3/notation.c\0"
-                as *const u8 as *const i8,
-            b"domnotation_get_named_item\0" as *const u8 as *const i8,
-            496i32,
-            b"%p, %s, %p.\n\0" as *const u8 as *const i8,
-            node,
-            debugstr_w(name as *const WCHAR),
-            item,
-        );
-    }
+    WINE_TRACE!("%p, %s, %p.\n", node, debugstr_w(name as *const WCHAR), item);
     if name.is_null() || item.is_null() {
         return E_INVALIDARG;
     }
@@ -507,7 +476,7 @@ unsafe extern "C" fn domnotation_set_named_item(
     newItem: *mut IXMLDOMNode,
     namedItem: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // TRACE("%p, %p, %p.\n", node, newItem, namedItem );
+    TRACE!("%p, %p, %p.\n", node, newItem, namedItem );
     E_INVALIDARG
 }
 
@@ -517,7 +486,7 @@ unsafe extern "C" fn domnotation_remove_qualified_item(
     uri: BSTR,
     item: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // TRACE("%p, %s, %s, %p.\n", node, debugstr_w(name), debugstr_w(uri), item);
+    TRACE!("%p, %s, %s, %p.\n", node, debugstr_w(name), debugstr_w(uri), item);
     E_INVALIDARG
 }
 
@@ -526,7 +495,7 @@ unsafe extern "C" fn domnotation_remove_named_item(
     name: BSTR,
     item: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // TRACE("%p, %s, %p.\n", node, debugstr_w(name), item);
+    TRACE!("%p, %s, %p.\n", node, debugstr_w(name), item);
     E_INVALIDARG
 }
 
@@ -535,12 +504,12 @@ unsafe extern "C" fn domnotation_get_item(
     index: LONG,
     item: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // TRACE("%p, %ld, %p.\n", node, index, item);
+    TRACE!("%p, %ld, %p.\n", node, index, item);
     node_get_attribute_by_index(node, index, item)
 }
 
 unsafe extern "C" fn domnotation_get_length(node: *mut domnode, length: *mut LONG) -> HRESULT {
-    // TRACE("%p, %p.\n", node, length);
+    TRACE!("%p, %p.\n", node, length);
     node_get_attribute_count(node, length)
 }
 
@@ -549,17 +518,14 @@ unsafe extern "C" fn domnotation_next_node(
     iter: *mut LONG,
     nextNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %ld, %p.\n", node, *iter, nextNode);
+    FIXME!("%p, %ld, %p.\n", node, *iter, nextNode);
     E_NOTIMPL
 }
 #[no_mangle]
-pub unsafe extern "C" fn create_notation(
-    node: *mut domnode,
-    obj: *mut *mut IUnknown,
-) -> HRESULT {
+pub unsafe extern "C" fn create_notation(node: *mut domnode, obj: *mut *mut IUnknown) -> HRESULT {
     let mut object: *mut domnotation = core::ptr::null_mut::<domnotation>();
     *obj = core::ptr::null_mut::<IUnknown>();
-    object = calloc(1, core::mem::size_of::<domnotation>()) as *mut domnotation;
+    object = calloc(1, (core::mem::size_of::<domnotation>()) as _) as *mut domnotation;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }

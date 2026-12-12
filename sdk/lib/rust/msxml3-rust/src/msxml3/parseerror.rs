@@ -1,7 +1,6 @@
 use crate::msxml3::dispex::dispex_query_interface;
 use crate::msxml3::dispex::init_dispex;
-use ntdll_sys::nt::*;
-use ntdll_sys::nt::tier1::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -20,9 +19,10 @@ static mut parseError_dispex: dispex_static_data_t = unsafe {
 
 // #define COBJMACROS (flag only, no Rust equivalent needed)
 
-pub static __WINE_DBCH_DEFAULT: [u8; 7] = *b"msxml\0";
+pub static __WINE_DBCH_DEFAULT: [u8; 7] = *b"msxml\0\0";
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct parse_error_t {
     pub dispex: DispatchEx,
     pub IXMLDOMParseError2_iface: IXMLDOMParseError2,
@@ -50,10 +50,10 @@ unsafe extern "system" fn parseError_QueryInterface(
 ) -> HRESULT {
     let This: *mut parse_error_t = impl_from_IXMLDOMParseError2(iface);
 
-    if IsEqualGUID(riid, &raw const IID_IUnknown)
-        || IsEqualGUID(riid, &raw const IID_IDispatch)
-        || IsEqualGUID(riid, &raw const IID_IXMLDOMParseError)
-        || IsEqualGUID(riid, &raw const IID_IXMLDOMParseError2)
+    if IsEqualGUID!(riid, &raw const IID_IUnknown)
+        || IsEqualGUID!(riid, &raw const IID_IDispatch)
+        || IsEqualGUID!(riid, &raw const IID_IXMLDOMParseError)
+        || IsEqualGUID!(riid, &raw const IID_IXMLDOMParseError2)
     {
         *ppvObject = iface as *mut ::core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppvObject) != 0 {
@@ -77,24 +77,7 @@ unsafe extern "system" fn parseError_AddRef(iface: *mut IXMLDOMParseError2) -> U
     let mut ref_0: ULONG = InterlockedIncrement(
         core::ptr::addr_of_mut!((*This).ref_) as *mut core::ffi::c_long,
     ) as ULONG;
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/parseerror.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"parseError_AddRef\0" as *const u8 as *const core::ffi::c_char,
-            86 as core::ffi::c_int,
-            b"%p, refcount %lu.\n\0" as *const u8 as *const core::ffi::c_char,
-            iface,
-            ref_0,
-        );
-    }
+    WINE_TRACE!("%p, refcount %lu.\n", iface, ref_0);
     return ref_0;
 }
 
@@ -198,24 +181,7 @@ unsafe extern "system" fn parseError_get_url(
     url: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut parse_error_t = impl_from_IXMLDOMParseError2(iface);
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/parseerror.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"parseError_get_url\0" as *const u8 as *const ::core::ffi::c_char,
-            177 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            url,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, url);
     return E_NOTIMPL;
 }
 
@@ -291,24 +257,7 @@ unsafe extern "system" fn parseError_get_AllErrors(
     mut allErrors: *mut *mut IXMLDOMParseErrorCollection,
 ) -> HRESULT {
     let mut This: *mut parse_error_t = impl_from_IXMLDOMParseError2(iface);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/parseerror.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"parseError_get_AllErrors\0" as *const u8 as *const ::core::ffi::c_char,
-            263 as ::core::ffi::c_int,
-            b"(%p)->(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            This,
-            allErrors,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, allErrors);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn parseError_errorParameters(
@@ -325,20 +274,7 @@ unsafe extern "system" fn parseError_get_errorParametersCount(
     mut count: *mut LONG,
 ) -> HRESULT {
     let mut This: *mut parse_error_t = impl_from_IXMLDOMParseError2(iface);
-    if (*__wine_dbch___default).flags as i32 & (1 as i32) << __WINE_DBCL_FIXME as i32 != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/parseerror.c\0".as_ptr() as *const i8,
-            b"parseError_get_errorParametersCount\0".as_ptr() as *const i8,
-            282 as i32,
-            b"(%p)->(%p)\n\0".as_ptr() as *const i8,
-            This,
-            count,
-        );
-    }
+    WINE_FIXME!("(%p)->(%p)\n", This, count);
     return E_NOTIMPL;
 }
 #[no_mangle]
@@ -346,7 +282,7 @@ pub unsafe extern "C" fn create_parse_error(code: LONG, reason: BSTR, ret: *mut 
     let mut object: *mut parse_error_t = core::ptr::null_mut();
 
     if {
-        object = calloc(1, core::mem::size_of::<parse_error_t>() as usize) as *mut parse_error_t;
+        object = calloc(1, (core::mem::size_of::<parse_error_t>() as usize) as _) as *mut parse_error_t;
         object.is_null()
     } {
         return E_OUTOFMEMORY;

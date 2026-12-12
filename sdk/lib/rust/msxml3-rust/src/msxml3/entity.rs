@@ -1,10 +1,9 @@
 use crate::msxml3::dispex::dispex_query_interface;
 use crate::msxml3::dispex::init_dispex;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 pub static RUSTCONV_WSTR_A8A5494B9F0E: [u16; 7] = [0x0065u16, 0x006E, 0x0074, 0x0069, 0x0074, 0x0079, 0x0000];
 
-use ntdll_sys::nt::tier1::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -72,6 +71,7 @@ static mut domentity_dispex: dispex_static_data_t = unsafe {
 };
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct domentity {
     pub dispex: DispatchEx,
     pub IXMLDOMEntity_iface: IXMLDOMEntity,
@@ -85,19 +85,19 @@ unsafe extern "C" fn impl_from_IXMLDOMEntity(iface: *mut IXMLDOMEntity) -> *mut 
 }
 
 unsafe extern "system" fn domentity_QueryInterface(iface: *mut IXMLDOMEntity, riid: REFIID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
-    let entity: *mut struct_domentity = impl_from_IXMLDOMEntity(iface);
+    let entity: *mut domentity = impl_from_IXMLDOMEntity(iface);
 
-    if IsEqualGUID(riid, &raw const IID_IXMLDOMEntity)
-        || IsEqualGUID(riid, &raw const IID_IXMLDOMNode)
-        || IsEqualGUID(riid, &raw const IID_IDispatch)
-        || IsEqualGUID(riid, &raw const IID_IUnknown)
+    if IsEqualGUID!(riid, &raw const IID_IXMLDOMEntity)
+        || IsEqualGUID!(riid, &raw const IID_IXMLDOMNode)
+        || IsEqualGUID!(riid, &raw const IID_IDispatch)
+        || IsEqualGUID!(riid, &raw const IID_IUnknown)
     {
         *obj = &raw mut (*entity).IXMLDOMEntity_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*entity).dispex, riid, obj) != 0 {
         return if !(*obj).is_null() { S_OK } else { E_NOINTERFACE };
-    } else if node_query_interface((*entity).node, riid, obj) != 0 {
+    } else if node_query_interface((*entity).node, riid, obj) != false {
         return if !(*obj).is_null() { S_OK } else { E_NOINTERFACE };
-    } else if IsEqualGUID(riid, &raw const IID_ISupportErrorInfo) {
+    } else if IsEqualGUID!(riid, &raw const IID_ISupportErrorInfo) {
         return node_create_supporterrorinfo(&raw const entity_se_tids as *const tid_t, obj);
     } else {
         *obj = core::ptr::null_mut();
@@ -142,7 +142,7 @@ unsafe extern "system" fn domentity_GetTypeInfo(
 }
 
 unsafe extern "system" fn domentity_GetIDsOfNames(iface: *mut IXMLDOMEntity, riid: REFIID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID) -> HRESULT {
-    let entity: *mut struct_domentity = impl_from_IXMLDOMEntity(iface);
+    let entity: *mut domentity = impl_from_IXMLDOMEntity(iface);
     return IDispatchEx_GetIDsOfNames(core::ptr::addr_of_mut!((*entity).dispex.IDispatchEx_iface), riid, rgszNames, cNames, lcid, rgDispId);
 }
 unsafe extern "system" fn domentity_Invoke(
@@ -181,14 +181,14 @@ unsafe extern "system" fn domentity_get_nodeValue(
     iface: *mut IXMLDOMEntity,
     v: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_put_nodeValue(
     iface: *mut IXMLDOMEntity,
     v: VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %s: stub\n", iface, debugstr_variant(&v));
+    FIXME!("%p, %s: stub\n", iface, debugstr_variant(&v));
     E_NOTIMPL
 }
 
@@ -208,21 +208,21 @@ unsafe extern "system" fn domentity_get_childNodes(
     iface: *mut IXMLDOMEntity,
     list: *mut *mut IXMLDOMNodeList,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, list);
+    FIXME!("%p, %p: stub\n", iface, list);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_firstChild(
     iface: *mut IXMLDOMEntity,
     node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, node);
+    FIXME!("%p, %p: stub\n", iface, node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_lastChild(
     iface: *mut IXMLDOMEntity,
     node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, node);
+    FIXME!("%p, %p: stub\n", iface, node);
     E_NOTIMPL
 }
 
@@ -254,7 +254,7 @@ unsafe extern "system" fn domentity_insertBefore(
     refChild: VARIANT,
     out_node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p, %s, %p: stub\n", iface, node, debugstr_variant(&refChild), out_node);
+    FIXME!("%p, %p, %s, %p: stub\n", iface, node, debugstr_variant(&refChild), out_node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_replaceChild(
@@ -263,7 +263,7 @@ unsafe extern "system" fn domentity_replaceChild(
     oldNode: *mut IXMLDOMNode,
     outOldNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p, %p: stub\n", iface, newNode, oldNode, outOldNode);
+    FIXME!("%p, %p, %p, %p: stub\n", iface, newNode, oldNode, outOldNode);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_removeChild(
@@ -271,7 +271,7 @@ unsafe extern "system" fn domentity_removeChild(
     node: *mut IXMLDOMNode,
     oldNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p: stub\n", iface, node, oldNode);
+    FIXME!("%p, %p, %p: stub\n", iface, node, oldNode);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_appendChild(
@@ -279,14 +279,14 @@ unsafe extern "system" fn domentity_appendChild(
     newNode: *mut IXMLDOMNode,
     outNewNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p: stub\n", iface, newNode, outNewNode);
+    FIXME!("%p, %p, %p: stub\n", iface, newNode, outNewNode);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_hasChildNodes(
     iface: *mut IXMLDOMEntity,
     v: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 
@@ -300,7 +300,7 @@ unsafe extern "system" fn domentity_cloneNode(
     deep: VARIANT_BOOL,
     node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %d, %p: stub\n", iface, deep, node);
+    FIXME!("%p, %d, %p: stub\n", iface, deep, node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_nodeTypeString(iface: *mut IXMLDOMEntity, p: *mut BSTR) -> HRESULT {
@@ -313,56 +313,56 @@ unsafe extern "system" fn domentity_get_text(iface: *mut IXMLDOMEntity, p: *mut 
     return node_get_text((*entity).node, p);
 }
 unsafe extern "system" fn domentity_put_text(iface: *mut IXMLDOMEntity, p: BSTR) -> HRESULT {
-    // TRACE("%p, %s.\n", iface, debugstr_w(p));
+    TRACE!("%p, %s.\n", iface, debugstr_w(p));
     E_FAIL
 }
 unsafe extern "system" fn domentity_get_specified(
     iface: *mut IXMLDOMEntity,
     v: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_definition(
     iface: *mut IXMLDOMEntity,
     node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, node);
+    FIXME!("%p, %p: stub\n", iface, node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_nodeTypedValue(
     iface: *mut IXMLDOMEntity,
     v: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_put_nodeTypedValue(
     iface: *mut IXMLDOMEntity,
     value: VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %s: stub\n", iface, debugstr_variant(&value));
+    FIXME!("%p, %s: stub\n", iface, debugstr_variant(&value));
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_dataType(
     iface: *mut IXMLDOMEntity,
     v: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_put_dataType(
     iface: *mut IXMLDOMEntity,
     p: BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %s: stub\n", iface, debugstr_w(p));
+    FIXME!("%p, %s: stub\n", iface, debugstr_w(p));
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_xml(
     iface: *mut IXMLDOMEntity,
     p: *mut BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %p.\n", iface, p);
+    FIXME!("%p, %p.\n", iface, p);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_transformNode(
@@ -370,7 +370,7 @@ unsafe extern "system" fn domentity_transformNode(
     node: *mut IXMLDOMNode,
     p: *mut BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %p, %p: stub\n", iface, node, p);
+    FIXME!("%p, %p, %p: stub\n", iface, node, p);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_selectNodes(
@@ -378,7 +378,7 @@ unsafe extern "system" fn domentity_selectNodes(
     p: BSTR,
     list: *mut *mut IXMLDOMNodeList,
 ) -> HRESULT {
-    // FIXME("%p, %s, %p: stub\n", iface, debugstr_w(p), list);
+    FIXME!("%p, %s, %p: stub\n", iface, debugstr_w(p), list);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_selectSingleNode(
@@ -386,28 +386,28 @@ unsafe extern "system" fn domentity_selectSingleNode(
     p: BSTR,
     node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %s, %p: stub\n", iface, debugstr_w(p), node);
+    FIXME!("%p, %s, %p: stub\n", iface, debugstr_w(p), node);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_parsed(
     iface: *mut IXMLDOMEntity,
     v: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, v);
+    FIXME!("%p, %p: stub\n", iface, v);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_namespaceURI(
     iface: *mut IXMLDOMEntity,
     p: *mut BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, p);
+    FIXME!("%p, %p: stub\n", iface, p);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_prefix(
     iface: *mut IXMLDOMEntity,
     prefix: *mut BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, prefix);
+    FIXME!("%p, %p: stub\n", iface, prefix);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_baseName(iface: *mut IXMLDOMEntity, p: *mut BSTR) -> HRESULT {
@@ -420,28 +420,28 @@ unsafe extern "system" fn domentity_transformNodeToObject(
     node: *mut IXMLDOMNode,
     var1: VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p, %s: stub\n", iface, node, debugstr_variant(&var1));
+    FIXME!("%p, %p, %s: stub\n", iface, node, debugstr_variant(&var1));
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_publicId(
     iface: *mut IXMLDOMEntity,
     id: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, id);
+    FIXME!("%p, %p: stub\n", iface, id);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_systemId(
     iface: *mut IXMLDOMEntity,
     id: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, id);
+    FIXME!("%p, %p: stub\n", iface, id);
     E_NOTIMPL
 }
 unsafe extern "system" fn domentity_get_notationName(
     iface: *mut IXMLDOMEntity,
     p: *mut BSTR,
 ) -> HRESULT {
-    // FIXME("%p, %p: stub\n", iface, p);
+    FIXME!("%p, %p: stub\n", iface, p);
     E_NOTIMPL
 }
 
@@ -475,7 +475,7 @@ unsafe extern "C" fn domentity_set_named_item(
     newItem: *mut IXMLDOMNode,
     namedItem: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // TRACE("%p, %p, %p.\n", node, newItem, namedItem );
+    TRACE!("%p, %p, %p.\n", node, newItem, namedItem );
     E_INVALIDARG
 }
 
@@ -485,7 +485,7 @@ unsafe extern "C" fn domentity_remove_qualified_item(
     uri: BSTR,
     item: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // TRACE("%p, %s, %s, %p.\n", node, debugstr_w(name), debugstr_w(uri), item);
+    TRACE!("%p, %s, %s, %p.\n", node, debugstr_w(name), debugstr_w(uri), item);
     E_INVALIDARG
 }
 
@@ -494,7 +494,7 @@ unsafe extern "C" fn domentity_remove_named_item(
     name: BSTR,
     item: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // TRACE("%p, %s, %p.\n", node, debugstr_w(name), item);
+    TRACE!("%p, %s, %p.\n", node, debugstr_w(name), item);
     E_INVALIDARG
 }
 
@@ -503,12 +503,12 @@ unsafe extern "C" fn domentity_get_item(
     index: LONG,
     item: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // TRACE("%p, %ld, %p.\n", node, index, item);
+    TRACE!("%p, %ld, %p.\n", node, index, item);
     node_get_attribute_by_index(node, index, item)
 }
 
 unsafe extern "C" fn domentity_get_length(node: *mut domnode, length: *mut LONG) -> HRESULT {
-    // TRACE("%p, %p.\n", node, length);
+    TRACE!("%p, %p.\n", node, length);
     node_get_attribute_count(node, length)
 }
 
@@ -517,7 +517,7 @@ unsafe extern "C" fn domentity_next_node(
     iter: *mut LONG,
     nextNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    // FIXME("%p, %ld, %p.\n", node, *iter, nextNode);
+    FIXME!("%p, %ld, %p.\n", node, *iter, nextNode);
     E_NOTIMPL
 }
 #[no_mangle]
@@ -525,7 +525,7 @@ pub unsafe extern "C" fn create_entity(node: *mut domnode, obj: *mut *mut IUnkno
     let mut object: *mut domentity = core::ptr::null_mut();
     *obj = core::ptr::null_mut();
 
-    object = calloc(1, core::mem::size_of::<domentity>()) as *mut domentity;
+    object = calloc(1, (core::mem::size_of::<domentity>()) as _) as *mut domentity;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }

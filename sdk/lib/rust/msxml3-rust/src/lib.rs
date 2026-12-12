@@ -45,7 +45,6 @@ pub mod msxml3 {
     pub mod text;
     pub mod xdr;
     pub mod xmldoc;
-    pub mod xmlelem;
     pub mod xmlparser;
     pub mod xmlview;
     pub mod factory;
