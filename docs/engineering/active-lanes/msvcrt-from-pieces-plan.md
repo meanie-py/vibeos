@@ -191,7 +191,6 @@ same as linked: an archive member with no caller is never pulled, so several row
        SavedGames, Links, Contacts and Public must be S_OK, not 80070002. Widen the
        suite's `vista` case to all five and drop its xfail.
 - **Owed, smaller:**
-  - harderror `_scwprintf_5` over-estimate;
   - arc.rs Ke{Save,Restore}FloatingPointState stubs;
   - win32k-rust's private RECTL_vSetRect/GDI_HANDLE_GET_TYPE duplicates;
   - a gendib generator that emits Rust, plus napi syscall tables, so main_rust_shims.c
