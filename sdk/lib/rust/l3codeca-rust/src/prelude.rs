@@ -99,8 +99,8 @@ macro_rules! assert {
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
-pub const ACMDRIVERDETAILS_FCCCOMP_UNDEFINED: DWORD = 0; // msacm32-rust/src/prelude.rs // gen:eea5d514053e
-pub const ACMDRIVERDETAILS_FCCTYPE_AUDIOCODEC: DWORD = 0x63647561; // msacm32-rust/src/prelude.rs // gen:b5cc4f4d1f8c
+pub const ACMDRIVERDETAILS_FCCCOMP_UNDEFINED: DWORD = 0; // imaadp32-rust/src/prelude.rs // gen:84e3d5a3559b
+pub const ACMDRIVERDETAILS_FCCTYPE_AUDIOCODEC: DWORD = 0x63647561; // imaadp32-rust/src/prelude.rs // gen:1c9e24b53bbf
 pub const MPG123_ADD_FLAGS: mpg123_parms = mpg123_parms_MPG123_ADD_FLAGS; // island enum // gen:d90954c4c1f7
 pub const MPG123_ERR: mpg123_errors = mpg123_errors_MPG123_ERR; // island enum // gen:4c12d7c09a9f
 pub const MPG123_IGNORE_INFOFRAME: mpg123_param_flags = mpg123_param_flags_MPG123_IGNORE_INFOFRAME; // island enum // gen:1c66af0596f7

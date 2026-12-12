@@ -99,8 +99,8 @@ macro_rules! assert {
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
-pub const ACMDRIVERDETAILS_FCCCOMP_UNDEFINED: DWORD = 0; // l3codeca-rust/src/prelude.rs // gen:cc3b1cb6cddc
-pub const ACMDRIVERDETAILS_FCCTYPE_AUDIOCODEC: DWORD = 0x63647561; // l3codeca-rust/src/prelude.rs // gen:b8927ddeb7e0
+pub const ACMDRIVERDETAILS_FCCCOMP_UNDEFINED: DWORD = 0; // imaadp32-rust/src/prelude.rs // gen:84e3d5a3559b
+pub const ACMDRIVERDETAILS_FCCTYPE_AUDIOCODEC: DWORD = 0x63647561; // imaadp32-rust/src/prelude.rs // gen:1c9e24b53bbf
 extern "system" {
     pub fn DefDriverProc( arg1: DWORD_PTR, arg2: HDRVR, arg3: UINT, arg4: LPARAM, arg5: LPARAM, ) -> LRESULT; // dsound-rust/src/types_i386.rs // gen:29422f909b88
     pub fn MessageBoxA( hWnd: HWND, lpText: LPCSTR, lpCaption: LPCSTR, uType: UINT, ) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:779e8d865e63
