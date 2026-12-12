@@ -712,6 +712,26 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
+  found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
+  generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
+  the user-mode syscall stubs are generated from the same header, so a caller's argument is
+  never copied to the kernel. Fix the header row and regenerate both halves together; the
+  scan_extern_arity baseline entry on napi.rs for this name goes with it.
+- **A successful build can exit 1 with "native operation after its run was finalized" (OPEN,
+  found 2026-12-12 by rustconv-speedrun; research owns).** `cli_controller.rs:106`
+  (`Bindings::run()` after the `finalize` op took the run). Every stage exit 0, livecd.iso
+  written, CLI rc=1: `/tmp/vibeos-cli/20261212-043529-b3MZCe-build-amd64`. First seen ~04:35
+  12-12. Until fixed, judge such builds by their artifacts.
+- **A host package upgrade relinks every cargo cell, and can fail a build in flight (OPEN,
+  found 2026-12-12 by fex and msvcrt-homebrew; lint-rs owns the code half).**
+  unattended-upgrades updated libgcc-s1/libstdc++6 at 06:06 12-12. The artifact supervisor's
+  toolchain key digests host libs in `ldd` of cargo/rustc, and that key sat in every cargo
+  link's command line, so every worktree relinked all ~704 cells on its next build; builds
+  spanning the upgrade died with "provisioned executable/runtime changed:
+  /lib/x86_64-linux-gnu/libgcc_s.so.1". Code fix (key off the link command line, cells watch
+  a toolchain stamp without host libs): branch artifact-watch-identity, in proof. Host half
+  (disable unattended-upgrades or hold the gcc runtimes) awaits the user.
 - **`test_artifact_store.py::test_killed_producer_publishes_nothing_and_gc_does_not_wait`
   flakes under load (OPEN, unproven cause, seen once 2026-12-11 by lint-rs).** After the
   producer is killed, `store.gc(apply=True, grace_seconds=0)` found 0 staging dirs and 0 stale
@@ -768,8 +788,8 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
   kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
   that part of their DIFF.
-- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, found 2026-12-10
-  by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
+- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, DEFERRED by the
+  user's decision 2026-12-12; found 2026-12-10 by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
   compositor (even under `--disable-gpu`) takes `SoftwareOutputDeviceWinSwapChain`:
   `D3D11CreateDevice(D3D_DRIVER_TYPE_WARP)`, `CreateDXGIFactory1`, `DCompositionCreateDevice`,
   then `CHECK_EQ(hr, E_ACCESSDENIED)` on any failure. Ours fail twice over: Wine's d3d11 maps
@@ -786,6 +806,10 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   that refuses draws loudly, enough for Chrome; or (b) real software rendering (wined3d's Vulkan
   backend on a software ICD). Both also need a DComp that binds a composition swap chain to its
   target HWND.
+  **Decision (user, 2026-12-12): neither for now.** Rung 3 keeps `--disable-direct-composition`.
+  Real software rendering (a software Vulkan ICD such as lavapipe under wined3d's Vulkan backend)
+  is to start Phase 1's GPU item, and a DComp that presents a composition swap chain comes with
+  it. compprobe stays in the sweep as the tracker: it goes green only when the whole path works.
 
 - **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
   (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack

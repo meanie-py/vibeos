@@ -1,0 +1,32 @@
+# cryptui's runtime oracle: Wine's cryptui suite (cryptuiwinetest's list) on a boot whose
+# system32\cryptui.dll is the pre-flip C (`python -m rustconv.c_oracle dll/win32/cryptui`): a
+# payload file replaces the stock file at the same destination, so the C is the ONLY cryptui
+# (build.sh says why a rename is not enough). The test exe is the stock one. Diff the
+# [APITEST:...] lines of the two runs.
+name: cryptuiwinetestc
+description: Wine cryptui conformance suite on a boot running cryptui's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate cryptuiwinetest's list first (its build.sh); bash tools/payloads/cryptuiwinetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/cryptuiwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/cryptuiwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/cryptuiwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/cryptui/cryptui_winetest.exe
+    dest: bin/cryptui_winetest.exe
+  - src: tools/payloads/cryptuiwinetestc/cryptui_c-{arch}.dll
+    dest: system32/cryptui.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
+  # The C's timeouts are reference data, not a wedge: a suite that hangs on the C is the oracle's own result.
+  # The Rust payload keeps the default, so a Rust hang still fails loud.
+  allow_timeouts: true

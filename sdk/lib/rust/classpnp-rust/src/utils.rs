@@ -4915,8 +4915,12 @@ pub unsafe extern "C" fn ClasspPriorityHint(DeviceObject: PDEVICE_OBJECT, Irp: P
     ClassCompleteRequest(DeviceObject, Irp, (IO_NO_INCREMENT) as _);
     status
 }
+// Diverges from the C on purpose. utils.c compares the address type with STOR_ADDRESS_TYPE_BTL8,
+// which is 0x1 in scsi.h/storport.h, but every SRB classpnp builds (create.c, power.c,
+// class_gap3.c) writes STORAGE_ADDRESS_TYPE_BTL8, which is 0. So the C's own SRBs always
+// fell to NT_ASSERT and never copied Path/Target/Lun. The Rust compares with the value written.
 #[no_mangle]
-pub unsafe extern "C" fn ClasspConvertToScsiRequestBlock(
+pub unsafe extern "C" fn ClasspConvertToScsiRequestBlock( // nolint: compare-const-vs-c (STOR_ vs STORAGE_ BTL8, above)
     Srb: PSCSI_REQUEST_BLOCK,
     SrbEx: PSTORAGE_REQUEST_BLOCK,
 ) {
