@@ -712,6 +712,30 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Idle stealing exposes use-after-frees in the socket/IO close path (OPEN, smp-bringup;
+  found 2026-12-10, A/B 2026-12-12).** `usb-starve` (KiIdleSchedule: an idle CPU takes
+  threads stranded on a busy peer's ready queue) bounced from batch 334 on i386 conformance
+  (gate `20261210-171212-RIVGpb`, 3/3 bugchecks). The A/B below is i386 conformance
+  `--smp 2`, 3 rounds per arm, master `ebf6d31716f`:
+  - **0x19 P1=3 (BAD_POOL_HEADER).** A small nonpaged block is written after its free. The
+    free-list check catches it at a later free, during process-exit address-space teardown
+    (rmap `RmapListFree`). No fix: 2/3 (`20261212-000503-HAba2S`, `-000929-XXgKSs`). With
+    the NPX-after-spin fix: 0/3. The fix: i386 `KiSwapContextEntry` read the new thread's
+    NpxState before spinning on its SwapBusy, and the steal skips SwapBusy threads.
+  - **0x1E in `KiDeliverApc`.** `NtClose` → `IopDeleteFile` (iomgr file.rs:1437) →
+    `ExFreePoolWithTag` → `KeReleaseGuardedMutex` delivers a kernel APC whose memory is
+    freed. It comes right after `[NETSTACK] TDI connect timed out` in TcpIpConnect, a
+    socket file object closing. With the fix: 1/3 (`20261212-004315-1uSq0F`). It was also
+    in the bounce (a1, an AV in iomgr irp.rs:1531 entered from afd). Netstack itself is
+    cleared: worker completion and cancel claim the IRP's token under one lock.
+  Status: idle stealing is ON for amd64/arm64 and OFF for i386 (documented in i386
+  `KiIdleLoop`; i386 retires per x64-primary-plan.md). The 0x1E is shared code that i386
+  timing exposed, so it is OWED as a cross-arch bug. Next: special pool on the file-object
+  and IRP tags, and a farm of the TDI-connect-timeout test at amd64 `--smp 4`. Artifacts:
+  `~/vibeos-rust-staging/usb-starve-i386-20261210/` and `~/vibeos-flake-farm/fails/auto/`.
+  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU
+  until `conformance-smp` (the gate uses 2), so 9 "clean" rounds and a special-pool "no
+  fire" were void.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,

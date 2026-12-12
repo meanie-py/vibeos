@@ -308,13 +308,15 @@ pub unsafe extern "C" fn KiIdleLoop() -> ! {
             KiRetireDpcList(Prcb);
         }
 
-        // Take a thread stranded on another processor's ready queue, as NT's idle loop does
-        // (KiIdleSchedule): a CPU pinned at DISPATCH_LEVEL by a device storm otherwise never
-        // runs the threads queued on it, however idle we are. See thrdschd.rs.
-        #[cfg(feature = "smp")]
-        if (*Prcb).NextThread.is_null() && crate::ke::thrdschd::ki_idle_steal_wanted(Prcb) {
-            crate::ke::thrdschd::ki_idle_schedule(Prcb);
-        }
+        // NO idle stealing on i386, deliberately. amd64 and arm64 take a thread stranded on
+        // a busy peer's ready queue here (KiIdleSchedule, thrdschd.rs). On i386 that extra
+        // parallelism exposes two use-after-frees in the socket/IO close path. With i386
+        // conformance --smp 2, 3 rounds per arm, no fix: 2x BUGCHECK 0x19 P1=3 (HAba2S,
+        // XXgKSs). With the NPX-after-spin fix: 0x19 gone, but 0x1E in KiDeliverApc via
+        // NtClose -> IopDeleteFile (1uSq0F). The 0x1E is shared code, so it is hunted on
+        // amd64 as a cross-arch bug. Registry: vibeos-roadmap.md Known bugs, "Idle
+        // stealing exposes use-after-frees in the socket/IO close path". i386 keeps
+        // no-steal until it retires (x64-primary-plan.md).
 
         if !(*Prcb).NextThread.is_null() {
             // UP keeps the C shape: sti before the (lock-free) consume.
