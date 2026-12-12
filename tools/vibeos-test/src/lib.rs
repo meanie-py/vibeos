@@ -62,6 +62,7 @@ pub mod cli_difftest;
 pub mod cli_checkpoint;
 pub mod cli_artifact_store;
 pub mod cli_inventory;
+pub mod cli_fmt;
 pub mod cli_misc;
 pub mod cli_prune;
 pub mod cli_winref;
