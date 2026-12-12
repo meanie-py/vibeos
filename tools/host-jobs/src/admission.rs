@@ -54,7 +54,7 @@ pub fn estimate_with(
             .any(|a| Path::new(a).file_stem().is_some_and(|s| s == "rustc"));
     let floor = match kind {
         "lint" => 6 * GIB,
-        _ if rust => 4 * GIB,
+        _ if rust => rust_floor(args),
         "link" => 2 * GIB,
         _ => 512 * MIB,
     };
@@ -88,6 +88,47 @@ pub fn estimate_with(
     })
 }
 
+/// The unprofiled reservation for a rust unit, by what it builds. Measured 2026-12-12 by
+/// sampling VmHWM of every live rustc fleet-wide (unmediated /proc/<pid>/status, so it sees
+/// compilers running inside an sccache server) plus the kept log's worker-attributed peaks
+/// over 950 crates: the largest library compile was 1.41 GiB (mshtml_rust staticlib; next
+/// 1.20 ntkrnl_sys, 1.12 d3dwine_rust). A cell's bin unit is a tiny main.rs, but its PE
+/// link runs as rustc's child, outside rustc's own VmHWM: relinking mshtml (a 19 MB image)
+/// under `/usr/bin/time -v`, wrapper off so the whole tree was measured, peaked at 1.49 GiB.
+/// A build.rs compile stays small. The single 4 GiB floor
+/// was ~20x the p99 (0.21 GiB), and since `fits` counts a reservation's unused part against
+/// MemAvailable, 47 sub-second rustc tickets at 4 GiB closed admission to 0.2 GiB with 16
+/// GiB reserved and unused, the host half idle. A measured profile still raises these, and
+/// `fits` still checks live memory.
+fn rust_floor(args: &[OsString]) -> usize {
+    let after = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .map(|v| v.to_string_lossy().into_owned())
+    };
+    let crate_name = after("--crate-name");
+    let crate_type = after("--crate-type");
+    match (crate_name.as_deref(), crate_type.as_deref()) {
+        // `rustc - --print ...` / `-vV`: cargo's probes, no compile at all.
+        (None, _)
+            if args.iter().any(|a| {
+                a == "-vV" || a == "--print" || a.to_string_lossy().starts_with("--print=")
+            }) =>
+        {
+            512 * MIB
+        }
+        (Some("build_script_build"), _) => BUILD_SCRIPT_FLOOR,
+        // A cell's main.rs: tiny to compile, but rustc drives the PE link over the
+        // cell's whole staticlib.
+        (Some(_), Some("bin")) => 2 * GIB,
+        (Some(_), _) => 2 * GIB,
+        // tools.artifact_executor and anything unrecognised keep the old conservative floor.
+        (None, _) => 4 * GIB,
+    }
+}
+/// A build.rs compile: rustc peaks at 0.08 GiB (sampled p50) linking a small host binary.
+const BUILD_SCRIPT_FLOOR: usize = GIB;
 /// The least a profiled command reserves: a peak of a few MiB still gets room to vary.
 const MIN_PROFILED: usize = 256 * MIB;
 pub fn requested(body: &str) -> usize {
@@ -274,6 +315,73 @@ mod tests {
         assert!(!fits(31, 70, 20, p, 100));
         assert!(!fits(30, 70, 21, p, 60));
         assert!(!fits(1, 0, 0, p, 9));
+    }
+    #[test]
+    fn an_unprofiled_rust_unit_reserves_by_what_it_builds() {
+        let root = std::env::temp_dir().join(format!("admission-rustfloor-{}", std::process::id()));
+        let args = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
+        let est = |v: &[&str]| {
+            let a = args(v);
+            estimate("compile", &a, &root, &profiles::identity("compile", &a)).unwrap()
+        };
+        let rustc = "/usr/local/bin/sccache";
+        assert_eq!(
+            est(&[
+                rustc,
+                "rustc",
+                "--crate-name",
+                "msi_rust",
+                "--crate-type",
+                "staticlib"
+            ]),
+            2 * GIB
+        );
+        assert_eq!(
+            est(&[
+                rustc,
+                "rustc",
+                "--crate-name",
+                "ntkrnl_sys",
+                "--crate-type",
+                "rlib"
+            ]),
+            2 * GIB
+        );
+        assert_eq!(
+            est(&[
+                rustc,
+                "rustc",
+                "--crate-name",
+                "oleacc",
+                "--crate-type",
+                "bin"
+            ]),
+            2 * GIB
+        );
+        assert_eq!(
+            est(&[
+                rustc,
+                "rustc",
+                "--crate-name",
+                "build_script_build",
+                "build.rs"
+            ]),
+            GIB
+        );
+        assert_eq!(
+            est(&[
+                "/x/bin/rustc",
+                "-",
+                "--crate-type",
+                "lib",
+                "--print=file-names"
+            ]),
+            512 * MIB
+        );
+        assert_eq!(est(&["/x/bin/rustc", "-vV"]), 512 * MIB);
+        // Not a recognisable unit: the old conservative floor.
+        assert_eq!(est(&["python", "-m", "tools.artifact_executor"]), 4 * GIB);
+        let _ = fs::remove_dir_all(&root);
     }
     #[test]
     fn a_matched_profile_replaces_the_floor_except_for_cargo_and_rustc() {

@@ -607,14 +607,7 @@ impl Broker {
         // (/tmp/vibeos-cli/20261210-131625-pm6otG-build-arm64). Cached keys also make the
         // order immune to any other live state a future key might read.
         let sorted_at = now();
-        rows.sort_by_cached_key(|r| {
-            (
-                !is_nested(&r.4),
-                effective_rank(r.2, r.1, sorted_at),
-                r.1,
-                r.0.clone(),
-            )
-        });
+        rows.sort_by_cached_key(|r| (dispatch_order(&r.4, r.2, r.1, sorted_at), r.0.clone()));
         // The first aged ticket memory alone holds back, and what was admitted behind it.
         let mut blocked_head: Option<usize> = None;
         let mut behind_head = 0usize;
@@ -703,7 +696,7 @@ impl Broker {
                             }
                             break;
                         }
-                        if now().saturating_sub(born) >= 120_000 {
+                        if holds_memory_head(landing, now().saturating_sub(born)) {
                             blocked_head = Some(weight);
                             behind_head = admitted_since
                                 .iter()
@@ -1070,6 +1063,25 @@ fn granted_width(want: usize, room: usize, aged: bool) -> Option<usize> {
         None
     }
 }
+/// Dispatch order: nested tickets (their parents hold grants and wait on them), then by
+/// effective rank, then a landing ticket ahead of lane tickets of the same rank, then oldest
+/// first. Landing already ranks 0, but so does every AGED lane ticket, and by age alone an
+/// older aged lane ticket that memory held back became the memory head in front of the gate.
+fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, u64) {
+    (
+        !is_nested(body),
+        effective_rank(rank, born, at),
+        !is_landing(body),
+        born,
+    )
+}
+/// May a ticket memory holds back become the head that only backfill may pass: after 2 min
+/// for a lane, at once for a landing (gate) ticket. A gate that had to age first lost every
+/// memory race to the lane jobs starting meanwhile, the CPU reserve no longer fencing them
+/// once the gate is memory-blocked (`reserve_engaged`).
+fn holds_memory_head(landing: bool, waited_ms: u64) -> bool {
+    landing || waited_ms >= 120_000
+}
 fn effective_rank(rank: u8, born: u64, current: u64) -> u8 {
     if current.saturating_sub(born) >= 120_000 {
         0
@@ -1419,6 +1431,21 @@ mod tests {
         // The lane head has 1 slot of room; the gate's own tickets have the whole reserve.
         assert_eq!(cpu_room(8, 8, 18, 9, false, true), 1);
         assert_eq!(cpu_room(8, 8, 18, 9, true, true), 10);
+    }
+    #[test]
+    fn a_memory_blocked_gate_heads_the_memory_queue_at_once_and_first() {
+        let gate = "{\"job_class\":\"integration\",\"state\":\"waiting\"}";
+        let lane = "{\"job_class\":\"interactive\",\"state\":\"waiting\"}";
+        let at = 1_000_000;
+        // A lane aged 5 min and a gate queued 1 s ago: the gate goes first.
+        let old_lane = dispatch_order(lane, 1, at - 300_000, at);
+        let new_gate = dispatch_order(gate, 0, at - 1_000, at);
+        assert!(new_gate < old_lane);
+        // A fresh lane ticket still sorts after an aged one.
+        assert!(old_lane < dispatch_order(lane, 1, at - 1_000, at));
+        assert!(holds_memory_head(true, 0));
+        assert!(!holds_memory_head(false, 119_999));
+        assert!(holds_memory_head(false, 120_000));
     }
     #[test]
     fn a_landing_ticket_memory_holds_back_does_not_fence_lane_slots() {
