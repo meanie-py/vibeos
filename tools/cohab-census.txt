@@ -1541,6 +1541,7 @@ dll/win32/dnsapi/CMakeLists.txt	1	# query.c
 dll/win32/dnsapi/CMakeLists.txt	1	# record.c
 dll/win32/dnsapi/CMakeLists.txt	1	# rpc.c
 dll/win32/dnsapi/CMakeLists.txt	1	# stubs.c)
+dll/win32/dwmapi/CMakeLists.txt	1	# dwmapi_main.c # replaced by Rust (sdk/lib/rust/dwmapi-rust/src/dwmapi/dwmapi_main.rs)
 dll/win32/esent/CMakeLists.txt	1	# esent_main.c # replaced by Rust (sdk/lib/rust/esent-rust/src/esent/esent_main.rs)
 dll/win32/evr/CMakeLists.txt	1	# evr.c # replaced by Rust (sdk/lib/rust/evr-rust/src/evr/evr.rs)
 dll/win32/evr/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/evr-rust/src/evr/main.rs)
@@ -1964,6 +1965,7 @@ dll/win32/msxml3/CMakeLists.txt	1	# xmldoc.c # replaced by Rust (sdk/lib/rust/ms
 dll/win32/msxml3/CMakeLists.txt	1	# xmlelem.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlelem.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# xmlparser.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlparser.rs)
 dll/win32/msxml3/CMakeLists.txt	1	# xmlview.c # replaced by Rust (sdk/lib/rust/msxml3-rust/src/msxml3/xmlview.rs)
+dll/win32/nddeapi/CMakeLists.txt	1	# nddeapi.c # replaced by Rust (sdk/lib/rust/nddeapi-rust/src/nddeapi/nddeapi.rs)
 dll/win32/ndfapi/CMakeLists.txt	1	# ndfapi_main.c # replaced by Rust (sdk/lib/rust/ndfapi-rust/src/ndfapi/ndfapi_main.rs)
 dll/win32/netapi32/CMakeLists.txt	1	# STILL C (correctly): the WIDL-generated MIDL client stubs (*_c.c, built by add_rpc_files above)
 dll/win32/netapi32/CMakeLists.txt	1	# and netapi32_stubs.c. The Rust declares those prototypes as imports (src/rpc_stubs.rs,
@@ -2086,6 +2088,7 @@ dll/win32/psapi/CMakeLists.txt	1	# The DLL target is all Rust too: main.c's DllM
 dll/win32/psapi/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/psapi-rust/src/psapi/main.rs)
 dll/win32/psapi/CMakeLists.txt	1	# psapi.c # replaced by Rust (sdk/lib/rust/psapi-rust/src/psapi/psapi.rs)
 dll/win32/psapi/CMakeLists.txt	1	# psapi.c is Rust now (psapi-rust, `rustconv port`); the C stays on disk. psapi_static is an
+dll/win32/pstorec/CMakeLists.txt	1	# pstorec.c # replaced by Rust (sdk/lib/rust/pstorec-rust/src/pstorec/pstorec.rs)
 dll/win32/qwave/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/qwave-rust/src/qwave/main.rs)
 dll/win32/rasadhlp/CMakeLists.txt	1	# add_pch dropped with precomp.h: the only remaining C is generated (rasadhlp_stubs.c)
 dll/win32/rasadhlp/CMakeLists.txt	1	# autodial.c
@@ -2404,6 +2407,8 @@ dll/win32/syssetup/CMakeLists.txt	1	# rust_varargs_shim.c is no longer built (re
 dll/win32/syssetup/CMakeLists.txt	1	# security.c
 dll/win32/syssetup/CMakeLists.txt	1	# wizard.c
 dll/win32/syssetup/CMakeLists.txt	1	#addons.c
+dll/win32/t2embed/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/t2embed-rust/src/t2embed/main.rs)
+dll/win32/t2embed/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/t2embed-rust/src/t2embed/stubs.rs)
 dll/win32/tbs/CMakeLists.txt	1	# tbs.c # replaced by Rust (sdk/lib/rust/tbs-rust/src/tbs/tbs.rs)
 dll/win32/twain_32/CMakeLists.txt	1	# dsm_ctrl.c # replaced by Rust (sdk/lib/rust/twain_32-rust/src/twain_32/dsm_ctrl.rs)
 dll/win32/twain_32/CMakeLists.txt	1	# twain32_main.c # replaced by Rust (sdk/lib/rust/twain_32-rust/src/twain_32/twain32_main.rs)
@@ -2567,6 +2572,8 @@ dll/win32/winmm/CMakeLists.txt	1	# playsound.c # replaced by Rust (sdk/lib/rust/
 dll/win32/winmm/CMakeLists.txt	1	# registry.c # replaced by Rust (sdk/lib/rust/winmm-rust/src/winmm/registry.rs)
 dll/win32/winmm/CMakeLists.txt	1	# time.c # replaced by Rust (sdk/lib/rust/winmm-rust/src/winmm/time.rs)
 dll/win32/winmm/CMakeLists.txt	1	# winmm.c # replaced by Rust (sdk/lib/rust/winmm-rust/src/winmm/winmm.rs)
+dll/win32/winscard/CMakeLists.txt	1	# stubs.c # replaced by Rust (sdk/lib/rust/winscard-rust/src/winscard/stubs.rs)
+dll/win32/winscard/CMakeLists.txt	1	# winscard.c # replaced by Rust (sdk/lib/rust/winscard-rust/src/winscard/winscard.rs)
 dll/win32/winsta/CMakeLists.txt	1	# logon.c # replaced by Rust (sdk/lib/rust/winsta-rust/src/winsta/logon.rs)
 dll/win32/winsta/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/winsta-rust/src/winsta/main.rs)
 dll/win32/winsta/CMakeLists.txt	1	# misc.c # replaced by Rust (sdk/lib/rust/winsta-rust/src/winsta/misc.rs)
@@ -2579,6 +2586,7 @@ dll/win32/wintrust/CMakeLists.txt	1	# crypt.c # replaced by Rust (sdk/lib/rust/w
 dll/win32/wintrust/CMakeLists.txt	1	# register.c # replaced by Rust (sdk/lib/rust/wintrust-rust/src/wintrust/register.rs)
 dll/win32/wintrust/CMakeLists.txt	1	# softpub.c # replaced by Rust (sdk/lib/rust/wintrust-rust/src/wintrust/softpub.rs)
 dll/win32/wintrust/CMakeLists.txt	1	# wintrust_main.c # replaced by Rust (sdk/lib/rust/wintrust-rust/src/wintrust/wintrust_main.rs)
+dll/win32/winusb/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/winusb-rust/src/winusb/main.rs)
 dll/win32/wlanapi/CMakeLists.txt	1	# hand-transcribed. wlansvc_c.c (the generated MIDL client stubs, _Rpc*) stays C and provides
 dll/win32/wlanapi/CMakeLists.txt	1	# libwlanapi_rust.a FIRST so its #[no_mangle] symbols win; wlansvc_c.c provides the MIDL
 dll/win32/wlanapi/CMakeLists.txt	1	# main.c
@@ -2702,6 +2710,7 @@ dll/win32/xinput1_4/CMakeLists.txt	1	# XInputGetCapabilitiesEx (#108) and XInput
 dll/win32/xmllite/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/xmllite-rust/src/xmllite/guid.rs)
 dll/win32/xmllite/CMakeLists.txt	1	# reader.c # replaced by Rust (sdk/lib/rust/xmllite-rust/src/xmllite/reader.rs)
 dll/win32/xmllite/CMakeLists.txt	1	# writer.c # replaced by Rust (sdk/lib/rust/xmllite-rust/src/xmllite/writer.rs)
+dll/win32/xolehlp/CMakeLists.txt	1	# xolehlp.c # replaced by Rust (sdk/lib/rust/xolehlp-rust/src/xolehlp/xolehlp.rs)
 drivers/base/beep/CMakeLists.txt	1	# beep.c is translated to Rust (sdk/lib/rust/beep-rust, kept on disk per the
 drivers/base/bootvid/CMakeLists.txt	1	# (framebuf/bootvid.c, console.c, common.c, fontdata.c under the definitions above)
 drivers/base/bootvid/CMakeLists.txt	1	# framebuf/bootvid.c (+ included <drivers/bootvid/framebuf.c>) and the
