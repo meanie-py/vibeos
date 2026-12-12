@@ -1786,6 +1786,7 @@ dll/win32/mciavi32/CMakeLists.txt	1	# info.c # replaced by Rust (sdk/lib/rust/mc
 dll/win32/mciavi32/CMakeLists.txt	1	# mciavi.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/mciavi.rs)
 dll/win32/mciavi32/CMakeLists.txt	1	# mmoutput.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/mmoutput.rs)
 dll/win32/mciavi32/CMakeLists.txt	1	# wnd.c # replaced by Rust (sdk/lib/rust/mciavi32-rust/src/mciavi32/wnd.rs)
+dll/win32/mciqtz32/CMakeLists.txt	1	# mciqtz.c # replaced by Rust (sdk/lib/rust/mciqtz32-rust/src/mciqtz32/mciqtz.rs)
 dll/win32/mf/CMakeLists.txt	1	# clock.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/clock.rs)
 dll/win32/mf/CMakeLists.txt	1	# copier.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/copier.rs)
 dll/win32/mf/CMakeLists.txt	1	# evr.c # replaced by Rust (sdk/lib/rust/mf-rust/src/mf/evr.rs)

@@ -419,8 +419,8 @@ unsafe extern "C" fn MCIQTZ_mciClose(wDevID: UINT, dwFlags: DWORD, lpParms: LPMC
 
     if (*wma).opened != 0 {
         if !(*wma).window.is_null() {
-            IVideoWindow_put_MessageDrain((*wma).vidwin, core::ptr::null_mut() as OAHWND);
-            IVideoWindow_put_Owner((*wma).vidwin, core::ptr::null_mut() as OAHWND);
+            IVideoWindow_put_MessageDrain((*wma).vidwin, core::ptr::null_mut::<core::ffi::c_void>() as OAHWND);
+            IVideoWindow_put_Owner((*wma).vidwin, core::ptr::null_mut::<core::ffi::c_void>() as OAHWND);
             DestroyWindow((*wma).window);
             (*wma).window = core::ptr::null_mut();
         }
