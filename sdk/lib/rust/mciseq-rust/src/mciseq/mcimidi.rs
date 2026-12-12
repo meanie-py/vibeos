@@ -33,6 +33,36 @@ pub struct MCI_MIDITRACK {
 }
 pub type PMCI_MIDITRACK = *mut MCI_MIDITRACK;
 
+// C bitfield accessors (bindgen spelling), GCC/MSVC LSB-first packing in one WORD:
+// wStatus:1 = bit 0, wTrackNr:7 = bits 1..=7, wLastCommand:8 = bits 8..=15.
+// Setters truncate to the field width, as C bitfield assignment does.
+impl MCI_MIDITRACK {
+    #[inline]
+    pub fn wStatus(&self) -> WORD {
+        self.wBitfields & 0x1
+    }
+    #[inline]
+    pub fn set_wStatus(&mut self, val: WORD) {
+        self.wBitfields = (self.wBitfields & !0x1) | (val & 0x1);
+    }
+    #[inline]
+    pub fn wTrackNr(&self) -> WORD {
+        (self.wBitfields >> 1) & 0x7F
+    }
+    #[inline]
+    pub fn set_wTrackNr(&mut self, val: WORD) {
+        self.wBitfields = (self.wBitfields & !(0x7F << 1)) | ((val & 0x7F) << 1);
+    }
+    #[inline]
+    pub fn wLastCommand(&self) -> WORD {
+        (self.wBitfields >> 8) & 0xFF
+    }
+    #[inline]
+    pub fn set_wLastCommand(&mut self, val: WORD) {
+        self.wBitfields = (self.wBitfields & !(0xFF << 8)) | ((val & 0xFF) << 8);
+    }
+}
+
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct WINE_MCIMIDI {
@@ -381,12 +411,18 @@ unsafe extern "C" fn MIDI_mciReadMTrk(wmm: *mut WINE_MCIMIDI, mmt: *mut MCI_MIDI
                         _ => {}
                     }
                 }
-                break_placeholder_never_used();
             }
             _ => {}
         }
     }
     (*mmt).dwLength = (*mmt).dwEventPulse;
+
+    TRACE!(
+        "Track %u has %lu bytes and %lu pulses\n",
+        (*mmt).wTrackNr() as c_uint,
+        toberead,
+        (*mmt).dwLength
+    );
 
     /* reset track data */
     (*mmt).set_wStatus(1 as WORD); /* ok, playing */
@@ -407,8 +443,8 @@ unsafe extern "C" fn MIDI_mciReadMTrk(wmm: *mut WINE_MCIMIDI, mmt: *mut MCI_MIDI
 }
 
 unsafe extern "C" fn MIDI_mciReadMThd(wmm: *mut WINE_MCIMIDI, dwOffset: DWORD) -> DWORD {
-    let mut toberead: DWORD;
-    let mut fourcc: FOURCC;
+    let mut toberead: DWORD = 0;
+    let mut fourcc: FOURCC = 0;
     let mut nt: WORD;
 
     if mmioSeek((*wmm).hFile, dwOffset as LONG, SEEK_SET as i32) as DWORD != dwOffset {
