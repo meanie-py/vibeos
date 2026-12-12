@@ -1376,7 +1376,7 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         return;
     }
     DbgPrint(
-        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u)\n\0".as_ptr(),
+        b"[IO-STRANDED] %wZ returned 0x%x for IRP %p (major 0x%x code 0x%x) but its completion APC is still queued: the caller will not wait (irql %u, apcs-disabled %u, in-apc %u, pending %u, thread %p cpu %u)\n\0".as_ptr(),
         &raw const (*driver).DriverName,
         status,
         irp,
@@ -1386,7 +1386,14 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         apcs_disabled as u32,
         in_progress as u32,
         pending as u32,
+        PsGetCurrentThread(),
+        ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber(),
     );
+    // Who completed it, and on which CPU: this thread (its own APC interrupt was lost) or
+    // another (a completion racing a non-PENDING return, or its IPI still in flight).
+    if irp_trace_armed() {
+        irp_trace_report(irp);
+    }
 }
 
 /// Is `irp`'s completion APC (`Tail.Apc`) on one of the CURRENT thread's live kernel APC
@@ -1516,10 +1523,11 @@ struct IrpTraceRec {
     kind: usize,
     irp: usize,
     thread: usize,
+    cpu: usize,
     ret: [usize; IRP_TRACE_FRAMES],
 }
 static mut IRP_TRACE: [IrpTraceRec; IRP_TRACE_LEN] =
-    [IrpTraceRec { kind: 0, irp: 0, thread: 0, ret: [0; IRP_TRACE_FRAMES] }; IRP_TRACE_LEN];
+    [IrpTraceRec { kind: 0, irp: 0, thread: 0, cpu: 0, ret: [0; IRP_TRACE_FRAMES] }; IRP_TRACE_LEN];
 static IRP_TRACE_NEXT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 #[inline(always)]
@@ -1533,7 +1541,13 @@ unsafe fn irp_trace_record(kind: usize, irp: PIRP) {
     // Skip this frame; the first entry is then inside the traced I/O routine's caller chain.
     RtlCaptureStackBackTrace(1, IRP_TRACE_FRAMES as ULONG, ret.as_mut_ptr() as *mut PVOID, null_mut());
     let i = IRP_TRACE_NEXT.fetch_add(1, core::sync::atomic::Ordering::Relaxed) % IRP_TRACE_LEN;
-    let rec = IrpTraceRec { kind, irp: irp as usize, thread: PsGetCurrentThread() as usize, ret };
+    let rec = IrpTraceRec {
+        kind,
+        irp: irp as usize,
+        thread: PsGetCurrentThread() as usize,
+        cpu: ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber() as usize,
+        ret,
+    };
     core::ptr::write_volatile(core::ptr::addr_of_mut!(IRP_TRACE[i]), rec);
 }
 
@@ -1559,8 +1573,8 @@ unsafe fn irp_trace_report(irp: PIRP) {
             _ => b"FREE    \0",
         };
         DbgPrint(
-            b"[IRPTRACE] %p #%u %s thread %p at %p %p %p %p %p %p\n\0".as_ptr(),
-            irp, n, what.as_ptr(), rec.thread,
+            b"[IRPTRACE] %p #%u %s thread %p cpu %u at %p %p %p %p %p %p\n\0".as_ptr(),
+            irp, n, what.as_ptr(), rec.thread, rec.cpu as u32,
             rec.ret[0], rec.ret[1], rec.ret[2], rec.ret[3], rec.ret[4], rec.ret[5],
         );
     }
