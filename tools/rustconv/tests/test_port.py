@@ -2674,6 +2674,30 @@ def test_a_fact_the_first_tu_cannot_evaluate_is_retried_in_the_next(tmp_path, mo
     assert asked == ["data.c", "joy.c"]  # refused in the first, answered by the next
 
 
+def test_a_fact_the_island_now_defines_is_not_probed_back_in(tmp_path, monkeypatch):
+    # vbscript: the stale pass dropped 12 VT_* facts the consensus block aliases to the
+    # island's VARENUM, and the switch-fact seed asked for them again -- re-written every run.
+    from rustconv import sdk_facts
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m/a.c").write_text("int b = VT_BOOL;\n")
+    prelude = tmp_path / "prelude.rs"
+    prelude.write_text(
+        port.prelude_resolve.render_facts({"VT_BOOL": ("i32", 11, "a.c")})
+        + "pub const VT_BOOL: VARENUM = VARENUM_VT_BOOL; // island enum\n"
+    )
+    asked: list[str] = []
+    monkeypatch.setattr(sdk_facts, "resolve", lambda repo, tu, names: asked.append(names))
+    monkeypatch.setattr(port, "_island_constants", lambda state: {"VT_BOOL"})
+    monkeypatch.setattr(port, "_own_object_macros", lambda state: set())
+    monkeypatch.setattr(port, "_known_types", lambda state: set())
+    state = {"tus": ["m/a.c"], "data_tus": [], "usermode": True}
+    port._resolve_facts(state, prelude, ["VT_BOOL"])
+    assert asked == []
+    assert prelude.read_text().count("pub const VT_BOOL") == 1
+
+
 def test_an_array_size_compare_against_a_widened_index_is_widened(tmp_path, monkeypatch):
     monkeypatch.setattr(port, "_crate_dir", lambda state: tmp_path)
     m = tmp_path / "src" / "d"
@@ -3452,6 +3476,61 @@ def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     assert "WARNING" not in capsys.readouterr().err
 
 
+def test_wine_debug_storage_takes_every_attribute_of_the_struct(tmp_path):
+    # vbscript_main.rs: derive_copy had put `#[derive(Copy, Clone)]` between `#[repr(C)]` and
+    # the struct, and the strip left both on the next item -- E0774 on a `pub const`.
+    rs = tmp_path / "m.rs"
+    rs.write_text(
+        "#[repr(C)]\n#[derive(Copy, Clone)]\npub struct __wine_debug_channel {\n"
+        "    pub flags: u8,\n}\n\npub const MIN_BLOCK_SIZE: i32 = 128;\n"
+    )
+    assert "__wine_debug_channel" in port._wine_debug_storage(rs)
+    assert rs.read_text().lstrip() == "pub const MIN_BLOCK_SIZE: i32 = 128;\n"
+
+
+def test_guid_storage_a_kept_c_file_defines_is_read_from_its_object(tmp_path, monkeypatch):
+    # vbscript: parser.tab.c stays C, and vbscript.h includes <initguid.h>, so its object
+    # defines CLSID_VBScript; the translated TUs' objects are not consulted.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    d = tmp_path / "build-amd64/dll/win32/vb/CMakeFiles/vb_shims.dir"
+    d.mkdir(parents=True)
+    (d / "parser.tab.c.obj").write_text("CLSID_VBScript\nparser_parse\n")
+    (d / "main.c.obj").write_text("CLSID_Translated\n")
+    (d / "vb.rc.obj").write_text("CLSID_Resource\n")
+    nm = tmp_path / ".build-tools/llvm-mingw/bin/x86_64-w64-mingw32-nm"
+    nm.parent.mkdir(parents=True)
+    # Fake nm: every line of the object is a defined read-only symbol.
+    nm.write_text('#!/bin/sh\nsed "s/^/00000000 R /" "$3"\n')
+    nm.chmod(0o755)
+    (tmp_path / "dll/win32/vb").mkdir(parents=True)
+    (tmp_path / "dll/win32/vb/CMakeLists.txt").write_text(
+        "add_library(vb_shims OBJECT main.c ${CMAKE_CURRENT_BINARY_DIR}/parser.tab.c)\n"
+    )
+    state = {"module_dir": "dll/win32/vb", "tus": ["dll/win32/vb/main.c"]}
+    assert port.kept_c_guid_symbols(state) == {"CLSID_VBScript"}
+
+
+def test_kept_c_guid_storage_refuses_without_a_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x/CMakeLists.txt").write_text("add_library(x OBJECT kept.c)\n")
+    with pytest.raises(port.PortError, match="build-amd64"):
+        port.kept_c_guid_symbols({"module_dir": "x", "tus": []})
+
+
+def test_kept_c_sources_are_the_cmake_files_the_port_does_not_translate(tmp_path, monkeypatch):
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    m = tmp_path / "dll/vb"
+    m.mkdir(parents=True)
+    (m / "CMakeLists.txt").write_text(
+        "add_library(vb_shims OBJECT\n    # lex.c  # replaced by Rust\n    main.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/parser.tab.c)\n"
+    )
+    state = {"module_dir": "dll/vb", "tus": ["dll/vb/main.c", "dll/vb/lex.c"]}
+    assert port.kept_c_sources(state) == ["parser.tab.c"]
+    assert port.kept_c_guid_symbols({**state, "tus": state["tus"] + ["x/parser.tab.c"]}) == set()
+
+
 def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatch):
     # vfw.h's `#define streamtypeVIDEO mmioFOURCC('v','i','d','s')`: integrate drops the
     # model's copy for clang to answer, so the UPPER_CASE test must not keep clang from it.
@@ -3486,6 +3565,9 @@ def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatc
     assert "streamtypeVIDEO" in prelude.read_text()
 
 
+
+
+
 def test_a_call_in_a_define_body_is_not_a_c_definition(tmp_path):
     """dbgeng: `#define EnumProcessModulesEx(a, ..) EnumProcessModules(a, ..)` made the
     definition scan run past the line to the next function's `{`, so resolve refused to
@@ -3497,7 +3579,6 @@ def test_a_call_in_a_define_body_is_not_a_c_definition(tmp_path):
         "static int helper(void)\n{\n    return EnumProcessModulesEx(0, 0, 0, 0, 0);\n}\n"
     )
     assert port._c_defined_names([tu]) == {"helper"}
-
 
 def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     """`port replay dbgeng --fix-cap 0` opened a deepseek-v4-pro run dir on a Haiku lane:
