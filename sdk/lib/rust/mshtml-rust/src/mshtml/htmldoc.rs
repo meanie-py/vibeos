@@ -857,7 +857,7 @@ unsafe extern "system" fn HTMLDocument_put_designMode(iface: *mut IHTMLDocument2
 
     WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
 
-    if strcmpiW(v, core::ptr::addr_of!(onW) as *const u16) != 0 {
+    if strcmpiW!(v, core::ptr::addr_of!(onW) as *const u16) != 0 {
         WINE_FIXME!("Unsupported arg %s\n", debugstr_w(v as *const WCHAR));
         return E_NOTIMPL;
     }
@@ -939,7 +939,7 @@ unsafe extern "system" fn HTMLDocument_get_plugins(
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn HTMLDocument_put_alinkColor(iface: *mut IHTMLDocument2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLDocument_put_alinkColor(iface: *mut IHTMLDocument2, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
     WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
@@ -1358,7 +1358,7 @@ unsafe extern "system" fn HTMLDocument_open(iface: *mut IHTMLDocument2, url: BST
     }
 
     if url.is_null()
-        || strcmpW(url as *const WCHAR, core::ptr::addr_of!(text_htmlW) as *const WCHAR) != 0
+        || strcmpW!(url as *const WCHAR, core::ptr::addr_of!(text_htmlW) as *const WCHAR) != 0
         || V_VT!(core::ptr::addr_of_mut!(name)) != (VT_ERROR as u16)
         || V_VT!(core::ptr::addr_of_mut!(features)) != (VT_ERROR as u16)
         || V_VT!(core::ptr::addr_of_mut!(replace)) != (VT_ERROR as u16)
@@ -1427,7 +1427,7 @@ unsafe extern "C" fn cmdid_from_string(str: *const WCHAR, cmdid: *mut OLECMDID) 
         < (::core::mem::size_of::<[C2RustUnnamed_19; 10]>() as usize)
             .wrapping_div(::core::mem::size_of::<C2RustUnnamed_19>() as usize)
     {
-        if strcmpiW(command_names[i as usize].name, str) == 0 {
+        if strcmpiW!(command_names[i as usize].name, str) == 0 {
             *cmdid = command_names[i as usize].id;
             return (TRUE) as BOOL;
         }
@@ -1491,7 +1491,7 @@ unsafe extern "system" fn HTMLDocument_queryCommandValue(
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn HTMLDocument_execCommand(iface: *mut IHTMLDocument2, cmdID: BSTR, showUI: VARIANT_BOOL, value: VARIANT, pfRet: *mut VARIANT_BOOL) -> HRESULT {
+unsafe extern "system" fn HTMLDocument_execCommand(iface: *mut IHTMLDocument2, cmdID: BSTR, showUI: VARIANT_BOOL, mut value: VARIANT, pfRet: *mut VARIANT_BOOL) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
     let mut cmdid: OLECMDID = 0 as OLECMDID;
     let mut ret: VARIANT = core::mem::zeroed();
@@ -1574,7 +1574,7 @@ unsafe extern "system" fn HTMLDocument_get_onhelp(
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn HTMLDocument_put_onclick(iface: *mut IHTMLDocument2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLDocument_put_onclick(iface: *mut IHTMLDocument2, mut v: VARIANT) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
 
     return set_doc_event(This, EVENTID_CLICK, core::ptr::addr_of_mut!(v));
@@ -1721,7 +1721,7 @@ unsafe extern "system" fn HTMLDocument_get_onreadystatechange(
     return get_doc_event(This, EVENTID_READYSTATECHANGE, p);
 }
 
-unsafe extern "system" fn HTMLDocument_put_onafterupdate(iface: *mut IHTMLDocument2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLDocument_put_onafterupdate(iface: *mut IHTMLDocument2, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
     FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
@@ -3310,7 +3310,7 @@ unsafe extern "system" fn HTMLDocument7_get_onblur(iface: *mut IHTMLDocument7, p
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn HTMLDocument7_put_oncanplay(iface: *mut IHTMLDocument7, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLDocument7_put_oncanplay(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
     WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return E_NOTIMPL;
@@ -3325,7 +3325,7 @@ unsafe extern "system" fn HTMLDocument7_get_oncanplay(
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn HTMLDocument7_put_oncanplaythrough(iface: *mut IHTMLDocument7, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLDocument7_put_oncanplaythrough(iface: *mut IHTMLDocument7, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument7(iface);
     WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;
@@ -3924,7 +3924,7 @@ unsafe extern "C" fn dispid_from_elem_name(
 
     i = 0 as ::core::ffi::c_uint;
     while i < (*This).elem_vars_cnt {
-        if strcmpW(name as LPCWSTR, *(*This).elem_vars.offset(i as isize) as LPCWSTR) == 0 {
+        if strcmpW!(name as LPCWSTR, *(*This).elem_vars.offset(i as isize) as LPCWSTR) == 0 {
             *dispid = (MSHTML_DISPID_CUSTOM_MIN as ::core::ffi::c_uint).wrapping_add(i) as DISPID;
             return S_OK as HRESULT;
         }
@@ -4032,7 +4032,7 @@ unsafe extern "system" fn DocDispatchEx_Invoke(
                 return E_INVALIDARG;
             }
             V_VT!(pVarResult) = VT_I4 as ::core::ffi::c_int as VARTYPE;
-            *V_I4(pVarResult) = (*(*This).window).readystate as LONG;
+            V_I4!(pVarResult) = (*(*This).window).readystate as LONG;
             return S_OK;
         }
         _ => {}
@@ -4084,7 +4084,7 @@ unsafe extern "system" fn DocDispatchEx_InvokeEx(
     {
         return IDispatchEx_InvokeEx(
             &raw mut (*(*This).window).base.IDispatchEx_iface,
-            DISPID_IHTMLWINDOW2_LOCATION,
+            (DISPID_IHTMLWINDOW2_LOCATION) as DISPID,
             lcid,
             wFlags,
             pdp,
@@ -5240,7 +5240,7 @@ pub static ProvideClassInfoVtbl: IProvideClassInfoVtbl = IProvideClassInfoVtbl {
     QueryInterface: Some(ProvideClassInfo_QueryInterface),
     AddRef: Some(ProvideClassInfo_AddRef),
     Release: Some(ProvideClassInfo_Release),
-    GetClassInfoA: Some(ProvideClassInfo_GetClassInfo),
+    GetClassInfo: Some(ProvideClassInfo_GetClassInfo),
 };
 
 /// htmldoc.c:4473 `static const NodeImplVtbl HTMLDocumentNodeImplVtbl`  (slot order: rust:types_amd64.rs)

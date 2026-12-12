@@ -83,18 +83,18 @@ pub unsafe extern "C" fn get_target_window(window: *mut HTMLOuterWindow, target_
 
     nsAString_GetData(target_str, core::ptr::addr_of_mut!(target));
 
-    if *target == 0 || strcmpiW(target, core::ptr::addr_of!(_selfW) as *const WCHAR) == 0 {
+    if *target == 0 || strcmpiW!(target, core::ptr::addr_of!(_selfW) as *const WCHAR) == 0 {
         IHTMLWindow2_AddRef(core::ptr::addr_of_mut!((*window).base.IHTMLWindow2_iface));
         return window;
     }
 
-    if strcmpiW(target, core::ptr::addr_of!(_topW) as *const WCHAR) == 0 {
+    if strcmpiW!(target, core::ptr::addr_of!(_topW) as *const WCHAR) == 0 {
         get_top_window(window, core::ptr::addr_of_mut!(top_window));
         IHTMLWindow2_AddRef(core::ptr::addr_of_mut!((*top_window).base.IHTMLWindow2_iface));
         return top_window;
     }
 
-    if strcmpiW(target, core::ptr::addr_of!(_parentW) as *const WCHAR) == 0 {
+    if strcmpiW!(target, core::ptr::addr_of!(_parentW) as *const WCHAR) == 0 {
         if (*window).parent.is_null() {
             WARN!("Window has no parent, treat as self\n");
             IHTMLWindow2_AddRef(core::ptr::addr_of_mut!((*window).base.IHTMLWindow2_iface));
@@ -282,7 +282,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_href(
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetHref((*This).nsanchor, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED!(nsres) {
+    if ((NS_FAILED!(nsres)) != 0) {
         return E_FAIL;
     }
 
@@ -351,7 +351,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_rel(iface: *mut IHTMLAnchorEleme
     nsAString_InitDepend(core::ptr::addr_of_mut!(nsstr), v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetRel((*This).nsanchor, core::ptr::addr_of_mut!(nsstr));
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
-    if NS_FAILED!(nsres) {
+    if ((NS_FAILED!(nsres)) != 0) {
         return E_FAIL;
     }
 
@@ -512,7 +512,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_port(
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl = __WINE_DBCL_FIXME;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             b"dll/win32/mshtml/htmlanchor.c\0"
                 as *const u8 as *const i8,
@@ -554,7 +554,7 @@ unsafe extern "system" fn HTMLAnchorElement_put_search(iface: *mut IHTMLAnchorEl
     nsAString_InitDepend(&raw mut nsstr, v as *const PRUnichar);
     nsres = nsIDOMHTMLAnchorElement_SetSearch((*This).nsanchor, &raw mut nsstr);
     nsAString_Finish(&raw mut nsstr);
-    if NS_FAILED!(nsres) {
+    if ((NS_FAILED!(nsres)) != 0) {
         return E_FAIL;
     }
 

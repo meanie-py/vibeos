@@ -312,7 +312,7 @@ unsafe extern "system" fn HTMLTextAreaElement_put_readOnly(iface: *mut IHTMLText
     let This: *mut HTMLTextAreaElement = impl_from_IHTMLTextAreaElement(iface);
     let mut nsres: nsresult;
 
-    nsres = nsIDOMHTMLTextAreaElement_SetReadOnly((*This).nstextarea, (v as i32 != VARIANT_FALSE) as i32 as cpp_bool);
+    nsres = nsIDOMHTMLTextAreaElement_SetReadOnly((*This).nstextarea, (v as i32 != (VARIANT_FALSE) as _) as i32 as cpp_bool);
     if NS_FAILED!(nsres) {
         ERR!("SetReadOnly failed: %08x\n", nsres);
         return E_FAIL;

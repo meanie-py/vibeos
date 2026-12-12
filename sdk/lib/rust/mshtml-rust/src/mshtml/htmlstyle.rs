@@ -1830,7 +1830,7 @@ unsafe extern "C" fn lookup_style_tbl(name: *const WCHAR) -> *const style_tbl_en
     while min <= max {
         i = (min + max) / 2;
 
-        c = strcmpW(style_tbl[i as usize].name, name);
+        c = strcmpW!(style_tbl[i as usize].name, name);
         if c == 0 {
             return (core::ptr::addr_of!(style_tbl) as *const style_tbl_entry_t).offset(i as isize);
         }
@@ -1848,18 +1848,18 @@ unsafe extern "C" fn lookup_style_tbl(name: *const WCHAR) -> *const style_tbl_en
 unsafe extern "C" fn fix_px_value(val: LPCWSTR) -> LPWSTR {
     let mut ptr: LPCWSTR = val;
     while *ptr != 0 {
-        while *ptr != 0 && isspaceW(*ptr) != 0 {
+        while *ptr != 0 && isspaceW!(*ptr) != 0 {
             ptr = ptr.add(1);
         }
         if *ptr == 0 {
             break;
         }
 
-        while *ptr != 0 && isdigitW(*ptr) != 0 {
+        while *ptr != 0 && isdigitW!(*ptr) != 0 {
             ptr = ptr.add(1);
         }
 
-        if *ptr == 0 || isspaceW(*ptr) != 0 {
+        if *ptr == 0 || isspaceW!(*ptr) != 0 {
             let mut ret: LPWSTR = core::ptr::null_mut();
             let mut p: LPWSTR = core::ptr::null_mut();
             let len: i32 = strlenW(val) as i32 + 1;
@@ -1879,7 +1879,7 @@ unsafe extern "C" fn fix_px_value(val: LPCWSTR) -> LPWSTR {
             let fresh19 = p;
             p = p.add(1);
             *fresh19 = 'x' as WCHAR;
-            strcpyW(p, ptr);
+            strcpyW!(p, ptr);
 
             TRACE!(
                 "fixed %s -> %s\n",
@@ -1889,7 +1889,7 @@ unsafe extern "C" fn fix_px_value(val: LPCWSTR) -> LPWSTR {
             return ret;
         }
 
-        while *ptr != 0 && isspaceW(*ptr) == 0 {
+        while *ptr != 0 && isspaceW!(*ptr) == 0 {
             ptr = ptr.add(1);
         }
     }
@@ -1903,7 +1903,7 @@ unsafe extern "C" fn fix_url_value(val: LPCWSTR) -> LPWSTR {
 
     static urlW: [u16; 4] = [0x0075u16, 0x0072, 0x006C, 0x0028];
 
-    if strncmpW(val, urlW.as_ptr(), core::mem::size_of::<[u16; 4]>() / core::mem::size_of::<WCHAR>()) != 0 || strchrW(val, '\\' as WCHAR).is_null() {
+    if strncmpW!(val, urlW.as_ptr(), core::mem::size_of::<[u16; 4]>() / core::mem::size_of::<WCHAR>()) != 0 || strchrW!(val, '\\' as WCHAR).is_null() {
         return core::ptr::null_mut();
     }
 
@@ -1986,7 +1986,7 @@ unsafe extern "C" fn var_to_styleval(
             return S_OK;
         }
         vt if vt == (VT_BSTR | VT_BYREF) => {
-            *ret = *V_BSTRREF(v) as *const WCHAR;
+            *ret = *V_BSTRREF!(v) as *const WCHAR;
             return S_OK;
         }
         VT_I4 => {
@@ -1997,19 +1997,19 @@ unsafe extern "C" fn var_to_styleval(
                 wsprintfW(
                     buf,
                     core::ptr::addr_of!(hex_formatW) as *const WCHAR,
-                    V_I4(v),
+                    V_I4!(v),
                 );
             } else if flags & ATTR_FIX_PX != 0 {
                 wsprintfW(
                     buf,
                     core::ptr::addr_of!(px_formatW) as *const WCHAR,
-                    V_I4(v),
+                    V_I4!(v),
                 );
             } else {
                 wsprintfW(
                     buf,
                     core::ptr::addr_of!(formatW) as *const WCHAR,
-                    V_I4(v),
+                    V_I4!(v),
                 );
             }
 
@@ -2089,7 +2089,7 @@ unsafe extern "C" fn nsstyle_to_bstr(val: *const WCHAR, flags: DWORD, p: *mut BS
 
         ptr = ret as *mut WCHAR;
         loop {
-            ptr = strchrW(ptr, ',' as WCHAR);
+            ptr = strchrW!(ptr, ',' as WCHAR);
             if ptr.is_null() {
                 break;
             }
@@ -2165,7 +2165,7 @@ pub unsafe extern "C" fn get_nsstyle_attr_var(nsstyle: *mut nsIDOMCSSStyleDeclar
             ptr = ptr.offset(1);
         }
 
-        while isdigitW(*ptr) != 0 {
+        while isdigitW!(*ptr) != 0 {
             let fresh = ptr;
             ptr = ptr.offset(1);
             i = i * 10 + (*fresh as INT - '0' as INT);
@@ -2211,7 +2211,7 @@ unsafe extern "C" fn check_style_attr_value(
     get_nsstyle_attr_nsval((*This).nsstyle, sid, core::ptr::addr_of_mut!(str_value));
 
     nsAString_GetData(core::ptr::addr_of_mut!(str_value), core::ptr::addr_of_mut!(value));
-    *p = if strcmpW(value, exval) != 0 {
+    *p = if strcmpW!(value, exval) != 0 {
         VARIANT_FALSE
     } else {
         VARIANT_TRUE
@@ -2266,9 +2266,9 @@ unsafe extern "C" fn get_nsstyle_pos(
         let mut value: *const PRUnichar = core::ptr::null::<PRUnichar>();
         nsAString_GetData(&raw mut str_value, &raw mut value);
         if !value.is_null() {
-            *p = strtolW(value as *const WCHAR, &raw mut ptr, 10) as f32;
+            *p = strtolW!(value as *const WCHAR, &raw mut ptr, 10) as f32;
 
-            if *ptr != 0 && strcmpW(ptr, core::ptr::addr_of!(pxW) as *const WCHAR) != 0 {
+            if *ptr != 0 && strcmpW!(ptr, core::ptr::addr_of!(pxW) as *const WCHAR) != 0 {
                 nsAString_Finish(&raw mut str_value);
                 WINE_FIXME!("only px values are currently supported\n");
                 hres = E_FAIL;
@@ -2297,19 +2297,19 @@ unsafe extern "C" fn get_nsstyle_pixel_val(This: *mut HTMLStyle, sid: styleid_t,
 
         nsAString_GetData(core::ptr::addr_of_mut!(str_value), core::ptr::addr_of_mut!(value));
         if !value.is_null() {
-            *p = strtolW(value, core::ptr::addr_of_mut!(ptr), 10);
+            *p = strtolW!(value, core::ptr::addr_of_mut!(ptr), 10);
 
             if *ptr == '.' as u16 {
                 /* Skip all digits. We have tests showing that we should not round the value. */
                 loop {
                     ptr = ptr.add(1);
-                    if !(isdigitW(*ptr) != 0) {
+                    if !(isdigitW!(*ptr) != 0) {
                         break;
                     }
                 }
             }
 
-            if *ptr != 0 && strcmpW(ptr, core::ptr::addr_of!(pxW) as *const WCHAR) != 0 {
+            if *ptr != 0 && strcmpW!(ptr, core::ptr::addr_of!(pxW) as *const WCHAR) != 0 {
                 nsAString_Finish(core::ptr::addr_of_mut!(str_value));
 
                 hres = E_NOTIMPL;
@@ -2334,15 +2334,15 @@ unsafe extern "C" fn is_valid_border_style(v: BSTR) -> BOOL {
     static styleOutset: [WCHAR; 7] = [0x006Fu16, 0x0075, 0x0074, 0x0073, 0x0065, 0x0074, 0x0000];
 
     if v.is_null()
-        || strcmpiW(v, core::ptr::addr_of!(styleNone) as *const WCHAR) == 0
-        || strcmpiW(v, core::ptr::addr_of!(styleDotted) as *const WCHAR) == 0
-        || strcmpiW(v, core::ptr::addr_of!(styleDashed) as *const WCHAR) == 0
-        || strcmpiW(v, core::ptr::addr_of!(styleSolid) as *const WCHAR) == 0
-        || strcmpiW(v, core::ptr::addr_of!(styleDouble) as *const WCHAR) == 0
-        || strcmpiW(v, core::ptr::addr_of!(styleGroove) as *const WCHAR) == 0
-        || strcmpiW(v, core::ptr::addr_of!(styleRidge) as *const WCHAR) == 0
-        || strcmpiW(v, core::ptr::addr_of!(styleInset) as *const WCHAR) == 0
-        || strcmpiW(v, core::ptr::addr_of!(styleOutset) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleNone) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleDotted) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleDashed) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleSolid) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleDouble) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleGroove) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleRidge) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleInset) as *const WCHAR) == 0
+        || strcmpiW!(v, core::ptr::addr_of!(styleOutset) as *const WCHAR) == 0
     {
         return (TRUE) as BOOL;
     }
@@ -2446,11 +2446,11 @@ unsafe extern "system" fn HTMLStyle_put_fontStyle(iface: *mut IHTMLStyle, v: BST
     static mut szOblique: [WCHAR; 8] = [0x006Fu16, 0x0062, 0x006C, 0x0069, 0x0071, 0x0075, 0x0065, 0x0000];
     WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(v as *const WCHAR));
     if v.is_null()
-        || strcmpiW(core::ptr::addr_of!(szNormal) as *const WCHAR, v as *const WCHAR)
+        || strcmpiW!(core::ptr::addr_of!(szNormal) as *const WCHAR, v as *const WCHAR)
             == 0
-        || strcmpiW(core::ptr::addr_of!(szItalic) as *const WCHAR, v as *const WCHAR)
+        || strcmpiW!(core::ptr::addr_of!(szItalic) as *const WCHAR, v as *const WCHAR)
             == 0
-        || strcmpiW(core::ptr::addr_of!(szOblique) as *const WCHAR, v as *const WCHAR)
+        || strcmpiW!(core::ptr::addr_of!(szOblique) as *const WCHAR, v as *const WCHAR)
             == 0
     {
         return set_nsstyle_attr(
@@ -2475,8 +2475,8 @@ unsafe extern "system" fn HTMLStyle_put_fontVariant(iface: *mut IHTMLStyle, v: B
 
     /* fontVariant can only be one of the follow values. */
     if v.is_null()
-        || strcmpiW(core::ptr::addr_of!(szNormal) as *const WCHAR, v as *const WCHAR) == 0
-        || strcmpiW(core::ptr::addr_of!(szCaps) as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(core::ptr::addr_of!(szNormal) as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(core::ptr::addr_of!(szCaps) as *const WCHAR, v as *const WCHAR) == 0
     {
         return set_nsstyle_attr((*This).nsstyle, STYLEID_FONT_VARIANT, v as *const WCHAR, 0);
     }
@@ -2512,19 +2512,19 @@ unsafe extern "system" fn HTMLStyle_put_fontWeight(iface: *mut IHTMLStyle, v: BS
     /* fontWeight can only be one of the following */
     if !v.is_null()
         && *v != 0
-        && strcmpiW(addr_of!(szNormal) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(styleBold) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(styleBolder) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(styleLighter) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style100) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style200) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style300) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style400) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style500) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style600) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style700) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style800) as *const WCHAR, v as *const WCHAR) != 0
-        && strcmpiW(addr_of!(style900) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(szNormal) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(styleBold) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(styleBolder) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(styleLighter) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style100) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style200) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style300) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style400) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style500) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style600) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style700) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style800) as *const WCHAR, v as *const WCHAR) != 0
+        && strcmpiW!(addr_of!(style900) as *const WCHAR, v as *const WCHAR) != 0
     {
         return E_INVALIDARG;
     }
@@ -2640,10 +2640,10 @@ unsafe extern "system" fn HTMLStyle_put_backgroundRepeat(iface: *mut IHTMLStyle,
 
     /* fontWeight can only be one of the following */
     if v.is_null()
-        || strcmpiW(core::ptr::addr_of!(styleRepeat) as *const WCHAR, v as *const WCHAR) == 0
-        || strcmpiW(core::ptr::addr_of!(styleNoRepeat) as *const WCHAR, v as *const WCHAR) == 0
-        || strcmpiW(core::ptr::addr_of!(styleRepeatX) as *const WCHAR, v as *const WCHAR) == 0
-        || strcmpiW(core::ptr::addr_of!(styleRepeatY) as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(core::ptr::addr_of!(styleRepeat) as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(core::ptr::addr_of!(styleNoRepeat) as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(core::ptr::addr_of!(styleRepeatX) as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(core::ptr::addr_of!(styleRepeatY) as *const WCHAR, v as *const WCHAR) == 0
     {
         return set_style_attr(This, STYLEID_BACKGROUND_REPEAT, v as LPCWSTR, 0);
     }
@@ -2721,7 +2721,7 @@ unsafe extern "system" fn HTMLStyle_put_backgroundPositionX(iface: *mut IHTMLSty
         let mut posy_len: DWORD = 0;
 
         nsAString_GetData(core::ptr::addr_of_mut!(pos_str), core::ptr::addr_of_mut!(pos));
-        posy = strchrW(pos, ' ' as WCHAR) as *const PRUnichar;
+        posy = strchrW!(pos, ' ' as WCHAR) as *const PRUnichar;
         if posy.is_null() {
             static zero_pxW: [WCHAR; 5] = [0x0020u16, 0x0030, 0x0070, 0x0078, 0x0000];
 
@@ -2781,7 +2781,7 @@ unsafe extern "system" fn HTMLStyle_get_backgroundPositionX(iface: *mut IHTMLSty
         let mut space: *const PRUnichar = core::ptr::null();
 
         nsAString_GetData(core::ptr::addr_of_mut!(pos_str), core::ptr::addr_of_mut!(pos));
-        space = strchrW(pos, ' ' as u16);
+        space = strchrW!(pos, ' ' as u16);
         if space.is_null() {
             WARN!("no space in %s\n", debugstr_w(pos));
             space = pos.add(strlenW(pos) as usize);
@@ -2802,7 +2802,7 @@ unsafe extern "system" fn HTMLStyle_get_backgroundPositionX(iface: *mut IHTMLSty
     }
 
     V_VT!(p) = (VT_BSTR as u16);
-    *V_BSTR!(p) = ret;
+    V_BSTR!(p) = ret;
     return S_OK;
 }
 unsafe extern "system" fn HTMLStyle_put_backgroundPositionY(mut iface: *mut IHTMLStyle, mut v: VARIANT) -> HRESULT {
@@ -2844,7 +2844,7 @@ unsafe extern "system" fn HTMLStyle_put_backgroundPositionY(mut iface: *mut IHTM
         let mut posx_len: DWORD = 0;
 
         nsAString_GetData(core::ptr::addr_of_mut!(pos_str), core::ptr::addr_of_mut!(pos));
-        space = strchrW(pos, ' ' as WCHAR);
+        space = strchrW!(pos, ' ' as WCHAR);
         if !space.is_null() {
             space = space.offset(1 as isize);
         } else {
@@ -2911,7 +2911,7 @@ unsafe extern "system" fn HTMLStyle_get_backgroundPositionY(mut iface: *mut IHTM
         let mut posy: *const PRUnichar = core::ptr::null();
 
         nsAString_GetData(core::ptr::addr_of_mut!(pos_str), core::ptr::addr_of_mut!(pos));
-        posy = strchrW(pos, ' ' as u16);
+        posy = strchrW!(pos, ' ' as u16);
         if !posy.is_null() {
             ret = SysAllocString(posy.offset(1 as isize));
             if ret.is_null() {
@@ -2980,9 +2980,9 @@ unsafe extern "system" fn HTMLStyle_put_textDecoration(iface: *mut IHTMLStyle, v
     let mut This: *mut HTMLStyle = impl_from_IHTMLStyle(iface);
 
     /* textDecoration can only be one of the following */
-    if v.is_null() || strcmpiW(&raw const styleNone as *const WCHAR, v as LPCWSTR) == 0 || strcmpiW(&raw const valUnderline as *const WCHAR, v as LPCWSTR) == 0 ||
-             strcmpiW(&raw const valOverline as *const WCHAR, v as LPCWSTR) == 0 || strcmpiW(&raw const valLineThrough as *const WCHAR, v as LPCWSTR) == 0 ||
-             strcmpiW(&raw const valBlink as *const WCHAR, v as LPCWSTR) == 0
+    if v.is_null() || strcmpiW!(&raw const styleNone as *const WCHAR, v as LPCWSTR) == 0 || strcmpiW!(&raw const valUnderline as *const WCHAR, v as LPCWSTR) == 0 ||
+             strcmpiW!(&raw const valOverline as *const WCHAR, v as LPCWSTR) == 0 || strcmpiW!(&raw const valLineThrough as *const WCHAR, v as LPCWSTR) == 0 ||
+             strcmpiW!(&raw const valBlink as *const WCHAR, v as LPCWSTR) == 0
     {
         return set_style_attr(This, STYLEID_TEXT_DECORATION, v as LPCWSTR, 0);
     }
@@ -3648,7 +3648,7 @@ unsafe extern "system" fn HTMLStyle_put_borderStyle(iface: *mut IHTMLStyle, v: B
         if *v.offset(i as isize) == (' ' as u16) {
             pstyle = SysAllocStringLen(v.offset(last as isize) as *mut OLECHAR, (i - last) as u32);
             if !(is_valid_border_style(pstyle) != 0
-                || strcmpiW(styleWindowInset.as_ptr(), pstyle) == 0)
+                || strcmpiW!(styleWindowInset.as_ptr(), pstyle) == 0)
             {
                 WARN!("1. Invalid style (%s)\n", debugstr_w(pstyle as *const WCHAR));
                 hres = E_INVALIDARG;
@@ -3662,7 +3662,7 @@ unsafe extern "system" fn HTMLStyle_put_borderStyle(iface: *mut IHTMLStyle, v: B
     if hres == S_OK {
         pstyle = SysAllocStringLen(v.offset(last as isize) as *mut OLECHAR, (i - last) as u32);
         if !(is_valid_border_style(pstyle) != 0
-            || strcmpiW(styleWindowInset.as_ptr(), pstyle) == 0)
+            || strcmpiW!(styleWindowInset.as_ptr(), pstyle) == 0)
         {
             WARN!("2. Invalid style (%s)\n", debugstr_w(pstyle as *const WCHAR));
             hres = E_INVALIDARG;
@@ -3880,7 +3880,7 @@ unsafe extern "system" fn HTMLStyle_get_listStylePosition(
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             b"dll/win32/mshtml/htmlstyle.c\0"
                 as *const u8 as *const ::core::ffi::c_char,
@@ -3992,10 +3992,10 @@ unsafe extern "system" fn HTMLStyle_put_overflow(iface: *mut IHTMLStyle, v: BSTR
     /* overflow can only be one of the follow values. */
     if v.is_null()
         || *v == 0
-        || strcmpiW(&raw const szVisible as *const WCHAR, v as *const WCHAR) == 0
-        || strcmpiW(&raw const szScroll as *const WCHAR, v as *const WCHAR) == 0
-        || strcmpiW(&raw const szHidden as *const WCHAR, v as *const WCHAR) == 0
-        || strcmpiW(&raw const szAuto as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(&raw const szVisible as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(&raw const szScroll as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(&raw const szHidden as *const WCHAR, v as *const WCHAR) == 0
+        || strcmpiW!(&raw const szAuto as *const WCHAR, v as *const WCHAR) == 0
     {
         return set_nsstyle_attr(
             (*This).nsstyle,
@@ -4231,7 +4231,7 @@ unsafe extern "system" fn HTMLStyle_get_cursor(mut iface: *mut IHTMLStyle, mut p
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             b"dll/win32/mshtml/htmlstyle.c\0"
                 as *const u8 as *const i8,
@@ -4297,7 +4297,7 @@ unsafe extern "C" fn update_filter(This: *mut HTMLStyle) {
     }
 
     while 1 != 0 {
-        while isspaceW(*ptr) != 0 {
+        while isspaceW!(*ptr) != 0 {
             ptr = ptr.add(1);
         }
         if *ptr == 0 {
@@ -4305,7 +4305,7 @@ unsafe extern "C" fn update_filter(This: *mut HTMLStyle) {
         }
 
         ptr2 = ptr;
-        while isalnumW(*ptr) != 0 {
+        while isalnumW!(*ptr) != 0 {
             ptr = ptr.add(1);
         }
         if ptr == ptr2 {
@@ -4329,7 +4329,7 @@ unsafe extern "C" fn update_filter(This: *mut HTMLStyle) {
 
             ptr = ptr.add(1);
             loop {
-                while isspaceW(*ptr) != 0 {
+                while isspaceW!(*ptr) != 0 {
                     ptr = ptr.add(1);
                 }
 
@@ -4356,7 +4356,7 @@ unsafe extern "C" fn update_filter(This: *mut HTMLStyle) {
 
                     ptr2 = ptr2.add(core::mem::size_of::<[WCHAR; 8]>() / core::mem::size_of::<WCHAR>());
 
-                    while isdigitW(*ptr2) != 0 {
+                    while isdigitW!(*ptr2) != 0 {
                         let fresh = ptr2;
                         ptr2 = ptr2.add(1);
                         fval = fval * 10.0f32 + (((*fresh as i32) - ('0' as i32)) as f32);
@@ -4365,7 +4365,7 @@ unsafe extern "C" fn update_filter(This: *mut HTMLStyle) {
                     if *ptr2 as i32 == '.' as i32 {
                         loop {
                             ptr2 = ptr2.add(1);
-                            if !(isdigitW(*ptr2) != 0) {
+                            if !(isdigitW!(*ptr2) != 0) {
                                 break;
                             }
                             let fresh = ptr2;
@@ -4393,7 +4393,7 @@ unsafe extern "C" fn update_filter(This: *mut HTMLStyle) {
                 break;
             }
         } else {
-            ptr = strchrW(ptr, ')' as WCHAR) as *const WCHAR;
+            ptr = strchrW!(ptr, ')' as WCHAR) as *const WCHAR;
             if ptr.is_null() {
                 break;
             }

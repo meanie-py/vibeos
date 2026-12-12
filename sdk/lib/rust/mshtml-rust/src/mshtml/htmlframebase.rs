@@ -362,7 +362,7 @@ unsafe extern "system" fn HTMLFrameBase_get_marginWidth(iface: *mut IHTMLFrameBa
         if *str != 0 {
             let mut ret: BSTR = core::ptr::null_mut();
 
-            end = strstrW(str, &raw const pxW as *const WCHAR);
+            end = strstrW!(str, &raw const pxW as *const WCHAR);
             if end.is_null() {
                 end = str.offset(strlenW(str) as isize);
             }
@@ -386,7 +386,7 @@ unsafe extern "system" fn HTMLFrameBase_get_marginWidth(iface: *mut IHTMLFrameBa
     return hres;
 }
 
-unsafe extern "system" fn HTMLFrameBase_put_marginHeight(iface: *mut IHTMLFrameBase, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLFrameBase_put_marginHeight(iface: *mut IHTMLFrameBase, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase(iface);
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult;
@@ -429,7 +429,7 @@ unsafe extern "system" fn HTMLFrameBase_get_marginHeight(
         nsAString_GetData(&raw mut nsstr, &raw mut str);
         if *str != 0 {
             let mut ret: BSTR = core::ptr::null_mut();
-            end = strstrW(str, &raw const pxW as *const PRUnichar);
+            end = strstrW!(str, &raw const pxW as *const PRUnichar);
             if end.is_null() {
                 end = str.offset(strlenW(str) as isize);
             }
@@ -472,9 +472,9 @@ unsafe extern "system" fn HTMLFrameBase_put_scrolling(
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
 
-    if !(strcmpiW(v as *const WCHAR, core::ptr::addr_of!(yesW) as *const WCHAR) == 0
-        || strcmpiW(v as *const WCHAR, core::ptr::addr_of!(noW) as *const WCHAR) == 0
-        || strcmpiW(v as *const WCHAR, core::ptr::addr_of!(autoW) as *const WCHAR) == 0)
+    if !(strcmpiW!(v as *const WCHAR, core::ptr::addr_of!(yesW) as *const WCHAR) == 0
+        || strcmpiW!(v as *const WCHAR, core::ptr::addr_of!(noW) as *const WCHAR) == 0
+        || strcmpiW!(v as *const WCHAR, core::ptr::addr_of!(autoW) as *const WCHAR) == 0)
     {
         return E_INVALIDARG;
     }
@@ -619,7 +619,7 @@ unsafe extern "system" fn HTMLFrameBase2_get_contentWindow(iface: *mut IHTMLFram
     return S_OK;
 }
 
-unsafe extern "system" fn HTMLFrameBase2_put_onload(iface: *mut IHTMLFrameBase2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLFrameBase2_put_onload(iface: *mut IHTMLFrameBase2, mut v: VARIANT) -> HRESULT {
     let This: *mut HTMLFrameBase = impl_from_IHTMLFrameBase2(iface);
     return set_node_event(core::ptr::addr_of_mut!((*This).element.node), EVENTID_LOAD, core::ptr::addr_of_mut!(v));
 }

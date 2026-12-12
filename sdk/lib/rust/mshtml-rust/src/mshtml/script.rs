@@ -264,7 +264,7 @@ unsafe extern "C" fn init_script_engine(script_host: *mut ScriptHost) -> BOOL {
         WARN!("Could not get IActiveScriptParseProcedure iface: %08x\n", hres);
     }
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn release_script_engine(mut This: *mut ScriptHost) {
@@ -391,7 +391,7 @@ unsafe extern "system" fn ActiveScriptSite_GetItemInfo(iface: *mut IActiveScript
         return E_NOTIMPL;
     }
     *ppiunkItem = core::ptr::null_mut();
-    if strcmpW(pstrName, core::ptr::addr_of!(windowW) as *const WCHAR) != 0 {
+    if strcmpW!(pstrName, core::ptr::addr_of!(windowW) as *const WCHAR) != 0 {
         return DISP_E_MEMBERNOTFOUND;
     }
     if (*This).window.is_null() {
@@ -1202,9 +1202,9 @@ unsafe extern "C" fn get_guid_from_type(type_: LPCWSTR, guid: *mut GUID) -> BOOL
 ];
 
     /* FIXME: Handle more types */
-    if strcmpiW(type_, text_javascriptW.as_ptr()) == 0 || strcmpiW(type_, text_jscriptW.as_ptr()) == 0 {
+    if strcmpiW!(type_, text_javascriptW.as_ptr()) == 0 || strcmpiW!(type_, text_jscriptW.as_ptr()) == 0 {
         *guid = CLSID_JScript;
-    } else if strcmpiW(type_, text_vbscriptW.as_ptr()) == 0 {
+    } else if strcmpiW!(type_, text_vbscriptW.as_ptr()) == 0 {
         *guid = CLSID_VBScript;
     } else {
         WINE_FIXME!("Unknown type %s\n", debugstr_w(type_ as *const WCHAR));
@@ -1342,7 +1342,7 @@ pub unsafe extern "C" fn script_parse_event(window: *mut HTMLInnerWindow, text: 
     static delimiterW: [u16; 2] = [0x0022u16, 0x0000];
 
     ptr = text;
-    while isalnumW(*ptr) != 0 {
+    while isalnumW!(*ptr) != 0 {
         ptr = ptr.add(1);
     }
     if *ptr == ':' as WCHAR {
@@ -1506,10 +1506,10 @@ unsafe extern "C" fn find_event_target(doc: *mut HTMLDocumentNode, script_elem: 
     nsAString_GetData(&raw mut target_id_str, &raw mut target_id);
     if *target_id == 0 {
         FIXME!("Empty for attribute\n");
-    } else if strcmpW(target_id, &raw const documentW as *const u16) == 0 {
+    } else if strcmpW!(target_id, &raw const documentW as *const u16) == 0 {
         event_target = &raw mut (*doc).node.event_target;
         htmldoc_addref(&raw mut (*doc).basedoc);
-    } else if strcmpW(target_id, &raw const windowW as *const u16) == 0 {
+    } else if strcmpW!(target_id, &raw const windowW as *const u16) == 0 {
         if !(*doc).window.is_null() {
             event_target = &raw mut (*(*doc).window).event_target;
             IDispatchEx_AddRef(&raw mut (*event_target).dispex.IDispatchEx_iface);
@@ -1533,7 +1533,7 @@ unsafe extern "C" fn parse_event_str(mut event: *mut WCHAR, mut args: *mut *cons
     TRACE!("%s\n", debugstr_w(event));
 
     ptr = event;
-    while isalnumW(*ptr) != 0 {
+    while isalnumW!(*ptr) != 0 {
         ptr = ptr.add(1);
     }
     if *ptr == 0 {
@@ -1549,7 +1549,7 @@ unsafe extern "C" fn parse_event_str(mut event: *mut WCHAR, mut args: *mut *cons
     ptr = ptr.add(1);
     *fresh15 = 0;
     *args = ptr as *const WCHAR;
-    while isalnumW(*ptr) != 0 || isspaceW(*ptr) != 0 || *ptr == ',' as WCHAR {
+    while isalnumW!(*ptr) != 0 || isspaceW!(*ptr) != 0 || *ptr == ',' as WCHAR {
         ptr = ptr.add(1);
     }
 

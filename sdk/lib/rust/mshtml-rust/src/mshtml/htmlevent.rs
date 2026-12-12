@@ -1102,7 +1102,7 @@ pub unsafe extern "C" fn str_to_eid(str: LPCWSTR) -> eventid_t {
         < (core::mem::size_of_val(&event_info)
             / core::mem::size_of_val(&event_info[0 as usize]))
     {
-        if strcmpW(event_info[i as usize].name, str) == 0 {
+        if strcmpW!(event_info[i as usize].name, str) == 0 {
             return i as eventid_t;
         }
         i += 1;
@@ -1117,7 +1117,7 @@ unsafe extern "C" fn attr_to_eid(str: LPCWSTR) -> eventid_t {
         < (core::mem::size_of::<[event_info_t; 30]>()
             / core::mem::size_of_val(&event_info[0]))
     {
-        if strcmpW(event_info[i as usize].attr_name, str) == 0 {
+        if strcmpW!(event_info[i as usize].attr_name, str) == 0 {
             return i as eventid_t;
         }
         i += 1;
@@ -1380,7 +1380,7 @@ unsafe extern "system" fn HTMLEventObj_put_returnValue(iface: *mut IHTMLEventObj
     }
 
     (*This).return_value = v;
-    if V_BOOL(core::ptr::addr_of_mut!(v)) == 0 {
+    if V_BOOL!(core::ptr::addr_of_mut!(v)) == 0 {
         (*This).prevent_default = (TRUE as i32);
     }
     return S_OK;
@@ -1811,7 +1811,7 @@ unsafe extern "C" fn call_disp_func(
             dispex,
             0,
             GetUserDefaultLCID(),
-            DISPATCH_METHOD,
+            (DISPATCH_METHOD) as WORD,
             dp,
             retv,
             core::ptr::addr_of_mut!(ei),
@@ -1825,7 +1825,7 @@ unsafe extern "C" fn call_disp_func(
             0,
             core::ptr::addr_of!(IID_NULL),
             GetUserDefaultLCID(),
-            DISPATCH_METHOD,
+            (DISPATCH_METHOD) as WORD,
             dp,
             retv,
             core::ptr::addr_of_mut!(ei),
@@ -1853,7 +1853,7 @@ unsafe extern "C" fn call_cp_func(
 
     if !event_obj.is_null() {
         V_VT!(&raw mut event_arg) = VT_DISPATCH as VARTYPE;
-        *V_DISPATCH(&raw mut event_arg) = &raw mut (*event_obj).IHTMLEventObj_iface as *mut IDispatch;
+        V_DISPATCH!(&raw mut event_arg) = &raw mut (*event_obj).IHTMLEventObj_iface as *mut IDispatch;
         dp.rgvarg = &raw mut event_arg as *mut VARIANTARG;
         dp.cArgs = 1 as UINT;
     }
@@ -1915,7 +1915,7 @@ unsafe extern "C" fn is_cp_event(mut data: *mut cp_static_data_t, mut dispid: DI
     return (FALSE) as BOOL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn call_event_handlers(doc: *mut HTMLDocumentNode, event_obj: *mut HTMLEventObj, event_target: *mut EventTarget, cp_container: *mut ConnectionPointContainer, eid: eventid_t, this_obj: *mut IDispatch) {
+pub unsafe extern "C" fn call_event_handlers(doc: *mut HTMLDocumentNode, event_obj: *mut HTMLEventObj, event_target: *mut EventTarget, mut cp_container: *mut ConnectionPointContainer, eid: eventid_t, this_obj: *mut IDispatch) {
     let data: *mut event_target_t = get_event_target_data(event_target, (FALSE) as BOOL);
     let cancelable: BOOL = (event_info[eid as usize].flags & EVENT_CANCELABLE) as BOOL;
     let mut v: VARIANT = core::mem::zeroed();
@@ -2353,11 +2353,11 @@ pub unsafe extern "C" fn dispatch_event(
             return E_NOTIMPL;
         }
 
-        if !V_DISPATCH(event_var).is_null() {
+        if !V_DISPATCH!(event_var).is_null() {
             let mut event_iface: *mut IHTMLEventObj = core::ptr::null_mut();
 
             hres = IDispatch_QueryInterface(
-                V_DISPATCH(event_var),
+                V_DISPATCH!(event_var),
                 core::ptr::addr_of!(IID_IHTMLEventObj),
                 core::ptr::addr_of_mut!(event_iface) as *mut *mut core::ffi::c_void,
             );
@@ -2565,7 +2565,7 @@ pub unsafe extern "C" fn set_event_handler(event_target: *mut EventTarget, eid: 
             return S_OK;
         }
         VT_DISPATCH => {
-            return set_event_handler_disp(event_target, eid, V_DISPATCH(var));
+            return set_event_handler_disp(event_target, eid, V_DISPATCH!(var));
         }
         VT_BSTR => {
             let mut v: *mut VARIANT = core::ptr::null_mut();

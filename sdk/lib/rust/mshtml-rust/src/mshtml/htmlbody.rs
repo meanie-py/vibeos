@@ -355,7 +355,7 @@ unsafe extern "C" fn loose_hex_to_rgb(mut hex: *const WCHAR) -> ::core::ffi::c_i
         return 0;
     }
 
-    dpc = min(
+    dpc = min!(
         len / 3
             + (if len % 3 != 0 {
                 1
@@ -389,7 +389,7 @@ pub unsafe extern "C" fn nscolor_to_str(color: LPCWSTR, ret: *mut BSTR) -> HRESU
             < (core::mem::size_of_val(&keyword_table)
                 / core::mem::size_of_val(&keyword_table[0]))
         {
-            if strcmpiW(color, keyword_table[i as usize].keyword) == 0 {
+            if strcmpiW!(color, keyword_table[i as usize].keyword) == 0 {
                 rgb = keyword_table[i as usize].rgb as i32;
             }
             i = i.wrapping_add(1);
@@ -429,7 +429,7 @@ pub unsafe extern "C" fn variant_to_nscolor(v: *const VARIANT, nsstr: *mut nsASt
             wsprintfW(
                 core::ptr::addr_of_mut!(buf) as LPWSTR,
                 core::ptr::addr_of!(formatW) as LPCWSTR,
-                V_I4(v),
+                V_I4!(v),
             );
             nsAString_Init(nsstr, core::ptr::addr_of_mut!(buf) as *mut PRUnichar);
             return (TRUE) as BOOL;
@@ -456,7 +456,7 @@ unsafe extern "C" fn return_nscolor(nsres: nsresult, nsstr: *mut nsAString, p: *
 
     if *color as i32 == '#' as i32 {
         (*p).n1.n2.vt = VT_I4 as VARTYPE;
-        (*p).n1.n2.n3.lVal = strtolW(color.offset(1 as isize), core::ptr::null_mut(), 16) as LONG;
+        (*p).n1.n2.n3.lVal = strtolW!(color.offset(1 as isize), core::ptr::null_mut(), 16) as LONG;
     } else {
         (*p).n1.n2.vt = VT_BSTR as VARTYPE;
         (*p).n1.n2.n3.bstrVal = SysAllocString(color as *const OLECHAR);
@@ -897,11 +897,11 @@ unsafe extern "system" fn HTMLBodyElement_put_scroll(iface: *mut IHTMLBodyElemen
     static mut val: *const WCHAR = core::ptr::null();
 
     /* Emulate with CSS visibility attribute */
-    if strcmpW(v as *const WCHAR, core::ptr::addr_of!(yesW) as *const WCHAR) == 0 {
+    if strcmpW!(v as *const WCHAR, core::ptr::addr_of!(yesW) as *const WCHAR) == 0 {
         val = core::ptr::addr_of!(scrollW) as *const WCHAR;
-    } else if strcmpW(v as *const WCHAR, core::ptr::addr_of!(autoW) as *const WCHAR) == 0 {
+    } else if strcmpW!(v as *const WCHAR, core::ptr::addr_of!(autoW) as *const WCHAR) == 0 {
         val = core::ptr::addr_of!(visibleW) as *const WCHAR;
-    } else if strcmpW(v as *const WCHAR, core::ptr::addr_of!(noW) as *const WCHAR) == 0 {
+    } else if strcmpW!(v as *const WCHAR, core::ptr::addr_of!(noW) as *const WCHAR) == 0 {
         val = core::ptr::addr_of!(hiddenW) as *const WCHAR;
     } else {
         WARN!("Invalid argument %s\n", debugstr_w(v as *const WCHAR));
@@ -934,13 +934,13 @@ unsafe extern "system" fn HTMLBodyElement_get_scroll(iface: *mut IHTMLBodyElemen
     if overflow.is_null() || *overflow == 0 {
         *p = core::ptr::null_mut();
         hres = S_OK;
-    } else if strcmpW(overflow as *const WCHAR, core::ptr::addr_of!(visibleW) as *const WCHAR) == 0
-        || strcmpW(overflow as *const WCHAR, core::ptr::addr_of!(autoW) as *const WCHAR) == 0
+    } else if strcmpW!(overflow as *const WCHAR, core::ptr::addr_of!(visibleW) as *const WCHAR) == 0
+        || strcmpW!(overflow as *const WCHAR, core::ptr::addr_of!(autoW) as *const WCHAR) == 0
     {
         ret = core::ptr::addr_of!(autoW) as *const WCHAR;
-    } else if strcmpW(overflow as *const WCHAR, core::ptr::addr_of!(scrollW) as *const WCHAR) == 0 {
+    } else if strcmpW!(overflow as *const WCHAR, core::ptr::addr_of!(scrollW) as *const WCHAR) == 0 {
         ret = core::ptr::addr_of!(yesW) as *const WCHAR;
-    } else if strcmpW(overflow as *const WCHAR, core::ptr::addr_of!(hiddenW) as *const WCHAR) == 0 {
+    } else if strcmpW!(overflow as *const WCHAR, core::ptr::addr_of!(hiddenW) as *const WCHAR) == 0 {
         ret = core::ptr::addr_of!(noW) as *const WCHAR;
     } else {
         *p = core::ptr::null_mut();

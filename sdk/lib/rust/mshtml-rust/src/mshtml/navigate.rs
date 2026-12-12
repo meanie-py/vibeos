@@ -101,10 +101,10 @@ unsafe extern "system" fn nsInputStream_QueryInterface(
 
     *result = core::ptr::null_mut();
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_nsISupports), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_nsISupports), riid) != false {
         TRACE!("(%p)->(IID_nsISupports %p)\n", This, result);
         *result = core::ptr::addr_of_mut!((*This).nsIInputStream_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_nsIInputStream), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_nsIInputStream), riid) != false {
         TRACE!("(%p)->(IID_nsIInputStream %p)\n", This, result);
         *result = core::ptr::addr_of_mut!((*This).nsIInputStream_iface) as *mut core::ffi::c_void;
     }
@@ -210,7 +210,7 @@ unsafe extern "system" fn nsInputStream_ReadSegments(
         aCount = (*This).buf_size;
     }
 
-    nsres = aWriter(
+    nsres = (aWriter.unwrap_unchecked())(
         &raw mut (*This).nsIInputStream_iface,
         aClousure,
         &raw mut (*This).buf as *mut ::core::ffi::c_char,
@@ -270,41 +270,41 @@ unsafe extern "system" fn BindStatusCallback_QueryInterface(
 ) -> HRESULT {
     let mut This: *mut BSCallback = impl_from_IBindStatusCallback(iface);
     *ppv = core::ptr::null_mut();
-    if IsEqualGUID!(&raw const IID_IUnknown as *const ::core::ffi::c_void, riid as *const ::core::ffi::c_void) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown as *const ::core::ffi::c_void, riid as *const ::core::ffi::c_void) != false {
         WINE_TRACE!("(%p)->(IID_IUnknown, %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IBindStatusCallback_iface) as *mut ::core::ffi::c_void;
     } else if IsEqualGUID!(
         &raw const IID_IBindStatusCallback as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
-    ) != 0
+    ) != false
     {
         WINE_TRACE!("(%p)->(IID_IBindStatusCallback, %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IBindStatusCallback_iface) as *mut ::core::ffi::c_void;
     } else if IsEqualGUID!(
         &raw const IID_IServiceProvider as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
-    ) != 0
+    ) != false
     {
         WINE_TRACE!("(%p)->(IID_IServiceProvider %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IServiceProvider_iface) as *mut ::core::ffi::c_void;
     } else if IsEqualGUID!(
         &raw const IID_IHttpNegotiate as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
-    ) != 0
+    ) != false
     {
         WINE_TRACE!("(%p)->(IID_IHttpNegotiate %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHttpNegotiate2_iface) as *mut ::core::ffi::c_void;
     } else if IsEqualGUID!(
         &raw const IID_IHttpNegotiate2 as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
-    ) != 0
+    ) != false
     {
         WINE_TRACE!("(%p)->(IID_IHttpNegotiate2 %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IHttpNegotiate2_iface) as *mut ::core::ffi::c_void;
     } else if IsEqualGUID!(
         &raw const IID_IInternetBindInfo as *const ::core::ffi::c_void,
         riid as *const ::core::ffi::c_void,
-    ) != 0
+    ) != false
     {
         WINE_TRACE!("(%p)->(IID_IInternetBindInfo %p)\n", This, ppv);
         *ppv = core::ptr::addr_of_mut!((*This).IInternetBindInfo_iface) as *mut ::core::ffi::c_void;
@@ -438,7 +438,7 @@ unsafe extern "system" fn BindStatusCallback_GetBindInfo(
             return hres;
         }
 
-        (*This).bindinfo_ready = TRUE;
+        (*This).bindinfo_ready = (TRUE as i32);
     }
 
     *grfBINDF = (*This).bindf;
@@ -470,7 +470,7 @@ unsafe extern "system" fn BindStatusCallback_GetBindInfo(
 unsafe extern "system" fn BindStatusCallback_OnDataAvailable(iface: *mut IBindStatusCallback, grfBSCF: DWORD, dwSize: DWORD, pformatetc: *mut FORMATETC, pstgmed: *mut STGMEDIUM) -> HRESULT {
     let This: *mut BSCallback = impl_from_IBindStatusCallback(iface);
 
-    return ((*(*This).vtbl).read_data)(This, (*pstgmed).u.pstm);
+    return (((*(*This).vtbl).read_data).unwrap_unchecked())(This, (*pstgmed).u.pstm);
 }
 
 unsafe extern "system" fn BindStatusCallback_OnObjectAvailable(iface: *mut IBindStatusCallback, riid: *const IID, punk: *mut IUnknown) -> HRESULT {
@@ -529,7 +529,7 @@ unsafe extern "system" fn HttpNegotiate_BeginningTransaction(
             + 1)
             * (core::mem::size_of::<WCHAR>() as DWORD);
 
-        *pszAdditionalHeaders = CoTaskMemAlloc(size as usize) as LPWSTR;
+        *pszAdditionalHeaders = CoTaskMemAlloc((size) as SIZE_T) as LPWSTR;
         if (*pszAdditionalHeaders).is_null() {
             return E_OUTOFMEMORY;
         }
@@ -656,7 +656,7 @@ unsafe extern "system" fn BSCServiceProvider_QueryService(
     let This: *mut BSCallback = impl_from_IServiceProvider(iface);
 
     if !(*This).window.is_null()
-        && IsEqualGUID!(guidService, core::ptr::addr_of!(IID_IWindowForBindingUI)) != 0
+        && IsEqualGUID!(guidService, core::ptr::addr_of!(IID_IWindowForBindingUI)) != false
     {
         return IServiceProvider_QueryService(
             core::ptr::addr_of_mut!((*(*This).window).base.IServiceProvider_iface),
@@ -745,19 +745,19 @@ unsafe extern "C" fn parse_content_type(This: *mut nsChannelBSC, value: *const W
 
     static charsetW: [WCHAR; 8] = [0x0063u16, 0x0068, 0x0061, 0x0072, 0x0073, 0x0065, 0x0074, 0x003D];
 
-    ptr = strchrW(value, ';' as WCHAR);
+    ptr = strchrW!(value, ';' as WCHAR);
     if ptr.is_null() {
         return;
     }
 
     ptr = ptr.add(1);
-    while *ptr != 0 && isspaceW(*ptr) != 0 {
+    while *ptr != 0 && isspaceW!(*ptr) != 0 {
         ptr = ptr.add(1);
     }
 
     len = strlenW(value);
     if ptr.add(core::mem::size_of::<[WCHAR; 8]>() / core::mem::size_of::<WCHAR>()) < value.add(len)
-        && memicmpW(
+        && memicmpW!(
             ptr,
             core::ptr::addr_of!(charsetW) as *const WCHAR,
             core::mem::size_of::<[WCHAR; 8]>() / core::mem::size_of::<WCHAR>(),
@@ -903,7 +903,7 @@ unsafe extern "C" fn process_response_headers(This: *mut nsChannelBSC, headers: 
     iter = ((*(*This).nschannel).response_headers.next as *mut u8)
         .sub(core::mem::offset_of!(http_header_t, entry)) as *mut http_header_t;
     while core::ptr::addr_of_mut!((*iter).entry) != head {
-        if strcmpiW((*iter).header, core::ptr::addr_of!(content_typeW) as *const WCHAR) == 0 {
+        if strcmpiW!((*iter).header, core::ptr::addr_of!(content_typeW) as *const WCHAR) == 0 {
             parse_content_type(This, (*iter).data);
         }
         iter = ((*iter).entry.next as *mut u8)
@@ -948,7 +948,7 @@ unsafe extern "C" fn query_http_info(This: *mut nsChannelBSC, wininet_info: *mut
         return;
     }
 
-    ptr = strchrW(buf, '\r' as u16);
+    ptr = strchrW!(buf, '\r' as u16);
     if !ptr.is_null() && *ptr.offset(1 as isize) == '\n' as u16 {
         ptr = ptr.offset(2 as isize);
         process_response_headers(This, ptr);
@@ -1247,7 +1247,7 @@ unsafe extern "C" fn read_stream_data(This: *mut nsChannelBSC, stream: *mut IStr
     if (*This).response_processed == 0 {
         let mut wininet_info: *mut IWinInetHttpInfo = core::ptr::null_mut();
 
-        (*This).response_processed = TRUE;
+        (*This).response_processed = (TRUE as i32);
         if !(*This).bsc.binding.is_null() {
             hres = IBinding_QueryInterface(
                 (*This).bsc.binding,
@@ -1394,9 +1394,9 @@ unsafe extern "system" fn nsAsyncVerifyRedirectCallback_QueryInterface(
 ) -> nsresult {
     let This: *mut nsRedirectCallback = impl_from_nsIAsyncVerifyRedirectCallback(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_nsISupports), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_nsISupports), riid) != false {
         *result = core::ptr::addr_of_mut!((*This).nsIAsyncVerifyRedirectCallback_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_nsIAsyncVerifyRedirectCallback), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_nsIAsyncVerifyRedirectCallback), riid) != false {
         *result = core::ptr::addr_of_mut!((*This).nsIAsyncVerifyRedirectCallback_iface) as *mut core::ffi::c_void;
     } else {
         *result = core::ptr::null_mut();
@@ -1534,7 +1534,7 @@ unsafe extern "C" fn nsChannelBSC_start_binding(mut bsc: *mut BSCallback) -> HRE
 
     if (*This).is_doc_channel != 0 {
         (*(*(*(*(*This).bsc.window).base.outer_window).base.inner_window).doc)
-            .skip_mutation_notif = FALSE;
+            .skip_mutation_notif = (FALSE as i32);
     }
 
     return S_OK;
@@ -2022,11 +2022,11 @@ unsafe extern "C" fn process_response_status_text(
     header_end: *const WCHAR,
     status_text: *mut *mut core::ffi::c_char,
 ) -> HRESULT {
-    header = strchrW(header.offset(1 as isize), ' ' as WCHAR);
+    header = strchrW!(header.offset(1 as isize), ' ' as WCHAR);
     if header.is_null() || header >= header_end {
         return E_FAIL;
     }
-    header = strchrW(header.offset(1 as isize), ' ' as WCHAR);
+    header = strchrW!(header.offset(1 as isize), ' ' as WCHAR);
     if header.is_null() || header >= header_end {
         return E_FAIL;
     }
@@ -2052,11 +2052,11 @@ unsafe extern "C" fn nsChannelBSC_on_response(
     let mut This: *mut nsChannelBSC = nsChannelBSC_from_BSCallback(bsc);
     let mut str: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut hres: HRESULT = 0;
-    (*This).response_processed = TRUE;
+    (*This).response_processed = (TRUE as i32);
     (*(*This).nschannel).response_status = response_code as UINT32;
     if !response_headers.is_null() {
         let mut headers: *const WCHAR = ::core::ptr::null::<WCHAR>();
-        headers = strchrW(response_headers as *const WCHAR, '\r' as WCHAR);
+        headers = strchrW!(response_headers as *const WCHAR, '\r' as WCHAR);
         hres = process_response_status_text(response_headers as *const WCHAR, headers, &raw mut str);
         if hres < 0 {
             WARN!("parsing headers failed: %08x\n", hres);
@@ -2098,8 +2098,8 @@ unsafe extern "C" fn nsChannelBSC_beginning_transaction(bsc: *mut BSCallback, ad
     ) as *mut http_header_t;
     while core::ptr::addr_of_mut!((*iter).entry) != core::ptr::addr_of_mut!((*(*This).nschannel).request_headers) {
         'body: {
-            if strcmpW((*iter).header, core::ptr::addr_of!(content_lengthW) as *const WCHAR) != 0 {
-                len += strlenW((*iter).header) + 2 + strlenW((*iter).data) + 2;
+            if strcmpW!((*iter).header, core::ptr::addr_of!(content_lengthW) as *const WCHAR) != 0 {
+                len += (strlenW((*iter).header) + 2 + strlenW((*iter).data) + 2) as u32;
             }
             let _ = 0;
         }
@@ -2113,7 +2113,7 @@ unsafe extern "C" fn nsChannelBSC_beginning_transaction(bsc: *mut BSCallback, ad
     }
 
     ptr = CoTaskMemAlloc(
-        ((len + 1) as usize) * core::mem::size_of::<WCHAR>(),
+        (((len + 1) as usize) * core::mem::size_of::<WCHAR>()) as SIZE_T,
     ) as *mut WCHAR;
     *additional_headers = ptr;
     if ptr.is_null() {
@@ -2125,13 +2125,13 @@ unsafe extern "C" fn nsChannelBSC_beginning_transaction(bsc: *mut BSCallback, ad
     ) as *mut http_header_t;
     while core::ptr::addr_of_mut!((*iter).entry) != core::ptr::addr_of_mut!((*(*This).nschannel).request_headers) {
         'body: {
-            if !(strcmpW((*iter).header, core::ptr::addr_of!(content_lengthW) as *const WCHAR) == 0) {
+            if !(strcmpW!((*iter).header, core::ptr::addr_of!(content_lengthW) as *const WCHAR) == 0) {
                 // fall through to copy body
             } else {
                 break 'body;
             }
 
-            len = strlenW((*iter).header);
+            len = (strlenW((*iter).header)) as DWORD;
             memcpy(
                 ptr as *mut core::ffi::c_void,
                 (*iter).header as *const core::ffi::c_void,
@@ -2144,7 +2144,7 @@ unsafe extern "C" fn nsChannelBSC_beginning_transaction(bsc: *mut BSCallback, ad
             *ptr = ' ' as WCHAR;
             ptr = ptr.offset(1);
 
-            len = strlenW((*iter).data);
+            len = (strlenW((*iter).data)) as DWORD;
             memcpy(
                 ptr as *mut core::ffi::c_void,
                 (*iter).data as *const core::ffi::c_void,
@@ -2240,7 +2240,7 @@ unsafe extern "C" fn start_doc_binding_proc(_task: *mut task_t) {
 unsafe extern "C" fn start_doc_binding_task_destr(_task: *mut task_t) {
     let task: *mut start_doc_binding_task_t = _task as *mut start_doc_binding_task_t;
     IHTMLWindow2_Release(core::ptr::addr_of_mut!((*(*task).pending_window).base.IHTMLWindow2_iface));
-    heap_free(task);
+    heap_free((task).cast());
 }
 #[no_mangle]
 pub unsafe extern "C" fn async_start_doc_binding(
@@ -2338,7 +2338,7 @@ pub unsafe extern "C" fn channelbsc_load_stream(
         IBindStatusCallback_OnStopBinding(
             core::ptr::addr_of_mut!((*bscallback).bsc.IBindStatusCallback_iface),
             hres,
-            ERROR_SUCCESS,
+            core::ptr::null(),
         );
     }
 
@@ -2398,7 +2398,7 @@ unsafe extern "C" fn navigate_javascript_proc(_task: *mut task_t) {
 
     set_download_state((*window).doc_obj, 1);
 
-    *V_VT!(core::ptr::addr_of_mut!(v)) = VT_EMPTY;
+    V_VT!(core::ptr::addr_of_mut!(v)) = (VT_EMPTY as u16);
     hres = exec_script(
         (*window).base.inner_window,
         code,
@@ -2406,7 +2406,7 @@ unsafe extern "C" fn navigate_javascript_proc(_task: *mut task_t) {
         core::ptr::addr_of_mut!(v),
     );
     SysFreeString(code);
-    if hres >= 0 && *V_VT!(core::ptr::addr_of_mut!(v)) != VT_EMPTY {
+    if hres >= 0 && V_VT!(core::ptr::addr_of_mut!(v)) != (VT_EMPTY as u16) {
         VariantClear(core::ptr::addr_of_mut!(v));
     }
 
@@ -2444,7 +2444,7 @@ unsafe extern "C" fn navigate_task_destr(_task: *mut task_t) {
     IBindStatusCallback_Release(core::ptr::addr_of_mut!((*(*task).bscallback).bsc.IBindStatusCallback_iface));
     IMoniker_Release((*task).mon);
     IUri_Release((*task).uri);
-    heap_free(task);
+    heap_free((task).cast());
 }
 
 unsafe extern "C" fn navigate_fragment(window: *mut HTMLOuterWindow, uri: *mut IUri) -> HRESULT {
@@ -2503,7 +2503,7 @@ unsafe extern "C" fn navigate_fragment(window: *mut HTMLOuterWindow, uri: *mut I
             &mut nselem,
         );
         nsAString_Finish(&mut selector_str);
-        heap_free(selector);
+        heap_free((selector).cast());
         if NS_SUCCEEDED!(nsres) && !nselem.is_null() {
             let mut html_elem: *mut nsIDOMHTMLElement = core::ptr::null_mut();
 
@@ -2514,7 +2514,7 @@ unsafe extern "C" fn navigate_fragment(window: *mut HTMLOuterWindow, uri: *mut I
             );
             nsIDOMElement_Release(nselem);
             if NS_SUCCEEDED!(nsres) {
-                nsIDOMHTMLElement_ScrollIntoView(html_elem, TRUE, 1);
+                nsIDOMHTMLElement_ScrollIntoView(html_elem, (TRUE) as cpp_bool, 1);
                 nsIDOMHTMLElement_Release(html_elem);
             }
         }
@@ -2995,7 +2995,7 @@ unsafe extern "C" fn navigate_uri(window: *mut HTMLOuterWindow, uri: *mut IUri, 
                     0
                 },
                 headers as LPCWSTR,
-                TRUE,
+                (TRUE) as BOOL,
                 core::ptr::addr_of_mut!(cancel),
             );
             SysFreeString(frame_name);

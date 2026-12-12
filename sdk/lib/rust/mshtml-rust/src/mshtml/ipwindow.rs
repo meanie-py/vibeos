@@ -253,7 +253,7 @@ pub static OleInPlaceFrameVtbl: IOleInPlaceFrameVtbl = IOleInPlaceFrameVtbl {
     RemoveMenus: Some(InPlaceFrame_RemoveMenus),
     SetStatusText: Some(InPlaceFrame_SetStatusText),
     EnableModeless: Some(InPlaceFrame_EnableModeless),
-    TranslateAcceleratorA: Some(InPlaceFrame_TranslateAccelerator),
+    TranslateAccelerator: Some(InPlaceFrame_TranslateAccelerator),
 };
 
 /// ipwindow.c:305 `static const IOleInPlaceUIWindowVtbl OleInPlaceUIWindowVtbl`  (slot order: com-sys/bindgen_i386.rs)

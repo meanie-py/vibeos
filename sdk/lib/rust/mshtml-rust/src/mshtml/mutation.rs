@@ -86,7 +86,7 @@ unsafe extern "C" fn handle_insert_comment(doc: *mut HTMLDocumentNode, comment: 
     }
 
     ptr = comment.offset(3 as isize);
-    while isspaceW(*ptr) != 0 {
+    while isspaceW!(*ptr) != 0 {
         ptr = ptr.offset(1);
     }
 
@@ -114,10 +114,10 @@ unsafe extern "C" fn handle_insert_comment(doc: *mut HTMLDocumentNode, comment: 
 
     let fresh_a = ptr;
     ptr = ptr.offset(1);
-    if isspaceW(*fresh_a) == 0 {
+    if isspaceW!(*fresh_a) == 0 {
         return core::ptr::null_mut();
     }
-    while isspaceW(*ptr) != 0 {
+    while isspaceW!(*ptr) != 0 {
         ptr = ptr.offset(1);
     }
 
@@ -130,17 +130,17 @@ unsafe extern "C" fn handle_insert_comment(doc: *mut HTMLDocumentNode, comment: 
     ptr = ptr.offset(2 as isize);
     let fresh_b = ptr;
     ptr = ptr.offset(1);
-    if isspaceW(*fresh_b) == 0 {
+    if isspaceW!(*fresh_b) == 0 {
         return core::ptr::null_mut();
     }
-    while isspaceW(*ptr) != 0 {
+    while isspaceW!(*ptr) != 0 {
         ptr = ptr.offset(1);
     }
 
-    if isdigitW(*ptr) == 0 {
+    if isdigitW!(*ptr) == 0 {
         return core::ptr::null_mut();
     }
-    while isdigitW(*ptr) != 0 {
+    while isdigitW!(*ptr) != 0 {
         let fresh_c = ptr;
         ptr = ptr.offset(1);
         majorv = majorv * 10 + (*fresh_c as i32 - '0' as i32);
@@ -148,17 +148,17 @@ unsafe extern "C" fn handle_insert_comment(doc: *mut HTMLDocumentNode, comment: 
 
     if *ptr == '.' as PRUnichar {
         ptr = ptr.offset(1);
-        if isdigitW(*ptr) == 0 {
+        if isdigitW!(*ptr) == 0 {
             return core::ptr::null_mut();
         }
-        while isdigitW(*ptr) != 0 {
+        while isdigitW!(*ptr) != 0 {
             let fresh_d = ptr;
             ptr = ptr.offset(1);
             minorv = minorv * 10 + (*fresh_d as i32 - '0' as i32);
         }
     }
 
-    while isspaceW(*ptr) != 0 {
+    while isspaceW!(*ptr) != 0 {
         ptr = ptr.offset(1);
     }
     if *ptr.offset(0 as isize) != ']' as PRUnichar

@@ -331,7 +331,7 @@ unsafe extern "system" fn HTMLSelectElement_put_disabled(iface: *mut IHTMLSelect
 
     nsres = nsIDOMHTMLSelectElement_SetDisabled(
         (*This).nsselect,
-        ((v as i32 != VARIANT_FALSE) as i32) as cpp_bool,
+        ((v as i32 != (VARIANT_FALSE) as _) as i32) as cpp_bool,
     );
     if NS_FAILED!(nsres) {
         ERR!("SetDisabled failed: %08x\n", nsres);
@@ -436,7 +436,7 @@ unsafe extern "system" fn HTMLSelectElement_add(iface: *mut IHTMLSelectElement, 
             nsres = nsIWritableVariant_SetAsEmpty(nsvariant);
         }
         VT_I2 => {
-            nsres = nsIWritableVariant_SetAsInt16(nsvariant, V_I2(core::ptr::addr_of_mut!(before)));
+            nsres = nsIWritableVariant_SetAsInt16(nsvariant, V_I2!(core::ptr::addr_of_mut!(before)));
         }
         _ => {
             FIXME!("unhandled before %s\n", debugstr_variant(core::ptr::addr_of_mut!(before)));
@@ -505,8 +505,8 @@ unsafe extern "system" fn HTMLSelectElement_get__newEnum(iface: *mut IHTMLSelect
 
 unsafe extern "system" fn HTMLSelectElement_item(
     iface: *mut IHTMLSelectElement,
-    name: VARIANT,
-    index: VARIANT,
+    mut name: VARIANT,
+    mut index: VARIANT,
     pdisp: *mut *mut IDispatch,
 ) -> HRESULT {
     let mut This: *mut HTMLSelectElement = impl_from_IHTMLSelectElement(iface);
@@ -518,12 +518,12 @@ unsafe extern "system" fn HTMLSelectElement_item(
     *pdisp = core::ptr::null_mut::<IDispatch>();
 
     if V_VT!(core::ptr::addr_of_mut!(name)) == (VT_I4 as u16) {
-        if V_I4(core::ptr::addr_of_mut!(name)) < 0 {
+        if V_I4!(core::ptr::addr_of_mut!(name)) < 0 {
             return E_INVALIDARG;
         }
         return htmlselect_item(
             This,
-            V_I4(core::ptr::addr_of_mut!(name)) as ::core::ffi::c_int,
+            V_I4!(core::ptr::addr_of_mut!(name)) as ::core::ffi::c_int,
             pdisp,
         );
     }
@@ -593,7 +593,7 @@ unsafe extern "C" fn HTMLSelectElement_get_dispid(mut iface: *mut HTMLDOMNode, m
     let mut ptr: *const WCHAR = core::ptr::null::<WCHAR>();
     let mut idx: DWORD = 0 as DWORD;
     ptr = name as *const WCHAR;
-    while *ptr != 0 && isdigitW(*ptr) != 0 {
+    while *ptr != 0 && isdigitW!(*ptr) != 0 {
         idx = idx
             .wrapping_mul(10 as DWORD)
             .wrapping_add((*ptr as i32 - '0' as i32) as DWORD);
@@ -634,7 +634,7 @@ unsafe extern "C" fn HTMLSelectElement_invoke(
 
             if !ret.is_null() {
                 V_VT!(res) = VT_DISPATCH as VARTYPE;
-                *V_DISPATCH(res) = ret;
+                V_DISPATCH!(res) = ret;
             } else {
                 V_VT!(res) = VT_NULL as VARTYPE;
             }

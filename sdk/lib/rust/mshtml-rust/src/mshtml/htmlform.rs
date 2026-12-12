@@ -460,7 +460,7 @@ unsafe extern "system" fn HTMLFormElement_submit(iface: *mut IHTMLFormElement) -
             core::ptr::addr_of_mut!(method_str),
             core::ptr::addr_of_mut!(method),
         );
-        is_post_submit = (strcmpiW(method, core::ptr::addr_of!(postW) as *const PRUnichar) == 0) as BOOL;
+        is_post_submit = (strcmpiW!(method, core::ptr::addr_of!(postW) as *const PRUnichar) == 0) as BOOL;
     }
     nsAString_Finish(core::ptr::addr_of_mut!(method_str));
 
@@ -579,10 +579,10 @@ unsafe extern "system" fn HTMLFormElement_item(
     *pdisp = core::ptr::null_mut::<IDispatch>();
 
     if V_VT!(core::ptr::addr_of_mut!(name)) == (VT_I4 as u16) {
-        if V_I4(core::ptr::addr_of_mut!(name)) < 0 {
+        if V_I4!(core::ptr::addr_of_mut!(name)) < 0 {
             return E_INVALIDARG;
         }
-        return htmlform_item(This, V_I4(core::ptr::addr_of_mut!(name)), pdisp);
+        return htmlform_item(This, V_I4!(core::ptr::addr_of_mut!(name)), pdisp);
     }
 
     return E_NOTIMPL;
@@ -676,7 +676,7 @@ unsafe extern "C" fn HTMLFormElement_get_dispid(
     if '0' as WCHAR <= *name && *name <= '9' as WCHAR {
         let mut end_ptr: *mut WCHAR = core::ptr::null_mut();
 
-        i = strtoulW(name, core::ptr::addr_of_mut!(end_ptr), 10 as ::core::ffi::c_int) as UINT32;
+        i = strtoulW!(name, core::ptr::addr_of_mut!(end_ptr), 10 as ::core::ffi::c_int) as UINT32;
         if *end_ptr == 0 && i < len {
             *pid = (MSHTML_DISPID_CUSTOM_MIN as UINT32).wrapping_add(i) as DISPID;
             return S_OK;
@@ -715,7 +715,7 @@ unsafe extern "C" fn HTMLFormElement_get_dispid(
             break;
         }
         nsAString_GetData(core::ptr::addr_of_mut!(nsstr), core::ptr::addr_of_mut!(str));
-        if strcmpiW(str, name) == 0 {
+        if strcmpiW!(str, name) == 0 {
             nsIDOMHTMLElement_Release(nshtml_elem);
             /* FIXME: using index for dispid */
             *pid = (MSHTML_DISPID_CUSTOM_MIN as UINT32).wrapping_add(i) as DISPID;
@@ -732,7 +732,7 @@ unsafe extern "C" fn HTMLFormElement_get_dispid(
         );
         nsIDOMHTMLElement_Release(nshtml_elem);
         if NS_SUCCEEDED!(nsres) {
-            if strcmpiW(str, name) == 0 {
+            if strcmpiW!(str, name) == 0 {
                 nsAString_Finish(core::ptr::addr_of_mut!(name_str));
                 /* FIXME: using index for dispid */
                 *pid = (MSHTML_DISPID_CUSTOM_MIN as UINT32).wrapping_add(i) as DISPID;

@@ -1092,15 +1092,15 @@ unsafe extern "C" fn exec_print(This: *mut HTMLDocument, nCmdexecopt: DWORD, pva
             let mut opts: *mut VARIANT = core::ptr::null_mut();
             let mut opts_cnt: DWORD = 0;
 
-            if (*V_ARRAY(pvaIn)).cDims != 1 {
-                WARN!("cDims = %d\n", (*V_ARRAY(pvaIn)).cDims);
+            if (*V_ARRAY!(pvaIn)).cDims != 1 {
+                WARN!("cDims = %d\n", (*V_ARRAY!(pvaIn)).cDims);
             }
 
             SafeArrayAccessData(
-                V_ARRAY(pvaIn),
+                V_ARRAY!(pvaIn),
                 core::ptr::addr_of_mut!(opts) as *mut *mut core::ffi::c_void,
             );
-            opts_cnt = (*V_ARRAY(pvaIn)).rgsabound[0 as usize].cElements;
+            opts_cnt = (*V_ARRAY!(pvaIn)).rgsabound[0 as usize].cElements;
 
             if opts_cnt >= 1 {
                 let __sw_opts0: VARTYPE = V_VT!(opts);
@@ -1140,7 +1140,7 @@ unsafe extern "C" fn exec_print(This: *mut HTMLDocument, nCmdexecopt: DWORD, pva
                 FIXME!("Unsupported opts_cnt %d\n", opts_cnt);
             }
 
-            SafeArrayUnaccessData(V_ARRAY(pvaIn));
+            SafeArrayUnaccessData(V_ARRAY!(pvaIn));
         } else {
             FIXME!("unsupported arg %s\n", debugstr_variant(pvaIn));
         }
@@ -1316,7 +1316,7 @@ unsafe extern "C" fn refresh_proc(mut _task: *mut task_t) {
             },
         };
         V_VT!(&raw mut var) = VT_I4 as VARTYPE;
-        *V_I4(&raw mut var) = 0 as LONG;
+        V_I4!(&raw mut var) = 0 as LONG;
         IOleCommandTarget_Exec(
             (*(*window).doc_obj).client_cmdtrg,
             &raw const CGID_ShellDocView,
@@ -1434,7 +1434,7 @@ unsafe extern "C" fn exec_enable_interaction(
 unsafe extern "C" fn exec_on_unload(This: *mut HTMLDocument, nCmdexecopt: DWORD, pvaIn: *mut VARIANT, pvaOut: *mut VARIANT) -> HRESULT {
     if !pvaOut.is_null() {
         V_VT!(pvaOut) = (VT_BOOL as u16);
-        *V_BOOL(pvaOut) = VARIANT_TRUE;
+        V_BOOL!(pvaOut) = VARIANT_TRUE;
     }
 
     return S_OK;
@@ -1502,7 +1502,7 @@ unsafe extern "C" fn exec_optical_zoom(
 
     set_viewer_zoom(
         (*(*This).doc_obj).nscontainer,
-        (V_I4(pvaIn) as f32) / (100 as f32),
+        (V_I4!(pvaIn) as f32) / (100 as f32),
     );
     return S_OK;
 }
@@ -1632,7 +1632,7 @@ unsafe extern "C" fn exec_baselinefont3(
 
 unsafe extern "C" fn exec_respectvisibility_indesign(This: *mut HTMLDocument, cmdexecopt: DWORD, in_0: *mut VARIANT, out: *mut VARIANT) -> HRESULT {
     /* This is turned on by default in Gecko. */
-    if in_0.is_null() || V_VT!(in_0) != (VT_BOOL as u16) || V_BOOL(in_0) == 0 {
+    if in_0.is_null() || V_VT!(in_0) != (VT_BOOL as u16) || V_BOOL!(in_0) == 0 {
         FIXME!("Unsupported argument %s\n", debugstr_variant(in_0));
     }
 

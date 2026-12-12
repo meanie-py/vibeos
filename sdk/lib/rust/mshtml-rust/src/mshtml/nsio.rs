@@ -171,7 +171,7 @@ pub unsafe extern "C" fn get_uri_nofrag(uri: *mut IUri) -> *mut IUri {
         return core::ptr::null_mut();
     }
 
-    hres = IUriBuilder_RemoveProperties(uri_builder, Uri_HAS_FRAGMENT);
+    hres = IUriBuilder_RemoveProperties(uri_builder, (Uri_HAS_FRAGMENT) as DWORD);
     if hres >= 0 {
         hres = IUriBuilder_CreateUriSimple(uri_builder, 0, 0, core::ptr::addr_of_mut!(ret));
     }
@@ -278,7 +278,7 @@ pub unsafe extern "C" fn nsuri_to_url(nsuri: LPCWSTR, ret_empty: BOOL, ret: *mut
 
     static wine_prefixW: [WCHAR; 5] = [0x0077u16, 0x0069, 0x006E, 0x0065, 0x003A];
 
-    if strncmpW(
+    if strncmpW!(
         nsuri,
         core::ptr::addr_of!(wine_prefixW) as *const WCHAR,
         (core::mem::size_of::<[WCHAR; 5]>() / core::mem::size_of::<WCHAR>()) as usize,
@@ -417,7 +417,7 @@ pub unsafe extern "C" fn load_nsuri(mut window: *mut HTMLOuterWindow, mut uri: *
         core::ptr::addr_of_mut!((*uri).nsIFileURL_iface) as *mut nsIURI,
         load_info,
         flags,
-        FALSE,
+        (FALSE) as cpp_bool,
     );
     if doc == (*(*window).base.inner_window).doc {
         (*doc).skip_mutation_notif = (FALSE as i32);
@@ -483,7 +483,7 @@ unsafe extern "C" fn find_http_header(
     let mut iter: *mut http_header_t = core::ptr::null_mut();
     iter = ((*headers).next as *mut u8).sub(core::mem::offset_of!(http_header_t, entry)) as *mut http_header_t;
     while &raw mut (*iter).entry != headers {
-        if strncmpiW((*iter).header, name, len) == 0
+        if strncmpiW!((*iter).header, name, len) == 0
             && *(*iter).header.offset(len as isize) == 0
         {
             return iter;
@@ -1631,7 +1631,7 @@ unsafe extern "system" fn nsChannel_IsNoStoreResponse(iface: *mut nsIHttpChannel
         &raw const cache_controlW as *const WCHAR,
         (core::mem::size_of::<[WCHAR; 13]>() / core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int,
     );
-    *_retval = (!header.is_null() && strcmpiW((*header).data, &raw const no_storeW as *const WCHAR) == 0) as cpp_bool;
+    *_retval = (!header.is_null() && strcmpiW!((*header).data, &raw const no_storeW as *const WCHAR) == 0) as cpp_bool;
     return NS_OK;
 }
 
@@ -2436,7 +2436,7 @@ unsafe extern "system" fn nsURI_SetUserPass(iface: *mut nsIFileURL, aUserPass: *
             return NS_ERROR_OUT_OF_MEMORY;
         }
 
-        ptr = strchrW(buf, ':' as WCHAR) as *mut WCHAR;
+        ptr = strchrW!(buf, ':' as WCHAR) as *mut WCHAR;
         if ptr.is_null() {
             user = buf;
         } else if ptr != buf {
@@ -2550,7 +2550,7 @@ unsafe extern "system" fn nsURI_GetHostPort(iface: *mut nsIFileURL, aHostPort: *
         return NS_ERROR_UNEXPECTED;
     }
 
-    ptr = strchrW(val, '@' as WCHAR);
+    ptr = strchrW!(val, '@' as WCHAR);
     if ptr.is_null() {
         ptr = val as *const WCHAR;
     }
@@ -2731,7 +2731,7 @@ unsafe extern "system" fn nsURI_SchemeIs(iface: *mut nsIFileURL, scheme: *const 
         (::core::mem::size_of::<[WCHAR; (INTERNET_MAX_SCHEME_LENGTH as _)]>()
             / ::core::mem::size_of::<WCHAR>()) as ::core::ffi::c_int,
     );
-    *_retval = (strcmpW(scheme_name, buf.as_ptr()) == 0) as ::core::ffi::c_int as cpp_bool;
+    *_retval = (strcmpW!(scheme_name, buf.as_ptr()) == 0) as ::core::ffi::c_int as cpp_bool;
     SysFreeString(scheme_name);
     return NS_OK;
 }
@@ -2984,7 +2984,7 @@ unsafe extern "system" fn nsURL_SetFilePath(iface: *mut nsIFileURL, aFilePath: *
 unsafe extern "system" fn nsURL_GetQuery(iface: *mut nsIFileURL, aQuery: *mut nsACString) -> nsresult {
     let This: *mut nsWineURI = impl_from_nsIFileURL(iface);
     let mut ptr: *mut WCHAR;
-    let mut query: BSTR;
+    let mut query: BSTR = core::mem::zeroed();
     let mut nsres: nsresult;
     let mut hres: HRESULT;
 
@@ -3055,7 +3055,7 @@ unsafe extern "C" fn get_uri_path(This: *mut nsWineURI, path: *mut BSTR, file: *
     *file = ptr;
 
     if !ext.is_null() {
-        ptr = strrchrW(ptr, '.' as u16);
+        ptr = strrchrW!(ptr, '.' as u16);
         if ptr.is_null() {
             ptr = (*path).offset(SysStringLen(*path) as isize) as *const WCHAR;
         }
@@ -4149,7 +4149,7 @@ unsafe extern "C" fn translate_url(mut doc: *mut HTMLDocumentObj, mut uri: *mut 
         &raw mut new_url,
     );
     if hres == S_OK && !new_url.is_null() {
-        if strcmpW(url, new_url) != 0 {
+        if strcmpW!(url, new_url) != 0 {
             WINE_FIXME!("TranslateUrl returned new URL %s -> %s\n", debugstr_w(url), debugstr_w(new_url));
             ret = (TRUE) as BOOL;
         }
@@ -4242,8 +4242,8 @@ pub unsafe extern "C" fn init_nsio(
     nsres = nsIComponentRegistrar_RegisterFactory(
         registrar,
         core::ptr::addr_of!(NS_IOSERVICE_CID),
-        NS_IOSERVICE_CLASSNAME,
-        NS_IOSERVICE_CONTRACTID,
+        (NS_IOSERVICE_CLASSNAME).as_ptr(),
+        (NS_IOSERVICE_CONTRACTID).as_ptr(),
         core::ptr::addr_of_mut!(nsIOServiceFactory),
     );
     if NS_FAILED(nsres) != false {

@@ -193,7 +193,7 @@ unsafe extern "system" fn HTMLDOMAttribute_get_specified(iface: *mut IHTMLDOMAtt
     );
     nsAString_Finish(core::ptr::addr_of_mut!(nsname));
     SysFreeString(name);
-    if NS_FAILED!(nsres) {
+    if ((NS_FAILED!(nsres)) != 0) {
         return E_FAIL;
     }
 

@@ -89,13 +89,13 @@ unsafe extern "C" fn var2str(p: *const VARIANT, nsstr: *mut nsAString) -> HRESUL
             };
         }
         VT_R8 => {
-            hres = VarBstrFromR8(V_R8(p), 0, 0, core::ptr::addr_of_mut!(str));
+            hres = VarBstrFromR8(V_R8!(p), 0, 0, core::ptr::addr_of_mut!(str));
         }
         VT_R4 => {
-            hres = VarBstrFromR4(V_R4(p), 0, 0, core::ptr::addr_of_mut!(str));
+            hres = VarBstrFromR4(V_R4!(p), 0, 0, core::ptr::addr_of_mut!(str));
         }
         VT_I4 => {
-            hres = VarBstrFromI4(V_I4(p), 0, 0, core::ptr::addr_of_mut!(str));
+            hres = VarBstrFromI4(V_I4!(p), 0, 0, core::ptr::addr_of_mut!(str));
         }
         _ => {
             FIXME!("unsupported arg %s\n", debugstr_variant(p));
@@ -126,14 +126,14 @@ unsafe extern "C" fn nsstr_to_truncated_bstr(
     nsAString_GetData(nsstr, core::ptr::addr_of_mut!(str));
 
     ptr = str;
-    while isdigitW(*ptr) != 0 {
+    while isdigitW!(*ptr) != 0 {
         ptr = ptr.offset(1);
     }
     if *ptr == '.' as PRUnichar {
         let fresh15 = ptr;
         ptr = ptr.offset(1);
         end = fresh15;
-        while isdigitW(*ptr) != 0 {
+        while isdigitW!(*ptr) != 0 {
             ptr = ptr.offset(1);
         }
         if *ptr != 0 {
@@ -276,7 +276,7 @@ unsafe extern "system" fn HTMLTable_put_cellSpacing(mut iface: *mut IHTMLTable, 
             sprintfW(
                 &raw mut buf as *mut WCHAR,
                 &raw const formatW as *const WCHAR,
-                V_I4(&raw mut v),
+                V_I4!(&raw mut v),
             );
             nsAString_InitDepend(&raw mut nsstr, &raw mut buf as *mut WCHAR);
         }
@@ -350,7 +350,7 @@ unsafe extern "system" fn HTMLTable_get_background(iface: *mut IHTMLTable, p: *m
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn HTMLTable_put_bgColor(iface: *mut IHTMLTable, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLTable_put_bgColor(iface: *mut IHTMLTable, mut v: VARIANT) -> HRESULT {
     let This: *mut HTMLTable = impl_from_IHTMLTable(iface);
     let mut val: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
@@ -418,7 +418,7 @@ unsafe extern "system" fn HTMLTable_get_borderColorLight(iface: *mut IHTMLTable,
         let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME as __wine_debug_class;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             b"dll/win32/mshtml/htmltable.c\0".as_ptr() as *const i8,
             b"HTMLTable_get_borderColorLight\0".as_ptr() as *const i8,
@@ -547,7 +547,7 @@ unsafe extern "system" fn HTMLTable_get_width(iface: *mut IHTMLTable, p: *mut VA
     nsAString_Finish(core::ptr::addr_of_mut!(val));
 
     V_VT!(p) = (VT_BSTR as u16);
-    *V_BSTR!(p) = bstr;
+    V_BSTR!(p) = bstr;
     return hres;
 }
 

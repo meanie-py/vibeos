@@ -404,7 +404,7 @@ pub unsafe extern "C" fn release_typelib() {
 }
 #[no_mangle]
 pub unsafe extern "C" fn get_htmldoc_classinfo(typeinfo: *mut *mut ITypeInfo) -> HRESULT {
-    let mut hres: HRESULT;
+    let mut hres: HRESULT = core::mem::zeroed();
     if typelib.is_null() {
         hres = load_typelib();
     }
@@ -554,7 +554,7 @@ unsafe extern "C" fn dispid_cmp(p1: *const core::ffi::c_void, p2: *const core::f
 }
 
 unsafe extern "C" fn func_name_cmp(p1: *const core::ffi::c_void, p2: *const core::ffi::c_void) -> core::ffi::c_int {
-    strcmpiW((**(p1 as *const *mut func_info_t)).name, (**(p2 as *const *mut func_info_t)).name)
+    strcmpiW!((**(p1 as *const *mut func_info_t)).name, (**(p2 as *const *mut func_info_t)).name)
 }
 unsafe extern "C" fn preprocess_dispex_data(This: *mut DispatchEx) -> *mut dispex_data_t {
     let mut tid: *const tid_t = (*(*This).data).iface_tids;
@@ -786,9 +786,9 @@ unsafe extern "C" fn get_dynamic_prop(This: *mut DispatchEx, name: *const WCHAR,
     prop = (*data).props;
     while prop < (*data).props.add((*data).prop_cnt as usize) {
         let matched: bool = if (flags & fdexNameCaseInsensitive) != 0 {
-            strcmpiW((*prop).name, name) == 0
+            strcmpiW!((*prop).name, name) == 0
         } else {
-            strcmpW((*prop).name, name) == 0
+            strcmpW!((*prop).name, name) == 0
         };
         if matched {
             if (*prop).flags & DYNPROP_DELETED != 0 {
@@ -884,7 +884,7 @@ unsafe extern "C" fn dispex_value(
     match (flags as core::ffi::c_int) as u32 {
         DISPATCH_PROPERTYGET => {
             V_VT!(res) = VT_BSTR as VARTYPE;
-            *V_BSTR!(res) = SysAllocString(&raw const objectW as *const OLECHAR);
+            V_BSTR!(res) = SysAllocString(&raw const objectW as *const OLECHAR);
             if ((*V_BSTR!(res)) == 0) {
                 return E_OUTOFMEMORY;
             }
@@ -1116,7 +1116,7 @@ unsafe extern "C" fn invoke_disp_value(
     if hres >= 0 {
         hres = IDispatchEx_InvokeEx(
             dispex,
-            DISPID_VALUE,
+            (DISPID_VALUE) as DISPID,
             lcid,
             flags,
             core::ptr::addr_of_mut!(new_dp),
@@ -1129,7 +1129,7 @@ unsafe extern "C" fn invoke_disp_value(
         let mut err: ULONG = 0;
         hres = IDispatch_Invoke(
             func_disp,
-            DISPID_VALUE,
+            (DISPID_VALUE) as DISPID,
             core::ptr::addr_of!(IID_NULL),
             lcid,
             flags,
@@ -1183,7 +1183,7 @@ unsafe extern "C" fn get_func_obj_entry(This: *mut DispatchEx, func: *mut func_i
 
         IDispatchEx_AddRef(&raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface);
         V_VT!(&raw mut (*entry).val) = (VT_DISPATCH as u16);
-        V_DISPATCH(&raw mut (*entry).val) = &raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface as *mut IDispatch;
+        V_DISPATCH!(&raw mut (*entry).val) = &raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface as *mut IDispatch;
     }
 
     *ret = entry;
@@ -1228,10 +1228,10 @@ unsafe extern "C" fn get_builtin_id(This: *mut DispatchEx, name: BSTR, grfdex: D
     while min <= max {
         n = (min + max) / 2;
 
-        c = strcmpiW((**(*data).name_table.offset(n as isize)).name, name);
+        c = strcmpiW!((**(*data).name_table.offset(n as isize)).name, name);
         if c == 0 {
             if (grfdex & fdexNameCaseSensitive) != 0
-                && strcmpW((**(*data).name_table.offset(n as isize)).name, name) != 0
+                && strcmpW!((**(*data).name_table.offset(n as isize)).name, name) != 0
             {
                 break;
             }
@@ -1762,9 +1762,9 @@ unsafe extern "C" fn invoke_builtin_function(
         vhres.n1.n2.vt = VT_ERROR as VARTYPE;
         hres = DispCallFunc(
             iface as *mut core::ffi::c_void,
-            ((*func).call_vtbl_off as ULONG_PTR)
-                .wrapping_mul(core::mem::size_of::<*mut core::ffi::c_void>() as ULONG_PTR),
-            CC_STDCALL,
+            (((*func).call_vtbl_off as ULONG_PTR)
+                .wrapping_mul(core::mem::size_of::<*mut core::ffi::c_void>() as ULONG_PTR)) as _,
+            (CC_STDCALL) as i32,
             (VT_ERROR as u16),
             (*func).argc as UINT
                 + if (*func).prop_vt == VT_VOID {
@@ -1786,8 +1786,8 @@ unsafe extern "C" fn invoke_builtin_function(
     if hres < 0 {
         return hres;
     }
-    if V_ERROR(&raw mut vhres) < 0 {
-        return V_ERROR(&raw mut vhres);
+    if V_ERROR!(&raw mut vhres) < 0 {
+        return V_ERROR!(&raw mut vhres);
     }
 
     if !res.is_null() {
@@ -1795,7 +1795,7 @@ unsafe extern "C" fn invoke_builtin_function(
     } else {
         VariantClear(&raw mut retv);
     }
-    return V_ERROR(&raw mut vhres);
+    return V_ERROR!(&raw mut vhres);
 }
 unsafe extern "C" fn function_invoke(
     This: *mut DispatchEx,
@@ -1968,7 +1968,7 @@ unsafe extern "C" fn invoke_builtin_prop(
 
                     hres = invoke_disp_value(
                         This,
-                        V_DISPATCH(&raw mut v),
+                        V_DISPATCH!(&raw mut v),
                         lcid,
                         flags,
                         dp,
@@ -1976,7 +1976,7 @@ unsafe extern "C" fn invoke_builtin_prop(
                         ei,
                         caller,
                     );
-                    IDispatch_Release(V_DISPATCH(&raw mut v));
+                    IDispatch_Release(V_DISPATCH!(&raw mut v));
                 } else if !res.is_null() {
                     *res = v;
                 } else {
@@ -2047,7 +2047,7 @@ pub unsafe extern "C" fn remove_attribute(This: *mut DispatchEx, id: DISPID, suc
                     .func_disps
                     .offset((*func).func_disp_idx as isize);
                 if V_VT!(&raw mut (*entry).val) as core::ffi::c_int == VT_DISPATCH
-                    && V_DISPATCH(&raw mut (*entry).val)
+                    && V_DISPATCH!(&raw mut (*entry).val)
                         == &raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface as *mut IDispatch
                 {
                     *success = VARIANT_FALSE;
@@ -2058,7 +2058,7 @@ pub unsafe extern "C" fn remove_attribute(This: *mut DispatchEx, id: DISPID, suc
                 (*entry).val.n1.n2.vt = VT_DISPATCH as VARTYPE;
                 (*entry).val.n1.n2.n3.pdispVal =
                     &raw mut (*(*entry).func_obj).dispex.IDispatchEx_iface as *mut IDispatch;
-                IDispatch_AddRef(V_DISPATCH(&raw mut (*entry).val));
+                IDispatch_AddRef(V_DISPATCH!(&raw mut (*entry).val));
                 *success = VARIANT_TRUE;
                 return S_OK;
             }
@@ -2253,7 +2253,7 @@ unsafe extern "system" fn DispatchEx_InvokeEx(
 
             return invoke_disp_value(
                 This,
-                V_DISPATCH(&raw mut (*prop).var) as *mut IDispatch,
+                V_DISPATCH!(&raw mut (*prop).var) as *mut IDispatch,
                 lcid,
                 wFlags,
                 pdp,
@@ -2444,7 +2444,7 @@ pub unsafe extern "C" fn dispex_traverse(This: *mut DispatchEx, cb: *mut nsCycle
     while prop < (*(*This).dynamic_data).props.add((*(*This).dynamic_data).prop_cnt as usize) {
         if V_VT!(core::ptr::addr_of_mut!((*prop).var)) == (VT_DISPATCH as u16) {
             (note_cc_edge.unwrap_unchecked())(
-                V_DISPATCH(core::ptr::addr_of_mut!((*prop).var)) as *mut nsISupports,
+                V_DISPATCH!(core::ptr::addr_of_mut!((*prop).var)) as *mut nsISupports,
                 b"dispex_data\0".as_ptr() as *const core::ffi::c_char,
                 cb,
             );
@@ -2462,7 +2462,7 @@ pub unsafe extern "C" fn dispex_unlink(This: *mut DispatchEx) {
     while prop < (*(*This).dynamic_data).props.offset((*(*This).dynamic_data).prop_cnt as isize) {
         if V_VT!(core::ptr::addr_of_mut!((*prop).var)) == VT_DISPATCH as VARTYPE {
             (*prop).var.n1.n2.vt = VT_EMPTY as VARTYPE;
-            IDispatch_Release(V_DISPATCH(core::ptr::addr_of_mut!((*prop).var)));
+            IDispatch_Release(V_DISPATCH!(core::ptr::addr_of_mut!((*prop).var)));
         } else {
             VariantClear(core::ptr::addr_of_mut!((*prop).var));
         }

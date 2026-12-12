@@ -445,7 +445,7 @@ unsafe extern "system" fn HTMLStyle2_get_overflowY(iface: *mut IHTMLStyle2, p: *
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE as __wine_debug_class;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             b"dll/win32/mshtml/htmlstyle2.c\0".as_ptr() as *const i8,
             b"HTMLStyle2_get_overflowY\0".as_ptr() as *const i8,

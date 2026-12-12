@@ -519,7 +519,7 @@ unsafe extern "system" fn HTMLInputElement_put_readOnly(iface: *mut IHTMLInputEl
     let mut This: *mut HTMLInputElement = impl_from_IHTMLInputElement(iface);
     let mut nsres: nsresult;
 
-    nsres = nsIDOMHTMLInputElement_SetReadOnly((*This).nsinput, v != VARIANT_FALSE);
+    nsres = nsIDOMHTMLInputElement_SetReadOnly((*This).nsinput, (v != VARIANT_FALSE) as u8);
     if NS_FAILED!(nsres) {
         ERR!("Set ReadOnly Failed: %08x\n", nsres);
         return E_FAIL;
@@ -563,7 +563,7 @@ unsafe extern "system" fn HTMLInputElement_put_defaultChecked(iface: *mut IHTMLI
     let This: *mut HTMLInputElement = impl_from_IHTMLInputElement(iface);
     let mut nsres: nsresult;
 
-    nsres = nsIDOMHTMLInputElement_SetDefaultChecked((*This).nsinput, v != VARIANT_FALSE);
+    nsres = nsIDOMHTMLInputElement_SetDefaultChecked((*This).nsinput, (v != VARIANT_FALSE) as u8);
     if NS_FAILED!(nsres) {
         ERR!("SetDefaultChecked failed: %08x\n", nsres);
         return E_FAIL;
@@ -590,7 +590,7 @@ unsafe extern "system" fn HTMLInputElement_put_checked(iface: *mut IHTMLInputEle
     let mut This: *mut HTMLInputElement = impl_from_IHTMLInputElement(iface);
     let mut nsres: nsresult = 0;
 
-    nsres = nsIDOMHTMLInputElement_SetChecked((*This).nsinput, v != VARIANT_FALSE);
+    nsres = nsIDOMHTMLInputElement_SetChecked((*This).nsinput, (v != VARIANT_FALSE) as u8);
     if NS_FAILED!(nsres) {
         ERR!("SetChecked failed: %08x\n", nsres);
         return E_FAIL;
@@ -1215,12 +1215,12 @@ unsafe extern "C" fn HTMLInputElement_is_text_edit(iface: *mut HTMLDOMNode) -> B
     nsres = nsIDOMHTMLInputElement_GetType((*This).nsinput, core::ptr::addr_of_mut!(nsstr));
     if NS_SUCCEEDED!(nsres) {
         nsAString_GetData(core::ptr::addr_of_mut!(nsstr), core::ptr::addr_of_mut!(type_));
-        ret = (strcmpW(type_, core::ptr::addr_of!(buttonW) as *const u16) == 0
-            || strcmpW(type_, core::ptr::addr_of!(hiddenW) as *const u16) == 0
-            || strcmpW(type_, core::ptr::addr_of!(passwordW) as *const u16) == 0
-            || strcmpW(type_, core::ptr::addr_of!(resetW) as *const u16) == 0
-            || strcmpW(type_, core::ptr::addr_of!(submitW) as *const u16) == 0
-            || strcmpW(type_, core::ptr::addr_of!(textW) as *const u16) == 0) as BOOL;
+        ret = (strcmpW!(type_, core::ptr::addr_of!(buttonW) as *const u16) == 0
+            || strcmpW!(type_, core::ptr::addr_of!(hiddenW) as *const u16) == 0
+            || strcmpW!(type_, core::ptr::addr_of!(passwordW) as *const u16) == 0
+            || strcmpW!(type_, core::ptr::addr_of!(resetW) as *const u16) == 0
+            || strcmpW!(type_, core::ptr::addr_of!(submitW) as *const u16) == 0
+            || strcmpW!(type_, core::ptr::addr_of!(textW) as *const u16) == 0) as BOOL;
     }
     nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
     return ret;
@@ -1621,7 +1621,7 @@ unsafe extern "system" fn HTMLButtonElement_get_status(
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: u32 = __WINE_DBCL_FIXME as u32;
         ros_dbg_log(
-            (__dbcl) as i32,
+            ((__dbcl) as i32) as u32,
             __dbch,
             b"dll/win32/mshtml/htmlinput.c\0"
                 .as_ptr() as *const i8,

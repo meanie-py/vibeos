@@ -414,7 +414,7 @@ unsafe extern "C" fn create_profile_directory() -> nsresult {
         return NS_ERROR_FAILURE;
     }
 
-    strcatW(path.as_mut_ptr(), core::ptr::addr_of!(wine_geckoW) as *const WCHAR);
+    strcatW!(path.as_mut_ptr(), core::ptr::addr_of!(wine_geckoW) as *const WCHAR);
     nsres = create_nsfile(path.as_mut_ptr(), core::ptr::addr_of_mut!(profile_directory));
     if NS_FAILED!(nsres) {
         return nsres;
@@ -477,7 +477,7 @@ unsafe extern "system" fn nsDirectoryServiceProvider2_GetFiles(iface: *mut nsIDi
                 return NS_ERROR_UNEXPECTED;
             }
 
-            strcpyW((plugin_path.as_mut_ptr()).offset(len as isize), gecko_pluginW.as_ptr());
+            strcpyW!((plugin_path.as_mut_ptr()).offset(len as isize), gecko_pluginW.as_ptr());
             nsres = create_nsfile(plugin_path.as_mut_ptr(), core::ptr::addr_of_mut!(plugin_directory));
             if NS_FAILED!(nsres) {
                 *_retval = core::ptr::null_mut::<nsISimpleEnumerator>();
@@ -524,7 +524,7 @@ unsafe extern "system" fn nsembed_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lP
                 (*This).window,
                 LOWORD!(lParam) as LONG,
                 HIWORD!(lParam) as LONG,
-                TRUE,
+                (TRUE) as cpp_bool,
             );
             if NS_FAILED!(nsres) {
                 WARN!("SetSize failed: %08x\n", nsres);
@@ -632,7 +632,7 @@ unsafe extern "C" fn set_environment(gre_path: LPCWSTR) {
     );
 
     /* We have to modify PATH as xul.dll loads other DLLs from this directory. */
-    ptr = strstrW(path, gre_path) as *const WCHAR;
+    ptr = strstrW!(path, gre_path) as *const WCHAR;
     if ptr.is_null()
         || (ptr > path as *const WCHAR
             && *ptr.offset(-(1 as isize)) != ';' as WCHAR)
@@ -641,7 +641,7 @@ unsafe extern "C" fn set_environment(gre_path: LPCWSTR) {
         if len != 0 {
             *path.add(len - 1) = ';' as WCHAR;
         }
-        strcpyW(path.add(len), gre_path);
+        strcpyW!(path.add(len), gre_path);
         SetEnvironmentVariableW(
             core::ptr::addr_of!(pathW) as LPCWSTR,
             path as LPCWSTR,
@@ -654,8 +654,8 @@ unsafe extern "C" fn load_xul(gre_path: *const PRUnichar) -> BOOL {
     static xul_dllW: [WCHAR; 9] = [0x005Cu16, 0x0078, 0x0075, 0x006C, 0x002E, 0x0064, 0x006C, 0x006C, 0x0000];
     let mut file_name: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
 
-    strcpyW(file_name.as_mut_ptr(), gre_path);
-    strcatW(file_name.as_mut_ptr(), xul_dllW.as_ptr());
+    strcpyW!(file_name.as_mut_ptr(), gre_path);
+    strcatW!(file_name.as_mut_ptr(), xul_dllW.as_ptr());
 
     set_environment(gre_path);
 
@@ -776,8 +776,8 @@ unsafe extern "C" fn check_version(gre_path: LPCWSTR, version_string: *const ::c
 
     static wszVersion: [u16; 9] = [0x005Cu16, 0x0056, 0x0045, 0x0052, 0x0053, 0x0049, 0x004F, 0x004E, 0x0000];
 
-    strcpyW(file_name.as_mut_ptr(), gre_path);
-    strcatW(file_name.as_mut_ptr(), wszVersion.as_ptr());
+    strcpyW!(file_name.as_mut_ptr(), gre_path);
+    strcatW!(file_name.as_mut_ptr(), wszVersion.as_ptr());
 
     hfile = CreateFileW(
         file_name.as_mut_ptr() as LPCWSTR,
@@ -968,7 +968,7 @@ unsafe extern "C" fn set_preferences() {
 
     nsres = nsIServiceManager_GetServiceByContractID(
         pServMgr,
-        NS_PREFERENCES_CONTRACTID,
+        (NS_PREFERENCES_CONTRACTID).as_ptr(),
         core::ptr::addr_of!(IID_nsIPrefBranch),
         core::ptr::addr_of_mut!(pref) as *mut *mut core::ffi::c_void,
     );
@@ -1008,7 +1008,7 @@ unsafe extern "C" fn init_xpcom(gre_path: *const PRUnichar) -> BOOL {
         return (FALSE) as BOOL;
     }
 
-    strcpyW(core::ptr::addr_of_mut!(gecko_path) as *mut WCHAR, gre_path);
+    strcpyW!(core::ptr::addr_of_mut!(gecko_path) as *mut WCHAR, gre_path);
     ptr = core::ptr::addr_of_mut!(gecko_path) as *mut WCHAR;
     while *ptr != 0 {
         if *ptr == '\\' as WCHAR {
@@ -1039,7 +1039,7 @@ unsafe extern "C" fn init_xpcom(gre_path: *const PRUnichar) -> BOOL {
 
     nsres = nsIServiceManager_GetServiceByContractID(
         pServMgr,
-        NS_CATEGORYMANAGER_CONTRACTID,
+        (NS_CATEGORYMANAGER_CONTRACTID).as_ptr(),
         core::ptr::addr_of!(IID_nsICategoryManager),
         core::ptr::addr_of_mut!(cat_mgr) as *mut *mut core::ffi::c_void,
     );
@@ -1201,7 +1201,7 @@ pub unsafe extern "C" fn create_nscommand_params() -> *mut nsICommandParams {
 
     nsres = nsIComponentManager_CreateInstanceByContractID(
         pCompMgr,
-        NS_COMMANDPARAMS_CONTRACTID,
+        (NS_COMMANDPARAMS_CONTRACTID).as_ptr(),
         core::ptr::null_mut(),
         core::ptr::addr_of!(IID_nsICommandParams),
         core::ptr::addr_of_mut!(ret) as *mut *mut core::ffi::c_void,
@@ -1223,7 +1223,7 @@ pub unsafe extern "C" fn create_nsvariant() -> *mut nsIWritableVariant {
 
     nsres = nsIComponentManager_CreateInstanceByContractID(
         pCompMgr,
-        NS_VARIANT_CONTRACTID,
+        (NS_VARIANT_CONTRACTID).as_ptr(),
         core::ptr::null_mut(),
         core::ptr::addr_of!(IID_nsIWritableVariant),
         core::ptr::addr_of_mut!(ret) as *mut *mut core::ffi::c_void,
@@ -1353,7 +1353,7 @@ pub unsafe extern "C" fn nsnode_to_nsstring(nsnode: *mut nsIDOMNode, str: *mut n
 
     nsres = nsIComponentManager_CreateInstanceByContractID(
         pCompMgr,
-        NS_HTMLSERIALIZER_CONTRACTID,
+        (NS_HTMLSERIALIZER_CONTRACTID).as_ptr(),
         core::ptr::null_mut(),
         core::ptr::addr_of!(IID_nsIContentSerializer),
         core::ptr::addr_of_mut!(serializer) as *mut *mut core::ffi::c_void,
@@ -1368,8 +1368,8 @@ pub unsafe extern "C" fn nsnode_to_nsstring(nsnode: *mut nsIDOMNode, str: *mut n
         0,
         100,
         core::ptr::null(),
-        FALSE,
-        FALSE, /* FIXME */
+        (FALSE) as cpp_bool,
+        (FALSE) as cpp_bool, /* FIXME */
     );
     if NS_FAILED!(nsres) {
         ERR!("Init failed: %08x\n", nsres);
@@ -1425,7 +1425,7 @@ pub unsafe extern "C" fn get_editor_controller(This: *mut NSContainer) {
 
     nsres = nsIComponentManager_CreateInstanceByContractID(
         pCompMgr,
-        NS_EDITORCONTROLLER_CONTRACTID,
+        (NS_EDITORCONTROLLER_CONTRACTID).as_ptr(),
         core::ptr::null_mut(),
         core::ptr::addr_of!(IID_nsIControllerContext),
         core::ptr::addr_of_mut!(ctrlctx) as *mut *mut core::ffi::c_void,
@@ -1507,7 +1507,7 @@ pub unsafe extern "C" fn is_gecko_path(path: *const ::core::ffi::c_char) -> BOOL
     );
     *buf.offset(gecko_path_len as isize) = 0;
 
-    ret = (strcmpiW(buf, core::ptr::addr_of_mut!(gecko_path) as *mut WCHAR) == 0) as BOOL;
+    ret = (strcmpiW!(buf, core::ptr::addr_of_mut!(gecko_path) as *mut WCHAR) == 0) as BOOL;
     heap_free(buf as *mut ::core::ffi::c_void);
     return ret;
 }
@@ -2359,7 +2359,7 @@ unsafe extern "C" fn init_nscontainer(nscontainer: *mut NSContainer) -> HRESULT 
     let mut scrollable: *mut nsIScrollable = core::ptr::null_mut();
     let mut nsres: nsresult;
 
-    nsres = nsIComponentManager_CreateInstanceByContractID(pCompMgr, NS_WEBBROWSER_CONTRACTID,
+    nsres = nsIComponentManager_CreateInstanceByContractID(pCompMgr, (NS_WEBBROWSER_CONTRACTID).as_ptr(),
             core::ptr::null_mut(), &raw const IID_nsIWebBrowser, &raw mut (*nscontainer).webbrowser as *mut *mut core::ffi::c_void);
     if NS_FAILED!(nsres) {
         ERR!("Creating WebBrowser failed: %08x\n", nsres);
@@ -2507,7 +2507,7 @@ pub unsafe extern "C" fn NSContainer_Release(This: *mut NSContainer) {
     ShowWindow((*This).hwnd, (SW_HIDE as i32));
     SetParent((*This).hwnd, core::ptr::null_mut());
 
-    nsIBaseWindow_SetVisibility((*This).window, FALSE);
+    nsIBaseWindow_SetVisibility((*This).window, (FALSE) as cpp_bool);
     nsIBaseWindow_Destroy((*This).window);
 
     nsIWebBrowser_SetContainerWindow((*This).webbrowser, core::ptr::null_mut());
@@ -2556,7 +2556,7 @@ pub unsafe extern "C" fn create_nsxhr(nswindow: *mut nsIDOMWindow) -> *mut nsIXM
 
     nsres = nsIServiceManager_GetServiceByContractID(
         pServMgr,
-        NS_SCRIPTSECURITYMANAGER_CONTRACTID,
+        (NS_SCRIPTSECURITYMANAGER_CONTRACTID).as_ptr(),
         core::ptr::addr_of!(IID_nsIScriptSecurityManager),
         core::ptr::addr_of_mut!(secman) as *mut *mut core::ffi::c_void,
     );
@@ -2581,7 +2581,7 @@ pub unsafe extern "C" fn create_nsxhr(nswindow: *mut nsIDOMWindow) -> *mut nsIXM
 
     nsres = nsIComponentManager_CreateInstanceByContractID(
         pCompMgr,
-        NS_XMLHTTPREQUEST_CONTRACTID,
+        (NS_XMLHTTPREQUEST_CONTRACTID).as_ptr(),
         core::ptr::null_mut(),
         core::ptr::addr_of!(IID_nsIXMLHttpRequest),
         core::ptr::addr_of_mut!(nsxhr) as *mut *mut core::ffi::c_void,

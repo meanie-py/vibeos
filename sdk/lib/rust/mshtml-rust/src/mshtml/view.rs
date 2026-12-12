@@ -87,8 +87,8 @@ unsafe extern "C" fn activate_gecko(This: *mut NSContainer) {
     SetParent((*This).hwnd, (*(*This).doc).hwnd);
     ShowWindow((*This).hwnd, (SW_SHOW as i32));
 
-    nsIBaseWindow_SetVisibility((*This).window, TRUE);
-    nsIBaseWindow_SetEnabled((*This).window, TRUE);
+    nsIBaseWindow_SetVisibility((*This).window, (TRUE) as cpp_bool);
+    nsIBaseWindow_SetEnabled((*This).window, (TRUE) as cpp_bool);
 }
 #[no_mangle]
 pub unsafe extern "C" fn update_doc(This: *mut HTMLDocument, flags: DWORD) {
@@ -122,7 +122,7 @@ pub unsafe extern "C" fn update_title(mut This: *mut HTMLDocumentObj) {
         let mut title: VARIANT = core::mem::zeroed();
         let mut empty: [WCHAR; 1] = [0 as WCHAR];
         V_VT!(&raw mut title) = (VT_BSTR as VARTYPE);
-        *V_BSTR!(&raw mut title) = SysAllocString(&raw mut empty as *mut WCHAR);
+        V_BSTR!(&raw mut title) = SysAllocString(&raw mut empty as *mut WCHAR);
         IOleCommandTarget_Exec(
             olecmd,
             ::core::ptr::null::<GUID>(),
@@ -557,7 +557,7 @@ pub unsafe extern "C" fn show_tooltip(
         hwnd: (*This).hwnd,
         message: WM_MOUSEMOVE as UINT,
         wParam: 0 as WPARAM,
-        lParam: MAKELPARAM(x, y) as LPARAM,
+        lParam: MAKELPARAM!(x, y) as LPARAM,
         time: 0 as DWORD,
         pt: POINT {
             x: x as LONG,
@@ -959,7 +959,7 @@ unsafe extern "system" fn OleDocumentView_UIActivate(
                 IDocHostUIHandler_HideUI((*(*This).doc_obj).hostui);
             }
             if !(*(*This).doc_obj).ipsite.is_null() {
-                IOleInPlaceSite_OnUIDeactivate((*(*This).doc_obj).ipsite, FALSE);
+                IOleInPlaceSite_OnUIDeactivate((*(*This).doc_obj).ipsite, (FALSE) as BOOL);
             }
         }
     }
@@ -983,7 +983,7 @@ unsafe extern "system" fn OleDocumentView_CloseView(iface: *mut IOleDocumentView
      * QueryInterface(IID_IOleControlSite) and KillTimer
      */
 
-    IOleDocumentView_Show(iface, FALSE);
+    IOleDocumentView_Show(iface, (FALSE) as BOOL);
 
     return S_OK;
 }

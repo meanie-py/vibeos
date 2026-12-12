@@ -30,7 +30,7 @@ unsafe extern "C" fn find_prop(prop_bag: *mut PropertyBag, name: *const WCHAR) -
     let mut entry = (*head).next;
     while entry != head {
         let iter = (entry as *mut u8).sub(core::mem::offset_of!(param_prop_t, entry)) as *mut param_prop_t;
-        if strcmpiW((*iter).name, name) == 0 {
+        if strcmpiW!((*iter).name, name) == 0 {
             return iter;
         }
         entry = (*entry).next;

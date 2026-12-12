@@ -260,7 +260,7 @@ unsafe extern "system" fn HTMLTableCell_get_width(iface: *mut IHTMLTableCell, p:
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn HTMLTableCell_put_height(iface: *mut IHTMLTableCell, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLTableCell_put_height(iface: *mut IHTMLTableCell, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLTableCell = impl_from_IHTMLTableCell(iface);
     WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;

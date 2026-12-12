@@ -797,10 +797,10 @@ unsafe extern "system" fn PHEventSink_Invoke(iface: *mut IDispatch, dispIdMember
     hres = IDispatch_QueryInterface((*entry).disp, &IID_IDispatchEx, &mut dispex as *mut *mut IDispatchEx as *mut *mut core::ffi::c_void);
 
     if hres >= 0 {
-        hres = IDispatchEx_InvokeEx(dispex, DISPID_VALUE, lcid, wFlags, pDispParams, pVarResult, pExcepInfo, core::ptr::null_mut());
+        hres = IDispatchEx_InvokeEx(dispex, (DISPID_VALUE) as DISPID, lcid, wFlags, pDispParams, pVarResult, pExcepInfo, core::ptr::null_mut());
         IDispatchEx_Release(dispex);
     } else {
-        hres = IDispatch_Invoke((*entry).disp, DISPID_VALUE, riid, lcid, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr);
+        hres = IDispatch_Invoke((*entry).disp, (DISPID_VALUE) as DISPID, riid, lcid, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr);
     }
     if hres >= 0 {
         TRACE!(b"(%p) %d <<<\n\0".as_ptr() as PCHAR, This, (*entry).id);
@@ -1573,7 +1573,7 @@ unsafe extern "C" fn parse_classid(classid: *const PRUnichar, clsid: *mut CLSID)
         ':' as PRUnichar,
     ];
 
-    if strncmpiW(classid, clsidW.as_ptr(), clsidW.len()) != 0 {
+    if strncmpiW!(classid, clsidW.as_ptr(), clsidW.len()) != 0 {
         return (FALSE) as BOOL;
     }
 
@@ -1747,7 +1747,7 @@ unsafe extern "C" fn install_codebase(url: *const WCHAR) {
     if callback.is_null() {
         return;
     }
-    (*callback).IBindStatusCallback_iface.lpVtbl = core::ptr::addr_of_mut!(InstallCallbackVtbl);
+    (*callback).IBindStatusCallback_iface.lpVtbl = core::ptr::addr_of!(InstallCallbackVtbl) as _;
     (*callback).IWindowForBindingUI_iface.lpVtbl = core::ptr::addr_of!(WindowForBindingUIVtbl);
     (*callback).ref_ = 1;
     hres = CreateAsyncBindCtx(
@@ -2128,7 +2128,7 @@ pub static OleControlSiteVtbl: IOleControlSiteVtbl = IOleControlSiteVtbl {
     LockInPlaceActive: Some(PHControlSite_LockInPlaceActive),
     GetExtendedControl: Some(PHControlSite_GetExtendedControl),
     TransformCoords: Some(PHControlSite_TransformCoords),
-    TranslateAcceleratorA: Some(PHControlSite_TranslateAccelerator),
+    TranslateAccelerator: Some(PHControlSite_TranslateAccelerator),
     OnFocus: Some(PHControlSite_OnFocus),
     ShowPropertyFrame: Some(PHControlSite_ShowPropertyFrame),
 };

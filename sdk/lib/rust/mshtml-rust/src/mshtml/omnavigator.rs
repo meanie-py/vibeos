@@ -78,7 +78,7 @@ unsafe extern "C" fn impl_from_IHTMLDOMImplementation(
 unsafe extern "system" fn HTMLDOMImplementation_QueryInterface(iface: *mut IHTMLDOMImplementation, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLDOMImplementation = impl_from_IHTMLDOMImplementation(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 || IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLDOMImplementation), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false || IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLDOMImplementation), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLDOMImplementation_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -183,9 +183,9 @@ unsafe extern "C" fn impl_from_IOmHistory(iface: *mut IOmHistory) -> *mut OmHist
 unsafe extern "system" fn OmHistory_QueryInterface(iface: *mut IOmHistory, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut OmHistory = impl_from_IOmHistory(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOmHistory_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IOmHistory), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IOmHistory), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOmHistory_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -211,7 +211,7 @@ unsafe extern "system" fn OmHistory_Release(iface: *mut IOmHistory) -> ULONG {
 
     if ref_ == 0 {
         release_dispex(core::ptr::addr_of_mut!((*This).dispex));
-        heap_free(This);
+        heap_free((This).cast());
     }
 
     return ref_ as ULONG;
@@ -339,9 +339,9 @@ unsafe extern "C" fn impl_from_IHTMLPluginsCollection(
 unsafe extern "system" fn HTMLPluginsCollection_QueryInterface(iface: *mut IHTMLPluginsCollection, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut HTMLPluginsCollection = impl_from_IHTMLPluginsCollection(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLPluginsCollection_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLPluginsCollection), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IHTMLPluginsCollection), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IHTMLPluginsCollection_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() { S_OK } else { E_NOINTERFACE };
@@ -484,9 +484,9 @@ unsafe extern "C" fn impl_from_IHTMLMimeTypesCollection(
 unsafe extern "system" fn HTMLMimeTypesCollection_QueryInterface(iface: *mut IHTMLMimeTypesCollection, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut HTMLMimeTypesCollection = impl_from_IHTMLMimeTypesCollection(iface);
 
-    if IsEqualGUID!(&raw const IID_IUnknown, riid) != 0 {
+    if IsEqualGUID!(&raw const IID_IUnknown, riid) != false {
         *ppv = &raw mut (*This).IHTMLMimeTypesCollection_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(&raw const IID_IHTMLMimeTypesCollection, riid) != 0 {
+    } else if IsEqualGUID!(&raw const IID_IHTMLMimeTypesCollection, riid) != false {
         *ppv = &raw mut (*This).IHTMLMimeTypesCollection_iface as *mut core::ffi::c_void;
     } else if dispex_query_interface(&raw mut (*This).dispex, riid, ppv) != 0 {
         return if !(*ppv).is_null() {
@@ -614,9 +614,9 @@ unsafe extern "C" fn impl_from_IOmNavigator(
 unsafe extern "system" fn OmNavigator_QueryInterface(iface: *mut IOmNavigator, riid: *const IID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut OmNavigator = impl_from_IOmNavigator(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOmNavigator_iface) as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IOmNavigator), riid) != 0 {
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IOmNavigator), riid) != false {
         *ppv = core::ptr::addr_of_mut!((*This).IOmNavigator_iface) as *mut core::ffi::c_void;
     } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppv) != 0 {
         return if !(*ppv).is_null() {

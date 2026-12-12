@@ -197,7 +197,7 @@ unsafe extern "system" fn HTMLTableRow_get_borderColor(iface: *mut IHTMLTableRow
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn HTMLTableRow_put_borderColorLight(iface: *mut IHTMLTableRow, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLTableRow_put_borderColorLight(iface: *mut IHTMLTableRow, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLTableRow = impl_from_IHTMLTableRow(iface);
     WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(&raw mut v));
     return E_NOTIMPL;

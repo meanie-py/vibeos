@@ -133,7 +133,7 @@ pub unsafe extern "C" fn remove_target_tasks(target: LONG) {
         SetTimer(
             (*thread_data).thread_hwnd,
             TIMER_ID as UINT_PTR,
-            max(
+            max!(
                 (*timer).time.wrapping_sub(tc) as core::ffi::c_int,
                 0 as core::ffi::c_int,
             ) as UINT,
@@ -262,7 +262,7 @@ unsafe extern "C" fn call_timer_disp(disp: *mut IDispatch) {
     res.n1.n2.vt = VT_EMPTY as VARTYPE;
     memset(&raw mut ei as *mut core::ffi::c_void, 0, core::mem::size_of::<EXCEPINFO>());
 
-    hres = IDispatch_Invoke(disp, DISPID_VALUE, &raw const IID_NULL, 0, DISPATCH_METHOD as WORD, &raw mut dp, &raw mut res, &raw mut ei, core::ptr::null_mut());
+    hres = IDispatch_Invoke(disp, (DISPID_VALUE) as DISPID, &raw const IID_NULL, 0, DISPATCH_METHOD as WORD, &raw mut dp, &raw mut res, &raw mut ei, core::ptr::null_mut());
     if hres == S_OK {
         TRACE!("<<<\n");
     } else {

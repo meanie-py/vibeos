@@ -152,7 +152,7 @@ unsafe extern "C" fn detach_xhr_event_listener(event_listener: *mut XMLHttpReqEv
     assert!(nsres == NS_OK);
 
     nsAString_InitDepend(core::ptr::addr_of_mut!(str), core::ptr::addr_of!(readystatechangeW) as *const u16);
-    nsres = nsIDOMEventTarget_RemoveEventListener(event_target, core::ptr::addr_of_mut!(str), core::ptr::addr_of_mut!((*event_listener).nsIDOMEventListener_iface), FALSE);
+    nsres = nsIDOMEventTarget_RemoveEventListener(event_target, core::ptr::addr_of_mut!(str), core::ptr::addr_of_mut!((*event_listener).nsIDOMEventListener_iface), (FALSE) as cpp_bool);
     nsAString_Finish(core::ptr::addr_of_mut!(str));
     nsIDOMEventTarget_Release(event_target);
 
@@ -462,7 +462,7 @@ unsafe extern "system" fn HTMLXMLHttpRequest_open(iface: *mut IHTMLXMLHttpReques
      * synchronous requests on the main thread have been deprecated due to the negative
      * effects to the user experience.
      */
-    if V_BOOL(&raw mut varAsync) == 0 {
+    if V_BOOL!(&raw mut varAsync) == 0 {
         return E_FAIL;
     }
 
@@ -494,7 +494,7 @@ unsafe extern "system" fn HTMLXMLHttpRequest_open(iface: *mut IHTMLXMLHttpReques
         (*This).nsxhr,
         &raw mut method,
         &raw mut url,
-        TRUE,
+        (TRUE) as cpp_bool,
         &raw mut user,
         &raw mut password,
         0,
@@ -678,8 +678,8 @@ unsafe extern "C" fn HTMLXMLHttpRequest_bind_event(dispex: *mut DispatchEx, eid:
         nstarget,
         core::ptr::addr_of_mut!(type_str),
         core::ptr::addr_of_mut!((*(*This).event_listener).nsIDOMEventListener_iface),
-        FALSE,
-        TRUE,
+        (FALSE) as cpp_bool,
+        (TRUE) as cpp_bool,
         2,
     );
     nsAString_Finish(core::ptr::addr_of_mut!(type_str));

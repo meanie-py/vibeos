@@ -408,7 +408,7 @@ unsafe extern "C" fn is_elem_id(elem: *mut HTMLElement, name: LPCWSTR) -> BOOL {
         return (FALSE) as BOOL;
     }
 
-    if !elem_id.is_null() && strcmpW(elem_id, name) == 0 {
+    if !elem_id.is_null() && strcmpW!(elem_id, name) == 0 {
         SysFreeString(elem_id);
         return (TRUE) as BOOL;
     }
@@ -438,7 +438,7 @@ unsafe extern "C" fn is_elem_name(elem: *mut HTMLElement, name: LPCWSTR) -> BOOL
     nsAString_Init(core::ptr::addr_of_mut!(nsstr), core::ptr::null::<PRUnichar>());
     nsIDOMHTMLElement_GetId((*elem).nselem, core::ptr::addr_of_mut!(nsstr));
     nsAString_GetData(core::ptr::addr_of_mut!(nsstr), core::ptr::addr_of_mut!(str));
-    if strcmpiW(str, name) == 0 {
+    if strcmpiW!(str, name) == 0 {
         nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
         return (TRUE) as BOOL;
     }
@@ -450,7 +450,7 @@ unsafe extern "C" fn is_elem_name(elem: *mut HTMLElement, name: LPCWSTR) -> BOOL
         core::ptr::addr_of_mut!(str),
     );
     if NS_SUCCEEDED!(nsres) != false {
-        ret = (strcmpiW(str, name) == 0) as BOOL;
+        ret = (strcmpiW!(str, name) == 0) as BOOL;
         nsAString_Finish(core::ptr::addr_of_mut!(nsstr));
     }
 
@@ -480,21 +480,21 @@ unsafe extern "system" fn HTMLElementCollection_item(
 
     match (V_VT!(&raw mut name)) as i32 {
         VT_I4 | VT_INT => {
-            if V_I4(&raw mut name) < 0 {
+            if V_I4!(&raw mut name) < 0 {
                 return E_INVALIDARG;
             }
-            hres = get_item_idx(This, V_I4(&raw mut name) as UINT, pdisp);
+            hres = get_item_idx(This, V_I4!(&raw mut name) as UINT, pdisp);
         }
 
         VT_UI4 | VT_UINT => {
-            hres = get_item_idx(This, V_UINT(&raw mut name), pdisp);
+            hres = get_item_idx(This, V_UINT!(&raw mut name), pdisp);
         }
 
         VT_BSTR => {
             let mut i: DWORD = 0;
 
             if V_VT!(&raw mut index) == (VT_I4 as u16) {
-                let mut idx: LONG = V_I4(&raw mut index);
+                let mut idx: LONG = V_I4!(&raw mut index);
 
                 if idx < 0 {
                     return E_INVALIDARG;
@@ -661,7 +661,7 @@ unsafe extern "C" fn HTMLElementCollection_get_dispid(
         return DISP_E_UNKNOWNNAME;
     }
     ptr = name as *mut WCHAR;
-    while *ptr != 0 && isdigitW(*ptr) != 0 {
+    while *ptr != 0 && isdigitW!(*ptr) != 0 {
         idx = idx
             .wrapping_mul(10 as DWORD)
             .wrapping_add((*ptr as ::core::ffi::c_int - '0' as i32) as DWORD);

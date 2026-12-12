@@ -471,7 +471,7 @@ pub unsafe extern "C" fn get_frame_by_name(This: *mut HTMLOuterWindow, name: *co
                 break 'frames;
             }
 
-            if !id.is_null() && strcmpiW(id as *const WCHAR, name) == 0 {
+            if !id.is_null() && strcmpiW!(id as *const WCHAR, name) == 0 {
                 window = window_iter;
             }
 
@@ -511,7 +511,7 @@ unsafe extern "system" fn HTMLWindow2_item(
 
     match (V_VT!(pvarIndex)) as i32 {
         VT_I4 => {
-            let mut index: i32 = V_I4(pvarIndex);
+            let mut index: i32 = V_I4!(pvarIndex);
             TRACE!("Getting index %d\n", index);
             if index < 0 {
                 return DISP_E_MEMBERNOTFOUND;
@@ -519,7 +519,7 @@ unsafe extern "system" fn HTMLWindow2_item(
             hres = get_frame_by_index((*This).outer_window, index as UINT32, core::ptr::addr_of_mut!(window));
         }
         VT_UINT => {
-            let mut index_0: u32 = V_UINT(pvarIndex);
+            let mut index_0: u32 = V_UINT!(pvarIndex);
             TRACE!("Getting index %u\n", index_0);
             hres = get_frame_by_index((*This).outer_window, index_0 as UINT32, core::ptr::addr_of_mut!(window));
         }
@@ -620,7 +620,7 @@ unsafe extern "system" fn HTMLWindow2_setTimeout(iface: *mut IHTMLWindow2, expre
     let mut expr_var: VARIANT = core::mem::zeroed();
 
     V_VT!(core::ptr::addr_of_mut!(expr_var)) = (VT_BSTR as u16);
-    *V_BSTR!(core::ptr::addr_of_mut!(expr_var)) = expression;
+    V_BSTR!(core::ptr::addr_of_mut!(expr_var)) = expression;
 
     return IHTMLWindow3_setTimeout(core::ptr::addr_of_mut!((*This).IHTMLWindow3_iface), core::ptr::addr_of_mut!(expr_var), msec, language, timerID);
 }
@@ -759,11 +759,11 @@ unsafe extern "system" fn prompt_dlgproc(
         }
         WM_COMMAND => {
             match wparam {
-                x if x == MAKEWPARAM(IDCANCEL, BN_CLICKED) => {
+                x if x == MAKEWPARAM!(IDCANCEL, BN_CLICKED) => {
                     EndDialog(hwnd, wparam as INT_PTR);
                     return TRUE as INT_PTR;
                 }
-                x if x == MAKEWPARAM(IDOK, BN_CLICKED) => {
+                x if x == MAKEWPARAM!(IDOK, BN_CLICKED) => {
                     let mut arg: *mut prompt_arg =
                         GetWindowLongPtrW(hwnd, DWLP_USER) as *mut prompt_arg;
                     let mut hwndPrompt: HWND = GetDlgItem(hwnd, (ID_PROMPT_EDIT as i32));
@@ -977,7 +977,7 @@ unsafe extern "C" fn notify_webbrowser_close(
 
         hres = IDispatch_Invoke(
             disp,
-            DISPID_WINDOWCLOSING,
+            (DISPID_WINDOWCLOSING) as DISPID,
             &raw const IID_NULL,
             0 as LCID,
             DISPATCH_METHOD as WORD,
@@ -1093,7 +1093,7 @@ unsafe extern "system" fn HTMLWindow2_open(
     }
 
     if !name.is_null() && *name == '_' as WCHAR {
-        if strcmpW(name, core::ptr::addr_of!(_selfW) as *const WCHAR) == 0 {
+        if strcmpW!(name, core::ptr::addr_of!(_selfW) as *const WCHAR) == 0 {
             if (!features.is_null() && *features != 0) || replace != 0 {
                 FIXME!("Unsupported arguments for _self target\n");
             }
@@ -1746,7 +1746,7 @@ unsafe extern "C" fn window_set_timer(
 
     match (V_VT!(expr)) as i32 {
         VT_DISPATCH => {
-            disp = V_DISPATCH(expr);
+            disp = V_DISPATCH!(expr);
             IDispatch_AddRef(disp);
         }
 
@@ -2272,8 +2272,8 @@ unsafe extern "system" fn HTMLPrivateWindow_SuperNavigate(iface: *mut IHTMLPriva
 
     if !post_data_var.is_null() {
         if (V_VT!(post_data_var)) as i32 == (VT_ARRAY | VT_UI1) {
-            SafeArrayAccessData(V_ARRAY(post_data_var), core::ptr::addr_of_mut!(post_data) as *mut *mut core::ffi::c_void);
-            post_data_size = (*(*V_ARRAY(post_data_var)).rgsabound.as_ptr().offset(0 as isize)).cElements;
+            SafeArrayAccessData(V_ARRAY!(post_data_var), core::ptr::addr_of_mut!(post_data) as *mut *mut core::ffi::c_void);
+            post_data_size = (*(*V_ARRAY!(post_data_var)).rgsabound.as_ptr().offset(0 as isize)).cElements;
         }
     }
 
@@ -2288,7 +2288,7 @@ unsafe extern "system" fn HTMLPrivateWindow_SuperNavigate(iface: *mut IHTMLPriva
     hres = super_navigate(window, uri, BINDING_NAVIGATED | BINDING_NOFRAG, headers, post_data, post_data_size);
     IUri_Release(uri);
     if !post_data.is_null() {
-        SafeArrayUnaccessData(V_ARRAY(post_data_var));
+        SafeArrayUnaccessData(V_ARRAY!(post_data_var));
     }
 
     return hres;
@@ -2567,7 +2567,7 @@ pub unsafe extern "C" fn search_window_props(This: *mut HTMLInnerWindow, bstrNam
     i = 0 as DWORD;
     while i < (*This).global_prop_cnt {
         /* FIXME: case sensitivity */
-        if strcmpW((*(*This).global_props.offset(i as isize)).name, bstrName) == 0 {
+        if strcmpW!((*(*This).global_props.offset(i as isize)).name, bstrName) == 0 {
             *pid = (MSHTML_DISPID_CUSTOM_MIN as DWORD).wrapping_add(i) as DISPID;
             return S_OK;
         }
@@ -2702,7 +2702,7 @@ unsafe extern "system" fn WindowDispEx_InvokeEx(
         }
         hres = IDispatchEx_InvokeEx(
             &raw mut (*location).dispex.IDispatchEx_iface,
-            DISPID_VALUE,
+            (DISPID_VALUE) as DISPID,
             lcid,
             wFlags,
             pdp,

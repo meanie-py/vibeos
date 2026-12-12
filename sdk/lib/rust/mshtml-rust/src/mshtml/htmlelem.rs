@@ -723,7 +723,7 @@ unsafe extern "C" fn get_tag_desc(tag_name: *const WCHAR) -> *const tag_desc_t {
 
     while min <= max {
         i = (min + max) / 2;
-        r = strcmpW(tag_name, tag_descs[i as usize].name);
+        r = strcmpW!(tag_name, tag_descs[i as usize].name);
         if r == 0 {
             return (core::ptr::addr_of!(tag_descs) as *const tag_desc_t).add(i as usize);
         }
@@ -1267,7 +1267,7 @@ pub unsafe extern "C" fn get_elem_attr_value_by_dispid(elem: *mut HTMLElement, d
         match V_VT!(ret) as ::core::ffi::c_int {
             x if x == VT_BSTR => {}
             x if x == VT_DISPATCH => {
-                IDispatch_Release(V_DISPATCH(ret));
+                IDispatch_Release(V_DISPATCH!(ret));
                 (*ret).n1.n2.vt = VT_BSTR as VARTYPE;
                 (*ret).n1.n2.n3.bstrVal = SysAllocString(core::ptr::null());
             }
@@ -1804,7 +1804,7 @@ unsafe extern "system" fn HTMLElement_scrollIntoView(iface: *mut IHTMLElement, m
         VT_EMPTY | VT_ERROR => {
         }
         VT_BOOL => {
-            start = (V_BOOL(core::ptr::addr_of_mut!(varargStart)) != VARIANT_FALSE) as cpp_bool;
+            start = (V_BOOL!(core::ptr::addr_of_mut!(varargStart)) != VARIANT_FALSE) as cpp_bool;
         }
         _ => {
             FIXME!("Unsupported argument %s\n", debugstr_variant(core::ptr::addr_of_mut!(varargStart)));
@@ -2118,7 +2118,7 @@ unsafe extern "C" fn insert_adjacent_node(This: *mut HTMLElement, where_0: *cons
     static beforeendW: [u16; 10] = [0x0062u16, 0x0065, 0x0066, 0x006F, 0x0072, 0x0065, 0x0065, 0x006E, 0x0064, 0x0000];
     static afterendW: [u16; 9] = [0x0061u16, 0x0066, 0x0074, 0x0065, 0x0072, 0x0065, 0x006E, 0x0064, 0x0000];
 
-    if strcmpiW(where_0, beforebeginW.as_ptr()) == 0 {
+    if strcmpiW!(where_0, beforebeginW.as_ptr()) == 0 {
         let mut parent: *mut nsIDOMNode = core::ptr::null_mut();
 
         nsres = nsIDOMNode_GetParentNode((*This).node.nsnode, &raw mut parent);
@@ -2132,7 +2132,7 @@ unsafe extern "C" fn insert_adjacent_node(This: *mut HTMLElement, where_0: *cons
 
         nsres = nsIDOMNode_InsertBefore(parent, nsnode, (*This).node.nsnode, &raw mut ret_nsnode);
         nsIDOMNode_Release(parent);
-    } else if strcmpiW(where_0, afterbeginW.as_ptr()) == 0 {
+    } else if strcmpiW!(where_0, afterbeginW.as_ptr()) == 0 {
         let mut first_child: *mut nsIDOMNode = core::ptr::null_mut();
 
         nsres = nsIDOMNode_GetFirstChild((*This).node.nsnode, &raw mut first_child);
@@ -2148,9 +2148,9 @@ unsafe extern "C" fn insert_adjacent_node(This: *mut HTMLElement, where_0: *cons
         if !first_child.is_null() {
             nsIDOMNode_Release(first_child);
         }
-    } else if strcmpiW(where_0, beforeendW.as_ptr()) == 0 {
+    } else if strcmpiW!(where_0, beforeendW.as_ptr()) == 0 {
         nsres = nsIDOMNode_AppendChild((*This).node.nsnode, nsnode, &raw mut ret_nsnode);
-    } else if strcmpiW(where_0, afterendW.as_ptr()) == 0 {
+    } else if strcmpiW!(where_0, afterendW.as_ptr()) == 0 {
         let mut next_sibling: *mut nsIDOMNode = core::ptr::null_mut();
         let mut parent: *mut nsIDOMNode = core::ptr::null_mut();
 
@@ -2667,7 +2667,7 @@ unsafe extern "system" fn HTMLElement2_get_onscroll(iface: *mut IHTMLElement2, p
     let _ = p;
     return E_NOTIMPL;
 }
-unsafe extern "system" fn HTMLElement2_put_ondrag(iface: *mut IHTMLElement2, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLElement2_put_ondrag(iface: *mut IHTMLElement2, mut v: VARIANT) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
 
     return set_node_event(&raw mut (*This).node, EVENTID_DRAG, &raw mut v);
@@ -3101,7 +3101,7 @@ unsafe extern "system" fn HTMLElement2_detachEvent(
 }
 unsafe extern "system" fn HTMLElement2_get_readyState(iface: *mut IHTMLElement2, p: *mut VARIANT) -> HRESULT {
     let mut This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
-    let mut str: BSTR;
+    let mut str: BSTR = core::mem::zeroed();
 
     if !(*(*This).node.vtbl).get_readystate.is_none() {
         let mut hres: HRESULT;
@@ -3442,7 +3442,7 @@ unsafe extern "system" fn HTMLElement2_get_tagUrn(iface: *mut IHTMLElement2, p: 
         let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
         let __dbcl: u32 = (__WINE_DBCL_FIXME as u32);
         ros_dbg_log(
-            (__dbcl) as i32,
+            ((__dbcl) as i32) as u32,
             __dbch,
             b"dll/win32/mshtml/htmlelem.c\0"
                 .as_ptr() as *const core::ffi::c_char,
@@ -3766,7 +3766,7 @@ unsafe extern "system" fn HTMLElement3_get_disabled(
         return E_NOTIMPL;
     }
 
-    *p = V_BOOL(var);
+    *p = V_BOOL!(var);
     return S_OK;
 }
 
@@ -4696,7 +4696,7 @@ unsafe extern "C" fn HTMLFiltersCollection_get_dispid(
     let mut idx: i32 = 0;
 
     ptr = name as *mut WCHAR;
-    while *ptr != 0 && isdigitW(*ptr) != 0 {
+    while *ptr != 0 && isdigitW!(*ptr) != 0 {
         idx = idx * 10 + (*ptr as i32 - '0' as i32);
         ptr = ptr.offset(1);
     }
@@ -4721,7 +4721,7 @@ unsafe extern "C" fn HTMLFiltersCollection_invoke(
 ) -> HRESULT {
     WINE_TRACE!("(%p)->(%x %x %x %p %p %p)\n", dispex, id, lcid, flags as ::core::ffi::c_int, params, res, ei);
     V_VT!(res) = (VT_DISPATCH as u16);
-    *V_DISPATCH(res) = core::ptr::null_mut::<IDispatch>();
+    V_DISPATCH!(res) = core::ptr::null_mut::<IDispatch>();
     WINE_FIXME!("always returning NULL\n");
     return S_OK;
 }
@@ -4885,7 +4885,7 @@ unsafe extern "C" fn get_attr_dispid_by_name(This: *mut HTMLAttributeCollection,
         let mut end_ptr: *mut WCHAR;
         let mut idx: LONG;
 
-        idx = strtoulW(name, core::ptr::addr_of_mut!(end_ptr), 10) as LONG;
+        idx = strtoulW!(name, core::ptr::addr_of_mut!(end_ptr), 10) as LONG;
         if *end_ptr == 0 {
             hres = get_attr_dispid_by_idx(This, core::ptr::addr_of_mut!(idx), id);
             if hres >= 0 {
@@ -4987,7 +4987,7 @@ unsafe extern "system" fn HTMLAttributeCollection_item(iface: *mut IHTMLAttribut
 
     match (V_VT!(name)) as i32 {
         VT_I4 => {
-            hres = get_attr_dispid_by_idx(This, core::ptr::addr_of_mut!(V_I4(name)), core::ptr::addr_of_mut!(id));
+            hres = get_attr_dispid_by_idx(This, core::ptr::addr_of_mut!(V_I4!(name)), core::ptr::addr_of_mut!(id));
         }
         VT_BSTR => {
             hres = get_attr_dispid_by_name(This, V_BSTR!(name), core::ptr::addr_of_mut!(id));

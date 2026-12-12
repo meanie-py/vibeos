@@ -249,7 +249,7 @@ unsafe extern "system" fn HTMLAreaElement_get_port(iface: *mut IHTMLAreaElement,
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME as __wine_debug_class;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             b"dll/win32/mshtml/htmlarea.c\0".as_ptr() as *const i8,
             b"HTMLAreaElement_get_port\0".as_ptr() as *const i8,

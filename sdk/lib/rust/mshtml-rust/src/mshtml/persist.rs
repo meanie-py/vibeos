@@ -131,7 +131,7 @@ unsafe extern "C" fn notify_travellog_update(doc: *mut HTMLDocumentObj) {
         let mut vin: VARIANT = core::mem::zeroed::<VARIANT>();
 
         V_VT!(core::ptr::addr_of_mut!(vin)) = VT_I4 as VARTYPE;
-        *V_I4(core::ptr::addr_of_mut!(vin)) = 0 as LONG;
+        V_I4!(core::ptr::addr_of_mut!(vin)) = 0 as LONG;
 
         IOleCommandTarget_Exec(
             cmdtrg,
@@ -279,7 +279,7 @@ pub unsafe extern "C" fn set_download_state(doc: *mut HTMLDocumentObj, state: ::
             let mut var: VARIANT = ::core::mem::zeroed();
 
             V_VT!(&raw mut var) = (VT_I4 as u16);
-            *V_I4(&raw mut var) = state as LONG;
+            V_I4!(&raw mut var) = state as LONG;
 
             IOleCommandTarget_Exec(
                 olecmd,
@@ -422,7 +422,7 @@ pub unsafe extern "C" fn prepare_for_binding(mut This: *mut HTMLDocument, mut mo
         if hres >= 0 {
             if V_VT!(&raw mut silent) != (VT_BOOL as u16) {
                 WARN!("silent = %s\n", debugstr_variant(&raw mut silent));
-            } else if V_BOOL(&raw mut silent) != 0 {
+            } else if V_BOOL!(&raw mut silent) != 0 {
                 FIXME!("silent == true\n");
             }
         }
@@ -435,7 +435,7 @@ pub unsafe extern "C" fn prepare_for_binding(mut This: *mut HTMLDocument, mut mo
         if hres >= 0 {
             if V_VT!(&raw mut offline) != (VT_BOOL as u16) {
                 WARN!("offline = %s\n", debugstr_variant(&raw mut offline));
-            } else if V_BOOL(&raw mut offline) != 0 {
+            } else if V_BOOL!(&raw mut offline) != 0 {
                 FIXME!("offline == true\n");
             }
         }
@@ -462,7 +462,7 @@ pub unsafe extern "C" fn prepare_for_binding(mut This: *mut HTMLDocument, mut mo
 
             if (flags & BINDING_NAVIGATED) != 0 {
                 V_VT!(&raw mut var) = VT_UNKNOWN;
-                V_UNKNOWN(&raw mut var) = &raw mut (*(*This).window).base.IHTMLWindow2_iface as *mut IUnknown;
+                V_UNKNOWN!(&raw mut var) = &raw mut (*(*This).window).base.IHTMLWindow2_iface as *mut IUnknown;
                 V_VT!(&raw mut out) = (VT_EMPTY as u16);
                 hres = IOleCommandTarget_Exec(
                     cmdtrg,
@@ -477,7 +477,7 @@ pub unsafe extern "C" fn prepare_for_binding(mut This: *mut HTMLDocument, mut mo
                 }
             } else if (flags & BINDING_FROMHIST) == 0 {
                 V_VT!(&raw mut var) = (VT_I4 as u16);
-                V_I4(&raw mut var) = 0;
+                V_I4!(&raw mut var) = 0;
                 IOleCommandTarget_Exec(
                     cmdtrg,
                     &raw const CGID_ShellDocView,
@@ -537,7 +537,7 @@ pub unsafe extern "C" fn set_moniker(window: *mut HTMLOuterWindow, mon: *mut IMo
                 core::ptr::null::<WCHAR>(),
                 core::ptr::null_mut::<BYTE>(),
                 0,
-                TRUE,
+                (TRUE) as BOOL,
                 core::ptr::addr_of_mut!(bscallback),
             );
         }

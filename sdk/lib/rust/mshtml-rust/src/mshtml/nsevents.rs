@@ -192,7 +192,7 @@ unsafe extern "C" fn handle_docobj_load(doc: *mut HTMLDocumentObj) {
             let mut progress: VARIANT = core::mem::zeroed();
 
             V_VT!(core::ptr::addr_of_mut!(progress)) = VT_I4 as VARTYPE;
-            V_I4(core::ptr::addr_of_mut!(progress)) = 0 as LONG;
+            V_I4!(core::ptr::addr_of_mut!(progress)) = 0 as LONG;
             IOleCommandTarget_Exec(
                 olecmd,
                 core::ptr::null(),
@@ -365,7 +365,7 @@ unsafe extern "C" fn init_event(
     let mut type_str: nsAString = core::mem::zeroed();
     let nsres: nsresult;
     nsAString_InitDepend(&mut type_str, type_);
-    nsres = nsIDOMEventTarget_AddEventListener(target, &mut type_str, listener, capture, FALSE, 1);
+    nsres = nsIDOMEventTarget_AddEventListener(target, &mut type_str, listener, (capture) as cpp_bool, (FALSE) as cpp_bool, 1);
     nsAString_Finish(&mut type_str);
     if NS_FAILED!(nsres) {
         ERR!(b"AddEventTarget failed: %08x\n\0".as_ptr() as *const core::ffi::c_char, nsres);

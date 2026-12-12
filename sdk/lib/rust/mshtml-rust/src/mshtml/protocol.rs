@@ -243,7 +243,7 @@ unsafe extern "system" fn AboutProtocol_Start(iface: *mut IInternetProtocol, szU
         && memcmp(wszAbout.as_ptr() as *const core::ffi::c_void, szUrl as *const core::ffi::c_void, core::mem::size_of::<[u16; 6]>() as size_t) == 0
     {
         text = szUrl.add(core::mem::size_of::<[u16; 6]>() / core::mem::size_of::<u16>());
-        if strcmpW(wszBlank.as_ptr(), text) == 0 {
+        if strcmpW!(wszBlank.as_ptr(), text) == 0 {
             text = core::ptr::null();
         }
     }
@@ -265,9 +265,9 @@ unsafe extern "system" fn AboutProtocol_Start(iface: *mut IInternetProtocol, szU
 
     memcpy((*This).data as *mut core::ffi::c_void, html_begin.as_ptr() as *const core::ffi::c_void, core::mem::size_of::<[u16; 8]>() as size_t);
     if !text.is_null() {
-        strcatW((*This).data as LPWSTR, text);
+        strcatW!((*This).data as LPWSTR, text);
     }
-    strcatW((*This).data as LPWSTR, html_end.as_ptr());
+    strcatW!((*This).data as LPWSTR, html_end.as_ptr());
 
     (*This).cur = 0;
 
@@ -601,7 +601,7 @@ unsafe extern "system" fn ResProtocol_Start(
     url_dll = url.offset(
         (core::mem::size_of::<[WCHAR; 6]>() / core::mem::size_of_val(&WSZ_RES[0 as usize])) as isize,
     );
-    res_type = strchrW(url_dll, '/' as WCHAR);
+    res_type = strchrW!(url_dll, '/' as WCHAR);
     if res_type.is_null() {
         WARN!(b"wrong url: %s\n\0".as_ptr() as PCHAR, debugstr_w(url));
         IInternetProtocolSink_ReportResult(pOIProtSink, MK_E_SYNTAX, 0, core::ptr::null_mut());
@@ -612,7 +612,7 @@ unsafe extern "system" fn ResProtocol_Start(
     let fresh15 = res_type;
     res_type = res_type.offset(1);
     *fresh15 = 0;
-    url_file = strchrW(res_type, '/' as WCHAR);
+    url_file = strchrW!(res_type, '/' as WCHAR);
     if !url_file.is_null() {
         let fresh16 = url_file;
         url_file = url_file.offset(1);
@@ -623,12 +623,12 @@ unsafe extern "system" fn ResProtocol_Start(
     }
 
     /* Ignore query and hash parts. */
-    ptr = strchrW(url_file, '?' as WCHAR);
+    ptr = strchrW!(url_file, '?' as WCHAR);
     if !ptr.is_null() {
         *ptr = 0;
     }
     if *url_file != 0 && {
-        ptr = strchrW(url_file.offset(1 as isize), '#' as WCHAR);
+        ptr = strchrW!(url_file.offset(1 as isize), '#' as WCHAR);
         !ptr.is_null()
     } {
         *ptr = 0;
@@ -650,7 +650,7 @@ unsafe extern "system" fn ResProtocol_Start(
     src = FindResourceW(hdll, url_file, res_type);
     if src.is_null() {
         let mut endpoint: LPWSTR = core::ptr::null_mut();
-        let file_id: DWORD = strtolW(url_file, &raw mut endpoint, 10);
+        let file_id: DWORD = strtolW!(url_file, &raw mut endpoint, 10);
         if endpoint == url_file.offset(strlenW(url_file) as isize) {
             src = FindResourceW(hdll, MAKEINTRESOURCEW!(file_id), res_type);
         }
@@ -846,7 +846,7 @@ unsafe extern "system" fn ResProtocolInfo_ParseUrl(
             return E_INVALIDARG;
         }
 
-        ptr = strchrW(pwzUrl.add(wszRes.len()), '/' as WCHAR) as *mut WCHAR;
+        ptr = strchrW!(pwzUrl.add(wszRes.len()), '/' as WCHAR) as *mut WCHAR;
         if ptr.is_null() {
             return E_INVALIDARG;
         }

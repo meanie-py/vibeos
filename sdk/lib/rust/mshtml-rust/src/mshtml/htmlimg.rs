@@ -221,7 +221,7 @@ unsafe extern "system" fn HTMLImgElement_get_nameProp(
         let __dbch: *mut ::core::ffi::c_void = __wine_dbch___default as *mut ::core::ffi::c_void;
         let __dbcl: ::core::ffi::c_int = __WINE_DBCL_FIXME as ::core::ffi::c_int;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             (__dbch).cast(),
             b"dll/win32/mshtml/htmlimg.c\0"
                 as *const u8 as *const ::core::ffi::c_char,
@@ -325,7 +325,7 @@ unsafe extern "system" fn HTMLImgElement_get_src(iface: *mut IHTMLImgElement, p:
     if NS_SUCCEEDED!(nsres) {
         nsAString_GetData(core::ptr::addr_of_mut!(src_str), core::ptr::addr_of_mut!(src));
 
-        if strncmpiW(
+        if strncmpiW!(
             src,
             core::ptr::addr_of!(blockedW) as *const u16,
             (core::mem::size_of::<[u16; 10]>() / core::mem::size_of::<u16>()) - 1,
@@ -473,7 +473,7 @@ unsafe extern "system" fn HTMLImgElement_get_onerror(iface: *mut IHTMLImgElement
     return get_node_event(core::ptr::addr_of_mut!((*This).element.node), EVENTID_ERROR, p);
 }
 
-unsafe extern "system" fn HTMLImgElement_put_onabort(iface: *mut IHTMLImgElement, v: VARIANT) -> HRESULT {
+unsafe extern "system" fn HTMLImgElement_put_onabort(iface: *mut IHTMLImgElement, mut v: VARIANT) -> HRESULT {
     let mut This: *mut HTMLImgElement = impl_from_IHTMLImgElement(iface);
     WINE_TRACE!("(%p)->()\n", This);
     return set_node_event(core::ptr::addr_of_mut!((*This).element.node), EVENTID_ABORT, core::ptr::addr_of_mut!(v));
@@ -771,7 +771,7 @@ unsafe extern "C" fn var_to_size(v: *const VARIANT) -> LONG {
             return 0;
         }
         VT_I4 => {
-            return V_I4(v);
+            return V_I4!(v);
         }
         VT_BSTR => {
             let mut ret: LONG = 0;
@@ -923,7 +923,7 @@ unsafe extern "C" fn HTMLImageElementFactory_value(
     }
 
     V_VT!(res) = VT_DISPATCH as u16;
-    *V_DISPATCH(res) = img as *mut IDispatch;
+    V_DISPATCH!(res) = img as *mut IDispatch;
 
     return S_OK as HRESULT;
 }

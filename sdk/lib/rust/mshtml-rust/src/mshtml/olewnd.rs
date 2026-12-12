@@ -111,7 +111,7 @@ unsafe extern "system" fn OleInPlaceObjectWindowless_ContextSensitiveHelp(iface:
 unsafe extern "system" fn OleInPlaceObjectWindowless_InPlaceDeactivate(iface: *mut IOleInPlaceObjectWindowless) -> HRESULT {
     let mut This: *mut HTMLDocument = impl_from_IOleInPlaceObjectWindowless(iface);
     if (*(*This).doc_obj).ui_active != 0 {
-        IOleDocumentView_UIActivate(&raw mut (*This).IOleDocumentView_iface, FALSE);
+        IOleDocumentView_UIActivate(&raw mut (*This).IOleDocumentView_iface, (FALSE) as BOOL);
     }
     (*(*This).doc_obj).window_active = (FALSE as i32);
     if (*(*This).doc_obj).in_place_active == 0 {
@@ -145,7 +145,7 @@ unsafe extern "system" fn OleInPlaceObjectWindowless_InPlaceDeactivate(iface: *m
             &raw mut ipsiteex as *mut *mut core::ffi::c_void,
         );
         if hres >= 0 {
-            IOleInPlaceSiteEx_OnInPlaceDeactivateEx(ipsiteex, TRUE);
+            IOleInPlaceSiteEx_OnInPlaceDeactivateEx(ipsiteex, (TRUE) as BOOL);
             IOleInPlaceSiteEx_Release(ipsiteex);
         } else {
             IOleInPlaceSite_OnInPlaceDeactivate((*(*This).doc_obj).ipsite);
@@ -195,7 +195,7 @@ pub static OleInPlaceActiveObjectVtbl: IOleInPlaceActiveObjectVtbl = IOleInPlace
     Release: Some(OleInPlaceActiveObject_Release),
     GetWindow: Some(OleInPlaceActiveObject_GetWindow),
     ContextSensitiveHelp: Some(OleInPlaceActiveObject_ContextSensitiveHelp),
-    TranslateAcceleratorA: Some(OleInPlaceActiveObject_TranslateAccelerator),
+    TranslateAccelerator: Some(OleInPlaceActiveObject_TranslateAccelerator),
     OnFrameWindowActivate: Some(OleInPlaceActiveObject_OnFrameWindowActivate),
     OnDocWindowActivate: Some(OleInPlaceActiveObject_OnDocWindowActivate),
     ResizeBorder: Some(OleInPlaceActiveObject_ResizeBorder),

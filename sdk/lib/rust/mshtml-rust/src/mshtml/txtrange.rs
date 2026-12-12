@@ -97,16 +97,16 @@ unsafe extern "C" fn string_to_unit(str: LPCWSTR) -> range_unit_t {
     static sentenceW: [u16; 9] = [0x0073u16, 0x0065, 0x006E, 0x0074, 0x0065, 0x006E, 0x0063, 0x0065, 0x0000];
     static texteditW: [u16; 9] = [0x0074u16, 0x0065, 0x0078, 0x0074, 0x0065, 0x0064, 0x0069, 0x0074, 0x0000];
 
-    if strcmpiW(str, characterW.as_ptr()) == 0 {
+    if strcmpiW!(str, characterW.as_ptr()) == 0 {
         return RU_CHAR;
     }
-    if strcmpiW(str, wordW.as_ptr()) == 0 {
+    if strcmpiW!(str, wordW.as_ptr()) == 0 {
         return RU_WORD;
     }
-    if strcmpiW(str, sentenceW.as_ptr()) == 0 {
+    if strcmpiW!(str, sentenceW.as_ptr()) == 0 {
         return RU_SENTENCE;
     }
-    if strcmpiW(str, texteditW.as_ptr()) == 0 {
+    if strcmpiW!(str, texteditW.as_ptr()) == 0 {
         return RU_TEXTEDIT;
     }
 
@@ -128,16 +128,16 @@ unsafe extern "C" fn string_to_nscmptype(str: LPCWSTR) -> ::core::ffi::c_int {
 ];
     static eeW: [u16; 9] = [0x0045u16, 0x006E, 0x0064, 0x0054, 0x006F, 0x0045, 0x006E, 0x0064, 0x0000];
 
-    if strcmpiW(str, seW.as_ptr()) == 0 {
+    if strcmpiW!(str, seW.as_ptr()) == 0 {
         return (NS_START_TO_END as i32);
     }
-    if strcmpiW(str, ssW.as_ptr()) == 0 {
+    if strcmpiW!(str, ssW.as_ptr()) == 0 {
         return (NS_START_TO_START as i32);
     }
-    if strcmpiW(str, esW.as_ptr()) == 0 {
+    if strcmpiW!(str, esW.as_ptr()) == 0 {
         return (NS_END_TO_START as i32);
     }
-    if strcmpiW(str, eeW.as_ptr()) == 0 {
+    if strcmpiW!(str, eeW.as_ptr()) == 0 {
         return (NS_END_TO_END as i32);
     }
 
@@ -266,7 +266,7 @@ unsafe extern "C" fn get_child_count(node: *mut nsIDOMNode) -> UINT32 {
 
 unsafe extern "C" fn get_text_length(node: *mut nsIDOMNode) -> UINT32 {
     let mut nstext: *mut nsIDOMText = core::ptr::null_mut();
-    let mut ret: UINT32;
+    let mut ret: UINT32 = core::mem::zeroed();
     let mut nsres: nsresult;
 
     nsres = nsIDOMNode_QueryInterface(
@@ -376,7 +376,7 @@ unsafe extern "C" fn is_elem_tag(node: *mut nsIDOMNode, istag: LPCWSTR) -> BOOL 
     nsIDOMElement_Release(elem);
     nsAString_GetData(core::ptr::addr_of_mut!(tag_str), core::ptr::addr_of_mut!(tag));
 
-    ret = (strcmpiW(tag, istag) == 0) as BOOL;
+    ret = (strcmpiW!(tag, istag) == 0) as BOOL;
 
     nsAString_Finish(core::ptr::addr_of_mut!(tag_str));
 
@@ -433,25 +433,25 @@ unsafe extern "C" fn wstrbuf_append_nodetxt(mut buf: *mut wstrbuf_t, mut str: LP
     }
 
     if (*buf).len != 0
-        && isspaceW(
+        && isspaceW!(
             *(*buf)
                 .buf
                 .offset((*buf).len.wrapping_sub(1 as DWORD) as isize),
         ) != 0
     {
-        while s < str.offset(len as isize) && isspaceW(*s) != 0 {
+        while s < str.offset(len as isize) && isspaceW!(*s) != 0 {
             s = s.offset(1);
         }
     }
 
     d = (*buf).buf.offset((*buf).len as isize);
     while s < str.offset(len as isize) {
-        if isspaceW(*s) != 0 {
+        if isspaceW!(*s) != 0 {
             let fresh15 = d;
             d = d.offset(1);
             *fresh15 = ' ' as u16;
             s = s.offset(1);
-            while s < str.offset(len as isize) && isspaceW(*s) != 0 {
+            while s < str.offset(len as isize) && isspaceW!(*s) != 0 {
                 s = s.offset(1);
             }
         } else {
@@ -594,11 +594,11 @@ unsafe extern "C" fn range_to_string(This: *mut HTMLTxtRange, buf: *mut wstrbuf_
             .buf
             .add((*buf).len as usize)
             .wrapping_sub(1 as usize);
-        while p >= (*buf).buf && isspaceW(*p) != 0 {
+        while p >= (*buf).buf && isspaceW!(*p) != 0 {
             p = p.wrapping_sub(1);
         }
 
-        p = strchrW(p, '\r' as WCHAR);
+        p = strchrW!(p, '\r' as WCHAR);
         if !p.is_null() {
             *p = 0;
         }
@@ -659,8 +659,8 @@ unsafe extern "C" fn move_next_char(mut iter: *mut rangepoint_t) -> WCHAR {
                     nsAString_Finish(&raw mut nsstr);
                 } else {
                     c = *p;
-                    if isspaceW(c) != 0 {
-                        while isspaceW(*p) != 0 {
+                    if isspaceW!(c) != 0 {
+                        while isspaceW!(*p) != 0 {
                             p = p.offset(1);
                         }
                         if cspace != 0 {
@@ -752,8 +752,8 @@ unsafe extern "C" fn move_prev_char(iter: *mut rangepoint_t) -> WCHAR {
                     p = str.offset((*iter).off as isize - 1 as isize) as *const WCHAR;
                     c = *p;
 
-                    if isspaceW(c) != 0 {
-                        while p > str && isspaceW(*p.offset(-(1 as isize))) != 0 {
+                    if isspaceW!(c) != 0 {
+                        while p > str && isspaceW!(*p.offset(-(1 as isize))) != 0 {
                             p = p.offset(-1);
                         }
 
@@ -861,7 +861,7 @@ unsafe extern "C" fn find_prev_space(iter: *mut rangepoint_t, first_space: BOOL)
     let mut c: WCHAR = 0;
     init_rangepoint(core::ptr::addr_of_mut!(prev), (*iter).node, (*iter).off);
     c = move_prev_char(core::ptr::addr_of_mut!(prev));
-    if c == 0 || (first_space != 0 && isspaceW(c) != 0) {
+    if c == 0 || (first_space != 0 && isspaceW!(c) != 0) {
         return (FALSE) as LONG;
     }
 
@@ -869,7 +869,7 @@ unsafe extern "C" fn find_prev_space(iter: *mut rangepoint_t, first_space: BOOL)
         free_rangepoint(iter);
         init_rangepoint(iter, prev.node, prev.off);
         c = move_prev_char(core::ptr::addr_of_mut!(prev));
-        if !(c != 0 && isspaceW(c) == 0) {
+        if !(c != 0 && isspaceW!(c) == 0) {
             break;
         }
     }
@@ -891,7 +891,7 @@ unsafe extern "C" fn find_word_end(iter: *mut rangepoint_t, is_collapsed: BOOL) 
         init_rangepoint(core::ptr::addr_of_mut!(prev_iter), (*iter).node, (*iter).off);
         c = move_prev_char(core::ptr::addr_of_mut!(prev_iter));
         free_rangepoint(core::ptr::addr_of_mut!(prev_iter));
-        if isspaceW(c) != 0 {
+        if isspaceW!(c) != 0 {
             return (FALSE) as BOOL;
         }
     }
@@ -912,7 +912,7 @@ unsafe extern "C" fn find_word_end(iter: *mut rangepoint_t, is_collapsed: BOOL) 
             ret = (TRUE) as BOOL;
         }
         free_rangepoint(core::ptr::addr_of_mut!(prev_iter));
-        if !(c != 0 && isspaceW(c) == 0) {
+        if !(c != 0 && isspaceW!(c) == 0) {
             break;
         }
     }
@@ -929,7 +929,7 @@ unsafe extern "C" fn move_by_words(iter: *mut rangepoint_t, cnt: LONG) -> LONG {
             c = move_next_char(iter);
             c != 0
         } {
-            if isspaceW(c) != 0 {
+            if isspaceW!(c) != 0 {
                 ret += 1;
             }
         }
@@ -979,8 +979,8 @@ unsafe extern "system" fn HTMLTxtRange_AddRef(mut iface: *mut IHTMLTxtRange) -> 
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: i32 = __WINE_DBCL_TRACE;
         ros_dbg_log(
-            __dbcl,
-            __dbch as *mut core::ffi::c_void,
+            (__dbcl) as u32,
+            (__dbch as *mut core::ffi::c_void).cast(),
             b"dll/win32/mshtml/txtrange.c\0"
                 as *const u8 as *const core::ffi::c_char,
             b"HTMLTxtRange_AddRef\0" as *const u8 as *const core::ffi::c_char,
@@ -1168,7 +1168,7 @@ unsafe extern "system" fn HTMLTxtRange_parentElement(
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             (__dbch).cast(),
             b"dll/win32/mshtml/txtrange.c\0"
                 as *const u8 as *const i8,
@@ -1234,9 +1234,9 @@ unsafe extern "system" fn HTMLTxtRange_inRange(iface: *mut IHTMLTxtRange, Range:
         return E_FAIL;
     }
 
-    nsres = nsIDOMRange_CompareBoundaryPoints((*This).nsrange, NS_START_TO_START, (*src_range).nsrange, core::ptr::addr_of_mut!(nsret));
+    nsres = nsIDOMRange_CompareBoundaryPoints((*This).nsrange, (NS_START_TO_START) as UINT16, (*src_range).nsrange, core::ptr::addr_of_mut!(nsret));
     if NS_SUCCEEDED!(nsres) && nsret <= 0 {
-        nsres = nsIDOMRange_CompareBoundaryPoints((*This).nsrange, NS_END_TO_END, (*src_range).nsrange, core::ptr::addr_of_mut!(nsret));
+        nsres = nsIDOMRange_CompareBoundaryPoints((*This).nsrange, (NS_END_TO_END) as UINT16, (*src_range).nsrange, core::ptr::addr_of_mut!(nsret));
         if NS_SUCCEEDED!(nsres) && nsret >= 0 {
             *InRange = VARIANT_TRUE;
         }
@@ -1262,9 +1262,9 @@ unsafe extern "system" fn HTMLTxtRange_isEqual(iface: *mut IHTMLTxtRange, Range:
         return E_FAIL;
     }
 
-    nsres = nsIDOMRange_CompareBoundaryPoints((*This).nsrange, NS_START_TO_START, (*src_range).nsrange, core::ptr::addr_of_mut!(nsret));
+    nsres = nsIDOMRange_CompareBoundaryPoints((*This).nsrange, (NS_START_TO_START) as UINT16, (*src_range).nsrange, core::ptr::addr_of_mut!(nsret));
     if NS_SUCCEEDED!(nsres) && nsret == 0 {
-        nsres = nsIDOMRange_CompareBoundaryPoints((*This).nsrange, NS_END_TO_END, (*src_range).nsrange, core::ptr::addr_of_mut!(nsret));
+        nsres = nsIDOMRange_CompareBoundaryPoints((*This).nsrange, (NS_END_TO_END) as UINT16, (*src_range).nsrange, core::ptr::addr_of_mut!(nsret));
         if NS_SUCCEEDED!(nsres) && nsret == 0 {
             *IsEqual = VARIANT_TRUE;
         }
@@ -1286,7 +1286,7 @@ unsafe extern "system" fn HTMLTxtRange_scrollIntoView(iface: *mut IHTMLTxtRange,
 unsafe extern "system" fn HTMLTxtRange_collapse(iface: *mut IHTMLTxtRange, Start: VARIANT_BOOL) -> HRESULT {
     let This: *mut HTMLTxtRange = impl_from_IHTMLTxtRange(iface);
 
-    nsIDOMRange_Collapse((*This).nsrange, Start != VARIANT_FALSE);
+    nsIDOMRange_Collapse((*This).nsrange, (Start != VARIANT_FALSE) as u8);
     return S_OK;
 }
 
@@ -1554,7 +1554,7 @@ unsafe extern "system" fn HTMLTxtRange_pasteHTML(iface: *mut IHTMLTxtRange, html
     let mut nsstr: nsAString = core::mem::zeroed();
     let mut nsres: nsresult = 0;
 
-    nsres = nsIDOMRange_Collapse((*This).nsrange, TRUE);
+    nsres = nsIDOMRange_Collapse((*This).nsrange, (TRUE) as cpp_bool);
     assert!(nsres == NS_OK);
 
     nsAString_InitDepend(&mut nsstr, html);
@@ -1572,7 +1572,7 @@ unsafe extern "system" fn HTMLTxtRange_pasteHTML(iface: *mut IHTMLTxtRange, html
         return E_FAIL;
     }
 
-    nsres = nsIDOMRange_Collapse((*This).nsrange, FALSE);
+    nsres = nsIDOMRange_Collapse((*This).nsrange, (FALSE) as cpp_bool);
     assert!(nsres == NS_OK);
     return S_OK;
 }
@@ -1660,7 +1660,7 @@ unsafe extern "system" fn HTMLTxtRange_setEndPoint(
         if (cmp as i32) <= 0 {
             nsres = nsIDOMRange_SetStart((*This).nsrange, ref_node, ref_offset as i32);
         } else {
-            nsres = nsIDOMRange_Collapse((*This).nsrange, FALSE);
+            nsres = nsIDOMRange_Collapse((*This).nsrange, (FALSE) as cpp_bool);
             assert!(nsres == NS_OK);
 
             nsres = nsIDOMRange_SetEnd((*This).nsrange, ref_node, ref_offset as i32);
@@ -1669,7 +1669,7 @@ unsafe extern "system" fn HTMLTxtRange_setEndPoint(
         if (cmp as i32) >= 0 {
             nsres = nsIDOMRange_SetEnd((*This).nsrange, ref_node, ref_offset as i32);
         } else {
-            nsres = nsIDOMRange_Collapse((*This).nsrange, TRUE);
+            nsres = nsIDOMRange_Collapse((*This).nsrange, (TRUE) as cpp_bool);
             assert!(nsres == NS_OK);
 
             nsres = nsIDOMRange_SetStart((*This).nsrange, ref_node, ref_offset as i32);

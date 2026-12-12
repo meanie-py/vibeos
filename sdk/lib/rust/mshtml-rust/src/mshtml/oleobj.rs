@@ -507,7 +507,7 @@ unsafe extern "system" fn OleObject_SetClientSite(iface: *mut IOleObject, pClien
     if hres >= 0 {
         if V_VT!(&raw mut silent) != VT_BOOL as VARTYPE {
             WARN!("silent = %s\n", debugstr_variant(&raw mut silent));
-        } else if V_BOOL(&raw mut silent) != 0 {
+        } else if V_BOOL!(&raw mut silent) != 0 {
             FIXME!("silent == true\n");
         }
     }
@@ -637,7 +637,7 @@ unsafe extern "system" fn OleObject_DoVerb(
         hres = IOleDocumentSite_ActivateMe(pDocSite, &raw mut (*This).IOleDocumentView_iface);
         IOleDocumentSite_Release(pDocSite);
     } else {
-        hres = IOleDocumentView_UIActivate(&raw mut (*This).IOleDocumentView_iface, TRUE);
+        hres = IOleDocumentView_UIActivate(&raw mut (*This).IOleDocumentView_iface, (TRUE) as BOOL);
         if hres >= 0 {
             if !lprcPosRect.is_null() {
                 let mut rect: RECT = RECT {
@@ -649,7 +649,7 @@ unsafe extern "system" fn OleObject_DoVerb(
                 rect = *lprcPosRect;
                 IOleDocumentView_SetRect(&raw mut (*This).IOleDocumentView_iface, &raw mut rect);
             }
-            IOleDocumentView_Show(&raw mut (*This).IOleDocumentView_iface, TRUE);
+            IOleDocumentView_Show(&raw mut (*This).IOleDocumentView_iface, (TRUE) as BOOL);
         }
     }
     return hres;
@@ -902,7 +902,7 @@ unsafe extern "C" fn on_change_dlcontrol(This: *mut HTMLDocument) -> HRESULT {
         core::ptr::addr_of_mut!(res),
     );
     if (hres >= 0) {
-        FIXME!("unsupported dlcontrol %08x\n", V_I4(core::ptr::addr_of_mut!(res)));
+        FIXME!("unsupported dlcontrol %08x\n", V_I4!(core::ptr::addr_of_mut!(res)));
     }
 
     return S_OK;
@@ -928,7 +928,7 @@ unsafe extern "system" fn OleControl_OnAmbientPropertyChange(iface: *mut IOleCon
             }
 
             if V_VT!(core::ptr::addr_of_mut!(res)) == (VT_BOOL as u16) {
-                if V_BOOL(core::ptr::addr_of_mut!(res)) != 0 {
+                if V_BOOL!(core::ptr::addr_of_mut!(res)) != 0 {
                     (*(*This).doc_obj).usermode = BROWSEMODE;
                 } else {
                     FIXME!("edit mode is not supported\n");
@@ -951,7 +951,7 @@ unsafe extern "system" fn OleControl_OnAmbientPropertyChange(iface: *mut IOleCon
             }
 
             if V_VT!(core::ptr::addr_of_mut!(res)) == (VT_BOOL as u16) {
-                if V_BOOL(core::ptr::addr_of_mut!(res)) != 0 {
+                if V_BOOL!(core::ptr::addr_of_mut!(res)) != 0 {
                     FIXME!("offline connection is not supported\n");
                     hres = E_FAIL;
                 }
@@ -968,7 +968,7 @@ unsafe extern "system" fn OleControl_OnAmbientPropertyChange(iface: *mut IOleCon
             }
 
             if V_VT!(core::ptr::addr_of_mut!(res)) == (VT_BOOL as u16) {
-                if V_BOOL(core::ptr::addr_of_mut!(res)) != 0 {
+                if V_BOOL!(core::ptr::addr_of_mut!(res)) != 0 {
                     FIXME!("silent mode is not supported\n");
                     hres = E_FAIL;
                 }

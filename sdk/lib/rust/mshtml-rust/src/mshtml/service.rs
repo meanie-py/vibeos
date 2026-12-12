@@ -23,10 +23,10 @@ pub struct editsvcs {
 unsafe extern "system" fn OleUndoManager_QueryInterface(iface: *mut IOleUndoManager, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let mut This: *mut UndoManager = impl_from_IOleUndoManager(iface);
 
-    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != false {
         WINE_TRACE!("(%p)->(IID_IUnknown %p)\n", This, ppv);
         *ppv = &raw mut (*This).IOleUndoManager_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &raw const IID_IOleUndoManager) != 0 {
+    } else if IsEqualGUID!(riid, &raw const IID_IOleUndoManager) != false {
         WINE_TRACE!("(%p)->(IID_IOleUndoManager %p)\n", This, ppv);
         *ppv = &raw mut (*This).IOleUndoManager_iface as *mut core::ffi::c_void;
     } else {
@@ -76,11 +76,11 @@ unsafe extern "system" fn OleUndoManager_Add(iface: *mut IOleUndoManager, pUU: *
         & (1i32 << __WINE_DBCL_FIXME as i32)
         != 0
     {
-        let __dbch: *mut core::ffi::c_void = __wine_dbch___default;
+        let __dbch: *mut core::ffi::c_void = (__wine_dbch___default).cast();
         let __dbcl: u32 = (__WINE_DBCL_FIXME as u32);
         ros_dbg_log(
             __dbcl,
-            __dbch,
+            (__dbch).cast(),
             b"dll/win32/mshtml/service.c\0"
                 .as_ptr() as *const core::ffi::c_char,
             b"OleUndoManager_Add\0".as_ptr() as *const core::ffi::c_char,
@@ -181,9 +181,9 @@ unsafe extern "C" fn impl_from_IHTMLEditServices(
 unsafe extern "system" fn editsvcs_QueryInterface(iface: *mut IHTMLEditServices, riid: REFIID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     let This: *mut editsvcs = impl_from_IHTMLEditServices(iface);
     TRACE!("(%p)->(%s %p)\n", This, debugstr_mshtml_guid(riid), ppv);
-    if IsEqualGUID!(riid, &raw const IID_IUnknown) != 0 {
+    if IsEqualGUID!(riid, &raw const IID_IUnknown) != false {
         *ppv = &raw mut (*This).IHTMLEditServices_iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, &raw const IID_IHTMLEditServices) != 0 {
+    } else if IsEqualGUID!(riid, &raw const IID_IHTMLEditServices) != false {
         *ppv = &raw mut (*This).IHTMLEditServices_iface as *mut core::ffi::c_void;
     } else {
         *ppv = core::ptr::null_mut();
@@ -205,7 +205,7 @@ unsafe extern "system" fn editsvcs_AddRef(iface: *mut IHTMLEditServices) -> ULON
         let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: __wine_debug_class = 3 as __wine_debug_class; // __WINE_DBCL_TRACE
         ros_dbg_log(
-            __dbcl,
+            (__dbcl) as u32,
             __dbch,
             b"dll/win32/mshtml/service.c\0"
                 as *const u8 as *const core::ffi::c_char,
@@ -324,11 +324,11 @@ unsafe extern "system" fn ServiceProvider_QueryService(
 ) -> HRESULT {
     let This: *mut HTMLDocument = impl_from_IServiceProvider(iface);
 
-    if IsEqualGUID!(core::ptr::addr_of!(CLSID_CMarkup), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(CLSID_CMarkup), guidService) != false {
         return E_NOINTERFACE;
     }
 
-    if IsEqualGUID!(core::ptr::addr_of!(SID_SOleUndoManager), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(SID_SOleUndoManager), guidService) != false {
         if (*(*This).doc_obj).undomgr.is_null() {
             (*(*This).doc_obj).undomgr = create_undomgr();
         }
@@ -340,11 +340,11 @@ unsafe extern "system" fn ServiceProvider_QueryService(
         return IOleUndoManager_QueryInterface((*(*This).doc_obj).undomgr, riid, ppv);
     }
 
-    if IsEqualGUID!(core::ptr::addr_of!(SID_SContainerDispatch), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(SID_SContainerDispatch), guidService) != false {
         return IHTMLDocument2_QueryInterface(core::ptr::addr_of_mut!((*This).IHTMLDocument2_iface), riid, ppv);
     }
 
-    if IsEqualGUID!(core::ptr::addr_of!(IID_IWindowForBindingUI), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IWindowForBindingUI), guidService) != false {
         return IWindowForBindingUI_QueryInterface(
             core::ptr::addr_of_mut!((*(*This).doc_obj).IWindowForBindingUI_iface),
             riid,
@@ -352,7 +352,7 @@ unsafe extern "system" fn ServiceProvider_QueryService(
         );
     }
 
-    if IsEqualGUID!(core::ptr::addr_of!(SID_SHTMLEditServices), guidService) != 0 {
+    if IsEqualGUID!(core::ptr::addr_of!(SID_SHTMLEditServices), guidService) != false {
         if (*(*This).doc_obj).editsvcs.is_null() {
             (*(*This).doc_obj).editsvcs = create_editsvcs();
         }

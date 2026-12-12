@@ -636,7 +636,7 @@ unsafe extern "C" fn remove_child_attr(elem: *mut nsIDOMElement, tag: LPCWSTR, a
             nsIDOMElement_GetTagName(child_elem, &raw mut tag_str);
             nsAString_GetData(&raw mut tag_str, &raw mut ctag);
 
-            if strcmpiW(ctag, tag) == 0 {
+            if strcmpiW!(ctag, tag) == 0 {
                 /* FIXME: remove node if there are no more attributes */
                 nsIDOMElement_RemoveAttribute(child_elem, attr_str);
             }
@@ -675,7 +675,7 @@ unsafe extern "C" fn get_font_size(This: *mut HTMLDocument, ret: *mut WCHAR) {
 
     while !node.is_null() {
         nsres = nsIDOMNode_GetNodeType(node, &mut node_type);
-        if NS_FAILED!(nsres) || (node_type) as u32 == DOCUMENT_NODE {
+        if ((NS_FAILED!(nsres)) != 0) || (node_type) as u32 == DOCUMENT_NODE {
             break;
         }
 
@@ -690,13 +690,13 @@ unsafe extern "C" fn get_font_size(This: *mut HTMLDocument, ret: *mut WCHAR) {
             nsIDOMHTMLElement_GetTagName(elem, &mut tag_str);
             nsAString_GetData(&mut tag_str, &mut tag);
 
-            if strcmpiW(tag, &raw const fontW as LPCWSTR) == 0 {
+            if strcmpiW!(tag, &raw const fontW as LPCWSTR) == 0 {
                 let mut val_str: nsAString = core::mem::zeroed();
                 let mut val: *const PRUnichar = core::ptr::null();
 
                 get_elem_attr_value(elem, &raw const sizeW as LPCWSTR, &mut val_str, &mut val);
                 if *val != 0 {
-                    strcpyW(ret, val);
+                    strcpyW!(ret, val);
                 }
 
                 nsAString_Finish(&mut val_str);
@@ -888,7 +888,7 @@ pub unsafe extern "C" fn handle_edit_load(This: *mut HTMLDocument) {
 unsafe extern "C" fn set_ns_fontname(This: *mut HTMLDocument, fontname: *const ::core::ffi::c_char) {
     let nsparam: *mut nsICommandParams = create_nscommand_params();
 
-    nsICommandParams_SetCStringValue(nsparam, NSSTATE_ATTRIBUTE, fontname);
+    nsICommandParams_SetCStringValue(nsparam, (NSSTATE_ATTRIBUTE).as_ptr(), fontname);
     do_ns_command(This, (NSCMD_FONTFACE).as_ptr(), nsparam);
     nsICommandParams_Release(nsparam);
 }
@@ -932,11 +932,11 @@ unsafe extern "C" fn exec_fontname(This: *mut HTMLDocument, cmdexecopt: DWORD, i
         nsparam = create_nscommand_params();
 
         nsres = get_ns_command_state((*(*This).doc_obj).nscontainer, (NSCMD_FONTFACE).as_ptr(), nsparam);
-        if NS_FAILED!(nsres) {
+        if ((NS_FAILED!(nsres)) != 0) {
             return S_OK;
         }
 
-        nsICommandParams_GetCStringValue(nsparam, NSSTATE_ATTRIBUTE, core::ptr::addr_of_mut!(stra));
+        nsICommandParams_GetCStringValue(nsparam, (NSSTATE_ATTRIBUTE).as_ptr(), core::ptr::addr_of_mut!(stra));
         nsICommandParams_Release(nsparam);
 
         len = (MultiByteToWideChar(
@@ -978,12 +978,12 @@ unsafe extern "C" fn exec_forecolor(
             sprintf(
                 color_str.as_mut_ptr(),
                 b"#%02x%02x%02x\0".as_ptr() as *const core::ffi::c_char,
-                (V_I4(in_0) & 0xff) as core::ffi::c_int,
-                ((V_I4(in_0) >> 8) & 0xff) as core::ffi::c_int,
-                ((V_I4(in_0) >> 16) & 0xff) as core::ffi::c_int,
+                (V_I4!(in_0) & 0xff) as core::ffi::c_int,
+                ((V_I4!(in_0) >> 8) & 0xff) as core::ffi::c_int,
+                ((V_I4!(in_0) >> 16) & 0xff) as core::ffi::c_int,
             );
 
-            nsICommandParams_SetCStringValue(nsparam, NSSTATE_ATTRIBUTE, color_str.as_mut_ptr());
+            nsICommandParams_SetCStringValue(nsparam, (NSSTATE_ATTRIBUTE).as_ptr(), color_str.as_mut_ptr());
             do_ns_command(This, (NSCMD_FONTCOLOR).as_ptr(), nsparam);
 
             nsICommandParams_Release(nsparam);
@@ -1005,7 +1005,7 @@ unsafe extern "C" fn exec_fontsize(This: *mut HTMLDocument, cmdexecopt: DWORD, i
 
         get_font_size(This, val.as_mut_ptr());
         V_VT!(out) = (VT_I4 as u16);
-        *V_I4(out) = strtolW(val.as_ptr(), core::ptr::null_mut(), 10);
+        V_I4!(out) = strtolW!(val.as_ptr(), core::ptr::null_mut(), 10);
     }
 
     if !in_0.is_null() {
@@ -1013,7 +1013,7 @@ unsafe extern "C" fn exec_fontsize(This: *mut HTMLDocument, cmdexecopt: DWORD, i
             VT_I4 => {
                 let mut size: [WCHAR; 10] = [0; 10];
                 static format: [u16; 3] = [0x0025u16, 0x0064, 0x0000];
-                wsprintfW(size.as_mut_ptr(), format.as_ptr(), *V_I4(in_0));
+                wsprintfW(size.as_mut_ptr(), format.as_ptr(), V_I4!(in_0));
                 set_font_size(This, size.as_ptr());
             }
             VT_BSTR => {
@@ -1226,7 +1226,7 @@ unsafe extern "C" fn exec_composesettings(This: *mut HTMLDocument, cmdexecopt: D
     if *ptr == '1' as u16 {
         exec_bold(This, cmdexecopt, core::ptr::null_mut(), core::ptr::null_mut());
     }
-    ptr = strchrW(ptr, ',' as u16);
+    ptr = strchrW!(ptr, ',' as u16);
     if ptr.is_null() {
         return S_OK;
     }
@@ -1235,7 +1235,7 @@ unsafe extern "C" fn exec_composesettings(This: *mut HTMLDocument, cmdexecopt: D
     if *ptr == '1' as u16 {
         exec_italic(This, cmdexecopt, core::ptr::null_mut(), core::ptr::null_mut());
     }
-    ptr = strchrW(ptr, ',' as u16);
+    ptr = strchrW!(ptr, ',' as u16);
     if ptr.is_null() {
         return S_OK;
     }
@@ -1244,13 +1244,13 @@ unsafe extern "C" fn exec_composesettings(This: *mut HTMLDocument, cmdexecopt: D
     if *ptr == '1' as u16 {
         exec_underline(This, cmdexecopt, core::ptr::null_mut(), core::ptr::null_mut());
     }
-    ptr = strchrW(ptr, ',' as u16);
+    ptr = strchrW!(ptr, ',' as u16);
     if ptr.is_null() {
         return S_OK;
     }
 
     ptr = ptr.add(1);
-    if isdigitW(*ptr) != 0 {
+    if isdigitW!(*ptr) != 0 {
         let mut v: VARIANT = core::mem::zeroed();
 
         v.n1.n2.vt = VT_I4 as VARTYPE;
@@ -1258,7 +1258,7 @@ unsafe extern "C" fn exec_composesettings(This: *mut HTMLDocument, cmdexecopt: D
 
         exec_fontsize(This, cmdexecopt, &raw mut v, core::ptr::null_mut());
     }
-    ptr = strchrW(ptr, ',' as u16);
+    ptr = strchrW!(ptr, ',' as u16);
     if ptr.is_null() {
         return S_OK;
     }
@@ -1267,7 +1267,7 @@ unsafe extern "C" fn exec_composesettings(This: *mut HTMLDocument, cmdexecopt: D
     if *ptr != ',' as u16 {
         FIXME!(b"set font color\n\0".as_ptr() as PCHAR);
     }
-    ptr = strchrW(ptr, ',' as u16);
+    ptr = strchrW!(ptr, ',' as u16);
     if ptr.is_null() {
         return S_OK;
     }
@@ -1276,7 +1276,7 @@ unsafe extern "C" fn exec_composesettings(This: *mut HTMLDocument, cmdexecopt: D
     if *ptr != ',' as u16 {
         FIXME!(b"set background color\n\0".as_ptr() as PCHAR);
     }
-    ptr = strchrW(ptr, ',' as u16);
+    ptr = strchrW!(ptr, ',' as u16);
     if ptr.is_null() {
         return S_OK;
     }
@@ -1334,7 +1334,7 @@ unsafe extern "C" fn exec_setdirty(This: *mut HTMLDocument, cmdexecopt: DWORD, i
     }
 
     if V_VT!(in_0) == (VT_BOOL as u16) {
-        set_dirty(This, V_BOOL(in_0));
+        set_dirty(This, V_BOOL!(in_0));
     } else { WINE_FIXME!("unsupported arg %s\n", debugstr_variant(in_0)); }
 
     return S_OK;
@@ -1591,7 +1591,7 @@ unsafe extern "system" fn hyperlink_dlgproc(
             SendMessageW(
                 hwnd,
                 WM_COMMAND as UINT,
-                MAKEWPARAM(IDC_TYPE, CBN_SELCHANGE) as WPARAM,
+                MAKEWPARAM!(IDC_TYPE, CBN_SELCHANGE) as WPARAM,
                 hwndCB as LPARAM,
             );
 
@@ -1612,11 +1612,11 @@ unsafe extern "system" fn hyperlink_dlgproc(
             return FALSE as INT_PTR;
         }
         WM_COMMAND => {
-            if wparam == MAKEWPARAM(IDCANCEL, BN_CLICKED) as WPARAM {
+            if wparam == MAKEWPARAM!(IDCANCEL, BN_CLICKED) as WPARAM {
                 EndDialog(hwnd, wparam as INT_PTR);
                 return TRUE as INT_PTR;
             }
-            if wparam == MAKEWPARAM(IDOK, BN_CLICKED) as WPARAM {
+            if wparam == MAKEWPARAM!(IDOK, BN_CLICKED) as WPARAM {
                 let url: *mut BSTR =
                     GetWindowLongPtrW(hwnd, DWLP_USER as INT) as *mut BSTR;
                 let hwndURL: HWND = GetDlgItem(hwnd, IDC_URL as INT);
@@ -1633,7 +1633,7 @@ unsafe extern "system" fn hyperlink_dlgproc(
                 EndDialog(hwnd, wparam as INT_PTR);
                 return TRUE as INT_PTR;
             }
-            if wparam == MAKEWPARAM(IDC_TYPE, CBN_SELCHANGE) as WPARAM {
+            if wparam == MAKEWPARAM!(IDC_TYPE, CBN_SELCHANGE) as WPARAM {
                 let hwndURL: HWND = GetDlgItem(hwnd, IDC_URL as INT);
                 let mut item: INT = 0;
                 let mut len: INT = 0;
@@ -1668,7 +1668,7 @@ unsafe extern "system" fn hyperlink_dlgproc(
                     type_ as LPARAM,
                 );
 
-                if strcmpW(type_, &raw const wszOther as *const WCHAR) == 0 {
+                if strcmpW!(type_, &raw const wszOther as *const WCHAR) == 0 {
                     *type_ = 0;
                 }
 
@@ -1685,7 +1685,7 @@ unsafe extern "system" fn hyperlink_dlgproc(
                 GetWindowTextW(hwndURL, url, len + 1 as INT);
 
                 /* strip off old protocol */
-                p = strchrW(url, ':' as WCHAR);
+                p = strchrW!(url, ':' as WCHAR);
                 if !p.is_null()
                     && *p.offset(1 as isize) == '/' as WCHAR
                     && *p.offset(2 as isize) == '/' as WCHAR
@@ -1714,8 +1714,8 @@ unsafe extern "system" fn hyperlink_dlgproc(
                         (((strlenW(type_) + (1 as INT) as usize) as SIZE_T)
                             .wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T)) as _,
                     );
-                    if strcmpW(type_, &raw const wszMailto as *const WCHAR) != 0
-                        && strcmpW(type_, &raw const wszNews as *const WCHAR) != 0
+                    if strcmpW!(type_, &raw const wszMailto as *const WCHAR) != 0
+                        && strcmpW!(type_, &raw const wszNews as *const WCHAR) != 0
                     {
                         memcpy(
                             url.offset(strlenW(type_) as isize) as *mut core::ffi::c_void,
@@ -1831,7 +1831,7 @@ unsafe extern "C" fn exec_hyperlink(
 
         if insert_link_at_caret != 0 {
             /* add them to the document at the caret position */
-            nsres = nsIHTMLEditor_InsertElementAtSelection(html_editor, anchor_elem as *mut nsIDOMElement, FALSE);
+            nsres = nsIHTMLEditor_InsertElementAtSelection(html_editor, anchor_elem as *mut nsIDOMElement, (FALSE) as cpp_bool);
             nsISelection_SelectAllChildren(nsselection, anchor_elem as *mut nsIDOMNode);
         } else {
             /* add them around the selection using the magic provided to us by nsIHTMLEditor */

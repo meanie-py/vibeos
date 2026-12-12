@@ -73,7 +73,7 @@ unsafe extern "system" fn HTMLStyle3_put_zoom(iface: *mut IHTMLStyle3, mut v: VA
     let mut var: *mut VARIANT = core::ptr::null_mut();
     let mut hres: HRESULT = 0;
 
-    if V_VT!(core::ptr::addr_of_mut!(v)) != (VT_I4 as u16) || V_I4(core::ptr::addr_of_mut!(v)) != 1 {
+    if V_VT!(core::ptr::addr_of_mut!(v)) != (VT_I4 as u16) || V_I4!(core::ptr::addr_of_mut!(v)) != 1 {
         WARN!("stub for %s\n", debugstr_variant(core::ptr::addr_of_mut!(v)));
     }
 

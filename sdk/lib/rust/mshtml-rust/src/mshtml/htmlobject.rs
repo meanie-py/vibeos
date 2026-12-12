@@ -287,7 +287,7 @@ unsafe extern "system" fn HTMLObjectElement_get_form(
         let __dbch: *mut core::ffi::c_void = __wine_dbch___default as *mut core::ffi::c_void;
         let __dbcl: u32 = __WINE_DBCL_FIXME as u32;
         ros_dbg_log(
-            (__dbcl) as i32,
+            ((__dbcl) as i32) as u32,
             (__dbch).cast(),
             b"dll/win32/mshtml/htmlobject.c\0"
                 .as_ptr() as *const i8,
@@ -315,7 +315,7 @@ unsafe extern "system" fn HTMLObjectElement_put_width(
         sprintfW(
             (&raw mut buf) as *mut PRUnichar,
             (&raw const formatW) as *const WCHAR,
-            V_I4(&raw mut v),
+            V_I4!(&raw mut v),
         );
     } else {
         FIXME!("unimplemented for arg %s\n", debugstr_variant(&raw mut v));
@@ -372,7 +372,7 @@ unsafe extern "system" fn HTMLObjectElement_put_height(iface: *mut IHTMLObjectEl
     match V_VT!(core::ptr::addr_of_mut!(v)) as i32 {
         VT_I4 => {
             let formatW: [WCHAR; 3] = [0x0025u16, 0x0064, 0x0000];
-            sprintfW(buf.as_mut_ptr(), formatW.as_ptr(), V_I4(core::ptr::addr_of_mut!(v)));
+            sprintfW(buf.as_mut_ptr(), formatW.as_ptr(), V_I4!(core::ptr::addr_of_mut!(v)));
         }
         _ => {
             FIXME!("unimplemented for arg %s\n", debugstr_variant(core::ptr::addr_of_mut!(v)));
@@ -402,11 +402,11 @@ unsafe extern "system" fn HTMLObjectElement_get_height(iface: *mut IHTMLObjectEl
     nsAString_Init(core::ptr::addr_of_mut!(height_str), core::ptr::null());
     nsres = nsIDOMHTMLObjectElement_GetHeight((*This).nsobject, core::ptr::addr_of_mut!(height_str));
     if NS_SUCCEEDED!(nsres) {
-        let mut height: *const PRUnichar;
+        let mut height: *const PRUnichar = core::mem::zeroed();
 
         nsAString_GetData(core::ptr::addr_of_mut!(height_str), core::ptr::addr_of_mut!(height));
         V_VT!(p) = VT_BSTR as VARTYPE;
-        *V_BSTR!(p) = SysAllocString(height as *const OLECHAR);
+        V_BSTR!(p) = SysAllocString(height as *const OLECHAR);
         hres = if !((*V_BSTR!(p)) == 0) { S_OK } else { E_OUTOFMEMORY };
     } else {
         ERR!("GetHeight failed: %08x\n", nsres);

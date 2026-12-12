@@ -2537,9 +2537,9 @@ pub unsafe fn heap_strdupA(str: *const char) -> *mut char {
     if !str.is_null() {
         let size: DWORD = (strlen(str) + 1) as DWORD;
 
-        ret = heap_alloc(size) as *mut char;
+        ret = heap_alloc((size) as _) as *mut char;
         if !ret.is_null() {
-            memcpy(ret, str, size as usize);
+            memcpy((ret).cast(), (str).cast(), size as usize);
         }
     }
 
@@ -2552,10 +2552,10 @@ pub unsafe fn heap_strdupAtoW(str: *const char) -> WCHAR {
     let mut ret: LPWSTR = core::ptr::null_mut();
 
     if !str.is_null() {
-        let len: DWORD = MultiByteToWideChar(CP_ACP, 0, str, -1, core::ptr::null_mut(), 0);
+        let len: DWORD = (MultiByteToWideChar(CP_ACP, 0, str, -1, core::ptr::null_mut(), 0)) as DWORD;
         ret = heap_alloc((len as usize) * core::mem::size_of::<WCHAR>()) as LPWSTR;
         if !ret.is_null() {
-            MultiByteToWideChar(CP_ACP, 0, str, -1, ret, len);
+            MultiByteToWideChar(CP_ACP, 0, str, -1, ret, (len) as i32);
         }
     }
 
@@ -2571,7 +2571,7 @@ pub unsafe fn heap_strdupUtoW(str: *const char) -> *mut WCHAR {
         let len: size_t = MultiByteToWideChar(CP_UTF8, 0, str, -1, core::ptr::null_mut(), 0) as size_t;
         ret = heap_alloc(len * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
         if !ret.is_null() {
-            MultiByteToWideChar(CP_UTF8, 0, str, -1, ret, len as DWORD);
+            MultiByteToWideChar(CP_UTF8, 0, str, -1, ret, (len as DWORD) as i32);
         }
     }
 
@@ -2588,7 +2588,7 @@ pub unsafe fn heap_strdupW(str: LPCWSTR) -> LPWSTR {
 
         ret = heap_alloc(size as usize) as LPWSTR;
         if !ret.is_null() {
-            memcpy(ret, str, size as usize);
+            memcpy((ret).cast(), (str).cast(), size as usize);
         }
     }
 
@@ -2601,10 +2601,10 @@ pub unsafe fn heap_strdupWtoA(str: LPCWSTR) -> *mut char {
     let mut ret: *mut char = core::ptr::null_mut();
 
     if !str.is_null() {
-        let size: DWORD = WideCharToMultiByte(CP_ACP, 0, str, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut());
+        let size: DWORD = (WideCharToMultiByte(CP_ACP, 0, str, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut())) as DWORD;
         ret = heap_alloc(size as usize) as *mut char;
         if !ret.is_null() {
-            WideCharToMultiByte(CP_ACP, 0, str, -1, ret, size, core::ptr::null_mut(), core::ptr::null_mut());
+            WideCharToMultiByte(CP_ACP, 0, str, -1, ret, (size) as i32, core::ptr::null_mut(), core::ptr::null_mut());
         }
     }
 
@@ -2620,7 +2620,7 @@ pub unsafe fn heap_strdupWtoU(str: *const WCHAR) -> *mut char {
         let size: size_t = WideCharToMultiByte(CP_UTF8, 0, str, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut()) as size_t;
         ret = heap_alloc(size) as *mut char;
         if !ret.is_null() {
-            WideCharToMultiByte(CP_UTF8, 0, str, -1, ret, size as DWORD, core::ptr::null_mut(), core::ptr::null_mut());
+            WideCharToMultiByte(CP_UTF8, 0, str, -1, ret, (size as DWORD) as i32, core::ptr::null_mut(), core::ptr::null_mut());
         }
     }
 
@@ -2635,7 +2635,7 @@ pub unsafe fn heap_strndupW(str: LPCWSTR, len: unsigned) -> LPWSTR {
     if !str.is_null() {
         ret = heap_alloc(((len as usize) + 1) * core::mem::size_of::<WCHAR>()) as LPWSTR;
         if !ret.is_null() {
-            memcpy(ret, str, (len as usize) * core::mem::size_of::<WCHAR>());
+            memcpy((ret).cast(), (str).cast(), (len as usize) * core::mem::size_of::<WCHAR>());
             *ret.add(len as usize) = 0;
         }
     }
@@ -2649,10 +2649,10 @@ pub unsafe fn heap_strndupWtoU(str: LPCWSTR, len: unsigned) -> *mut char {
     let mut ret: *mut char = core::ptr::null_mut();
 
     if !str.is_null() && len != 0 {
-        let size: DWORD = WideCharToMultiByte(CP_UTF8, 0, str, len, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut());
+        let size: DWORD = (WideCharToMultiByte(CP_UTF8, 0, str, len, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut())) as DWORD;
         ret = heap_alloc((size as usize) + 1) as *mut char;
         if !ret.is_null() {
-            WideCharToMultiByte(CP_UTF8, 0, str, len, ret, size, core::ptr::null_mut(), core::ptr::null_mut());
+            WideCharToMultiByte(CP_UTF8, 0, str, len, ret, (size) as i32, core::ptr::null_mut(), core::ptr::null_mut());
             *ret.add(size as usize) = '\0';
         }
     }
@@ -2693,7 +2693,7 @@ pub unsafe fn node_release(node: *mut HTMLDOMNode) {
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn return_nsstr_variant(nsres: nsresult, nsstr: *mut nsAString, p: *mut VARIANT) -> HRESULT {
-    V_VT!(p) = VT_BSTR;
+    V_VT!(p) = (VT_BSTR as u16);
     return_nsstr(nsres, nsstr, &mut V_BSTR!(p))
 }
 // dll/win32/mshtml/htmlevent.h:90: header-inline `set_doc_event` // gen:a88c337009f5

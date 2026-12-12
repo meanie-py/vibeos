@@ -392,7 +392,7 @@ unsafe extern "C" fn HTMLDOMChildrenCollection_get_dispid(
     let mut idx: DWORD = 0 as DWORD;
     let mut len: UINT32 = 0 as UINT32;
     ptr = name as *mut WCHAR;
-    while *ptr as ::core::ffi::c_int != 0 && isdigitW(*ptr as WCHAR) != 0 {
+    while *ptr as ::core::ffi::c_int != 0 && isdigitW!(*ptr as WCHAR) != 0 {
         idx = idx
             .wrapping_mul(10 as DWORD)
             .wrapping_add((*ptr as ::core::ffi::c_int - '0' as ::core::ffi::c_int) as DWORD);
@@ -715,12 +715,12 @@ unsafe extern "system" fn HTMLDOMNode_insertBefore(
             VT_DISPATCH => {
                 let mut ref_iface: *mut IHTMLDOMNode = core::ptr::null_mut();
 
-                if V_DISPATCH(core::ptr::addr_of_mut!(refChild)).is_null() {
+                if V_DISPATCH!(core::ptr::addr_of_mut!(refChild)).is_null() {
                     break 'sw;
                 }
 
                 hres = IDispatch_QueryInterface(
-                    V_DISPATCH(core::ptr::addr_of_mut!(refChild)),
+                    V_DISPATCH!(core::ptr::addr_of_mut!(refChild)),
                     core::ptr::addr_of!(IID_IHTMLDOMNode),
                     core::ptr::addr_of_mut!(ref_iface) as *mut *mut core::ffi::c_void,
                 );
@@ -885,7 +885,7 @@ unsafe extern "system" fn HTMLDOMNode_cloneNode(
     let mut nsres: nsresult;
     let mut hres: HRESULT;
 
-    nsres = nsIDOMNode_CloneNode((*This).nsnode, fDeep != VARIANT_FALSE, 1, core::ptr::addr_of_mut!(nsnode));
+    nsres = nsIDOMNode_CloneNode((*This).nsnode, (fDeep != VARIANT_FALSE) as u8, 1, core::ptr::addr_of_mut!(nsnode));
     if NS_FAILED!(nsres) || nsnode.is_null() {
         ERR!("CloneNode failed: %08x\n", nsres);
         return E_FAIL;
