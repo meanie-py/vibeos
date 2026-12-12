@@ -161,7 +161,7 @@ unsafe extern "C" fn WAVE_drvOpen(str: LPCWSTR, modp: LPMCI_OPEN_DRIVER_PARMSW) 
     let mut wmw: *mut WINE_MCIWAVE;
 
     if modp.is_null() {
-        return 0xFFFFFFFF as LRESULT;
+        return 0xFFFFFFFFu32 as LRESULT;
     }
 
     wmw = HeapAlloc(
@@ -969,7 +969,7 @@ unsafe extern "C" fn WAVE_mciPlay(
         bufsize = WAVE_ALIGN_ON_BLOCK!(
             wmw,
             (*(*wmw).lpWaveFormat).nAvgBytesPerSec / (3 as DWORD),
-        );
+        ) as LONG;
 
         waveHdr = malloc(
             (2 as usize)
@@ -1320,9 +1320,7 @@ unsafe extern "C" fn WAVE_mciRecord(
             core::ptr::addr_of_mut!((*wmw).hWave) as *mut HWAVEIN,
             (*wmw).wInput as UINT,
             (*wmw).lpWaveFormat as LPCWAVEFORMATEX,
-            (WAVE_mciRecordCallback
-                as unsafe extern "C" fn(HWAVEIN, UINT, DWORD_PTR, DWORD_PTR, DWORD_PTR))
-                as DWORD_PTR,
+            (WAVE_mciRecordCallback as usize) as DWORD_PTR,
             wmw as DWORD_PTR,
             CALLBACK_FUNCTION as DWORD,
         ) as DWORD;
@@ -2135,13 +2133,13 @@ pub unsafe extern "system" fn MCIWAVE_DriverProc(
             );
             return 1;
         }
-        DRV_INSTALL => return DRVCNF_RESTART,
-        DRV_REMOVE => return DRVCNF_RESTART,
+        DRV_INSTALL => return DRVCNF_RESTART as LRESULT,
+        DRV_REMOVE => return DRVCNF_RESTART as LRESULT,
         _ => {}
     }
 
     if dwDevID == 0xFFFFFFFF {
-        return MCIERR_UNSUPPORTED_FUNCTION;
+        return MCIERR_UNSUPPORTED_FUNCTION as LRESULT;
     }
 
     match wMsg {
@@ -2277,5 +2275,5 @@ pub unsafe extern "system" fn MCIWAVE_DriverProc(
             return DefDriverProc(dwDevID, hDriv, wMsg, dwParam1, dwParam2);
         }
     }
-    return MCIERR_UNRECOGNIZED_COMMAND;
+    return MCIERR_UNRECOGNIZED_COMMAND as LRESULT;
 }
