@@ -854,7 +854,7 @@ pub static HTMLAnchorElementVtbl: IHTMLAnchorElementVtbl = IHTMLAnchorElementVtb
 pub static mut HTMLAnchorElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLAnchorElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: (HTMLElement_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLAnchorElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

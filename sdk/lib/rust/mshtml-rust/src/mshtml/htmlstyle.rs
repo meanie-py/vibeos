@@ -4447,7 +4447,7 @@ unsafe extern "system" fn HTMLStyle_get_filter(iface: *mut IHTMLStyle, p: *mut B
 unsafe extern "system" fn HTMLStyle_setAttribute(iface: *mut IHTMLStyle, mut strAttributeName: BSTR, mut AttributeValue: VARIANT, mut lFlags: LONG) -> HRESULT {
     let This: *mut HTMLStyle = impl_from_IHTMLStyle(iface);
     let mut hres: HRESULT;
-    let mut dispid: DISPID;
+    let mut dispid: DISPID = 0;
 
     if strAttributeName.is_null() {
         return E_INVALIDARG;

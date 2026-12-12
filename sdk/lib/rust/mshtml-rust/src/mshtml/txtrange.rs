@@ -1643,9 +1643,8 @@ unsafe extern "system" fn HTMLTxtRange_setEndPoint(
 
             set_start = (how_type == (NS_START_TO_END as i32)) as i32;
         }
-        _ => {
-            DEFAULT_UNREACHABLE;
-        }
+        // ntbasedef.h DEFAULT_UNREACHABLE under clang/gcc: `default: __builtin_unreachable()`.
+        _ => core::hint::unreachable_unchecked(),
     }
 
     nsres = nsIDOMRange_ComparePoint(

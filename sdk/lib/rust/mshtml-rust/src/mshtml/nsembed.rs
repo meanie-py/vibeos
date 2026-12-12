@@ -570,7 +570,7 @@ unsafe extern "C" fn set_environment(gre_path: LPCWSTR) {
     let mut gre_path_len: usize;
     let mut debug_level: c_int = 0;
     let mut path: *mut WCHAR;
-    let mut buf: [WCHAR; 20];
+    let mut buf: [WCHAR; 20] = [0; 20];
     let mut ptr: *const WCHAR;
 
     #[allow(non_upper_case_globals)]
@@ -1072,14 +1072,11 @@ pub unsafe extern "C" fn load_gecko() -> BOOL {
     if loading_thread == 0 {
         loading_thread = GetCurrentThreadId();
 
-        let gre_ok: bool = if cfg!(feature = "__reactos__") {
-            load_wine_gecko(core::ptr::addr_of_mut!(gre_path) as *mut PRUnichar) != 0
-        } else {
-            load_wine_gecko(core::ptr::addr_of_mut!(gre_path) as *mut PRUnichar) != 0
-                || (install_wine_gecko() != 0
-                    && load_wine_gecko(core::ptr::addr_of_mut!(gre_path) as *mut PRUnichar)
-                        != 0)
-        };
+        // nsembed.c builds with __REACTOS__ defined: the `install_wine_gecko()` fallback (and
+        // the function itself, nsembed.c:386) sit under `#ifndef __REACTOS__` and are
+        // compiled out, so only the ReactOS arm exists here.
+        let gre_ok: bool =
+            load_wine_gecko(core::ptr::addr_of_mut!(gre_path) as *mut PRUnichar) != 0;
 
         if gre_ok {
             ret = init_xpcom(core::ptr::addr_of_mut!(gre_path) as *mut PRUnichar);

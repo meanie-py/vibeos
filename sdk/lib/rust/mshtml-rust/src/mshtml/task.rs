@@ -37,7 +37,7 @@ pub unsafe extern "C" fn push_task(task: *mut task_t, proc_: task_proc_t, destr:
     }
 
     (*task).target_magic = magic;
-    (*task).proc_0 = proc_;
+    (*task).proc_ = proc_;
     (*task).destr = if destr.is_some() { destr } else { Some(default_task_destr) };
 
     list_add_tail(&raw mut (*thread_data).task_list, &raw mut (*task).entry);
@@ -91,7 +91,7 @@ pub unsafe extern "C" fn flush_pending_tasks(target: LONG) {
         task = LIST_ENTRY!(liter, task_t, entry);
         if (*task).target_magic == target {
             list_remove(core::ptr::addr_of_mut!((*task).entry));
-            ((*task).proc_0.unwrap_unchecked())(task);
+            ((*task).proc_.unwrap_unchecked())(task);
             ((*task).destr.unwrap_unchecked())(task);
         }
         liter = ltmp;
@@ -350,7 +350,7 @@ unsafe extern "system" fn hidden_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lPa
                 if task.is_null() {
                     break;
                 }
-                (*task).proc_0.unwrap_unchecked()(task);
+                (*task).proc_.unwrap_unchecked()(task);
                 (*task).destr.unwrap_unchecked()(task);
             }
             return 0 as LRESULT;

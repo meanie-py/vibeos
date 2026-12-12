@@ -514,7 +514,7 @@ unsafe extern "C" fn HTMLIFrame_get_document(iface: *mut HTMLDOMNode, p: *mut *m
     }
 
     *p = core::ptr::addr_of_mut!(
-        (*(*(*This).framebase.content_window).base.inner_window).doc.read().basedoc.IHTMLDocument2_iface
+        (*(*(*(*This).framebase.content_window).base.inner_window).doc).basedoc.IHTMLDocument2_iface
     ) as *mut IDispatch;
     IDispatch_AddRef(*p);
     return S_OK;
@@ -684,7 +684,7 @@ pub static HTMLIFrameElement3Vtbl: IHTMLIFrameElement3Vtbl = IHTMLIFrameElement3
 pub static mut HTMLIFrameImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLIFrame_QI),
     destructor: Some(HTMLIFrame_destructor),
-    cpc_entries: (HTMLElement_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

@@ -1175,8 +1175,8 @@ unsafe extern "system" fn HTMLWindow2_get_top(
     iface: *mut IHTMLWindow2,
     p: *mut *mut IHTMLWindow2,
 ) -> HRESULT {
-    WINE_TRACE!("(%p)->(%p)\n", This, p);
     let This: *mut HTMLWindow = impl_from_IHTMLWindow2(iface);
+    WINE_TRACE!("(%p)->(%p)\n", This, p);
     let mut top: *mut HTMLOuterWindow = core::ptr::null_mut();
 
     get_top_window((*This).outer_window, core::ptr::addr_of_mut!(top));
@@ -2562,7 +2562,7 @@ unsafe extern "C" fn prop_to_dispid(This: *mut HTMLInnerWindow, prop: *mut globa
 pub unsafe extern "C" fn search_window_props(This: *mut HTMLInnerWindow, bstrName: BSTR, grfdex: DWORD, pid: *mut DISPID) -> HRESULT {
     let mut i: DWORD;
     let mut script_host: *mut ScriptHost = core::ptr::null_mut();
-    let mut id: DISPID;
+    let mut id: DISPID = 0;
 
     i = 0 as DWORD;
     while i < (*This).global_prop_cnt {

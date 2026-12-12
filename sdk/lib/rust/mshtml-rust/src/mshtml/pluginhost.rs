@@ -551,7 +551,7 @@ pub unsafe extern "C" fn get_plugin_disp(plugin_container: *mut HTMLPluginContai
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn get_plugin_dispid(plugin_container: *mut HTMLPluginContainer, name: *mut WCHAR, ret: *mut DISPID) -> HRESULT {
+pub unsafe extern "C" fn get_plugin_dispid(plugin_container: *mut HTMLPluginContainer, mut name: *mut WCHAR, ret: *mut DISPID) -> HRESULT {
     let mut disp: *mut IDispatch;
     let mut id: DISPID = 0;
     let mut i: DWORD;
@@ -809,7 +809,7 @@ unsafe extern "system" fn PHEventSink_Invoke(iface: *mut IDispatch, dispIdMember
     }
     return hres;
 }
-unsafe extern "C" fn create_event_sink(plugin_host: PluginHost_ptr_placeholder, typeinfo: *mut ITypeInfo) -> *mut PHEventSink {
+unsafe extern "C" fn create_event_sink(plugin_host: *mut PluginHost, typeinfo: *mut ITypeInfo) -> *mut PHEventSink {
     let mut cp_container: *mut IConnectionPointContainer = core::ptr::null_mut();
     let mut ret: *mut PHEventSink;
     let mut cp: *mut IConnectionPoint = core::ptr::null_mut();

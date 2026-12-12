@@ -371,7 +371,7 @@ pub unsafe extern "C" fn get_doc_elem_by_id(doc: *mut HTMLDocumentNode, id: *con
             return E_FAIL;
         }
 
-        if (pos & (DOCUMENT_POSITION_PRECEDING | DOCUMENT_POSITION_CONTAINS)) == 0 {
+        if (pos as u32 & (DOCUMENT_POSITION_PRECEDING | DOCUMENT_POSITION_CONTAINS) as u32) == 0 {
             nsIDOMElement_Release(nselem);
             nselem = core::ptr::null_mut();
         }
@@ -5247,7 +5247,7 @@ pub static ProvideClassInfoVtbl: IProvideClassInfoVtbl = IProvideClassInfoVtbl {
 pub static mut HTMLDocumentNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLDocumentNode_QI),
     destructor: Some(HTMLDocumentNode_destructor),
-    cpc_entries: (HTMLDocument_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLDocument_cpc) as *const cpc_entry_t,
     clone: Some(HTMLDocumentNode_clone),
     handle_event: None,
     get_attr_col: None,
@@ -5269,7 +5269,7 @@ pub static mut HTMLDocumentNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
 pub static mut HTMLDocumentFragmentImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLDocumentNode_QI),
     destructor: Some(HTMLDocumentNode_destructor),
-    cpc_entries: (HTMLDocument_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLDocument_cpc) as *const cpc_entry_t,
     clone: Some(HTMLDocumentFragment_clone),
     handle_event: None,
     get_attr_col: None,

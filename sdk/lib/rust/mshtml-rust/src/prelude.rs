@@ -2629,7 +2629,7 @@ pub unsafe fn heap_strdupWtoU(str: *const WCHAR) -> *mut char {
 // dll/win32/mshtml/mshtml_private.h:1169: header-inline `heap_strndupW` // gen:12b8f0014688
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn heap_strndupW(str: LPCWSTR, len: unsigned) -> LPWSTR {
+pub unsafe fn heap_strndupW(str: LPCWSTR, len: c_uint) -> LPWSTR {
     let mut ret: LPWSTR = core::ptr::null_mut();
 
     if !str.is_null() {
@@ -2645,15 +2645,15 @@ pub unsafe fn heap_strndupW(str: LPCWSTR, len: unsigned) -> LPWSTR {
 // dll/win32/mshtml/mshtml_private.h:1261: header-inline `heap_strndupWtoU` // gen:a87a7b66f232
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn heap_strndupWtoU(str: LPCWSTR, len: unsigned) -> *mut char {
-    let mut ret: *mut char = core::ptr::null_mut();
+pub unsafe fn heap_strndupWtoU(str: LPCWSTR, len: c_uint) -> *mut c_char {
+    let mut ret: *mut c_char = core::ptr::null_mut();
 
     if !str.is_null() && len != 0 {
-        let size: DWORD = (WideCharToMultiByte(CP_UTF8, 0, str, len, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut())) as DWORD;
-        ret = heap_alloc((size as usize) + 1) as *mut char;
+        let size: DWORD = (WideCharToMultiByte(CP_UTF8, 0, str, len as c_int, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut())) as DWORD;
+        ret = heap_alloc((size as usize) + 1) as *mut c_char;
         if !ret.is_null() {
-            WideCharToMultiByte(CP_UTF8, 0, str, len, ret, (size) as i32, core::ptr::null_mut(), core::ptr::null_mut());
-            *ret.add(size as usize) = '\0';
+            WideCharToMultiByte(CP_UTF8, 0, str, len as c_int, ret, (size) as i32, core::ptr::null_mut(), core::ptr::null_mut());
+            *ret.add(size as usize) = 0;
         }
     }
 
@@ -2668,7 +2668,7 @@ pub unsafe fn htmldoc_addref(This: *mut HTMLDocument) -> ULONG {
 // dll/win32/mshtml/mshtml_private.h:584: header-inline `htmldoc_query_interface` // gen:58713e5464f7
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn htmldoc_query_interface(This: *mut HTMLDocument, riid: REFIID, ppv: *mut *mut void) -> HRESULT {
+pub unsafe fn htmldoc_query_interface(This: *mut HTMLDocument, riid: REFIID, ppv: *mut *mut c_void) -> HRESULT {
     IUnknown_QueryInterface((*This).unk_impl, riid, ppv)
 }
 // dll/win32/mshtml/mshtml_private.h:594: header-inline `htmldoc_release` // gen:2af2d1f282b1
@@ -2719,7 +2719,7 @@ pub unsafe fn windowref_addref(r#ref: *mut windowref_t) {
 #[inline]
 pub unsafe fn windowref_release(r#ref: *mut windowref_t) {
     if InterlockedDecrement(&mut (*r#ref).ref_) == 0 {
-        heap_free(r#ref as *mut void);
+        heap_free(r#ref as *mut c_void);
     }
 }
 // ==== end port macros ====
@@ -3787,3 +3787,88 @@ pub static IID_nsIWritableVariant: GUID = GUID { Data1: 0x5586a590, Data2: 0x8c8
 #[no_mangle]
 pub static IID_nsIXMLHttpRequest: GUID = GUID { Data1: 0x6f54214c, Data2: 0x7175, Data3: 0x498d, Data4: [0x9d, 0x2d, 0x04, 0x29, 0xe3, 0x8c, 0x28, 0x69] };
 // ==== end INITGUID storage ====
+
+// ---- hand-ported ----------------------------------------------------------------------------
+// Everything below is hand-written (no port tool emits it); the `// ==== port ... ====` blocks
+// above are regenerated and must not carry hand edits.
+
+// <wchar.h>/<wctype.h> CRT: the strcmpW/strchrW/isspaceW/... macros above lower to these.
+// Signatures as the sibling Wine crates' preludes declare them (msvcrt: wint_t/wctype_t are
+// 16-bit, long is 32-bit on every Windows target).
+extern "C" {
+    pub fn wcscpy(dst: *mut u16, src: *const u16) -> *mut u16;
+    pub fn wcscat(dst: *mut u16, src: *const u16) -> *mut u16;
+    pub fn wcschr(s: *const u16, c: u16) -> *mut u16;
+    pub fn wcsrchr(s: *const u16, c: u16) -> *mut u16;
+    pub fn wcsstr(haystack: LPCWSTR, needle: LPCWSTR) -> LPWSTR;
+    pub fn wcscmp(a: *const u16, b: *const u16) -> c_int;
+    pub fn wcsncmp(a: *const u16, b: *const u16, n: usize) -> c_int;
+    pub fn _wcsicmp(a: *const u16, b: *const u16) -> c_int;
+    pub fn _wcsnicmp(a: *const u16, b: *const u16, n: usize) -> c_int;
+    pub fn wcstol(s: *const u16, endptr: *mut *mut u16, base: c_int) -> c_long;
+    pub fn wcstoul(s: *const u16, endptr: *mut *mut u16, base: c_int) -> core::ffi::c_ulong;
+    pub fn iswctype(c: u16, mask: u16) -> c_int;
+    pub fn HeapReAlloc(heap: HANDLE, flags: DWORD, mem: LPVOID, bytes: SIZE_T) -> LPVOID;
+}
+
+// mshtml_private.h:1143 `heap_realloc_zero` -- HeapReAlloc with HEAP_ZERO_MEMORY (no NULL
+// special case: the C hands `mem` straight to HeapReAlloc).
+#[inline]
+pub unsafe fn heap_realloc_zero(mem: *mut c_void, len: usize) -> *mut c_void {
+    HeapReAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, mem, len)
+}
+
+// guiddef.h: `#define IID_NULL GUID_NULL`.
+pub use self::GUID_NULL as IID_NULL;
+
+// activscp.h / activdbg.h: the unsuffixed names are `#ifdef _WIN64` aliases of the 32/64
+// variants (the 64-bit ones take a DWORDLONG source-context cookie). aarch64 is _WIN64 too.
+#[cfg(target_pointer_width = "64")]
+pub use self::{
+    IActiveScriptParse64 as IActiveScriptParse,
+    IActiveScriptParseProcedure2_64 as IActiveScriptParseProcedure2,
+    IActiveScriptSiteDebug64 as IActiveScriptSiteDebug,
+    IDebugApplication64 as IDebugApplication,
+    IID_IActiveScriptParse64 as IID_IActiveScriptParse,
+    IID_IActiveScriptParseProcedure2_64 as IID_IActiveScriptParseProcedure2,
+    IID_IActiveScriptSiteDebug64 as IID_IActiveScriptSiteDebug,
+    IID_IDebugApplication64 as IID_IDebugApplication,
+};
+#[cfg(not(target_pointer_width = "64"))]
+pub use self::{
+    IActiveScriptParse32 as IActiveScriptParse,
+    IActiveScriptParseProcedure2_32 as IActiveScriptParseProcedure2,
+    IActiveScriptSiteDebug32 as IActiveScriptSiteDebug,
+    IDebugApplication32 as IDebugApplication,
+    IID_IActiveScriptParse32 as IID_IActiveScriptParse,
+    IID_IActiveScriptParseProcedure2_32 as IID_IActiveScriptParseProcedure2,
+    IID_IActiveScriptSiteDebug32 as IID_IActiveScriptSiteDebug,
+    IID_IDebugApplication32 as IID_IDebugApplication,
+};
+
+// objidlbase.idl IClientSecurity: port resolve laid out the interface struct (local types
+// above) but not its vtable; widl's layout, transcribed.
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IClientSecurityVtbl {
+    pub QueryInterface: Option<unsafe extern "system" fn(This: *mut IClientSecurity, riid: *const IID, ppvObject: *mut *mut c_void) -> HRESULT>,
+    pub AddRef: Option<unsafe extern "system" fn(This: *mut IClientSecurity) -> ULONG>,
+    pub Release: Option<unsafe extern "system" fn(This: *mut IClientSecurity) -> ULONG>,
+    pub QueryBlanket: Option<unsafe extern "system" fn(This: *mut IClientSecurity, pProxy: *mut IUnknown, pAuthnSvc: *mut DWORD, pAuthzSvc: *mut DWORD, pServerPrincName: *mut *mut OLECHAR, pAuthnLevel: *mut DWORD, pImpLevel: *mut DWORD, pAuthInfo: *mut *mut c_void, pCapabilities: *mut DWORD) -> HRESULT>,
+    pub SetBlanket: Option<unsafe extern "system" fn(This: *mut IClientSecurity, pProxy: *mut IUnknown, AuthnSvc: DWORD, AuthzSvc: DWORD, pServerPrincName: *mut OLECHAR, AuthnLevel: DWORD, ImpLevel: DWORD, pAuthInfo: *mut c_void, Capabilities: DWORD) -> HRESULT>,
+    pub CopyProxy: Option<unsafe extern "system" fn(This: *mut IClientSecurity, pProxy: *mut IUnknown, ppCopy: *mut *mut IUnknown) -> HRESULT>,
+}
+#[inline]
+pub unsafe fn IClientSecurity_Release(This: *mut IClientSecurity) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+
+// wine/debug.h: `#define MESSAGE WINE_MESSAGE` -> `wine_dbg_printf`, an unconditional print
+// (a real export, sdk/lib/rtl/wine_debug.c; declared in the port externs above). The
+// generated `use wine_dbg_printf as MESSAGE` only covers the fn namespace; C's call sites
+// translate to `MESSAGE!(..)`, which needs this macro.
+#[macro_export]
+macro_rules! MESSAGE {
+    ($fmt:literal $(, $a:expr)* $(,)?) => {
+        $crate::prelude::wine_dbg_printf(concat!($fmt, "\0").as_ptr() as *const core::ffi::c_char $(, $a)*)
+    };
+}
+pub use crate::MESSAGE;

@@ -268,7 +268,7 @@ pub static HTMLMetaElementVtbl: IHTMLMetaElementVtbl = IHTMLMetaElementVtbl {
 pub static mut HTMLMetaElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLMetaElement_QI),
     destructor: Some(HTMLMetaElement_destructor),
-    cpc_entries: (HTMLElement_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

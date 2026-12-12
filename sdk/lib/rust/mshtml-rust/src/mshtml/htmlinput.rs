@@ -90,7 +90,7 @@ pub struct HTMLInputElement {
 pub static mut HTMLInputElementImplVtbl: [*const (); 18] = [
     HTMLInputElement_QI as *const (),
     HTMLElement_destructor as *const (),
-    (HTMLElement_cpc).as_ptr() as *const (),
+    core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t as *const (),
     HTMLElement_clone as *const (),
     HTMLElement_handle_event as *const (),
     HTMLElement_get_attr_col as *const (),
@@ -119,7 +119,7 @@ pub struct HTMLLabelElement {
 pub static mut HTMLLabelElementImplVtbl: [*const (); 6] = [
     HTMLLabelElement_QI as *const (),
     HTMLElement_destructor as *const (),
-    (HTMLElement_cpc).as_ptr() as *const (),
+    core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t as *const (),
     HTMLElement_clone as *const (),
     HTMLElement_handle_event as *const (),
     HTMLElement_get_attr_col as *const (),
@@ -137,7 +137,7 @@ pub struct HTMLButtonElement {
 pub static mut HTMLButtonElementImplVtbl: [*const (); 18] = [
     HTMLButtonElement_QI as *const (),
     HTMLElement_destructor as *const (),
-    (HTMLElement_cpc).as_ptr() as *const (),
+    core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t as *const (),
     HTMLElement_clone as *const (),
     HTMLElement_handle_event as *const (),
     HTMLElement_get_attr_col as *const (),

@@ -919,6 +919,22 @@ unsafe extern "system" fn OmNavigator_toString(iface: *mut IOmNavigator, String:
     return if !(*String).is_null() { S_OK } else { E_OUTOFMEMORY };
 }
 
+// omnavigator.c:916 (hand-ported: the translation dropped this body). The C keys the string
+// on _WIN64, so every 64-bit target -- arm64 included -- reports "x64", as the C does.
+unsafe extern "system" fn OmNavigator_get_cpuClass(iface: *mut IOmNavigator, p: *mut BSTR) -> HRESULT {
+    let This: *mut OmNavigator = impl_from_IOmNavigator(iface);
+
+    #[cfg(target_pointer_width = "64")]
+    static cpu_classW: [WCHAR; 4] = ['x' as WCHAR, '6' as WCHAR, '4' as WCHAR, 0];
+    #[cfg(not(target_pointer_width = "64"))]
+    static cpu_classW: [WCHAR; 4] = ['x' as WCHAR, '8' as WCHAR, '6' as WCHAR, 0];
+
+    TRACE!("(%p)->(%p)\n", This, p);
+
+    *p = SysAllocString(cpu_classW.as_ptr());
+    return if !(*p).is_null() { S_OK } else { E_OUTOFMEMORY };
+}
+
 unsafe extern "C" fn get_language_string(lcid: LCID, p: *mut BSTR) -> HRESULT {
     let mut ret: BSTR;
     let mut len: i32;
@@ -1081,4 +1097,36 @@ pub static HTMLMimeTypesCollectionVtbl: IHTMLMimeTypesCollectionVtbl = IHTMLMime
     GetIDsOfNames: Some(HTMLMimeTypesCollection_GetIDsOfNames),
     Invoke: Some(HTMLMimeTypesCollection_Invoke),
     get_length: Some(HTMLMimeTypesCollection_get_length),
+};
+
+/// omnavigator.c:1039 `static const IOmNavigatorVtbl OmNavigatorVtbl` (hand-ported: vtbl_gen
+/// skipped it while OmNavigator_get_cpuClass was missing)
+pub static OmNavigatorVtbl: IOmNavigatorVtbl = IOmNavigatorVtbl {
+    QueryInterface: Some(OmNavigator_QueryInterface),
+    AddRef: Some(OmNavigator_AddRef),
+    Release: Some(OmNavigator_Release),
+    GetTypeInfoCount: Some(OmNavigator_GetTypeInfoCount),
+    GetTypeInfo: Some(OmNavigator_GetTypeInfo),
+    GetIDsOfNames: Some(OmNavigator_GetIDsOfNames),
+    Invoke: Some(OmNavigator_Invoke),
+    get_appCodeName: Some(OmNavigator_get_appCodeName),
+    get_appName: Some(OmNavigator_get_appName),
+    get_appVersion: Some(OmNavigator_get_appVersion),
+    get_userAgent: Some(OmNavigator_get_userAgent),
+    javaEnabled: Some(OmNavigator_javaEnabled),
+    taintEnabled: Some(OmNavigator_taintEnabled),
+    get_mimeTypes: Some(OmNavigator_get_mimeTypes),
+    get_plugins: Some(OmNavigator_get_plugins),
+    get_cookieEnabled: Some(OmNavigator_get_cookieEnabled),
+    get_opsProfile: Some(OmNavigator_get_opsProfile),
+    toString: Some(OmNavigator_toString),
+    get_cpuClass: Some(OmNavigator_get_cpuClass),
+    get_systemLanguage: Some(OmNavigator_get_systemLanguage),
+    get_browserLanguage: Some(OmNavigator_get_browserLanguage),
+    get_userLanguage: Some(OmNavigator_get_userLanguage),
+    get_platform: Some(OmNavigator_get_platform),
+    get_appMinorVersion: Some(OmNavigator_get_appMinorVersion),
+    get_connectionSpeed: Some(OmNavigator_get_connectionSpeed),
+    get_onLine: Some(OmNavigator_get_onLine),
+    get_userProfile: Some(OmNavigator_get_userProfile),
 };

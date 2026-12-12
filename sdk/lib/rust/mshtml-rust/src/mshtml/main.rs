@@ -1343,7 +1343,428 @@ pub unsafe extern "C" fn debugstr_mshtml_guid(iid: *const GUID) -> *const ::core
     if IsEqualGUID!(iid, &raw const IID_nsXPCOMCycleCollectionParticipant) {
         return b"IID_nsXPCOMCycleCollectionParticipant\0" as *const u8 as *const ::core::ffi::c_char;
     }
-    let _ = TID_LIST;
+    // mshtml_private.h TID_LIST, expanded through main.c's `#define XIID(x) X(IID_##x);`
+    // / `#define XDIID(x) X(DIID_##x);`, in the header's order.
+    if IsEqualGUID!(iid, &raw const IID_NULL) {
+        return b"IID_NULL\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispCEventObj) {
+        return b"DIID_DispCEventObj\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispCPlugins) {
+        return b"DIID_DispCPlugins\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispDOMChildrenCollection) {
+        return b"DIID_DispDOMChildrenCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLAnchorElement) {
+        return b"DIID_DispHTMLAnchorElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLAreaElement) {
+        return b"DIID_DispHTMLAreaElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLAttributeCollection) {
+        return b"DIID_DispHTMLAttributeCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLBody) {
+        return b"DIID_DispHTMLBody\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLButtonElement) {
+        return b"DIID_DispHTMLButtonElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLCommentElement) {
+        return b"DIID_DispHTMLCommentElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLCurrentStyle) {
+        return b"DIID_DispHTMLCurrentStyle\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLDocument) {
+        return b"DIID_DispHTMLDocument\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLDOMAttribute) {
+        return b"DIID_DispHTMLDOMAttribute\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLDOMTextNode) {
+        return b"DIID_DispHTMLDOMTextNode\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLElementCollection) {
+        return b"DIID_DispHTMLElementCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLEmbed) {
+        return b"DIID_DispHTMLEmbed\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLFormElement) {
+        return b"DIID_DispHTMLFormElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLGenericElement) {
+        return b"DIID_DispHTMLGenericElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLFrameElement) {
+        return b"DIID_DispHTMLFrameElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLHeadElement) {
+        return b"DIID_DispHTMLHeadElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLHistory) {
+        return b"DIID_DispHTMLHistory\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLIFrame) {
+        return b"DIID_DispHTMLIFrame\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLImg) {
+        return b"DIID_DispHTMLImg\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLInputElement) {
+        return b"DIID_DispHTMLInputElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLLabelElement) {
+        return b"DIID_DispHTMLLabelElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLLinkElement) {
+        return b"DIID_DispHTMLLinkElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLLocation) {
+        return b"DIID_DispHTMLLocation\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLMetaElement) {
+        return b"DIID_DispHTMLMetaElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLNavigator) {
+        return b"DIID_DispHTMLNavigator\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLObjectElement) {
+        return b"DIID_DispHTMLObjectElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLOptionElement) {
+        return b"DIID_DispHTMLOptionElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLScreen) {
+        return b"DIID_DispHTMLScreen\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLScriptElement) {
+        return b"DIID_DispHTMLScriptElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLSelectElement) {
+        return b"DIID_DispHTMLSelectElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLStyle) {
+        return b"DIID_DispHTMLStyle\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLStyleElement) {
+        return b"DIID_DispHTMLStyleElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLStyleSheet) {
+        return b"DIID_DispHTMLStyleSheet\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLStyleSheetRulesCollection) {
+        return b"DIID_DispHTMLStyleSheetRulesCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLStyleSheetsCollection) {
+        return b"DIID_DispHTMLStyleSheetsCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLTable) {
+        return b"DIID_DispHTMLTable\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLTableCell) {
+        return b"DIID_DispHTMLTableCell\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLTableRow) {
+        return b"DIID_DispHTMLTableRow\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLTextAreaElement) {
+        return b"DIID_DispHTMLTextAreaElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLTitleElement) {
+        return b"DIID_DispHTMLTitleElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLUnknownElement) {
+        return b"DIID_DispHTMLUnknownElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLWindow2) {
+        return b"DIID_DispHTMLWindow2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_DispHTMLXMLHttpRequest) {
+        return b"DIID_DispHTMLXMLHttpRequest\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_HTMLDocumentEvents) {
+        return b"DIID_HTMLDocumentEvents\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const DIID_HTMLElementEvents2) {
+        return b"DIID_HTMLElementEvents2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLAnchorElement) {
+        return b"IID_IHTMLAnchorElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLAreaElement) {
+        return b"IID_IHTMLAreaElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLAttributeCollection) {
+        return b"IID_IHTMLAttributeCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLAttributeCollection2) {
+        return b"IID_IHTMLAttributeCollection2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLAttributeCollection3) {
+        return b"IID_IHTMLAttributeCollection3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLBodyElement) {
+        return b"IID_IHTMLBodyElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLBodyElement2) {
+        return b"IID_IHTMLBodyElement2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLButtonElement) {
+        return b"IID_IHTMLButtonElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLCommentElement) {
+        return b"IID_IHTMLCommentElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLCurrentStyle) {
+        return b"IID_IHTMLCurrentStyle\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLCurrentStyle2) {
+        return b"IID_IHTMLCurrentStyle2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLCurrentStyle3) {
+        return b"IID_IHTMLCurrentStyle3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLCurrentStyle4) {
+        return b"IID_IHTMLCurrentStyle4\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDocument2) {
+        return b"IID_IHTMLDocument2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDocument3) {
+        return b"IID_IHTMLDocument3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDocument4) {
+        return b"IID_IHTMLDocument4\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDocument5) {
+        return b"IID_IHTMLDocument5\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDOMAttribute) {
+        return b"IID_IHTMLDOMAttribute\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDOMAttribute2) {
+        return b"IID_IHTMLDOMAttribute2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDOMChildrenCollection) {
+        return b"IID_IHTMLDOMChildrenCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDOMImplementation) {
+        return b"IID_IHTMLDOMImplementation\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDOMNode) {
+        return b"IID_IHTMLDOMNode\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDOMNode2) {
+        return b"IID_IHTMLDOMNode2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDOMTextNode) {
+        return b"IID_IHTMLDOMTextNode\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLDOMTextNode2) {
+        return b"IID_IHTMLDOMTextNode2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLElement) {
+        return b"IID_IHTMLElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLElement2) {
+        return b"IID_IHTMLElement2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLElement3) {
+        return b"IID_IHTMLElement3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLElement4) {
+        return b"IID_IHTMLElement4\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLElementCollection) {
+        return b"IID_IHTMLElementCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLEmbedElement) {
+        return b"IID_IHTMLEmbedElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLEventObj) {
+        return b"IID_IHTMLEventObj\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLFiltersCollection) {
+        return b"IID_IHTMLFiltersCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLFormElement) {
+        return b"IID_IHTMLFormElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLFrameBase) {
+        return b"IID_IHTMLFrameBase\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLFrameBase2) {
+        return b"IID_IHTMLFrameBase2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLFrameElement3) {
+        return b"IID_IHTMLFrameElement3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLGenericElement) {
+        return b"IID_IHTMLGenericElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLHeadElement) {
+        return b"IID_IHTMLHeadElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLIFrameElement) {
+        return b"IID_IHTMLIFrameElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLIFrameElement2) {
+        return b"IID_IHTMLIFrameElement2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLIFrameElement3) {
+        return b"IID_IHTMLIFrameElement3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLImageElementFactory) {
+        return b"IID_IHTMLImageElementFactory\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLImgElement) {
+        return b"IID_IHTMLImgElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLInputElement) {
+        return b"IID_IHTMLInputElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLLabelElement) {
+        return b"IID_IHTMLLabelElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLLinkElement) {
+        return b"IID_IHTMLLinkElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLLocation) {
+        return b"IID_IHTMLLocation\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLMetaElement) {
+        return b"IID_IHTMLMetaElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLMimeTypesCollection) {
+        return b"IID_IHTMLMimeTypesCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLObjectElement) {
+        return b"IID_IHTMLObjectElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLObjectElement2) {
+        return b"IID_IHTMLObjectElement2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLOptionElement) {
+        return b"IID_IHTMLOptionElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLOptionElementFactory) {
+        return b"IID_IHTMLOptionElementFactory\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLPluginsCollection) {
+        return b"IID_IHTMLPluginsCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLRect) {
+        return b"IID_IHTMLRect\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLScreen) {
+        return b"IID_IHTMLScreen\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLScriptElement) {
+        return b"IID_IHTMLScriptElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLSelectElement) {
+        return b"IID_IHTMLSelectElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLSelectionObject) {
+        return b"IID_IHTMLSelectionObject\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLSelectionObject2) {
+        return b"IID_IHTMLSelectionObject2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStorage) {
+        return b"IID_IHTMLStorage\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyle) {
+        return b"IID_IHTMLStyle\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyle2) {
+        return b"IID_IHTMLStyle2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyle3) {
+        return b"IID_IHTMLStyle3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyle4) {
+        return b"IID_IHTMLStyle4\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyle5) {
+        return b"IID_IHTMLStyle5\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyle6) {
+        return b"IID_IHTMLStyle6\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyleElement) {
+        return b"IID_IHTMLStyleElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyleSheet) {
+        return b"IID_IHTMLStyleSheet\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyleSheetRulesCollection) {
+        return b"IID_IHTMLStyleSheetRulesCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLStyleSheetsCollection) {
+        return b"IID_IHTMLStyleSheetsCollection\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTable) {
+        return b"IID_IHTMLTable\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTable2) {
+        return b"IID_IHTMLTable2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTable3) {
+        return b"IID_IHTMLTable3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTableCell) {
+        return b"IID_IHTMLTableCell\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTableRow) {
+        return b"IID_IHTMLTableRow\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTextAreaElement) {
+        return b"IID_IHTMLTextAreaElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTextContainer) {
+        return b"IID_IHTMLTextContainer\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTitleElement) {
+        return b"IID_IHTMLTitleElement\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLTxtRange) {
+        return b"IID_IHTMLTxtRange\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLUniqueName) {
+        return b"IID_IHTMLUniqueName\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLWindow2) {
+        return b"IID_IHTMLWindow2\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLWindow3) {
+        return b"IID_IHTMLWindow3\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLWindow4) {
+        return b"IID_IHTMLWindow4\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLWindow5) {
+        return b"IID_IHTMLWindow5\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLWindow6) {
+        return b"IID_IHTMLWindow6\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLXMLHttpRequest) {
+        return b"IID_IHTMLXMLHttpRequest\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IHTMLXMLHttpRequestFactory) {
+        return b"IID_IHTMLXMLHttpRequestFactory\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IOmHistory) {
+        return b"IID_IOmHistory\0" as *const u8 as *const ::core::ffi::c_char;
+    }
+    if IsEqualGUID!(iid, &raw const IID_IOmNavigator) {
+        return b"IID_IOmNavigator\0" as *const u8 as *const ::core::ffi::c_char;
+    }
     return debugstr_guid(iid);
 }
 

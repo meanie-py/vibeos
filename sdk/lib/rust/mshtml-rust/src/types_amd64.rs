@@ -45421,7 +45421,7 @@ pub struct BSCallback {
     pub window: *mut HTMLInnerWindow,
     pub entry: list,
 }
-use crate::mshtml::navigate::nsProtocolStream; // whole in the TU that defines it (port resolve)
+use crate::prelude::nsProtocolStream; // hand-fixed: port resolve lays it out in the prelude (local types), not navigate.rs
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct nsChannelBSC {

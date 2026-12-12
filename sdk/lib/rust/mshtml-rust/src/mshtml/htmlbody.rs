@@ -1179,7 +1179,7 @@ pub static HTMLBodyElementVtbl: IHTMLBodyElementVtbl = IHTMLBodyElementVtbl {
 pub static mut HTMLBodyElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLBodyElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: (HTMLBodyElement_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLBodyElement_cpc) as *const cpc_entry_t,
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

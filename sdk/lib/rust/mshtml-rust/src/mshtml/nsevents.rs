@@ -356,6 +356,25 @@ unsafe extern "system" fn handle_htmlevent(iface: *mut nsIDOMEventListener, even
 
     return NS_OK;
 }
+// nsevents.c:311 `#define EVENTLISTENER_VTBL(handler)` -- the shared IUnknown triple plus
+// the per-event HandleEvent.
+macro_rules! EVENTLISTENER_VTBL {
+    ($handler:expr) => {
+        nsIDOMEventListenerVtbl {
+            QueryInterface: Some(nsDOMEventListener_QueryInterface),
+            AddRef: Some(nsDOMEventListener_AddRef),
+            Release: Some(nsDOMEventListener_Release),
+            HandleEvent: Some($handler),
+        }
+    };
+}
+
+static blur_vtbl: nsIDOMEventListenerVtbl = EVENTLISTENER_VTBL!(handle_blur);
+static focus_vtbl: nsIDOMEventListenerVtbl = EVENTLISTENER_VTBL!(handle_focus);
+static keypress_vtbl: nsIDOMEventListenerVtbl = EVENTLISTENER_VTBL!(handle_keypress);
+static load_vtbl: nsIDOMEventListenerVtbl = EVENTLISTENER_VTBL!(handle_load);
+static htmlevent_vtbl: nsIDOMEventListenerVtbl = EVENTLISTENER_VTBL!(handle_htmlevent);
+
 unsafe extern "C" fn init_event(
     target: *mut nsIDOMEventTarget,
     type_: *const PRUnichar,

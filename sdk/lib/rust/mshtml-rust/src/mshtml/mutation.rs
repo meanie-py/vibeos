@@ -57,13 +57,12 @@ unsafe extern "C" fn handle_insert_comment(doc: *mut HTMLDocumentNode, comment: 
     let mut buf: *mut PRUnichar;
     let mut len: DWORD;
 
-    let _cmpt_names = [
-        CMP_EQ,
-        CMP_LT,
-        CMP_LTE,
-        CMP_GT,
-        CMP_GTE,
-    ];
+    // mutation.c: the anonymous `enum { CMP_EQ, CMP_LT, CMP_LTE, CMP_GT, CMP_GTE } cmpt`.
+    const CMP_EQ: i32 = 0;
+    const CMP_LT: i32 = 1;
+    const CMP_LTE: i32 = 2;
+    const CMP_GT: i32 = 3;
+    const CMP_GTE: i32 = 4;
     let mut cmpt: i32 = CMP_EQ;
 
     static ENDIFW: [PRUnichar; 9] = [
@@ -539,7 +538,7 @@ unsafe extern "system" fn nsRunnable_Release(iface: *mut nsIRunnable) -> nsrefcn
 unsafe extern "system" fn nsRunnable_Run(iface: *mut nsIRunnable) -> nsresult {
     let This: *mut nsRunnable = impl_from_nsIRunnable(iface);
 
-    return ((*This).proc)((*This).doc, (*This).arg1, (*This).arg2);
+    return ((*This).proc_.unwrap_unchecked())((*This).doc, (*This).arg1, (*This).arg2);
 }
 
 unsafe extern "C" fn add_script_runner(

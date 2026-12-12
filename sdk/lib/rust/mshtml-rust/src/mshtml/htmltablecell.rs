@@ -393,7 +393,7 @@ pub static HTMLTableCellVtbl: IHTMLTableCellVtbl = IHTMLTableCellVtbl {
 pub static mut HTMLTableCellImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLTableCell_QI),
     destructor: Some(HTMLTableCell_destructor),
-    cpc_entries: (HTMLElement_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

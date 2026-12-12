@@ -472,7 +472,7 @@ unsafe extern "system" fn tooltips_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, l
         }
     }
 
-    return CallWindowProcW((*data).proc, hwnd, msg, wParam, lParam);
+    return CallWindowProcW((*data).proc_, hwnd, msg, wParam, lParam);
 }
 
 unsafe extern "C" fn create_tooltips_window(This: *mut HTMLDocumentObj) {
@@ -495,7 +495,7 @@ unsafe extern "C" fn create_tooltips_window(This: *mut HTMLDocumentObj) {
     );
 
     (*data).doc = This;
-    (*data).proc = core::mem::transmute::<LONG_PTR, WNDPROC>(
+    (*data).proc_ = core::mem::transmute::<LONG_PTR, WNDPROC>(
         GetWindowLongPtrW((*This).tooltips_hwnd, GWLP_WNDPROC as ::core::ffi::c_int)
             as LONG_PTR,
     );

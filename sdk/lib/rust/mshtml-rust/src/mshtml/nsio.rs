@@ -120,9 +120,6 @@ pub struct nsProtocolHandler {
 }
 
 
-#[allow(non_snake_case)]
-#[inline]
-
 static mut nsio_dbg_dummy: u8 = 0;
 
 unsafe extern "C" fn ensure_uri(This: *mut nsWineURI) -> BOOL {

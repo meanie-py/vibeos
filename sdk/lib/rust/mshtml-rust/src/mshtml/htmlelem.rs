@@ -1297,7 +1297,7 @@ unsafe extern "system" fn HTMLElement_getAttribute(
     let mut dispid: DISPID = 0;
     let mut hres: HRESULT = 0;
     WINE_TRACE!("(%p)->(%s %08x %p)\n", This, debugstr_w(strAttributeName as *const WCHAR), lFlags, AttributeValue);
-    if (lFlags as ::core::ffi::c_int & !(ATTRFLAG_CASESENSITIVE | ATTRFLAG_ASSTRING)) != 0 {
+    if (lFlags as u32 & !(ATTRFLAG_CASESENSITIVE | ATTRFLAG_ASSTRING)) != 0 {
         WINE_FIXME!("Unsupported flags %x\n", lFlags);
     }
     hres = IDispatchEx_GetDispID(
@@ -2646,7 +2646,7 @@ unsafe extern "system" fn HTMLElement2_componentFromPoint(
 unsafe extern "system" fn HTMLElement2_doScroll(iface: *mut IHTMLElement2, component: VARIANT) -> HRESULT {
     let This: *mut HTMLElement = impl_from_IHTMLElement2(iface);
 
-    if (*(*(*This).node.doc)).content_ready == 0
+    if (*(*This).node.doc).content_ready == 0
         || (*(*(*This).node.doc).basedoc.doc_obj).in_place_active == 0
     {
         return E_PENDING;
@@ -4882,7 +4882,7 @@ unsafe extern "C" fn get_attr_dispid_by_name(This: *mut HTMLAttributeCollection,
     if (*name.offset(0 as isize) as i32) >= ('0' as i32)
         && (*name.offset(0 as isize) as i32) <= ('9' as i32)
     {
-        let mut end_ptr: *mut WCHAR;
+        let mut end_ptr: *mut WCHAR = core::ptr::null_mut();
         let mut idx: LONG;
 
         idx = strtoulW!(name, core::ptr::addr_of_mut!(end_ptr), 10) as LONG;
@@ -5697,7 +5697,7 @@ pub static HTMLElement4Vtbl: IHTMLElement4Vtbl = IHTMLElement4Vtbl {
 pub static mut HTMLElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLElement_QI),
     destructor: Some(HTMLElement_destructor),
-    cpc_entries: (HTMLElement_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

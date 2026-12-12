@@ -393,7 +393,7 @@ pub static HTMLDOMTextNode2Vtbl: IHTMLDOMTextNode2Vtbl = IHTMLDOMTextNode2Vtbl {
 pub static mut HTMLDOMTextNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLDOMTextNode_QI),
     destructor: Some(HTMLDOMNode_destructor),
-    cpc_entries: (HTMLDOMTextNode_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLDOMTextNode_cpc) as *const cpc_entry_t,
     clone: Some(HTMLDOMTextNode_clone),
     handle_event: None,
     get_attr_col: None,

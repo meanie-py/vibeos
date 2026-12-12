@@ -1529,7 +1529,7 @@ pub static HTMLDOMNode2Vtbl: IHTMLDOMNode2Vtbl = IHTMLDOMNode2Vtbl {
 pub static mut HTMLDOMNodeImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLDOMNode_QI),
     destructor: Some(HTMLDOMNode_destructor),
-    cpc_entries: (HTMLDOMNode_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLDOMNode_cpc) as *const cpc_entry_t,
     clone: Some(HTMLDOMNode_clone),
     handle_event: None,
     get_attr_col: None,

@@ -57,13 +57,58 @@ pub type IActiveScriptSiteDebugVtbl = IActiveScriptSiteDebug64Vtbl;
 #[cfg(not(target_pointer_width = "64"))]
 pub type IActiveScriptSiteDebugVtbl = IActiveScriptSiteDebug32Vtbl;
 
-// Function-name aliases (object-like #define renaming functions); resolved per
-// target width at the call site, no Rust item emitted:
-// IActiveScriptParse_Release            -> IActiveScriptParse{64|32}_Release
-// IActiveScriptParse_InitNew            -> IActiveScriptParse{64|32}_InitNew
-// IActiveScriptParse_ParseScriptText    -> IActiveScriptParse{64|32}_ParseScriptText
-// IActiveScriptParseProcedure2_Release  -> IActiveScriptParseProcedure2_{64|32}_Release
-// IActiveScriptParseProcedure2_ParseProcedureText -> IActiveScriptParseProcedure2_{64|32}_ParseProcedureText
+// script.c:26-43 renames the widl C wrappers per _WIN64 (IActiveScriptParse_Release ->
+// IActiveScriptParse{64|32}_Release, ...). The prelude aliases the interface types per
+// width, so one widl-shaped wrapper over the alias + CTXARG_T is each of those, on its arch.
+#[inline]
+unsafe fn IActiveScriptParse_Release(This: *mut IActiveScriptParse) -> ULONG {
+    ((*(*This).lpVtbl).Release.unwrap_unchecked())(This)
+}
+#[inline]
+unsafe fn IActiveScriptParse_InitNew(This: *mut IActiveScriptParse) -> HRESULT {
+    ((*(*This).lpVtbl).InitNew.unwrap_unchecked())(This)
+}
+#[inline]
+unsafe fn IActiveScriptParse_ParseScriptText(
+    This: *mut IActiveScriptParse,
+    pstrCode: LPCOLESTR,
+    pstrItemName: LPCOLESTR,
+    punkContext: *mut IUnknown,
+    pstrDelimiter: LPCOLESTR,
+    dwSourceContextCookie: CTXARG_T,
+    ulStartingLineNumber: ULONG,
+    dwFlags: DWORD,
+    pvarResult: *mut VARIANT,
+    pexcepinfo: *mut EXCEPINFO,
+) -> HRESULT {
+    ((*(*This).lpVtbl).ParseScriptText.unwrap_unchecked())(
+        This, pstrCode, pstrItemName, punkContext, pstrDelimiter, dwSourceContextCookie,
+        ulStartingLineNumber, dwFlags, pvarResult, pexcepinfo,
+    )
+}
+#[inline]
+unsafe fn IActiveScriptParseProcedure2_Release(This: *mut IActiveScriptParseProcedure2) -> ULONG {
+    ((*(*This).lpVtbl).Release.unwrap_unchecked())(This)
+}
+#[inline]
+unsafe fn IActiveScriptParseProcedure2_ParseProcedureText(
+    This: *mut IActiveScriptParseProcedure2,
+    pstrCode: LPCOLESTR,
+    pstrFormalParams: LPCOLESTR,
+    pstrProcedureName: LPCOLESTR,
+    pstrItemName: LPCOLESTR,
+    punkContext: *mut IUnknown,
+    pstrDelimiter: LPCOLESTR,
+    dwSourceContextCookie: CTXARG_T,
+    ulStartingLineNumber: ULONG,
+    dwFlags: DWORD,
+    ppdisp: *mut *mut IDispatch,
+) -> HRESULT {
+    ((*(*This).lpVtbl).ParseProcedureText.unwrap_unchecked())(
+        This, pstrCode, pstrFormalParams, pstrProcedureName, pstrItemName, punkContext,
+        pstrDelimiter, dwSourceContextCookie, ulStartingLineNumber, dwFlags, ppdisp,
+    )
+}
 
 #[repr(C)]
 pub struct ScriptHost {
@@ -578,7 +623,7 @@ unsafe extern "system" fn ActiveScriptSiteDebug_Release(iface: *mut IActiveScrip
 
 unsafe extern "system" fn ActiveScriptSiteDebug_GetDocumentContextFromPosition(
     iface: *mut IActiveScriptSiteDebug,
-    dwSourceContext: DWORDLONG,
+    dwSourceContext: CTXARG_T,
     uCharacterOffset: ULONG,
     uNumChars: ULONG,
     ppsc: *mut *mut IDebugDocumentContext,
@@ -793,7 +838,7 @@ unsafe extern "C" fn parse_elem_text(script_host: *mut ScriptHost, script_elem: 
         core::ptr::addr_of!(windowW) as LPCOLESTR,
         core::ptr::null_mut::<IUnknown>(),
         core::ptr::addr_of!(script_endW) as LPCOLESTR,
-        0 as DWORDLONG,
+        0 as CTXARG_T,
         0 as ULONG,
         (SCRIPTTEXT_ISVISIBLE | SCRIPTTEXT_HOSTMANAGESSOURCE) as DWORD,
         core::ptr::addr_of_mut!(var),
@@ -1400,7 +1445,7 @@ pub unsafe extern "C" fn script_parse_event(window: *mut HTMLInnerWindow, text: 
         core::ptr::null(),
         core::ptr::null_mut(),
         core::ptr::addr_of!(delimiterW) as LPCWSTR,
-        0 as DWORDLONG,
+        0 as CTXARG_T,
         0 as ULONG,
         (SCRIPTPROC_HOSTMANAGESSOURCE | SCRIPTPROC_IMPLICIT_THIS | SCRIPTPROC_IMPLICIT_PARENTS) as DWORD,
         core::ptr::addr_of_mut!(disp),
@@ -1453,7 +1498,7 @@ pub unsafe extern "C" fn exec_script(
         core::ptr::null::<OLECHAR>(),
         core::ptr::null_mut::<IUnknown>(),
         &raw const delimW as LPCOLESTR,
-        0 as DWORDLONG,
+        0 as CTXARG_T,
         0 as ULONG,
         SCRIPTTEXT_ISVISIBLE as DWORD,
         ret,

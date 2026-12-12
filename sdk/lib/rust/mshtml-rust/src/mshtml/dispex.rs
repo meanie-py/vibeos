@@ -419,8 +419,9 @@ pub unsafe extern "C" fn get_htmldoc_classinfo(typeinfo: *mut *mut ITypeInfo) ->
     return hres;
 }
 unsafe extern "C" fn is_arg_type_supported(vt: VARTYPE) -> BOOL {
+    // dispex.c: `#define CASE_VT(x,a,b) case x: return TRUE` over BUILTIN_ARG_TYPES_SWITCH.
     match vt as ::core::ffi::c_int {
-        BUILTIN_ARG_TYPES_SWITCH => return (TRUE as i32),
+        VT_I2 | VT_I4 | VT_R4 | VT_BSTR | VT_BOOL => return (TRUE as i32),
         _ => {}
     }
     return (FALSE) as BOOL;
@@ -476,7 +477,9 @@ unsafe extern "C" fn add_func_info(
     if ((*desc).invkind as u32 & DISPATCH_METHOD) != 0 {
         let mut i: u32;
 
-        info_set_func_disp(data, info);
+        // dispex.c: `info->func_disp_idx = data->func_disp_cnt++;`
+        (*info).func_disp_idx = (*data).func_disp_cnt as SHORT;
+        (*data).func_disp_cnt = (*data).func_disp_cnt.wrapping_add(1);
         (*info).argc = (*desc).cParams as USHORT;
 
         assert!(((*info).argc as u32) < (MAX_ARGS as u32));
@@ -1335,13 +1338,12 @@ unsafe extern "C" fn builtin_propget(
     );
 
     if hres >= 0 {
-        let _ = BUILTIN_TYPES_SWITCH;
         match (*func).prop_vt as core::ffi::c_int {
             2 => {
                 let mut val: INT16 = 0;
                 hres = core::mem::transmute::<
                     *mut core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut INT16) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut INT16) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
@@ -1355,7 +1357,7 @@ unsafe extern "C" fn builtin_propget(
                 let mut val_0: INT32 = 0;
                 hres = core::mem::transmute::<
                     *mut core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut INT32) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut INT32) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
@@ -1370,7 +1372,7 @@ unsafe extern "C" fn builtin_propget(
                 hres = core::mem::transmute::<
                     *mut core::ffi::c_void,
                     Option<
-                        unsafe extern "C" fn(*mut IUnknown, *mut core::ffi::c_float) -> HRESULT,
+                        unsafe extern "system" fn(*mut IUnknown, *mut core::ffi::c_float) -> HRESULT,
                     >,
                 >(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
@@ -1385,7 +1387,7 @@ unsafe extern "C" fn builtin_propget(
                 let mut val_2: BSTR = core::ptr::null_mut::<OLECHAR>();
                 hres = core::mem::transmute::<
                     *mut core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut BSTR) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut BSTR) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
@@ -1399,7 +1401,7 @@ unsafe extern "C" fn builtin_propget(
                 let mut val_3: VARIANT_BOOL = 0;
                 hres = core::mem::transmute::<
                     *mut core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut VARIANT_BOOL) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut VARIANT_BOOL) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
@@ -1422,7 +1424,7 @@ unsafe extern "C" fn builtin_propget(
                 };
                 hres = core::mem::transmute::<
                     *mut core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut VARIANT) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut VARIANT) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
@@ -1456,7 +1458,7 @@ unsafe extern "C" fn builtin_propget(
                 let mut val_6: *mut IUnknown = core::ptr::null_mut::<IUnknown>();
                 hres = core::mem::transmute::<
                     *mut core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut *mut IUnknown) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut *mut IUnknown) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
@@ -1470,7 +1472,7 @@ unsafe extern "C" fn builtin_propget(
                 let mut val_7: *mut IDispatch = core::ptr::null_mut::<IDispatch>();
                 hres = core::mem::transmute::<
                     *mut core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut *mut IDispatch) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut *mut IDispatch) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut core::ffi::c_void)
                         .offset((*func).get_vtbl_off as isize),
@@ -1542,12 +1544,11 @@ unsafe extern "C" fn builtin_propput(
         core::ptr::addr_of_mut!(iface) as *mut *mut ::core::ffi::c_void,
     );
     if hres >= 0 {
-        let _ = BUILTIN_TYPES_SWITCH;
         match (*func).prop_vt as ::core::ffi::c_int {
             2 => {
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, INT16) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, INT16) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
@@ -1557,7 +1558,7 @@ unsafe extern "C" fn builtin_propput(
             3 => {
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, INT32) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, INT32) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
@@ -1567,7 +1568,7 @@ unsafe extern "C" fn builtin_propput(
             4 => {
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, ::core::ffi::c_float) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, ::core::ffi::c_float) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
@@ -1580,7 +1581,7 @@ unsafe extern "C" fn builtin_propput(
             8 => {
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, BSTR) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, BSTR) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
@@ -1590,7 +1591,7 @@ unsafe extern "C" fn builtin_propput(
             11 => {
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, VARIANT_BOOL) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, VARIANT_BOOL) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
@@ -1600,7 +1601,7 @@ unsafe extern "C" fn builtin_propput(
             12 => {
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, VARIANT) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, VARIANT) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
@@ -1611,7 +1612,7 @@ unsafe extern "C" fn builtin_propput(
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
                     Option<
-                        unsafe extern "C" fn(*mut IUnknown, *mut ::core::ffi::c_void) -> HRESULT,
+                        unsafe extern "system" fn(*mut IUnknown, *mut ::core::ffi::c_void) -> HRESULT,
                     >,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
@@ -1625,7 +1626,7 @@ unsafe extern "C" fn builtin_propput(
             13 => {
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut IUnknown) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut IUnknown) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
@@ -1635,7 +1636,7 @@ unsafe extern "C" fn builtin_propput(
             9 => {
                 hres = ::core::mem::transmute::<
                     *mut ::core::ffi::c_void,
-                    Option<unsafe extern "C" fn(*mut IUnknown, *mut IDispatch) -> HRESULT>,
+                    Option<unsafe extern "system" fn(*mut IUnknown, *mut IDispatch) -> HRESULT>,
                 >(
                     *((*iface).lpVtbl as *mut *mut ::core::ffi::c_void)
                         .offset((*func).put_vtbl_off as isize),
@@ -1724,7 +1725,6 @@ unsafe extern "C" fn invoke_builtin_function(
             ret_ref.n1.n2.vt =
                 (VT_BYREF as core::ffi::c_int | (*func).prop_vt as core::ffi::c_int) as VARTYPE;
 
-            BUILTIN_TYPES_SWITCH;
             match (*func).prop_vt as core::ffi::c_int {
                 2 => {
                     ret_ref.n1.n2.n3.byref = &raw mut retv.n1.n2.n3.iVal as PVOID;

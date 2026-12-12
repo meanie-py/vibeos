@@ -334,7 +334,7 @@ pub static HTMLTitleElementVtbl: IHTMLTitleElementVtbl = IHTMLTitleElementVtbl {
 pub static mut HTMLTitleElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLTitleElement_QI),
     destructor: Some(HTMLTitleElement_destructor),
-    cpc_entries: (HTMLElement_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),
@@ -369,7 +369,7 @@ pub static HTMLHeadElementVtbl: IHTMLHeadElementVtbl = IHTMLHeadElementVtbl {
 pub static mut HTMLHeadElementImplVtbl: NodeImplVtbl = NodeImplVtbl {
     qi: Some(HTMLHeadElement_QI),
     destructor: Some(HTMLHeadElement_destructor),
-    cpc_entries: (HTMLElement_cpc).as_ptr(),
+    cpc_entries: core::ptr::addr_of!(HTMLElement_cpc) as *const cpc_entry_t,
     clone: Some(HTMLElement_clone),
     handle_event: Some(HTMLElement_handle_event),
     get_attr_col: Some(HTMLElement_get_attr_col),

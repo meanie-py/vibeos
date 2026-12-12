@@ -170,11 +170,11 @@ unsafe extern "system" fn ConnectionPoint_Advise(iface: *mut IConnectionPoint, p
             (*This).sinks_size = (*This).sinks_size.wrapping_add(1);
             (*This).sinks = heap_realloc(
                 (*This).sinks as *mut core::ffi::c_void,
-                ((*This).sinks_size as usize).wrapping_mul(core::mem::size_of::<C2RustUnnamed_16>()),
-            ) as *mut C2RustUnnamed_16;
+                ((*This).sinks_size as usize).wrapping_mul(core::mem::size_of::<ConnectionPoint__bindgen_ty_1>()),
+            ) as *mut ConnectionPoint__bindgen_ty_1;
         }
     } else {
-        (*This).sinks = heap_alloc(core::mem::size_of::<C2RustUnnamed_16>()) as *mut C2RustUnnamed_16;
+        (*This).sinks = heap_alloc(core::mem::size_of::<ConnectionPoint__bindgen_ty_1>()) as *mut ConnectionPoint__bindgen_ty_1;
         (*This).sinks_size = 1;
         i = 0;
     }
