@@ -2501,8 +2501,8 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
         )
         for m in ole.finditer(text):
             if m.group(1) in spelled:
-                hx = [_guid_num(g) for g in m.group(2, 3, 4)]
-                values.add((hx[0], hx[1], hx[2], "0xC0, 0, 0, 0, 0, 0, 0, 0x46"))
+                hx = [hex(int(g, 0)) for g in m.group(2, 3, 4)]
+                values.add((hx[0], hx[1], hx[2], "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"))
     return values
 
 
@@ -3560,7 +3560,9 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
         count=1,
         flags=re.M,
     )
-    m = re.search(rf"^[ \t]*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S)
+    m = re.search(
+        rf"^[ \t]*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S
+    )
     if m is None:
         raise PortError(f"flip: no add_cargo_module({target}) in the CMakeLists")
     call = m.group(0)
