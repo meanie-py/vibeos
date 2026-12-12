@@ -30,15 +30,12 @@ edge consumes it.
     and diff the `[APITEST:...]` lines.
   - Conformance's lead: mshtml's winetests drive vbscript through IActiveScript. If they
     regress after vbscript lands, look there first.
-- **hhctrl** (worktree `vibeos-hhctrl`, branch `hhctrl`): translated and flipped, with
-  commits 54c103ac427 and the flip on top. 0 errors on 3 arches. Spend was $0.23.
-  `guid.c` is kept C with `--keep-c` until guid-port (landed in 332) retires it.
-  - Build ×3 + smoke ×3 are green at the flip (i386 69s, amd64 113s, arm64 86s). Not
-    submitted.
-  - Next: grade it at runtime, since smoke never loads hhctrl. There is NO hhctrl Wine
-    suite in modules/rostests/winetests, so build the C oracle (`rustconv.c_oracle
-    dll/win32/hhctrl.ocx`) and a `tools/payloads/modrun/suites/hhctrl.yaml` that opens a
-    .chm through both. Then merge origin/master, run `check` and `check-tooling`, and submit.
+- **hhctrl** (branch `hhctrl`): translated and flipped, $0.23, 0 errors on 3 arches.
+  `guid.c` stays kept C. Accepted by merge-integrator at 5ad471b2911 (batch 356).
+  - **OWED after landing: a runtime oracle.** Smoke never loads hhctrl and there is NO
+    hhctrl Wine suite, so its Rust has never executed. Build the C oracle
+    (`rustconv.c_oracle dll/win32/hhctrl.ocx`) and a `tools/payloads/modrun/suites/hhctrl.yaml`
+    that opens a .chm (and runs `doWinMain`'s argument parsing) through both and diffs them.
 - **dbgeng, inseng**: not started. Run the cross-tree check first: no bank, staging, crate,
   branch or land-status entry anywhere. Then `port derive`, scaffold, island, translate
   `--dry-run`, then buy.
