@@ -1521,6 +1521,7 @@ members = [
     "msgsm32-rust",
     "msadp32-rust",
     "imaadp32-rust",
+    "msg711-rust",
 ]
 resolver = "2"
 
