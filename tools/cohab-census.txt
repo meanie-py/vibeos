@@ -1832,6 +1832,7 @@ dll/win32/msacm32/CMakeLists.txt	1	# internal.c # replaced by Rust (sdk/lib/rust
 dll/win32/msacm32/CMakeLists.txt	1	# msacm32_main.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/msacm32_main.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# pcmconverter.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/pcmconverter.rs)
 dll/win32/msacm32/CMakeLists.txt	1	# stream.c # replaced by Rust (sdk/lib/rust/msacm32-rust/src/msacm32/stream.rs)
+dll/win32/msadp32.acm/CMakeLists.txt	1	# msadp32.c # replaced by Rust (sdk/lib/rust/msadp32-rust/src/msadp32/msadp32.rs)
 dll/win32/msafd/CMakeLists.txt	1	# list(APPEND SOURCE misc/dllmain.c misc/event.c misc/helpers.c misc/sndrcv.c misc/stubs.c)
 dll/win32/msafd/CMakeLists.txt	1	# misc/dllmain.c — replaced by Rust (msafd-rust/src/misc/dllmain.rs); DllMain + WSPStartup + most WSP*
 dll/win32/msafd/CMakeLists.txt	1	# misc/event.c — replaced by Rust (msafd-rust/src/misc/event.rs); WSPEventSelect/WSPEnumNetworkEvents

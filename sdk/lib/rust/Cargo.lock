@@ -6345,6 +6345,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "msadp32-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "msadp32_acm-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6527,7 +6538,7 @@ dependencies = [
 name = "msgsm32_acm-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
