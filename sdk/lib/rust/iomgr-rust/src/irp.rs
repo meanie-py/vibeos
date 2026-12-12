@@ -1347,11 +1347,76 @@ unsafe fn IofCallDriverInner(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATU
     } else {
         0
     };
+    // IRPTRACE: the calling thread's identity across the driver call. One flow of control
+    // may come back on another CPU, never as another thread. The i386 idle-steal hunt
+    // (2026-12-12) saw an IRP allocated and completed by one thread, and the
+    // stranded-completion check after this call report another.
+    let before = if irp_trace_armed() {
+        Some((PsGetCurrentThread(), ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber(), current_sp()))
+    } else {
+        None
+    };
     let status = ((*DriverObject).MajorFunction[major as usize].unwrap())(DeviceObject, Irp);
+    if let Some((thread, cpu, sp)) = before {
+        let now = PsGetCurrentThread();
+        if now != thread {
+            iop_report_identity_change(DriverObject, major, code, thread, cpu, sp, now);
+        }
+    }
     if status != STATUS_PENDING {
         iop_check_stranded_completion(DriverObject, Irp, major, code, status);
     }
     status
+}
+
+fn current_sp() -> usize {
+    let sp: usize;
+    unsafe {
+        #[cfg(target_arch = "x86")]
+        core::arch::asm!("mov {}, esp", out(reg) sp);
+        #[cfg(target_arch = "x86_64")]
+        core::arch::asm!("mov {}, rsp", out(reg) sp);
+        #[cfg(target_arch = "aarch64")]
+        core::arch::asm!("mov {}, sp", out(reg) sp);
+    }
+    sp
+}
+
+#[cold]
+#[inline(never)]
+unsafe fn iop_report_identity_change(
+    driver: PDRIVER_OBJECT,
+    major: u8,
+    code: u32,
+    thread: PETHREAD,
+    cpu: ULONG,
+    sp: usize,
+    now: PETHREAD,
+) {
+    extern "C" {
+        fn DbgPrint(format: *const u8, ...) -> u32;
+    }
+    static REPORTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+    if REPORTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= 16 {
+        return;
+    }
+    let tcb = |t: PETHREAD| &(*t).Tcb as *const _ as *const ntkrnl_sys::ddk::_KTHREAD;
+    DbgPrint(
+        b"[THREAD-IDENTITY] %wZ (major 0x%x code 0x%x) was called as thread %p on cpu %u (sp %p, stack %p..%p) and returned as thread %p on cpu %u (sp %p, stack %p..%p)\n\0".as_ptr(),
+        &raw const (*driver).DriverName,
+        major as u32,
+        code,
+        thread,
+        cpu,
+        sp,
+        (*tcb(thread)).StackLimit,
+        (*tcb(thread)).InitialStack,
+        now,
+        ntkrnl_sys::inline::ke::KeGetCurrentProcessorNumber(),
+        current_sp(),
+        (*tcb(now)).StackLimit,
+        (*tcb(now)).InitialStack,
+    );
 }
 
 /// A driver returned a final status, so the IRP's completion (IopCompleteRequest,
