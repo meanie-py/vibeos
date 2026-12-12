@@ -24,7 +24,7 @@ add_dependencies(winegdi psdk)
 # compiled with the flags winegdi's stub TU had (this directory's, plus pseh's usage
 # requirements), so the audit can still dump precomp.h's records now that no gdi32 C is
 # compiled. user32_layout_probe is the same thing for user32.h. Never built.
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gdi32_layout_probe.c "#include <precomp.h>\n")
+vibeos_write_if_changed(${CMAKE_CURRENT_BINARY_DIR}/gdi32_layout_probe.c "#include <precomp.h>\n")
 add_library(gdi32_layout_probe OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_BINARY_DIR}/gdi32_layout_probe.c)
 target_link_libraries(gdi32_layout_probe PRIVATE pseh)
