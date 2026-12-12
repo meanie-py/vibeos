@@ -2552,6 +2552,22 @@ unsafe fn paint(t: *mut u16, f: *const u16, scroll: i32) {
 }
 """
 
+# scan_marker_width. Seeded from dwrite-rust analyzer.rs (2026-12-10): the C's size_t marker
+# `count = ~0u` stored at 32 bits but compared as `== !0` (usize::MAX), so it never matched.
+_MARKER_BAD = """\
+unsafe fn pick(f: *mut fallback) -> bool {
+    (*f).data.count = !(0 as core::ffi::c_uint) as size_t;
+    (*f).data.count == !0
+}
+"""
+_MARKER_GOOD = """\
+const SYSTEM_FALLBACK_COUNT: size_t = !0u32 as size_t;
+unsafe fn pick(f: *mut fallback) -> bool {
+    (*f).data.count = SYSTEM_FALLBACK_COUNT;
+    (*f).data.count == SYSTEM_FALLBACK_COUNT
+}
+"""
+
 # scan_byteptr_stride. Seeded from oleaut32 IRecordInfoImpl_RecordCopy (2026-10-04): the C's
 # `((BYTE*)src_rec) + offset` translated through `*mut PBYTE`, an 8x stride.
 _BYTEPTR_BAD = """\
@@ -3797,6 +3813,12 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"bad.rs": _FNABI_BAD, "bad_typed.rs": _FNABI_BAD_TYPED},
         good={"good.rs": _FNABI_GOOD},
+    ),
+    Control(
+        name="scan_marker_width",
+        script="tools/vibeos-lint/src/rules/marker_width.rs",
+        bad={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_BAD},
+        good={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_GOOD},
     ),
     Control(
         name="scan_undeclared_cfg",
