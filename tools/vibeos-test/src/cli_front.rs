@@ -90,7 +90,6 @@ const UNLOCKED: &[&str] = &[
     "land-status",
     "ps",
     "kill",
-    "fmt",
 ];
 
 const POLICY_NAME: &str = "build-policy.json";
