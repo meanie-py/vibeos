@@ -1529,6 +1529,7 @@ members = [
     "actxprxy-rust",
     "objsel-rust",
     "winusb-rust",
+    "ncrypt-rust",
 ]
 resolver = "2"
 
