@@ -903,6 +903,14 @@ pub fn dispatch(request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
 
+    /// Hermetic `claim`: the real one reads VIBEOS_JOB_CLASS, and the gate runs this suite
+    /// as `integration`, which ignores lane leases, so a test expecting contention from
+    /// its own lane-class hold passed locally and failed under the gate. Tests that
+    /// exercise a class call `claim_for` directly.
+    fn claim(root: &Path, kind: &str, volumes: &[Value]) -> Result<Value> {
+        claim_for(root, kind, volumes, "interactive")
+    }
+
     fn volume(free: u64) -> Vec<Value> {
         vec![json!({"device": "1", "path": "/fixture", "free_bytes": free})]
     }
