@@ -268,12 +268,12 @@ unsafe extern "C" fn stub_manager_delete(m: *mut stub_manager) {
 
     /* Some broken apps crash in object destructors. We have a test showing
      * that on winxp+ those crashes are caught and ignored. */
-    // __TRY / _SEH2_Volatile0
-    {
-        IUnknown_Release((*m).object);
-    }
-    // _SEH2_Volatile0 handler
-    if _SEH2_Volatile0 != 0 {
+    // C: __TRY { IUnknown_Release } __EXCEPT_PAGE_FAULT { ERR }. A real catch: the old
+    // DUMMY_PSEH shape ran the release unguarded and the handler was dead.
+    let object = (*m).object;
+    if ntdll_sys::seh::page_fault_catch(|| {
+        IUnknown_Release(object);
+    }) {
         ERR!("Got page fault when releasing stub!\n");
     }
 

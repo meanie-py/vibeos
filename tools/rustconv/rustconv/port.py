@@ -11238,7 +11238,8 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
         # The errors themselves, so triage needs no second cargo run: one line per site,
         # each printed once across the arches (most errors are the same on all three).
         for d in diags:
-            if not cr.is_error_diagnostic(d) or "file not found for module" in str(
+            catch = (d.get("code") or {}).get("code") == "unreachable_patterns"
+            if not (cr.is_error_diagnostic(d) or catch) or "file not found for module" in str(
                 d.get("message")
             ):
                 continue

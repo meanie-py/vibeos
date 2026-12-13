@@ -355,6 +355,7 @@ unsafe extern "C" fn do_process_key(
     // The C's function-local `enum { NORMAL, NO_REMOVE, IS_VAL, FORCE_REMOVE, DO_DELETE }`.
     // Local, so they shadow the prelude's unrelated `NORMAL` (winmine's) rather than use it.
     const NORMAL: i32 = 0;
+    // nolint: shadowed-c-define (registrar.c's local enum member; classpnp.h's NO_REMOVE is another symbol)
     const NO_REMOVE: i32 = 1;
     const IS_VAL: i32 = 2;
     const FORCE_REMOVE: i32 = 3;

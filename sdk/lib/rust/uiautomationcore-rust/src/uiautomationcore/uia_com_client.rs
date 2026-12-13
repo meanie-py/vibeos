@@ -1723,7 +1723,7 @@ unsafe extern "system" fn uia_element_array_Release(iface: *mut IUIAutomationEle
     let element_arr: *mut uia_element_array = impl_from_IUIAutomationElementArray(iface);
     let ref_: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*element_arr).ref_) as *mut ::core::ffi::c_long) as ULONG;
 
-    if !ref_ == 0 {
+    if ref_ == 0 {
         if (*element_arr).elements_count != 0 {
             let mut i: ::core::ffi::c_int = 0;
             while i < (*element_arr).elements_count {
@@ -4287,22 +4287,22 @@ unsafe extern "system" fn uia_iface_IntNativeArrayToSafeArray(
         return E_OUTOFMEMORY;
     }
 
-    hr = SafeArrayAccessData(sa, &raw mut sa_arr as *mut *mut ::core::ffi::c_void);
-    if hr < 0 {
-        'exit: {
+    // C: `goto exit` on a failed SafeArrayAccessData skips the copy.
+    'exit: {
+        hr = SafeArrayAccessData(sa, &raw mut sa_arr as *mut *mut ::core::ffi::c_void);
+        if hr < 0 {
             break 'exit;
         }
-        // unreachable placeholder removed below
-    }
 
-    memcpy(
-        sa_arr as *mut ::core::ffi::c_void,
-        arr as *const ::core::ffi::c_void,
-        (core::mem::size_of::<::core::ffi::c_int>() as usize).wrapping_mul(arr_count as usize),
-    );
-    hr = SafeArrayUnaccessData(sa);
-    if hr >= 0 {
-        *out_sa = sa;
+        memcpy(
+            sa_arr as *mut ::core::ffi::c_void,
+            arr as *const ::core::ffi::c_void,
+            (core::mem::size_of::<::core::ffi::c_int>() as usize).wrapping_mul(arr_count as usize),
+        );
+        hr = SafeArrayUnaccessData(sa);
+        if hr >= 0 {
+            *out_sa = sa;
+        }
     }
 
     if hr < 0 {
@@ -4343,20 +4343,19 @@ unsafe extern "system" fn uia_iface_IntSafeArrayToNativeArray(iface: *mut IUIAut
         return E_OUTOFMEMORY;
     }
 
-    hr = SafeArrayAccessData(sa, core::ptr::addr_of_mut!(sa_arr) as *mut *mut core::ffi::c_void);
-    if hr < 0 {
-        'exit: {
+    // C: each `goto exit` skips the rest of the copy-out.
+    'exit: {
+        hr = SafeArrayAccessData(sa, core::ptr::addr_of_mut!(sa_arr) as *mut *mut core::ffi::c_void);
+        if hr < 0 {
             break 'exit;
         }
-    }
 
-    memcpy(arr as *mut core::ffi::c_void, sa_arr as *const core::ffi::c_void, core::mem::size_of::<i32>() * elems as usize);
-    hr = SafeArrayUnaccessData(sa);
-    if hr < 0 {
-        // exit path handled below
-    }
+        memcpy(arr as *mut core::ffi::c_void, sa_arr as *const core::ffi::c_void, core::mem::size_of::<i32>() * elems as usize);
+        hr = SafeArrayUnaccessData(sa);
+        if hr < 0 {
+            break 'exit;
+        }
 
-    if hr >= 0 {
         *out_arr = arr;
         *out_arr_count = elems;
     }

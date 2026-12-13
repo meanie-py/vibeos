@@ -1706,7 +1706,7 @@ unsafe extern "C" fn parse_override_entry(entry: *mut override_entry, string: *c
             value = equals.add(1 as usize);
             match key_len {
                 3 => {
-                    if _strnicmp(string, b"gac\0".as_ptr() as *const i8, 3 as usize) != 0 {
+                    if _strnicmp(string, b"gac\0".as_ptr() as *const i8, 3 as usize) == 0 { // C: `!_strnicmp` (equal)
                         if IS_OPTION_TRUE!(*value) {
                             (*entry).flags |= ASSEMBLY_SEARCH_GAC;
                         } else if IS_OPTION_FALSE!(*value) {
@@ -1715,7 +1715,7 @@ unsafe extern "C" fn parse_override_entry(entry: *mut override_entry, string: *c
                     }
                 }
                 7 => {
-                    if _strnicmp(string, b"monogac\0".as_ptr() as *const i8, 7 as usize) != 0 {
+                    if _strnicmp(string, b"monogac\0".as_ptr() as *const i8, 7 as usize) == 0 { // C: `!_strnicmp` (equal)
                         if IS_OPTION_TRUE!(*value) {
                             (*entry).flags |= ASSEMBLY_SEARCH_MONOGAC;
                         } else if IS_OPTION_FALSE!(*value) {
@@ -1724,7 +1724,7 @@ unsafe extern "C" fn parse_override_entry(entry: *mut override_entry, string: *c
                     }
                 }
                 11 => {
-                    if _strnicmp(string, b"privatepath\0".as_ptr() as *const i8, 11 as usize) != 0 {
+                    if _strnicmp(string, b"privatepath\0".as_ptr() as *const i8, 11 as usize) == 0 { // C: `!_strnicmp` (equal)
                         if IS_OPTION_TRUE!(*value) {
                             (*entry).flags |= ASSEMBLY_SEARCH_PRIVATEPATH;
                         } else if IS_OPTION_FALSE!(*value) {

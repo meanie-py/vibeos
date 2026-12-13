@@ -1304,12 +1304,9 @@ unsafe extern "system" fn uia_event_Release(iface: *mut IWineUiaEvent) -> ULONG 
     let event: *mut uia_event = impl_from_IWineUiaEvent(iface);
     let ref_0: ULONG = InterlockedDecrement(&raw mut (*event).ref_ as *mut ::core::ffi::c_long) as ULONG;
 
-    if !ref_0 == 0 {
-        // unreachable placeholder removed below
-    }
-
     if ref_0 == 0 {
-        assert!(!(*event).event_map_entry.is_null() == false);
+        // Its event_map_entry must have been released before the refcount hit 0.
+        assert!((*event).event_map_entry.is_null());
         SafeArrayDestroy((*event).runtime_id);
         if ((*event).event_type) as u32 == EVENT_TYPE_CLIENTSIDE {
             uia_cache_request_destroy(&raw mut (*event).u.clientside.cache_req);

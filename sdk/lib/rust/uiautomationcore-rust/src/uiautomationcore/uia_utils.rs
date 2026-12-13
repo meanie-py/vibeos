@@ -140,8 +140,10 @@ unsafe extern "C" fn uia_condition_clone(dst: *mut *mut UiaCondition, src: *mut 
     let mut hr: HRESULT = S_OK;
 
     *dst = core::ptr::null_mut();
+    // The translation lowered every ConditionType_* label to `1` (all arms but the first
+    // unreachable, so Property/Not/And/Or were never cloned); the C's names restored.
     match (*src).ConditionType {
-        1 | 1 => {
+        ConditionType_True | ConditionType_False => {
             *dst = calloc(1, core::mem::size_of::<UiaCondition>()) as *mut UiaCondition;
             if (*dst).is_null() {
                 return E_OUTOFMEMORY;
@@ -150,7 +152,7 @@ unsafe extern "C" fn uia_condition_clone(dst: *mut *mut UiaCondition, src: *mut 
             (**dst).ConditionType = (*src).ConditionType;
         }
 
-        1 => {
+        ConditionType_Property => {
             let prop_cond: *mut UiaPropertyCondition =
                 calloc(1, core::mem::size_of::<UiaPropertyCondition>()) as *mut UiaPropertyCondition;
             let src_cond: *mut UiaPropertyCondition = src as *mut UiaPropertyCondition;
@@ -160,7 +162,7 @@ unsafe extern "C" fn uia_condition_clone(dst: *mut *mut UiaCondition, src: *mut 
             }
 
             *dst = prop_cond as *mut UiaCondition;
-            (*prop_cond).ConditionType = 1;
+            (*prop_cond).ConditionType = ConditionType_Property;
             (*prop_cond).PropertyId = (*src_cond).PropertyId;
             (*prop_cond).Flags = (*src_cond).Flags;
             VariantInit(core::ptr::addr_of_mut!((*prop_cond).Value));
@@ -170,7 +172,7 @@ unsafe extern "C" fn uia_condition_clone(dst: *mut *mut UiaCondition, src: *mut 
             );
         }
 
-        1 => {
+        ConditionType_Not => {
             let not_cond: *mut UiaNotCondition =
                 calloc(1, core::mem::size_of::<UiaNotCondition>()) as *mut UiaNotCondition;
             let src_cond: *mut UiaNotCondition = src as *mut UiaNotCondition;
@@ -180,14 +182,14 @@ unsafe extern "C" fn uia_condition_clone(dst: *mut *mut UiaCondition, src: *mut 
             }
 
             *dst = not_cond as *mut UiaCondition;
-            (*not_cond).ConditionType = 1;
+            (*not_cond).ConditionType = ConditionType_Not;
             hr = uia_condition_clone(
                 core::ptr::addr_of_mut!((*not_cond).pConditions),
                 (*src_cond).pConditions,
             );
         }
 
-        1 | 1 => {
+        ConditionType_And | ConditionType_Or => {
             let and_or_cond: *mut UiaAndOrCondition =
                 calloc(1, core::mem::size_of::<UiaAndOrCondition>()) as *mut UiaAndOrCondition;
             let src_cond: *mut UiaAndOrCondition = src as *mut UiaAndOrCondition;

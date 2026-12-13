@@ -319,7 +319,9 @@ def _exclusive_arms(text: str, start: int, end: int) -> bool:
     return False
 
 
-def parse_c_table_variants(c_path: Path, drop_undecidable: bool = False) -> dict[str, list[list[str]]]:
+def parse_c_table_variants(
+    c_path: Path, drop_undecidable: bool = False
+) -> dict[str, list[list[str]]]:
     """name -> every definition of a FILE-SCOPE table, one per mutually exclusive `#if` arm.
 
     mscoree's metahost.c spells `libmono2_arch_dll` three times, under `#ifdef __i386__` /
@@ -504,7 +506,9 @@ def audit_tables(c_path: Path, rust: str) -> list[TableDiff]:
             ]
             if not unmatched:
                 diffs.append(
-                    TableDiff(name, "ok", f"{len(c_variants[name])} per-#if-arm definitions, each matched")
+                    TableDiff(
+                        name, "ok", f"{len(c_variants[name])} per-#if-arm definitions, each matched"
+                    )
                 )
                 continue
             c_elems = unmatched[0]

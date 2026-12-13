@@ -2662,7 +2662,7 @@ pub unsafe extern "system" fn CoWaitForMultipleHandles(flags: DWORD, timeout: DW
                         QS_SENDMESSAGE | QS_ALLPOSTMESSAGE | QS_PAINT, wait_flags);
             }
 
-            if res == WAIT_OBJECT_0.wrapping_add(handle_count) {
+            if res == WAIT_OBJECT_0 + handle_count /* messages available */ {
                 let mut msg_count: i32 = 0;
                 let mut msg: MSG = core::mem::zeroed();
 
@@ -2670,12 +2670,12 @@ pub unsafe extern "system" fn CoWaitForMultipleHandles(flags: DWORD, timeout: DW
                     let pendingtype: PENDINGTYPE = if (*tlsdata).pending_call_count_server != 0 { PENDINGTYPE_NESTED } else { PENDINGTYPE_TOPLEVEL };
                     let be_handled: DWORD = IMessageFilter_MessagePending((*apt).filter, core::ptr::null_mut() /* FIXME */, now.wrapping_sub(start_time), pendingtype as DWORD);
 
-                    match ((be_handled) as i32) as u32 {
-                        __c if __c == PENDINGMSG_CANCELCALL as u32 => {
+                    match be_handled as i32 {
+                        PENDINGMSG_CANCELCALL => {
                             WARN!("call canceled\n");
                             hr = RPC_E_CALL_CANCELED;
                         }
-                        PENDINGMSG_WAITNOPROCESS | PENDINGMSG_WAITDEFPROCESS | _ => {
+                        _ /* PENDINGMSG_WAITNOPROCESS, PENDINGMSG_WAITDEFPROCESS, default */ => {
                             /* FIXME: MSDN is very vague about the difference
                              * between WAITNOPROCESS and WAITDEFPROCESS - there
                              * appears to be none, so it is possibly a left-over
