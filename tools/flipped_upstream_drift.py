@@ -74,6 +74,7 @@ def flipped_sources() -> list[tuple[str, str]]:
 REWRITE_FRACTION = 0.5
 _COMMENT_LINE_RE = re.compile(r"^\s*(//|/\*|\*|\*/|#\s*if\s+0\b)|^\s*$")
 _CRATE_RE = re.compile(r"\b([\w-]+-rust)\b")
+_NAMED_RS_RE = re.compile(r"\((sdk/lib/rust/[^\s()]+\.rs)\)")
 
 
 def registry() -> dict[str, dict]:
@@ -95,13 +96,20 @@ def rust_files(c: str, cmake: str, reg: dict[str, dict]) -> list[str]:
     if files:
         return files
     crate = entry.get("rust_crate")
-    if crate is None:
-        for line in (REPO / cmake).read_text(errors="replace").splitlines():
-            if Path(c).name in line and (m := _CRATE_RE.search(line)):
-                crate = m.group(1)
-                break
+    for line in (REPO / cmake).read_text(errors="replace").splitlines():
+        if Path(c).name not in line:
+            continue
+        # `# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)`:
+        # the flip comment names the owner outright. Every port-cppapp module says so, and
+        # without this the stem search missed them all (`?`, dated `cmake`), which hid
+        # rapps' certificate-pinning rework (7772194f8f2): it predates the flip comment.
+        if (named := _NAMED_RS_RE.search(line)) and (REPO / named.group(1)).is_file():
+            return [named.group(1)]
+        if crate is None and (m := _CRATE_RE.search(line)):
+            crate = m.group(1)
     stem = Path(c).stem.lower()
-    names = {f"{stem}.rs", f"{stem}_{Path(c).suffix[1:]}.rs"}
+    suffix = Path(c).suffix[1:]
+    names = {f"{stem}.rs", f"{stem}_{suffix}.rs", f"{stem}_{suffix}_h.rs"}
     # The named crate, then the one named after the C's directory: ntoskrnl's ps/ moved out
     # to ps-rust, and the flip comment (and so the registry) still says ntoskrnl-rust. Never
     # a tree-wide search by stem: four crates have a job.rs.

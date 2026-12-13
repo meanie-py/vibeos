@@ -48,3 +48,29 @@ def test_regenerating_the_doc_keeps_each_rows_status_and_owner(tmp_path, monkeyp
     doc.write_text(text.replace("| rust |  |  |", "| rust | REAL (owed) | CRT |"))
     f.emit_doc(doc, [row], "539b424a612")
     assert "| rust | REAL (owed) | CRT |" in doc.read_text()
+
+
+def test_a_flip_comment_naming_its_rs_is_the_owner(tmp_path, monkeypatch):
+    """port cppapp writes `<Stem>_cpp_h.rs` and names it in the flip comment. The stem search
+    knew neither, so every C++ app came out `?` and dated by cmake, which hid rapps'
+    certificate-pinning rework."""
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    rs = tmp_path / "sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"
+    rs.parent.mkdir(parents=True)
+    rs.write_text("// rust\n")
+    cm = tmp_path / "base/applications/rapps/CMakeLists.txt"
+    cm.parent.mkdir(parents=True)
+    cm.write_text(
+        "list(APPEND SOURCE\n"
+        "# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)\n"
+        ")\n"
+    )
+    c = "base/applications/rapps/loaddlg.cpp"
+    assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == [
+        "sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"
+    ]
+    # Without the path in the comment, the crate search still finds `<stem>_cpp_h.rs`.
+    cm.write_text("# loaddlg.cpp  # replaced by Rust (rapps-rust)\n")
+    assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == [
+        "sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"
+    ]
