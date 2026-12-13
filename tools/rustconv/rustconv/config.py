@@ -616,6 +616,27 @@ DEFAULT_MODELS = {
     "gemini": GEMINI_MODEL,
 }
 
+
+class NoDefaultModel(RuntimeError):
+    """No model was named and the default (Haiku) has no key to run on."""
+
+
+def default_model() -> str:
+    """The model a call that names none gets: Haiku, or a LOUD failure.
+
+    It used to be DEFAULT_MODELS[get_backend()], which falls back from Anthropic to
+    DeepSeek or Gemini when ANTHROPIC_API_KEY is missing -- a silent switch to a model
+    nobody chose, on a fleet whose spend rule is Haiku-only. An explicit ``-m`` for
+    another backend still works; only the implicit choice refuses."""
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return DEFAULT_MODELS["claude"]
+    raise NoDefaultModel(
+        "no model named and ANTHROPIC_API_KEY is not set, so the default (Haiku) cannot run; "
+        "fix: export ANTHROPIC_API_KEY (it is in the repo .env), or pass -m <model> "
+        "explicitly -- a non-Haiku model needs the user's approval"
+    )
+
+
 # FULL (synchronous) list price per 1M tokens, USD: (input, output).
 # rustconv's `translate` / `submit` / `probe-migrate` are SYNCHRONOUS calls and
 # pay THESE prices — NOT the 50%-off batch price. The old estimator quoted only

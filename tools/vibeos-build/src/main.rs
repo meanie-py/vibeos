@@ -7,7 +7,7 @@ use std::{
     process::{Command, ExitCode},
 };
 use vibeos_build::{self as b, Error, Result};
-const HELP:&str="Usage: tools/build-infra [--root DIR] COMMAND [OPTIONS]\n\nCommands:\n  build-bench --arches ARCH... [--clean] [--repeat N] [--output FILE]\n  cargo-orchestrate --arch ARCH [--manifest] [--list] [--dry-run] [TARGET...]\n  ramdisk-tree LIST... --out DIR [--canon FROM TO]\n  strip-cd-media --lst FILE --out FILE --cache DIR --objcopy TOOL\n  fix-lld-forwarding FILE... (i386 PE32 forwarder underscore; post-link)\n  artifact-executor [--repo DIR --store DIR --toolchain DIR --body NAME --output DIR]\n  artifact-runtime request|repair --supervisor FILE [OPTIONS]\n  artifact-economics INVENTORY REPO OUTPUT [--eligibility-top N --scratch DIR] [--cargo PATH]\n  cargo-depgraph --manifest FILE --packages NAME...\n  retarget-depfile --source FILE --cargo-output FILE --target FILE --output FILE\n    [--dependency-source FILE --dependency-snapshot FILE]\n  ninja-prune BUILD TARGET... [--canon-root DIR] [--delete]\n  link-guard LLD_ARGS...\n  cell-manifest --write|--check [--arch ARCH]\n  media-manifest --write|--check|--assemble [--arch ARCH] [--cd livecd] [--out DIR] [--cells DIR] [--allow-drop]\n  sdk-recipe --write|--check|--run [--arch ARCH] [--gen DIR]\n\n--api-json reads one request; --api-jsonl serves newline-delimited requests until EOF. Inspect/check modes never write.\n";
+const HELP:&str="Usage: tools/build-infra [--root DIR] COMMAND [OPTIONS]\n\nCommands:\n  build-bench --arches ARCH... [--clean] [--repeat N] [--output FILE]\n  cargo-orchestrate --arch ARCH [--manifest] [--list] [--dry-run] [TARGET...]\n  ramdisk-tree LIST... --out DIR [--canon FROM TO]\n  strip-cd-media --lst FILE --out FILE --cache DIR --objcopy TOOL\n  fix-lld-forwarding FILE... (i386 PE32 forwarder underscore; post-link)\n  artifact-executor [--repo DIR --store DIR --toolchain DIR --body NAME --output DIR]\n  artifact-runtime request|repair --supervisor FILE [OPTIONS]\n  artifact-economics INVENTORY REPO OUTPUT [--eligibility-top N --scratch DIR] [--cargo PATH]\n  cargo-depgraph --manifest FILE --packages NAME...\n  retarget-depfile --source FILE --cargo-output FILE --target FILE --output FILE\n    [--dependency-source FILE --dependency-snapshot FILE]\n  ccdb-shards --source FILE --snapshot FILE --dir DIR (per-target compile_commands shards)\n  ninja-prune BUILD TARGET... [--canon-root DIR] [--delete]\n  link-guard LLD_ARGS...\n  ensure-toolchain (link .build-tools/llvm-mingw to the sibling pinned toolchain)\n  cell-manifest --write|--check [--arch ARCH]\n  media-manifest --write|--check|--assemble [--arch ARCH] [--cd livecd] [--out DIR] [--cells DIR] [--allow-drop]\n  sdk-recipe --write|--check|--run [--arch ARCH] [--gen DIR]\n\n--api-json reads one request; --api-jsonl serves newline-delimited requests until EOF. Inspect/check modes never write.\n";
 fn atomic(path: &Path, bytes: &[u8], serial: usize) -> Result<()> {
     if path.is_symlink() {
         return Err(Error::new(format!(
@@ -130,6 +130,8 @@ fn parse(raw: Vec<String>) -> Result<Options> {
             | "--output"
             | "--dependency-source"
             | "--dependency-snapshot"
+            | "--snapshot"
+            | "--dir"
             | "--canon-root"
             | "--cd"
             | "--out"
@@ -320,6 +322,21 @@ fn run() -> Result<u8> {
     if command == "artifact-economics" {
         return b::artifact_economics::cli(&rest);
     }
+    if command == "ensure-toolchain" {
+        // `.build-tools/llvm-mingw` linked to the sibling pinned llvm-mingw-* dir, for an
+        // entry point that does not go through build/check/check-tooling (which call
+        // ensure_toolchain themselves): tools/bench-infra's Windows build failed in a fresh
+        // worktree with "linker .build-tools/llvm-mingw/... not found" (2026-12-11).
+        let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
+        if b::cli_canon::ensure_toolchain(&root, &env)? {
+            return Ok(0);
+        }
+        eprintln!(
+            "build-infra: .build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir; \
+             fix: unpack llvm-mingw-20250114-ucrt-ubuntu-20.04-x86_64 beside the worktrees"
+        );
+        return Ok(2);
+    }
     if command == "link-guard" {
         return Ok(b::link_guard::execute(&root, &rest)?.clamp(0, 255) as u8);
     }
@@ -338,6 +355,7 @@ fn run() -> Result<u8> {
             "--dependency-source",
             "--dependency-snapshot",
         ],
+        "ccdb-shards" => &["--source", "--snapshot", "--dir"],
         "ninja-prune" => &["--canon-root"],
         "cell-manifest" => &[],
         "media-manifest" => &["--cd", "--out", "--cells"],
@@ -360,8 +378,8 @@ fn run() -> Result<u8> {
     if o.delete && command != "ninja-prune" {
         return Err("--delete requires ninja-prune".into());
     }
-    if command == "retarget-depfile" && !o.positionals.is_empty() {
-        return Err("retarget-depfile accepts only named options".into());
+    if ["retarget-depfile", "ccdb-shards"].contains(&command.as_str()) && !o.positionals.is_empty() {
+        return Err(Error::new(format!("{command} accepts only named options")));
     }
     if command == "media-manifest" && o.mode != "--assemble" && !o.values.is_empty() {
         return Err("--cd/--out/--cells require --assemble".into());
@@ -381,6 +399,13 @@ fn run() -> Result<u8> {
                     &o.positionals
                 )?)?
             );
+        }
+        "ccdb-shards" => {
+            b::ccdb_shards::refresh(
+                Path::new(req(&o, "--source")?),
+                Path::new(req(&o, "--snapshot")?),
+                Path::new(req(&o, "--dir")?),
+            )?;
         }
         "retarget-depfile" => {
             let text = b::read(Path::new(req(&o, "--source")?))?;

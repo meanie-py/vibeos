@@ -344,6 +344,8 @@ impl<H: RuntimeHost> Supervisor<H> {
         host: H,
     ) -> Result<Self> {
         let started = Instant::now();
+        // Before any cargo runs under this supervisor: cells decide freshness from it.
+        crate::artifact_api::refresh_identity_stamp(repo)?;
         let context_dir = af::resolve(context_dir)?;
         fs::create_dir_all(&context_dir)?;
         let private = tempfile::Builder::new()
@@ -435,6 +437,8 @@ impl<H: RuntimeHost> Supervisor<H> {
         self.summary["timings"]["provision_seconds"] = json!(start.elapsed().as_secs_f64());
         let provision = provision?;
         self.summary["toolchain_key"] = json!(inputs::digest(&provision)?);
+        // Cells watch only the output-determining part of the provision (no host libs).
+        crate::artifact_api::refresh_toolchain_stamp(&repo, &provision)?;
         let store = storage::Store::new(&store_root).map_err(se)?;
         let session = store.session().map_err(se)?;
         self.store = Some(store);
@@ -509,8 +513,14 @@ impl<H: RuntimeHost> Supervisor<H> {
         let start = Instant::now();
         let check = self.host.provision(toolchain);
         self.summary["timings"]["postcheck_seconds"] = json!(start.elapsed().as_secs_f64());
+        // Host runtime library bytes may change mid-build (unattended-upgrades); they key
+        // nothing, so they fail nothing (artifact_executor::without_host_runtime_digests).
+        let same = |r: &Value| {
+            crate::artifact_executor::without_host_runtime_digests(r)
+                == crate::artifact_executor::without_host_runtime_digests(provision)
+        };
         match check {
-            Ok(r) if &r == provision => {
+            Ok(r) if same(&r) => {
                 self.summary["toolchain_postcheck"] = json!("identical");
                 Ok(())
             }
@@ -861,6 +871,8 @@ pub fn watches(repo: &Path, discovery: &Value) -> Result<Vec<String>> {
         }
     }
     paths.extend(crate::artifact_api::implementation_watches(repo)?);
+    // Written by the supervisor at open; absent means no supervisor provisioned it (fails below).
+    paths.insert(crate::artifact_api::toolchain_stamp_path(repo));
     paths.insert(repo.join("rust-toolchain.toml"));
     for path in &paths {
         if !path.exists() || path.is_symlink() {
