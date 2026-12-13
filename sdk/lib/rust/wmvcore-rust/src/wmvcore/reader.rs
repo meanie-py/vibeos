@@ -37,7 +37,7 @@ static CONNECTION_BANDWIDTH_FMT: &[u8] = b"%p, %p\n\0";
 
 #[allow(non_snake_case)]
 
-const __WINE_DBCL_FIXME: __wine_debug_class = 2;
+const __WINE_DBCL_FIXME: __wine_debug_class = 0; // wine/debug.h: FIXME=0 ERR=1 WARN=2 TRACE=3 (the bought body had 2, gating every FIXME on the WARN channel)
 
 unsafe extern "C" fn impl_from_IWMReader(iface: *mut IWMReader) -> *mut WMReader {
     return (iface as usize).wrapping_sub(core::mem::offset_of!(WMReader, IWMReader_iface)) as *mut WMReader;

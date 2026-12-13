@@ -19,6 +19,7 @@
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/fstub-rust/src/disksup.rs:3102: *(Buffer.offset(0x1B8) as PUINT32) = (*PartitionBuffer).Signature;
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/hal-rust/src/x86/reboot.rs:69: zero_mapping.add(0x239).write(0x1234);
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/inbv-rust/src/bootanim.rs:514: let nt_product_type = *(SharedUserData.add(0x264)) as UCHAR;
+[TYPED_PTR_HEX_ARITH] sdk/lib/rust/mspatcha-rust/src/mspatcha/lzx.rs:742: if (*LENTABLE!(MAINTREE).add(0xE8 as usize)) != 0 {
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/except.rs:568: pdesk = core::ptr::read_unaligned(teb.add(0x820) as *const u64);
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/except.rs:569: delta = core::ptr::read_unaligned(teb.add(0x828) as *const u64);
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/ntoskrnl-rust/src/ke/i386/cpu.rs:1302: let IdtEntry = &mut *(*(KeGetPcr() as PKIPCR)).IDT.add(0x13);
