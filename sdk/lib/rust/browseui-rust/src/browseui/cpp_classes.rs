@@ -1106,7 +1106,7 @@ pub struct IRegTreeOptionsVtbl {
     pub InitTree: Option<unsafe extern "system" fn(This: *mut IRegTreeOptions, hTV: HWND, hKey: HKEY, SubKey: LPCSTR, pUnknown: *const i8) -> HRESULT>,
     pub WalkTree: Option<unsafe extern "system" fn(This: *mut IRegTreeOptions, Command: WALK_TREE_CMD) -> HRESULT>,
     pub ToggleItem: Option<unsafe extern "system" fn(This: *mut IRegTreeOptions, hTI: HTREEITEM) -> HRESULT>,
-    pub ShowHelp: Option<unsafe extern "system" fn(This: *mut IRegTreeOptions, hTI: HTREEITEM, Unknown: u32) -> HRESULT>,
+    pub ShowHelp: Option<unsafe extern "system" fn(This: *mut IRegTreeOptions, hTI: HTREEITEM, Unknown_: u32) -> HRESULT>,
 }
 #[repr(C)]
 #[derive(Copy, Clone, Debug)]
@@ -1150,9 +1150,9 @@ impl IRegTreeOptions {
             None => panic!("IRegTreeOptions::ToggleItem: null vtable slot"),
         }
     }
-    pub unsafe fn ShowHelp(&mut self, hTI: HTREEITEM, Unknown: u32) -> HRESULT {
+    pub unsafe fn ShowHelp(&mut self, hTI: HTREEITEM, Unknown_: u32) -> HRESULT {
         match (*self.lpVtbl).ShowHelp {
-            Some(f) => f(self, hTI, Unknown),
+            Some(f) => f(self, hTI, Unknown_),
             None => panic!("IRegTreeOptions::ShowHelp: null vtable slot"),
         }
     }
@@ -1572,7 +1572,7 @@ unsafe extern "system" fn CObjectWithSiteBase__IObjectWithSite_QueryInterface(Th
 unsafe extern "system" fn CObjectWithSiteBase__IObjectWithSite_AddRef(This: *mut IObjectWithSite) -> ULONG { cpp_pure_virtual_call("CObjectWithSiteBase::AddRef") }
 unsafe extern "system" fn CObjectWithSiteBase__IObjectWithSite_Release(This: *mut IObjectWithSite) -> ULONG { cpp_pure_virtual_call("CObjectWithSiteBase::Release") }
 unsafe extern "system" fn CObjectWithSiteBase__IObjectWithSite_SetSite(This: *mut IObjectWithSite, pUnkSite: *mut IUnknown) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CObjectWithSiteBase, __base0)) as *mut CObjectWithSiteBase)).SetSite(pUnkSite) }
-unsafe extern "system" fn CObjectWithSiteBase__IObjectWithSite_GetSite(This: *mut IObjectWithSite, riid: *const IID, ppvSite: *mut PVOID) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CObjectWithSiteBase, __base0)) as *mut CObjectWithSiteBase)).__base0.GetSite(&*riid, ppvSite) }
+unsafe extern "system" fn CObjectWithSiteBase__IObjectWithSite_GetSite(This: *mut IObjectWithSite, riid: *const IID, ppvSite: *mut PVOID) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CObjectWithSiteBase, __base0)) as *mut CObjectWithSiteBase)).GetSite(&*riid, ppvSite) }
 pub static CObjectWithSiteBase__IObjectWithSite_VTBL: IObjectWithSiteVtbl = IObjectWithSiteVtbl { QueryInterface: Some(CObjectWithSiteBase__IObjectWithSite_QueryInterface), AddRef: Some(CObjectWithSiteBase__IObjectWithSite_AddRef), Release: Some(CObjectWithSiteBase__IObjectWithSite_Release), SetSite: Some(CObjectWithSiteBase__IObjectWithSite_SetSite), GetSite: Some(CObjectWithSiteBase__IObjectWithSite_GetSite) };
 impl CObjectWithSiteBase {
     /// Point every vtable this object contains at this class's tables: what a C++
@@ -2239,6 +2239,7 @@ impl CAddressBand {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -2417,6 +2418,7 @@ impl CAddressEditBox {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -2581,7 +2583,6 @@ pub unsafe fn CListView__new_0() -> *mut CListView { CListView__new_in_0(cpp_all
 pub unsafe fn CListView__delete(p: *mut CListView) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CACListView (dll/win32/browseui/CAutoComplete.h)
-#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CACListView {
     pub __vtbl: *const CACListView__vtbl,
@@ -2673,6 +2674,7 @@ impl CACListView {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -2742,6 +2744,7 @@ impl CACScrollBar {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -2831,6 +2834,7 @@ impl CACSizeBox {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -3134,6 +3138,7 @@ impl CAutoComplete {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base2.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -3414,6 +3419,7 @@ impl CBrandBand {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -3591,7 +3597,7 @@ unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_AddButtons(This: *m
 unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_AddString(This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, param10: HINSTANCE, param14: LPCTSTR, param18: *mut i32) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CInternetToolbar, __base8)) as *mut CInternetToolbar)).AddString(pguidCmdGroup, param10, param14, param18) }
 unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_GetButton(This: *mut IExplorerToolbar, paramC: *const GUID, param10: i32, param14: i32) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CInternetToolbar, __base8)) as *mut CInternetToolbar)).GetButton(paramC, param10, param14) }
 unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_GetState(This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, commandID: i32, theState: *mut i32) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CInternetToolbar, __base8)) as *mut CInternetToolbar)).GetState(pguidCmdGroup, commandID, theState) }
-unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_SetState(This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, commandID: i32, theState: i32) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CInternetToolbar, __base8)) as *mut CInternetToolbar)).SetState__0(pguidCmdGroup, commandID, theState) }
+unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_SetState(This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, commandID: i32, theState: i32) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CInternetToolbar, __base8)) as *mut CInternetToolbar)).SetState__1(pguidCmdGroup, commandID, theState) }
 unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_AddBitmap(This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, param10: i32, buttonCount: i32, lParam: *mut TBADDBITMAP, newIndex: *mut i32, param20: COLORREF) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CInternetToolbar, __base8)) as *mut CInternetToolbar)).AddBitmap(pguidCmdGroup, param10, buttonCount, lParam, newIndex, param20) }
 unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_GetBitmapSize(This: *mut IExplorerToolbar, paramC: *mut i32) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CInternetToolbar, __base8)) as *mut CInternetToolbar)).GetBitmapSize(paramC) }
 unsafe extern "system" fn CInternetToolbar__IExplorerToolbar_SendToolbarMsg(This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, result: *mut LRESULT) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CInternetToolbar, __base8)) as *mut CInternetToolbar)).SendToolbarMsg(pguidCmdGroup, uMsg, wParam, lParam, result) }
@@ -3830,6 +3836,7 @@ impl CInternetToolbar {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -3862,7 +3869,6 @@ impl Drop for CInternetToolbar {
 }
 
 // ---- CCommonBrowser (dll/win32/browseui/commonbrowser.h)
-#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CCommonBrowser {
     pub __base2: IShellBrowser,
@@ -4158,7 +4164,6 @@ pub unsafe fn SBFOLDERSETTINGS__new_0() -> *mut SBFOLDERSETTINGS { SBFOLDERSETTI
 pub unsafe fn SBFOLDERSETTINGS__delete(p: *mut SBFOLDERSETTINGS) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CGlobalFolderSettings (dll/win32/browseui/globalfoldersettings.h)
-#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CGlobalFolderSettings {
     pub __base2: IGlobalFolderSettings,
@@ -4249,13 +4254,13 @@ unsafe extern "system" fn CRegTreeOptions__IRegTreeOptions_Release(This: *mut IR
 unsafe extern "system" fn CRegTreeOptions__IRegTreeOptions_InitTree(This: *mut IRegTreeOptions, hTV: HWND, hKey: HKEY, SubKey: LPCSTR, pUnknown: *const i8) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base2)) as *mut CRegTreeOptions)).InitTree(hTV, hKey, SubKey, pUnknown) }
 unsafe extern "system" fn CRegTreeOptions__IRegTreeOptions_WalkTree(This: *mut IRegTreeOptions, Command: WALK_TREE_CMD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base2)) as *mut CRegTreeOptions)).WalkTree__1(Command) }
 unsafe extern "system" fn CRegTreeOptions__IRegTreeOptions_ToggleItem(This: *mut IRegTreeOptions, hTI: HTREEITEM) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base2)) as *mut CRegTreeOptions)).ToggleItem(hTI) }
-unsafe extern "system" fn CRegTreeOptions__IRegTreeOptions_ShowHelp(This: *mut IRegTreeOptions, hTI: HTREEITEM, Unknown: u32) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base2)) as *mut CRegTreeOptions)).ShowHelp(hTI, Unknown) }
+unsafe extern "system" fn CRegTreeOptions__IRegTreeOptions_ShowHelp(This: *mut IRegTreeOptions, hTI: HTREEITEM, Unknown_: u32) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base2)) as *mut CRegTreeOptions)).ShowHelp(hTI, Unknown_) }
 pub static CRegTreeOptions__IRegTreeOptions_VTBL: IRegTreeOptionsVtbl = IRegTreeOptionsVtbl { QueryInterface: Some(CRegTreeOptions__IRegTreeOptions_QueryInterface), AddRef: Some(CRegTreeOptions__IRegTreeOptions_AddRef), Release: Some(CRegTreeOptions__IRegTreeOptions_Release), InitTree: Some(CRegTreeOptions__IRegTreeOptions_InitTree), WalkTree: Some(CRegTreeOptions__IRegTreeOptions_WalkTree), ToggleItem: Some(CRegTreeOptions__IRegTreeOptions_ToggleItem), ShowHelp: Some(CRegTreeOptions__IRegTreeOptions_ShowHelp) };
 unsafe extern "system" fn CRegTreeOptions____base3___base0_IObjectWithSite_QueryInterface(This: *mut IObjectWithSite, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base3.__base0)) as *mut CRegTreeOptions)).QueryInterface(riid, ppvObject) }
 unsafe extern "system" fn CRegTreeOptions____base3___base0_IObjectWithSite_AddRef(This: *mut IObjectWithSite) -> ULONG { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base3.__base0)) as *mut CRegTreeOptions)).AddRef() }
 unsafe extern "system" fn CRegTreeOptions____base3___base0_IObjectWithSite_Release(This: *mut IObjectWithSite) -> ULONG { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base3.__base0)) as *mut CRegTreeOptions)).Release() }
 unsafe extern "system" fn CRegTreeOptions____base3___base0_IObjectWithSite_SetSite(This: *mut IObjectWithSite, pUnkSite: *mut IUnknown) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base3.__base0)) as *mut CRegTreeOptions)).__base3.SetSite(pUnkSite) }
-unsafe extern "system" fn CRegTreeOptions____base3___base0_IObjectWithSite_GetSite(This: *mut IObjectWithSite, riid: *const IID, ppvSite: *mut PVOID) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base3.__base0)) as *mut CRegTreeOptions)).__base3.__base0.GetSite(&*riid, ppvSite) }
+unsafe extern "system" fn CRegTreeOptions____base3___base0_IObjectWithSite_GetSite(This: *mut IObjectWithSite, riid: *const IID, ppvSite: *mut PVOID) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CRegTreeOptions, __base3.__base0)) as *mut CRegTreeOptions)).__base3.GetSite(&*riid, ppvSite) }
 pub static CRegTreeOptions____base3___base0_IObjectWithSite_VTBL: IObjectWithSiteVtbl = IObjectWithSiteVtbl { QueryInterface: Some(CRegTreeOptions____base3___base0_IObjectWithSite_QueryInterface), AddRef: Some(CRegTreeOptions____base3___base0_IObjectWithSite_AddRef), Release: Some(CRegTreeOptions____base3___base0_IObjectWithSite_Release), SetSite: Some(CRegTreeOptions____base3___base0_IObjectWithSite_SetSite), GetSite: Some(CRegTreeOptions____base3___base0_IObjectWithSite_GetSite) };
 impl CRegTreeOptions {
     /// Point every vtable this object contains at this class's tables: what a C++
@@ -4840,6 +4845,7 @@ impl CBaseBarSite {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -5034,6 +5040,7 @@ impl CProxyDesktop {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base1.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CFrameWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -5269,6 +5276,7 @@ impl CToolbarProxy {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -5340,6 +5348,7 @@ pub struct CShellBrowser {
     pub __base13: IConnectionPointContainer,
     pub __base14: atl_rust::connpt::IConnectionPointImpl,
     pub __base15: atl_rust::connpt::IConnectionPointImpl,
+    pub __atl_win: CWindowImplState,
     pub fCurrentShellViewWindow: HWND,
     pub fCurrentShellFolder: CComPtr<IShellFolder>,
     pub fCurrentShellView: CComPtr<IShellView>,
@@ -5980,12 +5989,28 @@ impl atl_rust::win::MessageMap for CShellBrowser {
     unsafe fn hwnd_slot(&mut self) -> *mut atl_rust::win::HWND {
         core::ptr::addr_of_mut!(self.__base0.m_hWnd) as *mut atl_rust::win::HWND
     }
+    unsafe fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {
+        if self.__atl_win.m_pfnSuperWindowProc.is_none() {
+            self.__atl_win.m_pfnSuperWindowProc = core::mem::transmute(atl_rust::win::super_window_proc(self.__base0.m_hWnd as _));
+        }
+        core::mem::transmute(self.GetWindowProc())
+    }
 }
 impl CShellBrowser {
+    /// BEGIN_MSG_MAP's `ProcessWindowMessage`, as the class's own procedure calls it.
+    pub unsafe fn ProcessWindowMessage(&mut self, hwnd: HWND, msg: UINT, w: WPARAM, l: LPARAM, result: *mut LRESULT, map_id: DWORD) -> BOOL {
+        let mut r: isize = 0;
+        let handled = atl_rust::win::MessageMap::process_window_message(self, hwnd as _, msg as u32, w as usize, l as isize, &mut r, map_id as u32);
+        *result = r as LRESULT;
+        handled as BOOL
+    }
+    /// ATL's virtual `OnFinalMessage`, which the class does not override: a no-op.
+    pub unsafe fn OnFinalMessage(&mut self, _hwnd: HWND) {}
     /// ATL `DefWindowProc(uMsg, wParam, lParam)`: the superclass procedure, else the default.
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     pub const BSF_ROS_REGBROWSER: i32 = 4;
     pub const BSF_ROS_KIOSK: i32 = 8;
     pub const FSF_MBAR: i32 = 1;
@@ -6150,6 +6175,7 @@ impl CToolsBand {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };
@@ -6353,6 +6379,21 @@ pub unsafe extern "system" fn StartWindowProc(
     DefWindowProcW(hwnd, msg, w, l)
 }
 
+/// ATL's `CWindowImplRoot` / `CWindowImplBaseT` data, for a window class whose own code
+/// reads it (`needs_atl_window_state`): the message being dispatched, the WINSTATE_DESTROYED
+/// bit, and the superclass procedure. atl_rust::win sets `m_pfnSuperWindowProc` before the
+/// class's own procedure first runs, to what ATL's would be (the subclassed window's previous
+/// procedure, else `DefWindowProc`); the other two belong to that procedure alone.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct CWindowImplState {
+    pub m_pCurrentMsg: *const _ATL_MSG,
+    pub m_dwState: DWORD,
+    pub m_pfnSuperWindowProc: WNDPROC,
+}
+/// atlwin.h's `CWindowImplRoot::WINSTATE_DESTROYED`.
+pub const WINSTATE_DESTROYED: DWORD = 0x00000001;
+
 pub static mut THISMODULE_GUID: GUID = { let mut __lit: GUID = unsafe { core::mem::zeroed() }; unsafe { __lit.Data1 = (1626057582i64) as _; __lit.Data2 = (11851i64) as _; __lit.Data3 = (17142i64) as _; __lit.Data4[0] = (138i64) as _; __lit.Data4[1] = (188i64) as _; __lit.Data4[2] = (128i64) as _; __lit.Data4[3] = (115i64) as _; __lit.Data4[4] = (28i64) as _; __lit.Data4[5] = (166i64) as _; __lit.Data4[6] = (66i64) as _; __lit.Data4[7] = (2i64) as _; } __lit };
 // CBandSite: implemented by shellbars-rust, linked into this module.
 extern "system" { fn RSHELL_CBandSite_CreateInstance(pv: *mut c_void, riid: *const c_void, ppv: *mut *mut c_void) -> i32; }
@@ -6436,8 +6477,62 @@ pub type _bindgen_ty_2 = SBFOLDERSETTINGS__bindgen_ty_2;
 pub type CWndClassInfo = ATL_CWndClassInfo;
 pub type _U_MENUorID = ATL__U_MENUorID;
 pub type _U_RECT = ATL__U_RECT;
-pub type _ATL_MSG = ATL__ATL_MSG;
-pub type CContainedWindow = ATL_CContainedWindow;
+/// atlwin.h `struct _ATL_MSG : public MSG { BOOL bHandled; }`, on the island's MSG.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct _ATL_MSG {
+    pub __base0: MSG,
+    pub bHandled: BOOL,
+}
+const _: () = core::assert!(core::mem::size_of::<_ATL_MSG>() == core::mem::size_of::<ATL__ATL_MSG>());
+impl core::ops::Deref for _ATL_MSG {
+    type Target = MSG;
+    fn deref(&self) -> &MSG { &self.__base0 }
+}
+impl core::ops::DerefMut for _ATL_MSG {
+    fn deref_mut(&mut self) -> &mut MSG { &mut self.__base0 }
+}
+/// `_ATL_MSG(HWND hWnd, UINT uMsg, WPARAM wParamIn, LPARAM lParamIn, BOOL bHandledIn = TRUE)`.
+pub unsafe fn _ATL_MSG__make_0(hwnd: HWND, msg: UINT, w: WPARAM, l: LPARAM) -> _ATL_MSG {
+    let mut m: _ATL_MSG = core::mem::zeroed(); // time = 0, pt = { 0, 0 }
+    m.__base0.hwnd = hwnd;
+    m.__base0.message = msg;
+    m.__base0.wParam = w;
+    m.__base0.lParam = l;
+    m.bHandled = 1;
+    m
+}
+/// ATL `CContainedWindow` (`CContainedWindowT<CWindow>`): atl_rust's, which subclasses
+/// by window property rather than a thunk. It derefs to this module's CWindow for CWindow's
+/// methods (its `m_hWnd` is that layout's only field, at offset 0).
+#[repr(C)]
+pub struct CContainedWindow(pub atl_rust::win::CContainedWindow);
+const _: () = core::assert!(
+    core::mem::size_of::<CWindow>() == core::mem::size_of::<HWND>()
+        && core::mem::offset_of!(atl_rust::win::CContainedWindow, m_hWnd) == 0
+);
+impl core::ops::Deref for CContainedWindow {
+    type Target = CWindow;
+    fn deref(&self) -> &CWindow { unsafe { &*(self as *const Self as *const CWindow) } }
+}
+impl core::ops::DerefMut for CContainedWindow {
+    fn deref_mut(&mut self) -> &mut CWindow { unsafe { &mut *(self as *mut Self as *mut CWindow) } }
+}
+impl CContainedWindow {
+    /// `CContainedWindowT(LPCTSTR lpszClassName, CMessageMap *pObject, DWORD dwMsgMapID = 0)`.
+    pub fn new<T: atl_rust::win::MessageMap>(class_name: LPCWSTR, object: *mut T, map_id: DWORD) -> Self {
+        CContainedWindow(atl_rust::win::CContainedWindow::new(class_name as *const u16, object, map_id as u32))
+    }
+    pub unsafe fn SubclassWindow(&mut self, hwnd: HWND) -> BOOL {
+        self.0.SubclassWindow(hwnd as _) as BOOL
+    }
+    pub unsafe fn UnsubclassWindow(&mut self, force: BOOL) -> HWND {
+        self.0.UnsubclassWindow(force != 0) as HWND
+    }
+    pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
+        self.0.DefWindowProc(msg as u32, w as usize, l as isize) as LRESULT
+    }
+}
 impl core::ops::Deref for DWebBrowserEvents { type Target = IDispatch; fn deref(&self) -> &IDispatch { &self._base } }
 impl core::ops::DerefMut for DWebBrowserEvents { fn deref_mut(&mut self) -> &mut IDispatch { &mut self._base } }
 impl core::ops::Deref for DWebBrowserEvents2 { type Target = IDispatch; fn deref(&self) -> &IDispatch { &self._base } }

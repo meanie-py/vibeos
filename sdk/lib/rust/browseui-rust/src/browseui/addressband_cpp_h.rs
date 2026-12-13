@@ -147,7 +147,7 @@ impl CAddressBand {
             CWindow::SendMessageW__1((*this_).fGoButton, TB_SETHOTIMAGELIST, 0, (*this_).m_himlHot as LPARAM);
         }
         CWindow::SendMessageW__1((*this_).fGoButton, TB_ADDSTRINGW,
-                    _AtlBaseModule.GetResourceInstance() as WPARAM, (IDS_GOBUTTONLABEL) as LPARAM);
+                    _AtlBaseModule.GetResourceInstance::<u8>() as WPARAM, (IDS_GOBUTTONLABEL) as LPARAM);
         CWindow::SendMessageW__1((*this_).fGoButton, TB_ADDBUTTONSW, 1, core::ptr::addr_of!(buttonInfo) as LPARAM);
     }
     pub unsafe fn ShouldShowGoButton() -> BOOL {
@@ -509,7 +509,7 @@ impl CAddressBand {
     }
     pub unsafe fn QueryService(&mut self, guidService: &GUID, riid: &IID, ppvObject: *mut *mut core::ffi::c_void) -> HRESULT {
         let this_: *mut Self = self;
-        if *guidService == THISMODULE_GUID {
+        if IsEqualGUID!(guidService, &THISMODULE_GUID) {
             return (*this_).QueryInterface(riid, ppvObject);
         }
         return E_NOTIMPL;
@@ -621,7 +621,7 @@ impl CAddressBand {
         buttonWidth = buttonBounds.right - buttonBounds.left;
         buttonHeight = buttonBounds.bottom - buttonBounds.top;
 
-        (*this_).__base5.DefWindowProc(WM_SIZE, wParam, MAKELONG!(newWidth - buttonWidth - 2, newHeight) as LPARAM);
+        (*this_).DefWindowProc(WM_SIZE, wParam, MAKELONG!(newWidth - buttonWidth - 2, newHeight) as LPARAM);
         GetWindowRect((*this_).fComboBox, core::ptr::addr_of_mut!(comboBoxBounds));
         SetWindowPos((*this_).fGoButton, core::ptr::null_mut(), newWidth - buttonWidth, (comboBoxBounds.bottom - comboBoxBounds.top - buttonHeight) / 2,
                         buttonWidth, buttonHeight, SWP_NOOWNERZORDER | SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER);
@@ -664,7 +664,7 @@ impl CAddressBand {
         buttonWidth = buttonBounds.right - buttonBounds.left;
         buttonHeight = buttonBounds.bottom - buttonBounds.top;
         positionInfoCopy.cx = newWidth - 2 - buttonWidth;
-        (*this_).__base5.DefWindowProc(WM_WINDOWPOSCHANGING, wParam, core::ptr::addr_of_mut!(positionInfoCopy) as LPARAM);
+        (*this_).DefWindowProc(WM_WINDOWPOSCHANGING, wParam, core::ptr::addr_of_mut!(positionInfoCopy) as LPARAM);
         GetWindowRect((*this_).fComboBox, core::ptr::addr_of_mut!(comboBoxBounds));
         SetWindowPos((*this_).fGoButton, core::ptr::null_mut(), newWidth - buttonWidth, (comboBoxBounds.bottom - comboBoxBounds.top - buttonHeight) / 2,
                         buttonWidth, buttonHeight, SWP_NOOWNERZORDER | SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER);

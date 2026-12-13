@@ -133,15 +133,15 @@ unsafe extern "C" fn GetRegDWORD__0(hKey: HKEY, Name: LPCWSTR, Data: PDWORD) -> 
 unsafe extern "C" fn GetRegDWORD__1(hKey: HKEY, Name: LPCWSTR, Default: DWORD) -> DWORD {
     let mut Data: DWORD = Default;
     let mut Size: DWORD = core::mem::size_of::<DWORD>() as DWORD;
-    let Err: DWORD = SHRegGetValueW(hKey, core::ptr::null_mut(), Name, (SRRF_RT_DWORD) as SRRF, core::ptr::null_mut(), core::ptr::addr_of_mut!(Data) as LPVOID, core::ptr::addr_of_mut!(Size)) as DWORD;
-    return if Err != 0 { Default } else { Data };
+    let Err_: DWORD = SHRegGetValueW(hKey, core::ptr::null_mut(), Name, (SRRF_RT_DWORD) as SRRF, core::ptr::null_mut(), core::ptr::addr_of_mut!(Data) as LPVOID, core::ptr::addr_of_mut!(Size)) as DWORD;
+    return if Err_ != 0 { Default } else { Data };
 }
 
 unsafe extern "C" fn GetRegString(hKey: HKEY, Name: LPCWSTR, Buffer: LPWSTR, cchBuffer: DWORD) -> HRESULT {
     let mut Size: DWORD = cchBuffer * core::mem::size_of::<u16>() as DWORD;
-    let Err: DWORD = (SHRegGetValueW(hKey, core::ptr::null(), Name, (SRRF_RT_REG_SZ) as SRRF, core::ptr::null_mut(), Buffer as LPVOID, core::ptr::addr_of_mut!(Size))) as DWORD;
-    if Err != 0 {
-        HRESULT_FROM_WIN32!(Err)
+    let Err_: DWORD = (SHRegGetValueW(hKey, core::ptr::null(), Name, (SRRF_RT_REG_SZ) as SRRF, core::ptr::null_mut(), Buffer as LPVOID, core::ptr::addr_of_mut!(Size))) as DWORD;
+    if Err_ != 0 {
+        HRESULT_FROM_WIN32!(Err_)
     } else {
         (Size / core::mem::size_of::<u16>() as DWORD) as HRESULT
     }
@@ -166,8 +166,8 @@ unsafe extern "C" fn AddIconFromRegistry(hIL: HIMAGELIST, hKey: HKEY, Name: LPCW
 }
 
 unsafe extern "C" fn GetDefaultValue(hKey: HKEY, Type: &mut DWORD, Data: LPVOID, Size: &mut DWORD) -> HRESULT {
-    let Err: DWORD = (SHRegGetValueW(hKey, core::ptr::null_mut(), CPP_COM_WSTR_552CEDEDEFA1.as_ptr(), (SRRF_RT_ANY) as SRRF, Type as *mut DWORD, Data, Size as *mut DWORD)) as DWORD;
-    return HRESULT_FROM_WIN32!(Err);
+    let Err_: DWORD = (SHRegGetValueW(hKey, core::ptr::null_mut(), CPP_COM_WSTR_552CEDEDEFA1.as_ptr(), (SRRF_RT_ANY) as SRRF, Type as *mut DWORD, Data, Size as *mut DWORD)) as DWORD;
+    return HRESULT_FROM_WIN32!(Err_);
 }
 
 impl CRegTreeOptions {
@@ -183,7 +183,7 @@ impl CRegTreeOptions {
     pub unsafe fn __dtor__body(&mut self) {
         let this_: *mut Self = self;
         if !(*this_).m_hIL.is_null() && !(*this_).m_hTree.is_null() {
-            ImageList_Destroy(TreeView_SetImageList!((*this_).m_hTree, core::ptr::null_mut(), TVSIL_NORMAL));
+            ImageList_Destroy(TreeView_SetImageList!((*this_).m_hTree, core::ptr::null_mut::<core::ffi::c_void>(), TVSIL_NORMAL));
         }
     }
     pub unsafe fn AddItemsFromRegistry(&mut self, hKey: HKEY, hParent: HTREEITEM, hInsertAfter: HTREEITEM) {
@@ -308,7 +308,7 @@ impl CRegTreeOptions {
         let HasMask: BOOL = ((GetRegDWORD__0(hKey, CPP_COM_WSTR_E355DD900A51.as_ptr(), core::ptr::addr_of_mut!(Mask))) == ERROR_SUCCESS) as BOOL;
         let HasOffset: BOOL = ((GetRegDWORD__0(hKey, CPP_COM_WSTR_2A2940D7C097.as_ptr(), core::ptr::addr_of_mut!(Offset))) == ERROR_SUCCESS) as BOOL;
 
-        let mut hValueKey: HKEY = LongToHandle!(GetRegDWORD__1(hKey, CPP_COM_WSTR_B41F533BB0EF.as_ptr(), HandleToLong(HKEY_CURRENT_USER))) as HKEY;
+        let mut hValueKey: HKEY = LongToHandle!(GetRegDWORD__1(hKey, CPP_COM_WSTR_B41F533BB0EF.as_ptr(), HandleToLong!(HKEY_CURRENT_USER) as DWORD)) as HKEY;
         let mut SubKey: [u16; (MAX_PATH) as _] = [0u16; (MAX_PATH) as _];
         let mut Name: [u16; 100] = [0u16; 100];
         hr = GetRegString(hKey, CPP_COM_WSTR_19A1FA4A0D6E.as_ptr(), SubKey.as_mut_ptr(), _countof!(SubKey));
@@ -319,59 +319,59 @@ impl CRegTreeOptions {
         if hr < 0 {
             return hr;
         }
-        let mut Err: DWORD = 0;
+        let mut Err_: DWORD = 0;
         let mut cb: DWORD = 0;
         if Set != 0 {
-            Err = (RegCreateKeyExW(hValueKey, SubKey.as_ptr(), 0, core::ptr::null_mut(), 0, KEY_READ | KEY_SET_VALUE, core::ptr::null_mut(), (core::ptr::addr_of_mut!(hValueKey)).cast(), core::ptr::null_mut())) as DWORD;
+            Err_ = (RegCreateKeyExW(hValueKey, SubKey.as_ptr(), 0, core::ptr::null_mut(), 0, KEY_READ | KEY_SET_VALUE, core::ptr::null_mut(), (core::ptr::addr_of_mut!(hValueKey)).cast(), core::ptr::null_mut())) as DWORD;
         } else {
-            Err = (RegOpenKeyExW(hValueKey, SubKey.as_ptr(), 0, KEY_READ, (core::ptr::addr_of_mut!(hValueKey)).cast())) as DWORD;
+            Err_ = (RegOpenKeyExW(hValueKey, SubKey.as_ptr(), 0, KEY_READ, (core::ptr::addr_of_mut!(hValueKey)).cast())) as DWORD;
         }
-        if Err != 0 {
-            return HRESULT_FROM_WIN32!(Err);
+        if Err_ != 0 {
+            return HRESULT_FROM_WIN32!(Err_);
         }
 
         if Set != 0 && (HasMask != 0 || HasOffset != 0) {
-            Err = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(cb))) as DWORD;
-            hr = HRESULT_FROM_WIN32!(Err);
-            if Err == ERROR_FILE_NOT_FOUND {
+            Err_ = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(cb))) as DWORD;
+            hr = HRESULT_FROM_WIN32!(Err_);
+            if Err_ == ERROR_FILE_NOT_FOUND {
                 let mut DefaultData: DWORD = 0;
                 cb = core::mem::size_of::<DWORD>() as DWORD;
                 hr = GetDefaultValue(hKey, &mut *Type, core::ptr::addr_of_mut!(DefaultData) as LPVOID, &mut cb);
                 if hr >= 0 {
-                    Err = SHSetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), *Type, core::ptr::addr_of_mut!(DefaultData) as *const core::ffi::c_void, cb);
-                    hr = HRESULT_FROM_WIN32!(Err);
+                    Err_ = SHSetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), *Type, core::ptr::addr_of_mut!(DefaultData) as *const core::ffi::c_void, cb);
+                    hr = HRESULT_FROM_WIN32!(Err_);
                 }
             }
 
             if hr >= 0 {
-                Err = ERROR_OUTOFMEMORY;
+                Err_ = ERROR_OUTOFMEMORY;
                 cb = max!(cb, (Offset + 1) * (core::mem::size_of::<DWORD>() as DWORD));
                 let pBigData: PDWORD = LocalAlloc(LPTR, (cb) as SIZE_T) as PDWORD; // LPTR to zero extended data
                 if !pBigData.is_null() {
-                    Err = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, &mut *Type as *mut DWORD, (pBigData).cast(), core::ptr::addr_of_mut!(cb))) as DWORD;
+                    Err_ = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, &mut *Type as *mut DWORD, (pBigData).cast(), core::ptr::addr_of_mut!(cb))) as DWORD;
                     *Size = cb;
-                    if Err == ERROR_SUCCESS {
+                    if Err_ == ERROR_SUCCESS {
                         *pBigData.add(Offset as usize) &= !Mask;
                         *pBigData.add(Offset as usize) |= *(Data as PDWORD);
-                        Err = SHSetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), *Type, (pBigData).cast_const().cast(), cb);
+                        Err_ = SHSetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), *Type, (pBigData).cast_const().cast(), cb);
                     }
                     LocalFree((pBigData).cast());
                 }
-                hr = HRESULT_FROM_WIN32!(Err);
+                hr = HRESULT_FROM_WIN32!(Err_);
             }
         } else if Set != 0 {
-            Err = SHSetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), *Type, (Data).cast_const().cast(), *Size);
-            hr = HRESULT_FROM_WIN32!(Err);
+            Err_ = SHSetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), *Type, (Data).cast_const().cast(), *Size);
+            hr = HRESULT_FROM_WIN32!(Err_);
         } else {
             if Offset != 0 && HasOffset != 0 {
                 *Size = core::mem::size_of::<DWORD>() as DWORD;
-                Err = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(cb))) as DWORD;
-                if Err == ERROR_SUCCESS {
-                    Err = ERROR_OUTOFMEMORY;
+                Err_ = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(cb))) as DWORD;
+                if Err_ == ERROR_SUCCESS {
+                    Err_ = ERROR_OUTOFMEMORY;
                     let pBigData: PDWORD = LocalAlloc(LPTR, (cb) as SIZE_T) as PDWORD;
                     if !pBigData.is_null() {
-                        Err = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, &mut *Type as *mut DWORD, (pBigData).cast(), core::ptr::addr_of_mut!(cb))) as DWORD;
-                        if Offset < cb / (core::mem::size_of::<DWORD>() as DWORD) && Err == ERROR_SUCCESS {
+                        Err_ = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, &mut *Type as *mut DWORD, (pBigData).cast(), core::ptr::addr_of_mut!(cb))) as DWORD;
+                        if Offset < cb / (core::mem::size_of::<DWORD>() as DWORD) && Err_ == ERROR_SUCCESS {
                             *(Data as PDWORD) = *pBigData.add(Offset as usize);
                         } else {
                             *(Data as PDWORD) = 0; // Value not present or offset too large
@@ -380,10 +380,10 @@ impl CRegTreeOptions {
                     }
                 }
             } else {
-                Err = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, &mut *Type as *mut DWORD, (Data).cast(), &mut *Size as *mut DWORD)) as DWORD;
+                Err_ = (SHRegGetValueW(hValueKey, core::ptr::null_mut(), Name.as_ptr(), (SRRF_RT_ANY) as SRRF, &mut *Type as *mut DWORD, (Data).cast(), &mut *Size as *mut DWORD)) as DWORD;
             }
 
-            hr = HRESULT_FROM_WIN32!(Err);
+            hr = HRESULT_FROM_WIN32!(Err_);
             if HasMask != 0 && hr >= 0 {
                 *(Data as PDWORD) &= Mask;
             }
@@ -399,7 +399,7 @@ impl CRegTreeOptions {
         let mut CheckType: DWORD = 0;
         let mut CurrSize: DWORD = 0;
         let mut CheckSize: DWORD = 0;
-        let mut Err: DWORD = 0;
+        let mut Err_: DWORD = 0;
         let mut Checked: DWORD = 0;
 
         if hKey == HKEY_GRAYED {
@@ -407,7 +407,7 @@ impl CRegTreeOptions {
         }
 
         CheckSize = core::mem::size_of_val(&CheckData) as DWORD;
-        Err = (SHRegGetValueW(
+        Err_ = (SHRegGetValueW(
             hKey,
             core::ptr::null_mut(),
             CPP_COM_WSTR_3B8D9027D4AD.as_ptr(),
@@ -416,8 +416,8 @@ impl CRegTreeOptions {
             (CheckData.as_mut_ptr()).cast(),
             core::ptr::addr_of_mut!(CheckSize),
         )) as DWORD;
-        if Err != 0 {
-            return HRESULT_FROM_WIN32!(Err);
+        if Err_ != 0 {
+            return HRESULT_FROM_WIN32!(Err_);
         }
 
         let mut hr: HRESULT = E_FAIL;
@@ -468,11 +468,11 @@ impl CRegTreeOptions {
         let mut Size: DWORD = core::mem::size_of::<[u8; (MAXVALUEDATA as _)]>() as DWORD;
         *(Data.as_mut_ptr() as PDWORD) = Checked as DWORD;
         let Name: LPCWSTR = if Checked != 0 { CPP_COM_WSTR_3B8D9027D4AD.as_ptr() } else { CPP_COM_WSTR_2EBFA56F72F4.as_ptr() };
-        let mut Err: DWORD = (SHRegGetValueW(hKey, core::ptr::null_mut(), Name, (SRRF_RT_ANY) as SRRF, core::ptr::addr_of_mut!(Type), (Data.as_mut_ptr()).cast(), core::ptr::addr_of_mut!(Size))) as DWORD;
-        if Err == ERROR_FILE_NOT_FOUND {
-            Err = ERROR_SUCCESS;
+        let mut Err_: DWORD = (SHRegGetValueW(hKey, core::ptr::null_mut(), Name, (SRRF_RT_ANY) as SRRF, core::ptr::addr_of_mut!(Type), (Data.as_mut_ptr()).cast(), core::ptr::addr_of_mut!(Size))) as DWORD;
+        if Err_ == ERROR_FILE_NOT_FOUND {
+            Err_ = ERROR_SUCCESS;
         }
-        return if Err != 0 { HRESULT_FROM_WIN32!(Err) } else { (*this_).GetSetState(hKey, &mut Type, Data.as_mut_ptr(), &mut Size, (TRUE) as BOOL) };
+        return if Err_ != 0 { HRESULT_FROM_WIN32!(Err_) } else { (*this_).GetSetState(hKey, &mut Type, Data.as_mut_ptr(), &mut Size, (TRUE) as BOOL) };
     }
     pub unsafe fn WalkTree__0(&mut self, Command: WALK_TREE_CMD, hTree: HWND, hTI: HTREEITEM) {
         let this_: *mut Self = self;
@@ -558,7 +558,7 @@ impl CRegTreeOptions {
         let mut tvi: TVITEM = core::mem::zeroed();
         tvi.mask = TVIF_PARAM | TVIF_IMAGE | TVIF_SELECTEDIMAGE;
         tvi.hItem = hTI;
-        if tvi.hItem.is_null() || TreeView_GetItem!((*this_).m_hTree, &mut tvi) == 0 {
+        if tvi.hItem.is_null() || TreeView_GetItem!((*this_).m_hTree, core::ptr::addr_of_mut!(tvi)) == 0 {
             return E_INVALIDARG;
         }
 
@@ -574,10 +574,10 @@ impl CRegTreeOptions {
                 // Turn off everyone in this group
                 tvi.hItem = hRadio;
                 tvi.mask = TVIF_IMAGE | TVIF_SELECTEDIMAGE;
-                if TreeView_GetItem!((*this_).m_hTree, &mut tvi) != 0 && tvi.iImage == STATE_RADIOON && hRadio != hTI {
+                if TreeView_GetItem!((*this_).m_hTree, core::ptr::addr_of_mut!(tvi)) != 0 && tvi.iImage == STATE_RADIOON && hRadio != hTI {
                     tvi.iImage ^= 1;
                     tvi.iSelectedImage = tvi.iImage;
-                    TreeView_SetItem!((*this_).m_hTree, &mut tvi);
+                    TreeView_SetItem!((*this_).m_hTree, core::ptr::addr_of_mut!(tvi));
                 }
                 hRadio = TreeView_GetNextSibling!((*this_).m_hTree, hRadio);
             }
@@ -587,11 +587,11 @@ impl CRegTreeOptions {
         tvi.mask = TVIF_IMAGE | TVIF_SELECTEDIMAGE;
         tvi.hItem = hTI;
         tvi.iSelectedImage = tvi.iImage;
-        TreeView_SetItem!((*this_).m_hTree, &mut tvi);
+        TreeView_SetItem!((*this_).m_hTree, core::ptr::addr_of_mut!(tvi));
         return S_OK;
     }
     pub unsafe fn ShowHelp(&mut self, hTI: HTREEITEM,
-        Unknown: u32,
+        _Unknown: u32,
     ) -> HRESULT {
         let this_: *mut Self = self;
         E_NOTIMPL

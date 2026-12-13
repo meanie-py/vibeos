@@ -103,7 +103,7 @@ pub unsafe extern "system" fn DllMain(hInstance: HINSTANCE, dwReason: DWORD, fIm
     __cxx_global_init();
 
     if dwReason == DLL_PROCESS_ATTACH {
-        (*core::ptr::addr_of_mut!(gModule)).Init((ObjectMap).as_ptr(), hInstance, core::ptr::null_mut());
+        (*core::ptr::addr_of_mut!(gModule)).Init((ObjectMap).as_ptr(), hInstance, core::ptr::null_mut::<GUID>());
         DisableThreadLibraryCalls((hInstance).cast());
     } else if dwReason == DLL_PROCESS_DETACH {
         (*core::ptr::addr_of_mut!(gModule)).Term();

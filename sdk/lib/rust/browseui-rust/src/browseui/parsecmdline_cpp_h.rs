@@ -209,7 +209,7 @@ unsafe extern "C" fn _GetDocumentsPidl() -> LPITEMIDLIST {
         return core::ptr::null_mut();
     }
 
-    if ((*ppshf.Get()).ParseDisplayName(core::ptr::null_mut(), core::ptr::null_mut(), guid, core::ptr::null_mut(), core::ptr::addr_of_mut!(pidl), core::ptr::null_mut())) < 0 {
+    if ((*ppshf.Get()).ParseDisplayName(core::ptr::null_mut(), core::ptr::null_mut(), guid as *mut u16, core::ptr::null_mut(), core::ptr::addr_of_mut!(pidl), core::ptr::null_mut())) < 0 {
         return core::ptr::null_mut();
     }
 

@@ -52,10 +52,11 @@ impl CAddressEditBox {
         let this_: *mut Self = self;
         (*this_).__base0.__ctor_0(core::ptr::null_mut());
         (*this_).__init_vtables();
-        (*this_).fCombobox = WC_COMBOBOXEXW;
-        let _ = &mut (*this_).__base3;
-        (*this_).fEditWindow = WC_EDITW;
-        let _ = &mut (*this_).__base3;
+        // `fCombobox(WC_COMBOBOXEXW, this), fEditWindow(WC_EDITW, this)`: contained windows
+        // routed to this object's message map (id 0). Written in place: the struct is zeroed
+        // storage, and atl_rust's CContainedWindow has no destructor to run on it.
+        core::ptr::write(core::ptr::addr_of_mut!((*this_).fCombobox), CContainedWindow::new(WC_COMBOBOXEXW.as_ptr(), this_, 0));
+        core::ptr::write(core::ptr::addr_of_mut!((*this_).fEditWindow), CContainedWindow::new(WC_EDITW.as_ptr(), this_, 0));
         (*this_).fSite = CComPtr::null();
     }
     pub unsafe fn PopulateComboBox(&mut self, pidlCurrent: LPITEMIDLIST) {
@@ -236,7 +237,7 @@ impl CAddressEditBox {
             return E_FAIL;
         }
 
-        ShellMessageBoxW(_AtlBaseModule.GetResourceInstance(), (*this_).fCombobox.m_hWnd, MAKEINTRESOURCEW!(IDS_PARSE_ADDR_ERR_TEXT), MAKEINTRESOURCEW!(IDS_PARSE_ADDR_ERR_TITLE), MB_OK | MB_ICONERROR, input.Get());
+        ShellMessageBoxW(_AtlBaseModule.GetResourceInstance(), (&(*this_).fCombobox).m_hWnd, MAKEINTRESOURCEW!(IDS_PARSE_ADDR_ERR_TEXT), MAKEINTRESOURCEW!(IDS_PARSE_ADDR_ERR_TITLE), MB_OK | MB_ICONERROR, input.Get());
 
         return hRet;
     }
@@ -286,7 +287,7 @@ impl CAddressEditBox {
         info.nShow = (SW_SHOWNORMAL as i32);
 
         /* Set current directory */
-        let mut dir: [WCHAR; (MAX_PATH) as _] = CPP_COM_WSTR_96A296D224F2;
+        let mut dir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _]; // L""
         let mut pidl: CComHeapPtr<ITEMIDLIST> = CComHeapPtr::new();
         if (*this_).GetAbsolutePidl(pidl.GetAddressOf()) >= 0 {
             if SHGetPathFromIDListW(pidl.Get(), dir.as_mut_ptr()) != 0
@@ -307,11 +308,11 @@ impl CAddressEditBox {
     pub unsafe fn GetComboBoxText(&mut self, pszText: &mut CComHeapPtr<WCHAR>) -> BOOL {
         let this_: *mut Self = self;
         pszText.Free();
-        let cchMax: INT = (*this_).fCombobox.GetWindowTextLengthW() + core::mem::size_of_val(&UNICODE_NULL);
+        let cchMax: INT = (*this_).fCombobox.GetWindowTextLengthW() + core::mem::size_of_val(&UNICODE_NULL) as INT;
         if pszText.Allocate(cchMax as usize) == 0 {
             return (FALSE) as BOOL;
         }
-        return (*this_).fCombobox.GetWindowTextW__0(pszText, cchMax);
+        return (*this_).fCombobox.GetWindowTextW__0(pszText.op_to_LPWSTR(), cchMax);
     }
     pub unsafe fn RefreshAddress(&mut self) -> HRESULT {
         let this_: *mut Self = self;
@@ -371,7 +372,7 @@ impl CAddressEditBox {
         item.lParam = absolutePIDL.Detach() as LPARAM;
 
         (*this_).fCombobox.SendMessageW__0(
-            CBEM_SETITEM,
+            CBEM_SETITEM as UINT,
             0,
             &mut item as *mut _ as LPARAM,
         ); /* Set it! */
@@ -381,7 +382,7 @@ impl CAddressEditBox {
         let this_: *mut Self = self;
         if pOwner.is_null() {
             let mut browserService: CComPtr<IBrowserService> = CComPtr::new();
-            let hResult: HRESULT = IUnknown_QueryService((*this_).fSite.Get(), &IID_IShellBrowser, browserService.GetAddressOf() as *mut *mut core::ffi::c_void);
+            let hResult: HRESULT = IUnknown_QueryService((*this_).fSite.Get(), &SID_SShellBrowser, &IID_IBrowserService, browserService.GetAddressOf() as *mut *mut core::ffi::c_void);
             if hResult >= 0 {
                 AtlUnadvise(browserService.Get() as *mut IUnknown, &DIID_DWebBrowserEvents, (*this_).fAdviseCookie);
             }
@@ -410,7 +411,7 @@ impl CAddressEditBox {
         (*this_).fSite.assign(param18);
         (*this_).hComboBoxEx = comboboxEx;
 
-        SHAutoComplete((*this_).fEditWindow.m_hWnd, SHACF_FILESYSTEM | SHACF_URLALL | SHACF_USETAB);
+        SHAutoComplete((&(*this_).fEditWindow).m_hWnd, SHACF_FILESYSTEM | SHACF_URLALL | SHACF_USETAB);
 
         // take advice to watch events
         let mut hResult: HRESULT = IUnknown_QueryService(param18, &IID_IShellBrowser, &IID_IBrowserService, browserService.GetAddressOf() as *mut *mut core::ffi::c_void);
@@ -619,6 +620,7 @@ impl CAddressEditBox {
         let mut pisb: CComPtr<IShellBrowser> = CComPtr::new();
         hr = IUnknown_QueryService(
             (*this_).fSite.Get() as *mut IUnknown,
+            &SID_SShellBrowser,
             &IID_IShellBrowser,
             pisb.GetAddressOf() as *mut *mut core::ffi::c_void,
         );
@@ -666,6 +668,7 @@ impl CAddressEditBox {
         let mut sf: CComPtr<IShellFolder> = CComPtr::new();
         hr = SHBindToParent(
             (*this_).m_pidlLastParsed.as_ptr(),
+            &IID_IShellFolder,
             sf.GetAddressOf() as *mut *mut core::ffi::c_void,
             core::ptr::addr_of_mut!(pidlChild),
         );
@@ -731,10 +734,10 @@ impl CAddressEditBox {
     }
     pub unsafe fn IsWindowOwner(&mut self, hWnd: HWND) -> HRESULT {
         let this_: *mut Self = self;
-        if (*this_).fCombobox.m_hWnd == hWnd {
+        if (&(*this_).fCombobox).m_hWnd == hWnd {
             return S_OK;
         }
-        if (*this_).fEditWindow.m_hWnd == hWnd {
+        if (&(*this_).fEditWindow).m_hWnd == hWnd {
             return S_OK;
         }
         return S_FALSE;

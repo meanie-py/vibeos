@@ -82,14 +82,14 @@ impl CACLMulti {
         let mut i: INT;
 
         i = 0;
-        while i < (*this_).fObjectCount {
+        'outer: while i < (*this_).fObjectCount {
             'body: {
                 if (*(*this_).fObjects.offset(i as isize)).pACL.is_null() {
                     break 'body;
                 }
                 res = (*(*(*this_).fObjects.offset(i as isize)).pACL).Expand(wstr);
                 if res == S_OK {
-                    break;
+                    break 'outer;
                 }
             }
             i += 1;

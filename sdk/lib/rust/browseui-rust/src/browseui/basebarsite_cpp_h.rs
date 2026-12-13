@@ -59,7 +59,7 @@ use core::ffi::c_void;
 
 #[no_mangle]
 pub unsafe extern "C" fn CBaseBarSite_CreateInstance(riid: &IID, ppv: *mut *mut core::ffi::c_void, bVertical: BOOL) -> HRESULT {
-    return ShellObjectCreatorInit!(CBaseBarSite, [bVertical, riid], riid, ppv);
+    return ShellObjectCreatorInit!(CBaseBarSite, [bVertical], riid, ppv);
 }
 
 impl CBaseBarSite {
@@ -126,7 +126,7 @@ impl CBaseBarSite {
             return hResult;
         }
 
-        ATLTRY(newInfo = CBarInfo__new_0());
+        newInfo = CBarInfo__new_0(); // ATLTRY: no C++ exceptions to catch here
         if newInfo.is_null() {
             return E_OUTOFMEMORY;
         }
@@ -167,7 +167,7 @@ impl CBaseBarSite {
         bandInfo.cyIntegral = 1;
         bandInfo.cxIdeal = 0; //deskBandInfo.ptActual.x;
         bandInfo.lParam = newInfo as LPARAM;
-        (*this_).__base0.SendMessageW__0(RB_INSERTBANDW, -1, core::ptr::addr_of_mut!(bandInfo) as LPARAM);
+        (*this_).__base0.SendMessageW__0(RB_INSERTBANDW, (-1isize) as WPARAM, core::ptr::addr_of_mut!(bandInfo) as LPARAM);
         hResult = (*this_).ShowBand((*newInfo).fBandID);
         //fCurrentActiveBar = newInfo;
         return hResult;
@@ -191,7 +191,7 @@ impl CBaseBarSite {
             return S_OK;
         }
 
-        return IUnknown_UIActivateIO((*(*this_).fCurrentActiveBar).fTheBar, fActivate, lpMsg);
+        return IUnknown_UIActivateIO(((*(*this_).fCurrentActiveBar).fTheBar).Get(), fActivate, lpMsg);
     }
     pub unsafe fn HasFocusIO(&mut self) -> HRESULT {
         let this_: *mut Self = self;
@@ -199,7 +199,7 @@ impl CBaseBarSite {
             return S_FALSE;
         }
 
-        return IUnknown_HasFocusIO((*(*this_).fCurrentActiveBar).fTheBar);
+        return IUnknown_HasFocusIO(((*(*this_).fCurrentActiveBar).fTheBar).Get());
     }
     pub unsafe fn TranslateAcceleratorIO(&mut self, lpMsg: LPMSG) -> HRESULT {
         let this_: *mut Self = self;
@@ -211,18 +211,17 @@ impl CBaseBarSite {
             return S_OK;
         }
 
-        return IUnknown_TranslateAcceleratorIO((*(*this_).fCurrentActiveBar).fTheBar, lpMsg);
+        return IUnknown_TranslateAcceleratorIO(((*(*this_).fCurrentActiveBar).fTheBar).Get(), lpMsg);
     }
     pub unsafe fn QueryService(&mut self, guidService: &GUID, riid: &IID, ppvObject: *mut *mut core::ffi::c_void) -> HRESULT {
         let this_: *mut Self = self;
-        let IID_IServiceProvider: GUID = GUID { Data1: 0x6d5140c1, Data2: 0x7436, Data3: 0x11ce, Data4: [0x80, 0x34, 0x00, 0xaa, 0x00, 0x60, 0x09, 0xfa] }; // IID_IServiceProvider
         let mut serviceProvider: CComPtr<IServiceProvider> = CComPtr::new();
         let mut hResult: HRESULT = 0;
 
         if (*this_).fDeskBarSite.is_null() {
             return E_FAIL;
         }
-        hResult = (*(*this_).fDeskBarSite.Get()).QueryInterface(&IID_IServiceProvider_local, serviceProvider.GetAddressOf() as *mut *mut core::ffi::c_void);
+        hResult = (*(*this_).fDeskBarSite.Get()).QueryInterface(&IID_IServiceProvider, serviceProvider.GetAddressOf() as *mut *mut core::ffi::c_void);
         if FAILED_UNEXPECTEDLY!(hResult) {
             return hResult;
         }
@@ -244,11 +243,11 @@ impl CBaseBarSite {
             notifyHeader = lParam as *mut NMHDR;
             if (*notifyHeader).hwndFrom == ((*this_).__base0.m_hWnd).cast() {
                 match ((*notifyHeader).code) as i32 {
-                    RBN_AUTOSIZE => {
+                    __c if __c == RBN_AUTOSIZE as _ => {
                         // For now, don't notify basebar we tried to resize ourselves, we don't
                         // get correct values at the moment.
                     }
-                    NM_CUSTOMDRAW => {
+                    __c if __c == NM_CUSTOMDRAW as _ => {
                         result = (*this_).OnCustomDraw(lParam as LPNMCUSTOMDRAW);
                         if !theResult.is_null() {
                             *theResult = result;
@@ -260,7 +259,7 @@ impl CBaseBarSite {
             }
         }
         if !(*this_).fCurrentActiveBar.is_null() {
-            hResult = (*(*(*this_).fCurrentActiveBar).fTheBar).QueryInterface(
+            hResult = (*(*(*this_).fCurrentActiveBar).fTheBar.Get()).QueryInterface(
                 &IID_IWinEventHandler,
                 winEventHandler.GetAddressOf() as *mut *mut core::ffi::c_void,
             );
@@ -277,7 +276,7 @@ impl CBaseBarSite {
     }
     pub unsafe fn OnFocusChangeIS(&mut self, punkObj: *mut IUnknown, fSetFocus: BOOL) -> HRESULT {
         let this_: *mut Self = self;
-        return IUnknown_OnFocusChangeIS((*this_).fDeskBarSite, punkObj, fSetFocus);
+        return IUnknown_OnFocusChangeIS(((*this_).fDeskBarSite).Get(), punkObj, fSetFocus);
     }
     pub unsafe fn SetDeskBarSite(&mut self, punkSite: *mut IUnknown) -> HRESULT {
         let this_: *mut Self = self;

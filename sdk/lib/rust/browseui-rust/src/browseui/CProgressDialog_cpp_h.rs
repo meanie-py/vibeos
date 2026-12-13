@@ -42,7 +42,7 @@ unsafe extern "C" fn load_string(buffer: *mut LPWSTR, hInstance: HINSTANCE, uiRe
 unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) -> INT_PTR {
     let mut This: *mut CProgressDialog = GetWindowLongPtrW(hwnd, DWLP_USER) as *mut CProgressDialog;
 
-    match (msg) as i32 {
+    match msg {
         WM_INITDIALOG => {
             let params: *mut create_params = lParam as *mut create_params;
 
@@ -69,13 +69,13 @@ unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lPa
             (*This).dwUpdate = 0;
             (*This).isCancelled = (FALSE as i32);
 
-            SetTimer(hwnd, ID_3SECONDS, 3 * 1000, None);
+            SetTimer(hwnd, ID_3SECONDS as UINT_PTR, 3 * 1000, None);
 
             SetEvent((*params).hEvent);
             return (TRUE) as INT_PTR;
         }
 
-        WM_DLG_UPDATE => {
+        __c if __c == WM_DLG_UPDATE as UINT => {
             EnterCriticalSection(core::ptr::addr_of_mut!((*This).cs));
             (*This).update_dialog((*This).dwUpdate);
             (*This).dwUpdate = 0;
@@ -83,10 +83,10 @@ unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lPa
             return (TRUE) as INT_PTR;
         }
 
-        WM_DLG_DESTROY => {
+        __c if __c == WM_DLG_DESTROY as UINT => {
             DestroyWindow(hwnd);
             PostThreadMessageW(GetCurrentThreadId(), WM_NULL, 0, 0); /* wake up the GetMessage */
-            KillTimer(hwnd, ID_3SECONDS);
+            KillTimer(hwnd, ID_3SECONDS as UINT_PTR);
 
             return (TRUE) as INT_PTR;
         }
@@ -125,7 +125,7 @@ unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: UINT, wParam: WPARAM, lPa
                 // A guess for time remaining based on the start time and current position
                 let timeLeftI: DWORD = (((runDiff as f64) * ((sizeLeft as f64)) / (((*This).progressClock[(*This).clockHand as usize].ullMark as f64))) as DWORD);
 
-                StrFromTimeIntervalW((*This).lines[2 as usize], 128, (timeLeftD as f64) * 0.3 + (timeLeftI as f64) * 0.7, 2);
+                StrFromTimeIntervalW((*This).lines[2 as usize], 128, ((timeLeftD as f64) * 0.3 + (timeLeftI as f64) * 0.7) as DWORD, 2);
                 (*This).update_dialog((UPDATE_LINE1 << 2) as DWORD);
             }
             LeaveCriticalSection(core::ptr::addr_of_mut!((*This).cs));
@@ -148,7 +148,7 @@ unsafe extern "system" fn dialog_thread(lpParameter: LPVOID) -> DWORD {
     hwnd = CreateDialogParamW(_AtlBaseModule.GetResourceInstance(),
                               MAKEINTRESOURCEW!(IDD_PROGRESS_DLG),
                               (*params).hwndParent,
-                              dialog_proc,
+                              Some(core::mem::transmute(dialog_proc as unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> INT_PTR)),
                              (params as LPARAM));
 
     while GetMessageW(core::ptr::addr_of_mut!(msg), core::ptr::null_mut(), 0, 0) > 0

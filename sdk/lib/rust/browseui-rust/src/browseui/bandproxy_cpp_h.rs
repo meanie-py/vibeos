@@ -26,7 +26,7 @@ impl CBandProxy {
         if browser.is_null() {
             return E_POINTER;
         }
-        hResult = IUnknown_QueryService((*this_).fSite.Get(), &IID_IWebBrowserApp, &mut webBrowser as *mut *mut IWebBrowser2 as *mut *mut core::ffi::c_void);
+        hResult = IUnknown_QueryService((*this_).fSite.Get(), &SID_IWebBrowserApp, &IID_IWebBrowser2, &mut webBrowser as *mut *mut IWebBrowser2 as *mut *mut core::ffi::c_void);
         if FAILED_UNEXPECTEDLY!(hResult) {
             return hResult;
         }
@@ -68,8 +68,8 @@ impl CBandProxy {
         let mut webBrowserUnknown: CComPtr<IUnknown> = CComPtr::new();
         let mut webBrowser: CComPtr<IWebBrowser2> = CComPtr::new();
         let mut browserWindow: HWND = core::ptr::null_mut();
-        let mut args: CComVariant = CComVariant__zeroed();
-        let mut emptyVariant: CComVariant = CComVariant__zeroed();
+        let mut args: CComVariant = CComVariant::new();
+        let mut emptyVariant: CComVariant = CComVariant::new();
         let mut arraySize: u32;
         let mut hResult: HRESULT;
 
@@ -103,26 +103,27 @@ impl CBandProxy {
             }
         }
         arraySize = ILGetSize(pidl);
-        *V_VT!(core::ptr::addr_of_mut!(args)) = VT_ARRAY | (VT_UI1 as u16);
-        *V_ARRAY!(core::ptr::addr_of_mut!(args)) = SafeArrayCreateVector(
+        let pArgs: *mut VARIANT = args.as_mut_ptr() as *mut VARIANT;
+        V_VT!(pArgs) = VT_ARRAY | (VT_UI1 as u16);
+        V_ARRAY!(pArgs) = SafeArrayCreateVector(
             (VT_UI1) as VARTYPE,
             0,
             arraySize,
         );
-        if *V_ARRAY!(core::ptr::addr_of_mut!(args)) == core::ptr::null_mut() {
+        if V_ARRAY!(pArgs).is_null() {
             return E_OUTOFMEMORY;
         }
         memcpy(
-            (*(*V_ARRAY!(core::ptr::addr_of_mut!(args)))).pvData,
+            (*V_ARRAY!(pArgs)).pvData,
             pidl as *const core::ffi::c_void,
             arraySize as usize,
         );
         hResult = (*webBrowser.Get()).Navigate2(
-            core::ptr::addr_of_mut!(args),
-            core::ptr::addr_of_mut!(emptyVariant),
-            core::ptr::addr_of_mut!(emptyVariant),
-            core::ptr::addr_of_mut!(emptyVariant),
-            core::ptr::addr_of_mut!(emptyVariant),
+            pArgs,
+            emptyVariant.as_mut_ptr() as *mut VARIANT,
+            emptyVariant.as_mut_ptr() as *mut VARIANT,
+            emptyVariant.as_mut_ptr() as *mut VARIANT,
+            emptyVariant.as_mut_ptr() as *mut VARIANT,
         );
         if FAILED_UNEXPECTEDLY!(hResult) {
             return hResult;

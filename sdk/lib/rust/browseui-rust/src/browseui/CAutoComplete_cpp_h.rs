@@ -105,7 +105,7 @@ pub static mut s_hWatchWnd: HWND = core::ptr::null_mut();
 
 unsafe fn DropPrefix(str: &CStringW, strBody: &mut CStringW) -> BOOL {
     let mut iPrefix: usize = 0;
-    while iPrefix < _countof!(s_prefixes) {
+    while iPrefix < _countof!(s_prefixes) as usize {
         let psz: LPCWSTR = s_prefixes[iPrefix].psz;
         let cch: INT = s_prefixes[iPrefix].cch;
         if StrCmpNIW(str.GetString(), psz, cch) == 0 {
@@ -150,7 +150,7 @@ unsafe extern "system" fn MouseProc(nCode: INT, wParam: WPARAM, lParam: LPARAM) 
            wParam == (WM_NCMBUTTONDOWN as WPARAM) || wParam == (WM_NCMBUTTONUP as WPARAM)
         {
             GetWindowRect(s_hWatchWnd, core::ptr::addr_of_mut!(rc));
-            if PtInRect(core::ptr::addr_of_mut!(rc), ((*pMouseHook).pt).cast()) == 0 { // outside of s_hWatchWnd?
+            if PtInRect(core::ptr::addr_of_mut!(rc), core::mem::transmute((*pMouseHook).pt)) == 0 { // outside of s_hWatchWnd?
                 ShowWindowAsync(s_hWatchWnd, (SW_HIDE as i32)); // hide it
             }
         }
@@ -161,20 +161,20 @@ unsafe extern "system" fn MouseProc(nCode: INT, wParam: WPARAM, lParam: LPARAM) 
 unsafe fn compare1(str1: *const CStringW, str2: *const CStringW) -> INT {
     let mut s1 = CStringW::new();
     let mut s2 = CStringW::new();
-    DropPrefix(str1, &mut s1);
-    DropPrefix(str2, &mut s2);
+    DropPrefix(&*str1, &mut s1);
+    DropPrefix(&*str2, &mut s2);
     return s1.CompareNoCase(s2.GetString());
 }
 
 unsafe extern "C" fn pivot(list: *mut list_t, i: INT, j: INT) -> INT {
     let mut k: INT = i + 1;
-    while k <= j && compare1(core::ptr::addr_of!((*list)[i as usize]), core::ptr::addr_of!((*list)[k as usize])) == 0 {
+    while k <= j && compare1(core::ptr::addr_of!((&(*list))[i as usize]), core::ptr::addr_of!((&(*list))[k as usize])) == 0 {
         k += 1;
     }
     if k > j {
         return -1;
     }
-    if compare1(core::ptr::addr_of!((*list)[i as usize]), core::ptr::addr_of!((*list)[k as usize])) >= 0 {
+    if compare1(core::ptr::addr_of!((&(*list))[i as usize]), core::ptr::addr_of!((&(*list))[k as usize])) >= 0 {
         return i;
     }
     return k;
@@ -212,8 +212,8 @@ unsafe extern "C" fn quicksort(list: *mut list_t, i: INT, j: INT) {
     if p == -1 {
         return;
     }
-    let x: *const CStringW = core::ptr::addr_of!((*list)[p as usize]);
-    let k: INT = partition(list, i, j, x);
+    let x: *const CStringW = core::ptr::addr_of!((&(*list))[p as usize]);
+    let k: INT = partition(&mut *list, i, j, &*x);
     quicksort(list, i, k - 1);
     quicksort(list, k, j);
 }
@@ -237,9 +237,9 @@ unsafe extern "C" fn DoUnique(list: *mut list_t) -> INT {
         if first == last {
             break;
         }
-        if compare1(&(*list)[result as usize], &(*list)[first as usize]) != 0 {
+        if compare1(&(&(*list))[result as usize], &(&(*list))[first as usize]) != 0 {
             result += 1;
-            (*list)[result as usize] = (*list)[first as usize].clone();
+            (&mut (*list))[result as usize] = (&(*list))[first as usize].clone();
         }
     }
     result += 1;
@@ -648,7 +648,7 @@ impl CAutoComplete {
         ATLASSERT!((*this_).__base2.m_hWnd == core::ptr::null_mut());
         let dwStyle: DWORD = WS_POPUP | /*WS_VISIBLE |*/ WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_BORDER;
         let dwExStyle: DWORD = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOPARENTNOTIFY;
-        (*this_).Create(core::ptr::null_mut(), _U_RECT(core::ptr::null_mut()), core::ptr::null_mut(), dwStyle, dwExStyle, 0);
+        (*this_).Create(core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), dwStyle, dwExStyle, 0);
 
         return (*this_).__base2.m_hWnd;
     }
@@ -971,16 +971,16 @@ impl CAutoComplete {
                     }
                     __c if __c == VK_TAB as _ => {
                         if (*this_).__base2.IsWindowVisible() != 0 && (*this_).UseTab() != 0 {
-                            ret |= DLGC_WANTALLKEYS; // we want all keys to manipulate the list
+                            ret |= DLGC_WANTALLKEYS as LRESULT; // we want all keys to manipulate the list
                         }
                     }
                     __c if __c == VK_ESCAPE as _ => {
                         if (*this_).__base2.IsWindowVisible() != 0 {
-                            ret |= DLGC_WANTALLKEYS; // we want all keys to manipulate the list
+                            ret |= DLGC_WANTALLKEYS as LRESULT; // we want all keys to manipulate the list
                         }
                     }
                     _ => {
-                        ret |= DLGC_WANTALLKEYS; // we want all keys to manipulate the list
+                        ret |= DLGC_WANTALLKEYS as LRESULT; // we want all keys to manipulate the list
                     }
                 }
                 return ret;
@@ -1131,7 +1131,7 @@ impl CAutoComplete {
                 break 'sw;
             }
         }
-        return FALSE; // default
+        return FALSE as BOOL; // default
     }
     pub unsafe fn OnListSelChange(&mut self) {
         let this_: *mut Self = self;
@@ -1499,7 +1499,7 @@ impl CAutoComplete {
         let mut y: INT = rcEdit.bottom;
 
         // get list extent
-        let mut rcMon: RECT = (mi.rcMonitor).cast();
+        let mut rcMon: RECT = core::mem::transmute(mi.rcMonitor);
         let mut cx: INT = rcEdit.right - rcEdit.left;
         let mut cy: INT = cItems * cyItem;
         let mut bLongList: BOOL = (FALSE) as BOOL;
@@ -1588,8 +1588,8 @@ impl CAutoComplete {
             }
 
             let strTarget: *const CStringW = (*innerList).GetAt(iItem) as *const CStringW;
-            if DoesMatch(strTarget, strText) != 0 {
-                (*outerList).Add((*strTarget).clone_ref());
+            if DoesMatch(&*strTarget, &*strText) != 0 {
+                (*outerList).Add((*strTarget).clone());
 
                 if (*outerList).GetSize() >= MAX_ITEM_COUNT {
                     break;
@@ -1675,7 +1675,7 @@ impl CAutoComplete {
         }
 
         // item rectangle
-        let mut rcItem: RECT = ((*pDraw).rcItem).cast();
+        let mut rcItem: RECT = core::mem::transmute((*pDraw).rcItem);
 
         // get info
         let iItem: UINT = (*pDraw).itemID; // the index of item
@@ -1767,13 +1767,13 @@ impl CAutoComplete {
         ATLASSERT!(!pnmh.is_null());
 
         'sw: {
-            match ((*pnmh).code) as i32 {
-                NM_DBLCLK => {
+            match (*pnmh).code {
+                __c if __c == NM_DBLCLK as u32 => {
                     // double-clicked
                     (*this_).HideDropDown();
                     break 'sw;
                 }
-                NM_HOVER => {
+                __c if __c == NM_HOVER as u32 => {
                     // mouse is hovering
                     let mut pt: POINT = core::mem::zeroed();
                     GetCursorPos((core::ptr::addr_of_mut!(pt)).cast()); // get cursor position in screen coordinates
@@ -1786,7 +1786,7 @@ impl CAutoComplete {
                     }
                     return (TRUE) as LRESULT; // eat
                 }
-                LVN_GETDISPINFOA => {
+                __c if __c == LVN_GETDISPINFOA as u32 => {
                     // for user's information only
                     if (*pnmh).hwndFrom != ((*this_).m_hwndList.op_to_HWND()).cast() {
                         break 'sw;
@@ -1805,7 +1805,7 @@ impl CAutoComplete {
                     }
                     break 'sw;
                 }
-                LVN_GETDISPINFOW => {
+                __c if __c == LVN_GETDISPINFOW as u32 => {
                     // for user's information only
                     if (*pnmh).hwndFrom != ((*this_).m_hwndList.op_to_HWND()).cast() {
                         break 'sw;
@@ -1824,7 +1824,7 @@ impl CAutoComplete {
                     }
                     break 'sw;
                 }
-                LVN_HOTTRACK => {
+                __c if __c == LVN_HOTTRACK as u32 => {
                     // enabled by LVS_EX_TRACKSELECT
                     let pListView: LPNMLISTVIEW = pnmh as LPNMLISTVIEW;
                     let iItem: INT = (*pListView).iItem;
@@ -1833,7 +1833,7 @@ impl CAutoComplete {
                     (*this_).m_hwndList.__base0.EnsureVisible(iItem, (FALSE) as BOOL);
                     return (TRUE) as LRESULT;
                 }
-                LVN_ITEMACTIVATE => {
+                __c if __c == LVN_ITEMACTIVATE as u32 => {
                     // enabled by LVS_EX_ONECLICKACTIVATE
                     let pItemActivate: LPNMITEMACTIVATE = pnmh as LPNMITEMACTIVATE;
                     let iItem: INT = (*pItemActivate).iItem;
@@ -1845,7 +1845,7 @@ impl CAutoComplete {
                     }
                     break 'sw;
                 }
-                LVN_ITEMCHANGED => {
+                __c if __c == LVN_ITEMCHANGED as u32 => {
                     // item info is changed
                     let pListView: LPNMLISTVIEW = pnmh as LPNMLISTVIEW;
                     if (*pListView).uChanged & LVIF_STATE != 0 {
@@ -1867,11 +1867,11 @@ impl CAutoComplete {
     pub unsafe fn OnNCHitTest(&mut self, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
         let mut pt: POINT = POINT { x: GET_X_LPARAM!(lParam), y: GET_Y_LPARAM!(lParam) }; // in screen coordinates
-        (*this_).__base2.ScreenToClient(&mut pt); // into client coordinates
+        (*this_).__base2.ScreenToClient(core::ptr::addr_of_mut!(pt) as _); // into client coordinates
         if (*this_).__base2.ChildWindowFromPoint(pt) == (*this_).m_hwndSizeBox.op_to_HWND() // hit?
         {
             // allow resizing (with cursor shape)
-            return if (*this_).m_bDowner != 0 { HTBOTTOMRIGHT } else { HTTOPRIGHT };
+            return (if (*this_).m_bDowner != 0 { HTBOTTOMRIGHT } else { HTTOPRIGHT }) as LRESULT;
         }
         *bHandled = (FALSE as i32); // do default
         return 0;
@@ -2023,7 +2023,11 @@ impl CAutoComplete {
             return 0;
         }
 
-        let mut pThread: PAC_THREAD = AC_THREAD__new_0(this_, bAppendOK, CStringW::from_ptr(strText.GetString()));
+        // `new AC_THREAD { this, bAppendOK, strText }`: aggregate init, the rest value-initialized.
+        let mut pThread: PAC_THREAD = AC_THREAD__new_0();
+        (*pThread).m_pThis = this_;
+        (*pThread).m_bAppendOK = bAppendOK;
+        (*pThread).m_strText = CStringW::from_ptr(strText.GetString());
 
         // if previous text was empty
         if (*this_).m_strText.IsEmpty()

@@ -195,7 +195,7 @@ impl CBrandBand {
 
         // create worker window in parent window
         hwnd = SHCreateWorkerWindowW(
-            0,
+            None,
             parentWindow,
             0,
             WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,

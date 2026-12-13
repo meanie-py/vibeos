@@ -123,7 +123,7 @@ impl CACLCustomMRU {
             if t == 0 {
                 break;
             }
-            let _ = (*this_).m_MRUData.Add(CStringW());
+            let _ = (*this_).m_MRUData.Add(CStringW::new());
         }
 
         let mut MRUList: [u16; 40] = [0u16; 40];
@@ -169,7 +169,7 @@ impl CACLCustomMRU {
                     );
                     if Status == (ERROR_SUCCESS as LSTATUS) {
                         (*(*this_).m_MRUData.GetAt(Index)) =
-                            CStringW(Value.as_ptr(), nValueChars);
+                            CStringW::from_ptr_len(Value.as_ptr(), nValueChars as i32);
                     }
                 }
             }

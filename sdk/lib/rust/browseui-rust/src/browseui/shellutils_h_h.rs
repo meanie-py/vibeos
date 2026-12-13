@@ -27,4 +27,12 @@ impl CObjectWithSiteBase {
         }
         return S_OK;
     }
+    pub unsafe fn GetSite(&mut self, riid: &IID, ppvSite: *mut PVOID) -> HRESULT {
+        let this_: *mut Self = self;
+        *ppvSite = core::ptr::null_mut();
+        if (*this_).m_pUnkSite.is_null() {
+            return E_FAIL;
+        }
+        return (*(*this_).m_pUnkSite).QueryInterface(riid, ppvSite);
+    }
 }

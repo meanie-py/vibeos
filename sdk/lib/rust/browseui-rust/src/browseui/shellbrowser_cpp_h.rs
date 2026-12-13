@@ -592,12 +592,6 @@ pub unsafe extern "system" fn AddFolderOptionsPage(thePage: HPROPSHEETPAGE, lPar
 }
 #[no_mangle]
 pub unsafe extern "C" fn IUnknownIsEqual(int1: *mut IUnknown, int2: *mut IUnknown) -> bool {
-    let IID_IUnknown: GUID = GUID {
-        Data1: 0x00000000,
-        Data2: 0x0000,
-        Data3: 0x0000,
-        Data4: [0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
-    };
     let mut int1Retry: CComPtr<IUnknown> = CComPtr::new();
     let mut int2Retry: CComPtr<IUnknown> = CComPtr::new();
     let mut hResult: HRESULT;
@@ -609,14 +603,14 @@ pub unsafe extern "C" fn IUnknownIsEqual(int1: *mut IUnknown, int2: *mut IUnknow
         return false;
     }
     hResult = (*int1).QueryInterface(
-        core::ptr::addr_of!(IID_IUnknown_local),
+        core::ptr::addr_of!(IID_IUnknown),
         int1Retry.GetAddressOf() as *mut *mut core::ffi::c_void,
     );
     if FAILED_UNEXPECTEDLY!(hResult) {
         return false;
     }
     hResult = (*int2).QueryInterface(
-        core::ptr::addr_of!(IID_IUnknown_local),
+        core::ptr::addr_of!(IID_IUnknown),
         int2Retry.GetAddressOf() as *mut *mut core::ffi::c_void,
     );
     if FAILED_UNEXPECTEDLY!(hResult) {
@@ -670,7 +664,7 @@ pub unsafe extern "C" fn CShellBrowser_CreateInstance(riid: &IID, ppv: *mut *mut
 impl CToolbarProxy {
     pub unsafe fn Initialize(&mut self, parent: HWND, explorerToolbar: *mut IUnknown) {
         let this_: *mut Self = self;
-        let myWindow: HWND = SHCreateWorkerWindowW(0, parent, 0, WS_CHILD, core::ptr::null_mut(), 0);
+        let myWindow: HWND = SHCreateWorkerWindowW(None, parent, 0, WS_CHILD, core::ptr::null_mut(), 0);
         if myWindow != core::ptr::null_mut() {
             (*this_).SubclassWindow(myWindow);
             (*this_).__base0.SetWindowPos(core::ptr::null_mut(), -32000, -32000, 0, 0, SWP_NOOWNERZORDER | SWP_NOZORDER);
@@ -747,7 +741,7 @@ impl CShellBrowser {
         let mut hResult: HRESULT = 0;
         let mut clientBar: CComPtr<IUnknown> = CComPtr::new();
 
-        (*this_).__base6._AtlInitialConstruct();
+        (*this_).__base1._AtlInitialConstruct();
 
         (*this_).menuDsa = DSA_Create((core::mem::size_of::<MenuBandInfo>()) as i32, 5);
         if (*this_).menuDsa.is_null() {
@@ -1107,7 +1101,8 @@ impl CShellBrowser {
         }
 
         hResult = IUnknown_QueryService(
-            (*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar,
+            (*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar.Get(),
+            &IID_IBandSite, // SID_IBandSite
             &IID_IBandSite,
             bandSite.GetAddressOf() as *mut *mut core::ffi::c_void,
         );
@@ -1143,7 +1138,7 @@ impl CShellBrowser {
             cache = core::ptr::addr_of_mut!((*this_).fClientBars[CShellBrowser__BIHorizontalBaseBar as usize].clientBar.p);
         }
         if (*cache).is_null() {
-            hResult = CBaseBar_CreateInstance(&IID_IUnknown, newBaseBar.GetAddressOf() as *mut *mut core::ffi::c_void, vertical);
+            hResult = CBaseBar_CreateInstance(&IID_IUnknown, newBaseBar.GetAddressOf() as *mut *mut core::ffi::c_void, vertical as BOOL);
             if FAILED_UNEXPECTEDLY!(hResult) {
                 return hResult;
             }
@@ -1232,11 +1227,11 @@ impl CShellBrowser {
                 if !pdwBandID.is_null() {
                     *pdwBandID = dwBandID;
                 }
-                return TRUE;
+                return TRUE as BOOL;
             }
             i += 1;
         }
-        return FALSE;
+        return FALSE as BOOL;
     }
     pub unsafe fn ShowBand(&mut self, classID: &CLSID, vertical: bool) -> HRESULT {
         let this_: *mut Self = self;
@@ -1438,15 +1433,15 @@ impl CShellBrowser {
         let mut hResult: HRESULT;
 
         hWnd = (*pThis).__base0.m_hWnd;
-        previousMessage = (*pThis).__base6.m_pCurrentMsg;
-        (*pThis).__base6.m_pCurrentMsg = core::ptr::addr_of!(msg);
+        previousMessage = (*pThis).__atl_win.m_pCurrentMsg;
+        (*pThis).__atl_win.m_pCurrentMsg = core::ptr::addr_of!(msg);
 
         /* If the shell browser is initialized, let the menu band preprocess the messages */
         if !(*pThis).fCurrentDirectoryPIDL.is_null() {
             let mut menuBand: CComPtr<IMenuBand> = CComPtr::new();
             hResult = (*pThis).GetMenuBand(&IID_IMenuBand, menuBand.GetAddressOf() as *mut *mut core::ffi::c_void);
             if (hResult >= 0) && !menuBand.is_null() {
-                hResult = (*menuBand.Get()).TranslateMenuMessage(core::ptr::addr_of_mut!(msg), core::ptr::addr_of_mut!(lResult));
+                hResult = (*menuBand.Get()).TranslateMenuMessage(core::ptr::addr_of_mut!(msg.__base0), core::ptr::addr_of_mut!(lResult));
                 if hResult == S_OK {
                     return lResult;
                 }
@@ -1457,24 +1452,24 @@ impl CShellBrowser {
         }
 
         handled = (*pThis).ProcessWindowMessage(hWnd, uMsg, wParam, lParam, core::ptr::addr_of_mut!(lResult), 0);
-        ATLASSERT!((*pThis).__base6.m_pCurrentMsg == core::ptr::addr_of!(msg));
+        ATLASSERT!((*pThis).__atl_win.m_pCurrentMsg == core::ptr::addr_of!(msg));
         if handled == (FALSE as BOOL) {
             if uMsg == WM_NCDESTROY {
-                saveWindowProc = core::mem::transmute::<isize, WNDPROC>(GetWindowLongPtr(hWnd, GWLP_WNDPROC));
-                lResult = (*pThis).__base6.DefWindowProc(uMsg, wParam, lParam);
-                if saveWindowProc == core::mem::transmute::<isize, WNDPROC>(GetWindowLongPtr(hWnd, GWLP_WNDPROC)) {
-                    SetWindowLongPtr(hWnd, GWLP_WNDPROC, core::mem::transmute::<WNDPROC, isize>((*pThis).__base6.m_pfnSuperWindowProc));
+                saveWindowProc = core::mem::transmute::<LONG_PTR, WNDPROC>(GetWindowLongPtrW(hWnd, GWLP_WNDPROC));
+                lResult = (*pThis).DefWindowProc(uMsg, wParam, lParam);
+                if saveWindowProc == core::mem::transmute::<LONG_PTR, WNDPROC>(GetWindowLongPtrW(hWnd, GWLP_WNDPROC)) {
+                    SetWindowLongPtrW(hWnd, GWLP_WNDPROC, core::mem::transmute::<WNDPROC, LONG_PTR>((*pThis).__atl_win.m_pfnSuperWindowProc));
                 }
-                (*pThis).__base6.m_dwState |= WINSTATE_DESTROYED;
+                (*pThis).__atl_win.m_dwState |= WINSTATE_DESTROYED;
             } else {
-                lResult = (*pThis).__base6.DefWindowProc(uMsg, wParam, lParam);
+                lResult = (*pThis).DefWindowProc(uMsg, wParam, lParam);
             }
         }
-        (*pThis).__base6.m_pCurrentMsg = previousMessage;
-        if previousMessage.is_null() && ((*pThis).__base6.m_dwState & WINSTATE_DESTROYED) != 0 {
-            (*pThis).__base6.m_dwState &= !WINSTATE_DESTROYED;
+        (*pThis).__atl_win.m_pCurrentMsg = previousMessage;
+        if previousMessage.is_null() && ((*pThis).__atl_win.m_dwState & WINSTATE_DESTROYED) != 0 {
+            (*pThis).__atl_win.m_dwState &= !WINSTATE_DESTROYED;
             (*pThis).__base0.m_hWnd = core::ptr::null_mut();
-            (*pThis).__base6.OnFinalMessage(hWnd);
+            (*pThis).OnFinalMessage(hWnd);
         }
         return lResult;
     }
@@ -1504,9 +1499,9 @@ impl CShellBrowser {
         while x < 3 {
             let mut hwnd: HWND = (*this_).fClientBars[x as usize].hwnd;
             let borderSpace: RECT = (*this_).fClientBars[x as usize].borderSpace;
-            if hwnd == core::ptr::null_mut() && (*this_).fClientBars[x as usize].clientBar != core::ptr::null_mut() {
+            if hwnd == core::ptr::null_mut() && !(*this_).fClientBars[x as usize].clientBar.Get().is_null() {
                 IUnknown_GetWindow(
-                    (*this_).fClientBars[x as usize].clientBar,
+                    ((*this_).fClientBars[x as usize].clientBar).Get(),
                     core::ptr::addr_of_mut!(hwnd),
                 );
                 (*this_).fClientBars[x as usize].hwnd = hwnd;
@@ -1657,25 +1652,29 @@ impl CShellBrowser {
         if IsEqualCLSID!(core::ptr::addr_of_mut!(*bandID), &CLSID_ChannelsBand as *const CLSID) != false {
             return (TRUE) as BOOL;
         }
-        return FALSE;
+        return FALSE as BOOL;
     }
     pub unsafe fn GetWindowProc__body(&mut self) -> WNDPROC {
         let this_: *mut Self = self;
-        return Some(CShellBrowser::WindowProc);
+        // WNDPROC names ntdll-sys's HWND__, the island another: one ABI, two Rust types.
+        return Some(core::mem::transmute(CShellBrowser::WindowProc as unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT));
     }
     pub unsafe fn FireEvent(&mut self, dispIdMember: DISPID, argCount: i32, arguments: *mut VARIANT) -> HRESULT {
         let this_: *mut Self = self;
         let mut params: DISPPARAMS = core::mem::zeroed();
-        let vec: *mut CComDynamicUnkArray = core::ptr::addr_of_mut!((*this_).__base6.m_vec);
-        let vec2: *mut CComDynamicUnkArray = core::ptr::addr_of_mut!((*this_).__base6.m_vec);
+        // IConnectionPointImpl<CShellBrowser, &DIID_DWebBrowserEvents2>::m_vec is the
+        // MyIConnectionPointImpl<.., &DIID_DWebBrowserEvents2> base (__base14), and the
+        // DWebBrowserEvents one is __base15.
+        let vec: *mut CComDynamicUnkArray = core::ptr::addr_of_mut!((*this_).__base14.m_vec);
+        let vec2: *mut CComDynamicUnkArray = core::ptr::addr_of_mut!((*this_).__base15.m_vec);
         let mut hResult: HRESULT;
 
         params.rgvarg = arguments;
         params.rgdispidNamedArgs = core::ptr::null_mut();
         params.cArgs = argCount as u32;
         params.cNamedArgs = 0;
-        let mut pp: *mut *mut IUnknown = (*vec).begin();
-        while pp < (*vec).end() {
+        let mut pp: *mut *mut IUnknown = ((*vec).begin()) as *mut *mut IUnknown;
+        while pp < ((*vec).end()) as *mut *mut IUnknown {
             if !(*pp).is_null() {
                 let mut theDispatch: CComPtr<IDispatch> = CComPtr::new();
                 hResult = (*(*pp)).QueryInterface(&IID_IDispatch, theDispatch.GetAddressOf() as *mut *mut core::ffi::c_void);
@@ -1685,8 +1684,8 @@ impl CShellBrowser {
             }
             pp = pp.add(1);
         }
-        pp = (*vec2).begin();
-        while pp < (*vec2).end() {
+        pp = ((*vec2).begin()) as *mut *mut IUnknown;
+        while pp < ((*vec2).end()) as *mut *mut IUnknown {
             if !(*pp).is_null() {
                 let mut theDispatch: CComPtr<IDispatch> = CComPtr::new();
                 hResult = (*(*pp)).QueryInterface(&IID_IDispatch, theDispatch.GetAddressOf() as *mut *mut core::ffi::c_void);
@@ -1710,7 +1709,7 @@ impl CShellBrowser {
         V_BSTR!(core::ptr::addr_of_mut!(varArgs)) = tempString.as_ptr();
 
         V_VT!(core::ptr::addr_of_mut!(varArg[0])) = VT_VARIANT | VT_BYREF;
-        *V_VARIANTREF!(core::ptr::addr_of_mut!(varArg[0])) = core::ptr::addr_of_mut!(varArgs);
+        V_VARIANTREF!(core::ptr::addr_of_mut!(varArg[0])) = core::ptr::addr_of_mut!(varArgs);
         V_VT!(core::ptr::addr_of_mut!(varArg[1])) = VT_DISPATCH;
         V_DISPATCH!(core::ptr::addr_of_mut!(varArg[1])) = core::ptr::addr_of_mut!((*this_).__base6) as *mut IDispatch;
 
@@ -1753,7 +1752,7 @@ impl CShellBrowser {
             return hResult;
         }
         hResult = (*travelLog.Get()).GetTravelEntry(
-            static_cast::<*mut IDropTarget>(core::ptr::addr_of_mut!((*this_).__base3)),
+            core::ptr::addr_of_mut!((*this_).__base3) as *mut IUnknown,
             TLOG_BACK,
             unusedEntry.GetAddressOf(),
         );
@@ -1762,7 +1761,7 @@ impl CShellBrowser {
             unusedEntry.Release();
         }
         hResult = (*travelLog.Get()).GetTravelEntry(
-            static_cast::<*mut IDropTarget>(core::ptr::addr_of_mut!((*this_).__base3)),
+            core::ptr::addr_of_mut!((*this_).__base3) as *mut IUnknown,
             (TLOG_FORE as i32),
             unusedEntry.GetAddressOf(),
         );
@@ -1866,7 +1865,7 @@ impl CShellBrowser {
         commandList[4].cmdID = ITID_CUSTOMIZEENABLED;
 
         hResult = IUnknown_QueryStatus(
-            (*this_).fClientBars[(CShellBrowser__BIInternetToolbar) as usize].clientBar,
+            ((*this_).fClientBars[(CShellBrowser__BIInternetToolbar) as usize].clientBar).Get(),
             core::ptr::addr_of!(CGID_PrivCITCommands),
             5,
             commandList.as_mut_ptr(),
@@ -1996,7 +1995,7 @@ impl CShellBrowser {
         let mut cmd: OLECMD = core::mem::zeroed();
         cmd.cmdID = ITId;
         let hr: HRESULT = IUnknown_QueryStatus(
-            (*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar,
+            ((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(),
             core::ptr::addr_of!(CGID_PrivCITCommands),
             1,
             core::ptr::addr_of_mut!(cmd),
@@ -2022,7 +2021,7 @@ impl CShellBrowser {
         let mut title: [u16; (MAX_PATH) as _] = [0u16; (MAX_PATH) as _];
         let mut flags: SHGDNF = SHGDN_FORADDRESSBAR;
 
-        if (*gCabinetState.__base0).fFullPathTitle != 0 {
+        if gCabinetState.__base0.fFullPathTitle() != 0 {
             flags |= SHGDN_FORPARSING;
         }
 
@@ -2096,7 +2095,7 @@ impl CShellBrowser {
         let this_: *mut Self = self;
         let mut x: INT = 0;
         while x < 3 {
-            if IUnknownIsEqual((*this_).fClientBars[x as usize].clientBar, punkObj) {
+            if IUnknownIsEqual(((*this_).fClientBars[x as usize].clientBar).Get(), punkObj) {
                 (*this_).fClientBars[x as usize].borderSpace = *pbw;
                 // if this bar changed size, it cascades and forces all subsequent bars to resize
                 (*this_).RepositionBars();
@@ -2173,7 +2172,7 @@ impl CShellBrowser {
                 match (*prgCmds).cmdID {
                     IDM_GOTO_UPONELEVEL => {
                         (*prgCmds).cmdf = OLECMDF_SUPPORTED;
-                        if !_ILIsDesktop((*this_).fCurrentDirectoryPIDL) {
+                        if _ILIsDesktop((*this_).fCurrentDirectoryPIDL) == 0 {
                             (*prgCmds).cmdf |= OLECMDF_ENABLED;
                         }
                     }
@@ -2219,7 +2218,7 @@ impl CShellBrowser {
                         return E_INVALIDARG;
                     }
 
-                    if IUnknownIsEqual(*V_UNKNOWN!(pvaIn), (*this_).fClientBars[CShellBrowser__BIVerticalBaseBar as usize].clientBar.Get()) != false {
+                    if IUnknownIsEqual(V_UNKNOWN!(pvaIn), (*this_).fClientBars[CShellBrowser__BIVerticalBaseBar as usize].clientBar.Get()) != false {
                         memset(core::ptr::addr_of_mut!((*this_).fCurrentVertBar) as *mut core::ffi::c_void, 0, core::mem::size_of::<GUID>());
                         (*this_).FireCommandStateChangeAll();
                     }
@@ -2337,7 +2336,7 @@ impl CShellBrowser {
         Shell_MergeMenus(hmenuShared, mainMenu, 0, 0, FCIDM_BROWSERLAST, MM_SUBMENUSHAVEIDS);
 
         let itemCount3: i32 = GetMenuItemCount(hmenuShared);
-        Unused(itemCount3);
+        let _ = itemCount3; // Unused()
 
         DestroyMenu(mainMenu);
 
@@ -2693,12 +2692,12 @@ impl CShellBrowser {
                 }
                 FCW_MENU => {
                     return IUnknown_Exec(
-                        (*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar,
+                        ((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(),
                         core::ptr::addr_of!(CGID_PrivCITCommands), ITID_MENUBANDSHOWN, 0, core::ptr::null_mut(), core::ptr::null_mut());
                 }
                 FCW_ADDRESSBAR => {
                     return IUnknown_Exec(
-                        (*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar,
+                        ((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(),
                         core::ptr::addr_of!(CGID_PrivCITCommands), ITID_ADDRESSBANDSHOWN, 0, core::ptr::null_mut(), core::ptr::null_mut());
                 }
                 _ => {}
@@ -3217,7 +3216,7 @@ impl CShellBrowser {
         let this_: *mut Self = self;
         let mut i: i32 = 0;
         while i < 3 {
-            if IUnknown_TranslateAcceleratorIO((*this_).fClientBars[i as usize].clientBar, pmsg) == S_OK {
+            if IUnknown_TranslateAcceleratorIO(((*this_).fClientBars[i as usize].clientBar).Get(), pmsg) == S_OK {
                 return S_OK;
             }
             i += 1;
@@ -3461,7 +3460,7 @@ impl CShellBrowser {
     }
     pub unsafe fn get_HWND(&mut self, pHWND: *mut SHANDLE_PTR) -> HRESULT {
         let this_: *mut Self = self;
-        *pHWND = HandleToLong((*this_).GetTopLevelBrowserWindow()) as SHANDLE_PTR;
+        *pHWND = HandleToLong!((*this_).GetTopLevelBrowserWindow()) as SHANDLE_PTR;
         return if *pHWND != 0 { S_OK } else { E_UNEXPECTED };
     }
     pub unsafe fn get_FullName(&mut self, FullName: *mut BSTR,
@@ -3544,13 +3543,13 @@ impl CShellBrowser {
     }
     pub unsafe fn get_FullScreen(&mut self, pbFullScreen: *mut VARIANT_BOOL) -> HRESULT {
         let this_: *mut Self = self;
-        *pbFullScreen = if ((*this_).m_BrowserSvcFlags & BSF_ROS_KIOSK) != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
+        *pbFullScreen = if ((*this_).m_BrowserSvcFlags & (Self::BSF_ROS_KIOSK as DWORD)) != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
         return S_OK;
     }
     pub unsafe fn put_FullScreen(&mut self, bFullScreen: VARIANT_BOOL) -> HRESULT {
         let this_: *mut Self = self;
         (*this_).SetFlags(BSF_UISETBYAUTOMATION, BSF_UISETBYAUTOMATION);
-        (*this_).SetFlags(if bFullScreen != 0 { BSF_ROS_KIOSK } else { 0 }, BSF_ROS_KIOSK);
+        (*this_).SetFlags(if bFullScreen != 0 { (Self::BSF_ROS_KIOSK as DWORD) } else { 0 }, (Self::BSF_ROS_KIOSK as DWORD));
         (*this_).put_TheaterMode(bFullScreen);
         (*this_).FireEvent_VBOOL((DISPID_ONFULLSCREEN) as DISPID, bFullScreen);
         return S_OK;
@@ -3640,7 +3639,7 @@ impl CShellBrowser {
     }
     pub unsafe fn get_RegisterAsBrowser(&mut self, pbRegister: *mut VARIANT_BOOL) -> HRESULT {
         let this_: *mut Self = self;
-        *pbRegister = if (*this_).m_BrowserSvcFlags & BSF_ROS_REGBROWSER != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
+        *pbRegister = if (*this_).m_BrowserSvcFlags & (Self::BSF_ROS_REGBROWSER as DWORD) != 0 { VARIANT_TRUE } else { VARIANT_FALSE };
         return S_OK;
     }
     pub unsafe fn put_RegisterAsBrowser(&mut self, bRegister: VARIANT_BOOL) -> HRESULT {
@@ -3648,7 +3647,7 @@ impl CShellBrowser {
         if bRegister == 0 {
             return E_UNEXPECTED;
         }
-        (*this_).SetFlags(BSF_ROS_REGBROWSER, BSF_ROS_REGBROWSER);
+        (*this_).SetFlags((Self::BSF_ROS_REGBROWSER as DWORD), (Self::BSF_ROS_REGBROWSER as DWORD));
         return (*this_).RegisterWindow((TRUE as i32), (SWC_3RDPARTY) as i32);
     }
     pub unsafe fn get_RegisterAsDropTarget(&mut self, pbRegister: *mut VARIANT_BOOL) -> HRESULT {
@@ -3769,6 +3768,7 @@ impl CShellBrowser {
             core::ptr::addr_of_mut!(oldState.persistClass),
             core::ptr::null_mut(),
             CLSCTX_LOCAL_SERVER | CLSCTX_INPROC_SERVER,
+            &IID_IOleObject,
             viewHistoryObject.GetAddressOf() as *mut *mut core::ffi::c_void,
         );
         (*this_).fHistoryObject = viewHistoryObject.Get();
@@ -3838,19 +3838,19 @@ impl CShellBrowser {
     pub unsafe fn OnCreate__1(&mut self, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
         let _ = (uMsg, wParam, bHandled);
-        (*this_).OnCreate__0(lParam as LPCREATESTRUCT);
+        (*this_).OnCreate__0(lParam as _);
         return 0;
     }
     pub unsafe fn OnDestroy__1(&mut self, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
         let mut hr: HRESULT = 0;
-        if ((*this_).m_BrowserSvcFlags & (BSF_THEATERMODE | BSF_ROS_KIOSK)) != 0
+        if ((*this_).m_BrowserSvcFlags & (BSF_THEATERMODE | (Self::BSF_ROS_KIOSK as DWORD))) != 0
         {
-            if ((*this_).m_NonFullscreenState & FSF_MBAR) != 0
+            if ((*this_).m_NonFullscreenState & (Self::FSF_MBAR as BYTE)) != 0
             {
                 (*this_).put_MenuBar(VARIANT_TRUE);
             }
-            if ((*this_).m_NonFullscreenState & FSF_SBAR) != 0
+            if ((*this_).m_NonFullscreenState & (Self::FSF_SBAR as BYTE)) != 0
             {
                 (*this_).put_StatusBar(VARIANT_TRUE);
             }
@@ -3880,7 +3880,7 @@ impl CShellBrowser {
                         break 'body;
                     }
 
-                    hr = (*(*this_).fClientBars[i as usize].clientBar).QueryInterface(&IID_IDockingWindow, pdw.GetAddressOf() as *mut *mut core::ffi::c_void);
+                    hr = (*(*this_).fClientBars[i as usize].clientBar.Get()).QueryInterface(&IID_IDockingWindow, pdw.GetAddressOf() as *mut *mut core::ffi::c_void);
                     if FAILED_UNEXPECTEDLY!(hr) != false
                     {
                         break 'body;
@@ -3934,7 +3934,7 @@ impl CShellBrowser {
             let mut x: INT = 0;
             while x < 3 {
                 if !(*this_).fClientBars[x as usize].clientBar.is_null() {
-                    hResult = (*(*this_).fClientBars[x as usize].clientBar).QueryInterface(
+                    hResult = (*(*this_).fClientBars[x as usize].clientBar.Get()).QueryInterface(
                         &IID_IDockingWindow, dockingWindow.GetAddressOf() as *mut *mut core::ffi::c_void);
                     if (hResult >= 0) && !dockingWindow.is_null() {
                         hResult = (*dockingWindow.Get()).ResizeBorderDW(
@@ -4020,7 +4020,7 @@ impl CShellBrowser {
     }
     pub unsafe fn OnDisplayChangeDelayed(&mut self, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
-        if ((*this_).m_BrowserSvcFlags & (BSF_THEATERMODE | BSF_ROS_KIOSK)) != 0 { // Resize fullscreen on resolution change (CORE-20072)
+        if ((*this_).m_BrowserSvcFlags & (BSF_THEATERMODE | (Self::BSF_ROS_KIOSK as DWORD))) != 0 { // Resize fullscreen on resolution change (CORE-20072)
             let hWnd: HWND = (*this_).GetTopLevelBrowserWindow();
             let mut mi: MONITORINFO = core::mem::zeroed();
             GetWindowMonitorInfo(hWnd, &mut mi);
@@ -4150,10 +4150,10 @@ impl CShellBrowser {
         let hWnd: HWND = (*this_).GetTopLevelBrowserWindow();
         if fEnter != 0 {
             let mut varb: VARIANT_BOOL = 0;
-            (*this_).m_NonFullscreenState = if ((*this_).m_BrowserSvcFlags & BSF_RESIZABLE) != 0 { FSF_RESIZE } else { 0 };
-            (*this_).m_NonFullscreenState |= if (((*this_).get_MenuBar(core::ptr::addr_of_mut!(varb)) < 0) || varb != 0) { FSF_MBAR } else { 0 };
-            (*this_).m_NonFullscreenState |= if ((*this_).get_StatusBar(core::ptr::addr_of_mut!(varb)) < 0) || varb != 0 { FSF_SBAR } else { 0 };
-            (*this_).m_NonFullscreenState |= if (SHSetWindowBits(hWnd, GWL_STYLE, 0, 0) & (WS_MAXIMIZE as i32)) != 0 { FSF_MAXIMIZED } else { 0 };
+            (*this_).m_NonFullscreenState = if ((*this_).m_BrowserSvcFlags & BSF_RESIZABLE) != 0 { (Self::FSF_RESIZE as BYTE) } else { 0 };
+            (*this_).m_NonFullscreenState |= if (((*this_).get_MenuBar(core::ptr::addr_of_mut!(varb)) < 0) || varb != 0) { (Self::FSF_MBAR as BYTE) } else { 0 };
+            (*this_).m_NonFullscreenState |= if ((*this_).get_StatusBar(core::ptr::addr_of_mut!(varb)) < 0) || varb != 0 { (Self::FSF_SBAR as BYTE) } else { 0 };
+            (*this_).m_NonFullscreenState |= if (SHSetWindowBits(hWnd, GWL_STYLE, 0, 0) & (WS_MAXIMIZE as i32)) != 0 { (Self::FSF_MAXIMIZED as BYTE) } else { 0 };
             (*this_).SetFlags(BSF_THEATERMODE, BSF_THEATERMODE);
             (*this_).put_MenuBar(VARIANT_FALSE);
             (*this_).put_StatusBar(VARIANT_FALSE);
@@ -4169,14 +4169,14 @@ impl CShellBrowser {
             SetWindowPos(hWnd, HWND_TOPMOST, x, y, w, h, SWP_FRAMECHANGED);
         } else {
             (*this_).SetFlags(0, BSF_THEATERMODE);
-            (*this_).put_MenuBar(if ((*this_).m_NonFullscreenState & FSF_MBAR) != 0 { VARIANT_TRUE } else { VARIANT_FALSE });
-            (*this_).put_StatusBar(if ((*this_).m_NonFullscreenState & FSF_SBAR) != 0 { VARIANT_TRUE } else { VARIANT_FALSE });
+            (*this_).put_MenuBar(if ((*this_).m_NonFullscreenState & (Self::FSF_MBAR as BYTE)) != 0 { VARIANT_TRUE } else { VARIANT_FALSE });
+            (*this_).put_StatusBar(if ((*this_).m_NonFullscreenState & (Self::FSF_SBAR as BYTE)) != 0 { VARIANT_TRUE } else { VARIANT_FALSE });
             SHSetWindowBits(hWnd, GWL_EXSTYLE, WS_EX_WINDOWEDGE, WS_EX_WINDOWEDGE);
-            let styles: UINT = WS_CAPTION | WS_BORDER | WS_DLGFRAME | (if ((*this_).m_NonFullscreenState & FSF_RESIZE) != 0 { WS_THICKFRAME } else { 0 });
+            let styles: UINT = WS_CAPTION | WS_BORDER | WS_DLGFRAME | (if ((*this_).m_NonFullscreenState & (Self::FSF_RESIZE as BYTE)) != 0 { WS_THICKFRAME } else { 0 });
             SHSetWindowBits(hWnd, GWL_STYLE, styles | WS_THICKFRAME, styles);
             SetWindowPos(hWnd, HWND_TOP, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE);
             ShowWindow(hWnd, (SW_SHOWNOACTIVATE as i32));
-            if ((*this_).m_NonFullscreenState & FSF_MAXIMIZED) != 0 {
+            if ((*this_).m_NonFullscreenState & (Self::FSF_MAXIMIZED as BYTE)) != 0 {
                 ShowWindow(hWnd, (SW_SHOWMAXIMIZED as i32));
             }
         }
@@ -4194,37 +4194,37 @@ impl CShellBrowser {
     pub unsafe fn OnToggleToolbarLock(&mut self, wNotifyCode: WORD, wID: WORD, hWndCtl: HWND, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
         let mut hResult: HRESULT = 0;
-        hResult = IUnknown_Exec((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar, core::ptr::addr_of!(CGID_PrivCITCommands), ITID_TOOLBARLOCKED, 0, core::ptr::null_mut(), core::ptr::null_mut());
+        hResult = IUnknown_Exec(((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(), core::ptr::addr_of!(CGID_PrivCITCommands), ITID_TOOLBARLOCKED, 0, core::ptr::null_mut(), core::ptr::null_mut());
         return 0;
     }
     pub unsafe fn OnToggleToolbarBandVisible(&mut self, wNotifyCode: WORD, wID: WORD, hWndCtl: HWND, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
-        let hResult: HRESULT = IUnknown_Exec((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar, core::ptr::addr_of!(CGID_PrivCITCommands), ITID_TOOLBARBANDSHOWN, 0, core::ptr::null_mut(), core::ptr::null_mut());
+        let hResult: HRESULT = IUnknown_Exec(((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(), core::ptr::addr_of!(CGID_PrivCITCommands), ITID_TOOLBARBANDSHOWN, 0, core::ptr::null_mut(), core::ptr::null_mut());
         return 0;
     }
     pub unsafe fn OnToggleAddressBandVisible(&mut self, wNotifyCode: WORD, wID: WORD, hWndCtl: HWND, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
         let mut hResult: HRESULT;
-        hResult = IUnknown_Exec((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar, core::ptr::addr_of!(CGID_PrivCITCommands), ITID_ADDRESSBANDSHOWN, 0, core::ptr::null_mut(), core::ptr::null_mut());
+        hResult = IUnknown_Exec(((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(), core::ptr::addr_of!(CGID_PrivCITCommands), ITID_ADDRESSBANDSHOWN, 0, core::ptr::null_mut(), core::ptr::null_mut());
         return 0;
     }
     pub unsafe fn OnToggleLinksBandVisible(&mut self, wNotifyCode: WORD, wID: WORD, hWndCtl: HWND, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
         let mut hResult: HRESULT;
-        hResult = IUnknown_Exec((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar,
+        hResult = IUnknown_Exec(((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(),
                                 core::ptr::addr_of!(CGID_PrivCITCommands), ITID_LINKSBANDSHOWN, 0, core::ptr::null_mut(), core::ptr::null_mut());
         return 0;
     }
     pub unsafe fn OnToggleTextLabels(&mut self, wNotifyCode: WORD, wID: WORD, hWndCtl: HWND, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
         let mut hResult: HRESULT;
-        hResult = IUnknown_Exec((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar, core::ptr::addr_of!(CGID_PrivCITCommands), ITID_TEXTLABELS, 0, core::ptr::null_mut(), core::ptr::null_mut());
+        hResult = IUnknown_Exec(((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(), core::ptr::addr_of!(CGID_PrivCITCommands), ITID_TEXTLABELS, 0, core::ptr::null_mut(), core::ptr::null_mut());
         return 0;
     }
     pub unsafe fn OnToolbarCustomize(&mut self, wNotifyCode: WORD, wID: WORD, hWndCtl: HWND, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
         let mut hResult: HRESULT;
-        hResult = IUnknown_Exec((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar,
+        hResult = IUnknown_Exec(((*this_).fClientBars[CShellBrowser__BIInternetToolbar as usize].clientBar).Get(),
                                 core::ptr::addr_of!(CGID_PrivCITCommands), ITID_CUSTOMIZEENABLED, 0, core::ptr::null_mut(), core::ptr::null_mut());
         return 0;
     }
@@ -4404,10 +4404,12 @@ impl CShellBrowser {
         if !WC_INIT {
             WC_INIT = true;
             WC = CWndClassInfo {
-                m_wc: WNDCLASSEXW {
-                    cbSize: core::mem::size_of::<WNDCLASSEX>() as u32,
+                // The island's bindgen saw ATL without UNICODE: its CWndClassInfo holds the A-shaped
+                // WNDCLASSEX (same layout as W: every text field is a pointer). Build the W one.
+                m_wc: core::mem::transmute::<WNDCLASSEXW, _>(WNDCLASSEXW {
+                    cbSize: core::mem::size_of::<WNDCLASSEXW>() as u32,
                     style: CS_DBLCLKS,
-                    lpfnWndProc: Some(StartWindowProc),
+                    lpfnWndProc: Some(core::mem::transmute(StartWindowProc as unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT)),
                     cbClsExtra: 0,
                     cbWndExtra: 0,
                     hInstance: core::ptr::null_mut(),
@@ -4417,13 +4419,13 @@ impl CShellBrowser {
                     lpszMenuName: core::ptr::null_mut(),
                     lpszClassName: szCabinetWndClass.as_ptr(),
                     hIconSm: core::ptr::null_mut(),
-                },
+                }),
                 m_lpszOrigName: core::ptr::null_mut(),
                 pWndProc: None,
                 m_lpszCursorID: IDC_ARROW,
                 m_bSystemCursor: (TRUE as i32),
                 m_atom: 0,
-                m_szAutoName: CPP_COM_WSTR_96A296D224F2.as_ptr(),
+                m_szAutoName: core::mem::zeroed(), // ATL fills it on first registration; its size is per-arch
             };
         }
         core::ptr::addr_of_mut!(WC)

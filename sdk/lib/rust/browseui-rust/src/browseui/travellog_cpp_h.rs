@@ -284,7 +284,7 @@ impl CTravelLog {
         if punk.is_null() {
             return E_INVALIDARG;
         }
-        ATLTRY(newEntry = CTravelEntry__new_0());
+        newEntry = CTravelEntry__new_0(); // ATLTRY: no C++ exceptions to catch here
         if newEntry.is_null() {
             return E_OUTOFMEMORY;
         }

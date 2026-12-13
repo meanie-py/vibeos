@@ -56,7 +56,7 @@ impl SBFOLDERSETTINGS {
         let this_: *mut Self = self;
         let mut dfs: DEFFOLDERSETTINGS = core::mem::zeroed();
         CGlobalFolderSettings::Load(&mut dfs);
-        CopyTo__T0(&mut dfs, &*this_);
+        CopyTo__T0(&mut dfs, &mut *this_);
     }
 }
 
@@ -84,13 +84,13 @@ impl CGlobalFolderSettings {
                                        (SRRF_RT_REG_BINARY) as SRRF, core::ptr::null_mut(), dfs as *mut DEFFOLDERSETTINGS as *mut core::ffi::c_void, core::ptr::addr_of_mut!(cb))) as DWORD;
             RegCloseKey(hStreamsKey);
             if err == 0 && cb >= DEFFOLDERSETTINGS_SIZE_NT4 {
-                if cb < FIELD_OFFSET!(DEFFOLDERSETTINGS, vid) {
+                if cb < FIELD_OFFSET!(DEFFOLDERSETTINGS, vid) as DWORD {
                     dfs.FolderSettings.fFlags = SBFOLDERSETTINGS_DEF_FWF;
                 }
-                if cb < FIELD_OFFSET!(DEFFOLDERSETTINGS, Version) {
+                if cb < FIELD_OFFSET!(DEFFOLDERSETTINGS, Version) as DWORD {
                     dfs.vid = GUID_NULL; // We don't support WebView
                 }
-                if cb <= FIELD_OFFSET!(DEFFOLDERSETTINGS, ViewPriority) {
+                if cb <= FIELD_OFFSET!(DEFFOLDERSETTINGS, ViewPriority) as DWORD {
                     dfs.Version = CURRENT_VERSION;
                 }
                 dfs.ViewPriority = VIEW_PRIORITY_STALECACHEHIT;
@@ -127,7 +127,7 @@ impl CGlobalFolderSettings {
         if cb as usize != core::mem::size_of::<DEFFOLDERSETTINGS>() || pFDS.is_null() {
             return E_INVALIDARG;
         }
-        return CGlobalFolderSettings::Load(*pFDS);
+        return CGlobalFolderSettings::Load(&mut *pFDS);
     }
     pub unsafe fn Set(&mut self, pFDS: *const DEFFOLDERSETTINGS, cb: UINT, unknown: UINT) -> HRESULT {
         let this_: *mut Self = self;

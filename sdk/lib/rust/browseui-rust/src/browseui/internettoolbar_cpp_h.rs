@@ -191,7 +191,7 @@ unsafe extern "C" fn SHELL_BrowseObject(psb: *mut IShellBrowser, psf: *mut IShel
     if hr < 0 {
         return hr;
     }
-    if (SHELL_GetAttributesOf(pidl.Get(), SFGAO_BROWSABLE | SFGAO_FOLDER) & (SFGAO_BROWSABLE | SFGAO_FOLDER)) != 0 {
+    if (SHELL_GetAttributesOfAbsolute(pidl.Get(), SFGAO_BROWSABLE | SFGAO_FOLDER) & (SFGAO_BROWSABLE | SFGAO_FOLDER)) != 0 {
         return (*psb).BrowseObject(pidl.Get(), SBSP_ABSOLUTE | (BrowseFlags & !SBSP_RELATIVE));
     }
     return HRESULT_FROM_WIN32!(ERROR_DIR_NOT_ROOT);
@@ -199,7 +199,7 @@ unsafe extern "C" fn SHELL_BrowseObject(psb: *mut IShellBrowser, psf: *mut IShel
 
 unsafe extern "C" fn BrowseInplaceOrExecute(hWnd: HWND, psf: *mut IShellFolder, pidlChild: LPCITEMIDLIST, pSite: *mut IUnknown) -> HRESULT {
     let mut psb: CComPtr<IShellBrowser> = CComPtr::new();
-    let mut hr: HRESULT = IUnknown_QueryService(pSite, core::ptr::addr_of!(IID_IShellBrowser), psb.GetAddressOf() as *mut *mut core::ffi::c_void);
+    let mut hr: HRESULT = IUnknown_QueryService(pSite, core::ptr::addr_of!(IID_IShellBrowser) /* SID_IShellBrowser */, core::ptr::addr_of!(IID_IShellBrowser), psb.GetAddressOf() as *mut *mut core::ffi::c_void);
     if hr >= 0 {
         hr = SHELL_BrowseObject(psb.Get(), psf, pidlChild, SBSP_SAMEBROWSER);
     }
@@ -502,7 +502,7 @@ impl CInternetToolbar {
             (*this_).fMainReBar = core::ptr::null_mut();
             (*this_).fMenuBandWindow = core::ptr::null_mut();
             (*this_).fNavigationWindow = core::ptr::null_mut();
-            (*this_).fMenuCallback.assign(CMenuCallback());
+            (*this_).fMenuCallback.assign(CMenuCallback__new_0());
             (*this_).fToolbarWindow = core::ptr::null_mut();
             (*this_).fAdviseCookie = 0;
             (*this_).pSettings = core::ptr::null_mut();
@@ -590,7 +590,7 @@ impl CInternetToolbar {
 
         *pMenuBar = core::ptr::null_mut();
 
-        hResult = CMenuBand_CreateInstance(core::ptr::null_mut(), &IID_IShellMenu, menubar.GetAddressOf() as *mut *mut core::ffi::c_void);
+        hResult = CMenuBand_CreateInstance(&IID_IShellMenu, menubar.GetAddressOf() as *mut *mut core::ffi::c_void);
         if FAILED_UNEXPECTEDLY!(hResult) {
             return hResult;
         }
@@ -1050,7 +1050,7 @@ impl CInternetToolbar {
                 cb,
                 core::ptr::addr_of_mut!(cb),
             ) == S_OK
-                && state.Signature == state.SIG
+                && state.Signature == ITBARSTATE__SIG
             {
                 (*this_).SetBandVisibility((ITBBID_MENUBAND as i32), state.Menubar as i32);
                 (*this_).SetBandVisibility((ITBBID_TOOLSBAND as i32), state.StdToolbar as i32);
@@ -1068,7 +1068,7 @@ impl CInternetToolbar {
         let _ = fClearDirty;
         let mut state: ITBARSTATE = ITBARSTATE {
             cbSize: core::mem::size_of::<ITBARSTATE>() as UINT,
-            Signature: SIG,
+            Signature: ITBARSTATE__SIG,
             StdToolbar: 0,
             Addressbar: 0,
             Linksbar: 0,
@@ -1453,7 +1453,7 @@ impl CInternetToolbar {
 
             // create dock container
             (*this_).fSite.assign(pUnkSite);
-            dockContainer = SHCreateWorkerWindowW(0, ownerWindow, 0,
+            dockContainer = SHCreateWorkerWindowW(None, ownerWindow, 0,
                 WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, core::ptr::null_mut(), 0);
             if dockContainer == core::ptr::null_mut() {
                 return E_FAIL;
@@ -1606,7 +1606,7 @@ impl CInternetToolbar {
         let mut webBrowser: CComPtr<IWebBrowser> = CComPtr::new();
         let mut hResult: HRESULT;
 
-        hResult = IUnknown_QueryService((*this_).fSite.Get(), &IID_IShellBrowser, webBrowser.GetAddressOf() as *mut *mut core::ffi::c_void);
+        hResult = IUnknown_QueryService((*this_).fSite.Get(), &SID_SShellBrowser, &IID_IWebBrowser, webBrowser.GetAddressOf() as *mut *mut core::ffi::c_void);
         if FAILED_UNEXPECTEDLY!(hResult) {
             return 0;
         }
@@ -1680,7 +1680,7 @@ impl CInternetToolbar {
         match (sw) as u32 {
             _ if (sw) as u32 == IDM_GOTO_BACK => {
                 newMenu = CreatePopupMenu();
-                hResult = IUnknown_QueryService((*this_).fSite.Get(), &IID_IShellBrowser, browserService.GetAddressOf() as *mut *mut core::ffi::c_void);
+                hResult = IUnknown_QueryService((*this_).fSite.Get(), &SID_SShellBrowser, &IID_IBrowserService, browserService.GetAddressOf() as *mut *mut core::ffi::c_void);
                 hResult = (*browserService.Get()).GetTravelLog(travelLog.GetAddressOf());
                 hResult = (*travelLog.Get()).InsertMenuEntries((browserService.Get()).cast(), newMenu, 0, 1, 9, TLMENUF_BACK);
                 commandInfo.cmdID = 0x1d;
@@ -1688,7 +1688,7 @@ impl CInternetToolbar {
                 if (commandInfo.cmdf & (OLECMDF_ENABLED | OLECMDF_LATCHED)) == OLECMDF_ENABLED &&
                     (*travelLog.Get()).CountEntries((browserService.Get()).cast()) > 1
                 {
-                    AppendMenuW(newMenu, MF_SEPARATOR, -1, CPP_COM_WSTR_96A296D224F2.as_ptr());
+                    AppendMenuW(newMenu, MF_SEPARATOR, (-1isize) as UINT_PTR, CPP_COM_WSTR_96A296D224F2.as_ptr());
 
                     if LoadStringW(_AtlBaseModule.GetResourceInstance(),
                                     IDS_HISTORYTEXT, templateString.as_mut_ptr(), (core::mem::size_of::<[wchar_t; 200]>() / core::mem::size_of::<wchar_t>()) as i32) == 0
@@ -1699,7 +1699,7 @@ impl CInternetToolbar {
                     AppendMenuW(newMenu, MF_STRING /* | MF_OWNERDRAW */, (IDM_EXPLORERBAR_HISTORY as _), templateString.as_ptr());
                 }
                 params.cbSize = core::mem::size_of::<TPMPARAMS>() as UINT;
-                params.rcExclude = (bounds).cast();
+                params.rcExclude = core::mem::transmute(bounds);
                 selectedItem = TrackPopupMenuEx(newMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD,
                                         bounds.left, bounds.bottom, (*this_).__base0.m_hWnd, core::ptr::addr_of_mut!(params));
                 if selectedItem == (IDM_EXPLORERBAR_HISTORY as i32)
@@ -1716,7 +1716,7 @@ impl CInternetToolbar {
             }
             _ if (sw) as u32 == IDM_GOTO_FORWARD => {
                 newMenu = CreatePopupMenu();
-                hResult = IUnknown_QueryService((*this_).fSite.Get(), &IID_IShellBrowser, browserService.GetAddressOf() as *mut *mut core::ffi::c_void);
+                hResult = IUnknown_QueryService((*this_).fSite.Get(), &SID_SShellBrowser, &IID_IBrowserService, browserService.GetAddressOf() as *mut *mut core::ffi::c_void);
                 hResult = (*browserService.Get()).GetTravelLog(travelLog.GetAddressOf());
                 hResult = (*travelLog.Get()).InsertMenuEntries((browserService.Get()).cast(), newMenu, 0, 1, 9, TLMENUF_FORE);
                 commandInfo.cmdID = 0x1d;
@@ -1724,7 +1724,7 @@ impl CInternetToolbar {
                 if (commandInfo.cmdf & (OLECMDF_ENABLED | OLECMDF_LATCHED)) == OLECMDF_ENABLED &&
                     (*travelLog.Get()).CountEntries((browserService.Get()).cast()) > 1
                 {
-                    AppendMenuW(newMenu, MF_SEPARATOR, -1, CPP_COM_WSTR_96A296D224F2.as_ptr());
+                    AppendMenuW(newMenu, MF_SEPARATOR, (-1isize) as UINT_PTR, CPP_COM_WSTR_96A296D224F2.as_ptr());
 
                     if LoadStringW(_AtlBaseModule.GetResourceInstance(),
                                     IDS_HISTORYTEXT, templateString.as_mut_ptr(), (core::mem::size_of::<[wchar_t; 200]>() / core::mem::size_of::<wchar_t>()) as i32) == 0
@@ -1735,7 +1735,7 @@ impl CInternetToolbar {
                     AppendMenuW(newMenu, MF_STRING /* | MF_OWNERDRAW */, (IDM_EXPLORERBAR_HISTORY as _), templateString.as_ptr());
                 }
                 params.cbSize = core::mem::size_of::<TPMPARAMS>() as UINT;
-                params.rcExclude = (bounds).cast();
+                params.rcExclude = core::mem::transmute(bounds);
                 selectedItem = TrackPopupMenuEx(newMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD,
                                         bounds.left, bounds.bottom, (*this_).__base0.m_hWnd, core::ptr::addr_of_mut!(params));
                 if selectedItem == (IDM_EXPLORERBAR_HISTORY as i32)
@@ -2101,7 +2101,7 @@ impl CDockSite {
         hResult = (*this_).GetRBBandInfo(&mut bandInfo);
 
         SendMessage((*this_).fRebarWindow, RB_GETBANDCOUNT, 0, 0);
-        SendMessage((*this_).fRebarWindow, RB_INSERTBANDW, -1, core::ptr::addr_of_mut!(bandInfo) as LPARAM);
+        SendMessage((*this_).fRebarWindow, RB_INSERTBANDW, (-1isize) as WPARAM, core::ptr::addr_of_mut!(bandInfo) as LPARAM);
         (*this_).fInitialized = true;
         return S_OK;
     }

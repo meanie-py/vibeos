@@ -569,7 +569,7 @@ pub unsafe extern "system" fn SHCreateFromDesktop(parseResults: PEXPLORER_CMDLIN
 
     // HACK! This shouldn't happen! SHExplorerParseCmdLine needs fixing.
     if pidl.is_null() {
-        SHGetFolderLocation(core::ptr::null_mut(), CSIDL_PERSONAL, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(pidl));
+        SHGetFolderLocation(core::ptr::null_mut(), CSIDL_PERSONAL as c_int, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(pidl));
     }
 
     (*parameters).directoryPIDL = pidl;
