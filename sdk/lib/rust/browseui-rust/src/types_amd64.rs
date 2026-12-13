@@ -7798,6 +7798,9 @@ pub const IMFS_DEFAULT: u32 = 4096;
 pub const SOFTKEYBOARD_TYPE_T1: u32 = 1;
 pub const SOFTKEYBOARD_TYPE_C1: u32 = 2;
 pub const ILIF_ALPHA: u32 = 1;
+pub type TCHAR = WCHAR;
+pub type LPTSTR = LPWSTR;
+pub type LPCTSTR = LPCWSTR;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _COORD {
@@ -39985,7 +39988,6 @@ pub type LPWSTR = *mut WCHAR;
 pub type PWSTR = *mut WCHAR;
 pub type LPCWSTR = *const WCHAR;
 pub type PCWSTR = *const WCHAR;
-pub type LPCTSTR = LPCWSTR;
 pub type LCID = DWORD;
 #[repr(C)]
 #[derive(Copy, Clone)]

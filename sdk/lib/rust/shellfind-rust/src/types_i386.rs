@@ -4755,6 +4755,7 @@ pub const DISPID_UNSELECTALL: u32 = 26;
 pub const DISPID_SEARCHSTART: u32 = 1;
 pub const DISPID_SEARCHCOMPLETE: u32 = 2;
 pub const DISPID_SEARCHABORT: u32 = 3;
+pub type LPCTSTR = LPCWSTR;
 pub type I_RPC_HANDLE = *mut ::core::ffi::c_void;
 pub type RPC_AUTH_IDENTITY_HANDLE = *mut ::core::ffi::c_void;
 pub type RPC_AUTHZ_HANDLE = *mut ::core::ffi::c_void;

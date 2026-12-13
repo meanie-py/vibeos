@@ -2774,3 +2774,23 @@ def test_a_mixed_module_islanded_over_its_c_tus_parses_as_c(tmp_path):
     c_tus = tuple(p for p in full.module.compiled_tus if p.suffix == ".c")
     assert c_tus
     assert "LANG_ARGS" not in emit_profile(derive(_mod(tmp_path), root, sources=c_tus))
+
+
+def test_a_static_library_compiled_unicode_is_unicode(tmp_path):
+    """shellfind: no set_module_type (a static library), `add_definitions(-DUNICODE)`. Derived
+    as ANSI, its island kept ntdll-sys's `TCHAR = c_char` (no TCHAR UNBLOCK)."""
+    cmake = (
+        "add_definitions(-DUNICODE -D_UNICODE)\n"
+        "list(APPEND SOURCE main.c helper.c)\n"
+        "add_library(widget ${SOURCE})\n"
+    )
+    root = _basic_module(tmp_path, cmake=cmake)
+    m = parse_cmakelists(_mod(tmp_path) / "CMakeLists.txt", root)
+    assert m.unicode is True
+
+
+def test_a_static_library_without_unicode_stays_ansi(tmp_path):
+    cmake = "list(APPEND SOURCE main.c helper.c)\nadd_library(widget ${SOURCE})\n"
+    root = _basic_module(tmp_path, cmake=cmake)
+    m = parse_cmakelists(_mod(tmp_path) / "CMakeLists.txt", root)
+    assert m.unicode is False

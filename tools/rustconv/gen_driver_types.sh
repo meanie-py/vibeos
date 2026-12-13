@@ -2787,7 +2787,8 @@ case "$DRIVER" in
                   --allowlist-type '(IACLCustomMRU|IACList|IACList2|IAddressBand|IAddressEditBox|IAutoComplete2|IAutoCompleteDropDown|IBandProxy|IBandSite|IBrowserService2|IBrowserService3|ICurrentWorkingDirectory|IDeskBand|IDeskBarClient|IDispatch|IDockingWindow|IDockingWindowFrame|IDockingWindowSite|IDropTarget|IEnumString|IExplorerToolbar|IGlobalFolderSettings|IInputObject|IInputObjectSite|IObjMgr|IObjectWithSite|IOleCommandTarget|IOleWindow|IPersistFolder|IPersistHistory|IPersistStream|IPersistStreamInit|IProfferService|IProgressDialog|IRegTreeOptions|IServiceProvider|IShellBrowser|IShellBrowserService|IShellChangeNotify|IShellMenuCallback|IShellService|IShellTaskScheduler|ITaskbarList4|ITravelEntry|ITravelLog|ITravelLogClient|IUserAssist|IWebBrowser2|IWinEventHandler)(Vtbl)?' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
-    UNBLOCK="IStream PIStream IStreamVtbl"
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    UNBLOCK="IStream PIStream IStreamVtbl TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
     EXTRA_INC=( -I"${SRC}/dll/win32/browseui" -I"${SRC}/build-i386/dll/win32/browseui" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
@@ -14586,7 +14587,8 @@ case "$DRIVER" in
                   --allowlist-type '(IContextMenu|IDeskBand|IDispatch|IInputObject|IItemNameLimits|IObjectWithSite|IPersistFolder2|IPersistStream|IShellFolder2|IShellFolderViewCB)(Vtbl)?' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
-    UNBLOCK="IStream PIStream IStreamVtbl"
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    UNBLOCK="IStream PIStream IStreamVtbl TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
     EXTRA_INC=( -I"${SRC}/dll/win32/browseui/shellfind" -I"${SRC}/build-i386/dll/win32/browseui/shellfind" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
@@ -14641,7 +14643,8 @@ case "$DRIVER" in
                   --allowlist-type '(IBandNavigate|IClassFactory|IContextMenu|IDeskBand|IDispatch|IDropSource|IDropTarget|IInputObject|IMruDataList|IMruPidlList|INamespaceProxy|IObjectWithSite|IOleCommandTarget|IPersistStream|IServiceProvider|IWinEventHandler)(Vtbl)?' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
-    UNBLOCK="IStream PIStream IStreamVtbl"
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    UNBLOCK="IStream PIStream IStreamVtbl TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
     # wine/list.h: `struct list` and its helpers are winelist-rust's.
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
     EXTRA_BL_ITEMS=( list )

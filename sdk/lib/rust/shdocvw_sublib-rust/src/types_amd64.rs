@@ -4645,6 +4645,9 @@ pub const STRSAFE_UNICODE_STRING_DEST_NULL_TERMINATED: u32 = 131072;
 pub const STRSAFE_VALID_FLAGS: u32 = 8191;
 pub const STRSAFE_UNICODE_STRING_VALID_FLAGS: u32 = 204799;
 pub const ILIF_ALPHA: u32 = 1;
+pub type TCHAR = WCHAR;
+pub type LPTSTR = LPWSTR;
+pub type LPCTSTR = LPCWSTR;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _DRAWPATRECT {
@@ -28517,8 +28520,12 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub static CLSID_Picture_Dib: GUID;
 }
-pub use crate::shdocvw_sublib::shdocvw_h_h::SHDOCVW_refCount;
-pub use crate::shdocvw_sublib::shdocvw_h_h::instance;
+unsafe extern "C" {
+    pub static mut SHDOCVW_refCount: LONG;
+}
+unsafe extern "C" {
+    pub static mut instance: HINSTANCE;
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct ATL_CComCriticalSection {

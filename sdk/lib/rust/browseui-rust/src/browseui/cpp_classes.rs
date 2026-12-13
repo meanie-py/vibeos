@@ -6475,6 +6475,7 @@ pub type LOCATION_TYPE = CACListISF_LOCATION_TYPE;
 pub type _bindgen_ty_1 = SBFOLDERSETTINGS__bindgen_ty_1;
 pub type _bindgen_ty_2 = SBFOLDERSETTINGS__bindgen_ty_2;
 pub type CWndClassInfo = ATL_CWndClassInfo;
+const _: () = ::core::assert!(::core::mem::size_of::<CWndClassInfo>() == ::core::mem::size_of::<atl_rust::win::CWndClassInfo>(), "the island's CWndClassInfo is not atl_rust's layout: derive the island with the module's -DUNICODE");
 pub type _U_MENUorID = ATL__U_MENUorID;
 pub type _U_RECT = ATL__U_RECT;
 /// atlwin.h `struct _ATL_MSG : public MSG { BOOL bHandled; }`, on the island's MSG.

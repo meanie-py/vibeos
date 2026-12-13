@@ -4404,8 +4404,8 @@ impl CShellBrowser {
         if !WC_INIT {
             WC_INIT = true;
             WC = CWndClassInfo {
-                // The island's bindgen saw ATL without UNICODE: its CWndClassInfo holds the A-shaped
-                // WNDCLASSEX (same layout as W: every text field is a pointer). Build the W one.
+                // WNDCLASSEXW by name: the island's WNDCLASSEX is the same struct under -DUNICODE
+                // (cpp_classes.rs asserts the whole CWndClassInfo is atl_rust's layout).
                 m_wc: core::mem::transmute::<WNDCLASSEXW, _>(WNDCLASSEXW {
                     cbSize: core::mem::size_of::<WNDCLASSEXW>() as u32,
                     style: CS_DBLCLKS,

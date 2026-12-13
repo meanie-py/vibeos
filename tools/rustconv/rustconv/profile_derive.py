@@ -1519,7 +1519,11 @@ def parse_cmakelists(
         name=target,
         target_kind=target_kind,
         module_type=mt[0] if mt else None,
-        unicode=bool(mt and mt[1]),
+        # set_module_type(.. UNICODE), or the compile's own -DUNICODE: a static library has no
+        # set_module_type, and shellfind (`add_definitions(-DUNICODE -D_UNICODE)`) and
+        # shdocvw_sublib derived as ANSI, so their islands kept ntdll-sys's `TCHAR = c_char`
+        # and ATL's CWndClassInfo came out 12 bytes short of the WCHAR one atl_rust registers.
+        unicode=bool(mt and mt[1]) or ("-DUNICODE" in definitions and "-DUNICODE" not in removed),
         entries=entries,
         definitions=definitions,
         removed_definitions=removed,

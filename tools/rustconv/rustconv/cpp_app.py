@@ -1333,6 +1333,17 @@ def _render_island_glue(
                     lines.append(_ATL_ISLAND_REPLACED[name])
                 else:
                     lines.append(f"pub type {name} = {ns}_{name};")
+                if ns == "ATL" and name == "CWndClassInfo":
+                    # atl_rust registers the class from these bytes as ITS CWndClassInfo.
+                    # class_info_ptr's size assert is an inline const in a generic fn, which
+                    # `cargo check` never evaluates; this item it does. browseui's island,
+                    # derived without UNICODE, was 12 bytes short (TCHAR m_szAutoName).
+                    lines.append(
+                        "const _: () = ::core::assert!(::core::mem::size_of::<CWndClassInfo>()"
+                        " == ::core::mem::size_of::<atl_rust::win::CWndClassInfo>(),"
+                        " \"the island's CWndClassInfo is not atl_rust's layout:"
+                        " derive the island with the module's -DUNICODE\");"
+                    )
         for m in re.finditer(rf"^pub const {ns}_(\w+?)_(\w+): ({ns}_\1) = ", island, re.M):
             name = m.group(2)
             if (

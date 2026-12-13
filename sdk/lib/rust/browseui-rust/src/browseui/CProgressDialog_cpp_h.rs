@@ -438,7 +438,7 @@ impl CProgressDialog {
     pub unsafe fn Timer(&mut self, dwTimerAction: DWORD, reserved: LPCVOID) -> HRESULT {
         let this_: *mut Self = self;
         if !reserved.is_null() {
-            FIXME!("Reserved field not NULL but {:p}\n", reserved);
+            FIXME!("Reserved field not NULL but %p\n", reserved);
         }
 
         return S_OK;
