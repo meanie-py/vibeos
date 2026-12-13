@@ -217,3 +217,5 @@ sdk/lib/rust/winsrv-rust/src/consrv/frontends/gui/helpers.rs: IDS_PROPERTIES = 0
 sdk/lib/rust/ws2_32-rust/src/src/dprovide.rs: NDEBUG = 0x1
 sdk/lib/rust/zipfldr-rust/src/zipfldr/cpp_classes.rs: COL_SIZE = 0x4
 sdk/lib/rust/zipfldr-rust/src/zipfldr/cpp_classes.rs: COL_TYPE = 0x1
+sdk/lib/rust/mshtml-rust/src/mshtml/task.rs: TIMER_ID = 0x3000
+sdk/lib/rust/mshtml-rust/src/mshtml/view.rs: TIMER_ID = 0x1000
