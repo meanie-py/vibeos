@@ -217,6 +217,12 @@ def test_payload_launched(
 ) -> None:
     others = [n for n in _selected_payloads(request.config) if n != payload]
     cobooted = sum(float(load_spec(n).get("test", {}).get("launch_drain_secs", 30)) for n in others)
+    _launch(vm, arch, payload, spec, cobooted)
+
+
+def _launch(vm: Any, arch: str, payload: str, spec: dict[str, Any], cobooted: float = 0.0) -> None:
+    """Wait for one payload's launch marker and grade it. `cobooted` is the other payloads'
+    budgets on this boot: the guest runs them one after another, in an order not ours."""
     context = {**_context(vm, arch, payload, spec), "cobooted_drain_secs": cobooted}
     _run("payload_launch", context, _callbacks(vm))
 

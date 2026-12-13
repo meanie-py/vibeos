@@ -106,15 +106,11 @@ def test_launch_honors_the_payload_own_verdict_and_rejects_unknown_graders(vm):
     # post_marker_secs 0: the post-marker BUGCHECK watch runs on the wall clock, and this
     # fake guest answers serial reads instantly, so it would spin out its idle window.
     quiet = {"launch_marker": "done", "post_marker_secs": 0}
-    payload.test_payload_launched(
-        vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "VERDICT=PASS"}}
-    )
+    payload._launch(vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "VERDICT=PASS"}})
     with pytest.raises(AssertionError, match="lacks"):
-        payload.test_payload_launched(
-            vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "other verdict"}}
-        )
+        payload._launch(vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "other verdict"}})
     with pytest.raises(ValueError, match="unknown payload grader"):
-        payload.test_payload_launched(
+        payload._launch(
             vm, "amd64", "demo", {"test": {"launch_marker": "done", "grader": "typo.py"}}
         )
 
@@ -204,7 +200,7 @@ def _live_verdict(tmp_path: Path, boot: str, stream: str) -> str | None:
     spec = {"test": {"launch_marker": "[MODRUN] done", "grader": "modrun", "post_marker_secs": 0}}
     try:
         vm = cast(Any, ReplayVM(tmp_path, boot, stream))
-        payload.test_payload_launched(vm, "arm64", "modrun", spec)
+        payload._launch(vm, "arm64", "modrun", spec)
     except AssertionError as error:
         return str(error)
     return None
