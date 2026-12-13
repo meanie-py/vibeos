@@ -265,7 +265,7 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
         }
         fs::create_dir_all(&store)?;
         if fact(host, "toolchain", json!({}))? != true {
-            return Err(".build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir".into());
+            return Err("no llvm-mingw toolchain found".into());
         }
         fact(host, "broker", json!({}))?;
         let state = host.call("get_run", json!({}))?;
