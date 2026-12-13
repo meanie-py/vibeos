@@ -690,7 +690,7 @@ pub unsafe extern "C" fn create_selection_from_nodeset(
         let total = (*obj).result.count;
         let mut kept: LONG = 0;
         let mut i: core::ffi::c_int = 0;
-        while i < total {
+        while i < total { // nolint: dowhile-continue (a skipped node must NOT advance `kept`; see above)
             xmlnode = xmlXPathNodeSetItem!((*result).nodesetval, i);
             i += 1;
 

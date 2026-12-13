@@ -345,7 +345,7 @@ unsafe extern "system" fn domattr_selectSingleNode(iface: *mut IXMLDOMAttribute,
 }
 
 unsafe extern "system" fn domattr_get_parsed(iface: *mut IXMLDOMAttribute, v: *mut VARIANT_BOOL) -> HRESULT {
-    FIXME!("{:p}, {:p} stub!\n", iface, v);
+    FIXME!("%p, %p stub!\n", iface, v);
     *v = VARIANT_TRUE;
     return S_OK;
 }

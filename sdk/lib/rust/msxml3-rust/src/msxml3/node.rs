@@ -558,7 +558,7 @@ pub unsafe extern "C" fn node_put_value(node: *mut domnode, value: *mut VARIANT)
             hr = node_put_text_value(node, value);
         }
         _ => {
-            FIXME!("Unimplemented type {}.\n", (*node).type_);
+            FIXME!("Unimplemented type %d.\n", (*node).type_);
             hr = E_NOTIMPL;
         }
     }
@@ -3781,6 +3781,9 @@ unsafe extern "C" fn node_transform_bind_scripts(
     root = xmlDocGetRootElement(sheet);
     node = (*root).children;
     while !node.is_null() {
+        // C: `for (node = root->children; node; node = node->next)`. Every `continue` there
+        // still takes the step; as a while loop each one skipped it and spun on one node.
+        'next: {
         if xmlStrEqual((*node).name, b"script\0".as_ptr() as *const xmlChar) != 0
             && !(*node).ns.is_null()
             && xmlStrEqual((*(*node).ns).prefix, b"msxsl\0".as_ptr() as *const xmlChar) != 0
@@ -3807,7 +3810,7 @@ unsafe extern "C" fn node_transform_bind_scripts(
                 prefix = xmlGetProp(node, b"implements-prefix\0".as_ptr() as *const xmlChar);
                 if prefix.is_null() {
                     WARN!("<msxsl:script> without 'implements-prefix'.\n");
-                    continue;
+                    break 'next;
                 }
 
                 ns = xmlSearchNs(sheet, node, prefix);
@@ -3816,7 +3819,7 @@ unsafe extern "C" fn node_transform_bind_scripts(
                         "Couldn't locate script element namespace for \"%s\".\n",
                         debugstr_a(prefix as *mut core::ffi::c_char)
                     );
-                    continue;
+                    break 'next;
                 }
 
                 language = xmlGetProp(node, b"language\0".as_ptr() as *const xmlChar);
@@ -3843,7 +3846,7 @@ unsafe extern "C" fn node_transform_bind_scripts(
                 );
                 if hr < 0 {
                     WARN!("Failed to create a script engine instance, hr %#lx.\n", hr);
-                    continue;
+                    break 'next;
                 }
 
                 IActiveScript_QueryInterface(
@@ -3885,7 +3888,7 @@ unsafe extern "C" fn node_transform_bind_scripts(
                         hr
                     );
                     IActiveScript_Release(active_script);
-                    continue;
+                    break 'next;
                 }
 
                 IActiveScript_GetScriptDispatch(active_script, core::ptr::null(), &mut disp);
@@ -3931,6 +3934,7 @@ unsafe extern "C" fn node_transform_bind_scripts(
                 (*(*scripts).entries.add((*scripts).count)).uri = (*ns).href;
                 (*scripts).count += 1;
             }
+        }
         }
         node = (*node).next;
     }
@@ -4544,7 +4548,7 @@ pub unsafe extern "C" fn node_set_attribute_value(node: *mut domnode, name: *con
     match_0 = !(*node).uri.is_null()
         && is_namespace_definition_name(&mut attr_name as *mut parsed_name) as i32 != 0
         && is_same_namespace_prefix(node, attr_name.local as *const WCHAR) as i32 != 0
-        && !is_same_uri(node, attr_value as *const WCHAR) as i32 != 0;
+        && is_same_uri(node, attr_value as *const WCHAR) as i32 == 0;
     parsed_name_cleanup(&mut attr_name as *mut parsed_name);
 
     if match_0 {

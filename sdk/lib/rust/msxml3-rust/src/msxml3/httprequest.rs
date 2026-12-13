@@ -1005,7 +1005,7 @@ unsafe extern "C" fn httprequest_open(
         );
     }
     if hr < 0 {
-        WARN!("Could not create IUri object, hr {:#x}.\n", hr);
+        WARN!("Could not create IUri object, hr %#lx.\n", hr);
         return hr;
     }
 
@@ -1063,11 +1063,11 @@ unsafe extern "C" fn httprequest_open(
                 IUri_Release(uri);
                 uri = full_uri;
             } else {
-                WARN!("failed to create modified uri, hr {:#x}.\n", hr);
+                WARN!("failed to create modified uri, hr %#lx.\n", hr);
             }
             IUriBuilder_Release(builder);
         } else {
-            WARN!("IUriBuilder creation failed, hr {:#x}.\n", hr);
+            WARN!("IUriBuilder creation failed, hr %#lx.\n", hr);
         }
     }
 

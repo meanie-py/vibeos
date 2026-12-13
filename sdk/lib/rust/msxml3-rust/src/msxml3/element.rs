@@ -495,7 +495,7 @@ unsafe extern "C" fn variant_from_dt(dt: XDR_DT, str: *mut WCHAR, v: *mut VARIAN
             c1 = str;
             c2 = str;
             len = 0;
-            while *c2 != 0 {
+            while *c2 != 0 { // nolint: dowhile-continue (C is this while; the whitespace arm advances c2 itself)
                 if *c2 == ' ' as WCHAR || *c2 == '\t' as WCHAR || *c2 == '\n' as WCHAR || *c2 == '\r' as WCHAR {
                     c2 = c2.add(1);
                     continue;

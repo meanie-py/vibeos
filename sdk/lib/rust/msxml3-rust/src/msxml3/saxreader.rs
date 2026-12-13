@@ -1639,7 +1639,7 @@ unsafe extern "C" fn parser_dtd_validate_add_id(ctxt: *mut validation_context, v
         &raw mut (*ctxt).id.values as *mut *mut ::core::ffi::c_void,
         &raw mut (*ctxt).id.capacity,
         (*ctxt).id.count + 1,
-        ::core::mem::size_of::<OLECHAR>(),
+        ::core::mem::size_of::<BSTR>() /* C: sizeof(*ctxt->id.values) */,
     ) {
         return false;
     }
@@ -6264,7 +6264,7 @@ unsafe extern "C" fn saxreader_push_entity(
             &raw mut (*buffer).data as *mut *mut ::core::ffi::c_void,
             &raw mut (*buffer).allocated,
             (*buffer).written + (needed as size_t) * ::core::mem::size_of::<WCHAR>(),
-            ::core::mem::size_of::<WCHAR>(),
+            ::core::mem::size_of::<::core::ffi::c_char>(), /* C: sizeof(*buffer->data) */
         ) {
             return saxreader_set_error(locator, E_OUTOFMEMORY);
         }
@@ -7263,7 +7263,7 @@ unsafe extern "C" fn saxreader_append_enum_item(
         &raw mut (*list).values as *mut *mut ::core::ffi::c_void,
         &raw mut (*list).capacity,
         (*list).count + 1,
-        ::core::mem::size_of::<OLECHAR>() as size_t,
+        ::core::mem::size_of::<BSTR>() as size_t /* C: sizeof(*list->values) */,
     ) {
         return;
     }

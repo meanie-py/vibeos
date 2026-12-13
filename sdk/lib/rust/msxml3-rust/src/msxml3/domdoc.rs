@@ -1227,6 +1227,7 @@ unsafe extern "C" fn domdoc_load_moniker(This: *mut domdoc, mon: *mut IMoniker) 
     return detach_bsc(bsc);
 }
 
+// nolint: constant-placement (C `hr = doc->error = S_OK;` is split into two statements here, both kept)
 unsafe extern "system" fn domdoc_load(
     iface: *mut IXMLDOMDocument3,
     source: VARIANT,
@@ -1275,7 +1276,7 @@ unsafe extern "system" fn domdoc_load(
                     hr = SafeArrayAccessData(psa, &mut str_ as *mut _ as *mut *mut core::ffi::c_void);
                     if hr < 0 {
                         (*doc).error = hr;
-                        WARN!("failed to access array data, hr {:#x}.\n", hr);
+                        WARN!("failed to access array data, hr %#lx.\n", hr);
                         // break out of inner match
                     } else {
                         SafeArrayGetUBound(psa, 1, &mut len);
@@ -1304,7 +1305,7 @@ unsafe extern "system" fn domdoc_load(
                     }
                 }
                 _ => {
-                    FIXME!("unhandled SAFEARRAY dim: {}\n", dim);
+                    FIXME!("unhandled SAFEARRAY dim: %d\n", dim);
                     (*doc).error = E_NOTIMPL;
                     hr = (*doc).error;
                 }
@@ -1367,7 +1368,7 @@ unsafe extern "system" fn domdoc_load(
         }
 
         _ => {
-            FIXME!("VT type not supported ({})\n", V_VT!(&mut source));
+            FIXME!("VT type not supported (%d)\n", V_VT!(&mut source));
         }
     }
 
@@ -1791,11 +1792,11 @@ unsafe extern "system" fn domdoc_putref_schemas(iface: *mut IXMLDOMDocument3, sc
                     }
                     VT_NULL | VT_EMPTY => {
                         hr = S_OK;
-                        break;
+                        break; // nolint: match-arm-break (the loop IS the C switch; leaving it is the C break)
                     }
                     _ => {
                         WARN!("Can't get schema from vt %x\n", V_VT!(&mut schema));
-                        break;
+                        break; // nolint: match-arm-break (the loop IS the C switch; leaving it is the C break)
                     }
                 }
             }
@@ -2403,7 +2404,7 @@ unsafe extern "system" fn docstream_Release(iface: *mut IStream) -> ULONG {
             IStream_Seek((*stream).stream, offset, STREAM_SEEK_SET as _, core::ptr::null_mut());
             hr = domdoc_load_from_stream((*stream).doc, (*stream).stream as *mut ISequentialStream);
             if hr < 0 as _ {
-                WARN!("Failed to parse stream, hr {:#x}.\n", hr);
+                WARN!("Failed to parse stream, hr %#lx.\n", hr);
             }
         }
 

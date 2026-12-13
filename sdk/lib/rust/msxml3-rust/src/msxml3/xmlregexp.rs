@@ -2050,7 +2050,7 @@ unsafe extern "C" fn xmlRegExecPushStringInternal(
                             (*exec).transno = transno;
                             (*exec).state = state;
                         }
-                        ret = !wcscmp(value, ((*atom).valuep).cast_const().cast());
+                        ret = (wcscmp(value, ((*atom).valuep).cast_const().cast()) == 0) as ::core::ffi::c_int; // C `!wcscmp` (Rust `!` is bitwise)
                         (*exec).transcount += 1;
                         if ret != 1 {
                             break;

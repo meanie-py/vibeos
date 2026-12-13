@@ -1780,7 +1780,7 @@ unsafe extern "C" fn xpath_compile_number(ctxt: *mut xpath_parser_context) {
     }
 }
 
-unsafe extern "C" fn xpath_compile_function_call(ctxt: *mut xpath_parser_context) {
+unsafe extern "C" fn xpath_compile_function_call(ctxt: *mut xpath_parser_context) { // nolint: strcmp-polarity-vs-c (the "count" test is an inverted branch; see below)
     let mut name: xpath_qname = xpath_qname {
         prefix: core::ptr::null_mut::<WCHAR>(),
         name: core::ptr::null_mut::<WCHAR>(),
@@ -2986,7 +2986,7 @@ unsafe extern "C" fn xpath_equal_nodesets(
                 }
 
                 ret = ((if !(*values1.offset(i as isize)).is_null() && !(*values2.offset(j as isize)).is_null() {
-                    !wcscmp(*values1.offset(i as isize), *values2.offset(j as isize)) as core::ffi::c_int
+                    (wcscmp(*values1.offset(i as isize), *values2.offset(j as isize)) == 0) as core::ffi::c_int
                 } else {
                     0
                 }) != 0) ^ (neq != 0);
@@ -4084,7 +4084,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
     if !prefix.is_null() {
         uri = xpath_ns_lookup(xpctxt, prefix);
 
-        if uri.is_null() && (*ctxt).context.as_ref().unwrap().xpath {
+        if uri.is_null() && (*(*ctxt).context).xpath {
             xpath_object_release(xpctxt, obj);
             xpath_parser_context_set_error(ctxt, (XPATH_UNDEF_PREFIX_ERROR) as i32);
             return 0;
@@ -4224,7 +4224,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
 
         // action: 0 = continue traversal, 1 = axis_range_end, 2 = first_hit, 3 = end of do-while
         let mut action: u8 = 0;
-        loop {
+        loop { // nolint: dowhile-continue (each `continue` re-tests the C's while condition first; `cur` is non-null there)
             if (*(*ctxt).context).opLimit != 0
                 && xpath_check_op_limit(ctxt, 1) < 0
             {
@@ -4266,7 +4266,7 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 x if x == NODE_TEST_NONE as core::ffi::c_uint => {
                     total = 0;
                     action = 4;
-                    break;
+                    break; // nolint: match-arm-break (C `goto error`: action 4 leaves via break 'outer)
                 }
                 x if x == NODE_TEST_TYPE as core::ffi::c_uint => {
                     if type_ as core::ffi::c_uint == NODE_TYPE_NODE as core::ffi::c_uint {
@@ -4484,14 +4484,20 @@ unsafe extern "C" fn xpath_node_collect_and_test(
                 x if x == NODE_TEST_NAME as core::ffi::c_uint => {
                     if axis as core::ffi::c_uint == AXIS_ATTRIBUTE as core::ffi::c_uint {
                         if (*cur).type_ as core::ffi::c_uint != NODE_ATTRIBUTE as core::ffi::c_uint {
+                            // C `continue` in a do-while still tests `while (cur && ctxt->error == OK)`.
+                            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK { break; }
                             continue;
                         }
                     } else if axis as core::ffi::c_uint == AXIS_NAMESPACE as core::ffi::c_uint {
                         if domnode_is_namespace_declaration(cur) == false {
+                            // C `continue` in a do-while still tests `while (cur && ctxt->error == OK)`.
+                            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK { break; }
                             continue;
                         }
                     } else {
                         if (*cur).type_ as core::ffi::c_uint != NODE_ELEMENT as core::ffi::c_uint {
+                            // C `continue` in a do-while still tests `while (cur && ctxt->error == OK)`.
+                            if ((*ctxt).error) as u32 != XPATH_EXPRESSION_OK { break; }
                             continue;
                         }
                     }

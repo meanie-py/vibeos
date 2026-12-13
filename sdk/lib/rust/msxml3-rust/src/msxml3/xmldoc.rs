@@ -861,7 +861,7 @@ unsafe extern "system" fn xmlelem_Release(iface: *mut IXMLElement2) -> ULONG {
 }
 
 unsafe extern "system" fn xmlelem_GetTypeInfoCount(iface: *mut IXMLElement2, pctinfo: *mut UINT) -> HRESULT {
-    TRACE!("{:p}, {:p}.\n", iface, pctinfo);
+    TRACE!("%p, %p.\n", iface, pctinfo);
     *pctinfo = 1;
     return S_OK;
 }
