@@ -646,7 +646,11 @@ def resolve(
     tmpl = None if cls or not index else cpp_template(fn.name, index.generic_types)
     if index and (cls or tmpl):
         # A template instance resolves against the generic impl, under the instance label.
-        owner, label = (cls, fn.name) if cls else (tmpl[1], tmpl[1] + fn.name[len(tmpl[0]) :])
+        if cls:
+            owner, label = cls, fn.name
+        else:
+            assert tmpl is not None  # the branch condition: cls or tmpl
+            owner, label = tmpl[1], tmpl[1] + fn.name[len(tmpl[0]) :]
         via = "cpp_method" if cls else "cpp_template"
         hit = cpp_method(label, owner, index.methods)
         if hit:
