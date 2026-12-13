@@ -2877,6 +2877,21 @@ def stage_translate(
         state["skip_fn"] = sorted(set(state.get("skip_fn", [])) | set(skip_fn))
         _record(state, "skip-fn", started, names=state["skip_fn"])
     picked = [t for t in _units(state) if not only or Path(t).name in only]
+    if skip_fn:
+        # Checked BEFORE paying: a name no TU defines (by the inventory skips_for_tu uses)
+        # was silently dropped, and the body was bought anyway -- framedyn's eleven
+        # `const CHString & CHString__op_assign__N(..)`, whose `&` return the inventory
+        # did not read.
+        defined: set[str] = set()
+        for t in _units(state):
+            defined |= c_functions((REPO / t).read_text(errors="replace"))
+        unknown = sorted(set(skip_fn) - defined)
+        if unknown:
+            raise PortError(
+                f"--skip-fn: no TU of {stem} defines {', '.join(unknown)} -- nothing would be "
+                "skipped and each would be bought. fix: the name as the unit spells it "
+                "(`grep -n 'NAME(' ~/vibeos-rust-staging/port/<m>/cppapp/*.hpp`)"
+            )
     vias: dict[str, str] = state.get("header_tus", {})
     # An escalation pass revisits TUs that already have output: their good bodies replay
     # for $0 and only rejected / audit-failing functions are bought again, with thinking.

@@ -912,6 +912,11 @@ def _assign_names(cls: ClassModel) -> None:
             m.rust_name = _OPERATOR_NAMES.get(
                 op, conv if re.match(r"[A-Za-z_]", op) else "op_unknown"
             )
+            # Overloads (framedyn's seven CHString::operator=) need distinct names like any
+            # other method: one shared `op_assign` made the synthetic TU define seven C
+            # functions of one name, and the class seven methods of one name.
+            if counts[m.name] > 1:
+                m.rust_name = f"{m.rust_name}__{seen.get(m.name, 0)}"
         elif counts[m.name] > 1:
             m.rust_name = f"{m.name}__{seen.get(m.name, 0)}"
         else:

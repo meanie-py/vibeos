@@ -2223,3 +2223,22 @@ def test_a_constructor_with_a_body_is_still_run_at_startup():
     h = cpp_app.Hierarchy(m)
     h.island_enum_consts = cpp_app.island_enum_constants(ISLAND_HEAP_ERROR)
     assert [c[0] for c in cpp_app._global_init_calls(m, h)] == ["HeapException"]
+
+
+def test_overloaded_operators_get_distinct_names():
+    """framedyn's seven CHString::operator= all became `op_assign`: seven C functions of one
+    name in the synthetic TU (the stitch lost one) and seven methods of one name."""
+    c = ClassModel("CHString", "CHString", "class", "chstring.h")
+    c.methods = [
+        _m("operator=", "operator", params=[("ch", "char")], ret="const CHString &"),
+        _m("operator=", "operator", params=[("lpsz", "LPCSTR")], ret="const CHString &"),
+        _m("operator+=", "operator", params=[("ch", "char")], ret="const CHString &"),
+        _m("operator[]", "operator", params=[("i", "int")], ret="WCHAR"),
+    ]
+    _assign_names(c)
+    assert [m.rust_name for m in c.methods] == [
+        "op_assign__0",
+        "op_assign__1",
+        "op_add_assign",
+        "op_index",
+    ]
