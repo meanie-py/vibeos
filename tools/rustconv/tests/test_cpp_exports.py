@@ -181,3 +181,15 @@ def test_an_export_nothing_defines_refuses() -> None:
     spec = SPEC + "@ thiscall -arch=i386 ?Gone@CHString@@QAEXXZ() _ZN8CHString4GoneEv\n"
     with pytest.raises(ce.CppExportError, match="_ZN8CHString4GoneEv"):
         _render(_model(), spec)
+
+
+def test_the_convention_is_the_members_not_the_specs_label() -> None:
+    """framedyn.spec lists the static `__stdcall CHString::Release(CHStringData*)` as
+    `thiscall`; the symbol and the callee's stack pop are clang's stdcall ones regardless."""
+    spec = (
+        "@ thiscall -arch=i386 ?Release@CHString@@KGXPAUCHStringData@@@Z(ptr) "
+        "_ZN8CHString7ReleaseEP12CHStringData@4\n"
+    )
+    out = _render(_model(), spec)
+    assert '#[export_name = "\\u{1}__ZN8CHString7ReleaseEP12CHStringData@4"]' in out
+    assert 'pub unsafe extern "stdcall" fn __cxx_export_0(pData: *mut CHStringData)' in out

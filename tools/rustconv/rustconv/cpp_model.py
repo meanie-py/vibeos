@@ -925,6 +925,8 @@ _OPERATOR_NAMES = {
     "=": "op_assign",
     "<": "op_lt",
     ">": "op_gt",
+    "<=": "op_le",
+    ">=": "op_ge",
     "[]": "op_index",
     "()": "op_call",
     "+": "op_add",
@@ -1898,6 +1900,15 @@ class _Extractor:
         base = _spelled_name(self, n) or n["name"]
         if base.startswith("operator "):
             base = "cxx_" + base.replace("operator ", "operator_").replace("[]", "_array")
+        elif base.startswith("operator") and not re.match(r"operator\w", base):
+            # A free SYMBOL operator (framedyn's `operator+(const CHString&, ..)`): `operator+`
+            # is no Rust identifier, and the export shims and every lowered call name it.
+            op = base[len("operator") :].strip()
+            if op not in _OPERATOR_NAMES:
+                raise CppModelError(
+                    f"free `{base}`: no Rust name for this operator (_OPERATOR_NAMES)"
+                )
+            base = "cxx_" + _OPERATOR_NAMES[op]
         if n.get("storageClass") == "static":
             # A file-static is one function PER TU: stobject's volume.cpp, power.cpp and
             # hotplug.cpp each define `static void _ShowContextMenu`, and keeping only the

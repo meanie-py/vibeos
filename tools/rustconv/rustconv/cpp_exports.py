@@ -161,15 +161,6 @@ def _indirect_return(cls: ClassModel) -> bool:
     return False
 
 
-def _stack_bytes(params: list[tuple[str, str]]) -> int:
-    """i386 stdcall decoration: each parameter's stack slot, 4-byte aligned. Our exported
-    members take pointers, references and integers; a 64-bit integer or a double is 8."""
-    total = 0
-    for _, t in params:
-        total += 8 if re.search(r"\b(?:i64|u64|f64|LONGLONG|ULONGLONG|__int64)\b", t) else 4
-    return total
-
-
 def render(
     model: ModuleModel,
     exports: list[SpecExport],
@@ -268,18 +259,19 @@ def _render_one(i, b: _Bound, model, params_of, rust_type, is_virtual) -> str:
     i386 = "i386" in e.arches
     wide = sorted(e.arches - {"i386"})
     if i386:
-        if e.convention == "thiscall" and not has_this:
-            raise CppExportError(f"{what}: exported thiscall but has no `this`")
-        abi = {"thiscall": "thiscall", "stdcall": "stdcall", "cdecl": "C"}.get(e.convention)
-        if abi is None:
-            raise CppExportError(f"{what}: spec convention {e.convention!r} is not handled")
-        if abi == "stdcall":
-            # Decorated as clang does it -- without the result pointer -- behind LLVM's
-            # no-mangle prefix (Rust's own decoration would count `__ret`).
-            n = _stack_bytes(params) + (4 if has_this else 0)
-            name = "\\u{1}_" + itanium_key(e.target) + f"@{n}"
+        # The convention is the MEMBER's, as clang compiled it, never the spec's label:
+        # framedyn.spec calls the static `__stdcall CHString::Release(CHStringData*)`
+        # "thiscall" (and hand-writes its `@4`). A non-static member is thiscall; a symbol
+        # clang decorated `@N` is stdcall, and that `@N` (which leaves out a result pointer
+        # the callee still pops) is the one to export, behind LLVM's no-mangle prefix,
+        # since Rust's own decoration would count `__ret`.
+        deco = re.search(r"@(\d+)$", b.mangled)
+        if has_this:
+            abi, name = "thiscall", itanium_key(e.target)
+        elif deco:
+            abi, name = "stdcall", "\\u{1}_" + itanium_key(b.mangled) + f"@{deco.group(1)}"
         else:
-            name = itanium_key(e.target)
+            abi, name = "C", itanium_key(e.target)
         lines.append(
             f'#[cfg({_CFG["i386"]})]\n#[export_name = "{name}"]\n'
             f'pub unsafe extern "{abi}" fn {slug}({sig}){ret_sig} {body}'
