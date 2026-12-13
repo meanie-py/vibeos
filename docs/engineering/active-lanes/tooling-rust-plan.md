@@ -8,7 +8,81 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (2026-12-11 night)
+## RESUME HERE (2026-12-13)
+
+Landed 12-12/13 (lint-rs): artifact-watch-identity (360), findings-cache + lint-facts-store +
+diag-fingerprint-guard (362). Accepted, riding 364: `lint-facts-clang` 442aa036c34 (clang
+probes in the fleet-shared facts store, zstd entries).
+
+Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
+
+1. **Admission.** Two lints reserved 23.8 GiB with 5.3 GiB resident; 24 jobs (2 GiB
+   links/compiles) waited at 6/18 slots. The blocking term is `fits`'s
+   `available - headroom - unconsumed`.
+   - Measured 2026-12-13 (whole-tree lint, clang caches warm, under the broker): RSS climbs
+     steadily from 2 to 6 GiB and stays near the top until the end. There is no early peak,
+     so RSS-plus-remaining-peak and phase-aware reservations would reserve about the same.
+     Learned reservations are about peak + 25% (11.9 G vs 5.9-8.0 G tree peaks), not wildly
+     over. The real cost is queue time: whole-tree lints queued 2,212-4,744 s for 227-2,587 s
+     of work, so shortening lints (the clang caches, 364) shrinks the queue directly. Re-measure
+     `queue_ms` after 364 lands.
+   - Fixed: a cargo under a lint ticket (check-tooling's `cargo test`s, check's linter
+     bootstrap; this was the "msvcrt-homebrew cargo build under a lint ticket") took the
+     6 GiB lint floor. Now it takes 2 GiB plus its learned peak, unless a compiler wrapper is
+     set.
+   - Next lever if the queue stays long: the lint's own 6-8 GiB peak.
+2. **Prune** (`trim.rs` / `cli_prune.rs` are this lane's), delete-only, under the host lock.
+   Done on `trim-cargo-liveness`:
+   - CARGO LIVENESS: whole cargo dirs (ad-hoc triple/`debug/` dirs, port staging `target-*`,
+     and new: hand-run `tools/<tool>/target`) are idle once every `.cargo-lock` in them is
+     free and nothing changed for 1h, instead of the 24h window an active lane never
+     reaches. `apply` holds those locks while it empties the dir and keeps the lock files.
+   - `prune --trim` (fleet-wide, no `--only`) also deletes `prune --runs`'s plan: same keep
+     rules, same per-run delete. It had regrown to 38.5G (9,738 dirs).
+   - Survey, iedlls `sdk/lib/rust/target` at 101G: 58G is three per-triple `debug/` check
+     trees (~11G build-script `out/` + ~11G incremental each, one unit per crate, all live).
+     The writers are debug `cargo check`s into the default target: `rustconv check`
+     (checker.py), island_adopt, prelude_resolve, the fix_*.py scripts, hand-run cargo. NOT
+     crate-repair, which checks `--release`. Superseded-unit pruning cannot reach live
+     trees; liveness does.
+   - **Ride the next fleet-wide invalidation:** `[profile.dev] incremental = false` in
+     sdk/lib/rust/Cargo.toml would stop ~33G of incremental per such lane at the source.
+     But the workspace manifest (artifact_inputs.rs:420) and the cargo config (:679) are
+     artifact-key inputs, so the line rebuilds every cell fleet-wide. Land it with the Rust
+     1.100 bump (rust-1.100-bump-plan.md), which invalidates everything anyway.
+   - Surveyed 2026-12-13: the non-port stems of `~/vibeos-rust-staging` hold ~14G of cargo
+     `target/`s (batch*-preview up to 2.9G, artifact-* harnesses), some inside evidence stores
+     (`artifact-pilot/store/v1/quarantine/...`). Not planned: too mixed to reap by rule; ask
+     their owners to delete them, or add per-stem rules if they grow.
+3. **Edge tickets** (branch `edge-tickets`). `add_cargo_module` launches cargo through
+   `host-jobs --kind edge` (host-jobs.cmake `VIBEOS_EDGE_LAUNCHER`). One slot, a 2 GiB floor
+   raised by a learned peak; everything under it passes through on its grant
+   (`VIBEOS_HOST_JOB_HELD`), since a cell's cargo runs one step at a time. Off switch:
+   `VIBEOS_EDGE_TICKETS=0`.
+   - Real amd64 build (stale tree, all 702 edges): 0 failures; brokered CPU 4,529 s of the
+     build's 5,395 s (~84%); edge peaks p50 0.24, p99 1.35, max 2.10 GiB (one edge 5% over
+     the floor, no OOM).
+   - A/B, 20 touched build.rs, alternating (2026-12-13, load 20-31 on 24 cores): edges on,
+     wall 303/233 s, ~40 tickets, brokered CPU 115-144 s, edge queue 34-53 s in all. Edges
+     off: wall 226/483 s, ~740 inner tickets, brokered CPU 22-23 s, queue 6 s and 1,721 s
+     (1,669 s of it on link slots). No regression within the noise.
+   - Follow-up: the 2 GiB floor sits far above the p50 edge peak (0.24 GiB). Collect a
+     day of edge rows, then consider letting edges learn below the floor once workers are
+     attributed (`cache_observation`).
+   - **Latent bug, FIXED on `nested-slot-lend` (a0df17c40fd):** a NESTED ticket (a child that strips `VIBEOS_HOST_JOB_HELD`
+     and takes its own, as `test_artifact_dlltool` does) still needs a free CPU slot, while
+     its parent holds one and waits on it. With every slot held by such parents, nothing
+     runs. Proven by mutating the edge saturation test (children with HELD stripped:
+     deadlock at its 60 s budget). Fix: a nested ticket borrows its parent's slot while the
+     parent waits on it (make's jobserver token, `cpu_lent_by`); test
+     a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot deadlocks without.
+4. No-op fast path, if ever: hash the same inputs cargo does, never mtimes. Required tests:
+   a build.rs edit, an env change, a feature flip and a toolchain bump each rebuild.
+
+Owed: a per-lane refs index in the artifact store for `rust_ub_deny` (it reads all 92,565
+fleet refs, ~26 s); the lane-side freshness false-stale.
+
+## Earlier RESUME (2026-12-11 night)
 
 Branches, and where each stood (confirm with `./vibeos-cli land-status --tip <sha>`, not this
 list). All were sent to the integrator and accepted:

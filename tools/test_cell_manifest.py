@@ -46,6 +46,22 @@ def test_a_cell_command_reads_back_as_data():
     }
 
 
+def test_the_edge_broker_ticket_is_not_cell_data():
+    # host-jobs.cmake's VIBEOS_EDGE_LAUNCHER sits between the env and cargo.
+    edge = COMMAND.replace(
+        "VIBEOS_ARTIFACT_STORE_MODE=ON cargo build",
+        "VIBEOS_ARTIFACT_STORE_MODE=ON /tmp/vibeos/.cache/host-jobs/host-jobs --kind edge -- "
+        "cargo build",
+    )
+    assert edge != COMMAND
+    plain = m.parse_cell("drivers/beep/beep.sys ", COMMAND, "i386")
+    assert m.parse_cell("drivers/beep/beep.sys ", edge, "i386") == plain
+    # Anything else there is still refused as a malformed env.
+    odd = edge.replace("--kind edge", "--kind lint")
+    with pytest.raises(m.ManifestError, match="invalid cargo env"):
+        m.parse_cell("drivers/beep/beep.sys ", odd, "i386")
+
+
 def test_an_unknown_post_link_step_is_refused():
     bad = COMMAND.replace("/tmp/vibeos/tools/build-infra fix-lld", "mystery")
     with pytest.raises(m.ManifestError, match="unmodelled post-link"):

@@ -15,8 +15,12 @@ registry (`tools/codegen cohab-registry`), else `<stem>.rs` inside the crate the
 names; with several, the EARLIEST port point wins, so drift is over- rather than undercounted.
 The drift is the non-merge upstream commits in `port..merge-base(HEAD, upstream)` that touch
 the C: commits the Rust was not translated from. Our own edits to dead C are never counted
-(they are not upstream ancestors). A flip whose `.rs` cannot be found falls back to the commit
-that last touched its CMake comment, and says so (`dated: cmake`).
+(they are not upstream ancestors). When neither names a `.rs`, the Rust is located by SYMBOLS:
+the files of those crates that define (with a body) the functions the C defines, a C++
+`Cls::M` matching `Cls_M`, `Cls_M_body`, `Cls_<Iface>_M` or `impl Cls { fn M }` (`dated:
+symbols`). A flip still unlocated is listed as UNLOCATED, never dated from its CMake comment:
+a comment edited after an upstream merge made the merge look ported, which hid
+CQueryAssociations' unported 777-line upstream rewrite (93f96e592b2).
 
 Dating from the CMake comment alone was the old method and it HID drift: a comment edited
 after an upstream merge made that merge an ancestor of the "flip". explorer's taskswnd.cpp
@@ -75,6 +79,7 @@ REWRITE_FRACTION = 0.5
 _COMMENT_LINE_RE = re.compile(r"^\s*(//|/\*|\*|\*/|#\s*if\s+0\b)|^\s*$")
 _CRATE_RE = re.compile(r"\b([\w-]+-rust)\b")
 _NAMED_RS_RE = re.compile(r"\((sdk/lib/rust/[^\s()]+\.rs)\)")
+_CRATE_PATH_RE = re.compile(r"sdk/lib/rust/([\w.-]+)")
 
 
 def registry() -> dict[str, dict]:
@@ -89,42 +94,165 @@ def registry() -> dict[str, dict]:
     return json.loads(run.stdout)
 
 
-def rust_files(c: str, cmake: str, reg: dict[str, dict]) -> list[str]:
-    """The `.rs` that owns `c`: the registry's, else `<stem>.rs` in the crate it names."""
+def candidate_crates(c: str, cmake: str, reg: dict[str, dict]) -> list[Path]:
+    """The crate the flip comment (or registry) names, then the one named after the C's
+    directory: ntoskrnl's ps/ moved out to ps-rust, and the flip comment (and so the
+    registry) still says ntoskrnl-rust. Never the whole tree: four crates have a job.rs."""
+    entry = reg.get(c) or {}
+    named: list[str] = [entry["rust_crate"]] if entry.get("rust_crate") else []
+    # Every crate the flip comment names, `-rust` or a bare `sdk/lib/rust/<dir>/` path:
+    # rtl's comments say `sdk/lib/rust/rtl-heap/`, and the registry guesses rtl-rust.
+    for line in (REPO / cmake).read_text(errors="replace").splitlines():
+        if line.lstrip().startswith("#") and Path(c).name in line:
+            named += _CRATE_RE.findall(line) + _CRATE_PATH_RE.findall(line)
+    roots = []
+    for name in dict.fromkeys([*named, f"{Path(c).parent.name.lower()}-rust"]):
+        root = REPO / "sdk" / "lib" / "rust" / name if name else None
+        if root is not None and root.is_dir():
+            roots.append(root)
+    return roots
+
+
+def rust_files(c: str, cmake: str, reg: dict[str, dict]) -> tuple[list[str], str]:
+    """The `.rs` that owns `c` and how it was found: the registry's (`rust`), else
+    `<stem>.rs` in a candidate crate (`rust`), else the files of a candidate crate that
+    DEFINE the C's functions (`symbols`). Empty means UNLOCATED: the caller lists it
+    rather than guess a port point (the CMake comment's date once hid CQueryAssociations'
+    unported 777-line upstream rewrite, 93f96e592b2: its Rust is query_associations.rs)."""
     entry = reg.get(c) or {}
     files = [f for f in entry.get("rust_files") or [] if (REPO / f).is_file()]
     if files:
-        return files
-    crate = entry.get("rust_crate")
+        return files, "rust"
+    # `# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)`:
+    # the flip comment names the owner outright, as every port-cppapp module does. Without
+    # this, rapps' certificate-pinning rework (7772194f8f2) went unlisted.
     for line in (REPO / cmake).read_text(errors="replace").splitlines():
-        if Path(c).name not in line:
-            continue
-        # `# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)`:
-        # the flip comment names the owner outright. Every port-cppapp module says so, and
-        # without this the stem search missed them all (`?`, dated `cmake`), which hid
-        # rapps' certificate-pinning rework (7772194f8f2): it predates the flip comment.
-        if (named := _NAMED_RS_RE.search(line)) and (REPO / named.group(1)).is_file():
-            return [named.group(1)]
-        if crate is None and (m := _CRATE_RE.search(line)):
-            crate = m.group(1)
+        m = _NAMED_RS_RE.search(line) if Path(c).name in line else None
+        if m and (REPO / m.group(1)).is_file():
+            return [m.group(1)], "rust"
+    roots = candidate_crates(c, cmake, reg)
     stem = Path(c).stem.lower()
     suffix = Path(c).suffix[1:]
     names = {f"{stem}.rs", f"{stem}_{suffix}.rs", f"{stem}_{suffix}_h.rs"}
-    # The named crate, then the one named after the C's directory: ntoskrnl's ps/ moved out
-    # to ps-rust, and the flip comment (and so the registry) still says ntoskrnl-rust. Never
-    # a tree-wide search by stem: four crates have a job.rs.
-    for name in dict.fromkeys([crate, f"{Path(c).parent.name.lower()}-rust"]):
-        root = REPO / "sdk" / "lib" / "rust" / name if name else None
-        if root is None or not root.is_dir():
-            continue
+    for root in roots:
         found = sorted(
             str(p.relative_to(REPO))
             for p in source_walk.source_files(root)
             if p.name.lower() in names
         )
         if found:
-            return found
-    return []
+            return found, "rust"
+    try:
+        syms = c_definitions((REPO / c).read_text(errors="replace"))
+    except OSError:
+        syms = set()
+    for root in roots:
+        found = files_defining(syms, crate_index(root))
+        if found:
+            return [str(Path(p).relative_to(REPO)) for p in found], "symbols"
+    return [], "unlocated"
+
+
+_C_KEYWORDS = frozenset(
+    [
+        "if",
+        "while",
+        "for",
+        "switch",
+        "return",
+        "sizeof",
+        "do",
+        "else",
+        "case",
+        "defined",
+        "__declspec",
+        "__attribute__",
+        "_SEH2_TRY",
+        "_SEH2_EXCEPT",
+        "_SEH2_FINALLY",
+    ]
+)
+_C_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+_C_LINE_COMMENT_RE = re.compile(r"//[^\n]*")
+# A definition starts at column 0 (ReactOS puts the return type on its own line, or on the
+# same one); the name may be `Class::Method` or `Class::~Class`.
+_C_DEF_RE = re.compile(r"^(?![ \t#])(?:[^\n;(){}=]*?[\s*&])?((?:\w+::)?~?\w+)\s*\(", re.M)
+
+
+def c_definitions(text: str) -> set[str]:
+    """Names of the functions `text` defines: a column-0 `name(` whose balanced parameter
+    list is followed by `{` (not `;`, which is a prototype)."""
+    text = _C_LINE_COMMENT_RE.sub("", _C_BLOCK_COMMENT_RE.sub(" ", text))
+    out: set[str] = set()
+    for m in _C_DEF_RE.finditer(text):
+        name = m.group(1)
+        if name.split("::")[-1].lstrip("~") in _C_KEYWORDS:
+            continue
+        depth, i = 1, m.end()
+        while i < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[i], 0)
+            i += 1
+        rest = text[i : i + 400].lstrip()
+        # `)` then optional K&R / const / trailing-macro noise, then the body.
+        nxt = re.match(r"[^;{}]*", rest)
+        tail = rest[nxt.end() : nxt.end() + 1] if nxt else ""
+        if tail == "{" and "=" not in (nxt.group(0) if nxt else ""):
+            out.add(name)
+    return out
+
+
+_RS_FN_RE = re.compile(r"\bfn\s+(\w+)")
+_RS_IMPL_RE = re.compile(r"^\s*impl(?:<[^>]*>)?\s+(?:[\w:]+\s+for\s+)?(\w+)", re.M)
+_CRATE_INDEX: dict[Path, dict[str, tuple[set[str], set[str]]]] = {}
+
+
+def rust_definitions(text: str) -> tuple[set[str], set[str]]:
+    """(fn names with a body, impl'd type names) in `text`. An `fn x(..);` in an extern
+    block is a declaration of a symbol someone ELSE defines, so it doesn't count."""
+    fns: set[str] = set()
+    for m in _RS_FN_RE.finditer(text):
+        depth, i = 0, m.end()
+        while i < len(text):
+            ch = text[i]
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth == 0 and ch in ";{":
+                break
+            i += 1
+        if i < len(text) and text[i] == "{":
+            fns.add(m.group(1))
+    return fns, set(_RS_IMPL_RE.findall(text))
+
+
+def crate_index(root: Path) -> dict[str, tuple[set[str], set[str]]]:
+    if root not in _CRATE_INDEX:
+        _CRATE_INDEX[root] = {
+            str(p): rust_definitions(p.read_text(errors="replace"))
+            for p in source_walk.source_files(root)
+        }
+    return _CRATE_INDEX[root]
+
+
+def defines(sym: str, fns: set[str], impls: set[str]) -> bool:
+    """Whether a file with these definitions owns C symbol `sym`. A C++ method
+    `Cls::M` ports as `Cls_M`, `Cls_M_body`, `Cls_<Iface>_M` or `impl Cls { fn M }`."""
+    if "::" not in sym:
+        return sym in fns
+    cls, m = sym.split("::", 1)
+    if cls in impls and m.lstrip("~") in fns:
+        return True
+    return any(f.startswith(cls + "_") and f.endswith(("_" + m, "_" + m + "_body")) for f in fns)
+
+
+def files_defining(syms: set[str], index: dict[str, tuple[set[str], set[str]]]) -> list[str]:
+    """The files that define a real share of `syms`: each must own at least a quarter of
+    the best file's count (and two, unless the C defines fewer than four functions), so a
+    stray same-named helper elsewhere in the crate doesn't drag the port point back."""
+    if not syms:
+        return []
+    hits = {p: sum(defines(s, *d) for s in syms) for p, d in index.items()}
+    best = max(hits.values(), default=0)
+    floor = max(1 if len(syms) < 4 else 2, best / 4)
+    return sorted(p for p, n in hits.items() if n and n >= floor)
 
 
 def port_point(rs: str) -> str | None:
@@ -159,18 +287,25 @@ def real_lines(commit: str, c: str) -> int:
 
 
 def drift(cmake: str, c: str, base: str, reg: dict[str, dict]) -> dict | None:
-    rs = rust_files(c, cmake, reg)
+    rs, dated = rust_files(c, cmake, reg)
     points = [p for p in (port_point(f) for f in rs) if p]
-    dated = "rust"
-    if points:
-        # The earliest: a C split across files is current only where every part is.
-        point = min(points, key=lambda h: int(git("show", "-s", "--format=%ct", h) or 0))
-    else:
-        name = re.escape(Path(c).name)
-        point = git("log", "-1", "--format=%H", "-G", rf"^\s*#.*{name}", "--", cmake)
-        dated = "cmake"
-    if not point:
-        return None
+    if not points:
+        # No Rust found, or none with a rewrite in its history: say so instead of dating
+        # the row from the CMake comment, which a later comment edit pushes past upstream
+        # changes the Rust never had. Listed in its own section: no window to count in.
+        return {
+            "c": c,
+            "cmake": cmake,
+            "rs": rs,
+            "dated": "UNLOCATED",
+            "crates": [p.name for p in candidate_crates(c, cmake, reg)],
+            "point": None,
+            "commits": [],
+            "cosmetic": 0,
+            "lines": 0,
+        }
+    # The earliest: a C split across files is current only where every part is.
+    point = min(points, key=lambda h: int(git("show", "-s", "--format=%ct", h) or 0))
     commits = git("rev-list", "--no-merges", f"{point}..{base}", "--", c).split()
     if not commits:
         return None
@@ -235,8 +370,10 @@ Each row is a flipped C file (commented out of CMake, Rust owns its symbols) tha
 changed AFTER its Rust was translated. **commits** are those upstream changes, newest first;
 **lines** counts their changed lines, ignoring whitespace, blank lines and comments.
 Comment- and whitespace-only commits are already filtered out ({cosmetic} of them).
-**dated** says where the port point came from: `rust` (the commit that last rewrote the
-`.rs`) or `cmake` (no `.rs` found; the flip comment's date, which can HIDE drift).
+**dated** says how the Rust was found: `rust` (the registry or `<stem>.rs`) or `symbols`
+(the crate files that define the C's functions); either way the port point is the commit
+that last rewrote that `.rs`. UNLOCATED flips (no Rust found, so no port point) are listed
+at the end for someone to map by hand.
 Method and caveats: the docstring of `tools/flipped_upstream_drift.py`.
 
 Upstream merge-base: `{base}`. {n} files, {lines} changed lines.
@@ -249,12 +386,13 @@ def read_claims(doc: Path) -> dict[str, tuple[str, str]]:
         return claims
     for line in doc.read_text().splitlines():
         cells = [x.strip() for x in line.strip().strip("|").split("|")]
-        if len(cells) >= 7 and cells[0].startswith("`") and cells[0].endswith("`"):
-            claims[cells[0].strip("`")] = (cells[5], cells[6])
+        # status and owner are the last two cells of both the drift and UNLOCATED tables.
+        if len(cells) >= 4 and cells[0].startswith("`") and cells[0].endswith("`"):
+            claims[cells[0].strip("`")] = (cells[-2], cells[-1])
     return claims
 
 
-def emit_doc(doc: Path, rows: list[dict], base: str) -> None:
+def emit_doc(doc: Path, rows: list[dict], base: str, unlocated: list[dict] | None = None) -> None:
     claims = read_claims(doc)
     rel = doc.relative_to(REPO) if doc.is_absolute() else doc
     out = [
@@ -285,6 +423,22 @@ def emit_doc(doc: Path, rows: list[dict], base: str) -> None:
                 f"| `{r['c']}` | {rs} | {shown} | {r['lines']} | {r['dated']} "
                 f"| {status} | {owner} |"
             )
+    gone = unlocated or []
+    out.append(f"\n## UNLOCATED: no Rust found ({len(gone)} files)\n")
+    out.append(
+        "Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the flip "
+        "names found the Rust, so there is no port point and drift cannot be counted. Map "
+        "each by hand (fix its flip comment or the registry) and regenerate.\n"
+    )
+    if gone:
+        out.append("| file | crates searched | status | owner |")
+        out.append("|---|---|---|---|")
+        for r in gone:
+            crates = ", ".join(f"`{c}`" for c in r.get("crates", [])) or "none"
+            status, owner = claims.get(r["c"], ("", ""))
+            out.append(f"| `{r['c']}` | {crates} | {status} | {owner} |")
+    else:
+        out.append("_none_\n")
     doc.write_text("\n".join(out) + "\n")
 
 
@@ -304,17 +458,18 @@ def main() -> int:
     reg = registry()
     with ThreadPoolExecutor(16) as ex:
         found = [r for r in ex.map(lambda s: drift(s[0], s[1], base, reg), srcs) if r]
+    unlocated = sorted((r for r in found if r["dated"] == "UNLOCATED"), key=lambda r: r["c"])
     rows = [r for r in found if r["commits"]]
-    cosmetic_only = len(found) - len(rows)
-    cmake_dated = sum(r["dated"] == "cmake" for r in rows)
+    cosmetic_only = len(found) - len(rows) - len(unlocated)
+    by_symbols = sum(r["dated"] == "symbols" for r in rows)
     print(
         f"{len(srcs)} flipped C sources; {len(rows)} with real upstream changes the Rust was not "
-        f"translated from ({cosmetic_only} more had only cosmetic ones; {cmake_dated} dated from "
-        f"the CMake comment, no .rs found) (upstream merge-base {base[:11]})"
+        f"translated from ({cosmetic_only} more had only cosmetic ones; {by_symbols} located by "
+        f"symbols); {len(unlocated)} UNLOCATED (no Rust found) (upstream merge-base {base[:11]})"
     )
     if a.doc is not None:
         doc = a.doc if a.doc.is_absolute() else REPO / a.doc
-        emit_doc(doc, rows, base)
+        emit_doc(doc, rows, base, unlocated)
         print(f"wrote {doc.relative_to(REPO)}")
         return 0
     if a.top == 0:

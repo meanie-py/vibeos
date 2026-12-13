@@ -2351,6 +2351,15 @@ mod tests {
     }
 }
 
+/// `InterlockedExchangeAdd`: adds `value` atomically and returns the PRIOR value
+/// (rtworkq's `if (InterlockedExchangeAdd(&startup_count, -1) == 1)`). Same atomic as
+/// [`InterlockedIncrement`].
+#[inline(always)]
+pub unsafe fn InterlockedExchangeAdd(addend: *mut i32, value: i32) -> i32 {
+    (*(addend as *const core::sync::atomic::AtomicI32))
+        .fetch_add(value, core::sync::atomic::Ordering::SeqCst)
+}
+
 /// `winnt.h` `InterlockedIncrement` / `InterlockedDecrement` — intrinsics under MSVC and
 /// `static __inline` here, so no object file defines them. Rust's atomics are the portable
 /// spelling of the same LOCK-prefixed read-modify-write, returning the NEW value as Win32 does.

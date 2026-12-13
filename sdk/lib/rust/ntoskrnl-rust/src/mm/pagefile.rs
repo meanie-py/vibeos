@@ -123,10 +123,10 @@ pub static mut MmZeroPageFile: BOOLEAN = 0;
 // CmControlVector by config::cmdata. See docs/engineering/cmdata-chopping-plan.md.
 #[no_mangle]
 pub static PAGEFILE_CONTROL_VECTOR: ntkrnl_sys::SubVector<1> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "ClearPageFileAtShutdown",
             core::ptr::addr_of_mut!(MmZeroPageFile)),
-    ] });
+    ]);
 
 const MM_PAGEFILE_COMMIT_RATIO: usize = 1;
 const MM_PAGEFILE_COMMIT_GRACE: usize = 256;

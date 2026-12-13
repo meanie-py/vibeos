@@ -1262,6 +1262,24 @@ C's `BOOL`. msgina's dialog procs and advapi32's crypt callbacks had the same sh
 and signature. Guard: lint rule `fnptr_abi_transmute`
 (tools/vibeos-lint/src/rules/fnptr_abi_transmute.rs, baseline empty).
 
+### A `GetProcAddress` result typed `extern "C"` calls a WINAPI export as cdecl
+**Symptom.** i386 and WoW64 only. The 32-bit program loses or garbles what the call produced,
+or later returns to a wild address with an empty-looking stack (`eip=00000000`, `ebp=0`). The
+amd64 build of the same Rust is fine. dxdiag's System page showed no manufacturer, model or
+BIOS on the i386 kernel, and 32-bit dxdiag died at `eip=0` under amd64 WoW64.
+**Cause.** The other direction from the entry above: a function looked up by name and
+transmuted into `Option<unsafe extern "C" fn(..)>`, while the C's pointer type says `WINAPI`
+or `NTAPI`. udmihelp's `GetSystemFirmwareTable` (the SMBIOS read behind dxdiag and sysdm) did
+this. On i386 the stdcall callee pops its 16 bytes of arguments and the cdecl caller adjusts
+ESP again, so each call left ESP 16 bytes off. The first run of the guard found seven more
+in cmd, comctl32, msi, dxgi and iphlpapi.
+**Fix.** Copy the convention from the C typedef: WINAPI, NTAPI or STDAPI is `extern "system"`;
+CDECL, WINAPIV and DIAMONDAPI are `extern "C"`. Change the variable or struct-field type too,
+not only the transmute: comctl32's `fnIC` struct carried the wrong type in its fields.
+Guard: lint rule `scan_procaddr_cconv`
+(tools/vibeos-lint/src/rules/procaddr_cconv.rs). A lookup that is truly cdecl gets
+`// nolint: procaddr-cdecl (<why>)`.
+
 ### Pointer arithmetic strides the wrong unit (opaque stub, `PBYTE*`, extra star, cast-then-offset)
 Shared root: the cast and the `.add`/`.offset` happen in the wrong order, or on the wrong
 pointer type, and it compiles everywhere.
