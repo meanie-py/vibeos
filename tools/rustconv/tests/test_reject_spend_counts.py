@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import signal
 import sys
 from pathlib import Path
 
@@ -56,12 +57,20 @@ def test_rejected_replies_count_toward_the_cost_cap(tmp_path, monkeypatch):
         ],
     )  # fmt: skip
     out = io.StringIO()
-    with (
-        contextlib.redirect_stderr(out),
-        contextlib.redirect_stdout(out),
-        contextlib.suppress(SystemExit),
-    ):
-        cli.main()
+    # translate installs a kill guard on SIGINT/SIGTERM for its run archive; a CLI process
+    # exits after, this test does not, so hand the handlers back (test_resolve_macro_bodies
+    # asserts SIGTERM is SIG_DFL and failed after this test in the same session).
+    saved = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        with (
+            contextlib.redirect_stderr(out),
+            contextlib.redirect_stdout(out),
+            contextlib.suppress(SystemExit),
+        ):
+            cli.main()
+    finally:
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
     log = out.getvalue()
     assert "AUDIT REJECT" in log, log[-2000:]
     assert "COST CAP" in log, log[-2000:]
