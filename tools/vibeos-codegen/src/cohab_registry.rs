@@ -178,7 +178,9 @@ pub fn scan(root: &Path) -> Result<Scan, String> {
             }
             let m = path_re.captures(s).filter(|c| {
                 let r = &c["rest"];
+                // `# x.c  # replaced by Rust (...)` is what `port flip` writes.
                 r.is_empty()
+                    || r.starts_with("# replaced by Rust")
                     || r.starts_with('(')
                     || r.starts_with('-')
                     || r.starts_with('—')
@@ -373,6 +375,29 @@ mod tests {
         assert_eq!(captures_inline("— replaced by Rust (utf8 crate)", &cr, &rr), (None, None));
         // A block header never takes the full-path form (the cm-inlines continuation line).
         assert_eq!(captures("# to sdk/lib/rust/cm-inlines/src/lib.rs.", &cr, &rr).0, None);
+    }
+
+    #[test]
+    fn a_port_flip_line_names_its_rs() {
+        // `port flip` writes `# x.cpp  # replaced by Rust (...)`; the inline filter refused the
+        // second `#`, so 2290 such lines fell back to a block header or a guess (rapps
+        // loaddlg.cpp sat at `?` in the drift queue).
+        let d = std::env::temp_dir().join(format!("cohab-reg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("base/applications/rapps")).unwrap();
+        fs::create_dir_all(d.join("sdk/lib/rust/rapps-rust/src/rapps")).unwrap();
+        fs::write(d.join("base/applications/rapps/loaddlg.cpp"), "").unwrap();
+        fs::write(d.join("sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"), "").unwrap();
+        fs::write(
+            d.join("base/applications/rapps/CMakeLists.txt"),
+            "list(APPEND SOURCE\n    # loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)\n)\n",
+        )
+        .unwrap();
+        let scan = scan(&d).unwrap();
+        let e = &scan.entries["base/applications/rapps/loaddlg.cpp"];
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(e["rust_crate"], "rapps-rust");
+        assert_eq!(e["rust_files"][0], "sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs");
     }
 
     #[test]
