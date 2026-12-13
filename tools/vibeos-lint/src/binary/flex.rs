@@ -5,6 +5,41 @@ use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// What decides this module's per-binary findings (`BinaryContext::memo`).
+fn memo_identity() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| {
+        crate::binary::rule_identity(&[("binary/flex.rs", include_bytes!("flex.rs"))])
+    })
+}
+
+/// One binary's raw hits, memoized by content. `explain` output carries archive/image
+/// detail, so it is never cached.
+fn scan_file_memo(ctx: &BinaryContext, p: &Path, explain: bool) -> Result<Vec<Hit>, String> {
+    if explain {
+        return scan_file(ctx, p, true);
+    }
+    let v = ctx.memo(
+        "scan_flex_array_panic",
+        memo_identity(),
+        &serde_json::json!({ "path": p }),
+        || {
+            Ok(serde_json::json!(scan_file(ctx, p, false)?
+                .into_iter()
+                .map(|h| serde_json::json!([h.symbol, h.context]))
+                .collect::<Vec<_>>()))
+        },
+    )?;
+    serde_json::from_value::<Vec<(String, Vec<String>)>>(v)
+        .map(|hits| {
+            hits.into_iter()
+                .map(|(symbol, context)| Hit { symbol, context })
+                .collect()
+        })
+        .map_err(|e| format!("findings cache for scan_flex_array_panic: {e}"))
+}
 
 const ARCHES: &[&str] = &["i386", "amd64", "arm64"];
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -877,7 +912,7 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
         .install(|| {
             work.par_iter()
                 .map(|(c, p)| {
-                    scan_file(ctx, p, explain.is_some()).map(|hits| {
+                    scan_file_memo(ctx, p, explain.is_some()).map(|hits| {
                         hits.into_iter()
                             .map(|h| {
                                 (

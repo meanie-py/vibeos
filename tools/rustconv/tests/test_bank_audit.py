@@ -25,6 +25,7 @@ from rustconv.bank_audit import (
     banked_fns,
     declared_names,
     format_report,
+    impl_methods,
     load_allowlist,
     macro_arg_names,
     member_body,
@@ -517,3 +518,169 @@ def test_a_collision_does_not_hide_a_rebuy_inside_one_module(tmp_path):
         ]
     )
     assert [(d.module, d.identical, d.retry) for d in dupes] == [("CDrivesFolder", False, False)]
+
+
+# --------------------------------------------------------------------------- port cppapp
+# The cpp-cluster bank (2026-12-13): 12,943 of 25,215 banked functions reported as
+# unintegrated while every module involved was flipped and shipping. Each case below is
+# one shape of that false positive, plus the false NEGATIVE the class-qualified rule
+# closes (a bare `__ctor_0` used to resolve against ANY impl's).
+
+_SNDREC = """
+impl audio_membuffer {
+    pub unsafe fn __ctor_0(&mut self) {}
+    pub unsafe fn __dtor__body(&mut self) {}
+    pub unsafe fn read__body(&mut self, out: *mut u8, n: u32) -> u32 { 0 }
+    pub unsafe fn truncate_(&mut self) {}
+}
+impl<T> CicArray<T> {
+    pub unsafe fn Add(&mut self, item: T) -> i32 { 0 }
+}
+impl<T> core::ops::Index<usize> for CicArray<T> {
+    type Output = T;
+    fn index(&self, i: usize) -> &T { loop {} }
+}
+impl<T> Drop for CicIMCCLock<T> {
+    fn drop(&mut self) {}
+}
+impl CCicLibMenu {
+    pub unsafe fn AddRef(&mut self) -> u32 { 0 }
+}
+impl other_class {
+    pub unsafe fn __ctor_0(&mut self) {}
+}
+macro_rules! LoadAndPrintString { ($($a:tt)*) => {}; }
+"""
+
+
+def _cpp_audit(tmp_path: Path, banks: dict[str, dict[str, str]]):
+    _write(tmp_path, "tree/sndrec32-rust/src/cpp_classes.rs", _SNDREC)
+    for dir_name, files in banks.items():
+        for fname, text in files.items():
+            _write(tmp_path, f"bank/{dir_name}/{fname}", text)
+    reports = audit(tmp_path / "bank", tmp_path / "tree", allow={})
+    return {r.fn.name: r for rep in reports for r in rep.resolutions}
+
+
+def test_impl_methods_are_keyed_by_self_type_and_skip_declarations():
+    got = impl_methods(
+        "impl<T: Copy> a::Foo<T> { fn x(&self) {} fn y(&self); }\n"
+        "impl Drop for Bar { fn drop(&mut self) {} }"
+    )
+    assert got == {"Foo<>", "Foo::x", "Bar::drop"}
+
+
+@pytest.mark.parametrize(
+    "label, ships_as",
+    [
+        # synthetic body moved into the impl: `Class__method` -> `impl Class { fn method }`
+        ("audio_membuffer__truncate_", "audio_membuffer::truncate_"),
+        ("audio_membuffer__read__body", "audio_membuffer::read__body"),
+        # a VIRTUAL method's body sits behind its dispatcher as `m__body`
+        ("audio_membuffer__read", "audio_membuffer::read__body"),
+        # constructors and destructors: the class name, then `__ctor_N` / `__dtor__body`
+        ("audio_membuffer____ctor_0", "audio_membuffer::__ctor_0"),
+        ("audio_membuffer____dtor__body", "audio_membuffer::__dtor__body"),
+        # a COM interface method IS its body
+        ("CCicLibMenu__AddRef__body", "CCicLibMenu::AddRef"),
+    ],
+)
+def test_cppapp_labels_resolve_to_their_class_method(tmp_path, label, ships_as):
+    body = f'pub unsafe extern "C" fn {label}(this_: *mut u8) {{}}\n'
+    res = _cpp_audit(tmp_path, {"20261010-004950-x.hpp-run-0123456789ab": {f"1_{label}.rs": body}})
+    assert (res[label].found_as, res[label].via) == (ships_as, "cpp_method")
+
+
+def test_a_bare_ctor_body_needs_ITS_class_not_any_class(tmp_path):
+    """`fn __ctor_0` is defined in hundreds of impls. The generic body rule accepted it for
+    a class that has none; the class-qualified rule must not."""
+    body = "pub unsafe fn __ctor_0(&mut self) {}\n"
+    res = _cpp_audit(
+        tmp_path,
+        {
+            "20261010-000001-a.hpp-run-0123456789ab": {
+                "1_audio_membuffer____ctor_0.rs": body,
+                "2_audio_membuffer__missing.rs": "pub unsafe fn missing(&mut self) {}\n",
+            }
+        },
+    )
+    assert res["audio_membuffer____ctor_0"].integrated
+    assert not res["audio_membuffer__missing"].integrated
+
+
+def test_template_instance_resolves_against_the_generic_impl_only(tmp_path):
+    body = "pub unsafe fn f(&mut self) {}\n"
+    res = _cpp_audit(
+        tmp_path,
+        {
+            "20261010-000001-cicarray_h.hpp-run-0123456789ab": {
+                "1_CicArray_CUIFMenuItem__Add.rs": body,
+                "2_CicArray_CUIFMenuItem__op_index.rs": body,
+                "3_CicIMCCLock_tagCANDIDATEINFO____dtor__body.rs": body,
+                # `other_class` is NOT generic: `other_class_X` is no instance of it
+                "4_other_class_X____ctor_0.rs": body,
+            }
+        },
+    )
+    assert res["CicArray_CUIFMenuItem__Add"].found_as == "CicArray::Add"
+    assert res["CicArray_CUIFMenuItem__op_index"].found_as == "CicArray::index"
+    assert res["CicIMCCLock_tagCANDIDATEINFO____dtor__body"].found_as == "CicIMCCLock::drop"
+    assert {r.via for n, r in res.items() if n != "other_class_X____ctor_0"} == {"cpp_template"}
+    assert not res["other_class_X____ctor_0"].integrated
+
+
+def test_a_variadic_shipped_as_macro_rules_resolves_only_when_variadic(tmp_path):
+    variadic = 'pub unsafe extern "C" fn LoadAndPrintString(id: u32, ...) {}\n'
+    fixed = 'pub unsafe extern "C" fn LoadAndPrintString(id: u32) {}\n'
+    res = _cpp_audit(
+        tmp_path,
+        {"20261010-000001-fltmc.cpp-run-0123456789ab": {"1_LoadAndPrintString.rs": variadic}},
+    )
+    assert (res["LoadAndPrintString"].found_as, res["LoadAndPrintString"].via) == (
+        "LoadAndPrintString!",
+        "varargs_macro",
+    )
+    res = _cpp_audit(
+        tmp_path, {"20261010-000001-fltmc.cpp-run-0123456789ab": {"1_LoadAndPrintString.rs": fixed}}
+    )
+    assert not res["LoadAndPrintString"].integrated
+
+
+def test_a_rejected_stitch_is_not_a_function(tmp_path):
+    _write(tmp_path, "bank/d/x_hpp.stitch-rejected.rs", "fn a() {}\n")
+    _write(tmp_path, "bank/d/1_a.rs", "fn a() {}\n")
+    assert [fn.name for fn in banked_fns(tmp_path / "bank/d")] == ["a"]
+
+
+def test_a_later_run_of_the_same_unit_supersedes_an_earlier_label(tmp_path):
+    lost = 'pub unsafe extern "C" fn Gone(x: i32) {}\n'
+    res = {}
+    for d, files in {
+        # earlier run: `Gone` and `Bezier` (before overloads were numbered)
+        "20261010-071029-drawing_cpp.hpp-run-000000000001": {
+            "1_Gone.rs": lost,
+            "2_Bezier.rs": lost,
+        },
+        # later run re-banked both: `Gone` as itself, `Bezier` as its overloads
+        "20261010-134835-drawing_cpp.hpp-run-000000000002": {
+            "1_Gone.rs": lost,
+            "2_Bezier__0.rs": lost,
+        },
+        # the replay cache keeps the old label too: the same purchase, superseded with it
+        "cppapp__drawing_cpp__factseal_v1": {"Bezier.rs": lost},
+        # a DIFFERENT unit's later run supersedes nothing here
+        "20261010-200000-other_cpp.hpp-run-000000000003": {"1_Solo.rs": lost},
+    }.items():
+        for f, text in files.items():
+            _write(tmp_path, f"bank/{d}/{f}", text)
+    _write(tmp_path, "tree/x.rs", "fn unrelated() {}\n")
+    for rep in audit(tmp_path / "bank", tmp_path / "tree", allow={}):
+        for r in rep.resolutions:
+            res[(rep.name[:15], r.fn.name)] = r.via
+    assert res[("20261010-071029", "Gone")] == "superseded"
+    assert res[("20261010-071029", "Bezier")] == "superseded"
+    assert res[("cppapp__drawing", "Bezier")] == "superseded"
+    # the LATEST copy is the one that stays reported: superseding never hides a gap
+    assert res[("20261010-134835", "Gone")] == "unresolved"
+    assert res[("20261010-134835", "Bezier__0")] == "unresolved"
+    assert res[("20261010-200000", "Solo")] == "unresolved"

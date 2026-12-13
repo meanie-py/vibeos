@@ -127,6 +127,10 @@ about 40 s).
 - **Paid translation (`rustconv translate`/`submit`) bills per function.** Let a run finish
   before changing anything (killing it at 35/40 re-bills 35). Keep `.responses/` dirs with
   unintegrated work, and keep in-flight output in `~/vibeos-rust-staging/`, never `/tmp`.
+  **A branch isn't done while its paid output sits unintegrated in its worktree**: integrate
+  it, or park the `.responses/` dir in `~/vibeos-rust-staging/` and name it in your merge
+  request (`rustconv bank-audit` is the oracle). Five finished worktrees held 45G of paid
+  output that existed nowhere else (2026-12-13).
   Estimates are a floor (real cost runs 2–5×); watch the live counter, calibrate on a small TU,
   and pause on a cost that looks wrong. When a deterministic audit rejects a body repeatedly,
   read the rejected `.partial` against the C before paying again: a wrong checker bills on
