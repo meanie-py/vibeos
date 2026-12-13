@@ -22,7 +22,6 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 pub static mut g_hDownloadWnd: HWND = core::ptr::null_mut();
 
-static mut CertGetSubjectAndIssuer_dummy: i32 = 0;
 
 
 
@@ -53,18 +52,142 @@ static mut CertGetSubjectAndIssuer_dummy: i32 = 0;
 
 
 
-unsafe extern "C" fn IsTrustedPinnedCert(Subject: LPCSTR, Issuer: LPCSTR) -> bool {
-    extern "C" {
-        fn strcmp(a: *const core::ffi::c_char, b: *const core::ffi::c_char) -> core::ffi::c_int;
+// ---- USE_CERT_PINNING (rapps' CMakeLists defines it) ----
+// Upstream 7772194f8f2 "[RAPPS] Rework certificate pinning" replaced the Subject/Issuer string
+// match with a SHA-256 pin of the chain's ROOT certificate, and reached this tree after rapps
+// was translated. The translation never called its pinning check at all: a database update
+// over HTTPS went unpinned. What follows is the reworked C, ported.
+
+/// C++ `RappsCertInfo`. The chain context is freed with the object, as its destructor does;
+/// the two strings are `CLocalPtr`s and free themselves.
+struct RappsCertInfo {
+    pChainContext: PCCERT_CHAIN_CONTEXT,
+    subjectInfo: CLocalPtr_char,
+    issuerInfo: CLocalPtr_char,
+}
+
+impl RappsCertInfo {
+    unsafe fn new() -> Self {
+        RappsCertInfo {
+            pChainContext: core::ptr::null(),
+            subjectInfo: CLocalPtr_char__make_0(),
+            issuerInfo: CLocalPtr_char__make_0(),
+        }
     }
-    // CERT_SUBJECT_INFO
-    if strcmp(Subject, b"rapps.reactos.org\0".as_ptr() as LPCSTR) != 0 {
+}
+
+impl Drop for RappsCertInfo {
+    fn drop(&mut self) {
+        if !self.pChainContext.is_null() {
+            unsafe { CertFreeCertificateChain(self.pChainContext) };
+        }
+    }
+}
+
+/// `L"<ascii>"` as a NUL-terminated UTF-16 array; a literal that does not fit fails the build.
+const fn ascii_w<const N: usize>(s: &[u8]) -> [WCHAR; N] {
+    assert!(s.len() < N);
+    let mut out = [0 as WCHAR; N];
+    let mut i = 0;
+    while i < s.len() {
+        out[i] = s[i] as WCHAR;
+        i += 1;
+    }
+    out
+}
+
+// Allowlisted certificates from Let's encrypt.
+// Their root certificates are the ones we added here.
+// See https://letsencrypt.org/certificates/ for more details
+static wszAllowedCertificates: [[WCHAR; 65]; 2] = [
+    ascii_w(b"96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6"), // ISRG Root X1
+    ascii_w(b"69729b8e15a86efc177a57afb7171dfc64add28c2fca8cf1507e34453ccb1470"), // ISRG Root X2
+];
+
+unsafe fn ExtractCertDetails(output: &mut CLocalPtr_char, cert: PCCERT_CONTEXT, type_: DWORD) {
+    let dwLen: DWORD = CertGetNameStringA(
+        cert,
+        CERT_NAME_RDN_TYPE,
+        type_,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        0,
+    );
+    output.Allocate(dwLen as usize);
+    CertGetNameStringA(cert, CERT_NAME_RDN_TYPE, type_, core::ptr::null_mut(), output.m_pData, dwLen);
+}
+
+/// The chain for the end-entity certificate (`pChainContext->rgpChain[0]`).
+unsafe fn first_chain(certInfo: &RappsCertInfo) -> *const CERT_SIMPLE_CHAIN {
+    *(*certInfo.pChainContext).rgpChain
+}
+
+unsafe fn chain_cert(chain: *const CERT_SIMPLE_CHAIN, i: DWORD) -> PCCERT_CONTEXT {
+    (**(*chain).rgpElement.add(i as usize)).pCertContext
+}
+
+unsafe fn IsTrustedPinnedCert(certInfo: &RappsCertInfo) -> bool {
+    let chain = first_chain(certInfo);
+    if (*chain).cElement < 2 {
+        DPRINT1!("Certificate chain is too short, cElement = %d\n", (*chain).cElement);
         return false;
     }
-    // CERT_ISSUER_INFO_PREFIX is defined, so the C++ takes the StrStrA prefix branch (not the
-    // CERT_ISSUER_INFO_OLD/NEW strcmp branch of the #else).
-    return Issuer == StrStrA(Issuer, b"US\r\nLet's Encrypt\r\nR\0".as_ptr() as LPCSTR) as LPCSTR
-        || Issuer == StrStrA(Issuer, b"US\r\nLet's Encrypt\r\nYR\0".as_ptr() as LPCSTR) as LPCSTR;
+    let root: PCCERT_CONTEXT = chain_cert(chain, (*chain).cElement - 1);
+
+    let mut hash = [0 as BYTE; 64];
+    let mut hash_size: DWORD = hash.len() as DWORD;
+    if CryptHashCertificate(
+        0,
+        CALG_SHA_256,
+        0,
+        (*root).pbCertEncoded,
+        (*root).cbCertEncoded,
+        hash.as_mut_ptr(),
+        &mut hash_size,
+    ) == 0
+    {
+        DPRINT1!("CryptHashCertificate failed with error %d\n", GetLastError());
+        return false;
+    }
+
+    // C: `_swprintf(buf + 2 * i, L"%02x", hash[i])` per byte: lowercase hex, NUL-terminated.
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut buf = [0 as WCHAR; 64 * 2 + 1];
+    for i in 0..hash_size as usize {
+        buf[2 * i] = HEX[(hash[i] >> 4) as usize] as WCHAR;
+        buf[2 * i + 1] = HEX[(hash[i] & 0xF) as usize] as WCHAR;
+    }
+
+    for allowed in wszAllowedCertificates.iter() {
+        if _wcsicmp(allowed.as_ptr(), buf.as_ptr()) == 0 {
+            return true;
+        }
+    }
+
+    false
+}
+
+/// ATL `CStringA::LoadString(nID)`: the UTF-16 resource string in the ANSI code page.
+unsafe fn cstringa_load(nID: UINT) -> CStringA {
+    let mut w = CStringW::new();
+    w.LoadStringW(nID);
+    CStringA::from_wide(w.GetString())
+}
+
+/// ATL `CStringA::Format(nFormatID, a, b)` for a resource format taking two `%s`.
+unsafe fn cstringa_format_id_ss(nID: UINT, a: LPCSTR, b: LPCSTR) -> CStringA {
+    let fmt = cstringa_load(nID);
+    let mut out = CStringA::new();
+    let mut cch: usize = 512;
+    loop {
+        let p = out.GetBuffer(cch as i32);
+        let hr = StringCchPrintfA!(p, cch, fmt.GetString() as LPCSTR, a, b);
+        out.ReleaseBuffer();
+        if hr != strsafe_rust::STRSAFE_E_INSUFFICIENT_BUFFER || cch >= 0x10000 {
+            return out;
+        }
+        cch *= 2;
+    }
 }
 #[no_mangle]
 pub unsafe fn LoadStatusString(StatusParam: DownloadStatus) -> CStringW {
@@ -100,41 +223,107 @@ unsafe extern "C" fn SetFriendlyUrl(hWnd: HWND, mut pszUrl: LPCWSTR) {
     SetWindowTextW(hWnd, pszUrl);
 }
 
-unsafe extern "C" fn CertGetSubjectAndIssuer(hFile: HINTERNET, subjectInfo: &mut CLocalPtr_char, issuerInfo: &mut CLocalPtr_char) -> BOOL {
-    let mut certInfoLength: DWORD;
-    let mut certInfo: INTERNET_CERTIFICATE_INFOA = core::mem::zeroed();
+unsafe fn CertGetSubjectAndIssuer(hFile: HINTERNET, certInfo: &mut RappsCertInfo) -> BOOL {
     let mut size: DWORD;
     let mut flags: DWORD = 0;
 
     size = core::mem::size_of::<DWORD>() as DWORD;
-    if !(InternetQueryOptionA(hFile, INTERNET_OPTION_SECURITY_FLAGS, core::ptr::addr_of_mut!(flags) as *mut core::ffi::c_void, core::ptr::addr_of_mut!(size)) != 0) {
+    if InternetQueryOptionA(hFile, INTERNET_OPTION_SECURITY_FLAGS, core::ptr::addr_of_mut!(flags) as *mut c_void, core::ptr::addr_of_mut!(size)) == 0 {
         return (FALSE) as BOOL;
     }
 
+    // C: `if (!flags & SECURITY_FLAG_SECURE)` -- `(!flags) & 1`, true only when flags == 0.
     if (((flags == 0) as DWORD) & SECURITY_FLAG_SECURE) != 0 {
         return (FALSE) as BOOL;
     }
 
-    /* Despite what the header indicates, the implementation of INTERNET_CERTIFICATE_INFO is not Unicode-aware. */
-    certInfoLength = core::mem::size_of::<INTERNET_CERTIFICATE_INFOA>() as DWORD;
-    if !(InternetQueryOptionA(hFile, INTERNET_OPTION_SECURITY_CERTIFICATE_STRUCT, core::ptr::addr_of_mut!(certInfo) as *mut core::ffi::c_void, core::ptr::addr_of_mut!(certInfoLength)) != 0) {
-        return (FALSE) as BOOL;
+    certInfo.pChainContext = core::ptr::null();
+    let mut cbSize: DWORD = core::mem::size_of::<PCCERT_CHAIN_CONTEXT>() as DWORD;
+    if InternetQueryOptionA(
+        hFile,
+        INTERNET_OPTION_SERVER_CERT_CHAIN_CONTEXT,
+        core::ptr::addr_of_mut!(certInfo.pChainContext) as *mut c_void,
+        core::ptr::addr_of_mut!(cbSize),
+    ) != 0
+    {
+        // pChainContext->rgpChain[0] is the chain for the end-entity cert
+        let chain = first_chain(certInfo);
+
+        if (*chain).cElement >= 2 {
+            // The leaf: our cert, used for the ssl connection
+            let leaf: PCCERT_CONTEXT = chain_cert(chain, 0);
+            // The root of the chain, which is the cert we check
+            let root: PCCERT_CONTEXT = chain_cert(chain, (*chain).cElement - 1);
+            ExtractCertDetails(&mut certInfo.subjectInfo, leaf, 0);
+            ExtractCertDetails(&mut certInfo.issuerInfo, root, 0);
+            return (TRUE) as BOOL;
+        } else {
+            DPRINT1!("Certificate chain is too short, cElement = %d\n", (*chain).cElement);
+            return (FALSE) as BOOL;
+        }
     }
 
-    (*subjectInfo).__base0.Attach(certInfo.lpszSubjectInfo);
-    (*issuerInfo).__base0.Attach(certInfo.lpszIssuerInfo);
+    (FALSE) as BOOL
+}
 
-    if !certInfo.lpszProtocolName.is_null() {
-        LocalFree(certInfo.lpszProtocolName as _);
-    }
-    if !certInfo.lpszSignatureAlgName.is_null() {
-        LocalFree(certInfo.lpszSignatureAlgName as _);
-    }
-    if !certInfo.lpszEncryptionAlgName.is_null() {
-        LocalFree(certInfo.lpszEncryptionAlgName as _);
+unsafe fn ShowCertChain(hwndParent: HWND, pSimpleChain: *const CERT_SIMPLE_CHAIN) {
+    // CERT_STORE_PROV_MEMORY is `((LPCSTR)2)`, a pointer-typed macro bindgen cannot emit.
+    let mut hMemStore: HCERTSTORE = CertOpenStore(2 as LPCSTR, 0, 0, 0, core::ptr::null());
+    if hMemStore.is_null() {
+        return;
     }
 
-    (!certInfo.lpszSubjectInfo.is_null() && !certInfo.lpszIssuerInfo.is_null()) as BOOL
+    for i in 0..(*pSimpleChain).cElement {
+        CertAddCertificateContextToStore(
+            hMemStore,
+            chain_cert(pSimpleChain, i),
+            CERT_STORE_ADD_ALWAYS,
+            core::ptr::null_mut(),
+        );
+    }
+
+    let mut view: CRYPTUI_VIEWCERTIFICATE_STRUCTW = core::mem::zeroed();
+    view.dwSize = core::mem::size_of::<CRYPTUI_VIEWCERTIFICATE_STRUCTW>() as DWORD;
+    view.hwndParent = hwndParent;
+    view.dwFlags = 0;
+    view.pCertContext = chain_cert(pSimpleChain, 0); // leaf
+    view.cStores = 1;
+    view.rghStores = core::ptr::addr_of_mut!(hMemStore);
+
+    let mut fPropertiesChanged: BOOL = FALSE as BOOL;
+    CryptUIDlgViewCertificateW(&view, &mut fPropertiesChanged);
+
+    CertCloseStore(hMemStore, 0);
+}
+
+// The message box callback has no usable context parameter, and the message box
+// is modal on the calling thread, so pass the chain through a static.
+static mut g_pMismatchCertChain: *const CERT_SIMPLE_CHAIN = core::ptr::null();
+
+unsafe extern "system" fn CertMismatchHelpCallback(lpHelpInfo: LPHELPINFO) {
+    // The help button keeps the message box open, so use it to show the certificate
+    let chain = core::ptr::addr_of!(g_pMismatchCertChain).read();
+    if !chain.is_null() {
+        ShowCertChain(GetParent((*lpHelpInfo).hItemHandle as HWND), chain);
+    }
+}
+
+unsafe fn AskContinueWithCert(hwndOwner: HWND, pszText: LPCSTR, pSimpleChain: *const CERT_SIMPLE_CHAIN) -> BOOL {
+    let mut params: MSGBOXPARAMSA = core::mem::zeroed();
+    params.cbSize = core::mem::size_of::<MSGBOXPARAMSA>() as UINT;
+    params.hwndOwner = hwndOwner;
+    params.lpszText = pszText;
+    params.dwStyle = (MB_YESNO | MB_ICONERROR) as DWORD;
+    if !pSimpleChain.is_null() {
+        params.dwStyle |= MB_HELP as DWORD;
+        params.lpfnMsgBoxCallback = Some(CertMismatchHelpCallback);
+    }
+
+    core::ptr::addr_of_mut!(g_pMismatchCertChain).write(pSimpleChain);
+    let Result = MessageBoxIndirectA(&params);
+    core::ptr::addr_of_mut!(g_pMismatchCertChain).write(core::ptr::null());
+
+    (Result == IDYES as i32) as BOOL
 }
 
 unsafe extern "C" fn MessageBox_LoadString(hOwnerWnd: HWND, StringID: INT) {
@@ -994,6 +1183,33 @@ impl CDownloadManager {
                 }
 
                 free((urlComponents.lpszScheme).cast());
+
+                // USE_CERT_PINNING: are we using HTTPS to download the RAPPS update package?
+                // check if the certificate is original
+                if urlComponents.nScheme == INTERNET_SCHEME_HTTPS && Info.DLType == DLTYPE_DBUPDATE {
+                    let mut szMsgText = CStringA::new();
+                    let mut certInfo = RappsCertInfo::new();
+                    let mut bAskQuestion = false;
+                    let mut pSimpleChain: *const CERT_SIMPLE_CHAIN = core::ptr::null();
+                    if CertGetSubjectAndIssuer(hFile, &mut certInfo) == 0 {
+                        szMsgText = cstringa_load(IDS_UNABLE_TO_QUERY_CERT as UINT);
+                        bAskQuestion = true;
+                    } else if !IsTrustedPinnedCert(&certInfo) {
+                        szMsgText = cstringa_format_id_ss(
+                            IDS_MISMATCH_CERT_INFO as UINT,
+                            certInfo.subjectInfo.m_pData as LPCSTR,
+                            certInfo.issuerInfo.m_pData as LPCSTR,
+                        );
+                        pSimpleChain = first_chain(&certInfo);
+                        bAskQuestion = true;
+                    }
+
+                    if bAskQuestion {
+                        if AskContinueWithCert(hDlg, szMsgText.GetString() as LPCSTR, pSimpleChain) == 0 {
+                            break 'end;
+                        }
+                    }
+                }
 
                 hOut = CreateFileW(Path.GetString(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, core::ptr::null_mut(), CREATE_ALWAYS, 0, core::ptr::null_mut());
                 if hOut == INVALID_HANDLE_VALUE {

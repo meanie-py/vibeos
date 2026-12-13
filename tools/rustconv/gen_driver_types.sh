@@ -8074,6 +8074,21 @@ case "$DRIVER" in
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/base/applications/rapps/include" -I"${SRC}/sdk/lib/cryptlib" -I"${SRC}/sdk/lib/conutils" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/zlib/contrib" -I"${SRC}/vendor/zlib/contrib/minizip" -I"${SRC}/sdk/lib/tdilib" -I"${SRC}/vendor/zlib/include" -I"${SRC}/vendor/libtiff/include" -I"${SRC}/sdk/lib/atl" -I"${SRC}/vendor/symcrypt/inc" -I"${SRC}/vendor/symcrypt/lib" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUSE_CERT_PINNING -DUNICODE -D_ATL_NO_EXCEPTIONS -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_UNICODE -D__USE_CRTIMP -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    # >>> hand
+    # loaddlg.cpp's USE_CERT_PINNING path (upstream 7772194f8f2, "[RAPPS] Rework certificate
+    # pinning") pins the root certificate by SHA-256 through wincrypt and cryptui. The arm was
+    # derived before that rework, so its wrapper never included either header. Only what the
+    # pinning code names is allowlisted; bindgen pulls the field types it needs.
+    WRAPPER_INC+=$'\n#include <wincrypt.h>\n#include <cryptuiapi.h>'
+    ALLOW_FILES+=( --allowlist-type '_?CERT_(CHAIN_CONTEXT|SIMPLE_CHAIN|CHAIN_ELEMENT|CONTEXT)'
+                   --allowlist-type 'P?C?CERT_(CHAIN_CONTEXT|SIMPLE_CHAIN|CHAIN_ELEMENT|CONTEXT)'
+                   --allowlist-type 'HCERTSTORE|(tag)?CRYPTUI_VIEWCERTIFICATE_STRUCTW'
+                   --allowlist-type '(tag)?MSGBOXPARAMSA|(tag)?HELPINFO|LPHELPINFO|MSGBOXCALLBACK'
+                   --allowlist-function 'CertFreeCertificateChain|CertGetNameStringA|CryptHashCertificate'
+                   --allowlist-function 'CertOpenStore|CertAddCertificateContextToStore|CertCloseStore'
+                   --allowlist-function 'CryptUIDlgViewCertificateW|MessageBoxIndirectA'
+                   --allowlist-var 'CERT_NAME_RDN_TYPE|CALG_SHA_256|CERT_STORE_ADD_ALWAYS|MB_HELP' )
+    # <<< hand
     ;;
   ftp)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-10-14 from base/applications/network/ftp/CMakeLists.txt
