@@ -233,8 +233,15 @@ def repair(rust: str, decls: Mapping[str, _Decls]) -> tuple[str, list[str], list
     edits: list[tuple[int, int, str]] = []
     fixed: list[str] = []
     refused: list[str] = []
-    # Comments blanked to the same length: a call named in a comment is not a call.
-    masked = re.sub(r"//[^\n]*", lambda m: " " * len(m.group(0)), rust)
+    # Comments blanked to the same length: a call named in a comment is not a call. Block
+    # comments too, newlines kept: xmllite's fix note `/* (C: `!wcscmp(prefix, L"xml")` .. */`
+    # counted as a sixth call against the C's five, and the whole function was refused.
+    masked = re.sub(
+        r"//[^\n]*|/\*.*?\*/",
+        lambda m: re.sub(r"[^\n]", " ", m.group(0)),
+        rust,
+        flags=re.S,
+    )
     for name, lo, hi in _fn_bodies(rust):
         d = decls.get(name)
         if d is None or not d.cmp_polarity:

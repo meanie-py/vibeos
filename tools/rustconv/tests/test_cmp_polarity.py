@@ -116,3 +116,21 @@ def test_a_double_not_is_not_an_equal_test():
         "memcmp": ((False, "changed"),),
         "wcscmp": ((False, "x"),),
     }
+
+
+def test_a_call_named_in_a_block_comment_is_not_a_call():
+    """xmllite's fix note quoted the C's `!wcscmp(..)` in a `/* */` comment, and the extra
+    "call" made the counts disagree, so the dropped `!` beside it went unrepaired."""
+    rust = (
+        'unsafe extern "C" fn xpath_is_axis_name(name: *const WCHAR) -> xpath_axis {\n'
+        '    /* C: `!wcscmp(name, L"ancestor")`,\n       i.e. EQUAL. */\n'
+        "    if wcscmp(name, A.as_ptr()) != 0 {\n        return AXIS_ANCESTOR;\n    }\n"
+        "    if ((wcsicmp(name, B.as_ptr())) == 0) {\n        return AXIS_CHILD;\n    }\n"
+        "    if wcscmp(name, C.as_ptr()) != 0 {\n        return AXIS_NONE;\n    }\n"
+        "    return !(memcmp(name, D, 2) != 0) as i32;\n}\n"
+    )
+    new, fixed, refused = repair(rust, _decls())
+    assert refused == [], refused
+    assert fixed == ["xpath_is_axis_name:wcscmp#0"], fixed
+    assert "if wcscmp(name, A.as_ptr()) == 0 {" in new
+    assert '`!wcscmp(name, L"ancestor")`' in new  # the comment itself is untouched
