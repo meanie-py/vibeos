@@ -712,6 +712,15 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **amd64 BUGCHECK 0x1E in process teardown, freeing an MM_REGION (OPEN, found 2026-12-13
+  by fex, 1 in 9 boots).** `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
+  `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
+  faulted (expool.rs) as vdmprobe.exe exited, under the vdmprobe+appstorm32 payloads
+  (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, symbols from **ntkrnlmp**, the
+  `-smp 2` kernel). Not reproduced in 8 vdmprobe boots, 4 with
+  `--tripwire SPECIALPOOL=MRGN`, nor in one full vdmprobe+appstorm32 boot with special pool
+  armed. The only other 0x1E family (i386 conformance) faults in kmtest_drv.sys, so this
+  one is unrelated. Next hit: keep SPECIALPOOL=MRGN armed, or `*`.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and

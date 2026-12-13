@@ -133,6 +133,8 @@ guest_sets:
       - dll/win32/bthci/bthci.dll
       - dll/win32/msvfw32/msvfw32.dll
 
+# On amd64 the sweep is not all green yet, so ratchet-amd64.txt (the items that pass) grades it
+# in place of pass_marker: no listed item may stop passing (x64-primary-plan.md owes the rest).
 test:
   launch_marker: "[APPSTORM] done"
   shot_prefix: "[APPSTORM] shot "

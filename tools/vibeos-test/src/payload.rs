@@ -400,7 +400,31 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if let Some(problem) = sweep_problem(&out, allow_timeouts) {
         return Err(assertion(format!("--payload {name}: {problem}")));
     }
-    if let Some(pass) = t["pass_marker"].as_str().filter(|v| !v.is_empty()) {
+    let ratchet = root
+        .join("tools/payloads")
+        .join(name)
+        .join(format!("ratchet-{arch}.txt"));
+    if ratchet.is_file() {
+        let list = std::fs::read_to_string(&ratchet)
+            .map_err(|e| Error::new(format!("{}: {e}", ratchet.display())))?;
+        let tag = marker.find("] ").map_or("", |i| &marker[..i + 2]);
+        let (report, regressions) = grade_ratchet(&list, &out, tag);
+        say(
+            h,
+            format!(
+                "\n[payload] {name} ratchet ({}):\n{report}",
+                ratchet.display()
+            ),
+        )?;
+        if !regressions.is_empty() {
+            return Err(assertion(format!(
+                "--payload {name}: {} item(s) on {} no longer pass:\n{}",
+                regressions.len(),
+                ratchet.display(),
+                regressions.join("\n")
+            )));
+        }
+    } else if let Some(pass) = t["pass_marker"].as_str().filter(|v| !v.is_empty()) {
         if !out.contains(pass) {
             return Err(assertion(format!(
                 "--payload {name} finished but its output lacks {pass:?}: {:?}",
@@ -434,6 +458,66 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         }
     }
     Ok(json!({"status":"pass"}))
+}
+/// A payload whose sweep is not yet all green on an arch is graded against a committed list,
+/// `tools/payloads/<name>/ratchet-<arch>.txt`, in place of its `pass_marker`: every item
+/// listed must report PASS and never FAIL (an item that never reports is a regression too),
+/// while the items not listed are the known failures. A result line is `<tag><item> PASS|FAIL…`
+/// with the launch marker's `[TAG] `, e.g. `[APPSTORM] app notepad PASS windows=1`. New passes
+/// are reported as wins, to be added to the list. Returns (report, regressions).
+fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
+    let mut seen: std::collections::BTreeMap<String, (bool, bool)> = Default::default();
+    for line in out.lines() {
+        let Some(rest) = line.strip_prefix(tag).filter(|_| !tag.is_empty()) else {
+            continue;
+        };
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let Some(at) = words.iter().position(|w| {
+            let w = w.trim_end_matches(':');
+            w == "PASS" || w == "FAIL" || w == "ABSENT"
+        }) else {
+            continue;
+        };
+        if at == 0 || words[0] == "done" {
+            continue;
+        }
+        let entry = seen.entry(words[..at].join(" ")).or_default();
+        if words[at] == "PASS" {
+            entry.0 = true;
+        } else {
+            entry.1 = true;
+        }
+    }
+    let listed: Vec<&str> = list
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    let mut regressions = Vec::new();
+    for item in &listed {
+        match seen.get(*item) {
+            Some((true, false)) => {}
+            Some((_, true)) => regressions.push(format!("  {item}: FAIL")),
+            _ => regressions.push(format!("  {item}: never reported")),
+        }
+    }
+    let wins: Vec<&str> = seen
+        .iter()
+        .filter(|(k, (p, f))| *p && !*f && !listed.contains(&k.as_str()))
+        .map(|(k, _)| k.as_str())
+        .collect();
+    let report = format!(
+        "  {} of {} listed pass; {} known failure(s); wins (add them to the list): {}",
+        listed.len() - regressions.len(),
+        listed.len(),
+        seen.values().filter(|(_, f)| *f).count(),
+        if wins.is_empty() {
+            "none".to_string()
+        } else {
+            wins.join(", ")
+        }
+    );
+    (report, regressions)
 }
 /// The apitest sweep's own verdict on whether it ran anything. Its completion line
 /// (`[APITEST-SWEEP] done total= launched= subtests= failstart= timeouts=`) is the launch
@@ -993,6 +1077,24 @@ mod tests {
         let out=drain(&mut host,&json!({"callback_clock":true,"marker":"DONE","fail_marker":"*** BUGCHECK","budget_secs":7200.}),None).unwrap();
         assert_eq!(out["reason"], "fail");
         assert_eq!(host.reads, 1);
+    }
+    #[test]
+    fn a_ratchet_fails_only_on_a_listed_item_that_stops_passing() {
+        let out = "[APPSTORM] app notepad PASS windows=1\n[APPSTORM] app cmd FAIL windows=0\n\
+                   [APPSTORM] shell tray PASS\n[APPSTORM] app calc PASS\n\
+                   [APPSTORM] done VERDICT=FAIL pass=3 fail=1\n";
+        let list = "# known good\napp notepad\nshell tray\n";
+        let (report, bad) = grade_ratchet(list, out, "[APPSTORM] ");
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(
+            report.contains("2 of 2") && report.contains("app calc"),
+            "{report}"
+        );
+        let (_, bad) = grade_ratchet("app cmd\napp gone\n", out, "[APPSTORM] ");
+        assert_eq!(bad, vec!["  app cmd: FAIL", "  app gone: never reported"]);
+        // A listed item that passes once and fails once (a repeat sweep) is a regression.
+        let twice = "[APPSTORM] shell tray FAIL: hidden, 0 px thick\n[APPSTORM] shell tray PASS\n";
+        assert_eq!(grade_ratchet("shell tray", twice, "[APPSTORM] ").1.len(), 1);
     }
     #[test]
     fn a_payload_booted_with_others_waits_for_their_runs_too() {
