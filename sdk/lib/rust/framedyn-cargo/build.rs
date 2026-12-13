@@ -23,7 +23,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("framedyn-rust")
-        .c_from_compile_db("framedyn_shims", &["dll/win32/framedyn/main.c", "dll/win32/framedyn/rust_cohab_stub.cpp"])
+        .c_from_compile_db("framedyn_shims", &["dll/win32/framedyn/rust_cohab_stub.cpp"])
         .spec2def("dll/win32/framedyn/framedyn.spec", "framedyn.dll")
         .import_lib("dll/win32/oleaut32/oleaut32.spec", "oleaut32.dll", "oleaut32")
         .import_lib("dll/win32/msvcrt/msvcrt.spec", "msvcrt.dll", "msvcrt")
