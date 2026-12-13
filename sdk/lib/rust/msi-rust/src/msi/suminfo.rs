@@ -26,8 +26,9 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
+// WINAPI in the C: `extern "system"` (the translation's `extern "C"` is wrong on i386).
 static mut pPropVariantChangeType: Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         *mut PROPVARIANT,
         *const PROPVARIANT,
         PROPVAR_CHANGE_FLAGS,
@@ -166,7 +167,7 @@ unsafe extern "C" fn propvar_changetype(
     pPropVariantChangeType = ::core::mem::transmute::<
         *mut ::core::ffi::c_void,
         Option<
-            unsafe extern "C" fn(
+            unsafe extern "system" fn(
                 *mut PROPVARIANT,
                 *const PROPVARIANT,
                 PROPVAR_CHANGE_FLAGS,
