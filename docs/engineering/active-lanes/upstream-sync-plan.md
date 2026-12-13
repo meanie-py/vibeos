@@ -68,8 +68,19 @@ is a lead.
      stays parked in `~/vibeos-rust-staging/port/d3d12/scaffold-unbuilt`.
   2. ~~translate's "Total spent" leaves out audit-reject spend~~ DONE (63af6bf92b6): rejects
      now count toward the running total and `--cost-cap`.
-  3. The cmp_polarity repair handles `!(cmp == 0)` only for logical not; extend it to the
-     bitwise `!cmp(` form. A 43-site polarity review queue remains.
+  3. ~~cmp_polarity: bitwise `!cmp(` form; 43-site review queue~~ DONE (2026-12-13). The
+     bitwise form needs no repair: `if !wcscmp(..)` on an i32 does not compile and
+     `!wcscmp(..) != 0` is logical_not's; the one live `!wcsncmp(` (iomgr) is a local bool
+     helper, correct. The queue, read against today's C: 2 real bugs, both fixed --
+     setuplib dropped NTFS from IsSupportedActivePartition (35dd3fc07eb), and rapps had NO
+     certificate pinning (af730424724, below). The rest were correct inversions, stale, or
+     two scanner false-positive classes: `/* */` comments counted as calls (fixed,
+     c54b8c13baa) and the C read through its `#ifndef __REACTOS__` (Wine) arm (mpr,
+     regedit) -- still owed: c_polarity should take the `__REACTOS__` arm.
+  3a. rapps' pinning rework (upstream 7772194f8f2) was MISSED by the Phase 4 review queue,
+     which lists no `.cpp`: C++ apps translate to `*_cpp_h.rs`, and the queue's C->Rust map
+     evidently does not follow them. OWED: re-run the Phase 4 C diff over cppapp modules
+     (rapps, mspaint, rshell, ...) -- any upstream change there landed only in dead C.
   4. Mid-body dropped prints (18 d3dx9 rows, below); scan_guid_values class fix; the
      crate-repair glob-mask guard; resolve slowness.
   5. difftest/modrun suites for the five DX modules.
