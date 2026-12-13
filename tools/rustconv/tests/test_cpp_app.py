@@ -371,6 +371,37 @@ def test_a_com_slot_takes_the_overload_with_its_arity():
     assert f".{two}(h) }}" in rs
 
 
+def test_a_com_slot_picks_the_same_arity_overload_whose_types_match():
+    """browseui's CInternetToolbar: IExplorerToolbar::SetState(guid, long, long) beside a
+    private SetState(guid, long, OLECMD*). Declaration order put the OLECMD* helper in the
+    slot and handed it a long."""
+    island = (
+        "#[repr(C)]\npub struct IAVtbl {\n    pub SetState: ::core::option::Option<\n"
+        '        unsafe extern "system" fn(This: *mut IA, c: i32, s: i32) -> HRESULT,\n'
+        "    >,\n}\n"
+    )
+    c = ClassModel("W", "W", "class", "w.h", polymorphic=True)
+    c.bases = [Base("IA", "public")]
+    for params, virtual in (([("c", "long"), ("p", "OLECMD *")], False), ([("c", "long"), ("s", "long")], True)):
+        c.methods.append(
+            _m(
+                "SetState",
+                params=params,
+                ret="HRESULT",
+                virtual=virtual,
+                body=("w.h", 0, 1),
+                lowered="{ return 0; }",
+            )
+        )
+    _assign_names(c)
+    m = ModuleModel()
+    m.classes[c.qualified] = c
+    rs = cpp_app.render_classes(m, frozenset(), island)
+    helper, over = c.methods[0].rust_name, c.methods[1].rust_name
+    assert f".{over}(c, s) }}" in rs
+    assert f".{helper}(c, s) }}" not in rs
+
+
 def test_a_struct_table_is_zipped_with_its_declared_fields():
     """mspaint's CommandToToolMapping: the model guessed `nCommand`/`nTool` for `id`/`tool`."""
     from rustconv.cpp_model import GlobalVar

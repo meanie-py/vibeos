@@ -1595,6 +1595,14 @@ impl CStringW {
         s
     }
 
+    /// `CStringW(PCXSTR pch, int nLength)` — cstringt.h: exactly `nLength` characters, NULs
+    /// included (no resource-id branch: that is only the one-argument constructor's).
+    pub unsafe fn from_ptr_len(pszSrc: *const WCHAR, nLength: i32) -> Self {
+        let mut s = Self::new();
+        s.SetString(pszSrc, nLength);
+        s
+    }
+
     /// `operator PCXSTR()` / `GetString()` — cstringt.h. NEVER null; see the invariant above.
     pub fn as_ptr(&self) -> *const WCHAR {
         if self.m_pszData.is_null() {
@@ -3346,6 +3354,12 @@ mod zipfldr_surface_tests {
             let x = CStringA::from_ptr_len(b"abcdef\0".as_ptr() as *const c_char, 3);
             assert!(x == x.clone() && !x.IsEmpty() && x.GetLength() == 3);
             assert!(CStringA::new().IsEmpty());
+            // `CStringW(pch, nLength)`: exactly nLength characters, a NUL inside included
+            // (ACLCustomMRU passes QueryStringValue's count, terminator and all).
+            let src = w("abc\0de");
+            let y = CStringW::from_ptr_len(src.as_ptr(), 4);
+            assert_eq!(y.GetLength(), 4);
+            assert_eq!(*y.as_ptr().add(2), b'c' as u16);
         }
     }
 }

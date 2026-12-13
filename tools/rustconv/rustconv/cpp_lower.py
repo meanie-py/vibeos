@@ -36,6 +36,11 @@ ATL_IMPL_METHODS = frozenset(
     {
         "Create",
         "DefWindowProc",
+        # What clang names the member: winuser.h's `#define DefWindowProc DefWindowProcW`
+        # renames ATL's declaration too, so a MemberExpr says DefWindowProcW whichever way
+        # the source spells it (addressband's `DefWindowProc(WM_SIZE, ..)` went to the flat
+        # IInputObject base as `__base5.DefWindowProc`).
+        "DefWindowProcW",
         "SubclassWindow",
         "UnsubclassWindow",
         "DoModal",

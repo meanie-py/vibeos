@@ -53,6 +53,15 @@ impl Default for CComObjectRootEx {
     }
 }
 
+impl CComObjectRootEx {
+    /// `CComObjectRootEx::_AtlInitialConstruct()` — atlcom.h: `m_critsec.Init()`. This port's
+    /// root carries no critical section (objects are single-apartment and the
+    /// thread-model lock is a no-op), so there is nothing to initialize and it cannot fail.
+    pub fn _AtlInitialConstruct(&mut self) -> i32 {
+        0 // S_OK
+    }
+}
+
 /// `CComCoClass<T, pclsid>`: no data, only static members (`CreateInstance`, `Error`,
 /// `GetObjectCLSID`), which the class reaches through `cpp_app`'s glue.
 #[derive(Clone, Copy, Default)]

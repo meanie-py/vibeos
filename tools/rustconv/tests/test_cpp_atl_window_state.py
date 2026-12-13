@@ -186,3 +186,18 @@ def test_a_parameter_named_like_a_substrate_constant_is_renamed_in_rendered_clas
     rs = cpp_app.render_classes(m, substrate="pub const Unknown: _MEDIA_TYPE = _MEDIA_TYPE_Unknown;\n")
     assert "Unknown: " not in rs.replace("Unknown_: ", "")
     assert cpp_app._PARAM_HAZARDS == frozenset()
+
+
+def test_an_interface_slot_parameter_named_like_a_substrate_constant_is_renamed():
+    """The same collision through an interface's own method wrappers (IRegTreeOptions)."""
+    from rustconv.cpp_model import Param
+
+    m = ModuleModel()
+    i = ClassModel("IRegTreeOptions", "IRegTreeOptions", "struct", "x.h", polymorphic=True)
+    meth = Method("ShowHelp", "method", [Param("hTI", "HTREEITEM"), Param("Unknown", "DWORD")], "HRESULT", virtual=True, pure=True)
+    meth.rust_name = "ShowHelp"
+    i.methods = [meth]
+    m.classes["IRegTreeOptions"] = i
+    rs = cpp_app.render_classes(m, substrate="pub const Unknown: _MEDIA_TYPE = _MEDIA_TYPE_Unknown;\n")
+    assert "Unknown_: " in rs
+    assert "Unknown: " not in rs.replace("Unknown_: ", "")

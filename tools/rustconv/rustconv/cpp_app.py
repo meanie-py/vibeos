@@ -475,7 +475,13 @@ def _module_interface_slots(
     own = [
         ComSlot(
             m.name,
-            [(p.name or f"arg{i}", rust_type(p.c_type, model)) for i, p in enumerate(m.params)],
+            [
+                (
+                    (p.name + "_" if p.name in _PARAM_HAZARDS else p.name) or f"arg{i}",
+                    rust_type(p.c_type, model),
+                )
+                for i, p in enumerate(m.params)
+            ],
             "" if m.return_type.strip() == "void" else rust_type(m.return_type, model),
         )
         for m in cls.methods
@@ -1838,9 +1844,20 @@ def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str =
         # CNtObjectFolder::CompareIDs(LPARAM, const NtPidlEntry*, ..) has IShellFolder's
         # arity and overrides CCommonFolder's helper, not IShellFolder::CompareIDs.
         cands = [m for m in methods if m.name == slot.name and not _names_module_type(m, slot, h)]
-        exact = next((m for m in cands if len(m.params) == len(slot.params)), None)
-        if exact is not None:
-            return exact
+        exacts = [m for m in cands if len(m.params) == len(slot.params)]
+        if len(exacts) > 1:
+            # Same arity twice (browseui's CInternetToolbar: IExplorerToolbar::SetState(guid,
+            # long, long) beside its private SetState(guid, long, OLECMD*)): the slot's own
+            # parameter types choose, then the virtual one -- the first by declaration order
+            # handed the OLECMD* helper a long.
+            typed = [
+                m
+                for m in exacts
+                if [rust_type(p.c_type, h.model) for p in m.params] == [t for _, t in slot.params]
+            ]
+            exacts = typed or [m for m in exacts if m.virtual] or exacts
+        if exacts:
+            return exacts[0]
         # No arity match: a same-named method whose arity IS another interface's slot belongs
         # to that interface. shlwapi's CBasePropertyBag implements IPropertyBag2::Read (5
         # params) and leaves IPropertyBag::Read (3) to its derived bags; the name-only fallback
@@ -3101,6 +3118,11 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
         "w as usize, l as isize) as LRESULT"
     )
     lines.append("    }")
+    # The same member as the C++ may spell it (winuser.h maps DefWindowProc to the W name).
+    lines.append(
+        "    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT "
+        "{ self.DefWindowProc(msg, w, l) }"
+    )
     for k, v in cls.constants:
         lines.append(f"    pub const {k}: i32 = {v};")
     if t == "CWindowImpl":
