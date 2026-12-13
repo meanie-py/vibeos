@@ -2389,6 +2389,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "dbgeng-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "dbghelp-cargo"
 version = "0.1.0"
 dependencies = [
@@ -4786,8 +4799,20 @@ dependencies = [
 name = "inseng-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "inseng-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]

@@ -3567,6 +3567,20 @@ def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatc
 
 
 
+
+
+def test_a_call_in_a_define_body_is_not_a_c_definition(tmp_path):
+    """dbgeng: `#define EnumProcessModulesEx(a, ..) EnumProcessModules(a, ..)` made the
+    definition scan run past the line to the next function's `{`, so resolve refused to
+    import psapi's EnumProcessModules as "defined by this module's C"."""
+    tu = tmp_path / "m.c"
+    tu.write_text(
+        "#define EnumProcessModulesEx(a, b, c, d, e) EnumProcessModules(a, b, c, d)\n"
+        "#define WRAP(x) \\\n    Inner(x)\n\n"
+        "static int helper(void)\n{\n    return EnumProcessModulesEx(0, 0, 0, 0, 0);\n}\n"
+    )
+    assert port._c_defined_names([tu]) == {"helper"}
+
 def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     """`port replay dbgeng --fix-cap 0` opened a deepseek-v4-pro run dir on a Haiku lane:
     its translate and first macros passes hardcoded "deepseek"."""
