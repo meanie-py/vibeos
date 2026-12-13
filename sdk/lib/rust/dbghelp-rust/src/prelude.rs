@@ -715,7 +715,7 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 // ==== end wine debug channels ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! ISFCN { ($p0:expr $(,)?) => { ((::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and($p0, 0x0030i32)), (2 << 4))) as c_int) }; } // gen:7dae55673d99
+#[macro_export] macro_rules! ISFCN { ($p0:expr $(,)?) => { ((::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and($p0, 0x0030i32)), (2i32 << 4i32))) as c_int) }; } // gen:62884d146dae
 #[macro_export] macro_rules! OFFSETOF { ($p0:expr $(,)?) => { ((((($p0) as DWORD_PTR) & 0xffff)) as WORD) }; } // gen:446fdb87cdca
 #[macro_export] macro_rules! SELECTOROF { ($p0:expr $(,)?) => { (((((($p0) as DWORD_PTR) >> 16) & 0xffff)) as WORD) }; } // gen:b3c263149210
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd

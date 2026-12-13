@@ -118,6 +118,7 @@ class Node:
     repl: str | None = None
     wrap: str = ""  # " as _" / " as usize" appended to the rendered node
     pin: bool = False  # an `if` whose type is fixed by its arms, not by the caller (_if_arms)
+    lit_args: bool = False  # a c_arith call already in the text: its literal args get C's type
 
 
 # Operator precedence, Rust's (higher binds tighter). `as` is handled as postfix-ish binary.
@@ -966,6 +967,12 @@ def _visit_inner(node: Node, cx: _Ctx) -> str:
         return "other"
     if k in ("call", "mcall_method"):
         _visit_kids(node, cx)
+        if k == "call" and node.kids and node.kids[0].text.startswith(PFX.lstrip(":")):
+            # A body rendered before a literal-typing fix (macros-rerender input) already has
+            # its c_arith calls; their literal operands get the same typing a fresh render
+            # gives, so re-rendering converges instead of keeping the stale spelling.
+            node.lit_args = True
+            cx.changed = True
         for arg in node.kids[1:]:
             _wrap_target(arg, " as _")
         return "other"
@@ -1038,6 +1045,25 @@ def _rewrite_compound(node: Node, cx: _Ctx) -> None:
     cx.changed = True
 
 
+def _one_c_type(node: Node, src: str) -> bool:
+    """A constant sub-expression (`7 << 13`) whose literals all have one C type, so each can
+    be spelled with it. rsaenh's GET_ALG_CLASS `c_and($p0, (7 << 13))` left the operand
+    untyped, the result open until fallback, and the caller's `!= 0` became `u32 == i32`.
+    Mixed types (`0x80000000 | 1`: unsigned | int) are left alone: suffixed, they would not
+    compile, and C's conversion between them is not ours to spell here."""
+    suffixes: set[str] = set()
+
+    def walk(n: Node) -> None:
+        if n.kind == "lit" and n.op == "num":
+            text = src[n.start : n.end]
+            suffixes.add(_c_literal(text)[len(text) :])
+        for k in n.kids:
+            walk(k)
+
+    walk(node)
+    return len(suffixes) == 1 and "" not in suffixes
+
+
 def _render(node: Node, src: str, literal: bool = False) -> str:
     """`literal`: this node is an operand of a rewritten operator, so a literal in it (also
     under `-`/`!`/parentheses: `!31`, `(-1)`) is spelled with C's type."""
@@ -1047,11 +1073,16 @@ def _render(node: Node, src: str, literal: bool = False) -> str:
         operand = node.kind in ("bin", "unary")
         out = node.repl.format(*(_render(k, src, operand) for k in node.kids))
     else:
-        through = literal and node.kind in ("paren", "unary") and node.cls == "lit"
+        through = (
+            literal
+            and node.cls == "lit"
+            and (node.kind in ("paren", "unary") or (node.kind == "bin" and _one_c_type(node, src)))
+        )
         out, pos = [], node.start
+        args = node.kids[1:] if node.lit_args else []
         for kid in sorted(node.kids, key=lambda n: n.start):
             out.append(src[pos : kid.start])
-            out.append(_render(kid, src, through))
+            out.append(_render(kid, src, through or any(kid is a for a in args)))
             pos = kid.end
         out.append(src[pos : node.end])
         out = "".join(out)

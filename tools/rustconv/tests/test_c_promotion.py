@@ -326,3 +326,27 @@ def test_lowered_macros_compute_what_c_computes(tmp_path):
     bad = subprocess.run([tmp_path / "n"], capture_output=True, text=True, check=True).stdout
     naive_mul, naive_hi = bad.split()  # the naive program prints only MUL and HI
     assert naive_mul != want.split()[1] and naive_hi != want.split()[2]
+
+
+def test_constant_subexpression_literals_take_c_type():
+    # rsaenh GET_ALG_CLASS: an untyped `(7 << 13)` left c_and's result open until integer
+    # fallback, and the caller's `GET_ALG_CLASS!(a) & MASK != 0` became `u32 == i32`.
+    from rustconv.c_promotion import promote_body
+
+    assert promote_body("($p0 & (7 << 13))", {"p0"}) == (
+        "(::win32macros_rust::c_arith::c_and($p0, (7i32 << 13i32)))"
+    )
+    # Mixed C types stay unsuffixed: `0x80000000u32 | 1i32` would not compile.
+    assert promote_body("($p0 | (0x80000000 | 1))", {"p0"}) == (
+        "(::win32macros_rust::c_arith::c_or($p0, (0x80000000 | 1)))"
+    )
+
+
+def test_rerender_types_literals_in_existing_c_arith_calls():
+    # macros-rerender input was rendered before the constant-subexpression fix.
+    from rustconv.c_promotion import promote_body
+
+    stale = "(::win32macros_rust::c_arith::c_and($p0, (7 << 13)))"
+    fixed = "(::win32macros_rust::c_arith::c_and($p0, (7i32 << 13i32)))"
+    assert promote_body(stale, {"p0"}) == fixed
+    assert promote_body(fixed, {"p0"}) == fixed
