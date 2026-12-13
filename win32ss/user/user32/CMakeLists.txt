@@ -28,7 +28,7 @@ add_asm_files(user32_asm ${ASM_SOURCE})
 # exactly user32's flags, so the audit can dump user32.h's records. user32 has no C of
 # its own left (its last TU was spec2def's stubs, Rust since 2026-10-06), so nothing
 # else puts those flags in compile_commands.json. Never built.
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/user32_layout_probe.c "#include <user32.h>\n")
+vibeos_write_if_changed(${CMAKE_CURRENT_BINARY_DIR}/user32_layout_probe.c "#include <user32.h>\n")
 add_library(user32_layout_probe OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_BINARY_DIR}/user32_layout_probe.c)
 foreach(_prop INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)

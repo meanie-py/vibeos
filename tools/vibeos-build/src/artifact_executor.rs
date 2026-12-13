@@ -328,8 +328,37 @@ pub fn tree_identity(root: &Path) -> Result<Value> {
         json!({"sha256":value_digest(&inventory)?,"files":inventory["files"].as_object().unwrap().len()}),
     )
 }
+/// Is a mounted input a host runtime library (libc, libgcc_s, libstdc++, ...) rather than part
+/// of the pinned toolchain or the native tools?
+pub fn is_host_runtime(target: &str) -> bool {
+    !(target.starts_with("/toolchain/") || target.starts_with("/native-tools/"))
+}
+
+/// A provision without the host runtime libraries' digests. Their PATHS stay (the worker
+/// binds them, and a changed library set still changes the recipe); their BYTES do not key an
+/// action, fail a postcheck, or fail a mount check.
+///
+/// unattended-upgrades stays on (the user's call, 2026-12-12), so libgcc-s1/libstdc++6 can
+/// change under a running build. Keyed and postchecked on those bytes, every build that
+/// crossed an upgrade died at close ("provisioned executable/runtime changed:
+/// /lib/x86_64-linux-gnu/libgcc_s.so.1"; it killed CRT's gendib gate and a vbscript build).
+/// Measured in the store the same day: 1707 bodies built under both the old and the new
+/// libgcc_s/libstdc++, otherwise identical actions, produced byte-identical archives in all
+/// 1707 cases. Anything under /toolchain or /native-tools, and the rustc version, still
+/// key, postcheck and mount-check byte for byte.
+pub fn without_host_runtime_digests(tool: &Value) -> Value {
+    let mut tool = tool.clone();
+    if let Some(mounted) = tool
+        .get_mut("mounted_inputs")
+        .and_then(Value::as_object_mut)
+    {
+        mounted.retain(|target, _| !is_host_runtime(target));
+    }
+    tool
+}
 pub fn provisioned_copy(tool: &Value) -> Result<Value> {
-    let result: Value = serde_json::from_slice(&inputs::canonical(tool)?)?;
+    let result: Value =
+        serde_json::from_slice(&inputs::canonical(&without_host_runtime_digests(tool))?)?;
     if !result["rustc"]
         .as_str()
         .is_some_and(|v| v.starts_with("rustc 1.92.0 "))
@@ -365,7 +394,10 @@ pub fn provisioned_copy(tool: &Value) -> Result<Value> {
         if !p.is_absolute() || p.components().any(|c| c == Component::ParentDir) {
             return Err(fail("provisioned runtime library path is not canonical"));
         }
-        required.insert(name(p)?);
+        // Host runtime libraries are bound by path, not pinned by digest.
+        if !is_host_runtime(&name(p)?) {
+            required.insert(name(p)?);
+        }
     }
     for v in native.values() {
         if !Path::new(text(v, "native executable path")?).is_absolute() {
@@ -933,10 +965,19 @@ fn verify_mount_leaves(config: &Value, tool: &Value) -> Result<()> {
         paths.insert(target.clone(), path(source, "native source")?);
     }
     for library in arr(&tool["runtime_libraries"], "runtime libraries")? {
-        paths.insert(
-            string(library, "runtime library")?,
-            path(library, "runtime library")?,
-        );
+        let host = path(library, "runtime library")?;
+        let target = string(library, "runtime library")?;
+        if is_host_runtime(&target) {
+            // Bound by path; its bytes may change under a running build (see
+            // without_host_runtime_digests). It must still be a real file.
+            if !host.is_file() {
+                return Err(fail(format!(
+                    "provisioned runtime library missing: {target}"
+                )));
+            }
+            continue;
+        }
+        paths.insert(target, host);
     }
     for (target, host) in paths {
         if file_digest(&host)? != tool["mounted_inputs"][&target] {
@@ -1740,9 +1781,9 @@ fn run_engine<H: RunHost>(output: &Path, host: &mut H) -> Result<Value> {
         check_interrupted()?;
         stage = "toolchain-postcheck";
         let started = Instant::now();
-        let tool_now = host.provision(&toolchain)?;
+        let tool_now = without_host_runtime_digests(&host.provision(&toolchain)?);
         report["toolchain_postcheck_seconds"] = json!(started.elapsed().as_secs_f64());
-        let identical = tool_now == report["context"]["toolchain"];
+        let identical = tool_now == without_host_runtime_digests(&report["context"]["toolchain"]);
         report["toolchain_postcheck"] = json!(if identical {
             "identical"
         } else {
@@ -2018,6 +2059,67 @@ mod tests {
             mounted.insert(target.into(), json!({"sha256":"a".repeat(64),"bytes":1}));
         }
         json!({"rustc":"rustc 1.92.0 fixture\n","mounted_inputs":mounted,"native_tools":{"/native-tools/bin/llvm-dlltool":root.join("llvm-dlltool"),"/native-tools/lib/libLLVM.so.19.1":root.join("libLLVM.so.19.1")},"runtime_libraries":[]})
+    }
+    /// Host runtime library bytes key nothing; toolchain, native-tool and library-set
+    /// changes still do, and the mount check still fails loud on toolchain bytes.
+    #[test]
+    fn host_runtime_bytes_neither_key_nor_fail_but_the_toolchain_does() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let chain = root.join("chain");
+        fs::create_dir_all(chain.join("bin")).unwrap();
+        let file = |p: &Path, text: &str| {
+            fs::write(p, text).unwrap();
+            p.to_owned()
+        };
+        let cargo = file(&chain.join("bin/cargo"), "cargo");
+        let rustc = file(&chain.join("bin/rustc"), "rustc");
+        let dlltool = file(&root.join("llvm-dlltool"), "dlltool");
+        let llvm = file(&root.join("libLLVM.so.19.1"), "llvm");
+        let libgcc = file(&root.join("libgcc_s.so.1"), "libgcc v1");
+        let lib = libgcc.to_string_lossy().into_owned();
+        let provision = || {
+            let mut mounted = Map::new();
+            for (target, host) in [
+                ("/toolchain/bin/cargo", &cargo),
+                ("/toolchain/bin/rustc", &rustc),
+                ("/native-tools/bin/llvm-dlltool", &dlltool),
+                ("/native-tools/lib/libLLVM.so.19.1", &llvm),
+                (lib.as_str(), &libgcc),
+            ] {
+                mounted.insert(target.into(), file_digest(host).unwrap());
+            }
+            json!({"rustc":"rustc 1.92.0 fixture\n","mounted_inputs":mounted,
+                "native_tools":{"/native-tools/bin/llvm-dlltool":dlltool,"/native-tools/lib/libLLVM.so.19.1":llvm},
+                "runtime_libraries":[lib]})
+        };
+        let config = json!({"toolchain": chain});
+        let before = provisioned_copy(&provision()).unwrap();
+        assert!(
+            before["mounted_inputs"].get(&lib).is_none(),
+            "host lib digest keyed"
+        );
+        verify_mount_leaves(&config, &before).unwrap();
+
+        // unattended-upgrades: same key, mount check and postcheck comparison still pass.
+        fs::write(&libgcc, "libgcc v2").unwrap();
+        assert_eq!(provisioned_copy(&provision()).unwrap(), before);
+        assert_eq!(without_host_runtime_digests(&provision()), before);
+        verify_mount_leaves(&config, &before).unwrap();
+
+        // A changed library SET is a different recipe.
+        let mut more = provision();
+        more["runtime_libraries"] = json!([lib, "/lib/x86_64-linux-gnu/libz.so.1"]);
+        assert_ne!(without_host_runtime_digests(&more), before);
+
+        // Toolchain and native-tool bytes: new key, and the mount check refuses.
+        fs::write(&rustc, "rustc patched").unwrap();
+        assert_ne!(provisioned_copy(&provision()).unwrap(), before);
+        assert!(verify_mount_leaves(&config, &before).is_err());
+        fs::write(&rustc, "rustc").unwrap();
+        fs::write(&dlltool, "dlltool patched").unwrap();
+        assert_ne!(provisioned_copy(&provision()).unwrap(), before);
+        assert!(verify_mount_leaves(&config, &before).is_err());
     }
     fn toolchain() -> PathBuf {
         PathBuf::from(std::env::var_os("HOME").unwrap())

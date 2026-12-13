@@ -26,6 +26,7 @@ use std::process::{Command, ExitStatus};
 use std::sync::{Arc, Mutex};
 
 mod cmake_config;
+mod ccdb_shard;
 
 /// One link argument for THIS link: `rustc-link-arg`, or `rustc-link-arg-bin=<bin>=`
 /// when the Linker drives one bin of a family package (see `Linker::for_bin`).
@@ -59,6 +60,12 @@ fn ccdb_entries(db_path: &Path) -> CcdbEntries {
             .unwrap_or_else(|e| panic!("read {}: {e}", db_path.display()));
         Arc::new(parse_ccdb(&db_text))
     })
+}
+
+/// The compile_commands entries a `CMakeFiles/<target>.dir` lookup can match: that
+/// target's shard, declared as the build script's input (see ccdb_shard.rs).
+fn ccdb_for_target(build_dir: &Path, target: &str) -> CcdbEntries {
+    ccdb_entries(&ccdb_shard::source_for(build_dir, target))
 }
 
 pub mod native_deps;
@@ -775,16 +782,9 @@ impl Linker {
                 // No cmake build: the libs' lines of their committed recipes.
                 self.compile_c_db_committed(ar);
             } else {
-            let db_text = std::fs::read_to_string(&db_path).unwrap_or_else(|e| {
-                panic!(
-                    "c_from_compile_db needs {} — configure cmake with \
-                     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON: {e}",
-                    db_path.display()
-                )
-            });
-            let entries = parse_ccdb(&db_text);
-            println!("cargo:rerun-if-changed={}", db_path.display());
             for (name, sources) in &self.c_db_libs {
+                // `name` is the cmake target; replay_c_archive looks up by its dir.
+                let entries = ccdb_for_target(&self.build_dir, name);
                 let rels: Vec<&str> = sources.iter().map(|s| s.as_str()).collect();
                 let lib_a = self.replay_c_archive(name, &rels, &entries, ar);
                 self.emit_c_db_archive(name, &lib_a);
@@ -2467,8 +2467,7 @@ impl Linker {
                 db_path.display()
             );
         }
-        println!("cargo:rerun-if-changed={}", db_path.display());
-        let entries = ccdb_entries(&db_path);
+        let entries = ccdb_for_target(&self.build_dir, target);
         let marker = format!("CMakeFiles/{target}.dir/");
         let mut sources: Vec<String> = Vec::new();
         for o in entries.iter() {
@@ -3378,10 +3377,7 @@ pub fn generate_rpc_stub_rust(idl_rel: &str, name: &str, c_marker: &str) -> Path
     let ninja_path = build_dir.join("build.ninja");
     let ninja = std::fs::read_to_string(&ninja_path)
         .unwrap_or_else(|e| panic!("need {}: {e}", ninja_path.display()));
-    let db_path = build_dir.join("compile_commands.json");
-    let db_text = std::fs::read_to_string(&db_path)
-        .unwrap_or_else(|e| panic!("need {} (CMAKE_EXPORT_COMPILE_COMMANDS): {e}", db_path.display()));
-    let entries = parse_ccdb(&db_text);
+    let entries = ccdb_for_target(&build_dir, c_marker);
 
     let gen_c = out_sub.join(format!("{name}.c"));
     let gen_h = out_sub.join(format!("{name}.h"));
@@ -3437,8 +3433,25 @@ pub fn generate_rpc_stub_rust(idl_rel: &str, name: &str, c_marker: &str) -> Path
     ] {
         println!("cargo:rerun-if-changed={}", repo_root.join(dep).display());
     }
-    println!("cargo:rerun-if-changed={}", ninja_path.display());
+    // The widl command is an input. Watch cmake's own widl output rather than
+    // build.ninja: Ninja reruns that edge, rewriting it, exactly when the command (or
+    // the .idl) changes, while build.ninja is rewritten by every configure and
+    // relinked services/winlogon/lsasrv/samsrv each time.
+    match widl_c_output(&raw, name) {
+        Some(c) => println!("cargo:rerun-if-changed={c}"),
+        None => println!("cargo:rerun-if-changed={}", ninja_path.display()),
+    }
     gen_rs
+}
+
+/// The `-o <dir>/<name>.c` cmake's widl command writes (absolute in cmake's commands).
+fn widl_c_output(cmd: &str, name: &str) -> Option<String> {
+    let want = format!("/{name}.c");
+    let parts: Vec<&str> = cmd.split_whitespace().collect();
+    parts
+        .windows(2)
+        .find(|w| w[0] == "-o" && w[1].ends_with(&want) && w[1].starts_with('/'))
+        .map(|w| w[1].to_string())
 }
 
 /// Parse compile_commands.json into one `(key, value)` list per object. All
@@ -3765,5 +3778,27 @@ mod shell_words_tests {
     fn plain_commands_split_as_before() {
         let cmd = "clang  -O1 -Xclang -include-pch -Xclang p.pch -Winvalid-pch -o old.o -c f.c";
         assert_eq!(transform_cc(cmd, "new.o"), ["clang", "-O1", "-o", "new.o", "-c", "f.c"]);
+    }
+}
+
+#[cfg(test)]
+mod ccdb_shard_tests {
+    /// The same vectors as vibeos-build `ccdb_shards::tests::shard_names_match_the_reader`.
+    #[test]
+    fn shard_names_match_the_writer() {
+        assert_eq!(super::ccdb_shard::shard_name("", 4096), "325");
+        assert_eq!(super::ccdb_shard::shard_name("aclui_shims", 4096), "ecc");
+        assert_eq!(super::ccdb_shard::shard_name("msi_winetest", 4096), "180");
+        assert_eq!(super::ccdb_shard::shard_name("wdf01000_shims", 4096), "46c");
+    }
+
+    #[test]
+    fn the_watched_widl_output_is_the_c_not_the_h() {
+        let cmd = "cd /b/base/system/services && /b/host-tools/bin/widl -I/s -o /b/base/system/services/svcctl_s.c -s x.idl && /b/host-tools/bin/widl -o /b/base/system/services/svcctl_s.h -h x.idl";
+        assert_eq!(
+            super::widl_c_output(cmd, "svcctl_s").as_deref(),
+            Some("/b/base/system/services/svcctl_s.c")
+        );
+        assert_eq!(super::widl_c_output(cmd, "lsarpc_s"), None);
     }
 }
