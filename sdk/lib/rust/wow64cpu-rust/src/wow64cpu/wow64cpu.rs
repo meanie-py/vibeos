@@ -1,0 +1,221 @@
+use crate::prelude::*;
+use core::ffi::c_void;
+
+// ---- file-scope preamble (translated) ----
+// @c2rust file-scope data (compiler-exact tables/statics)
+static mut Wow64CpuBopPage: PVOID =
+    ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void;
+
+pub const WOW64_CURRENT_PROCESS: HANDLE = (-1isize) as HANDLE;
+
+pub const WOW64_ZEROBITS_BELOW_2G: usize = 0x7FFF_FFFF;
+
+pub const CTX_COPY_LO: u32 = 0x8C;
+
+pub const CTX_COPY_HI: u32 = 0xC8;
+
+pub const WOW64_TEB_TLSSLOTS_OFFSET: usize = 0x1480;
+
+pub const WOW64_TLS_CPURESERVED: u32 = 1;
+
+unsafe extern "C" fn Wow64CpuArea() -> PBYTE {
+    let offset: usize = (WOW64_TEB_TLSSLOTS_OFFSET as usize)
+        + (WOW64_TLS_CPURESERVED as usize) * core::mem::size_of::<PVOID>();
+    return *((NtCurrentTeb() as PBYTE).add(offset) as *mut PVOID) as PBYTE;
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Wow64CpuDispatch(Ctx: PVOID, GuestEsp: ULONG) {
+    let Service: ULONG = ::core::ptr::read_volatile(&(CTX_EAX!(Ctx)));
+    let Arguments: PULONG = GuestEsp.wrapping_add(8) as ULONG_PTR as PULONG;
+    let Result: ULONG = (Wow64SystemServiceEx(Service, Arguments)) as ULONG;
+
+    /* A guest NtContinue routed through BTCpuSetContext during this service:
+     * the CPU-area context now IS the state to resume (new Eip/Esp/Eax) —
+     * the normal return-to-stub fixup below would clobber it. */
+    if ::core::ptr::read_volatile(&(CPU_CTX_REPLACED!(Ctx))) != 0 {
+        ::core::ptr::write_volatile(core::ptr::addr_of_mut!(CPU_CTX_REPLACED!(Ctx)), 0);
+        return;
+    }
+
+    /* Return to the guest: EAX = result, pop the stub return address. */
+    ::core::ptr::write_volatile(core::ptr::addr_of_mut!(CTX_EAX!(Ctx)), Result);
+    ::core::ptr::write_volatile(
+        core::ptr::addr_of_mut!(CTX_EIP!(Ctx)),
+        ::core::ptr::read_volatile(GuestEsp as ULONG_PTR as *const ULONG),
+    ); /* return-into-stub */
+    ::core::ptr::write_volatile(core::ptr::addr_of_mut!(CTX_ESP!(Ctx)), GuestEsp.wrapping_add(4));
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn BTCpuProcessInit() {
+    let mut Page: PVOID = core::ptr::null_mut();
+    let mut Size: SIZE_T = 0x1000;
+    let mut Status: LONG = NtAllocateVirtualMemory(
+        WOW64_CURRENT_PROCESS,
+        core::ptr::addr_of_mut!(Page),
+        (WOW64_ZEROBITS_BELOW_2G) as ULONG_PTR,
+        core::ptr::addr_of_mut!(Size),
+        MEM_RESERVE | MEM_COMMIT,
+        PAGE_EXECUTE_READWRITE,
+    );
+    let mut P: PBYTE;
+
+    if Status < 0 || Page.is_null() || (Page as ULONG_PTR) >= 0x80000000 {
+        DbgPrint(
+            b"[WOW64CPU] FAIL: below-2GB trampoline alloc %08lx base=%p\n\0".as_ptr() as PCSTR,
+            Status,
+            Page,
+        );
+        return;
+    }
+
+    P = Page as PBYTE;
+    /* +0  (32-bit, compat mode): far-jump CS 0x33 to the 64-bit landing @ +7.
+     *     EA <off32> <sel16>  =  jmp far 0x33:(Page+7) */
+    *P.add(0) = 0xEA;
+    *(P.add(1) as *mut ULONG) =
+        ((Page as ULONG_PTR) as ULONG).wrapping_add(7);
+    *(P.add(5) as *mut USHORT) = 0x0033;
+    /* +7  (64-bit): stash guest EAX, then jump to the real 64-bit dispatcher.
+     *     41 89 C2              mov  r10d, eax
+     *     48 B8 <imm64>         movabs rax, Wow64CpuSyscall64
+     *     FF E0                 jmp  rax */
+    *P.add(7) = 0x41;
+    *P.add(8) = 0x89;
+    *P.add(9) = 0xC2;
+    *P.add(10) = 0x48;
+    *P.add(11) = 0xB8;
+    *(P.add(12) as *mut ULONGLONG) =
+        ((core::ptr::addr_of_mut!(Wow64CpuSyscall64) as *mut BYTE).add(0) as ULONG_PTR)
+            as ULONGLONG;
+    *P.add(20) = 0xFF;
+    *P.add(21) = 0xE0;
+
+    Wow64CpuBopPage = Page;
+    DbgPrint(
+        b"[WOW64CPU] BTCpuProcessInit: heaven's-gate trampoline @ %p (64-bit landing %p)\n\0".as_ptr() as PCSTR,
+        Page,
+        (core::ptr::addr_of_mut!(Wow64CpuSyscall64) as *mut BYTE).add(0),
+    );
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn BTCpuGetBopCode() -> PVOID {
+    return Wow64CpuBopPage;
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn BTCpuThreadInit() {}
+
+#[no_mangle]
+// `Unknown` is renamed: the island has a `const Unknown`, which would make it a pattern.
+pub unsafe extern "system" fn BTCpuSetContext(Thread: HANDLE, Process: HANDLE, Unknown_: PVOID, Context32: PVOID) -> LONG {
+    let mut CpuArea: PBYTE = Wow64CpuArea();
+    let mut Ctx: PBYTE;
+    let mut Src: PBYTE = Context32 as PBYTE;
+    let mut i: ULONG;
+
+    let _ = Thread;
+    let _ = Process;
+    let _ = Unknown_;
+    if Src.is_null() || CpuArea.is_null() {
+        return 0xC000000D as ULONG as LONG; /* STATUS_INVALID_PARAMETER */
+    }
+    Ctx = CpuArea.add(16 as usize);
+
+    /* Segments + integer + control state (SegGs..SegSs). Segments in the
+     * source are ignored on entry — EnterGuest hardcodes 0x23/0x2B/0x53 — but
+     * copying them keeps the CPU-area a faithful CONTEXT32 for a later
+     * GetContext. EFlags gets IF + the reserved bit 1 forced on. */
+    i = CTX_COPY_LO as ULONG;
+    while i <= CTX_COPY_HI as ULONG {
+        core::ptr::write_volatile(
+            Ctx.add(i as usize) as *mut ULONG,
+            core::ptr::read(Src.add(i as usize) as *const ULONG),
+        );
+        i = i.wrapping_add(4 as ULONG);
+    }
+    // The CTX_* lvalues are `volatile ULONG`: a volatile read-modify-write, then a volatile store.
+    let efl = core::ptr::addr_of_mut!(CTX_EFL!(Ctx));
+    core::ptr::write_volatile(efl, core::ptr::read_volatile(efl) | 0x202);
+    core::ptr::write_volatile(core::ptr::addr_of_mut!(CPU_CTX_REPLACED!(Ctx)), 1); /* dispatcher must resume THIS state, not fixup */
+    return 0 as ULONG as LONG; /* STATUS_SUCCESS */
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn BTCpuGetContext(
+    Thread: HANDLE,
+    Process: HANDLE,
+    Unknown_: PVOID, // renamed: the island's `const Unknown` would make it a pattern
+    Context32: PVOID,
+) -> LONG {
+    let CpuArea: PBYTE = Wow64CpuArea();
+    let mut Ctx: PBYTE = core::ptr::null_mut();
+    let Dst: PBYTE = Context32 as PBYTE;
+    let mut i: ULONG = 0;
+    let mut Flags: ULONG = 0;
+
+    let _ = Thread;
+    let _ = Process;
+    let _ = Unknown_;
+    if Dst.is_null() || CpuArea.is_null() {
+        return (0xC000000D as u32) as LONG;
+    }
+    Ctx = CpuArea.offset(16 as isize);
+
+    Flags = *(Dst as *mut ULONG);
+    i = CTX_COPY_LO as ULONG;
+    while i <= CTX_COPY_HI as ULONG {
+        core::ptr::write_volatile(
+            Dst.offset(i as isize) as *mut ULONG,
+            *(Ctx.offset(i as isize) as *mut ULONG),
+        );
+        i = i.wrapping_add(4 as ULONG);
+    }
+    *(Dst as *mut ULONG) = Flags;
+    return 0 as LONG;
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn BTCpuResetToConsistentState(Info: *mut EXCEPTION_POINTERS) -> LONG {
+    let H: *mut CONTEXT = (*Info).ContextRecord as *mut CONTEXT;
+    let CpuArea: PBYTE = Wow64CpuArea();
+    let mut Ctx: PBYTE = core::ptr::null_mut();
+
+    if CpuArea.is_null() || (*H).SegCs as ULONG != 0x23 {
+        return 0; // fault was in host 64-bit code — nothing of the guest's to flush
+    }
+    Ctx = CpuArea.offset(16 as isize);
+
+    core::ptr::write_volatile(Ctx.offset(0x8C as isize) as *mut ULONG, (*H).SegGs as ULONG); // SegGs
+    core::ptr::write_volatile(Ctx.offset(0x90 as isize) as *mut ULONG, (*H).SegFs as ULONG); // SegFs
+    core::ptr::write_volatile(Ctx.offset(0x94 as isize) as *mut ULONG, (*H).SegEs as ULONG); // SegEs
+    core::ptr::write_volatile(Ctx.offset(0x98 as isize) as *mut ULONG, (*H).SegDs as ULONG); // SegDs
+    core::ptr::write_volatile(Ctx.offset(0x9C as isize) as *mut ULONG, (*H).Rdi as ULONG);
+    core::ptr::write_volatile(Ctx.offset(0xA0 as isize) as *mut ULONG, (*H).Rsi as ULONG);
+    core::ptr::write_volatile(Ctx.offset(0xA4 as isize) as *mut ULONG, (*H).Rbx as ULONG);
+    core::ptr::write_volatile(Ctx.offset(0xA8 as isize) as *mut ULONG, (*H).Rdx as ULONG);
+    core::ptr::write_volatile(Ctx.offset(0xAC as isize) as *mut ULONG, (*H).Rcx as ULONG);
+    core::ptr::write_volatile(Ctx.offset(0xB0 as isize) as *mut ULONG, (*H).Rax as ULONG);
+    core::ptr::write_volatile(Ctx.offset(0xB4 as isize) as *mut ULONG, (*H).Rbp as ULONG);
+    core::ptr::write_volatile(Ctx.offset(0xB8 as isize) as *mut ULONG, (*H).Rip as ULONG); // Eip
+    core::ptr::write_volatile(Ctx.offset(0xBC as isize) as *mut ULONG, (*H).SegCs as ULONG); // SegCs
+    core::ptr::write_volatile(Ctx.offset(0xC0 as isize) as *mut ULONG, (*H).EFlags as ULONG);
+    core::ptr::write_volatile(Ctx.offset(0xC4 as isize) as *mut ULONG, (*H).Rsp as ULONG); // Esp
+    core::ptr::write_volatile(Ctx.offset(0xC8 as isize) as *mut ULONG, (*H).SegSs as ULONG); // SegSs
+    return 0;
+}
+#[no_mangle]
+pub unsafe extern "system" fn BTCpuNotifyMapViewOfSection(a: PVOID, Base: PVOID, c: PVOID, d: SIZE_T, e: ULONG, f: ULONG) -> LONG {
+    let _ = (a, Base, c, d, e, f);
+    return 0; /* STATUS_SUCCESS */
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn DllMain(hDll: HINSTANCE, dwReason: DWORD, lpReserved: LPVOID) -> BOOL {
+    let _ = hDll;
+    let _ = dwReason;
+    let _ = lpReserved;
+    return (TRUE) as BOOL;
+}

@@ -1438,6 +1438,11 @@ def parse_cmakelists(
             target = next(iter(targets))
         elif module_dir.name in targets:
             target = module_dir.name
+        elif module_dir.suffix and module_dir.stem in targets:
+            # An .ocx/.acm/.drv module's directory carries the binary's extension, its cargo
+            # target does not: dll/win32/msisys.ocx is `add_cargo_module(msisys ...)` beside
+            # `msisys_shims`, and read as ambiguous every .ocx port needed --target spelled out.
+            target = module_dir.stem
         else:
             raise ProfileDeriveError(
                 f"{cmake}: {len(targets)} targets ({', '.join(sorted(targets))}); "
