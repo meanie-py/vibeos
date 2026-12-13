@@ -6681,7 +6681,7 @@ unsafe extern "system" fn dwritetextformat1_layout_GetLastLineWrapping(iface: *m
 
 unsafe extern "system" fn dwritetextformat1_layout_SetOpticalAlignment(iface: *mut IDWriteTextFormat3, alignment: DWRITE_OPTICAL_ALIGNMENT) -> HRESULT {
     let layout: *mut dwrite_textlayout = impl_from_IDWriteTextFormat3(iface);
-    TRACE!("{:p}, {}.\n", iface, alignment as u32);
+    TRACE!("%p, %d.\n", iface, alignment as u32);
     return format_set_optical_alignment(core::ptr::addr_of_mut!((*layout).format), alignment);
 }
 

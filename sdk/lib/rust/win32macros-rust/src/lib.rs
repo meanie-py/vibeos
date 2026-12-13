@@ -2468,14 +2468,48 @@ mod va_promote_tests {
         assert_eq!(t, 5.5);
     }
 }
+/// Whether `fmt` holds a Rust format placeholder (`{}` or `{:...}`), which C printf would
+/// print verbatim. `__wine_dprintf!` refuses such a literal at compile time.
+#[doc(hidden)]
+pub const fn __holds_rust_format(fmt: &str) -> bool {
+    let b = fmt.as_bytes();
+    let mut i = 0;
+    while i + 1 < b.len() {
+        if b[i] == b'{' && (b[i + 1] == b'}' || b[i + 1] == b':') {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+#[cfg(test)]
+mod holds_rust_format_tests {
+    #[test]
+    fn rust_placeholders_are_caught_and_c_formats_pass() {
+        assert!(super::__holds_rust_format("iface {:p}, index {}.\n"));
+        assert!(super::__holds_rust_format("{}"));
+        assert!(!super::__holds_rust_format("iface %p, index %u.\n"));
+        // debugstr_guid-style braces around a C spec are not a Rust placeholder.
+        assert!(!super::__holds_rust_format("{%08lx-%04x}\n"));
+    }
+}
 #[macro_export]
 macro_rules! __wine_dprintf {
     // A translation keeps C's format as a Rust string literal (`WARN!("x %lu\n", e)`); the
     // callee is C printf, so it gets the NUL-terminated bytes.
-    ($cls:expr, $dbch:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
+    ($cls:expr, $dbch:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
+        // C printf prints `{:p}` / `{}` literally: a Rust format here is always a bug (153 of
+        // them shipped, `TRACE!("iface {:p}, index {}.\n", ..)`). Refuse it at compile time.
+        // `::core::assert!`: crate preludes shadow `assert!` with a one-argument C ASSERT.
+        const {
+            ::core::assert!(
+                !$crate::__holds_rust_format($fmt),
+                "a wine debug macro takes the C's printf format (%p, %d, %#lx), not a Rust format string"
+            )
+        };
         $crate::__wine_dprintf!($cls, $dbch,
             concat!($fmt, "\0").as_ptr() as *const core::ffi::c_char $(, $a)*)
-    };
+    }};
     ($cls:expr, $dbch:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
         let __dbch: *mut __wine_debug_channel = $dbch;
         if (*__dbch).flags as core::ffi::c_int & (1 << $cls) != 0 {
