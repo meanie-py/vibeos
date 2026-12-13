@@ -203,7 +203,7 @@ static mut KmDsShimHooksCB: [KSE_HOOK; 10] = [
         },
     ];
 
-static mut KmDsShimCollections: [KSE_HOOK_COLLECTION; 3] = unsafe {
+static mut KmDsShimCollections: [KSE_HOOK_COLLECTION; 3] =
     [
         _KSE_HOOK_COLLECTION {
             Type: KseCollectionNtExport as ULONG,
@@ -220,8 +220,7 @@ static mut KmDsShimCollections: [KSE_HOOK_COLLECTION; 3] = unsafe {
             ExportDriverName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             HookArray: ::core::ptr::null::<_KSE_HOOK>() as *mut _KSE_HOOK,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut KmDsShimGuid: GUID = _GUID {
@@ -241,7 +240,7 @@ pub static mut KmDsShimGuid: GUID = _GUID {
 };
 
 #[no_mangle]
-pub static mut KmDsShim: KSE_SHIM = unsafe {
+pub static mut KmDsShim: KSE_SHIM =
     _KSE_SHIM {
         Size: ::core::mem::size_of::<KSE_SHIM>() as ULONG,
         ShimGuid: &raw const KmDsShimGuid,
@@ -251,8 +250,7 @@ pub static mut KmDsShim: KSE_SHIM = unsafe {
         ShimmedDriverTargetedNotification: None,
         ShimmedDriverUntargetedNotification: None,
         HookCollectionsArray: &raw const KmDsShimCollections as PKSE_HOOK_COLLECTION,
-    }
-};
+    };
 
 pub const KSEP_DEBUG_EVENTS: ULONG = 0x0001;
 pub const KSEP_DEBUG_MESSAGES: ULONG = 0x0002;

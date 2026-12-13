@@ -93,7 +93,7 @@ static mut KseWin2k3VersionLieHooksNT: [KSE_HOOK; 3] = [
         },
     ];
 
-static mut KseWin2k3VersionLieShimCollections: [KSE_HOOK_COLLECTION; 2] = unsafe {
+static mut KseWin2k3VersionLieShimCollections: [KSE_HOOK_COLLECTION; 2] =
     [
         _KSE_HOOK_COLLECTION {
             Type: KseCollectionNtExport as ULONG,
@@ -105,10 +105,9 @@ static mut KseWin2k3VersionLieShimCollections: [KSE_HOOK_COLLECTION; 2] = unsafe
             ExportDriverName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             HookArray: ::core::ptr::null::<_KSE_HOOK>() as *mut _KSE_HOOK,
         },
-    ]
-};
+    ];
 
-static mut KseVersionLieShims: [KSE_SHIM; 1] = unsafe {
+static mut KseVersionLieShims: [KSE_SHIM; 1] =
     [_KSE_SHIM {
         Size: ::core::mem::size_of::<KSE_SHIM>() as ULONG,
         ShimGuid: &raw const KseWin2k3VersionLieGuid,
@@ -118,8 +117,7 @@ static mut KseVersionLieShims: [KSE_SHIM; 1] = unsafe {
         ShimmedDriverTargetedNotification: None,
         ShimmedDriverUntargetedNotification: None,
         HookCollectionsArray: &raw const KseWin2k3VersionLieShimCollections as PKSE_HOOK_COLLECTION,
-    }]
-};
+    }];
 
 #[repr(C)]
 pub struct _KSE_VERSION_LIE {
