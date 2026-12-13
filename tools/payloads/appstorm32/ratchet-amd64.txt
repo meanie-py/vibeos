@@ -1,10 +1,11 @@
-# appstorm32 on amd64 (native WoW64): the items that pass, measured 2026-12-13
-# (runs 20261213-071932-3Y1zKu and 20261213-093810-lQJ0U1, pass=31 fail=24 both times).
-# Each must keep reporting PASS (tools/vibeos-test/src/payload.rs, grade_ratchet); the 24 not here
-# are owed, in x64-primary-plan.md. When one starts passing, the grader lists it as a win: add it.
-shell tray
+# appstorm32 on amd64 (native WoW64): the items that pass. Each must keep reporting PASS
+# (tools/vibeos-test/src/payload.rs, grade_ratchet); the rest are owed in x64-primary-plan.md.
+# When one starts passing, the grader lists it as a win: add it.
+# 31 on 2026-12-13 (20261213-093810-lQJ0U1); 50 after the HWND sign-extension and
+# SystemProcessInformation thunk fixes (20261213-141359-iE418P, pass=50 fail=5).
 fsraise
 fmtmsg
+shell tray
 app notepad
 app calc
 app regedit
@@ -16,8 +17,10 @@ app winmine
 app sol
 app spider
 app winver
+app clipbrd
 app sndvol32
 app magnify
+app osk
 app eventvwr
 app devmgmt
 app servman
@@ -30,6 +33,23 @@ app mmc_new
 app explorer-folder
 app mycomputer
 app control
+app cpl-desk
+app cpl-sysdm
+app cpl-timedate
+app cpl-intl
+app cpl-main
+app cpl-mmsys
+app cpl-appwiz
 app cpl-ncpa
+app cpl-access
+app cpl-powercfg
+app cpl-inetcpl
+app cpl-joy
+app cpl-input
+app cpl-usrmgr
+app cpl-hdwwiz
+app cpl-openglcfg
+app cpl-wined3dcfg
+app cpl-console
 app cpl-hotplug
 scenario notepad-save

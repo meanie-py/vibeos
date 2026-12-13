@@ -790,7 +790,7 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 |---|---|---|
 | The 32-bit system processes (smss, csrss/winsrv, winlogon, services, lsass) and the explorer shell | None needed: an amd64 system runs those 64-bit, and they retire with the kernel | — |
 | The 32-bit shell stack loads and draws: explorer → shell32, comctl32, browseui, shdocvw, ole32, oleaut32 | Staged in syswow64, never run by a graded guest | A graded guest or app that opens shell32 UI: a file dialog, a folder view. appstorm32 does this. |
-| Stock i386 apps and control-panel applets run | Launched after the graded program but neither graded nor captured | **Gap 2.** appstorm32 grades ~55 apps and applets as an x86 process, so every launch resolves to the i386 copy. **Measured on amd64 (2026-12-13): 31 pass, 24 fail** (runs `20261213-071932-3Y1zKu`, `20261213-093810-lQJ0U1`), against 55/55 for the same sweep on native i386 from the same tree (`20261213-084123-zAk0mB`): the 24 are WoW64 gaps, not regressions. It gates as a ratchet, `tools/payloads/appstorm32/ratchet-amd64.txt`: no listed item may stop passing. The four failure classes are owed, below. |
+| Stock i386 apps and control-panel applets run | Launched after the graded program but neither graded nor captured | **Gap 2.** appstorm32 grades ~55 apps and applets as an x86 process, so every launch resolves to the i386 copy. **Measured on amd64 (2026-12-13): 31 pass, 24 fail** (runs `20261213-071932-3Y1zKu`, `20261213-093810-lQJ0U1`), against 55/55 for the same sweep on native i386 from the same tree (`20261213-084123-zAk0mB`): the 24 are WoW64 gaps, not regressions. It gates as a ratchet, `tools/payloads/appstorm32/ratchet-amd64.txt`: no listed item may stop passing. **Then 50/55** (`20261213-141359-iE418P`) after two thunk fixes: HWND_MESSAGE sign-extends, and SystemProcessInformation is converted for 32-bit callers. The 5 left are owed, below. |
 | Wine suites graded natively on i386 against the 32-bit DLL build: msxml3, the ~20 `portwinetest` modules, others in `rust-port-status.md` | Only `user32_winetest`, and not in the gate | **Gap 1**, plus one payload variant per suite: the test exe at `build_arch: i386`, its module staged into syswow64 (appstorm32's `guest_sets` is the mechanism) |
 | i386-only code paths in user mode: stdcall/thiscall decoration, the x87 CRT, `except_i386` SEH, i386 asm thunks | They run under WoW64, but only when a guest reaches them | fault32 (SEH) and selfmod32 cover some; the x87 CRT paths have no 32-bit guest. The CRT lane's `crtmath`/`fenv`/`matherrs` payloads are the candidates, at `build_arch: i386`. |
 | A 32-bit process can start a batch file, `cmd /c`, or any system program (reg, regsvr32, rundll32, msiexec, xcopy...) | **Failed** until the closure tool's `--system32-twins`: none of the 132 system32 programs had an i386 copy in syswow64 except ~20 hand-picked applets, so `CreateProcess("x.bat")` from a 32-bit process returned error 2 (vdmprobe, below). The same call from 64-bit runs it. | **Closed** on the amd64 livecd: every Win32 system32 program now gets an i386 twin, derived from the media manifests, and configure fails if an amd64 system32 program has no i386 build. spawn32 rung 15 grades `system32\cmd.exe /c exit 7`: it passes for both widths, with all 26 ladder guests PASS (run `20261212-185320-WPiBiP`, payload boot). **Owed:** the FEX ramdisk stages only cmd.exe, since all twins there would cost ~250 MB of guest RAM. |
@@ -847,7 +847,7 @@ replacement is an amd64 boot that grades 32-bit user mode:
    suite by suite as each Wine pair gains its `build_arch: i386` variant, msxml3 and the
    `portwinetest` set first, because those already have i386 baselines to start from.
 3. **`appstorm32:amd64`, new and required: measured, gating as a ratchet.** The stock apps
-   and applets as an x86 process. 31 of 55 items pass; those are committed in
+   and applets as an x86 process. 50 of 55 items pass (31 before the thunk fixes below); those are committed in
    `ratchet-amd64.txt`, and the payload test fails if any of them stops passing (`grade_ratchet`
    reports new passes as wins to add). It closes gap 2 and the shell-stack row as far as the list
    reaches; the rest is owed below.
@@ -856,14 +856,21 @@ replacement is an amd64 boot that grades 32-bit user mode:
    item 0).
 
 Owed, in order:
-1. appstorm32's 24 failures on amd64, in this order (control-plane, 2026-12-13):
-   1. **32-bit control.exe exits 1** (16 `cpl-*` items): it starts, loads shell32 and exits
-      1, though the .cpl files are staged.
+1. appstorm32's failures on amd64, in this order (control-plane, 2026-12-13):
+   1. ~~**32-bit control.exe exits 1** (16 `cpl-*` items)~~ **Fixed**, and not by control.exe:
+      it exits 1 on success too (it hands the applet to rundll32). Two WoW64 thunks were wrong.
+      NtUserCreateWindowEx zero-extended hWndParent, so HWND_MESSAGE (-3) became an invalid
+      owner and every 32-bit message-only window failed, and with it every 32-bit COM
+      apartment ("invalid owner window handle for OleMainThreadWndClass", 77 a sweep, then 0).
+      NtQuerySystemInformation(SystemProcessInformation) handed 32-bit callers the 64-bit
+      layout, so Toolhelp's pids were garbage and appstorm could not find the windows of
+      apps that were on screen (desk.cpl, osk). All 16 applets, clipbrd and osk now pass.
+      Lint `scan_wow64_handle_zext` keeps the typed form of the first out.
    2. **No .nls in syswow64** (0 of 128): the 32-bit kernel32 logs "sortkey.nls/sorttbls.nls
       unavailable… falls back to the accent-blind Wine table". Either stage them or exempt
       `.nls` from the redirect, as Windows does. A silent fallback collation is the quiet
       degradation we do not ship.
-   3. **No window** (cmd, clipbrd, osk, drwtsn32), cmd first.
+   3. **No window** (cmd, drwtsn32), cmd first.
    4. **c0000005** (msconfig, dxdiag, iexplore), re-measured after rpi-bringup's cconv batch.
    Also missing from syswow64: .cpl access/bthprops/joy/odbccp32i/openglcfg/wined3dcfg, two
    .scr, eight .msc, .ocx msisys/wshom, four .tlb.
@@ -874,7 +881,7 @@ Owed, in order:
 Done:
 - Every system32 program has an i386 twin in syswow64 (`--system32-twins`).
 - DOS/16-bit launches fail with `ERROR_BAD_EXE_FORMAT` (`VDM_SUPPORTED`, spawn32 rung 16).
-- appstorm32 measured on amd64 and ratcheted (31/55).
+- appstorm32 measured on amd64 and ratcheted (31/55, then 50/55).
 - The cost of the twins on amd64: the ISO grows 507.5 to 553.6 MB (+46 MB); boot times of
   50.6, 35.7 and 39.3 s with them (`20261213-063815-K87zOR`), against 58.8 s for one boot before
   (`20261212-113658-XCeayi`). Not a matched A/B: host load varies, and gate boots range 74-182 s.
