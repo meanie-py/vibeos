@@ -539,6 +539,9 @@ class Hierarchy:
         self.data_names: frozenset[str] = frozenset()
         # island struct -> its field names in order, for a brace-list static initializer.
         self.island_fields: dict[str, list[str]] = {}
+        # ...and those whose fields include a bindgen anonymous union/struct (see
+        # island_anon_holders): positional zipping cannot initialize those.
+        self.island_anon: frozenset[str] = frozenset()
         self.island_enum_consts: dict[str, str] = {}  # island_enum_constants
         self.dep_classes: frozenset[str] = frozenset()
         self.hand_methods: dict[str, set[str]] = {}
@@ -843,6 +846,7 @@ def render_classes(
     # `substrate`: the -sys bindgen the island globs (ntdll-sys: RECT is `tagRECT` there),
     # read only for struct field names.
     h.island_fields = island_struct_fields(island + "\n" + substrate)
+    h.island_anon = island_anon_holders(island + "\n" + substrate)
     h.island_enum_consts = island_enum_constants(island + "\n" + substrate)
     h.hand_methods = hand_methods or {}
     # Classes a path dependency owns (`pub use cicero_rust::cicero::cpp_classes::X;`, from
@@ -2630,7 +2634,8 @@ def _object_macro_literal(name: str, cls: ClassModel) -> str:
     p = _REPO / cls.file
     text = p.read_text("latin-1") if p.is_file() else ""
     m = re.search(
-        rf'^[ \t]*#[ \t]*define[ \t]+{re.escape(ident)}[ \t]+(L"(?:[^"\\\n]|\\.)*")[ \t]*$',
+        rf'^[ \t]*#[ \t]*define[ \t]+{re.escape(ident)}[ \t]+(L"(?:[^"\\\n]|\\.)*")'
+        r"[ \t]*(?://[^\n]*|/\*.*?\*/[ \t]*)?$",
         text,
         re.M,
     )
@@ -3011,6 +3016,21 @@ def island_struct_fields(island: str) -> dict[str, list[str]]:
         if target in out:
             out.setdefault(alias, out[target])
     return out
+
+
+def island_anon_holders(island: str) -> frozenset[str]:
+    """Island structs with a field of a bindgen anonymous type (`n1: tagVARIANT__bindgen_ty_1`),
+    aliases included. C's brace elision initializes the union's FIRST member's first field
+    from a positional value; zipping it onto the union field itself does not compile
+    (shdocvw's `static VARIANT s_vaEmpty = { VT_EMPTY };`, E0605)."""
+    out: set[str] = set()
+    for m in re.finditer(r"^pub struct (\w+) \{\n(.*?)^\}", island, re.M | re.S):
+        if re.search(r"^\s*pub \w+: \w*__bindgen_ty_\d+", m.group(2), re.M):
+            out.add(m.group(1))
+    for alias, target in re.findall(r"^pub type (\w+) = (\w+);", island, re.M):
+        if target in out:
+            out.add(alias)
+    return frozenset(out)
 
 
 @functools.cache
@@ -3425,6 +3445,8 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
     arr = re.fullmatch(r"(\w+)\s*\[(\d*)\]", t)
     tname = arr.group(1) if arr else t
     cls = h.by_short.get(tname)
+    if cls is None and tname in h.island_anon:
+        return None  # clang's own layout of it (_init_tree_static) reaches the union member
     if cls is None and tname in h.island_fields:
         # A struct the ISLAND lays out (netshell's `typedef struct { .. } shvheader;` in its
         # own header, which the model never sees as a class): its declared field order is
@@ -3984,6 +4006,7 @@ def synthetic_tus(model: ModuleModel, island: str = "") -> dict[str, str]:
     dispatcher -- the two must agree or assemble's names miss the vtable's."""
     h = Hierarchy(model, parse_com_vtbls(island))
     h.island_fields = island_struct_fields(island)
+    h.island_anon = island_anon_holders(island)
     # The signature/body renames (_synthetic_method) need the island's type names.
     h.island_names = island_type_names(island)
     reached = external_reached(model)

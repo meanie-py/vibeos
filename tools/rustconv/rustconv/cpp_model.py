@@ -389,6 +389,10 @@ def _template_args(spec: dict) -> list[str]:
                 out.append(a["type"]["qualType"])
             elif "value" in a:
                 out.append(str(a["value"]))
+            elif "decl" in a and a["decl"].get("name"):
+                # A pointer-to-object argument: atlcom.h's `IConnectionPointImpl<T, const IID
+                # *piid>`, written `&DIID_DWebBrowserEvents2` (browseui's CShellBrowser).
+                out.append("&" + a["decl"]["name"])
             elif a.get("inner") and all(i.get("kind") == "TemplateArgument" for i in a["inner"]):
                 # A pack (`template<typename... Interfaces>`, portcls's CUnknownImpl): its
                 # arguments, in order, as if written one by one.
@@ -1988,6 +1992,7 @@ class _Extractor:
         if flat_to(start):
             return ""
         target = self._tag(to) if deep else to
+        to_cls = by_short.get(to)
         queue = [(start, "")]
         seen = set()
         external: list[str] | None = None  # the NEAREST class with outside bases decides
@@ -2001,7 +2006,14 @@ class _Extractor:
                     return hop
                 nxt = by_short.get(short)
                 if flat_to(nxt):
-                    return hop  # the interface IS its bases: `to` is at its address
+                    # The interface IS its bases: `to` is at its address -- when `to` can be one
+                    # of them. A module class with DATA never is: shdocvw's CMruPidlList :
+                    # CMruNode, IMruPidlList reached CMruBase's m_hKey through the interface
+                    # (`__base1.m_hKey`, E0609) and CMruBase::AddRef() through its vtable, which
+                    # re-enters CMruPidlList::AddRef.
+                    if to_cls is None or _is_interface(to_cls):
+                        return hop
+                    continue
                 if nxt is None:
                     outside.append(hop)
                 elif short not in seen:

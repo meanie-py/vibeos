@@ -1456,6 +1456,13 @@ pub const SHGNLI_NOUNIQUE: u32 = 4;
 pub const SHGNLI_NOLNK: u32 = 8;
 pub const SHGNLI_NOLOCNAME: u32 = 16;
 pub const SHGNLI_USEURLEXT: u32 = 32;
+pub const __REQUIRED_RPCNDR_H_VERSION__: u32 = 475;
+pub const ROT_COMPARE_MAX: u32 = 2048;
+pub const ROTFLAGS_REGISTRATIONKEEPSALIVE: u32 = 1;
+pub const ROTFLAGS_ALLOWANYCLIENT: u32 = 2;
+pub const WDT_INPROC_CALL: u32 = 1215587415;
+pub const WDT_REMOTE_CALL: u32 = 1383359575;
+pub const WDT_INPROC64_CALL: u32 = 1349805143;
 pub const STGM_DIRECT: u32 = 0;
 pub const STGM_TRANSACTED: u32 = 65536;
 pub const STGM_SIMPLE: u32 = 134217728;
@@ -9419,6 +9426,12 @@ pub type SHNAMEMAPPING = SHNAMEMAPPINGW;
 pub type LPSHNAMEMAPPING = LPSHNAMEMAPPINGW;
 pub type byte = ::core::ffi::c_uchar;
 pub type hyper = INT64;
+unsafe extern "C" {
+    pub static mut IWinTypes_v0_1_c_ifspec: RPC_IF_HANDLE;
+}
+unsafe extern "C" {
+    pub static mut IWinTypes_v0_1_s_ifspec: RPC_IF_HANDLE;
+}
 pub type DOUBLE = f64;
 pub type OLECHAR = WCHAR;
 pub type LPOLESTR = *mut OLECHAR;
@@ -9448,6 +9461,53 @@ pub struct _COAUTHINFO {
     pub dwCapabilities: DWORD,
 }
 pub type COAUTHINFO = _COAUTHINFO;
+pub const tagMEMCTX_MEMCTX_TASK: tagMEMCTX = 1;
+pub const tagMEMCTX_MEMCTX_SHARED: tagMEMCTX = 2;
+pub const tagMEMCTX_MEMCTX_MACSYSTEM: tagMEMCTX = 3;
+pub const tagMEMCTX_MEMCTX_UNKNOWN: tagMEMCTX = -1;
+pub const tagMEMCTX_MEMCTX_SAME: tagMEMCTX = -2;
+pub type tagMEMCTX = ::core::ffi::c_int;
+pub use self::tagMEMCTX as MEMCTX;
+pub const tagCLSCTX_CLSCTX_INPROC_SERVER: tagCLSCTX = 1;
+pub const tagCLSCTX_CLSCTX_INPROC_HANDLER: tagCLSCTX = 2;
+pub const tagCLSCTX_CLSCTX_LOCAL_SERVER: tagCLSCTX = 4;
+pub const tagCLSCTX_CLSCTX_INPROC_SERVER16: tagCLSCTX = 8;
+pub const tagCLSCTX_CLSCTX_REMOTE_SERVER: tagCLSCTX = 16;
+pub const tagCLSCTX_CLSCTX_INPROC_HANDLER16: tagCLSCTX = 32;
+pub const tagCLSCTX_CLSCTX_INPROC_SERVERX86: tagCLSCTX = 64;
+pub const tagCLSCTX_CLSCTX_INPROC_HANDLERX86: tagCLSCTX = 128;
+pub const tagCLSCTX_CLSCTX_ESERVER_HANDLER: tagCLSCTX = 256;
+pub const tagCLSCTX_CLSCTX_NO_CODE_DOWNLOAD: tagCLSCTX = 1024;
+pub const tagCLSCTX_CLSCTX_NO_CUSTOM_MARSHAL: tagCLSCTX = 4096;
+pub const tagCLSCTX_CLSCTX_ENABLE_CODE_DOWNLOAD: tagCLSCTX = 8192;
+pub const tagCLSCTX_CLSCTX_NO_FAILURE_LOG: tagCLSCTX = 16384;
+pub const tagCLSCTX_CLSCTX_DISABLE_AAA: tagCLSCTX = 32768;
+pub const tagCLSCTX_CLSCTX_ENABLE_AAA: tagCLSCTX = 65536;
+pub const tagCLSCTX_CLSCTX_FROM_DEFAULT_CONTEXT: tagCLSCTX = 131072;
+pub const tagCLSCTX_CLSCTX_ACTIVATE_X86_SERVER: tagCLSCTX = 262144;
+pub const tagCLSCTX_CLSCTX_ACTIVATE_32_BIT_SERVER: tagCLSCTX = 262144;
+pub const tagCLSCTX_CLSCTX_ACTIVATE_64_BIT_SERVER: tagCLSCTX = 524288;
+pub const tagCLSCTX_CLSCTX_ENABLE_CLOAKING: tagCLSCTX = 1048576;
+pub const tagCLSCTX_CLSCTX_APPCONTAINER: tagCLSCTX = 4194304;
+pub const tagCLSCTX_CLSCTX_ACTIVATE_AAA_AS_IU: tagCLSCTX = 8388608;
+pub const tagCLSCTX_CLSCTX_RESERVED6: tagCLSCTX = 16777216;
+pub const tagCLSCTX_CLSCTX_ACTIVATE_ARM32_SERVER: tagCLSCTX = 33554432;
+pub const tagCLSCTX_CLSCTX_PS_DLL: tagCLSCTX = 2147483648;
+pub type tagCLSCTX = ::core::ffi::c_uint;
+pub use self::tagCLSCTX as CLSCTX;
+pub const tagMSHLFLAGS_MSHLFLAGS_NORMAL: tagMSHLFLAGS = 0;
+pub const tagMSHLFLAGS_MSHLFLAGS_TABLESTRONG: tagMSHLFLAGS = 1;
+pub const tagMSHLFLAGS_MSHLFLAGS_TABLEWEAK: tagMSHLFLAGS = 2;
+pub const tagMSHLFLAGS_MSHLFLAGS_NOPING: tagMSHLFLAGS = 4;
+pub type tagMSHLFLAGS = ::core::ffi::c_uint;
+pub use self::tagMSHLFLAGS as MSHLFLAGS;
+pub const tagMSHCTX_MSHCTX_LOCAL: tagMSHCTX = 0;
+pub const tagMSHCTX_MSHCTX_NOSHAREDMEM: tagMSHCTX = 1;
+pub const tagMSHCTX_MSHCTX_DIFFERENTMACHINE: tagMSHCTX = 2;
+pub const tagMSHCTX_MSHCTX_INPROC: tagMSHCTX = 3;
+pub const tagMSHCTX_MSHCTX_CROSSCTX: tagMSHCTX = 4;
+pub type tagMSHCTX = ::core::ffi::c_uint;
+pub use self::tagMSHCTX as MSHCTX;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _BYTE_BLOB {
@@ -9455,6 +9515,7 @@ pub struct _BYTE_BLOB {
     pub abData: [byte; 1usize],
 }
 pub type BYTE_BLOB = _BYTE_BLOB;
+pub type UP_BYTE_BLOB = *mut BYTE_BLOB;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _FLAGGED_BYTE_BLOB {
@@ -9463,6 +9524,7 @@ pub struct _FLAGGED_BYTE_BLOB {
     pub abData: [byte; 1usize],
 }
 pub type FLAGGED_BYTE_BLOB = _FLAGGED_BYTE_BLOB;
+pub type UP_FLAGGED_BYTE_BLOB = *mut FLAGGED_BYTE_BLOB;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _FLAGGED_WORD_BLOB {
@@ -9471,6 +9533,7 @@ pub struct _FLAGGED_WORD_BLOB {
     pub asData: [::core::ffi::c_ushort; 1usize],
 }
 pub type FLAGGED_WORD_BLOB = _FLAGGED_WORD_BLOB;
+pub type UP_FLAGGED_WORD_BLOB = *mut FLAGGED_WORD_BLOB;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _BYTE_SIZEDARR {
@@ -9499,7 +9562,29 @@ pub struct _HYPER_SIZEDARR {
     pub pData: *mut hyper,
 }
 pub type HYPER_SIZEDARR = _HYPER_SIZEDARR;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _userCLIPFORMAT {
+    pub fContext: LONG,
+    pub u: _userCLIPFORMAT___WIDL_wtypes_generated_name_00000000,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _userCLIPFORMAT___WIDL_wtypes_generated_name_00000000 {
+    pub dwValue: DWORD,
+    pub pwszName: LPWSTR,
+}
+pub type userCLIPFORMAT = _userCLIPFORMAT;
+pub type wireCLIPFORMAT = *mut userCLIPFORMAT;
 pub type CLIPFORMAT = WORD;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagRemHGLOBAL {
+    pub fNullHGlobal: LONG,
+    pub cbData: ULONG,
+    pub data: [byte; 1usize],
+}
+pub type RemHGLOBAL = tagRemHGLOBAL;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _userHGLOBAL {
@@ -9517,6 +9602,16 @@ pub type userHGLOBAL = _userHGLOBAL;
 pub type wireHGLOBAL = *mut userHGLOBAL;
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct tagRemHMETAFILEPICT {
+    pub mm: LONG,
+    pub xExt: LONG,
+    pub yExt: LONG,
+    pub cbData: ULONG,
+    pub data: [byte; 1usize],
+}
+pub type RemHMETAFILEPICT = tagRemHMETAFILEPICT;
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct _userHMETAFILE {
     pub fContext: LONG,
     pub u: _userHMETAFILE___WIDL_wtypes_generated_name_00000002,
@@ -9529,6 +9624,7 @@ pub union _userHMETAFILE___WIDL_wtypes_generated_name_00000002 {
     pub hInproc64: INT64,
 }
 pub type userHMETAFILE = _userHMETAFILE;
+pub type wireHMETAFILE = *mut userHMETAFILE;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _remoteMETAFILEPICT {
@@ -9555,6 +9651,13 @@ pub type userHMETAFILEPICT = _userHMETAFILEPICT;
 pub type wireHMETAFILEPICT = *mut userHMETAFILEPICT;
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct tagRemHENHMETAFILE {
+    pub cbData: ULONG,
+    pub data: [byte; 1usize],
+}
+pub type RemHENHMETAFILE = tagRemHENHMETAFILE;
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct _userHENHMETAFILE {
     pub fContext: LONG,
     pub u: _userHENHMETAFILE___WIDL_wtypes_generated_name_00000004,
@@ -9568,6 +9671,13 @@ pub union _userHENHMETAFILE___WIDL_wtypes_generated_name_00000004 {
 }
 pub type userHENHMETAFILE = _userHENHMETAFILE;
 pub type wireHENHMETAFILE = *mut userHENHMETAFILE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagRemHBITMAP {
+    pub cbData: ULONG,
+    pub data: [byte; 1usize],
+}
+pub type RemHBITMAP = tagRemHBITMAP;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _userBITMAP {
@@ -9598,6 +9708,13 @@ pub type userHBITMAP = _userHBITMAP;
 pub type wireHBITMAP = *mut userHBITMAP;
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct tagRemHPALETTE {
+    pub cbData: ULONG,
+    pub data: [byte; 1usize],
+}
+pub type RemHPALETTE = tagRemHPALETTE;
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct tagrpcLOGPALETTE {
     pub palVersion: WORD,
     pub palNumEntries: WORD,
@@ -9620,6 +9737,50 @@ pub union _userHPALETTE___WIDL_wtypes_generated_name_00000006 {
 pub type userHPALETTE = _userHPALETTE;
 pub type wireHPALETTE = *mut userHPALETTE;
 pub type HMETAFILEPICT = *mut ::core::ffi::c_void;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _RemotableHandle {
+    pub fContext: LONG,
+    pub u: _RemotableHandle___WIDL_wtypes_generated_name_00000007,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _RemotableHandle___WIDL_wtypes_generated_name_00000007 {
+    pub hInproc: LONG,
+    pub hRemote: LONG,
+}
+pub type RemotableHandle = _RemotableHandle;
+pub type wireHACCEL = *mut RemotableHandle;
+pub type wireHBRUSH = *mut RemotableHandle;
+pub type wireHDC = *mut RemotableHandle;
+pub type wireHFONT = *mut RemotableHandle;
+pub type wireHICON = *mut RemotableHandle;
+pub type wireHMENU = *mut RemotableHandle;
+pub type wireHWND = *mut RemotableHandle;
+pub type wireHMONITOR = *mut RemotableHandle;
+pub const tagDVASPECT_DVASPECT_CONTENT: tagDVASPECT = 1;
+pub const tagDVASPECT_DVASPECT_THUMBNAIL: tagDVASPECT = 2;
+pub const tagDVASPECT_DVASPECT_ICON: tagDVASPECT = 4;
+pub const tagDVASPECT_DVASPECT_DOCPRINT: tagDVASPECT = 8;
+pub type tagDVASPECT = ::core::ffi::c_uint;
+pub use self::tagDVASPECT as DVASPECT;
+pub const tagSTGC_STGC_DEFAULT: tagSTGC = 0;
+pub const tagSTGC_STGC_OVERWRITE: tagSTGC = 1;
+pub const tagSTGC_STGC_ONLYIFCURRENT: tagSTGC = 2;
+pub const tagSTGC_STGC_DANGEROUSLYCOMMITMERELYTODISKCACHE: tagSTGC = 4;
+pub const tagSTGC_STGC_CONSOLIDATE: tagSTGC = 8;
+pub type tagSTGC = ::core::ffi::c_uint;
+pub use self::tagSTGC as STGC;
+pub const tagSTGMOVE_STGMOVE_MOVE: tagSTGMOVE = 0;
+pub const tagSTGMOVE_STGMOVE_COPY: tagSTGMOVE = 1;
+pub const tagSTGMOVE_STGMOVE_SHALLOWCOPY: tagSTGMOVE = 2;
+pub type tagSTGMOVE = ::core::ffi::c_uint;
+pub use self::tagSTGMOVE as STGMOVE;
+pub const tagSTATFLAG_STATFLAG_DEFAULT: tagSTATFLAG = 0;
+pub const tagSTATFLAG_STATFLAG_NONAME: tagSTATFLAG = 1;
+pub const tagSTATFLAG_STATFLAG_NOOPEN: tagSTATFLAG = 2;
+pub type tagSTATFLAG = ::core::ffi::c_uint;
+pub use self::tagSTATFLAG as STATFLAG;
 pub type DATE = f64;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -9642,6 +9803,7 @@ pub struct tagCY__bindgen_ty_1 {
     pub Hi: LONG,
 }
 pub type CY = tagCY;
+pub type LPCY = *mut CY;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagDEC {
@@ -9691,10 +9853,12 @@ pub struct tagDEC__bindgen_ty_2__bindgen_ty_1 {
     pub Mid32: ULONG,
 }
 pub type DECIMAL = tagDEC;
+pub type LPDECIMAL = *mut DECIMAL;
 pub type wireBSTR = *mut FLAGGED_WORD_BLOB;
 pub type BSTR = *mut OLECHAR;
 pub type LPBSTR = *mut BSTR;
 pub type VARIANT_BOOL = ::core::ffi::c_short;
+pub type _VARIANT_BOOL = VARIANT_BOOL;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagBSTRBLOB {
@@ -9702,6 +9866,7 @@ pub struct tagBSTRBLOB {
     pub pData: *mut BYTE,
 }
 pub type BSTRBLOB = tagBSTRBLOB;
+pub type LPBSTRBLOB = *mut tagBSTRBLOB;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagBLOB {
@@ -9709,6 +9874,7 @@ pub struct tagBLOB {
     pub pBlobData: *mut BYTE,
 }
 pub type BLOB = tagBLOB;
+pub type LPBLOB = *mut tagBLOB;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagCLIPDATA {
@@ -9717,7 +9883,89 @@ pub struct tagCLIPDATA {
     pub pClipData: *mut BYTE,
 }
 pub type CLIPDATA = tagCLIPDATA;
+pub type PROPID = ULONG;
 pub type VARTYPE = ::core::ffi::c_ushort;
+pub const VARENUM_VT_EMPTY: VARENUM = 0;
+pub const VARENUM_VT_NULL: VARENUM = 1;
+pub const VARENUM_VT_I2: VARENUM = 2;
+pub const VARENUM_VT_I4: VARENUM = 3;
+pub const VARENUM_VT_R4: VARENUM = 4;
+pub const VARENUM_VT_R8: VARENUM = 5;
+pub const VARENUM_VT_CY: VARENUM = 6;
+pub const VARENUM_VT_DATE: VARENUM = 7;
+pub const VARENUM_VT_BSTR: VARENUM = 8;
+pub const VARENUM_VT_DISPATCH: VARENUM = 9;
+pub const VARENUM_VT_ERROR: VARENUM = 10;
+pub const VARENUM_VT_BOOL: VARENUM = 11;
+pub const VARENUM_VT_VARIANT: VARENUM = 12;
+pub const VARENUM_VT_UNKNOWN: VARENUM = 13;
+pub const VARENUM_VT_DECIMAL: VARENUM = 14;
+pub const VARENUM_VT_I1: VARENUM = 16;
+pub const VARENUM_VT_UI1: VARENUM = 17;
+pub const VARENUM_VT_UI2: VARENUM = 18;
+pub const VARENUM_VT_UI4: VARENUM = 19;
+pub const VARENUM_VT_I8: VARENUM = 20;
+pub const VARENUM_VT_UI8: VARENUM = 21;
+pub const VARENUM_VT_INT: VARENUM = 22;
+pub const VARENUM_VT_UINT: VARENUM = 23;
+pub const VARENUM_VT_VOID: VARENUM = 24;
+pub const VARENUM_VT_HRESULT: VARENUM = 25;
+pub const VARENUM_VT_PTR: VARENUM = 26;
+pub const VARENUM_VT_SAFEARRAY: VARENUM = 27;
+pub const VARENUM_VT_CARRAY: VARENUM = 28;
+pub const VARENUM_VT_USERDEFINED: VARENUM = 29;
+pub const VARENUM_VT_LPSTR: VARENUM = 30;
+pub const VARENUM_VT_LPWSTR: VARENUM = 31;
+pub const VARENUM_VT_RECORD: VARENUM = 36;
+pub const VARENUM_VT_INT_PTR: VARENUM = 37;
+pub const VARENUM_VT_UINT_PTR: VARENUM = 38;
+pub const VARENUM_VT_FILETIME: VARENUM = 64;
+pub const VARENUM_VT_BLOB: VARENUM = 65;
+pub const VARENUM_VT_STREAM: VARENUM = 66;
+pub const VARENUM_VT_STORAGE: VARENUM = 67;
+pub const VARENUM_VT_STREAMED_OBJECT: VARENUM = 68;
+pub const VARENUM_VT_STORED_OBJECT: VARENUM = 69;
+pub const VARENUM_VT_BLOB_OBJECT: VARENUM = 70;
+pub const VARENUM_VT_CF: VARENUM = 71;
+pub const VARENUM_VT_CLSID: VARENUM = 72;
+pub const VARENUM_VT_VERSIONED_STREAM: VARENUM = 73;
+pub const VARENUM_VT_BSTR_BLOB: VARENUM = 4095;
+pub const VARENUM_VT_VECTOR: VARENUM = 4096;
+pub const VARENUM_VT_ARRAY: VARENUM = 8192;
+pub const VARENUM_VT_BYREF: VARENUM = 16384;
+pub const VARENUM_VT_RESERVED: VARENUM = 32768;
+pub const VARENUM_VT_ILLEGAL: VARENUM = 65535;
+pub const VARENUM_VT_ILLEGALMASKED: VARENUM = 4095;
+pub const VARENUM_VT_TYPEMASK: VARENUM = 4095;
+pub type VARENUM = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagCSPLATFORM {
+    pub dwPlatformId: DWORD,
+    pub dwVersionHi: DWORD,
+    pub dwVersionLo: DWORD,
+    pub dwProcessorArch: DWORD,
+}
+pub type CSPLATFORM = tagCSPLATFORM;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagQUERYCONTEXT {
+    pub dwContext: DWORD,
+    pub Platform: CSPLATFORM,
+    pub Locale: LCID,
+    pub dwVersionHi: DWORD,
+    pub dwVersionLo: DWORD,
+}
+pub type QUERYCONTEXT = tagQUERYCONTEXT;
+pub const tagTYSPEC_TYSPEC_CLSID: tagTYSPEC = 0;
+pub const tagTYSPEC_TYSPEC_FILEEXT: tagTYSPEC = 1;
+pub const tagTYSPEC_TYSPEC_MIMETYPE: tagTYSPEC = 2;
+pub const tagTYSPEC_TYSPEC_PROGID: tagTYSPEC = 3;
+pub const tagTYSPEC_TYSPEC_FILENAME: tagTYSPEC = 4;
+pub const tagTYSPEC_TYSPEC_PACKAGENAME: tagTYSPEC = 5;
+pub const tagTYSPEC_TYSPEC_OBJECTID: tagTYSPEC = 6;
+pub type tagTYSPEC = ::core::ffi::c_uint;
+pub use self::tagTYSPEC as TYSPEC;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _tagpropertykey {
@@ -28266,12 +28514,8 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub static CLSID_Picture_Dib: GUID;
 }
-unsafe extern "C" {
-    pub static mut SHDOCVW_refCount: LONG;
-}
-unsafe extern "C" {
-    pub static mut instance: HINSTANCE;
-}
+pub use crate::shdocvw_sublib::shdocvw_h_h::SHDOCVW_refCount;
+pub use crate::shdocvw_sublib::shdocvw_h_h::instance;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct ATL_CComCriticalSection {
@@ -31331,52 +31575,6 @@ unsafe extern "system" {
         dwAction: DWORD,
     ) -> HRESULT;
 }
-unsafe extern "system" {
-    pub fn IEILIsEqual(pidl1: LPCITEMIDLIST, pidl2: LPCITEMIDLIST, bUnknown: BOOL) -> BOOL;
-}
-unsafe extern "system" {
-    pub fn AddUrlToFavorites(
-        hwnd: HWND,
-        pszUrlW: LPCWSTR,
-        pszTitleW: LPCWSTR,
-        NoUI: BOOL,
-    ) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn WinList_Init() -> BOOL;
-}
-unsafe extern "system" {
-    pub fn WinList_Terminate();
-}
-unsafe extern "system" {
-    pub fn WinList_Revoke(lCookie: LONG) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn WinList_GetShellWindows(bCreate: BOOL) -> *mut IShellWindows;
-}
-unsafe extern "system" {
-    pub fn WinList_NotifyNewLocation(
-        pShellWindows: *mut IShellWindows,
-        lCookie: LONG,
-        pidl: LPCITEMIDLIST,
-    ) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn WinList_FindFolderWindow(
-        pidl: LPCITEMIDLIST,
-        dwUnused: DWORD,
-        phwnd: PLONG,
-        ppWebBrowserApp: *mut *mut IWebBrowserApp,
-    ) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn WinList_RegisterPending(
-        dwThreadId: DWORD,
-        pidl: LPCITEMIDLIST,
-        dwUnused: DWORD,
-        plCookie: PLONG,
-    ) -> HRESULT;
-}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IHlinkFrame {
@@ -31624,7 +31822,6 @@ pub struct CTooltips {
     pub _base: ATL_CWindow,
 }
 pub use crate::shdocvw_sublib::cpp_classes::CNSCBand; // port cppapp owns it
-#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CNSCBand_CItemData {
     pub absolutePidl: ATL_CComHeapPtr<ITEMIDLIST>,
@@ -31640,40 +31837,6 @@ pub use crate::shdocvw_sublib::cpp_classes::CExplorerBand; // port cppapp owns i
 pub type CExplorerBand__CreatorClass = ATL_CComCreator2;
 pub use crate::shdocvw_sublib::cpp_classes::CFavBand; // port cppapp owns it
 pub type CFavBand__CreatorClass = ATL_CComCreator2;
-unsafe extern "C" {
-    pub fn SHELL_GetIDListFromObject(punk: *mut IUnknown, ppidl: *mut PIDLIST_ABSOLUTE) -> HRESULT;
-}
-unsafe extern "C" {
-    pub fn SHELL_IsEqualAbsoluteID(a: PCIDLIST_ABSOLUTE, b: PCIDLIST_ABSOLUTE) -> BOOL;
-}
-unsafe extern "C" {
-    pub fn SHELL_IsVerb(pcm: *mut IContextMenu, idCmd: UINT_PTR, Verb: LPCWSTR) -> BOOL;
-}
-unsafe extern "C" {
-    pub fn SHELL_RemoveVerb(pcm: *mut IContextMenu, idCmdFirst: UINT, hMenu: HMENU, Verb: LPCWSTR);
-}
-unsafe extern "C" {
-    pub fn _ILIsDesktop(pidl: LPCITEMIDLIST) -> BOOL;
-}
-unsafe extern "C" {
-    pub fn SHDOCVW_Init(hInstance: HINSTANCE);
-}
-unsafe extern "C" {
-    pub fn SHDOCVW_DllCanUnloadNow() -> HRESULT;
-}
-unsafe extern "C" {
-    pub fn SHDOCVW_DllGetClassObject(
-        rclsid: *const CLSID,
-        riid: *const IID,
-        ppv: *mut LPVOID,
-    ) -> HRESULT;
-}
-unsafe extern "C" {
-    pub fn SHDOCVW_DllRegisterServer() -> HRESULT;
-}
-unsafe extern "C" {
-    pub fn SHDOCVW_DllUnregisterServer() -> HRESULT;
-}
 #[repr(C)]
 #[derive(Debug)]
 pub struct ImageList {

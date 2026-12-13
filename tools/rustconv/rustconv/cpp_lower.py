@@ -1312,7 +1312,13 @@ def _apply(text: str, edits: list[tuple[int, int, str]]) -> str:
         seen.add(e)
         kept.append(e)
     edits = kept
-    for i in sorted(range(len(edits)), key=lambda i: (edits[i][0], i), reverse=True):
+    # At one offset a REPLACEMENT goes before any insertion there (right to left: it is
+    # applied first), so the insertion lands in front of the replaced text. The other order
+    # had the replacement eat the inserted text: shdocvw's `IUnknown_QueryService(m_pSite,
+    # SID_SWebBrowserApp, ..)` -- an object-like macro inlined in place AND wrapped `&( )` as
+    # a reference argument -- lowered to `(IID_IWebBrowserApp)pp)`.
+    order = sorted(range(len(edits)), key=lambda i: (edits[i][0], edits[i][1] > 0, i))
+    for i in reversed(order):
         off, length, repl = edits[i]
         out = out[:off] + repl + out[off + length :]
     return out

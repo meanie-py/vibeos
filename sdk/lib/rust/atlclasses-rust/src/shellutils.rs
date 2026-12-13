@@ -119,6 +119,39 @@ pub unsafe fn SHILClone<P, Q>(pidl: *const P, out: *mut *mut Q) -> i32 {
     if r.is_null() { 0x8007_000Eu32 as i32 } else { 0 }
 }
 
+extern "system" {
+    fn ILCombine(base: *const core::ffi::c_void, sub: *const core::ffi::c_void) -> *mut core::ffi::c_void;
+}
+
+/// shellutils.h `SHILCombine`: `*ppOut = ILCombine(base, sub)`, S_OK or E_OUTOFMEMORY.
+#[inline]
+pub unsafe fn SHILCombine<P, S, Q>(base: *const P, sub: *const S, out: *mut *mut Q) -> i32 {
+    let r = ILCombine(base as *const _, sub as *const _) as *mut Q;
+    *out = r;
+    if r.is_null() { 0x8007_000Eu32 as i32 } else { 0 }
+}
+
+/// shtypes.h `STRRET`: `UINT uType` and a union whose widest member is `char cStr[MAX_PATH]`
+/// (the `LPWSTR` arm sets 8-byte alignment on 64-bit targets). Sized for the larger layout.
+#[repr(C, align(8))]
+struct StrRet([u8; 8 + 264]);
+
+/// shellutils.h `SHELL_GetDisplayNameOf`: `psf->GetDisplayNameOf` (IShellFolder slot 11),
+/// then `StrRetToStrW` into a CoTaskMem string; `*ppStr` is NULL on failure.
+#[inline]
+pub unsafe fn SHELL_GetDisplayNameOf<F, P>(psf: *mut F, pidl_child: *const P, flags: u32, pp_str: *mut *mut u16) -> i32 {
+    type GetDisplayNameOf =
+        unsafe extern "system" fn(*mut core::ffi::c_void, *const core::ffi::c_void, u32, *mut StrRet) -> i32;
+    let mut strret = StrRet([0; 272]);
+    let vtbl = *(psf as *const *const GetDisplayNameOf);
+    let hr = (*vtbl.add(11))(psf as *mut _, pidl_child as *const _, flags, &mut strret);
+    *pp_str = core::ptr::null_mut();
+    if hr < 0 {
+        return hr;
+    }
+    StrRetToStrW(&mut strret as *mut StrRet as *mut _, core::ptr::null(), pp_str)
+}
+
 /// shellutils.h `SHELL_ErrorBox(hwndOwner, Error)` (`SHELL_ErrorBoxHelper`): the system's
 /// message for `Error` in a stop box, owned by `hwnd` only while that is visible. C++ defaults
 /// `Error` to `GetLastError()`; a Rust caller passes it.

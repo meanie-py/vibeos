@@ -289,6 +289,26 @@ three; `port cppapp` done only for shdocvw_sublib (233 fns to buy, 41 at $0).
   CFindFolder (shellfind-rust must export creators). Owed, runtime: atl_rust's module lock
   count is per staticlib, so browseui's DllCanUnloadNow will not see live shellbars objects
   (menuband's `MenuBandRustModuleLock` pattern fixes it).
+- **shdocvw_sublib: DONE, flipped (2026-12-13, $0.26 Haiku).** `port check` 0/0/0 on
+  i386/amd64/arm64; no UNVERIFIED CONSTANTS. Hand-fixed and banked as whole-module banks
+  (`port hand shdocvw_sublib <unit>.rs:*`) for CFavBand, CExplorerBand, CNSCBand, mrulist,
+  objects, utility. Paid responses are parked in `~/vibeos-rust-staging/port/shdocvw_sublib/
+  responses`. The flip is the cargo-cell shape, written by hand: `port flip` rewrote the
+  OBJECT library the classic way (`rust_staticlib_variant` on `shdocvw_sublib`), which a cell
+  cannot use, so shdocvw-cargo's build.rs now takes `.rust_staticlib("shdocvw_sublib-rust")`
+  and add_cargo_module has `BODY_CRATES shdocvw_sublib-rust`. iedlls's planned `shdocvw-rust`
+  body needs reactos-link to take two Rust staticlibs (`rust_staticlib` holds one). Needs the
+  coordinator's build + smoke. Owed, tooling: `port flip` for a sublib of a cargo cell.
+- **Phase 2 status.** Done and tested: `atl_rust::connpt` (CComDynamicUnkArray,
+  IConnectionPointImpl data + its five methods, IConnectionPointContainerImpl over a
+  connection map of offsets, the IEnumConnections / IEnumConnectionPoints CComEnums, AtlAdvise /
+  AtlUnadvise), and cpp_model accepting `&DIID_X` template arguments. Still owed, all cppapp:
+  lay out IConnectionPointImpl / IConnectionPointContainerImpl as external bases with one
+  vtable per instantiation (slots thunk into connpt), render BEGIN_CONNECTION_POINT_MAP,
+  resolve `IConnectionPointImpl<..>::m_vec`, take browseui's MyIConnectionPointImpl module
+  template over that external base, the object-map row for a class another crate implements,
+  and the shared module lock. Next refusal after the decl-arg fix:
+  `IConnectionPointContainerImpl<CFindFolder> has no Rust layout`.
 - Estimate (Haiku): `rustconv estimate` floor $0.16 + $0.01 + $0.04; calibrated on shellbars
   (132 fns bought for $0.166, 5.5x its floor) at ~$0.00125/fn: browseui ~910 paid fns ~$1.15,
   shellfind ~115 ~$0.15, shdocvw_sublib 233 ~$0.30. Cap: $2.50 for all three.

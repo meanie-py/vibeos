@@ -1694,8 +1694,38 @@ def _defer_island_classes(src: Path, stem: str, generated: str) -> list[str]:
         text = re.sub(
             rf"^pub use crate::{re.escape(stem)}::(\w+)::(\w+);[^\n]*$", _follow, text, flags=re.M
         )
-        island.write_text(text)
+        island.write_text(_drop_copy_over_non_copy(text))
     return sorted(done)
+
+
+def _drop_copy_over_non_copy(text: str) -> str:
+    """bindgen derives `Copy, Clone` on a C++ struct whose field is a template it lays out
+    WITHOUT them: shdocvw's `CNSCBand::CItemData { absolutePidl: ATL_CComHeapPtr<ITEMIDLIST> }`
+    (E0204 + E0277 on every arch). The struct is not trivially copyable in C++ either (the
+    CComHeapPtr frees on destruction), so the derive goes, to a fixpoint: a struct holding
+    one that lost it loses it too. Only types the island itself lays out are judged."""
+    struct_re = re.compile(
+        r"^((?:#\[[^\n]*\]\n)*)pub struct (\w+)(?:<[^>{]*>)?\s*\{(.*?)^\}", re.M | re.S
+    )
+    while True:
+        non_copy = {m.group(2) for m in struct_re.finditer(text) if "Copy" not in m.group(1)}
+        changed = False
+
+        def fix(m: re.Match[str], non_copy: set[str] = non_copy) -> str:
+            nonlocal changed
+            attrs, body = m.group(1), m.group(3)
+            if "Copy" not in attrs:
+                return m.group(0)
+            if not any(re.search(rf"\b{re.escape(n)}\b", body) for n in non_copy):
+                return m.group(0)
+            changed = True
+            attrs = re.sub(r"^#\[derive\(Copy, Clone\)\]\n", "", attrs, flags=re.M)
+            attrs = re.sub(r"\bCopy, Clone, ", "", attrs)
+            return attrs + m.group(0)[len(m.group(1)) :]
+
+        text = struct_re.sub(fix, text)
+        if not changed:
+            return text
 
 
 def _dep_classes(crate_dir: Path) -> dict[str, str]:

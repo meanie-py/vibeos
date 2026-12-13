@@ -478,10 +478,10 @@ def test_one_function_through_a_pointer_to_a_typedef_is_one_signature():
 def test_an_upcast_along_an_interface_chain_is_the_pointer_itself():
     """portcls: `(IIrpTarget*)Pin` with IPortPinWaveRT : IIrpTarget : IUnknown. The
     interfaces render flat, `{ lpVtbl }`; `&(Pin)->__base0` named a field nobody has."""
+    from pathlib import Path
+
     from rustconv import cpp_model
     from rustconv.cpp_model import Base, ClassModel, Method
-
-    from pathlib import Path
 
     ex = cpp_model._Extractor(Path("."), Path("."))
 
@@ -535,3 +535,55 @@ def test_a_file_static_defined_in_two_files_stays_in_each():
         ("b.cpp", "GUID[3]", True),
     ]
     assert all(cpp_app.aggregate_static(g, None, ex.model) is None for g in gs)
+
+
+def test_a_pointer_to_object_template_argument_is_spelled_as_its_address():
+    """browseui's `MyIConnectionPointImpl<CShellBrowser, &DIID_DWebBrowserEvents2>`: clang's
+    TemplateArgument names the object (`decl`); it used to be refused as neither a type nor
+    a value."""
+    from rustconv import cpp_model
+    from rustconv.cpp_templates import instance_name
+
+    spec = {
+        "name": "MyIConnectionPointImpl",
+        "inner": [
+            {"kind": "TemplateArgument", "type": {"qualType": "CShellBrowser"}},
+            {
+                "kind": "TemplateArgument",
+                "decl": {"kind": "VarDecl", "name": "DIID_DWebBrowserEvents2"},
+            },
+        ],
+    }
+    args = cpp_model._template_args(spec)
+    assert args == ["CShellBrowser", "&DIID_DWebBrowserEvents2"]
+    assert instance_name("MyIConnectionPointImpl", args) == (
+        "MyIConnectionPointImpl_CShellBrowser_DIID_DWebBrowserEvents2"
+    )
+
+
+def test_a_data_base_is_not_reached_through_a_sibling_interface():
+    """shdocvw: CMruPidlList : CMruNode, IMruPidlList, with m_hKey in CMruBase (CMruNode's
+    base's base). The walk returned the flat interface's hop, `__base1.m_hKey` (E0609), and
+    lowered `CMruBase::AddRef()` onto the interface's vtable -- re-entering the caller."""
+    from pathlib import Path
+
+    from rustconv import cpp_model
+    from rustconv.cpp_model import Base, ClassModel, Method
+
+    ex = cpp_model._Extractor(Path("."), Path("."))
+
+    def cls(name, bases, data=True):
+        c = ClassModel(name, name, "class", "m.cpp", bases=[Base(b, "public") for b in bases])
+        if data:
+            c.fields = [cpp_model.Field(f"m_{name}", "DWORD")]
+        else:
+            c.methods = [Method(f"{name}M", "method", [], "void", virtual=True, pure=True)]
+        return c
+
+    ex.model.classes["IMruPidlList"] = cls("IMruPidlList", ["IUnknown"], data=False)
+    ex.model.classes["CMruBase"] = cls("CMruBase", ["IMruDataList"])
+    ex.model.classes["CMruLongList"] = cls("CMruLongList", ["CMruBase"])
+    ex.model.classes["CMruNode"] = cls("CMruNode", ["CMruLongList"])
+    ex.model.classes["CMruPidlList"] = cls("CMruPidlList", ["CMruNode", "IMruPidlList"])
+    assert ex.base_path("CMruPidlList", "CMruBase") == "__base0.__base0.__base0."
+    assert ex.base_path("CMruPidlList", "IMruPidlList") == "__base1."

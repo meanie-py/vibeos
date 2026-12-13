@@ -2233,6 +2233,13 @@ dll/win32/sfc_os/CMakeLists.txt	1	# sfc_os.c # replaced by Rust (sdk/lib/rust/sf
 dll/win32/shcore/CMakeLists.txt	1	# Windows; main.c's Wine versions of those are not exported.
 dll/win32/shcore/CMakeLists.txt	1	# combase is not built here (see dll/win32/CMakeLists.txt): what main.c takes from it
 dll/win32/shcore/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/shcore-rust/src/shcore/main.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# CExplorerBand.cpp # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CExplorerBand_cpp_h.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# CFavBand.cpp # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CFavBand_cpp_h.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# CNSCBand.cpp # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CNSCBand_cpp_h.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# mrulist.cpp # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/mrulist_cpp_h.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# objects.cpp # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/objects_cpp_h.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# utility.cpp # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/utility_cpp_h.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# winlist.cpp # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/winlist_cpp_h.rs)
 dll/win32/shell32/CMakeLists.txt	1	# C++ CDefView.cpp and utils.cpp — both declarations are now EXTERN_C.
 dll/win32/shell32/CMakeLists.txt	1	# CActiveDesktop.cpp — replaced by Rust (shell32-rust/src/active_desktop.rs).
 dll/win32/shell32/CMakeLists.txt	1	# CCopyAsPathMenu.cpp — replaced by Rust (shell32-rust/src/copy_as_path_menu.rs); cohab via libshell32_rust.a

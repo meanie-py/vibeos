@@ -197,6 +197,14 @@ def test_lowering_edits_apply_right_to_left_keeping_insertion_order():
     assert cpp_lower._apply("a b", [(2, 0, "X"), (2, 0, "Y"), (0, 1, "Z")]) == "Z XYb"
 
 
+def test_an_insertion_lands_in_front_of_a_replacement_at_the_same_offset():
+    """shdocvw: `SID_SWebBrowserApp` inlined to its expansion AND wrapped `&( )` as a
+    reference argument, the replacement discovered after the insertion."""
+    text = "f(p, SID_X, q)"
+    edits = [(5, 0, "&("), (10, 0, ")"), (5, 5, "(IID_Y)")]
+    assert cpp_lower._apply(text, edits) == "f(p, &((IID_Y)), q)"
+
+
 def test_a_derived_class_extends_its_primary_bases_vtable():
     """mspaint: ToolBase owns the vtable, SmoothDrawTool adds OnDraw, PenTool overrides it."""
     tool = ClassModel("ToolBase", "ToolBase", "struct", "t.h", polymorphic=True)
@@ -2195,9 +2203,22 @@ def test_module_ancestors_reach_a_method_three_bases_up():
 def test_wnd_class_name_through_an_object_like_define(tmp_path, monkeypatch):
     """shdocvw's `DECLARE_WND_CLASS_EX(NSCBANDCLASSNAME, 0, COLOR_3DFACE)` with
     `#define NSCBANDCLASSNAME L"..."` in the class's own header."""
-    (tmp_path / "CNSCBand.h").write_text('#define NSCBANDCLASSNAME L"ReactOS NSC"\n')
+    (tmp_path / "CNSCBand.h").write_text(
+        '#define NSCBANDCLASSNAME L"ReactOS NSC"\n'
+        '#define WC_DROPDOWNW L"Auto-Suggest Dropdown" // the window class name\n'
+    )
     monkeypatch.setattr(cpp_app, "_REPO", tmp_path)
     c = ClassModel("CNSCBand", "CNSCBand", "class", "CNSCBand.h")
     assert cpp_app._object_macro_literal("NSCBANDCLASSNAME", c) == 'L"ReactOS NSC"'
+    assert cpp_app._object_macro_literal("WC_DROPDOWNW", c) == 'L"Auto-Suggest Dropdown"'
     assert cpp_app._object_macro_literal("NULL", c) == "NULL"
     assert cpp_app._object_macro_literal("UNDEFINED_NAME", c) == "UNDEFINED_NAME"
+
+
+def test_an_island_struct_holding_an_anonymous_union_is_not_zipped_positionally():
+    island = (
+        "pub struct tagVARIANT {\n    pub n1: tagVARIANT__bindgen_ty_1,\n}\n"
+        "pub type VARIANT = tagVARIANT;\n"
+        "pub struct tagRECT {\n    pub left: LONG,\n}\n"
+    )
+    assert cpp_app.island_anon_holders(island) == frozenset({"tagVARIANT", "VARIANT"})

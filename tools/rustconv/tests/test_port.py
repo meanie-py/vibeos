@@ -3586,3 +3586,20 @@ def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     except Exception:
         pass  # the later stages are not this test's business
     assert seen and set(seen) == {"haiku"}, seen
+
+
+def test_island_struct_over_a_non_copy_template_loses_its_copy_derive():
+    island = (
+        "#[repr(C)]\n#[derive(Debug)]\npub struct ATL_CComHeapPtr<T> {\n"
+        "    pub _base: CHeapPtr<T>,\n}\n"
+        "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct CNSCBand_CItemData {\n"
+        "    pub absolutePidl: ATL_CComHeapPtr<ITEMIDLIST>,\n    pub expanded: BOOL,\n}\n"
+        "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct Holder {\n"
+        "    pub d: CNSCBand_CItemData,\n}\n"
+        "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct Plain {\n    pub x: BOOL,\n}\n"
+    )
+    out = port._drop_copy_over_non_copy(island)
+    assert "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct CNSCBand_CItemData" not in out
+    assert "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct Holder" not in out
+    assert "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct Plain" in out
+    assert "#[repr(C)]\npub struct CNSCBand_CItemData" in out

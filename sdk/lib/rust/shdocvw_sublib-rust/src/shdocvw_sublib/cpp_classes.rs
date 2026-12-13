@@ -1882,7 +1882,8 @@ pub static ObjectMap: [atl_rust::dll::ObjMapEntry; 3] = [
     atl_rust::dll::ObjMapEntry::END,
 ];
 pub static mut gModule: atl_rust::dll::CComModule = atl_rust::dll::CComModule::new();
-pub static mut s_vaEmpty: VARIANT = VARIANT { n1: (VT_EMPTY) as _ };
+// winlist.cpp:13 `{ VT_EMPTY }`: vt = VT_EMPTY (0), everything else zero.
+pub static mut s_vaEmpty: VARIANT = unsafe { core::mem::zeroed() };
 
 pub const UPDATEITEMFLAGS_UIF_ALL: CNSCBand_UPDATEITEMFLAGS = CNSCBand_UPDATEITEMFLAGS_UIF_ALL;
 pub const UPDATEITEMFLAGS_UIF_GETREAL: CNSCBand_UPDATEITEMFLAGS = CNSCBand_UPDATEITEMFLAGS_UIF_GETREAL;

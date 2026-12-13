@@ -18,6 +18,17 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 #[allow(clippy::module_inception)]
 pub mod shdocvw_sublib {
     pub mod cpp_classes; // generated: rustconv port cppapp
+    pub mod atlwin_h_h;
+    pub mod rosctrls_h_h;
+    pub mod CNSCBand_h_h;
+    pub mod CNSCBand_cpp_h;
+    pub mod CFavBand_cpp_h;
+    pub mod mrulist_cpp_h;
+    pub mod utility_cpp_h;
+    pub mod shdocvw_h_h;
+    pub mod objects_cpp_h;
+    pub mod winlist_cpp_h;
+    pub mod CExplorerBand_cpp_h;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

@@ -36,6 +36,8 @@
 #[cfg(feature = "bstr")]
 pub mod bstr;
 pub mod com;
+#[cfg(feature = "com")]
+pub mod connpt;
 #[cfg(feature = "dll")]
 pub mod dll;
 #[cfg(feature = "variant")]
