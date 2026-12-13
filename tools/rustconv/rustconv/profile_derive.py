@@ -2071,6 +2071,56 @@ def _wine_config_undefs(repo_root: Path) -> frozenset[str]:
     return frozenset(_CONFIG_UNDEF_RE.findall(text))
 
 
+_GUARD_NAME_RE = re.compile(r"^[ \t]*#[ \t]*(?:ifdef|ifndef|if|elif)\b([^\n]*)", re.M)
+_CONFIG_OWNS_AT = 10
+_ANY_DEFINE_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)", re.M)
+
+
+def _macro_prefix(name: str) -> str | None:
+    head, sep, _ = name.partition("_")
+    return f"{head}_" if sep and head.isupper() and len(head) >= 3 else None
+
+
+def config_namespace_undefs(
+    tus: list[Path], headers: list[Path], definitions: Iterable[str] = ()
+) -> frozenset[str]:
+    """Guard macros a CONFIG header in the include closure settles as undefined.
+
+    A header named `*config*.h` that `#define`s at least _CONFIG_OWNS_AT macros under one
+    prefix owns that namespace: mbedTLS 3.6's mbedtls_config.h defines 90 `MBEDTLS_*`, and
+    `MBEDTLS_ARC4_C` / `MBEDTLS_BLOWFISH_C` -- removed in 3.x -- are defined nowhere, so
+    schannel_mbedtls.c's `#ifdef MBEDTLS_ARC4_C case MBEDTLS_CIPHER_ARC4_128:` is dead code,
+    not five blocking SWITCH_CONST_UNOWNED errors. A name defined ANYWHERE in the closure,
+    the TUs, or by `-D` is left alone (UNKNOWN, as before), and so is every name no config
+    owns -- compiler builtins like `_M_IX86` have no owner here and stay undecided.
+    """
+    defined: set[str] = {d.split("=", 1)[0].removeprefix("-D") for d in definitions}
+    owners: dict[str, int] = {}
+    texts: list[str] = []
+    for h in headers:
+        text = _read(h)
+        names = _ANY_DEFINE_RE.findall(text)
+        defined.update(names)
+        if "config" in h.name.lower():
+            for n in names:
+                if (p := _macro_prefix(n)) is not None:
+                    owners[p] = owners.get(p, 0) + 1
+    for tu in tus:
+        text = _read(tu)
+        texts.append(text)
+        defined.update(_ANY_DEFINE_RE.findall(text))
+    owned = {p for p, n in owners.items() if n >= _CONFIG_OWNS_AT}
+    if not owned:
+        return frozenset()
+    out: set[str] = set()
+    for text in texts:
+        for cond in _GUARD_NAME_RE.findall(text):
+            for name in re.findall(r"\b[A-Z][A-Z0-9_]*\b", cond):
+                if name not in defined and _macro_prefix(name) in owned:
+                    out.add(name)
+    return frozenset(out)
+
+
 _CHARSET_TOGGLE_RE = re.compile(r"^#\s*(define|undef)\s+(UNICODE|_UNICODE|_MBCS)\b")
 
 
@@ -4350,7 +4400,11 @@ def derive(
 
     # ---- switch-constant audit (§9.112) ----
     switch_consts = find_switch_constants(
-        tus, repo_root, _wine_config_undefs(repo_root), _pinned_int_macros(module)
+        tus,
+        repo_root,
+        _wine_config_undefs(repo_root)
+        | config_namespace_undefs(tus, list(closure.headers), module.definitions),
+        _pinned_int_macros(module),
     )
     sys_crate = getattr(module, "sys_crate", None) or resolve_sys_crate(
         repo_root, module.name, module.is_usermode, module.crate_stem

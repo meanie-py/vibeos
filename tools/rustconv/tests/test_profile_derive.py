@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from rustconv.profile_derive import (
+    config_namespace_undefs,
     DerivedProfile,
     Finding,
     ProfileDeriveError,
@@ -574,6 +575,35 @@ def test_case_labels_on_config_dead_lines_are_not_audited(tmp_path):
     )
     idents = {c.ident for c in consts}
     assert idents == {"WIDGET_MODE_SLOW", "WIDGET_MODE_FAST", "MAYBE", "MAYBE_NOT"}
+
+
+def test_a_config_header_settles_its_own_namespace(tmp_path):
+    """schannel_mbedtls.c against mbedTLS 3.6: `#ifdef MBEDTLS_ARC4_C` guards
+    `case MBEDTLS_CIPHER_ARC4_128:`, and 3.x removed both, so mbedtls_config.h -- which owns
+    the MBEDTLS_ namespace -- defines neither. Dead code, not a blocking unowned constant.
+    A namespace no config header owns (`_M_IX86`, `FOO_C`) stays undecided."""
+    inc = tmp_path / "inc"
+    _write(
+        inc / "mbedtls_config.h",
+        "".join(f"#define MBEDTLS_OPT{i}_C\n" for i in range(12)) + "#define MBEDTLS_AES_C\n",
+    )
+    tu = tmp_path / "m.c"
+    _write(
+        tu,
+        "int f(int c){ switch (c) {\n"
+        "#ifdef MBEDTLS_ARC4_C\n    case MBEDTLS_CIPHER_ARC4_128: return 1;\n#endif\n"
+        "#ifdef MBEDTLS_AES_C\n    case MBEDTLS_CIPHER_AES: return 2;\n#endif\n"
+        "#if defined(MBEDTLS_LOCAL_C)\n    case LOCAL: return 3;\n#endif\n"
+        "#ifdef FOO_C\n    case FOO: return 4;\n#endif\n"
+        "#ifdef MBEDTLS_FROM_CMDLINE\n    case CMD: return 5;\n#endif\n"
+        "} return 0; }\n#define MBEDTLS_LOCAL_C\n",
+    )
+    undefs = config_namespace_undefs([tu], [inc / "mbedtls_config.h"], ["MBEDTLS_FROM_CMDLINE=1"])
+    assert undefs == frozenset({"MBEDTLS_ARC4_C"})
+    idents = {c.ident for c in find_switch_constants([tu], tmp_path, undefs, {})}
+    assert idents == {"MBEDTLS_CIPHER_AES", "LOCAL", "FOO", "CMD"}
+    # Without an owning config nothing is decided.
+    assert config_namespace_undefs([tu], [], []) == frozenset()
 
 
 def test_case_labels_hidden_behind_a_function_like_macro_are_audited(tmp_path):
