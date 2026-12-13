@@ -73,8 +73,9 @@ is a lead.
   4. Mid-body dropped prints (18 d3dx9 rows, below); scan_guid_values class fix; the
      crate-repair glob-mask guard; resolve slowness.
   5. difftest/modrun suites for the five DX modules.
-  6. `vendor-patches/freetype.patch` no longer applies (seen in check); not this branch's
-     diff, so check master.
+  6. ~~`vendor-patches/freetype.patch` no longer applies~~ It does: pristine 2.14.3 + the
+     patch == every vendored file, byte for byte. The line was a stale `vendor_patch_fresh`
+     baseline entry from the day the lint was born; the baseline is now empty.
 
 ## RESUME HERE (2026-12-10 night, PARKED until 12-11 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
