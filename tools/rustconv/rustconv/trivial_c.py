@@ -210,12 +210,49 @@ KEPT_DEBUG_MACROS = frozenset({"ERR", "WARN", "WINE_ERR", "WINE_WARN", "DPRINT1"
 _RE_KEPT_STATEMENT = re.compile(rf"^({'|'.join(sorted(KEPT_DEBUG_MACROS))})\s*\((.*)\)\s*;$", re.S)
 
 
+_RE_LITERAL_OR_IDENT = re.compile(
+    r"\"(?:[^\"\\]|\\.)*\"" + r"|'(?:[^'\\]|\\.)*'" + r"|(?<![\w#])([A-Za-z_]\w*)"
+)
+
+
+def _escape_keyword_identifiers(text: str) -> str | None:
+    """``text`` with every identifier that is a Rust keyword raw-escaped, string and char
+    literals untouched; None when one cannot be (``self``/``crate``/``super``/``Self``).
+
+    A kept diagnostic is re-emitted VERBATIM, so a C parameter named ``macro`` or ``type``
+    reached the Rust as a bare keyword next to a signature that spells it ``r#macro``:
+    dbgeng's ``FIXME("%s", debugstr_a(macro))`` made the whole crate fail to parse."""
+    out: list[str] = []
+    pos = 0
+    for m in _RE_LITERAL_OR_IDENT.finditer(text):
+        out.append(text[pos : m.start()])
+        word = m.group(1)
+        if word is None:
+            out.append(m.group(0))
+        else:
+            escaped = _rust_ident(word)
+            if escaped is None:
+                return None
+            out.append(escaped)
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
 def _kept_rendering(statement: str) -> str | None:
     """The Rust macro statement a kept C diagnostic becomes, or None if it is dropped."""
     match = _RE_KEPT_STATEMENT.match(statement)
     if match is None:
         return None
-    return f"{match.group(1)}!({match.group(2)});"
+    # Verbatim is only Rust when the arguments use no C-only syntax: inseng's
+    # `FIXME("%s", bInstall ? "TRUE" : "FALSE")` reached the crate as a ternary.
+    bare = _RE_LITERAL_OR_IDENT.sub(lambda m: m.group(0) if m.group(1) else '""', match.group(2))
+    if re.search(r"\?|->|\bsizeof\b", bare):
+        return None
+    args = _escape_keyword_identifiers(match.group(2))
+    if args is None:
+        return None
+    return f"{match.group(1)}!({args});"
 
 
 def _statement_rendering(text: str, keep_diagnostics: bool, fn_name: str | None) -> str | None:
@@ -294,7 +331,10 @@ def _call_rendering(statement: str, fn_name: str | None) -> str | None:
                 return None
             out.append(f'c"{fn_name}".as_ptr()')
         elif _RE_PLAIN_ARG.match(arg):
-            out.append(arg)
+            escaped = _escape_keyword_identifiers(arg)
+            if escaped is None:
+                return None
+            out.append(escaped)
         else:
             return None
     return f"{name}({', '.join(out)});"

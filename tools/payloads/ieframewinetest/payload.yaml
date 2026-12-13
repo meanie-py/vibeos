@@ -1,0 +1,32 @@
+# Wine's ieframe and shdocvw conformance suites, run by the apitest sweep runner.
+#
+# ieframe's and shdocvw's C TUs are Rust (ieframe-rust / shdocvw-rust, lane iedlls). Smoke
+# reaches none of the WebBrowser/InternetExplorer/InternetShortcut objects; Wine's own suites
+# are the oracle. The ieframe suite is NOT in the image's rostests list ("Gecko not
+# installed"): this payload builds and stages it on its own (`--winetests "ieframe shdocvw"`).
+# Before/after: payloads `ieframewinetestc` and `shdocvwwinetestc` run this same list on a boot
+# whose system32 ieframe.dll / shdocvw.dll is the pre-flip C; diff the [APITEST:...] lines.
+name: ieframewinetest
+description: Wine ieframe + shdocvw conformance suites under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests \"ieframe shdocvw\" && bash tools/payloads/ieframewinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/ieframewinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/ieframewinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/ieframewinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/ieframe/ieframe_winetest.exe
+    dest: bin/ieframe_winetest.exe
+  - src: build-{arch}/modules/rostests/winetests/shdocvw/shdocvw_winetest.exe
+    dest: bin/shdocvw_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

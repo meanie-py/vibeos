@@ -1,6 +1,7 @@
 """rustconv port: the hand-offs it automates are idempotent and land where they should."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -2951,6 +2952,17 @@ def test_a_module_own_cast_macro_is_not_left_to_the_sdk_lowering(monkeypatch):
     }
 
 
+def test_a_macros_pass_made_before_integrate_does_not_count_as_ran():
+    # fleet9: translate -> macros ("nothing to port": no bodies yet) -> integrate -> resolve.
+    # A bare ever-ran test was satisfied, and every HRESULT stayed unresolved in silence.
+    st = lambda *names: [{"stage": n} for n in names]  # noqa: E731
+    assert not port._macros_ran_since_integrate(st("translate", "macros", "integrate", "resolve"))
+    assert not port._macros_ran_since_integrate(st("translate", "integrate", "resolve"))
+    assert port._macros_ran_since_integrate(st("integrate", "resolve", "macros", "resolve"))
+    assert port._macros_ran_since_integrate(st("resolve", "macros"))  # replay, mid-sequence
+    assert not port._macros_ran_since_integrate([])
+
+
 def test_a_fn_pointer_alias_takes_its_c_typedefs_convention(tmp_path, monkeypatch):
     # dsound: `typedef HRESULT (*FnCreateInstance)(..)` is cdecl; it came back extern "system".
     mod = tmp_path / "dll" / "m"
@@ -3673,6 +3685,19 @@ def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatc
     assert "streamtypeVIDEO" in prelude.read_text()
 
 
+def test_a_call_in_a_define_body_is_not_a_c_definition(tmp_path):
+    """dbgeng: `#define EnumProcessModulesEx(a, ..) EnumProcessModules(a, ..)` made the
+    definition scan run past the line to the next function's `{`, so resolve refused to
+    import psapi's EnumProcessModules as "defined by this module's C"."""
+    tu = tmp_path / "m.c"
+    tu.write_text(
+        "#define EnumProcessModulesEx(a, b, c, d, e) EnumProcessModules(a, b, c, d)\n"
+        "#define WRAP(x) \\\n    Inner(x)\n\n"
+        "static int helper(void)\n{\n    return EnumProcessModulesEx(0, 0, 0, 0, 0);\n}\n"
+    )
+    assert port._c_defined_names([tu]) == {"helper"}
+
+
 def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     """`port replay dbgeng --fix-cap 0` opened a deepseek-v4-pro run dir on a Haiku lane:
     its translate and first macros passes hardcoded "deepseek"."""
@@ -3693,3 +3718,73 @@ def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     except Exception:
         pass  # the later stages are not this test's business
     assert seen and set(seen) == {"haiku"}, seen
+
+
+def test_a_c_port_of_a_mixed_module_islands_only_its_c_tus():
+    # shimgvw: four C TUs and loader.cpp. Islanded -x c++, gdiplus.h took its C++ branch and
+    # GpImage/Status vanished; the C port buys only the C, and loader.cpp stays C++.
+    d = port.REPO / "dll/win32/shimgvw"
+    tus = [d / n for n in ("anime.c", "comsup.c", "loader.cpp", "shimgvw.c", "util.c")]
+    island, cxx = port._island_tus(tus, cppapp=False, stem="shimgvw")
+    assert [p.name for p in cxx] == ["loader.cpp"]
+    assert [p.name for p in island] == ["anime.c", "comsup.c", "shimgvw.c", "util.c"]
+
+
+def test_a_pure_module_keeps_its_own_island_language():
+    d = port.REPO / "base/applications/sndrec"
+    cxx_only = [d / "sndrec.cpp", d / "audio.cpp"]
+    assert port._island_tus(cxx_only, cppapp=True, stem="sndrec") == (cxx_only, [])
+    c_only = [d / "a.c", d / "b.c"]
+    assert port._island_tus(c_only, cppapp=False, stem="x") == (c_only, [])
+
+
+def test_a_cppapp_port_that_would_buy_c_too_is_refused():
+    d = port.REPO / "dll/win32/shimgvw"
+    with pytest.raises(port.PortError, match="keep-c"):
+        port._island_tus([d / "util.c", d / "loader.cpp"], cppapp=True, stem="shimgvw")
+
+
+def _lock_workspace(root):
+    """A workspace shaped like the flip's: a cell depending on panic-lean, locked."""
+    import subprocess
+
+    for name in ("panic-lean", "panic-common"):
+        (root / name / "src").mkdir(parents=True)
+        (root / name / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n'
+        )
+        (root / name / "src" / "lib.rs").write_text("")
+    (root / "inseng-cargo" / "src").mkdir(parents=True)
+    (root / "inseng-cargo" / "src" / "lib.rs").write_text("")
+    (root / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["panic-lean", "panic-common", "inseng-cargo"]\nresolver = "2"\n'
+    )
+    _cell_manifest(root, "panic-lean")
+    subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--offline"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _cell_manifest(root, panic):
+    (root / "inseng-cargo" / "Cargo.toml").write_text(
+        '[package]\nname = "inseng-cargo"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        f'[dependencies]\n{panic} = {{ path = "../{panic}" }}\n'
+    )
+
+
+@pytest.mark.skipif(shutil.which("cargo") is None, reason="needs cargo")
+def test_a_manifest_the_lock_disagrees_with_is_caught_and_the_flip_resyncs_it(tmp_path):
+    # The inseng flip rewrote panic-lean -> panic-common in the cell's manifest and left the
+    # lock naming panic-lean; every build rewrote the lock mid-run and voided itself.
+    _lock_workspace(tmp_path)
+    assert port.cargo_lock_drift(tmp_path) is None
+    _cell_manifest(tmp_path, "panic-common")
+    drift = port.cargo_lock_drift(tmp_path)
+    assert drift and "lock" in drift.lower(), drift
+    assert port.sync_cargo_lock(tmp_path) is True
+    assert port.cargo_lock_drift(tmp_path) is None
+    assert '"panic-common"' in (tmp_path / "Cargo.lock").read_text()
+    assert port.sync_cargo_lock(tmp_path) is False  # settled: a second sync changes nothing

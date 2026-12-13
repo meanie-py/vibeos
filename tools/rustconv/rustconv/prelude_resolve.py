@@ -147,11 +147,21 @@ def unresolved(crate: str, triple: str, workspace: Path, target_dir: Path) -> di
             continue
         if msg.get("reason") != "compiler-message":
             continue
+        # Only the crate's OWN diagnostics: a path dependency that fails to compile reports
+        # its missing names under its own package, and copying them into THIS prelude fixes
+        # nothing. A name inside a macro -- this prelude's `#[macro_export]` one expanded in
+        # a module, or a dependency's (win32macros' WINE_FIXME! -> ros_dbg_log) -- is
+        # reported under the package whose code EXPANDED it, so it stays this crate's.
+        if not _own_package(msg, crate):
+            continue
         text = str((msg.get("message") or {}).get("message") or "")
         m = _MISSING.match(text)
         if m:
             ns = "type" if text.startswith(_TYPE_WORDS) else "value"
             names.setdefault(m.group(1), set()).add(ns)
+        m = _PROBE_MISSING.match(text)
+        if m and _in_prelude(msg.get("message") or {}):
+            names.setdefault(m.group(1), set()).add("value")
         m = _VALUE_FOR_TYPE.match(text)
         if m:
             names.setdefault(m.group(1), set()).add("type")
@@ -169,6 +179,29 @@ def unresolved(crate: str, triple: str, workspace: Path, target_dir: Path) -> di
         for name in suspects - defined:
             names.setdefault(name, set()).add("value")
     return names
+
+
+def _package_name(package_id: str) -> str:
+    """The package name in a cargo package id, old (`name 0.1.0 (path+file://..)`) or new
+    (`path+file:///../dir#name@0.1.0`, or `..dir#0.1.0` when the name is the directory's)."""
+    if "#" in package_id:
+        head, frag = package_id.rsplit("#", 1)
+        if "@" in frag:
+            return frag.split("@", 1)[0]
+        return head.rstrip("/").rsplit("/", 1)[-1]
+    return package_id.split(" ", 1)[0]
+
+
+def _own_package(msg: dict, crate: str) -> bool:
+    pid = msg.get("package_id")
+    return not pid or _package_name(str(pid)) == crate
+
+
+def _in_prelude(diag: dict) -> bool:
+    return any(
+        sp.get("is_primary") and str(sp.get("file_name", "")).endswith("src/prelude.rs")
+        for sp in diag.get("spans") or []
+    )
 
 
 def _shared_value_patterns(diag: dict) -> set[str]:
@@ -745,14 +778,164 @@ def dependency_macro_bodies(crate_dir: Path) -> list[str]:
     for rel in re.findall(r'path\s*=\s*"([^"]+)"', manifest.read_text()):
         src = (crate_dir / rel / "src").resolve()
         for rs in sorted(_rs_files(src)) if src.is_dir() else []:
-            text = rs.read_text(errors="replace")
-            for m in re.finditer(r"macro_rules!\s*\w+\s*\{", text):
-                depth, i = 1, m.end()
-                while i < len(text) and depth:
-                    depth += (text[i] == "{") - (text[i] == "}")
-                    i += 1
-                out.append(text[m.end() : i])
+            out += [body for _name, body in macro_rules_bodies(rs.read_text(errors="replace"))]
     return out
+
+
+_MACRO_RULES = re.compile(r"\bmacro_rules!\s*([A-Za-z_]\w*)\s*([{(\[])")
+_CLOSER = {"{": "}", "(": ")", "[": "]"}
+
+
+def macro_rules_bodies(text: str) -> list[tuple[str, str]]:
+    """(name, body) of every `macro_rules!` in `text`, literals and comments blanked out so a
+    bracket or a call inside a string (`FIXME!("f(x)")`) is never read as code."""
+    masked = _LITERAL_OR_COMMENT_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    out: list[tuple[str, str]] = []
+    for m in _MACRO_RULES.finditer(masked):
+        opener = m.group(2)
+        depth, i = 1, m.end()
+        while i < len(masked) and depth:
+            depth += (masked[i] == opener) - (masked[i] == _CLOSER[opener])
+            i += 1
+        out.append((m.group(1), masked[m.end() : i - 1]))
+    return out
+
+
+#: Value names every module sees with no import -- the std/core prelude -- and the keywords a
+#: `kw (` spelling would otherwise read as a call. Neither is ever the crate's to declare (and
+#: a `use self::Some` probe would report the prelude ones missing: they are not module items).
+_NOT_FREE_CALLS = frozenset(
+    {
+        "Some", "None", "Ok", "Err", "drop", "size_of", "size_of_val", "align_of",
+        "align_of_val", "Box", "Vec", "String", "Default",
+        "as", "break", "const", "continue", "crate", "else", "enum", "extern", "fn", "for",
+        "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
+        "return", "self", "Self", "static", "struct", "super", "trait", "type", "unsafe",
+        "use", "where", "while", "async", "await", "dyn", "union",
+    }
+)  # fmt: skip
+#: `name(` not reached through a path (`core::mem::size_of(`, `$crate::f(`), a method
+#: (`.as_ptr(`), a metavariable (`$f(`), a label/lifetime, or a definition (`fn __elem(`).
+_FREE_CALL = re.compile(r"(?<![\w$.:'])(?<!fn )(?<!fn\t)([A-Za-z_]\w*)\s*\(")
+
+
+_ATTRIBUTE = re.compile(r"#!?\[[^\[\]]*(?:\[[^\[\]]*\][^\[\]]*)*\]")
+#: A name a definition introduces; `const fn f` and `static mut X` name `f` and `X`.
+_DEFINES = re.compile(r"\b(?:fn|let|static|const)\s+(?:mut\s+)?(?!fn\b|mut\b)([A-Za-z_]\w*)")
+
+
+def macro_body_calls(text: str) -> dict[str, set[str]]:
+    """Free functions the `macro_rules!` bodies in `text` CALL -> the macros that call them.
+
+    A macro body is only text until it is expanded: rustc reports a missing callee at the
+    call site of an INVOKED macro, and nothing at all for one no module calls yet. midimap's
+    `strcmpW!`/`strcpyW!` (lowered from wine/unicode.h by `port macros`) expand to
+    `wcscmp(..)`/`wcscpy(..)`, which resolve -- run before that stage -- never declared; a
+    lane hand-wrote them. Names the body defines itself (`fn __elem`, `let f`, a closure's
+    `|p|`) are the body's own, not the crate's to declare."""
+    out: dict[str, set[str]] = {}
+    for macro, body in macro_rules_bodies(text):
+        body = _ATTRIBUTE.sub(" ", body)  # `#[allow(..)]`, `#[cfg(any(..))]` call nothing
+        own = set(_DEFINES.findall(body))
+        for params in re.findall(r"\|([^|]*)\|", body):
+            own |= set(re.findall(r"\b([A-Za-z_]\w*)\b", params))
+        for name in _FREE_CALL.findall(body):
+            if name not in _NOT_FREE_CALLS and name not in own:
+                out.setdefault(name, set()).add(macro)
+    return out
+
+
+def crate_names(crate_src: Path, exclude: Path | None = None) -> set[str]:
+    """Every identifier the crate's sources spell, minus `exclude`'s (the prelude's) GENERATED
+    blocks -- a declaration there is not a use, but a macro body there is (it expands in the
+    crate). Over-approximate by design: any spelling is a use."""
+    out: set[str] = set()
+    for rs in _rs_files(crate_src):
+        raw = rs.read_text(errors="replace")
+        extra = ""
+        if exclude is not None and rs == exclude:
+            extra = " ".join(b for _n, b in macro_rules_bodies(raw))
+            raw = re.sub(
+                r"^// ==== (?!end)[^\n]*\n.*?^// ==== end [^\n]*\n?", "", raw, flags=re.S | re.M
+            )
+        text = _LITERAL_OR_COMMENT_RE.sub(" ", raw) + " " + extra
+        out |= set(re.findall(r"\b[A-Za-z_]\w*\b", text))
+    return out
+
+
+def invoked_macros(crate_src: Path) -> set[str]:
+    """Macro names something in the crate invokes (`NAME!(`, `NAME! {`): a module, or another
+    macro's body. A re-export (`pub use crate::{NAME}`) is not an invocation."""
+    out: set[str] = set()
+    for rs in _rs_files(crate_src):
+        masked = _LITERAL_OR_COMMENT_RE.sub(" ", rs.read_text(errors="replace"))
+        out |= set(re.findall(r"(?<![\w$])([A-Za-z_]\w*)!\s*[({\[]", masked))
+    return out - {"macro_rules"}
+
+
+PROBE_BEGIN = "// ==== port resolve: macro-body probe (transient -- `port resolve` removes it) ===="
+PROBE_END = "// ==== end macro-body probe ===="
+#: rustc's answer to a probe line whose name the prelude cannot see.
+_PROBE_MISSING = re.compile(r"^unresolved import `self::([A-Za-z_]\w*)`$")
+
+
+def macro_probe_names(prelude: Path, with_island: bool = False) -> dict[str, set[str]]:
+    """The prelude's macro-body callees no crate source DEFINES by name -- the ones worth
+    asking rustc about. A name defined somewhere in the crate (a hand `fn`, a generated
+    extern, a translated module's helper) resolves at the call site it was written for; the
+    rest are probed, because only rustc sees through the island's and the -sys crates' globs.
+    `with_island` counts the island's declarations as definitions too: a cheaper, coarser
+    answer for a caller that cannot run rustc (`port macros`' owed-resolve hint)."""
+    if not prelude.is_file():
+        return {}
+    calls = macro_body_calls(prelude.read_text(errors="replace"))
+    defined: set[str] = set()
+    for rs in _rs_files(prelude.parent):
+        if rs.name.startswith("types_") and not with_island:
+            continue  # the island is glob-imported: rustc decides (the probe), not a grep
+        text = re.sub(
+            re.escape(PROBE_BEGIN) + r".*?" + re.escape(PROBE_END),
+            "",
+            rs.read_text(errors="replace"),
+            flags=re.S,
+        )
+        defined |= set(_DEFINES.findall(text))
+        # ...and a name a `use` brings in by name (a glob is rustc's to answer: the probe).
+        for m in re.finditer(r"\buse\s+([\w:]+(?:::\{[^}]*\})?(?:\s+as\s+\w+)?)\s*;", text):
+            tail = m.group(1).rsplit("::", 1)[-1]
+            for part in re.split(r"[{},]", tail):
+                words = part.split()
+                if words and words[-1] not in ("*", "_", "self"):
+                    defined.add(words[-1])
+    return {n: m for n, m in calls.items() if n not in defined}
+
+
+def write_probe(prelude: Path, names: set[str]) -> None:
+    """Ask rustc about each name as an import of the prelude's own scope (`use self::X as _`):
+    a name it cannot see is E0432 `unresolved import `self::X``, which `unresolved` reads as a
+    missing value. An import, not `let _ = X;`: name resolution only, so a struct, a generic fn
+    or a `static mut` that IS visible costs no typeck error (rustc's `unreachable pattern`
+    warning -- resolve's catch-all detector -- appears only in an error-free crate)."""
+    clear_probe(prelude)
+    if not names:
+        return
+    lines = [PROBE_BEGIN]
+    lines += [f"#[allow(unused_imports)] use self::{n} as _;" for n in sorted(names)]
+    lines.append(PROBE_END)
+    text = prelude.read_text()
+    sep = "" if text.endswith("\n") or not text else "\n"
+    prelude.write_text(text + sep + "\n".join(lines) + "\n")
+
+
+def clear_probe(prelude: Path) -> None:
+    if not prelude.is_file():
+        return
+    text = prelude.read_text()
+    new = re.sub(
+        re.escape(PROBE_BEGIN) + r".*?" + re.escape(PROBE_END) + r"\n?", "", text, flags=re.S
+    )
+    if new != text:
+        prelude.write_text(new)
 
 
 def live_copies(copied: dict[str, Item], crate_src: Path, prelude: Path) -> set[str]:
@@ -1857,6 +2040,73 @@ def _grammar_definitions(module_dir: Path, cmake_text: str) -> set[str]:
         src = module_dir / rel
         if src.is_file():
             out |= set(_C_DEFINITION.findall(src.read_text(errors="replace")))
+    return out
+
+
+_OBJECT_LIBRARY = re.compile(r"add_library\(\s*[\w-]+\s+OBJECT\b([^)]*)\)")
+
+
+def own_c_object_symbols(module_dir: Path, repo: Path, translated: set[Path]) -> set[str]:
+    """Functions the module's OWN still-compiled C objects define -- the `<m>_shims` OBJECT
+    library a cargo module links: widl's proxy/dlldata (`${CMAKE_CURRENT_BINARY_DIR}/x_p.c`),
+    guid.c, a cohab stub. They link into the same image as the Rust, so they are an authority
+    for an extern exactly like an import library. avifil32's `avifil32_DllGetClassObject` is
+    rpcproxy.h's DLLDATA_ROUTINES under ENTRY_PREFIX, in the generated proxy.dlldata.c: judged
+    by import libraries alone, a re-run of resolve DELETED its extern (crate clean -> E0425);
+    actxprxy's widl `*_Remote*_Proxy` functions read as "conflicting" the same way.
+
+    Per source, the built object's symbol table (llvm-nm, the macro-generated ones included)
+    when a build-<arch> has it, else the source text's plain definitions. A TU the module
+    TRANSLATED (`translated`) never counts: its object, if any, is the pre-flip build's."""
+    cmake = module_dir / "CMakeLists.txt"
+    if not cmake.is_file():
+        return set()
+    text = re.sub(r"#[^\n]*", "", cmake.read_text(errors="replace"))
+    sources = [
+        w for m in _OBJECT_LIBRARY.finditer(text) for w in m.group(1).split() if w.endswith(".c")
+    ]
+    nm = repo / ".build-tools" / "llvm-mingw" / "bin" / "llvm-nm"
+    out: set[str] = set()
+    rel = module_dir.relative_to(repo) if module_dir.is_relative_to(repo) else None
+    for src in sources:
+        generated = src.startswith("${CMAKE_CURRENT_BINARY_DIR}/")
+        name = src.split("/")[-1]
+        if not generated and (module_dir / src).resolve() in {p.resolve() for p in translated}:
+            continue
+        found_obj = False
+        for arch in ("i386", "amd64", "arm64"):
+            if rel is None or not nm.is_file():
+                break
+            objs = sorted(
+                (repo / f"build-{arch}" / rel / "CMakeFiles").glob(f"*_shims.dir/**/{name}.obj")
+            )
+            if not objs:
+                continue
+            res = subprocess.run(
+                [str(nm), "--defined-only", "--extern-only", *map(str, objs)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            for line in res.stdout.splitlines():
+                parts = line.split()
+                if len(parts) == 3 and parts[1] in ("T", "D", "R", "B"):
+                    sym = parts[2]
+                    if arch == "i386":
+                        sym = re.sub(r"^[_@]|@\d+$", "", sym)
+                    out.add(sym)
+                    found_obj = True
+        if found_obj:
+            continue
+        paths = (
+            [repo / f"build-{a}" / rel / name for a in ("i386", "amd64", "arm64")]
+            if generated and rel is not None
+            else [module_dir / src]
+        )
+        for path in paths:
+            if path.is_file():
+                out |= set(_C_DEFINITION.findall(path.read_text(errors="replace")))
+                break
     return out
 
 

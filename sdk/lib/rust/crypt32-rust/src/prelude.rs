@@ -621,10 +621,10 @@ pub(crate) use POINTER_ALIGN_DWORD_PTR;
 #[allow(unused_macros)]
 macro_rules! TRACE_DATA_BLOB {
     ($blob:expr $(,)?) => {{
-        TRACE!("{} cbData: {}\n", stringify!($blob), ((*($blob)).cbData) as u32);
+        TRACE!("%s cbData: %u\n", concat!(stringify!($blob), "\0").as_ptr() as *const c_char, ((*($blob)).cbData) as u32);
         TRACE!(
-            "{} pbData @ {:p}:{}\n",
-            stringify!($blob),
+            "%s pbData @ %p:%s\n",
+            concat!(stringify!($blob), "\0").as_ptr() as *const c_char,
             (*($blob)).pbData,
             hex_str((*($blob)).pbData, (*($blob)).cbData as c_int)
         );
