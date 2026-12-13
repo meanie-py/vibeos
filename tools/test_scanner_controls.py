@@ -2761,6 +2761,18 @@ _SILENT_UNIMPLEMENTED_GOOD = """\
 #[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 fn f() { UNIMPLEMENTED!(); }
 """
+_UNCHECKED_CONST_ASSERT_BAD = """\
+fn f(x: u8) {
+    const { assert!(core::mem::size_of::<u16>() == 2) };
+}
+"""
+_UNCHECKED_CONST_ASSERT_GOOD = """\
+const _: () = assert!(core::mem::size_of::<u16>() == 2);
+fn f(x: u8) {
+    const _: () = assert!(core::mem::size_of::<u32>() == 4);
+}
+static S: [core::sync::atomic::AtomicU32; 2] = [const { core::sync::atomic::AtomicU32::new(0) }; 2];
+"""
 _SWALLOWING_DEBUG_MACRO_GOOD = """\
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
@@ -3708,6 +3720,13 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"bad.rs": _SILENT_UNIMPLEMENTED_BAD},
         good={"good.rs": _SILENT_UNIMPLEMENTED_GOOD},
+    ),
+    Control(
+        name="scan_unchecked_const_assert",
+        script="tools/scan_unchecked_const_assert.py",
+        argv=["--lint"],
+        bad={"bad.rs": _UNCHECKED_CONST_ASSERT_BAD},
+        good={"good.rs": _UNCHECKED_CONST_ASSERT_GOOD},
     ),
     Control(
         name="scan_swallowing_debug_macro",
