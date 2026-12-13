@@ -1437,8 +1437,7 @@ tools/rustconv/
 │   ├── function_prompt.md     # Per-function prompt template
 │   └── probe_migrate_prompt.md  # Stage 2 migration rules
 └── data/
-    ├── gap_functions.toml         # FORCEINLINE/macro functions not in bindgen
-    └── trace_catalog_{arch}.json  # debugcon byte-marker decoder catalogs
+    └── gap_functions.toml         # FORCEINLINE/macro functions not in bindgen
 ```
 
 ## Post-Processor Safety

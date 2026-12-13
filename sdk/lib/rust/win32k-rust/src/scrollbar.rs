@@ -393,7 +393,7 @@ unsafe fn IntCalculateThumb_impl(
         if cxy >= ThumbBox {
             if (*pSBData).page != 0 {
                 ThumbBox = core::cmp::max(
-                    EngMulDiv(cxy, (*pSBData).page, (*pSBData).posMax - (*pSBData).posMin + 1),
+                    crate::math::eng_mul_div(cxy, (*pSBData).page, (*pSBData).posMax - (*pSBData).posMin + 1),
                     ThumbBox,
                 );
             }
@@ -402,7 +402,7 @@ unsafe fn IntCalculateThumb_impl(
                 mx = (*pSBData).posMax - core::cmp::max((*pSBData).page - 1, 0);
                 if (*pSBData).posMin < mx {
                     ThumbPos = Thumb
-                        + EngMulDiv(
+                        + crate::math::eng_mul_div(
                             cxy - ThumbBox,
                             (*pSBData).pos - (*pSBData).posMin,
                             mx - (*pSBData).posMin,
