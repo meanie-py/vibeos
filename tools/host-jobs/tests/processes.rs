@@ -1411,3 +1411,45 @@ fn the_edge_off_switch_runs_the_edge_unbrokered() {
     assert!(!log.contains("\"kind\":\"edge\""), "{log}");
     assert_eq!(log.matches("\"kind\":\"compile\"").count(), 1, "{log}");
 }
+
+/// The jobserver token: parents holding EVERY CPU slot each launch children that take their
+/// own (nested) tickets, as a pytest stripping VIBEOS_HOST_JOB_HELD does. Before lending, a
+/// nested child needed a free slot while its parent held one and waited on it: with every
+/// slot so held, nothing ran again. Now a parent's first running child borrows its slot.
+#[test]
+fn a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot() {
+    let f = Fixture::new();
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let parents: Vec<Child> = (0..4)
+        .map(|n| {
+            f.command()
+                .args(["--kind", "compile", "--", "sh", "-c"])
+                .arg(format!(
+                    "env -u VIBEOS_HOST_JOB_HELD {broker} --kind compile -- sleep .2 && \
+                     env -u VIBEOS_HOST_JOB_HELD {broker} --kind compile -- sleep .2 && \
+                     touch '{}'",
+                    f.0.join(format!("parent-{n}")).display()
+                ))
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let mut end = test_budget::fixed(Duration::from_secs(60));
+    for (n, mut p) in parents.into_iter().enumerate() {
+        loop {
+            if let Some(status) = p.try_wait().unwrap() {
+                assert!(status.success(), "parent {n}: {status}");
+                break;
+            }
+            end.check(|| format!("parent {n} never finished: a deadlock"));
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let children: Vec<&str> = log.lines().filter(|l| l.contains("\"nested_in\":")).collect();
+    assert_eq!(children.len(), 8, "{log}");
+    assert!(
+        children.iter().all(|c| c.contains("\"cpu_lent_by\":")),
+        "every child ran on its waiting parent's slot:\n{log}"
+    );
+}

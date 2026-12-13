@@ -521,11 +521,26 @@ impl Broker {
             body.contains("\"state\":\"active\"") || body.contains("\"state\":\"granted\"")
         };
         // A weighted ticket (`--cpus N`: a pytest -n N, a cargo test --jobs N) holds N.
+        // A lent grant runs on its parent's slot (see `lend` below), so it holds none.
         let mut active_cpu: usize = rows
             .iter()
-            .filter(|r| occupied(&r.4))
+            .filter(|r| occupied(&r.4) && !is_lent(&r.4))
             .map(|r| weight(&r.4))
             .sum();
+        // Running ticket pid -> the CPU slot it holds, and how many children it lends it to.
+        let mut slot_of: HashMap<usize, usize> = HashMap::new();
+        let mut lending: HashMap<usize, usize> = HashMap::new();
+        for r in rows.iter().filter(|r| occupied(&r.4)) {
+            if is_lent(&r.4) {
+                if let Some(p) = number(&r.4, "cpu_lent_by") {
+                    *lending.entry(p).or_default() += 1;
+                }
+            } else if let (Some(pid), Some(slot)) =
+                (number(&r.4, "pid"), number(&r.4, "cpu_slot"))
+            {
+                slot_of.insert(pid, slot);
+            }
+        }
         let mut active_links = rows
             .iter()
             .filter(|r| occupied(&r.4) && r.3 == "link")
@@ -593,7 +608,7 @@ impl Broker {
         });
         let mut active_lanes: usize = rows
             .iter()
-            .filter(|r| occupied(&r.4) && !is_landing(&r.4))
+            .filter(|r| occupied(&r.4) && !is_landing(&r.4) && !is_lent(&r.4))
             .map(|r| weight(&r.4))
             .sum();
         let reserve = non_negative("VIBEOS_HOST_JOB_LAND_RESERVE", self.slots / 2)?;
@@ -640,20 +655,36 @@ impl Broker {
             if kind == "link" && active_links >= link_limit {
                 continue;
             }
-            let room = cpu_room(
-                active_cpu,
-                active_lanes,
-                cpu_limit,
-                reserve,
-                landing,
-                land_present,
-            )
-            .min(usable.len());
-            let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
-            let Some(w) = granted_width(requested_w, room, aged) else {
-                continue;
+            // make's jobserver token: a nested ticket's parent holds a slot and waits on
+            // it, so its first running child runs on that slot instead of a free one.
+            // Without this, parents holding every slot wait on children that wait for a
+            // slot: a deadlock (processes.rs
+            // a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot).
+            let lend = is_nested(&body)
+                .then(|| number(&body, "nested_in"))
+                .flatten()
+                .filter(|p| lending.get(p).copied().unwrap_or(0) == 0)
+                .and_then(|p| slot_of.get(&p).map(|s| (p, *s)));
+            let w = if let Some((_, slot)) = lend {
+                usable = vec![slot];
+                1
+            } else {
+                let room = cpu_room(
+                    active_cpu,
+                    active_lanes,
+                    cpu_limit,
+                    reserve,
+                    landing,
+                    land_present,
+                )
+                .min(usable.len());
+                let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
+                let Some(w) = granted_width(requested_w, room, aged) else {
+                    continue;
+                };
+                usable.truncate(w);
+                w
             };
-            usable.truncate(w);
             let link_pos = if kind == "link" {
                 match links.iter().position(|i| *i < link_limit) {
                     Some(p) => Some(p),
@@ -712,7 +743,9 @@ impl Broker {
             }
             reserved = reserved.saturating_add(weight);
             unconsumed = unconsumed.saturating_add(weight);
-            cpus.retain(|i| !usable.contains(i));
+            if lend.is_none() {
+                cpus.retain(|i| !usable.contains(i));
+            }
             let mut grant = body.replace("\"state\":\"waiting\"", "\"state\":\"granted\"");
             if grant.pop() != Some('}') {
                 return Err(io::Error::other("invalid ticket JSON"));
@@ -727,6 +760,10 @@ impl Broker {
                 );
             }
             grant.push_str(&format!(",\"cpu_slot\":{}", usable[0]));
+            if let Some((parent, _)) = lend {
+                grant.push_str(&format!(",\"cpu_lent_by\":{parent}"));
+                *lending.entry(parent).or_default() += 1;
+            }
             if oversize {
                 // Granted alone, bigger than the box: job-metrics.jsonl carries the ticket's
                 // fields, so a profile that keeps learning past the host stays visible.
@@ -746,9 +783,11 @@ impl Broker {
             }
             grant.push('}');
             fs::write(path, grant)?;
-            active_cpu += w;
-            if !landing {
-                active_lanes += w;
+            if lend.is_none() {
+                active_cpu += w;
+                if !landing {
+                    active_lanes += w;
+                }
             }
         }
         self.wakeup
@@ -852,7 +891,14 @@ impl Broker {
                         } else {
                             let cpu = number(&body, "cpu_slot")
                                 .ok_or_else(|| io::Error::other("grant missing CPU slot"))?;
-                            if let Some((mut locks, slots)) = self.cpu_locks(&body, cpu)? {
+                            // A lent grant runs on its parent's slot, which the parent's
+                            // lock already holds.
+                            let held = if is_lent(&body) {
+                                Some((Vec::new(), Vec::new()))
+                            } else {
+                                self.cpu_locks(&body, cpu)?
+                            };
+                            if let Some((mut locks, slots)) = held {
                                 if t.kind == "link" {
                                     let link = number(&body, "link_slot").ok_or_else(|| {
                                         io::Error::other("grant missing link slot")
@@ -968,6 +1014,10 @@ fn numbers(body: &str, key: &str) -> Option<Vec<usize>> {
         .collect()
 }
 /// Every CPU slot index an occupied ticket holds: its `cpu_slots`, else its `cpu_slot`.
+/// Granted on its parent's CPU slot (the jobserver token), holding none of its own.
+fn is_lent(body: &str) -> bool {
+    body.contains("\"cpu_lent_by\":")
+}
 fn is_nested(body: &str) -> bool {
     body.contains("\"nested_in\":")
 }
