@@ -538,8 +538,6 @@ pub unsafe extern "system" fn GetStartupInfoA(lpStartupInfo: LPSTARTUPINFOA) {
                         }
 
                         /* Someone beat us to it, we will use their data instead */
-                        Status = STATUS_SUCCESS;
-
                         /* We're going to free our own stuff, but not raise */
                         RtlFreeAnsiString(&mut TitleString);
                     }
@@ -548,18 +546,20 @@ pub unsafe extern "system" fn GetStartupInfoA(lpStartupInfo: LPSTARTUPINFOA) {
                 RtlFreeAnsiString(&mut ShellString);
             }
             RtlFreeHeap(RtlGetProcessHeap(), 0, StartupInfo as PVOID);
-
-            /* Get the cached information again: either still NULL or set by another thread */
-            StartupInfo = BaseAnsiStartupInfo;
         } else {
             /* No memory, fail */
             Status = STATUS_NO_MEMORY;
         }
 
-        /* Raise an error unless we got here due to the race condition */
-        if StartupInfo.is_null() {
+        // Upstream 42d178789b3: judge the SHARED cache at the latest, on every path. Re-reading
+        // only after our own allocation succeeded made a thread whose RtlAllocateHeap failed
+        // raise STATUS_NO_MEMORY although another thread had already cached the data.
+        if BaseAnsiStartupInfo.is_null() {
             RtlRaiseStatus(Status);
         }
+
+        /* Get the cached information again: set by another thread */
+        StartupInfo = BaseAnsiStartupInfo;
     }
 
     /* Now copy from the cached ANSI version */
