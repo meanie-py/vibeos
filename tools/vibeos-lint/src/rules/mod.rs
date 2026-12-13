@@ -55,6 +55,7 @@ pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
 pub mod or_pattern_bitor;
 pub mod silent_unimplemented;
+pub mod unchecked_const_assert;
 pub mod calloc_elem_type;
 pub mod cdecl_alias;
 pub mod containing_record_null;
@@ -854,6 +855,12 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // preludes made it expand to nothing, and nine sites were `unimplemented!()`, which
         // PANICS (usbaudio's unknown-descriptor path, three Cc entry points). Baseline: owed.
         Box::new(silent_unimplemented::SilentUnimplemented),
+        // An inline `const { assert!(..) }` (or an associated `const X: () = assert!`) is
+        // evaluated only by codegen, so `cargo check` passed guards that failed at the cell
+        // link (win32macros' format guard, batch 363) or never fired at all in a generic fn
+        // (atl_rust's class_info_ptr, which missed CWndClassInfo's ANSI/UNICODE drift).
+        // `const _: () = assert!(..);` items are checked. Baseline: owed.
+        Box::new(unchecked_const_assert::UncheckedConstAssert),
         Box::new(variant_outptr::VariantOutptr),
         // `(*(x as *mut PFOO).read()).F` for the C's `((PFOO)x)->F`: the cast form of
         // scan_ptr_typedef_indirection. usetup's unattended language lookup used L"0000" as a
