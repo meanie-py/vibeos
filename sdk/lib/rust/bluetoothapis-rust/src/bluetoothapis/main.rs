@@ -110,11 +110,17 @@ pub unsafe extern "system" fn BluetoothFindNextRadio(
     mut find_handle: HBLUETOOTH_RADIO_FIND,
     mut radio: *mut HANDLE,
 ) -> BOOL {
-    let mut buffer: [::core::ffi::c_char; 528] = [0 as ::core::ffi::c_char; 528];
+    const BUFFER_SIZE: usize = core::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>()
+        + MAX_PATH as usize * core::mem::size_of::<WCHAR>();
+    // The C's `char buffer[]` is cast to SP_DEVICE_INTERFACE_DETAIL_DATA_W (a DWORD first): the
+    // wrapper gives it that alignment, which the C array only has by stack-slot luck.
+    #[repr(C, align(4))]
+    struct Buffer([::core::ffi::c_char; BUFFER_SIZE]);
+    let mut buffer = Buffer([0 as ::core::ffi::c_char; BUFFER_SIZE]);
     let mut find: *mut bluetooth_find_radio_handle = find_handle as *mut bluetooth_find_radio_handle;
     TRACE!("(%p, %p)\n", find_handle, radio);
     let mut iface_detail: *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W =
-        &raw mut buffer as *mut ::core::ffi::c_char as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
+        buffer.0.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
     let mut iface_data: SP_DEVICE_INTERFACE_DATA = core::mem::zeroed();
     let mut device_ret: HANDLE = core::ptr::null_mut();
     let mut found: BOOL;
@@ -144,7 +150,7 @@ pub unsafe extern "system" fn BluetoothFindNextRadio(
             (*find).devinfo,
             &raw mut iface_data,
             iface_detail,
-            core::mem::size_of::<[::core::ffi::c_char; 528]>() as DWORD,
+            BUFFER_SIZE as DWORD,
             core::ptr::null_mut(),
             core::ptr::null_mut(),
         ) == 0

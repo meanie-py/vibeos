@@ -14,6 +14,26 @@ pub const CTX_COPY_LO: u32 = 0x8C;
 
 pub const CTX_COPY_HI: u32 = 0xC8;
 
+/// i386 `CONTEXT` (the CPU area's WOW64_CONTEXT) field offsets, SegGs..SegSs: after
+/// ContextFlags (4), Dr0..Dr7 (0x18) and FLOATING_SAVE_AREA (0x70). The C writes these as bare
+/// hex in BTCpuResetToConsistentState; the island has no WOW64_CONTEXT to take offset_of from.
+pub const WCTX_SEGGS: isize = 0x8C;
+pub const WCTX_SEGFS: isize = 0x90;
+pub const WCTX_SEGES: isize = 0x94;
+pub const WCTX_SEGDS: isize = 0x98;
+pub const WCTX_EDI: isize = 0x9C;
+pub const WCTX_ESI: isize = 0xA0;
+pub const WCTX_EBX: isize = 0xA4;
+pub const WCTX_EDX: isize = 0xA8;
+pub const WCTX_ECX: isize = 0xAC;
+pub const WCTX_EAX: isize = 0xB0;
+pub const WCTX_EBP: isize = 0xB4;
+pub const WCTX_EIP: isize = 0xB8;
+pub const WCTX_SEGCS: isize = 0xBC;
+pub const WCTX_EFLAGS: isize = 0xC0;
+pub const WCTX_ESP: isize = 0xC4;
+pub const WCTX_SEGSS: isize = 0xC8;
+
 pub const WOW64_TEB_TLSSLOTS_OFFSET: usize = 0x1480;
 
 pub const WOW64_TLS_CPURESERVED: u32 = 1;
@@ -188,22 +208,22 @@ pub unsafe extern "system" fn BTCpuResetToConsistentState(Info: *mut EXCEPTION_P
     }
     Ctx = CpuArea.offset(16 as isize);
 
-    core::ptr::write_volatile(Ctx.offset(0x8C as isize) as *mut ULONG, (*H).SegGs as ULONG); // SegGs
-    core::ptr::write_volatile(Ctx.offset(0x90 as isize) as *mut ULONG, (*H).SegFs as ULONG); // SegFs
-    core::ptr::write_volatile(Ctx.offset(0x94 as isize) as *mut ULONG, (*H).SegEs as ULONG); // SegEs
-    core::ptr::write_volatile(Ctx.offset(0x98 as isize) as *mut ULONG, (*H).SegDs as ULONG); // SegDs
-    core::ptr::write_volatile(Ctx.offset(0x9C as isize) as *mut ULONG, (*H).Rdi as ULONG);
-    core::ptr::write_volatile(Ctx.offset(0xA0 as isize) as *mut ULONG, (*H).Rsi as ULONG);
-    core::ptr::write_volatile(Ctx.offset(0xA4 as isize) as *mut ULONG, (*H).Rbx as ULONG);
-    core::ptr::write_volatile(Ctx.offset(0xA8 as isize) as *mut ULONG, (*H).Rdx as ULONG);
-    core::ptr::write_volatile(Ctx.offset(0xAC as isize) as *mut ULONG, (*H).Rcx as ULONG);
-    core::ptr::write_volatile(Ctx.offset(0xB0 as isize) as *mut ULONG, (*H).Rax as ULONG);
-    core::ptr::write_volatile(Ctx.offset(0xB4 as isize) as *mut ULONG, (*H).Rbp as ULONG);
-    core::ptr::write_volatile(Ctx.offset(0xB8 as isize) as *mut ULONG, (*H).Rip as ULONG); // Eip
-    core::ptr::write_volatile(Ctx.offset(0xBC as isize) as *mut ULONG, (*H).SegCs as ULONG); // SegCs
-    core::ptr::write_volatile(Ctx.offset(0xC0 as isize) as *mut ULONG, (*H).EFlags as ULONG);
-    core::ptr::write_volatile(Ctx.offset(0xC4 as isize) as *mut ULONG, (*H).Rsp as ULONG); // Esp
-    core::ptr::write_volatile(Ctx.offset(0xC8 as isize) as *mut ULONG, (*H).SegSs as ULONG); // SegSs
+    core::ptr::write_volatile(Ctx.offset(WCTX_SEGGS) as *mut ULONG, (*H).SegGs as ULONG); // SegGs
+    core::ptr::write_volatile(Ctx.offset(WCTX_SEGFS) as *mut ULONG, (*H).SegFs as ULONG); // SegFs
+    core::ptr::write_volatile(Ctx.offset(WCTX_SEGES) as *mut ULONG, (*H).SegEs as ULONG); // SegEs
+    core::ptr::write_volatile(Ctx.offset(WCTX_SEGDS) as *mut ULONG, (*H).SegDs as ULONG); // SegDs
+    core::ptr::write_volatile(Ctx.offset(WCTX_EDI) as *mut ULONG, (*H).Rdi as ULONG);
+    core::ptr::write_volatile(Ctx.offset(WCTX_ESI) as *mut ULONG, (*H).Rsi as ULONG);
+    core::ptr::write_volatile(Ctx.offset(WCTX_EBX) as *mut ULONG, (*H).Rbx as ULONG);
+    core::ptr::write_volatile(Ctx.offset(WCTX_EDX) as *mut ULONG, (*H).Rdx as ULONG);
+    core::ptr::write_volatile(Ctx.offset(WCTX_ECX) as *mut ULONG, (*H).Rcx as ULONG);
+    core::ptr::write_volatile(Ctx.offset(WCTX_EAX) as *mut ULONG, (*H).Rax as ULONG);
+    core::ptr::write_volatile(Ctx.offset(WCTX_EBP) as *mut ULONG, (*H).Rbp as ULONG);
+    core::ptr::write_volatile(Ctx.offset(WCTX_EIP) as *mut ULONG, (*H).Rip as ULONG); // Eip
+    core::ptr::write_volatile(Ctx.offset(WCTX_SEGCS) as *mut ULONG, (*H).SegCs as ULONG); // SegCs
+    core::ptr::write_volatile(Ctx.offset(WCTX_EFLAGS) as *mut ULONG, (*H).EFlags as ULONG);
+    core::ptr::write_volatile(Ctx.offset(WCTX_ESP) as *mut ULONG, (*H).Rsp as ULONG); // Esp
+    core::ptr::write_volatile(Ctx.offset(WCTX_SEGSS) as *mut ULONG, (*H).SegSs as ULONG); // SegSs
     return 0;
 }
 #[no_mangle]

@@ -184,9 +184,34 @@ fn compile_entries(root: &Path, arch: &str) -> Result<Vec<(String, String)>, Str
     Ok(out)
 }
 
-/// Identifiers (`[A-Za-z_][A-Za-z0-9_]*`) used anywhere in a crate's `src/`.
-fn crate_words(src: &Path) -> Result<BTreeSet<String>, String> {
+/// The statics a source file defines with an initializer (`static [mut] NAME: T = ..`), not the
+/// `extern` declarations (`static NAME: T;`) a bindgen island carries.
+pub fn defined_statics(text: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for line in text.lines() {
+        let Some((_, rest)) = line.split_once("static ") else {
+            continue;
+        };
+        let rest = rest.strip_prefix("mut ").unwrap_or(rest);
+        let Some((name, ty)) = rest.split_once(':') else {
+            continue;
+        };
+        let name = name.trim();
+        if !name.is_empty()
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && ty.contains('=')
+        {
+            out.insert(name.to_string());
+        }
+    }
+    out
+}
+
+/// Identifiers (`[A-Za-z_][A-Za-z0-9_]*`) used anywhere in a crate's `src/`, and the statics it
+/// already defines (a resolve-generated INITGUID block, say): those need no guid_data copy.
+fn crate_words(src: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
     let mut words = BTreeSet::new();
+    let mut statics = BTreeSet::new();
     let mut stack = vec![src.to_path_buf()];
     while let Some(d) = stack.pop() {
         for e in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))? {
@@ -200,6 +225,7 @@ fn crate_words(src: &Path) -> Result<BTreeSet<String>, String> {
                 }
                 let text =
                     std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+                statics.extend(defined_statics(&text));
                 let mut cur = String::new();
                 for c in text.chars().chain(std::iter::once(' ')) {
                     if c.is_ascii_alphanumeric() || c == '_' {
@@ -211,7 +237,7 @@ fn crate_words(src: &Path) -> Result<BTreeSet<String>, String> {
             }
         }
     }
-    Ok(words)
+    Ok((words, statics))
 }
 
 /// The cell's `c_from_compile_db("<shims>", &[...])` list and `rust_staticlib("<body>")`.
@@ -328,7 +354,7 @@ pub fn plan(root: &Path, arches: &[&str], cell: &str) -> Result<Plan, String> {
     }
     let (_, defined) = defined.expect("read_any");
 
-    let words = crate_words(&root.join(format!("sdk/lib/rust/{body}/src")))?;
+    let (words, crate_statics) = crate_words(&root.join(format!("sdk/lib/rust/{body}/src")))?;
     let engines = engine_libs(root)?;
     let mut p = Plan {
         cell: cell.to_string(),
@@ -341,6 +367,10 @@ pub fn plan(root: &Path, arches: &[&str], cell: &str) -> Result<Plan, String> {
     };
     for (name, bytes) in &defined {
         if !words.contains(name) && !wanted_by_c.contains(name) {
+            continue;
+        }
+        // The body already defines it: a second #[no_mangle] copy is a duplicate symbol.
+        if crate_statics.contains(name) {
             continue;
         }
         let mut found = None;
@@ -914,6 +944,17 @@ mod tests {
         );
         let open = "add_library(x_shims OBJECT guid.c)\ntarget_link_libraries(x_shims\n";
         assert!(edit_cmake(open, "x_shims", "guid.c").is_err());
+    }
+
+    /// hhctrl: port resolve's INITGUID block already defined two of guid.c's GUIDs.
+    #[test]
+    fn a_static_the_body_defines_is_not_ported_again() {
+        let text = "#[no_mangle]\npub static CLSID_A: GUID = GUID { Data1: 1 };\n\
+                    extern \"C\" {\n    pub static IID_B: GUID;\n}\n\
+                    pub static mut C: u32 = 0;\n";
+        let d = defined_statics(text);
+        assert!(d.contains("CLSID_A") && d.contains("C"));
+        assert!(!d.contains("IID_B"), "an extern declaration defines nothing");
     }
 
     /// cdrom: deleting the library with its definitions left the C twin unprobeable
