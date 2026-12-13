@@ -20,8 +20,8 @@ The convention is clang's own lowering of the member, read off its IR on all thr
   result pointer, when there is one, which is what clang does too), and the rest go on the
   stack, callee-popped. A `stdcall` export pops all of its stack, the result pointer
   included, but is DECORATED without it (`__ZplRK8CHStringS1_@8` pops 12). Rust would
-  decorate `@12`, so the symbol is given whole, behind LLVM's `\\x01` no-mangle prefix: it is
-  clang's own `mangledName`, which is that same spelling.
+  decorate `@12`, so the shim keeps its Rust name and a `global_asm!` `.set` aliases clang's
+  spelling onto it.
 * x86_64: the C convention, with the parameter order above.
 * aarch64: the result pointer travels in x8, which no Rust signature can ask for, so a naked
   trampoline moves it into x0 (shifting the rest up) and branches to the shim.
@@ -229,8 +229,18 @@ def _render_one(i, b: _Bound, model, params_of, rust_type, is_virtual) -> str:
         ret_rust = rust_type(ret_c) if ret_c != "void" else ""
         # The translated free function is `#[no_mangle] extern "C"` in whichever unit module
         # its TU became; cpp_classes names it by symbol, as _allocator_exports does.
+        # ... and in the ABI its declaration asks for: framedyn's `CHString WINAPI
+        # operator+(..)` is stdcall, so an `extern "C"` declaration of it names
+        # `_cxx_op_add__4` on i386 where the definition is `_cxx_op_add__4@8`.
+        f_abi = (
+            "system"
+            if re.search(
+                r"\b(?:WINAPI|__stdcall|CALLBACK|APIENTRY|STDMETHODCALLTYPE)\b", sig.group(1)
+            )
+            else "C"
+        )
         call = (
-            f'{{ extern "C" {{ fn {f.name}({args_decl})'
+            f'{{ extern "{f_abi}" {{ fn {f.name}({args_decl})'
             f"{' -> ' + ret_rust if ret_rust else ''}; }} {f.name}(__ARGS__) }}"
         )
         what = f.name
@@ -275,8 +285,11 @@ def _render_one(i, b: _Bound, model, params_of, rust_type, is_virtual) -> str:
         # framedyn.spec calls the static `__stdcall CHString::Release(CHStringData*)`
         # "thiscall" (and hand-writes its `@4`). A non-static member is thiscall; a symbol
         # clang decorated `@N` is stdcall, and that `@N` (which leaves out a result pointer
-        # the callee still pops) is the one to export, behind LLVM's no-mangle prefix,
-        # since Rust's own decoration would count `__ret`.
+        # the callee still pops) is the one to export. Rust's own decoration would count
+        # `__ret`, so the shim keeps Rust's name and a `global_asm!` alias gives it clang's.
+        # (An `export_name` behind LLVM's `\x01` no-mangle prefix is the obvious spelling
+        # and is WRONG: from opt-level 1 rustc internalizes and drops it, and framedyn's
+        # i386 link found none of its seven stdcall exports.)
         deco = re.search(r"@(\d+)$", b.mangled)
         if b.method is not None and b.method.variadic:
             # A `...` member is cdecl with `this` pushed first (Itanium i386; clang's
@@ -287,13 +300,22 @@ def _render_one(i, b: _Bound, model, params_of, rust_type, is_virtual) -> str:
         elif has_this:
             abi, name = "thiscall", itanium_key(e.target)
         elif deco:
-            abi, name = "stdcall", "\\u{1}_" + itanium_key(b.mangled) + f"@{deco.group(1)}"
+            abi, name = "stdcall", slug
+            rust_sym = f"_{slug}@{int(deco.group(1)) + (4 if sret else 0)}"
+            clang_sym = "_" + itanium_key(b.mangled) + f"@{deco.group(1)}"
+            alias = (
+                f"#[cfg({_CFG['i386']})]\ncore::arch::global_asm!(\n"
+                f'    ".globl \\"{clang_sym}\\"",\n'
+                f'    ".set \\"{clang_sym}\\", {rust_sym}",\n);'
+            )
         else:
             abi, name = "C", itanium_key(e.target)
         lines.append(
             f'#[cfg({_CFG["i386"]})]\n#[export_name = "{name}"]\n'
             f'pub unsafe extern "{abi}" fn {slug}({sig}){ret_sig} {body}'
         )
+        if abi == "stdcall":
+            lines.append(alias)
     if wide:
         name = itanium_key(e.target)
         direct = [a for a in wide if not (sret and a == "arm64")]

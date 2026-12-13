@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from rustconv import cpp_exports as ce
@@ -159,10 +161,15 @@ def test_arm64_moves_the_x8_result_pointer_into_place() -> None:
 
 
 def test_i386_stdcall_is_decorated_as_clang_does_without_the_result_pointer() -> None:
-    """Rust would decorate `@12` (it counts `__ret`); the C++ symbol is `@8`."""
+    """Rust would decorate `@12` (it counts `__ret`); the C++ symbol is `@8`. It is a
+    `global_asm!` alias onto Rust's own symbol: an `export_name` behind LLVM's `\\x01`
+    prefix is dropped by rustc from opt-level 1 (framedyn's i386 link found none)."""
     out = _render(_model())
-    assert '#[export_name = "\\u{1}__ZplRK8CHStringS1_@8"]' in out
-    assert '#[export_name = "\\u{1}__ZN8CHString7ReleaseEP12CHStringData@4"]' in out
+    assert "u{1}" not in out
+    assert re.search(r'\.set \\"__ZplRK8CHStringS1_@8\\", ___cxx_export_\d+@12"', out)
+    assert re.search(
+        r'\.set \\"__ZN8CHString7ReleaseEP12CHStringData@4\\", ___cxx_export_\d+@4"', out
+    )
     assert "CHString::Release__1(pData)" in out
 
 
@@ -191,7 +198,7 @@ def test_the_convention_is_the_members_not_the_specs_label() -> None:
         "_ZN8CHString7ReleaseEP12CHStringData@4\n"
     )
     out = _render(_model(), spec)
-    assert '#[export_name = "\\u{1}__ZN8CHString7ReleaseEP12CHStringData@4"]' in out
+    assert '.set \\"__ZN8CHString7ReleaseEP12CHStringData@4\\", ___cxx_export_0@4"' in out
     assert 'pub unsafe extern "stdcall" fn __cxx_export_0(pData: *mut CHStringData)' in out
 
 
@@ -252,3 +259,11 @@ def test_a_variadic_member_is_cdecl_on_i386():
     )
     assert "thiscall" not in out
     assert 'extern "C" fn __cxx_export_0(this: *mut CHString, lpszFormat: LPCWSTR)' in out
+
+
+def test_a_winapi_free_function_is_declared_stdcall_where_the_shim_calls_it():
+    """`CHString WINAPI operator+(..)` is defined `extern "system"`; declared `extern "C"`
+    the i386 shim named `_cxx_op_add__4` where the definition is `_cxx_op_add__4@8`."""
+    out = _render(_model())
+    assert 'extern "system" { fn cxx_operator_plus__4(' in out
+    assert 'extern "C" { fn cxx_operator_plus__4(' not in out
