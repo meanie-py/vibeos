@@ -22,26 +22,26 @@ Upstream merge-base: `539b424a612`. 464 files, 47724 changed lines.
 | file | rust | commits | lines | dated | status | owner |
 |---|---|---|---|---|---|---|
 | `dll/win32/shell32/wine/shellpath.c` | `shell32-rust/src/wine/shellpath.rs` | fe98aaf5443 095860df576 a790beb22ba | 3519 | rust |  |  |
-| `win32ss/user/user32/controls/listbox.c` | `user32-rust/src/controls/listbox.rs` | 39fee16a692 a59131c637f 16a65a0df29 | 794 | rust |  |  |
-| `win32ss/user/user32/controls/edit.c` | `user32-rust/src/controls/edit.rs` | 52dbaeb5fd2 39fee16a692 a59131c637f 19b19ec3056 1dc2e6de728 | 720 | rust |  |  |
+| `win32ss/user/user32/controls/listbox.c` | `user32-rust/src/controls/listbox.rs` | 39fee16a692 a59131c637f 16a65a0df29 | 794 | rust | mirrored: 39fee16a692 hand-ported (93ee9b87284); 16a65a0df29 carried; a59131c637f NOOP (its ntdll PFN block is Vista+, we export 0x502); all 26 __REACTOS__ blocks on the ReactOS side | msvcrt-homebrew |
+| `win32ss/user/user32/controls/edit.c` | `user32-rust/src/controls/edit.rs` | 52dbaeb5fd2 39fee16a692 a59131c637f 19b19ec3056 1dc2e6de728 | 720 | rust | REAL (ported, msvcrt-homebrew): 19b19ec3056 alignment mask (the Wine 11.11 hand port took Wine's side) and the 39fee16a692 IME rework c0302a551d8 had left owed; 52dbaeb5fd2/1dc2e6de728 carried; a59131c637f NOOP | msvcrt-homebrew |
 | `dll/win32/advapi32/wine/crypt.c` | `advapi32-rust/src/wine/crypt.rs` | dff8ac82705 d323c57da75 9844effa410 | 705 | rust |  |  |
 | `dll/win32/syssetup/wizard.c` | `syssetup-rust/src/syssetup/wizard.rs` | b2116d022fc 588c5df465e 0a2244b0b54 d482579dff3 30b02d038e0 +7 | 577 | rust |  |  |
-| `win32ss/user/user32/windows/input.c` | `user32-rust/src/windows/input.rs` | 629981105ad 3d4a8069433 | 519 | rust |  |  |
+| `win32ss/user/user32/windows/input.c` | `user32-rust/src/windows/input.rs` | 629981105ad 3d4a8069433 | 519 | rust | mirrored: 3d4a8069433 loader ported (1e54e0f3914); 629981105ad adds Win8 exports gated -version=0x602+, not exported at 0x502 | msvcrt-homebrew |
 | `dll/win32/shell32/CFolderItems.cpp` | `shell32-rust/src/shell32/CFolderItems.rs` | a5f51269c88 c891aefdcff | 461 | rust |  |  |
-| `win32ss/user/user32/controls/combo.c` | `user32-rust/src/controls/combo.rs` | 39fee16a692 a59131c637f | 402 | rust |  |  |
+| `win32ss/user/user32/controls/combo.c` | `user32-rust/src/controls/combo.rs` | 39fee16a692 a59131c637f | 402 | rust | mirrored: 39fee16a692 hand-ported (3002c262c9f); a59131c637f NOOP; 20 __REACTOS__ blocks checked | msvcrt-homebrew |
 | `base/applications/mmc_new/CConsoleWnd.cpp` | ? | 90895c3dfd0 857f521a704 c0f01460800 3a98a37a48d 88da81d9b8b +3 | 333 | cmake |  |  |
 | `dll/win32/msgina/gui.c` | `msgina-rust/src/gui.rs` | 6ae2d5ab43f | 311 | rust |  |  |
 | `base/applications/mmc_new/CMainWnd.cpp` | ? | 857f521a704 c0f01460800 dce1707ab85 03368531d4b 22e0f999282 +2 | 308 | cmake |  |  |
-| `win32ss/user/user32/controls/static.c` | `user32-rust/src/controls/static_.rs` | 39fee16a692 a59131c637f | 300 | rust |  |  |
+| `win32ss/user/user32/controls/static.c` | `user32-rust/src/controls/static_.rs` | 39fee16a692 a59131c637f | 300 | rust | mirrored: 39fee16a692 hand-ported (592fde7d5de); a59131c637f NOOP | msvcrt-homebrew |
 | `dll/win32/kernel32/winnls/string/lcformat.c` | `kernel32-rust/src/string/lcformat.rs` | c81bc9f21ea | 266 | rust |  |  |
-| `win32ss/user/user32/windows/mdi.c` | `user32-rust/src/windows/mdi.rs` | 39fee16a692 a59131c637f | 258 | rust |  |  |
+| `win32ss/user/user32/windows/mdi.c` | `user32-rust/src/windows/mdi.rs` | 39fee16a692 a59131c637f | 258 | rust | mirrored: 39fee16a692 hand-ported (2054a17a90a); a59131c637f NOOP | msvcrt-homebrew |
 | `base/services/dhcpcsvc/dhcp/dhclient.c` | `dhcpcsvc-rust/src/dhcp/dhclient.rs` | ed367320c29 b3a0868a180 0bd6afd1a89 98b9b434c6b | 210 | rust |  |  |
 | `dll/win32/netcfgx/inetcfgcomp_iface.c` | `netcfgx-rust/src/netcfgx/inetcfgcomp_iface.rs` | 72c5ab502b0 54c667caaa7 d55dbfc87f0 526a79ce029 2586be9bc6e +6 | 208 | rust |  |  |
 | `dll/win32/shell32/utils.cpp` | `shell32-rust/src/shell32/utils.rs` | 35c272d4ca3 4a1e2f85cc2 a5f51269c88 a790beb22ba 07d544ff07e +2 | 206 | rust |  |  |
 | `dll/win32/shell32/wine/shellord.c` | `shell32-rust/src/wine/shellord.rs` | dd081a2df7c 35c272d4ca3 1fd8b503be2 4fecc908e7d a83411cfefe +5 | 206 | rust |  |  |
-| `win32ss/user/user32/controls/button.c` | `user32-rust/src/controls/button.rs` | 39fee16a692 a59131c637f 057d978fcbf | 206 | rust |  |  |
+| `win32ss/user/user32/controls/button.c` | `user32-rust/src/controls/button.rs` | 39fee16a692 a59131c637f 057d978fcbf | 206 | rust | mirrored: 39fee16a692 (3002c262c9f), 057d978fcbf carried; a59131c637f NOOP. The audit found an unrelated REAL bug, fixed: 12-entry type tables for 16 admitted types | msvcrt-homebrew |
 | `dll/win32/shell32/CFolder.cpp` | `shell32-rust/src/shell32/CFolder.rs` | a5f51269c88 c891aefdcff | 202 | rust |  |  |
-| `win32ss/user/user32/windows/spy.c` | `user32-rust/src/windows/spy.rs` | 39fee16a692 | 184 | rust |  |  |
+| `win32ss/user/user32/windows/spy.c` | `user32-rust/src/windows/spy.rs` | 39fee16a692 | 184 | rust | cosmetic: 39fee16a692 only changes the TRACE message-name tables | msvcrt-homebrew |
 | `dll/win32/samsrv/user.c` | `samsrv-rust/src/samsrv/user.rs` | e46f4bb1a1e 1cf31524d50 | 170 | rust |  |  |
 | `dll/win32/kernel32/client/console/init.c` | `kernel32-rust/src/console/init.rs` | 40252ff7354 | 167 | rust |  |  |
 | `base/system/diskpart/partlist.c` | `diskpart-rust/src/diskpart/partlist.rs` | ac1ab9e3043 b6f74c0360a | 153 | rust |  |  |
