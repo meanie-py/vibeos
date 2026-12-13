@@ -6,39 +6,39 @@ to conformance, and d3dx10_43 belongs to upstream-sync. The survey this wave cam
 `~/vibeos-rust-staging/ctail/c-survey-2026-12-10.txt`; it counts a module only when a link
 edge consumes it.
 
-## RESUME HERE (updated 2026-12-11 night)
+## RESUME HERE (updated 2026-12-12 afternoon)
 
-- **vbscript** (worktree `vibeos-vbscript`, branch `vbscript`): translated, flipped, 0 cargo
-  errors on 3 arches, spend $0.79. The bison `parser.tab.c` stays generated C.
-  - **Wine-suite parity with the C on amd64** (evidence: `rust3-amd64*` in
-    `~/vibeos-rust-staging/ctail/vbs-winetest-2026-12-10/`): `createobj` 566/0 and `run`
-    4106 tests / 95 failures, the SAME failure lines as `vbscript_c`. `caller` and `vbscript`
-    crash at the same function on both (a NULL `global_obj` in `get_builtin_id`): baseline.
-  - The four Rust-only bugs it found, all fixed and banked:
-    - `Global_CreateObject` passed `V_DISPATCH(res)`'s value (NULL) as the out-pointer.
-    - lex.rs: crate-repair cast the signed side of `x > INT_MAX / 100` to u32 (rejected
-      every negative exponent). Fix: `c_constant_operand` casts constant expressions.
-    - `SubMatches_get_Item` and `interp_string` tested a BSTR's first WCHAR instead of the
-      pointer, so `""` and empty submatches were "Out of memory". Crate-repair's integer-
-      handle `is_null` rule produced that `== 0`; it now refuses 8/16-bit types.
-  - Next: merge origin/master, `check` + `check-tooling`, submit.
-  - Wine's suite runs before/after as payloads `vbscriptwinetest` and `vbscriptwinetestc`,
-    with the C oracle `vbscript_c` from `rustconv.c_oracle`. Build each with
-    `VIBEOS_PAYLOAD=<p> ./vibeos-cli build --arch amd64 --winetests vbscript`. The
-    `--winetests` flag must be on the same build: it is not sticky, and the cleandead step
-    deletes the test exe otherwise. Then run `./vibeos-cli smoke --arch amd64 --payload <p>`
-    and diff the `[APITEST:...]` lines.
+- **vbscript, hhctrl: LANDED** in batch 357 (master e8715d79d2e; gate
+  `/tmp/vibeos-cli/20261212-121054-i6TiRi-gate-i386+amd64+arm64` OK, cold builds and smoke x3).
+  vbscript has Wine-suite parity with its C on amd64 (`createobj` 566/0, `run` 4106 / 95, the
+  same failure lines as `vbscript_c`; evidence `rust3-amd64*` in
+  `~/vibeos-rust-staging/ctail/vbs-winetest-2026-12-10/`). Its paid `.responses` are archived
+  in `~/vibeos-rust-staging/vbscript-responses-archive` (79 dirs, verified identical).
+  - Wine's suite runs as payloads `vbscriptwinetest` / `vbscriptwinetestc` (C oracle
+    `vbscript_c`): `VIBEOS_PAYLOAD=<p> ./vibeos-cli build --arch amd64 --winetests vbscript`
+    (`--winetests` is not sticky; cleandead deletes the exe otherwise), then
+    `./vibeos-cli smoke --arch amd64 --payload <p>` and diff the `[APITEST:...]` lines.
   - Conformance's lead: mshtml's winetests drive vbscript through IActiveScript. If they
-    regress after vbscript lands, look there first.
-- **hhctrl** (branch `hhctrl`): translated and flipped, $0.23, 0 errors on 3 arches.
-  `guid.c` stays kept C. Accepted by merge-integrator at 5ad471b2911 (batch 356).
-  - **OWED after landing: a runtime oracle.** Smoke never loads hhctrl and there is NO
-    hhctrl Wine suite, so its Rust has never executed. Build the C oracle
-    (`rustconv.c_oracle dll/win32/hhctrl.ocx`) and a `tools/payloads/modrun/suites/hhctrl.yaml`
-    that opens a .chm (and runs `doWinMain`'s argument parsing) through both and diffs them.
-- **dbgeng, inseng**: not started. Run the cross-tree check first: no bank, staging, crate,
-  branch or land-status entry anywhere. Then `port derive`, scaffold, island, translate
-  `--dry-run`, then buy.
+    regress, look there first.
+- **dbgeng, inseng** (worktree `vibeos-dbgeng`, branch `dbgeng`): bought $0.06 + $0.16
+  (Haiku), flipped, 0 cargo errors on 3 arches; builds x3 and smoke x3 boot to the explorer
+  marker (`/tmp/vibeos-cli/20261212-14{3323,3424,3618}-*-smoke-*`). Next: check +
+  check-tooling, submit.
+- **OWED: runtime oracles for hhctrl, dbgeng, inseng.** Smoke loads none of them and none
+  has a Wine suite, so their Rust has never executed. For each: `python -m rustconv.c_oracle
+  <module dir>`, then a `tools/payloads/modrun/suites/<module>.yaml` that drives both
+  (hhctrl: open a .chm, `doWinMain`'s argument parsing; dbgeng: DebugCreate + attach to a
+  child; inseng: the InstallEngine COM surface) and diffs them.
+- **Driver-fleet batch** (worktree `vibeos-fleet9`, branch `fleet9`): odbc32, wmvcore,
+  tapi32, rtworkq, mspatcha, wuapi bought $0.6254 (Haiku, all three seals, no UNVERIFIED
+  CONSTANTS). Integrating: `port resolve` needs the module DLL targets built first (it reads
+  the import libraries). Owed: tapi32's `lineGetTranslateCapsA` (truncated at 32768
+  tokens; line.c assembled without it via `--replay-only --skip-fn`), hand-write it.
+- **Held, still claimed:** schannel needs a deterministic island for `vendor/mbedtls/include`
+  (66 MBEDTLS_* case labels profile_derive reports as unowned) before any buy. shimgvw's
+  island fails as C++; branch `island-lang` makes a C port island only its C TUs (approved
+  by control-plane), and the scaffold waits in `~/vibeos-rust-staging/port/shimgvw/`.
+  framedyn is C++ (CHString) and was released.
 
 ## Port-tool lessons from this wave (the fixes are in the vbscript commit)
 

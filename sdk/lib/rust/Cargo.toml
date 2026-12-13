@@ -1530,6 +1530,9 @@ members = [
     "rtworkq-rust",
     "mspatcha-rust",
     "wuapi-rust",
+    "dbgeng-rust",
+    "inseng-rust",
+    "d3d10_1-rust",
 ]
 resolver = "2"
 

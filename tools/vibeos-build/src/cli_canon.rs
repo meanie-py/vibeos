@@ -70,6 +70,41 @@ pub fn configure(arch: &str, extra: &[String], env: &Env) -> Vec<String> {
     cmd.push(canon);
     cmd
 }
+/// Where an llvm-mingw-* toolchain may sit, in priority order: VIBEOS_ROOT, the worktree's
+/// own parent (sibling worktrees), then the MAIN checkout's parent. The last one is what a
+/// worktree nested under `.claude/worktrees/` needs: its parent holds only other agent
+/// worktrees, so a sibling-only search failed and every subagent had to set VIBEOS_ROOT.
+pub fn toolchain_search_dirs(repo: &Path, env: &Env) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut push = |d: PathBuf| {
+        let d = d.canonicalize().unwrap_or(d);
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    };
+    if let Some(root) = env.get("VIBEOS_ROOT") {
+        push(PathBuf::from(root));
+    }
+    let repo = repo.canonicalize().unwrap_or_else(|_| repo.into());
+    if let Some(p) = repo.parent() {
+        push(p.to_owned());
+    }
+    let common = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&repo)
+        .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .output();
+    if let Ok(out) = common {
+        if out.status.success() {
+            let common = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+            // <main>/.git -> <main> -> the dir that holds the main checkout and its siblings.
+            if let Some(main_parent) = common.parent().and_then(Path::parent) {
+                push(main_parent.to_owned());
+            }
+        }
+    }
+    dirs
+}
 pub fn ensure_toolchain(repo: &Path, env: &Env) -> Result<bool> {
     let link = repo.join(".build-tools/llvm-mingw");
     let mut target = None;
@@ -87,26 +122,23 @@ pub fn ensure_toolchain(repo: &Path, env: &Env) -> Result<bool> {
         }
     }
     if target.is_none() {
-        let parent = env
-            .get("VIBEOS_ROOT")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                repo.canonicalize()
-                    .unwrap_or_else(|_| repo.into())
-                    .parent()
-                    .unwrap_or(repo)
-                    .to_owned()
-            });
-        let mut hits = fs::read_dir(parent)
-            .into_iter()
-            .flatten()
-            .filter_map(|e| e.ok())
+        let dirs = toolchain_search_dirs(repo, env);
+        let mut hits = dirs
+            .iter()
+            .flat_map(|d| fs::read_dir(d).into_iter().flatten().filter_map(|e| e.ok()))
             .filter(|e| e.file_name().to_string_lossy().starts_with("llvm-mingw-"))
             .map(|e| e.path())
             .collect::<Vec<_>>();
-        hits.sort();
+        // First search dir wins, then name order within it (VIBEOS_ROOT overrides siblings).
+        hits.sort_by_key(|h| (dirs.iter().position(|d| h.parent() == Some(d.as_path())), h.clone()));
         let Some(first) = hits.first() else {
-            return Ok(false);
+            let tried = dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ");
+            return Err(format!(
+                "no llvm-mingw toolchain: .build-tools/llvm-mingw is missing and no llvm-mingw-* dir \
+                 in any of [{tried}]; fix: unpack llvm-mingw-20250114-ucrt-ubuntu-20.04-x86_64 beside \
+                 the main checkout (or point VIBEOS_ROOT at the dir holding it)"
+            )
+            .into());
         };
         target = Some(first.canonicalize()?);
     }
@@ -160,5 +192,62 @@ pub fn dispatch(repo: &Path, r: &Value) -> Result<Value> {
         op => Err(Error::new(format!(
             "unknown canonical build operation {op}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod toolchain_lookup_tests {
+    use super::*;
+    use std::process::Command;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let ok = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?} failed");
+    }
+
+    /// The layout every Claude subagent worktree has: <root>/vibeos (main checkout),
+    /// <root>/llvm-mingw-* beside it, and the worktree at <root>/vibeos/.claude/worktrees/x.
+    /// Its own parent holds no toolchain; the main checkout's parent does.
+    #[test]
+    fn a_worktree_nested_under_claude_worktrees_finds_the_main_checkouts_toolchain() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("vibeos");
+        fs::create_dir_all(&main).unwrap();
+        git(&main, &["init", "-q"]);
+        git(&main, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let tc = root.path().join("llvm-mingw-20250114-ucrt-ubuntu-20.04-x86_64");
+        fs::create_dir_all(tc.join("bin")).unwrap();
+        let wt = main.join(".claude/worktrees/agent-x");
+        git(&main, &["worktree", "add", "-q", "--detach", wt.to_str().unwrap()]);
+
+        let env = Env::new();
+        assert!(ensure_toolchain(&wt, &env).unwrap());
+        let link = wt.join(".build-tools/llvm-mingw");
+        assert_eq!(link.canonicalize().unwrap(), tc.canonicalize().unwrap());
+    }
+
+    #[test]
+    fn no_toolchain_anywhere_fails_loudly_naming_every_dir_it_searched() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("vibeos");
+        fs::create_dir_all(&main).unwrap();
+        git(&main, &["init", "-q"]);
+        git(&main, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let wt = main.join(".claude/worktrees/agent-x");
+        git(&main, &["worktree", "add", "-q", "--detach", wt.to_str().unwrap()]);
+
+        let err = ensure_toolchain(&wt, &Env::new()).unwrap_err().to_string();
+        let worktrees = main.join(".claude/worktrees").canonicalize().unwrap();
+        let main_parent = root.path().canonicalize().unwrap();
+        assert!(err.contains(&worktrees.display().to_string()), "{err}");
+        assert!(err.contains(&main_parent.display().to_string()), "{err}");
+        assert!(err.contains("llvm-mingw-20250114"), "{err}");
     }
 }
