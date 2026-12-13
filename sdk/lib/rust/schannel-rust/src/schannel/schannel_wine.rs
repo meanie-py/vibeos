@@ -50,6 +50,159 @@ static mut config_enabled_protocols: DWORD = 0;
 
 static mut config_default_disabled_protocols: DWORD = 0;
 
+/// `L"..."` as a NUL-terminated UTF-16 array, at compile time (ASCII only).
+const fn wide<const N: usize>(s: &[u8; N]) -> [u16; N] {
+    let mut out = [0u16; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = s[i] as u16;
+        i += 1;
+    }
+    out
+}
+
+struct ProtocolConfigKey {
+    key_name: [WCHAR; 20],
+    prot_client_flag: DWORD,
+    /// If no config is present, enable the protocol.
+    enabled: BOOL,
+    /// Disable if the caller asks for the default protocol set.
+    disabled_by_default: BOOL,
+}
+
+const fn key20(s: &[u8; 8]) -> [WCHAR; 20] {
+    let w = wide(s);
+    let mut out = [0u16; 20];
+    let mut i = 0;
+    while i < 8 {
+        out[i] = w[i];
+        i += 1;
+    }
+    out
+}
+
+/// Hand-ported: the bought `read_config` lost a different sealed fact from this table on
+/// each of two samples (recall of the famous body), so it was skipped and written here
+/// against the C, line for line.
+unsafe fn read_config() {
+    static mut config_read: BOOL = FALSE;
+    static protocol_config_key_name: [WCHAR; 70] =
+        wide(b"SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\0");
+    static clientW: [WCHAR; 8] = wide(b"\\Client\0");
+    static enabledW: [WCHAR; 8] = wide(b"enabled\0");
+    static disabledbydefaultW: [WCHAR; 18] = wide(b"DisabledByDefault\0");
+    static protocol_config_keys: [ProtocolConfigKey; 5] = [
+        // NOTE: TRUE, TRUE on Windows
+        ProtocolConfigKey { key_name: key20(b"SSL 2.0\0"), prot_client_flag: SP_PROT_SSL2_CLIENT as DWORD, enabled: FALSE, disabled_by_default: TRUE },
+        ProtocolConfigKey { key_name: key20(b"SSL 3.0\0"), prot_client_flag: SP_PROT_SSL3_CLIENT as DWORD, enabled: TRUE, disabled_by_default: FALSE },
+        ProtocolConfigKey { key_name: key20(b"TLS 1.0\0"), prot_client_flag: SP_PROT_TLS1_0_CLIENT as DWORD, enabled: TRUE, disabled_by_default: FALSE },
+        // NOTE: not enabled by default on Windows
+        ProtocolConfigKey { key_name: key20(b"TLS 1.1\0"), prot_client_flag: SP_PROT_TLS1_1_CLIENT as DWORD, enabled: TRUE, disabled_by_default: FALSE },
+        // NOTE: not enabled by default on Windows
+        ProtocolConfigKey { key_name: key20(b"TLS 1.2\0"), prot_client_flag: SP_PROT_TLS1_2_CLIENT as DWORD, enabled: TRUE, disabled_by_default: FALSE },
+    ];
+
+    let mut enabled: DWORD = 0;
+    let mut default_disabled: DWORD = 0;
+    let mut protocols_key: HKEY = core::ptr::null_mut();
+    let mut key: HKEY = core::ptr::null_mut();
+    let mut subkey_name: [WCHAR; 64] = [0; 64];
+
+    // No need for thread safety
+    if config_read != 0 {
+        return;
+    }
+
+    let mut res: DWORD = RegOpenKeyExW(
+        HKEY_LOCAL_MACHINE,
+        protocol_config_key_name.as_ptr(),
+        0,
+        KEY_READ as REGSAM,
+        &mut protocols_key,
+    ) as DWORD;
+    if res == ERROR_SUCCESS as DWORD {
+        let mut type_: DWORD = 0;
+        let mut size: DWORD;
+        let mut value: DWORD = 0;
+
+        for k in protocol_config_keys.iter() {
+            lstrcpyW(subkey_name.as_mut_ptr(), k.key_name.as_ptr());
+            lstrcatW(subkey_name.as_mut_ptr(), clientW.as_ptr());
+            res = RegOpenKeyExW(protocols_key, subkey_name.as_ptr(), 0, KEY_READ as REGSAM, &mut key)
+                as DWORD;
+            if res != ERROR_SUCCESS as DWORD {
+                if k.enabled != 0 {
+                    enabled |= k.prot_client_flag;
+                }
+                if k.disabled_by_default != 0 {
+                    default_disabled |= k.prot_client_flag;
+                }
+                continue;
+            }
+
+            size = core::mem::size_of::<DWORD>() as DWORD;
+            res = RegQueryValueExW(
+                key,
+                enabledW.as_ptr(),
+                core::ptr::null_mut(),
+                &mut type_,
+                &mut value as *mut DWORD as *mut BYTE,
+                &mut size,
+            ) as DWORD;
+            if res == ERROR_SUCCESS as DWORD {
+                if type_ == REG_DWORD as DWORD && value != 0 {
+                    enabled |= k.prot_client_flag;
+                }
+            } else if k.enabled != 0 {
+                enabled |= k.prot_client_flag;
+            }
+
+            size = core::mem::size_of::<DWORD>() as DWORD;
+            res = RegQueryValueExW(
+                key,
+                disabledbydefaultW.as_ptr(),
+                core::ptr::null_mut(),
+                &mut type_,
+                &mut value as *mut DWORD as *mut BYTE,
+                &mut size,
+            ) as DWORD;
+            if res == ERROR_SUCCESS as DWORD {
+                if type_ != REG_DWORD as DWORD || value != 0 {
+                    default_disabled |= k.prot_client_flag;
+                }
+            } else if k.disabled_by_default != 0 {
+                default_disabled |= k.prot_client_flag;
+            }
+
+            RegCloseKey(key);
+        }
+    } else {
+        // No config, enable all known protocols.
+        for k in protocol_config_keys.iter() {
+            if k.enabled != 0 {
+                enabled |= k.prot_client_flag;
+            }
+            if k.disabled_by_default != 0 {
+                default_disabled |= k.prot_client_flag;
+            }
+        }
+    }
+
+    // As in the C: closed even when the open failed. The C passes its uninitialised HKEY
+    // there; ours is null, which advapi32 rejects with ERROR_INVALID_HANDLE.
+    RegCloseKey(protocols_key);
+
+    config_enabled_protocols = enabled & schan_imp_enabled_protocols();
+    config_default_disabled_protocols = default_disabled;
+    config_read = TRUE;
+
+    TRACE!(
+        "enabled %x, disabled by default %x\n",
+        config_enabled_protocols,
+        config_default_disabled_protocols
+    );
+}
+
 #[no_mangle]
 pub static mut schanTableA: SecurityFunctionTableA = unsafe {
     _SECURITY_FUNCTION_TABLE_A {

@@ -560,27 +560,11 @@ pub unsafe extern "C" fn SECUR32_addProvider(
     );
     (*ret).lib = core::ptr::null_mut();
 
-    if !fnTableA.is_null() || !fnTableW.is_null() {
-        (*ret).moduleName = if !moduleName.is_null() {
-            SECUR32_strdupW(moduleName)
-        } else {
-            core::ptr::null_mut()
-        };
-        _makeFnTableA(
-            core::ptr::addr_of_mut!((*ret).fnTableA),
-            fnTableA,
-            fnTableW,
-        );
-        _makeFnTableW(
-            core::ptr::addr_of_mut!((*ret).fnTableW),
-            fnTableA,
-            fnTableW,
-        );
-        (*ret).loaded = moduleName.is_null() as BOOL;
-    } else {
-        (*ret).moduleName = SECUR32_strdupW(moduleName);
-        (*ret).loaded = FALSE;
-    }
+    // Under __REACTOS__ the C compiles only this arm: the fnTableA/fnTableW branch sits in
+    // `#ifndef __REACTOS__` (the bought body had taken the dead one).
+    let _ = (fnTableA, fnTableW);
+    (*ret).moduleName = SECUR32_strdupW(moduleName);
+    (*ret).loaded = FALSE;
 
     LeaveCriticalSection(core::ptr::addr_of_mut!(cs));
     return ret;
