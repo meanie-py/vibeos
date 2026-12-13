@@ -46,8 +46,9 @@ pub use crate::{ERR, FIXME, TRACE, WARN};
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+// UNIMPLEMENTED prints under DBG=1 like debug.h, so it forwards rather than vanishing.
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::WINE_UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -324,7 +325,9 @@ pub const E_OUTOFMEMORY: HRESULT = -2147024882; // clang-evaluated, C HRESULT (d
 pub const FALSE: BOOL = 0; // clang-evaluated, C BOOL (minwindef.h)
 pub const FOURCC_LIST: DWORD = 0x5453494c; // clang-evaluated, C DWORD (mmsystem.h)
 pub const FOURCC_RIFF: DWORD = 0x46464952; // clang-evaluated, C DWORD (mmsystem.h)
-pub const HKEY_CLASSES_ROOT: HKEY = 0x80000000usize as HKEY; // winreg.h
+// sdk/include/psdk/winreg.h:10: ((HKEY)(LONG_PTR)(LONG)0x80000000) -- the LONG cast sign-extends,
+// so 64-bit targets see 0xFFFFFFFF80000000 (the value advapi32 matches as a predefined key).
+pub const HKEY_CLASSES_ROOT: HKEY = 0x8000_0000u32 as i32 as isize as HKEY;
 pub const ICERR_BADHANDLE: ::core::ffi::c_int = -8; // clang-evaluated, C int
 pub const ICERR_BADPARAM: ::core::ffi::c_int = -6; // clang-evaluated, C int
 pub const ICERR_BADSIZE: ::core::ffi::c_int = -7; // clang-evaluated, C int

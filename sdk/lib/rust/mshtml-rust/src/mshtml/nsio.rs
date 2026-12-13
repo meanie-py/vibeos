@@ -2130,7 +2130,7 @@ unsafe extern "C" fn get_uri_string(This: *mut nsWineURI, prop: Uri_PROPERTY, re
     let mut val: BSTR = core::ptr::null_mut();
     let mut hres: HRESULT;
 
-    if !ensure_uri(This) != 0 {
+    if ensure_uri(This) == 0 {
         return NS_ERROR_UNEXPECTED;
     }
 

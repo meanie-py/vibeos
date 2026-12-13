@@ -446,8 +446,8 @@ pub unsafe extern "system" fn AVIStreamRelease(pstream: PAVISTREAM) -> ULONG {
 #[no_mangle]
 pub unsafe extern "system" fn AVIStreamCreate(
     ppavi: *mut PAVISTREAM,
-    lParam1: LPARAM,
-    lParam2: LPARAM,
+    lParam1: LONG,
+    lParam2: LONG,
     pclsidHandler: LPCLSID,
 ) -> HRESULT {
     let mut hr: HRESULT;
@@ -472,7 +472,9 @@ pub unsafe extern "system" fn AVIStreamCreate(
         return hr;
     }
 
-    hr = IAVIStream_Create(*ppavi, lParam1, lParam2);
+    // api.c:464 takes LONGs and hands them to IAVIStream::Create's LPARAMs: C's implicit
+    // conversion sign-extends on 64-bit, so the cast must too (`as` from i32 does).
+    hr = IAVIStream_Create(*ppavi, lParam1 as LPARAM, lParam2 as LPARAM);
     if hr < (0) as HRESULT {
         IAVIStream_Release(*ppavi);
         *ppavi = core::ptr::null_mut();
