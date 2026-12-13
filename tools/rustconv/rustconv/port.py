@@ -7828,7 +7828,74 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """
     workspace = REPO / "sdk" / "lib" / "rust"
     _ensure_integrated(stem)
+    prelude = _crate_dir(load_state(stem)) / "src" / "prelude.rs"
+    # A callee inside a prelude `macro_rules!` body is a use like any other, but rustc sees it
+    # only where a module INVOKES the macro -- and `port macros` (which writes the SDK macro
+    # block) runs after resolve in the chain. The probe asks rustc about every such callee
+    # for the whole run, so it reaches the same passes as any unresolved name.
+    probed = prelude_resolve.macro_probe_names(prelude)
+    with _probe_written(prelude, set(probed)):
+        left = _stage_resolve_rounds(stem, max_passes, workspace)
+    # What a macro body still calls and nothing declared is LISTED and recorded -- never
+    # forward-declared from a guess -- and OWED when a module invokes that macro (it is a
+    # compile error there). A never-invoked macro's callee (35 preludes carry a lowered
+    # `va_start!` -> `__builtin_va_start`, which no DLL exports) is listed, not owed:
+    # re-running resolve cannot fix it, and an owed stage nobody can clear is noise.
+    calls = prelude_resolve.macro_body_calls(prelude.read_text(errors="replace"))
+    invoked = prelude_resolve.invoked_macros(prelude.parent)
+    left &= set(calls)
+    owed = sorted(n for n in left if calls[n] & invoked)
+    dead = sorted(n for n in left if not calls[n] & invoked)
+    state = load_state(stem)
+    if state["stages"] and state["stages"][-1].get("stage") == "resolve":
+        state["stages"][-1]["macro_unresolved"] = owed
+        state["stages"][-1]["macro_unresolved_uninvoked"] = dead
+        _save_state(state)
+    if owed:
+        print(
+            f"resolve: OWED -- {len(owed)} name(s) a prelude macro body calls that no import "
+            "library export + header prototype (nor the tree) declares; hand-declare them from "
+            f"the header, then re-run resolve: "
+            + ", ".join(f"{n} ({'/'.join(sorted(calls[n]))}!)" for n in owed)
+        )
+    if dead:
+        print(
+            f"resolve: {len(dead)} name(s) only never-invoked prelude macros call, declared "
+            "nowhere (drop the macro, or declare them before invoking it): "
+            + ", ".join(f"{n} ({'/'.join(sorted(calls[n]))}!)" for n in dead)
+        )
+
+
+@contextlib.contextmanager
+def _probe_written(prelude: Path, names: set[str]):
+    """The macro-body probe in the prelude for the duration, and never after: a `timeout`
+    (SIGTERM) skips a bare `finally`, and a cmd resolve killed at 40 min left the probe's
+    `use self::__builtin_va_start as _;` lines -- E0432 in every later check. SIGTERM/SIGHUP
+    become SystemExit while it is written, so the cleanup runs."""
+    import signal
+
+    def _exit(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        for s in old:
+            signal.signal(s, _exit)
+    except ValueError:  # not the main thread: cannot install handlers; finally still covers
+        old = {}
+    prelude_resolve.write_probe(prelude, names)
+    try:
+        yield
+    finally:
+        prelude_resolve.clear_probe(prelude)
+        for s, h in old.items():
+            signal.signal(s, h)
+
+
+def _stage_resolve_rounds(stem: str, max_passes: int, workspace: Path) -> set[str]:
+    """stage_resolve's rounds; returns what is still unresolved after the last one."""
     seen: set[str] = set()
+    left: set[str] = set()
     # Each round can uncover only the NEXT catch-all arm (the earlier one hid it), so a
     # long switch needs several; the loop stops as soon as a round uncovers nothing new.
     for _round in range(8):
@@ -7844,9 +7911,10 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
             state, prelude_resolve._visible_value_names(workspace, state["crate"])
         )
         if not left or left <= seen:
-            return
+            return left
         seen |= left
         print(f"resolve: another round for what the last one uncovered: {', '.join(sorted(left))}")
+    return left
 
 
 def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None = None) -> None:
@@ -8399,7 +8467,8 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         if why.startswith(("ABI disagreement", "mixed", "signature disagreement"))
     }
     abi_split |= id_aliases & seen_names
-    found |= _resolve_externs(state, prelude, (set(res.undefined) | abi_split) - found)
+    unjustified: set[str] = set()
+    found |= _resolve_externs(state, prelude, (set(res.undefined) | abi_split) - found, unjustified)
     res.undefined = [n for n in res.undefined if n not in found]
     res.conflicting = {k: v for k, v in res.conflicting.items() if k not in found}
     res.copied = copied
@@ -8422,6 +8491,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         pending=res.pending,
         undefined=res.undefined,
         conflicting=sorted(res.conflicting),
+        unjustified_externs=sorted(unjustified),
     )
     if siblings:
         print(f"resolve: {len(siblings)} name(s) imported from the module's own translations")
@@ -8610,7 +8680,9 @@ def _target_links(state: dict) -> set[str] | None:
     return prelude_resolve.linked_libraries(REPO / module_dir, REPO)
 
 
-def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
+def _resolve_externs(
+    state: dict, prelude: Path, names: set[str], unjustified: set[str] | None = None
+) -> set[str]:
     """Functions the module's C calls and no Rust declares, two ways, both exact:
 
     * `#define InstallFat12BootCode InstallFatBootCode` -- an object-like macro naming a
@@ -8636,7 +8708,8 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
     # texta.rs defines TextCompareA, and an `extern` for it (kept by the merge below on
     # every later run) collided with the sibling `use` (E0255).
     defined = _crate_defined_fns(modules_dir)
-    names = (set(names) | prelude_resolve.existing_externs(prelude)) - declared - defined
+    had = prelude_resolve.existing_externs(prelude) - declared - defined
+    names = (set(names) | had) - declared - defined
     sigs: dict[str, tuple[str, str, str]] = {}
     module_dir = REPO / state["module_dir"]
     files = _module_sources(module_dir)
@@ -8813,6 +8886,21 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
             + "; ".join(failed)
             + " -- the prelude's extern block is left as it was"
         )
+    # An extern this block HAD, that the crate still names and this run could not justify,
+    # is never dropped in silence: avifil32 went from clean to E0425 when a re-run deleted
+    # `avifil32_DllGetClassObject` (defined by the module's own widl objects, which the export
+    # check did not then count). It goes, loudly, and the caller records it as owed.
+    lost = had - set(sigs) - set(sdk_alias.values())
+    if lost:
+        lost &= prelude_resolve.crate_names(_crate_dir(state) / "src", exclude=prelude)
+    if lost:
+        print(
+            f"resolve: OWED -- {len(lost)} extern(s) this block declared, the crate still uses, "
+            "and no import library, own C object or header prototype justifies now (dropped; "
+            f"build the module's objects or hand-declare): {', '.join(sorted(lost))}"
+        )
+        if unjustified is not None:
+            unjustified |= lost
     prelude_resolve.write_externs(prelude, prelude_resolve.render_externs(sigs))
     if sigs:
         print(f"resolve: {len(sigs)} extern/alias declaration(s): {', '.join(sorted(sigs))}")
@@ -9481,7 +9569,11 @@ def _keep_c_defined(state: dict) -> set[str]:
         path = REPO / tu
         if path.is_file():
             names |= c_functions(path.read_text(errors="replace"))
-    return names
+    if not state.get("module_dir"):
+        return names
+    return names | prelude_resolve.own_c_object_symbols(
+        REPO / state["module_dir"], REPO, {REPO / t for t in state.get("tus", [])}
+    )
 
 
 def _module_own_defines(state: dict) -> set[str]:
@@ -9884,6 +9976,25 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
         print(f"macros: SDK macro {name} NOT lowered, hand-port it: {why}")
 
 
+def _undeclared_calls(prelude: Path) -> list[str]:
+    """Callees of the prelude's macro bodies no crate source defines by name: resolve's to
+    declare, so the ledger owes it a run (owed_stages). Over-approximate on purpose (a name a
+    glob provides is listed too); the resolve run that follows is $0 and decides."""
+    invoked = prelude_resolve.invoked_macros(prelude.parent)
+    names = sorted(
+        n
+        for n, macros in prelude_resolve.macro_probe_names(prelude, with_island=True).items()
+        if macros & invoked
+    )
+    if names:
+        print(
+            f"macros: the prelude's macros call {len(names)} name(s) no crate source "
+            f"declares -- `port resolve` is owed: {', '.join(names[:12])}"
+            + (" ..." if len(names) > 12 else "")
+        )
+    return names
+
+
 def _without_token_pasting(macros: dict) -> tuple[dict, list[str]]:
     """Drop every macro that pastes with `##`, and every macro that reaches one.
 
@@ -10073,7 +10184,7 @@ def _stage_macros(
         print(f"macros: token-pasting (##), hand-port above the block: {', '.join(pasting)}")
     if not macros:
         print("macros: nothing to port")
-        _record(state, "macros", started, ported=0, usd=0.0)
+        _record(state, "macros", started, ported=0, usd=0.0, body_calls=_undeclared_calls(prelude))
         return
     # Banked PER ITEM (by its definition, the prompt rules and the thinking mode), so a
     # macro added later buys only itself rather than re-buying the whole set.
@@ -10150,7 +10261,15 @@ def _stage_macros(
         local_macros.render_items(ported, macros),
     )
     changed = local_macros.write_block(prelude, local_macros.render_block(items))
-    _record(state, "macros", started, ported=len(ported), usd=round(usd, 4), changed=changed)
+    _record(
+        state,
+        "macros",
+        started,
+        ported=len(ported),
+        usd=round(usd, 4),
+        changed=changed,
+        body_calls=_undeclared_calls(prelude),
+    )
     print(f"macros: {len(ported)} in the prelude; run `port integrate {stem}` to fix call sites")
 
 
@@ -11485,6 +11604,19 @@ def stage_status(stem: str) -> None:
     by_stage = ", ".join(f"{k} ${v:.2f}" for k, v in sorted(usd.items()))
     print(f"spent ${sum(usd.values()):.2f} ({by_stage or 'nothing'})")
     owed = owed_stages(state)
+    resolves = [s for s in state["stages"] if s["stage"] == "resolve"]
+    if resolves and resolves[-1].get("unjustified_externs"):
+        print(
+            "owed: externs the crate uses that resolve dropped as unjustified (build the "
+            "module's C objects, or hand-declare from the header): "
+            + ", ".join(resolves[-1]["unjustified_externs"])
+        )
+    if resolves and resolves[-1].get("macro_unresolved"):
+        print(
+            "owed by hand: prelude macro bodies call names resolve could not declare "
+            f"(hand-declare from the header, then `port resolve {stem}`): "
+            + ", ".join(resolves[-1]["macro_unresolved"])
+        )
     if owed:
         print(f"next, in order ($0): {', '.join(f'port {s} {stem}' for s in owed)}")
 
@@ -11505,11 +11637,23 @@ def owed_stages(state: dict) -> list[str]:
     owed: list[str] = []
     if state.get("cpp_tus") and "cppapp" not in last:
         owed.append("cppapp")
-    if "translate" not in last:
-        return owed
-    for prev, stage in itertools.pairwise(_AFTER_TRANSLATE):
-        if (owed and owed[-1] == prev) or last.get(stage, -1) < last[prev]:
-            owed.append(stage)
+    if "translate" in last:
+        for prev, stage in itertools.pairwise(_AFTER_TRANSLATE):
+            if (owed and owed[-1] == prev) or last.get(stage, -1) < last[prev]:
+                owed.append(stage)
+    # The chain ends at macros, whose lowered bodies can CALL functions nothing declares
+    # (midimap's strcmpW! -> wcscmp): resolve is owed again until a run after it is clean.
+    # A hand-ported module (no translate) owes it too.
+    stages = state.get("stages", [])
+    if "resolve" not in owed:
+        if "macros" in last and last["macros"] > last.get("resolve", -1):
+            if stages[last["macros"]].get("body_calls"):
+                owed.append("resolve")
+        elif "resolve" in last and (
+            stages[last["resolve"]].get("macro_unresolved")
+            or stages[last["resolve"]].get("unjustified_externs")
+        ):
+            owed.append("resolve")
     return owed
 
 
