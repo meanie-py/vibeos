@@ -282,8 +282,7 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
             .as_str()
             .ok_or("supervisor did not return a path")?;
         let body = (|| -> Result<Value> {
-            let config: Value = serde_json::from_slice(&fs::read(supervisor)?)?;
-            let rc=host.call("build_locked",json!({"capture_errors":true,"artifact_env":{"VIBEOS_ARTIFACT_SUPERVISOR":supervisor,"VIBEOS_ARTIFACT_TOOL":repo.join("tools/build-infra"),"VIBEOS_ARTIFACT_TOOLCHAIN_ID":config["toolchain_key"]}}))?;
+            let rc=host.call("build_locked",json!({"capture_errors":true,"artifact_env":{"VIBEOS_ARTIFACT_SUPERVISOR":supervisor,"VIBEOS_ARTIFACT_TOOL":repo.join("tools/build-infra")}}))?;
             if let Some(error) = rc["error"].as_str() {
                 return Err(error.to_owned().into());
             }

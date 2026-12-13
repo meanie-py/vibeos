@@ -966,9 +966,20 @@ def count_halting_errors(diagnostics: Sequence[Mapping[str, Any]]) -> int:
     accepts it: setuplib went 546 -> 16 on a pass whose only fault was three
     `no rules expected .` expansions. These must not rise either.
     """
-    return sum(
-        1 for d in diagnostics if is_error_diagnostic(d) and not (d.get("code") or {}).get("code")
-    )
+    return sum(1 for d in diagnostics if _is_halting(d))
+
+
+# Uncoded, but reported by CONST EVAL, which runs only after type checking succeeds: such an
+# error hides nothing, it is what a pass that clears the type errors UNCOVERS. vbscript's
+# global_props stores nine string addresses in a UINT_PTR field (`&raw const vbCr as
+# UINT_PTR`); pass 1 took 739 -> 68 and was reverted as "0 -> 27 halting".
+_POST_TYPECK_UNCODED = ("during const eval",)
+
+
+def _is_halting(d: Mapping[str, Any]) -> bool:
+    if not is_error_diagnostic(d) or (d.get("code") or {}).get("code"):
+        return False
+    return not any(m in d.get("message", "") for m in _POST_TYPECK_UNCODED)
 
 
 def halting_summaries(diagnostics: Sequence[Mapping[str, Any]], limit: int = 5) -> list[str]:
@@ -976,7 +987,7 @@ def halting_summaries(diagnostics: Sequence[Mapping[str, Any]], limit: int = 5) 
     pass names what it broke instead of only how many."""
     out = []
     for d in diagnostics:
-        if not is_error_diagnostic(d) or (d.get("code") or {}).get("code"):
+        if not _is_halting(d):
             continue
         span = next((sp for sp in d.get("spans") or [] if sp.get("is_primary")), None)
         where = f"{span['file_name']}:{span['line_start']}: " if span else ""
@@ -3102,13 +3113,20 @@ def _integer_handle_is_null_rule(
     """E0599 `no method named is_null found for type u64`: a handle C declares as an
     INTEGER. wine/vulkan.h makes every non-dispatchable Vulkan handle (VkPipeline,
     VkBuffer, ..) `uint64_t` on every target, and the model tested them like pointers;
-    C's `!pipeline` / `pipeline == VK_NULL_HANDLE` is a compare with 0."""
+    C's `!pipeline` / `pipeline == VK_NULL_HANDLE` is a compare with 0.
+
+    A CHARACTER width (u8/u16/i8/i16) is refused: no handle is that narrow, so `.is_null()`
+    there means the model dereferenced a string pointer -- vbscript's
+    `(*V_BSTR(v)).is_null()` for C's `!V_BSTR(v)`. Rewriting it to `== 0` compiles and turns
+    the NULL test into an empty-string test (an empty regexp submatch then reported
+    E_OUTOFMEMORY); left red, the deref is fixed where it was made."""
     if (diagnostic.get("code") or {}).get("code") != "E0599":
         return [], [], False
-    if not re.match(
-        r"no method named `is_null` found for type `[iu](?:8|16|32|64|size)`",
+    m = re.match(
+        r"no method named `is_null` found for type `[iu](8|16|32|64|size)`",
         str(diagnostic.get("message") or ""),
-    ):
+    )
+    if not m:
         return [], [], False
     got = _primary_bytes(diagnostic, load)
     if got is None:
@@ -3117,6 +3135,10 @@ def _integer_handle_is_null_rule(
     call = re.compile(rb"\s*\(\s*\)").match(masked, end)
     if data[start:end] != b"is_null" or call is None or masked[start - 1 : start] != b".":
         return [], [], False
+    if m.group(1) in ("8", "16"):
+        line = data.count(b"\n", 0, start) + 1
+        reason = "is_null on a character-width integer: a dereferenced string, not a handle"
+        return [], [Skipped(RULE_OBJECT_DEREF, reason, file_name, line)], True
     recv = _receiver_start(masked, start - 1)
     if recv is None:
         return [], [], False
@@ -8747,6 +8769,57 @@ def _infer_constant_cast(
     )
 
 
+def _constant_expression_value(text: str, constants: Mapping[str, int]) -> int | None:
+    """The value of `text` when it is integer arithmetic over KNOWN constants and literals
+    only (`INT_MAX / 100`, `(A | B) << 2`), else None. C semantics: `/` and `%` truncate
+    toward zero. Anything else (a call, a field, a cast, an unknown name) is not proven."""
+    import ast
+
+    src = re.sub(r"\b(0[xX][0-9a-fA-F_]+|\d[\d_]*)(?:[iu](?:8|16|32|64|size))?\b", r"\1", text)
+    try:
+        tree = ast.parse(src, mode="eval")
+    except SyntaxError:
+        return None
+    if not any(isinstance(n, ast.Name) for n in ast.walk(tree)):
+        return None  # a bare literal is not a NAMED constant; other rules own it
+
+    def ev(n: ast.AST) -> int:
+        if isinstance(n, ast.Expression):
+            return ev(n.body)
+        if isinstance(n, ast.Constant) and type(n.value) is int:
+            return n.value
+        if isinstance(n, ast.Name) and n.id in constants:
+            return constants[n.id]
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd, ast.Invert)):
+            v = ev(n.operand)
+            return -v if isinstance(n.op, ast.USub) else (~v if isinstance(n.op, ast.Invert) else v)
+        if isinstance(n, ast.BinOp):
+            a, b = ev(n.left), ev(n.right)
+            if isinstance(n.op, (ast.Div, ast.FloorDiv, ast.Mod)):
+                if b == 0:
+                    raise ValueError
+                q = abs(a) // abs(b) * (1 if (a >= 0) == (b >= 0) else -1)
+                return a - q * b if isinstance(n.op, ast.Mod) else q
+            ops = {
+                ast.Add: a + b,
+                ast.Sub: a - b,
+                ast.Mult: a * b,
+                ast.BitOr: a | b,
+                ast.BitAnd: a & b,
+                ast.BitXor: a ^ b,
+            }
+            if type(n.op) in ops:
+                return ops[type(n.op)]
+            if isinstance(n.op, (ast.LShift, ast.RShift)) and 0 <= b < 64:
+                return a << b if isinstance(n.op, ast.LShift) else a >> b
+        raise ValueError
+
+    try:
+        return ev(tree)
+    except (ValueError, RecursionError):
+        return None
+
+
 def _constant_operand_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -8781,6 +8854,15 @@ def _constant_operand_rule(
         if baked is not None:
             name = baked.group(1)
         value = ctx.constants.get(name)
+        is_expr = False
+        if value is None and baked is None:
+            # rustc blames the narrowest disagreeing operand, which can be a constant
+            # EXPRESSION: vbscript's lexer `sign * e + exp > INT_MAX / 100` flagged all of
+            # `INT_MAX / 100` (u32, bindgen's type for the #define) against the i32 side. Left
+            # unclaimed, the comparison rule promoted the SIGNED side to u32, so every negative
+            # exponent (`56.789e-2`) read as huge and the literal was rejected at runtime.
+            value = _constant_expression_value(name, ctx.constants)
+            is_expr = value is not None
         bounds = _int_range(expected, ctx.width)
         if value is None or bounds is None or not bounds[0] <= value <= bounds[1]:
             continue
@@ -8804,7 +8886,7 @@ def _constant_operand_rule(
                 # A 64-bit or pointer-sized want is usually a width-varying alias (WPARAM is
                 # u64 on amd64, u32 on i386): `as _` lets each target's context say, where
                 # `as u64` broke every i386 `wParam == (VK_ESCAPE as u64)`.
-                replacement=f"({name} as {target})",
+                replacement=f"(({name}) as {target})" if is_expr else f"({name} as {target})",
                 rule=RULE_CONST_OPERAND,
                 authority=(
                     f"`{name}` is the constant {value}, which `{expected}` holds exactly; C "
