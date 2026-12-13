@@ -5,7 +5,7 @@ spec2def(framedyn.dll framedyn.spec ADD_IMPORTLIB)
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
 add_library(framedyn_shims OBJECT
-    main.c
+    # main.c  # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/main.rs)
     # chstring.cpp  # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/chstring_cpp_h.rs)
     # provider.cpp  # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/provider_cpp_h.rs)
     rust_cohab_stub.cpp

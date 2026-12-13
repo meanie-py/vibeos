@@ -23,6 +23,7 @@ pub mod framedyn {
     pub mod provider_cpp_h;
     pub mod provider_h_h;
     pub mod chstring_cpp_h;
+    pub mod main; // hand-ported: dll/win32/framedyn/main.c (DllMain)
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
