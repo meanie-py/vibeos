@@ -336,6 +336,11 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         );
     }
     let fail = t["fail_marker"].as_str().unwrap_or("*** BUGCHECK");
+    // `launch_drain_secs` is how long THIS payload takes once it starts. Several payloads on
+    // one boot run one after another in the guest, in an order the tests do not share, so a
+    // payload may start only after the others have run: its budget also covers theirs
+    // (`cobooted_drain_secs`). Counted from boot alone, vdmprobe failed for finishing after
+    // appstorm32's 31-minute sweep (20261213-071932-3Y1zKu) though its marker was there.
     let mut out = s(a, "boot_output").to_owned();
     let observation = json!({"prefix":t["shot_prefix"],"artifact_dir":a["artifact_dir"]});
     let mut observer = Observer {
@@ -347,7 +352,7 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if !out.contains(marker) {
         let result = drain(
             h,
-            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"callback_clock":a["callback_clock"]}),
+            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)? + number(a,"cobooted_drain_secs",0.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"callback_clock":a["callback_clock"]}),
             Some(&mut observer),
         )?;
         out = s(&result, "output").into();
@@ -988,6 +993,22 @@ mod tests {
         let out=drain(&mut host,&json!({"callback_clock":true,"marker":"DONE","fail_marker":"*** BUGCHECK","budget_secs":7200.}),None).unwrap();
         assert_eq!(out["reason"], "fail");
         assert_eq!(host.reads, 1);
+    }
+    #[test]
+    fn a_payload_booted_with_others_waits_for_their_runs_too() {
+        let spec = json!({"test":{"launch_marker":"[LATE] done","launch_drain_secs":5.}});
+        // The marker comes after 8 s of another payload's output: past its own 5 s.
+        let mut chunks = vec!["[OTHER] working\n"; 8];
+        chunks.push("[LATE] done\n");
+        let run = |cobooted: f64| {
+            let mut host = Script::new(1., &chunks);
+            let a = json!({"spec":spec,"arch":"amd64","name":"late","boot_output":"",
+                           "artifact_dir":"/nonexistent","callback_clock":true,
+                           "cobooted_drain_secs":cobooted});
+            launch(Path::new("."), &mut host, &a)
+        };
+        assert!(run(0.).is_err(), "alone, its own budget runs out first");
+        assert_eq!(run(30.).unwrap()["status"], "pass");
     }
     #[test]
     fn a_bugcheck_after_the_pass_marker_fails_the_payload() {
