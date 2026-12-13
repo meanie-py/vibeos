@@ -196,6 +196,7 @@ pub mod generated_manifests_fresh;
 pub mod winetest_pairs_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
+pub mod cell_spec_enforced;
 pub mod external_tools;
 pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
@@ -293,6 +294,11 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // a NEW line is a module added outside a cargo cell; new ports aim for cargo from the
         // start (`tools/codegen cargo-cell --convert <target>`). Deferred: reads build-<arch>.
         Box::new(cmake_linked_modules::CmakeLinkedModules),
+        // A cargo cell whose module has a non-empty .spec links through it (`.spec2def`), so
+        // an export the body lost fails at link (win32u's flip dropped all 681 syscall stubs,
+        // 2026-12-12). A cell without one is a finding unless EXEMPT names how its exports
+        // are checked. Baseline EMPTY.
+        Box::new(cell_spec_enforced::CellSpecEnforced),
         // atl_rust's CAtlList::GetNext returns the element's SLOT; casting it instead of
         // dereferencing compiles for a list of pointers and reads list-node memory as the object
         // (mmc_new, 2026-10-17). Baseline is EMPTY.
