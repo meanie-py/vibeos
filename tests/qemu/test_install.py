@@ -148,7 +148,9 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
 def _target_args(disk: Path, boot: bool) -> list[str]:
     """The install disk on the chosen bus; `boot` makes it the firmware's first choice."""
     if _TARGET not in _TARGETS:
-        raise ValueError(f"VIBEOS_INSTALL_TARGET={_TARGET!r}: expected one of {', '.join(_TARGETS)}")
+        raise ValueError(
+            f"VIBEOS_INSTALL_TARGET={_TARGET!r}: expected one of {', '.join(_TARGETS)}"
+        )
     index = ",bootindex=0" if boot else ""
     drive = ["-drive", f"file={disk},format=qcow2,if=none,id=inst"]
     if _TARGET == "nvme":

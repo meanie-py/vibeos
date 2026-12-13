@@ -60,9 +60,7 @@ def install_smoke(args, repo: Path) -> int:
         )
         return run.finalize(repo)
     env = dict(os.environ)
-    env.update(
-        VIBEOS_INSTALL_TARGET=target, VIBEOS_INSTALL_INPUT=inp, VIBEOS_INSTALL_MEMORY=memory
-    )
+    env.update(VIBEOS_INSTALL_TARGET=target, VIBEOS_INSTALL_INPUT=inp, VIBEOS_INSTALL_MEMORY=memory)
     if smp > 0:
         env["VIBEOS_QEMU_SMP"] = str(smp)
     cmd = [
