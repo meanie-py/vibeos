@@ -77,10 +77,13 @@ is a lead.
      two scanner false-positive classes: `/* */` comments counted as calls (fixed,
      c54b8c13baa) and the C read through its `#ifndef __REACTOS__` (Wine) arm (mpr,
      regedit) -- still owed: c_polarity should take the `__REACTOS__` arm.
-  3a. rapps' pinning rework (upstream 7772194f8f2) was MISSED by the Phase 4 review queue,
-     which lists no `.cpp`: C++ apps translate to `*_cpp_h.rs`, and the queue's C->Rust map
-     evidently does not follow them. OWED: re-run the Phase 4 C diff over cppapp modules
-     (rapps, mspaint, rshell, ...) -- any upstream change there landed only in dead C.
+  3a. ~~C++ apps missing from the drift queue~~ DONE (2026-12-13, 3cbb5a3f202):
+     `tools/flipped_upstream_drift.py` now takes the `.rs` a flip comment names (cppapp's
+     `*_cpp_h.rs`). That surfaced rapps' pinning (ported, af730424724) and netshell's
+     CompareIDs fix (ported, 266b626ed1c); mmc_new's 12 feature commits predate its Rust.
+     OWED: 36 rows still `?` -- mostly sdk/lib/rtl `.c` (a different mapping gap) plus
+     shell32's CMenuBand.cpp (menuband-rust crate) and recyclebin_generic.cpp (split over
+     several `.rs`); those dated by cmake can hide drift the same way.
   4. Mid-body dropped prints (18 d3dx9 rows, below); scan_guid_values class fix; the
      crate-repair glob-mask guard; resolve slowness.
   5. difftest/modrun suites for the five DX modules.
