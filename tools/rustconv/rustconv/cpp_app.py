@@ -1577,6 +1577,22 @@ def h_path(h: Hierarchy, frm: ClassModel, to: ClassModel) -> str:
     return ""
 
 
+def _module_ancestors(h: Hierarchy, cls: ClassModel) -> list[ClassModel]:
+    """`cls`'s module bases at every depth, breadth-first in declaration order (direct
+    bases before their own bases: the nearest definition wins, as C++ lookup finds it in an
+    unambiguous hierarchy)."""
+    out: list[ClassModel] = []
+    frontier = [b for _, b in h.module_bases(cls)]
+    while frontier:
+        nxt = []
+        for b in frontier:
+            if b is not cls and all(b is not o for o in out):
+                out.append(b)
+                nxt.extend(x for _, x in h.module_bases(b))
+        frontier = nxt
+    return out
+
+
 _IUNKNOWN_SLOTS = ("QueryInterface", "AddRef", "Release")
 
 
@@ -1685,7 +1701,10 @@ def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str =
             )
             continue
         if impl is None:
-            for _, b in h.module_bases(cls):
+            # Every module ancestor, nearest first: shdocvw's CMruPidlList inherits
+            # IMruDataList::InitData from CMruBase through CMruNode and CMruLongList, so a
+            # direct-bases-only search refused a slot C++ name lookup finds three levels up.
+            for b in _module_ancestors(h, cls):
                 impl = pick(b.methods, b)
                 if impl is not None:
                     owner = b
@@ -2601,6 +2620,23 @@ def _render_exe_module_glue(cls: ClassModel, model: ModuleModel) -> str:
     return "\n".join(lines)
 
 
+def _object_macro_literal(name: str, cls: ClassModel) -> str:
+    """`DECLARE_WND_CLASS_EX(NSCBANDCLASSNAME, ..)` (shdocvw's CNSCBand): the macro args are
+    kept as written, so a class name spelled through an object-like `#define` in the class's
+    own header resolves to the wide literal it names. Anything else comes back unchanged."""
+    ident = name.strip()
+    if not re.fullmatch(r"[A-Za-z_]\w*", ident) or ident in ("NULL",):
+        return name
+    p = _REPO / cls.file
+    text = p.read_text("latin-1") if p.is_file() else ""
+    m = re.search(
+        rf'^[ \t]*#[ \t]*define[ \t]+{re.escape(ident)}[ \t]+(L"(?:[^"\\\n]|\\.)*")[ \t]*$',
+        text,
+        re.M,
+    )
+    return m.group(1) if m else name
+
+
 def _wnd_class_info(cls: ClassModel) -> list[str]:
     """DECLARE_WND_CLASS_EX(name, style, bkgnd) / DECLARE_WND_CLASS(name) as a static."""
     args = cls.wnd_class
@@ -2611,6 +2647,7 @@ def _wnd_class_info(cls: ClassModel) -> list[str]:
         bkgnd = args[2] if len(args) > 2 else "COLOR_WINDOW"
     else:
         name, style, bkgnd = f'L"ATL:{n}"', "CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS", "COLOR_WINDOW"
+    name = _object_macro_literal(name, cls)
     m = re.fullmatch(r'L"((?:[^"\\]|\\.)*)"', name.strip())
     if m is None:
         if name.strip() not in ("NULL", "0"):

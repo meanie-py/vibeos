@@ -2169,3 +2169,35 @@ def test_an_aggregatable_creator_class_lowers_to_the_aggregating_creator():
     )
     with pytest.raises(cpp_app.CppAppError, match="DECLARE_ONLY_AGGREGATABLE"):
         cpp_app.lower_creator_class(rust.replace("CBandSite", "COnly"), model)
+
+
+def test_module_ancestors_reach_a_method_three_bases_up():
+    """shdocvw's CMruPidlList : CMruNode : CMruLongList : CMruBase, where CMruBase defines
+    IMruDataList::InitData: the slot search walks every module ancestor, nearest first."""
+    classes = {}
+    prev = None
+    for name in ("CMruBase", "CMruLongList", "CMruNode", "CMruPidlList"):
+        c = ClassModel(name, name, "class", "mrulist.cpp", polymorphic=True)
+        if prev is not None:
+            c.bases = [Base(prev, "public")]
+        classes[name] = c
+        prev = name
+    m = ModuleModel()
+    m.classes.update(classes)
+    h = cpp_app.Hierarchy(m)
+    got = [c.name for c in cpp_app._module_ancestors(h, classes["CMruPidlList"])]
+    assert got == ["CMruNode", "CMruLongList", "CMruBase"]
+    assert cpp_app.h_path(h, classes["CMruPidlList"], classes["CMruBase"]) == (
+        "__base0.__base0.__base0."
+    )
+
+
+def test_wnd_class_name_through_an_object_like_define(tmp_path, monkeypatch):
+    """shdocvw's `DECLARE_WND_CLASS_EX(NSCBANDCLASSNAME, 0, COLOR_3DFACE)` with
+    `#define NSCBANDCLASSNAME L"..."` in the class's own header."""
+    (tmp_path / "CNSCBand.h").write_text('#define NSCBANDCLASSNAME L"ReactOS NSC"\n')
+    monkeypatch.setattr(cpp_app, "_REPO", tmp_path)
+    c = ClassModel("CNSCBand", "CNSCBand", "class", "CNSCBand.h")
+    assert cpp_app._object_macro_literal("NSCBANDCLASSNAME", c) == 'L"ReactOS NSC"'
+    assert cpp_app._object_macro_literal("NULL", c) == "NULL"
+    assert cpp_app._object_macro_literal("UNDEFINED_NAME", c) == "UNDEFINED_NAME"

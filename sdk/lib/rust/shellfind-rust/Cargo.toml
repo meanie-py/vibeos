@@ -1,0 +1,17 @@
+# shellfind-rust — see src/lib.rs for the module map.
+[package]
+name = "shellfind-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "shellfind_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }
+ntdll-sys = { path = "../ntdll-sys" }
+win32macros-rust = { path = "../win32macros-rust" }
+atlclasses-rust = { path = "../atlclasses-rust", features = ["com", "variant"] }

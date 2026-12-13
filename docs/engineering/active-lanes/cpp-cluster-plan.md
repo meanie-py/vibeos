@@ -260,6 +260,39 @@ CStringA object. `check` then flagged three more in the shipped Rust: two `!BOOL
 array passed by value into variadic ConPrintf (`rapps /?`). Bring-up method that worked:
 `llvm-symbolizer-18 --obj=<exe> <RIP>` on the serial dump, then `atl_rust::win::trace` probes.
 
+## browseui + shellfind + shdocvw C++ (branch `browseui-cpp`, prepared 2026-12-13, $0)
+
+Three stems, one per OBJECT target (the shlwapi_autocomp pattern), all `--usermode`:
+`browseui` (target `browseui_shims`, 26 .cpp + dllinstall.c), `shellfind` (target
+`shellfind`), `shdocvw_sublib` (target `shdocvw_sublib`; its own crate so it never touches
+iedlls's `shdocvw-rust`, which ports the two .c files). derive/scaffold/island done for all
+three; `port cppapp` done only for shdocvw_sublib (233 fns to buy, 41 at $0).
+
+- **Blocker, browseui + shellfind: ATL connection points.** `IConnectionPointContainerImpl<T>`
+  and `IConnectionPointImpl<T, const IID*, CComDynamicUnkArray>` (CShellBrowser via
+  newatlinterfaces.h's `MyIConnectionPointImpl`, CFindFolder) have no atl_rust layout: cppapp
+  refuses shellfind ("external template base ... has no Rust layout") and cpp_model refuses
+  browseui first (a `&DIID_X` template argument is "neither a type nor a value"). Owed: an
+  `atl_rust::com` connection-point port (container + point + the dynamic sink array) that
+  cppapp lays out as an external base, and cpp_model taking a declaration template argument.
+  Both are $0; then `port cppapp browseui` / `shellfind` and the dry-runs.
+- **shellbars: reuse, do not re-buy.** browseui's TUs hold no shellbars bodies (precomp.h
+  only includes the headers); its object map names CBandSite/CBandSiteMenu/CISFBand, and
+  shellbrowser calls `CBaseBar_CreateInstance` and `SHEnumClassesOfCategories`. shellbars-rust
+  exports all five (`RSHELL_*_CreateInstance`, unmangled `CBaseBar_CreateInstance`, the
+  stdcall `SHEnumClassesOfCategories`), loads resources via `GetModuleHandleW(L"browseui.dll")`
+  and window instances via `__ImageBase`, so it is module-agnostic: link it into browseui-cargo
+  as `engine:shellbars_rust` (rshell's recipe) and route those three object-map rows to the
+  exports through thin creators (BandSiteMenu/ISFBand are NOT_AGGREGATABLE: refuse an outer).
+  Owed, tooling: cppapp has no "class implemented by another crate" row for an object map; it
+  will render `creator::<CBandSite>` for a class with no bodies here. Same for CSearchBar /
+  CFindFolder (shellfind-rust must export creators). Owed, runtime: atl_rust's module lock
+  count is per staticlib, so browseui's DllCanUnloadNow will not see live shellbars objects
+  (menuband's `MenuBandRustModuleLock` pattern fixes it).
+- Estimate (Haiku): `rustconv estimate` floor $0.16 + $0.01 + $0.04; calibrated on shellbars
+  (132 fns bought for $0.166, 5.5x its floor) at ~$0.00125/fn: browseui ~910 paid fns ~$1.15,
+  shellfind ~115 ~$0.15, shdocvw_sublib 233 ~$0.30. Cap: $2.50 for all three.
+
 ## Queue after rapps
 
 **First: shlwapi's C++ tail** (handed over by smp-bringup 2026-11-29; its notes are in
