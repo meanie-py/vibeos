@@ -35,6 +35,20 @@ The manifest key is a LABEL — the name of the C construct that was sent for tr
                     loosen.
   tchar_macro       `_tmain` is a TCHAR macro; the tree ships `wmain`. Same for
                     `_tWinMain` → `wWinMain`.
+  cpp_method        `port cppapp` banks each C++ method under a SYNTHETIC label,
+                    `Class__method` (`audio_membuffer__read__body`, `audio_format____ctor_0`,
+                    `X____dtor__body`), and `assemble` moves the body into `impl Class` as
+                    `fn method`. Matched as `Class::method` against an index of methods
+                    by their impl's self type, never by bare name: `__ctor_0` is defined in
+                    hundreds of impls, so a bare match says nothing about THIS class.
+  cpp_free_method   A `Class__method` label whose class never became a Rust type ships as the
+                    free fn `Class_method` (fontext's `CFontExtModule_Init`). Exact
+                    spelling, defined fns only. An operator overload's `op_index_2` maps to
+                    the same `Index` trait as `op_index`.
+  varargs_macro     A variadic can also ship as a `macro_rules!` of the same name (fltmc's
+                    `LoadAndPrintString`), which is no `fn` at all.
+  superseded        An unresolved label that a NEWER run of the same unit banked again: the
+                    later purchase replaced it, and is itself reported if it is missing.
   allowlist         A reviewed exception with a written reason (see ALLOW_PATH). The one
                     standing entry is oleaut32's `interface_variant_size`: the C declares
                     it under `#else` and `interface_user_size` under `#ifdef __REACTOS__`,
@@ -89,6 +103,12 @@ _RE_BARE_IDENT = re.compile(r"^[A-Za-z_]\w*$")
 
 # Manifest keys that are pipeline bookkeeping, never a translated function.
 _NON_FN_KEYS = frozenset({"preamble"})
+# `translate` keeps a stitch it refused as `<stem>.stitch-rejected.rs`, for inspection. It is
+# the whole assembled FILE, every body of which is banked on its own beside it.
+_STITCH_REJECTED = ".stitch-rejected"
+# `impl<..> [Trait for] Type<..> {` -- the header up to its brace, masked input only.
+_RE_IMPL = re.compile(r"\bimpl\b")
+_RE_MACRO_RULES = re.compile(r"\bmacro_rules!\s*(?P<name>[A-Za-z_]\w*)")
 
 ALLOW_PATH = Path(__file__).resolve().parent.parent / "bank_audit_allow.toml"
 
@@ -140,7 +160,7 @@ class DirReport:
 
 def _is_bookkeeping(key: str) -> bool:
     """Manifest/legacy names that never denote a translated function."""
-    return key.startswith("__") or key in _NON_FN_KEYS
+    return key.startswith("__") or key in _NON_FN_KEYS or key.endswith(_STITCH_REJECTED)
 
 
 def _has_body(masked: str, after_name: int) -> bool:
@@ -180,6 +200,116 @@ def declared_names(path: Path) -> set[str]:
         return set()
     masked = mask_code(text)
     return {m.group("name") for m in _RE_FN.finditer(masked) if _has_body(masked, m.end("name"))}
+
+
+def _impl_self_type(header: str) -> str | None:
+    """`impl<T> Trait<U> for a::Foo<T>` -> `Foo`: the last path segment, generics dropped."""
+    ty = _impl_self_type_generic(header)
+    return ty[0] if ty else None
+
+
+def _impl_self_type_generic(header: str) -> tuple[str, bool] | None:
+    """(`Foo`, whether `Foo` takes generic arguments) for an impl header."""
+    header = header.strip()
+    after_for = header.split(" for ", 1)[-1] if " for " in f" {header} " else header
+    generic = bool(re.search(r"[A-Za-z_]\w*\s*<", re.sub(r"^\s*<[^{]*?>\s*", "", after_for)))
+    depth, flat = 0, []
+    for c in header:  # drop every <...> group, nested ones included
+        if c == "<":
+            depth += 1
+        elif c == ">":
+            depth = max(0, depth - 1)
+        elif not depth:
+            flat.append(c)
+    words = "".join(flat).split()
+    if "for" in words:
+        words = words[words.index("for") + 1 :]
+    if not words:
+        return None
+    m = re.search(r"([A-Za-z_]\w*)\s*$", words[0])
+    return (m.group(1), generic) if m else None
+
+
+def impl_methods(masked: str) -> set[str]:
+    """`Type::method` for every method DEFINED inside an `impl` block of one masked file.
+
+    The index `cpp_method` resolves against. Keyed by the impl's self type because a C++
+    method's banked label names its class, and the bare method name is worthless as
+    evidence: `__ctor_0`, `__dtor__body` and `OnPaint` are defined in hundreds of impls.
+    """
+    out: set[str] = set()
+    for m in _RE_IMPL.finditer(masked):
+        # The header runs to the first `{` outside <..>; a `;` first means no block.
+        i, angle = m.end(), 0
+        while i < len(masked):
+            c = masked[i]
+            if c == "<":
+                angle += 1
+            elif c == ">" and angle:
+                angle -= 1
+            elif not angle and c in "{;":
+                break
+            i += 1
+        if i >= len(masked) or masked[i] != "{":
+            continue
+        got = _impl_self_type_generic(masked[m.end() : i])
+        if not got:
+            continue
+        ty, generic = got
+        if generic:
+            out.add(f"{ty}<>")  # marks a template: its instances bank as `Ty_Arg__m`
+        depth, j = 0, i
+        while j < len(masked):
+            if masked[j] == "{":
+                depth += 1
+            elif masked[j] == "}":
+                depth -= 1
+                if not depth:
+                    break
+            j += 1
+        block = masked[i:j]
+        out |= {
+            f"{ty}::{f.group('name')}"
+            for f in _RE_FN.finditer(block)
+            if _has_body(block, f.end("name"))
+        }
+    return out
+
+
+@dataclass
+class TreeIndex:
+    """Everything the audit reads from the shipped tree, from ONE masked pass per file."""
+
+    fns: set[str] = field(default_factory=set)
+    macro_args: set[str] = field(default_factory=set)
+    methods: set[str] = field(default_factory=set)
+    macro_rules: set[str] = field(default_factory=set)
+    #: The self types of `methods`; `index_tree` fills it once (resolve asks per label).
+    impl_types: set[str] = field(default_factory=set)
+    #: The GENERIC ones among them (`impl<T> CicArray<T>`).
+    generic_types: set[str] = field(default_factory=set)
+
+
+def index_tree(rust_root: Path) -> TreeIndex:
+    """Mask each tree file once and index it for every rule (the audit masks ~10k files)."""
+    idx = TreeIndex()
+    sourced = set(source_files(rust_root, "*.rs"))
+    for path in rust_root.rglob("*.rs"):
+        try:
+            masked = mask_code(path.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        idx.fns |= {
+            m.group("name") for m in _RE_FN.finditer(masked) if _has_body(masked, m.end("name"))
+        }
+        if path in sourced:
+            idx.macro_args |= _macro_args_masked(masked)
+            idx.methods |= impl_methods(masked)
+            idx.macro_rules |= {m.group("name") for m in _RE_MACRO_RULES.finditer(masked)}
+    idx.generic_types = {m[:-2] for m in idx.methods if m.endswith("<>")}
+    idx.methods = {m for m in idx.methods if not m.endswith("<>")}
+    idx.impl_types = {m.split("::", 1)[0] for m in idx.methods}
+    return idx
 
 
 def tree_fn_names(rust_root: Path) -> set[str]:
@@ -291,7 +421,10 @@ def macro_arg_names(path: Path) -> set[str]:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return set()
-    masked = mask_code(text)
+    return _macro_args_masked(mask_code(text))
+
+
+def _macro_args_masked(masked: str) -> set[str]:
     found: set[str] = set()
     for m in _RE_MACRO_CALL.finditer(masked):
         depth, i = 1, m.end()
@@ -434,15 +567,130 @@ def _body_name_ok(name: str, tree: set[str], allow: dict[str, str]) -> bool:
     )
 
 
+def cpp_class(label: str, impl_types: set[str]) -> str | None:
+    """The class a `port cppapp` label names: the LONGEST `Cls` with `label == Cls__rest`
+    and an `impl Cls` in the tree. Longest, because a class name can itself hold `__` and
+    underscores (`audio_membuffer____ctor_0` splits after `audio_membuffer`)."""
+    best = None
+    for m in re.finditer(r"(?=__)", label):
+        cls = label[: m.start()]
+        if cls and label[m.start() + 2 :] and cls in impl_types:
+            best = cls
+    return best
+
+
+def cpp_template(label: str, generic_types: set[str]) -> tuple[str, str] | None:
+    """(`CicArray_CUIFMenuItem`, `CicArray`) for a label on a TEMPLATE INSTANCE.
+
+    cppapp names an instance `Tmpl_Arg` (`CicArray<CUIFMenuItem>` -> `CicArray_CUIFMenuItem`,
+    `CicIMCCLock<tagCANDIDATEINFO>` -> `CicIMCCLock_tagCANDIDATEINFO`), and the tree ships the
+    template ONCE as `impl<T> Tmpl<T>`. Only a GENERIC impl type may stand in for an instance:
+    a plain `Foo` would let `Foo_Bar__m` match a different class's `m`."""
+    for m in re.finditer(r"(?=__)", label):
+        inst = label[: m.start()]
+        if not inst or not label[m.start() + 2 :]:
+            continue
+        for u in re.finditer("_", inst):
+            if inst[: u.start()] in generic_types:
+                return inst, inst[: u.start()]
+    return None
+
+
+def cpp_method(label: str, cls: str, methods: set[str]) -> str | None:
+    """`audio_membuffer__read__body` -> `audio_membuffer::read__body`, if it ships.
+
+    The method is the label minus `Cls__`, as written or with the `__body` that a VIRTUAL
+    method's translated body carries (its plain name is the generated dispatcher)."""
+    return _cpp_lookup(label[len(cls) + 2 :], cls, methods)
+
+
+#: C++ members that ship as a Rust TRAIT method: `operator[]` as `Index`, and the
+#: destructor of a hand-written template (cicero's `impl<T> Drop for CicIMCCLock<T>`),
+#: which has no `__dtor__body` of its own because `drop` IS the body.
+_CPP_OPERATOR_TRAITS = {
+    "op_index": ("index", "index_mut"),
+    "__dtor__body": ("drop",),
+    "__dtor": ("drop",),
+}
+
+
+def _cpp_lookup(m: str, cls: str, methods: set[str]) -> str | None:
+    """`cls::m`, or `m__body` (a virtual's body behind its dispatcher), or `m` without
+    `__body` (a COM interface method IS its body), or an operator's trait method."""
+    # `op_index_2` is the second overload of `operator[]` (const / non-const): one trait.
+    op = re.sub(r"^(op_\w+?)_\d+$", r"\1", m)
+    cands = [m, f"{m}__body", *_CPP_OPERATOR_TRAITS.get(op, ())]
+    if m.endswith("__body"):
+        cands.append(m[: -len("__body")])
+    for cand in cands:
+        if f"{cls}::{cand}" in methods:
+            return f"{cls}::{cand}"
+    return None
+
+
+_RE_CPP_LABEL = re.compile(r"^([A-Z]\w*?[a-z0-9])__([A-Za-z]\w*)$")
+
+
+def cpp_free_method(label: str, tree: set[str]) -> str | None:
+    """`CFontExtModule__Init` -> `CFontExtModule_Init` (or `..._Init_body`), if it ships."""
+    m = _RE_CPP_LABEL.match(label)
+    if not m:
+        return None
+    for cand in (f"{m[1]}_{m[2]}", f"{m[1]}_{m[2]}_body"):
+        if cand in tree:
+            return cand
+    return None
+
+
+def _cpp_body_ok(name: str, cls: str, methods: set[str]) -> bool:
+    """A name a cppapp body defines: the synthetic `Cls__m` or the moved method `m`."""
+    if name.startswith(f"{cls}__"):
+        return cpp_method(name, cls, methods) is not None
+    return _cpp_lookup(name, cls, methods) is not None
+
+
 def resolve(
     fn: BankedFn,
     tree: set[str],
     allow: dict[str, str],
     macro_args: set[str] | None = None,
+    index: TreeIndex | None = None,
 ) -> Resolution:
     """Match one banked function against the tree, cheapest rule first."""
     if fn.name in tree:
         return Resolution(fn, fn.name, "direct")
+
+    # A `port cppapp` label. Only the class-qualified rules apply: the generic ones below
+    # would accept a bare `__ctor_0` body because SOME impl defines one.
+    cls = cpp_class(fn.name, index.impl_types) if index else None
+    tmpl = None if cls or not index else cpp_template(fn.name, index.generic_types)
+    if index and (cls or tmpl):
+        # A template instance resolves against the generic impl, under the instance label.
+        if cls:
+            owner, label = cls, fn.name
+        else:
+            assert tmpl is not None  # the branch condition: cls or tmpl
+            owner, label = tmpl[1], tmpl[1] + fn.name[len(tmpl[0]) :]
+        via = "cpp_method" if cls else "cpp_template"
+        hit = cpp_method(label, owner, index.methods)
+        if hit:
+            return Resolution(fn, hit, via)
+        body = declared_names(fn.path)
+        if body and all(
+            _cpp_body_ok(n.replace(tmpl[0], tmpl[1], 1) if tmpl else n, owner, index.methods)
+            for n in body
+        ):
+            return Resolution(fn, f"{owner}: {len(body)} body fn(s)", via)
+        if fn.name in allow:
+            return Resolution(fn, fn.name, "allowlist")
+        return Resolution(fn, None, "unresolved")
+
+    # A `Cls__m` label whose class never became a Rust type: the method shipped as the free
+    # function `Cls_m` (fontext's `CFontExtModule_Init`, called from DllMain with `this`).
+    # Exact spelling only, and only for a defined fn, so a stray substring can't satisfy it.
+    free = cpp_free_method(fn.name, tree)
+    if free:
+        return Resolution(fn, free, "cpp_free_method")
 
     # The key may be a macro or a stale label; the body holds what actually shipped.
     # Each declared name goes through the SAME rules, not a raw set test. A
@@ -461,6 +709,10 @@ def resolve(
         twins = varargs_twins(fn.name, tree)
         if twins:
             return Resolution(fn, twins[0], "varargs_twin")
+        # No fn can carry C varargs on stable Rust, but a macro can take any arity, and a
+        # call site of `Name(..)` in the C became `Name!(..)` (fltmc, prelude.rs).
+        if index and fn.name in index.macro_rules:
+            return Resolution(fn, f"{fn.name}!", "varargs_macro")
 
     for cand in tchar_variants(fn.name):
         if cand in tree:
@@ -496,8 +748,8 @@ def audit(
     """Audit every response dir under `responses_root` against the shipped tree."""
     if allow is None:
         allow = load_allowlist()
-    tree = tree_fn_names(rust_root)
-    macro_args = tree_macro_arg_names(rust_root)
+    index = index_tree(rust_root)
+    tree, macro_args = index.fns, index.macro_args
 
     reports = []
     for resp_dir in sorted(p for p in responses_root.iterdir() if p.is_dir()):
@@ -508,9 +760,69 @@ def audit(
         fns = complete + [fn for fn in truncated_fns(resp_dir) if fn.name not in done]
         if not fns:
             continue
-        resolutions = [resolve(fn, tree, allow, macro_args) for fn in fns]
+        resolutions = [resolve(fn, tree, allow, macro_args, index) for fn in fns]
         reports.append(DirReport(resp_dir.name, len(fns), resolutions))
-    return reports
+    return supersede(reports)
+
+
+def supersede(reports: list[DirReport]) -> list[DirReport]:
+    """An unresolved label that a LATER run of the same unit banked again is superseded.
+
+    A unit re-run (a fixed lowering, a reject retried in a fresh run) re-banks its labels in
+    a new timestamped dir, and the later purchase is the one that was integrated -- or, if it
+    was not, the one reported. Counting the earlier copy too reported one missing function
+    once per run. Only run archives qualify (their names order by time), and only a complete
+    later copy (`.rs`, not a `.partial`) can supersede.
+    """
+    later: dict[str, dict[str, str]] = {}  # unit -> fn name -> newest dir banking it
+    for rep in sorted(reports, key=lambda r: r.name):
+        if not _RE_RUN_ARCHIVE.match(rep.name):
+            continue
+        unit = later.setdefault(bank_module(rep.name), {})
+        for res in rep.resolutions:
+            if not res.fn.truncated:
+                unit[res.fn.name] = rep.name
+
+    def newer(name: str, unit: dict[str, str], than: str) -> str | None:
+        """The later run that re-banked `name` -- as itself, or renumbered as an
+        overload: mspaint's first run banked `Bezier`, and once cppapp numbered C++
+        overloads the next run banked `Bezier__0` and `Bezier__1` instead."""
+        if unit.get(name, than) > than:
+            return unit[name]
+        renumbered = [d for n, d in unit.items() if re.fullmatch(rf"{re.escape(name)}__\d+", n)]
+        return max(renumbered) if renumbered and max(renumbered) > than else None
+
+    out, gone = [], set()  # gone: (unit, name) superseded in a run archive
+    for rep in reports:
+        if not _RE_RUN_ARCHIVE.match(rep.name):
+            out.append(rep)
+            continue
+        unit = later.get(bank_module(rep.name), {})
+        resolutions = []
+        for res in rep.resolutions:
+            by = None if res.integrated else newer(res.fn.name, unit, rep.name)
+            if by:
+                gone.add((bank_module(rep.name), res.fn.name))
+                res = Resolution(res.fn, by, "superseded")
+            resolutions.append(res)
+        out.append(DirReport(rep.name, rep.total, resolutions))
+    # The replay cache keeps every label it was ever asked for, so it still holds the
+    # superseded one; that copy is the SAME purchase as the run archive's, and goes with it.
+    return [
+        rep
+        if _RE_RUN_ARCHIVE.match(rep.name)
+        else DirReport(
+            rep.name,
+            rep.total,
+            [
+                Resolution(res.fn, "a later run", "superseded")
+                if not res.integrated and (bank_module(rep.name), res.fn.name) in gone
+                else res
+                for res in rep.resolutions
+            ],
+        )
+        for rep in out
+    ]
 
 
 #: A `RunArchive` dir — one `translate`/`submit` invocation, streamed as it was bought.
@@ -634,7 +946,7 @@ def redundancies(reports: list[DirReport]) -> tuple[list[Redundancy], list[str]]
         and rep.resolutions
         and all(
             res.integrated
-            and res.via != "allowlist"
+            and res.via not in ("allowlist", "superseded")
             and agree.get((rep.name, res.fn.name), False)
             and any(d in cache_dirs for d in where[res.fn.name])
             for res in rep.resolutions

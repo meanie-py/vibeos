@@ -281,7 +281,7 @@ unsafe extern "system" fn EnumFilters_Next(
 unsafe extern "system" fn EnumFilters_Skip(iface: *mut IEnumFilters, mut count: ULONG) -> HRESULT {
     let enum_filters: *mut enum_filters = impl_from_IEnumFilters(iface);
     TRACE!(
-        "enum_filters {:p}, count {}.\n",
+        "enum_filters %p, count %lu.\n",
         enum_filters,
         count
     );

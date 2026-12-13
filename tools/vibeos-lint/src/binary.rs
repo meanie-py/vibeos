@@ -2,6 +2,7 @@
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    cell::RefCell,
     collections::HashMap,
     fs::{self, File},
     io::{Read, Write},
@@ -93,6 +94,39 @@ pub struct BinaryContext {
     commands: Mutex<HashMap<String, Cached>>,
     digests: Mutex<HashMap<PathBuf, (Stamp, String)>>,
 }
+struct Extraction {
+    tool: PathBuf,
+    key: String,
+    snapshots: Vec<(PathBuf, PathBuf, Stamp)>,
+}
+
+thread_local! {
+    /// The extractions a findings memo's computation made on this thread (`BinaryContext::memo`).
+    static RECORDING: RefCell<Option<Vec<Value>>> = const { RefCell::new(None) };
+}
+
+/// The source identity of a rule's per-binary computation: the rule's own module plus what
+/// every rule shares (this file, `regexes.rs`, the crate lockfile). A rule calling into
+/// another module must add it (`memo_rules_cover_their_modules` enforces it).
+pub(crate) fn rule_identity(rule: &[(&str, &[u8])]) -> String {
+    let shared: [(&str, &[u8]); 3] = [
+        ("binary.rs", include_bytes!("binary.rs")),
+        ("regexes.rs", include_bytes!("regexes.rs")),
+        ("Cargo.lock", include_bytes!("../Cargo.lock")),
+    ];
+    let hashes: std::collections::BTreeMap<&str, String> = shared
+        .iter()
+        .chain(rule)
+        .map(|(name, bytes)| (*name, hex(bytes)))
+        .collect();
+    hex(json!(hashes).to_string())
+}
+
+/// `VIBEOS_LINT_FINDINGS_CACHE=0` recomputes every finding (the equivalence switch).
+pub fn findings_cache_enabled() -> bool {
+    std::env::var("VIBEOS_LINT_FINDINGS_CACHE").as_deref() != Ok("0")
+}
+
 #[derive(Debug, PartialEq, Eq, Clone)]
 struct Stamp {
     len: u64,
@@ -139,6 +173,27 @@ fn env_f64(name: &str, default: f64) -> f64 {
         .and_then(|v| v.parse::<f64>().ok())
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(default)
+}
+
+/// Findings records are small; drop those unused for `CACHE_DAYS` (a rule or build change
+/// leaves its old records behind).
+fn sweep_findings(dir: &Path) {
+    let max_age =
+        Duration::from_secs_f64(env_f64("VIBEOS_BINARY_CACHE_DAYS", CACHE_DAYS) * 86400.0);
+    let now = std::time::SystemTime::now();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .map(|m| now.duration_since(m).unwrap_or_default() > max_age)
+            .unwrap_or(false);
+        if old {
+            let _ = fs::remove_file(e.path());
+        }
+    }
 }
 
 /// Sweep at most hourly per cache (a `.swept` stamp), so a check's hundreds of lint
@@ -268,7 +323,9 @@ impl BinaryContext {
             .insert(resolved.clone(), (initial.clone(), d.clone()));
         Ok((resolved, initial, d))
     }
-    pub fn command(&self, program: &str, args: &[String]) -> Result<String, String> {
+    /// The content-addressed key of one extraction: the tool's bytes, its args, every input
+    /// file's content and the env. Shared by `command` and by findings-cache validation.
+    fn extraction(&self, program: &str, args: &[String]) -> Result<Extraction, String> {
         let tool =
             executable(program).ok_or_else(|| format!("cannot resolve executable: {program}"))?;
         // The cached value is the TOOL's stdout, so the key is the tool, its args, every
@@ -292,7 +349,7 @@ impl BinaryContext {
         for p in &inputs {
             let (resolved, s, d) = self.digest(p)?;
             identities.push(json!([p, resolved, d]));
-            snapshots.push((p, resolved, s));
+            snapshots.push((p.clone(), resolved, s));
         }
         let env: std::collections::BTreeMap<_, _> = std::env::vars()
             .filter(|(k, _)| {
@@ -312,6 +369,102 @@ impl BinaryContext {
             env
         ])
         .to_string());
+        Ok(Extraction {
+            tool,
+            key,
+            snapshots,
+        })
+    }
+    /// Memoize one binary's RAW findings for one rule (never baseline-filtered: baselines
+    /// and waivers apply after, on every run, so editing one needs no invalidation).
+    ///
+    /// A no-op build used to re-derive every finding from cached extractions: one amd64
+    /// binary lint decompressed, parsed and re-hashed 7.2 GB of disassembly text to reprint
+    /// unchanged findings (137 CPU-s and 355 s of a 447 s no-op build under load,
+    /// 2026-12-12).
+    ///
+    /// The record holds the result and every extraction `f` made, keyed by content (tool
+    /// bytes, args, input bytes, env: `extraction`). A hit requires each recorded
+    /// extraction to re-key identically, plus the same rule identity, root, arch and
+    /// `params`. Nothing is mtime-based. `f` must read ONLY through `self.command`, on the
+    /// calling thread (no rayon inside); a direct file read would go unrecorded.
+    pub fn memo(
+        &self,
+        rule: &str,
+        identity: &str,
+        params: &Value,
+        f: impl FnOnce() -> Result<Value, String>,
+    ) -> Result<Value, String> {
+        if !findings_cache_enabled() {
+            return f();
+        }
+        let dir = self.root.join(".cache/binary-facts-rust/findings-v1");
+        let name =
+            hex(json!(["findings-v1", rule, identity, self.root, self.arch, params]).to_string());
+        let path = dir.join(format!("{name}.json"));
+        let hit = fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .filter(|v| v["name"] == name.as_str())
+            .filter(|v| {
+                v["calls"].as_array().is_some_and(|calls| {
+                    calls.iter().all(|c| {
+                        let (Some(program), Some(args), Some(key)) =
+                            (c[0].as_str(), c[1].as_array(), c[2].as_str())
+                        else {
+                            return false;
+                        };
+                        let args: Option<Vec<String>> =
+                            args.iter().map(|a| a.as_str().map(str::to_owned)).collect();
+                        args.is_some_and(|args| {
+                            self.extraction(program, &args).is_ok_and(|e| e.key == key)
+                        })
+                    })
+                })
+            });
+        if let Some(v) = hit {
+            if let Ok(f) = File::options().write(true).open(&path) {
+                let _ = f.set_modified(std::time::SystemTime::now()); // eviction by last use
+            }
+            return Ok(v["value"].clone());
+        }
+        let outer = RECORDING.with(|r| r.borrow_mut().replace(Vec::new()));
+        if outer.is_some() {
+            return Err(format!("nested findings memo for {rule}"));
+        }
+        let result = f();
+        let calls = RECORDING
+            .with(|r| r.borrow_mut().take())
+            .unwrap_or_default();
+        let value = result?;
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        static SWEPT: std::sync::Once = std::sync::Once::new();
+        SWEPT.call_once(|| sweep_findings(&dir));
+        let tmp = dir.join(format!(
+            ".{name}.{}.{:?}.tmp",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        fs::write(
+            &tmp,
+            json!({"name": name, "rule": rule, "calls": calls, "value": value}).to_string(),
+        )
+        .map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+        Ok(value)
+    }
+    pub fn command(&self, program: &str, args: &[String]) -> Result<String, String> {
+        let Extraction {
+            tool,
+            key,
+            snapshots,
+        } = self.extraction(program, args)?;
+        // A findings memo running on this thread depends on this extraction.
+        RECORDING.with(|r| {
+            if let Some(calls) = r.borrow_mut().as_mut() {
+                calls.push(json!([program, args, key]));
+            }
+        });
         let cell = self
             .commands
             .lock()
@@ -590,6 +743,101 @@ mod tests {
         fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
         (root, ctx, tool)
     }
+    /// A findings memo reruns its computation exactly when something it read changed: an
+    /// input's bytes (even with the old mtime), the tool's bytes, the params or the rule
+    /// identity. Otherwise a fresh process gets the recorded value without running it.
+    #[test]
+    fn findings_memo_reruns_on_any_recorded_input_change() {
+        let (root, ctx, tool) = fixture();
+        let binary = root.join("memo.exe");
+        fs::write(&binary, "bad").unwrap();
+        let args = vec![binary.to_string_lossy().into_owned()];
+        let runs = std::cell::Cell::new(0);
+        let scan = |c: &BinaryContext, identity: &str, params: Value| {
+            c.memo("test_rule", identity, &params, || {
+                runs.set(runs.get() + 1);
+                Ok(json!(c.command(tool.to_str().unwrap(), &args)?))
+            })
+            .unwrap()
+        };
+        let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
+        let p = json!({"path": binary});
+        assert_eq!(scan(&ctx, "id1", p.clone()), "bad");
+        assert_eq!(scan(&fresh(), "id1", p.clone()), "bad");
+        assert_eq!(runs.get(), 1, "an unchanged input must not rerun");
+
+        // Same length and mtime, different bytes: content keys it, not mtime.
+        let old = fs::metadata(&binary).unwrap().modified().unwrap();
+        fs::write(&binary, "nop").unwrap();
+        File::options()
+            .write(true)
+            .open(&binary)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(old))
+            .unwrap();
+        assert_eq!(scan(&fresh(), "id1", p.clone()), "nop");
+        assert_eq!(runs.get(), 2);
+
+        let script = fs::read_to_string(&tool).unwrap();
+        fs::write(&tool, format!("{script}# v2\n")).unwrap();
+        assert_eq!(scan(&fresh(), "id1", p.clone()), "nop");
+        assert_eq!(runs.get(), 3, "a changed tool must rerun");
+
+        scan(&fresh(), "id2", p.clone());
+        assert_eq!(runs.get(), 4, "a changed rule identity must rerun");
+        scan(&fresh(), "id2", json!({"path": binary, "explain": true}));
+        assert_eq!(runs.get(), 5, "changed params must rerun");
+        scan(&fresh(), "id2", p.clone());
+        assert_eq!(runs.get(), 5);
+    }
+
+    #[test]
+    fn a_failed_scan_is_not_memoized_and_memos_do_not_nest() {
+        let (root, ctx, _) = fixture();
+        let p = json!({"path": root.join("x")});
+        assert!(ctx.memo("t", "id", &p, || Err("boom".into())).is_err());
+        let runs = std::cell::Cell::new(0);
+        let v = ctx.memo("t", "id", &p, || {
+            runs.set(runs.get() + 1);
+            Ok(json!(1))
+        });
+        assert_eq!(v.unwrap(), json!(1));
+        assert_eq!(
+            runs.get(),
+            1,
+            "the failure must not have been recorded as a result"
+        );
+        let nested = ctx.memo("outer", "id", &p, || {
+            ctx.memo("inner", "id", &p, || Ok(json!(0)))
+        });
+        assert!(nested.unwrap_err().contains("nested"));
+    }
+
+    /// The memoized rules' identity is their own module plus `binary.rs`, `regexes.rs` and
+    /// the lockfile. A rule that starts calling another crate module must add it there.
+    #[test]
+    fn memo_rules_cover_their_modules() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for rule in ["simple", "flex", "ud2"] {
+            let text = fs::read_to_string(src.join(format!("binary/{rule}.rs"))).unwrap();
+            let code = text.split("#[cfg(test)]").next().unwrap();
+            for (at, _) in code.match_indices("crate::") {
+                let module: String = code[at + 7..]
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                assert!(
+                    ["binary", "regexes"].contains(&module.as_str()),
+                    "binary/{rule}.rs reaches crate::{module}, which its memo identity omits"
+                );
+            }
+            assert!(
+                !code.contains("super::"),
+                "binary/{rule}.rs reaches a sibling via super::"
+            );
+        }
+    }
+
     #[test]
     fn content_cache_revalidates_bytes_and_tools() {
         let (root, ctx, tool) = fixture();

@@ -74,8 +74,22 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
     if at < 3 {
         return Err(Error::new("invalid cargo environment"));
     }
+    // The cargo edge's broker ticket (host-jobs.cmake VIBEOS_EDGE_LAUNCHER) sits between
+    // the env and cargo: `<repo>/.cache/host-jobs/host-jobs --kind edge --`. Not cell data.
+    let env_end = match run.get(at.saturating_sub(4)..at) {
+        Some([prog, kind, edge, dashes])
+            if at >= 7
+                && prog.ends_with("/host-jobs")
+                && kind == "--kind"
+                && edge == "edge"
+                && dashes == "--" =>
+        {
+            at - 4
+        }
+        _ => at,
+    };
     let mut env = BTreeMap::new();
-    for arg in &run[3..at] {
+    for arg in &run[3..env_end] {
         let (k, v) = arg
             .split_once('=')
             .ok_or_else(|| Error::new(format!("invalid cargo env {arg}")))?;

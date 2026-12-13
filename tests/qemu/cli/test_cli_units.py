@@ -3232,7 +3232,10 @@ def test_canon_ensure_toolchain_missing(tmp_path, monkeypatch):
     repo = tmp_path / "vibeos"
     repo.mkdir()
     monkeypatch.setenv("VIBEOS_ROOT", str(tmp_path))
-    assert canon_mod.ensure_toolchain(repo) is False
+    # Fails loudly naming the directories it searched (not a bare False the caller rewords).
+    with pytest.raises(Exception, match="no llvm-mingw toolchain") as exc:
+        canon_mod.ensure_toolchain(repo)
+    assert str(tmp_path.resolve()) in str(exc.value)
 
 
 # --- gate: parallel driver retry/verdict logic (no QEMU) -------------------

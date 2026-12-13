@@ -1262,6 +1262,24 @@ C's `BOOL`. msgina's dialog procs and advapi32's crypt callbacks had the same sh
 and signature. Guard: lint rule `fnptr_abi_transmute`
 (tools/vibeos-lint/src/rules/fnptr_abi_transmute.rs, baseline empty).
 
+### A `GetProcAddress` result typed `extern "C"` calls a WINAPI export as cdecl
+**Symptom.** i386 and WoW64 only. The 32-bit program loses or garbles what the call produced,
+or later returns to a wild address with an empty-looking stack (`eip=00000000`, `ebp=0`). The
+amd64 build of the same Rust is fine. dxdiag's System page showed no manufacturer, model or
+BIOS on the i386 kernel, and 32-bit dxdiag died at `eip=0` under amd64 WoW64.
+**Cause.** The other direction from the entry above: a function looked up by name and
+transmuted into `Option<unsafe extern "C" fn(..)>`, while the C's pointer type says `WINAPI`
+or `NTAPI`. udmihelp's `GetSystemFirmwareTable` (the SMBIOS read behind dxdiag and sysdm) did
+this. On i386 the stdcall callee pops its 16 bytes of arguments and the cdecl caller adjusts
+ESP again, so each call left ESP 16 bytes off. The first run of the guard found seven more
+in cmd, comctl32, msi, dxgi and iphlpapi.
+**Fix.** Copy the convention from the C typedef: WINAPI, NTAPI or STDAPI is `extern "system"`;
+CDECL, WINAPIV and DIAMONDAPI are `extern "C"`. Change the variable or struct-field type too,
+not only the transmute: comctl32's `fnIC` struct carried the wrong type in its fields.
+Guard: lint rule `scan_procaddr_cconv`
+(tools/vibeos-lint/src/rules/procaddr_cconv.rs). A lookup that is truly cdecl gets
+`// nolint: procaddr-cdecl (<why>)`.
+
 ### Pointer arithmetic strides the wrong unit (opaque stub, `PBYTE*`, extra star, cast-then-offset)
 Shared root: the cast and the `.add`/`.offset` happen in the wrong order, or on the wrong
 pointer type, and it compiles everywhere.
@@ -7993,6 +8011,50 @@ shell32's CDefaultContextMenu grind):
   picked the wide one for an ANSI field (a `*const i8` → `*const u16` cast ships ANSI read as
   UTF-16); and a helper typed `LPCSTR` that is really a width test on any pointer wants to be
   generic.
+
+### E0425 at a prelude `macro_rules!` line: a callee only a macro body names, declared by nobody
+
+**Symptom.** After `port macros`, `cargo check` fails with `cannot find function `wcscmp` in this
+scope` whose primary span is a PRELUDE line in the generated SDK-macro block (`strcmpW!`, lowered
+from wine/unicode.h), with the module's `strcmpW!(..)` as the expansion site. midimap (winedlls11)
+hand-wrote `extern "C" { wcscmp; wcscpy }` under a comment blaming `port resolve` for scanning
+"the TU bodies, not the macro bodies".
+
+**Cause.** Not the scan, and not the span: rustc reports the name (package = the crate that
+EXPANDED the macro, so it is that crate's) and `unresolved()` reads it by message text. It was
+ORDER. The chain is translate -> integrate -> resolve -> macros, and `port macros` writes macro
+bodies that call functions; nothing resolves after it (midimap's ledger: resolve 18:17, resolve
+18:18, macros 18:18:28, check, flip). A macro NO module invokes yet is invisible to rustc
+altogether, so even a later resolve could not see its callees.
+
+**Fix (automatic).** `port resolve` writes a transient probe for the duration of the run, one
+`use self::<callee> as _;` per callee of any prelude `macro_rules!` body (generated, local or hand)
+that no crate source defines by name; rustc answers `unresolved import `self::X`` for what the
+prelude cannot see, and those names take the same path as every other unresolved name (tree
+consensus gated on import-library exports, then the module's header prototype via c2rust with
+clang's i386 convention). An import, not `let _ = X;`: name resolution only, so a visible struct,
+generic fn or `static mut` costs no typeck error (the `unreachable pattern` catch-all detector
+needs an error-free crate). A callee nothing declares is never forward-declared: it is printed and
+recorded in state.json as `macro_unresolved` (an INVOKED macro's callee: `port status` shows resolve
+owed) or `macro_unresolved_uninvoked` (35 preludes carry a never-invoked lowered `va_start!` ->
+`__builtin_va_start`; listed, not owed, since no resolve run can fix it). `port macros` records the
+callees its macros leave undeclared as `body_calls`, which makes resolve owed after it.
+`unresolved()` also drops diagnostics from other packages: a path dependency that fails to build
+reports ITS missing names, and copying them into this prelude fixes nothing. The probe is removed
+even when resolve is killed (`timeout`'s SIGTERM skipped a bare `finally`; a cmd run left E0432
+lines behind).
+
+**Same family: an extern the module's OWN C objects define, deleted by a re-run.** avifil32's
+`avifil32_DllGetClassObject` is rpcproxy.h's DLLDATA_ROUTINES under `ENTRY_PREFIX`, defined in
+widl's generated `proxy.dlldata.c`, which stays C in the `<m>_shims` OBJECT library after the
+flip. Judged by import libraries alone, re-running resolve dropped its extern (clean -> E0425);
+actxprxy's widl `*_Remote*_Proxy` functions read as "conflicting" the same way. Now the shims'
+still-compiled sources count as an authority (`own_c_object_symbols`): each one's built object
+read with llvm-nm (macro-built names included; i386 `_x@12` undecorated), else its text, never a
+TU the module translated (a stale pre-flip object is not a definition). The extern keeps the
+header's signature and clang's convention. If nothing justifies an extern the block HAD and the
+crate still names (e.g. the shims objects are not built yet), it is dropped LOUDLY, recorded as
+`unjustified_externs`, and resolve stays owed in `port status`, never silently.
 
 ### A generator can only flag what its TYPE SOURCE can see `[§9.115]`
 
