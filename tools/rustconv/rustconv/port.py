@@ -4010,6 +4010,19 @@ def _com_vtbl_system_abi(name: str, text: str) -> str:
     return re.sub(r'\bextern\s+"C"(\s+fn\b)', r'extern "system"\1', text)
 
 
+def _macros_ran_since_integrate(stages: list[dict]) -> bool:
+    """A `macros` stage is recorded after the last `integrate` (or there is no integrate yet
+    and macros ran). Only meaningful with evidence of a gap, such as resolve's unresolved
+    cast-topped macros: replay legitimately runs macros -> integrate, and then nothing is left
+    unresolved for this to explain."""
+    names = [s.get("stage") for s in stages]
+    if "macros" not in names:
+        return False
+    last_macros = len(names) - 1 - names[::-1].index("macros")
+    last_integrate = len(names) - 1 - names[::-1].index("integrate") if "integrate" in names else -1
+    return last_macros > last_integrate
+
+
 def _require_macros(stem: str, allow: bool, stage: str, *, after: bool = False) -> None:
     """Refuse a later stage of a crate whose `port macros` never ran.
 
@@ -8223,10 +8236,15 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # ...which leaves them unresolved, in silence, if that stage never ran: jscript and
         # wininet sat at 729 E0425 for S_OK (`_HRESULT_TYPEDEF_(0)`) through three resolve
         # passes, and wininet's own strdupAtoW/ZALLOC with it, until `port macros` was run.
-        if cast_macros and not any(s.get("stage") == "macros" for s in state.get("stages", [])):
+        # "Ran" means ran over the integrated bodies: macros reads the crate, so a pass made
+        # before the first integrate saw no bodies, recorded "nothing to port", and satisfied a
+        # bare ever-ran test -- fleet9's six crates sat on their HRESULTs that way.
+        if cast_macros and not _macros_ran_since_integrate(state.get("stages", [])):
+            ran = any(s.get("stage") == "macros" for s in state.get("stages", []))
+            when = "has not run since the last integrate" if ran else "has never run"
             print(
-                f"resolve: {len(cast_macros)} name(s) are macros, and `port macros {stem}` has "
-                f"never run -- run it, then integrate: {', '.join(sorted(cast_macros)[:12])}"
+                f"resolve: {len(cast_macros)} name(s) are macros, and `port macros {stem}` "
+                f"{when} -- run it, then integrate: {', '.join(sorted(cast_macros)[:12])}"
                 + (" ..." if len(cast_macros) > 12 else "")
             )
         # Plus every enum member a C `case` label names (derive's SWITCH_CONST_ENUM_PREFIXED):
