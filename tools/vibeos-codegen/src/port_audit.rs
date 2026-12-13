@@ -428,6 +428,127 @@ pub fn excluded_targets(repo: &Path) -> BTreeSet<String> {
 /// live Support-library residue.
 const TEST_OBJECT_PREFIXES: &[&str] = &["modules/rostests/"];
 
+/// The row for C that compiles but ships in nothing: kept visible (each still wants a
+/// decision -- delete it, or keep it as an oracle) but out of every coverage total.
+pub const UNSHIPPED: &str = "Compiled, unshipped";
+const UNSHIPPED_KEY: &str = "\0unshipped";
+const UNSHIPPED_NOTE: &str =
+    "built, but no livecd/bootcd image links it (dead static libs, libs only tests link): delete, or keep as an oracle";
+
+/// The phony targets that ARE the product: everything an ISO carries is reachable from one.
+pub const SHIP_ROOTS: &[&str] = &["livecd", "bootcd"];
+
+/// Split a ninja path list on unescaped spaces, unescaping `$ `, `$:` and `$$`.
+fn ninja_words(s: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '$' => match chars.next() {
+                Some(n) => cur.push(n),
+                None => cur.push('$'),
+            },
+            ' ' => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// Every node of `build.ninja` a [`SHIP_ROOTS`] target reaches: an object file outside it
+/// is compiled into nothing that ships. A source being COMPILED is not the same as it being
+/// in the product: shell32's `evalcmd` static lib and sdk/lib/pathcch's `pathcch_static`
+/// (kernelbase's path.c) are built and linked by no shipped image, and dinput's
+/// `dinput_data_formats` only by two winetests -- all three read as live C and were queued
+/// to be bought.
+///
+/// Explicit and implicit inputs are followed everywhere. Order-only inputs are followed
+/// only out of phony and CUSTOM_COMMAND edges: that is how a cargo-linked module consumes
+/// its `<m>_shims` OBJECT library and the `engine:` static libs reactos-link replays (they
+/// sit after `||` on the reactos-link edge), and how an ISO's file list pulls its modules.
+/// A compile or ordinary link edge's order-only inputs are build ORDER (generated headers,
+/// `add_dependencies`), not content.
+pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, String> {
+    let text = std::fs::read_to_string(ninja).map_err(|e| format!("{}: {e}", ninja.display()))?;
+    // output -> (follow order-only?, explicit+implicit inputs, order-only inputs)
+    let mut edges: HashMap<String, usize> = HashMap::new();
+    let mut ins: Vec<(Vec<String>, Vec<String>, bool)> = vec![];
+    for line in text.lines() {
+        let Some(rest) = line.strip_prefix("build ") else {
+            continue;
+        };
+        // The first unescaped ':' ends the outputs.
+        let mut cut = None;
+        let b = rest.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'$' {
+                i += 2;
+                continue;
+            }
+            if b[i] == b':' {
+                cut = Some(i);
+                break;
+            }
+            i += 1;
+        }
+        let Some(cut) = cut else { continue };
+        let outs = ninja_words(&rest[..cut]);
+        let mut words = ninja_words(&rest[cut + 1..]).into_iter();
+        let rule = words.next().unwrap_or_default();
+        let (mut main, mut order, mut part) = (vec![], vec![], 0);
+        for w in words {
+            match w.as_str() {
+                "|" => part = 1,
+                "||" => part = 2,
+                "|@" => part = 3,
+                _ if part <= 1 => main.push(w),
+                _ if part == 2 => order.push(w),
+                _ => {}
+            }
+        }
+        let follow = rule == "phony" || rule == "CUSTOM_COMMAND";
+        ins.push((main, order, follow));
+        for o in outs {
+            if o != "|" {
+                edges.insert(o, ins.len() - 1);
+            }
+        }
+    }
+    let roots: Vec<&str> = SHIP_ROOTS
+        .iter()
+        .copied()
+        .filter(|r| edges.contains_key(*r))
+        .collect();
+    if roots.is_empty() {
+        return Err(format!(
+            "{} has none of the shipped roots {SHIP_ROOTS:?}, so nothing can be called shipped\n  \
+             fix: ./vibeos-cli build --arch <arch> (a full configure writes them)",
+            ninja.display()
+        ));
+    }
+    let mut seen: std::collections::HashSet<String> = roots.iter().map(|r| r.to_string()).collect();
+    let mut todo: Vec<String> = seen.iter().cloned().collect();
+    while let Some(n) = todo.pop() {
+        let Some(&e) = edges.get(&n) else { continue };
+        let (main, order, follow) = &ins[e];
+        for d in main.iter().chain(order.iter().filter(|_| *follow)) {
+            if seen.insert(d.clone()) {
+                todo.push(d.clone());
+            }
+        }
+    }
+    Ok(seen)
+}
+
 /// Repo-relative sources with a compile edge, per arch. HARD FAILS on a missing or stale
 /// graph, and reads only THIS worktree's build dirs (never a sibling's).
 pub fn compiled_sources(
@@ -441,86 +562,11 @@ pub fn compiled_sources(
     Ok(all)
 }
 
-/// The images the OS ships as; a source counts as live only if one of them needs it.
-const SHIP_IMAGES: &[&str] = &["boot/livecd", "boot/bootcd"];
-
-/// Repo-relative paths in the transitive inputs of the shipped images on one arch, with
-/// the images' rostests members left out first (ENABLE_ROSTESTS puts tests ON the CD, and
-/// a library only a test links -- pathcch_static, via rtl_unittest -- is not shipped).
-///
-/// Sources count, not objects: a cargo cell recompiles its C shims inside cargo
-/// (`c_from_compile_db`), so the cmake object of `<m>_shims` feeds nothing shipped, while
-/// the SOURCE is a declared input of the cell's link -- exactly the C the image carries.
-/// shell32's evalcmd and kernelbase's wine/path.c compile but reach no image: before
-/// this they read as 7,267 lines of live Win32 DLL residue (conformance, 2026-12-12).
-fn ship_closure(bd: &Path, repo: &Path) -> Result<BTreeSet<String>, String> {
-    let ninja = |args: &[&str]| -> Result<String, String> {
-        let p = Command::new("ninja")
-            .args(args)
-            .current_dir(bd)
-            .output()
-            .map_err(|e| format!("ninja {}: {e}", args.join(" ")))?;
-        if !p.status.success() {
-            return Err(String::from_utf8_lossy(&p.stderr).chars().take(300).collect());
-        }
-        Ok(String::from_utf8_lossy(&p.stdout).into_owned())
-    };
-    let mut roots: Vec<String> = vec![];
-    let mut images = 0;
-    for img in SHIP_IMAGES {
-        let Ok(q) = ninja(&["-t", "query", img]) else {
-            continue;
-        };
-        images += 1;
-        let mut inputs = false;
-        for line in q.lines() {
-            if line.starts_with("  input:") {
-                inputs = true;
-            } else if line.starts_with("  outputs:") {
-                inputs = false;
-            } else if inputs {
-                let item = line.trim().trim_start_matches('|').trim();
-                if !item.is_empty() && !item.starts_with("modules/rostests/") {
-                    roots.push(item.to_string());
-                }
-            }
-        }
-    }
-    if images == 0 {
-        return Err(format!(
-            "{} has none of the shipped images ({}), so nothing can be called shipped\n  \
-             fix: ./vibeos-cli build --arch <arch>",
-            bd.display(),
-            SHIP_IMAGES.join(", ")
-        ));
-    }
-    roots.sort();
-    roots.dedup();
-    let mut args = vec!["-t", "inputs"];
-    args.extend(roots.iter().map(String::as_str));
-    let out = ninja(&args)?;
-    let mut rels = BTreeSet::new();
-    for line in out.lines() {
-        let p = if line.starts_with('/') {
-            PathBuf::from(line)
-        } else {
-            bd.join(line)
-        };
-        if let Ok(r) = rebase(&p.to_string_lossy(), repo).strip_prefix(repo) {
-            rels.insert(r.to_string_lossy().into_owned());
-        }
-    }
-    Ok(rels)
-}
-
-/// [`compiled_sources`], split by who compiles them: `.0` has an edge into some non-test
-/// target and is an input of a shipped image, `.1` holds the sources ALL of whose edges
-/// (on that arch) belong to test targets, `.2` the rest: compiled for a non-test target
-/// that no shipped image needs (see [`ship_closure`]).
-pub fn compiled_sources_split(
-    repo: &Path,
-    arches: &[&str],
-) -> Result<SourceSplit, String> {
+/// [`compiled_sources`], split by who compiles them: `.0` has an edge into a target a
+/// [`SHIP_ROOTS`] product reaches, `.1` holds the sources ALL of whose edges (on that arch)
+/// belong to test targets, and `.2` the rest -- compiled for a non-test target that nothing
+/// shipped links (dead static libs, libs only tests link).
+pub fn compiled_sources_split(repo: &Path, arches: &[&str]) -> Result<SourceSplit, String> {
     let newest_cmake = newest_cmake_mtime(repo);
     let oracles = excluded_targets(repo);
     let mut out = BTreeMap::new();
@@ -554,10 +600,12 @@ pub fn compiled_sources_split(
                 err.chars().take(400).collect::<String>()
             ));
         }
+        let shipped_objs = shipped_nodes(&ninja)?;
         let db: Value =
             serde_json::from_slice(&p.stdout).map_err(|e| format!("{arch} compdb: {e}"))?;
         let mut srcs = BTreeSet::new();
         let mut test_srcs = BTreeSet::new();
+        let mut unshipped_srcs = BTreeSet::new();
         for e in db.as_array().into_iter().flatten() {
             let src = e["file"].as_str().unwrap_or("");
             if e["command"].as_str().is_none_or(str::is_empty)
@@ -586,23 +634,23 @@ pub fn compiled_sources_split(
             let rel = rel.to_string_lossy().into_owned();
             if TEST_OBJECT_PREFIXES.iter().any(|p| output.starts_with(p)) {
                 test_srcs.insert(rel);
-            } else {
+            } else if shipped_objs.contains(output) {
                 srcs.insert(rel);
+            } else {
+                unshipped_srcs.insert(rel);
             }
         }
-        test_srcs.retain(|s| !srcs.contains(s));
-        let shipped = ship_closure(&bd, repo)?;
-        let (srcs, not_shipped): (BTreeSet<String>, BTreeSet<String>) =
-            srcs.into_iter().partition(|s| shipped.contains(s));
+        unshipped_srcs.retain(|s| !srcs.contains(s));
+        test_srcs.retain(|s| !srcs.contains(s) && !unshipped_srcs.contains(s));
         out.insert(arch.to_string(), srcs);
         tests.insert(arch.to_string(), test_srcs);
-        unshipped.insert(arch.to_string(), not_shipped);
+        unshipped.insert(arch.to_string(), unshipped_srcs);
     }
     Ok((out, tests, unshipped))
 }
 
-/// Per arch: (sources a shipped image needs, sources compiled only into test targets,
-/// sources compiled for a non-test target that no shipped image needs).
+/// Per arch: (sources with a shipping edge, sources compiled only into test targets,
+/// sources compiled for non-test targets nothing shipped reaches).
 pub type SourceSplit = (
     BTreeMap<String, BTreeSet<String>>,
     BTreeMap<String, BTreeSet<String>>,
@@ -662,14 +710,6 @@ pub fn twin_of(rel: &str, crates: &BTreeSet<String>, repo: &Path) -> Option<Stri
     None
 }
 
-/// The row of C that compiles for a non-test target but reaches no shipped image.
-const NOT_SHIPPED: (&str, &str, &str) = (
-    EXCLUDED,
-    "Compiled, not shipped",
-    "builds by default, linked into no image (evalcmd, pathcch_static)",
-);
-const NOT_SHIPPED_KEY: &str = "\0not-shipped";
-
 /// GUID storage TUs: `#include <initguid.h>` plus headers, and no code. Still C in a
 /// shipped binary, so they stay CORE; but `tools/codegen guid-port` converts one for $0,
 /// so the row says so instead of reading as paid translation debt.
@@ -711,11 +751,10 @@ pub fn survey(
     repo: &Path,
     arches: &[&str],
 ) -> Result<(Vec<Row>, BTreeMap<String, BTreeSet<String>>), String> {
-    let (shipped, test_built, unshipped) = compiled_sources_split(repo, arches)?;
+    let (shipped, test_built, unshipped_built) = compiled_sources_split(repo, arches)?;
     let shipped_any: BTreeSet<&String> = shipped.values().flatten().collect();
-    // Shipped on NO arch: compiled for a non-test target no image needs (on some arch it
-    // may be test-only too; it is still not shipped anywhere).
-    let not_shipped: BTreeSet<String> = unshipped
+    // Unshipped on every arch it compiles for, and built by some non-test target.
+    let unshipped: BTreeSet<String> = unshipped_built
         .values()
         .flatten()
         .filter(|s| !shipped_any.contains(s))
@@ -726,12 +765,15 @@ pub fn survey(
     let test_only: BTreeSet<String> = test_built
         .values()
         .flatten()
-        .filter(|s| !shipped_any.contains(s))
+        .filter(|s| !shipped_any.contains(s) && !unshipped.contains(*s))
         .cloned()
         .collect();
     let mut per_arch = shipped.clone();
-    for (arch, t) in test_built.iter().chain(&unshipped) {
-        per_arch.entry(arch.clone()).or_default().extend(t.iter().cloned());
+    for (arch, t) in test_built.iter().chain(&unshipped_built) {
+        per_arch
+            .entry(arch.clone())
+            .or_default()
+            .extend(t.iter().cloned());
     }
     let live: BTreeSet<&String> = per_arch.values().flatten().collect();
     let reg = crate::vendor_registry::load(repo)?;
@@ -740,8 +782,8 @@ pub fn survey(
     let mut rows: Vec<Row> = vec![];
     let mut index: HashMap<&'static str, usize> = HashMap::new();
     let mut row_for = |rel: &str, rows: &mut Vec<Row>| -> Result<usize, String> {
-        let (bucket, surface, note) = if rel == NOT_SHIPPED_KEY {
-            NOT_SHIPPED
+        let (bucket, surface, note) = if rel == UNSHIPPED_KEY {
+            (EXCLUDED, UNSHIPPED, UNSHIPPED_NOTE)
         } else if rel == GUID_TABLES_KEY {
             GUID_TABLES
         } else {
@@ -758,10 +800,13 @@ pub fn survey(
         }))
     };
     for rel in &live {
-        let i = if test_only.contains(*rel) {
+        // Only ledger C moves: a source already outside it (vendored, host tools, the
+        // header-layout assert TUs that are compiled precisely so nothing links them) keeps
+        // the row that says why.
+        let i = if unshipped.contains(*rel) && classify(rel, &reg)?.0 != EXCLUDED {
+            row_for(UNSHIPPED_KEY, &mut rows)?
+        } else if test_only.contains(*rel) {
             row_for("modules/rostests/", &mut rows)?
-        } else if not_shipped.contains(*rel) {
-            row_for(NOT_SHIPPED_KEY, &mut rows)?
         } else if !reg.is_vendored(rel)
             && std::fs::read(repo.join(rel))
                 .is_ok_and(|b| is_guid_table(&String::from_utf8_lossy(&b)))
@@ -918,7 +963,7 @@ pub fn render(
     out.extend(ledger(&apps, "APPS TOTAL"));
     out.extend([
         String::new(),
-        "| Not ours to translate | Live C (TUs) | Live C (lines) | Why |".into(),
+        "| Not counted | Live C (TUs) | Live C (lines) | Why |".into(),
         "|---|---:|---:|---|".into(),
     ]);
     for r in by_live(EXCLUDED) {
@@ -946,7 +991,10 @@ pub fn render(
 /// arch. A live file with no compile-db entry (the ninja graph and the db disagree) is
 /// counted whole and RETURNED, so the table can say how much of the column is unmeasured.
 fn measure_compiled(repo: &Path, rows: &mut [Row]) -> Result<Vec<(String, u64)>, String> {
-    let wanted: BTreeSet<String> = rows.iter().flat_map(|r| r.live_files.iter().cloned()).collect();
+    let wanted: BTreeSet<String> = rows
+        .iter()
+        .flat_map(|r| r.live_files.iter().cloned())
+        .collect();
     let got = crate::compiled_lines::measure(repo, ARCHES, &wanted)?;
     let mut unmeasured = vec![];
     for r in rows.iter_mut() {
@@ -1569,26 +1617,82 @@ mod tests {
                  build modules/rostests/k/CMakeFiles/kp.dir/__/a.c.obj: cc {l}/a.c\n\
                  build modules/rostests/k/CMakeFiles/kp.dir/__/b.c.obj: cc {l}/b.c\n\
                  build lib/CMakeFiles/l.dir/b.c.obj: cc {l}/b.c\n\
-                 build lib/CMakeFiles/u.dir/c.c.obj: cc {l}/c.c\n\
-                 build lib/CMakeFiles/t.dir/c.c.obj: cc {l}/c.c\n\
-                 build modules/rostests/k/kp.exe: cc modules/rostests/k/CMakeFiles/kp.dir/__/a.c.obj lib/CMakeFiles/t.dir/c.c.obj\n\
-                 build boot/livecd: phony lib/CMakeFiles/l.dir/b.c.obj modules/rostests/k/kp.exe\n"
+                 build livecd: phony lib/CMakeFiles/l.dir/b.c.obj\n"
             ),
         )
         .unwrap();
-        std::fs::write(wt.join("lib/c.c"), "int y;\n").unwrap();
-        let (shipped, tests, unshipped) = compiled_sources_split(wt, &["x"]).unwrap();
-        let one = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
+        let (shipped, tests, _) = compiled_sources_split(wt, &["x"]).unwrap();
+        let one = |v: &[&str]| {
+            v.iter()
+                .map(|s| s.to_string())
+                .collect::<BTreeSet<String>>()
+        };
         assert_eq!(shipped["x"], one(&["lib/b.c"]));
         assert_eq!(tests["x"], one(&["lib/a.c"]));
-        // lib/c.c builds for two non-test targets; one links only into a test exe that IS on
-        // the image (ENABLE_ROSTESTS), the other into nothing. Neither ships it.
-        assert_eq!(unshipped["x"], one(&["lib/c.c"]));
         // The union keeps its old meaning for --sources-json.
         assert_eq!(
             compiled_sources(wt, &["x"]).unwrap()["x"],
-            one(&["lib/a.c", "lib/b.c", "lib/c.c"])
+            one(&["lib/a.c", "lib/b.c"])
         );
+    }
+
+    #[test]
+    fn compiled_is_not_shipped_unless_a_product_links_it() {
+        let t = TempDir::new().unwrap();
+        let wt = t.path();
+        std::fs::create_dir_all(wt.join("lib")).unwrap();
+        std::fs::create_dir_all(wt.join("build-x")).unwrap();
+        std::fs::write(wt.join("CMakeLists.txt"), "project(x)\n").unwrap();
+        for f in ["dll.c", "shim.c", "eng.c", "dead.c", "ordered.c"] {
+            std::fs::write(wt.join("lib").join(f), "int x;\n").unwrap();
+        }
+        let l = wt.join("lib").display().to_string();
+        // dll.c: linked into a dll the ISO carries. shim.c/eng.c: the cargo shape -- an OBJECT
+        // lib and an engine static lib sitting after `||` on the reactos-link CUSTOM_COMMAND.
+        // dead.c: evalcmd's shape, a static lib nothing links. ordered.c: a lib that a shipped
+        // dll's ordinary link edge depends on only for ORDER (add_dependencies).
+        std::fs::write(
+            wt.join("build-x/build.ninja"),
+            format!(
+                "rule cc\n  command = cc\nrule AR\n  command = ar\n\
+                 rule C_SHARED_LIBRARY_LINKER__d\n  command = ld\n\
+                 rule CUSTOM_COMMAND\n  command = x\n\
+                 build d/CMakeFiles/d.dir/dll.c.obj: cc {l}/dll.c\n\
+                 build s/CMakeFiles/s_shims.dir/shim.c.obj: cc {l}/shim.c\n\
+                 build e/CMakeFiles/eng.dir/eng.c.obj: cc {l}/eng.c\n\
+                 build x/CMakeFiles/dead.dir/dead.c.obj: cc {l}/dead.c\n\
+                 build o/CMakeFiles/ord.dir/ordered.c.obj: cc {l}/ordered.c\n\
+                 build e/libeng.a: AR e/CMakeFiles/eng.dir/eng.c.obj\n\
+                 build x/libdead.a: AR x/CMakeFiles/dead.dir/dead.c.obj\n\
+                 build o/libord.a: AR o/CMakeFiles/ord.dir/ordered.c.obj\n\
+                 build d/d.dll: C_SHARED_LIBRARY_LINKER__d d/CMakeFiles/d.dir/dll.c.obj || o/libord.a\n\
+                 build s/s_shims: phony s/CMakeFiles/s_shims.dir/shim.c.obj\n\
+                 build s/s.dll | /w/s/s.dll: CUSTOM_COMMAND a.rs || s/s_shims e/libeng.a\n\
+                 build livecd: phony d/d.dll s/s.dll\n"
+            ),
+        )
+        .unwrap();
+        let (shipped, tests, unshipped) = compiled_sources_split(wt, &["x"]).unwrap();
+        let one = |v: &[&str]| {
+            v.iter()
+                .map(|s| s.to_string())
+                .collect::<BTreeSet<String>>()
+        };
+        assert_eq!(shipped["x"], one(&["lib/dll.c", "lib/eng.c", "lib/shim.c"]));
+        assert_eq!(unshipped["x"], one(&["lib/dead.c", "lib/ordered.c"]));
+        assert!(tests["x"].is_empty());
+        // --sources-json still means "compiled".
+        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 5);
+    }
+
+    #[test]
+    fn a_graph_without_a_product_root_refuses() {
+        let t = TempDir::new().unwrap();
+        let n = t.path().join("build.ninja");
+        std::fs::write(&n, "rule cc\n  command = cc\nbuild a.obj: cc a.c\n").unwrap();
+        assert!(shipped_nodes(&n)
+            .unwrap_err()
+            .contains("none of the shipped roots"));
     }
 
     #[test]
