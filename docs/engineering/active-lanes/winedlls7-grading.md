@@ -30,7 +30,8 @@ origin/master was merged (dd1a43c189f), and `fix_silent_unimpl.py` ran over the 
   `page_fault_catch`). Three rule false positives fixed in the rules (pack_drift's
   arch-conditional twins, shadowed_c_define's `#ifndef` defaults, cmake_linked_modules'
   EXCLUDE_FROM_ALL targets). Two cross-crate const pairs were baselined. The 11 rules re-ran
-  green (20261212-231016-Ef7Ep6). The uia ConditionType bug was in the "clean" crates all
+  green (20261212-231016-Ef7Ep6). `check-tooling` is OK on fbcb20ee2ca
+  (20261213-001525-S7Okws). The uia ConditionType bug was in the "clean" crates all
   along: `port check` only began counting unreachable arms with master's ef6cfa2d503.
 - **OWED:** rebuild + smoke + re-grade the mscoree change in 38d8808da0e (override parsing,
   not on the boot path); mscoree/atl post-merge re-grade on amd64/arm64 (5h builds);
