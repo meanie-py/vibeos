@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 unsafe extern "C" fn basename(mut path: LPCWSTR, mut name: LPWSTR) {
@@ -59,17 +59,17 @@ pub unsafe extern "system" fn AssociateColorProfileWithDeviceA(
     device: PCSTR,
 ) -> BOOL {
     let mut len: core::ffi::c_int = 0;
-    let mut ret: BOOL = FALSE;
+    let mut ret: BOOL = (FALSE) as BOOL;
     let mut profileW: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
     let mut deviceW: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
 
     if profile.is_null() || device.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if !machine.is_null() {
         SetLastError(ERROR_NOT_SUPPORTED as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     len = MultiByteToWideChar(
@@ -86,7 +86,7 @@ pub unsafe extern "system" fn AssociateColorProfileWithDeviceA(
         (len as SIZE_T).wrapping_mul(core::mem::size_of::<WCHAR>() as SIZE_T),
     ) as *mut WCHAR;
     if profileW.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     MultiByteToWideChar(
@@ -154,7 +154,7 @@ unsafe extern "C" fn set_profile_device_key(file: PCWSTR, value: *const BYTE, si
     let mut handle: HPROFILE = core::ptr::null_mut();
     let mut icm_key: HKEY = core::ptr::null_mut();
     let mut class_key: HKEY = core::ptr::null_mut();
-    let mut basenameW: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut basenameW: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut classW: [WCHAR; 5] = [0; 5];
 
     profile.dwType = PROFILE_FILENAME;
@@ -171,12 +171,12 @@ unsafe extern "C" fn set_profile_device_key(file: PCWSTR, value: *const BYTE, si
     );
     if handle.is_null() {
         SetLastError(ERROR_INVALID_PROFILE);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if GetColorProfileHeader(handle, core::ptr::addr_of_mut!(header)) == 0 {
         CloseColorProfile(handle);
         SetLastError(ERROR_INVALID_PROFILE);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     RegCreateKeyExW(
         HKEY_LOCAL_MACHINE,
@@ -227,7 +227,7 @@ unsafe extern "C" fn set_profile_device_key(file: PCWSTR, value: *const BYTE, si
     RegCloseKey(class_key);
     RegCloseKey(icm_key);
     CloseColorProfile(handle);
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
@@ -236,11 +236,11 @@ pub unsafe extern "system" fn AssociateColorProfileWithDeviceW(machine: PCWSTR, 
 
     if profile.is_null() || device.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if !machine.is_null() {
         SetLastError(ERROR_NOT_SUPPORTED as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     return set_profile_device_key(
@@ -257,7 +257,7 @@ pub unsafe extern "system" fn DisassociateColorProfileFromDeviceA(
     device: PCSTR,
 ) -> BOOL {
     let mut len: i32;
-    let mut ret: BOOL = FALSE;
+    let mut ret: BOOL = (FALSE) as BOOL;
     let mut profileW: *mut u16;
     let mut deviceW: *mut u16;
 
@@ -270,11 +270,11 @@ pub unsafe extern "system" fn DisassociateColorProfileFromDeviceA(
 
     if profile.is_null() || device.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if !machine.is_null() {
         SetLastError(ERROR_NOT_SUPPORTED);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     len = MultiByteToWideChar(
@@ -288,10 +288,10 @@ pub unsafe extern "system" fn DisassociateColorProfileFromDeviceA(
     profileW = HeapAlloc(
         GetProcessHeap(),
         0,
-        (len as usize).wrapping_mul(core::mem::size_of::<u16>()),
+        ((len as usize).wrapping_mul(core::mem::size_of::<u16>())) as SIZE_T,
     ) as *mut u16;
     if profileW.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     MultiByteToWideChar(
@@ -314,7 +314,7 @@ pub unsafe extern "system" fn DisassociateColorProfileFromDeviceA(
     deviceW = HeapAlloc(
         GetProcessHeap(),
         0,
-        (len as usize).wrapping_mul(core::mem::size_of::<u16>()),
+        ((len as usize).wrapping_mul(core::mem::size_of::<u16>())) as SIZE_T,
     ) as *mut u16;
     if !deviceW.is_null() {
         MultiByteToWideChar(
@@ -344,11 +344,11 @@ pub unsafe extern "system" fn DisassociateColorProfileFromDeviceW(machine: PCWST
 
     if profile.is_null() || device.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if !machine.is_null() {
         SetLastError(ERROR_NOT_SUPPORTED as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     return set_profile_device_key(profile, core::ptr::null::<BYTE>(), 0 as DWORD);
@@ -430,37 +430,20 @@ pub unsafe extern "system" fn GetColorDirectoryW(
     mut buffer: PWSTR,
     mut size: PDWORD,
 ) -> BOOL {
-    let mut colordir: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut colordir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     static colorsubdir: [WCHAR; 21] = [
     0x005Cu16, 0x0073, 0x0070, 0x006F, 0x006F, 0x006C, 0x005C, 0x0064, 0x0072, 0x0069,
     0x0076, 0x0065, 0x0072, 0x0073, 0x005C, 0x0063, 0x006F, 0x006C, 0x006F, 0x0072,
     0x0000,
 ];
     let mut len: DWORD = 0;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/profile.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"GetColorDirectoryW\0" as *const u8 as *const ::core::ffi::c_char,
-            294 as ::core::ffi::c_int,
-            b"( %p, %p )\n\0" as *const u8 as *const ::core::ffi::c_char,
-            buffer,
-            size,
-        );
-    }
+    WINE_TRACE!("( %p, %p )\n", buffer, size);
     if !machine.is_null() || size.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     GetSystemDirectoryW(
         &raw mut colordir as *mut WCHAR as LPWSTR,
-        ARRAY_SIZE(colordir) as UINT,
+        ARRAY_SIZE!(colordir) as UINT,
     );
     lstrcatW(
         &raw mut colordir as *mut WCHAR as LPWSTR,
@@ -474,11 +457,11 @@ pub unsafe extern "system" fn GetColorDirectoryW(
             &raw mut colordir as *mut WCHAR as LPCWSTR,
         );
         *size = len;
-        return TRUE;
+        return (TRUE) as BOOL;
     }
     SetLastError(ERROR_MORE_DATA as DWORD);
     *size = len;
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 #[no_mangle]
@@ -492,7 +475,7 @@ pub unsafe extern "system" fn GetColorProfileElement(
 ) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -503,7 +486,7 @@ pub unsafe extern "system" fn GetColorProfileElementTag(
 ) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -514,21 +497,21 @@ pub unsafe extern "system" fn GetColorProfileFromHandle(
 ) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn GetColorProfileHeader(handle: HPROFILE, header: PPROFILEHEADER) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn GetCountColorProfileElements(handle: HPROFILE, count: PDWORD) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -540,17 +523,17 @@ pub unsafe extern "system" fn GetStandardColorSpaceProfileA(
 ) -> BOOL {
     let mut len: INT;
     let mut profileW: LPWSTR;
-    let mut ret: BOOL = FALSE;
+    let mut ret: BOOL = (FALSE) as BOOL;
     let mut sizeW: DWORD;
 
     if !machine.is_null() {
         SetLastError(ERROR_NOT_SUPPORTED as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if size.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     sizeW = (*size as usize).wrapping_mul(core::mem::size_of::<WCHAR>() as usize) as DWORD;
@@ -600,7 +583,7 @@ pub unsafe extern "system" fn GetStandardColorSpaceProfileA(
                 core::ptr::null_mut::<BOOL>(),
             ) as INT;
             if len == 0 {
-                ret = FALSE;
+                ret = (FALSE) as BOOL;
             }
         } else {
             *size = (sizeW as usize).wrapping_div(core::mem::size_of::<WCHAR>() as usize) as DWORD;
@@ -627,45 +610,27 @@ pub unsafe extern "system" fn GetStandardColorSpaceProfileW(
     0x0072, 0x0020, 0x0073, 0x0070, 0x0061, 0x0063, 0x0065, 0x0020, 0x0070, 0x0072,
     0x006F, 0x0066, 0x0069, 0x006C, 0x0065, 0x002E, 0x0069, 0x0063, 0x006D, 0x0000,
 ];
-    let mut rgbprofile: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut len: DWORD = core::mem::size_of::<[WCHAR; MAX_PATH]>() as DWORD;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/profile.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"GetStandardColorSpaceProfileW\0" as *const u8 as *const ::core::ffi::c_char,
-            623 as ::core::ffi::c_int,
-            b"( 0x%08x, %p, %p )\n\0" as *const u8 as *const ::core::ffi::c_char,
-            id,
-            profile,
-            size,
-        );
-    }
+    let mut rgbprofile: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut len: DWORD = core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>() as DWORD;
+    WINE_TRACE!("( 0x%08x, %p, %p )\n", id, profile, size);
     if !machine.is_null() {
         SetLastError(ERROR_NOT_SUPPORTED as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if size.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if profile.is_null() {
         SetLastError(ERROR_INSUFFICIENT_BUFFER as DWORD);
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     GetColorDirectoryW(
         machine,
         &raw mut rgbprofile as PWSTR,
         &raw mut len,
     );
-    match id {
+    match (id) as i32 {
         1934772034 /* LCS_sRGB */ | LCS_WINDOWS_COLOR_SPACE /* LCS_WINDOWS_COLOR_SPACE */ => {
             lstrcatW(
                 &raw mut rgbprofile as LPWSTR,
@@ -676,7 +641,7 @@ pub unsafe extern "system" fn GetStandardColorSpaceProfileW(
             if *size < len {
                 *size = len;
                 SetLastError(ERROR_MORE_DATA as DWORD);
-                return FALSE;
+                return (FALSE) as BOOL;
             }
             lstrcpyW(
                 profile as LPWSTR,
@@ -685,32 +650,32 @@ pub unsafe extern "system" fn GetStandardColorSpaceProfileW(
         }
         _ => {
             SetLastError(ERROR_FILE_NOT_FOUND as DWORD);
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn header_from_file(file: LPCWSTR, header: PPROFILEHEADER) -> BOOL {
     static slash: [WCHAR; 2] = [0x005Cu16, 0x0000];
     let mut ret: BOOL;
     let mut profile: PROFILE = core::mem::zeroed();
-    let mut path: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut size: DWORD = core::mem::size_of::<[WCHAR; MAX_PATH]>() as DWORD;
+    let mut path: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut size: DWORD = core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>() as DWORD;
     let mut handle: HANDLE;
 
     ret = GetColorDirectoryW(core::ptr::null::<WCHAR>(), path.as_mut_ptr() as PWSTR, core::ptr::addr_of_mut!(size));
     if ret == 0 {
         WARN!("Can't retrieve color directory\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     if (size as usize)
         + core::mem::size_of::<[WCHAR; 2]>()
         + core::mem::size_of::<WCHAR>() * (lstrlenW(file) as usize)
-        > core::mem::size_of::<[WCHAR; MAX_PATH]>()
+        > core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>()
     {
         WARN!("Filename too long\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     lstrcatW(path.as_mut_ptr() as LPWSTR, core::ptr::addr_of!(slash) as LPCWSTR);
@@ -728,7 +693,7 @@ unsafe extern "C" fn header_from_file(file: LPCWSTR, header: PPROFILEHEADER) -> 
     ) as HANDLE;
     if handle.is_null() {
         WARN!("Can't open color profile\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     ret = GetColorProfileHeader(handle as HPROFILE, header);
@@ -742,80 +707,80 @@ unsafe extern "C" fn header_from_file(file: LPCWSTR, header: PPROFILEHEADER) -> 
 
 unsafe extern "C" fn match_profile(mut rec: PENUMTYPEW, mut hdr: PPROFILEHEADER) -> BOOL {
     if (*rec).dwFields & ET_DEVICENAME != 0 {
-        DPRINT1!("ET_DEVICENAME: %s\n", debugstr_w((*rec).pDeviceName as *const WCHAR));
+        FIXME!("ET_DEVICENAME: %s\n", debugstr_w((*rec).pDeviceName as *const WCHAR));
     }
     if (*rec).dwFields & ET_MEDIATYPE != 0 {
-        DPRINT1!("ET_MEDIATYPE: 0x%08x\n", (*rec).dwMediaType);
+        FIXME!("ET_MEDIATYPE: 0x%08x\n", (*rec).dwMediaType);
     }
     if (*rec).dwFields & ET_DITHERMODE != 0 {
-        DPRINT1!("ET_DITHERMODE: 0x%08x\n", (*rec).dwDitheringMode);
+        FIXME!("ET_DITHERMODE: 0x%08x\n", (*rec).dwDitheringMode);
     }
     if (*rec).dwFields & ET_RESOLUTION != 0 {
-        DPRINT1!(
+        FIXME!(
             "ET_RESOLUTION: 0x%08x, 0x%08x\n",
             (*rec).dwResolution[0 as usize],
             (*rec).dwResolution[1 as usize]
         );
     }
     if (*rec).dwFields & ET_DEVICECLASS != 0 {
-        DPRINT1!("ET_DEVICECLASS: %s\n", dbgstr_tag((*rec).dwMediaType));
+        FIXME!("ET_DEVICECLASS: %s\n", dbgstr_tag((*rec).dwMediaType));
     }
     if (*rec).dwFields & ET_CMMTYPE != 0 {
-        DPRINT1!("ET_CMMTYPE: %s\n", dbgstr_tag((*rec).dwCMMType));
+        TRACE!("ET_CMMTYPE: %s\n", dbgstr_tag((*rec).dwCMMType));
         if (*rec).dwCMMType != (*hdr).phCMMType {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
     if (*rec).dwFields & ET_CLASS != 0 {
-        DPRINT1!("ET_CLASS: %s\n", dbgstr_tag((*rec).dwClass));
+        TRACE!("ET_CLASS: %s\n", dbgstr_tag((*rec).dwClass));
         if (*rec).dwClass != (*hdr).phClass {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
     if (*rec).dwFields & ET_DATACOLORSPACE != 0 {
-        DPRINT1!("ET_DATACOLORSPACE: %s\n", dbgstr_tag((*rec).dwDataColorSpace));
+        TRACE!("ET_DATACOLORSPACE: %s\n", dbgstr_tag((*rec).dwDataColorSpace));
         if (*rec).dwDataColorSpace != (*hdr).phDataColorSpace {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
     if (*rec).dwFields & ET_CONNECTIONSPACE != 0 {
-        DPRINT1!("ET_CONNECTIONSPACE: %s\n", dbgstr_tag((*rec).dwConnectionSpace));
+        TRACE!("ET_CONNECTIONSPACE: %s\n", dbgstr_tag((*rec).dwConnectionSpace));
         if (*rec).dwConnectionSpace != (*hdr).phConnectionSpace {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
     if (*rec).dwFields & ET_SIGNATURE != 0 {
-        DPRINT1!("ET_SIGNATURE: %s\n", dbgstr_tag((*rec).dwSignature));
+        TRACE!("ET_SIGNATURE: %s\n", dbgstr_tag((*rec).dwSignature));
         if (*rec).dwSignature != (*hdr).phSignature {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
     if (*rec).dwFields & ET_PLATFORM != 0 {
-        DPRINT1!("ET_PLATFORM: %s\n", dbgstr_tag((*rec).dwPlatform));
+        TRACE!("ET_PLATFORM: %s\n", dbgstr_tag((*rec).dwPlatform));
         if (*rec).dwPlatform != (*hdr).phPlatform {
-            return FALSE;
+            return (FALSE) as BOOL;
         }
     }
     if (*rec).dwFields & ET_PROFILEFLAGS != 0 {
-        DPRINT1!("ET_PROFILEFLAGS: 0x%08x\n", (*rec).dwProfileFlags);
+        TRACE!("ET_PROFILEFLAGS: 0x%08x\n", (*rec).dwProfileFlags);
         if (*rec).dwProfileFlags != (*hdr).phProfileFlags {
-            return FALSE;
+            return FALSE as BOOL;
         }
     }
     if (*rec).dwFields & ET_MANUFACTURER != 0 {
-        DPRINT1!("ET_MANUFACTURER: %s\n", dbgstr_tag((*rec).dwManufacturer));
+        TRACE!("ET_MANUFACTURER: %s\n", dbgstr_tag((*rec).dwManufacturer));
         if (*rec).dwManufacturer != (*hdr).phManufacturer {
-            return FALSE;
+            return FALSE as BOOL;
         }
     }
     if (*rec).dwFields & ET_MODEL != 0 {
-        DPRINT1!("ET_MODEL: %s\n", dbgstr_tag((*rec).dwModel));
+        TRACE!("ET_MODEL: %s\n", dbgstr_tag((*rec).dwModel));
         if (*rec).dwModel != (*hdr).phModel {
-            return FALSE;
+            return FALSE as BOOL;
         }
     }
     if (*rec).dwFields & ET_ATTRIBUTES != 0 {
-        DPRINT1!(
+        TRACE!(
             "ET_ATTRIBUTES: 0x%08x, 0x%08x\n",
             (*rec).dwAttributes[0 as usize],
             (*rec).dwAttributes[1 as usize]
@@ -823,22 +788,22 @@ unsafe extern "C" fn match_profile(mut rec: PENUMTYPEW, mut hdr: PPROFILEHEADER)
         if (*rec).dwAttributes[0] != (*hdr).phAttributes[0]
             || (*rec).dwAttributes[1] != (*hdr).phAttributes[1]
         {
-            return FALSE;
+            return FALSE as BOOL;
         }
     }
     if (*rec).dwFields & ET_RENDERINGINTENT != 0 {
-        DPRINT1!("ET_RENDERINGINTENT: 0x%08x\n", (*rec).dwRenderingIntent);
+        TRACE!("ET_RENDERINGINTENT: 0x%08x\n", (*rec).dwRenderingIntent);
         if (*rec).dwRenderingIntent != (*hdr).phRenderingIntent {
-            return FALSE;
+            return FALSE as BOOL;
         }
     }
     if (*rec).dwFields & ET_CREATOR != 0 {
-        DPRINT1!("ET_CREATOR: %s\n", dbgstr_tag((*rec).dwCreator));
+        TRACE!("ET_CREATOR: %s\n", dbgstr_tag((*rec).dwCreator));
         if (*rec).dwCreator != (*hdr).phCreator {
-            return FALSE;
+            return FALSE as BOOL;
         }
     }
-    return TRUE;
+    return TRUE as BOOL;
 }
 
 #[no_mangle]
@@ -850,7 +815,7 @@ pub unsafe extern "system" fn EnumColorProfilesA(
     number: PDWORD,
 ) -> BOOL {
     let mut match_: BOOL = 0;
-    let mut ret: BOOL = FALSE;
+    let mut ret: BOOL = (FALSE) as BOOL;
     let mut spec: [core::ffi::c_char; 7] = [
         b'\\' as core::ffi::c_char,
         b'*' as core::ffi::c_char,
@@ -860,11 +825,11 @@ pub unsafe extern "system" fn EnumColorProfilesA(
         b'm' as core::ffi::c_char,
         0,
     ];
-    let mut colordir: [core::ffi::c_char; MAX_PATH] = [0; MAX_PATH];
-    let mut glob: [core::ffi::c_char; MAX_PATH] = [0; MAX_PATH];
+    let mut colordir: [core::ffi::c_char; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut glob: [core::ffi::c_char; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut profiles: *mut *mut core::ffi::c_char = core::ptr::null_mut();
     let mut i: DWORD = 0;
-    let mut len: DWORD = core::mem::size_of::<[core::ffi::c_char; MAX_PATH]>() as DWORD;
+    let mut len: DWORD = core::mem::size_of::<[core::ffi::c_char; (MAX_PATH) as _]>() as DWORD;
     let mut count: DWORD = 0;
     let mut totalsize: DWORD = 0;
     let mut header: PROFILEHEADER = core::mem::zeroed();
@@ -880,7 +845,7 @@ pub unsafe extern "system" fn EnumColorProfilesA(
         || (*record).dwSize as usize != core::mem::size_of::<ENUMTYPEA>()
         || (*record).dwVersion != ENUM_TYPE_VERSION
     {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     ret = GetColorDirectoryA(
@@ -893,7 +858,7 @@ pub unsafe extern "system" fn EnumColorProfilesA(
             > MAX_PATH as usize
     {
         WARN!("can't retrieve color directory\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     lstrcpyA(
@@ -910,7 +875,7 @@ pub unsafe extern "system" fn EnumColorProfilesA(
         core::ptr::addr_of_mut!(data),
     );
     if find == INVALID_HANDLE_VALUE {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     profiles = HeapAlloc(
@@ -1107,12 +1072,12 @@ pub unsafe extern "system" fn EnumColorProfilesW(
 ) -> BOOL {
     static spec: [WCHAR; 6] = [0x005Cu16, 0x002A, 0x0069, 0x0063, 0x006D, 0x0000];
     let mut match_: BOOL = 0;
-    let mut ret: BOOL = FALSE;
-    let mut colordir: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut glob: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    let mut ret: BOOL = (FALSE) as BOOL;
+    let mut colordir: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut glob: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
     let mut profiles: *mut *mut WCHAR = core::ptr::null_mut();
     let mut i: DWORD = 0;
-    let mut len: DWORD = core::mem::size_of::<[WCHAR; MAX_PATH]>() as DWORD;
+    let mut len: DWORD = core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>() as DWORD;
     let mut count: DWORD = 0;
     let mut totalsize: DWORD = 0;
     let mut header: PROFILEHEADER = core::mem::zeroed();
@@ -1125,7 +1090,7 @@ pub unsafe extern "system" fn EnumColorProfilesW(
         || (*record).dwSize as usize != core::mem::size_of::<ENUMTYPEW>()
         || (*record).dwVersion != ENUM_TYPE_VERSION
     {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     ret = GetColorDirectoryW(machine, core::ptr::addr_of_mut!(colordir) as PWSTR, core::ptr::addr_of_mut!(len));
@@ -1134,7 +1099,7 @@ pub unsafe extern "system" fn EnumColorProfilesW(
             > MAX_PATH as usize
     {
         WARN!("Can't retrieve color directory\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     lstrcpyW(core::ptr::addr_of_mut!(glob) as LPWSTR, core::ptr::addr_of_mut!(colordir) as LPCWSTR);
@@ -1142,7 +1107,7 @@ pub unsafe extern "system" fn EnumColorProfilesW(
 
     find = FindFirstFileW(core::ptr::addr_of_mut!(glob) as LPCWSTR, core::ptr::addr_of_mut!(data));
     if find == INVALID_HANDLE_VALUE {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     profiles = HeapAlloc(
@@ -1248,10 +1213,10 @@ pub unsafe extern "system" fn EnumColorProfilesW(
                 i = i.wrapping_add(1);
             }
             *p = 0;
-            ret = TRUE;
+            ret = (TRUE) as BOOL;
         } else {
             SetLastError(ERROR_INSUFFICIENT_BUFFER);
-            ret = FALSE;
+            ret = (FALSE) as BOOL;
         }
 
         *size = totalsize;
@@ -1280,23 +1245,7 @@ pub unsafe extern "system" fn InstallColorProfileA(mut machine: PCSTR, mut profi
     let mut len: UINT = 0;
     let mut profileW: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
     let mut ret: BOOL = FALSE as BOOL;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/profile.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"InstallColorProfileA\0" as *const u8 as *const ::core::ffi::c_char,
-            1080 as ::core::ffi::c_int,
-            b"( %s )\n\0" as *const u8 as *const ::core::ffi::c_char,
-            debugstr_a(profile as *const ::core::ffi::c_char),
-        );
-    }
+    WINE_TRACE!("( %s )\n", debugstr_a(profile as *const ::core::ffi::c_char));
     if !machine.is_null() || profile.is_null() {
         return FALSE as BOOL;
     }
@@ -1331,19 +1280,19 @@ pub unsafe extern "system" fn InstallColorProfileA(mut machine: PCSTR, mut profi
 
 #[no_mangle]
 pub unsafe extern "system" fn InstallColorProfileW(machine: PCWSTR, profile: PCWSTR) -> BOOL {
-    let mut dest: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut base: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-    let mut size: DWORD = core::mem::size_of::<[WCHAR; MAX_PATH]>() as DWORD;
+    let mut dest: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut base: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+    let mut size: DWORD = core::mem::size_of::<[WCHAR; (MAX_PATH) as _]>() as DWORD;
     static slash: [WCHAR; 2] = [0x005Cu16, 0x0000];
 
     TRACE!("( %s )\n", debugstr_w(profile as *const WCHAR));
 
     if !machine.is_null() || profile.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if GetColorDirectoryW(machine, core::ptr::addr_of_mut!(dest) as PWSTR, core::ptr::addr_of_mut!(size)) == 0 {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     basename(profile as LPCWSTR, core::ptr::addr_of_mut!(base) as LPWSTR);
@@ -1353,13 +1302,13 @@ pub unsafe extern "system" fn InstallColorProfileW(machine: PCWSTR, profile: PCW
 
     /* Is source equal to destination? */
     if lstrcmpW(profile as LPCWSTR, core::ptr::addr_of_mut!(dest) as *mut WCHAR as LPCWSTR) == 0 {
-        return TRUE;
+        return (TRUE) as BOOL;
     }
 
     return CopyFileW(
         profile as LPCWSTR,
         core::ptr::addr_of_mut!(dest) as *mut WCHAR as LPCWSTR,
-        TRUE,
+        (TRUE) as BOOL,
     );
 }
 
@@ -1371,14 +1320,14 @@ pub unsafe extern "system" fn IsColorProfileTagPresent(
 ) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn IsColorProfileValid(handle: HPROFILE, valid: PBOOL) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -1391,41 +1340,24 @@ pub unsafe extern "system" fn SetColorProfileElement(
 ) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn SetColorProfileHeader(handle: HPROFILE, header: PPROFILEHEADER) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn UninstallColorProfileA(machine: PCSTR, profile: PCSTR, delete: BOOL) -> BOOL {
     let mut len: UINT = 0;
     let mut profileW: LPWSTR = ::core::ptr::null_mut::<WCHAR>();
-    let mut ret: BOOL = FALSE;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/profile.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"UninstallColorProfileA\0" as *const u8 as *const ::core::ffi::c_char,
-            1294 as ::core::ffi::c_int,
-            b"( %s, %x )\n\0" as *const u8 as *const ::core::ffi::c_char,
-            debugstr_a(profile as *const ::core::ffi::c_char),
-            delete,
-        );
-    }
+    let mut ret: BOOL = (FALSE) as BOOL;
+    WINE_TRACE!("( %s, %x )\n", debugstr_a(profile as *const ::core::ffi::c_char), delete);
     if !machine.is_null() || profile.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     len = MultiByteToWideChar(
         CP_ACP as UINT,
@@ -1462,20 +1394,20 @@ pub unsafe extern "system" fn UninstallColorProfileA(machine: PCSTR, profile: PC
 #[no_mangle]
 pub unsafe extern "system" fn UninstallColorProfileW(machine: PCWSTR, profile: PCWSTR, delete: BOOL) -> BOOL {
     if !machine.is_null() || profile.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     if delete != 0 {
         return DeleteFileW(profile as LPCWSTR);
     }
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 unsafe extern "C" fn profile_AtoW(in_: *const PROFILE, out: *mut PROFILE) -> BOOL {
     let mut len: ::core::ffi::c_int = 0;
     if (*in_).pProfileData.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     len = MultiByteToWideChar(
         CP_ACP as UINT,
@@ -1491,7 +1423,7 @@ unsafe extern "C" fn profile_AtoW(in_: *const PROFILE, out: *mut PROFILE) -> BOO
         (len as SIZE_T).wrapping_mul(::core::mem::size_of::<WCHAR>() as SIZE_T),
     );
     if (*out).pProfileData.is_null() {
-        return FALSE;
+        return (FALSE) as BOOL;
     }
     (*out).cbDataSize =
         (len as usize).wrapping_mul(::core::mem::size_of::<WCHAR>() as usize) as DWORD;
@@ -1504,7 +1436,7 @@ unsafe extern "C" fn profile_AtoW(in_: *const PROFILE, out: *mut PROFILE) -> BOO
         len,
     );
     (*out).dwType = (*in_).dwType;
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
@@ -1520,26 +1452,7 @@ pub unsafe extern "system" fn OpenColorProfileA(
         pProfileData: core::ptr::null_mut::<core::ffi::c_void>(),
         cbDataSize: 0,
     };
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/profile.c\0".as_ptr()
-                as *const core::ffi::c_char,
-            b"OpenColorProfileA\0".as_ptr() as *const core::ffi::c_char,
-            1360 as core::ffi::c_int,
-            b"( %p, 0x%08x, 0x%08x, 0x%08x )\n\0".as_ptr() as *const core::ffi::c_char,
-            profile,
-            access,
-            sharing,
-            creation,
-        );
-    }
+    WINE_TRACE!("( %p, 0x%08x, 0x%08x, 0x%08x )\n", profile, access, sharing, creation);
     if profile.is_null() || (*profile).pProfileData.is_null() {
         return core::ptr::null_mut();
     }
@@ -1547,7 +1460,7 @@ pub unsafe extern "system" fn OpenColorProfileA(
         return OpenColorProfileW(profile, access, sharing, creation);
     }
     if profile_AtoW(profile as *const PROFILE, &raw mut profileW) == 0 {
-        return FALSE;
+        return core::ptr::null_mut();
     }
     handle = OpenColorProfileW(&raw mut profileW, access, sharing, creation);
     HeapFree(
@@ -1574,13 +1487,13 @@ pub unsafe extern "system" fn OpenColorProfileW(
 pub unsafe extern "system" fn CloseColorProfile(profile: HPROFILE) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn WcsGetUsePerUserProfiles(name: *const u16, class: DWORD, use_per_user_profile: PBOOL) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 #[no_mangle]
@@ -1590,7 +1503,7 @@ pub unsafe extern "system" fn WcsEnumColorProfilesSize(
     size: *mut DWORD,
 ) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
-    return FALSE;
+    return (FALSE) as BOOL;
 }
 
 #[no_mangle]
@@ -1608,29 +1521,7 @@ pub unsafe extern "system" fn WcsOpenColorProfileA(
     let mut gmmpW: PROFILE = core::mem::zeroed();
     let mut ret: HPROFILE = core::ptr::null_mut();
 
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/profile.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"WcsOpenColorProfileA\0" as *const u8 as *const ::core::ffi::c_char,
-            1564 as ::core::ffi::c_int,
-            b"%p, %p, %p, %08x, %08x, %08x, %08x\n\0" as *const u8 as *const ::core::ffi::c_char,
-            cdm,
-            camp,
-            gmmp,
-            access,
-            sharing,
-            creation,
-            flags,
-        );
-    }
+    WINE_TRACE!("%p, %p, %p, %08x, %08x, %08x, %08x\n", cdm, camp, gmmp, access, sharing, creation, flags);
 
     if cdm.is_null() || profile_AtoW(cdm, core::ptr::addr_of_mut!(cdmW)) == 0 {
         return core::ptr::null_mut();

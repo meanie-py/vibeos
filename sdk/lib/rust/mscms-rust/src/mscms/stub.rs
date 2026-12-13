@@ -1,5 +1,5 @@
 use crate::mscms::profile::dbgstr_tag;
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 #[no_mangle]
@@ -15,7 +15,7 @@ pub unsafe extern "system" fn CheckBitmapBits(
     data: LPARAM,
 ) -> BOOL {
     // FIXME( "( %p, %p, 0x%08x, 0x%08x, 0x%08x, 0x%08x, %p, %p, 0x%08lx ) stub\n", transform, srcbits, format, width, height, stride, result, callback, data );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -27,7 +27,7 @@ pub unsafe extern "system" fn CheckColors(
     result: PBYTE,
 ) -> BOOL {
     // FIXME( "( %p, %p, 0x%08x, 0x%08x, %p ) stub\n", transform, colors, number, type, result );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -38,7 +38,7 @@ pub unsafe extern "system" fn ConvertColorNameToIndex(
     count: DWORD,
 ) -> BOOL {
     // FIXME( "( %p, %p, %p, 0x%08x ) stub\n", profile, name, index, count );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -49,7 +49,7 @@ pub unsafe extern "system" fn ConvertIndexToColorName(
     count: DWORD,
 ) -> BOOL {
     // FIXME( "( %p, %p, %p, 0x%08x ) stub\n", profile, index, name, count );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -63,7 +63,7 @@ pub unsafe extern "system" fn CreateDeviceLinkProfile(
     index: DWORD,
 ) -> BOOL {
     // FIXME( "( %p, 0x%08x, %p, 0x%08x, 0x%08x, %p, 0x%08x ) stub\n", profiles, nprofiles, intents, nintents, flags, data, index );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -72,7 +72,7 @@ pub unsafe extern "system" fn CreateProfileFromLogColorSpaceA(
     buffer: *mut PBYTE,
 ) -> BOOL {
     // FIXME( "( %p, %p ) stub\n", space, buffer );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -81,7 +81,7 @@ pub unsafe extern "system" fn CreateProfileFromLogColorSpaceW(
     buffer: *mut PBYTE,
 ) -> BOOL {
     // FIXME( "( %p, %p ) stub\n", space, buffer );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -112,7 +112,7 @@ pub unsafe extern "system" fn GetNamedProfileInfo(
     info: PNAMED_PROFILE_INFO,
 ) -> BOOL {
     // FIXME( "( %p, %p ) stub\n", profile, info );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -124,7 +124,7 @@ pub unsafe extern "system" fn GetPS2ColorRenderingDictionary(
     binary: PBOOL,
 ) -> BOOL {
     // FIXME( "( %p, 0x%08x, %p, %p, %p ) stub\n", profile, intent, buffer, size, binary );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -135,7 +135,7 @@ pub unsafe extern "system" fn GetPS2ColorRenderingIntent(
     size: PDWORD,
 ) -> BOOL {
     // FIXME( "( %p, 0x%08x, %p, %p ) stub\n", profile, intent, buffer, size );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -148,33 +148,19 @@ pub unsafe extern "system" fn GetPS2ColorSpaceArray(
     binary: PBOOL,
 ) -> BOOL {
     // FIXME( "( %p, 0x%08x, 0x%08x, %p, %p, %p ) stub\n", profile, intent, type, buffer, size, binary );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn RegisterCMMA(machine: PCSTR, id: DWORD, dll: PCSTR) -> BOOL {
-    if (*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32)) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/stub.c\0".as_ptr() as *const i8,
-            b"RegisterCMMA\0".as_ptr() as *const i8,
-            140 as i32,
-            b"( %p, %s, %p ) stub\n\0".as_ptr() as *const i8,
-            machine,
-            dbgstr_tag(id),
-            dll,
-        );
-    }
-    return TRUE;
+    WINE_FIXME!("( %p, %s, %p ) stub\n", machine, dbgstr_tag(id), dll);
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn RegisterCMMW(machine: PCWSTR, id: DWORD, dll: PCWSTR) -> BOOL {
     FIXME!("( %p, %s, %p ) stub\n", machine, dbgstr_tag(id), dll);
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
@@ -182,7 +168,7 @@ pub unsafe extern "system" fn SelectCMM(mut id: DWORD) -> BOOL {
     if (*__wine_dbch___default).flags as i32 & (1i32 << __WINE_DBCL_FIXME as i32) != 0 {
         FIXME!("(%s) stub\n", dbgstr_tag(id));
     }
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
@@ -192,7 +178,7 @@ pub unsafe extern "system" fn SetColorProfileElementReference(
     r#ref: TAGTYPE,
 ) -> BOOL {
     // FIXME( "( %p, 0x%08x, 0x%08x ) stub\n", profile, type, ref );
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
@@ -202,7 +188,7 @@ pub unsafe extern "system" fn SetColorProfileElementSize(
     size: DWORD,
 ) -> BOOL {
     // FIXME( "( %p, 0x%08x, 0x%08x ) stub\n", profile, type, size );
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -212,7 +198,7 @@ pub unsafe extern "system" fn SetStandardColorSpaceProfileA(
     profile: PSTR,
 ) -> BOOL {
     // FIXME( "( 0x%08x, %p ) stub\n", id, profile );
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
@@ -222,7 +208,7 @@ pub unsafe extern "system" fn SetStandardColorSpaceProfileW(
     profile: PWSTR,
 ) -> BOOL {
     // FIXME( "( 0x%08x, %p ) stub\n", id, profile );
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
@@ -232,47 +218,17 @@ pub unsafe extern "system" fn SpoolerCopyFileEvent(
     event: DWORD,
 ) -> BOOL {
     // FIXME( "( %s, %s, 0x%08x ) stub\n", debugstr_w(printer), debugstr_w(key), event );
-    TRUE
+    (TRUE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn UnregisterCMMA(machine: PCSTR, id: DWORD) -> BOOL {
-    if ((*__wine_dbch___default).flags as i32 & ((1 as i32) << (__WINE_DBCL_FIXME as i32))) != 0 {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/stub.c\0".as_ptr() as *const i8,
-            b"UnregisterCMMA\0".as_ptr() as *const i8,
-            193 as i32,
-            b"( %p, %s ) stub\n\0".as_ptr() as *const i8,
-            machine,
-            dbgstr_tag(id),
-        );
-    }
-    return TRUE;
+    WINE_FIXME!("( %p, %s ) stub\n", machine, dbgstr_tag(id));
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn UnregisterCMMW(machine: PCWSTR, id: DWORD) -> BOOL {
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & ((1 as ::core::ffi::c_int) << (__WINE_DBCL_FIXME as ::core::ffi::c_int)))
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/mscms/stub.c\0" as *const u8
-                as *const ::core::ffi::c_char,
-            b"UnregisterCMMW\0" as *const u8 as *const ::core::ffi::c_char,
-            200 as ::core::ffi::c_int,
-            b"( %p, %s ) stub\n\0" as *const u8 as *const ::core::ffi::c_char,
-            machine,
-            dbgstr_tag(id),
-        );
-    }
-    return TRUE;
+    WINE_FIXME!("( %p, %s ) stub\n", machine, dbgstr_tag(id));
+    return (TRUE) as BOOL;
 }

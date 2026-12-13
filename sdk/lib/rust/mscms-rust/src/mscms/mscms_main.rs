@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -20,5 +20,5 @@ pub unsafe extern "system" fn DllMain(hinst: HINSTANCE, reason: DWORD, reserved:
         DLL_PROCESS_DETACH => {}
         _ => {}
     }
-    TRUE
+    (TRUE as i32)
 }

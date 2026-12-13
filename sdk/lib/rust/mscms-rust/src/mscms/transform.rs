@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -15,13 +15,13 @@ pub unsafe extern "system" fn CreateColorTransformA(
     let mut len: DWORD = 0;
 
     if space.is_null() || dest.is_null() {
-        return FALSE;
+        return core::ptr::null_mut();
     }
 
     memcpy(
         core::ptr::addr_of_mut!(spaceW) as *mut core::ffi::c_void,
         space as *const core::ffi::c_void,
-        FIELD_OFFSET(LOGCOLORSPACEA, lcsFilename) as usize,
+        FIELD_OFFSET!(LOGCOLORSPACEA, lcsFilename) as usize,
     );
     spaceW.lcsSize = core::mem::size_of::<LOGCOLORSPACEW>() as DWORD;
 
@@ -75,7 +75,7 @@ pub unsafe extern "system" fn CreateMultiProfileTransform(
 pub unsafe extern "system" fn DeleteColorTransform(handle: HTRANSFORM) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -94,7 +94,7 @@ pub unsafe extern "system" fn TranslateBitmapBits(
 ) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }
 
 #[no_mangle]
@@ -108,5 +108,5 @@ pub unsafe extern "system" fn TranslateColors(
 ) -> BOOL {
     // `#ifdef HAVE_LCMS2` holds the whole body in the C; it is undefined here, so the
     // built arm is only this return (the bought body had recalled the lcms one).
-    FALSE
+    (FALSE as i32)
 }

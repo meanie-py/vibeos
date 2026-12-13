@@ -14769,7 +14769,8 @@ case "$DRIVER" in
         ALLOW_FILES=( --allowlist-file '.*[/\\]config\.h' --allowlist-file '.*[/\\]icm\.h'
                       --allowlist-file '.*[/\\]wingdi\.h'
                       --allowlist-file '.*[/\\]winnls\.h'
-                      --allowlist-file '.*mscms[/\\].*\.h' )
+                      --allowlist-file '.*mscms[/\\].*\.h'
+                      --allowlist-file '.*[/\\]mscms_priv\.h' )
         ;;
       # island types_1 — 1 TU(s):
       # profile.c
@@ -14780,7 +14781,8 @@ case "$DRIVER" in
                       --allowlist-file '.*[/\\]wingdi\.h'
                       --allowlist-file '.*[/\\]winnls\.h'
                       --allowlist-file '.*[/\\]winreg\.h'
-                      --allowlist-file '.*mscms[/\\].*\.h' )
+                      --allowlist-file '.*mscms[/\\].*\.h'
+                      --allowlist-file '.*[/\\]mscms_priv\.h' )
         ;;
     esac
     # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
@@ -14792,6 +14794,14 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
     OUT_CRATE_DIR="${OUT_CRATE_DIR:-${SRC}/sdk/lib/rust/mscms-rust/src}"
     ;;
+
+  # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
+  # generate one pass per group — all into the same crate:
+  #   gen_driver_types.sh mscms
+  #   TYPES_STEM=types_1 gen_driver_types.sh mscms-types_1
+  # Then dispatch them from the crate: one `mod <stem>;` per island, and each
+  # translated module imports from the island its own C include set belongs to
+  # (names legitimately overlap between islands — never glob both into scope).
 
   # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
   # generate one pass per group — all into the same crate:
