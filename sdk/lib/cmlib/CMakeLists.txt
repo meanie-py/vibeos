@@ -61,7 +61,7 @@ if(CMAKE_CROSSCOMPILING)
     # Add a placeholder TU (mirrors the HAL lib_hal_*_empty.c pattern); the real
     # Hv*/Cm* symbols come from libcmlib_rust.a linked below.
     set(CMLIB_KERNEL_STUB ${CMAKE_CURRENT_BINARY_DIR}/cmlib_rust_placeholder.c)
-    file(WRITE ${CMLIB_KERNEL_STUB} "/* placeholder: kernel cmlib sources are in cmlib-rust (libcmlib_rust.a) */\n")
+    vibeos_write_if_changed(${CMLIB_KERNEL_STUB} "/* placeholder: kernel cmlib sources are in cmlib-rust (libcmlib_rust.a) */\n")
     list(APPEND CMLIB_KERNEL_SOURCE ${CMLIB_KERNEL_STUB})
     add_library(cmlib ${CMLIB_KERNEL_SOURCE})
     add_dependencies(cmlib bugcodes xdk)
