@@ -54,7 +54,10 @@ pub fn estimate_with(
         Some(_) => Some(positive("VIBEOS_HOST_JOB_MEMORY_MIB", 1)?),
         None => None,
     };
-    estimate_from(kind, args, root, key, use_profile, explicit)
+    let wrapped = ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()));
+    estimate_from(kind, args, root, key, use_profile, explicit, wrapped)
 }
 /// `estimate_with` given the explicit override (MiB) instead of reading it.
 fn estimate_from(
@@ -64,6 +67,7 @@ fn estimate_from(
     key: &str,
     use_profile: bool,
     explicit_mib: Option<usize>,
+    wrapped: bool,
 ) -> io::Result<usize> {
     let rust = args
         .iter()
@@ -71,7 +75,16 @@ fn estimate_from(
         || args
             .iter()
             .any(|a| Path::new(a).file_stem().is_some_and(|s| s == "rustc"));
+    let cargo = args
+        .first()
+        .is_some_and(|a| Path::new(a).file_stem().is_some_and(|s| s == "cargo"));
     let floor = match kind {
+        // A cargo under a lint ticket (check-tooling's `cargo test`s, check's linter
+        // bootstrap) is a compile, not a whole-tree lint: the 6 GiB lint floor reserved 6 GiB
+        // for each where the measured peaks were 0.02-3.87 GiB (2026-12-13), and with no
+        // compiler wrapper rustc runs inside the sampled tree, so its learned peak is real.
+        // Through a wrapper (sccache) the compiler may run outside the tree: keep 6 GiB.
+        "lint" if cargo && !wrapped => CARGO_LINT_FLOOR,
         "lint" => 6 * GIB,
         _ if rust => rust_floor(args),
         "link" => 2 * GIB,
@@ -99,9 +112,6 @@ fn estimate_from(
     // client instead of rustc (cache_memory.rs now matches those workers by argv). Lower this
     // floor only from records whose cache_observation is "worker". Live MemAvailable is
     // still checked at admission (`fits`), which catches a profile that undershoots.
-    let cargo = args
-        .first()
-        .is_some_and(|a| Path::new(a).file_stem().is_some_and(|s| s == "cargo"));
     Ok(match learned {
         Some(l) if !(rust || cargo) => l.max(MIN_PROFILED),
         Some(l) => floor.max(l),
@@ -148,6 +158,9 @@ fn rust_floor(args: &[OsString]) -> usize {
         (None, _) => 4 * GIB,
     }
 }
+/// An unwrapped cargo under a lint ticket: the largest single library compile measured was
+/// 1.41 GiB (see `rust_floor`); a learned peak raises it (`cargo test` of vibeos-lint: 3.87).
+const CARGO_LINT_FLOOR: usize = 2 * GIB;
 /// A build.rs compile: rustc peaks at 0.08 GiB (sampled p50) linking a small host binary.
 const BUILD_SCRIPT_FLOOR: usize = GIB;
 /// The least a profiled command reserves: a peak of a few MiB still gets room to vary.
@@ -350,6 +363,7 @@ mod tests {
                 &profiles::identity("compile", &a),
                 true,
                 None,
+                false,
             )
             .unwrap()
         };
@@ -425,25 +439,36 @@ mod tests {
         );
         // Unprofiled: the kind's conservative floor.
         assert_eq!(
-            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
+            estimate_from("lint", &pytest, &root, &kp, true, None, false).unwrap(),
             6 * GIB
         );
         profiles::record_peak(&profiles_dir, &kp, 8 * MIB, 0).unwrap();
         profiles::record_peak(&profiles_dir, &kc, 8 * MIB, 0).unwrap();
         // A few MiB measured: the minimum, not 6 GiB.
         assert_eq!(
-            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
+            estimate_from("lint", &pytest, &root, &kp, true, None, false).unwrap(),
             MIN_PROFILED
         );
-        // cargo's compiler may run outside the sampled tree: the floor stays.
+        // cargo keeps a floor; through a compiler wrapper the compiler may run outside
+        // the sampled tree, so there it is the lint floor.
         assert_eq!(
-            estimate_from("lint", &cargo, &root, &kc, true, None).unwrap(),
+            estimate_from("lint", &cargo, &root, &kc, true, None, false).unwrap(),
+            CARGO_LINT_FLOOR
+        );
+        assert_eq!(
+            estimate_from("lint", &cargo, &root, &kc, true, None, true).unwrap(),
             6 * GIB
+        );
+        // A cargo test whose measured peak exceeds the floor reserves its peak.
+        profiles::record_peak(&profiles_dir, &kc, 3870 * MIB, 0).unwrap();
+        assert_eq!(
+            estimate_from("lint", &cargo, &root, &kc, true, None, false).unwrap(),
+            3870 * MIB + 3870 * MIB / 4 + 64 * MIB
         );
         // A large measured peak still raises it, for both.
         profiles::record_peak(&profiles_dir, &kp, 10 * GIB, 0).unwrap();
         assert_eq!(
-            estimate_from("lint", &pytest, &root, &kp, true, None).unwrap(),
+            estimate_from("lint", &pytest, &root, &kp, true, None, false).unwrap(),
             10 * GIB + 10 * GIB / 4 + 64 * MIB
         );
         let _ = fs::remove_dir_all(&root);
