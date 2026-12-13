@@ -493,8 +493,13 @@ unsafe extern "C" fn InitializeSystemPage(hwndDlg: HWND) {
 
         if LoadStringW(hInst, IDS_FORMAT_SWAP, &raw mut szFormat as LPWSTR, (_countof!(szFormat) as DWORD) as INT) != 0 {
             /* set swap string */
-            AvailableBytes = mem.ullTotalPageFile.wrapping_sub(mem.ullTotalPhys) / 1048576;
-            UsedBytes = mem.ullTotalPageFile.wrapping_sub(mem.ullAvailPageFile) / 1048576;
+            // Diverges from the C, which computes "available" as `ullTotalPageFile - ullTotalPhys`
+            // (the page file's size, as if it were added to RAM). With no page file the commit
+            // limit sits a little BELOW physical memory, so that wraps: amd64 showed
+            // "17592186044362 MB available". Windows' dxdiag reports the commit charge, used
+            // = total - available and available = `ullAvailPageFile`, which never wraps.
+            AvailableBytes = mem.ullAvailPageFile / 1048576;
+            UsedBytes = mem.ullTotalPageFile.saturating_sub(mem.ullAvailPageFile) / 1048576;
 
             szFormat[_countof!(szFormat) as usize - 1] = 0x0000u16;
             wsprintfW(&raw mut szTime as LPWSTR, &raw mut szFormat as *mut WCHAR as LPCWSTR, UsedBytes, AvailableBytes);

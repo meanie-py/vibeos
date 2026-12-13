@@ -1510,6 +1510,8 @@ members = [
     "mapi32-rust",
     "wintrust-rust",
     "itss-rust",
+    "ieframe-rust",
+    "shdocvw-rust",
     "rsaenh-rust",
     "cryptui-rust",
     "qmgr-rust",
