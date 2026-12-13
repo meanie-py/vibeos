@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -45,26 +45,7 @@ pub unsafe extern "system" fn SpUserModeInitialize(
     mut ppTables: *mut PSECPKG_USER_FUNCTION_TABLE,
     mut pcTables: PULONG,
 ) -> NTSTATUS {
-    if ((*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/schannel/usermode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"SpUserModeInitialize\0" as *const u8 as *const ::core::ffi::c_char,
-            75 as ::core::ffi::c_int,
-            b"(%u, %p, %p, %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            LsaVersion,
-            PackageVersion,
-            ppTables,
-            pcTables,
-        );
-    }
+    WINE_TRACE!("(%u, %p, %p, %p)\n", LsaVersion, PackageVersion, ppTables, pcTables);
 
     if LsaVersion != SECPKG_INTERFACE_VERSION {
         return STATUS_INVALID_PARAMETER;

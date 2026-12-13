@@ -1,9 +1,9 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub const UNISP_NAME_W: [::core::ffi::c_ushort; 45] = unsafe {
+pub static UNISP_NAME_W: [::core::ffi::c_ushort; 45] = unsafe {
     ::core::mem::transmute::<
         [u8; 90],
         [::core::ffi::c_ushort; 45],
@@ -12,7 +12,7 @@ pub const UNISP_NAME_W: [::core::ffi::c_ushort; 45] = unsafe {
     )
 };
 
-pub const SCHANNEL_NAME_W: [::core::ffi::c_ushort; 9] = unsafe {
+pub static mut SCHANNEL_NAME_W: [::core::ffi::c_ushort; 9] = unsafe {
     ::core::mem::transmute::<[u8; 18], [::core::ffi::c_ushort; 9]>(*b"S\0c\0h\0a\0n\0n\0e\0l\0\0\0")
 };
 
@@ -58,7 +58,7 @@ static mut secPkgFunctionTable: [SECPKG_FUNCTION_TABLE; 2] = unsafe {
             LogonUserEx2: None,
             Initialize: None,
             Shutdown: None,
-            GetInfo: Some(SpGetInfoUnified as unsafe extern "C" fn(PSecPkgInfoW) -> NTSTATUS),
+            GetInfo: Some(SpGetInfoUnified),
             AcceptCredentials: None,
             SpAcquireCredentialsHandle: None,
             SpQueryCredentialsAttributes: None,
@@ -96,7 +96,7 @@ static mut secPkgFunctionTable: [SECPKG_FUNCTION_TABLE; 2] = unsafe {
             LogonUserEx2: None,
             Initialize: None,
             Shutdown: None,
-            GetInfo: Some(SpGetInfoSChannel as unsafe extern "C" fn(PSecPkgInfoW) -> NTSTATUS),
+            GetInfo: Some(SpGetInfoSChannel),
             AcceptCredentials: None,
             SpAcquireCredentialsHandle: None,
             SpQueryCredentialsAttributes: None,
@@ -141,23 +141,7 @@ unsafe extern "system" fn SpGetInfoUnified(PackageInfo: PSecPkgInfoW) -> NTSTATU
     return STATUS_SUCCESS;
 }
 unsafe extern "system" fn SpGetInfoSChannel(mut PackageInfo: PSecPkgInfoW) -> NTSTATUS {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/schannel/lsamode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"SpGetInfoSChannel\0" as *const u8 as *const ::core::ffi::c_char,
-            65 as ::core::ffi::c_int,
-            b"(%p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            PackageInfo,
-        );
-    }
+    WINE_TRACE!("(%p)\n", PackageInfo);
     (*PackageInfo).fCapabilities = (SECPKG_FLAG_MUTUAL_AUTH
         | SECPKG_FLAG_INTEGRITY
         | SECPKG_FLAG_PRIVACY
@@ -170,7 +154,7 @@ unsafe extern "system" fn SpGetInfoSChannel(mut PackageInfo: PSecPkgInfoW) -> NT
     (*PackageInfo).wVersion = 1 as ::core::ffi::c_ushort;
     (*PackageInfo).wRPCID = UNISP_RPC_ID as ::core::ffi::c_ushort;
     (*PackageInfo).cbMaxToken = 0x4000 as ULONG;
-    (*PackageInfo).Name = SCHANNEL_NAME_W as LPWSTR as *mut SEC_WCHAR;
+    (*PackageInfo).Name = (SCHANNEL_NAME_W).as_mut_ptr() as LPWSTR as *mut SEC_WCHAR;
     (*PackageInfo).Comment = core::ptr::addr_of_mut!(schannelCommentW) as *mut SEC_WCHAR;
     return STATUS_SUCCESS;
 }
@@ -182,26 +166,7 @@ pub unsafe extern "system" fn SpLsaModeInitialize(
     mut ppTables: *mut PSECPKG_FUNCTION_TABLE,
     mut pcTables: PULONG,
 ) -> NTSTATUS {
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/schannel/lsamode.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"SpLsaModeInitialize\0" as *const u8 as *const ::core::ffi::c_char,
-            165 as ::core::ffi::c_int,
-            b"(%u, %p, %p, %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            LsaVersion,
-            PackageVersion,
-            ppTables,
-            pcTables,
-        );
-    }
+    WINE_TRACE!("(%u, %p, %p, %p)\n", LsaVersion, PackageVersion, ppTables, pcTables);
 
     *PackageVersion = SECPKG_INTERFACE_VERSION_7;
     *pcTables = 2;

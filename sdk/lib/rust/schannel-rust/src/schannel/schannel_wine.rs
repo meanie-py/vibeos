@@ -18,12 +18,12 @@ use crate::schannel::schannel_mbedtls::schan_imp_recv;
 use crate::schannel::schannel_mbedtls::schan_imp_send;
 use crate::schannel::schannel_mbedtls::schan_imp_set_session_target;
 use crate::schannel::schannel_mbedtls::schan_imp_set_session_transport;
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub const UNISP_NAME_W: [::core::ffi::c_ushort; 45] = unsafe {
+pub static mut UNISP_NAME_W: [::core::ffi::c_ushort; 45] = unsafe {
     ::core::mem::transmute::<
         [u8; 90],
         [::core::ffi::c_ushort; 45],
@@ -32,7 +32,7 @@ pub const UNISP_NAME_W: [::core::ffi::c_ushort; 45] = unsafe {
     )
 };
 
-pub const SCHANNEL_NAME_W: [::core::ffi::c_ushort; 9] = unsafe {
+pub static mut SCHANNEL_NAME_W: [::core::ffi::c_ushort; 9] = unsafe {
     ::core::mem::transmute::<[u8; 18], [::core::ffi::c_ushort; 9]>(*b"S\0c\0h\0a\0n\0n\0e\0l\0\0\0")
 };
 
@@ -85,7 +85,7 @@ const fn key20(s: &[u8; 8]) -> [WCHAR; 20] {
 /// each of two samples (recall of the famous body), so it was skipped and written here
 /// against the C, line for line.
 unsafe fn read_config() {
-    static mut config_read: BOOL = FALSE;
+    static mut config_read: BOOL = (FALSE as i32);
     static protocol_config_key_name: [WCHAR; 70] =
         wide(b"SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\0");
     static clientW: [WCHAR; 8] = wide(b"\\Client\0");
@@ -93,13 +93,13 @@ unsafe fn read_config() {
     static disabledbydefaultW: [WCHAR; 18] = wide(b"DisabledByDefault\0");
     static protocol_config_keys: [ProtocolConfigKey; 5] = [
         // NOTE: TRUE, TRUE on Windows
-        ProtocolConfigKey { key_name: key20(b"SSL 2.0\0"), prot_client_flag: SP_PROT_SSL2_CLIENT as DWORD, enabled: FALSE, disabled_by_default: TRUE },
-        ProtocolConfigKey { key_name: key20(b"SSL 3.0\0"), prot_client_flag: SP_PROT_SSL3_CLIENT as DWORD, enabled: TRUE, disabled_by_default: FALSE },
-        ProtocolConfigKey { key_name: key20(b"TLS 1.0\0"), prot_client_flag: SP_PROT_TLS1_0_CLIENT as DWORD, enabled: TRUE, disabled_by_default: FALSE },
+        ProtocolConfigKey { key_name: key20(b"SSL 2.0\0"), prot_client_flag: SP_PROT_SSL2_CLIENT as DWORD, enabled: (FALSE as i32), disabled_by_default: (TRUE as i32) },
+        ProtocolConfigKey { key_name: key20(b"SSL 3.0\0"), prot_client_flag: SP_PROT_SSL3_CLIENT as DWORD, enabled: (TRUE as i32), disabled_by_default: (FALSE as i32) },
+        ProtocolConfigKey { key_name: key20(b"TLS 1.0\0"), prot_client_flag: SP_PROT_TLS1_0_CLIENT as DWORD, enabled: (TRUE as i32), disabled_by_default: (FALSE as i32) },
         // NOTE: not enabled by default on Windows
-        ProtocolConfigKey { key_name: key20(b"TLS 1.1\0"), prot_client_flag: SP_PROT_TLS1_1_CLIENT as DWORD, enabled: TRUE, disabled_by_default: FALSE },
+        ProtocolConfigKey { key_name: key20(b"TLS 1.1\0"), prot_client_flag: SP_PROT_TLS1_1_CLIENT as DWORD, enabled: (TRUE as i32), disabled_by_default: (FALSE as i32) },
         // NOTE: not enabled by default on Windows
-        ProtocolConfigKey { key_name: key20(b"TLS 1.2\0"), prot_client_flag: SP_PROT_TLS1_2_CLIENT as DWORD, enabled: TRUE, disabled_by_default: FALSE },
+        ProtocolConfigKey { key_name: key20(b"TLS 1.2\0"), prot_client_flag: SP_PROT_TLS1_2_CLIENT as DWORD, enabled: (TRUE as i32), disabled_by_default: (FALSE as i32) },
     ];
 
     let mut enabled: DWORD = 0;
@@ -194,7 +194,7 @@ unsafe fn read_config() {
 
     config_enabled_protocols = enabled & schan_imp_enabled_protocols();
     config_default_disabled_protocols = default_disabled;
-    config_read = TRUE;
+    config_read = (TRUE as i32);
 
     TRACE!(
         "enabled %x, disabled by default %x\n",
@@ -208,64 +208,36 @@ pub static mut schanTableA: SecurityFunctionTableA = unsafe {
     _SECURITY_FUNCTION_TABLE_A {
         dwVersion: 1 as ULONG,
         EnumerateSecurityPackagesA: Some(
-            schan_EnumerateSecurityPackagesA
-                as unsafe extern "C" fn(PULONG, *mut PSecPkgInfoA) -> SECURITY_STATUS,
+            schan_EnumerateSecurityPackagesA,
         ),
         QueryCredentialsAttributesA: Some(
-            schan_QueryCredentialsAttributesA
-                as unsafe extern "C" fn(PCredHandle, ULONG, PVOID) -> SECURITY_STATUS,
+            schan_QueryCredentialsAttributesA,
         ),
         AcquireCredentialsHandleA: Some(
-            schan_AcquireCredentialsHandleA
-                as unsafe extern "C" fn(
-                    *mut SEC_CHAR,
-                    *mut SEC_CHAR,
-                    ULONG,
-                    PLUID,
-                    PVOID,
-                    SEC_GET_KEY_FN,
-                    PVOID,
-                    PCredHandle,
-                    PTimeStamp,
-                ) -> SECURITY_STATUS,
+            schan_AcquireCredentialsHandleA,
         ),
         FreeCredentialsHandle: Some(
-            schan_FreeCredentialsHandle as unsafe extern "C" fn(PCredHandle) -> SECURITY_STATUS,
+            schan_FreeCredentialsHandle,
         ),
         Reserved2: NULL,
         InitializeSecurityContextA: Some(
-            schan_InitializeSecurityContextA
-                as unsafe extern "C" fn(
-                    PCredHandle,
-                    PCtxtHandle,
-                    *mut SEC_CHAR,
-                    ULONG,
-                    ULONG,
-                    ULONG,
-                    PSecBufferDesc,
-                    ULONG,
-                    PCtxtHandle,
-                    PSecBufferDesc,
-                    *mut ULONG,
-                    PTimeStamp,
-                ) -> SECURITY_STATUS,
+            schan_InitializeSecurityContextA,
         ),
         AcceptSecurityContext: None,
         CompleteAuthToken: None,
         DeleteSecurityContext: Some(
-            schan_DeleteSecurityContext as unsafe extern "C" fn(PCtxtHandle) -> SECURITY_STATUS,
+            schan_DeleteSecurityContext,
         ),
         ApplyControlToken: None,
         QueryContextAttributesA: Some(
-            schan_QueryContextAttributesA
-                as unsafe extern "C" fn(PCtxtHandle, ULONG, PVOID) -> SECURITY_STATUS,
+            schan_QueryContextAttributesA,
         ),
         ImpersonateSecurityContext: None,
         RevertSecurityContext: None,
         MakeSignature: None,
         VerifySignature: None,
         FreeContextBuffer: Some(
-            schan_FreeContextBuffer as unsafe extern "C" fn(PVOID) -> SECURITY_STATUS,
+            schan_FreeContextBuffer,
         ),
         QuerySecurityPackageInfoA: None,
         Reserved3: NULL,
@@ -276,22 +248,10 @@ pub static mut schanTableA: SecurityFunctionTableA = unsafe {
         Reserved8: NULL,
         QuerySecurityContextToken: None,
         EncryptMessage: Some(
-            schan_EncryptMessage
-                as unsafe extern "C" fn(
-                    PCtxtHandle,
-                    ULONG,
-                    PSecBufferDesc,
-                    ULONG,
-                ) -> SECURITY_STATUS,
+            schan_EncryptMessage,
         ),
         DecryptMessage: Some(
-            schan_DecryptMessage
-                as unsafe extern "C" fn(
-                    PCtxtHandle,
-                    PSecBufferDesc,
-                    ULONG,
-                    PULONG,
-                ) -> SECURITY_STATUS,
+            schan_DecryptMessage,
         ),
         SetContextAttributesA: None,
     }
@@ -302,64 +262,36 @@ pub static mut schanTableW: SecurityFunctionTableW = unsafe {
     _SECURITY_FUNCTION_TABLE_W {
         dwVersion: 1 as ULONG,
         EnumerateSecurityPackagesW: Some(
-            schan_EnumerateSecurityPackagesW
-                as unsafe extern "C" fn(PULONG, *mut PSecPkgInfoW) -> SECURITY_STATUS,
+            schan_EnumerateSecurityPackagesW,
         ),
         QueryCredentialsAttributesW: Some(
-            schan_QueryCredentialsAttributesW
-                as unsafe extern "C" fn(PCredHandle, ULONG, PVOID) -> SECURITY_STATUS,
+            schan_QueryCredentialsAttributesW,
         ),
         AcquireCredentialsHandleW: Some(
-            schan_AcquireCredentialsHandleW
-                as unsafe extern "C" fn(
-                    *mut SEC_WCHAR,
-                    *mut SEC_WCHAR,
-                    ULONG,
-                    PLUID,
-                    PVOID,
-                    SEC_GET_KEY_FN,
-                    PVOID,
-                    PCredHandle,
-                    PTimeStamp,
-                ) -> SECURITY_STATUS,
+            schan_AcquireCredentialsHandleW,
         ),
         FreeCredentialsHandle: Some(
-            schan_FreeCredentialsHandle as unsafe extern "C" fn(PCredHandle) -> SECURITY_STATUS,
+            schan_FreeCredentialsHandle,
         ),
         Reserved2: NULL,
         InitializeSecurityContextW: Some(
-            schan_InitializeSecurityContextW
-                as unsafe extern "C" fn(
-                    PCredHandle,
-                    PCtxtHandle,
-                    *mut SEC_WCHAR,
-                    ULONG,
-                    ULONG,
-                    ULONG,
-                    PSecBufferDesc,
-                    ULONG,
-                    PCtxtHandle,
-                    PSecBufferDesc,
-                    *mut ULONG,
-                    PTimeStamp,
-                ) -> SECURITY_STATUS,
+            schan_InitializeSecurityContextW,
         ),
         AcceptSecurityContext: None,
         CompleteAuthToken: None,
         DeleteSecurityContext: Some(
-            schan_DeleteSecurityContext as unsafe extern "C" fn(PCtxtHandle) -> SECURITY_STATUS,
+            schan_DeleteSecurityContext,
         ),
         ApplyControlToken: None,
         QueryContextAttributesW: Some(
-            schan_QueryContextAttributesW
-                as unsafe extern "C" fn(PCtxtHandle, ULONG, PVOID) -> SECURITY_STATUS,
+            schan_QueryContextAttributesW,
         ),
         ImpersonateSecurityContext: None,
         RevertSecurityContext: None,
         MakeSignature: None,
         VerifySignature: None,
         FreeContextBuffer: Some(
-            schan_FreeContextBuffer as unsafe extern "C" fn(PVOID) -> SECURITY_STATUS,
+            schan_FreeContextBuffer,
         ),
         QuerySecurityPackageInfoW: None,
         Reserved3: NULL,
@@ -370,22 +302,10 @@ pub static mut schanTableW: SecurityFunctionTableW = unsafe {
         Reserved8: NULL,
         QuerySecurityContextToken: None,
         EncryptMessage: Some(
-            schan_EncryptMessage
-                as unsafe extern "C" fn(
-                    PCtxtHandle,
-                    ULONG,
-                    PSecBufferDesc,
-                    ULONG,
-                ) -> SECURITY_STATUS,
+            schan_EncryptMessage,
         ),
         DecryptMessage: Some(
-            schan_DecryptMessage
-                as unsafe extern "C" fn(
-                    PCtxtHandle,
-                    PSecBufferDesc,
-                    ULONG,
-                    PULONG,
-                ) -> SECURITY_STATUS,
+            schan_DecryptMessage,
         ),
         SetContextAttributesW: None,
     }
@@ -445,12 +365,14 @@ pub const SCHAN_HANDLE_CTX: u32 = 1;
 pub const SCHAN_HANDLE_FREE: u32 = 2;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct schan_handle {
     pub object: *mut core::ffi::c_void,
-    pub r#type: u32,
+    pub type_: u32,
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct schan_context {
     pub session: schan_imp_session,
     pub req_ctx_attr: ULONG,
@@ -748,7 +670,7 @@ unsafe extern "C" fn schan_AcquireClientCredentials(
 
     handle = schan_alloc_handle(creds as *mut core::ffi::c_void, SCHAN_HANDLE_CRED);
     'fail: {
-        if handle == SCHAN_INVALID_HANDLE {
+        if handle == (SCHAN_INVALID_HANDLE) as _ {
             break 'fail;
         }
 
@@ -764,8 +686,8 @@ unsafe extern "C" fn schan_AcquireClientCredentials(
 
         /* Outbound credentials have no expiry */
         if !ptsExpiry.is_null() {
-            (*ptsExpiry).__bindgen_anon_1.LowPart = 0;
-            (*ptsExpiry).__bindgen_anon_1.HighPart = 0;
+            (*ptsExpiry).LowPart = 0;
+            (*ptsExpiry).HighPart = 0;
         }
 
         return st;
@@ -986,7 +908,7 @@ pub unsafe extern "C" fn schan_get_buffer(t: *const schan_transport, s: *mut sch
 
     if (*s).current_buffer_idx == -1 {
         /* Initial buffer */
-        let mut buffer_idx: core::ffi::c_int = (*s).get_next_buffer.expect("non-null function pointer")(t, s);
+        let mut buffer_idx: core::ffi::c_int = (*s).get_next_buffer.unwrap_unchecked()(t, s);
         if buffer_idx == -1 {
             TRACE!("No next buffer\n");
             return core::ptr::null_mut();
@@ -1004,8 +926,8 @@ pub unsafe extern "C" fn schan_get_buffer(t: *const schan_transport, s: *mut sch
     }
     if max_count == 0 {
         let mut buffer_idx_0: core::ffi::c_int = 0;
-        (*s).allow_buffer_resize = FALSE;
-        buffer_idx_0 = (*s).get_next_buffer.expect("non-null function pointer")(t, s);
+        (*s).allow_buffer_resize = (FALSE as i32);
+        buffer_idx_0 = (*s).get_next_buffer.unwrap_unchecked()(t, s);
         if buffer_idx_0 == -1 {
             TRACE!("No next buffer\n");
             return core::ptr::null_mut();
@@ -1041,7 +963,7 @@ pub unsafe extern "C" fn schan_pull(
         core::ptr::addr_of_mut!(local_len),
     );
     if b.is_null() {
-        return EAGAIN;
+        return (EAGAIN as i32);
     }
     memcpy(buff, b as *const core::ffi::c_void, local_len as usize);
     (*t).in_.offset = (*t).in_.offset.wrapping_add(local_len);
@@ -1060,13 +982,13 @@ pub unsafe extern "C" fn schan_push(
 
     *buff_len = 0;
 
-    b = schan_get_buffer(t, ::core::ptr::addr_of_mut!((*t).out), ::core::ptr::addr_of_mut!(local_len));
+    b = schan_get_buffer(t, ::core::ptr::addr_of_mut!((*t).out), ::core::ptr::addr_of_mut!(local_len) as *mut SIZE_T);
     if b.is_null() {
-        return EAGAIN;
+        return (EAGAIN as i32);
     }
 
     memcpy(b as *mut ::core::ffi::c_void, buff, local_len as usize);
-    (*t).out.offset = (*t).out.offset.wrapping_add(local_len);
+    (*t).out.offset = (*t).out.offset.wrapping_add((local_len) as _);
 
     *buff_len = local_len;
     return 0;
@@ -1167,7 +1089,7 @@ pub unsafe extern "system" fn schan_InitializeSecurityContextW(
     let mut cred: *mut schan_credentials = ::core::ptr::null_mut::<schan_credentials>();
     let mut transport: schan_transport = schan_transport {
         ctx: ::core::ptr::null_mut::<schan_context>(),
-        in_0: schan_buffers {
+        in_: schan_buffers {
             offset: 0,
             limit: 0,
             desc: ::core::ptr::null::<SecBufferDesc>(),
@@ -1926,7 +1848,7 @@ unsafe extern "system" fn schan_DecryptMessage(
     memcpy(
         buf_ptr.offset(5 as isize) as *mut core::ffi::c_void,
         data as *const core::ffi::c_void,
-        received as SIZE_T,
+        (received as SIZE_T) as _,
     );
     HeapFree(GetProcessHeap(), 0 as DWORD, data as PVOID);
 
@@ -1997,8 +1919,8 @@ pub unsafe extern "C" fn SECUR32_initSchannelSP() {
         | SECPKG_FLAG_STREAM as LONG;
     static version: i16 = 1 as i16;
     static maxToken: LONG = 16384 as LONG;
-    let mut uniSPName: *mut SEC_WCHAR = UNISP_NAME_W as *mut SEC_WCHAR;
-    let mut schannel: *mut SEC_WCHAR = SCHANNEL_NAME_W as *mut SEC_WCHAR;
+    let mut uniSPName: *mut SEC_WCHAR = (UNISP_NAME_W).as_mut_ptr() as *mut SEC_WCHAR;
+    let mut schannel: *mut SEC_WCHAR = (SCHANNEL_NAME_W).as_mut_ptr() as *mut SEC_WCHAR;
     let info: [SecPkgInfoW; 2] = [
         SecPkgInfoW {
             fCapabilities: caps as ULONG,

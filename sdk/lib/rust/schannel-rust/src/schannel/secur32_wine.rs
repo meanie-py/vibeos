@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -19,7 +19,7 @@ pub union C2RustUnnamed {
     pub c2rust_unnamed: C2RustUnnamed_0,
 }
 
-static mut cs_debug: CRITICAL_SECTION_DEBUG = _RTL_CRITICAL_SECTION_DEBUG {
+static mut cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
         CreatorBackTraceIndex: 0 as WORD,
         CriticalSection: &raw mut cs,
@@ -29,11 +29,8 @@ static mut cs_debug: CRITICAL_SECTION_DEBUG = _RTL_CRITICAL_SECTION_DEBUG {
         },
         EntryCount: 0 as DWORD,
         ContentionCount: 0 as DWORD,
-        c2rust_unnamed: C2RustUnnamed {
-            WineDebugString: b"dll/win32/schannel/secur32_wine.c: cs\0"
-                as *const u8 as *const ::core::ffi::c_char as DWORD_PTR,
-        },
-    };
+        __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
+    }};
 
 static mut cs: CRITICAL_SECTION = unsafe {
     _RTL_CRITICAL_SECTION {
@@ -53,50 +50,31 @@ static mut providerTable: *mut SecureProviderTable =
     ::core::ptr::null::<SecureProviderTable>() as *mut SecureProviderTable;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _SecurePackageTable {
     pub numPackages: DWORD,
     pub numAllocated: DWORD,
-    pub table: _LIST_ENTRY,
+    pub table: list,
 }
 pub type SecurePackageTable = _SecurePackageTable;
 pub type PSecurePackageTable = *mut _SecurePackageTable;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _SecureProviderTable {
     pub numProviders: DWORD,
     pub numAllocated: DWORD,
-    pub table: _LIST_ENTRY,
+    pub table: list,
 }
 pub type SecureProviderTable = _SecureProviderTable;
 pub type PSecureProviderTable = *mut _SecureProviderTable;
 
 // WINE_DEFAULT_DEBUG_CHANNEL(schannel) expansion
-pub static __wine_dbch___default: [u8; 9] = *b"schannel\0";
 
 #[no_mangle]
-pub unsafe extern "system" fn schan_EnumerateSecurityPackagesW(
-    pcPackages: PULONG,
-    ppPackageInfo: *mut PSecPkgInfoW,
-) -> SECURITY_STATUS {
+pub unsafe extern "system" fn schan_EnumerateSecurityPackagesW(pcPackages: PULONG, ppPackageInfo: *mut PSecPkgInfoW) -> SECURITY_STATUS {
     let mut ret: SECURITY_STATUS = SEC_E_OK;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/schannel/secur32_wine.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"schan_EnumerateSecurityPackagesW\0" as *const u8 as *const ::core::ffi::c_char,
-            63 as ::core::ffi::c_int,
-            b"(%p, %p)\n\0" as *const u8 as *const ::core::ffi::c_char,
-            pcPackages,
-            ppPackageInfo,
-        );
-    }
+    WINE_TRACE!("(%p, %p)\n", pcPackages, ppPackageInfo);
 
     /* windows just crashes if pcPackages or ppPackageInfo is NULL, so will I */
     *pcPackages = 0;
@@ -157,26 +135,7 @@ pub unsafe extern "system" fn schan_EnumerateSecurityPackagesW(
 
                     *pkgInfo = (*package).infoW as _SecPkgInfoW;
                     if !(*package).infoW.Name.is_null() {
-                        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                            != 0
-                        {
-                            let __dbch_0: *mut __wine_debug_channel = __wine_dbch___default;
-                            let __dbcl_0: __wine_debug_class = __WINE_DBCL_TRACE;
-                            ros_dbg_log(
-                                __dbcl_0,
-                                __dbch_0,
-                                b"dll/win32/schannel/secur32_wine.c\0"
-                                    as *const u8 as *const ::core::ffi::c_char,
-                                b"schan_EnumerateSecurityPackagesW\0" as *const u8
-                                    as *const ::core::ffi::c_char,
-                                99 as ::core::ffi::c_int,
-                                b"Name[%d] = %S\n\0" as *const u8
-                                    as *const ::core::ffi::c_char,
-                                i.wrapping_sub(1 as ULONG),
-                                (*package).infoW.Name,
-                            );
-                        }
+                        WINE_TRACE!("Name[%d] = %S\n", i.wrapping_sub(1 as ULONG), (*package).infoW.Name);
                         (*pkgInfo).Name = nextString as *mut SEC_WCHAR;
                         lstrcpyW(nextString as LPWSTR, (*package).infoW.Name as LPCWSTR);
                         nextString = nextString.offset(
@@ -187,26 +146,7 @@ pub unsafe extern "system" fn schan_EnumerateSecurityPackagesW(
                         (*pkgInfo).Name = ::core::ptr::null_mut::<SEC_WCHAR>();
                     }
                     if !(*package).infoW.Comment.is_null() {
-                        if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                            & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-                            != 0
-                        {
-                            let __dbch_1: *mut __wine_debug_channel = __wine_dbch___default;
-                            let __dbcl_1: __wine_debug_class = __WINE_DBCL_TRACE;
-                            ros_dbg_log(
-                                __dbcl_1,
-                                __dbch_1,
-                                b"dll/win32/schannel/secur32_wine.c\0"
-                                    as *const u8 as *const ::core::ffi::c_char,
-                                b"schan_EnumerateSecurityPackagesW\0" as *const u8
-                                    as *const ::core::ffi::c_char,
-                                108 as ::core::ffi::c_int,
-                                b"Comment[%d] = %S\n\0" as *const u8
-                                    as *const ::core::ffi::c_char,
-                                i.wrapping_sub(1 as ULONG),
-                                (*package).infoW.Comment,
-                            );
-                        }
+                        WINE_TRACE!("Comment[%d] = %S\n", i.wrapping_sub(1 as ULONG), (*package).infoW.Comment);
                         (*pkgInfo).Comment = nextString as *mut SEC_WCHAR;
                         lstrcpyW(
                             nextString as LPWSTR,
@@ -230,23 +170,7 @@ pub unsafe extern "system" fn schan_EnumerateSecurityPackagesW(
         }
     }
     LeaveCriticalSection(&raw mut cs);
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch_2: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl_2: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl_2,
-            __dbch_2,
-            b"dll/win32/schannel/secur32_wine.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"schan_EnumerateSecurityPackagesW\0" as *const u8 as *const ::core::ffi::c_char,
-            122 as ::core::ffi::c_int,
-            b"<-- 0x%08x\n\0" as *const u8 as *const ::core::ffi::c_char,
-            ret,
-        );
-    }
+    WINE_TRACE!("<-- 0x%08x\n", ret);
     return ret;
 }
 
@@ -373,10 +297,7 @@ unsafe extern "C" fn thunk_PSecPkgInfoWToA(cPackages: ULONG, info: *const SecPkg
     return ret;
 }
 #[no_mangle]
-pub unsafe extern "system" fn schan_EnumerateSecurityPackagesA(
-    mut pcPackages: PULONG,
-    mut ppPackageInfo: *mut PSecPkgInfoA,
-) -> SECURITY_STATUS {
+pub unsafe extern "system" fn schan_EnumerateSecurityPackagesA(mut pcPackages: PULONG, mut ppPackageInfo: *mut PSecPkgInfoA) -> SECURITY_STATUS {
     let mut ret: SECURITY_STATUS = 0;
     let mut info: PSecPkgInfoW = core::ptr::null_mut();
     ret = schan_EnumerateSecurityPackagesW(pcPackages, core::ptr::addr_of_mut!(info));
@@ -521,11 +442,7 @@ unsafe extern "C" fn _copyPackageInfo(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn SECUR32_addProvider(
-    fnTableA: *const SecurityFunctionTableA,
-    fnTableW: *const SecurityFunctionTableW,
-    moduleName: PCWSTR,
-) -> *mut SecureProvider {
+pub unsafe extern "C" fn SECUR32_addProvider(fnTableA: *const SecurityFunctionTableA, fnTableW: *const SecurityFunctionTableW, moduleName: PCWSTR) -> *mut SecureProvider {
     let mut ret: *mut SecureProvider;
 
     EnterCriticalSection(core::ptr::addr_of_mut!(cs));
@@ -564,18 +481,13 @@ pub unsafe extern "C" fn SECUR32_addProvider(
     // `#ifndef __REACTOS__` (the bought body had taken the dead one).
     let _ = (fnTableA, fnTableW);
     (*ret).moduleName = SECUR32_strdupW(moduleName);
-    (*ret).loaded = FALSE;
+    (*ret).loaded = FALSE as BOOL;
 
     LeaveCriticalSection(core::ptr::addr_of_mut!(cs));
     return ret;
 }
 #[no_mangle]
-pub unsafe extern "C" fn SECUR32_addPackages(
-    provider: *mut SecureProvider,
-    toAdd: ULONG,
-    infoA: *const SecPkgInfoA,
-    infoW: *const SecPkgInfoW,
-) {
+pub unsafe extern "C" fn SECUR32_addPackages(provider: *mut SecureProvider, toAdd: ULONG, infoA: *const SecPkgInfoA, infoW: *const SecPkgInfoW) {
     let mut i: ULONG;
 
     assert!(!provider.is_null());

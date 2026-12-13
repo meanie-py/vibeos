@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 #[no_mangle]
@@ -12,14 +12,14 @@ pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpv
 
 #[no_mangle]
 pub unsafe extern "system" fn SslEmptyCacheA(target: LPSTR, flags: DWORD) -> BOOL {
-    // FIXME("%s %x\n", debugstr_a(target), flags);
-    TRUE
+    FIXME!("%s %x\n", debugstr_a(target), flags);
+    (TRUE as i32)
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn SslEmptyCacheW(target: LPWSTR, flags: DWORD) -> BOOL {
-    // FIXME("%s %x\n", debugstr_w(target), flags);
-    TRUE
+    FIXME!("%s %x\n", debugstr_w(target), flags);
+    (TRUE as i32)
 }
 
 #[no_mangle]

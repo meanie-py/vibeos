@@ -20041,8 +20041,4 @@ pub struct IRpcChannelBuffer {
 pub struct _NDR_PROC_CONTEXT {
     pub _address: u8,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct schan_context {
-    pub _address: u8,
-}
+use crate::schannel::schannel_wine::schan_context; // whole in the TU that defines it (port resolve)

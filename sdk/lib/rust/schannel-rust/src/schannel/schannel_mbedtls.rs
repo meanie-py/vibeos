@@ -1,14 +1,14 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // WINE_DEFAULT_DEBUG_CHANNEL(schannel)
-pub static __wine_dbch_default: [u8; 9] = *b"schannel\0";
 
 // ROS_SCHAN_IS_BLOCKING, ROS_SCHAN_IS_BLOCKING_MARSHALL, ROS_SCHAN_IS_BLOCKING_RETRIEVE:
 // function-like macros, inlined at their use sites.
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct MBEDTLS_SESSION {
     pub ssl: mbedtls_ssl_context,
     pub conf: mbedtls_ssl_config,
@@ -20,26 +20,46 @@ pub struct MBEDTLS_SESSION {
 }
 pub type PMBEDTLS_SESSION = *mut MBEDTLS_SESSION;
 
+// mbedTLS 3.6 header `static inline`s: no symbol to import, so ported here verbatim.
+// pk.h: `(mbedtls_pk_get_bitlen(ctx) + 7) / 8`
+#[inline]
+unsafe fn mbedtls_pk_get_len(ctx: *const mbedtls_pk_context) -> usize {
+    (mbedtls_pk_get_bitlen(ctx) + 7) / 8
+}
+// ssl.h: `ssl->MBEDTLS_PRIVATE(tls_version)` (MBEDTLS_ALLOW_PRIVATE_ACCESS: plain name)
+#[inline]
+unsafe fn mbedtls_ssl_get_version_number(ssl: *const mbedtls_ssl_context) -> mbedtls_ssl_protocol_version {
+    (*ssl).tls_version
+}
+// cipher.h: 0 for NULL, else `(size_t) info->MBEDTLS_PRIVATE(block_size)`
+#[inline]
+unsafe fn mbedtls_cipher_info_get_block_size(info: *const mbedtls_cipher_info_t) -> usize {
+    if info.is_null() {
+        return 0;
+    }
+    (*info).block_size() as usize
+}
+
 unsafe extern "C" fn schan_pull_adapter(session: *mut ::core::ffi::c_void, buff: *mut u8, mut buff_len: usize) -> i32 {
     let s: *mut MBEDTLS_SESSION = session as *mut MBEDTLS_SESSION;
     let requested: usize = buff_len;
     let status: i32;
 
-    status = schan_pull((*s).transport, buff as *mut ::core::ffi::c_void, core::ptr::addr_of_mut!(buff_len));
+    status = schan_pull((*s).transport, buff as *mut ::core::ffi::c_void, core::ptr::addr_of_mut!(buff_len) as *mut SIZE_T);
 
-    if status == NO_ERROR {
+    if status == (NO_ERROR as i32) {
         /* great, no more data left */
         if buff_len == 0 {
             return 0;
         }
         /* there's still some bytes that need pulling */
         else if buff_len < requested {
-            return ROS_SCHAN_IS_BLOCKING_MARSHALL(buff_len) as i32;
+            return ROS_SCHAN_IS_BLOCKING_MARSHALL!(buff_len) as i32;
         } else {
             return buff_len as i32;
         }
-    } else if status == EAGAIN {
-        return ROS_SCHAN_IS_BLOCKING_MARSHALL(buff_len) as i32;
+    } else if status == (EAGAIN as i32) {
+        return ROS_SCHAN_IS_BLOCKING_MARSHALL!(buff_len) as i32;
     } else {
         ERR!("Unknown status code from schan_pull: %d\n", status);
         return MBEDTLS_ERR_NET_RECV_FAILED;
@@ -55,12 +75,12 @@ unsafe extern "C" fn schan_push_adapter(session: *mut core::ffi::c_void, buff: *
     let s: *mut MBEDTLS_SESSION = session as *mut MBEDTLS_SESSION;
     let mut status: i32;
 
-    status = schan_push((*s).transport, buff, core::ptr::addr_of_mut!(buff_len));
+    status = schan_push((*s).transport, (buff).cast(), core::ptr::addr_of_mut!(buff_len));
 
-    if status == NO_ERROR {
+    if status == (NO_ERROR as i32) {
         return buff_len as i32;
-    } else if status == EAGAIN {
-        return ROS_SCHAN_IS_BLOCKING_MARSHALL(buff_len) as i32;
+    } else if status == (EAGAIN as i32) {
+        return ROS_SCHAN_IS_BLOCKING_MARSHALL!(buff_len) as i32;
     } else {
         ERR!("Unknown status code from schan_push: %d\n", status);
         return MBEDTLS_ERR_NET_SEND_FAILED;
@@ -73,7 +93,7 @@ unsafe extern "C" fn schan_push_adapter(session: *mut core::ffi::c_void, buff: *
 
 #[no_mangle]
 pub unsafe extern "C" fn schan_imp_enabled_protocols() -> DWORD {
-    // TRACE("MBEDTLS schan_imp_enabled_protocols()\n");
+    TRACE!("MBEDTLS schan_imp_enabled_protocols()\n");
     0 | SP_PROT_TLS1_2_CLIENT | SP_PROT_TLS1_2_SERVER
 }
 
@@ -95,7 +115,7 @@ pub unsafe extern "C" fn schan_imp_create_session(session: *mut schan_imp_sessio
     *session = s as schan_imp_session;
     if (*session).is_null() {
         ERR!("Not enough memory to create session\n");
-        return FALSE;
+        return (FALSE) as BOOL;
     }
 
     mbedtls_entropy_init(core::ptr::addr_of_mut!((*s).entropy));
@@ -108,26 +128,26 @@ pub unsafe extern "C" fn schan_imp_create_session(session: *mut schan_imp_sessio
 
     WARN!("MBEDTLS init conf\n");
     mbedtls_ssl_config_init(core::ptr::addr_of_mut!((*s).conf));
-    mbedtls_ssl_config_defaults(core::ptr::addr_of_mut!((*s).conf), MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
+    mbedtls_ssl_config_defaults(core::ptr::addr_of_mut!((*s).conf), (MBEDTLS_SSL_IS_CLIENT as i32), (MBEDTLS_SSL_TRANSPORT_STREAM as i32), (MBEDTLS_SSL_PRESET_DEFAULT as i32));
 
-    mbedtls_ssl_set_bio(core::ptr::addr_of_mut!((*s).ssl), s as *mut core::ffi::c_void, Some(schan_push_adapter), Some(schan_pull_adapter), None);
+    mbedtls_ssl_set_bio(core::ptr::addr_of_mut!((*s).ssl), s as *mut core::ffi::c_void, Some(Some(schan_push_adapter)), Some(Some(schan_pull_adapter)), None);
 
     (*s).endpoint = if ((*cred).credential_use & (SECPKG_CRED_INBOUND as ULONG)) != 0 {
-        MBEDTLS_SSL_IS_SERVER
+        (MBEDTLS_SSL_IS_SERVER as i32)
     } else {
-        MBEDTLS_SSL_IS_CLIENT
+        (MBEDTLS_SSL_IS_CLIENT as i32)
     };
     mbedtls_ssl_conf_endpoint(core::ptr::addr_of_mut!((*s).conf), (*s).endpoint);
 
-    mbedtls_ssl_conf_authmode(core::ptr::addr_of_mut!((*s).conf), MBEDTLS_SSL_VERIFY_NONE);
+    mbedtls_ssl_conf_authmode(core::ptr::addr_of_mut!((*s).conf), (MBEDTLS_SSL_VERIFY_NONE as i32));
 
-    mbedtls_ssl_conf_rng(core::ptr::addr_of_mut!((*s).conf), Some(mbedtls_ctr_drbg_random), core::ptr::addr_of_mut!((*s).ctr_drbg) as *mut core::ffi::c_void);
+    mbedtls_ssl_conf_rng(core::ptr::addr_of_mut!((*s).conf), Some(Some(mbedtls_ctr_drbg_random)), core::ptr::addr_of_mut!((*s).ctr_drbg) as *mut core::ffi::c_void);
 
-    mbedtls_ssl_conf_dbg(core::ptr::addr_of_mut!((*s).conf), Some(schan_imp_debug), (core::ptr::addr_of_mut!(_iob) as *mut FILE).offset(1) as *mut FILE as *mut core::ffi::c_void);
+    mbedtls_ssl_conf_dbg(core::ptr::addr_of_mut!((*s).conf), Some(schan_imp_debug), (__iob_func() as *mut FILE).offset(1) as *mut FILE as *mut core::ffi::c_void);
 
     mbedtls_ssl_setup(core::ptr::addr_of_mut!((*s).ssl), core::ptr::addr_of_mut!((*s).conf));
 
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 #[no_mangle]
 pub unsafe extern "C" fn schan_imp_dispose_session(session: schan_imp_session) {
@@ -146,33 +166,13 @@ pub unsafe extern "C" fn schan_imp_dispose_session(session: schan_imp_session) {
     HeapFree(GetProcessHeap(), HEAP_ZERO_MEMORY, s as PVOID);
 }
 #[no_mangle]
-pub unsafe extern "C" fn schan_imp_set_session_transport(
-    mut session: schan_imp_session,
-    mut t: *mut schan_transport,
-) {
+pub unsafe extern "C" fn schan_imp_set_session_transport(mut session: schan_imp_session, mut t: *mut schan_transport) {
     let mut s: *mut MBEDTLS_SESSION = session as *mut MBEDTLS_SESSION;
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/schannel/schannel_mbedtls.c\0"
-                as *const u8 as *const i8,
-            b"schan_imp_set_session_transport\0" as *const u8 as *const i8,
-            276 as i32,
-            b"MBEDTLS schan_imp_set_session_transport: %p %p\n\0" as *const u8 as *const i8,
-            session,
-            t,
-        );
-    }
+    WINE_TRACE!("MBEDTLS schan_imp_set_session_transport: %p %p\n", session, t);
     (*s).transport = t;
 }
 #[no_mangle]
-pub unsafe extern "C" fn schan_imp_set_session_target(session: schan_imp_session, target: *const core::ffi::c_char) {
+pub unsafe extern "C" fn schan_imp_set_session_target(session: schan_imp_session, target: *const ::core::ffi::c_char) {
     let s: *mut MBEDTLS_SESSION = session as *mut MBEDTLS_SESSION;
 
     /* FIXME: WINE tests do not pass when we set the hostname because in the test cases
@@ -187,7 +187,7 @@ pub unsafe extern "C" fn schan_imp_handshake(session: schan_imp_session) -> SECU
 
     let err: i32 = mbedtls_ssl_handshake(core::ptr::addr_of_mut!((*s).ssl));
 
-    if ROS_SCHAN_IS_BLOCKING(err) != 0 {
+    if ROS_SCHAN_IS_BLOCKING!(err) != false {
         return SEC_I_CONTINUE_NEEDED;
     } else if err == MBEDTLS_ERR_SSL_FEATURE_UNAVAILABLE {
         ERR!("schan_imp_handshake: SSL Feature unavailable...\n");
@@ -219,7 +219,7 @@ unsafe extern "C" fn schannel_get_mac_key_size(ciphersuite_id: ::core::ffi::c_in
         mbedtls_md_info_from_type((*ssl_cipher_suite).mac as mbedtls_md_type_t);
 
     let md_size: ::core::ffi::c_int =
-        (mbedtls_md_get_size(md_info) as ::core::ffi::c_int) * CHAR_BIT; /* return the size in bits, as the secur32:schannel winetest shows */
+        (mbedtls_md_get_size(md_info) as ::core::ffi::c_int) * (CHAR_BIT as i32); /* return the size in bits, as the secur32:schannel winetest shows */
 
     return md_size as ::core::ffi::c_uint;
 }
@@ -234,13 +234,13 @@ unsafe extern "C" fn schannel_get_kx_key_size(s: *const MBEDTLS_SESSION, ciphers
      * mbedtls_ssl_conf_ca_chain, so ca_chain is always NULL, and our mbedTLS is built
      * without MBEDTLS_SSL_SRV_C. Kept rather than deleted so the port changes nothing
      * it does not have to. */
-    let server_cert: *const mbedtls_x509_crt = if (*s).endpoint == MBEDTLS_SSL_IS_SERVER {
+    let server_cert: *const mbedtls_x509_crt = if (*s).endpoint == (MBEDTLS_SSL_IS_SERVER as i32) {
         (*s).ca_chain
     } else {
         mbedtls_ssl_get_peer_cert(core::ptr::addr_of!((*s).ssl))
     };
 
-    if ((*ssl_ciphersuite).key_exchange as ::core::ffi::c_int) != MBEDTLS_KEY_EXCHANGE_NONE {
+    if (((*ssl_ciphersuite).key_exchange as ::core::ffi::c_int)) as u32 != MBEDTLS_KEY_EXCHANGE_NONE {
         return mbedtls_pk_get_len(core::ptr::addr_of!((*server_cert).pk)) as ::core::ffi::c_uint;
     }
 
@@ -251,7 +251,7 @@ unsafe extern "C" fn schannel_get_protocol(s: *const MBEDTLS_SESSION) -> DWORD {
     let __v = mbedtls_ssl_get_version_number(core::ptr::addr_of!((*s).ssl));
     match __v {
         x if x == MBEDTLS_SSL_VERSION_TLS1_2 => {
-            return if (*s).endpoint == MBEDTLS_SSL_IS_CLIENT {
+            return if (*s).endpoint == (MBEDTLS_SSL_IS_CLIENT as i32) {
                 SP_PROT_TLS1_2_CLIENT
             } else {
                 SP_PROT_TLS1_2_SERVER
@@ -266,14 +266,11 @@ unsafe extern "C" fn schannel_get_protocol(s: *const MBEDTLS_SESSION) -> DWORD {
 unsafe extern "C" fn schannel_get_cipher_algid(mut ciphersuite_id: ::core::ffi::c_int) -> ALG_ID {
     let mut cipher_suite: *const mbedtls_ssl_ciphersuite_t =
         mbedtls_ssl_ciphersuite_from_id(ciphersuite_id);
-    match (*cipher_suite).cipher as ::core::ffi::c_int {
+    match ((*cipher_suite).cipher as ::core::ffi::c_int) as u32 {
         MBEDTLS_CIPHER_NONE | MBEDTLS_CIPHER_NULL => {
             return 0 as ALG_ID;
         }
-        /* ARC4 */
-        MBEDTLS_CIPHER_ARC4_128 => {
-            return CALG_RC4 as ALG_ID;
-        }
+        // ARC4: `#ifdef MBEDTLS_ARC4_C` in the C; removed in mbedTLS 3.x, never compiled.
         /* DES */
         MBEDTLS_CIPHER_DES_ECB | MBEDTLS_CIPHER_DES_CBC | MBEDTLS_CIPHER_DES_EDE_ECB | MBEDTLS_CIPHER_DES_EDE_CBC => {
             return CALG_DES as ALG_ID;
@@ -281,12 +278,8 @@ unsafe extern "C" fn schannel_get_cipher_algid(mut ciphersuite_id: ::core::ffi::
         MBEDTLS_CIPHER_DES_EDE3_ECB | MBEDTLS_CIPHER_DES_EDE3_CBC => {
             return CALG_3DES as ALG_ID;
         }
-        /* BLOWFISH */
-        MBEDTLS_CIPHER_BLOWFISH_ECB | MBEDTLS_CIPHER_BLOWFISH_CBC | MBEDTLS_CIPHER_BLOWFISH_CFB64 | MBEDTLS_CIPHER_BLOWFISH_CTR => {
-            // (as schannel does not support it fake it as RC4, which has a
-            //  similar profile of low footprint and medium-high security) CALG_BLOWFISH;
-            return CALG_RC4 as ALG_ID;
-        }
+        // BLOWFISH: `#ifdef MBEDTLS_BLOWFISH_C` in the C; mbedTLS 3.x removed it, so the arm
+        // is never compiled (and its enumerators do not exist to match on).
         /* CAMELLIA */
         MBEDTLS_CIPHER_CAMELLIA_128_ECB | MBEDTLS_CIPHER_CAMELLIA_192_ECB | MBEDTLS_CIPHER_CAMELLIA_256_ECB | MBEDTLS_CIPHER_CAMELLIA_128_CBC
         | MBEDTLS_CIPHER_CAMELLIA_192_CBC | MBEDTLS_CIPHER_CAMELLIA_256_CBC | MBEDTLS_CIPHER_CAMELLIA_128_CFB128 | MBEDTLS_CIPHER_CAMELLIA_192_CFB128
@@ -319,7 +312,7 @@ unsafe extern "C" fn schannel_get_cipher_algid(mut ciphersuite_id: ::core::ffi::
 unsafe extern "C" fn schannel_get_mac_algid(mut ciphersuite_id: ::core::ffi::c_int) -> ALG_ID {
     let mut cipher_suite: *const mbedtls_ssl_ciphersuite_t =
         mbedtls_ssl_ciphersuite_from_id(ciphersuite_id);
-    match (*cipher_suite).mac as ::core::ffi::c_int {
+    match ((*cipher_suite).mac as ::core::ffi::c_int) as u32 {
         MBEDTLS_MD_NONE => return 0 as ALG_ID,
         MBEDTLS_MD_MD5 => return CALG_MD5 as ALG_ID,
         MBEDTLS_MD_SHA1 => return CALG_SHA1 as ALG_ID,
@@ -333,25 +326,7 @@ unsafe extern "C" fn schannel_get_mac_algid(mut ciphersuite_id: ::core::ffi::c_i
                 as ALG_ID;
         }
         _ => {
-            if (*__wine_dbch___default).flags as ::core::ffi::c_int
-                & (1 as ::core::ffi::c_int) << __WINE_DBCL_FIXME as ::core::ffi::c_int
-                != 0
-            {
-                let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-                let __dbcl: __wine_debug_class = __WINE_DBCL_FIXME;
-                ros_dbg_log(
-                    __dbcl,
-                    __dbch,
-                    b"dll/win32/schannel/schannel_mbedtls.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    b"schannel_get_mac_algid\0" as *const u8
-                        as *const ::core::ffi::c_char,
-                    515 as ::core::ffi::c_int,
-                    b"MBEDTLS schannel_get_mac_algid: unknown algorithm %d\n\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    (*cipher_suite).mac as ::core::ffi::c_int,
-                );
-            }
+            WINE_FIXME!("MBEDTLS schannel_get_mac_algid: unknown algorithm %d\n", (*cipher_suite).mac as ::core::ffi::c_int);
             return 0 as ALG_ID;
         }
     }
@@ -360,7 +335,7 @@ unsafe extern "C" fn schannel_get_mac_algid(mut ciphersuite_id: ::core::ffi::c_i
 unsafe extern "C" fn schannel_get_kx_algid(mut ciphersuite_id: ::core::ffi::c_int) -> ALG_ID {
     let cipher_suite: *const mbedtls_ssl_ciphersuite_t = mbedtls_ssl_ciphersuite_from_id(ciphersuite_id);
 
-    match (*cipher_suite).key_exchange as ::core::ffi::c_int {
+    match ((*cipher_suite).key_exchange as ::core::ffi::c_int) as u32 {
         MBEDTLS_KEY_EXCHANGE_NONE | MBEDTLS_KEY_EXCHANGE_PSK => {
             /* the original implementation does not support    */
             return 0; /* any PSK, and does not define any `CALG_PSK` :)  */
@@ -383,9 +358,7 @@ unsafe extern "C" fn schannel_get_kx_algid(mut ciphersuite_id: ::core::ffi::c_in
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn schan_imp_get_session_cipher_block_size(
-    session: schan_imp_session,
-) -> ::core::ffi::c_uint {
+pub unsafe extern "C" fn schan_imp_get_session_cipher_block_size(session: schan_imp_session) -> ::core::ffi::c_uint {
     let s: *mut MBEDTLS_SESSION = session as *mut MBEDTLS_SESSION;
 
     let ciphersuite: *const mbedtls_ssl_ciphersuite_t = mbedtls_ssl_ciphersuite_from_id(
@@ -410,33 +383,11 @@ pub unsafe extern "C" fn schan_imp_get_max_message_size(session: schan_imp_sessi
     return max_frag_len;
 }
 #[no_mangle]
-pub unsafe extern "C" fn schan_imp_get_connection_info(
-    mut session: schan_imp_session,
-    mut info: *mut SecPkgContext_ConnectionInfo,
-) -> SECURITY_STATUS {
+pub unsafe extern "C" fn schan_imp_get_connection_info(mut session: schan_imp_session, mut info: *mut SecPkgContext_ConnectionInfo) -> SECURITY_STATUS {
     let mut s: *mut MBEDTLS_SESSION = session as *mut MBEDTLS_SESSION;
     let mut ciphersuite_id: ::core::ffi::c_int =
         mbedtls_ssl_get_ciphersuite_id(mbedtls_ssl_get_ciphersuite(core::ptr::addr_of_mut!((*s).ssl)));
-    if (*__wine_dbch___default).flags as ::core::ffi::c_int
-        & (1 as ::core::ffi::c_int) << __WINE_DBCL_TRACE as ::core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/schannel/schannel_mbedtls.c\0"
-                as *const u8 as *const ::core::ffi::c_char,
-            b"schan_imp_get_connection_info\0" as *const u8
-                as *const ::core::ffi::c_char,
-            601 as ::core::ffi::c_int,
-            b"MBEDTLS schan_imp_get_connection_info %p %p.\n\0" as *const u8
-                as *const ::core::ffi::c_char,
-            session,
-            info,
-        );
-    }
+    WINE_TRACE!("MBEDTLS schan_imp_get_connection_info %p %p.\n", session, info);
     (*info).dwProtocol = schannel_get_protocol(s);
     (*info).aiCipher = schannel_get_cipher_algid(ciphersuite_id);
     (*info).dwCipherStrength = schannel_get_cipher_key_size(ciphersuite_id) as DWORD;
@@ -447,38 +398,13 @@ pub unsafe extern "C" fn schan_imp_get_connection_info(
     return SEC_E_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn schan_imp_get_session_peer_certificate(
-    mut session: schan_imp_session,
-    mut store: HCERTSTORE,
-    mut ret: *mut PCCERT_CONTEXT,
-) -> SECURITY_STATUS {
+pub unsafe extern "C" fn schan_imp_get_session_peer_certificate(mut session: schan_imp_session, mut store: HCERTSTORE, mut ret: *mut PCCERT_CONTEXT) -> SECURITY_STATUS {
     let mut s: *mut MBEDTLS_SESSION = session as *mut MBEDTLS_SESSION;
     let mut cert_context: PCCERT_CONTEXT = core::ptr::null_mut::<CERT_CONTEXT>();
     let mut next_cert: *const mbedtls_x509_crt = core::ptr::null::<mbedtls_x509_crt>();
     let mut peer_cert: *const mbedtls_x509_crt =
         mbedtls_ssl_get_peer_cert(core::ptr::addr_of_mut!((*s).ssl));
-    if (*__wine_dbch___default).flags as core::ffi::c_int
-        & (1 as core::ffi::c_int) << __WINE_DBCL_TRACE as core::ffi::c_int
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: __wine_debug_class = __WINE_DBCL_TRACE;
-        ros_dbg_log(
-            __dbcl,
-            __dbch,
-            b"dll/win32/schannel/schannel_mbedtls.c\0"
-                as *const u8 as *const core::ffi::c_char,
-            b"schan_imp_get_session_peer_certificate\0" as *const u8
-                as *const core::ffi::c_char,
-            623 as core::ffi::c_int,
-            b"MBEDTLS schan_imp_get_session_peer_certificate %p %p %p %p.\n\0"
-                as *const u8 as *const core::ffi::c_char,
-            session,
-            store,
-            ret,
-            if !ret.is_null() { *ret } else { core::ptr::null::<CERT_CONTEXT>() },
-        );
-    }
+    WINE_TRACE!("MBEDTLS schan_imp_get_session_peer_certificate %p %p %p %p.\n", session, store, ret, if !ret.is_null() { *ret } else { core::ptr::null::<CERT_CONTEXT>() });
     if peer_cert.is_null() {
         return SEC_E_INTERNAL_ERROR;
     }
@@ -512,15 +438,15 @@ pub unsafe extern "C" fn schan_imp_send(session: schan_imp_session, buffer: *con
     let s: *mut MBEDTLS_SESSION = session as *mut MBEDTLS_SESSION;
     let mut ret: ::core::ffi::c_int;
 
-    ret = mbedtls_ssl_write(core::ptr::addr_of_mut!((*s).ssl), buffer as *mut ::core::ffi::c_uchar, *length);
+    ret = mbedtls_ssl_write(core::ptr::addr_of_mut!((*s).ssl), buffer as *mut ::core::ffi::c_uchar, (*length) as size_t);
 
     if ret >= 0
     {
         *length = ret as SIZE_T;
     }
-    else if ROS_SCHAN_IS_BLOCKING(ret) != 0
+    else if ROS_SCHAN_IS_BLOCKING!(ret) != false
     {
-        *length = ROS_SCHAN_IS_BLOCKING_RETRIEVE(ret) as SIZE_T;
+        *length = ROS_SCHAN_IS_BLOCKING_RETRIEVE!(ret) as SIZE_T;
 
         if *length == 0
         {
@@ -545,12 +471,12 @@ pub unsafe extern "C" fn schan_imp_recv(session: schan_imp_session, buffer: *mut
     let s: PMBEDTLS_SESSION = session as PMBEDTLS_SESSION;
     let mut ret: ::core::ffi::c_int;
 
-    ret = mbedtls_ssl_read(core::ptr::addr_of_mut!((*s).ssl), buffer as *mut ::core::ffi::c_uchar, *length) as ::core::ffi::c_int;
+    ret = mbedtls_ssl_read(core::ptr::addr_of_mut!((*s).ssl), buffer as *mut ::core::ffi::c_uchar, (*length) as size_t) as ::core::ffi::c_int;
 
     if ret >= 0 {
         *length = ret as SIZE_T;
-    } else if ROS_SCHAN_IS_BLOCKING(ret) != 0 {
-        *length = ROS_SCHAN_IS_BLOCKING_RETRIEVE(ret) as SIZE_T;
+    } else if ROS_SCHAN_IS_BLOCKING!(ret) != false {
+        *length = ROS_SCHAN_IS_BLOCKING_RETRIEVE!(ret) as SIZE_T;
 
         if *length == 0 {
             return SEC_I_CONTINUE_NEEDED;
@@ -570,20 +496,18 @@ pub unsafe extern "C" fn schan_imp_recv(session: schan_imp_session, buffer: *mut
 #[no_mangle]
 pub unsafe extern "C" fn schan_imp_allocate_certificate_credentials(mut c: *mut schan_credentials) -> BOOL {
     (*c).credentials = core::ptr::null_mut();
-    return TRUE;
+    return (TRUE) as BOOL;
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn schan_imp_free_certificate_credentials(
-    c: *mut schan_credentials,
-) {
-    // TRACE("MBEDTLS schan_imp_free_certificate_credentials %p %p %d\n", c, c->credentials, c->credential_use);
+pub unsafe extern "C" fn schan_imp_free_certificate_credentials(c: *mut schan_credentials) {
+    TRACE!("MBEDTLS schan_imp_free_certificate_credentials %p %p %d\n", c, (*c).credentials, (*c).credential_use);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn schan_imp_init() -> BOOL {
-    // TRACE("Schannel MBEDTLS schan_imp_init\n");
-    TRUE
+    TRACE!("Schannel MBEDTLS schan_imp_init\n");
+    (TRUE as i32)
 }
 
 #[no_mangle]
