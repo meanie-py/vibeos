@@ -287,7 +287,7 @@ SELF_TEST = [
         True,
         'DBG_TRACE!("hr=0x%08x\\n", hr);',
     ),
-    ('DBG_TRACE!(fmt, hr);', True, 'DBG_TRACE!(fmt, hr);'),
+    ("DBG_TRACE!(fmt, hr);", True, "DBG_TRACE!(fmt, hr);"),
     # a macro exported by a dependency
     ("_Analysis_assume_(p != 0);", "ntkrnl_sys::", "ntkrnl_sys::_Analysis_assume_!(p != 0);"),
     # verbatim mode for discarding macros
