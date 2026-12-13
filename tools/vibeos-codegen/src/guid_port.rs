@@ -504,19 +504,69 @@ pub fn edit_build_rs(text: &str, shims: &str, tu: &str, libs: &[String]) -> Resu
 /// one-line `target_*`/`add_dependencies` statements and its name in `EXTRA_DEPENDS`.
 /// Returns the text and whether the library was deleted.
 pub fn edit_cmake(text: &str, shims: &str, file: &str) -> Result<(String, bool), String> {
-    let head = format!("add_library({shims} OBJECT ");
+    let head = format!("add_library({shims} OBJECT");
+    // The head ends at whitespace: a flipped module lists its sources one per line, between
+    // `# x.c  # replaced by Rust (sdk/...)` comments (hhctrl), so the first `)` is not the
+    // statement's, and a `(`/`)` inside a comment counts for nothing.
     let at = text
-        .find(&head)
-        .ok_or_else(|| format!("no `{head}...)` in the CMakeLists"))?;
-    let close = text[at..].find(')').ok_or("unterminated add_library")? + at;
-    let args: Vec<&str> = text[at + head.len()..close].split_whitespace().collect();
-    if !args.contains(&file) {
+        .match_indices(&head)
+        .map(|(i, _)| i)
+        .find(|&i| {
+            text[i + head.len()..]
+                .chars()
+                .next()
+                .is_some_and(char::is_whitespace)
+        })
+        .ok_or_else(|| format!("no `{head} ...)` in the CMakeLists"))?;
+    let body_at = at + head.len();
+    let mut close = None;
+    let mut in_comment = false;
+    for (i, c) in text[body_at..].char_indices() {
+        match c {
+            '\n' => in_comment = false,
+            '#' => in_comment = true,
+            ')' if !in_comment => {
+                close = Some(body_at + i);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let close = close.ok_or("unterminated add_library")?;
+    let code = |l: &str| -> String { l.split('#').next().unwrap_or("").to_string() };
+    let body = &text[body_at..close];
+    let args: Vec<String> = body
+        .split('\n')
+        .flat_map(|l| code(l).split_whitespace().map(str::to_string).collect::<Vec<_>>())
+        .collect();
+    if !args.iter().any(|a| a == file) {
         return Err(format!("{file} is not a source of {shims}"));
     }
-    let kept: Vec<&str> = args.into_iter().filter(|a| *a != file).collect();
+    let kept: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a != file).collect();
     if !kept.is_empty() {
         let mut out = text.to_string();
-        out.replace_range(at..close, &format!("{head}{}", kept.join(" ")));
+        if !body.contains('\n') {
+            out.replace_range(at..close, &format!("{head} {}", kept.join(" ")));
+            return Ok((out, false));
+        }
+        // One source per line: drop the file's word from its line, and the line itself when
+        // nothing else is left on it; comments and the layout stay as written.
+        let mut lines: Vec<String> = Vec::new();
+        for (n, l) in body.split('\n').enumerate() {
+            let (c, rest) = l.split_at(l.find('#').unwrap_or(l.len()));
+            if !c.split_whitespace().any(|w| w == file) {
+                lines.push(l.to_string());
+                continue;
+            }
+            let words: Vec<&str> = c.split_whitespace().filter(|w| *w != file).collect();
+            let indent = &c[..c.len() - c.trim_start().len()];
+            let last = n == body.split('\n').count() - 1;
+            if words.is_empty() && rest.is_empty() && !last && n != 0 {
+                continue;
+            }
+            lines.push(format!("{indent}{}{rest}", words.join(" ")));
+        }
+        out.replace_range(body_at..close, &lines.join("\n"));
         return Ok((out, false));
     }
     // Each statement whose first argument is the library goes whole, to its balanced `)`,
@@ -824,6 +874,27 @@ mod tests {
             o,
             "add_cargo_module(x x-cargo x.sys\n    EXTRA_DEPENDS psdk)\n"
         );
+    }
+
+    /// hhctrl: a flipped module lists one source per line between `# x.c  # replaced by Rust
+    /// (sdk/...)` comments, whose parentheses are not the statement's.
+    #[test]
+    fn a_one_per_line_source_list_with_commented_flips_loses_only_the_guid_tu() {
+        let t = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/a.rs)\n    rust_cohab_stub.c\n    guid.c)\ntarget_link_libraries(x_shims PRIVATE uuid)\n";
+        let (o, gone) = edit_cmake(t, "x_shims", "guid.c").unwrap();
+        assert!(!gone);
+        assert_eq!(
+            o,
+            "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/a.rs)\n    rust_cohab_stub.c\n    )\ntarget_link_libraries(x_shims PRIVATE uuid)\n"
+        );
+        let mid = "add_library(x_shims OBJECT\n    guid.c\n    rust_cohab_stub.c\n    )\n";
+        assert_eq!(
+            edit_cmake(mid, "x_shims", "guid.c").unwrap().0,
+            "add_library(x_shims OBJECT\n    rust_cohab_stub.c\n    )\n"
+        );
+        // `x_shims_extra` is another library: the head must end at whitespace.
+        let other = "add_library(x_shims_extra OBJECT guid.c)\n";
+        assert!(edit_cmake(other, "x_shims", "guid.c").is_err());
     }
 
     #[test]
