@@ -5,8 +5,6 @@ spec2def(shdocvw.dll shdocvw.spec ADD_IMPORTLIB)
 
 add_typelib(res/shdocvw_v1.idl)
 
-# Every C++ translation unit of shdocvw_sublib is Rust now (shdocvw_sublib-rust, `rustconv
-# port`); the C++ stays on disk. The target keeps a stub TU; shdocvw-cargo links the crate.
 add_library(shdocvw_sublib OBJECT
     # CExplorerBand.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CExplorerBand_cpp_h.rs)
     # CFavBand.cpp  # replaced by Rust (sdk/lib/rust/shdocvw_sublib-rust/src/shdocvw_sublib/CFavBand_cpp_h.rs)

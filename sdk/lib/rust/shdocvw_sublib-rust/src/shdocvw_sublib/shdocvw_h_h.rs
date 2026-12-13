@@ -2,10 +2,14 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[no_mangle]
-pub static mut SHDOCVW_refCount: i32 = 0;
-#[no_mangle]
-pub static mut instance: HINSTANCE = core::ptr::null_mut();
+// shdocvw.h DECLARES these (`extern LONG SHDOCVW_refCount;`, `EXTERN_C HINSTANCE instance;`);
+// shdocvw_main.c defines them, and its port (shdocvw-rust) is the module's other body crate.
+// A second definition here was a duplicate symbol that --allow-multiple-definition would
+// have settled silently by link order.
+extern "C" {
+    pub static mut SHDOCVW_refCount: LONG;
+    pub static mut instance: HINSTANCE;
+}
 
 pub unsafe extern "C" fn SHDOCVW_LockModule() {
     InterlockedIncrement(core::ptr::addr_of_mut!(SHDOCVW_refCount));

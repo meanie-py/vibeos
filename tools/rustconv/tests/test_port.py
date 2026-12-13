@@ -962,7 +962,6 @@ def test_flip_lists_the_variadic_shim_when_integrate_wrote_one(tmp_path, monkeyp
     assert port.flip_cmake(out, state) == out, "idempotent"
 
 
-
 def test_flip_lists_every_rust_shim_beside_the_varargs_one(tmp_path, monkeypatch):
     """windowscodecs keeps libpng/libjpeg's setjmp guards in rust_setjmp_shim.c: a jmp_buf
     cannot live in a Rust frame. flip must list it exactly like the variadic shim."""
@@ -1014,7 +1013,10 @@ def test_a_cell_declared_inside_an_if_block_is_still_recognized():
     assert port._cell_compiles_translated_tus(cml, state)
     assert port._live_shim_sources(cml, "dbghelp") == ["coff.c", "dbghelp.c", "rosstubs.c"]
     exploded = port._explode_inline_sources(cml, "dbghelp_shims")
-    assert "    add_library(dbghelp_shims OBJECT\n        coff.c\n        dbghelp.c\n        rosstubs.c)" in exploded
+    assert (
+        "    add_library(dbghelp_shims OBJECT\n        coff.c\n        dbghelp.c\n        rosstubs.c)"
+        in exploded
+    )
 
 
 def test_flip_comments_the_targets_own_list_not_a_host_list_naming_the_same_tu():
@@ -1032,12 +1034,18 @@ def test_flip_comments_the_targets_own_list_not_a_host_list_naming_the_same_tu()
         "        rosstubs.c)\n"
         "endif()\n"
     )
-    state = {"stem": "dbghelp", "target": "dbghelp", "module_dir": "dll/win32/dbghelp",
-             "crate": "dbghelp-rust", "tus": ["dll/win32/dbghelp/dbghelp.c"]}
+    state = {
+        "stem": "dbghelp",
+        "target": "dbghelp",
+        "module_dir": "dll/win32/dbghelp",
+        "crate": "dbghelp-rust",
+        "tus": ["dll/win32/dbghelp/dbghelp.c"],
+    }
     out = port._comment_out_tus(cml, state, "dbghelp_shims")
     host, cell = out.split("else()")
     assert "        dbghelp.c\n" in host and "# dbghelp.c" not in host
     assert "# dbghelp.c  # replaced by Rust" in cell
+
 
 def test_crt_data_is_read_through_its_accessor(tmp_path):
     # clipbrd/mplay32: `__argc`/`__wargv` are dllimport data, reachable only via the IAT slot.
@@ -3302,7 +3310,6 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert port._unit_stale(state, tu)
 
 
-
 def test_guid_values_reads_decimal_fields(tmp_path):
     """gdiplusimaging.h spells Data4 bytes as bare `0`: a hex-only pattern found no value, so
     ImageFormatEMF/WMF got no storage and gdiplus failed to link."""
@@ -3447,8 +3454,13 @@ def test_a_kept_layout_define_is_found_for_an_unrenamed_module(tmp_path, monkeyp
     monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
     mod = tmp_path / "dll" / "win32" / "m"
     mod.mkdir(parents=True)
-    st = {"stem": "m", "module_dir": "dll/win32/m", "target": "m", "stages": [],
-          "layout_keep": ["X_HAS_EXTRA_FIELDS"]}
+    st = {
+        "stem": "m",
+        "module_dir": "dll/win32/m",
+        "target": "m",
+        "stages": [],
+        "layout_keep": ["X_HAS_EXTRA_FIELDS"],
+    }
     (tmp_path / "state" / "m").mkdir(parents=True)
     (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(st))
     assert port._layout_keep(mod, None, None) == {"X_HAS_EXTRA_FIELDS"}
@@ -3566,7 +3578,6 @@ def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatc
     assert "streamtypeVIDEO" in prelude.read_text()
 
 
-
 def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     """`port replay dbgeng --fix-cap 0` opened a deepseek-v4-pro run dir on a Haiku lane:
     its translate and first macros passes hardcoded "deepseek"."""
@@ -3674,3 +3685,76 @@ def test_a_manifest_the_lock_disagrees_with_is_caught_and_the_flip_resyncs_it(tm
     assert port.cargo_lock_drift(tmp_path) is None
     assert '"panic-common"' in (tmp_path / "Cargo.lock").read_text()
     assert port.sync_cargo_lock(tmp_path) is False  # settled: a second sync changes nothing
+
+
+_SHDOCVW_CML = """add_library(shdocvw_sublib OBJECT
+    CNSCBand.cpp
+    utility.cpp)
+target_link_libraries(shdocvw_sublib PRIVATE atl_classes)
+
+add_library(shdocvw_shims OBJECT shdocvw_main.c shlinstobj.c)
+add_cargo_module(shdocvw shdocvw-cargo shdocvw.dll
+    KIND win32dll
+    DESTINATION reactos/system32
+    DELAY_IMPORTS
+    EXTRA_DEPENDS shdocvw_shims psdk shdocvw_sublib)
+"""
+
+_SHDOCVW_RS = """//! The module is C, compiled and linked by reactos-link: there is no Rust body.
+fn main() {
+    let link_order: &[&str] = match arch.as_str() {
+        "x86" => &["engine:uuid", "import:shell32", "import:kernel32", "engine:oldnames"],
+        _ => unreachable!(),
+    };
+    Linker::new(target_json)
+        .c_from_compile_db("shdocvw_shims", &["dll/win32/shdocvw/shdocvw_main.c", "dll/win32/shdocvw/shlinstobj.c"])
+        .whole_c_objects("shdocvw_shims")
+        .c_from_compile_db("shdocvw_sublib", &["dll/win32/shdocvw/CNSCBand.cpp", "dll/win32/shdocvw/utility.cpp"])
+        .whole_c_objects("shdocvw_sublib")
+        .link_order(link_order)
+}
+"""
+
+
+def _sublib_state():
+    return {
+        "stem": "shdocvw_sublib",
+        "crate": "shdocvw_sublib-rust",
+        "target": "shdocvw_sublib",
+        "module_dir": "dll/win32/shdocvw",
+        "tus": ["dll/win32/shdocvw/CNSCBand.cpp", "dll/win32/shdocvw/utility.cpp"],
+        "cppapp": True,
+        "cpp_tus": ["dll/win32/shdocvw/CNSCBand.cpp", "dll/win32/shdocvw/utility.cpp"],
+    }
+
+
+def test_a_sublib_of_a_cargo_cell_flips_into_the_cell_as_a_sibling_body(tmp_path, monkeypatch):
+    """shdocvw_sublib: the classic flip wrote rust_staticlib_variant on an OBJECT library the
+    cell replays, and the cell went on compiling C++ that was no longer listed."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "dll/win32/shdocvw").mkdir(parents=True)
+    state = _sublib_state()
+    assert port._hosting_cell(_SHDOCVW_CML, "shdocvw_sublib") == ("shdocvw", "shdocvw-cargo")
+    assert port._hosting_cell(_SHDOCVW_CML, "shdocvw_shims") is None
+    cml = port.flip_cmake(_SHDOCVW_CML, state)
+    assert "rust_staticlib_variant" not in cml
+    assert "# CNSCBand.cpp  # replaced by Rust" in cml
+    assert "    rust_cohab_stub.cpp\n" in cml
+    assert "    DELAY_IMPORTS\n    BODY_CRATES shdocvw_sublib-rust\n" in cml
+    assert port.flip_cmake(cml, state) == cml, "idempotent"
+    rs = port._flip_sublib_build_rs(_SHDOCVW_RS, state, cml)
+    assert '.rust_lib("shdocvw_sublib-rust", &[], true)' in rs
+    assert ".rust_staticlib(" not in rs, "the module's own body slot stays free"
+    assert '.c_from_compile_db("shdocvw_sublib", &["dll/win32/shdocvw/rust_cohab_stub.cpp"])' in rs
+    assert '"engine:uuid", "body", "import:shell32"' in rs
+    assert port._flip_sublib_build_rs(rs, state, cml) == rs, "idempotent"
+    # The module's own port (iedlls's shdocvw-rust) then takes BODY_CRATE beside it.
+    own = {
+        **_sublib_state(),
+        "stem": "shdocvw",
+        "crate": "shdocvw-rust",
+        "target": "shdocvw",
+        "tus": ["dll/win32/shdocvw/shdocvw_main.c", "dll/win32/shdocvw/shlinstobj.c"],
+    }
+    both = port._flip_cell_cmake(cml, own)
+    assert "BODY_CRATE shdocvw-rust" in both and "BODY_CRATES shdocvw_sublib-rust" in both

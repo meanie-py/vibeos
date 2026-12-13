@@ -3558,6 +3558,8 @@ def flip_cmake(cml: str, state: dict) -> str:
     stem, crate, target = state["stem"], state["crate"], state["target"]
     if _body_less_cell(cml, target):
         return _flip_cell_cmake(cml, state)
+    if _hosting_cell(cml, target):
+        return _flip_sublib_cmake(cml, state)
     text = _comment_out_tus(cml, state, target)
     variant = f"{stem}_rust"
     if f"rust_staticlib_variant({variant} " not in text:
@@ -3655,6 +3657,97 @@ def _cell_compiles_translated_tus(cml: str, state: dict) -> bool:
     return bool(names & live)
 
 
+def _hosting_cell(cml: str, target: str) -> tuple[str, str] | None:
+    """`(cell target, cell crate)` when `target` is an OBJECT library a cargo cell of the same
+    CMakeLists links BESIDE its own `<cell>_shims` (an `EXTRA_DEPENDS` it replays): shdocvw's
+    `shdocvw_sublib`, the seven ATL .cpp files shdocvw-cargo compiles next to the .c shims.
+    The classic flip gave it `rust_staticlib_variant` + `target_link_libraries`, which no
+    cell reads: the cell went on compiling the C++ it no longer had."""
+    if not re.search(rf"^[ \t]*add_library\(\s*{re.escape(target)}\s+OBJECT\b", cml, re.M):
+        return None
+    for m in re.finditer(r"^[ \t]*add_cargo_module\(\s*(\w+)\s+(\S+-cargo)\b([^)]*)\)", cml, re.M):
+        cell, crate, args = m.group(1), m.group(2), m.group(3)
+        if cell == target or target == f"{cell}_shims":
+            continue
+        deps = re.search(r"\bEXTRA_DEPENDS\b(.*)", args, re.S)
+        if deps and re.search(rf"(?<![\w-]){re.escape(target)}(?![\w-])", deps.group(1)):
+            return cell, crate
+    return None
+
+
+def _flip_sublib_cmake(cml: str, state: dict) -> str:
+    """A cell's sublib flip, cmake half: the TUs leave the sublib's list (its stub keeps the
+    target, whose compile the cell still replays) and the cell names the crate in
+    BODY_CRATES -- beside any BODY_CRATE the module's own port declares, never instead of it
+    (shdocvw: shdocvw-rust ports the .c shims, shdocvw_sublib-rust the .cpp sublib)."""
+    target, crate = state["target"], state["crate"]
+    host = _hosting_cell(cml, target)
+    assert host is not None
+    text = _comment_out_tus(cml, state, target)
+    m = re.search(
+        rf"^[ \t]*add_cargo_module\(\s*{re.escape(host[0])}(?!\w)[^)]*\)", text, re.M | re.S
+    )
+    if m is None:
+        raise PortError(f"flip: no add_cargo_module({host[0]}) in the CMakeLists")
+    call = m.group(0)
+    if re.search(rf"\bBODY_CRATES?\b[^\n]*(?<![\w-]){re.escape(crate)}(?![\w-])", call):
+        return text
+    many = re.search(r"^([ \t]*BODY_CRATES\b[^\n]*)$", call, re.M)
+    if many is not None:
+        at = m.start() + many.end()
+        return text[:at] + f" {crate}" + text[at:]
+    lines = list(
+        re.finditer(r"^(\s*)(?:KIND|BODY_CRATE|DESTINATION|DELAY_IMPORTS)\b[^\n]*$", call, re.M)
+    )
+    if not lines:
+        raise PortError(f"flip: add_cargo_module({host[0]}) has no KIND line to follow")
+    last = lines[-1]
+    at = m.start() + last.end()
+    return text[:at] + f"\n{last.group(1)}BODY_CRATES {crate}" + text[at:]
+
+
+def _flip_sublib_build_rs(build_rs: str, state: dict, cml: str) -> str:
+    """A cell's sublib flip, cell half: the sublib's `c_from_compile_db` keeps only what its
+    list still compiles, and the crate links as a SIBLING body (`rust_lib`), so the module's
+    main body (`rust_staticlib`, if any) is left alone. `"body"` goes where the generator
+    puts it (_insert_body)."""
+    target, crate = state["target"], state["crate"]
+    module_rel = state["module_dir"]
+    live = [
+        src.split("}/", 1)[1] if src.startswith(_REPO_SRC_PREFIXES) else f"{module_rel}/{src}"
+        for src in _live_object_sources(cml, target)
+    ]
+    if not live:
+        raise PortError(f"flip: {target} lists no live source after the flip")
+    c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}", &\[)[^\]]*(\]\))')
+    m = c_call.search(build_rs)
+    if m is None:
+        raise PortError(f"flip: the cell has no c_from_compile_db({target}, ..)")
+    listed = ", ".join(f'"{p}"' for p in live)
+    out = c_call.sub(lambda mm: mm.group(1) + listed + mm.group(2), build_rs, count=1)
+    if f'.rust_lib("{crate}"' in out or f'.rust_staticlib("{crate}")' in out:
+        return out
+    line_start = out.rfind("\n", 0, c_call.search(out).start()) + 1
+    indent = re.match(r"[ \t]*", out[line_start:]).group(0)
+    sibling = (
+        f"{indent}// {target}'s translation units are Rust ({crate}, `rustconv port`): a\n"
+        f"{indent}// SIBLING body, linked in the `body` slot beside the module's own crate.\n"
+        f'{indent}.rust_lib("{crate}", &[], true)\n'
+    )
+    out = out[:line_start] + sibling + out[line_start:]
+    out = out.replace(
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
+        f"//! The module's C and its sibling Rust body ({crate}) are linked by reactos-link.",
+    )
+    block = re.search(
+        r"let link_order: &\[&str\] = match arch\.as_str\(\) \{.*?\n    \};", out, re.S
+    )
+    if block is not None:
+        fixed = re.sub(_ARCH_LIST, _insert_body, block.group(0))
+        out = out[: block.start()] + fixed + out[block.end() :]
+    return out
+
+
 def _flip_cell_cmake(cml: str, state: dict) -> str:
     """The body-less flip, cmake half: the TUs leave the shims list, the cell names its
     BODY_CRATE (what gcc.cmake's DEPENDS closure and the cell generator both read). The
@@ -3674,7 +3767,9 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
     if m is None:
         raise PortError(f"flip: no add_cargo_module({target}) in the CMakeLists")
     call = m.group(0)
-    if re.search(r"\bBODY_CRATES?\b", call):
+    # BODY_CRATES (plural) is sibling bodies -- a sublib's (shdocvw_sublib-rust) -- which the
+    # module's own BODY_CRATE goes beside.
+    if re.search(r"\bBODY_CRATE\b", call):
         if not re.search(rf"\bBODY_CRATE\s+{re.escape(crate)}\b", call):
             raise PortError(f"flip: add_cargo_module({target}) already names another body")
         return text
@@ -3689,6 +3784,11 @@ _REPO_SRC_PREFIXES = ("${REACTOS_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/")
 
 
 def _live_shim_sources(cml: str, target: str) -> list[str]:
+    """`_live_object_sources` of the cell's own `<target>_shims` list."""
+    return _live_object_sources(cml, f"{target}_shims")
+
+
+def _live_object_sources(cml: str, lib: str) -> list[str]:
     r"""The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
 
     The flip explodes the list one source per line and comments each flipped TU as
@@ -3705,7 +3805,7 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
     without the C their Rust calls. The `add_library` itself may be indented (inside an `if()`).
     """
     lines = cml.splitlines()
-    head = re.compile(rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
+    head = re.compile(rf"^[ \t]*add_library\(\s*{re.escape(lib)}\s+OBJECT\b(.*)$")
     start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
     if start is None:
         return []
@@ -4312,7 +4412,12 @@ def stage_flip(stem: str) -> None:
     # re-run as "already a cargo cell".
     own_cell = _body_less_cell(new, state["target"])
     cell_rs: tuple[Path, str, str] | None = None
-    if own_cell:
+    host = None if own_cell else _hosting_cell(cml.read_text(), state["target"])
+    if host is not None:
+        build_rs = REPO / "sdk" / "lib" / "rust" / host[1] / "build.rs"
+        text = build_rs.read_text()
+        cell_rs = (build_rs, text, _flip_sublib_build_rs(text, state, new))
+    elif own_cell:
         build_rs = REPO / "sdk" / "lib" / "rust" / own_cell / "build.rs"
         text = build_rs.read_text()
         cell_rs = (build_rs, text, _flip_cell_build_rs(text, state, new))
@@ -4339,7 +4444,8 @@ def stage_flip(stem: str) -> None:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
         cargo_toml, main_rs = build_rs.parent / "Cargo.toml", build_rs.parent / "src" / "main.rs"
-        if cargo_toml.is_file() and main_rs.is_file():
+        # A sublib's crate is a sibling body; the cell's handler is the module's own flip's.
+        if host is None and cargo_toml.is_file() and main_rs.is_file():
             usermode = state.get("usermode", True) is not False
             toml_new, main_new = _flip_cell_panic_handler(
                 cargo_toml.read_text(), main_rs.read_text(), usermode

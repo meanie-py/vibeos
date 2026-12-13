@@ -292,13 +292,23 @@ three; `port cppapp` done only for shdocvw_sublib (233 fns to buy, 41 at $0).
 - **shdocvw_sublib: DONE, flipped (2026-12-13, $0.26 Haiku).** `port check` 0/0/0 on
   i386/amd64/arm64; no UNVERIFIED CONSTANTS. Hand-fixed and banked as whole-module banks
   (`port hand shdocvw_sublib <unit>.rs:*`) for CFavBand, CExplorerBand, CNSCBand, mrulist,
-  objects, utility. Paid responses are parked in `~/vibeos-rust-staging/port/shdocvw_sublib/
-  responses`. The flip is the cargo-cell shape, written by hand: `port flip` rewrote the
-  OBJECT library the classic way (`rust_staticlib_variant` on `shdocvw_sublib`), which a cell
-  cannot use, so shdocvw-cargo's build.rs now takes `.rust_staticlib("shdocvw_sublib-rust")`
-  and add_cargo_module has `BODY_CRATES shdocvw_sublib-rust`. iedlls's planned `shdocvw-rust`
-  body needs reactos-link to take two Rust staticlibs (`rust_staticlib` holds one). Needs the
-  coordinator's build + smoke. Owed, tooling: `port flip` for a sublib of a cargo cell.
+  objects, utility, shdocvw_h. Paid responses are parked in
+  `~/vibeos-rust-staging/port/shdocvw_sublib/responses`. Needs the coordinator's build + smoke.
+- **shdocvw has two body crates.** `port flip` now flips a sublib of a cargo cell
+  (`_hosting_cell`: an OBJECT library the cell's `EXTRA_DEPENDS` names): the TUs leave the
+  sublib list, add_cargo_module gains `BODY_CRATES shdocvw_sublib-rust`, and shdocvw-cargo's
+  build.rs links the crate with `.rust_lib(..)` (reactos-link's sibling body, already used by
+  ntdll/cscript/psapi; both land in the `body` slot) and moves `"body"` ahead of the imports.
+  `.rust_staticlib` stays free for the module's own port. shdocvw.h's `SHDOCVW_refCount` and
+  `instance` are `extern` in shdocvw_sublib-rust: shdocvw_main defines them.
+  **After iedlls lands** (its `BODY_CRATE shdocvw-rust`, `.rust_staticlib("shdocvw-rust")`,
+  shims reduced to `rust_cohab_stub.c`): resolve the CMakeLists by keeping BOTH lines
+  (`BODY_CRATE shdocvw-rust` and `BODY_CRATES shdocvw_sublib-rust`) and iedlls's shims list;
+  resolve build.rs by keeping iedlls's `.rust_staticlib("shdocvw-rust")` + shims line and this
+  branch's `.rust_lib("shdocvw_sublib-rust", &[], true)` + sublib stub line. Both link orders
+  already put `"body"` right after `engine:wine`. Each crate defines `rust_eh_personality`
+  and a panic handler, as ntdll-rust + smss-csrss-rust do (the cell links with
+  --allow-multiple-definition); no other `#[no_mangle]` name is shared.
 - **Phase 2 status.** Done and tested: `atl_rust::connpt` (CComDynamicUnkArray,
   IConnectionPointImpl data + its five methods, IConnectionPointContainerImpl over a
   connection map of offsets, the IEnumConnections / IEnumConnectionPoints CComEnums, AtlAdvise /
