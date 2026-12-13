@@ -84,6 +84,11 @@ fn estimate_from(
         // for each where the measured peaks were 0.02-3.87 GiB (2026-12-13), and with no
         // compiler wrapper rustc runs inside the sampled tree, so its learned peak is real.
         // Through a wrapper (sccache) the compiler may run outside the tree: keep 6 GiB.
+        // A cargo cell edge (gcc.cmake): one slot, and everything under it (build.rs, the
+        // body executor, rustc, the PE link) passes through on its grant, one step at a
+        // time (CARGO_BUILD_JOBS=1, the executor's --jobs 1), so the edge reserves its
+        // largest step.
+        "edge" => CELL_EDGE_FLOOR,
         "lint" if cargo && !wrapped => CARGO_LINT_FLOOR,
         "lint" => 6 * GIB,
         _ if rust => rust_floor(args),
@@ -161,6 +166,11 @@ fn rust_floor(args: &[OsString]) -> usize {
 /// An unwrapped cargo under a lint ticket: the largest single library compile measured was
 /// 1.41 GiB (see `rust_floor`); a learned peak raises it (`cargo test` of vibeos-lint: 3.87).
 const CARGO_LINT_FLOOR: usize = 2 * GIB;
+/// A cargo cell edge, unprofiled: the largest step measured under one was the PE link
+/// (1.49 GiB relinking mshtml, see `rust_floor`); a body build peaked at 1.02 GiB
+/// (job-metrics, 98 executor tickets, 2026-12-13). Its learned peak raises it; being a cargo
+/// command, it never lowers it (the compiler may run in an sccache server).
+const CELL_EDGE_FLOOR: usize = 2 * GIB;
 /// A build.rs compile: rustc peaks at 0.08 GiB (sampled p50) linking a small host binary.
 const BUILD_SCRIPT_FLOOR: usize = GIB;
 /// The least a profiled command reserves: a peak of a few MiB still gets room to vary.
@@ -458,6 +468,19 @@ mod tests {
         assert_eq!(
             estimate_from("lint", &cargo, &root, &kc, true, None, true).unwrap(),
             6 * GIB
+        );
+        // A cargo cell edge reserves its largest step until a larger peak is learned.
+        let edge = args(&["cargo", "build", "--release", "-p", "x-cargo"]);
+        let ke = profiles::identity("edge", &edge);
+        assert_eq!(
+            estimate_from("edge", &edge, &root, &ke, true, None, false).unwrap(),
+            CELL_EDGE_FLOOR
+        );
+        profiles::record_peak(&profiles_dir, &ke, 100 * MIB, 0).unwrap();
+        assert_eq!(
+            estimate_from("edge", &edge, &root, &ke, true, None, false).unwrap(),
+            CELL_EDGE_FLOOR,
+            "a small learned peak (rustc hidden in sccache) never lowers it"
         );
         // A cargo test whose measured peak exceeds the floor reserves its peak.
         profiles::record_peak(&profiles_dir, &kc, 3870 * MIB, 0).unwrap();
