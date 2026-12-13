@@ -43,7 +43,8 @@
  *      its system32 path: from the 32-bit build WoW64 redirects that to syswow64, so
  *      it fails with "file not found" unless cmd.exe has an i386 twin there. vdmprobe
  *      found exactly that gap 2026-12-12; every `.bat` and system() call goes this way)
- *  16  a DOS .COM, an MZ-only DOS exe and a 16-bit Windows NE exe each fail to start
+ *  16  a DOS .COM, an MZ-only DOS exe and a 16-bit Windows NE exe (written beside this
+ *      exe) each fail to start
  *      with ERROR_BAD_EXE_FORMAT, as on x64 Windows: no NTVDM is carried (decision
  *      2026-12-12). Before, the VDM path failed them with 2 (native) or 87 (WoW64).
  *
@@ -341,7 +342,9 @@ static BYTE g_DosCom[] = { 0xB8, 0x07, 0x4C, 0xCD, 0x21 }; /* mov ax,4C07h; int 
 static BYTE g_DosMz[0x40];
 static BYTE g_Ne16[0x100];
 
-/* Write <windir>\TEMP\<Name> and try to start it. 0 = it failed with ERROR_BAD_EXE_FORMAT. */
+/* Write <Name> beside this exe and try to start it. 0 = it failed with ERROR_BAD_EXE_FORMAT.
+ * Beside the exe because that directory is the one file32 proves writable: %windir%\TEMP
+ * refused with ERROR_ACCESS_DENIED on the livecd (run 20261213-071932-3Y1zKu). */
 static int ExpectBadFormat(const WCHAR *Name, const BYTE *Image, DWORD Size)
 {
     WCHAR path[MAX_PATH];
@@ -351,11 +354,13 @@ static int ExpectBadFormat(const WCHAR *Name, const BYTE *Image, DWORD Size)
     DWORD n, i, err, wrote = 0;
     BYTE *z = (BYTE *)&si;
 
-    n = GetWindowsDirectoryW(path, MAX_PATH - 40);
+    n = GetModuleFileNameW(NULL, path, MAX_PATH - 40);
     if (!n || n >= MAX_PATH - 40)
         return -1;
-    for (i = 0; L"\\TEMP\\"[i]; i++)
-        path[n++] = L"\\TEMP\\"[i];
+    while (n && path[n - 1] != L'\\')
+        n--;
+    if (!n)
+        return -1;
     for (i = 0; Name[i]; i++)
         path[n++] = Name[i];
     path[n] = 0;
