@@ -984,6 +984,7 @@ dll/directx/wine/d3d10/CMakeLists.txt	1	# d3d10_main.c # replaced by Rust (sdk/l
 dll/directx/wine/d3d10/CMakeLists.txt	1	# effect.c # replaced by Rust (sdk/lib/rust/d3d10-rust/src/d3d10/effect.rs)
 dll/directx/wine/d3d10/CMakeLists.txt	1	# shader.c # replaced by Rust (sdk/lib/rust/d3d10-rust/src/d3d10/shader.rs)
 dll/directx/wine/d3d10/CMakeLists.txt	1	# stateblock.c # replaced by Rust (sdk/lib/rust/d3d10-rust/src/d3d10/stateblock.rs)
+dll/directx/wine/d3d10_1/CMakeLists.txt	1	# d3d10_1_main.c # replaced by Rust (sdk/lib/rust/d3d10_1-rust/src/d3d10_1/d3d10_1_main.rs)
 dll/directx/wine/d3d11/CMakeLists.txt	1	# async.c # replaced by Rust (sdk/lib/rust/d3d11-rust/src/d3d11/async.rs)
 dll/directx/wine/d3d11/CMakeLists.txt	1	# buffer.c # replaced by Rust (sdk/lib/rust/d3d11-rust/src/d3d11/buffer.rs)
 dll/directx/wine/d3d11/CMakeLists.txt	1	# d3d11_main.c # replaced by Rust (sdk/lib/rust/d3d11-rust/src/d3d11/d3d11_main.rs)
