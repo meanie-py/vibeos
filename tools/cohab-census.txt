@@ -1872,6 +1872,12 @@ dll/win32/msafd/CMakeLists.txt	1	# misc/event.c — replaced by Rust (msafd-rust
 dll/win32/msafd/CMakeLists.txt	1	# misc/helpers.c — replaced by Rust (msafd-rust/src/misc/helpers.rs); helper-DLL load/transport list
 dll/win32/msafd/CMakeLists.txt	1	# misc/sndrcv.c — replaced by Rust (msafd-rust/src/misc/sndrcv.rs); WSPSend/Recv/AsyncSelect
 dll/win32/msafd/CMakeLists.txt	1	# misc/stubs.c — replaced by Rust (msafd-rust/src/misc/stubs.rs); WSPAcceptEx/DisconnectEx/... stubs
+dll/win32/mscms/CMakeLists.txt	1	# handle.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/handle.rs)
+dll/win32/mscms/CMakeLists.txt	1	# icc.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/icc.rs)
+dll/win32/mscms/CMakeLists.txt	1	# mscms_main.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/mscms_main.rs)
+dll/win32/mscms/CMakeLists.txt	1	# profile.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/profile.rs)
+dll/win32/mscms/CMakeLists.txt	1	# stub.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/stub.rs)
+dll/win32/mscms/CMakeLists.txt	1	# transform.c # replaced by Rust (sdk/lib/rust/mscms-rust/src/mscms/transform.rs)
 dll/win32/msgina/CMakeLists.txt	1	# (never-delete rule). dimmedwindow.cpp is now Rust too (dimmedwindow.rs); the
 dll/win32/msgina/CMakeLists.txt	1	# dimmedwindow.cpp — replaced by Rust (sdk/lib/rust/msgina-rust/src/dimmedwindow.rs)
 dll/win32/msgina/CMakeLists.txt	1	# generated msgina_stubs.c is the sole remaining C anchor TU.
