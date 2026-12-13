@@ -4050,6 +4050,9 @@ class _CellTemplate:
     target_var: str  # `_target`
     src_var: str | None  # `_srcdir`, the variable naming the module dir, if any
     instances: tuple[str, ...]  # the arguments of every call, e.g. ("24", .., "43")
+    # Each instance's repo-relative directory (the CMakeLists that calls the function), in
+    # `instances` order: its CMAKE_CURRENT_BINARY_DIR is where its generated sources land.
+    instance_dirs: tuple[str, ...] = ()
 
 
 def _cell_template(module: Path) -> _CellTemplate | None:
@@ -4079,17 +4082,28 @@ def _cell_template(module: Path) -> _CellTemplate | None:
                 rf"\bset\(\s*(\w+)\s+\$\{{CMAKE_CURRENT_SOURCE_DIR\}}/\.\./{re.escape(module.name)}\s*\)",
                 body,
             )
-            calls = sorted(
-                {
-                    c
-                    for cml in module.parent.glob("*/CMakeLists.txt")
-                    for c in re.findall(
-                        rf"^\s*{func}\(\s*(\w+)\s*\)", cml.read_text(errors="replace"), re.M
-                    )
-                }
+            where = {
+                c: cml.parent
+                for cml in module.parent.glob("*/CMakeLists.txt")
+                for c in re.findall(
+                    rf"^\s*{func}\(\s*(\w+)\s*\)", cml.read_text(errors="replace"), re.M
+                )
+            }
+            calls = sorted(where)
+            dirs = tuple(
+                where[c].resolve().relative_to(REPO.resolve()).as_posix()
+                if where[c].resolve().is_relative_to(REPO.resolve())
+                else where[c].as_posix()
+                for c in calls
             )
             return _CellTemplate(
-                f, func, tm.group(2), tm.group(1), sm.group(1) if sm else None, tuple(calls)
+                f,
+                func,
+                tm.group(2),
+                tm.group(1),
+                sm.group(1) if sm else None,
+                tuple(calls),
+                dirs,
             )
     return None
 
@@ -4124,9 +4138,17 @@ def _flip_template_cells(state: dict, t: _CellTemplate, started: float) -> None:
             [str(REPO / "tools" / "codegen"), "cohab-census", "--write"], cwd=REPO, check=True
         )
     print(f"flip: {t.cmake.relative_to(REPO)} {'rewritten' if changed else 'already flipped'}")
-    for inst in t.instances:
+    for n, inst in enumerate(t.instances):
         target = t.prefix + inst
         expanded = new.replace(f"${{{t.target_var}}}", target)
+        if n < len(t.instance_dirs):
+            # A generated source (d3dcompiler's flex/bison `${CMAKE_CURRENT_BINARY_DIR}/
+            # asmshader.yy.c`) lands in the INSTANCE's build dir. Read as module-relative it
+            # became `d3dcompiler_43/asmshader.yy.c` for all 13 cells, and reactos-link found
+            # no compile_commands entry for it under `d3dcompiler_33_shims`.
+            expanded = expanded.replace(
+                "${CMAKE_CURRENT_BINARY_DIR}/", f"${{REACTOS_SOURCE_DIR}}/{t.instance_dirs[n]}/"
+            )
         if t.src_var:
             expanded = expanded.replace(
                 f"${{{t.src_var}}}/", f"${{REACTOS_SOURCE_DIR}}/{state['module_dir']}/"
