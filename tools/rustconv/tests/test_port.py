@@ -2904,6 +2904,17 @@ def test_a_module_own_cast_macro_is_not_left_to_the_sdk_lowering(monkeypatch):
     }
 
 
+def test_a_macros_pass_made_before_integrate_does_not_count_as_ran():
+    # fleet9: translate -> macros ("nothing to port": no bodies yet) -> integrate -> resolve.
+    # A bare ever-ran test was satisfied, and every HRESULT stayed unresolved in silence.
+    st = lambda *names: [{"stage": n} for n in names]  # noqa: E731
+    assert not port._macros_ran_since_integrate(st("translate", "macros", "integrate", "resolve"))
+    assert not port._macros_ran_since_integrate(st("translate", "integrate", "resolve"))
+    assert port._macros_ran_since_integrate(st("integrate", "resolve", "macros", "resolve"))
+    assert port._macros_ran_since_integrate(st("resolve", "macros"))  # replay, mid-sequence
+    assert not port._macros_ran_since_integrate([])
+
+
 def test_a_fn_pointer_alias_takes_its_c_typedefs_convention(tmp_path, monkeypatch):
     # dsound: `typedef HRESULT (*FnCreateInstance)(..)` is cdecl; it came back extern "system".
     mod = tmp_path / "dll" / "m"
@@ -3566,6 +3577,20 @@ def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatc
     assert "streamtypeVIDEO" in prelude.read_text()
 
 
+
+
+
+def test_a_call_in_a_define_body_is_not_a_c_definition(tmp_path):
+    """dbgeng: `#define EnumProcessModulesEx(a, ..) EnumProcessModules(a, ..)` made the
+    definition scan run past the line to the next function's `{`, so resolve refused to
+    import psapi's EnumProcessModules as "defined by this module's C"."""
+    tu = tmp_path / "m.c"
+    tu.write_text(
+        "#define EnumProcessModulesEx(a, b, c, d, e) EnumProcessModules(a, b, c, d)\n"
+        "#define WRAP(x) \\\n    Inner(x)\n\n"
+        "static int helper(void)\n{\n    return EnumProcessModulesEx(0, 0, 0, 0, 0);\n}\n"
+    )
+    assert port._c_defined_names([tu]) == {"helper"}
 
 def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
     """`port replay dbgeng --fix-cap 0` opened a deepseek-v4-pro run dir on a Haiku lane:

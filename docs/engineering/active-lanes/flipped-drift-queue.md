@@ -23,15 +23,15 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 
 | file | rust | commits | lines | dated | status | owner |
 |---|---|---|---|---|---|---|
-| `win32ss/user/user32/controls/listbox.c` | `user32-rust/src/controls/listbox.rs` | 39fee16a692 a59131c637f 16a65a0df29 | 794 | rust |  |  |
-| `win32ss/user/user32/controls/edit.c` | `user32-rust/src/controls/edit.rs` | 52dbaeb5fd2 39fee16a692 a59131c637f 19b19ec3056 1dc2e6de728 | 720 | rust |  |  |
+| `win32ss/user/user32/controls/listbox.c` | `user32-rust/src/controls/listbox.rs` | 39fee16a692 a59131c637f 16a65a0df29 | 794 | rust |  | fsaudit-2 |
+| `win32ss/user/user32/controls/edit.c` | `user32-rust/src/controls/edit.rs` | 52dbaeb5fd2 39fee16a692 a59131c637f 19b19ec3056 1dc2e6de728 | 720 | rust |  | fsaudit-2 |
 | `dll/win32/advapi32/wine/crypt.c` | `advapi32-rust/src/wine/crypt.rs` | dff8ac82705 d323c57da75 9844effa410 | 705 | rust |  |  |
 | `dll/win32/shell32/CQueryAssociations.cpp` | `shell32-rust/src/query_associations.rs` | 93f96e592b2 7cba1c80a75 | 676 | symbols |  |  |
 | `dll/win32/syssetup/wizard.c` | `syssetup-rust/src/syssetup/wizard.rs` | b2116d022fc 588c5df465e 0a2244b0b54 d482579dff3 30b02d038e0 +7 | 577 | rust |  |  |
 | `win32ss/user/user32/windows/input.c` | `user32-rust/src/windows/input.rs` | 629981105ad 3d4a8069433 | 519 | rust |  |  |
 | `dll/win32/shell32/CFolderItems.cpp` | `shell32-rust/src/shell32/CFolderItems.rs` | a5f51269c88 c891aefdcff | 461 | rust |  |  |
 | `dll/win32/shell32/CShellItem.cpp` | `shell32-rust/src/shell_item.rs` | 52eaf78aa02 fe98aaf5443 095860df576 | 404 | symbols |  |  |
-| `win32ss/user/user32/controls/combo.c` | `user32-rust/src/controls/combo.rs` | 39fee16a692 a59131c637f | 402 | rust |  |  |
+| `win32ss/user/user32/controls/combo.c` | `user32-rust/src/controls/combo.rs` | 39fee16a692 a59131c637f | 402 | rust |  | fsaudit-2 |
 | `base/applications/mmc_new/CConsoleWnd.cpp` | `mmc_new-rust/src/mmc_new/CConsoleWnd_cpp_h.rs`<br>`mmc_new-rust/src/mmc_new/cpp_classes.rs` | 90895c3dfd0 857f521a704 c0f01460800 3a98a37a48d 88da81d9b8b +3 | 333 | symbols |  |  |
 | `dll/win32/msgina/gui.c` | `msgina-rust/src/gui.rs` | 6ae2d5ab43f | 311 | rust |  |  |
 | `win32ss/user/user32/controls/static.c` | `user32-rust/src/controls/static_.rs` | 39fee16a692 a59131c637f | 300 | rust |  |  |
@@ -510,7 +510,7 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `dll/win32/oleaut32/dispatch.c` | `oleaut32-rust/src/dispatch.rs` | e05d78ede06 | 10 | rust | REAL, ported ac35fbdce79 (aggregation, 11.13+) | upstream-sync |
 | `dll/win32/ole32/ole2stubs.c` | `ole32-rust/src/ring/ole2stubs.rs` | 5f6b295cb90 | 9 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 
-## UNLOCATED: no Rust found (184 files)
+## UNLOCATED: no Rust found (190 files)
 
 Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the flip names found the Rust, so there is no port point and drift cannot be counted. Map each by hand (fix its flip comment or the registry) and regenerate.
 
@@ -532,6 +532,7 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `boot/freeldr/freeldr/ntldr/advopts.c` | `cmboot-rust` |  |  |
 | `dll/cpl/desk/guid.c` | `desk-rust` |  |  |
 | `dll/cpl/desk/rust_varargs_shim.c` | `strsafe-rust`, `desk-rust` |  |  |
+| `dll/directx/wine/d3d10_1/d3d10_1_main.c` | `d3d10_1-rust` |  |  |
 | `dll/directx/wine/dinput/data_formats.c` | `dinput-rust` |  |  |
 | `dll/directx/wine/dinput/effect_linuxinput.c` | `dinput-rust` |  |  |
 | `dll/directx/wine/dwrite/bracket.c` | `dwrite-rust` |  |  |
@@ -543,11 +544,16 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `dll/nls/normaliz/nameprep.c` | `normaliz-rust` |  |  |
 | `dll/win32/aclui/guid.c` | `aclui-rust` |  |  |
 | `dll/win32/aclui/rust_varargs_shim.c` | `aclui-rust` |  |  |
+| `dll/win32/dbgeng/dbgeng.c` | `dbgeng-rust` |  |  |
 | `dll/win32/dbghelp/elf_module.c` | `dbghelp-rust` |  |  |
 | `dll/win32/dbghelp/macho_module.c` | `dbghelp-rust` |  |  |
 | `dll/win32/devmgr/devmgmt/ClassNode.cpp` | `devmgr-rust`, `devmgmt-rust` |  |  |
 | `dll/win32/devmgr/devmgmt/Node.cpp` | `devmgr-rust`, `devmgmt-rust` |  |  |
 | `dll/win32/dnsapi/adns.c` | `dnsapi-rust` |  |  |
+| `dll/win32/inseng/guid.c` | `inseng-rust` |  |  |
+| `dll/win32/inseng/icif.c` | `inseng-rust` |  |  |
+| `dll/win32/inseng/inf.c` | `inseng-rust` |  |  |
+| `dll/win32/inseng/inseng_main.c` | `inseng-rust` |  |  |
 | `dll/win32/kernel32/client/shared_utils.c` | none |  |  |
 | `dll/win32/kernel32/kernel32_vista/DllMain.c` | none |  |  |
 | `dll/win32/kernel32/kernel32_vista/GetFinalPathNameByHandle.c` | none |  |  |
