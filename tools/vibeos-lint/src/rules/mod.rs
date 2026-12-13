@@ -43,6 +43,7 @@ pub mod flag_word_raw_hex;
 pub mod abandoned_translation;
 pub mod bugcheck_codes;
 pub mod byte_step_one;
+pub mod wow64_handle_zext;
 pub mod unsigned_vs_zero;
 pub mod variant_outptr;
 pub mod byteptr_stride;
@@ -830,6 +831,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // install smoke's first file copy faulted), and setuplib/recyclebin had it too.
         // Baseline: the four sites where `p` really is a byte pointer, each read against its C.
         Box::new(byte_step_one::ByteStepOne),
+        // A guest handle widened by zero-extension in a WoW64 thunk: HWND_MESSAGE (-3) became
+        // 0xFFFFFFFD and every 32-bit message-only window, so every 32-bit COM apartment, failed
+        // (NtUserCreateWindowEx, appstorm32 on amd64). Gated at zero.
+        Box::new(wow64_handle_zext::Wow64HandleZext),
         // `x < 0 as DWORD`: C's FAILED() on an HRESULT kept in a DWORD, translated without the
         // signed cast, so the test is constant and the failure path never runs. shlwapi's
         // UrlGetPartA shipped it (82 Wine url-suite failures the C does not have); rustc's

@@ -4020,7 +4020,7 @@ unsafe extern "C" fn Wow64Manual_NtGdiOpenDCW(a: *mut ULONG) -> NTSTATUS {
         *a.offset(2 as isize) as ULONG_PTR as *mut WOW64_UNICODE_STRING32_M;
     let IType: ULONG = *a.offset(3 as isize);
     let BDisplay: BOOL = *a.offset(4 as isize) as BOOL;
-    let HSpool: HANDLE = *a.offset(5 as isize) as ULONG_PTR as HANDLE;
+    let HSpool: HANDLE = *a.offset(5 as isize) as LONG as LONG_PTR as HANDLE;
     let UMdh32: *mut ULONG =
         *a.offset(6 as isize) as ULONG_PTR as *mut ULONG;
     let mut Dev64: WOW64_UNICODE_STRING64_M = WOW64_UNICODE_STRING64_M {
@@ -4561,8 +4561,8 @@ unsafe extern "C" fn Wow64Manual_NtUserGetKeyboardLayoutList(a: *mut ULONG) -> N
 }
 
 unsafe extern "C" fn Wow64Manual_NtUserBuildHwndList(a: *mut ULONG) -> NTSTATUS {
-    let hDesktop: HANDLE = *a.offset(0 as isize) as ULONG_PTR as HANDLE;
-    let hParent: HANDLE = *a.offset(1 as isize) as ULONG_PTR as HANDLE;
+    let hDesktop: HANDLE = *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
+    let hParent: HANDLE = *a.offset(1 as isize) as LONG as LONG_PTR as HANDLE; // handles sign-extend: HWND_MESSAGE is -3
     let bChild: BOOLEAN = *a.offset(2 as isize) as BOOLEAN;
     let dwTid: ULONG = *a.offset(3 as isize);
     let cHwnd: ULONG = *a.offset(4 as isize);
@@ -4843,8 +4843,15 @@ unsafe extern "C" fn Wow64Manual_NtUserCreateWindowEx(a: *mut ULONG) -> NTSTATUS
         *a.offset(6 as isize) as LONG,
         *a.offset(7 as isize) as LONG,
         *a.offset(8 as isize) as LONG,
-        *a.offset(9 as isize) as ULONGLONG,
-        *a.offset(10 as isize) as ULONGLONG,
+        // hWndParent and hMenu are handles, so they sign-extend: HWND_MESSAGE is (HWND)-3,
+        // and zero-extended to 0xFFFFFFFD win32k took it for a real owner window and failed
+        // every 32-bit message-only window ("invalid owner window handle for
+        // OleMainThreadWndClass"), so no 32-bit COM apartment could start (desk.cpl and the
+        // other applets in appstorm32, 20261213-093810-lQJ0U1). Wine's wow64win reads both
+        // through get_handle, a sign-extending LONG. hInstance and lpParam are user
+        // addresses, which zero-extend.
+        *a.offset(9 as isize) as LONG as LONG_PTR as ULONGLONG,
+        *a.offset(10 as isize) as LONG as LONG_PTR as ULONGLONG,
         *a.offset(11 as isize) as ULONGLONG,
         *a.offset(12 as isize) as ULONGLONG,
         *a.offset(13 as isize),
@@ -5374,7 +5381,7 @@ unsafe extern "C" fn Wow64Manual_NtGdiCreateDIBSection(a: *mut ULONG) -> NTSTATU
     let mut Ret: HANDLE = core::ptr::null_mut();
 
     Ret = (NtGdiCreateDIBSection(
-        (*a.offset(0 as isize) as ULONG_PTR as HANDLE).cast(),
+        (*a.offset(0 as isize) as LONG as LONG_PTR as HANDLE).cast(),
         *a.offset(1 as isize) as LONG as LONG_PTR as HANDLE,
         *a.offset(2 as isize),
         (*a.offset(3 as isize) as ULONG_PTR as PVOID).cast(),
