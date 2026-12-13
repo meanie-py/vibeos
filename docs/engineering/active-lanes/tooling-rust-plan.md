@@ -31,20 +31,29 @@ Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
      6 GiB lint floor. Now it takes 2 GiB plus its learned peak, unless a compiler wrapper is
      set.
    - Next lever if the queue stays long: the lint's own 6-8 GiB peak.
-2. **Prune** (`trim.rs` / `cli_prune.rs` are this lane's), delete-only, under the host lock:
-   - Lane `sdk/lib/rust/target` growth: iedlls 60G, d3dx9 52G, msvcrt-homebrew 36G vs ~25G
-     fresh; `prune --trim` reached only 6G. Measure which dirs survive the planner and why,
-     then cap deterministically: units unreferenced by the current build's fingerprint
-     graph, plus `incremental/`, with a dry run that names bytes per reason.
-   - `~/vibeos-rust-staging/port/*/target-*`: 239 dirs, 16G. `plan_port_staging` covers
-     them, but all were under the 24h idle window. Use cargo's own liveness instead: a
-     non-blocking flock probe of `target-*/{debug,release}/.cargo-lock`, plus a ~1h floor.
-     Survey the ~60 non-port stems of `~/vibeos-rust-staging` too.
-   - `tools/*/target` (~11G in one worktree): only hand-run cargo writes them
-     (check-tooling uses `.cache/*`, tools/codegen `.cache/vibeos-codegen/target`). Same
-     lock probe plus floor.
-   - `prune --runs` freed 38.5G (9,738 run dirs over 3 days old) and nothing runs it. Fold
-     it into `--trim`, or have trim print a hint above N GB.
+2. **Prune** (`trim.rs` / `cli_prune.rs` are this lane's), delete-only, under the host lock.
+   Done on `trim-cargo-liveness`:
+   - CARGO LIVENESS: whole cargo dirs (ad-hoc triple/`debug/` dirs, port staging `target-*`,
+     and new: hand-run `tools/<tool>/target`) are idle once every `.cargo-lock` in them is
+     free and nothing changed for 1h, instead of the 24h window an active lane never
+     reaches. `apply` holds those locks while it empties the dir and keeps the lock files.
+   - `prune --trim` (fleet-wide, no `--only`) also deletes `prune --runs`'s plan: same keep
+     rules, same per-run delete. It had regrown to 38.5G (9,738 dirs).
+   - Survey, iedlls `sdk/lib/rust/target` at 101G: 58G is three per-triple `debug/` check
+     trees (~11G build-script `out/` + ~11G incremental each, one unit per crate, all live).
+     The writers are debug `cargo check`s into the default target: `rustconv check`
+     (checker.py), island_adopt, prelude_resolve, the fix_*.py scripts, hand-run cargo. NOT
+     crate-repair, which checks `--release`. Superseded-unit pruning cannot reach live
+     trees; liveness does.
+   - **Ride the next fleet-wide invalidation:** `[profile.dev] incremental = false` in
+     sdk/lib/rust/Cargo.toml would stop ~33G of incremental per such lane at the source.
+     But the workspace manifest (artifact_inputs.rs:420) and the cargo config (:679) are
+     artifact-key inputs, so the line rebuilds every cell fleet-wide. Land it with the Rust
+     1.100 bump (rust-1.100-bump-plan.md), which invalidates everything anyway.
+   - Surveyed 2026-12-13: the non-port stems of `~/vibeos-rust-staging` hold ~14G of cargo
+     `target/`s (batch*-preview up to 2.9G, artifact-* harnesses), some inside evidence stores
+     (`artifact-pilot/store/v1/quarantine/...`). Not planned: too mixed to reap by rule; ask
+     their owners to delete them, or add per-stem rules if they grow.
 3. **Edge tickets** for cargo cell edges (kind link-edge, cpu_weight 1, small memory; inner
    rustc tickets inherit the parent's grant), proven by a saturation test.
 4. No-op fast path, if ever: hash the same inputs cargo does, never mtimes. Required tests:
