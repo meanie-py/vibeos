@@ -83,19 +83,15 @@ fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     // before reaching it, and the WoW64 guest builder that runs next compiles with it, so
     // a fresh worktree needed `.build-tools/llvm-mingw` made by hand (control-plane,
     // 2026-12-06). ensure_toolchain is idempotent and links the sibling llvm-mingw-* dir.
-    if c.fact("toolchain", json!({}))? != true {
+    let toolchain = match c.fact("toolchain", json!({})) {
+        Ok(v) if v == true => None,
+        // ensure_toolchain names every directory it searched; keep that in the stage.
+        Ok(_) => Some("no llvm-mingw toolchain found".to_string()),
+        Err(e) => Some(e.to_string()),
+    };
+    if let Some(why) = toolchain {
         c.classify("CMAKE_CONFIGURE_FAIL")?;
-        c.stage(
-            "canonize",
-            "fail",
-            "no llvm-mingw toolchain found",
-            0,
-            json!([
-                ".build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir",
-                "fix: unpack llvm-mingw-20250114-ucrt-ubuntu-20.04-x86_64 beside the worktrees \
-                 (or point VIBEOS_ROOT at the dir holding it)"
-            ]),
-        )?;
+        c.stage("canonize", "fail", "no llvm-mingw toolchain found", 0, json!([why]))?;
         return Ok(Value::Null);
     }
     if c.fact("canonical", json!({}))? == true {

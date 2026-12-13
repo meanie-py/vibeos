@@ -701,7 +701,8 @@ macro_rules! FIELD_OFFSET {
     // `FIELD_OFFSET(DEVICE_RELATIONS, Objects[Count])` -- the size of a variable-length
     // struct holding `Count` elements. `offset_of!` refuses an index, so add the element
     // stride by hand: offsetof(field) + index * sizeof(element), as clang folds it.
-    ($t:ty, $($f:ident).+ [ $idx:expr ]) => {{
+    // `$(,)?`: rustfmt splits a long call and leaves a trailing comma (dbghelp cpu_i386).
+    ($t:ty, $($f:ident).+ [ $idx:expr ] $(,)?) => {{
         const fn __elem<T, const N: usize>(_: *const [T; N]) -> usize {
             core::mem::size_of::<T>()
         }
@@ -1837,7 +1838,8 @@ pub unsafe fn strlenW(s: *const u16) -> usize {
 /// `wchar.h:2602` — `__CRT_INLINE wchar_t *wmemchr(const wchar_t *, wchar_t, size_t)`. A header
 /// inline, never a CRT export: the C never imports it, and an `extern` declaration of it in
 /// a Rust crate links only where some other archive happens to define it (jscript-rust's
-/// linked on i386/amd64 and was `undefined symbol: wmemchr` on arm64).
+/// linked on i386/amd64 and was `undefined symbol: wmemchr` on arm64; windowscodecs' failed
+/// to link on every arch the same way).
 #[inline]
 pub unsafe fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16 {
     let mut i = 0;

@@ -865,6 +865,55 @@ pub fn plan_port_staging(root: &Path, now: f64, idle_hours: f64) -> Result<TrimP
     Ok(plan)
 }
 
+/// The default size cap of the fleet-shared lint facts store (`vibeos-lint` `facts_store`):
+/// probe diagnostics and feature resolutions, a few KiB each. A lane's full set is tens of
+/// MiB, so this holds many lanes' worth while the host is short of disk.
+pub const LINT_FACTS_CAP: u64 = 2 << 30;
+
+/// Evict the lint facts store (`<fleet root>/lint-facts`) down to `cap` bytes, least
+/// recently used first (a hit bumps an entry's mtime), plus temp files a dead writer left
+/// (over an hour old). Every entry is a cache of a pure function of content, so evicting
+/// one only costs its recomputation.
+pub fn plan_lint_facts(root: &Path, now: f64, cap: u64) -> Result<TrimPlan> {
+    let mut plan = TrimPlan::default();
+    if !root.is_dir() {
+        return Ok(plan);
+    }
+    let mut files: Vec<(f64, PathBuf, u64)> = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for p in sorted_entries(&d)? {
+            let m = match fs::symlink_metadata(&p) {
+                Ok(m) => m,
+                Err(e) if not_found(&e) => continue,
+                Err(e) => return Err(e.into()),
+            };
+            if m.is_dir() {
+                stack.push(p);
+            } else if m.is_file() {
+                let age = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0.0, |d| d.as_secs_f64());
+                files.push((age, p, m.len()));
+            }
+        }
+    }
+    files.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut total: u64 = files.iter().map(|f| f.2).sum();
+    for (mtime, p, len) in files {
+        let stale_tmp = name_of(&p).ends_with(".tmp") && now - mtime > 3600.0;
+        if total <= cap && !stale_tmp {
+            continue;
+        }
+        total -= len;
+        plan.paths.push((p, len));
+        plan.idle_caches += 1;
+    }
+    Ok(plan)
+}
+
 /// Delete a plan's paths: (bytes freed, failure lines). Never follows a symlink out of
 /// `root`; a path that resolves outside it is refused, not deleted.
 /// What `apply` did: bytes freed, paths it failed to remove, and profiles it skipped
@@ -982,6 +1031,13 @@ pub fn dispatch(request: &Value) -> Result<Value> {
             v["root"] = json!(root);
             Ok(v)
         }
+        "trim_plan_lint_facts" => {
+            let root = path_arg(a, "root")?;
+            let cap = a["cap_bytes"].as_u64().unwrap_or(LINT_FACTS_CAP);
+            let mut v = plan_lint_facts(&root, now, cap)?.to_json();
+            v["root"] = json!(root);
+            Ok(v)
+        }
         "trim_apply" => {
             let done = apply(&path_arg(a, "root")?, &TrimPlan::from_json(&a["plan"])?)?;
             Ok(json!({"freed":done.freed,"failures":done.failures,"busy":done.busy}))
@@ -994,6 +1050,46 @@ pub fn dispatch(request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn lint_facts_evicts_least_recently_used_down_to_the_cap() {
+        let t = std::env::temp_dir().join(format!("trim-lint-facts-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let now = std::time::SystemTime::now();
+        let mk = |rel: &str, len: usize, age_s: u64| {
+            let p = t.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, vec![b'x'; len]).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&p)
+                .unwrap()
+                .set_modified(now - std::time::Duration::from_secs(age_s))
+                .unwrap();
+        };
+        mk("ns/aa/old.json", 100, 300);
+        mk("ns/bb/mid.json", 100, 200);
+        mk("ns/cc/new.json", 100, 100);
+        mk("ns/cc/.new.json.9.tmp", 1, 7200);
+        let at = now
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        let names = |p: &TrimPlan| p.paths.iter().map(|x| name_of(&x.0)).collect::<Vec<_>>();
+        // 301 bytes, cap 250: the stale tmp and the least recently used entry go.
+        let p = plan_lint_facts(&t, at, 250).unwrap();
+        assert_eq!(names(&p), [".new.json.9.tmp", "old.json"]);
+        assert_eq!(p.paths.iter().map(|x| x.1).sum::<u64>(), 101);
+        assert_eq!(
+            names(&plan_lint_facts(&t, at, 1000).unwrap()),
+            [".new.json.9.tmp"]
+        );
+        assert!(plan_lint_facts(&t.join("absent"), at, 0)
+            .unwrap()
+            .paths
+            .is_empty());
+        let _ = fs::remove_dir_all(&t);
+    }
 
     /// A unit as cargo leaves it: `.fingerprint/<pkg>-<dir>/<kind>-<pkg>{,.json}` holding
     /// its own fingerprint hash and its deps, plus a `deps/` output, all `age_s` old.

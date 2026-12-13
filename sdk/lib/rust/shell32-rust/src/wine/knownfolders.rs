@@ -1,8 +1,9 @@
-//! SHGetKnownFolderPath / SHGetKnownFolderIDList / SHGetStockIconInfo (Vista+ exports).
+//! SHGetStockIconInfo, SHGetPropertyStoreForWindow, SHCreateAssociationRegistration (Vista+
+//! exports written for the app corpus).
 //!
-//! Known folders are resolved by walking the CSIDL table in `shellpath` for the entry whose
-//! FOLDERID equals the request, then delegating to the CSIDL machinery. Folders with no CSIDL
-//! entry (e.g. FOLDERID_Downloads) report ERROR_FILE_NOT_FOUND, as the spec says for unknowns.
+//! SHGetKnownFolderPath and SHGetKnownFolderIDList used to live here too, as a walk over the
+//! pre-sync CSIDL table that answered ERROR_FILE_NOT_FOUND for every Vista-only FOLDERID
+//! (Downloads, SavedGames, Links, ...). They are now shellpath.rs's port of the Wine-11.16 C.
 //!
 //! Stock icons: PARTIAL by design. SIIDs are mapped onto the IDI_SHELL_* icon resources that
 //! this shell32 actually contains (drives, folders, network, printers, recycle bin, ...);
@@ -20,17 +21,8 @@ use crate::island::CoTaskMemAlloc;
 use crate::island::GetModuleFileNameW;
 use crate::island::GetSystemMetrics;
 use crate::island::LoadImageW;
-use crate::wine::shellpath::{CSIDL_DATA, SHGetFolderPathW};
 use core::ffi::c_void;
 use core::ptr::{null_mut, read_unaligned};
-
-const KF_FLAG_CREATE: DWORD = 0x0000_8000;
-const KF_FLAG_DONT_VERIFY: DWORD = 0x0000_4000;
-const CSIDL_FLAG_CREATE: INT = 0x8000;
-const CSIDL_FLAG_DONT_VERIFY: INT = 0x4000;
-const SHGFP_TYPE_CURRENT: DWORD = 0;
-const ERROR_FILE_NOT_FOUND: LONG = 2;
-const ERROR_NOT_ENOUGH_MEMORY: LONG = 8;
 
 extern "system" {
 }
@@ -38,95 +30,6 @@ extern "C" {
     fn SIC_GetIconIndex(sSourceFile: LPCWSTR, dwSourceIndex: INT, dwFlags: DWORD) -> INT;
 }
 
-#[inline]
-unsafe fn guid_eq(a: *const u8, b: *const u8) -> bool {
-    read_unaligned(a as *const u64) == read_unaligned(b as *const u64)
-        && read_unaligned(a.add(8) as *const u64) == read_unaligned(b.add(8) as *const u64)
-}
-
-/// FOLDERID -> CSIDL (first table hit; all-zero GUID_NULL placeholder rows never match).
-unsafe fn csidl_from_folderid(rfid: *const c_void) -> Option<INT> {
-    let zero = [0u8; 16];
-    for (i, e) in CSIDL_DATA.iter().enumerate() {
-        let id = e.id as *const u8;
-        if guid_eq(id, zero.as_ptr()) {
-            continue;
-        }
-        if guid_eq(id, rfid as *const u8) {
-            return Some(i as INT);
-        }
-    }
-    None
-}
-
-#[inline]
-fn kf_to_csidl_flags(dwFlags: DWORD) -> INT {
-    let mut f = 0;
-    if dwFlags & KF_FLAG_CREATE != 0 {
-        f |= CSIDL_FLAG_CREATE;
-    }
-    if dwFlags & KF_FLAG_DONT_VERIFY != 0 {
-        f |= CSIDL_FLAG_DONT_VERIFY;
-    }
-    f
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn SHGetKnownFolderPath(
-    rfid: *const c_void,
-    dwFlags: DWORD,
-    hToken: HANDLE,
-    ppszPath: *mut LPWSTR,
-) -> HRESULT {
-    if ppszPath.is_null() {
-        return E_INVALIDARG;
-    }
-    *ppszPath = null_mut();
-    if rfid.is_null() {
-        return E_INVALIDARG;
-    }
-    let csidl = match csidl_from_folderid(rfid) {
-        Some(c) => c,
-        None => return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND),
-    };
-    let mut buf = [0u16; MAX_PATH];
-    let hr = SHGetFolderPathW(null_mut(), csidl | kf_to_csidl_flags(dwFlags), hToken, SHGFP_TYPE_CURRENT, buf.as_mut_ptr());
-    if hr < 0 {
-        return hr;
-    }
-    let mut len = 0usize;
-    while len < MAX_PATH && buf[len] != 0 {
-        len += 1;
-    }
-    let out = CoTaskMemAlloc(((len + 1) * 2) as SIZE_T) as LPWSTR;
-    if out.is_null() {
-        return HRESULT_FROM_WIN32(ERROR_NOT_ENOUGH_MEMORY);
-    }
-    core::ptr::copy_nonoverlapping(buf.as_ptr(), out, len);
-    *out.add(len) = 0;
-    *ppszPath = out;
-    S_OK
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn SHGetKnownFolderIDList(
-    rfid: *const c_void,
-    dwFlags: DWORD,
-    hToken: HANDLE,
-    ppidl: *mut *mut c_void,
-) -> HRESULT {
-    if ppidl.is_null() {
-        return E_INVALIDARG;
-    }
-    *ppidl = null_mut();
-    if rfid.is_null() {
-        return E_INVALIDARG;
-    }
-    match csidl_from_folderid(rfid) {
-        Some(c) => crate::win32::SHGetFolderLocation(null_mut(), c | kf_to_csidl_flags(dwFlags), hToken, 0, ppidl as *mut _),
-        None => E_INVALIDARG,
-    }
-}
 
 pub use crate::island::SHSTOCKICONINFO;
 

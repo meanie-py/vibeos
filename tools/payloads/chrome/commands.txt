@@ -66,6 +66,11 @@ catfile\catfile.exe C:\TEMP\chrome_n.log
 # Run W (rung 3): a normal Chrome window. winwatch starts it, waits for the window whose title the
 # page's script sets ("vibeos-js-ran-42"), lets it paint, counts the client area's colours off the
 # screen, and ends it. PASS needs both: V8 ran, and the browser drew the page.
+# compprobe.c: Chrome's Windows 11 software output path (WARP D3D11 + DirectComposition +
+# a composition swap chain), one call at a time; names the first step that fails. Rung 3
+# needs --disable-direct-composition until it passes.
+timeout compprobe\compprobe.exe 120
+compprobe\compprobe.exe
 # Rung 3: a normal window. --disable-direct-composition because we report Windows 11, where
 # Chrome's software compositor goes through a WARP D3D11 device and DirectComposition, and our
 # dcomp.dll is Wine's E_NOTIMPL stub (any failure there is a CHECK); the switch takes Chrome's

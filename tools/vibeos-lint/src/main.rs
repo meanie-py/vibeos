@@ -115,12 +115,29 @@ fn run() -> Result<(), String> {
                 );
                 return Ok(());
             }
+            "--fix-silent-unimplemented" => {
+                // The integrator's fix_silent_unimpl.py, as a mechanism: rewrite stale silent
+                // UNIMPLEMENTED/_ONCE preludes to profile_derive's form. FILEs, or all of sdk/lib/rust.
+                let files: Vec<std::path::PathBuf> = args.by_ref().map(Into::into).collect();
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                let (fixed, refused) =
+                    vibeos_lint::rules::silent_unimplemented::fix_files(&root, &files)?;
+                for line in &fixed {
+                    println!("{line}");
+                }
+                for line in &refused {
+                    println!("REFUSED {line}");
+                }
+                eprintln!("fixed {} file(s); refused {}", fixed.len(), refused.len());
+                return if refused.is_empty() { Ok(()) } else { Err("some files were refused".into()) };
+            }
             "--help" | "-h" => {
                 println!("vibeos-lint [--root REPO] [--path SOURCE] (--rules a,b | --all-ported | --list-rules)");
                 println!("vibeos-lint --root REPO --diff-check RANGE [--patch-tree TREE]   (the integrator's content check, JSON)");
                 println!("vibeos-lint --root REPO --binary-rules a,b --arch ARCH [--build-dir PATH] [--path INPUT]");
                 println!("vibeos-lint --list-binary-rules");
                 println!("vibeos-lint --root REPO --fix-cc-mismatch   (move mismatching decls to their definition's convention)");
+                println!("vibeos-lint --root REPO --fix-silent-unimplemented [FILE]...   (silent UNIMPLEMENTED preludes -> generator form)");
                 return Ok(());
             }
             _ => return Err(format!("unknown argument: {arg}")),

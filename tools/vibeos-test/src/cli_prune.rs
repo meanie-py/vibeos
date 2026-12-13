@@ -399,6 +399,24 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
             plans.push((root, staging));
         }
     }
+    // So is the lint facts store: evicted least recently used first, down to its cap.
+    if only.is_empty() {
+        let root = vibeos_build::build_policy::lint_facts_dir(f.repo, f.env)?;
+        let facts = op(
+            f.repo,
+            "trim_plan_lint_facts",
+            json!({"root": root, "now": now()}),
+        )?;
+        if facts["paths"].as_array().is_some_and(|a| !a.is_empty()) {
+            println!(
+                "  {}  {}  ({} least recently used lint facts over the cap)",
+                fmt_size(total(&facts)),
+                root.display(),
+                n(&facts, "idle_caches")
+            );
+            plans.push((root, facts));
+        }
+    }
     println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum()));
     if !apply {
         println!("\n  → re-run with --apply to delete.");

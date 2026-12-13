@@ -1,3 +1,17 @@
+# Write a configure-time generated file only when its bytes change. A bare file(WRITE)
+# re-stamps it on every configure, so its object recompiles, its archive is rewritten and
+# everything linking that archive is out of date (the HAL and cmlib placeholder TUs did
+# this on each reconfigure). file(CONFIGURE) needs CMake 3.18; the floor is 3.17.
+function(vibeos_write_if_changed path content)
+    if(EXISTS "${path}")
+        file(READ "${path}" _old)
+        if(_old STREQUAL content)
+            return()
+        endif()
+    endif()
+    file(WRITE "${path}" "${content}")
+endfunction()
+
 
 function(add_dependency_node _node)
     if(GENERATE_DEPENDENCY_GRAPH)

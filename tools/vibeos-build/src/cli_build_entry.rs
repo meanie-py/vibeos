@@ -265,7 +265,7 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
         }
         fs::create_dir_all(&store)?;
         if fact(host, "toolchain", json!({}))? != true {
-            return Err(".build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir".into());
+            return Err("no llvm-mingw toolchain found".into());
         }
         fact(host, "broker", json!({}))?;
         let state = host.call("get_run", json!({}))?;
@@ -282,8 +282,7 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
             .as_str()
             .ok_or("supervisor did not return a path")?;
         let body = (|| -> Result<Value> {
-            let config: Value = serde_json::from_slice(&fs::read(supervisor)?)?;
-            let rc=host.call("build_locked",json!({"capture_errors":true,"artifact_env":{"VIBEOS_ARTIFACT_SUPERVISOR":supervisor,"VIBEOS_ARTIFACT_TOOL":repo.join("tools/build-infra"),"VIBEOS_ARTIFACT_TOOLCHAIN_ID":config["toolchain_key"]}}))?;
+            let rc=host.call("build_locked",json!({"capture_errors":true,"artifact_env":{"VIBEOS_ARTIFACT_SUPERVISOR":supervisor,"VIBEOS_ARTIFACT_TOOL":repo.join("tools/build-infra")}}))?;
             if let Some(error) = rc["error"].as_str() {
                 return Err(error.to_owned().into());
             }
@@ -310,13 +309,26 @@ pub fn supervised(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
                     .unwrap_or_else(|| repo.join(format!("build-{}", s(a, "arch", ""))));
                 remove(&build.join(crate::provenance::STAMP_NAME))?;
             }
-            fail(
+            let failed = fail(
                 host,
                 "ARTIFACT_STORE_FAIL",
                 "artifact-store",
                 error.to_string(),
                 json!([]),
-            )
+            );
+            match failed {
+                // `build_locked` already FINALIZED the run. A host whose run finalizes again
+                // (Python's) takes the stage and rewrites summary.json; the native door's
+                // run is gone, and its refusal used to REPLACE this error -- a passing build
+                // exiting 1 saying only "native operation after its run was finalized". The
+                // door settles the supervisor inside `finalize` now, so this is a backstop:
+                // the store's reason is what is reported.
+                Err(late) if completed.is_some() => Err(Error::new(format!(
+                    "artifact store failed after the build's run was finalized, so summary.json \
+                     does not show it: {error} (recording it failed: {late})"
+                ))),
+                other => other,
+            }
         }
     }
 }
@@ -327,5 +339,65 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "cli_build_entry_hold_source" => hold_source(repo, &r["kwargs"], host),
         "cli_build_entry_default_store" => Ok(json!(default_store(&r["kwargs"]))),
         op => Err(Error::new(format!("unknown build entry operation {op}"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The entry tail after a finalized run: `build_locked` finalizes, then the supervisor's
+    /// close fails, and this host (like the native door) refuses calls on the finalized run.
+    /// The store's reason must be the error, not the late call's refusal.
+    struct FinalizingHost {
+        supervisor: PathBuf,
+        finalized: bool,
+        late: Vec<String>,
+    }
+    impl Host for FinalizingHost {
+        fn call(&mut self, op: &str, _a: Value) -> Result<Value> {
+            if self.finalized && matches!(op, "stage" | "set_run" | "get_run" | "log" | "finalize")
+            {
+                self.late.push(op.to_owned());
+                return Err(Error::new("native operation after its run was finalized"));
+            }
+            Ok(match op {
+                "build_entry_fact" => json!(true),
+                "get_run" => json!({"dir": self.supervisor.parent().unwrap()}),
+                "build_supervisor_open" => json!({"path": self.supervisor}),
+                "build_locked" => {
+                    self.finalized = true;
+                    json!(0)
+                }
+                "build_supervisor_close" => {
+                    json!({"error": "supervisor toolchain/runtime changed during outer build"})
+                }
+                _ => Value::Null,
+            })
+        }
+    }
+
+    #[test]
+    fn a_supervisor_failure_after_finalize_is_reported_not_masked_by_a_late_call() {
+        let tmp = tempfile::tempdir().unwrap();
+        let supervisor = tmp.path().join("supervisor.json");
+        fs::write(&supervisor, r#"{"toolchain_key":"k"}"#).unwrap();
+        let mut host = FinalizingHost {
+            supervisor,
+            finalized: false,
+            late: vec![],
+        };
+        let a = json!({"args": {"artifact_store": tmp.path().join("store")}, "home": tmp.path(),
+                       "arch": "amd64", "build": tmp.path().join("build-amd64"), "env": {}});
+        let error = supervised(tmp.path(), &a, &mut host).unwrap_err();
+        assert_eq!(host.late, ["set_run"], "fail() is still tried, for a host that can take it");
+        assert!(error.message.contains("after the build's run was finalized"), "{}", error.message);
+        assert!(
+            error
+                .message
+                .contains("supervisor toolchain/runtime changed during outer build"),
+            "{}",
+            error.message
+        );
     }
 }

@@ -6,7 +6,11 @@
 //! what the configured build-<arch> archives generate, or an archive that is missing (cannot
 //! judge: a finding, not a skip, as in generated_manifests_fresh; the `<lib>` targets depend
 //! on their `_c`, so any build that links a consumer has them).
-//! Fix: `tools/codegen guid-lib --all --write`.
+//! A STALE archive (older than its objects, an object older than its recorded headers) is
+//! "cannot judge" too, never "stale, regenerate": `check` only reconfigures, and in 347 an
+//! archive from the previous master made this report a defs.rs whose regeneration would have
+//! deleted 7 IIDs the branch's headers define. Freshness: `vibeos_codegen::guidlib::stale_reason`.
+//! Fix: `tools/codegen guid-lib --all --write`, only once every archive is current.
 use crate::{Corpus, Rule};
 
 pub struct GuidLibsFresh;
