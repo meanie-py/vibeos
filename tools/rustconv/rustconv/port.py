@@ -3259,7 +3259,12 @@ def _list_has_stub(lines: list[str], at: int) -> bool:
         depth += lines[end].count("(") - lines[end].count(")")
         if depth <= 0 and end >= at:
             break
-    return any(re.match(r"^\s*rust_cohab_stub\.c(?:pp)?\b", ln) for ln in lines[start : end + 1])
+    # A cmake function TEMPLATE spells it `${_srcdir}/rust_cohab_stub.c`; matching only the
+    # bare name made a second `port flip` of d3dcompiler_43 add the stub again.
+    return any(
+        re.match(r"^\s*(?:\$\{\w+\}/)?rust_cohab_stub\.c(?:pp)?\b", ln)
+        for ln in lines[start : end + 1]
+    )
 
 
 def _explode_inline_sources(cml: str, target: str) -> str:
@@ -3912,13 +3917,23 @@ class _CellTemplate:
 def _cell_template(module: Path) -> _CellTemplate | None:
     """The module's cell template, or None for an ordinary one-target module. The calls are
     looked for in every CMakeLists.txt beside the module (d3dx9_24/CMakeLists.txt is
-    `add_d3dx9_target(24)`)."""
+    `add_d3dx9_target(24)`).
+
+    The module must instantiate the function ITSELF. d3dx10_43 keeps
+    d3dx10_forwarders.cmake beside its sources: a cell function for the forwarders
+    d3dx10_33..42, each compiling its own `_main.c`, while d3dx10_43 is an ordinary
+    cell. Taken as d3dx10_43's template, the flip went looking for async.c in the
+    forwarders' source list and refused."""
+    own = module / "CMakeLists.txt"
+    own_text = own.read_text(errors="replace") if own.is_file() else ""
     for f in sorted(module.glob("*.cmake")):
         text = f.read_text(errors="replace")
         for fm in re.finditer(
             r"^function\(\s*(\w+)\s+(\w+)\s*\)(.*?)^endfunction\(\)", text, re.M | re.S
         ):
             func, arg, body = fm.group(1), fm.group(2), fm.group(3)
+            if not re.search(rf"^\s*{re.escape(func)}\(", own_text, re.M):
+                continue
             tm = re.search(rf"\bset\(\s*(\w+)\s+(\w*)\$\{{{arg}\}}\s*\)", body)
             if tm is None or not re.search(rf"add_cargo_module\(\s*\$\{{{tm.group(1)}\}}", body):
                 continue
@@ -11534,7 +11549,7 @@ def _main(args) -> int:
                 stale = failing_audit_tus(load_state(args.stem))
                 if args.only:
                     stale = [t for t in stale if t in args.only]
-                stage_translate(
+                more, _ = stage_translate(
                     args.stem,
                     model=args.model,
                     cost_cap=max(0.0, args.cost_cap - spent),
@@ -11545,6 +11560,10 @@ def _main(args) -> int:
                     thinking="on",
                     escalate=True,
                 )
+                # Each pass prints its own `translate: N TU(s), $X`, and the escalation's comes
+                # LAST -- five DX modules each ended "$0.0000" after a cheap pass that cost
+                # $0.34. The invocation total is the figure a reader takes away.
+                print(f"translate: invocation total ${spent + more:.4f} (cheap pass + escalation)")
         elif args.port_stage == "headers":
             stage_headers(
                 args.stem,

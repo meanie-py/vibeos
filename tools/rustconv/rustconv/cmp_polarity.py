@@ -107,8 +107,9 @@ def _context(text: str, call_start: int, close: int, rust: bool) -> str:
     prefix = text[i + 1 : call_start]
     # A label or a bare `else` opens the statement without being part of it.
     lead = re.match(r"(?:\s*(?:case\b[^:]*|default\s*):(?!:)|\s*else\b(?!\s+if\b))*", prefix)
-    off = i + 1 + lead.end()
-    prefix = prefix[lead.end() :]
+    lead_end = lead.end() if lead else 0  # the pattern is all `*`: it always matches
+    off = i + 1 + lead_end
+    prefix = prefix[lead_end:]
     m = re.match(r"\s*(?:else\s+)?(?:if|while)\b", prefix)
     if not m:
         return _first_word(prefix)
@@ -163,16 +164,10 @@ def c_polarity(body_text: str) -> dict[str, tuple[Call, ...]]:
             k > 0 and code[k - 1] == "!" and opened > 0 and opened == code.count(")", close + 1, at)
         )
         # `!!memcmp(..)` (dwrite's format_set_trimming) is a double negation: count the run.
-        bangs = len(
-            re.search(r"[!\s]*$", code[: m.start(2)])
-            .group(0)
-            .replace(" ", "")
-            .replace("\t", "")
-            .replace("\n", "")
-        )
+        bangs = _trailing_bangs(code[: m.start(2)])
         if wrapped_not:
             pre = code[: k - 1]
-            bangs = 1 + len(re.search(r"[!\s]*$", pre).group(0).strip().replace(" ", ""))
+            bangs = 1 + _trailing_bangs(pre)
         eq = bangs % 2 == 1 or (bangs == 0 and bool(_EQ0.match(code, at)))
         out.setdefault(name, []).append((eq, _context(code, m.start(), close, rust=False)))
     return {k: tuple(v) for k, v in out.items()}
@@ -181,6 +176,11 @@ def c_polarity(body_text: str) -> dict[str, tuple[Call, ...]]:
 #: One Rust comparator call: (operator start or -1, operator end, a `!( .. )` wraps the test,
 #: tests for EQUAL, statement key, where the callee's name starts).
 _RCall = tuple[int, int, bool, bool, str, int]
+
+
+def _trailing_bangs(text: str) -> int:
+    """How many `!` end `text`, whitespace between them allowed (`! !memcmp`)."""
+    return text[len(text.rstrip("! \t\n")) :].count("!")
 
 
 def _rust_calls(s: str, lo: int, hi: int) -> dict[str, list[_RCall]]:
