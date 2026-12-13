@@ -748,6 +748,30 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
   (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
   the cache file never writes.
+- **Idle stealing exposes use-after-frees in the socket/IO close path (OPEN, smp-bringup;
+  found 2026-12-10, A/B 2026-12-12).** `usb-starve` (KiIdleSchedule: an idle CPU takes
+  threads stranded on a busy peer's ready queue) bounced from batch 334 on i386 conformance
+  (gate `20261210-171212-RIVGpb`, 3/3 bugchecks). The A/B below is i386 conformance
+  `--smp 2`, 3 rounds per arm, master `ebf6d31716f`:
+  - **0x19 P1=3 (BAD_POOL_HEADER).** A small nonpaged block is written after its free. The
+    free-list check catches it at a later free, during process-exit address-space teardown
+    (rmap `RmapListFree`). No fix: 2/3 (`20261212-000503-HAba2S`, `-000929-XXgKSs`). With
+    the NPX-after-spin fix: 0/3. The fix: i386 `KiSwapContextEntry` read the new thread's
+    NpxState before spinning on its SwapBusy, and the steal skips SwapBusy threads.
+  - **0x1E in `KiDeliverApc`.** `NtClose` → `IopDeleteFile` (iomgr file.rs:1437) →
+    `ExFreePoolWithTag` → `KeReleaseGuardedMutex` delivers a kernel APC whose memory is
+    freed. It comes right after `[NETSTACK] TDI connect timed out` in TcpIpConnect, a
+    socket file object closing. With the fix: 1/3 (`20261212-004315-1uSq0F`). It was also
+    in the bounce (a1, an AV in iomgr irp.rs:1531 entered from afd). Netstack itself is
+    cleared: worker completion and cancel claim the IRP's token under one lock.
+  Status: idle stealing is ON for amd64/arm64 and OFF for i386 (documented in i386
+  `KiIdleLoop`; i386 retires per x64-primary-plan.md). The 0x1E is shared code that i386
+  timing exposed, so it is OWED as a cross-arch bug. Next: special pool on the file-object
+  and IRP tags, and a farm of the TDI-connect-timeout test at amd64 `--smp 4`. Artifacts:
+  `~/vibeos-rust-staging/usb-starve-i386-20261210/` and `~/vibeos-flake-farm/fails/auto/`.
+  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU
+  until `conformance-smp` (the gate uses 2), so 9 "clean" rounds and a special-pool "no
+  fire" were void.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -788,8 +812,8 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
   kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
   that part of their DIFF.
-- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, found 2026-12-10
-  by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
+- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, DEFERRED by the
+  user's decision 2026-12-12; found 2026-12-10 by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
   compositor (even under `--disable-gpu`) takes `SoftwareOutputDeviceWinSwapChain`:
   `D3D11CreateDevice(D3D_DRIVER_TYPE_WARP)`, `CreateDXGIFactory1`, `DCompositionCreateDevice`,
   then `CHECK_EQ(hr, E_ACCESSDENIED)` on any failure. Ours fail twice over: Wine's d3d11 maps
@@ -806,6 +830,10 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   that refuses draws loudly, enough for Chrome; or (b) real software rendering (wined3d's Vulkan
   backend on a software ICD). Both also need a DComp that binds a composition swap chain to its
   target HWND.
+  **Decision (user, 2026-12-12): neither for now.** Rung 3 keeps `--disable-direct-composition`.
+  Real software rendering (a software Vulkan ICD such as lavapipe under wined3d's Vulkan backend)
+  is to start Phase 1's GPU item, and a DComp that presents a composition swap chain comes with
+  it. compprobe stays in the sweep as the tracker: it goes green only when the whole path works.
 
 - **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
   (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack

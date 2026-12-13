@@ -61,6 +61,7 @@ pub mod iface;
 pub mod ioctl;
 pub mod iso;
 pub mod msi;
+pub mod epstats;
 pub mod pnp;
 pub mod power;
 pub mod queue;
