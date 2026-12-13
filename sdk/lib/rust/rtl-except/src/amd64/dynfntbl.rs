@@ -9,15 +9,18 @@ const TAG_RTLDYNFNTBL: ULONG = u32::from_le_bytes(*b"tfDP"); // 'tfDP'
 pub type PGET_RUNTIME_FUNCTION_CALLBACK =
     Option<unsafe extern "system" fn(ControlPc: DWORD64, Context: PVOID) -> PRUNTIME_FUNCTION>;
 
-#[repr(C)]
+// C's enum, so `int`: DYNAMIC_FUNCTION_TABLE is a #[repr(C)] record on a list other code
+// walks (debuggers, the unwinder), and a Rust enum makes any value it does not list UB for
+// every reader (scan_foreign_enum burn-down).
+type FUNCTION_TABLE_TYPE = i32;
 #[allow(dead_code)]
-#[derive(Copy, Clone, PartialEq)]
-enum FUNCTION_TABLE_TYPE {
-    RF_SORTED = 0x0,
-    RF_UNSORTED = 0x1,
-    RF_CALLBACK = 0x2,
-    RF_KERNEL_DYNAMIC = 0x3,
-}
+const RF_SORTED: FUNCTION_TABLE_TYPE = 0x0;
+#[allow(dead_code)]
+const RF_UNSORTED: FUNCTION_TABLE_TYPE = 0x1;
+#[allow(dead_code)]
+const RF_CALLBACK: FUNCTION_TABLE_TYPE = 0x2;
+#[allow(dead_code)]
+const RF_KERNEL_DYNAMIC: FUNCTION_TABLE_TYPE = 0x3;
 
 #[repr(C)]
 struct DYNAMIC_FUNCTION_TABLE {
@@ -126,7 +129,7 @@ pub unsafe extern "system" fn RtlAddFunctionTable(
     (*dynamicTable).BaseAddress = BaseAddress;
     (*dynamicTable).Callback = None;
     (*dynamicTable).Context = core::ptr::null_mut();
-    (*dynamicTable).Type = FUNCTION_TABLE_TYPE::RF_UNSORTED;
+    (*dynamicTable).Type = RF_UNSORTED;
 
     /* Loop all entries to find the margins */
     (*dynamicTable).MinimumAddress = u64::MAX;
@@ -188,7 +191,7 @@ pub unsafe extern "system" fn RtlInstallFunctionTableCallback(
     (*dynamicTable).BaseAddress = BaseAddress;
     (*dynamicTable).Callback = Callback;
     (*dynamicTable).Context = Context;
-    (*dynamicTable).Type = FUNCTION_TABLE_TYPE::RF_CALLBACK;
+    (*dynamicTable).Type = RF_CALLBACK;
     (*dynamicTable).MinimumAddress = BaseAddress;
     (*dynamicTable).MaximumAddress = BaseAddress + Length as ULONG64;
 
@@ -340,7 +343,7 @@ pub unsafe extern "system" fn RtlAddGrowableFunctionTable(
     (*dynamicTable).Callback = None;
     (*dynamicTable).Context = core::ptr::null_mut();
     (*dynamicTable).OutOfProcessCallbackDll = core::ptr::null_mut();
-    (*dynamicTable).Type = FUNCTION_TABLE_TYPE::RF_SORTED;
+    (*dynamicTable).Type = RF_SORTED;
     RtlpInsertDynamicFunctionTable(dynamicTable);
     *DynamicTable = dynamicTable as PVOID;
     0
