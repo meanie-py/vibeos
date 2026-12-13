@@ -18,7 +18,7 @@ list(APPEND HAL_LEGACY_SOURCE
 # legacy ...) keeps working without a conditional through CMakeLists.txt
 # (same pattern as acpi.cmake / generic.cmake).
 set(HAL_LEGACY_STUB ${CMAKE_CURRENT_BINARY_DIR}/lib_hal_legacy_empty.c)
-file(WRITE ${HAL_LEGACY_STUB} "/* placeholder: HAL legacy sources are in hal-rust */\n")
+vibeos_write_if_changed(${HAL_LEGACY_STUB} "/* placeholder: HAL legacy sources are in hal-rust */\n")
 list(APPEND HAL_LEGACY_SOURCE ${HAL_LEGACY_STUB})
 
 add_library(lib_hal_legacy OBJECT ${HAL_LEGACY_SOURCE})
