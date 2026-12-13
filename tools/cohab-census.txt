@@ -1406,6 +1406,17 @@ dll/win32/authz/CMakeLists.txt	1	# authz.c clictx.c resman.c → authz-rust
 dll/win32/authz/CMakeLists.txt	1	# clictx.c
 dll/win32/authz/CMakeLists.txt	1	# resman.c
 dll/win32/avicap32/CMakeLists.txt	1	# avicap32.c # replaced by Rust (sdk/lib/rust/avicap32-rust/src/avicap32/avicap32.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# acmstream.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/acmstream.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# api.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/api.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# avifile.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/avifile.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# editstream.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/editstream.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# extrachunk.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/extrachunk.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# factory.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/factory.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# getframe.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/getframe.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/guid.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# icmstream.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/icmstream.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# tmpfile.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/tmpfile.rs)
+dll/win32/avifil32/CMakeLists.txt	1	# wavfile.c # replaced by Rust (sdk/lib/rust/avifil32-rust/src/avifil32/wavfile.rs)
 dll/win32/batt/CMakeLists.txt	1	# batt.c # replaced by Rust (sdk/lib/rust/batt-rust/src/batt/batt.rs)
 dll/win32/bcrypt/CMakeLists.txt	1	# bcrypt_main.c # replaced by Rust (sdk/lib/rust/bcrypt-rust/src/bcrypt/bcrypt_main.rs)
 dll/win32/beepmidi/CMakeLists.txt	1	# beepmidi.c # replaced by Rust (sdk/lib/rust/beepmidi-rust/src/beepmidi/beepmidi.rs)

@@ -90,7 +90,11 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ARRAY_SIZE_PACKED, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedCompareExchange, InterlockedCompareExchangePointer, InterlockedDecrement, InterlockedDecrement64, InterlockedExchange, InterlockedExchangePointer, InterlockedIncrement, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREACHABLE, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_UNIMPLEMENTED, WINE_WARN, WINE_WARN_, ZeroMemory, __FUNCTION__, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __va_call, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _copysignf, _countof, acosf, array_len_raw, asinf, atan2f, atanf, ceilf, copysignf, cosf, coshf, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, expf, fabsf, floorf, fmax, fmaxf, fmin, fminf, fmodf, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, log10f, log2, log2f, logf, lrint, lrintf, powf, rint, rintf, round, roundf, sinf, sinhf, sqrtf, strlenW, tanf, tanhf, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w, wmemchr};
+// <assert.h>-style `assert!`: win32macros_rust's, forwarded so it beats core's prelude `assert!`.
+macro_rules! assert {
+    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };
+}
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
@@ -133,17 +137,17 @@ extern "system" {
     pub fn SetRect( arg1: LPRECT, arg2: ::core::ffi::c_int, arg3: ::core::ffi::c_int, arg4: ::core::ffi::c_int, arg5: ::core::ffi::c_int, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:9d720f054480
     pub fn SetRectEmpty(arg1: LPRECT) -> BOOL; // aclui-rust/src/types_i386.rs // gen:24dd6a6e6d13
     pub fn WideCharToMultiByte( arg1: UINT, arg2: DWORD, arg3: LPCWSTR, arg4: ::core::ffi::c_int, arg5: LPSTR, arg6: ::core::ffi::c_int, arg7: LPCSTR, arg8: LPBOOL, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:0e129f7cfff2
-    pub fn acmFormatChooseW(pafmtc: PACMFORMATCHOOSEW) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:2261d6052d67
-    pub fn acmFormatDetailsW( had: HACMDRIVER, pafd: PACMFORMATDETAILSW, fdwDetails: DWORD, ) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:0322c9e8482c
-    pub fn acmFormatSuggest( had: HACMDRIVER, pwfxSrc: PWAVEFORMATEX, pwfxDst: PWAVEFORMATEX, cbwfxDst: DWORD, fdwSuggest: DWORD, ) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:a42f2829ddc6
-    pub fn acmFormatTagDetailsW( had: HACMDRIVER, paftd: PACMFORMATTAGDETAILSW, fdwDetails: DWORD, ) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:541b16f6063c
-    pub fn acmMetrics(hao: HACMOBJ, uMetric: UINT, pMetric: LPVOID) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:836c4cff7b53
-    pub fn acmStreamClose(has: HACMSTREAM, fdwClose: DWORD) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:5b190c4ed915
-    pub fn acmStreamConvert(has: HACMSTREAM, pash: PACMSTREAMHEADER, fdwConvert: DWORD) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:3c73b7d12217
-    pub fn acmStreamOpen( phas: PHACMSTREAM, had: HACMDRIVER, pwfxSrc: PWAVEFORMATEX, pwfxDst: PWAVEFORMATEX, pwfltr: PWAVEFILTER, dwCallback: DWORD_PTR, dwInstance: DWORD_PTR, fdwOpen: DWORD, ) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:ca415b250531
-    pub fn acmStreamPrepareHeader( has: HACMSTREAM, pash: PACMSTREAMHEADER, fdwPrepare: DWORD, ) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:137b02fee199
-    pub fn acmStreamSize( has: HACMSTREAM, cbInput: DWORD, pdwOutputBytes: LPDWORD, fdwSize: DWORD, ) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:92de25ac51c8
-    pub fn acmStreamUnprepareHeader( has: HACMSTREAM, pash: PACMSTREAMHEADER, fdwUnprepare: DWORD, ) -> MMRESULT; // sndrec32-rust/src/types_i386.rs // gen:99655d9222de
+    pub fn acmFormatChooseW(pafmtc: PACMFORMATCHOOSEW) -> MMRESULT; // msacm32-rust/src/msacm32/format.rs // gen:d32d3fe5dbd0
+    pub fn acmFormatDetailsW(had: HACMDRIVER, pafd: PACMFORMATDETAILSW, fdwDetails: DWORD,) -> MMRESULT; // msacm32-rust/src/msacm32/format.rs // gen:fc558a89eb73
+    pub fn acmFormatSuggest(had: HACMDRIVER, pwfxSrc: PWAVEFORMATEX, pwfxDst: PWAVEFORMATEX, cbwfxDst: DWORD, fdwSuggest: DWORD,) -> MMRESULT; // msacm32-rust/src/msacm32/format.rs // gen:88b8350096c5
+    pub fn acmFormatTagDetailsW(had: HACMDRIVER, paftd: PACMFORMATTAGDETAILSW, fdwDetails: DWORD,) -> MMRESULT; // msacm32-rust/src/msacm32/format.rs // gen:d27f7f90c73a
+    pub fn acmMetrics(hao: HACMOBJ, uMetric: UINT, pMetric: LPVOID) -> MMRESULT; // msacm32-rust/src/msacm32/msacm32_main.rs // gen:3aa0643df7db
+    pub fn acmStreamClose(has: HACMSTREAM, fdwClose: DWORD) -> MMRESULT; // msacm32-rust/src/msacm32/stream.rs // gen:e12e064c5d63
+    pub fn acmStreamConvert(has: HACMSTREAM, pash: PACMSTREAMHEADER, fdwConvert: DWORD) -> MMRESULT; // quartz-rust/src/prelude.rs // gen:bb0bf5adaaa0
+    pub fn acmStreamOpen(phas: PHACMSTREAM, had: HACMDRIVER, pwfxSrc: PWAVEFORMATEX, pwfxDst: PWAVEFORMATEX, pwfltr: PWAVEFILTER, dwCallback: DWORD_PTR, dwInstance: DWORD_PTR, fdwOpen: DWORD,) -> MMRESULT; // msacm32-rust/src/msacm32/stream.rs // gen:362d11f12e3c
+    pub fn acmStreamPrepareHeader(has: HACMSTREAM, pash: PACMSTREAMHEADER, fdwPrepare: DWORD,) -> MMRESULT; // msacm32-rust/src/msacm32/stream.rs // gen:597c1e139f17
+    pub fn acmStreamSize(has: HACMSTREAM, cbInput: DWORD, pdwOutputBytes: LPDWORD, fdwSize: DWORD,) -> MMRESULT; // msacm32-rust/src/msacm32/stream.rs // gen:50224a800945
+    pub fn acmStreamUnprepareHeader(has: HACMSTREAM, pash: PACMSTREAMHEADER, fdwUnprepare: DWORD,) -> MMRESULT; // msacm32-rust/src/msacm32/stream.rs // gen:8feee37c43bd
     pub fn lstrcatW(lpString1: LPWSTR, lpString2: LPCWSTR) -> LPWSTR; // aclui-rust/src/types_i386.rs // gen:09f7e4d3dd9f
     pub fn lstrcmpW(arg1: LPCWSTR, arg2: LPCWSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:4862658b57c4
     pub fn lstrcpyW(lpString1: LPWSTR, lpString2: LPCWSTR) -> LPWSTR; // aclui-rust/src/types_i386.rs // gen:eea6eb419b40
@@ -167,8 +171,8 @@ extern "system" {
 // ==== port resolve: cross-TU definitions (generated) ====
 pub use crate::avifil32::api::AVIStreamSampleToSample;
 // ==== end cross-TU definitions ====
-pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
-pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
+pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfExW, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
+pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCbLengthW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
 pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPrintfV, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPrintfV, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};
 
 // ==== port facts: constants evaluated by clang from the C headers (generated -- `rustconv port resolve`) ====
@@ -242,11 +246,6 @@ extern "system" {
     ) -> HIC; // api.c
     pub fn ICOpen(fccType: DWORD, fccHandler: DWORD, wMode: UINT) -> HIC; // icmstream.c
     pub fn ICSendMessage(hic: HIC, msg: UINT, dw1: DWORD_PTR, dw2: DWORD_PTR) -> LRESULT; // acmstream.c
-    pub fn avifil32_DllGetClassObject(
-        pclsid: *const CLSID,
-        piid: *const IID,
-        ppv: *mut LPVOID,
-    ) -> HRESULT; // factory.c
 }
 // ==== end port externs ====
 
@@ -638,4 +637,16 @@ pub unsafe fn DialogBoxW(hInstance: HINSTANCE, lpTemplate: LPCWSTR, hWndParent: 
 // winuser.h DialogBoxParamW: not in the bindgen island (no user32 header in the island set)
 unsafe extern "system" {
     pub fn DialogBoxParamW(hInstance: HINSTANCE, lpTemplate: LPCWSTR, hWndParent: HWND, lpDialogFunc: DLGPROC, dwInitParam: LPARAM) -> INT_PTR;
+}
+
+// ---- hand-ported ----
+// avifil32_DllGetClassObject is the widl-generated proxy's class-object entry
+// (avifile_private.h:69), linked from the module's own C proxy objects, not from an import
+// library, so `port resolve` drops it from the generated externs block on every re-run.
+extern "system" {
+    pub fn avifil32_DllGetClassObject(
+        pclsid: *const CLSID,
+        piid: *const IID,
+        ppv: *mut LPVOID,
+    ) -> HRESULT;
 }

@@ -3,6 +3,16 @@ use crate::avifil32::tmpfile::AVIFILE_CreateAVITempFile;
 use crate::avifil32::getframe::AVIFILE_CreateGetFrame;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct C2RustUnnamed_19 {
+    pub uFlags: UINT,
+    pub nStreams: INT,
+    pub ppavis: *mut PAVISTREAM,
+    pub ppOptions: *mut LPAVICOMPRESSOPTIONS,
+    pub nCurrent: INT,
+}
+
 pub static RUSTCONV_WSTR_447438009695: [u16; 6] = [0x0025u16, 0x0073, 0x0020, 0x0025, 0x0073, 0x0000];
 pub static RUSTCONV_WSTR_AFF3436D7481: [u16; 6] = [0x0043u16, 0x004C, 0x0053, 0x0049, 0x0044, 0x0000];
 pub static RUSTCONV_WSTR_B892941963C4: [u16; 11] = [
