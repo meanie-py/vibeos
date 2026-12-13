@@ -39,10 +39,15 @@ is a lead.
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
 - **SENT to the integrator: `upstream-sync-msxml3 @ 05d3ad0e28e`** (merged with master through
-  364), and **HELD** for two AGENTS.md approvals now with the user via control-plane: the
-  msxml3 re-buy (the 2026-12-08 approval below is a relayed record) and deleting translated
-  `xmlelem.rs` (51236f6208e; upstream 11.23 rewrote xmlelem.c into xmldoc.c; no approval was
-  recorded). Do NOT resend until the answer comes back. check WARN rc=0; smoke ×3 green: i386 `20261213-111648-iSkyKT`, amd64
+  364). The integrator held it for two AGENTS.md approvals, then UNHELD it: **the user approved
+  deleting translated `xmlelem.rs` on 2026-12-13 (relayed by control-plane)** -- 51236f6208e;
+  upstream 11.23 rewrote xmlelem.c into xmldoc.c, every 11.23 xmldoc.c function is in
+  xmldoc.rs, and the old file is archived in `~/vibeos-rust-staging/port/msxml3/removed-upstream-11.23/`.
+  The msxml3 re-buy rests on the 2026-12-08 re-intake approval below. Queued SOLO behind
+  conformance's combined slot.
+- **DirectX C++ residue for cppapp: none live.** bdaplgin (9 .cpp, 2.5K lines), ksproxy (17,
+  12.1K), msdvbnp (10, 2.9K) and msvidctl (6, 1.4K) are all `#add_subdirectory` -- disabled in
+  trunk, never built. Porting one first means enabling it in the build. check WARN rc=0; smoke ×3 green: i386 `20261213-111648-iSkyKT`, amd64
   `20261213-111649-W3NKa1`, arm64 `20261213-095343-uC1Equ`. FIRST STEP on resume:
   `./vibeos-cli land-status --tip 05d3ad0e28e`.
 - **In it:** msxml3 at wine-11.23 (two saxreader heap overflows, a node.c infinite loop and an
