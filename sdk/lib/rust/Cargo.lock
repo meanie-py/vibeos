@@ -6457,6 +6457,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mscms-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "msconfig-cargo"
 version = "0.1.0"
 dependencies = [

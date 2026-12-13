@@ -1,27 +1,22 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- BMFORMAT (icm.h) — values COMPUTED by tools/gen_enum_consts.py. The tail members are implicit increments off BM_XYZTRIPLETS=0x201 / BM_xXYZQUADS=0x301, which is exactly the kind of value nobody should hand-copy ----
-pub const BM_RGBTRIPLETS: u32 = 2;
-pub const BM_BGRTRIPLETS: u32 = 4;
+use crate::mscms::handle::create_transform;
+use crate::mscms::profile::dbgstr_tag;
+use crate::mscms::handle::grab_profile;
+use crate::mscms::handle::release_profile;
+use crate::mscms::handle::close_transform;
 pub const BM_xRGBQUADS: u32 = 8;
 pub const BM_xBGRQUADS: u32 = 16;
-pub const BM_GRAY: u32 = 521;
-pub const BM_KYMCQUADS: u32 = 773;
 
 extern "C" {
-    fn FIXME(format: *const i8, ...);
     fn cmsCreate_sRGBProfile() -> cmsHPROFILE;
     fn cmsCreateProofingTransform( Input: cmsHPROFILE, InputFormat: DWORD, Output: cmsHPROFILE, OutputFormat: DWORD, Proofing: cmsHPROFILE, Intent: i32, ProofingIntent: i32, dwFlags: DWORD, ) -> cmsHPROFILE;
-    fn create_transform(transform: *mut transform) -> HTRANSFORM;
-    fn dbgstr_tag(tag: DWORD) -> *const i8;
     fn debugstr_w(wstr: *const u16) -> *const i8;
-    fn grab_profile(profile: HPROFILE) -> *mut profile;
-    fn release_profile(profile: *mut profile);
 }
 extern "C" {
     fn cmsCreateMultiprofileTransform(profiles: *const *mut core::ffi::c_void, nprofiles: u32, arg1: i32, arg2: i32, intent: u32, arg3: i32) -> *mut core::ffi::c_void;
-    fn close_transform(handle: HTRANSFORM) -> BOOL;
 }
 unsafe extern "system" {
     fn GetProcessHeap() -> isize;
@@ -51,12 +46,6 @@ const TYPE_Yxy_16: u32 = 0;
 const TYPE_Lab_16: u32 = 0;
 const TYPE_CMYK_16: u32 = 0;
 
-unsafe extern "C" {
-    fn FIXME(format: *const i8, ...);
-}
-
-const CP_ACP: u32 = 0;
-
 unsafe fn from_bmformat(format: BMFORMAT) -> DWORD {
     let ret: DWORD;
     match format {
@@ -68,7 +57,7 @@ unsafe fn from_bmformat(format: BMFORMAT) -> DWORD {
         BM_KYMCQUADS => { ret = TYPE_KYMC_8; }
         _ => {
             if QUIETFIXME == 0 {
-                FIXME(b"unhandled bitmap format %08x\n\0".as_ptr() as *const i8, format);
+                FIXME!(b"unhandled bitmap format %08x\n\0".as_ptr() as *const i8, format);
                 QUIETFIXME = 1;
             }
             ret = TYPE_RGB_8;
@@ -89,7 +78,7 @@ unsafe fn from_type(type_: COLORTYPE) -> u32 {
         COLOR_Lab => ret = TYPE_Lab_16,
         COLOR_CMYK => ret = TYPE_CMYK_16,
         _ => {
-            FIXME(b"unhandled color type %08x\n\0".as_ptr() as *const i8, type_);
+            FIXME!(b"unhandled color type %08x\n\0".as_ptr() as *const i8, type_);
             ret = TYPE_RGB_16;
         }
     }
@@ -105,6 +94,7 @@ pub unsafe extern "system" fn CreateColorTransformA(
     target: HPROFILE,
     flags: DWORD,
 ) -> HTRANSFORM {
+    TRACE!( "( %p, %p, %p, 0x%08x )\n", space, dest, target, flags );
     // TRACE( "( %p, %p, %p, 0x%08x )\n", space, dest, target, flags );
 
     if space.is_null() || dest == 0 {
@@ -250,7 +240,7 @@ pub unsafe extern "system" fn CreateMultiProfileTransform(
     }
 
     if nprofiles > 2 {
-        FIXME(b"more than 2 profiles not supported\n\0".as_ptr() as *const i8);
+        FIXME!(b"more than 2 profiles not supported\n\0".as_ptr() as *const i8);
         return 0;
     }
 
@@ -484,7 +474,7 @@ pub unsafe extern "system" fn DeleteColorTransform(handle: HTRANSFORM) -> BOOL {
 //  * RETURNS
 //  *  Success: Handle to a transform.
 //  *  Failure: NULL
-//  */ 
+//  */
 // HTRANSFORM WINAPI CreateMultiProfileTransform( PHPROFILE profiles, DWORD nprofiles,
 //     PDWORD intents, DWORD nintents, DWORD flags, DWORD cmm )
 // {
@@ -549,7 +539,7 @@ pub unsafe extern "system" fn DeleteColorTransform(handle: HTRANSFORM) -> BOOL {
 //  * RETURNS
 //  *  Success: TRUE
 //  *  Failure: FALSE
-//  */ 
+//  */
 // BOOL WINAPI DeleteColorTransform( HTRANSFORM handle )
 // {
 //     BOOL ret = FALSE;
@@ -577,9 +567,9 @@ pub unsafe extern "system" fn DeleteColorTransform(handle: HTRANSFORM) -> BOOL {
 //  *  inputstride  [I] Number of bytes in one scanline.
 //  *  destbits     [I] Destination bitmap.
 //  *  output       [I] Format of the destination bitmap.
-//  *  outputstride [I] Number of bytes in one scanline. 
+//  *  outputstride [I] Number of bytes in one scanline.
 //  *  callback     [I] Callback function.
-//  *  data         [I] Callback data. 
+//  *  data         [I] Callback data.
 //  *
 //  * RETURNS
 //  *  Success: TRUE

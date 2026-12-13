@@ -1,22 +1,17 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
+use crate::mscms::profile::dbgstr_tag;
 extern "C" {
-    fn dbgstr_tag(id: u32) -> *const i8;
     fn debugstr_w(s: PCWSTR) -> *const i8;
 }
 
 // Wine debug helpers are cdecl (FIXME is variadic, which stdcall cannot be).
 unsafe extern "C" {
-    fn FIXME(format: *const i8, ...);
     fn debugstr_w(s: *const u16) -> *const i8;
 }
 
 // variadic — cdecl on all arches (never stdcall)
-extern "C" {
-    fn FIXME(format: *const i8, ...);
-}
-
 #[no_mangle]
 pub unsafe extern "system" fn CheckBitmapBits(
     transform: HTRANSFORM,
@@ -29,7 +24,9 @@ pub unsafe extern "system" fn CheckBitmapBits(
     callback: PBMCALLBACKFN,
     data: LPARAM,
 ) -> BOOL {
-    FIXME(
+    FIXME!( "( %p, %p, 0x%08x, 0x%08x, 0x%08x, 0x%08x, %p, %p, 0x%08lx ) stub\n",
+           transform, srcbits, format, width, height, stride, result, callback, data );
+    FIXME!(
         b"( %p, %p, 0x%08x, 0x%08x, 0x%08x, 0x%08x, %p, %p, 0x%08lx ) stub\n\0".as_ptr() as *const i8,
         transform as *mut core::ffi::c_void,
         srcbits,
@@ -52,6 +49,7 @@ pub unsafe extern "system" fn ConvertColorNameToIndex(
     index: *mut u32,
     count: u32,
 ) -> i32 {
+    FIXME!( "( %p, %p, %p, 0x%08x ) stub\n", profile, name, index, count );
     eprintln!(
         "( {:p}, {:p}, {:p}, 0x{:08x} ) stub\n",
         profile as *const core::ffi::c_void,
@@ -69,7 +67,8 @@ pub unsafe extern "system" fn ConvertIndexToColorName(
     name: *mut COLOR_NAME,
     count: u32,
 ) -> i32 {
-    FIXME(
+    FIXME!( "( %p, %p, %p, 0x%08x ) stub\n", profile, index, name, count );
+    FIXME!(
         b"( %p, %p, %p, 0x%08x ) stub\n\0".as_ptr() as *const i8,
         profile as *const core::ffi::c_void,
         index as *const core::ffi::c_void,
@@ -82,7 +81,9 @@ pub unsafe extern "system" fn ConvertIndexToColorName(
 
 #[no_mangle]
 pub unsafe extern "system" fn CreateDeviceLinkProfile(profiles: *mut ::core::ffi::c_void, nprofiles: u32, intents: *mut u32, nintents: u32, flags: u32, data: *mut *mut u8, index: u32) -> i32 {
-    FIXME(b"( %p, 0x%08x, %p, 0x%08x, 0x%08x, %p, 0x%08x ) stub\n\0".as_ptr() as *const i8, profiles, nprofiles as u32, intents, nintents as u32, flags as u32, data, index as u32);
+    FIXME!( "( %p, 0x%08x, %p, 0x%08x, 0x%08x, %p, 0x%08x ) stub\n",
+           profiles, nprofiles, intents, nintents, flags, data, index );
+    FIXME!(b"( %p, 0x%08x, %p, 0x%08x, 0x%08x, %p, 0x%08x ) stub\n\0".as_ptr() as *const i8, profiles, nprofiles as u32, intents, nintents as u32, flags as u32, data, index as u32);
     0
 }
 
@@ -91,8 +92,9 @@ pub unsafe extern "system" fn CreateProfileFromLogColorSpaceA(
     space: *mut LOGCOLORSPACEA,
     buffer: *mut *mut u8,
 ) -> i32 {
+    FIXME!( "( %p, %p ) stub\n", space, buffer );
     unsafe {
-        FIXME(
+        FIXME!(
             b"( %p, %p ) stub\n\0".as_ptr() as *const i8,
             space,
             buffer,
@@ -103,8 +105,9 @@ pub unsafe extern "system" fn CreateProfileFromLogColorSpaceA(
 
 #[no_mangle]
 pub unsafe extern "system" fn CreateProfileFromLogColorSpaceW(space: LPLOGCOLORSPACEW, buffer: *mut *mut u8) -> i32 {
+    FIXME!( "( %p, %p ) stub\n", space, buffer );
     unsafe {
-        FIXME(b"( %p, %p ) stub\n\0".as_ptr().cast::<i8>(), space, buffer);
+        FIXME!(b"( %p, %p ) stub\n\0".as_ptr().cast::<i8>(), space, buffer);
         0
     }
 }
@@ -121,7 +124,10 @@ pub unsafe extern "system" fn GenerateCopyFilePaths(
     targetdirsize: *mut u32,
     flags: u32,
 ) -> u32 {
-    FIXME(
+    FIXME!( "( %s, %s, %p, 0x%08x, %p, %p, %p, %p, 0x%08x ) stub\n",
+           debugstr_w(printer), debugstr_w(directory), clientinfo, level, sourcedir,
+           sourcedirsize, targetdir, targetdirsize, flags );
+    FIXME!(
         b"( %s, %s, %p, 0x%08x, %p, %p, %p, %p, 0x%08x ) stub\n\0".as_ptr() as *const i8,
         debugstr_w(printer),
         debugstr_w(directory),
@@ -138,7 +144,8 @@ pub unsafe extern "system" fn GenerateCopyFilePaths(
 
 #[no_mangle]
 pub unsafe extern "system" fn GetCMMInfo(transform: HTRANSFORM, info: DWORD) -> DWORD {
-    FIXME(b"( %p, 0x%08x ) stub\n\0".as_ptr() as *const i8, transform, info);
+    FIXME!( "( %p, 0x%08x ) stub\n", transform, info );
+    FIXME!(b"( %p, 0x%08x ) stub\n\0".as_ptr() as *const i8, transform, info);
     0
 }
 
@@ -147,7 +154,8 @@ pub unsafe extern "system" fn GetNamedProfileInfo(
     profile: HPROFILE,
     info: PNAMED_PROFILE_INFO,
 ) -> BOOL {
-    FIXME(
+    FIXME!( "( %p, %p ) stub\n", profile, info );
+    FIXME!(
         b"(%p, %p) stub\n\0".as_ptr() as *const core::ffi::c_char,
         profile as *const core::ffi::c_void,
         info as *const core::ffi::c_void,
@@ -163,7 +171,8 @@ pub unsafe extern "system" fn GetPS2ColorRenderingDictionary(
     size: *mut u32,
     binary: *mut i32,
 ) -> i32 {
-    FIXME(
+    FIXME!( "( %p, 0x%08x, %p, %p, %p ) stub\n", profile, intent, buffer, size, binary );
+    FIXME!(
         b"( %p, 0x%08x, %p, %p, %p ) stub\n\0".as_ptr() as *const i8,
         profile,
         intent,
@@ -181,10 +190,11 @@ pub unsafe extern "system" fn GetPS2ColorRenderingIntent(
     buffer: *mut u8,
     size: *mut u32,
 ) -> i32 {
+    FIXME!( "( %p, 0x%08x, %p, %p ) stub\n", profile, intent, buffer, size );
 
     let fmt_ptr = b"(%p, 0x%08x, %p, %p) stub\n\0".as_ptr() as *const i8;
     // Call to FIXME with variadic arguments matching the format string
-    FIXME(
+    FIXME!(
         fmt_ptr,
         profile as *const core::ffi::c_void,
         intent,
@@ -204,7 +214,8 @@ pub unsafe extern "system" fn GetPS2ColorSpaceArray(
     size: *mut u32,
     binary: *mut i32,
 ) -> i32 {
-    FIXME(
+    FIXME!( "( %p, 0x%08x, 0x%08x, %p, %p, %p ) stub\n", profile, intent, r#type, buffer, size, binary );
+    FIXME!(
         c" ( %p, 0x%08x, 0x%08x, %p, %p, %p ) stub\n".as_ptr(),
         profile,
         intent,
@@ -218,7 +229,8 @@ pub unsafe extern "system" fn GetPS2ColorSpaceArray(
 
 #[no_mangle]
 pub unsafe extern "system" fn RegisterCMMA(machine: PCSTR, id: u32, dll: PCSTR) -> i32 {
-    FIXME(
+    FIXME!( "( %p, %s, %p ) stub\n", machine, dbgstr_tag(id), dll );
+    FIXME!(
         b"( %p, %s, %p ) stub\n\0".as_ptr() as *const i8,
         machine as *const core::ffi::c_void,
         dbgstr_tag(id),
@@ -229,7 +241,8 @@ pub unsafe extern "system" fn RegisterCMMA(machine: PCSTR, id: u32, dll: PCSTR) 
 
 #[no_mangle]
 pub unsafe extern "system" fn RegisterCMMW(machine: PCWSTR, id: u32, dll: PCWSTR) -> i32 {
-    FIXME(
+    FIXME!( "( %p, %s, %p ) stub\n", machine, dbgstr_tag(id), dll );
+    FIXME!(
         b"( %p, %s, %p ) stub\n\0".as_ptr() as *const i8,
         machine as *const core::ffi::c_void,
         dbgstr_tag(id),
@@ -240,7 +253,8 @@ pub unsafe extern "system" fn RegisterCMMW(machine: PCWSTR, id: u32, dll: PCWSTR
 
 #[no_mangle]
 pub unsafe extern "system" fn SelectCMM(id: u32) -> i32 {
-    FIXME(
+    FIXME!( "(%s) stub\n", dbgstr_tag(id) );
+    FIXME!(
         b"(%s) stub\n\0".as_ptr() as *const i8,
         dbgstr_tag(id),
     );
@@ -253,7 +267,8 @@ pub unsafe extern "system" fn SetColorProfileElementReference(
     type_: u32,
     ref_: u32,
 ) -> i32 {
-    FIXME(
+    FIXME!( "( %p, 0x%08x, 0x%08x ) stub\n", profile, type_, ref_ );
+    FIXME!(
         b"( %p, 0x%08x, 0x%08x ) stub\n\0".as_ptr() as *const i8,
         profile,
         type_,
@@ -265,7 +280,8 @@ pub unsafe extern "system" fn SetColorProfileElementReference(
 
 #[no_mangle]
 pub unsafe extern "system" fn SetColorProfileElementSize(profile: HPROFILE, r#type: TAGTYPE, size: u32) -> i32 {
-    FIXME(
+    FIXME!( "( %p, 0x%08x, 0x%08x ) stub\n", profile, r#type, size );
+    FIXME!(
         b"( %p, 0x%08x, 0x%08x ) stub\n\0".as_ptr() as *const i8,
         profile as *const core::ffi::c_void,
         r#type,
@@ -280,7 +296,8 @@ pub unsafe extern "system" fn SetStandardColorSpaceProfileA(
     id: u32,
     profile: *mut i8,
 ) -> i32 {
-    FIXME(b"( 0x%08x, %p ) stub\n\0".as_ptr() as *const i8, id, profile);
+    FIXME!( "( 0x%08x, %p ) stub\n", id, profile );
+    FIXME!(b"( 0x%08x, %p ) stub\n\0".as_ptr() as *const i8, id, profile);
     1
 }
 
@@ -300,14 +317,16 @@ pub unsafe extern "system" fn SpoolerCopyFileEvent(
     key: PWSTR,
     event: u32,
 ) -> i32 {
+    FIXME!( "( %s, %s, 0x%08x ) stub\n", debugstr_w(printer), debugstr_w(key), event );
     let fmt = b"( %s, %s, 0x%08x ) stub\n\0".as_ptr() as *const i8;
-    FIXME(fmt, debugstr_w(printer), debugstr_w(key), event);
+    FIXME!(fmt, debugstr_w(printer), debugstr_w(key), event);
     return 1;
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn UnregisterCMMA(machine: PCSTR, id: u32) -> i32 {
-    FIXME(
+    FIXME!( "( %p, %s ) stub\n", machine, dbgstr_tag(id) );
+    FIXME!(
         b"( %p, %s ) stub\n\0".as_ptr() as *const i8,
         machine,
         dbgstr_tag(id),
@@ -317,7 +336,8 @@ pub unsafe extern "system" fn UnregisterCMMA(machine: PCSTR, id: u32) -> i32 {
 
 #[no_mangle]
 pub unsafe extern "system" fn UnregisterCMMW(machine: PCWSTR, id: u32) -> i32 {
-    FIXME(b"( %p, %s ) stub\n\0".as_ptr() as *const i8, machine, dbgstr_tag(id));
+    FIXME!( "( %p, %s ) stub\n", machine, dbgstr_tag(id) );
+    FIXME!(b"( %p, %s ) stub\n\0".as_ptr() as *const i8, machine, dbgstr_tag(id));
     1
 }
 

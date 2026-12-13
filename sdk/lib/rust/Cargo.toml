@@ -1529,6 +1529,7 @@ members = [
     "dbgeng-rust",
     "inseng-rust",
     "d3d10_1-rust",
+    "mscms-rust",
 ]
 resolver = "2"
 

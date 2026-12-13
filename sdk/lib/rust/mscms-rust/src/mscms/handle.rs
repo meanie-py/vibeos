@@ -1,4 +1,4 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
 extern "C" {
@@ -48,7 +48,6 @@ static mut transformtable: *mut transform = core::ptr::null_mut();
 static mut num_profile_handles: u32 = 0;
 static mut num_transform_handles: u32 = 0;
 
-const HEAP_ZERO_MEMORY: u32 = 0x00000008;
 #[no_mangle]
 pub unsafe extern "C" fn free_handle_tables() {
     HeapFree(GetProcessHeap(), 0, profiletable as *mut core::ffi::c_void);
@@ -206,7 +205,7 @@ unsafe fn alloc_transform_handle() -> usize {
     (index + 1) as usize
 }
 #[no_mangle]
-pub unsafe extern "C" fn create_transform(transform: *mut crate::Transform) -> HTRANSFORM {
+pub unsafe extern "system" fn create_transform(transform: *mut crate::Transform) -> HTRANSFORM {
     let handle: HTRANSFORM;
     EnterCriticalSection(core::ptr::addr_of_mut!(mscms_handle_cs));
     handle = alloc_transform_handle();

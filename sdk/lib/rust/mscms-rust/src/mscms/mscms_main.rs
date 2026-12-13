@@ -1,10 +1,10 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
+use crate::mscms::handle::free_handle_tables;
 extern "C" {
     fn debugstr_a(text: *const c_char) -> *const c_char;
     fn cmsSetLogErrorHandler(handler: Option<unsafe extern "C" fn(ctx: *mut core::ffi::c_void, error: u32, text: *const i8)>);
-    fn free_handle_tables();
 }
 extern "system" {
     fn DisableThreadLibraryCalls(hinst: HINSTANCE) -> i32;
