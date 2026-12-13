@@ -51,6 +51,19 @@
 //!   triple dirs ARE these trees' live profiles. The 2026-12-09 fleet trim of the idle tool
 //!   caches freed 75G real of 84G apparent, so these bytes are not shared by extent dedup.
 //!
+//! * CARGO LIVENESS: a whole cargo dir (an ad-hoc triple or `debug/` dir, a port staging
+//!   `target-*`, a worktree's `tools/<tool>/target`) is idle when no cargo holds any of its
+//!   `.cargo-lock`s and nothing in it changed for `CARGO_IDLE_FLOOR`, not the full idle
+//!   window. An active lane touches its checks every few hours, so the 24h window never fired:
+//!   iedlls's per-triple `debug/` check trees reached 58G (101G target, 2026-12-13) with every
+//!   unit live, and port staging held 239 dirs (16G) all under a day old. `apply` holds those
+//!   locks while it empties the dir and leaves the lock files, so a cargo that starts
+//!   meanwhile waits, then rebuilds into an empty dir.
+//!
+//! * HAND-RUN TOOL TARGETS: `tools/<tool>/target`. No front-door command writes there
+//!   (check-tooling and tools/codegen build under `.cache/`), so these are leftovers of
+//!   cargo run by hand: 11G in one worktree, 7.9G of vibeos-lint in another (2026-12-13).
+//!
 //! It also trims rustconv PORT STAGING caches (`~/vibeos-rust-staging/port/<stem>/target-*`):
 //! pure cargo output beside paid artifacts that are FILES (state.json, banked fixes,
 //! responses) and are never planned.
@@ -83,6 +96,9 @@ const IDENTITY: [&str; 5] = ["target", "path", "profile", "features", "compile_k
 const HASHED_SUBDIRS: [&str; 4] = ["deps", "build", "incremental", ".fingerprint"];
 const MODULE_DIR_OTHER: [&str; 4] = ["release", "debug", "CACHEDIR.TAG", "tmp"];
 pub const BODY_SHARD_IDLE_SECONDS: f64 = 72.0 * 3600.0;
+/// How long a whole cargo dir whose locks are all free must be untouched (CARGO LIVENESS).
+/// The lock says no cargo is running; this covers the gap between two runs of a loop.
+pub const CARGO_IDLE_FLOOR: f64 = 3600.0;
 
 fn re(p: &str) -> Regex {
     Regex::new(p).expect("static trim regex")
@@ -272,6 +288,73 @@ fn touched_since(path: &Path, cutoff: f64) -> io::Result<bool> {
         Err(e) if e.to_string() == FOUND => Ok(true),
         Err(e) => Err(e),
     }
+}
+
+/// The `.cargo-lock`s of a cargo dir: its own, its profiles' (`<dir>/release`), and its
+/// per-triple profiles' (`<dir>/<triple>/debug`).
+fn cargo_locks(dir: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    let mut level = vec![dir.to_path_buf()];
+    for _ in 0..3 {
+        let mut next = vec![];
+        for d in level {
+            let l = d.join(".cargo-lock");
+            if l.is_file() {
+                out.push(l);
+            }
+            if let Ok(rd) = fs::read_dir(&d) {
+                next.extend(rd.flatten().map(|e| e.path()).filter(|p| real_dir(p)));
+            }
+        }
+        level = next;
+    }
+    out.sort();
+    out
+}
+
+/// Every lock of `locks` taken without waiting, or None when a cargo holds one.
+fn take_locks(locks: &[PathBuf]) -> Option<Vec<fs::File>> {
+    locks
+        .iter()
+        .map(|l| {
+            let f = fs::File::options().read(true).write(true).open(l).ok()?;
+            f.try_lock().ok().map(|()| f)
+        })
+        .collect()
+}
+
+/// A whole cargo dir no cargo is using (CARGO LIVENESS): its locks are free and nothing in
+/// it changed for `CARGO_IDLE_FLOOR`, or for `idle` if that is shorter.
+fn cargo_idle(dir: &Path, now: f64, idle: f64) -> Result<bool> {
+    if take_locks(&cargo_locks(dir)).is_none() {
+        return Ok(false);
+    }
+    idle_for(dir, now, idle.min(CARGO_IDLE_FLOOR))
+}
+
+/// Remove everything in `dir` but its `.cargo-lock` files (and the dirs that hold them),
+/// which the caller holds: deleting a held lock would let a new cargo lock a fresh inode.
+fn empty_but_locks(dir: &Path) -> io::Result<()> {
+    for e in fs::read_dir(dir)? {
+        let p = e?.path();
+        if name_of(&p) == ".cargo-lock" {
+            continue;
+        }
+        let r = if real_dir(&p) {
+            if cargo_locks(&p).is_empty() {
+                fs::remove_dir_all(&p)
+            } else {
+                empty_but_locks(&p)
+            }
+        } else {
+            fs::remove_file(&p)
+        };
+        match r {
+            Err(e) if !not_found(&e) => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Idle for at least `seconds`; a candidate that vanished is not idle.
@@ -474,7 +557,7 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
     for entry in sorted_entries(target_root)? {
         let n = name_of(&entry);
         let named = n == "debug" || ADHOC_TRIPLE.is_match(&n) || ADHOC_ORCHESTRATE.is_match(&n);
-        if named && real_dir(&entry) && idle_for(&entry, now, idle)? {
+        if named && real_dir(&entry) && cargo_idle(&entry, now, idle)? {
             adhoc.push(entry);
         }
     }
@@ -754,6 +837,17 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
     // after a six-day fleet park the post-build trim retired shards that
     // build-i386/base/system/services/services.exe.d still listed, and every later smoke of
     // that tree refused its media as unverifiable (batch 207, 2026-11-28).
+    // HAND-RUN TOOL TARGETS.
+    if let Ok(tools) = sorted_entries(&worktree.join("tools")) {
+        for tool in tools {
+            let t = tool.join("target");
+            if real_dir(&tool) && real_dir(&t) && cargo_idle(&t, now, idle_hours * 3600.0)? {
+                let sz = size(&t)?;
+                plan.paths.push((t, sz));
+                plan.adhoc_dirs += 1;
+            }
+        }
+    }
     for rel in IDLE_CACHE_RELDIRS {
         let d = worktree.join(rel);
         let cutoff = now - idle_hours * 3600.0;
@@ -854,7 +948,7 @@ pub fn plan_port_staging(root: &Path, now: f64, idle_hours: f64) -> Result<TrimP
             if !name_of(&t).starts_with("target-") || !real_dir(&t) {
                 continue;
             }
-            if !idle_for(&t, now, idle_hours * 3600.0)? {
+            if !cargo_idle(&t, now, idle_hours * 3600.0)? {
                 continue;
             }
             let sz = size(&t)?;
@@ -940,7 +1034,11 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
     let root = match fs::canonicalize(root) {
         Ok(r) => r,
         Err(e) if not_found(&e) => {
-            return Ok(Applied { freed: 0, failures: Vec::new(), busy: Vec::new() });
+            return Ok(Applied {
+                freed: 0,
+                failures: Vec::new(),
+                busy: Vec::new(),
+            });
         }
         Err(e) => return Err(e.into()),
     };
@@ -948,6 +1046,7 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
     // Profile dir -> its held lock, or None when a build holds it. Held until we return, so
     // no cargo starts in a profile while units are leaving it.
     let mut locks: BTreeMap<PathBuf, Option<fs::File>> = BTreeMap::new();
+    let mut busy_dirs = Vec::new();
     for (p, sz) in &plan.paths {
         if let Some(prof) = unit_profile(p) {
             let lock = locks.entry(prof.to_owned()).or_insert_with(|| {
@@ -978,7 +1077,25 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
             ));
             continue;
         }
-        let removed = if real_dir(p) {
+        let whole = if real_dir(p) && unit_profile(p).is_none() {
+            cargo_locks(p)
+        } else {
+            vec![]
+        };
+        let held = if whole.is_empty() {
+            None
+        } else {
+            match take_locks(&whole) {
+                Some(h) => Some(h),
+                None => {
+                    busy_dirs.push(p.display().to_string());
+                    continue;
+                }
+            }
+        };
+        let removed = if held.is_some() {
+            empty_but_locks(p)
+        } else if real_dir(p) {
             fs::remove_dir_all(p)
         } else {
             fs::remove_file(p)
@@ -989,11 +1106,12 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
             Err(e) => failures.push(format!("{}: {e}", p.display())),
         }
     }
-    let busy = locks
+    let mut busy: Vec<String> = locks
         .iter()
         .filter(|(_, l)| l.is_none())
         .map(|(prof, _)| prof.display().to_string())
         .collect();
+    busy.extend(busy_dirs);
     Ok(Applied {
         freed,
         failures,
@@ -1271,6 +1389,110 @@ mod tests {
         fs::remove_dir_all(&wt).unwrap(); // the lane's `git worktree remove`
         let done = apply(&wt, &plan).unwrap();
         assert_eq!((done.freed, done.failures.len()), (0, 0));
+    }
+
+    /// A cargo dir as a check leaves it, `<dir>/<triple>/debug/{.cargo-lock,incremental/..}`,
+    /// everything `age_s` old. Returns the profile's lock.
+    fn cargo_tree(dir: &Path, age_s: f64) -> PathBuf {
+        let prof = dir.join("x86_64-pc-windows-gnu/debug");
+        fs::create_dir_all(prof.join("incremental/c-1abc")).unwrap();
+        fs::write(prof.join("incremental/c-1abc/q.bin"), vec![7u8; 4096]).unwrap();
+        fs::write(prof.join(".cargo-lock"), "").unwrap();
+        let at = SystemTime::now() - std::time::Duration::from_secs_f64(age_s);
+        let mut all = vec![dir.to_path_buf()];
+        each_below(dir, &mut |p| {
+            all.push(p.to_path_buf());
+            Ok(())
+        })
+        .unwrap();
+        for p in all {
+            fs::File::open(&p).unwrap().set_modified(at).unwrap();
+        }
+        prof.join(".cargo-lock")
+    }
+
+    fn held(lock: &Path) -> fs::File {
+        let f = fs::File::options()
+            .read(true)
+            .write(true)
+            .open(lock)
+            .unwrap();
+        f.lock().unwrap(); // what a running cargo holds
+        f
+    }
+
+    /// CARGO LIVENESS: a lane's check tree two hours idle goes under a 24h window once no
+    /// cargo holds its lock; a held lock or a run inside the floor keeps it; `apply` takes
+    /// the locks itself and leaves them in place.
+    #[test]
+    fn a_cargo_dir_no_cargo_holds_goes_after_the_floor_not_the_window() {
+        let t = tempfile::tempdir().unwrap();
+        let target = t.path().join("target");
+        let lock = cargo_tree(&target.join("x86_64-pc-windows-gnu"), 2.0 * 3600.0);
+        let triple = target.join("x86_64-pc-windows-gnu");
+        let planned = |p: &TrimPlan| p.paths.iter().any(|(d, _)| *d == triple);
+        let cargo = held(&lock);
+        assert!(
+            !planned(&plan_target(&target, now(), 24.0).unwrap()),
+            "a cargo holds it"
+        );
+        drop(cargo);
+        let plan = plan_target(&target, now(), 24.0).unwrap();
+        assert!(planned(&plan), "2h idle, lock free: past the floor");
+        // A cargo that starts between planning and applying keeps it.
+        let cargo = held(&lock);
+        let done = apply(&target, &plan).unwrap();
+        assert_eq!((done.freed, done.busy.len()), (0, 1));
+        assert!(triple
+            .join("x86_64-pc-windows-gnu/debug/incremental/c-1abc/q.bin")
+            .exists());
+        drop(cargo);
+        let done = apply(&target, &plan).unwrap();
+        assert!(done.freed > 0 && done.busy.is_empty() && done.failures.is_empty());
+        assert!(!triple
+            .join("x86_64-pc-windows-gnu/debug/incremental")
+            .exists());
+        assert!(lock.is_file(), "the lock a waiting cargo may hold stays");
+        // Inside the floor: kept even with the lock free.
+        cargo_tree(&target.join("i686-pc-windows-gnu"), 600.0);
+        assert!(!plan_target(&target, now(), 24.0)
+            .unwrap()
+            .paths
+            .iter()
+            .any(|(d, _)| name_of(d) == "i686-pc-windows-gnu"));
+    }
+
+    /// Port staging `target-*` and hand-run `tools/<tool>/target` use the same liveness.
+    #[test]
+    fn port_staging_and_hand_run_tool_targets_go_when_no_cargo_holds_them() {
+        let t = tempfile::tempdir().unwrap();
+        let port = t.path().join("port");
+        fs::create_dir_all(port.join("dxgthk")).unwrap();
+        fs::write(port.join("dxgthk/state.json"), "{}").unwrap();
+        let lock = cargo_tree(&port.join("dxgthk/target-amd64"), 2.0 * 3600.0);
+        let cargo = held(&lock);
+        assert_eq!(
+            plan_port_staging(&port, now(), 24.0).unwrap().paths.len(),
+            0
+        );
+        drop(cargo);
+        let plan = plan_port_staging(&port, now(), 24.0).unwrap();
+        assert_eq!(plan.paths.len(), 1);
+        assert_eq!(plan.paths[0].0, port.join("dxgthk/target-amd64"));
+        let wt = t.path().join("wt");
+        let lock = cargo_tree(&wt.join("tools/vibeos-lint/target"), 2.0 * 3600.0);
+        fs::write(wt.join("tools/vibeos-lint/Cargo.toml"), "").unwrap();
+        let going = |p: &TrimPlan| {
+            p.paths
+                .iter()
+                .any(|(d, _)| *d == wt.join("tools/vibeos-lint/target"))
+        };
+        let cargo = held(&lock);
+        assert!(!going(&plan_worktree(&wt, now(), 24.0).unwrap()));
+        drop(cargo);
+        let plan = plan_worktree(&wt, now(), 24.0).unwrap();
+        assert!(going(&plan));
+        assert!(!plan.paths.iter().any(|(d, _)| d.ends_with("Cargo.toml")));
     }
 
     #[test]
