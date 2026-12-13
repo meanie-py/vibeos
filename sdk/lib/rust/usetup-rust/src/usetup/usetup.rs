@@ -894,7 +894,7 @@ unsafe extern "C" fn UpgradeRepairPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     let mut ListUi: GENERIC_LIST_UI = core::mem::zeroed();
 
     if PartitionList.is_null() {
-        PartitionList = CreatePartitionList();
+        PartitionList = CreatePartitionListSettled();
         if PartitionList.is_null() {
             MUIDisplayError(ERROR_DRIVE_INFORMATION, Ir, POPUP_WAIT_ENTER);
             return QUIT_PAGE;
@@ -1246,13 +1246,47 @@ unsafe extern "C" fn IsMediumLargeEnough(SizeInBytes: u64) -> u8 {
     return (TRUE) as u8;
 }
 
+/// The partition list, once a disk that is still arriving has had time to. A USB disk is the
+/// slow one: usbstor is added with the rest of the boot's devices, but it reports its disk
+/// child only after its own INQUIRY/READ CAPACITY round trips, by which time the initial
+/// "no pending installs" wait has already returned. Installing onto a USB disk (the only
+/// disk on the machine) then failed with "Setup could not find a harddisk". The C builds
+/// the list once. An empty list is retried for up to 20 s, each round waiting for the PnP
+/// manager's pending installs again; a machine that has a disk pays nothing.
+unsafe fn CreatePartitionListSettled() -> *mut PARTLIST {
+    let mut List = CreatePartitionList();
+    let mut Round = 0;
+    while !List.is_null() && IsListEmpty(&mut (*List).DiskListHead) != false && Round < 20 {
+        let mut Second = LARGE_INTEGER {
+            QuadPart: -10_000_000,
+        };
+        NtDelayExecution(FALSE as BOOLEAN, &mut Second);
+        WaitNoPendingInstallEvents(core::ptr::null_mut());
+        DestroyPartitionList(List);
+        List = CreatePartitionList();
+        Round += 1;
+    }
+    if Round > 0 {
+        DPRINT1!(
+            b"[USETUP] disk list settled after %d s: %s\n\0".as_ptr() as *const i8,
+            Round as i32,
+            if !List.is_null() && IsListEmpty(&mut (*List).DiskListHead) == false {
+                b"found a disk\0".as_ptr()
+            } else {
+                b"still no disk\0".as_ptr()
+            } as *const i8,
+        );
+    }
+    List
+}
+
 unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     let mut ListUi: PARTLIST_UI = core::mem::zeroed();
     let mut Error: ULONG;
     let mut MaxTargetSize: ULONGLONG;
 
     if PartitionList.is_null() {
-        PartitionList = CreatePartitionList();
+        PartitionList = CreatePartitionListSettled();
         if PartitionList.is_null() {
             MUIDisplayError(ERROR_DRIVE_INFORMATION, Ir, POPUP_WAIT_ENTER);
             return QUIT_PAGE;

@@ -3451,6 +3451,7 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
             PartitionInfo = &mut (*{ let flex: *mut [_; 1] = core::ptr::addr_of_mut!((*(*DiskEntry).LayoutBuffer).PartitionEntry); core::ptr::addr_of_mut!((*flex)[0]) }.add((*PartEntry).PartitionIndex as usize));
             (*PartEntry).PartitionNumber = (*PartitionInfo).PartitionNumber;
             InitPartitionDeviceName(PartEntry);
+            WaitPartitionDevice(PartEntry);
         }
         (*PartEntry).New = (FALSE) as u8;
 
@@ -3469,6 +3470,7 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
             PartitionInfo = &mut (*{ let flex: *mut [_; 1] = core::ptr::addr_of_mut!((*(*DiskEntry).LayoutBuffer).PartitionEntry); core::ptr::addr_of_mut!((*flex)[0]) }.add((*PartEntry).PartitionIndex as usize));
             (*PartEntry).PartitionNumber = (*PartitionInfo).PartitionNumber;
             InitPartitionDeviceName(PartEntry);
+            WaitPartitionDevice(PartEntry);
         }
         (*PartEntry).New = (FALSE) as u8;
 
@@ -3480,6 +3482,42 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
 
     return Status;
 }
+/// Wait (up to 20 s) until a partition the layout just created can be opened. The C opens it
+/// straight away, but `\Device\HarddiskN\PartitionM` exists only once the partition's PDO
+/// has gone through PnP, which IOCTL_DISK_SET_DRIVE_LAYOUT only queues (a bus-relations
+/// invalidation). An IDE or NVMe disk wins that race; a USB disk did not, and formatting the
+/// new partition failed with STATUS_OBJECT_NAME_NOT_FOUND seventy log lines before the
+/// partition arrived.
+unsafe fn WaitPartitionDevice(PartEntry: PPARTENTRY) {
+    let mut Handle: HANDLE = core::ptr::null_mut();
+    for Round in 0..80 {
+        let Status = pOpenDevice((*PartEntry).DeviceName.as_ptr(), &mut Handle);
+        if NT_SUCCESS!(Status) != 0 {
+            NtClose(Handle);
+            if Round > 0 {
+                DPRINT1!(
+                    "%S appeared after %d ms\n",
+                    (*PartEntry).DeviceName.as_ptr(),
+                    Round * 250
+                );
+            }
+            return;
+        }
+        if Status != STATUS_OBJECT_NAME_NOT_FOUND && Status != STATUS_OBJECT_PATH_NOT_FOUND {
+            // There, but not openable for another reason: the caller's open reports it.
+            return;
+        }
+        let mut Quarter = LARGE_INTEGER {
+            QuadPart: -2_500_000,
+        };
+        NtDelayExecution(FALSE as BOOLEAN, &mut Quarter);
+    }
+    DPRINT1!(
+        "%S did not appear within 20 s\n",
+        (*PartEntry).DeviceName.as_ptr()
+    );
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn WritePartitionsToDisk(List: *mut PARTLIST) -> i32 {
     let mut Status: i32 = 0;

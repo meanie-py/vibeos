@@ -724,6 +724,19 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
+  2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
+  first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's
+  death bugchecked 0x4C. `fsck.fat -n` on the disk exactly as text setup left it
+  (`/tmp/vibeos-cli/20261213-150452-vdbIzA-install-smoke-amd64-bios/pytest/install0/install.qcow2`):
+  `COMDLG32.DLL`'s directory entry says 1,690,624 bytes and its FAT chain holds 106,496, and the
+  "free" clusters after it were then handed to `sysfbprobe.exe` by the harness's mtools copy
+  (cross-linked). So some FAT sectors setup wrote never reached the disk before the reset,
+  although shutdown ran CcShutdownSystem / MmShutdownSystem ("wrote 0 dirty pages"). The other
+  NVMe run and the USB run of the same build are clean (1188 files). Suspects: fastfat's FAT
+  cache flush at shutdown vs. the NVMe queue, or a lazy-writer race; reproduce with
+  `install-smoke --arch amd64-bios --target nvme --input xhci --memory 32G --smp 8`, then
+  `fsck.fat -n` the stage-1 disk (extract the partition at 1 MiB).
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
