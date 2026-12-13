@@ -127,6 +127,13 @@ crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change
   here.** If it is true, `tools/flex_array_allowlist.txt` keys on legacy `_ZN…E` names and its
   entries stop matching: they would surface as new findings (loud, not silent). Check it with
   `scan_flex_array_panic` on the first green 1.100 build.
+- **Ride along: `[profile.dev] incremental = false`** in `sdk/lib/rust/Cargo.toml`. Lanes'
+  debug `cargo check` runs (`rustconv check`, island/prelude tools, hand-run cargo) leave ~11G
+  of `incremental/` per triple in each worktree; one lane reached 58G of `<triple>/debug`
+  (2026-12-13). The manifest and cargo config are artifact-key inputs
+  (`artifact_inputs.rs`), so the line invalidates every cell's cached artifact. On its own it
+  costs hours of rebuild per lane, but in the bump commit, which invalidates everything anyway,
+  it is free. Until then `prune --trim` reaps `incremental/` when cargo's lock is free.
 
 ## 4. Sequence
 
