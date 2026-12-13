@@ -35,7 +35,7 @@ pick_python() {
 # Commands whose whole body is native run without Python at all (cli_front.rs NATIVE
 # lists the same names; a test holds the two lists equal).
 case "${1:-}" in
-    host-status|disk-status|land-status|ps|kill|farm-report|health|conformance|check-tooling|flake-report|farm|fex-cache) exec "$REPO/tools/test-infra" cli "$@" ;;
+    host-status|disk-status|land-status|ps|kill|farm-report|health|conformance|check-tooling|flake-report|farm|fex-cache|fmt) exec "$REPO/tools/test-infra" cli "$@" ;;
     # Native, each with its own fallback to the Python door, no revert needed:
     # VIBEOS_<CMD>_DOOR=python (upper-cased, `-` as `_`: VIBEOS_GATE_DOOR, VIBEOS_HOST_CLOCK_DOOR).
     # `gate` here routes the landing gate too, since `land --direct` runs `vibeos-cli gate`.

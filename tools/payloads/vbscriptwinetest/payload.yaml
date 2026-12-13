@@ -1,0 +1,31 @@
+# Wine's vbscript conformance suite, run by the apitest sweep runner.
+#
+# vbscript's C TUs are Rust (vbscript-rust, 2026-12-10); smoke reaches none of
+# its parser, interpreter or builtins. Wine's own suite is the oracle.
+# Before/after: payload `vbscriptwinetestc` runs this same list on a boot whose system32\vbscript.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at vbscript (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: vbscriptwinetest
+description: Wine vbscript conformance suite under the apitest sweep runner
+
+# --winetests is NOT sticky: the payload build itself must pass it, or cleandead deletes the exe.
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests vbscript && bash tools/payloads/vbscriptwinetest/build.sh {arch} && VIBEOS_PAYLOAD=vbscriptwinetest ./vibeos-cli build --arch {arch} --winetests vbscript"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/vbscriptwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/vbscriptwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/vbscriptwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/vbscript/vbscript_winetest.exe
+    dest: bin/vbscript_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

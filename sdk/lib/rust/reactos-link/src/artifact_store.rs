@@ -72,7 +72,6 @@ pub fn get(
     println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_STORE_MODE");
     println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_STORE_ROOT");
     println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_VERIFY_NONCE");
-    println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_TOOLCHAIN_ID");
     println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_TOOL");
     match env::var("VIBEOS_ARTIFACT_STORE_MODE").as_deref() {
         Err(_) | Ok("OFF") | Ok("") => return None,
