@@ -513,22 +513,17 @@ pub unsafe fn CFolderItemVerbs_dtor_body(this: *mut CFolderItemVerbs) -> () {
     DestroyMenu(((*this).m_menu).cast());
 }
 
-pub unsafe fn CFolderItemVerbs_Init_body(this: *mut CFolderItemVerbs, idlist: LPITEMIDLIST) -> HRESULT {
-    let mut hr: HRESULT = SHELL_GetUIObjectOfAbsoluteItem(
-        core::ptr::null_mut(),
-        idlist,
-        core::ptr::addr_of!(IID_IContextMenu), core::ptr::addr_of_mut!((*this).m_contextmenu).cast()
-    );
-    if FAILED_UNEXPECTEDLY!(hr) {
-        return hr;
-    }
-
+/// `HRESULT CFolderItemVerbs::Init(IContextMenu &cm)` (upstream a5f51269c88): the verbs of an
+/// existing context menu, which lets FolderItems3::Verbs hand over a multi-item menu.
+pub unsafe fn CFolderItemVerbs_InitFromContextMenu_body(this: *mut CFolderItemVerbs, cm: *mut IContextMenu) -> HRESULT {
+    // `m_contextmenu = &cm;` -- a CComPtr assignment, so it AddRefs.
+    CFolderItemVerbs_cpp_com_assign_m_contextmenu(this, cm);
     (*this).m_menu = CreatePopupMenu().cast();
 
     // NOT `IContextMenu`: normalize_worker_body strips that prefix and
     // the bare name then resolves to the island's OPAQUE IContextMenu (vtable_ only).
     let contextmenu: *mut ShellIContextMenu = (*this).m_contextmenu.cast();
-    hr = ((*(*contextmenu).lpVtbl).QueryContextMenu)(
+    let hr: HRESULT = ((*(*contextmenu).lpVtbl).QueryContextMenu)(
         contextmenu,
         ((*this).m_menu).cast(),
         0,
@@ -536,12 +531,28 @@ pub unsafe fn CFolderItemVerbs_Init_body(this: *mut CFolderItemVerbs, idlist: LP
         FCIDM_SHVIEWLAST,
         CMF_NORMAL
     );
-    if !(hr >= 0) {
+    if hr < 0 {
         return hr;
     }
 
     (*this).m_count = GetMenuItemCount((*this).m_menu.cast());
     hr
+}
+
+/// `HRESULT CFolderItemVerbs::Init(LPCITEMIDLIST idlist)`: since upstream a5f51269c88 it only
+/// fetches the item's context menu and defers to the IContextMenu overload.
+pub unsafe fn CFolderItemVerbs_Init_body(this: *mut CFolderItemVerbs, idlist: LPITEMIDLIST) -> HRESULT {
+    let mut pCM: *mut IContextMenu = core::ptr::null_mut();
+    let _pCM_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pCM));
+    let hr: HRESULT = SHELL_GetUIObjectOfAbsoluteItem(
+        core::ptr::null_mut(),
+        idlist,
+        core::ptr::addr_of!(IID_IContextMenu), core::ptr::addr_of_mut!(pCM).cast()
+    );
+    if FAILED_UNEXPECTEDLY!(hr) {
+        return hr;
+    }
+    CFolderItemVerbs_InitFromContextMenu_body(this, pCM)
 }
 
 pub unsafe fn CFolderItemVerbs_get_Count_body(this: *mut CFolderItemVerbs, plCount: *mut LONG) -> HRESULT {

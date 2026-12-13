@@ -1025,7 +1025,32 @@ pub unsafe fn SHELL_LimitDropEffectToItemAttributes_body(pDataObject: *mut IData
 
 pub unsafe fn GetDefaultCopyMoveEffect_body() -> () {}
 
-pub unsafe fn CFSDropTarget__CopyItems_body(this: *mut CFSDropTarget, pSFFrom: *mut IShellFolder, cidl: UINT, apidl: *mut LPCITEMIDLIST, bCopy: BOOL) -> HRESULT {
+/// `UINT g_cf_FileOpFlags` (upstream c891aefdcff): the lazily registered "FileOpFlags"
+/// clipboard format. Defined here, as upstream does, and shared with `CFolder.rs`, whose
+/// CopyHere/MoveHere put the caller's FOF_* options on the data object under this format.
+/// Same benign registration race as the C++ (RegisterClipboardFormatW returns one atom).
+pub static mut g_cf_FileOpFlags: UINT = 0;
+
+/// `static inline DWORD GetDefaultFileOpFlags(IDataObject *pDO, DWORD fDefault =
+/// FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR)` (upstream c891aefdcff): the FOF_* flags a drop source
+/// asked for, else the old hard-coded pair.
+#[inline]
+pub unsafe fn GetDefaultFileOpFlags(pDO: *mut IDataObject) -> DWORD {
+    let fDefault: DWORD = FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR;
+    if g_cf_FileOpFlags == 0 {
+        // github.com/dotnet/winforms/issues/5884?timeline_page=1
+        g_cf_FileOpFlags = RegisterClipboardFormatW(CPP_COM_WSTR_FILEOPFLAGS.as_ptr()) as UINT;
+    }
+    crate::shell32::shldataobject::DataObj_GetDWORD(pDO, g_cf_FileOpFlags, fDefault)
+}
+
+/// L"FileOpFlags"
+pub static CPP_COM_WSTR_FILEOPFLAGS: [WCHAR; 12] = [
+    0x0046, 0x0069, 0x006C, 0x0065, 0x004F, 0x0070, 0x0046, 0x006C, 0x0061, 0x0067, 0x0073, 0x0000,
+];
+
+// upstream c891aefdcff: takes the drop's data object so the FOF_* flags come from it.
+pub unsafe fn CFSDropTarget__CopyItems_body(this: *mut CFSDropTarget, pDO: *mut IDataObject, pSFFrom: *mut IShellFolder, cidl: UINT, apidl: *mut LPCITEMIDLIST, bCopy: BOOL) -> HRESULT {
     let mut ret: HRESULT;
     let mut wszDstPath: [WCHAR; MAX_PATH as usize + 1] = [0; MAX_PATH as usize + 1];
     let pwszSrcPathsList: PWSTR = HeapAlloc(GetProcessHeap(), 0, MAX_PATH as usize * core::mem::size_of::<WCHAR>() * cidl as usize + 1) as PWSTR;
@@ -1082,7 +1107,7 @@ pub unsafe fn CFSDropTarget__CopyItems_body(this: *mut CFSDropTarget, pSFFrom: *
     fop.wFunc = if bCopy != 0 { FO_COPY } else { FO_MOVE };
     fop.pFrom = pwszSrcPathsList;
     fop.pTo = wszDstPath.as_ptr();
-    fop.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR) as FILEOP_FLAGS;
+    fop.fFlags = GetDefaultFileOpFlags(pDO) as FILEOP_FLAGS;
     if bRenameOnCollision != 0 {
         fop.fFlags |= FOF_RENAMEONCOLLISION as FILEOP_FLAGS;
     }
@@ -1894,6 +1919,7 @@ pub unsafe fn CFSDropTarget__DoDrop_body(
         } else {
             hr = CFSDropTarget__CopyItems_body(
                 this,
+                pDataObject,
                 psfFrom,
                 (*lpcida).cidl,
                 apidl as *mut LPCITEMIDLIST,
@@ -1931,7 +1957,7 @@ pub unsafe fn CFSDropTarget__DoDrop_body(
                 op.pTo = wszTargetPath.as_ptr();
                 op.hwnd = (*this).m_hwndSite;
                 op.wFunc = if bCopy != 0 { FO_COPY } else { FO_MOVE };
-                op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR) as FILEOP_FLAGS;
+                op.fFlags = GetDefaultFileOpFlags(pDataObject) as FILEOP_FLAGS; // upstream c891aefdcff
                 let res = SHFileOperationW(&mut op);
                 if res != 0 {
                     hr = E_FAIL;
