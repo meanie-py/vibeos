@@ -217,3 +217,20 @@ def test_references_cross_the_export_as_pointers():
         "string: *const CHString) -> *const CHString "
         "{ (*this).op_add_assign__3(&*string) as *const CHString }"
     ) in out
+
+
+def test_a_conversion_operator_returns_the_type_it_is_named_for():
+    m = _model()
+    m.classes["CHString"].methods.append(
+        Method("operator const unsigned short *", "operator", [], "void", body=("c", 0, 1),
+               rust_name="op_to_const_unsigned_short", mangled="_ZNK8CHStringcvPKtEv"),
+    )  # fmt: skip
+    spec = "@ thiscall -arch=i386 ??BCHString@@QBEPBGXZ() _ZNK8CHStringcvPKtEv\n"
+    out = ce.render(
+        m,
+        ce.parse_spec(spec),
+        params_of=lambda x: [],
+        rust_type=lambda c: {"const unsigned short *": "*const u16"}[c],
+        is_virtual=lambda cls, x: False,
+    )
+    assert "(this: *mut CHString) -> *const u16 { (*this).op_to_const_unsigned_short() }" in out

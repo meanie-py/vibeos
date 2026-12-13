@@ -189,6 +189,11 @@ def _render_one(i, b: _Bound, model, params_of, rust_type, is_virtual) -> str:
         assert cls is not None
         params = params_of(m)
         ret_c = m.return_type if m.kind in ("method", "operator") else "void"
+        conv = re.fullmatch(r"operator\s+([A-Za-z_].*)", m.name)
+        if conv and ret_c in ("void", ""):
+            # A conversion operator's type IS its name (`operator const unsigned short *`);
+            # the model records `void` for it.
+            ret_c = conv.group(1).strip()
         has_this = not m.static
         if m.kind == "ctor":
             ctors = [x for x in cls.methods if x.kind == "ctor"]
