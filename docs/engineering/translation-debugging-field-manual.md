@@ -3655,8 +3655,9 @@ port (c0302a551d8) kept Wine's `style_change_mask` and lost 19b19ec3056's ES_LEF
 **Fix/guard:** after porting a resync, list every `#if.*__REACTOS__` in the CURRENT C and check
 that the Rust takes the ReactOS side (and lacks `#ifndef __REACTOS__` code); 151 blocks over seven
 user32 files took three read-only agents about two minutes each, and found this one. Also cite
-each upstream SHA you port in the commit or a comment: `tools/flipped_upstream_drift.py` drops a
-cited commit from the queue (a hand port never moves its port point), and an uncited one stays.
+each upstream SHA you port in the commit or a comment: `tools/flipped_upstream_drift.py` marks a
+cited commit `(cited)` in the queue (a hand port never moves its port point). It marks, never
+drops: c0302a551d8 cited 39fee16a692 while recording its IME rework as owed.
 
 ### A bank or replay re-applies a body by NAME: re-translation and stale hand banks revert repairs and put back the OLD C
 **Symptom:** (a) A flipped, booted module is re-translated (better model, new seal flags) and the

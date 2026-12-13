@@ -48,3 +48,40 @@ def test_regenerating_the_doc_keeps_each_rows_status_and_owner(tmp_path, monkeyp
     doc.write_text(text.replace("| rust |  |  |", "| rust | REAL (owed) | CRT |"))
     f.emit_doc(doc, [row], "539b424a612")
     assert "| rust | REAL (owed) | CRT |" in doc.read_text()
+
+
+def test_a_commit_the_rust_cites_as_ported_leaves_the_queue(tmp_path, monkeypatch):
+    # user32 edit.rs, 2026-12-12: its history cites the Wine 11.11 resync it hand-ported,
+    # its text cites 1dc2e6de728; 19b19ec3056 (cited nowhere) really was missing.
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    (tmp_path / "edit.rs").write_text("// upstream 1dc2e6de728: past line 32767\nx = 0x1234567890;\n")
+    log = "user32-rust edit: port the Wine 11.11 resync (upstream 39fee16a692) by hand\n"
+    monkeypatch.setattr(f, "git", lambda *a: log if a[0] == "log" else "")
+    claimed = f.cited(["edit.rs"])
+    assert f.is_cited("39fee16a69208687ca59e8cb2ae5bcdee18b070a", claimed)
+    assert f.is_cited("1dc2e6de728" + "0" * 29, claimed)
+    assert not f.is_cited("19b19ec305637be14f8e42e32b073268cbac81be", claimed)
+    # A numeric constant is not a citation.
+    assert not f.is_cited("1234567890" + "0" * 30, claimed)
+
+
+def test_a_cited_commit_is_marked_not_dropped(tmp_path, monkeypatch):
+    # c0302a551d8 cited 39fee16a692 AND recorded its IME rework as owed: dropping cited
+    # commits would have hidden a real gap.
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    monkeypatch.setattr(f, "_WINE_SYNCED", set())
+    sha = "39fee16a692" + "0" * 29
+    row = {
+        "c": "win32ss/user/user32/controls/edit.c",
+        "rs": ["sdk/lib/rust/user32-rust/src/controls/edit.rs"],
+        "dated": "rust",
+        "commits": [(sha, 931), ("19b19ec3056" + "0" * 29, 5)],
+        "cited": [sha],
+        "cosmetic": 0,
+        "lines": 936,
+    }
+    doc = tmp_path / "queue.md"
+    f.emit_doc(doc, [row], "539b424a612")
+    text = doc.read_text()
+    assert "39fee16a692(cited) 19b19ec3056 |" in text
+    assert "| 936 |" in text
