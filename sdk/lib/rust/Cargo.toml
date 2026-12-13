@@ -1535,6 +1535,7 @@ members = [
     "dbgeng-rust",
     "inseng-rust",
     "d3d10_1-rust",
+    "framedyn-rust",
 ]
 resolver = "2"
 
