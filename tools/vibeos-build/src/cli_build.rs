@@ -283,10 +283,6 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     String::new()
                 },
             ),
-            (
-                "VIBEOS_ARTIFACT_TOOLCHAIN_ID",
-                s(artifact_env, "VIBEOS_ARTIFACT_TOOLCHAIN_ID", "").into(),
-            ),
         ] {
             if crate::build_policy::cmake_value(&b.dir, key) != val {
                 options.push(format!("-D{key}={val}"));
