@@ -1193,11 +1193,11 @@ pub unsafe fn ME_CharCompare(a: WCHAR, b: WCHAR, caseSensitive: int) -> int {
 pub unsafe fn ME_IsWSpace(ch: WCHAR) -> int {
     (ch > (b'\0' as WCHAR) && ch <= (b' ' as WCHAR)) as int
 }
-// dll/win32/riched20/editor.h:29: #define RUN_IS_HIDDEN(run) ((run)->style->fmt.dwMask & CFM_HIDDEN && (run)->style->fmt.dwEffects & CFE_HIDDEN) // gen:3fb9b7178811
+// dll/win32/riched20/editor.h:29: #define RUN_IS_HIDDEN(run) ((run)->style->fmt.dwMask & CFM_HIDDEN && (run)->style->fmt.dwEffects & CFE_HIDDEN) // gen:785c4b01893d
 #[allow(unused_macros)]
 macro_rules! RUN_IS_HIDDEN {
     ($run:expr $(,)?) => {
-        (((*(*$run).style).fmt.dwMask & CFM_HIDDEN) != 0 && ((*(*$run).style).fmt.dwEffects & CFE_HIDDEN) != 0)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and((*(*$run).style).fmt.dwMask, CFM_HIDDEN)), 0i32) && ::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and((*(*$run).style).fmt.dwEffects, CFE_HIDDEN)), 0i32))
     };
 }
 #[allow(unused_imports)]

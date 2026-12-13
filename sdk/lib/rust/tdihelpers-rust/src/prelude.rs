@@ -320,7 +320,7 @@ pub struct IPSNMPInfo {
 // ==== end port externs ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! DN2H { ($p0:expr $(,)?) => { ((((($p0 & 0xFF000000) >> 24) | (($p0 & 0x00FF0000) >> 8)) | (($p0 & 0x0000FF00) << 8)) | (($p0 & 0x000000FF) << 24)) }; }
+#[macro_export] macro_rules! DN2H { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and($p0, 0xFF000000u32)), 24i32)), (::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and($p0, 0x00FF0000i32)), 8i32)))), (::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_and($p0, 0x0000FF00i32)), 8i32)))), (::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_and($p0, 0x000000FFi32)), 24i32)))) }; }
 #[macro_export] macro_rules! TdiBuildInternalDeviceControlIrp { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr $(,)?) => { IoBuildDeviceIoControlRequest((($p0) as _), (($p1) as _), core::ptr::null_mut::<c_void>(), ((0) as _), core::ptr::null_mut::<c_void>(), ((0) as _), ((1) as _), (($p3) as _), (($p4) as _)) }; }
 pub use crate::{DN2H, TdiBuildInternalDeviceControlIrp};
 // ==== end SDK header macros ====

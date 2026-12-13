@@ -2347,6 +2347,36 @@ def unbuilt_static_libs(module_dir: Path, repo: Path) -> list[str]:
     return out
 
 
+def unbuilt_ninja_archives(module_dir: Path, repo: Path) -> list[tuple[str, str, str]]:
+    """[(lib, arch, ninja target)] for each of the module's static libraries that has NO
+    built archive on any arch but IS a target of a configured build-<arch>/build.ninja.
+
+    That is a `--headers-only` build dir: the library is part of the build, just not built
+    yet, so its exports are invisible to resolve. libwine's ros_dbg_log, wine_dbg_sprintf and
+    __wine_dbg_get_channel_flags were then refused as "header inlines", resolve still exited
+    0, and wine lanes carried hundreds of errors from one missing `ninja`. One entry per
+    library, for the first arch (amd64, i386, arm64) that has the target."""
+    unbuilt = unbuilt_static_libs(module_dir, repo)
+    if not unbuilt:
+        return []
+    out: list[tuple[str, str, str]] = []
+    targets: dict[str, list[str]] = {}
+    for arch in ("amd64", "i386", "arm64"):
+        ninja = repo / f"build-{arch}" / "build.ninja"
+        if not ninja.is_file():
+            continue
+        text = ninja.read_text(errors="replace")
+        targets[arch] = re.findall(r"^build ([^\s:|]+\.a)(?=[\s:|])", text, re.M)
+    for lib in unbuilt:
+        names = (f"lib{lib}.a", f"{lib}.a")
+        for arch, built in targets.items():
+            hit = next((t for t in built if t.rsplit("/", 1)[-1] in names), None)
+            if hit is not None:
+                out.append((lib, arch, hit))
+                break
+    return out
+
+
 def called_names(modules_dir: Path) -> set[str]:
     """Every identifier the translated modules CALL (`X(`, not `X!(`)."""
     out: set[str] = set()

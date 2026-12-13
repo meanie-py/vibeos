@@ -343,16 +343,16 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 // ==== end wine debug channels ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! GET_ALG_CLASS { ($p0:expr $(,)?) => { ($p0 & (7 << 13)) }; } // gen:20672e492361
-#[macro_export] macro_rules! GET_ALG_SID { ($p0:expr $(,)?) => { ($p0 & 511) }; } // gen:40b43b4d8963
-#[macro_export] macro_rules! GET_ALG_TYPE { ($p0:expr $(,)?) => { ($p0 & (15 << 9)) }; } // gen:f4317716a6bc
+#[macro_export] macro_rules! GET_ALG_CLASS { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, (7i32 << 13i32))) }; } // gen:dda648b8d871
+#[macro_export] macro_rules! GET_ALG_SID { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 511i32)) }; } // gen:ae270d008e49
+#[macro_export] macro_rules! GET_ALG_TYPE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, (15i32 << 9i32))) }; } // gen:f7af59ee59ef
 #[macro_export] macro_rules! SYMCRYPT_ASYM_ALIGN_UP { ($p0:expr $(,)?) => { ((((((($p0) as SIZE_T) + 16) - 1) & (((!(16 - 1))) as SIZE_T))) as PBYTE) }; } // gen:7e1a4ac04928
 #[macro_export] macro_rules! SYMCRYPT_MAX { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:0bc2100cc719
-#[macro_export] macro_rules! SYMCRYPT_SCRATCH_BYTES_FOR_COMMON_MOD_OPERATIONS { ($p0:expr $(,)?) => { (((2 * $p0) * 16) + (((2 * $p0) + 1) * 16)) }; } // gen:5ce07434892b
-#[macro_export] macro_rules! SYMCRYPT_SCRATCH_BYTES_FOR_CRT_SOLUTION { ($p0:expr $(,)?) => { ((((((($p0 * 16)) as usize) + core::mem::size_of::<SYMCRYPT_INT>()) + ((($p0 * 16)) as usize)) + (((((2 * $p0) * 16)) as usize) + core::mem::size_of::<SYMCRYPT_INT>())) + (((if ((((((2 * $p0) * 16) + (((2 * $p0) + 1) * 16)) > (16 * (2 * $p0))) as c_int)) as isize != 0 { (((2 * $p0) * 16) + (((2 * $p0) + 1) * 16)) } else { (16 * (2 * $p0)) })) as usize)) }; } // gen:2814fe34fac3
-#[macro_export] macro_rules! SYMCRYPT_SCRATCH_BYTES_FOR_INT_DIVMOD { ($p0:expr, $p1:expr $(,)?) => { (($p0 + 1) * 16) }; } // gen:0d0714454372
-#[macro_export] macro_rules! SYMCRYPT_SCRATCH_BYTES_FOR_MODEXP { ($p0:expr $(,)?) => { ((((1 << 6) + 2) * ($p0 * 16)) + (((2 * $p0) * 16) + (((2 * $p0) + 1) * 16))) }; } // gen:12eec727e5b5
-#[macro_export] macro_rules! SYMCRYPT_SIZEOF_MODELEMENT_FROM_BITS { ($p0:expr $(,)?) => { ((($p0 / (8 * 16)) + ((($p0 & ((8 * 16) - 1)) + ((8 * 16) - 1)) / (8 * 16))) * 16) }; } // gen:fb8246f4013f
+#[macro_export] macro_rules! SYMCRYPT_SCRATCH_BYTES_FOR_COMMON_MOD_OPERATIONS { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 16i32)), (::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 1i32)), 16i32)))) }; } // gen:60e3f249db45
+#[macro_export] macro_rules! SYMCRYPT_SCRATCH_BYTES_FOR_CRT_SOLUTION { ($p0:expr $(,)?) => { (((((((::win32macros_rust::c_arith::c_mul($p0, 16i32))) as usize) + core::mem::size_of::<SYMCRYPT_INT>()) + (((::win32macros_rust::c_arith::c_mul($p0, 16i32))) as usize)) + ((((::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 16i32))) as usize) + core::mem::size_of::<SYMCRYPT_INT>())) + (((::win32macros_rust::c_arith::c_promote(if (((::win32macros_rust::c_arith::c_gt((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 16i32)), (::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 1i32)), 16i32)))), (::win32macros_rust::c_arith::c_mul(16i32, (::win32macros_rust::c_arith::c_mul(2i32, $p0)))))) as c_int)) as isize != 0 { (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 16i32)), (::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 1i32)), 16i32)))) } else { (::win32macros_rust::c_arith::c_mul(16i32, (::win32macros_rust::c_arith::c_mul(2i32, $p0)))) }))) as usize)) }; } // gen:13427613b37a
+#[macro_export] macro_rules! SYMCRYPT_SCRATCH_BYTES_FOR_INT_DIVMOD { ($p0:expr, $p1:expr $(,)?) => { (::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_add($p0, 1i32)), 16i32)) }; } // gen:426c9b7253a3
+#[macro_export] macro_rules! SYMCRYPT_SCRATCH_BYTES_FOR_MODEXP { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul(((1i32 << 6i32) + 2i32), (::win32macros_rust::c_arith::c_mul($p0, 16i32)))), (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 16i32)), (::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul(2i32, $p0)), 1i32)), 16i32)))))) }; } // gen:918af8763b4c
+#[macro_export] macro_rules! SYMCRYPT_SIZEOF_MODELEMENT_FROM_BITS { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_div($p0, (8i32 * 16i32))), (::win32macros_rust::c_arith::c_div((::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_and($p0, ((8i32 * 16i32) - 1i32))), ((8i32 * 16i32) - 1i32))), (8i32 * 16i32))))), 16i32)) }; } // gen:f7db8ecab513
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 pub const HKEY_CURRENT_USER: HKEY = ((((((0x80000001u32) as LONG)) as LONG_PTR)) as HKEY); // gen:f003d9cba1a1
 pub const HKEY_LOCAL_MACHINE: HKEY = ((((((0x80000002u32) as LONG)) as LONG_PTR)) as HKEY); // gen:6463b26ca00d
@@ -406,20 +406,20 @@ pub unsafe fn update_hash_impl(hash: *mut hash, data: *const BYTE, len: DWORD) {
 }
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/rsaenh/handle.c:36: #define HANDLE2INDEX(h) ((h)-1) // gen:03dea43d3af0
+// dll/win32/rsaenh/handle.c:36: #define HANDLE2INDEX(h) ((h)-1) // gen:1853bcdfecf5
 #[allow(unused_macros)]
 macro_rules! HANDLE2INDEX {
     ($h:expr $(,)?) => {
-        (($h) - 1)
+        (::win32macros_rust::c_arith::c_sub(($h), 1i32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use HANDLE2INDEX;
-// dll/win32/rsaenh/handle.c:37: #define INDEX2HANDLE(i) ((i)+1) // gen:c1e3a3e45d0f
+// dll/win32/rsaenh/handle.c:37: #define INDEX2HANDLE(i) ((i)+1) // gen:795b9678b14c
 #[allow(unused_macros)]
 macro_rules! INDEX2HANDLE {
     ($i:expr $(,)?) => {
-        (($i) + 1)
+        (::win32macros_rust::c_arith::c_add(($i), 1i32))
     };
 }
 #[allow(unused_imports)]

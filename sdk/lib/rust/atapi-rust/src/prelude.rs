@@ -1016,7 +1016,7 @@ pub(crate) use IRP_FROM_QUEUE_ENTRY;
 #[allow(unused_macros)]
 macro_rules! IS_ATAPI {
     ($Device:expr $(,)?) => {
-        (((*($Device)).__bindgen_anon_1.TransportFlags & DEVICE_IS_ATAPI) != 0)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and((*($Device)).__bindgen_anon_1.TransportFlags, DEVICE_IS_ATAPI)), 0i32))
     };
 }
 #[allow(unused_imports)]

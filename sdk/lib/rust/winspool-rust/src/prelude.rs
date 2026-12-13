@@ -526,7 +526,7 @@ pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { ($p0 & 0xFFFF) }; }
+#[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xFFFFi32)) }; }
 #[macro_export] macro_rules! RpcExceptionCode { () => { _SEH2_VolatileExceptionCode }; }
 #[macro_export] macro_rules! va_arg { ($p0:expr, $p1:expr $(,)?) => { __builtin_va_arg((($p0) as _), (($p1) as _)) }; }
 #[macro_export] macro_rules! va_end { ($p0:expr $(,)?) => { __builtin_va_end((($p0) as _)) }; }

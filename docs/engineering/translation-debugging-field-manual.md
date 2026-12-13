@@ -1814,6 +1814,41 @@ left, 0 applied).
   `DRV_LOAD`), and `port macros` never ports one. A TU that already has output keeps its banked
   question, so cmd/imm32/opengl32/mmc_new re-buys still see the macro and need the hand port.
 
+### A ported macro computes in its argument's narrow type: C's integer promotion is lost
+**Symptom:** a macro's every expansion fails with `cannot multiply u8 by c_int` / E0308
+(mcicda's `FRAME_OF_ADDR(a) ((a)[1] * CDFRAMES_PERMIN + ...)` over a `UCHAR[4]`: 140 of
+148 errors), or, worse, nothing fails: `u8 * u8`, `b << 8` on a byte and `(u16)a - (u16)b < 0`
+compile in Rust, compute in 8/16 bits and wrap (overflow-checks are off), where C promotes
+every operand narrower than `int` and then converts mixed operands to one common type
+(`-1 < 1u` is false).
+**Cause:** a `macro_rules!` parameter is an untyped `$x:expr`, so the port cannot spell the
+promotion with `as`: the operand's type is each CALLER's. The model was told to widen and
+could not know to what; sdk_macros.py's typed `_emit` promotes only operands whose C type the
+expansion names.
+**Fix (mechanized):** both lowerings end in `c_promotion.py`, which rewrites every operator
+with a parameter-derived, narrow-cast or already-converted operand into win32macros-rust
+`c_arith` (`c_mul(a, b)` is C's `a * b` for whatever types arrive; wrapping, `bool`
+comparisons). It runs at render, so a banked reply gets it on replay for $0, and
+`rustconv port macros-rerender [crate..]` applies it to blocks already in the tree. Pinned
+against the host C compiler in `c_arith.rs`'s tests and `tests/test_c_promotion.py`.
+- **Not in `const` context**: trait methods are not const on stable (E0015). A macro used in a
+  `const`/`static` initializer is hand-ported above the block with the promotion spelled out
+  (`as c_int` per operand), as mcicda's FRAME_OF_* and atapi's NUM_TO_BITMAP were.
+- **A C-typed result lands where Rust wants one type**: the rewrite adds C's implicit
+  conversion (`as _` on an assignment, typed `let`, call argument or struct field; `as usize`
+  on an index), restores a whole-body C cast the port dropped as redundant (jscript's GET_ARG
+  `(WORD)(..)`), spells a literal operand in C's type (`0x7fi32`: left unsuffixed, integer
+  fallback also turned the CALLER's `== 0` into `u32 == i32`), and gives both arms of a
+  ternary port one type by wrapping the `if` in `c_promote(..)` (crypt32's GET_LEN_BYTES
+  `{ 1 } else { c_add(..) }`: without it rustc checks the literal arm against the CALLER's
+  `BYTE` and reports E0308 inside the macro, where no call-site cast reaches). A caller that
+  stores the result in a narrower variable then gets E0308 at the CALL site, which
+  `crate-repair`'s `truncating_numeric_cast` fixes with the `as` C applied silently (ucx01000,
+  eventvwr, rapps, crypt32, wintrust in the 2026-12-12 sweep).
+- **Not covered:** a typed operand of a call or local the model wrote (`foo(x) + 1` with a
+  `u8` return), and a `!` that may be C's `!` (rewritten as `~` only where the C body has `~`
+  and no `!`).
+
 ### A UNICODE module inherits the ANSI TCHAR family from the `-sys` glob
 **Symptom:** every `LPTSTR`/`LPCTSTR`/`TCHAR` in a `set_module_type(<m> win32dll UNICODE)`
 module silently means the NARROW type (aclui: `*mut i8` into `SetDlgItemTextW`, loud only by
