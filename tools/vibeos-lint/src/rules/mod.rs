@@ -53,6 +53,7 @@ pub mod swprintf_iso_import;
 pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
+pub mod or_pattern_bitor;
 pub mod silent_unimplemented;
 pub mod calloc_elem_type;
 pub mod cdecl_alias;

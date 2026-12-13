@@ -135,6 +135,43 @@ fn is_match_arm(workspace: &Path, location: &str) -> bool {
         .nth(line - 1)
         .map_or(true, |text| text.contains("=>"))
 }
+/// The source line of `location` and the lines above it, nearest first.
+fn lines_at(workspace: &Path, location: &str) -> Vec<String> {
+    let Some((filename, line)) = location.rsplit_once(':') else {
+        return vec![];
+    };
+    let Ok(line) = line.parse::<usize>() else {
+        return vec![];
+    };
+    let path = if Path::new(filename).is_absolute() {
+        PathBuf::from(filename)
+    } else {
+        workspace.join(filename)
+    };
+    let Ok(bytes) = std::fs::read(path) else {
+        return vec![];
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let all: Vec<&str> = text.lines().take(line).collect();
+    all.iter().rev().map(|l| l.to_string()).collect()
+}
+
+/// `--force-warn` exists to see through BLANKET allows (a translated crate's
+/// `#![allow(unused)]`). An `#[allow(<lint>)]` written on the item itself is a reviewed
+/// decision, and the scan honours it: netstack's sntp.rs `_ => None` arm is unreachable
+/// only while proto-ipv6 is off.
+fn allowed_here(workspace: &Path, location: &str, lint: &str) -> bool {
+    let lines = lines_at(workspace, location);
+    // The attribute lines directly above the span (outer attributes stack upward).
+    lines
+        .iter()
+        .skip(1)
+        .take_while(|l| l.trim_start().starts_with("#["))
+        .any(|l| {
+            let l = l.trim();
+            l.starts_with("#[allow(") && l.contains(lint)
+        })
+}
 fn warning_name(message: &str, pattern: &str) -> Option<String> {
     regex(pattern).captures(message).map(|c| c[1].to_owned())
 }
@@ -256,8 +293,10 @@ fn findings_from_json(workspace: &Path, root: &Path, stdout: &str) -> Vec<String
         } else {
             None
         };
+        // The allow check reads the source file, so it runs only on a FINDING, once: run
+        // per diagnostic (force-warn yields millions) it re-read 400+ GB of source.
         if let Some(f) = finding {
-            if seen.insert(f.clone()) {
+            if seen.insert(f.clone()) && !allowed_here(workspace, &loc, code) {
                 findings.push(f);
             }
         }
@@ -591,5 +630,23 @@ mod tests {
         std::fs::write(t.join("Cargo.lock"), "lock2").unwrap();
         assert_ne!(member, k("x86_64-pc-windows-gnu"));
         let _ = std::fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn an_allow_on_the_item_itself_is_honoured_and_a_blanket_one_is_not() {
+        let d = std::env::temp_dir().join(format!("bindall-allow-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("lib.rs"),
+            "#![allow(unreachable_patterns)]\nfn f(a: u8) -> u8 {\n    match a {\n        \
+             0 => 1,\n        #[allow(unreachable_patterns)]\n        #[cfg(x)]\n        \
+             0 => 2,\n        0 => 3,\n        _ => 4,\n    }\n}\n",
+        )
+        .unwrap();
+        assert!(allowed_here(&d, "lib.rs:7", "unreachable_patterns"));
+        // A crate-level `#![allow]` (line 1) and an attribute separated by code do not count.
+        assert!(!allowed_here(&d, "lib.rs:8", "unreachable_patterns"));
+        assert!(!allowed_here(&d, "lib.rs:7", "unused_variables"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

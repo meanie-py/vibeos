@@ -2780,6 +2780,27 @@ _SILENT_UNIMPLEMENTED_GOOD = """\
 #[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 fn f() { UNIMPLEMENTED!(); }
 """
+_OR_PATTERN_BITOR_BAD = """\
+fn f(u: u32) {
+    match u {
+        BF_TOP | (BF_RIGHT | BF_LEFT) => {}
+        _ => {}
+    }
+}
+"""
+_OR_PATTERN_BITOR_GOOD = """\
+const RIGHT_LEFT: u32 = BF_RIGHT | BF_LEFT;
+fn f(u: u32, x: Option<u32>) {
+    match u {
+        BF_TOP | RIGHT_LEFT => g(BF_RIGHT | BF_LEFT),
+        _ => {}
+    }
+    match x {
+        Some(A | B) => {}
+        _ => {}
+    }
+}
+"""
 _SWALLOWING_DEBUG_MACRO_GOOD = """\
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
@@ -3267,6 +3288,14 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"treeview.c": _CASE_BITOR_C, "treeview.rs": _CASE_BITOR_BAD},
         good={"treeview.c": _CASE_BITOR_C, "treeview.rs": _CASE_BITOR_GOOD},
+    ),
+    # The parenthesized form needs no C beside it (uxtheme's draw_diag_edge).
+    Control(
+        name="scan_case_bitor_pattern",
+        script="tools/scan_case_bitor_pattern.py",
+        argv=["--lint"],
+        bad={"draw.rs": _OR_PATTERN_BITOR_BAD},
+        good={"draw.rs": _OR_PATTERN_BITOR_GOOD},
     ),
     Control(
         name="scan_list_walk_from_head",
