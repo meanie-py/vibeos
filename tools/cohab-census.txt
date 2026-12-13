@@ -1603,6 +1603,25 @@ dll/win32/hnetcfg/CMakeLists.txt	1	# policy.c # replaced by Rust (sdk/lib/rust/h
 dll/win32/hnetcfg/CMakeLists.txt	1	# port.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/port.rs)
 dll/win32/hnetcfg/CMakeLists.txt	1	# profile.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/profile.rs)
 dll/win32/hnetcfg/CMakeLists.txt	1	# service.c # replaced by Rust (sdk/lib/rust/hnetcfg-rust/src/hnetcfg/service.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# classinfo.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/classinfo.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# client.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/client.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# dochost.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/dochost.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# events.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/events.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# frame.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/frame.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# ie.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/ie.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# ieframe_main.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/ieframe_main.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# iehtmlwnd.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/iehtmlwnd.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# iexplore.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/iexplore.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# inetfolder.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/inetfolder.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# intshcut.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/intshcut.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# navigate.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/navigate.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# oleobject.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/oleobject.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# persist.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/persist.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# shellbrowser.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/shellbrowser.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# shelluihelper.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/shelluihelper.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# urlhist.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/urlhist.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# view.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/view.rs)
+dll/win32/ieframe/CMakeLists.txt	1	# webbrowser.c # replaced by Rust (sdk/lib/rust/ieframe-rust/src/ieframe/webbrowser.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/guid.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# ifmon.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/ifmon.rs)
 dll/win32/ifmon/CMakeLists.txt	1	# interface.c # replaced by Rust (sdk/lib/rust/ifmon-rust/src/ifmon/interface.rs)
@@ -2239,6 +2258,8 @@ dll/win32/sfc_os/CMakeLists.txt	1	# sfc_os.c # replaced by Rust (sdk/lib/rust/sf
 dll/win32/shcore/CMakeLists.txt	1	# Windows; main.c's Wine versions of those are not exported.
 dll/win32/shcore/CMakeLists.txt	1	# combase is not built here (see dll/win32/CMakeLists.txt): what main.c takes from it
 dll/win32/shcore/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/shcore-rust/src/shcore/main.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# shdocvw_main.c # replaced by Rust (sdk/lib/rust/shdocvw-rust/src/shdocvw/shdocvw_main.rs)
+dll/win32/shdocvw/CMakeLists.txt	1	# shlinstobj.c # replaced by Rust (sdk/lib/rust/shdocvw-rust/src/shdocvw/shlinstobj.rs)
 dll/win32/shell32/CMakeLists.txt	1	# C++ CDefView.cpp and utils.cpp — both declarations are now EXTERN_C.
 dll/win32/shell32/CMakeLists.txt	1	# CActiveDesktop.cpp — replaced by Rust (shell32-rust/src/active_desktop.rs).
 dll/win32/shell32/CMakeLists.txt	1	# CCopyAsPathMenu.cpp — replaced by Rust (shell32-rust/src/copy_as_path_menu.rs); cohab via libshell32_rust.a

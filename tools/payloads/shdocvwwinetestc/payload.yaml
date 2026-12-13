@@ -1,0 +1,34 @@
+# shdocvw's runtime oracle: Wine's ieframe + shdocvw suites (ieframewinetest's list) on a boot whose
+# system32\shdocvw.dll is the pre-flip C (`python -m rustconv.c_oracle dll/win32/shdocvw`): a payload
+# file replaces the stock file at the same destination, so the C is the ONLY shdocvw (build.sh says
+# why a rename is not enough). The test exes are the stock ones. Diff the [APITEST:...] lines
+# of this run against an ieframewinetest run.
+name: shdocvwwinetestc
+description: Wine ieframe + shdocvw conformance suites on a boot running shdocvw's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate ieframewinetest's list first (its build.sh); bash tools/payloads/shdocvwwinetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/ieframewinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/ieframewinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/ieframewinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/ieframe/ieframe_winetest.exe
+    dest: bin/ieframe_winetest.exe
+  - src: build-{arch}/modules/rostests/winetests/shdocvw/shdocvw_winetest.exe
+    dest: bin/shdocvw_winetest.exe
+  - src: tools/payloads/shdocvwwinetestc/shdocvw_c-{arch}.dll
+    dest: system32/shdocvw.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
+  # The C's timeouts are reference data, not a wedge: a suite that hangs on the C is the oracle's own result.
+  # The Rust payload keeps the default, so a Rust hang still fails loud.
+  allow_timeouts: true

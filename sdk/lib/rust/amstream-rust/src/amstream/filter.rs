@@ -603,7 +603,7 @@ unsafe extern "system" fn filter_GetMediaStream(
 unsafe extern "system" fn filter_EnumMediaStreams(iface: *mut IMediaStreamFilter, index: LONG, stream: *mut *mut IMediaStream) -> HRESULT {
     let filter: *mut filter = impl_from_IMediaStreamFilter(iface);
 
-    TRACE!("filter {:p}, index {}, stream {:p}.\n", filter, index, stream);
+    TRACE!("filter %p, index %ld, stream %p.\n", filter, index, stream);
 
     if index as ULONG >= (*filter).nb_streams {
         return S_FALSE;
@@ -712,7 +712,7 @@ unsafe extern "system" fn filter_ReferenceTimeToStreamTime(iface: *mut IMediaStr
 unsafe extern "system" fn filter_GetCurrentStreamTime(iface: *mut IMediaStreamFilter, time: *mut REFERENCE_TIME) -> HRESULT {
     let filter: *mut filter = impl_from_IMediaStreamFilter(iface);
 
-    TRACE!("filter {:p}, time {:p}.\n", filter, time);
+    TRACE!("filter %p, time %p.\n", filter, time);
 
     if time.is_null() {
         return E_POINTER;
