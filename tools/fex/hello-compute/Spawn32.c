@@ -43,6 +43,9 @@
  *      its system32 path: from the 32-bit build WoW64 redirects that to syswow64, so
  *      it fails with "file not found" unless cmd.exe has an i386 twin there. vdmprobe
  *      found exactly that gap 2026-12-12; every `.bat` and system() call goes this way)
+ *  16  a DOS .COM, an MZ-only DOS exe and a 16-bit Windows NE exe each fail to start
+ *      with ERROR_BAD_EXE_FORMAT, as on x64 Windows: no NTVDM is carried (decision
+ *      2026-12-12). Before, the VDM path failed them with 2 (native) or 87 (WoW64).
  *
  * Rung 3 is worth its own code because it is a SECOND cross-process operation
  * on a different syscall (NtResumeThread, not NtCreateThread): if rung 1 is
@@ -73,6 +76,7 @@
 #define S64_FAIL_NATIVE    0xBAEE /* x86-64 only: native child xinject (threads INTO this process) failed */
 #define S64_FAIL_KILL      0xBAEF /* x86-64 only: TerminateProcess did not end a spinning guest child */
 #define S32_FAIL_CMD       0xBAE9 /* rung 15: system32\cmd.exe /c exit 7 did not return 7 */
+#define S32_FAIL_16BIT     0xBAD6 /* rung 16: a DOS/16-bit image did not fail with ERROR_BAD_EXE_FORMAT */
 #define S32_CHILD_MAGIC    0x0C41 /* child saw the remote thread's signal */
 #define S32_CHILD_NOSIGNAL 0x0C42 /* child ran but nothing ever signalled it */
 #define S32_REMOTE_MAGIC   0x0DEF /* what the injected thread returns */
@@ -329,6 +333,100 @@ static int RunForeignChild(const WCHAR *Rel, const WCHAR *Args, DWORD Want)
         SayHex("[spawn32] foreign child exit code", code);
         return -1;
     }
+    return 0;
+}
+
+/* Rung 16's images. Static, so they start zeroed with no memset (this guest has no CRT). */
+static BYTE g_DosCom[] = { 0xB8, 0x07, 0x4C, 0xCD, 0x21 }; /* mov ax,4C07h; int 21h */
+static BYTE g_DosMz[0x40];
+static BYTE g_Ne16[0x100];
+
+/* Write <windir>\TEMP\<Name> and try to start it. 0 = it failed with ERROR_BAD_EXE_FORMAT. */
+static int ExpectBadFormat(const WCHAR *Name, const BYTE *Image, DWORD Size)
+{
+    WCHAR path[MAX_PATH];
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    HANDLE h;
+    DWORD n, i, err, wrote = 0;
+    BYTE *z = (BYTE *)&si;
+
+    n = GetWindowsDirectoryW(path, MAX_PATH - 40);
+    if (!n || n >= MAX_PATH - 40)
+        return -1;
+    for (i = 0; L"\\TEMP\\"[i]; i++)
+        path[n++] = L"\\TEMP\\"[i];
+    for (i = 0; Name[i]; i++)
+        path[n++] = Name[i];
+    path[n] = 0;
+    h = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        SayHex("[spawn32] rung16 cannot write the image, GetLastError", GetLastError());
+        return -1;
+    }
+    WriteFile(h, Image, Size, &wrote, NULL);
+    CloseHandle(h);
+    if (wrote != Size)
+        return -1;
+
+    for (i = 0; i < sizeof(si); i++)
+        z[i] = 0;
+    si.cb = sizeof(si);
+    SetLastError(0);
+    if (CreateProcessW(path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        Say("[spawn32] rung16 a DOS/16-bit image STARTED\n");
+        TerminateProcess(pi.hProcess, 1);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        DeleteFileW(path);
+        return -1;
+    }
+    err = GetLastError();
+    DeleteFileW(path);
+    if (err != ERROR_BAD_EXE_FORMAT) {
+        SayHex("[spawn32] rung16 wrong error (want 193 ERROR_BAD_EXE_FORMAT)", err);
+        return -1;
+    }
+    return 0;
+}
+
+static int RunNo16Bit(void)
+{
+    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)g_DosMz;
+    DWORD i;
+
+    /* MZ-only DOS exe: a 2-paragraph header, the code right after it. */
+    dos->e_magic = IMAGE_DOS_SIGNATURE;
+    dos->e_cblp = 0x20 + sizeof(g_DosCom);
+    dos->e_cp = 1;
+    dos->e_cparhdr = 2;
+    dos->e_maxalloc = 0xFFFF;
+    dos->e_sp = 0x100;
+    for (i = 0; i < sizeof(g_DosCom); i++)
+        g_DosMz[0x20 + i] = g_DosCom[i];
+    /* NE: the same stub, e_lfanew naming an "NE" header whose ne_exetyp is 2
+     * (Windows) -- the 16-bit Windows case (STATUS_INVALID_IMAGE_WIN_16). */
+    for (i = 0; i < 0x20 + sizeof(g_DosCom); i++)
+        g_Ne16[i] = g_DosMz[i];
+    dos = (IMAGE_DOS_HEADER *)g_Ne16;
+    dos->e_cblp = 0;
+    dos->e_cp = 2;
+    dos->e_lfarlc = 0x40;
+    dos->e_lfanew = 0x80;
+    g_Ne16[0x80] = 'N';
+    g_Ne16[0x81] = 'E';
+    g_Ne16[0x80 + 0x36] = 2;
+
+#ifdef _WIN64
+    if (ExpectBadFormat(L"s64dos.com", g_DosCom, sizeof(g_DosCom)) != 0 ||
+        ExpectBadFormat(L"s64dosmz.exe", g_DosMz, 0x20 + sizeof(g_DosCom)) != 0 ||
+        ExpectBadFormat(L"s64ne16.exe", g_Ne16, sizeof(g_Ne16)) != 0)
+#else
+    if (ExpectBadFormat(L"s32dos.com", g_DosCom, sizeof(g_DosCom)) != 0 ||
+        ExpectBadFormat(L"s32dosmz.exe", g_DosMz, 0x20 + sizeof(g_DosCom)) != 0 ||
+        ExpectBadFormat(L"s32ne16.exe", g_Ne16, sizeof(g_Ne16)) != 0)
+#endif
+        return -1;
     return 0;
 }
 
@@ -822,6 +920,9 @@ static DWORD RunParent(void)
     if (RunForeignChild(L"\\system32\\cmd.exe", L" /c exit 7", 7) != 0)
         return S32_FAIL_CMD;
     Say("[spawn32] rung15 system32\\cmd.exe /c exit 7 returned 7 OK\n");
+    if (RunNo16Bit() != 0)
+        return S32_FAIL_16BIT;
+    Say("[spawn32] rung16 DOS .com, DOS MZ and Win16 NE images fail with ERROR_BAD_EXE_FORMAT OK\n");
 #ifdef _WIN64
     /* rungs 8-9, x86-64 only: children of the OTHER machines. Under FEX on
      * arm64 the x86-64 kernel32's initial-thread CONTEXT names its own x86-64

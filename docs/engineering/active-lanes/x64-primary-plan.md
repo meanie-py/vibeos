@@ -817,10 +817,18 @@ either. Measured on amd64 with the `vdmprobe` payload (run `20261212-113658-XCea
 Not measured: i386 (no i386 builds this round). By the code, it takes the same path as the
 64-bit column, since `ntvdm.exe` is absent there too.
 
-**Target behaviour (owed, small):** do what x64 Windows does for every 16-bit and DOS image
-(`.com`, MZ-only, NE), from both 64-bit and WoW64 callers. That means `ERROR_BAD_EXE_FORMAT`
-and the "unsupported 16-bit application" path, not error 2 or 87, so a 16-bit installer stub
-fails with the message Windows gives. vdmprobe is the grader for it.
+**Target behaviour:** do what x64 Windows does for every 16-bit and DOS image (`.com`,
+MZ-only, NE), from both 64-bit and WoW64 callers: `ERROR_BAD_EXE_FORMAT` (193), not error 2
+or 87, so a 16-bit installer stub fails with the message Windows gives.
+- **Evidence for 193.** Microsoft states it for 16-bit Windows apps: "Attempts to launch 16-bit
+  applications fail with the following error: ERROR_BAD_EXE_FORMAT"
+  (learn.microsoft.com, *Running 32-bit Applications*). For DOS images no Microsoft page names
+  a code. Every section status that routes one to the VDM (WIN_16, NE_FORMAT, PROTECT,
+  NOT_MZ) maps to 193 under RtlNtStatusToDosError (Wine's `ntdll/tests/error.c`), so 193
+  there is inferred, not quoted.
+- **Implementation.** `kernel32-rust` `proc_create.rs` refuses both VDM entry points up front,
+  behind `VDM_SUPPORTED = false`, which keeps the translated VDM path compiled.
+- **Grading.** spawn32 rung 16 (both widths) and vdmprobe.
 
 ### The proposed post-i386 gate: what replaces `smoke:i386`
 
@@ -841,13 +849,14 @@ replacement is an amd64 boot that grades 32-bit user mode:
    item 0).
 
 Owed, in order:
-1. The 16-bit/DOS bad-format behaviour above.
-2. Rostests in the gate's i386 tree.
-3. appstorm32 on amd64: measure it, then gate it.
-4. `build_arch: i386` variants of the Wine pairs.
-5. System32 twins on the FEX ramdisk.
+1. Rostests in the gate's i386 tree.
+2. appstorm32 on amd64: measure it, then gate it.
+3. `build_arch: i386` variants of the Wine pairs.
+4. System32 twins on the FEX ramdisk.
 
-(Staging cmd.exe and every other system32 program in syswow64 is done: `--system32-twins`.)
+Done:
+- Every system32 program has an i386 twin in syswow64 (`--system32-twins`).
+- DOS/16-bit launches fail with `ERROR_BAD_EXE_FORMAT` (`VDM_SUPPORTED`, spawn32 rung 16).
 
 ---
 
