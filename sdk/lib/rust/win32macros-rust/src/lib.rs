@@ -2503,12 +2503,13 @@ macro_rules! __wine_dprintf {
         // C printf prints `{:p}` / `{}` literally: a Rust format here is always a bug (153 of
         // them shipped, `TRACE!("iface {:p}, index {}.\n", ..)`). Refuse it at compile time.
         // `::core::assert!`: crate preludes shadow `assert!` with a one-argument C ASSERT.
-        const {
-            ::core::assert!(
-                !$crate::__holds_rust_format($fmt),
-                "a wine debug macro takes the C's printf format (%p, %d, %#lx), not a Rust format string"
-            )
-        };
+        // A `const _` ITEM, not an inline `const {}` block: `cargo check` never evaluates an
+        // inline const in a non-generic fn (only codegen does), so the block form let evr's
+        // `{:p}` pass every check and fail the arm64 link hours later.
+        const _: () = ::core::assert!(
+            !$crate::__holds_rust_format($fmt),
+            "a wine debug macro takes the C's printf format (%p, %d, %#lx), not a Rust format string"
+        );
         $crate::__wine_dprintf!($cls, $dbch,
             concat!($fmt, "\0").as_ptr() as *const core::ffi::c_char $(, $a)*)
     }};

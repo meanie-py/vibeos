@@ -712,7 +712,7 @@ unsafe extern "system" fn filter_ReferenceTimeToStreamTime(iface: *mut IMediaStr
 unsafe extern "system" fn filter_GetCurrentStreamTime(iface: *mut IMediaStreamFilter, time: *mut REFERENCE_TIME) -> HRESULT {
     let filter: *mut filter = impl_from_IMediaStreamFilter(iface);
 
-    TRACE!("filter {:p}, time {:p}.\n", filter, time);
+    TRACE!("filter %p, time %p.\n", filter, time);
 
     if time.is_null() {
         return E_POINTER;
