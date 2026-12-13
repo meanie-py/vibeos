@@ -14,6 +14,7 @@ rather than a gate stage.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -43,6 +44,27 @@ def install_smoke(args, repo: Path) -> int:
             )
         )
         return run.finalize(repo)
+    # The target disk and input path (daily-driver plan D1): test_install.py reads them from
+    # the environment, as the native door sets them.
+    target = getattr(args, "target", "ide") or "ide"
+    inp = getattr(args, "input", "ps2") or "ps2"
+    memory = getattr(args, "memory", "1G") or "1G"
+    smp = int(getattr(args, "smp", 0) or 0)
+    if target == "usb" and arch != "amd64-bios":
+        run.add(
+            Stage(
+                "install",
+                status="fail",
+                detail="--target usb is wired for amd64-bios only (the daily-driver layout)",
+            )
+        )
+        return run.finalize(repo)
+    env = dict(os.environ)
+    env.update(
+        VIBEOS_INSTALL_TARGET=target, VIBEOS_INSTALL_INPUT=inp, VIBEOS_INSTALL_MEMORY=memory
+    )
+    if smp > 0:
+        env["VIBEOS_QEMU_SMP"] = str(smp)
     cmd = [
         sys.executable,
         "-m",
@@ -57,7 +79,7 @@ def install_smoke(args, repo: Path) -> int:
         "--skip-clean-build",
         f"--basetemp={run.dir / 'pytest'}",
     ]
-    cp = run.run(cmd, cwd=repo, stage="install", timeout=_TIMEOUT)
+    cp = run.run(cmd, cwd=repo, stage="install", timeout=_TIMEOUT, env=env)
     ok = cp.returncode == 0
     run.add(
         Stage(

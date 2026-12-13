@@ -5236,7 +5236,7 @@
         },
         "install-smoke": {
           "prog": "vibeos-cli install-smoke",
-          "help": "usage: vibeos-cli install-smoke [-h] --arch\n                                {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n",
+          "help": "usage: vibeos-cli install-smoke [-h] --arch\n                                {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                                [--target {ide,nvme,usb}] [--input {ps2,xhci}]\n                                [--memory MEMORY] [--smp SMP]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --target {ide,nvme,usb}\n                        the disk setup installs onto and the firmware boots: IDE\n                        (default), NVMe, or USB mass storage on an xHCI\n  --input {ps2,xhci}    ps2 (default), or xHCI only: USB keyboard and tablet, no\n                        i8042 (the OptiPlex 9020's layout)\n  --memory MEMORY       guest RAM, QEMU syntax (default 1G)\n  --smp SMP             guest CPUs (default: the usual smoke count)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.installsmoke:install_smoke"
@@ -5262,6 +5262,65 @@
                 "arm64"
               ],
               "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "target",
+              "options": [
+                "--target"
+              ],
+              "nargs": null,
+              "default": "ide",
+              "const": null,
+              "required": false,
+              "choices": [
+                "ide",
+                "nvme",
+                "usb"
+              ],
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "input",
+              "options": [
+                "--input"
+              ],
+              "nargs": null,
+              "default": "ps2",
+              "const": null,
+              "required": false,
+              "choices": [
+                "ps2",
+                "xhci"
+              ],
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "memory",
+              "options": [
+                "--memory"
+              ],
+              "nargs": null,
+              "default": "1G",
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "smp",
+              "options": [
+                "--smp"
+              ],
+              "nargs": null,
+              "default": 0,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "int"
             }
           ],
           "exclusive": []

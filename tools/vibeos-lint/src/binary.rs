@@ -13,6 +13,7 @@ use std::{
 };
 
 mod bindall;
+mod boot_drivers;
 mod cohab;
 mod drift;
 mod flex;
@@ -40,6 +41,7 @@ pub const RULES: &[&str] = &[
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
+    "boot_drivers_installed",
     "committed_drift",
     "verify_layout",
     "verify_cohab_coverage",
@@ -690,6 +692,7 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "scan_export_thunks" => simple::export_thunks(ctx),
             "scan_xchg_ebx_deref" => simple::xchg_ebx_deref(ctx),
             "scan_unresolved_imports" => imports::run(ctx),
+            "boot_drivers_installed" => boot_drivers::run(ctx),
             "scan_flex_array_panic" => flex::run(ctx),
             "committed_drift" => drift::run(ctx),
             "verify_layout" => drift::layout(ctx),

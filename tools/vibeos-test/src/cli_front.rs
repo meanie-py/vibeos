@@ -1612,12 +1612,45 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         ));
         return run.finalize(repo);
     }
+    // The target disk and input path (daily-driver plan D1): test_install.py reads them
+    // from the environment, so the pytest run and a by-hand rerun see the same knobs.
+    let target = args["target"].as_str().unwrap_or("ide");
+    let input = args["input"].as_str().unwrap_or("ps2");
+    let memory = args["memory"].as_str().unwrap_or("1G");
+    let smp = args["smp"].as_i64().unwrap_or(0);
+    if target == "usb" && arch != "amd64-bios" {
+        // OVMF boots a USB disk too, but only the SeaBIOS path is what D1 rehearses; say so
+        // rather than run an untried layout under a passing-looking name.
+        run.add(Stage::new(
+            "install",
+            "fail",
+            "--target usb is wired for amd64-bios only (the daily-driver layout)",
+        ));
+        return run.finalize(repo);
+    }
+    let mut child_env = env.clone();
+    child_env.insert("VIBEOS_INSTALL_TARGET".into(), target.into());
+    child_env.insert("VIBEOS_INSTALL_INPUT".into(), input.into());
+    child_env.insert("VIBEOS_INSTALL_MEMORY".into(), memory.into());
+    if smp > 0 {
+        child_env.insert("VIBEOS_QEMU_SMP".into(), smp.to_string());
+    }
+    if target != "ide" || input != "ps2" {
+        let mut stage = Stage::new(
+            "layout",
+            "ok",
+            format!("target={target} input={input} memory={memory} smp={smp}"),
+        );
+        stage.exit = 0;
+        run.add(stage);
+    }
     let argv = json!([crate::cli_controller::python(repo, env), "-m", "pytest",
         "tests/qemu/test_install.py", "--arch", arch, "-x", "-s", "-p", "no:cacheprovider",
         "--skip-clean-build", format!("--basetemp={}", run.dir.join("pytest").display())]);
     let cp = run.command(
         repo,
-        &json!({"argv": argv, "cwd": repo, "stage": "install", "timeout": TIMEOUT}),
+        &json!({"argv": argv, "cwd": repo, "stage": "install", "timeout": TIMEOUT,
+                "env": child_env}),
     )?;
     let rc = cp["returncode"].as_i64().unwrap_or(1);
     let ok = rc == 0;

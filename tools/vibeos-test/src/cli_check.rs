@@ -33,7 +33,7 @@ pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 9] = [
+pub const BINARY_RULES: [&str; 10] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
@@ -43,7 +43,15 @@ pub const BINARY_RULES: [&str; 9] = [
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
+    "boot_drivers_installed",
 ];
+
+/// Binary lints whose finding is a boot that cannot succeed, so a non-strict (warm) build
+/// FAILS on them instead of warning (the Python door's ALWAYS_STRICT_BINARY, which the port
+/// dropped). freeldr_size: an image over MAX_FREELDR_PE_SIZE bug-checks every BIOS boot;
+/// boot_drivers_installed: an uncopied boot-start driver stops the installed disk's first
+/// boot at a message box.
+const ALWAYS_STRICT_BINARY: [&str; 2] = ["freeldr_size", "boot_drivers_installed"];
 
 /// A finished process, as the verdict protocol carries it.
 #[derive(Clone, Debug, PartialEq)]
@@ -1056,7 +1064,15 @@ pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool,
         let v = verdicts(
             repo,
             "classify",
-            &[item(name, "run", strict, None, true, Some(cp), false)],
+            &[item(
+                name,
+                "run",
+                strict || ALWAYS_STRICT_BINARY.contains(&name),
+                None,
+                true,
+                Some(cp),
+                false,
+            )],
         )?;
         let v = v.as_array().cloned().unwrap_or_default();
         record(run, &[name.to_owned()], &v, &BTreeSet::new());
