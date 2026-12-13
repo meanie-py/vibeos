@@ -2496,12 +2496,14 @@ macro_rules! __wine_dprintf {
     // A translation keeps C's format as a Rust string literal (`WARN!("x %lu\n", e)`); the
     // callee is C printf, so it gets the NUL-terminated bytes.
     ($cls:expr, $dbch:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
-        const {
-            ::core::assert!(
-                !$crate::__fmt_is_rust_style($fmt),
-                "a Wine debug macro takes a C printf format (%p, %lu), not Rust's brace placeholders"
-            )
-        };
+        // A `const _` ITEM, not an inline `const {}` block: `cargo check` never evaluates an
+        // inline const in a non-generic fn (only codegen does), so the block form passed every
+        // check and failed at the cell link (qmgr.rs:122 in batch 363; evr on arm64).
+        // `::core::assert!`: some crate preludes shadow `assert!` with a one-argument C ASSERT.
+        const _: () = ::core::assert!(
+            !$crate::__fmt_is_rust_style($fmt),
+            "a Wine debug macro takes a C printf format (%p, %lu), not Rust's brace placeholders"
+        );
         $crate::__wine_dprintf!($cls, $dbch,
             concat!($fmt, "\0").as_ptr() as *const core::ffi::c_char $(, $a)*)
     }};
