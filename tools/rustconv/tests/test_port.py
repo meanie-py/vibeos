@@ -3758,3 +3758,17 @@ def test_a_sublib_of_a_cargo_cell_flips_into_the_cell_as_a_sibling_body(tmp_path
     }
     both = port._flip_cell_cmake(cml, own)
     assert "BODY_CRATE shdocvw-rust" in both and "BODY_CRATES shdocvw_sublib-rust" in both
+
+
+def test_a_guest_crate_gains_the_atl_features_it_links_with(tmp_path):
+    toml = tmp_path / "Cargo.toml"
+    toml.write_text(
+        '[dependencies]\natlclasses-rust = { path = "../atlclasses-rust", features = ["com", '
+        '"variant"] }\nx = 1\n'
+    )
+    assert port._add_atl_features(toml, ("dll", "guest-module-lock"))
+    assert (
+        'atlclasses-rust = { path = "../atlclasses-rust", features = ["com", "dll", '
+        '"guest-module-lock", "variant"] }\nx = 1\n' in toml.read_text()
+    )
+    assert not port._add_atl_features(toml, ("dll",))

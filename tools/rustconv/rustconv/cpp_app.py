@@ -828,6 +828,7 @@ def render_classes(
     substrate: str = "",
     kernel: bool = False,
     data_names: frozenset[str] = frozenset(),
+    exported_creators: tuple[str, ...] = (),
 ) -> str:
     """`island_structs`: names the crate's bindgen island already lays out. A plain struct
     (no methods, no bases, no vtable) the island has is the island's -- its C layout is the
@@ -917,6 +918,13 @@ def render_classes(
     out.append(_render_globals(model, h))
     out.append(_render_global_init(model, h))
     out.append(_render_island_glue(model, island, hand_names))
+    out.extend(export_creators(model, list(exported_creators)))
+    if model.extern_classes:
+        # The crates implementing them are linked into this DLL with their own atl_rust
+        # copies (feature `guest-module-lock`): they count their objects on this one's lock,
+        # so DllCanUnloadNow sees all of them, as C++'s single _pAtlModule did.
+        out.append("// The DLL's module lock, which its guest crates' objects hold too.")
+        out.append("atl_rust::export_module_lock!();")
     rendered = "\n".join(out)
     defined = set(re.findall(r"^pub (?:struct|union|type) (\w+)", rendered + "\n" + island, re.M))
     aliases = [
@@ -1046,6 +1054,8 @@ _ATL_RUST_PROVIDED = frozenset(
         "CSimpleMap",
         "CAtlList",
         "POSITION",
+        # atl_rust::connpt's (an IConnectionPointImpl's m_vec), not bindgen's ATL_ copy.
+        "CComDynamicUnkArray",
         "CLocalAllocator",
         "CCRTAllocator",
         "CPath",
@@ -1351,6 +1361,9 @@ def _render_class(
             f"        (*this).__base{k}.lpVtbl = "
             f"&{n}__{iface}_VTBL as *const {iface}Vtbl as *mut {iface}Vtbl;"
         )
+    cp_lines, cp_install = _connpt_tables(cls, h)
+    lines.extend(cp_lines)
+    vt_install.extend(cp_install)
     if cls.com_map is not None or _overrides_base_iface(cls, h):
         # The COM object's IUnknown is the final overrider of EVERY interface it holds,
         # including those inside a CRTP template base (ntobjshex's CNtObjectFolder ->
@@ -1554,6 +1567,8 @@ def has_drop(cls: ClassModel, h: Hierarchy) -> bool:
     if any(not f.static and _ATL_OWNING.search(f.c_type) for f in cls.fields):
         return True
     if any(_ATL_OWNING.match(b.name) for b in cls.bases):  # rapps' CLocalPtr<T> : CHeapPtr
+        return True
+    if _connpt_points(cls):  # ~IConnectionPointImpl releases every sink
         return True
     if any(has_drop(b, h) for _, b in h.module_bases(cls)):
         return True
@@ -2024,7 +2039,9 @@ def _base_layout_order(cls: ClassModel, h: Hierarchy) -> list[int]:
 def _iface_path(h: Hierarchy, cls: ClassModel, iface: str) -> str | None:
     """The field path to `cls`'s subobject for COM interface `iface`, through module bases."""
     for i, b in enumerate(cls.bases):
-        if short(b.name) == iface:
+        if short(b.name) == iface or (
+            iface == "IConnectionPointContainer" and _template_name(b.name) == _CONNPT_CONTAINER
+        ):
             return f"__base{i}"
     for i, b in h.module_bases(cls):
         sub = _iface_path(h, b, iface)
@@ -2958,6 +2975,229 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
     return "\n".join(lines)
 
 
+# atlcom.h's connection points, laid out by atl_rust::connpt. `IConnectionPointContainerImpl<T>`
+# is the IConnectionPointContainer vptr and no data; each `IConnectionPointImpl<T, piid, CDV>`
+# is a vptr and the sink array. Their vtables depend on T (AddRef/Release are the object's,
+# GetConnectionPointContainer is its QueryInterface) and on piid, so each class gets one per
+# base, every slot a thunk into atl_rust::connpt.
+_CONNPT_CONTAINER = "IConnectionPointContainerImpl"
+#: A connection point template -> the atl_rust::connpt function its Advise is.
+_CONNPT_POINTS = {
+    "IConnectionPointImpl": "cp_advise",
+    # browseui's newatlinterfaces.h: IConnectionPointImpl with only Advise overridden (the
+    # sink is asked for IDispatch). Hand-ported once as connpt::cp_advise_dispatch.
+    "MyIConnectionPointImpl": "cp_advise_dispatch",
+}
+#: Module templates over IConnectionPointImpl that atl_rust ports by hand: the header that
+#: must define them and the only methods they may declare (anything else is unported code).
+_CONNPT_MODULE_POINTS = {"MyIConnectionPointImpl": ("newatlinterfaces.h", frozenset({"Advise"}))}
+_CP_SLOTS = (
+    "QueryInterface",
+    "AddRef",
+    "Release",
+    "GetConnectionInterface",
+    "GetConnectionPointContainer",
+    "Advise",
+    "Unadvise",
+    "EnumConnections",
+)
+_CPC_SLOTS = ("QueryInterface", "AddRef", "Release", "EnumConnectionPoints", "FindConnectionPoint")
+
+
+def _connpt_iid(arg: str) -> str:
+    """`&DIID_DWebBrowserEvents2` (a template's `const IID *` argument) -> the IID's name."""
+    return arg.strip().lstrip("&").strip().split("::")[-1]
+
+
+def _connpt_container(cls: ClassModel) -> int | None:
+    return next(
+        (i for i, b in enumerate(cls.bases) if _template_name(b.name) == _CONNPT_CONTAINER), None
+    )
+
+
+def _connpt_points(cls: ClassModel) -> list[tuple[int, str, str]]:
+    """(base index, the point's IID name, its Advise in atl_rust::connpt) per point base."""
+    out = []
+    for i, b in enumerate(cls.bases):
+        t = _template_name(b.name)
+        if t not in _CONNPT_POINTS:
+            continue
+        args = cpp_templates._split_args(b.name[b.name.index("<") + 1 : b.name.rindex(">")])
+        if len(args) < 2:
+            raise CppAppError(f"{cls.qualified}: {b.name}: no piid argument")
+        if len(args) > 2 and short(args[2]) != "CComDynamicUnkArray":
+            raise CppAppError(
+                f"{cls.qualified}: {b.name}: only CComDynamicUnkArray sinks are ported"
+            )
+        out.append((i, _connpt_iid(args[1]), _CONNPT_POINTS[t]))
+    return out
+
+
+def fold_connpt_templates(model: ModuleModel) -> list[str]:
+    """A module template over IConnectionPointImpl (browseui's MyIConnectionPointImpl) is an
+    external connection point base whose overrides atl_rust ports by hand: each class deriving
+    an instance takes `MyIConnectionPointImpl<T, piid, CDV>` as its base, and the instance's
+    class (whose Advise would otherwise be bought) leaves the model. Anything the registry
+    does not describe -- another template, an extra method or field -- is refused: it would
+    be unported behaviour. Returns the instances folded."""
+    folded: set[str] = set()
+    for q, c in list(model.classes.items()):
+        if c.external or not any(_template_name(b.name) in _CONNPT_POINTS for b in c.bases):
+            continue
+        if c.template is None or c.template not in _CONNPT_MODULE_POINTS:
+            if _template_name(c.name) in _CONNPT_POINTS or c.template is not None:
+                raise CppAppError(
+                    f"{q} derives a connection point and is a module template atl_rust does "
+                    "not port; hand-port its overrides into atl_rust::connpt and register it "
+                    "in cpp_app._CONNPT_MODULE_POINTS"
+                )
+            continue
+        header, methods = _CONNPT_MODULE_POINTS[c.template]
+        extra = sorted({m.name for m in c.methods if m.kind == "method"} - methods)
+        if not c.file.endswith(header) or extra or any(not f.static for f in c.fields):
+            raise CppAppError(
+                f"{q}: {c.template} is not the {header} template atl_rust::connpt ports"
+                + (f" (it declares {', '.join(extra)})" if extra else "")
+            )
+        args = ", ".join(a for _, a in c.template_args)
+        spelled = f"{c.template}<{args}>"
+        for other in model.classes.values():
+            for b in other.bases:
+                if b.name == q or short(b.name) == c.name:
+                    b.name = spelled
+        del model.classes[q]
+        folded.add(c.name)
+    return sorted(folded)
+
+
+def _connpt_tables(cls: ClassModel, h: Hierarchy) -> tuple[list[str], list[str]]:
+    """The class's connection point vtables (one per point base, and the container's over
+    its BEGIN_CONNECTION_POINT_MAP) and the lines installing them."""
+    points = _connpt_points(cls)
+    cpc = _connpt_container(cls)
+    if not points and cpc is None:
+        return [], []
+    n = cls.name
+    if cls.com_map is None:
+        raise CppAppError(f"{cls.qualified}: connection points, but no COM map (no IUnknown)")
+    for iface, want in (("IConnectionPoint", _CP_SLOTS), ("IConnectionPointContainer", _CPC_SLOTS)):
+        got = tuple(sl.name for sl in h.com.get(iface, []))
+        if got != want:
+            raise CppAppError(
+                f"{cls.qualified}: the island's {iface}Vtbl is {list(got) or 'missing'}, "
+                f"not ocidl.idl's {list(want)}"
+            )
+    lines: list[str] = []
+    install: list[str] = []
+
+    def table(iface: str, prefix: str, bodies: dict[str, str]) -> None:
+        entries = []
+        for sl in h.com[iface]:
+            sig = ", ".join([f"This: *mut {iface}", *(f"{a}: {t}" for a, t in sl.params)])
+            ret = f" -> {sl.ret}" if sl.ret else ""
+            args = [a for a, _ in sl.params]
+            fn = f"{prefix}_{sl.name}"
+            lines.append(
+                f'unsafe extern "system" fn {fn}({sig}){ret} {{ {bodies[sl.name].format(*args)} }}'
+            )
+            entries.append(f"{sl.name}: Some({fn})" if sl.optional else f"{sl.name}: {fn}")
+        lines.append(
+            f"pub static {prefix}_VTBL: {iface}Vtbl = {iface}Vtbl {{ {', '.join(entries)} }};"
+        )
+
+    for k, piid, advise in points:
+        if advise == "cp_advise_dispatch" and not any(
+            _template_name(b.name) == "CComObjectRootEx"
+            and re.search(
+                r"<\s*(?:ATL::)?(?:CComMultiThreadModelNoCS|CComSingleThreadModel)\s*>", b.name
+            )
+            for b in cls.bases
+        ):
+            # MyIConnectionPointImpl::Advise brackets the Add with pThis->Lock()/Unlock(),
+            # a no-op only for those roots; a real critical section is not ported.
+            raise CppAppError(
+                f"{cls.qualified}: {cls.bases[k].name} locks the object, and only a NoCS / "
+                "single-threaded CComObjectRootEx (whose Lock is a no-op) is ported"
+            )
+        obj = f"(*{_down(n, f'__base{k}.', 'This')})"
+        cp = "This as *mut atl_rust::connpt::IConnectionPointImpl"
+        iid = f"core::ptr::addr_of!({piid}) as *const c_void"
+        adv = (
+            f"atl_rust::connpt::cp_advise({cp}, {iid}, {{0}} as *mut c_void, {{1}} as *mut u32)"
+            if advise == "cp_advise"
+            else f"atl_rust::connpt::{advise}({cp}, {{0}} as *mut c_void, {{1}} as *mut u32)"
+        )
+        lines.append(f"// {cls.bases[k].name}: {piid}'s connection point")
+        table(
+            "IConnectionPoint",
+            f"{n}__cp{k}",
+            {
+                "QueryInterface": f"atl_rust::connpt::cp_loc_query_interface({cp}, "
+                "{0} as *const c_void, {1} as *mut *mut c_void) as _",
+                "AddRef": f"{obj}.AddRef()",
+                "Release": f"{obj}.Release()",
+                "GetConnectionInterface": "atl_rust::connpt::cp_get_connection_interface("
+                f"{iid}, {{0}} as *mut c_void) as _",
+                # `static_cast<T *>(this)->QueryInterface(IID_IConnectionPointContainer, ..)`
+                "GetConnectionPointContainer": f"{obj}.QueryInterface(atl_rust::connpt::"
+                "IID_ICONNECTIONPOINTCONTAINER.as_ptr() as _, {0} as _)",
+                "Advise": adv + " as _",
+                "Unadvise": f"atl_rust::connpt::cp_unadvise({cp}, {{0}} as u32) as _",
+                "EnumConnections": f"atl_rust::connpt::cp_enum_connections({cp}, "
+                "{0} as *mut *mut c_void) as _",
+            },
+        )
+        install.append(
+            f"        (*this).__base{k}.__vtbl = &{n}__cp{k}_VTBL as *const IConnectionPointVtbl"
+            " as *const c_void;"
+        )
+    if cpc is None:
+        if cls.conn_map:
+            raise CppAppError(f"{cls.qualified}: a connection point map, but no container")
+        return lines, install
+    if cls.conn_map is None:
+        raise CppAppError(
+            f"{cls.qualified}: IConnectionPointContainerImpl without BEGIN_CONNECTION_POINT_MAP"
+        )
+    by_iid = {piid: k for k, piid, _ in points}
+    offs = []
+    for e in cls.conn_map:
+        k = by_iid.get(_connpt_iid(e))
+        if k is None:
+            raise CppAppError(
+                f"{cls.qualified}: CONNECTION_POINT_ENTRY({e}) names no IConnectionPointImpl base"
+            )
+        # offsetofclass(_ICPLocator<&iid>, T) - offsetofclass(IConnectionPointContainerImpl<T>, T)
+        offs.append(
+            f"core::mem::offset_of!({n}, __base{k}) as isize - "
+            f"core::mem::offset_of!({n}, __base{cpc}) as isize"
+        )
+    lines.append(f"/// BEGIN_CONNECTION_POINT_MAP({n}): each point's offset from the container.")
+    lines.append(
+        f"pub const {n}__CONNMAP: [atl_rust::connpt::ConnMapEntry; {len(offs)}] = "
+        f"[{', '.join(offs)}];"
+    )
+    obj = f"(*{_down(n, f'__base{cpc}.', 'This')})"
+    table(
+        "IConnectionPointContainer",
+        f"{n}__cpc",
+        {
+            "QueryInterface": f"{obj}.QueryInterface({{0}} as _, {{1}} as _)",
+            "AddRef": f"{obj}.AddRef()",
+            "Release": f"{obj}.Release()",
+            "EnumConnectionPoints": "atl_rust::connpt::cpc_enum_connection_points(This as *mut "
+            f"c_void, &{n}__CONNMAP, {{0}} as *mut *mut c_void) as _",
+            "FindConnectionPoint": "atl_rust::connpt::cpc_find_connection_point(This as *mut "
+            f"c_void, &{n}__CONNMAP, {{0}} as *const c_void, {{1}} as *mut *mut c_void) as _",
+        },
+    )
+    install.append(
+        f"        (*this).__base{cpc}.lpVtbl = &{n}__cpc_VTBL as *const "
+        "IConnectionPointContainerVtbl as *mut IConnectionPointContainerVtbl;"
+    )
+    return lines, install
+
+
 def _external_base(name: str, model: ModuleModel | None = None) -> str:
     """A base class the module does not define. ATL's window templates never get here (they
     alias to the module's CWindow); what does is a plain C struct from the SDK --
@@ -2965,6 +3205,10 @@ def _external_base(name: str, model: ModuleModel | None = None) -> str:
     zero-size placeholder here would shift every field after it, silently."""
     if _template_name(name) in _ATL_RUST_BASES:
         return _ATL_RUST_BASES[_template_name(name)]
+    if _template_name(name) == _CONNPT_CONTAINER:
+        return "IConnectionPointContainer"  # no data: the interface's vptr alone
+    if _template_name(name) in _CONNPT_POINTS:
+        return "atl_rust::connpt::IConnectionPointImpl"
     if "<" in name:
         tb = cpp_templates.template_base(name, lambda a: rust_type(a, model) if model else a)
         if tb is not None:
@@ -3311,6 +3555,135 @@ def object_map(g) -> list[tuple[str, str]] | None:
     return entries
 
 
+def _extern_class_glue(cls: str, ext: dict, model: ModuleModel) -> list[str]:
+    """An object-map row for a class another crate implements: its `_CreatorClass` is that
+    crate's exported creator, and its UpdateRegistry this module's (the REGISTRY resource is
+    this DLL's, and so is the atl_rust registrar that reads it). A creator exported as
+    `(riid, ppv)` (shellbars' RSHELL_CBandSiteMenu_CreateInstance) is a NOT_AGGREGATABLE
+    class's: the row refuses an outer unknown first, as CComFailCreator does."""
+    sym, arity, declares = ext["symbol"], ext["arity"], ext.get("declares", {})
+    agg = "DECLARE_AGGREGATABLE" in declares
+    if arity == 2 and agg:
+        raise CppAppError(f"{cls}: DECLARE_AGGREGATABLE, but {sym} takes no outer unknown")
+    if arity == 3:
+        decl = f"fn {sym}(pv: *mut c_void, riid: *const c_void, ppv: *mut *mut c_void) -> i32;"
+        body = f"{sym}(pv, riid, ppv)"
+    elif arity == 2:
+        decl = f"fn {sym}(riid: *const c_void, ppv: *mut *mut c_void) -> i32;"
+        body = (
+            "if ppv.is_null() { return atl_rust::com::E_POINTER; } "
+            "*ppv = core::ptr::null_mut(); "
+            "if !pv.is_null() { return atl_rust::dll::CLASS_E_NOAGGREGATION; } "
+            f"{sym}(riid, ppv)"
+        )
+    else:
+        raise CppAppError(f"{cls}: {sym} takes {arity} parameters; a creator takes 2 or 3")
+    out = [
+        f"// {cls}: implemented by {ext.get('crate', 'another crate')}, linked into this module.",
+        f'extern "system" {{ {decl} }}',
+        f"/// `{cls}::_CreatorClass::CreateInstance`, from the crate that implements {cls}.",
+        f'pub unsafe extern "system" fn {cls}__extern_creator(pv: *mut c_void, riid: *const '
+        f"c_void, ppv: *mut *mut c_void) -> i32 {{ {body} }}",
+    ]
+    reg = declares.get("DECLARE_REGISTRY_RESOURCEID")
+    if reg is not None:
+        rid = model.defines.get(reg, reg)
+        out.append(
+            f'unsafe extern "system" fn {cls}__UpdateRegistry_thunk(b: i32) -> i32 {{ '
+            f"atl_rust::dll::update_registry_from_resource(({rid}) as u32, b, "
+            "core::ptr::null()) as i32 }"
+        )
+    elif "DECLARE_NO_REGISTRY" in declares:
+        out.append(f'unsafe extern "system" fn {cls}__UpdateRegistry_thunk(_b: i32) -> i32 {{ 0 }}')
+    else:
+        raise CppAppError(f"{cls}: an extern object-map class needs a DECLARE_*REGISTRY*")
+    return out
+
+
+def fold_extern_classes(model: ModuleModel, spec: dict[str, dict]) -> list[str]:
+    """Object-map classes another crate implements (`port cppapp --extern-class`): browseui's
+    map names CBandSite/CBandSiteMenu/CISFBand (shellbars-rust) and CFindFolder/CSearchBar
+    (shellfind-rust), whose headers it includes but whose bodies are not its TUs. Rendered
+    here, each would be a second layout and a second purchase of its inline bodies. Every
+    class and free function of those headers' directories leaves the model (the other crate
+    owns them); each mapped class keeps only what its row needs (`model.extern_classes`), and
+    `ShellObjectCreator<X>(riid, ppv)` in a body becomes X's creator. A remaining class or
+    body that still names a dropped class is refused: it would need the other crate's
+    layout. `spec` is class -> {"symbol", "arity", "crate"}. Returns the classes dropped."""
+    if not spec:
+        return []
+    by_short = {c.name: (q, c) for q, c in model.classes.items()}
+    unknown = sorted(set(spec) - set(by_short) - set(model.extern_classes))
+    if unknown:
+        raise CppAppError(f"--extern-class: {', '.join(unknown)} is not a class of the module")
+    dirs = {str(Path(by_short[c][1].file).parent) + "/" for c in spec if c in by_short}
+    for c, ext in spec.items():
+        if c in by_short:
+            model.extern_classes[c] = {**ext, "declares": dict(by_short[c][1].atl_declares)}
+    dropped = sorted(
+        q for q, c in model.classes.items() if not c.external and c.file.startswith(tuple(dirs))
+    )
+    names = {model.classes[q].name for q in dropped}
+    for q in dropped:
+        del model.classes[q]
+    model.functions = [f for f in model.functions if not f.file.startswith(tuple(dirs))]
+    creator = re.compile(r"\bShellObjectCreator\s*<\s*(\w+)\s*>\s*\(")
+
+    def rewrite(text: str) -> str:
+        return creator.sub(
+            lambda m: (
+                f"{m.group(1)}__extern_creator(NULL, "
+                if m.group(1) in model.extern_classes
+                else m.group(0)
+            ),
+            text,
+        )
+
+    bodies: list[tuple[str, object]] = [
+        (f"{c.name}::{m.name}", m) for c in model.classes.values() for m in c.methods
+    ] + [(f.name, f) for f in model.functions]
+    word = re.compile(rf"\b(?:{'|'.join(map(re.escape, sorted(names)))})\b") if names else None
+    for where, b in bodies:
+        if getattr(b, "lowered", None):
+            b.lowered = rewrite(b.lowered)  # type: ignore[attr-defined]
+            hit = word.search(re.sub(r"//[^\n]*", "", b.lowered)) if word else None  # type: ignore[attr-defined]
+            if hit:
+                raise CppAppError(
+                    f"{where} names {hit.group(0)}, which another crate implements "
+                    "(--extern-class); only its object-map row and ShellObjectCreator reach it"
+                )
+    for c in model.classes.values():
+        for t in [b.name for b in c.bases] + [f.c_type for f in c.fields]:
+            hit = word.search(t) if word else None
+            if hit:
+                raise CppAppError(
+                    f"{c.qualified} embeds {hit.group(0)}, which another crate implements"
+                )
+    return dropped
+
+
+def export_creators(model: ModuleModel, classes: list[str]) -> list[str]:
+    """`<X>_CreatorClass_CreateInstance`, exported for a host crate's object map
+    (fold_extern_classes on the other side): X's ATL creator, aggregating or not as X
+    declares. shellfind's CFindFolder/CSearchBar are created by browseui's map."""
+    by_name = {c.name: c for c in model.classes.values()}
+    out = []
+    for n in classes:
+        cls = by_name.get(n)
+        if cls is None or cls.com_map is None:
+            raise CppAppError(f"--export-creator {n}: not a COM class of the module")
+        fn = "agg_creator" if "DECLARE_AGGREGATABLE" in cls.atl_declares else "creator"
+        out += [
+            f"/// `{n}::_CreatorClass::CreateInstance`, for the object map of the DLL that links",
+            "/// this crate (its `--extern-class` row).",
+            "#[no_mangle]",
+            f'pub unsafe extern "system" fn {n}_CreatorClass_CreateInstance(pv: *mut c_void, '
+            f"riid: *const c_void, ppv: *mut *mut c_void) -> i32 {{ "
+            f"atl_rust::dll::{fn}::<{n}>(pv, riid, ppv) }}",
+        ]
+    return out
+
+
 def object_map_classes(model: ModuleModel) -> set[str]:
     return {c for g in model.globals for _, c in (object_map(g) or [])}
 
@@ -3350,7 +3723,22 @@ def atl_module_static(g, model: ModuleModel) -> str | None:
     ]
 
     def creator_of(cls: str) -> str:
+        if cls in model.extern_classes:
+            return f"{cls}__extern_creator"
         return f"{cls}__central_creator" if cls in central else f"atl_rust::dll::creator::<{cls}>"
+
+    missing = [c for _, c in entries if c not in by_name and c not in model.extern_classes]
+    if missing:
+        raise CppAppError(
+            f"{g.name}: OBJECT_ENTRY names {', '.join(missing)}, which the module neither "
+            "defines nor maps to another crate (`port cppapp --extern-class`)"
+        )
+    externs = [
+        line
+        for _, cls in entries
+        if cls in model.extern_classes
+        for line in _extern_class_glue(cls, model.extern_classes[cls], model)
+    ]
 
     rows = [
         f"    atl_rust::dll::ObjMapEntry::new(core::ptr::addr_of!({clsid}) as *const c_void, "
@@ -3374,6 +3762,7 @@ def atl_module_static(g, model: ModuleModel) -> str | None:
     return "\n".join(
         [
             *centrals,
+            *externs,
             f"/// BEGIN_OBJECT_MAP({g.name}): what `CComModule::Init` is given.",
             f"pub static {g.name}: [atl_rust::dll::ObjMapEntry; {len(entries) + 1}] = [",
             *rows,

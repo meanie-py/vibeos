@@ -5933,6 +5933,12 @@ def scaffold_crate(
         texts = [f.read_text(errors="replace") for f in sorted(sources)]
         # CComHeapPtr (the task allocator) and shellutils.h's CCoInit/COleInit: ole32.
         com = any(re.search(r"\b(?:CComHeapPtr|CCoInit|COleInit)\b", t) for t in texts)
+        # atlcom.h's connection points (atl_rust::connpt, feature "com"): CFindFolder's body
+        # walks `IConnectionPointImpl<..>::m_vec`, a CComDynamicUnkArray.
+        connpt = any(
+            re.search(r"\b(?:IConnectionPointImpl|CComDynamicUnkArray)\b", t) for t in texts
+        )
+        com = com or connpt
         # atlpath.h's typedefs: CPath is CPathT<CString>, CPathW CPathT<CStringW> (rapps).
         path = any(re.search(r"\bCPathW?\b", t) for t in texts)
         # The C++ standard library containers (atl_rust::stl). drwtsn32 declares its
@@ -5992,6 +5998,7 @@ def scaffold_crate(
             "pub use atl_rust::CStringW as CAtlStringW;\n"
             "pub use atl_rust::CStringW as CAtlString;\n"
             + ("pub use atl_rust::CComHeapPtr;\n" if com else "")
+            + ("pub use atl_rust::connpt::CComDynamicUnkArray;\n" if connpt else "")
             + ("pub use atl_rust::bstr::CComBSTR;\n" if bstr else "")
             + ("pub use atl_rust::CComVariant;\n" if variant else "")
             + ("pub use atl_rust::CPath;\npub use atl_rust::CPath as CPathW;\n" if path else "")

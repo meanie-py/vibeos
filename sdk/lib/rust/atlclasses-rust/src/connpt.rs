@@ -265,6 +265,46 @@ pub unsafe fn cp_advise(
     }
 }
 
+/// oaidl.idl `IID_IDispatch` {00020400-0000-0000-C000-000000000046}.
+pub static IID_IDISPATCH: [u8; 16] =
+    [0x00, 0x04, 0x02, 0x00, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46];
+
+/// browseui's `MyIConnectionPointImpl<T, piid>::Advise` (newatlinterfaces.h), the one method
+/// that template overrides: the sink is QueryInterface'd for `IID_IDispatch`, NOT the point's
+/// `piid` -- a dispinterface's sinks (DWebBrowserEvents2) answer only IDispatch -- and the
+/// `m_vec.Add` is bracketed by `pThis->Lock()/Unlock()`. cpp_app renders it only for a root
+/// whose Lock is a no-op (`CComMultiThreadModelNoCS` / `CComSingleThreadModel`), so the
+/// bracket is the empty statement it compiles to there.
+pub unsafe fn cp_advise_dispatch(
+    this: *mut IConnectionPointImpl,
+    pUnkSink: *mut c_void,
+    pdwCookie: *mut u32,
+) -> HRESULT {
+    if !pdwCookie.is_null() {
+        *pdwCookie = 0;
+    }
+    if pUnkSink.is_null() || pdwCookie.is_null() {
+        return E_POINTER;
+    }
+    let mut advise_sink: *mut c_void = null_mut();
+    let hr = crate::com::com_query_interface(
+        pUnkSink,
+        IID_IDISPATCH.as_ptr() as *const c_void,
+        &mut advise_sink,
+    );
+    if hr < 0 {
+        return if hr == E_NOINTERFACE { CONNECT_E_CANNOTCONNECT } else { hr };
+    }
+    let new_cookie = (*this).m_vec.Add(advise_sink);
+    *pdwCookie = new_cookie;
+    if new_cookie != 0 {
+        S_OK
+    } else {
+        com_release(advise_sink);
+        CONNECT_E_ADVISELIMIT
+    }
+}
+
 /// `Unadvise`.
 pub unsafe fn cp_unadvise(this: *mut IConnectionPointImpl, dwCookie: u32) -> HRESULT {
     let target = (*this).m_vec.GetUnknown(dwCookie);
@@ -786,6 +826,41 @@ mod tests {
             assert_eq!(cp_advise(&mut o.cp, iid, null_mut(), &mut cookie), E_POINTER);
             cp_advise(&mut o.cp, iid, sp, &mut cookie);
             drop(o); // ~IConnectionPointImpl releases the live sink
+            assert_eq!(s.refs.load(Ordering::SeqCst), 1);
+        }
+    }
+
+    #[test]
+    fn the_dispatch_advise_asks_the_sink_for_idispatch_not_the_points_iid() {
+        unsafe {
+            /// A sink that answers ONLY IDispatch, as a dispinterface sink does.
+            unsafe extern "system" fn d_qi(t: *mut Sink, r: *const c_void, p: *mut *mut c_void) -> HRESULT {
+                if iid_eq(r, IID_IDISPATCH.as_ptr()) {
+                    *p = t as *mut c_void;
+                    s_add(t);
+                    S_OK
+                } else {
+                    *p = null_mut();
+                    E_NOINTERFACE
+                }
+            }
+            static DISP_VTBL: SinkVtbl = SinkVtbl { qi: d_qi, add: s_add, rel: s_rel };
+            let s = Box::new(Sink { vtbl: &DISP_VTBL, refs: AtomicU32::new(1), refuse: false });
+            let sp = &*s as *const Sink as *mut c_void;
+            let mut o = obj();
+            let mut cookie = 7u32;
+            let iid = IID_SINK.as_ptr() as *const c_void;
+            assert_eq!(cp_advise(&mut o.cp, iid, sp, &mut cookie), CONNECT_E_CANNOTCONNECT);
+            assert_eq!(cookie, 0);
+            assert_eq!(cp_advise_dispatch(&mut o.cp, sp, &mut cookie), S_OK);
+            assert_eq!(cookie, 1);
+            assert_eq!(s.refs.load(Ordering::SeqCst), 2);
+            assert_eq!(cp_advise_dispatch(&mut o.cp, sp, null_mut()), E_POINTER);
+            let r = sink(true);
+            let rp = &*r as *const Sink as *mut c_void;
+            assert_eq!(cp_advise_dispatch(&mut o.cp, rp, &mut cookie), CONNECT_E_CANNOTCONNECT);
+            assert_eq!(cookie, 0, "zeroed before the refusal, as the C++ does");
+            assert_eq!(cp_unadvise(&mut o.cp, 1), S_OK);
             assert_eq!(s.refs.load(Ordering::SeqCst), 1);
         }
     }

@@ -83,6 +83,17 @@ def com_object_create(text: str) -> str:
     return _COM_OBJECT_TYPE.sub(lambda m: m.group(1), text)
 
 
+_BASE_QUALIFIER = re.compile(r"(?:\b[A-Za-z_]\w*(?:\s*<[^;{}()]*?>)?\s*::\s*)+(?=this_->)")
+
+
+def drop_base_qualifiers(text: str) -> str:
+    """`IConnectionPointImpl<CFindFolder, &DIID_X>::m_vec` names a base's member through an
+    implicit `this`; the lowering inserts the path in front of the member token, AFTER the
+    written qualifier (`IConnectionPointImpl<..>::this_->__base5.m_vec`). The path already
+    says which base, so the qualifier goes (a dependent `T::` was the same, for templates)."""
+    return _BASE_QUALIFIER.sub("", text)
+
+
 def atl_qualified_glue(text: str) -> str:
     """`CWindowImpl::Create(..)` -> `this_->CWindowImpl_Create(..)`. A class's own `Create`
     hides the ATL template's in C++ name lookup, and the qualified call is how rapps reaches it

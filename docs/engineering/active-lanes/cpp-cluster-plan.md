@@ -309,16 +309,26 @@ three; `port cppapp` done only for shdocvw_sublib (233 fns to buy, 41 at $0).
   already put `"body"` right after `engine:wine`. Each crate defines `rust_eh_personality`
   and a panic handler, as ntdll-rust + smss-csrss-rust do (the cell links with
   --allow-multiple-definition); no other `#[no_mangle]` name is shared.
-- **Phase 2 status.** Done and tested: `atl_rust::connpt` (CComDynamicUnkArray,
-  IConnectionPointImpl data + its five methods, IConnectionPointContainerImpl over a
-  connection map of offsets, the IEnumConnections / IEnumConnectionPoints CComEnums, AtlAdvise /
-  AtlUnadvise), and cpp_model accepting `&DIID_X` template arguments. Still owed, all cppapp:
-  lay out IConnectionPointImpl / IConnectionPointContainerImpl as external bases with one
-  vtable per instantiation (slots thunk into connpt), render BEGIN_CONNECTION_POINT_MAP,
-  resolve `IConnectionPointImpl<..>::m_vec`, take browseui's MyIConnectionPointImpl module
-  template over that external base, the object-map row for a class another crate implements,
-  and the shared module lock. Next refusal after the decl-arg fix:
-  `IConnectionPointContainerImpl<CFindFolder> has no Rust layout`.
+- **Phase 2: DONE (2026-12-13, $0).** `atl_rust::connpt` (CComDynamicUnkArray,
+  IConnectionPointImpl, the container over a connection map, the two CComEnums, AtlAdvise /
+  AtlUnadvise, and `cp_advise_dispatch` = MyIConnectionPointImpl::Advise). cppapp: the
+  container base is the IConnectionPointContainer vptr, each point base atl_rust's
+  `IConnectionPointImpl`, with one vtable per base (slots thunk into connpt; AddRef/Release/
+  GetConnectionPointContainer are the object's); BEGIN_CONNECTION_POINT_MAP renders as
+  `<T>__CONNMAP` offsets; `fold_connpt_templates` takes MyIConnectionPointImpl as a registered
+  external base (refusing any other module template over IConnectionPointImpl, or one with
+  more than Advise); `Base<..>::m_vec` keeps only the path (cpp_lower.drop_base_qualifiers),
+  and base_path prefers a base NAMED `to` over a flat interface base before it.
+  Cross-crate object map: `port cppapp <host> --extern-class C=SYMBOL@CRATE` drops the
+  classes and functions of C's header directory from the host model, renders the row
+  through the crate's exported creator (arity read from its source: a `(riid, ppv)` export
+  gets CComFailCreator's outer-unknown refusal host-side), the UpdateRegistry from C's
+  DECLARE_REGISTRY_RESOURCEID, and `ShellObjectCreator<C>(riid, ppv)` in a host body as
+  `C__extern_creator(NULL, riid, ppv)`. `port cppapp <guest> --export-creator C` exports
+  `C_CreatorClass_CreateInstance`. Module lock: atl_rust feature `guest-module-lock`
+  forwards module_lock/unlock/count to the host's `atl_rust::export_module_lock!()` pair
+  (rendered in a host with extern classes; hand-added to rshell-rust, whose shellbars-rust
+  guest now counts there).
 - Estimate (Haiku): `rustconv estimate` floor $0.16 + $0.01 + $0.04; calibrated on shellbars
   (132 fns bought for $0.166, 5.5x its floor) at ~$0.00125/fn: browseui ~910 paid fns ~$1.15,
   shellfind ~115 ~$0.15, shdocvw_sublib 233 ~$0.30. Cap: $2.50 for all three.

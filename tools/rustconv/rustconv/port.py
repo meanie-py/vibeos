@@ -1945,7 +1945,64 @@ def _local_raii_args(tu: Path) -> list[str]:
     ]
 
 
-def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
+def _add_atl_features(cargo_toml: Path, feats: tuple[str, ...]) -> bool:
+    """Add `feats` to the crate's `atlclasses-rust` dependency line. True when it changed."""
+    text = cargo_toml.read_text()
+    m = re.search(r'^atlclasses-rust\s*=\s*\{\s*path\s*=\s*"[^"]+"(.*)\}\s*$', text, re.M)
+    if m is None:
+        raise PortError(f"{cargo_toml}: no `atlclasses-rust = {{ path = .. }}` dependency")
+    have = re.findall(r'"([\w-]+)"', m.group(1))
+    want = sorted(set(have) | set(feats))
+    if want == sorted(have):
+        return False
+    path = re.search(r'path\s*=\s*"([^"]+)"', m.group(0))
+    assert path is not None
+    line = (
+        f'atlclasses-rust = {{ path = "{path.group(1)}", features = ['
+        + ", ".join(f'"{f}"' for f in want)
+        + "] }"
+    )
+    cargo_toml.write_text(text[: m.start()] + line + text[m.end() :])
+    return True
+
+
+def _extern_class_spec(state: dict) -> dict[str, dict]:
+    """`--extern-class` as fold_extern_classes takes it: each `CLASS=SYMBOL@CRATE` with the
+    creator's arity read from the crate that exports it (`#[no_mangle]` + `extern "system"`),
+    so a row never calls a creator with the wrong shape. A symbol the crate does not export
+    (yet) is refused: run its stem's cppapp with `--export-creator` first."""
+    out = {}
+    for cls, where in sorted(state.get("cpp_extern_classes", {}).items()):
+        sym, _, crate = where.partition("@")
+        src = REPO / "sdk" / "lib" / "rust" / crate / "src"
+        if not sym or not crate or not src.is_dir():
+            raise PortError(f"--extern-class {cls}={where}: want CLASS=SYMBOL@CRATE (a crate dir)")
+        sig = None
+        for f in sorted(src.rglob("*.rs")):
+            m = re.search(
+                rf'#\[no_mangle\]\s*pub\s+unsafe\s+extern\s+"system"\s+fn\s+{re.escape(sym)}'
+                r"\s*\(([^)]*)\)",
+                f.read_text(errors="replace"),
+            )
+            if m:
+                sig = m.group(1)
+                break
+        if sig is None:
+            raise PortError(
+                f'--extern-class {cls}: {crate} exports no `#[no_mangle] extern "system" fn '
+                f"{sym}` (run its cppapp with --export-creator {cls})"
+            )
+        arity = len([p for p in sig.split(",") if p.strip()])
+        out[cls] = {"symbol": sym, "arity": arity, "crate": crate}
+    return out
+
+
+def stage_cppapp(
+    stem: str,
+    own: list[str] | None = None,
+    extern_classes: list[str] | None = None,
+    export_creators: list[str] | None = None,
+) -> None:
     """Render a C++ module's classes and lower every body into synthetic headers, $0.
 
     The module's `.cpp` TUs stop being translation units: each body file becomes one
@@ -1992,6 +2049,19 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
             raise PortError(f"{stem}: --own: no such file: {', '.join(missing)}")
         state["cpp_own"] = sorted(set(own) | set(state.get("cpp_own", [])))
         _save_state(state)  # remembered even when this run fails further on
+    if extern_classes:
+        ext = dict(state.get("cpp_extern_classes", {}))
+        for item in extern_classes:
+            cls, _, where = item.partition("=")
+            ext[cls.strip()] = where.strip()
+        state["cpp_extern_classes"] = ext
+        _save_state(state)
+    if export_creators:
+        state["cpp_export_creators"] = sorted(
+            set(export_creators) | set(state.get("cpp_export_creators", []))
+        )
+        _save_state(state)
+    extern_spec = _extern_class_spec(state)
     model = cpp_model.extract(
         REPO,
         module_dir,
@@ -2010,6 +2080,14 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     crtp = cpp_app.inherit_crtp_com_maps(model)
     if crtp:
         print(f"cppapp: COM map(s) of a CRTP base given to the class they name: {', '.join(crtp)}")
+    gone = cpp_app.fold_extern_classes(model, extern_spec)
+    if gone:
+        print(f"cppapp: another crate implements, not rendered: {', '.join(gone)}")
+    cps = cpp_app.fold_connpt_templates(model)
+    if cps:
+        print(
+            f"cppapp: connection point template(s) atl_rust ports, not rendered: {', '.join(cps)}"
+        )
     folded = cpp_app.fold_module_subclasses(model)
     if folded:
         print(f"cppapp: CComModule subclass(es) folded into the module: {', '.join(folded)}")
@@ -2038,6 +2116,7 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         hand_names=hand_names,
         substrate=substrate,
         kernel=state.get("usermode") is False,
+        exported_creators=tuple(state.get("cpp_export_creators", [])),
         data_names=frozenset(
             m
             for f in sorted((crate_src / "guid").glob("*.rs"))
@@ -2045,6 +2124,11 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
         ),
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
+    # A guest of another DLL's object map: atl_rust::dll's creators, and the host's lock.
+    if state.get("cpp_export_creators") and _add_atl_features(
+        _crate_dir(state) / "Cargo.toml", ("dll", "guest-module-lock")
+    ):
+        print("cppapp: atlclasses-rust gains dll + guest-module-lock (a guest crate)")
 
     deferred = _defer_island_classes(_crate_dir(state) / "src", stem, generated)
     if deferred:
@@ -11829,7 +11913,7 @@ def _main(args) -> int:
         elif args.port_stage == "island":
             stage_island(args.stem)
         elif args.port_stage == "cppapp":
-            stage_cppapp(args.stem, args.own)
+            stage_cppapp(args.stem, args.own, args.extern_class, args.export_creator)
         elif args.port_stage == "scaffold":
             stage_scaffold(_module(args.module), args.target)
         elif args.port_stage == "translate":
@@ -12028,6 +12112,21 @@ def add_parser(sub) -> None:
         metavar="HEADER",
         help="repo-relative headers outside the module dir whose C++ (classes, templates, "
         "inline bodies) the module owns; remembered in the port state",
+    )
+    q.add_argument(
+        "--extern-class",
+        nargs="+",
+        metavar="CLASS=SYMBOL@CRATE",
+        help="an object-map class another crate implements and exports a creator for "
+        "(browseui's CFindFolder=CFindFolder_CreatorClass_CreateInstance@shellfind-rust); "
+        "its headers' classes are not rendered here. Remembered",
+    )
+    q.add_argument(
+        "--export-creator",
+        nargs="+",
+        metavar="CLASS",
+        help="export CLASS's ATL creator as <CLASS>_CreatorClass_CreateInstance for the DLL "
+        "whose object map names it (the --extern-class side). Remembered",
     )
     stages.add_parser(
         "oracle", help="the pre-flip C as <target>_c, for modrun's runtime diff (c_oracle)"

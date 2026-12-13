@@ -185,6 +185,9 @@ class ClassModel:
     template_args: list[tuple[str, str]] = field(default_factory=list)
     # BEGIN_COM_MAP entries (COM_INTERFACE_ENTRY(IFoo), ...), in order; None without a map.
     com_map: list[MsgMapEntry] | None = None
+    # BEGIN_CONNECTION_POINT_MAP's CONNECTION_POINT_ENTRY(iid) arguments, in order (the
+    # order EnumConnectionPoints hands the points out); None without a map.
+    conn_map: list[str] | None = None
     # atlcom.h's in-class DECLARE_* macros, name -> argument text as written
     # (`DECLARE_REGISTRY_RESOURCEID` -> `IDR_EXTRACTICON`). The methods they generate are
     # dropped from `methods` (macro-generated, see _method); cpp_app renders their effect.
@@ -274,6 +277,10 @@ class ModuleModel:
     # A module's own `typedef CWinTraits<style, exStyle> Name;` -> [style, exStyle] as
     # written: stobject's CMessageWndClass, which its CWindowImpl names as the traits.
     win_traits: dict[str, list[str]] = field(default_factory=dict)
+    # Object-map classes ANOTHER crate implements (cpp_app.fold_extern_classes): class ->
+    # {"symbol": its exported creator, "arity": 2 (riid, ppv) or 3 (outer, riid, ppv),
+    # "declares": its DECLARE_* macros}. The class itself is not in `classes`.
+    extern_classes: dict[str, dict] = field(default_factory=dict)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=1, sort_keys=True)
@@ -318,6 +325,7 @@ class ModuleModel:
         out.instances = raw.get("instances", {})
         out.defines = raw.get("defines", {})
         out.win_traits = raw.get("win_traits", {})
+        out.extern_classes = raw.get("extern_classes", {})
         return out
 
 
@@ -671,6 +679,28 @@ def parse_msg_map(class_text: str) -> list[MsgMapEntry] | None:
 
 
 _COM_MAP_RE = re.compile(r"BEGIN_COM_MAP\s*\(\s*\w+\s*\)(?P<body>.*?)END_COM_MAP\s*\(\s*\)", re.S)
+
+
+_CONN_MAP_RE = re.compile(
+    r"BEGIN_CONNECTION_POINT_MAP\s*\(\s*\w+\s*\)(?P<body>.*?)END_CONNECTION_POINT_MAP\s*\(\s*\)",
+    re.S,
+)
+
+
+def parse_conn_map(class_text: str) -> list[str] | None:
+    """The CONNECTION_POINT_ENTRY(iid) arguments of a BEGIN_CONNECTION_POINT_MAP, in order.
+    The macro expands to `GetConnMap`, which `_method` drops as macro-generated; cpp_app
+    renders the map (offsets of the matching IConnectionPointImpl bases) instead."""
+    m = _CONN_MAP_RE.search(class_text)
+    if m is None:
+        return None
+    body = re.sub(r"//[^\n]*|/\*.*?\*/", "", m.group("body"), flags=re.S)
+    out = []
+    for e in _MSG_ENTRY_RE.finditer(body):
+        if e.group(1) != "CONNECTION_POINT_ENTRY":
+            raise CppModelError(f"connection point map entry {e.group(1)}: not ATL's")
+        out.append(e.group(2).strip())
+    return out
 
 
 def parse_com_map(class_text: str) -> list[MsgMapEntry] | None:
@@ -1465,6 +1495,7 @@ class _Extractor:
                 )
         cls.msg_map = parse_msg_map(text)
         cls.com_map = parse_com_map(text)
+        cls.conn_map = parse_conn_map(text)
         cls.atl_declares = parse_atl_declares(text)
         cls.external = self.external_class(n)
         wc = re.search(r"\bDECLARE_WND_CLASS(_EX)?\s*\(((?:[^()]|\([^()]*\))*)\)", text)
@@ -1999,6 +2030,13 @@ class _Extractor:
         while queue:
             cls, path = queue.pop(0)
             outside = []
+            # A base NAMED `to` wins over a flat interface base that merely might hold it:
+            # CFindFolder's `IConnectionPointImpl<..>::m_vec` (base 8) went to its flat
+            # IShellFolderViewCB (base 5), which "holds" any ancestor the module does not
+            # define.
+            for i, b in enumerate(cls.bases):
+                if atl_base_alias(b.name) == to:
+                    return f"{path}__base{i}."
             for i, b in enumerate(cls.bases):
                 short = atl_base_alias(b.name)
                 hop = f"{path}__base{i}."
@@ -2062,6 +2100,7 @@ class _Extractor:
             text = cpp_lower.local_enums_to_consts(text)
             text = cpp_lower.com_object_create(text)
             text = cpp_lower.atl_qualified_glue(text)
+            text = cpp_lower.drop_base_qualifiers(text)
             target.lowered = cpp_lower.unicode_text_macros(text) if self.unicode else text
             target.unplaced = out.unplaced
             target.calls = [(a, b) for a, b in out.calls]

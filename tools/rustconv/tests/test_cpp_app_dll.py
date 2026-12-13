@@ -9,6 +9,7 @@ from rustconv.cpp_model import (
     Base,
     ClassModel,
     Field,
+    FreeFunc,
     GlobalVar,
     Method,
     ModuleModel,
@@ -681,3 +682,119 @@ def test_an_unaggregated_map_owner_keeps_its_plain_iunknown():
 def test_an_aggregatable_coclass_with_state_of_its_own_is_refused():
     with pytest.raises(cpp_app.CppAppError, match="DECLARE_AGGREGATABLE with no COM map"):
         cpp_app.render_classes(_band_site_model(extra_field=True), frozenset(), _ISLAND)
+
+
+def _host_with_extern_rows():
+    """browseui's shape: its map names CX (its own) and two classes whose headers it includes
+    but another crate implements -- CBandSite (aggregatable, a 3-arg export) and
+    CFindFolder (not, exported by shellbars-style as (riid, ppv))."""
+    m = _model()
+    for name, declares in (
+        (
+            "CBandSite",
+            {"DECLARE_REGISTRY_RESOURCEID": "IDR_X", "DECLARE_AGGREGATABLE": "CBandSite"},
+        ),
+        (
+            "CFindFolder",
+            {"DECLARE_REGISTRY_RESOURCEID": "IDR_X", "DECLARE_NOT_AGGREGATABLE": "CFindFolder"},
+        ),
+        ("BandObject", {}),
+    ):
+        c = ClassModel(name, name, "class", f"m/other/{name}.h", polymorphic=True)
+        c.atl_declares = declares
+        c.methods = [
+            Method(
+                "Inline",
+                "method",
+                [],
+                "HRESULT",
+                body=("m/other/x.h", 0, 1),
+                lowered="{ return S_OK; }",
+            )
+        ]
+        _assign_names(c)
+        m.classes[name] = c
+    m.functions.append(
+        FreeFunc(
+            "CSearchBar_CreateInstance",
+            "HRESULT CSearchBar_CreateInstance(REFIID riid, void **ppv)",
+            "x.cpp",
+            "{ return ShellObjectCreator<CFindFolder>(riid, ppv); }",
+        )
+    )
+    m.functions.append(
+        FreeFunc(
+            "PathIsOnDrive", "BOOL PathIsOnDrive(LPCWSTR)", "m/other/shellfind.h", "{ return 0; }"
+        )
+    )
+    m.globals[-1].init = (
+        "BEGIN_OBJECT_MAP(ObjectMap)\n    OBJECT_ENTRY(CLSID_X, CX)\n"
+        "    OBJECT_ENTRY(CLSID_X, CBandSite)\n    OBJECT_ENTRY(CLSID_X, CFindFolder)\n"
+        "END_OBJECT_MAP()"
+    )
+    m.globals[-1].c_type = "ATL::_ATL_OBJMAP_ENTRY[4]"
+    return m
+
+
+_SPEC = {
+    "CBandSite": {
+        "symbol": "RSHELL_CBandSite_CreateInstance",
+        "arity": 3,
+        "crate": "shellbars-rust",
+    },
+    "CFindFolder": {"symbol": "RSHELL_CFindFolder_CreateInstance", "arity": 2, "crate": "x-rust"},
+}
+
+
+def test_an_object_map_row_for_a_class_another_crate_implements():
+    m = _host_with_extern_rows()
+    gone = cpp_app.fold_extern_classes(m, _SPEC)
+    assert gone == ["BandObject", "CBandSite", "CFindFolder"], "its headers' classes all go"
+    assert [f.name for f in m.functions] == ["CSearchBar_CreateInstance"]
+    assert "CFindFolder__extern_creator(NULL, riid, ppv)" in m.functions[0].lowered
+    rs = cpp_app.render_classes(m, frozenset(), _ISLAND)
+    assert "pub struct CBandSite" not in rs and "Inline" not in rs
+    assert "CBandSite__extern_creator)," in rs and "CFindFolder__extern_creator)," in rs
+    assert "atl_rust::dll::creator::<CX>)," in rs
+    assert "\natl_rust::export_module_lock!();" in rs, "the guests count on this DLL's lock"
+    assert (
+        'extern "system" { fn RSHELL_CBandSite_CreateInstance(pv: *mut c_void, riid: *const '
+        "c_void, ppv: *mut *mut c_void) -> i32; }" in rs
+    )
+    # (riid, ppv): CComFailCreator's refusal of an outer unknown happens on this side.
+    assert (
+        "if !pv.is_null() { return atl_rust::dll::CLASS_E_NOAGGREGATION; } "
+        "RSHELL_CFindFolder_CreateInstance(riid, ppv) }" in rs
+    )
+    assert (
+        "fn CFindFolder__UpdateRegistry_thunk(b: i32) -> i32 { atl_rust::dll::"
+        "update_registry_from_resource((101) as u32, b," in rs
+    )
+
+
+def test_an_extern_class_still_named_by_a_body_or_a_row_without_a_mapping_is_refused():
+    m = _host_with_extern_rows()
+    m.functions[0].lowered = "{ CFindFolder *p = NULL; return 0; }"
+    with pytest.raises(cpp_app.CppAppError, match="names CFindFolder"):
+        cpp_app.fold_extern_classes(m, _SPEC)
+    m = _host_with_extern_rows()
+    m.functions[0].lowered = "{ return 0; }"
+    cpp_app.fold_extern_classes(m, {"CBandSite": _SPEC["CBandSite"]})  # CFindFolder unmapped
+    with pytest.raises(cpp_app.CppAppError, match="neither defines nor maps"):
+        cpp_app.render_classes(m, frozenset(), _ISLAND)
+    m = _host_with_extern_rows()
+    bad = {**_SPEC, "CBandSite": {**_SPEC["CBandSite"], "arity": 2}}
+    cpp_app.fold_extern_classes(m, bad)
+    with pytest.raises(cpp_app.CppAppError, match="takes no outer unknown"):
+        cpp_app.render_classes(m, frozenset(), _ISLAND)
+
+
+def test_the_implementing_crate_exports_each_creator_unmangled():
+    rs = cpp_app.render_classes(_model(), frozenset(), _ISLAND, exported_creators=("CX",))
+    assert (
+        '#[no_mangle]\npub unsafe extern "system" fn CX_CreatorClass_CreateInstance(pv: *mut '
+        "c_void, riid: *const c_void, ppv: *mut *mut c_void) -> i32 { "
+        "atl_rust::dll::creator::<CX>(pv, riid, ppv) }" in rs
+    )
+    with pytest.raises(cpp_app.CppAppError, match="not a COM class"):
+        cpp_app.render_classes(_model(), frozenset(), _ISLAND, exported_creators=("CY",))

@@ -587,3 +587,37 @@ def test_a_data_base_is_not_reached_through_a_sibling_interface():
     ex.model.classes["CMruPidlList"] = cls("CMruPidlList", ["CMruNode", "IMruPidlList"])
     assert ex.base_path("CMruPidlList", "CMruBase") == "__base0.__base0.__base0."
     assert ex.base_path("CMruPidlList", "IMruPidlList") == "__base1."
+
+
+def test_a_named_external_base_beats_a_flat_interface_before_it():
+    """CFindFolder's `IConnectionPointImpl<CFindFolder, &DIID_X>::m_vec`: the walk reached
+    its flat IShellFolderViewCB base first and took it as holding any outside ancestor
+    (`__base1.m_vec`); the base NAMED IConnectionPointImpl is the one."""
+    from pathlib import Path
+
+    from rustconv import cpp_model
+    from rustconv.cpp_model import Base, ClassModel, Method
+
+    ex = cpp_model._Extractor(Path("."), Path("."))
+    iface = ClassModel(
+        "IShellFolderViewCB",
+        "IShellFolderViewCB",
+        "class",
+        "m.h",
+        bases=[Base("IUnknown", "public")],
+    )
+    iface.methods = [Method("MessageSFVCB", "method", [], "HRESULT", virtual=True, pure=True)]
+    ex.model.classes["IShellFolderViewCB"] = iface
+    ex.model.classes["CFindFolder"] = ClassModel(
+        "CFindFolder",
+        "CFindFolder",
+        "class",
+        "m.h",
+        bases=[
+            Base("CComObjectRootEx<CComMultiThreadModelNoCS>", "public"),
+            Base("IShellFolderViewCB", "public"),
+            Base("IConnectionPointImpl<CFindFolder, &DIID_X>", "public"),
+        ],
+    )
+    assert ex.base_path("CFindFolder", "IConnectionPointImpl") == "__base2."
+    assert ex.base_path("CFindFolder", "IUnknown") == "__base1."
