@@ -329,6 +329,34 @@ three; `port cppapp` done only for shdocvw_sublib (233 fns to buy, 41 at $0).
   forwards module_lock/unlock/count to the host's `atl_rust::export_module_lock!()` pair
   (rendered in a host with extern classes; hand-added to rshell-rust, whose shellbars-rust
   guest now counts there).
+- **Phase 3: IN PROGRESS (2026-12-13).** Bought (Haiku, ledgers in
+  ~/vibeos-rust-staging/port/<stem>/state.json): shellfind $0.17 (121 fns) + macros $0.0007,
+  browseui $1.02 (38 units); no UNVERIFIED CONSTANTS in either (no AUDIT.md in any run).
+  - shellfind-rust: integrated, crate-repaired, hand-fixed (banked), `port check` 0/0/0.
+    NOT flipped: it flips with browseui (`port flip shellfind` is the sublib path: BODY_CRATES
+    on browseui-cargo + `.rust_lib`), because its guest module lock and
+    CAddressEditBox_CreateInstance resolve in browseui-rust's body.
+  - browseui-rust: integrated (integrate/resolve/macros converged; `port status` still lists
+    a no-op `port macros`), crate-repaired; 206 errors on i386 (~1220 before repair).
+    Structural, not per-function, and owed before the grind:
+    1. CShellBrowser's own `WindowProc` (shellbrowser.cpp ~1500) reads CWindowImplRoot's
+       `m_pCurrentMsg` / `m_dwState` / `m_pfnSuperWindowProc` and calls `OnFinalMessage` /
+       `ProcessWindowMessage`; cppapp's `__base0: CWindow` has none of them, and base_path
+       sent `pThis->m_pCurrentMsg` to the flat interface base `__base6`
+       (IShellBrowserService) -- the same capture as CFindFolder's m_vec, through a base
+       that is not NAMED `to` (CWindowImpl aliases to CWindow; the owner is
+       CWindowImplRoot). mmc_new-rust/src/windowimpl.rs is the precedent for a full
+       CWindowImplBaseT in Rust.
+    2. ATL `CContainedWindowT` members (CAutoComplete, addresseditbox: 14 errors): the island's
+       opaque `ATL_CContainedWindowT<TBase>` has no m_hWnd / SubclassWindow / SendMessage;
+       atl_rust needs a CContainedWindow (subclass with a message-map id).
+    3. Then the per-function tail: CComPtr-vs-raw arguments (17), SID-less
+       IUnknown_QueryService calls (9, the IID_PPV_ARG lowering bug now fixed in cpp_lower;
+       these bodies were bought before it), enum members `BSF_ROS_*` / `FSF_*` declared
+       inside CShellBrowser, `ReleaseCComPtrExpectZero`, `_ILIsDesktop`, SHELL_Get* helpers.
+  - The flip (after 0x3): `port flip browseui` (BODY_CRATE browseui-rust; dllinstall.c stays
+    C by `--keep-c`), `port flip shellfind`, and browseui-cargo drops the C++ shellbars
+    (`c_from_compile_db("shellbars", ..)`) for `engine:shellbars_rust` as rshell-cargo does.
 - Estimate (Haiku): `rustconv estimate` floor $0.16 + $0.01 + $0.04; calibrated on shellbars
   (132 fns bought for $0.166, 5.5x its floor) at ~$0.00125/fn: browseui ~910 paid fns ~$1.15,
   shellfind ~115 ~$0.15, shdocvw_sublib 233 ~$0.30. Cap: $2.50 for all three.

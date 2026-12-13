@@ -173,6 +173,25 @@ def test_assemble_moves_translated_bodies_into_their_class():
     assert cpp_app.assemble(out, _model()) == out  # idempotent: replay re-runs it
 
 
+def test_assemble_does_not_count_a_brace_inside_a_literal_or_comment():
+    """browseui's LoadMRUList tests `MRUList[n] <= '}' as u16`: counting that brace ended
+    the method early, its tail (`return S_OK; }`) was left at the top of the file, and the
+    crate stopped parsing. A lifetime is no char literal."""
+    rust = (
+        "use crate::prelude::*;\n"
+        "unsafe fn audio_membuffer__alloc__1(this_: *mut audio_membuffer, c: u16) -> i32 {\n"
+        "    if c <= '}' as u16 && c != b'{' as u16 { return 1; } // a } in a comment\n"
+        '    let s = "}}"; /* { */\n'
+        "    return 0;\n}\n"
+        "unsafe fn helper<'a>(x: &'a i32) -> &'a i32 { x }\n"
+    )
+    out = cpp_app.assemble(rust, _model())
+    method = out[out.index("impl audio_membuffer {") :]
+    assert "return 0;" in method
+    assert out.index("unsafe fn helper<'a>") < out.index("impl audio_membuffer {")
+    assert "return 0;" not in out[: out.index("impl audio_membuffer {")]
+
+
 def test_msg_map_order_is_kept_and_comments_dropped():
     text = """BEGIN_MSG_MAP(CCanvasWindow)
         MESSAGE_HANDLER(WM_SIZE, OnSize) // resize

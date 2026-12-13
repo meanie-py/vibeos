@@ -17,33 +17,45 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 
 #[allow(clippy::module_inception)]
 pub mod browseui {
-    pub mod ACLCustomMRU;
-    pub mod aclhistory;
-    pub mod aclistisf;
-    pub mod aclmulti;
-    pub mod addressband;
-    pub mod addresseditbox;
-    pub mod bandproxy;
-    pub mod basebarsite;
-    pub mod brandband;
-    pub mod browseui;
-    pub mod browseuiord;
-    pub mod CAutoComplete;
-    pub mod CShellTaskScheduler;
-    pub mod CTaskbarList;
-    pub mod commonbrowser;
-    pub mod desktopipc;
-    pub mod globalfoldersettings;
-    pub mod internettoolbar;
-    pub mod parsecmdline;
-    pub mod regtreeoptions;
-    pub mod settings;
-    pub mod shellbrowser;
-    pub mod toolsband;
-    pub mod travellog;
-    pub mod CProgressDialog;
-    pub mod CUserAssist;
-    pub mod dllinstall;
+    pub mod cpp_classes; // generated: rustconv port cppapp
+    pub mod atlbase_h_h;
+    pub mod atlwin_h_h;
+    pub mod shellutils_h_h;
+    pub mod settings_cpp_h;
+    pub mod settings_h_h;
+    pub mod ACLCustomMRU_cpp_h;
+    pub mod aclhistory_cpp_h;
+    pub mod aclistisf_cpp_h;
+    pub mod aclmulti_cpp_h;
+    pub mod aclmulti_h_h;
+    pub mod addressband_cpp_h;
+    pub mod addresseditbox_cpp_h;
+    pub mod atltypes_h_h;
+    pub mod rosctrls_h_h;
+    pub mod CAutoComplete_h_h;
+    pub mod CAutoComplete_cpp_h;
+    pub mod bandproxy_cpp_h;
+    pub mod brandband_cpp_h;
+    pub mod internettoolbar_cpp_h;
+    pub mod internettoolbar_h_h;
+    pub mod commonbrowser_cpp_h;
+    pub mod globalfoldersettings_h_h;
+    pub mod globalfoldersettings_cpp_h;
+    pub mod regtreeoptions_cpp_h;
+    pub mod CShellTaskScheduler_cpp_h;
+    pub mod CTaskbarList_cpp_h;
+    pub mod CProgressDialog_cpp_h;
+    pub mod CProgressDialog_h_h;
+    pub mod CUserAssist_cpp_h;
+    pub mod basebarsite_cpp_h;
+    pub mod desktopipc_cpp_h;
+    pub mod newatlinterfaces_h_h;
+    pub mod shellbrowser_cpp_h;
+    pub mod toolsband_cpp_h;
+    pub mod travellog_cpp_h;
+    pub mod browseui_cpp_h;
+    pub mod browseuiord_cpp_h;
+    pub mod parsecmdline_cpp_h;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

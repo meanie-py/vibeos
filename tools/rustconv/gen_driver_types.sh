@@ -2781,6 +2781,9 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]winnetwk\.h'
                   --allowlist-file '.*[/\\]winreg\.h'
                   --allowlist-file '.*browseui[/\\].*\.h'
+                  --allowlist-file '.*[/\\]prsht\.h'
+                  --allowlist-file '.*[/\\]shtypes\.h'
+                  --allowlist-file '.*[/\\]winuser\.h'
                   --allowlist-type '(IACLCustomMRU|IACList|IACList2|IAddressBand|IAddressEditBox|IAutoComplete2|IAutoCompleteDropDown|IBandProxy|IBandSite|IBrowserService2|IBrowserService3|ICurrentWorkingDirectory|IDeskBand|IDeskBarClient|IDispatch|IDockingWindow|IDockingWindowFrame|IDockingWindowSite|IDropTarget|IEnumString|IExplorerToolbar|IGlobalFolderSettings|IInputObject|IInputObjectSite|IObjMgr|IObjectWithSite|IOleCommandTarget|IOleWindow|IPersistFolder|IPersistHistory|IPersistStream|IPersistStreamInit|IProfferService|IProgressDialog|IRegTreeOptions|IServiceProvider|IShellBrowser|IShellBrowserService|IShellChangeNotify|IShellMenuCallback|IShellService|IShellTaskScheduler|ITaskbarList4|ITravelEntry|ITravelLog|ITravelLogClient|IUserAssist|IWebBrowser2|IWinEventHandler)(Vtbl)?' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).

@@ -1486,6 +1486,2360 @@ pub const STGFMT_STORAGE: u32 = 0;
 pub const STGFMT_FILE: u32 = 3;
 pub const STGFMT_ANY: u32 = 4;
 pub const STGFMT_DOCFILE: u32 = 5;
+pub const FALT: u32 = 16;
+pub const FCONTROL: u32 = 8;
+pub const FNOINVERT: u32 = 2;
+pub const FSHIFT: u32 = 4;
+pub const FVIRTKEY: u32 = 1;
+pub const ATF_TIMEOUTON: u32 = 1;
+pub const ATF_ONOFFFEEDBACK: u32 = 2;
+pub const ATF_AVAILABLE: u32 = 4;
+pub const WH_MIN: i32 = -1;
+pub const WH_MSGFILTER: i32 = -1;
+pub const WH_JOURNALRECORD: u32 = 0;
+pub const WH_JOURNALPLAYBACK: u32 = 1;
+pub const WH_KEYBOARD: u32 = 2;
+pub const WH_GETMESSAGE: u32 = 3;
+pub const WH_CALLWNDPROC: u32 = 4;
+pub const WH_CBT: u32 = 5;
+pub const WH_SYSMSGFILTER: u32 = 6;
+pub const WH_MOUSE: u32 = 7;
+pub const WH_HARDWARE: u32 = 8;
+pub const WH_DEBUG: u32 = 9;
+pub const WH_SHELL: u32 = 10;
+pub const WH_FOREGROUNDIDLE: u32 = 11;
+pub const WH_CALLWNDPROCRET: u32 = 12;
+pub const WH_KEYBOARD_LL: u32 = 13;
+pub const WH_MOUSE_LL: u32 = 14;
+pub const WH_MAX: u32 = 14;
+pub const WH_MINHOOK: i32 = -1;
+pub const WH_MAXHOOK: u32 = 14;
+pub const HC_ACTION: u32 = 0;
+pub const HC_GETNEXT: u32 = 1;
+pub const HC_SKIP: u32 = 2;
+pub const HC_NOREMOVE: u32 = 3;
+pub const HC_NOREM: u32 = 3;
+pub const HC_SYSMODALON: u32 = 4;
+pub const HC_SYSMODALOFF: u32 = 5;
+pub const HCBT_MOVESIZE: u32 = 0;
+pub const HCBT_MINMAX: u32 = 1;
+pub const HCBT_QS: u32 = 2;
+pub const HCBT_CREATEWND: u32 = 3;
+pub const HCBT_DESTROYWND: u32 = 4;
+pub const HCBT_ACTIVATE: u32 = 5;
+pub const HCBT_CLICKSKIPPED: u32 = 6;
+pub const HCBT_KEYSKIPPED: u32 = 7;
+pub const HCBT_SYSCOMMAND: u32 = 8;
+pub const HCBT_SETFOCUS: u32 = 9;
+pub const CF_TEXT: u32 = 1;
+pub const CF_BITMAP: u32 = 2;
+pub const CF_METAFILEPICT: u32 = 3;
+pub const CF_SYLK: u32 = 4;
+pub const CF_DIF: u32 = 5;
+pub const CF_TIFF: u32 = 6;
+pub const CF_OEMTEXT: u32 = 7;
+pub const CF_DIB: u32 = 8;
+pub const CF_PALETTE: u32 = 9;
+pub const CF_PENDATA: u32 = 10;
+pub const CF_RIFF: u32 = 11;
+pub const CF_WAVE: u32 = 12;
+pub const CF_UNICODETEXT: u32 = 13;
+pub const CF_ENHMETAFILE: u32 = 14;
+pub const CF_HDROP: u32 = 15;
+pub const CF_LOCALE: u32 = 16;
+pub const CF_DIBV5: u32 = 17;
+pub const CF_MAX: u32 = 18;
+pub const CF_OWNERDISPLAY: u32 = 128;
+pub const CF_DSPTEXT: u32 = 129;
+pub const CF_DSPBITMAP: u32 = 130;
+pub const CF_DSPMETAFILEPICT: u32 = 131;
+pub const CF_DSPENHMETAFILE: u32 = 142;
+pub const CF_PRIVATEFIRST: u32 = 512;
+pub const CF_PRIVATELAST: u32 = 767;
+pub const CF_GDIOBJFIRST: u32 = 768;
+pub const CF_GDIOBJLAST: u32 = 1023;
+pub const HKL_NEXT: u32 = 1;
+pub const HKL_PREV: u32 = 0;
+pub const KLF_ACTIVATE: u32 = 1;
+pub const KLF_SUBSTITUTE_OK: u32 = 2;
+pub const KLF_UNLOADPREVIOUS: u32 = 4;
+pub const KLF_REORDER: u32 = 8;
+pub const KLF_REPLACELANG: u32 = 16;
+pub const KLF_NOTELLSHELL: u32 = 128;
+pub const KLF_SETFORPROCESS: u32 = 256;
+pub const KLF_SHIFTLOCK: u32 = 65536;
+pub const KLF_RESET: u32 = 1073741824;
+pub const KL_NAMELENGTH: u32 = 9;
+pub const INPUTLANGCHANGE_BACKWARD: u32 = 4;
+pub const INPUTLANGCHANGE_FORWARD: u32 = 2;
+pub const INPUTLANGCHANGE_SYSCHARSET: u32 = 1;
+pub const MF_ENABLED: u32 = 0;
+pub const MF_GRAYED: u32 = 1;
+pub const MF_DISABLED: u32 = 2;
+pub const MF_BITMAP: u32 = 4;
+pub const MF_CHECKED: u32 = 8;
+pub const MF_MENUBARBREAK: u32 = 32;
+pub const MF_MENUBREAK: u32 = 64;
+pub const MF_OWNERDRAW: u32 = 256;
+pub const MF_POPUP: u32 = 16;
+pub const MF_SEPARATOR: u32 = 2048;
+pub const MF_STRING: u32 = 0;
+pub const MF_UNCHECKED: u32 = 0;
+pub const MF_DEFAULT: u32 = 4096;
+pub const MF_SYSMENU: u32 = 8192;
+pub const MF_HELP: u32 = 16384;
+pub const MF_END: u32 = 128;
+pub const MF_RIGHTJUSTIFY: u32 = 16384;
+pub const MF_MOUSESELECT: u32 = 32768;
+pub const MF_INSERT: u32 = 0;
+pub const MF_CHANGE: u32 = 128;
+pub const MF_APPEND: u32 = 256;
+pub const MF_DELETE: u32 = 512;
+pub const MF_REMOVE: u32 = 4096;
+pub const MF_USECHECKBITMAPS: u32 = 512;
+pub const MF_UNHILITE: u32 = 0;
+pub const MF_HILITE: u32 = 128;
+pub const BSM_ALLCOMPONENTS: u32 = 0;
+pub const BSM_APPLICATIONS: u32 = 8;
+pub const BSM_ALLDESKTOPS: u32 = 16;
+pub const BSM_INSTALLABLEDRIVERS: u32 = 4;
+pub const BSM_NETDRIVER: u32 = 2;
+pub const BSM_VXDS: u32 = 1;
+pub const BSF_FLUSHDISK: u32 = 4;
+pub const BSF_FORCEIFHUNG: u32 = 32;
+pub const BSF_IGNORECURRENTTASK: u32 = 2;
+pub const BSF_NOHANG: u32 = 8;
+pub const BSF_NOTIMEOUTIFNOTHUNG: u32 = 64;
+pub const BSF_POSTMESSAGE: u32 = 16;
+pub const BSF_QUERY: u32 = 1;
+pub const BSF_ALLOWSFW: u32 = 128;
+pub const BSF_SENDNOTIFYMESSAGE: u32 = 256;
+pub const BSF_LUID: u32 = 1024;
+pub const BSF_RETURNHDESK: u32 = 512;
+pub const BROADCAST_QUERY_DENY: u32 = 1112363332;
+pub const CDS_UPDATEREGISTRY: u32 = 1;
+pub const CDS_TEST: u32 = 2;
+pub const CDS_FULLSCREEN: u32 = 4;
+pub const CDS_GLOBAL: u32 = 8;
+pub const CDS_SET_PRIMARY: u32 = 16;
+pub const CDS_VIDEOPARAMETERS: u32 = 20;
+pub const CDS_RESET: u32 = 1073741824;
+pub const CDS_SETRECT: u32 = 536870912;
+pub const CDS_NORESET: u32 = 268435456;
+pub const DISP_CHANGE_SUCCESSFUL: u32 = 0;
+pub const DISP_CHANGE_RESTART: u32 = 1;
+pub const DISP_CHANGE_BADFLAGS: i32 = -4;
+pub const DISP_CHANGE_BADPARAM: i32 = -5;
+pub const DISP_CHANGE_FAILED: i32 = -1;
+pub const DISP_CHANGE_BADMODE: i32 = -2;
+pub const DISP_CHANGE_NOTUPDATED: i32 = -3;
+pub const BST_CHECKED: u32 = 1;
+pub const BST_INDETERMINATE: u32 = 2;
+pub const BST_UNCHECKED: u32 = 0;
+pub const BST_FOCUS: u32 = 8;
+pub const BST_PUSHED: u32 = 4;
+pub const MF_BYCOMMAND: u32 = 0;
+pub const MF_BYPOSITION: u32 = 1024;
+pub const CWP_ALL: u32 = 0;
+pub const CWP_SKIPINVISIBLE: u32 = 1;
+pub const CWP_SKIPDISABLED: u32 = 2;
+pub const CWP_SKIPTRANSPARENT: u32 = 4;
+pub const IMAGE_BITMAP: u32 = 0;
+pub const IMAGE_ICON: u32 = 1;
+pub const IMAGE_CURSOR: u32 = 2;
+pub const IMAGE_ENHMETAFILE: u32 = 3;
+pub const DF_ALLOWOTHERACCOUNTHOOK: u32 = 1;
+pub const DESKTOP_CREATEMENU: u32 = 4;
+pub const DESKTOP_CREATEWINDOW: u32 = 2;
+pub const DESKTOP_ENUMERATE: u32 = 64;
+pub const DESKTOP_HOOKCONTROL: u32 = 8;
+pub const DESKTOP_JOURNALPLAYBACK: u32 = 32;
+pub const DESKTOP_JOURNALRECORD: u32 = 16;
+pub const DESKTOP_READOBJECTS: u32 = 1;
+pub const DESKTOP_SWITCHDESKTOP: u32 = 256;
+pub const DESKTOP_WRITEOBJECTS: u32 = 128;
+pub const WS_BORDER: u32 = 8388608;
+pub const WS_CAPTION: u32 = 12582912;
+pub const WS_CHILD: u32 = 1073741824;
+pub const WS_CHILDWINDOW: u32 = 1073741824;
+pub const WS_CLIPCHILDREN: u32 = 33554432;
+pub const WS_CLIPSIBLINGS: u32 = 67108864;
+pub const WS_DISABLED: u32 = 134217728;
+pub const WS_DLGFRAME: u32 = 4194304;
+pub const WS_GROUP: u32 = 131072;
+pub const WS_HSCROLL: u32 = 1048576;
+pub const WS_ICONIC: u32 = 536870912;
+pub const WS_MAXIMIZE: u32 = 16777216;
+pub const WS_MAXIMIZEBOX: u32 = 65536;
+pub const WS_MINIMIZE: u32 = 536870912;
+pub const WS_MINIMIZEBOX: u32 = 131072;
+pub const WS_OVERLAPPED: u32 = 0;
+pub const WS_OVERLAPPEDWINDOW: u32 = 13565952;
+pub const WS_POPUP: u32 = 2147483648;
+pub const WS_POPUPWINDOW: u32 = 2156396544;
+pub const WS_SIZEBOX: u32 = 262144;
+pub const WS_SYSMENU: u32 = 524288;
+pub const WS_TABSTOP: u32 = 65536;
+pub const WS_THICKFRAME: u32 = 262144;
+pub const WS_TILED: u32 = 0;
+pub const WS_TILEDWINDOW: u32 = 13565952;
+pub const WS_VISIBLE: u32 = 268435456;
+pub const WS_VSCROLL: u32 = 2097152;
+pub const MDIS_ALLCHILDSTYLES: u32 = 1;
+pub const BS_3STATE: u32 = 5;
+pub const BS_AUTO3STATE: u32 = 6;
+pub const BS_AUTOCHECKBOX: u32 = 3;
+pub const BS_AUTORADIOBUTTON: u32 = 9;
+pub const BS_BITMAP: u32 = 128;
+pub const BS_BOTTOM: u32 = 2048;
+pub const BS_CENTER: u32 = 768;
+pub const BS_CHECKBOX: u32 = 2;
+pub const BS_DEFPUSHBUTTON: u32 = 1;
+pub const BS_GROUPBOX: u32 = 7;
+pub const BS_ICON: u32 = 64;
+pub const BS_LEFT: u32 = 256;
+pub const BS_LEFTTEXT: u32 = 32;
+pub const BS_MULTILINE: u32 = 8192;
+pub const BS_NOTIFY: u32 = 16384;
+pub const BS_OWNERDRAW: u32 = 11;
+pub const BS_TYPEMASK: u32 = 15;
+pub const BS_PUSHBUTTON: u32 = 0;
+pub const BS_PUSHLIKE: u32 = 4096;
+pub const BS_RADIOBUTTON: u32 = 4;
+pub const BS_RIGHT: u32 = 512;
+pub const BS_RIGHTBUTTON: u32 = 32;
+pub const BS_TEXT: u32 = 0;
+pub const BS_TOP: u32 = 1024;
+pub const BS_USERBUTTON: u32 = 8;
+pub const BS_VCENTER: u32 = 3072;
+pub const BS_FLAT: u32 = 32768;
+pub const CBS_AUTOHSCROLL: u32 = 64;
+pub const CBS_DISABLENOSCROLL: u32 = 2048;
+pub const CBS_DROPDOWN: u32 = 2;
+pub const CBS_DROPDOWNLIST: u32 = 3;
+pub const CBS_HASSTRINGS: u32 = 512;
+pub const CBS_LOWERCASE: u32 = 16384;
+pub const CBS_NOINTEGRALHEIGHT: u32 = 1024;
+pub const CBS_OEMCONVERT: u32 = 128;
+pub const CBS_OWNERDRAWFIXED: u32 = 16;
+pub const CBS_OWNERDRAWVARIABLE: u32 = 32;
+pub const CBS_SIMPLE: u32 = 1;
+pub const CBS_SORT: u32 = 256;
+pub const CBS_UPPERCASE: u32 = 8192;
+pub const ES_AUTOHSCROLL: u32 = 128;
+pub const ES_AUTOVSCROLL: u32 = 64;
+pub const ES_CENTER: u32 = 1;
+pub const ES_LEFT: u32 = 0;
+pub const ES_LOWERCASE: u32 = 16;
+pub const ES_MULTILINE: u32 = 4;
+pub const ES_NOHIDESEL: u32 = 256;
+pub const ES_NUMBER: u32 = 8192;
+pub const ES_OEMCONVERT: u32 = 1024;
+pub const ES_PASSWORD: u32 = 32;
+pub const ES_READONLY: u32 = 2048;
+pub const ES_RIGHT: u32 = 2;
+pub const ES_UPPERCASE: u32 = 8;
+pub const ES_WANTRETURN: u32 = 4096;
+pub const LBS_DISABLENOSCROLL: u32 = 4096;
+pub const LBS_EXTENDEDSEL: u32 = 2048;
+pub const LBS_HASSTRINGS: u32 = 64;
+pub const LBS_MULTICOLUMN: u32 = 512;
+pub const LBS_MULTIPLESEL: u32 = 8;
+pub const LBS_NODATA: u32 = 8192;
+pub const LBS_NOINTEGRALHEIGHT: u32 = 256;
+pub const LBS_NOREDRAW: u32 = 4;
+pub const LBS_NOSEL: u32 = 16384;
+pub const LBS_NOTIFY: u32 = 1;
+pub const LBS_OWNERDRAWFIXED: u32 = 16;
+pub const LBS_OWNERDRAWVARIABLE: u32 = 32;
+pub const LBS_SORT: u32 = 2;
+pub const LBS_STANDARD: u32 = 10485763;
+pub const LBS_USETABSTOPS: u32 = 128;
+pub const LBS_WANTKEYBOARDINPUT: u32 = 1024;
+pub const LBS_COMBOBOX: u32 = 32768;
+pub const SBS_BOTTOMALIGN: u32 = 4;
+pub const SBS_HORZ: u32 = 0;
+pub const SBS_LEFTALIGN: u32 = 2;
+pub const SBS_RIGHTALIGN: u32 = 4;
+pub const SBS_SIZEBOX: u32 = 8;
+pub const SBS_SIZEBOXBOTTOMRIGHTALIGN: u32 = 4;
+pub const SBS_SIZEBOXTOPLEFTALIGN: u32 = 2;
+pub const SBS_SIZEGRIP: u32 = 16;
+pub const SBS_TOPALIGN: u32 = 2;
+pub const SBS_VERT: u32 = 1;
+pub const SS_BITMAP: u32 = 14;
+pub const SS_BLACKFRAME: u32 = 7;
+pub const SS_BLACKRECT: u32 = 4;
+pub const SS_CENTER: u32 = 1;
+pub const SS_CENTERIMAGE: u32 = 512;
+pub const SS_EDITCONTROL: u32 = 8192;
+pub const SS_ENHMETAFILE: u32 = 15;
+pub const SS_ETCHEDFRAME: u32 = 18;
+pub const SS_ETCHEDHORZ: u32 = 16;
+pub const SS_ETCHEDVERT: u32 = 17;
+pub const SS_GRAYFRAME: u32 = 8;
+pub const SS_GRAYRECT: u32 = 5;
+pub const SS_ICON: u32 = 3;
+pub const SS_LEFT: u32 = 0;
+pub const SS_LEFTNOWORDWRAP: u32 = 12;
+pub const SS_NOPREFIX: u32 = 128;
+pub const SS_NOTIFY: u32 = 256;
+pub const SS_OWNERDRAW: u32 = 13;
+pub const SS_REALSIZECONTROL: u32 = 64;
+pub const SS_REALSIZEIMAGE: u32 = 2048;
+pub const SS_RIGHT: u32 = 2;
+pub const SS_RIGHTJUST: u32 = 1024;
+pub const SS_SIMPLE: u32 = 11;
+pub const SS_SUNKEN: u32 = 4096;
+pub const SS_WHITEFRAME: u32 = 9;
+pub const SS_WHITERECT: u32 = 6;
+pub const SS_USERITEM: u32 = 10;
+pub const SS_TYPEMASK: u32 = 31;
+pub const SS_ENDELLIPSIS: u32 = 16384;
+pub const SS_PATHELLIPSIS: u32 = 32768;
+pub const SS_WORDELLIPSIS: u32 = 49152;
+pub const SS_ELLIPSISMASK: u32 = 49152;
+pub const DS_3DLOOK: u32 = 4;
+pub const DS_ABSALIGN: u32 = 1;
+pub const DS_CENTER: u32 = 2048;
+pub const DS_CENTERMOUSE: u32 = 4096;
+pub const DS_CONTEXTHELP: u32 = 8192;
+pub const DS_CONTROL: u32 = 1024;
+pub const DS_FIXEDSYS: u32 = 8;
+pub const DS_LOCALEDIT: u32 = 32;
+pub const DS_MODALFRAME: u32 = 128;
+pub const DS_NOFAILCREATE: u32 = 16;
+pub const DS_NOIDLEMSG: u32 = 256;
+pub const DS_SETFONT: u32 = 64;
+pub const DS_SETFOREGROUND: u32 = 512;
+pub const DS_SYSMODAL: u32 = 2;
+pub const DS_SHELLFONT: u32 = 72;
+pub const WS_EX_ACCEPTFILES: u32 = 16;
+pub const WS_EX_APPWINDOW: u32 = 262144;
+pub const WS_EX_CLIENTEDGE: u32 = 512;
+pub const WS_EX_COMPOSITED: u32 = 33554432;
+pub const WS_EX_CONTEXTHELP: u32 = 1024;
+pub const WS_EX_CONTROLPARENT: u32 = 65536;
+pub const WS_EX_DLGMODALFRAME: u32 = 1;
+pub const WS_EX_LAYERED: u32 = 524288;
+pub const WS_EX_LAYOUTRTL: u32 = 4194304;
+pub const WS_EX_LEFT: u32 = 0;
+pub const WS_EX_LEFTSCROLLBAR: u32 = 16384;
+pub const WS_EX_LTRREADING: u32 = 0;
+pub const WS_EX_MDICHILD: u32 = 64;
+pub const WS_EX_NOACTIVATE: u32 = 134217728;
+pub const WS_EX_NOINHERITLAYOUT: u32 = 1048576;
+pub const WS_EX_NOPARENTNOTIFY: u32 = 4;
+pub const WS_EX_OVERLAPPEDWINDOW: u32 = 768;
+pub const WS_EX_PALETTEWINDOW: u32 = 392;
+pub const WS_EX_RIGHT: u32 = 4096;
+pub const WS_EX_RIGHTSCROLLBAR: u32 = 0;
+pub const WS_EX_RTLREADING: u32 = 8192;
+pub const WS_EX_STATICEDGE: u32 = 131072;
+pub const WS_EX_TOOLWINDOW: u32 = 128;
+pub const WS_EX_TOPMOST: u32 = 8;
+pub const WS_EX_TRANSPARENT: u32 = 32;
+pub const WS_EX_WINDOWEDGE: u32 = 256;
+pub const WINSTA_ACCESSCLIPBOARD: u32 = 4;
+pub const WINSTA_ACCESSGLOBALATOMS: u32 = 32;
+pub const WINSTA_CREATEDESKTOP: u32 = 8;
+pub const WINSTA_ENUMDESKTOPS: u32 = 1;
+pub const WINSTA_ENUMERATE: u32 = 256;
+pub const WINSTA_EXITWINDOWS: u32 = 64;
+pub const WINSTA_READATTRIBUTES: u32 = 2;
+pub const WINSTA_READSCREEN: u32 = 512;
+pub const WINSTA_WRITEATTRIBUTES: u32 = 16;
+pub const WINSTA_ALL_ACCESS: u32 = 895;
+pub const DDL_READWRITE: u32 = 0;
+pub const DDL_READONLY: u32 = 1;
+pub const DDL_HIDDEN: u32 = 2;
+pub const DDL_SYSTEM: u32 = 4;
+pub const DDL_DIRECTORY: u32 = 16;
+pub const DDL_ARCHIVE: u32 = 32;
+pub const DDL_POSTMSGS: u32 = 8192;
+pub const DDL_DRIVES: u32 = 16384;
+pub const DDL_EXCLUSIVE: u32 = 32768;
+pub const DC_ACTIVE: u32 = 1;
+pub const DC_SMALLCAP: u32 = 2;
+pub const DC_ICON: u32 = 4;
+pub const DC_TEXT: u32 = 8;
+pub const DC_INBUTTON: u32 = 16;
+pub const DC_GRADIENT: u32 = 32;
+pub const DC_BUTTONS: u32 = 4096;
+pub const DC_CAPTION: u32 = 4108;
+pub const BDR_RAISEDOUTER: u32 = 1;
+pub const BDR_SUNKENOUTER: u32 = 2;
+pub const BDR_RAISEDINNER: u32 = 4;
+pub const BDR_SUNKENINNER: u32 = 8;
+pub const BDR_OUTER: u32 = 3;
+pub const BDR_INNER: u32 = 12;
+pub const BDR_RAISED: u32 = 5;
+pub const BDR_SUNKEN: u32 = 10;
+pub const EDGE_RAISED: u32 = 5;
+pub const EDGE_SUNKEN: u32 = 10;
+pub const EDGE_ETCHED: u32 = 6;
+pub const EDGE_BUMP: u32 = 9;
+pub const BF_LEFT: u32 = 1;
+pub const BF_TOP: u32 = 2;
+pub const BF_RIGHT: u32 = 4;
+pub const BF_BOTTOM: u32 = 8;
+pub const BF_TOPLEFT: u32 = 3;
+pub const BF_TOPRIGHT: u32 = 6;
+pub const BF_BOTTOMLEFT: u32 = 9;
+pub const BF_BOTTOMRIGHT: u32 = 12;
+pub const BF_RECT: u32 = 15;
+pub const BF_DIAGONAL: u32 = 16;
+pub const BF_DIAGONAL_ENDTOPRIGHT: u32 = 22;
+pub const BF_DIAGONAL_ENDTOPLEFT: u32 = 19;
+pub const BF_DIAGONAL_ENDBOTTOMLEFT: u32 = 25;
+pub const BF_DIAGONAL_ENDBOTTOMRIGHT: u32 = 28;
+pub const BF_MIDDLE: u32 = 2048;
+pub const BF_SOFT: u32 = 4096;
+pub const BF_ADJUST: u32 = 8192;
+pub const BF_FLAT: u32 = 16384;
+pub const BF_MONO: u32 = 32768;
+pub const DFC_CAPTION: u32 = 1;
+pub const DFC_MENU: u32 = 2;
+pub const DFC_SCROLL: u32 = 3;
+pub const DFC_BUTTON: u32 = 4;
+pub const DFC_POPUPMENU: u32 = 5;
+pub const DFCS_CAPTIONCLOSE: u32 = 0;
+pub const DFCS_CAPTIONMIN: u32 = 1;
+pub const DFCS_CAPTIONMAX: u32 = 2;
+pub const DFCS_CAPTIONRESTORE: u32 = 3;
+pub const DFCS_CAPTIONHELP: u32 = 4;
+pub const DFCS_MENUARROW: u32 = 0;
+pub const DFCS_MENUCHECK: u32 = 1;
+pub const DFCS_MENUBULLET: u32 = 2;
+pub const DFCS_MENUARROWRIGHT: u32 = 4;
+pub const DFCS_SCROLLUP: u32 = 0;
+pub const DFCS_SCROLLDOWN: u32 = 1;
+pub const DFCS_SCROLLLEFT: u32 = 2;
+pub const DFCS_SCROLLRIGHT: u32 = 3;
+pub const DFCS_SCROLLCOMBOBOX: u32 = 5;
+pub const DFCS_SCROLLSIZEGRIP: u32 = 8;
+pub const DFCS_SCROLLSIZEGRIPRIGHT: u32 = 16;
+pub const DFCS_BUTTONCHECK: u32 = 0;
+pub const DFCS_BUTTONRADIOIMAGE: u32 = 1;
+pub const DFCS_BUTTONRADIOMASK: u32 = 2;
+pub const DFCS_BUTTONRADIO: u32 = 4;
+pub const DFCS_BUTTON3STATE: u32 = 8;
+pub const DFCS_BUTTONPUSH: u32 = 16;
+pub const DFCS_INACTIVE: u32 = 256;
+pub const DFCS_PUSHED: u32 = 512;
+pub const DFCS_CHECKED: u32 = 1024;
+pub const DFCS_TRANSPARENT: u32 = 2048;
+pub const DFCS_HOT: u32 = 4096;
+pub const DFCS_ADJUSTRECT: u32 = 8192;
+pub const DFCS_FLAT: u32 = 16384;
+pub const DFCS_MONO: u32 = 32768;
+pub const DST_COMPLEX: u32 = 0;
+pub const DST_TEXT: u32 = 1;
+pub const DST_PREFIXTEXT: u32 = 2;
+pub const DST_ICON: u32 = 3;
+pub const DST_BITMAP: u32 = 4;
+pub const DSS_NORMAL: u32 = 0;
+pub const DSS_UNION: u32 = 16;
+pub const DSS_DISABLED: u32 = 32;
+pub const DSS_DEFAULT: u32 = 64;
+pub const DSS_MONO: u32 = 128;
+pub const DSS_HIDEPREFIX: u32 = 512;
+pub const DSS_PREFIXONLY: u32 = 1024;
+pub const DSS_RIGHT: u32 = 32768;
+pub const DT_BOTTOM: u32 = 8;
+pub const DT_CALCRECT: u32 = 1024;
+pub const DT_CENTER: u32 = 1;
+pub const DT_EDITCONTROL: u32 = 8192;
+pub const DT_END_ELLIPSIS: u32 = 32768;
+pub const DT_PATH_ELLIPSIS: u32 = 16384;
+pub const DT_WORD_ELLIPSIS: u32 = 262144;
+pub const DT_EXPANDTABS: u32 = 64;
+pub const DT_EXTERNALLEADING: u32 = 512;
+pub const DT_LEFT: u32 = 0;
+pub const DT_MODIFYSTRING: u32 = 65536;
+pub const DT_NOCLIP: u32 = 256;
+pub const DT_NOPREFIX: u32 = 2048;
+pub const DT_RIGHT: u32 = 2;
+pub const DT_RTLREADING: u32 = 131072;
+pub const DT_SINGLELINE: u32 = 32;
+pub const DT_TABSTOP: u32 = 128;
+pub const DT_TOP: u32 = 0;
+pub const DT_VCENTER: u32 = 4;
+pub const DT_WORDBREAK: u32 = 16;
+pub const DT_INTERNAL: u32 = 4096;
+pub const DT_NOFULLWIDTHCHARBREAK: u32 = 524288;
+pub const DT_HIDEPREFIX: u32 = 1048576;
+pub const DT_PREFIXONLY: u32 = 2097152;
+pub const WB_ISDELIMITER: u32 = 2;
+pub const WB_LEFT: u32 = 0;
+pub const WB_RIGHT: u32 = 1;
+pub const SB_HORZ: u32 = 0;
+pub const SB_VERT: u32 = 1;
+pub const SB_CTL: u32 = 2;
+pub const SB_BOTH: u32 = 3;
+pub const ESB_DISABLE_BOTH: u32 = 3;
+pub const ESB_DISABLE_DOWN: u32 = 2;
+pub const ESB_DISABLE_LEFT: u32 = 1;
+pub const ESB_DISABLE_LTUP: u32 = 1;
+pub const ESB_DISABLE_RIGHT: u32 = 2;
+pub const ESB_DISABLE_RTDN: u32 = 2;
+pub const ESB_DISABLE_UP: u32 = 1;
+pub const ESB_ENABLE_BOTH: u32 = 0;
+pub const SB_LINEUP: u32 = 0;
+pub const SB_LINEDOWN: u32 = 1;
+pub const SB_LINELEFT: u32 = 0;
+pub const SB_LINERIGHT: u32 = 1;
+pub const SB_PAGEUP: u32 = 2;
+pub const SB_PAGEDOWN: u32 = 3;
+pub const SB_PAGELEFT: u32 = 2;
+pub const SB_PAGERIGHT: u32 = 3;
+pub const SB_THUMBPOSITION: u32 = 4;
+pub const SB_THUMBTRACK: u32 = 5;
+pub const SB_ENDSCROLL: u32 = 8;
+pub const SB_LEFT: u32 = 6;
+pub const SB_RIGHT: u32 = 7;
+pub const SB_BOTTOM: u32 = 7;
+pub const SB_TOP: u32 = 6;
+pub const DIFFERENCE: u32 = 11;
+pub const EWX_FORCE: u32 = 4;
+pub const EWX_LOGOFF: u32 = 0;
+pub const EWX_POWEROFF: u32 = 8;
+pub const EWX_REBOOT: u32 = 2;
+pub const EWX_SHUTDOWN: u32 = 1;
+pub const EWX_FORCEIFHUNG: u32 = 16;
+pub const CS_BYTEALIGNCLIENT: u32 = 4096;
+pub const CS_BYTEALIGNWINDOW: u32 = 8192;
+pub const CS_KEYCVTWINDOW: u32 = 4;
+pub const CS_NOKEYCVT: u32 = 256;
+pub const CS_CLASSDC: u32 = 64;
+pub const CS_DBLCLKS: u32 = 8;
+pub const CS_GLOBALCLASS: u32 = 16384;
+pub const CS_HREDRAW: u32 = 2;
+pub const CS_NOCLOSE: u32 = 512;
+pub const CS_OWNDC: u32 = 32;
+pub const CS_PARENTDC: u32 = 128;
+pub const CS_SAVEBITS: u32 = 2048;
+pub const CS_VREDRAW: u32 = 1;
+pub const CS_IME: u32 = 65536;
+pub const CS_DROPSHADOW: u32 = 131072;
+pub const GCW_ATOM: i32 = -32;
+pub const GCL_CBCLSEXTRA: i32 = -20;
+pub const GCL_CBWNDEXTRA: i32 = -18;
+pub const GCL_HBRBACKGROUND: i32 = -10;
+pub const GCL_HCURSOR: i32 = -12;
+pub const GCL_HICON: i32 = -14;
+pub const GCL_HICONSM: i32 = -34;
+pub const GCL_HMODULE: i32 = -16;
+pub const GCL_MENUNAME: i32 = -8;
+pub const GCL_STYLE: i32 = -26;
+pub const GCL_WNDPROC: i32 = -24;
+pub const GCLP_HBRBACKGROUND: i32 = -10;
+pub const GCLP_HCURSOR: i32 = -12;
+pub const GCLP_HICON: i32 = -14;
+pub const GCLP_HICONSM: i32 = -34;
+pub const GCLP_HMODULE: i32 = -16;
+pub const GCLP_MENUNAME: i32 = -8;
+pub const GCLP_WNDPROC: i32 = -24;
+pub const MIIM_STATE: u32 = 1;
+pub const MIIM_ID: u32 = 2;
+pub const MIIM_SUBMENU: u32 = 4;
+pub const MIIM_CHECKMARKS: u32 = 8;
+pub const MIIM_TYPE: u32 = 16;
+pub const MIIM_DATA: u32 = 32;
+pub const MIIM_STRING: u32 = 64;
+pub const MIIM_BITMAP: u32 = 128;
+pub const MIIM_FTYPE: u32 = 256;
+pub const MIM_MAXHEIGHT: u32 = 1;
+pub const MIM_BACKGROUND: u32 = 2;
+pub const MIM_HELPID: u32 = 4;
+pub const MIM_MENUDATA: u32 = 8;
+pub const MIM_STYLE: u32 = 16;
+pub const MIM_APPLYTOSUBMENUS: u32 = 2147483648;
+pub const MFT_BITMAP: u32 = 4;
+pub const MFT_MENUBARBREAK: u32 = 32;
+pub const MFT_MENUBREAK: u32 = 64;
+pub const MFT_OWNERDRAW: u32 = 256;
+pub const MFT_RADIOCHECK: u32 = 512;
+pub const MFT_RIGHTJUSTIFY: u32 = 16384;
+pub const MFT_SEPARATOR: u32 = 2048;
+pub const MFT_RIGHTORDER: u32 = 8192;
+pub const MFT_STRING: u32 = 0;
+pub const MFS_CHECKED: u32 = 8;
+pub const MFS_DEFAULT: u32 = 4096;
+pub const MFS_DISABLED: u32 = 3;
+pub const MFS_ENABLED: u32 = 0;
+pub const MFS_GRAYED: u32 = 3;
+pub const MFS_HILITE: u32 = 128;
+pub const MFS_UNCHECKED: u32 = 0;
+pub const MFS_UNHILITE: u32 = 0;
+pub const MNS_NOCHECK: u32 = 2147483648;
+pub const MNS_MODELESS: u32 = 1073741824;
+pub const MNS_DRAGDROP: u32 = 536870912;
+pub const MNS_AUTODISMISS: u32 = 268435456;
+pub const MNS_NOTIFYBYPOS: u32 = 134217728;
+pub const MNS_CHECKORBMP: u32 = 67108864;
+pub const GW_HWNDNEXT: u32 = 2;
+pub const GW_HWNDPREV: u32 = 3;
+pub const GW_CHILD: u32 = 5;
+pub const GW_HWNDFIRST: u32 = 0;
+pub const GW_HWNDLAST: u32 = 1;
+pub const GW_OWNER: u32 = 4;
+pub const GW_ENABLEDPOPUP: u32 = 6;
+pub const SW_HIDE: u32 = 0;
+pub const SW_NORMAL: u32 = 1;
+pub const SW_SHOWNORMAL: u32 = 1;
+pub const SW_SHOWMINIMIZED: u32 = 2;
+pub const SW_MAXIMIZE: u32 = 3;
+pub const SW_SHOWMAXIMIZED: u32 = 3;
+pub const SW_SHOWNOACTIVATE: u32 = 4;
+pub const SW_SHOW: u32 = 5;
+pub const SW_MINIMIZE: u32 = 6;
+pub const SW_SHOWMINNOACTIVE: u32 = 7;
+pub const SW_SHOWNA: u32 = 8;
+pub const SW_RESTORE: u32 = 9;
+pub const SW_SHOWDEFAULT: u32 = 10;
+pub const SW_FORCEMINIMIZE: u32 = 11;
+pub const SW_MAX: u32 = 11;
+pub const MB_USERICON: u32 = 128;
+pub const MB_ICONASTERISK: u32 = 64;
+pub const MB_ICONEXCLAMATION: u32 = 48;
+pub const MB_ICONWARNING: u32 = 48;
+pub const MB_ICONERROR: u32 = 16;
+pub const MB_ICONHAND: u32 = 16;
+pub const MB_ICONQUESTION: u32 = 32;
+pub const MB_OK: u32 = 0;
+pub const MB_ABORTRETRYIGNORE: u32 = 2;
+pub const MB_APPLMODAL: u32 = 0;
+pub const MB_DEFAULT_DESKTOP_ONLY: u32 = 131072;
+pub const MB_HELP: u32 = 16384;
+pub const MB_RIGHT: u32 = 524288;
+pub const MB_RTLREADING: u32 = 1048576;
+pub const MB_TOPMOST: u32 = 262144;
+pub const MB_DEFBUTTON1: u32 = 0;
+pub const MB_DEFBUTTON2: u32 = 256;
+pub const MB_DEFBUTTON3: u32 = 512;
+pub const MB_DEFBUTTON4: u32 = 768;
+pub const MB_ICONINFORMATION: u32 = 64;
+pub const MB_ICONSTOP: u32 = 16;
+pub const MB_OKCANCEL: u32 = 1;
+pub const MB_RETRYCANCEL: u32 = 5;
+pub const MB_SERVICE_NOTIFICATION: u32 = 2097152;
+pub const MB_SERVICE_NOTIFICATION_NT3X: u32 = 262144;
+pub const MB_SETFOREGROUND: u32 = 65536;
+pub const MB_SYSTEMMODAL: u32 = 4096;
+pub const MB_TASKMODAL: u32 = 8192;
+pub const MB_YESNO: u32 = 4;
+pub const MB_YESNOCANCEL: u32 = 3;
+pub const MB_ICONMASK: u32 = 240;
+pub const MB_DEFMASK: u32 = 3840;
+pub const MB_MODEMASK: u32 = 12288;
+pub const MB_MISCMASK: u32 = 49152;
+pub const MB_NOFOCUS: u32 = 32768;
+pub const MB_TYPEMASK: u32 = 15;
+pub const MB_CANCELTRYCONTINUE: u32 = 6;
+pub const IDOK: u32 = 1;
+pub const IDCANCEL: u32 = 2;
+pub const IDABORT: u32 = 3;
+pub const IDRETRY: u32 = 4;
+pub const IDIGNORE: u32 = 5;
+pub const IDYES: u32 = 6;
+pub const IDNO: u32 = 7;
+pub const IDCLOSE: u32 = 8;
+pub const IDHELP: u32 = 9;
+pub const IDTRYAGAIN: u32 = 10;
+pub const IDCONTINUE: u32 = 11;
+pub const IDTIMEOUT: u32 = 32000;
+pub const GWL_EXSTYLE: i32 = -20;
+pub const GWL_STYLE: i32 = -16;
+pub const GWL_WNDPROC: i32 = -4;
+pub const GWLP_WNDPROC: i32 = -4;
+pub const GWL_HINSTANCE: i32 = -6;
+pub const GWLP_HINSTANCE: i32 = -6;
+pub const GWL_HWNDPARENT: i32 = -8;
+pub const GWLP_HWNDPARENT: i32 = -8;
+pub const GWL_ID: i32 = -12;
+pub const GWLP_ID: i32 = -12;
+pub const GWL_USERDATA: i32 = -21;
+pub const GWLP_USERDATA: i32 = -21;
+pub const DWLP_MSGRESULT: u32 = 0;
+pub const QS_KEY: u32 = 1;
+pub const QS_MOUSEMOVE: u32 = 2;
+pub const QS_MOUSEBUTTON: u32 = 4;
+pub const QS_POSTMESSAGE: u32 = 8;
+pub const QS_TIMER: u32 = 16;
+pub const QS_PAINT: u32 = 32;
+pub const QS_SENDMESSAGE: u32 = 64;
+pub const QS_HOTKEY: u32 = 128;
+pub const QS_ALLPOSTMESSAGE: u32 = 256;
+pub const QS_RAWINPUT: u32 = 1024;
+pub const QS_MOUSE: u32 = 6;
+pub const QS_INPUT: u32 = 1031;
+pub const QS_ALLEVENTS: u32 = 1215;
+pub const QS_ALLINPUT: u32 = 1279;
+pub const USER_TIMER_MAXIMUM: u32 = 2147483647;
+pub const USER_TIMER_MINIMUM: u32 = 10;
+pub const MWMO_WAITALL: u32 = 1;
+pub const MWMO_ALERTABLE: u32 = 2;
+pub const MWMO_INPUTAVAILABLE: u32 = 4;
+pub const COLOR_SCROLLBAR: u32 = 0;
+pub const COLOR_BACKGROUND: u32 = 1;
+pub const COLOR_DESKTOP: u32 = 1;
+pub const COLOR_ACTIVECAPTION: u32 = 2;
+pub const COLOR_INACTIVECAPTION: u32 = 3;
+pub const COLOR_MENU: u32 = 4;
+pub const COLOR_WINDOW: u32 = 5;
+pub const COLOR_WINDOWFRAME: u32 = 6;
+pub const COLOR_MENUTEXT: u32 = 7;
+pub const COLOR_WINDOWTEXT: u32 = 8;
+pub const COLOR_CAPTIONTEXT: u32 = 9;
+pub const COLOR_ACTIVEBORDER: u32 = 10;
+pub const COLOR_INACTIVEBORDER: u32 = 11;
+pub const COLOR_APPWORKSPACE: u32 = 12;
+pub const COLOR_HIGHLIGHT: u32 = 13;
+pub const COLOR_HIGHLIGHTTEXT: u32 = 14;
+pub const COLOR_BTNFACE: u32 = 15;
+pub const COLOR_3DFACE: u32 = 15;
+pub const COLOR_BTNSHADOW: u32 = 16;
+pub const COLOR_3DSHADOW: u32 = 16;
+pub const COLOR_GRAYTEXT: u32 = 17;
+pub const COLOR_BTNTEXT: u32 = 18;
+pub const COLOR_INACTIVECAPTIONTEXT: u32 = 19;
+pub const COLOR_BTNHIGHLIGHT: u32 = 20;
+pub const COLOR_3DHIGHLIGHT: u32 = 20;
+pub const COLOR_3DHILIGHT: u32 = 20;
+pub const COLOR_BTNHILIGHT: u32 = 20;
+pub const COLOR_3DDKSHADOW: u32 = 21;
+pub const COLOR_3DLIGHT: u32 = 22;
+pub const COLOR_INFOTEXT: u32 = 23;
+pub const COLOR_INFOBK: u32 = 24;
+pub const COLOR_HOTLIGHT: u32 = 26;
+pub const COLOR_GRADIENTACTIVECAPTION: u32 = 27;
+pub const COLOR_GRADIENTINACTIVECAPTION: u32 = 28;
+pub const COLOR_MENUHILIGHT: u32 = 29;
+pub const COLOR_MENUBAR: u32 = 30;
+pub const CTLCOLOR_MSGBOX: u32 = 0;
+pub const CTLCOLOR_EDIT: u32 = 1;
+pub const CTLCOLOR_LISTBOX: u32 = 2;
+pub const CTLCOLOR_BTN: u32 = 3;
+pub const CTLCOLOR_DLG: u32 = 4;
+pub const CTLCOLOR_SCROLLBAR: u32 = 5;
+pub const CTLCOLOR_STATIC: u32 = 6;
+pub const CTLCOLOR_MAX: u32 = 7;
+pub const SM_CXSCREEN: u32 = 0;
+pub const SM_CYSCREEN: u32 = 1;
+pub const SM_CXVSCROLL: u32 = 2;
+pub const SM_CYHSCROLL: u32 = 3;
+pub const SM_CYCAPTION: u32 = 4;
+pub const SM_CXBORDER: u32 = 5;
+pub const SM_CYBORDER: u32 = 6;
+pub const SM_CXDLGFRAME: u32 = 7;
+pub const SM_CXFIXEDFRAME: u32 = 7;
+pub const SM_CYDLGFRAME: u32 = 8;
+pub const SM_CYFIXEDFRAME: u32 = 8;
+pub const SM_CYVTHUMB: u32 = 9;
+pub const SM_CXHTHUMB: u32 = 10;
+pub const SM_CXICON: u32 = 11;
+pub const SM_CYICON: u32 = 12;
+pub const SM_CXCURSOR: u32 = 13;
+pub const SM_CYCURSOR: u32 = 14;
+pub const SM_CYMENU: u32 = 15;
+pub const SM_CXFULLSCREEN: u32 = 16;
+pub const SM_CYFULLSCREEN: u32 = 17;
+pub const SM_CYKANJIWINDOW: u32 = 18;
+pub const SM_MOUSEPRESENT: u32 = 19;
+pub const SM_CYVSCROLL: u32 = 20;
+pub const SM_CXHSCROLL: u32 = 21;
+pub const SM_DEBUG: u32 = 22;
+pub const SM_SWAPBUTTON: u32 = 23;
+pub const SM_RESERVED1: u32 = 24;
+pub const SM_RESERVED2: u32 = 25;
+pub const SM_RESERVED3: u32 = 26;
+pub const SM_RESERVED4: u32 = 27;
+pub const SM_CXMIN: u32 = 28;
+pub const SM_CYMIN: u32 = 29;
+pub const SM_CXSIZE: u32 = 30;
+pub const SM_CYSIZE: u32 = 31;
+pub const SM_CXSIZEFRAME: u32 = 32;
+pub const SM_CXFRAME: u32 = 32;
+pub const SM_CYSIZEFRAME: u32 = 33;
+pub const SM_CYFRAME: u32 = 33;
+pub const SM_CXMINTRACK: u32 = 34;
+pub const SM_CYMINTRACK: u32 = 35;
+pub const SM_CXDOUBLECLK: u32 = 36;
+pub const SM_CYDOUBLECLK: u32 = 37;
+pub const SM_CXICONSPACING: u32 = 38;
+pub const SM_CYICONSPACING: u32 = 39;
+pub const SM_MENUDROPALIGNMENT: u32 = 40;
+pub const SM_PENWINDOWS: u32 = 41;
+pub const SM_DBCSENABLED: u32 = 42;
+pub const SM_CMOUSEBUTTONS: u32 = 43;
+pub const SM_SECURE: u32 = 44;
+pub const SM_CXEDGE: u32 = 45;
+pub const SM_CYEDGE: u32 = 46;
+pub const SM_CXMINSPACING: u32 = 47;
+pub const SM_CYMINSPACING: u32 = 48;
+pub const SM_CXSMICON: u32 = 49;
+pub const SM_CYSMICON: u32 = 50;
+pub const SM_CYSMCAPTION: u32 = 51;
+pub const SM_CXSMSIZE: u32 = 52;
+pub const SM_CYSMSIZE: u32 = 53;
+pub const SM_CXMENUSIZE: u32 = 54;
+pub const SM_CYMENUSIZE: u32 = 55;
+pub const SM_ARRANGE: u32 = 56;
+pub const SM_CXMINIMIZED: u32 = 57;
+pub const SM_CYMINIMIZED: u32 = 58;
+pub const SM_CXMAXTRACK: u32 = 59;
+pub const SM_CYMAXTRACK: u32 = 60;
+pub const SM_CXMAXIMIZED: u32 = 61;
+pub const SM_CYMAXIMIZED: u32 = 62;
+pub const SM_NETWORK: u32 = 63;
+pub const SM_CLEANBOOT: u32 = 67;
+pub const SM_CXDRAG: u32 = 68;
+pub const SM_CYDRAG: u32 = 69;
+pub const SM_SHOWSOUNDS: u32 = 70;
+pub const SM_CXMENUCHECK: u32 = 71;
+pub const SM_CYMENUCHECK: u32 = 72;
+pub const SM_SLOWMACHINE: u32 = 73;
+pub const SM_MIDEASTENABLED: u32 = 74;
+pub const SM_MOUSEWHEELPRESENT: u32 = 75;
+pub const SM_XVIRTUALSCREEN: u32 = 76;
+pub const SM_YVIRTUALSCREEN: u32 = 77;
+pub const SM_CXVIRTUALSCREEN: u32 = 78;
+pub const SM_CYVIRTUALSCREEN: u32 = 79;
+pub const SM_CMONITORS: u32 = 80;
+pub const SM_SAMEDISPLAYFORMAT: u32 = 81;
+pub const SM_IMMENABLED: u32 = 82;
+pub const SM_CXFOCUSBORDER: u32 = 83;
+pub const SM_CYFOCUSBORDER: u32 = 84;
+pub const SM_TABLETPC: u32 = 86;
+pub const SM_MEDIACENTER: u32 = 87;
+pub const SM_STARTER: u32 = 88;
+pub const SM_SERVERR2: u32 = 89;
+pub const SM_REMOTESESSION: u32 = 4096;
+pub const SM_SHUTTINGDOWN: u32 = 8192;
+pub const SM_REMOTECONTROL: u32 = 8193;
+pub const SM_CMETRICS: u32 = 93;
+pub const ARW_BOTTOMLEFT: u32 = 0;
+pub const ARW_BOTTOMRIGHT: u32 = 1;
+pub const ARW_HIDE: u32 = 8;
+pub const ARW_TOPLEFT: u32 = 2;
+pub const ARW_TOPRIGHT: u32 = 3;
+pub const ARW_DOWN: u32 = 4;
+pub const ARW_LEFT: u32 = 0;
+pub const ARW_RIGHT: u32 = 0;
+pub const ARW_UP: u32 = 4;
+pub const UOI_FLAGS: u32 = 1;
+pub const UOI_NAME: u32 = 2;
+pub const UOI_TYPE: u32 = 3;
+pub const UOI_USER_SID: u32 = 4;
+pub const LR_DEFAULTCOLOR: u32 = 0;
+pub const LR_MONOCHROME: u32 = 1;
+pub const LR_COLOR: u32 = 2;
+pub const LR_COPYRETURNORG: u32 = 4;
+pub const LR_COPYDELETEORG: u32 = 8;
+pub const LR_LOADFROMFILE: u32 = 16;
+pub const LR_LOADTRANSPARENT: u32 = 32;
+pub const LR_DEFAULTSIZE: u32 = 64;
+pub const LR_LOADREALSIZE: u32 = 128;
+pub const LR_VGACOLOR: u32 = 128;
+pub const LR_LOADMAP3DCOLORS: u32 = 4096;
+pub const LR_CREATEDIBSECTION: u32 = 8192;
+pub const LR_COPYFROMRESOURCE: u32 = 16384;
+pub const LR_SHARED: u32 = 32768;
+pub const KEYEVENTF_EXTENDEDKEY: u32 = 1;
+pub const KEYEVENTF_KEYUP: u32 = 2;
+pub const KEYEVENTF_UNICODE: u32 = 4;
+pub const KEYEVENTF_SCANCODE: u32 = 8;
+pub const HELPINFO_MENUITEM: u32 = 2;
+pub const HELPINFO_WINDOW: u32 = 1;
+pub const MSGF_DIALOGBOX: u32 = 0;
+pub const MSGF_MESSAGEBOX: u32 = 1;
+pub const MSGF_MENU: u32 = 2;
+pub const MSGF_MOVE: u32 = 3;
+pub const MSGF_SIZE: u32 = 4;
+pub const MSGF_SCROLLBAR: u32 = 5;
+pub const MSGF_NEXTWINDOW: u32 = 6;
+pub const MSGF_MAINLOOP: u32 = 8;
+pub const MSGF_USER: u32 = 4096;
+pub const MSGF_MAX: u32 = 8;
+pub const MOUSEEVENTF_MOVE: u32 = 1;
+pub const MOUSEEVENTF_LEFTDOWN: u32 = 2;
+pub const MOUSEEVENTF_LEFTUP: u32 = 4;
+pub const MOUSEEVENTF_RIGHTDOWN: u32 = 8;
+pub const MOUSEEVENTF_RIGHTUP: u32 = 16;
+pub const MOUSEEVENTF_MIDDLEDOWN: u32 = 32;
+pub const MOUSEEVENTF_MIDDLEUP: u32 = 64;
+pub const MOUSEEVENTF_XDOWN: u32 = 128;
+pub const MOUSEEVENTF_XUP: u32 = 256;
+pub const MOUSEEVENTF_WHEEL: u32 = 2048;
+pub const MOUSEEVENTF_VIRTUALDESK: u32 = 16384;
+pub const MOUSEEVENTF_ABSOLUTE: u32 = 32768;
+pub const PM_NOREMOVE: u32 = 0;
+pub const PM_REMOVE: u32 = 1;
+pub const PM_NOYIELD: u32 = 2;
+pub const PM_QS_INPUT: u32 = 67567616;
+pub const PM_QS_POSTMESSAGE: u32 = 9961472;
+pub const PM_QS_PAINT: u32 = 2097152;
+pub const PM_QS_SENDMESSAGE: u32 = 4194304;
+pub const RDW_ERASE: u32 = 4;
+pub const RDW_FRAME: u32 = 1024;
+pub const RDW_INTERNALPAINT: u32 = 2;
+pub const RDW_INVALIDATE: u32 = 1;
+pub const RDW_NOERASE: u32 = 32;
+pub const RDW_NOFRAME: u32 = 2048;
+pub const RDW_NOINTERNALPAINT: u32 = 16;
+pub const RDW_VALIDATE: u32 = 8;
+pub const RDW_ERASENOW: u32 = 512;
+pub const RDW_UPDATENOW: u32 = 256;
+pub const RDW_ALLCHILDREN: u32 = 128;
+pub const RDW_NOCHILDREN: u32 = 64;
+pub const SMTO_ABORTIFHUNG: u32 = 2;
+pub const SMTO_BLOCK: u32 = 1;
+pub const SMTO_NORMAL: u32 = 0;
+pub const SMTO_NOTIMEOUTIFNOTHUNG: u32 = 8;
+pub const SIF_ALL: u32 = 23;
+pub const SIF_PAGE: u32 = 2;
+pub const SIF_POS: u32 = 4;
+pub const SIF_RANGE: u32 = 1;
+pub const SIF_DISABLENOSCROLL: u32 = 8;
+pub const SIF_TRACKPOS: u32 = 16;
+pub const SIF_THEMED: u32 = 128;
+pub const SWP_DRAWFRAME: u32 = 32;
+pub const SWP_FRAMECHANGED: u32 = 32;
+pub const SWP_HIDEWINDOW: u32 = 128;
+pub const SWP_NOACTIVATE: u32 = 16;
+pub const SWP_NOCOPYBITS: u32 = 256;
+pub const SWP_NOMOVE: u32 = 2;
+pub const SWP_NOSIZE: u32 = 1;
+pub const SWP_NOREDRAW: u32 = 8;
+pub const SWP_NOZORDER: u32 = 4;
+pub const SWP_SHOWWINDOW: u32 = 64;
+pub const SWP_NOOWNERZORDER: u32 = 512;
+pub const SWP_NOREPOSITION: u32 = 512;
+pub const SWP_NOSENDCHANGING: u32 = 1024;
+pub const SWP_DEFERERASE: u32 = 8192;
+pub const SWP_ASYNCWINDOWPOS: u32 = 16384;
+pub const HSHELL_WINDOWCREATED: u32 = 1;
+pub const HSHELL_WINDOWDESTROYED: u32 = 2;
+pub const HSHELL_ACTIVATESHELLWINDOW: u32 = 3;
+pub const HSHELL_WINDOWACTIVATED: u32 = 4;
+pub const HSHELL_GETMINRECT: u32 = 5;
+pub const HSHELL_REDRAW: u32 = 6;
+pub const HSHELL_TASKMAN: u32 = 7;
+pub const HSHELL_LANGUAGE: u32 = 8;
+pub const HSHELL_SYSMENU: u32 = 9;
+pub const HSHELL_ENDTASK: u32 = 10;
+pub const HSHELL_ACCESSIBILITYSTATE: u32 = 11;
+pub const ACCESS_STICKYKEYS: u32 = 1;
+pub const ACCESS_FILTERKEYS: u32 = 2;
+pub const ACCESS_MOUSEKEYS: u32 = 3;
+pub const HSHELL_APPCOMMAND: u32 = 12;
+pub const HSHELL_WINDOWREPLACED: u32 = 13;
+pub const HSHELL_WINDOWREPLACING: u32 = 14;
+pub const HSHELL_HIGHBIT: u32 = 32768;
+pub const HSHELL_FLASH: u32 = 32774;
+pub const HSHELL_RUDEAPPACTIVATED: u32 = 32772;
+pub const APPCOMMAND_BROWSER_BACKWARD: u32 = 1;
+pub const APPCOMMAND_BROWSER_FORWARD: u32 = 2;
+pub const APPCOMMAND_BROWSER_REFRESH: u32 = 3;
+pub const APPCOMMAND_BROWSER_STOP: u32 = 4;
+pub const APPCOMMAND_BROWSER_SEARCH: u32 = 5;
+pub const APPCOMMAND_BROWSER_FAVORITES: u32 = 6;
+pub const APPCOMMAND_BROWSER_HOME: u32 = 7;
+pub const APPCOMMAND_VOLUME_MUTE: u32 = 8;
+pub const APPCOMMAND_VOLUME_DOWN: u32 = 9;
+pub const APPCOMMAND_VOLUME_UP: u32 = 10;
+pub const APPCOMMAND_MEDIA_NEXTTRACK: u32 = 11;
+pub const APPCOMMAND_MEDIA_PREVIOUSTRACK: u32 = 12;
+pub const APPCOMMAND_MEDIA_STOP: u32 = 13;
+pub const APPCOMMAND_MEDIA_PLAY_PAUSE: u32 = 14;
+pub const APPCOMMAND_LAUNCH_MAIL: u32 = 15;
+pub const APPCOMMAND_LAUNCH_MEDIA_SELECT: u32 = 16;
+pub const APPCOMMAND_LAUNCH_APP1: u32 = 17;
+pub const APPCOMMAND_LAUNCH_APP2: u32 = 18;
+pub const APPCOMMAND_BASS_DOWN: u32 = 19;
+pub const APPCOMMAND_BASS_BOOST: u32 = 20;
+pub const APPCOMMAND_BASS_UP: u32 = 21;
+pub const APPCOMMAND_TREBLE_DOWN: u32 = 22;
+pub const APPCOMMAND_TREBLE_UP: u32 = 23;
+pub const APPCOMMAND_MICROPHONE_VOLUME_MUTE: u32 = 24;
+pub const APPCOMMAND_MICROPHONE_VOLUME_DOWN: u32 = 25;
+pub const APPCOMMAND_MICROPHONE_VOLUME_UP: u32 = 26;
+pub const APPCOMMAND_HELP: u32 = 27;
+pub const APPCOMMAND_FIND: u32 = 28;
+pub const APPCOMMAND_NEW: u32 = 29;
+pub const APPCOMMAND_OPEN: u32 = 30;
+pub const APPCOMMAND_CLOSE: u32 = 31;
+pub const APPCOMMAND_SAVE: u32 = 32;
+pub const APPCOMMAND_PRINT: u32 = 33;
+pub const APPCOMMAND_UNDO: u32 = 34;
+pub const APPCOMMAND_REDO: u32 = 35;
+pub const APPCOMMAND_COPY: u32 = 36;
+pub const APPCOMMAND_CUT: u32 = 37;
+pub const APPCOMMAND_PASTE: u32 = 38;
+pub const APPCOMMAND_REPLY_TO_MAIL: u32 = 39;
+pub const APPCOMMAND_FORWARD_MAIL: u32 = 40;
+pub const APPCOMMAND_SEND_MAIL: u32 = 41;
+pub const APPCOMMAND_SPELL_CHECK: u32 = 42;
+pub const APPCOMMAND_DICTATE_OR_COMMAND_CONTROL_TOGGLE: u32 = 43;
+pub const APPCOMMAND_MIC_ON_OFF_TOGGLE: u32 = 44;
+pub const APPCOMMAND_CORRECTION_LIST: u32 = 45;
+pub const APPCOMMAND_MEDIA_PLAY: u32 = 46;
+pub const APPCOMMAND_MEDIA_PAUSE: u32 = 47;
+pub const APPCOMMAND_MEDIA_RECORD: u32 = 48;
+pub const APPCOMMAND_MEDIA_FAST_FORWARD: u32 = 49;
+pub const APPCOMMAND_MEDIA_REWIND: u32 = 50;
+pub const APPCOMMAND_MEDIA_CHANNEL_UP: u32 = 51;
+pub const APPCOMMAND_MEDIA_CHANNEL_DOWN: u32 = 52;
+pub const FAPPCOMMAND_MOUSE: u32 = 32768;
+pub const FAPPCOMMAND_KEY: u32 = 0;
+pub const FAPPCOMMAND_OEM: u32 = 4096;
+pub const FAPPCOMMAND_MASK: u32 = 61440;
+pub const SPI_GETBEEP: u32 = 1;
+pub const SPI_SETBEEP: u32 = 2;
+pub const SPI_GETMOUSE: u32 = 3;
+pub const SPI_SETMOUSE: u32 = 4;
+pub const SPI_GETBORDER: u32 = 5;
+pub const SPI_SETBORDER: u32 = 6;
+pub const SPI_GETKEYBOARDSPEED: u32 = 10;
+pub const SPI_SETKEYBOARDSPEED: u32 = 11;
+pub const SPI_LANGDRIVER: u32 = 12;
+pub const SPI_ICONHORIZONTALSPACING: u32 = 13;
+pub const SPI_GETSCREENSAVETIMEOUT: u32 = 14;
+pub const SPI_SETSCREENSAVETIMEOUT: u32 = 15;
+pub const SPI_GETSCREENSAVEACTIVE: u32 = 16;
+pub const SPI_SETSCREENSAVEACTIVE: u32 = 17;
+pub const SPI_GETGRIDGRANULARITY: u32 = 18;
+pub const SPI_SETGRIDGRANULARITY: u32 = 19;
+pub const SPI_SETDESKWALLPAPER: u32 = 20;
+pub const SPI_SETDESKPATTERN: u32 = 21;
+pub const SPI_GETKEYBOARDDELAY: u32 = 22;
+pub const SPI_SETKEYBOARDDELAY: u32 = 23;
+pub const SPI_ICONVERTICALSPACING: u32 = 24;
+pub const SPI_GETICONTITLEWRAP: u32 = 25;
+pub const SPI_SETICONTITLEWRAP: u32 = 26;
+pub const SPI_GETMENUDROPALIGNMENT: u32 = 27;
+pub const SPI_SETMENUDROPALIGNMENT: u32 = 28;
+pub const SPI_SETDOUBLECLKWIDTH: u32 = 29;
+pub const SPI_SETDOUBLECLKHEIGHT: u32 = 30;
+pub const SPI_GETICONTITLELOGFONT: u32 = 31;
+pub const SPI_SETDOUBLECLICKTIME: u32 = 32;
+pub const SPI_SETMOUSEBUTTONSWAP: u32 = 33;
+pub const SPI_SETICONTITLELOGFONT: u32 = 34;
+pub const SPI_GETFASTTASKSWITCH: u32 = 35;
+pub const SPI_SETFASTTASKSWITCH: u32 = 36;
+pub const SPI_SETDRAGFULLWINDOWS: u32 = 37;
+pub const SPI_GETDRAGFULLWINDOWS: u32 = 38;
+pub const SPI_GETNONCLIENTMETRICS: u32 = 41;
+pub const SPI_SETNONCLIENTMETRICS: u32 = 42;
+pub const SPI_GETMINIMIZEDMETRICS: u32 = 43;
+pub const SPI_SETMINIMIZEDMETRICS: u32 = 44;
+pub const SPI_GETICONMETRICS: u32 = 45;
+pub const SPI_SETICONMETRICS: u32 = 46;
+pub const SPI_SETWORKAREA: u32 = 47;
+pub const SPI_GETWORKAREA: u32 = 48;
+pub const SPI_SETPENWINDOWS: u32 = 49;
+pub const SPI_GETFILTERKEYS: u32 = 50;
+pub const SPI_SETFILTERKEYS: u32 = 51;
+pub const SPI_GETTOGGLEKEYS: u32 = 52;
+pub const SPI_SETTOGGLEKEYS: u32 = 53;
+pub const SPI_GETMOUSEKEYS: u32 = 54;
+pub const SPI_SETMOUSEKEYS: u32 = 55;
+pub const SPI_GETSHOWSOUNDS: u32 = 56;
+pub const SPI_SETSHOWSOUNDS: u32 = 57;
+pub const SPI_GETSTICKYKEYS: u32 = 58;
+pub const SPI_SETSTICKYKEYS: u32 = 59;
+pub const SPI_GETACCESSTIMEOUT: u32 = 60;
+pub const SPI_SETACCESSTIMEOUT: u32 = 61;
+pub const SPI_GETSERIALKEYS: u32 = 62;
+pub const SPI_SETSERIALKEYS: u32 = 63;
+pub const SPI_GETSOUNDSENTRY: u32 = 64;
+pub const SPI_SETSOUNDSENTRY: u32 = 65;
+pub const SPI_GETHIGHCONTRAST: u32 = 66;
+pub const SPI_SETHIGHCONTRAST: u32 = 67;
+pub const SPI_GETKEYBOARDPREF: u32 = 68;
+pub const SPI_SETKEYBOARDPREF: u32 = 69;
+pub const SPI_GETSCREENREADER: u32 = 70;
+pub const SPI_SETSCREENREADER: u32 = 71;
+pub const SPI_GETANIMATION: u32 = 72;
+pub const SPI_SETANIMATION: u32 = 73;
+pub const SPI_GETFONTSMOOTHING: u32 = 74;
+pub const SPI_SETFONTSMOOTHING: u32 = 75;
+pub const SPI_SETDRAGWIDTH: u32 = 76;
+pub const SPI_SETDRAGHEIGHT: u32 = 77;
+pub const SPI_SETHANDHELD: u32 = 78;
+pub const SPI_GETLOWPOWERTIMEOUT: u32 = 79;
+pub const SPI_GETPOWEROFFTIMEOUT: u32 = 80;
+pub const SPI_SETLOWPOWERTIMEOUT: u32 = 81;
+pub const SPI_SETPOWEROFFTIMEOUT: u32 = 82;
+pub const SPI_GETLOWPOWERACTIVE: u32 = 83;
+pub const SPI_GETPOWEROFFACTIVE: u32 = 84;
+pub const SPI_SETLOWPOWERACTIVE: u32 = 85;
+pub const SPI_SETPOWEROFFACTIVE: u32 = 86;
+pub const SPI_SETCURSORS: u32 = 87;
+pub const SPI_SETICONS: u32 = 88;
+pub const SPI_GETDEFAULTINPUTLANG: u32 = 89;
+pub const SPI_SETDEFAULTINPUTLANG: u32 = 90;
+pub const SPI_SETLANGTOGGLE: u32 = 91;
+pub const SPI_GETWINDOWSEXTENSION: u32 = 92;
+pub const SPI_SETMOUSETRAILS: u32 = 93;
+pub const SPI_GETMOUSETRAILS: u32 = 94;
+pub const SPI_GETSNAPTODEFBUTTON: u32 = 95;
+pub const SPI_SETSNAPTODEFBUTTON: u32 = 96;
+pub const SPI_SCREENSAVERRUNNING: u32 = 97;
+pub const SPI_SETSCREENSAVERRUNNING: u32 = 97;
+pub const SPI_GETMOUSEHOVERWIDTH: u32 = 98;
+pub const SPI_SETMOUSEHOVERWIDTH: u32 = 99;
+pub const SPI_GETMOUSEHOVERHEIGHT: u32 = 100;
+pub const SPI_SETMOUSEHOVERHEIGHT: u32 = 101;
+pub const SPI_GETMOUSEHOVERTIME: u32 = 102;
+pub const SPI_SETMOUSEHOVERTIME: u32 = 103;
+pub const SPI_GETWHEELSCROLLLINES: u32 = 104;
+pub const SPI_SETWHEELSCROLLLINES: u32 = 105;
+pub const SPI_GETMENUSHOWDELAY: u32 = 106;
+pub const SPI_SETMENUSHOWDELAY: u32 = 107;
+pub const SPI_GETSHOWIMEUI: u32 = 110;
+pub const SPI_SETSHOWIMEUI: u32 = 111;
+pub const SPI_GETMOUSESPEED: u32 = 112;
+pub const SPI_SETMOUSESPEED: u32 = 113;
+pub const SPI_GETSCREENSAVERRUNNING: u32 = 114;
+pub const SPI_GETDESKWALLPAPER: u32 = 115;
+pub const SPI_GETWINARRANGING: u32 = 130;
+pub const SPI_SETWINARRANGING: u32 = 131;
+pub const SPI_GETDRAGFROMMAXIMIZE: u32 = 140;
+pub const SPI_SETDRAGFROMMAXIMIZE: u32 = 141;
+pub const SPI_GETDOCKMOVING: u32 = 144;
+pub const SPI_SETDOCKMOVING: u32 = 145;
+pub const SPI_GETACTIVEWINDOWTRACKING: u32 = 4096;
+pub const SPI_SETACTIVEWINDOWTRACKING: u32 = 4097;
+pub const SPI_GETMENUANIMATION: u32 = 4098;
+pub const SPI_SETMENUANIMATION: u32 = 4099;
+pub const SPI_GETCOMBOBOXANIMATION: u32 = 4100;
+pub const SPI_SETCOMBOBOXANIMATION: u32 = 4101;
+pub const SPI_GETLISTBOXSMOOTHSCROLLING: u32 = 4102;
+pub const SPI_SETLISTBOXSMOOTHSCROLLING: u32 = 4103;
+pub const SPI_GETGRADIENTCAPTIONS: u32 = 4104;
+pub const SPI_SETGRADIENTCAPTIONS: u32 = 4105;
+pub const SPI_GETKEYBOARDCUES: u32 = 4106;
+pub const SPI_SETKEYBOARDCUES: u32 = 4107;
+pub const SPI_GETMENUUNDERLINES: u32 = 4106;
+pub const SPI_SETMENUUNDERLINES: u32 = 4107;
+pub const SPI_GETACTIVEWNDTRKZORDER: u32 = 4108;
+pub const SPI_SETACTIVEWNDTRKZORDER: u32 = 4109;
+pub const SPI_GETHOTTRACKING: u32 = 4110;
+pub const SPI_SETHOTTRACKING: u32 = 4111;
+pub const SPI_GETMENUFADE: u32 = 4114;
+pub const SPI_SETMENUFADE: u32 = 4115;
+pub const SPI_GETSELECTIONFADE: u32 = 4116;
+pub const SPI_SETSELECTIONFADE: u32 = 4117;
+pub const SPI_GETTOOLTIPANIMATION: u32 = 4118;
+pub const SPI_SETTOOLTIPANIMATION: u32 = 4119;
+pub const SPI_GETTOOLTIPFADE: u32 = 4120;
+pub const SPI_SETTOOLTIPFADE: u32 = 4121;
+pub const SPI_GETCURSORSHADOW: u32 = 4122;
+pub const SPI_SETCURSORSHADOW: u32 = 4123;
+pub const SPI_GETMOUSESONAR: u32 = 4124;
+pub const SPI_SETMOUSESONAR: u32 = 4125;
+pub const SPI_GETMOUSECLICKLOCK: u32 = 4126;
+pub const SPI_SETMOUSECLICKLOCK: u32 = 4127;
+pub const SPI_GETMOUSEVANISH: u32 = 4128;
+pub const SPI_SETMOUSEVANISH: u32 = 4129;
+pub const SPI_GETFLATMENU: u32 = 4130;
+pub const SPI_SETFLATMENU: u32 = 4131;
+pub const SPI_GETDROPSHADOW: u32 = 4132;
+pub const SPI_SETDROPSHADOW: u32 = 4133;
+pub const SPI_GETBLOCKSENDINPUTRESETS: u32 = 4134;
+pub const SPI_SETBLOCKSENDINPUTRESETS: u32 = 4135;
+pub const SPI_GETUIEFFECTS: u32 = 4158;
+pub const SPI_SETUIEFFECTS: u32 = 4159;
+pub const SPI_GETFOREGROUNDLOCKTIMEOUT: u32 = 8192;
+pub const SPI_SETFOREGROUNDLOCKTIMEOUT: u32 = 8193;
+pub const SPI_GETACTIVEWNDTRKTIMEOUT: u32 = 8194;
+pub const SPI_SETACTIVEWNDTRKTIMEOUT: u32 = 8195;
+pub const SPI_GETFOREGROUNDFLASHCOUNT: u32 = 8196;
+pub const SPI_SETFOREGROUNDFLASHCOUNT: u32 = 8197;
+pub const SPI_GETCARETWIDTH: u32 = 8198;
+pub const SPI_SETCARETWIDTH: u32 = 8199;
+pub const SPI_GETMOUSECLICKLOCKTIME: u32 = 8200;
+pub const SPI_SETMOUSECLICKLOCKTIME: u32 = 8201;
+pub const SPI_GETFONTSMOOTHINGTYPE: u32 = 8202;
+pub const SPI_SETFONTSMOOTHINGTYPE: u32 = 8203;
+pub const SPI_GETFONTSMOOTHINGCONTRAST: u32 = 8204;
+pub const SPI_SETFONTSMOOTHINGCONTRAST: u32 = 8205;
+pub const SPI_GETFOCUSBORDERWIDTH: u32 = 8206;
+pub const SPI_SETFOCUSBORDERWIDTH: u32 = 8207;
+pub const SPI_GETFOCUSBORDERHEIGHT: u32 = 8208;
+pub const SPI_SETFOCUSBORDERHEIGHT: u32 = 8209;
+pub const SPI_GETFONTSMOOTHINGORIENTATION: u32 = 8210;
+pub const SPI_SETFONTSMOOTHINGORIENTATION: u32 = 8211;
+pub const FE_FONTSMOOTHINGSTANDARD: u32 = 1;
+pub const FE_FONTSMOOTHINGCLEARTYPE: u32 = 2;
+pub const FE_FONTSMOOTHINGDOCKING: u32 = 32768;
+pub const FE_FONTSMOOTHINGORIENTATIONBGR: u32 = 0;
+pub const FE_FONTSMOOTHINGORIENTATIONRGB: u32 = 1;
+pub const SPIF_UPDATEINIFILE: u32 = 1;
+pub const SPIF_SENDCHANGE: u32 = 2;
+pub const SPIF_SENDWININICHANGE: u32 = 2;
+pub const UIS_SET: u32 = 1;
+pub const UIS_CLEAR: u32 = 2;
+pub const UIS_INITIALIZE: u32 = 3;
+pub const UISF_HIDEFOCUS: u32 = 1;
+pub const UISF_HIDEACCEL: u32 = 2;
+pub const UISF_ACTIVE: u32 = 4;
+pub const PBT_APMQUERYSUSPEND: u32 = 0;
+pub const PBT_APMQUERYSTANDBY: u32 = 1;
+pub const PBT_APMQUERYSUSPENDFAILED: u32 = 2;
+pub const PBT_APMQUERYSTANDBYFAILED: u32 = 3;
+pub const PBT_APMSUSPEND: u32 = 4;
+pub const PBT_APMSTANDBY: u32 = 5;
+pub const PBT_APMRESUMECRITICAL: u32 = 6;
+pub const PBT_APMRESUMESUSPEND: u32 = 7;
+pub const PBT_APMRESUMESTANDBY: u32 = 8;
+pub const PBTF_APMRESUMEFROMFAILURE: u32 = 1;
+pub const PBT_APMBATTERYLOW: u32 = 9;
+pub const PBT_APMPOWERSTATUSCHANGE: u32 = 10;
+pub const PBT_APMOEMEVENT: u32 = 11;
+pub const PBT_APMRESUMEAUTOMATIC: u32 = 18;
+pub const WM_NULL: u32 = 0;
+pub const WM_CREATE: u32 = 1;
+pub const WM_DESTROY: u32 = 2;
+pub const WM_MOVE: u32 = 3;
+pub const WM_SIZE: u32 = 5;
+pub const WM_ACTIVATE: u32 = 6;
+pub const WM_SETFOCUS: u32 = 7;
+pub const WM_KILLFOCUS: u32 = 8;
+pub const WM_ENABLE: u32 = 10;
+pub const WM_SETREDRAW: u32 = 11;
+pub const WM_SETTEXT: u32 = 12;
+pub const WM_GETTEXT: u32 = 13;
+pub const WM_GETTEXTLENGTH: u32 = 14;
+pub const WM_PAINT: u32 = 15;
+pub const WM_CLOSE: u32 = 16;
+pub const WM_QUERYENDSESSION: u32 = 17;
+pub const WM_QUIT: u32 = 18;
+pub const WM_QUERYOPEN: u32 = 19;
+pub const WM_ERASEBKGND: u32 = 20;
+pub const WM_SYSCOLORCHANGE: u32 = 21;
+pub const WM_ENDSESSION: u32 = 22;
+pub const WM_SHOWWINDOW: u32 = 24;
+pub const WM_SETTINGCHANGE: u32 = 26;
+pub const WM_WININICHANGE: u32 = 26;
+pub const WM_DEVMODECHANGE: u32 = 27;
+pub const WM_ACTIVATEAPP: u32 = 28;
+pub const WM_FONTCHANGE: u32 = 29;
+pub const WM_TIMECHANGE: u32 = 30;
+pub const WM_CANCELMODE: u32 = 31;
+pub const WM_SETCURSOR: u32 = 32;
+pub const WM_MOUSEACTIVATE: u32 = 33;
+pub const WM_CHILDACTIVATE: u32 = 34;
+pub const WM_QUEUESYNC: u32 = 35;
+pub const WM_GETMINMAXINFO: u32 = 36;
+pub const WM_PAINTICON: u32 = 38;
+pub const WM_ICONERASEBKGND: u32 = 39;
+pub const WM_NEXTDLGCTL: u32 = 40;
+pub const WM_SPOOLERSTATUS: u32 = 42;
+pub const WM_DRAWITEM: u32 = 43;
+pub const WM_MEASUREITEM: u32 = 44;
+pub const WM_DELETEITEM: u32 = 45;
+pub const WM_VKEYTOITEM: u32 = 46;
+pub const WM_CHARTOITEM: u32 = 47;
+pub const WM_SETFONT: u32 = 48;
+pub const WM_GETFONT: u32 = 49;
+pub const WM_SETHOTKEY: u32 = 50;
+pub const WM_GETHOTKEY: u32 = 51;
+pub const WM_QUERYDRAGICON: u32 = 55;
+pub const WM_COMPAREITEM: u32 = 57;
+pub const WM_GETOBJECT: u32 = 61;
+pub const WM_COMPACTING: u32 = 65;
+pub const WM_COMMNOTIFY: u32 = 68;
+pub const WM_WINDOWPOSCHANGING: u32 = 70;
+pub const WM_WINDOWPOSCHANGED: u32 = 71;
+pub const WM_POWER: u32 = 72;
+pub const WM_COPYDATA: u32 = 74;
+pub const WM_CANCELJOURNAL: u32 = 75;
+pub const WM_NOTIFY: u32 = 78;
+pub const WM_INPUTLANGCHANGEREQUEST: u32 = 80;
+pub const WM_INPUTLANGCHANGE: u32 = 81;
+pub const WM_TCARD: u32 = 82;
+pub const WM_HELP: u32 = 83;
+pub const WM_USERCHANGED: u32 = 84;
+pub const WM_NOTIFYFORMAT: u32 = 85;
+pub const WM_CONTEXTMENU: u32 = 123;
+pub const WM_STYLECHANGING: u32 = 124;
+pub const WM_STYLECHANGED: u32 = 125;
+pub const WM_DISPLAYCHANGE: u32 = 126;
+pub const WM_GETICON: u32 = 127;
+pub const WM_SETICON: u32 = 128;
+pub const WM_NCCREATE: u32 = 129;
+pub const WM_NCDESTROY: u32 = 130;
+pub const WM_NCCALCSIZE: u32 = 131;
+pub const WM_NCHITTEST: u32 = 132;
+pub const WM_NCPAINT: u32 = 133;
+pub const WM_NCACTIVATE: u32 = 134;
+pub const WM_GETDLGCODE: u32 = 135;
+pub const WM_SYNCPAINT: u32 = 136;
+pub const WM_NCMOUSEMOVE: u32 = 160;
+pub const WM_NCLBUTTONDOWN: u32 = 161;
+pub const WM_NCLBUTTONUP: u32 = 162;
+pub const WM_NCLBUTTONDBLCLK: u32 = 163;
+pub const WM_NCRBUTTONDOWN: u32 = 164;
+pub const WM_NCRBUTTONUP: u32 = 165;
+pub const WM_NCRBUTTONDBLCLK: u32 = 166;
+pub const WM_NCMBUTTONDOWN: u32 = 167;
+pub const WM_NCMBUTTONUP: u32 = 168;
+pub const WM_NCMBUTTONDBLCLK: u32 = 169;
+pub const WM_NCXBUTTONDOWN: u32 = 171;
+pub const WM_NCXBUTTONUP: u32 = 172;
+pub const WM_NCXBUTTONDBLCLK: u32 = 173;
+pub const GIDC_ARRIVAL: u32 = 1;
+pub const GIDC_REMOVAL: u32 = 2;
+pub const WM_INPUT_DEVICE_CHANGE: u32 = 254;
+pub const WM_INPUT: u32 = 255;
+pub const WM_KEYFIRST: u32 = 256;
+pub const WM_KEYDOWN: u32 = 256;
+pub const WM_KEYUP: u32 = 257;
+pub const WM_CHAR: u32 = 258;
+pub const WM_DEADCHAR: u32 = 259;
+pub const WM_SYSKEYDOWN: u32 = 260;
+pub const WM_SYSKEYUP: u32 = 261;
+pub const WM_SYSCHAR: u32 = 262;
+pub const WM_SYSDEADCHAR: u32 = 263;
+pub const WM_UNICHAR: u32 = 265;
+pub const WM_KEYLAST: u32 = 265;
+pub const UNICODE_NOCHAR: u32 = 65535;
+pub const WM_IME_STARTCOMPOSITION: u32 = 269;
+pub const WM_IME_ENDCOMPOSITION: u32 = 270;
+pub const WM_IME_COMPOSITION: u32 = 271;
+pub const WM_IME_KEYLAST: u32 = 271;
+pub const WM_INITDIALOG: u32 = 272;
+pub const WM_COMMAND: u32 = 273;
+pub const WM_SYSCOMMAND: u32 = 274;
+pub const WM_TIMER: u32 = 275;
+pub const WM_HSCROLL: u32 = 276;
+pub const WM_VSCROLL: u32 = 277;
+pub const WM_INITMENU: u32 = 278;
+pub const WM_INITMENUPOPUP: u32 = 279;
+pub const WM_MENUSELECT: u32 = 287;
+pub const WM_MENUCHAR: u32 = 288;
+pub const WM_ENTERIDLE: u32 = 289;
+pub const WM_MENURBUTTONUP: u32 = 290;
+pub const WM_MENUDRAG: u32 = 291;
+pub const WM_MENUGETOBJECT: u32 = 292;
+pub const WM_UNINITMENUPOPUP: u32 = 293;
+pub const WM_MENUCOMMAND: u32 = 294;
+pub const WM_CHANGEUISTATE: u32 = 295;
+pub const WM_UPDATEUISTATE: u32 = 296;
+pub const WM_QUERYUISTATE: u32 = 297;
+pub const WM_CTLCOLORMSGBOX: u32 = 306;
+pub const WM_CTLCOLOREDIT: u32 = 307;
+pub const WM_CTLCOLORLISTBOX: u32 = 308;
+pub const WM_CTLCOLORBTN: u32 = 309;
+pub const WM_CTLCOLORDLG: u32 = 310;
+pub const WM_CTLCOLORSCROLLBAR: u32 = 311;
+pub const WM_CTLCOLORSTATIC: u32 = 312;
+pub const MN_GETHMENU: u32 = 481;
+pub const WM_MOUSEFIRST: u32 = 512;
+pub const WM_MOUSEMOVE: u32 = 512;
+pub const WM_LBUTTONDOWN: u32 = 513;
+pub const WM_LBUTTONUP: u32 = 514;
+pub const WM_LBUTTONDBLCLK: u32 = 515;
+pub const WM_RBUTTONDOWN: u32 = 516;
+pub const WM_RBUTTONUP: u32 = 517;
+pub const WM_RBUTTONDBLCLK: u32 = 518;
+pub const WM_MBUTTONDOWN: u32 = 519;
+pub const WM_MBUTTONUP: u32 = 520;
+pub const WM_MBUTTONDBLCLK: u32 = 521;
+pub const WM_MOUSEWHEEL: u32 = 522;
+pub const WM_XBUTTONDOWN: u32 = 523;
+pub const WM_XBUTTONUP: u32 = 524;
+pub const WM_XBUTTONDBLCLK: u32 = 525;
+pub const WM_MOUSELAST: u32 = 525;
+pub const WM_PARENTNOTIFY: u32 = 528;
+pub const WM_ENTERMENULOOP: u32 = 529;
+pub const WM_EXITMENULOOP: u32 = 530;
+pub const WM_NEXTMENU: u32 = 531;
+pub const WM_SIZING: u32 = 532;
+pub const WM_CAPTURECHANGED: u32 = 533;
+pub const WM_MOVING: u32 = 534;
+pub const WM_POWERBROADCAST: u32 = 536;
+pub const WM_DEVICECHANGE: u32 = 537;
+pub const WM_MDICREATE: u32 = 544;
+pub const WM_MDIDESTROY: u32 = 545;
+pub const WM_MDIACTIVATE: u32 = 546;
+pub const WM_MDIRESTORE: u32 = 547;
+pub const WM_MDINEXT: u32 = 548;
+pub const WM_MDIMAXIMIZE: u32 = 549;
+pub const WM_MDITILE: u32 = 550;
+pub const WM_MDICASCADE: u32 = 551;
+pub const WM_MDIICONARRANGE: u32 = 552;
+pub const WM_MDIGETACTIVE: u32 = 553;
+pub const WM_MDISETMENU: u32 = 560;
+pub const WM_ENTERSIZEMOVE: u32 = 561;
+pub const WM_EXITSIZEMOVE: u32 = 562;
+pub const WM_DROPFILES: u32 = 563;
+pub const WM_MDIREFRESHMENU: u32 = 564;
+pub const WM_IME_SETCONTEXT: u32 = 641;
+pub const WM_IME_NOTIFY: u32 = 642;
+pub const WM_IME_CONTROL: u32 = 643;
+pub const WM_IME_COMPOSITIONFULL: u32 = 644;
+pub const WM_IME_SELECT: u32 = 645;
+pub const WM_IME_CHAR: u32 = 646;
+pub const WM_IME_REQUEST: u32 = 648;
+pub const WM_IME_KEYDOWN: u32 = 656;
+pub const WM_IME_KEYUP: u32 = 657;
+pub const WM_NCMOUSEHOVER: u32 = 672;
+pub const WM_NCMOUSELEAVE: u32 = 674;
+pub const WM_MOUSEHOVER: u32 = 673;
+pub const WM_MOUSELEAVE: u32 = 675;
+pub const WTS_CONSOLE_CONNECT: u32 = 1;
+pub const WTS_CONSOLE_DISCONNECT: u32 = 2;
+pub const WTS_REMOTE_CONNECT: u32 = 3;
+pub const WTS_REMOTE_DISCONNECT: u32 = 4;
+pub const WTS_SESSION_LOGON: u32 = 5;
+pub const WTS_SESSION_LOGOFF: u32 = 6;
+pub const WTS_SESSION_LOCK: u32 = 7;
+pub const WTS_SESSION_UNLOCK: u32 = 8;
+pub const WTS_SESSION_REMOTE_CONTROL: u32 = 9;
+pub const WTS_SESSION_CREATE: u32 = 10;
+pub const WTS_SESSION_TERMINATE: u32 = 11;
+pub const WM_WTSSESSION_CHANGE: u32 = 689;
+pub const WM_CUT: u32 = 768;
+pub const WM_COPY: u32 = 769;
+pub const WM_PASTE: u32 = 770;
+pub const WM_CLEAR: u32 = 771;
+pub const WM_UNDO: u32 = 772;
+pub const WM_RENDERFORMAT: u32 = 773;
+pub const WM_RENDERALLFORMATS: u32 = 774;
+pub const WM_DESTROYCLIPBOARD: u32 = 775;
+pub const WM_DRAWCLIPBOARD: u32 = 776;
+pub const WM_PAINTCLIPBOARD: u32 = 777;
+pub const WM_VSCROLLCLIPBOARD: u32 = 778;
+pub const WM_SIZECLIPBOARD: u32 = 779;
+pub const WM_ASKCBFORMATNAME: u32 = 780;
+pub const WM_CHANGECBCHAIN: u32 = 781;
+pub const WM_HSCROLLCLIPBOARD: u32 = 782;
+pub const WM_PALETTEISCHANGING: u32 = 784;
+pub const WM_PALETTECHANGED: u32 = 785;
+pub const WM_QUERYNEWPALETTE: u32 = 783;
+pub const WM_HOTKEY: u32 = 786;
+pub const WM_PRINT: u32 = 791;
+pub const WM_PRINTCLIENT: u32 = 792;
+pub const WM_APPCOMMAND: u32 = 793;
+pub const WM_DWMCOMPOSITIONCHANGED: u32 = 798;
+pub const WM_DWMNCRENDERINGCHANGED: u32 = 799;
+pub const WM_DWMCOLORIZATIONCOLORCHANGED: u32 = 800;
+pub const WM_DWMWINDOWMAXIMIZEDCHANGE: u32 = 801;
+pub const WM_HANDHELDFIRST: u32 = 856;
+pub const WM_HANDHELDLAST: u32 = 863;
+pub const WM_AFXFIRST: u32 = 864;
+pub const WM_AFXLAST: u32 = 895;
+pub const WM_PENWINFIRST: u32 = 896;
+pub const WM_PENWINLAST: u32 = 911;
+pub const WM_USER: u32 = 1024;
+pub const WM_APP: u32 = 32768;
+pub const WM_GETTITLEBARINFOEX: u32 = 831;
+pub const WHEEL_DELTA: u32 = 120;
+pub const WHEEL_PAGESCROLL: u32 = 4294967295;
+pub const XBUTTON1: u32 = 1;
+pub const XBUTTON2: u32 = 2;
+pub const WM_THEMECHANGED: u32 = 794;
+pub const WM_CLIPBOARDUPDATE: u32 = 797;
+pub const BM_CLICK: u32 = 245;
+pub const BM_GETCHECK: u32 = 240;
+pub const BM_GETIMAGE: u32 = 246;
+pub const BM_GETSTATE: u32 = 242;
+pub const BM_SETCHECK: u32 = 241;
+pub const BM_SETIMAGE: u32 = 247;
+pub const BM_SETSTATE: u32 = 243;
+pub const BM_SETSTYLE: u32 = 244;
+pub const BN_CLICKED: u32 = 0;
+pub const BN_DBLCLK: u32 = 5;
+pub const BN_DISABLE: u32 = 4;
+pub const BN_DOUBLECLICKED: u32 = 5;
+pub const BN_HILITE: u32 = 2;
+pub const BN_KILLFOCUS: u32 = 7;
+pub const BN_PAINT: u32 = 1;
+pub const BN_PUSHED: u32 = 2;
+pub const BN_SETFOCUS: u32 = 6;
+pub const BN_UNHILITE: u32 = 3;
+pub const BN_UNPUSHED: u32 = 3;
+pub const CB_ADDSTRING: u32 = 323;
+pub const CB_DELETESTRING: u32 = 324;
+pub const CB_DIR: u32 = 325;
+pub const CB_FINDSTRING: u32 = 332;
+pub const CB_FINDSTRINGEXACT: u32 = 344;
+pub const CB_GETCOMBOBOXINFO: u32 = 356;
+pub const CB_GETCOUNT: u32 = 326;
+pub const CB_GETCURSEL: u32 = 327;
+pub const CB_GETDROPPEDCONTROLRECT: u32 = 338;
+pub const CB_GETDROPPEDSTATE: u32 = 343;
+pub const CB_GETDROPPEDWIDTH: u32 = 351;
+pub const CB_GETEDITSEL: u32 = 320;
+pub const CB_GETEXTENDEDUI: u32 = 342;
+pub const CB_GETHORIZONTALEXTENT: u32 = 349;
+pub const CB_GETITEMDATA: u32 = 336;
+pub const CB_GETITEMHEIGHT: u32 = 340;
+pub const CB_GETLBTEXT: u32 = 328;
+pub const CB_GETLBTEXTLEN: u32 = 329;
+pub const CB_GETLOCALE: u32 = 346;
+pub const CB_GETTOPINDEX: u32 = 347;
+pub const CB_INITSTORAGE: u32 = 353;
+pub const CB_INSERTSTRING: u32 = 330;
+pub const CB_LIMITTEXT: u32 = 321;
+pub const CB_RESETCONTENT: u32 = 331;
+pub const CB_SELECTSTRING: u32 = 333;
+pub const CB_SETCURSEL: u32 = 334;
+pub const CB_SETDROPPEDWIDTH: u32 = 352;
+pub const CB_SETEDITSEL: u32 = 322;
+pub const CB_SETEXTENDEDUI: u32 = 341;
+pub const CB_SETHORIZONTALEXTENT: u32 = 350;
+pub const CB_SETITEMDATA: u32 = 337;
+pub const CB_SETITEMHEIGHT: u32 = 339;
+pub const CB_SETLOCALE: u32 = 345;
+pub const CB_SETTOPINDEX: u32 = 348;
+pub const CB_SHOWDROPDOWN: u32 = 335;
+pub const CB_MSGMAX: u32 = 357;
+pub const CBN_CLOSEUP: u32 = 8;
+pub const CBN_DBLCLK: u32 = 2;
+pub const CBN_DROPDOWN: u32 = 7;
+pub const CBN_EDITCHANGE: u32 = 5;
+pub const CBN_EDITUPDATE: u32 = 6;
+pub const CBN_ERRSPACE: i32 = -1;
+pub const CBN_KILLFOCUS: u32 = 4;
+pub const CBN_SELCHANGE: u32 = 1;
+pub const CBN_SELENDCANCEL: u32 = 10;
+pub const CBN_SELENDOK: u32 = 9;
+pub const CBN_SETFOCUS: u32 = 3;
+pub const EM_CANUNDO: u32 = 198;
+pub const EM_CHARFROMPOS: u32 = 215;
+pub const EM_EMPTYUNDOBUFFER: u32 = 205;
+pub const EM_FMTLINES: u32 = 200;
+pub const EM_GETIMESTATUS: u32 = 217;
+pub const EM_GETFIRSTVISIBLELINE: u32 = 206;
+pub const EM_GETHANDLE: u32 = 189;
+pub const EM_GETLIMITTEXT: u32 = 213;
+pub const EM_GETLINE: u32 = 196;
+pub const EM_GETLINECOUNT: u32 = 186;
+pub const EM_GETMARGINS: u32 = 212;
+pub const EM_GETMODIFY: u32 = 184;
+pub const EM_GETPASSWORDCHAR: u32 = 210;
+pub const EM_GETRECT: u32 = 178;
+pub const EM_GETSEL: u32 = 176;
+pub const EM_GETTHUMB: u32 = 190;
+pub const EM_GETWORDBREAKPROC: u32 = 209;
+pub const EM_LIMITTEXT: u32 = 197;
+pub const EM_LINEFROMCHAR: u32 = 201;
+pub const EM_LINEINDEX: u32 = 187;
+pub const EM_LINELENGTH: u32 = 193;
+pub const EM_LINESCROLL: u32 = 182;
+pub const EM_POSFROMCHAR: u32 = 214;
+pub const EM_REPLACESEL: u32 = 194;
+pub const EM_SCROLL: u32 = 181;
+pub const EM_SCROLLCARET: u32 = 183;
+pub const EM_SETHANDLE: u32 = 188;
+pub const EM_SETIMESTATUS: u32 = 216;
+pub const EM_SETLIMITTEXT: u32 = 197;
+pub const EM_SETMARGINS: u32 = 211;
+pub const EM_SETMODIFY: u32 = 185;
+pub const EM_SETPASSWORDCHAR: u32 = 204;
+pub const EM_SETREADONLY: u32 = 207;
+pub const EM_SETRECT: u32 = 179;
+pub const EM_SETRECTNP: u32 = 180;
+pub const EM_SETSEL: u32 = 177;
+pub const EM_SETTABSTOPS: u32 = 203;
+pub const EM_SETWORDBREAKPROC: u32 = 208;
+pub const EM_UNDO: u32 = 199;
+pub const EN_CHANGE: u32 = 768;
+pub const EN_ERRSPACE: u32 = 1280;
+pub const EN_HSCROLL: u32 = 1537;
+pub const EN_KILLFOCUS: u32 = 512;
+pub const EN_MAXTEXT: u32 = 1281;
+pub const EN_SETFOCUS: u32 = 256;
+pub const EN_UPDATE: u32 = 1024;
+pub const EN_VSCROLL: u32 = 1538;
+pub const LB_ADDFILE: u32 = 406;
+pub const LB_ADDSTRING: u32 = 384;
+pub const LB_DELETESTRING: u32 = 386;
+pub const LB_DIR: u32 = 397;
+pub const LB_FINDSTRING: u32 = 399;
+pub const LB_FINDSTRINGEXACT: u32 = 418;
+pub const LB_GETANCHORINDEX: u32 = 413;
+pub const LB_GETCARETINDEX: u32 = 415;
+pub const LB_GETCOUNT: u32 = 395;
+pub const LB_GETCURSEL: u32 = 392;
+pub const LB_GETHORIZONTALEXTENT: u32 = 403;
+pub const LB_GETITEMDATA: u32 = 409;
+pub const LB_GETITEMHEIGHT: u32 = 417;
+pub const LB_GETITEMRECT: u32 = 408;
+pub const LB_GETLISTBOXINFO: u32 = 434;
+pub const LB_MSGMAX: u32 = 435;
+pub const LB_GETLOCALE: u32 = 422;
+pub const LB_GETSEL: u32 = 391;
+pub const LB_GETSELCOUNT: u32 = 400;
+pub const LB_GETSELITEMS: u32 = 401;
+pub const LB_GETTEXT: u32 = 393;
+pub const LB_GETTEXTLEN: u32 = 394;
+pub const LB_GETTOPINDEX: u32 = 398;
+pub const LB_INITSTORAGE: u32 = 424;
+pub const LB_INSERTSTRING: u32 = 385;
+pub const LB_ITEMFROMPOINT: u32 = 425;
+pub const LB_RESETCONTENT: u32 = 388;
+pub const LB_SELECTSTRING: u32 = 396;
+pub const LB_SELITEMRANGE: u32 = 411;
+pub const LB_SELITEMRANGEEX: u32 = 387;
+pub const LB_SETANCHORINDEX: u32 = 412;
+pub const LB_SETCARETINDEX: u32 = 414;
+pub const LB_SETCOLUMNWIDTH: u32 = 405;
+pub const LB_SETCOUNT: u32 = 423;
+pub const LB_SETCURSEL: u32 = 390;
+pub const LB_SETHORIZONTALEXTENT: u32 = 404;
+pub const LB_SETITEMDATA: u32 = 410;
+pub const LB_SETITEMHEIGHT: u32 = 416;
+pub const LB_SETLOCALE: u32 = 421;
+pub const LB_SETSEL: u32 = 389;
+pub const LB_SETTABSTOPS: u32 = 402;
+pub const LB_SETTOPINDEX: u32 = 407;
+pub const LBN_DBLCLK: u32 = 2;
+pub const LBN_ERRSPACE: i32 = -2;
+pub const LBN_KILLFOCUS: u32 = 5;
+pub const LBN_SELCANCEL: u32 = 3;
+pub const LBN_SELCHANGE: u32 = 1;
+pub const LBN_SETFOCUS: u32 = 4;
+pub const SBM_ENABLE_ARROWS: u32 = 228;
+pub const SBM_GETPOS: u32 = 225;
+pub const SBM_GETRANGE: u32 = 227;
+pub const SBM_SETPOS: u32 = 224;
+pub const SBM_SETRANGE: u32 = 226;
+pub const SBM_SETRANGEREDRAW: u32 = 230;
+pub const SBM_GETSCROLLINFO: u32 = 234;
+pub const SBM_SETSCROLLINFO: u32 = 233;
+pub const SBM_GETSCROLLBARINFO: u32 = 235;
+pub const STM_GETICON: u32 = 369;
+pub const STM_GETIMAGE: u32 = 371;
+pub const STM_SETICON: u32 = 368;
+pub const STM_SETIMAGE: u32 = 370;
+pub const STN_CLICKED: u32 = 0;
+pub const STN_DBLCLK: u32 = 1;
+pub const STN_DISABLE: u32 = 3;
+pub const STN_ENABLE: u32 = 2;
+pub const DM_GETDEFID: u32 = 1024;
+pub const DM_SETDEFID: u32 = 1025;
+pub const DM_REPOSITION: u32 = 1026;
+pub const PSM_PAGEINFO: u32 = 1124;
+pub const PSM_SHEETINFO: u32 = 1125;
+pub const PSI_SETACTIVE: u32 = 1;
+pub const PSI_KILLACTIVE: u32 = 2;
+pub const PSI_APPLY: u32 = 3;
+pub const PSI_RESET: u32 = 4;
+pub const PSI_HASHELP: u32 = 5;
+pub const PSI_HELP: u32 = 6;
+pub const PSI_CHANGED: u32 = 1;
+pub const PSI_GUISTART: u32 = 2;
+pub const PSI_REBOOT: u32 = 3;
+pub const PSI_GETSIBLINGS: u32 = 4;
+pub const DCX_WINDOW: u32 = 1;
+pub const DCX_CACHE: u32 = 2;
+pub const DCX_PARENTCLIP: u32 = 32;
+pub const DCX_CLIPSIBLINGS: u32 = 16;
+pub const DCX_CLIPCHILDREN: u32 = 8;
+pub const DCX_NORESETATTRS: u32 = 4;
+pub const DCX_INTERSECTUPDATE: u32 = 512;
+pub const DCX_LOCKWINDOWUPDATE: u32 = 1024;
+pub const DCX_EXCLUDERGN: u32 = 64;
+pub const DCX_INTERSECTRGN: u32 = 128;
+pub const DCX_VALIDATE: u32 = 2097152;
+pub const DCX_EXCLUDEUPDATE: u32 = 256;
+pub const GMDI_GOINTOPOPUPS: u32 = 2;
+pub const GMDI_USEDISABLED: u32 = 1;
+pub const FKF_AVAILABLE: u32 = 2;
+pub const FKF_CLICKON: u32 = 64;
+pub const FKF_FILTERKEYSON: u32 = 1;
+pub const FKF_HOTKEYACTIVE: u32 = 4;
+pub const FKF_HOTKEYSOUND: u32 = 16;
+pub const FKF_CONFIRMHOTKEY: u32 = 8;
+pub const FKF_INDICATOR: u32 = 32;
+pub const HCF_HIGHCONTRASTON: u32 = 1;
+pub const HCF_AVAILABLE: u32 = 2;
+pub const HCF_HOTKEYACTIVE: u32 = 4;
+pub const HCF_CONFIRMHOTKEY: u32 = 8;
+pub const HCF_HOTKEYSOUND: u32 = 16;
+pub const HCF_INDICATOR: u32 = 32;
+pub const HCF_HOTKEYAVAILABLE: u32 = 64;
+pub const MKF_MOUSEKEYSON: u32 = 1;
+pub const MKF_AVAILABLE: u32 = 2;
+pub const MKF_HOTKEYACTIVE: u32 = 4;
+pub const MKF_CONFIRMHOTKEY: u32 = 8;
+pub const MKF_HOTKEYSOUND: u32 = 16;
+pub const MKF_INDICATOR: u32 = 32;
+pub const MKF_MODIFIERS: u32 = 64;
+pub const MKF_REPLACENUMBERS: u32 = 128;
+pub const MKF_LEFTBUTTONDOWN: u32 = 16777216;
+pub const MKF_RIGHTBUTTONDOWN: u32 = 33554432;
+pub const MKF_LEFTBUTTONSEL: u32 = 268435456;
+pub const MKF_RIGHTBUTTONSEL: u32 = 536870912;
+pub const MKF_MOUSEMODE: u32 = 2147483648;
+pub const SERKF_ACTIVE: u32 = 8;
+pub const SERKF_AVAILABLE: u32 = 2;
+pub const SERKF_INDICATOR: u32 = 4;
+pub const SERKF_SERIALKEYSON: u32 = 1;
+pub const SSF_AVAILABLE: u32 = 2;
+pub const SSF_SOUNDSENTRYON: u32 = 1;
+pub const SSTF_BORDER: u32 = 2;
+pub const SSTF_CHARS: u32 = 1;
+pub const SSTF_DISPLAY: u32 = 3;
+pub const SSTF_NONE: u32 = 0;
+pub const SSGF_DISPLAY: u32 = 3;
+pub const SSGF_NONE: u32 = 0;
+pub const SSWF_CUSTOM: u32 = 4;
+pub const SSWF_DISPLAY: u32 = 3;
+pub const SSWF_NONE: u32 = 0;
+pub const SSWF_TITLE: u32 = 1;
+pub const SSWF_WINDOW: u32 = 2;
+pub const SKF_AUDIBLEFEEDBACK: u32 = 64;
+pub const SKF_AVAILABLE: u32 = 2;
+pub const SKF_CONFIRMHOTKEY: u32 = 8;
+pub const SKF_HOTKEYACTIVE: u32 = 4;
+pub const SKF_HOTKEYSOUND: u32 = 16;
+pub const SKF_INDICATOR: u32 = 32;
+pub const SKF_STICKYKEYSON: u32 = 1;
+pub const SKF_TRISTATE: u32 = 128;
+pub const SKF_TWOKEYSOFF: u32 = 256;
+pub const TKF_AVAILABLE: u32 = 2;
+pub const TKF_CONFIRMHOTKEY: u32 = 8;
+pub const TKF_HOTKEYACTIVE: u32 = 4;
+pub const TKF_HOTKEYSOUND: u32 = 16;
+pub const TKF_TOGGLEKEYSON: u32 = 1;
+pub const MDITILE_SKIPDISABLED: u32 = 2;
+pub const MDITILE_HORIZONTAL: u32 = 1;
+pub const MDITILE_VERTICAL: u32 = 0;
+pub const VK_LBUTTON: u32 = 1;
+pub const VK_RBUTTON: u32 = 2;
+pub const VK_CANCEL: u32 = 3;
+pub const VK_MBUTTON: u32 = 4;
+pub const VK_XBUTTON1: u32 = 5;
+pub const VK_XBUTTON2: u32 = 6;
+pub const VK_BACK: u32 = 8;
+pub const VK_TAB: u32 = 9;
+pub const VK_CLEAR: u32 = 12;
+pub const VK_RETURN: u32 = 13;
+pub const VK_SHIFT: u32 = 16;
+pub const VK_CONTROL: u32 = 17;
+pub const VK_MENU: u32 = 18;
+pub const VK_PAUSE: u32 = 19;
+pub const VK_CAPITAL: u32 = 20;
+pub const VK_KANA: u32 = 21;
+pub const VK_HANGEUL: u32 = 21;
+pub const VK_HANGUL: u32 = 21;
+pub const VK_JUNJA: u32 = 23;
+pub const VK_FINAL: u32 = 24;
+pub const VK_HANJA: u32 = 25;
+pub const VK_KANJI: u32 = 25;
+pub const VK_ESCAPE: u32 = 27;
+pub const VK_CONVERT: u32 = 28;
+pub const VK_NONCONVERT: u32 = 29;
+pub const VK_ACCEPT: u32 = 30;
+pub const VK_MODECHANGE: u32 = 31;
+pub const VK_SPACE: u32 = 32;
+pub const VK_PRIOR: u32 = 33;
+pub const VK_NEXT: u32 = 34;
+pub const VK_END: u32 = 35;
+pub const VK_HOME: u32 = 36;
+pub const VK_LEFT: u32 = 37;
+pub const VK_UP: u32 = 38;
+pub const VK_RIGHT: u32 = 39;
+pub const VK_DOWN: u32 = 40;
+pub const VK_SELECT: u32 = 41;
+pub const VK_PRINT: u32 = 42;
+pub const VK_EXECUTE: u32 = 43;
+pub const VK_SNAPSHOT: u32 = 44;
+pub const VK_INSERT: u32 = 45;
+pub const VK_DELETE: u32 = 46;
+pub const VK_HELP: u32 = 47;
+pub const VK_LWIN: u32 = 91;
+pub const VK_RWIN: u32 = 92;
+pub const VK_APPS: u32 = 93;
+pub const VK_SLEEP: u32 = 95;
+pub const VK_NUMPAD0: u32 = 96;
+pub const VK_NUMPAD1: u32 = 97;
+pub const VK_NUMPAD2: u32 = 98;
+pub const VK_NUMPAD3: u32 = 99;
+pub const VK_NUMPAD4: u32 = 100;
+pub const VK_NUMPAD5: u32 = 101;
+pub const VK_NUMPAD6: u32 = 102;
+pub const VK_NUMPAD7: u32 = 103;
+pub const VK_NUMPAD8: u32 = 104;
+pub const VK_NUMPAD9: u32 = 105;
+pub const VK_MULTIPLY: u32 = 106;
+pub const VK_ADD: u32 = 107;
+pub const VK_SEPARATOR: u32 = 108;
+pub const VK_SUBTRACT: u32 = 109;
+pub const VK_DECIMAL: u32 = 110;
+pub const VK_DIVIDE: u32 = 111;
+pub const VK_F1: u32 = 112;
+pub const VK_F2: u32 = 113;
+pub const VK_F3: u32 = 114;
+pub const VK_F4: u32 = 115;
+pub const VK_F5: u32 = 116;
+pub const VK_F6: u32 = 117;
+pub const VK_F7: u32 = 118;
+pub const VK_F8: u32 = 119;
+pub const VK_F9: u32 = 120;
+pub const VK_F10: u32 = 121;
+pub const VK_F11: u32 = 122;
+pub const VK_F12: u32 = 123;
+pub const VK_F13: u32 = 124;
+pub const VK_F14: u32 = 125;
+pub const VK_F15: u32 = 126;
+pub const VK_F16: u32 = 127;
+pub const VK_F17: u32 = 128;
+pub const VK_F18: u32 = 129;
+pub const VK_F19: u32 = 130;
+pub const VK_F20: u32 = 131;
+pub const VK_F21: u32 = 132;
+pub const VK_F22: u32 = 133;
+pub const VK_F23: u32 = 134;
+pub const VK_F24: u32 = 135;
+pub const VK_NUMLOCK: u32 = 144;
+pub const VK_SCROLL: u32 = 145;
+pub const VK_OEM_NEC_EQUAL: u32 = 146;
+pub const VK_LSHIFT: u32 = 160;
+pub const VK_RSHIFT: u32 = 161;
+pub const VK_LCONTROL: u32 = 162;
+pub const VK_RCONTROL: u32 = 163;
+pub const VK_LMENU: u32 = 164;
+pub const VK_RMENU: u32 = 165;
+pub const VK_BROWSER_BACK: u32 = 166;
+pub const VK_BROWSER_FORWARD: u32 = 167;
+pub const VK_BROWSER_REFRESH: u32 = 168;
+pub const VK_BROWSER_STOP: u32 = 169;
+pub const VK_BROWSER_SEARCH: u32 = 170;
+pub const VK_BROWSER_FAVORITES: u32 = 171;
+pub const VK_BROWSER_HOME: u32 = 172;
+pub const VK_VOLUME_MUTE: u32 = 173;
+pub const VK_VOLUME_DOWN: u32 = 174;
+pub const VK_VOLUME_UP: u32 = 175;
+pub const VK_MEDIA_NEXT_TRACK: u32 = 176;
+pub const VK_MEDIA_PREV_TRACK: u32 = 177;
+pub const VK_MEDIA_STOP: u32 = 178;
+pub const VK_MEDIA_PLAY_PAUSE: u32 = 179;
+pub const VK_LAUNCH_MAIL: u32 = 180;
+pub const VK_LAUNCH_MEDIA_SELECT: u32 = 181;
+pub const VK_LAUNCH_APP1: u32 = 182;
+pub const VK_LAUNCH_APP2: u32 = 183;
+pub const VK_OEM_1: u32 = 186;
+pub const VK_OEM_PLUS: u32 = 187;
+pub const VK_OEM_COMMA: u32 = 188;
+pub const VK_OEM_MINUS: u32 = 189;
+pub const VK_OEM_PERIOD: u32 = 190;
+pub const VK_OEM_2: u32 = 191;
+pub const VK_OEM_3: u32 = 192;
+pub const VK_OEM_4: u32 = 219;
+pub const VK_OEM_5: u32 = 220;
+pub const VK_OEM_6: u32 = 221;
+pub const VK_OEM_7: u32 = 222;
+pub const VK_OEM_8: u32 = 223;
+pub const VK_OEM_102: u32 = 226;
+pub const VK_ICO_HELP: u32 = 227;
+pub const VK_ICO_00: u32 = 228;
+pub const VK_PROCESSKEY: u32 = 229;
+pub const VK_PACKET: u32 = 231;
+pub const VK_OEM_RESET: u32 = 233;
+pub const VK_OEM_JUMP: u32 = 234;
+pub const VK_OEM_PA1: u32 = 235;
+pub const VK_OEM_PA2: u32 = 236;
+pub const VK_OEM_PA3: u32 = 237;
+pub const VK_OEM_WSCTRL: u32 = 238;
+pub const VK_OEM_CUSEL: u32 = 239;
+pub const VK_OEM_ATTN: u32 = 240;
+pub const VK_OEM_FINISH: u32 = 241;
+pub const VK_OEM_COPY: u32 = 242;
+pub const VK_OEM_AUTO: u32 = 243;
+pub const VK_OEM_ENLW: u32 = 244;
+pub const VK_OEM_BACKTAB: u32 = 245;
+pub const VK_ATTN: u32 = 246;
+pub const VK_CRSEL: u32 = 247;
+pub const VK_EXSEL: u32 = 248;
+pub const VK_EREOF: u32 = 249;
+pub const VK_PLAY: u32 = 250;
+pub const VK_ZOOM: u32 = 251;
+pub const VK_NONAME: u32 = 252;
+pub const VK_PA1: u32 = 253;
+pub const VK_OEM_CLEAR: u32 = 254;
+pub const MAPVK_VK_TO_VSC: u32 = 0;
+pub const MAPVK_VSC_TO_VK: u32 = 1;
+pub const MAPVK_VK_TO_CHAR: u32 = 2;
+pub const MAPVK_VSC_TO_VK_EX: u32 = 3;
+pub const MAPVK_VK_TO_VSC_EX: u32 = 4;
+pub const TME_HOVER: u32 = 1;
+pub const TME_LEAVE: u32 = 2;
+pub const TME_NONCLIENT: u32 = 16;
+pub const TME_QUERY: u32 = 1073741824;
+pub const TME_CANCEL: u32 = 2147483648;
+pub const HOVER_DEFAULT: u32 = 4294967295;
+pub const MK_LBUTTON: u32 = 1;
+pub const MK_RBUTTON: u32 = 2;
+pub const MK_SHIFT: u32 = 4;
+pub const MK_CONTROL: u32 = 8;
+pub const MK_MBUTTON: u32 = 16;
+pub const MK_XBUTTON1: u32 = 32;
+pub const MK_XBUTTON2: u32 = 64;
+pub const TPM_CENTERALIGN: u32 = 4;
+pub const TPM_LEFTALIGN: u32 = 0;
+pub const TPM_RIGHTALIGN: u32 = 8;
+pub const TPM_LEFTBUTTON: u32 = 0;
+pub const TPM_RIGHTBUTTON: u32 = 2;
+pub const TPM_HORIZONTAL: u32 = 0;
+pub const TPM_VERTICAL: u32 = 64;
+pub const TPM_TOPALIGN: u32 = 0;
+pub const TPM_VCENTERALIGN: u32 = 16;
+pub const TPM_BOTTOMALIGN: u32 = 32;
+pub const TPM_NONOTIFY: u32 = 128;
+pub const TPM_RETURNCMD: u32 = 256;
+pub const TPM_RECURSE: u32 = 1;
+pub const TPM_HORPOSANIMATION: u32 = 1024;
+pub const TPM_HORNEGANIMATION: u32 = 2048;
+pub const TPM_VERPOSANIMATION: u32 = 4096;
+pub const TPM_VERNEGANIMATION: u32 = 8192;
+pub const TPM_NOANIMATION: u32 = 16384;
+pub const TPM_LAYOUTRTL: u32 = 32768;
+pub const HELP_COMMAND: u32 = 258;
+pub const HELP_CONTENTS: u32 = 3;
+pub const HELP_CONTEXT: u32 = 1;
+pub const HELP_CONTEXTPOPUP: u32 = 8;
+pub const HELP_FORCEFILE: u32 = 9;
+pub const HELP_HELPONHELP: u32 = 4;
+pub const HELP_INDEX: u32 = 3;
+pub const HELP_KEY: u32 = 257;
+pub const HELP_MULTIKEY: u32 = 513;
+pub const HELP_PARTIALKEY: u32 = 261;
+pub const HELP_QUIT: u32 = 2;
+pub const HELP_SETCONTENTS: u32 = 5;
+pub const HELP_SETINDEX: u32 = 5;
+pub const HELP_SETWINPOS: u32 = 515;
+pub const HELP_CONTEXTMENU: u32 = 10;
+pub const HELP_FINDER: u32 = 11;
+pub const HELP_WM_HELP: u32 = 12;
+pub const HELP_TCARD: u32 = 32768;
+pub const HELP_TCARD_DATA: u32 = 16;
+pub const HELP_TCARD_OTHER_CALLER: u32 = 17;
+pub const IDH_NO_HELP: u32 = 28440;
+pub const IDH_MISSING_CONTEXT: u32 = 28441;
+pub const IDH_GENERIC_HELP_BUTTON: u32 = 28442;
+pub const IDH_OK: u32 = 28443;
+pub const IDH_CANCEL: u32 = 28444;
+pub const IDH_HELP: u32 = 28445;
+pub const LB_CTLCODE: u32 = 0;
+pub const LB_OKAY: u32 = 0;
+pub const LB_ERR: i32 = -1;
+pub const LB_ERRSPACE: i32 = -2;
+pub const CB_OKAY: u32 = 0;
+pub const CB_ERR: i32 = -1;
+pub const CB_ERRSPACE: i32 = -2;
+pub const HIDE_WINDOW: u32 = 0;
+pub const SHOW_OPENWINDOW: u32 = 1;
+pub const SHOW_ICONWINDOW: u32 = 2;
+pub const SHOW_FULLSCREEN: u32 = 3;
+pub const SHOW_OPENNOACTIVATE: u32 = 4;
+pub const SW_PARENTCLOSING: u32 = 1;
+pub const SW_OTHERZOOM: u32 = 2;
+pub const SW_PARENTOPENING: u32 = 3;
+pub const SW_OTHERUNZOOM: u32 = 4;
+pub const KF_EXTENDED: u32 = 256;
+pub const KF_DLGMODE: u32 = 2048;
+pub const KF_MENUMODE: u32 = 4096;
+pub const KF_ALTDOWN: u32 = 8192;
+pub const KF_REPEAT: u32 = 16384;
+pub const KF_UP: u32 = 32768;
+pub const WSF_VISIBLE: u32 = 1;
+pub const PWR_OK: u32 = 1;
+pub const PWR_FAIL: i32 = -1;
+pub const PWR_SUSPENDREQUEST: u32 = 1;
+pub const PWR_SUSPENDRESUME: u32 = 2;
+pub const PWR_CRITICALRESUME: u32 = 3;
+pub const NFR_ANSI: u32 = 1;
+pub const NFR_UNICODE: u32 = 2;
+pub const NF_QUERY: u32 = 3;
+pub const NF_REQUERY: u32 = 4;
+pub const MENULOOP_WINDOW: u32 = 0;
+pub const MENULOOP_POPUP: u32 = 1;
+pub const WMSZ_LEFT: u32 = 1;
+pub const WMSZ_RIGHT: u32 = 2;
+pub const WMSZ_TOP: u32 = 3;
+pub const WMSZ_TOPLEFT: u32 = 4;
+pub const WMSZ_TOPRIGHT: u32 = 5;
+pub const WMSZ_BOTTOM: u32 = 6;
+pub const WMSZ_BOTTOMLEFT: u32 = 7;
+pub const WMSZ_BOTTOMRIGHT: u32 = 8;
+pub const HTERROR: i32 = -2;
+pub const HTTRANSPARENT: i32 = -1;
+pub const HTNOWHERE: u32 = 0;
+pub const HTCLIENT: u32 = 1;
+pub const HTCAPTION: u32 = 2;
+pub const HTSYSMENU: u32 = 3;
+pub const HTGROWBOX: u32 = 4;
+pub const HTSIZE: u32 = 4;
+pub const HTMENU: u32 = 5;
+pub const HTHSCROLL: u32 = 6;
+pub const HTVSCROLL: u32 = 7;
+pub const HTMINBUTTON: u32 = 8;
+pub const HTMAXBUTTON: u32 = 9;
+pub const HTREDUCE: u32 = 8;
+pub const HTZOOM: u32 = 9;
+pub const HTLEFT: u32 = 10;
+pub const HTSIZEFIRST: u32 = 10;
+pub const HTRIGHT: u32 = 11;
+pub const HTTOP: u32 = 12;
+pub const HTTOPLEFT: u32 = 13;
+pub const HTTOPRIGHT: u32 = 14;
+pub const HTBOTTOM: u32 = 15;
+pub const HTBOTTOMLEFT: u32 = 16;
+pub const HTBOTTOMRIGHT: u32 = 17;
+pub const HTSIZELAST: u32 = 17;
+pub const HTBORDER: u32 = 18;
+pub const HTOBJECT: u32 = 19;
+pub const HTCLOSE: u32 = 20;
+pub const HTHELP: u32 = 21;
+pub const MA_ACTIVATE: u32 = 1;
+pub const MA_ACTIVATEANDEAT: u32 = 2;
+pub const MA_NOACTIVATE: u32 = 3;
+pub const MA_NOACTIVATEANDEAT: u32 = 4;
+pub const SIZE_RESTORED: u32 = 0;
+pub const SIZE_MINIMIZED: u32 = 1;
+pub const SIZE_MAXIMIZED: u32 = 2;
+pub const SIZE_MAXSHOW: u32 = 3;
+pub const SIZE_MAXHIDE: u32 = 4;
+pub const SIZENORMAL: u32 = 0;
+pub const SIZEICONIC: u32 = 1;
+pub const SIZEFULLSCREEN: u32 = 2;
+pub const SIZEZOOMSHOW: u32 = 3;
+pub const SIZEZOOMHIDE: u32 = 4;
+pub const WVR_ALIGNTOP: u32 = 16;
+pub const WVR_ALIGNLEFT: u32 = 32;
+pub const WVR_ALIGNBOTTOM: u32 = 64;
+pub const WVR_ALIGNRIGHT: u32 = 128;
+pub const WVR_HREDRAW: u32 = 256;
+pub const WVR_VREDRAW: u32 = 512;
+pub const WVR_REDRAW: u32 = 768;
+pub const WVR_VALIDRECTS: u32 = 1024;
+pub const PRF_CHECKVISIBLE: u32 = 1;
+pub const PRF_NONCLIENT: u32 = 2;
+pub const PRF_CLIENT: u32 = 4;
+pub const PRF_ERASEBKGND: u32 = 8;
+pub const PRF_CHILDREN: u32 = 16;
+pub const PRF_OWNED: u32 = 32;
+pub const IDANI_OPEN: u32 = 1;
+pub const IDANI_CLOSE: u32 = 2;
+pub const IDANI_CAPTION: u32 = 3;
+pub const WPF_RESTORETOMAXIMIZED: u32 = 2;
+pub const WPF_SETMINPOSITION: u32 = 1;
+pub const WPF_ASYNCWINDOWPLACEMENT: u32 = 4;
+pub const ODT_MENU: u32 = 1;
+pub const ODT_LISTBOX: u32 = 2;
+pub const ODT_COMBOBOX: u32 = 3;
+pub const ODT_BUTTON: u32 = 4;
+pub const ODT_STATIC: u32 = 5;
+pub const ODA_DRAWENTIRE: u32 = 1;
+pub const ODA_SELECT: u32 = 2;
+pub const ODA_FOCUS: u32 = 4;
+pub const ODS_SELECTED: u32 = 1;
+pub const ODS_GRAYED: u32 = 2;
+pub const ODS_DISABLED: u32 = 4;
+pub const ODS_CHECKED: u32 = 8;
+pub const ODS_FOCUS: u32 = 16;
+pub const ODS_DEFAULT: u32 = 32;
+pub const ODS_COMBOBOXEDIT: u32 = 4096;
+pub const ODS_HOTLIGHT: u32 = 64;
+pub const ODS_INACTIVE: u32 = 128;
+pub const ODS_NOACCEL: u32 = 256;
+pub const ODS_NOFOCUSRECT: u32 = 512;
+pub const IDHOT_SNAPWINDOW: i32 = -1;
+pub const IDHOT_SNAPDESKTOP: i32 = -2;
+pub const DBWF_LPARAMPOINTER: u32 = 32768;
+pub const DLGWINDOWEXTRA: u32 = 30;
+pub const MNC_IGNORE: u32 = 0;
+pub const MNC_CLOSE: u32 = 1;
+pub const MNC_EXECUTE: u32 = 2;
+pub const MNC_SELECT: u32 = 3;
+pub const DOF_EXECUTABLE: u32 = 32769;
+pub const DOF_DOCUMENT: u32 = 32770;
+pub const DOF_DIRECTORY: u32 = 32771;
+pub const DOF_MULTIPLE: u32 = 32772;
+pub const DOF_PROGMAN: u32 = 1;
+pub const DOF_SHELLDATA: u32 = 2;
+pub const DO_DROPFILE: u32 = 1162627398;
+pub const DO_PRINTFILE: u32 = 1414419024;
+pub const SW_SCROLLCHILDREN: u32 = 1;
+pub const SW_INVALIDATE: u32 = 2;
+pub const SW_ERASE: u32 = 4;
+pub const SW_SMOOTHSCROLL: u32 = 16;
+pub const SC_SIZE: u32 = 61440;
+pub const SC_MOVE: u32 = 61456;
+pub const SC_MINIMIZE: u32 = 61472;
+pub const SC_ICON: u32 = 61472;
+pub const SC_MAXIMIZE: u32 = 61488;
+pub const SC_ZOOM: u32 = 61488;
+pub const SC_NEXTWINDOW: u32 = 61504;
+pub const SC_PREVWINDOW: u32 = 61520;
+pub const SC_CLOSE: u32 = 61536;
+pub const SC_VSCROLL: u32 = 61552;
+pub const SC_HSCROLL: u32 = 61568;
+pub const SC_MOUSEMENU: u32 = 61584;
+pub const SC_KEYMENU: u32 = 61696;
+pub const SC_ARRANGE: u32 = 61712;
+pub const SC_RESTORE: u32 = 61728;
+pub const SC_TASKLIST: u32 = 61744;
+pub const SC_SCREENSAVE: u32 = 61760;
+pub const SC_HOTKEY: u32 = 61776;
+pub const SC_DEFAULT: u32 = 61792;
+pub const SC_MONITORPOWER: u32 = 61808;
+pub const SC_CONTEXTHELP: u32 = 61824;
+pub const SC_SEPARATOR: u32 = 61455;
+pub const EC_LEFTMARGIN: u32 = 1;
+pub const EC_RIGHTMARGIN: u32 = 2;
+pub const EC_USEFONTINFO: u32 = 65535;
+pub const EMSIS_COMPOSITIONSTRING: u32 = 1;
+pub const EIMES_GETCOMPSTRATONCE: u32 = 1;
+pub const EIMES_CANCELCOMPSTRINFOCUS: u32 = 2;
+pub const EIMES_COMPLETECOMPSTRKILLFOCUS: u32 = 4;
+pub const DC_HASDEFID: u32 = 21323;
+pub const DLGC_WANTARROWS: u32 = 1;
+pub const DLGC_WANTTAB: u32 = 2;
+pub const DLGC_WANTALLKEYS: u32 = 4;
+pub const DLGC_WANTMESSAGE: u32 = 4;
+pub const DLGC_HASSETSEL: u32 = 8;
+pub const DLGC_DEFPUSHBUTTON: u32 = 16;
+pub const DLGC_UNDEFPUSHBUTTON: u32 = 32;
+pub const DLGC_RADIOBUTTON: u32 = 64;
+pub const DLGC_WANTCHARS: u32 = 128;
+pub const DLGC_STATIC: u32 = 256;
+pub const DLGC_BUTTON: u32 = 8192;
+pub const WA_INACTIVE: u32 = 0;
+pub const WA_ACTIVE: u32 = 1;
+pub const WA_CLICKACTIVE: u32 = 2;
+pub const ICON_SMALL: u32 = 0;
+pub const ICON_BIG: u32 = 1;
+pub const ICON_SMALL2: u32 = 2;
+pub const MOD_ALT: u32 = 1;
+pub const MOD_CONTROL: u32 = 2;
+pub const MOD_SHIFT: u32 = 4;
+pub const MOD_WIN: u32 = 8;
+pub const LLKHF_EXTENDED: u32 = 1;
+pub const LLKHF_INJECTED: u32 = 16;
+pub const LLKHF_ALTDOWN: u32 = 32;
+pub const LLKHF_UP: u32 = 128;
+pub const LLMHF_INJECTED: u32 = 1;
+pub const FLASHW_STOP: u32 = 0;
+pub const FLASHW_CAPTION: u32 = 1;
+pub const FLASHW_TRAY: u32 = 2;
+pub const FLASHW_ALL: u32 = 3;
+pub const FLASHW_TIMER: u32 = 4;
+pub const FLASHW_TIMERNOFG: u32 = 12;
+pub const CURSOR_SHOWING: u32 = 1;
+pub const WS_ACTIVECAPTION: u32 = 1;
+pub const INPUT_MOUSE: u32 = 0;
+pub const INPUT_KEYBOARD: u32 = 1;
+pub const INPUT_HARDWARE: u32 = 2;
+pub const ENDSESSION_LOGOFF: u32 = 2147483648;
+pub const ENDSESSION_CRITICAL: u32 = 1073741824;
+pub const ENDSESSION_CLOSEAPP: u32 = 1;
+pub const CHILDID_SELF: u32 = 0;
+pub const GUI_CARETBLINKING: u32 = 1;
+pub const GUI_INMOVESIZE: u32 = 2;
+pub const GUI_INMENUMODE: u32 = 4;
+pub const GUI_SYSTEMMENUMODE: u32 = 8;
+pub const GUI_POPUPMENUMODE: u32 = 16;
+pub const GUI_16BITTASK: u32 = 32;
+pub const WINEVENT_OUTOFCONTEXT: u32 = 0;
+pub const WINEVENT_SKIPOWNTHREAD: u32 = 1;
+pub const WINEVENT_SKIPOWNPROCESS: u32 = 2;
+pub const WINEVENT_INCONTEXT: u32 = 4;
+pub const AW_HOR_POSITIVE: u32 = 1;
+pub const AW_HOR_NEGATIVE: u32 = 2;
+pub const AW_VER_POSITIVE: u32 = 4;
+pub const AW_VER_NEGATIVE: u32 = 8;
+pub const AW_CENTER: u32 = 16;
+pub const AW_HIDE: u32 = 65536;
+pub const AW_ACTIVATE: u32 = 131072;
+pub const AW_SLIDE: u32 = 262144;
+pub const AW_BLEND: u32 = 524288;
+pub const DEVICE_NOTIFY_WINDOW_HANDLE: u32 = 0;
+pub const DEVICE_NOTIFY_SERVICE_HANDLE: u32 = 1;
+pub const DEVICE_NOTIFY_ALL_INTERFACE_CLASSES: u32 = 4;
+pub const EVENT_MIN: u32 = 1;
+pub const EVENT_SYSTEM_SOUND: u32 = 1;
+pub const EVENT_SYSTEM_ALERT: u32 = 2;
+pub const ALERT_SYSTEM_INFORMATIONAL: u32 = 1;
+pub const ALERT_SYSTEM_WARNING: u32 = 2;
+pub const ALERT_SYSTEM_ERROR: u32 = 3;
+pub const ALERT_SYSTEM_QUERY: u32 = 4;
+pub const ALERT_SYSTEM_CRITICAL: u32 = 5;
+pub const CALERT_SYSTEM: u32 = 6;
+pub const EVENT_SYSTEM_FOREGROUND: u32 = 3;
+pub const EVENT_SYSTEM_MENUSTART: u32 = 4;
+pub const EVENT_SYSTEM_MENUEND: u32 = 5;
+pub const EVENT_SYSTEM_MENUPOPUPSTART: u32 = 6;
+pub const EVENT_SYSTEM_MENUPOPUPEND: u32 = 7;
+pub const EVENT_SYSTEM_CAPTURESTART: u32 = 8;
+pub const EVENT_SYSTEM_CAPTUREEND: u32 = 9;
+pub const EVENT_SYSTEM_MOVESIZESTART: u32 = 10;
+pub const EVENT_SYSTEM_MOVESIZEEND: u32 = 11;
+pub const EVENT_SYSTEM_CONTEXTHELPSTART: u32 = 12;
+pub const EVENT_SYSTEM_CONTEXTHELPEND: u32 = 13;
+pub const EVENT_SYSTEM_DRAGDROPSTART: u32 = 14;
+pub const EVENT_SYSTEM_DRAGDROPEND: u32 = 15;
+pub const EVENT_SYSTEM_DIALOGSTART: u32 = 16;
+pub const EVENT_SYSTEM_DIALOGEND: u32 = 17;
+pub const EVENT_SYSTEM_SCROLLINGSTART: u32 = 18;
+pub const EVENT_SYSTEM_SCROLLINGEND: u32 = 19;
+pub const EVENT_SYSTEM_SWITCHSTART: u32 = 20;
+pub const EVENT_SYSTEM_SWITCHEND: u32 = 21;
+pub const EVENT_SYSTEM_MINIMIZESTART: u32 = 22;
+pub const EVENT_SYSTEM_MINIMIZEEND: u32 = 23;
+pub const EVENT_CONSOLE_CARET: u32 = 16385;
+pub const CONSOLE_CARET_SELECTION: u32 = 1;
+pub const CONSOLE_CARET_VISIBLE: u32 = 2;
+pub const EVENT_CONSOLE_UPDATE_REGION: u32 = 16386;
+pub const EVENT_CONSOLE_UPDATE_SIMPLE: u32 = 16387;
+pub const EVENT_CONSOLE_UPDATE_SCROLL: u32 = 16388;
+pub const EVENT_CONSOLE_LAYOUT: u32 = 16389;
+pub const EVENT_CONSOLE_START_APPLICATION: u32 = 16390;
+pub const CONSOLE_APPLICATION_16BIT: u32 = 1;
+pub const EVENT_CONSOLE_END_APPLICATION: u32 = 16391;
+pub const EVENT_OBJECT_CREATE: u32 = 32768;
+pub const EVENT_OBJECT_DESTROY: u32 = 32769;
+pub const EVENT_OBJECT_SHOW: u32 = 32770;
+pub const EVENT_OBJECT_HIDE: u32 = 32771;
+pub const EVENT_OBJECT_REORDER: u32 = 32772;
+pub const EVENT_OBJECT_FOCUS: u32 = 32773;
+pub const EVENT_OBJECT_SELECTION: u32 = 32774;
+pub const EVENT_OBJECT_SELECTIONADD: u32 = 32775;
+pub const EVENT_OBJECT_SELECTIONREMOVE: u32 = 32776;
+pub const EVENT_OBJECT_SELECTIONWITHIN: u32 = 32777;
+pub const EVENT_OBJECT_STATECHANGE: u32 = 32778;
+pub const EVENT_OBJECT_LOCATIONCHANGE: u32 = 32779;
+pub const EVENT_OBJECT_NAMECHANGE: u32 = 32780;
+pub const EVENT_OBJECT_DESCRIPTIONCHANGE: u32 = 32781;
+pub const EVENT_OBJECT_VALUECHANGE: u32 = 32782;
+pub const EVENT_OBJECT_PARENTCHANGE: u32 = 32783;
+pub const EVENT_OBJECT_HELPCHANGE: u32 = 32784;
+pub const EVENT_OBJECT_DEFACTIONCHANGE: u32 = 32785;
+pub const EVENT_OBJECT_ACCELERATORCHANGE: u32 = 32786;
+pub const EVENT_MAX: u32 = 2147483647;
+pub const LSFW_LOCK: u32 = 1;
+pub const LSFW_UNLOCK: u32 = 2;
+pub const LWA_COLORKEY: u32 = 1;
+pub const LWA_ALPHA: u32 = 2;
+pub const ULW_COLORKEY: u32 = 1;
+pub const ULW_ALPHA: u32 = 2;
+pub const ULW_OPAQUE: u32 = 4;
+pub const ULW_EX_NORESIZE: u32 = 8;
+pub const GA_PARENT: u32 = 1;
+pub const GA_ROOT: u32 = 2;
+pub const GA_ROOTOWNER: u32 = 3;
+pub const MONITOR_DEFAULTTONULL: u32 = 0;
+pub const MONITOR_DEFAULTTOPRIMARY: u32 = 1;
+pub const MONITOR_DEFAULTTONEAREST: u32 = 2;
+pub const MONITORINFOF_PRIMARY: u32 = 1;
+pub const EDD_GET_DEVICE_INTERFACE_NAME: u32 = 1;
+pub const EDS_RAWMODE: u32 = 2;
+pub const EDS_ROTATEDMODE: u32 = 4;
+pub const ISMEX_NOSEND: u32 = 0;
+pub const ISMEX_CALLBACK: u32 = 4;
+pub const ISMEX_NOTIFY: u32 = 2;
+pub const ISMEX_REPLIED: u32 = 8;
+pub const ISMEX_SEND: u32 = 1;
+pub const GR_GDIOBJECTS: u32 = 0;
+pub const GR_USEROBJECTS: u32 = 1;
+pub const GMMP_USE_DISPLAY_POINTS: u32 = 1;
+pub const GMMP_USE_HIGH_RESOLUTION_POINTS: u32 = 2;
+pub const PW_CLIENTONLY: u32 = 1;
+pub const RIM_INPUT: u32 = 0;
+pub const RIM_INPUTSINK: u32 = 1;
+pub const RIM_TYPEMOUSE: u32 = 0;
+pub const RIM_TYPEKEYBOARD: u32 = 1;
+pub const RIM_TYPEHID: u32 = 2;
+pub const MOUSE_MOVE_RELATIVE: u32 = 0;
+pub const MOUSE_MOVE_ABSOLUTE: u32 = 1;
+pub const MOUSE_VIRTUAL_DESKTOP: u32 = 2;
+pub const MOUSE_ATTRIBUTES_CHANGED: u32 = 4;
+pub const RI_MOUSE_LEFT_BUTTON_DOWN: u32 = 1;
+pub const RI_MOUSE_LEFT_BUTTON_UP: u32 = 2;
+pub const RI_MOUSE_RIGHT_BUTTON_DOWN: u32 = 4;
+pub const RI_MOUSE_RIGHT_BUTTON_UP: u32 = 8;
+pub const RI_MOUSE_MIDDLE_BUTTON_DOWN: u32 = 16;
+pub const RI_MOUSE_MIDDLE_BUTTON_UP: u32 = 32;
+pub const RI_MOUSE_BUTTON_1_DOWN: u32 = 1;
+pub const RI_MOUSE_BUTTON_1_UP: u32 = 2;
+pub const RI_MOUSE_BUTTON_2_DOWN: u32 = 4;
+pub const RI_MOUSE_BUTTON_2_UP: u32 = 8;
+pub const RI_MOUSE_BUTTON_3_DOWN: u32 = 16;
+pub const RI_MOUSE_BUTTON_3_UP: u32 = 32;
+pub const RI_MOUSE_BUTTON_4_DOWN: u32 = 64;
+pub const RI_MOUSE_BUTTON_4_UP: u32 = 128;
+pub const RI_MOUSE_BUTTON_5_DOWN: u32 = 256;
+pub const RI_MOUSE_BUTTON_5_UP: u32 = 512;
+pub const RI_MOUSE_WHEEL: u32 = 1024;
+pub const KEYBOARD_OVERRUN_MAKE_CODE: u32 = 255;
+pub const RI_KEY_MAKE: u32 = 0;
+pub const RI_KEY_BREAK: u32 = 1;
+pub const RI_KEY_E0: u32 = 2;
+pub const RI_KEY_E1: u32 = 4;
+pub const RI_KEY_TERMSRV_SET_LED: u32 = 8;
+pub const RI_KEY_TERMSRV_SHADOW: u32 = 16;
+pub const RID_INPUT: u32 = 268435459;
+pub const RID_HEADER: u32 = 268435461;
+pub const RIDI_PREPARSEDDATA: u32 = 536870917;
+pub const RIDI_DEVICENAME: u32 = 536870919;
+pub const RIDI_DEVICEINFO: u32 = 536870923;
+pub const RIDEV_EXINPUTSINK: u32 = 4096;
+pub const RIDEV_DEVNOTIFY: u32 = 8192;
+pub const RIDEV_REMOVE: u32 = 1;
+pub const RIDEV_EXCLUDE: u32 = 16;
+pub const RIDEV_PAGEONLY: u32 = 32;
+pub const RIDEV_NOLEGACY: u32 = 48;
+pub const RIDEV_INPUTSINK: u32 = 256;
+pub const RIDEV_CAPTUREMOUSE: u32 = 512;
+pub const RIDEV_NOHOTKEYS: u32 = 512;
+pub const RIDEV_APPKEYS: u32 = 1024;
+pub const RIDEV_EXMODEMASK: u32 = 240;
+pub const STATE_SYSTEM_UNAVAILABLE: u32 = 1;
+pub const STATE_SYSTEM_SELECTED: u32 = 2;
+pub const STATE_SYSTEM_FOCUSED: u32 = 4;
+pub const STATE_SYSTEM_PRESSED: u32 = 8;
+pub const STATE_SYSTEM_CHECKED: u32 = 16;
+pub const STATE_SYSTEM_MIXED: u32 = 32;
+pub const STATE_SYSTEM_READONLY: u32 = 64;
+pub const STATE_SYSTEM_HOTTRACKED: u32 = 128;
+pub const STATE_SYSTEM_DEFAULT: u32 = 256;
+pub const STATE_SYSTEM_EXPANDED: u32 = 512;
+pub const STATE_SYSTEM_COLLAPSED: u32 = 1024;
+pub const STATE_SYSTEM_BUSY: u32 = 2048;
+pub const STATE_SYSTEM_FLOATING: u32 = 4096;
+pub const STATE_SYSTEM_MARQUEED: u32 = 8192;
+pub const STATE_SYSTEM_ANIMATED: u32 = 16384;
+pub const STATE_SYSTEM_INVISIBLE: u32 = 32768;
+pub const STATE_SYSTEM_OFFSCREEN: u32 = 65536;
+pub const STATE_SYSTEM_SIZEABLE: u32 = 131072;
+pub const STATE_SYSTEM_MOVEABLE: u32 = 262144;
+pub const STATE_SYSTEM_SELFVOICING: u32 = 524288;
+pub const STATE_SYSTEM_FOCUSABLE: u32 = 1048576;
+pub const STATE_SYSTEM_SELECTABLE: u32 = 2097152;
+pub const STATE_SYSTEM_LINKED: u32 = 4194304;
+pub const STATE_SYSTEM_TRAVERSED: u32 = 8388608;
+pub const STATE_SYSTEM_MULTISELECTABLE: u32 = 16777216;
+pub const STATE_SYSTEM_EXTSELECTABLE: u32 = 33554432;
+pub const STATE_SYSTEM_ALERT_LOW: u32 = 67108864;
+pub const STATE_SYSTEM_ALERT_MEDIUM: u32 = 134217728;
+pub const STATE_SYSTEM_ALERT_HIGH: u32 = 268435456;
+pub const STATE_SYSTEM_PROTECTED: u32 = 536870912;
+pub const STATE_SYSTEM_VALID: u32 = 536870911;
+pub const USER_DEFAULT_SCREEN_DPI: u32 = 96;
+pub const MNGOF_TOPGAP: u32 = 1;
+pub const MNGOF_BOTTOMGAP: u32 = 2;
+pub const WDA_NONE: u32 = 0;
+pub const WDA_MONITOR: u32 = 1;
+pub const CCHILDREN_SCROLLBAR: u32 = 5;
+pub const CCHILDREN_TITLEBAR: u32 = 5;
 pub const UPDFCACHE_NODATACACHE: u32 = 1;
 pub const UPDFCACHE_ONSAVECACHE: u32 = 2;
 pub const UPDFCACHE_ONSTOPCACHE: u32 = 4;
@@ -1600,6 +3954,130 @@ pub const DISPATCH_PROPERTYPUTREF: u32 = 8;
 pub const LOAD_TLB_AS_32BIT: u32 = 32;
 pub const LOAD_TLB_AS_64BIT: u32 = 64;
 pub const MASK_TO_RESET_TLB_BITS: i32 = -97;
+pub const MAXPROPPAGES: u32 = 100;
+pub const PSP_DEFAULT: u32 = 0;
+pub const PSP_DLGINDIRECT: u32 = 1;
+pub const PSP_USEHICON: u32 = 2;
+pub const PSP_USEICONID: u32 = 4;
+pub const PSP_USETITLE: u32 = 8;
+pub const PSP_RTLREADING: u32 = 16;
+pub const PSP_HASHELP: u32 = 32;
+pub const PSP_USEREFPARENT: u32 = 64;
+pub const PSP_USECALLBACK: u32 = 128;
+pub const PSP_PREMATURE: u32 = 1024;
+pub const PSP_HIDEHEADER: u32 = 2048;
+pub const PSP_USEHEADERTITLE: u32 = 4096;
+pub const PSP_USEHEADERSUBTITLE: u32 = 8192;
+pub const PSPCB_RELEASE: u32 = 1;
+pub const PSPCB_CREATE: u32 = 2;
+pub const PSH_DEFAULT: u32 = 0;
+pub const PSH_PROPTITLE: u32 = 1;
+pub const PSH_USEHICON: u32 = 2;
+pub const PSH_USEICONID: u32 = 4;
+pub const PSH_PROPSHEETPAGE: u32 = 8;
+pub const PSH_WIZARDHASFINISH: u32 = 16;
+pub const PSH_WIZARD: u32 = 32;
+pub const PSH_USEPSTARTPAGE: u32 = 64;
+pub const PSH_NOAPPLYNOW: u32 = 128;
+pub const PSH_USECALLBACK: u32 = 256;
+pub const PSH_HASHELP: u32 = 512;
+pub const PSH_MODELESS: u32 = 1024;
+pub const PSH_RTLREADING: u32 = 2048;
+pub const PSH_WIZARDCONTEXTHELP: u32 = 4096;
+pub const PSH_WATERMARK: u32 = 32768;
+pub const PSH_USEHBMWATERMARK: u32 = 65536;
+pub const PSH_USEHPLWATERMARK: u32 = 131072;
+pub const PSH_STRETCHWATERMARK: u32 = 262144;
+pub const PSH_HEADER: u32 = 524288;
+pub const PSH_USEHBMHEADER: u32 = 1048576;
+pub const PSH_USEPAGELANG: u32 = 2097152;
+pub const PSH_WIZARD97: u32 = 16777216;
+pub const PSH_WIZARD_LITE: u32 = 4194304;
+pub const PSH_NOCONTEXTHELP: u32 = 33554432;
+pub const PSCB_INITIALIZED: u32 = 1;
+pub const PSCB_PRECREATE: u32 = 2;
+pub const PSCB_BUTTONPRESSED: u32 = 3;
+pub const PSM_GETTABCONTROL: u32 = 1140;
+pub const PSM_GETCURRENTPAGEHWND: u32 = 1142;
+pub const PSM_GETRESULT: u32 = 1159;
+pub const PSM_HWNDTOINDEX: u32 = 1153;
+pub const PSM_IDTOINDEX: u32 = 1157;
+pub const PSM_INDEXTOHWND: u32 = 1154;
+pub const PSM_INDEXTOID: u32 = 1158;
+pub const PSM_INDEXTOPAGE: u32 = 1156;
+pub const PSM_INSERTPAGE: u32 = 1143;
+pub const PSM_ISDIALOGMESSAGE: u32 = 1141;
+pub const PSM_PAGETOINDEX: u32 = 1155;
+pub const PSM_PRESSBUTTON: u32 = 1137;
+pub const PSM_RECALCPAGESIZES: u32 = 1160;
+pub const PSM_SETCURSELID: u32 = 1138;
+pub const PSM_SETFINISHTEXTW: u32 = 1145;
+pub const PSM_SETFINISHTEXTA: u32 = 1139;
+pub const PSM_SETHEADERTITLEA: u32 = 1149;
+pub const PSM_SETHEADERTITLEW: u32 = 1150;
+pub const PSM_SETHEADERSUBTITLEA: u32 = 1151;
+pub const PSM_SETHEADERSUBTITLEW: u32 = 1152;
+pub const PSN_FIRST: i32 = -200;
+pub const PSN_SETACTIVE: i32 = -200;
+pub const PSN_KILLACTIVE: i32 = -201;
+pub const PSN_APPLY: i32 = -202;
+pub const PSN_RESET: i32 = -203;
+pub const PSN_HELP: i32 = -205;
+pub const PSN_WIZBACK: i32 = -206;
+pub const PSN_WIZNEXT: i32 = -207;
+pub const PSN_WIZFINISH: i32 = -208;
+pub const PSN_QUERYCANCEL: i32 = -209;
+pub const PSN_GETOBJECT: i32 = -210;
+pub const PSN_TRANSLATEACCELERATOR: i32 = -212;
+pub const PSN_QUERYINITIALFOCUS: i32 = -213;
+pub const PSN_LAST: i32 = -299;
+pub const PSNRET_NOERROR: u32 = 0;
+pub const PSNRET_INVALID: u32 = 1;
+pub const PSNRET_INVALID_NOCHANGEPAGE: u32 = 2;
+pub const ID_PSRESTARTWINDOWS: u32 = 2;
+pub const ID_PSREBOOTSYSTEM: u32 = 3;
+pub const WIZ_CXDLG: u32 = 276;
+pub const WIZ_CYDLG: u32 = 140;
+pub const WIZ_CXBMP: u32 = 80;
+pub const WIZ_BODYX: u32 = 92;
+pub const WIZ_BODYCX: u32 = 184;
+pub const PROP_SM_CXDLG: u32 = 212;
+pub const PROP_SM_CYDLG: u32 = 188;
+pub const PROP_MED_CXDLG: u32 = 227;
+pub const PROP_MED_CYDLG: u32 = 215;
+pub const PROP_LG_CXDLG: u32 = 252;
+pub const PROP_LG_CYDLG: u32 = 218;
+pub const PSBTN_MAX: u32 = 6;
+pub const PSBTN_BACK: u32 = 0;
+pub const PSBTN_NEXT: u32 = 1;
+pub const PSBTN_FINISH: u32 = 2;
+pub const PSBTN_OK: u32 = 3;
+pub const PSBTN_APPLYNOW: u32 = 4;
+pub const PSBTN_CANCEL: u32 = 5;
+pub const PSBTN_HELP: u32 = 6;
+pub const PSWIZB_BACK: u32 = 1;
+pub const PSWIZB_NEXT: u32 = 2;
+pub const PSWIZB_FINISH: u32 = 4;
+pub const PSWIZB_DISABLEDFINISH: u32 = 8;
+pub const PSM_SETWIZBUTTONS: u32 = 1136;
+pub const PSM_APPLY: u32 = 1134;
+pub const PSM_UNCHANGED: u32 = 1133;
+pub const PSM_QUERYSIBLINGS: u32 = 1132;
+pub const PSM_CANCELTOCLOSE: u32 = 1131;
+pub const PSM_REBOOTSYSTEM: u32 = 1130;
+pub const PSM_RESTARTWINDOWS: u32 = 1129;
+pub const PSM_CHANGED: u32 = 1128;
+pub const PSM_ADDPAGE: u32 = 1127;
+pub const PSM_REMOVEPAGE: u32 = 1126;
+pub const PSM_SETCURSEL: u32 = 1125;
+pub const PSM_SETTITLEA: u32 = 1135;
+pub const PSM_SETTITLEW: u32 = 1144;
+pub const PSPCB_ADDREF: u32 = 0;
+pub const WC_PROPSHEETA: &[u8; 17] = b"SysPropertySheet\0";
+pub const PSM_SETTITLE: u32 = 1144;
+pub const PSM_SETFINISHTEXT: u32 = 1145;
+pub const PSM_SETHEADERTITLE: u32 = 1150;
+pub const PSM_SETHEADERSUBTITLE: u32 = 1152;
 pub const ICC_LISTVIEW_CLASSES: u32 = 1;
 pub const ICC_TREEVIEW_CLASSES: u32 = 2;
 pub const ICC_BAR_CLASSES: u32 = 4;
@@ -3339,6 +5817,13 @@ pub const PID_NETWORKLOCATION: u32 = 4;
 pub const PID_COMPUTERNAME: u32 = 5;
 pub const PID_DISPLACED_FROM: u32 = 2;
 pub const PID_DISPLACED_DATE: u32 = 3;
+pub const PERCEIVEDFLAG_UNDEFINED: u32 = 0;
+pub const PERCEIVEDFLAG_SOFTCODED: u32 = 1;
+pub const PERCEIVEDFLAG_HARDCODED: u32 = 2;
+pub const PERCEIVEDFLAG_NATIVESUPPORT: u32 = 4;
+pub const PERCEIVEDFLAG_GDIPLUS: u32 = 16;
+pub const PERCEIVEDFLAG_WMSDK: u32 = 32;
+pub const PERCEIVEDFLAG_ZIPFOLDER: u32 = 64;
 pub const SFGAO_CANCOPY: u32 = 1;
 pub const SFGAO_CANMOVE: u32 = 2;
 pub const SFGAO_CANLINK: u32 = 4;
@@ -12246,12 +14731,6 @@ unsafe extern "system" {
     pub fn IIDFromString(lpsz: LPCOLESTR, lpiid: LPIID) -> HRESULT;
 }
 unsafe extern "system" {
-    pub fn DllGetClassObject(rclsid: *const CLSID, riid: *const IID, ppv: *mut LPVOID) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn DllCanUnloadNow() -> HRESULT;
-}
-unsafe extern "system" {
     pub fn CreateDataAdviseHolder(ppDAHolder: *mut LPDATAADVISEHOLDER) -> HRESULT;
 }
 unsafe extern "system" {
@@ -12424,6 +14903,2775 @@ unsafe extern "system" {
         patime: *const FILETIME,
         pmtime: *const FILETIME,
     ) -> HRESULT;
+}
+pub type AR_STATE = tagAR_STATE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagICONMETRICSA {
+    pub cbSize: UINT,
+    pub iHorzSpacing: ::core::ffi::c_int,
+    pub iVertSpacing: ::core::ffi::c_int,
+    pub iTitleWrap: ::core::ffi::c_int,
+    pub lfFont: LOGFONTA,
+}
+pub type ICONMETRICSA = tagICONMETRICSA;
+pub type PICONMETRICSA = *mut tagICONMETRICSA;
+pub type LPICONMETRICSA = *mut tagICONMETRICSA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagICONMETRICSW {
+    pub cbSize: UINT,
+    pub iHorzSpacing: ::core::ffi::c_int,
+    pub iVertSpacing: ::core::ffi::c_int,
+    pub iTitleWrap: ::core::ffi::c_int,
+    pub lfFont: LOGFONTW,
+}
+pub type ICONMETRICSW = tagICONMETRICSW;
+pub type PICONMETRICSW = *mut tagICONMETRICSW;
+pub type LPICONMETRICSW = *mut tagICONMETRICSW;
+pub type ICONMETRICS = ICONMETRICSW;
+pub type LPICONMETRICS = *mut ICONMETRICSW;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagNONCLIENTMETRICSA {
+    pub cbSize: UINT,
+    pub iBorderWidth: ::core::ffi::c_int,
+    pub iScrollWidth: ::core::ffi::c_int,
+    pub iScrollHeight: ::core::ffi::c_int,
+    pub iCaptionWidth: ::core::ffi::c_int,
+    pub iCaptionHeight: ::core::ffi::c_int,
+    pub lfCaptionFont: LOGFONTA,
+    pub iSmCaptionWidth: ::core::ffi::c_int,
+    pub iSmCaptionHeight: ::core::ffi::c_int,
+    pub lfSmCaptionFont: LOGFONTA,
+    pub iMenuWidth: ::core::ffi::c_int,
+    pub iMenuHeight: ::core::ffi::c_int,
+    pub lfMenuFont: LOGFONTA,
+    pub lfStatusFont: LOGFONTA,
+    pub lfMessageFont: LOGFONTA,
+}
+pub type NONCLIENTMETRICSA = tagNONCLIENTMETRICSA;
+pub type PNONCLIENTMETRICSA = *mut tagNONCLIENTMETRICSA;
+pub type LPNONCLIENTMETRICSA = *mut tagNONCLIENTMETRICSA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagNONCLIENTMETRICSW {
+    pub cbSize: UINT,
+    pub iBorderWidth: ::core::ffi::c_int,
+    pub iScrollWidth: ::core::ffi::c_int,
+    pub iScrollHeight: ::core::ffi::c_int,
+    pub iCaptionWidth: ::core::ffi::c_int,
+    pub iCaptionHeight: ::core::ffi::c_int,
+    pub lfCaptionFont: LOGFONTW,
+    pub iSmCaptionWidth: ::core::ffi::c_int,
+    pub iSmCaptionHeight: ::core::ffi::c_int,
+    pub lfSmCaptionFont: LOGFONTW,
+    pub iMenuWidth: ::core::ffi::c_int,
+    pub iMenuHeight: ::core::ffi::c_int,
+    pub lfMenuFont: LOGFONTW,
+    pub lfStatusFont: LOGFONTW,
+    pub lfMessageFont: LOGFONTW,
+}
+pub type NONCLIENTMETRICSW = tagNONCLIENTMETRICSW;
+pub type PNONCLIENTMETRICSW = *mut tagNONCLIENTMETRICSW;
+pub type LPNONCLIENTMETRICSW = *mut tagNONCLIENTMETRICSW;
+pub type NONCLIENTMETRICS = NONCLIENTMETRICSW;
+pub type LPNONCLIENTMETRICS = *mut NONCLIENTMETRICSW;
+unsafe extern "system" {
+    pub fn ActivateKeyboardLayout(arg1: HKL, arg2: UINT) -> HKL;
+}
+unsafe extern "system" {
+    pub fn AdjustWindowRect(arg1: LPRECT, arg2: DWORD, arg3: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn AdjustWindowRectEx(arg1: LPRECT, arg2: DWORD, arg3: BOOL, arg4: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn AnimateWindow(arg1: HWND, arg2: DWORD, arg3: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn AnyPopup() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn AppendMenuA(arg1: HMENU, arg2: UINT, arg3: UINT_PTR, arg4: LPCSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn AppendMenuW(arg1: HMENU, arg2: UINT, arg3: UINT_PTR, arg4: LPCWSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ArrangeIconicWindows(arg1: HWND) -> UINT;
+}
+unsafe extern "system" {
+    pub fn AttachThreadInput(arg1: DWORD, arg2: DWORD, arg3: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn BeginDeferWindowPos(arg1: ::core::ffi::c_int) -> HDWP;
+}
+unsafe extern "system" {
+    pub fn BeginPaint(arg1: HWND, arg2: LPPAINTSTRUCT) -> HDC;
+}
+unsafe extern "system" {
+    pub fn BringWindowToTop(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn BroadcastSystemMessage(
+        arg1: DWORD,
+        arg2: LPDWORD,
+        arg3: UINT,
+        arg4: WPARAM,
+        arg5: LPARAM,
+    ) -> ::core::ffi::c_long;
+}
+unsafe extern "system" {
+    pub fn BroadcastSystemMessageA(
+        flags: DWORD,
+        lpInfo: LPDWORD,
+        Msg: UINT,
+        wParam: WPARAM,
+        lParam: LPARAM,
+    ) -> LONG;
+}
+unsafe extern "system" {
+    pub fn BroadcastSystemMessageW(
+        flags: DWORD,
+        lpInfo: LPDWORD,
+        Msg: UINT,
+        wParam: WPARAM,
+        lParam: LPARAM,
+    ) -> LONG;
+}
+unsafe extern "system" {
+    pub fn BroadcastSystemMessageExA(
+        flags: DWORD,
+        lpInfo: LPDWORD,
+        Msg: UINT,
+        wParam: WPARAM,
+        lParam: LPARAM,
+        pbsmInfo: PBSMINFO,
+    ) -> LONG;
+}
+unsafe extern "system" {
+    pub fn BroadcastSystemMessageExW(
+        flags: DWORD,
+        lpInfo: LPDWORD,
+        Msg: UINT,
+        wParam: WPARAM,
+        lParam: LPARAM,
+        pbsmInfo: PBSMINFO,
+    ) -> LONG;
+}
+unsafe extern "system" {
+    pub fn CalcChildScroll(arg1: HWND, arg2: INT);
+}
+unsafe extern "system" {
+    pub fn CallMsgFilterA(arg1: LPMSG, arg2: INT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CallMsgFilterW(arg1: LPMSG, arg2: INT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CallNextHookEx(
+        arg1: HHOOK,
+        arg2: ::core::ffi::c_int,
+        arg3: WPARAM,
+        arg4: LPARAM,
+    ) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn CallWindowProcA(
+        arg1: WNDPROC,
+        arg2: HWND,
+        arg3: UINT,
+        arg4: WPARAM,
+        arg5: LPARAM,
+    ) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn CallWindowProcW(
+        arg1: WNDPROC,
+        arg2: HWND,
+        arg3: UINT,
+        arg4: WPARAM,
+        arg5: LPARAM,
+    ) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn CascadeWindows(
+        hwndParent: HWND,
+        wHow: UINT,
+        lpRect: *const RECT,
+        cKids: UINT,
+        lpKids: *const HWND,
+    ) -> WORD;
+}
+unsafe extern "system" {
+    pub fn ChangeClipboardChain(arg1: HWND, arg2: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ChangeDisplaySettingsA(arg1: PDEVMODEA, arg2: DWORD) -> LONG;
+}
+unsafe extern "system" {
+    pub fn ChangeDisplaySettingsW(arg1: PDEVMODEW, arg2: DWORD) -> LONG;
+}
+unsafe extern "system" {
+    pub fn ChangeDisplaySettingsExA(
+        arg1: LPCSTR,
+        arg2: LPDEVMODEA,
+        arg3: HWND,
+        arg4: DWORD,
+        arg5: LPVOID,
+    ) -> LONG;
+}
+unsafe extern "system" {
+    pub fn ChangeDisplaySettingsExW(
+        arg1: LPCWSTR,
+        arg2: LPDEVMODEW,
+        arg3: HWND,
+        arg4: DWORD,
+        arg5: LPVOID,
+    ) -> LONG;
+}
+unsafe extern "system" {
+    pub fn ChangeMenuA(arg1: HMENU, arg2: UINT, arg3: LPCSTR, arg4: UINT, arg5: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ChangeMenuW(arg1: HMENU, arg2: UINT, arg3: LPCWSTR, arg4: UINT, arg5: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CharLowerA(arg1: LPSTR) -> LPSTR;
+}
+unsafe extern "system" {
+    pub fn CharLowerW(arg1: LPWSTR) -> LPWSTR;
+}
+unsafe extern "system" {
+    pub fn CharLowerBuffA(lpsz: LPSTR, cchLength: DWORD) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn CharLowerBuffW(lpsz: LPWSTR, cchLength: DWORD) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn CharNextA(arg1: LPCSTR) -> LPSTR;
+}
+unsafe extern "system" {
+    pub fn CharNextW(arg1: LPCWSTR) -> LPWSTR;
+}
+unsafe extern "system" {
+    pub fn CharNextExA(arg1: WORD, arg2: LPCSTR, arg3: DWORD) -> LPSTR;
+}
+unsafe extern "system" {
+    pub fn CharNextExW(arg1: WORD, arg2: LPCWSTR, arg3: DWORD) -> LPWSTR;
+}
+unsafe extern "system" {
+    pub fn CharPrevA(arg1: LPCSTR, arg2: LPCSTR) -> LPSTR;
+}
+unsafe extern "system" {
+    pub fn CharPrevW(arg1: LPCWSTR, arg2: LPCWSTR) -> LPWSTR;
+}
+unsafe extern "system" {
+    pub fn CharPrevExA(arg1: WORD, arg2: LPCSTR, arg3: LPCSTR, arg4: DWORD) -> LPSTR;
+}
+unsafe extern "system" {
+    pub fn CharPrevExW(arg1: WORD, arg2: LPCWSTR, arg3: LPCWSTR, arg4: DWORD) -> LPWSTR;
+}
+unsafe extern "system" {
+    pub fn CharToOemA(pSrc: LPCSTR, pDst: LPSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CharToOemW(pSrc: LPCWSTR, pDst: LPSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CharToOemBuffA(lpszSrc: LPCSTR, lpszDst: LPSTR, cchDstLength: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CharToOemBuffW(lpszSrc: LPCWSTR, lpszDst: LPSTR, cchDstLength: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CharUpperA(arg1: LPSTR) -> LPSTR;
+}
+unsafe extern "system" {
+    pub fn CharUpperW(arg1: LPWSTR) -> LPWSTR;
+}
+unsafe extern "system" {
+    pub fn CharUpperBuffA(lpsz: LPSTR, cchLength: DWORD) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn CharUpperBuffW(lpsz: LPWSTR, cchLength: DWORD) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn CheckDlgButton(arg1: HWND, arg2: ::core::ffi::c_int, arg3: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CheckMenuItem(arg1: HMENU, arg2: UINT, arg3: UINT) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn CheckMenuRadioItem(arg1: HMENU, arg2: UINT, arg3: UINT, arg4: UINT, arg5: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CheckRadioButton(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ChildWindowFromPoint(arg1: HWND, arg2: POINT) -> HWND;
+}
+unsafe extern "system" {
+    pub fn ChildWindowFromPointEx(arg1: HWND, arg2: POINT, arg3: UINT) -> HWND;
+}
+unsafe extern "system" {
+    pub fn ClientToScreen(arg1: HWND, arg2: LPPOINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ClipCursor(arg1: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CloseClipboard() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CloseDesktop(arg1: HDESK) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CloseWindow(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CloseWindowStation(arg1: HWINSTA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CopyAcceleratorTableA(
+        hAccelSrc: HACCEL,
+        lpAccelDst: LPACCEL,
+        cAccelEntries: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn CopyAcceleratorTableW(
+        hAccelSrc: HACCEL,
+        lpAccelDst: LPACCEL,
+        cAccelEntries: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn CopyIcon(arg1: HICON) -> HICON;
+}
+unsafe extern "system" {
+    pub fn CopyImage(
+        arg1: HANDLE,
+        arg2: UINT,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: UINT,
+    ) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn CopyRect(arg1: LPRECT, arg2: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CountClipboardFormats() -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn CreateAcceleratorTableA(paccel: LPACCEL, cAccel: ::core::ffi::c_int) -> HACCEL;
+}
+unsafe extern "system" {
+    pub fn CreateAcceleratorTableW(paccel: LPACCEL, cAccel: ::core::ffi::c_int) -> HACCEL;
+}
+unsafe extern "system" {
+    pub fn CreateCaret(
+        arg1: HWND,
+        arg2: HBITMAP,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CreateCursor(
+        arg1: HINSTANCE,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+        arg6: *const ::core::ffi::c_void,
+        arg7: *const ::core::ffi::c_void,
+    ) -> HCURSOR;
+}
+unsafe extern "system" {
+    pub fn CreateDesktopA(
+        lpszDesktop: LPCSTR,
+        lpszDevice: LPCSTR,
+        pDevmode: *mut DEVMODEA,
+        dwFlags: DWORD,
+        dwDesiredAccess: ACCESS_MASK,
+        lpsa: LPSECURITY_ATTRIBUTES,
+    ) -> HDESK;
+}
+unsafe extern "system" {
+    pub fn CreateDesktopW(
+        lpszDesktop: LPCWSTR,
+        lpszDevice: LPCWSTR,
+        pDevmode: *mut DEVMODEW,
+        dwFlags: DWORD,
+        dwDesiredAccess: ACCESS_MASK,
+        lpsa: LPSECURITY_ATTRIBUTES,
+    ) -> HDESK;
+}
+unsafe extern "system" {
+    pub fn CreateDialogIndirectParamA(
+        arg1: HINSTANCE,
+        arg2: LPCDLGTEMPLATE,
+        arg3: HWND,
+        arg4: DLGPROC,
+        arg5: LPARAM,
+    ) -> HWND;
+}
+unsafe extern "system" {
+    pub fn CreateDialogIndirectParamW(
+        arg1: HINSTANCE,
+        arg2: LPCDLGTEMPLATE,
+        arg3: HWND,
+        arg4: DLGPROC,
+        arg5: LPARAM,
+    ) -> HWND;
+}
+unsafe extern "system" {
+    pub fn CreateDialogParamA(
+        arg1: HINSTANCE,
+        arg2: LPCSTR,
+        arg3: HWND,
+        arg4: DLGPROC,
+        arg5: LPARAM,
+    ) -> HWND;
+}
+unsafe extern "system" {
+    pub fn CreateDialogParamW(
+        arg1: HINSTANCE,
+        arg2: LPCWSTR,
+        arg3: HWND,
+        arg4: DLGPROC,
+        arg5: LPARAM,
+    ) -> HWND;
+}
+unsafe extern "system" {
+    pub fn CreateIcon(
+        arg1: HINSTANCE,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: BYTE,
+        arg5: BYTE,
+        arg6: *const BYTE,
+        arg7: *const BYTE,
+    ) -> HICON;
+}
+unsafe extern "system" {
+    pub fn CreateIconFromResource(
+        presbits: PBYTE,
+        dwResSize: DWORD,
+        fIcon: BOOL,
+        dwVer: DWORD,
+    ) -> HICON;
+}
+unsafe extern "system" {
+    pub fn CreateIconFromResourceEx(
+        presbits: PBYTE,
+        dwResSize: DWORD,
+        fIcon: BOOL,
+        dwVer: DWORD,
+        cxDesired: ::core::ffi::c_int,
+        cyDesired: ::core::ffi::c_int,
+        Flags: UINT,
+    ) -> HICON;
+}
+unsafe extern "system" {
+    pub fn CreateIconIndirect(arg1: PICONINFO) -> HICON;
+}
+unsafe extern "system" {
+    pub fn CreateMDIWindowA(
+        arg1: LPCSTR,
+        arg2: LPCSTR,
+        arg3: DWORD,
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+        arg6: ::core::ffi::c_int,
+        arg7: ::core::ffi::c_int,
+        arg8: HWND,
+        arg9: HINSTANCE,
+        arg10: LPARAM,
+    ) -> HWND;
+}
+unsafe extern "system" {
+    pub fn CreateMDIWindowW(
+        arg1: LPCWSTR,
+        arg2: LPCWSTR,
+        arg3: DWORD,
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+        arg6: ::core::ffi::c_int,
+        arg7: ::core::ffi::c_int,
+        arg8: HWND,
+        arg9: HINSTANCE,
+        arg10: LPARAM,
+    ) -> HWND;
+}
+unsafe extern "system" {
+    pub fn CreateMenu() -> HMENU;
+}
+unsafe extern "system" {
+    pub fn CreatePopupMenu() -> HMENU;
+}
+unsafe extern "system" {
+    pub fn CreateWindowExA(
+        dwExStyle: DWORD,
+        lpClassName: LPCSTR,
+        lpWindowName: LPCSTR,
+        dwStyle: DWORD,
+        X: ::core::ffi::c_int,
+        Y: ::core::ffi::c_int,
+        nWidth: ::core::ffi::c_int,
+        nHeight: ::core::ffi::c_int,
+        hWndParent: HWND,
+        hMenu: HMENU,
+        hInstance: HINSTANCE,
+        lpParam: LPVOID,
+    ) -> HWND;
+}
+unsafe extern "system" {
+    pub fn CreateWindowExW(
+        dwExStyle: DWORD,
+        lpClassName: LPCWSTR,
+        lpWindowName: LPCWSTR,
+        dwStyle: DWORD,
+        X: ::core::ffi::c_int,
+        Y: ::core::ffi::c_int,
+        nWidth: ::core::ffi::c_int,
+        nHeight: ::core::ffi::c_int,
+        hWndParent: HWND,
+        hMenu: HMENU,
+        hInstance: HINSTANCE,
+        lpParam: LPVOID,
+    ) -> HWND;
+}
+unsafe extern "system" {
+    pub fn CreateWindowStationA(
+        lpwinsta: LPCSTR,
+        dwFlags: DWORD,
+        dwDesiredAccess: ACCESS_MASK,
+        lpsa: LPSECURITY_ATTRIBUTES,
+    ) -> HWINSTA;
+}
+unsafe extern "system" {
+    pub fn CreateWindowStationW(
+        lpwinsta: LPCWSTR,
+        dwFlags: DWORD,
+        dwDesiredAccess: ACCESS_MASK,
+        lpsa: LPSECURITY_ATTRIBUTES,
+    ) -> HWINSTA;
+}
+unsafe extern "system" {
+    pub fn DefDlgProcA(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DefDlgProcW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DeferWindowPos(
+        arg1: HDWP,
+        arg2: HWND,
+        arg3: HWND,
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+        arg6: ::core::ffi::c_int,
+        arg7: ::core::ffi::c_int,
+        arg8: UINT,
+    ) -> HDWP;
+}
+unsafe extern "system" {
+    pub fn DefFrameProcA(arg1: HWND, arg2: HWND, arg3: UINT, arg4: WPARAM, arg5: LPARAM)
+        -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DefFrameProcW(arg1: HWND, arg2: HWND, arg3: UINT, arg4: WPARAM, arg5: LPARAM)
+        -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DefMDIChildProcA(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DefMDIChildProcW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DefRawInputProc(paRawInput: *mut PRAWINPUT, nInput: INT, cbSizeHeader: UINT) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DefWindowProcA(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DefWindowProcW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DeleteMenu(arg1: HMENU, arg2: UINT, arg3: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DeregisterShellHookWindow(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DestroyAcceleratorTable(arg1: HACCEL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DestroyCaret() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DestroyCursor(arg1: HCURSOR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DestroyIcon(arg1: HICON) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DestroyMenu(arg1: HMENU) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DestroyWindow(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DialogBoxIndirectParamA(
+        arg1: HINSTANCE,
+        arg2: LPCDLGTEMPLATE,
+        arg3: HWND,
+        arg4: DLGPROC,
+        arg5: LPARAM,
+    ) -> INT_PTR;
+}
+unsafe extern "system" {
+    pub fn DialogBoxIndirectParamW(
+        arg1: HINSTANCE,
+        arg2: LPCDLGTEMPLATE,
+        arg3: HWND,
+        arg4: DLGPROC,
+        arg5: LPARAM,
+    ) -> INT_PTR;
+}
+unsafe extern "system" {
+    pub fn DialogBoxParamA(
+        arg1: HINSTANCE,
+        arg2: LPCSTR,
+        arg3: HWND,
+        arg4: DLGPROC,
+        arg5: LPARAM,
+    ) -> INT_PTR;
+}
+unsafe extern "system" {
+    pub fn DialogBoxParamW(
+        arg1: HINSTANCE,
+        arg2: LPCWSTR,
+        arg3: HWND,
+        arg4: DLGPROC,
+        arg5: LPARAM,
+    ) -> INT_PTR;
+}
+unsafe extern "system" {
+    pub fn DispatchMessageA(arg1: *const MSG) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DispatchMessageW(arg1: *const MSG) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn DlgDirListA(
+        arg1: HWND,
+        arg2: LPSTR,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn DlgDirListW(
+        arg1: HWND,
+        arg2: LPWSTR,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn DlgDirListComboBoxA(
+        arg1: HWND,
+        arg2: LPSTR,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn DlgDirListComboBoxW(
+        arg1: HWND,
+        arg2: LPWSTR,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn DlgDirSelectComboBoxExA(
+        hwndDlg: HWND,
+        lpString: LPSTR,
+        cchOut: ::core::ffi::c_int,
+        idComboBox: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DlgDirSelectComboBoxExW(
+        hwndDlg: HWND,
+        lpString: LPWSTR,
+        cchOut: ::core::ffi::c_int,
+        idComboBox: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DlgDirSelectExA(
+        hwndDlg: HWND,
+        lpString: LPSTR,
+        chCount: ::core::ffi::c_int,
+        idListBox: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DlgDirSelectExW(
+        hwndDlg: HWND,
+        lpString: LPWSTR,
+        chCount: ::core::ffi::c_int,
+        idListBox: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DragDetect(arg1: HWND, arg2: POINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DragObject(arg1: HWND, arg2: HWND, arg3: UINT, arg4: ULONG_PTR, arg5: HCURSOR) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn DrawAnimatedRects(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: LPCRECT,
+        arg4: LPCRECT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawCaption(arg1: HWND, arg2: HDC, arg3: LPCRECT, arg4: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawEdge(arg1: HDC, arg2: LPRECT, arg3: UINT, arg4: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawFocusRect(arg1: HDC, arg2: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawFrameControl(arg1: HDC, arg2: LPRECT, arg3: UINT, arg4: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawIcon(
+        arg1: HDC,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: HICON,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawIconEx(
+        arg1: HDC,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: HICON,
+        arg5: ::core::ffi::c_int,
+        arg6: ::core::ffi::c_int,
+        arg7: UINT,
+        arg8: HBRUSH,
+        arg9: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawMenuBar(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawMenuBarTemp(arg1: HWND, arg2: HDC, arg3: LPRECT, arg4: HMENU, arg5: HFONT) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn DrawStateA(
+        arg1: HDC,
+        arg2: HBRUSH,
+        arg3: DRAWSTATEPROC,
+        arg4: LPARAM,
+        arg5: WPARAM,
+        arg6: ::core::ffi::c_int,
+        arg7: ::core::ffi::c_int,
+        arg8: ::core::ffi::c_int,
+        arg9: ::core::ffi::c_int,
+        arg10: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawStateW(
+        arg1: HDC,
+        arg2: HBRUSH,
+        arg3: DRAWSTATEPROC,
+        arg4: LPARAM,
+        arg5: WPARAM,
+        arg6: ::core::ffi::c_int,
+        arg7: ::core::ffi::c_int,
+        arg8: ::core::ffi::c_int,
+        arg9: ::core::ffi::c_int,
+        arg10: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn DrawTextA(
+        hdc: HDC,
+        lpchText: LPCSTR,
+        cchText: ::core::ffi::c_int,
+        lprc: LPRECT,
+        format: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn DrawTextW(
+        hdc: HDC,
+        lpchText: LPCWSTR,
+        cchText: ::core::ffi::c_int,
+        lprc: LPRECT,
+        format: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn DrawTextExA(
+        hdc: HDC,
+        lpchText: LPSTR,
+        cchText: ::core::ffi::c_int,
+        lprc: LPRECT,
+        format: UINT,
+        lpdtp: LPDRAWTEXTPARAMS,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn DrawTextExW(
+        hdc: HDC,
+        lpchText: LPWSTR,
+        cchText: ::core::ffi::c_int,
+        lprc: LPRECT,
+        format: UINT,
+        lpdtp: LPDRAWTEXTPARAMS,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn EmptyClipboard() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnableMenuItem(arg1: HMENU, arg2: UINT, arg3: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnableScrollBar(arg1: HWND, arg2: UINT, arg3: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnableWindow(arg1: HWND, arg2: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EndDeferWindowPos(arg1: HDWP) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EndDialog(arg1: HWND, arg2: INT_PTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EndMenu() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EndPaint(arg1: HWND, arg2: *const PAINTSTRUCT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EndTask(arg1: HWND, arg2: BOOL, arg3: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumChildWindows(arg1: HWND, arg2: WNDENUMPROC, arg3: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumClipboardFormats(arg1: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn EnumDesktopsA(arg1: HWINSTA, arg2: DESKTOPENUMPROCA, arg3: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDesktopsW(arg1: HWINSTA, arg2: DESKTOPENUMPROCW, arg3: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDesktopWindows(arg1: HDESK, arg2: WNDENUMPROC, arg3: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDisplayMonitors(
+        arg1: HDC,
+        arg2: LPCRECT,
+        arg3: MONITORENUMPROC,
+        arg4: LPARAM,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDisplaySettingsA(arg1: LPCSTR, arg2: DWORD, arg3: PDEVMODEA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDisplaySettingsW(arg1: LPCWSTR, arg2: DWORD, arg3: PDEVMODEW) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDisplaySettingsExA(arg1: LPCSTR, arg2: DWORD, arg3: LPDEVMODEA, arg4: DWORD)
+        -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDisplaySettingsExW(
+        arg1: LPCWSTR,
+        arg2: DWORD,
+        arg3: LPDEVMODEW,
+        arg4: DWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDisplayDevicesA(
+        arg1: LPCSTR,
+        arg2: DWORD,
+        arg3: PDISPLAY_DEVICEA,
+        arg4: DWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumDisplayDevicesW(
+        arg1: LPCWSTR,
+        arg2: DWORD,
+        arg3: PDISPLAY_DEVICEW,
+        arg4: DWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumPropsA(arg1: HWND, arg2: PROPENUMPROCA) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn EnumPropsW(arg1: HWND, arg2: PROPENUMPROCW) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn EnumPropsExA(arg1: HWND, arg2: PROPENUMPROCEXA, lParam: LPARAM) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn EnumPropsExW(arg1: HWND, arg2: PROPENUMPROCEXW, lParam: LPARAM) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn EnumThreadWindows(arg1: DWORD, arg2: WNDENUMPROC, arg3: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumWindows(lpEnumFunc: WNDENUMPROC, lParam: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumWindowStationsA(arg1: WINSTAENUMPROCA, lParam: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EnumWindowStationsW(arg1: WINSTAENUMPROCW, lParam: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn EqualRect(arg1: LPCRECT, arg2: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ExitWindowsEx(arg1: UINT, arg2: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn FindWindowA(arg1: LPCSTR, arg2: LPCSTR) -> HWND;
+}
+unsafe extern "system" {
+    pub fn FindWindowW(arg1: LPCWSTR, arg2: LPCWSTR) -> HWND;
+}
+unsafe extern "system" {
+    pub fn FindWindowExA(arg1: HWND, arg2: HWND, arg3: LPCSTR, arg4: LPCSTR) -> HWND;
+}
+unsafe extern "system" {
+    pub fn FindWindowExW(arg1: HWND, arg2: HWND, arg3: LPCWSTR, arg4: LPCWSTR) -> HWND;
+}
+unsafe extern "system" {
+    pub fn FlashWindow(arg1: HWND, arg2: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn FlashWindowEx(arg1: PFLASHWINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn FrameRect(arg1: HDC, arg2: LPCRECT, arg3: HBRUSH) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetActiveWindow() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetAncestor(arg1: HWND, arg2: UINT) -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetAsyncKeyState(arg1: ::core::ffi::c_int) -> SHORT;
+}
+unsafe extern "system" {
+    pub fn GetCapture() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetCaretBlinkTime() -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetCaretPos(arg1: LPPOINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetClassInfoA(arg1: HINSTANCE, arg2: LPCSTR, arg3: LPWNDCLASSA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetClassInfoExA(arg1: HINSTANCE, arg2: LPCSTR, arg3: LPWNDCLASSEXA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetClassInfoW(arg1: HINSTANCE, arg2: LPCWSTR, arg3: LPWNDCLASSW) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetClassInfoExW(arg1: HINSTANCE, arg2: LPCWSTR, arg3: LPWNDCLASSEXW) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetClassLongA(arg1: HWND, arg2: ::core::ffi::c_int) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetClassLongW(arg1: HWND, arg2: ::core::ffi::c_int) -> DWORD;
+}
+unsafe extern "C" {
+    pub fn GetClassLongPtrA(arg1: HWND, arg2: ::core::ffi::c_int) -> ULONG_PTR;
+}
+unsafe extern "C" {
+    pub fn GetClassLongPtrW(arg1: HWND, arg2: ::core::ffi::c_int) -> ULONG_PTR;
+}
+unsafe extern "system" {
+    pub fn GetClassNameA(
+        hWnd: HWND,
+        lpClassName: LPSTR,
+        nMaxCount: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetClassNameW(
+        hWnd: HWND,
+        lpClassName: LPWSTR,
+        nMaxCount: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetClassWord(arg1: HWND, arg2: ::core::ffi::c_int) -> WORD;
+}
+unsafe extern "system" {
+    pub fn GetClientRect(arg1: HWND, arg2: LPRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetClipboardData(arg1: UINT) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn GetClipboardFormatNameA(
+        format: UINT,
+        lpszFormatName: LPSTR,
+        cchMaxCount: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetClipboardFormatNameW(
+        format: UINT,
+        lpszFormatName: LPWSTR,
+        cchMaxCount: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetClipboardOwner() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetClipboardSequenceNumber() -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetClipboardViewer() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetClipCursor(arg1: LPRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetCursorPos(arg1: LPPOINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetDC(arg1: HWND) -> HDC;
+}
+unsafe extern "system" {
+    pub fn GetDCEx(arg1: HWND, arg2: HRGN, arg3: DWORD) -> HDC;
+}
+unsafe extern "system" {
+    pub fn GetDesktopWindow() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetDialogBaseUnits() -> LONG;
+}
+unsafe extern "system" {
+    pub fn GetDlgCtrlID(arg1: HWND) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetDlgItem(arg1: HWND, arg2: ::core::ffi::c_int) -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetDlgItemInt(arg1: HWND, arg2: ::core::ffi::c_int, arg3: PBOOL, arg4: BOOL) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetDlgItemTextA(
+        hDlg: HWND,
+        nIDDlgItem: ::core::ffi::c_int,
+        lpString: LPSTR,
+        cchMax: ::core::ffi::c_int,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetDlgItemTextW(
+        hDlg: HWND,
+        nIDDlgItem: ::core::ffi::c_int,
+        lpString: LPWSTR,
+        cchMax: ::core::ffi::c_int,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetDoubleClickTime() -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetFocus() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetForegroundWindow() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetGuiResources(arg1: HANDLE, arg2: DWORD) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetIconInfo(arg1: HICON, arg2: PICONINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetIconInfoExA(arg1: HICON, arg2: *mut ICONINFOEXA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetIconInfoExW(arg1: HICON, arg2: *mut ICONINFOEXW) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetInputState() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetKBCodePage() -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetKeyboardLayout(arg1: DWORD) -> HKL;
+}
+unsafe extern "system" {
+    pub fn GetKeyboardLayoutList(nBuff: ::core::ffi::c_int, lpList: *mut HKL) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetKeyboardLayoutNameA(arg1: LPSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetKeyboardLayoutNameW(arg1: LPWSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetKeyboardState(lpKeyState: PBYTE) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetKeyboardType(arg1: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetKeyNameTextA(
+        lParam: LONG,
+        lpString: LPSTR,
+        cchSize: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetKeyNameTextW(
+        lParam: LONG,
+        lpString: LPWSTR,
+        cchSize: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetKeyState(arg1: ::core::ffi::c_int) -> SHORT;
+}
+unsafe extern "system" {
+    pub fn GetLastActivePopup(arg1: HWND) -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetMenu(arg1: HWND) -> HMENU;
+}
+unsafe extern "system" {
+    pub fn GetMenuCheckMarkDimensions() -> LONG;
+}
+unsafe extern "system" {
+    pub fn GetMenuContextHelpId(arg1: HMENU) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetMenuDefaultItem(hMenu: HMENU, fByPos: UINT, gmdiFlags: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetMenuItemCount(arg1: HMENU) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetMenuItemID(arg1: HMENU, arg2: ::core::ffi::c_int) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetMenuItemInfoA(arg1: HMENU, arg2: UINT, arg3: BOOL, arg4: LPMENUITEMINFOA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetMenuItemInfoW(arg1: HMENU, arg2: UINT, arg3: BOOL, arg4: LPMENUITEMINFOW) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetMenuItemRect(arg1: HWND, arg2: HMENU, arg3: UINT, arg4: LPRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetMenuState(arg1: HMENU, arg2: UINT, arg3: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetMenuStringA(
+        hMenu: HMENU,
+        uIDItem: UINT,
+        lpString: LPSTR,
+        cchMax: ::core::ffi::c_int,
+        flags: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetMenuStringW(
+        hMenu: HMENU,
+        uIDItem: UINT,
+        lpString: LPWSTR,
+        cchMax: ::core::ffi::c_int,
+        flags: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetMessageA(arg1: LPMSG, arg2: HWND, arg3: UINT, arg4: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetMessageW(arg1: LPMSG, arg2: HWND, arg3: UINT, arg4: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetMessageExtraInfo() -> LPARAM;
+}
+unsafe extern "system" {
+    pub fn GetMessagePos() -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetMessageTime() -> LONG;
+}
+unsafe extern "system" {
+    pub fn GetMouseMovePointsEx(
+        cbSize: UINT,
+        lppt: LPMOUSEMOVEPOINT,
+        lpptBuf: LPMOUSEMOVEPOINT,
+        nBufPoints: ::core::ffi::c_int,
+        resolution: DWORD,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetNextDlgGroupItem(arg1: HWND, arg2: HWND, arg3: BOOL) -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetNextDlgTabItem(arg1: HWND, arg2: HWND, arg3: BOOL) -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetOpenClipboardWindow() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetParent(arg1: HWND) -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetPriorityClipboardFormat(
+        paFormatPriorityList: *mut UINT,
+        cFormats: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetPropA(arg1: HWND, arg2: LPCSTR) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn GetPropW(arg1: HWND, arg2: LPCWSTR) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn GetRawInputBuffer(pData: PRAWINPUT, pcbSize: PUINT, cbSizeHeader: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetRawInputData(
+        hRawInput: HRAWINPUT,
+        uiCommand: UINT,
+        pData: LPVOID,
+        pcbSize: PUINT,
+        cbSizeHeader: UINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetRawInputDeviceInfoA(
+        hDevice: HANDLE,
+        uiCommand: UINT,
+        pData: LPVOID,
+        pcbSize: PUINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetRawInputDeviceInfoW(
+        hDevice: HANDLE,
+        uiCommand: UINT,
+        pData: LPVOID,
+        pcbSize: PUINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetRawInputDeviceList(
+        pRawInputDeviceList: PRAWINPUTDEVICELIST,
+        puiNumDevices: PUINT,
+        cbSize: UINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetRegisteredRawInputDevices(
+        pRawInputDevices: PRAWINPUTDEVICE,
+        puiNumDevices: PUINT,
+        cbSize: UINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetQueueStatus(arg1: UINT) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetScrollInfo(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LPSCROLLINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetScrollPos(arg1: HWND, arg2: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetScrollRange(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LPINT, arg4: LPINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetShellWindow() -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetSubMenu(arg1: HMENU, arg2: ::core::ffi::c_int) -> HMENU;
+}
+unsafe extern "system" {
+    pub fn GetSysColor(arg1: ::core::ffi::c_int) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetSysColorBrush(arg1: ::core::ffi::c_int) -> HBRUSH;
+}
+unsafe extern "system" {
+    pub fn GetSystemMenu(arg1: HWND, arg2: BOOL) -> HMENU;
+}
+unsafe extern "system" {
+    pub fn GetSystemMetrics(arg1: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetTabbedTextExtentA(
+        hdc: HDC,
+        lpString: LPCSTR,
+        chCount: ::core::ffi::c_int,
+        nTabPositions: ::core::ffi::c_int,
+        lpnTabStopPositions: *const INT,
+    ) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetTabbedTextExtentW(
+        hdc: HDC,
+        lpString: LPCWSTR,
+        chCount: ::core::ffi::c_int,
+        nTabPositions: ::core::ffi::c_int,
+        lpnTabStopPositions: *const INT,
+    ) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetWindowLongA(arg1: HWND, arg2: ::core::ffi::c_int) -> LONG;
+}
+unsafe extern "system" {
+    pub fn GetWindowLongW(arg1: HWND, arg2: ::core::ffi::c_int) -> LONG;
+}
+unsafe extern "C" {
+    pub fn GetWindowLongPtrA(arg1: HWND, arg2: ::core::ffi::c_int) -> LONG_PTR;
+}
+unsafe extern "C" {
+    pub fn GetWindowLongPtrW(arg1: HWND, arg2: ::core::ffi::c_int) -> LONG_PTR;
+}
+unsafe extern "system" {
+    pub fn GetThreadDesktop(arg1: DWORD) -> HDESK;
+}
+unsafe extern "system" {
+    pub fn GetTopWindow(arg1: HWND) -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetUpdateRect(arg1: HWND, arg2: LPRECT, arg3: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetUpdateRgn(arg1: HWND, arg2: HRGN, arg3: BOOL) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetUserObjectInformationA(
+        hObj: HANDLE,
+        nIndex: ::core::ffi::c_int,
+        pvInfo: PVOID,
+        nLength: DWORD,
+        lpnLengthNeeded: LPDWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetUserObjectInformationW(
+        hObj: HANDLE,
+        nIndex: ::core::ffi::c_int,
+        pvInfo: PVOID,
+        nLength: DWORD,
+        lpnLengthNeeded: LPDWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetUserObjectSecurity(
+        hObj: HANDLE,
+        pSIRequested: PSECURITY_INFORMATION,
+        pSID: PSECURITY_DESCRIPTOR,
+        nLength: DWORD,
+        lpnLengthNeeded: LPDWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetWindow(arg1: HWND, arg2: UINT) -> HWND;
+}
+unsafe extern "system" {
+    pub fn GetWindowContextHelpId(arg1: HWND) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetWindowDC(arg1: HWND) -> HDC;
+}
+unsafe extern "system" {
+    pub fn GetWindowPlacement(arg1: HWND, arg2: *mut WINDOWPLACEMENT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetWindowRect(arg1: HWND, arg2: LPRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetWindowRgn(arg1: HWND, arg2: HRGN) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetWindowRgnBox(arg1: HWND, arg2: LPRECT) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetWindowTextA(
+        hWnd: HWND,
+        lpString: LPSTR,
+        nMaxCount: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetWindowTextW(
+        hWnd: HWND,
+        lpString: LPWSTR,
+        nMaxCount: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetWindowTextLengthA(arg1: HWND) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetWindowTextLengthW(arg1: HWND) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn GetWindowWord(arg1: HWND, arg2: ::core::ffi::c_int) -> WORD;
+}
+unsafe extern "system" {
+    pub fn GetAltTabInfoA(
+        hwnd: HWND,
+        iItem: ::core::ffi::c_int,
+        pati: PALTTABINFO,
+        pszItemText: LPSTR,
+        cchItemText: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetAltTabInfoW(
+        hwnd: HWND,
+        iItem: ::core::ffi::c_int,
+        pati: PALTTABINFO,
+        pszItemText: LPWSTR,
+        cchItemText: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetComboBoxInfo(arg1: HWND, arg2: PCOMBOBOXINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetCursorInfo(arg1: PCURSORINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetGUIThreadInfo(arg1: DWORD, arg2: LPGUITHREADINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetLastInputInfo(arg1: PLASTINPUTINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetListBoxInfo(arg1: HWND) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn GetMenuBarInfo(arg1: HWND, arg2: LONG, arg3: LONG, arg4: PMENUBARINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetMenuInfo(arg1: HMENU, arg2: LPMENUINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetProcessDefaultLayout(arg1: *mut DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetScrollBarInfo(arg1: HWND, arg2: LONG, arg3: PSCROLLBARINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetTitleBarInfo(arg1: HWND, arg2: PTITLEBARINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetWindowInfo(arg1: HWND, arg2: PWINDOWINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetMonitorInfoA(arg1: HMONITOR, arg2: LPMONITORINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetMonitorInfoW(arg1: HMONITOR, arg2: LPMONITORINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetWindowModuleFileNameA(hwnd: HWND, pszFileName: LPSTR, cchFileNameMax: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GetWindowModuleFileNameW(hwnd: HWND, pszFileName: LPWSTR, cchFileNameMax: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn GrayStringA(
+        arg1: HDC,
+        arg2: HBRUSH,
+        arg3: GRAYSTRINGPROC,
+        arg4: LPARAM,
+        arg5: ::core::ffi::c_int,
+        arg6: ::core::ffi::c_int,
+        arg7: ::core::ffi::c_int,
+        arg8: ::core::ffi::c_int,
+        arg9: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GrayStringW(
+        arg1: HDC,
+        arg2: HBRUSH,
+        arg3: GRAYSTRINGPROC,
+        arg4: LPARAM,
+        arg5: ::core::ffi::c_int,
+        arg6: ::core::ffi::c_int,
+        arg7: ::core::ffi::c_int,
+        arg8: ::core::ffi::c_int,
+        arg9: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn HideCaret(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn HiliteMenuItem(arg1: HWND, arg2: HMENU, arg3: UINT, arg4: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InflateRect(arg1: LPRECT, arg2: ::core::ffi::c_int, arg3: ::core::ffi::c_int) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InSendMessage() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InSendMessageEx(arg1: LPVOID) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn InsertMenuA(arg1: HMENU, arg2: UINT, arg3: UINT, arg4: UINT_PTR, arg5: LPCSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InsertMenuW(arg1: HMENU, arg2: UINT, arg3: UINT, arg4: UINT_PTR, arg5: LPCWSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InsertMenuItemA(arg1: HMENU, arg2: UINT, arg3: BOOL, arg4: LPCMENUITEMINFOA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InsertMenuItemW(arg1: HMENU, arg2: UINT, arg3: BOOL, arg4: LPCMENUITEMINFOW) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InternalGetWindowText(
+        hWnd: HWND,
+        pString: LPWSTR,
+        cchMaxCount: ::core::ffi::c_int,
+    ) -> INT;
+}
+unsafe extern "system" {
+    pub fn IntersectRect(arg1: LPRECT, arg2: LPCRECT, arg3: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InvalidateRect(arg1: HWND, arg2: LPCRECT, arg3: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InvalidateRgn(arg1: HWND, arg2: HRGN, arg3: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn InvertRect(arg1: HDC, arg2: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsCharAlphaA(ch: CHAR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsCharAlphaNumericA(arg1: CHAR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsCharAlphaNumericW(arg1: WCHAR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsCharAlphaW(arg1: WCHAR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsCharLowerA(arg1: CHAR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsCharLowerW(arg1: WCHAR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsCharUpperA(arg1: CHAR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsCharUpperW(arg1: WCHAR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsChild(arg1: HWND, arg2: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsClipboardFormatAvailable(arg1: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsDialogMessageA(arg1: HWND, arg2: LPMSG) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsDialogMessageW(arg1: HWND, arg2: LPMSG) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsDlgButtonChecked(arg1: HWND, arg2: ::core::ffi::c_int) -> UINT;
+}
+unsafe extern "system" {
+    pub fn IsGUIThread(arg1: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsHungAppWindow(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsIconic(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsMenu(arg1: HMENU) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsRectEmpty(arg1: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsWindow(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsWindowEnabled(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsWindowUnicode(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsWindowVisible(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsWinEventHookInstalled(arg1: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn IsZoomed(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn keybd_event(arg1: BYTE, arg2: BYTE, arg3: DWORD, arg4: ULONG_PTR);
+}
+unsafe extern "system" {
+    pub fn KillTimer(arg1: HWND, arg2: UINT_PTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn KillSystemTimer(arg1: HWND, arg2: UINT_PTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn LoadAcceleratorsA(arg1: HINSTANCE, arg2: LPCSTR) -> HACCEL;
+}
+unsafe extern "system" {
+    pub fn LoadAcceleratorsW(arg1: HINSTANCE, arg2: LPCWSTR) -> HACCEL;
+}
+unsafe extern "system" {
+    pub fn LoadBitmapA(arg1: HINSTANCE, arg2: LPCSTR) -> HBITMAP;
+}
+unsafe extern "system" {
+    pub fn LoadBitmapW(arg1: HINSTANCE, arg2: LPCWSTR) -> HBITMAP;
+}
+unsafe extern "system" {
+    pub fn LoadCursorA(arg1: HINSTANCE, arg2: LPCSTR) -> HCURSOR;
+}
+unsafe extern "system" {
+    pub fn LoadCursorW(arg1: HINSTANCE, arg2: LPCWSTR) -> HCURSOR;
+}
+unsafe extern "system" {
+    pub fn LoadCursorFromFileA(arg1: LPCSTR) -> HCURSOR;
+}
+unsafe extern "system" {
+    pub fn LoadCursorFromFileW(arg1: LPCWSTR) -> HCURSOR;
+}
+unsafe extern "system" {
+    pub fn LoadIconA(hInstance: HINSTANCE, lpIconName: LPCSTR) -> HICON;
+}
+unsafe extern "system" {
+    pub fn LoadIconW(hInstance: HINSTANCE, lpIconName: LPCWSTR) -> HICON;
+}
+unsafe extern "system" {
+    pub fn LoadImageA(
+        hInst: HINSTANCE,
+        name: LPCSTR,
+        type_: UINT,
+        cx: ::core::ffi::c_int,
+        cy: ::core::ffi::c_int,
+        fuLoad: UINT,
+    ) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn LoadImageW(
+        hInst: HINSTANCE,
+        name: LPCWSTR,
+        type_: UINT,
+        cx: ::core::ffi::c_int,
+        cy: ::core::ffi::c_int,
+        fuLoad: UINT,
+    ) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn LoadKeyboardLayoutA(arg1: LPCSTR, arg2: UINT) -> HKL;
+}
+unsafe extern "system" {
+    pub fn LoadKeyboardLayoutW(arg1: LPCWSTR, arg2: UINT) -> HKL;
+}
+unsafe extern "system" {
+    pub fn LoadMenuA(arg1: HINSTANCE, arg2: LPCSTR) -> HMENU;
+}
+unsafe extern "system" {
+    pub fn LoadMenuIndirectA(arg1: *const MENUTEMPLATE) -> HMENU;
+}
+unsafe extern "system" {
+    pub fn LoadMenuIndirectW(arg1: *const MENUTEMPLATE) -> HMENU;
+}
+unsafe extern "system" {
+    pub fn LoadMenuW(arg1: HINSTANCE, arg2: LPCWSTR) -> HMENU;
+}
+unsafe extern "system" {
+    pub fn LoadStringA(
+        hInstance: HINSTANCE,
+        uID: UINT,
+        lpBuffer: LPSTR,
+        cchBufferMax: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn LoadStringW(
+        hInstance: HINSTANCE,
+        uID: UINT,
+        lpBuffer: LPWSTR,
+        cchBufferMax: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn LockWindowUpdate(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn LockWorkStation() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn LookupIconIdFromDirectory(arg1: PBYTE, arg2: BOOL) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn LookupIconIdFromDirectoryEx(
+        arg1: PBYTE,
+        arg2: BOOL,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn MapDialogRect(arg1: HWND, arg2: LPRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn MapVirtualKeyA(arg1: UINT, arg2: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn MapVirtualKeyExA(arg1: UINT, arg2: UINT, arg3: HKL) -> UINT;
+}
+unsafe extern "system" {
+    pub fn MapVirtualKeyExW(arg1: UINT, arg2: UINT, arg3: HKL) -> UINT;
+}
+unsafe extern "system" {
+    pub fn MapVirtualKeyW(arg1: UINT, arg2: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn MapWindowPoints(
+        hWndFrom: HWND,
+        hWndTo: HWND,
+        lpPoints: LPPOINT,
+        cPoints: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn MenuItemFromPoint(arg1: HWND, arg2: HMENU, arg3: POINT) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn MessageBeep(uType: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn MessageBoxA(
+        hWnd: HWND,
+        lpText: LPCSTR,
+        lpCaption: LPCSTR,
+        uType: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn MessageBoxW(
+        hWnd: HWND,
+        lpText: LPCWSTR,
+        lpCaption: LPCWSTR,
+        uType: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn MessageBoxExA(
+        hWnd: HWND,
+        lpText: LPCSTR,
+        lpCaption: LPCSTR,
+        uType: UINT,
+        wLanguageId: WORD,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn MessageBoxExW(
+        hWnd: HWND,
+        lpText: LPCWSTR,
+        lpCaption: LPCWSTR,
+        uType: UINT,
+        wLanguageId: WORD,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn MessageBoxIndirectA(lpmbp: *const MSGBOXPARAMSA) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn MessageBoxIndirectW(lpmbp: *const MSGBOXPARAMSW) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn ModifyMenuA(arg1: HMENU, arg2: UINT, arg3: UINT, arg4: UINT_PTR, arg5: LPCSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ModifyMenuW(arg1: HMENU, arg2: UINT, arg3: UINT, arg4: UINT_PTR, arg5: LPCWSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn MonitorFromPoint(arg1: POINT, arg2: DWORD) -> HMONITOR;
+}
+unsafe extern "system" {
+    pub fn MonitorFromRect(arg1: LPCRECT, arg2: DWORD) -> HMONITOR;
+}
+unsafe extern "system" {
+    pub fn MonitorFromWindow(arg1: HWND, arg2: DWORD) -> HMONITOR;
+}
+unsafe extern "system" {
+    pub fn mouse_event(arg1: DWORD, arg2: DWORD, arg3: DWORD, arg4: DWORD, arg5: ULONG_PTR);
+}
+unsafe extern "system" {
+    pub fn MoveWindow(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+        arg6: BOOL,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn MsgWaitForMultipleObjects(
+        nCount: DWORD,
+        pHandles: *const HANDLE,
+        fWaitAll: BOOL,
+        dwMilliseconds: DWORD,
+        dwWakeMask: DWORD,
+    ) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn MsgWaitForMultipleObjectsEx(
+        nCount: DWORD,
+        pHandles: *const HANDLE,
+        dwMilliseconds: DWORD,
+        dwWakeMask: DWORD,
+        dwFlags: DWORD,
+    ) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn NotifyWinEvent(arg1: DWORD, arg2: HWND, arg3: LONG, arg4: LONG);
+}
+unsafe extern "system" {
+    pub fn OemKeyScan(arg1: WORD) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn OemToCharA(pSrc: LPCSTR, pDst: LPSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn OemToCharBuffA(lpszSrc: LPCSTR, lpszDst: LPSTR, cchDstLength: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn OemToCharBuffW(lpszSrc: LPCSTR, lpszDst: LPWSTR, cchDstLength: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn OemToCharW(pSrc: LPCSTR, pDst: LPWSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn OffsetRect(arg1: LPRECT, arg2: ::core::ffi::c_int, arg3: ::core::ffi::c_int) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn OpenClipboard(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn OpenDesktopA(arg1: LPCSTR, arg2: DWORD, arg3: BOOL, arg4: DWORD) -> HDESK;
+}
+unsafe extern "system" {
+    pub fn OpenDesktopW(arg1: LPCWSTR, arg2: DWORD, arg3: BOOL, arg4: DWORD) -> HDESK;
+}
+unsafe extern "system" {
+    pub fn OpenIcon(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn OpenInputDesktop(arg1: DWORD, arg2: BOOL, arg3: DWORD) -> HDESK;
+}
+unsafe extern "system" {
+    pub fn OpenWindowStationA(arg1: LPCSTR, arg2: BOOL, arg3: DWORD) -> HWINSTA;
+}
+unsafe extern "system" {
+    pub fn OpenWindowStationW(arg1: LPCWSTR, arg2: BOOL, arg3: DWORD) -> HWINSTA;
+}
+unsafe extern "system" {
+    pub fn PaintDesktop(arg1: HDC) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PeekMessageA(arg1: LPMSG, arg2: HWND, arg3: UINT, arg4: UINT, arg5: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PeekMessageW(arg1: LPMSG, arg2: HWND, arg3: UINT, arg4: UINT, arg5: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PostMessageA(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PostMessageW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PostQuitMessage(arg1: ::core::ffi::c_int);
+}
+unsafe extern "system" {
+    pub fn PostThreadMessageA(arg1: DWORD, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PostThreadMessageW(arg1: DWORD, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PrintWindow(arg1: HWND, arg2: HDC, arg3: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PrivateExtractIconsA(
+        szFileName: LPCSTR,
+        nIconIndex: ::core::ffi::c_int,
+        cxIcon: ::core::ffi::c_int,
+        cyIcon: ::core::ffi::c_int,
+        phicon: *mut HICON,
+        piconid: *mut UINT,
+        nIcons: UINT,
+        flags: UINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn PrivateExtractIconsW(
+        szFileName: LPCWSTR,
+        nIconIndex: ::core::ffi::c_int,
+        cxIcon: ::core::ffi::c_int,
+        cyIcon: ::core::ffi::c_int,
+        phicon: *mut HICON,
+        piconid: *mut UINT,
+        nIcons: UINT,
+        flags: UINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn PrivateExtractIconExA(
+        arg1: LPCSTR,
+        arg2: ::core::ffi::c_int,
+        arg3: *mut HICON,
+        arg4: *mut HICON,
+        arg5: UINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn PrivateExtractIconExW(
+        arg1: LPCWSTR,
+        arg2: ::core::ffi::c_int,
+        arg3: *mut HICON,
+        arg4: *mut HICON,
+        arg5: UINT,
+    ) -> UINT;
+}
+unsafe extern "system" {
+    pub fn PtInRect(arg1: LPCRECT, arg2: POINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn RealChildWindowFromPoint(arg1: HWND, arg2: POINT) -> HWND;
+}
+unsafe extern "system" {
+    pub fn RealGetWindowClassA(hwnd: HWND, ptszClassName: LPSTR, cchClassNameMax: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn RealGetWindowClassW(hwnd: HWND, ptszClassName: LPWSTR, cchClassNameMax: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn RedrawWindow(arg1: HWND, arg2: LPCRECT, arg3: HRGN, arg4: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn RegisterClassA(arg1: *const WNDCLASSA) -> ATOM;
+}
+unsafe extern "system" {
+    pub fn RegisterClassW(arg1: *const WNDCLASSW) -> ATOM;
+}
+unsafe extern "system" {
+    pub fn RegisterClassExA(arg1: *const WNDCLASSEXA) -> ATOM;
+}
+unsafe extern "system" {
+    pub fn RegisterClassExW(arg1: *const WNDCLASSEXW) -> ATOM;
+}
+unsafe extern "system" {
+    pub fn RegisterClipboardFormatA(arg1: LPCSTR) -> UINT;
+}
+unsafe extern "system" {
+    pub fn RegisterClipboardFormatW(arg1: LPCWSTR) -> UINT;
+}
+unsafe extern "system" {
+    pub fn RegisterDeviceNotificationA(arg1: HANDLE, arg2: LPVOID, arg3: DWORD) -> HDEVNOTIFY;
+}
+unsafe extern "system" {
+    pub fn RegisterDeviceNotificationW(arg1: HANDLE, arg2: LPVOID, arg3: DWORD) -> HDEVNOTIFY;
+}
+unsafe extern "system" {
+    pub fn RegisterHotKey(arg1: HWND, arg2: ::core::ffi::c_int, arg3: UINT, arg4: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn RegisterLogonProcess(arg1: DWORD, arg2: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn RegisterRawInputDevices(
+        pRawInputDevices: PCRAWINPUTDEVICE,
+        uiNumDevices: UINT,
+        cbSize: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn RegisterShellHookWindow(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn RegisterWindowMessageA(arg1: LPCSTR) -> UINT;
+}
+unsafe extern "system" {
+    pub fn RegisterWindowMessageW(arg1: LPCWSTR) -> UINT;
+}
+unsafe extern "system" {
+    pub fn ReleaseCapture() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ReleaseDC(arg1: HWND, arg2: HDC) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn RemoveMenu(arg1: HMENU, arg2: UINT, arg3: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn RemovePropA(arg1: HWND, arg2: LPCSTR) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn RemovePropW(arg1: HWND, arg2: LPCWSTR) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn ReplyMessage(arg1: LRESULT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ScreenToClient(arg1: HWND, arg2: LPPOINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ScrollChildren(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM);
+}
+unsafe extern "system" {
+    pub fn ScrollDC(
+        arg1: HDC,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: LPCRECT,
+        arg5: LPCRECT,
+        arg6: HRGN,
+        arg7: LPRECT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ScrollWindow(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: LPCRECT,
+        arg5: LPCRECT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ScrollWindowEx(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: LPCRECT,
+        arg5: LPCRECT,
+        arg6: HRGN,
+        arg7: LPRECT,
+        arg8: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn SendDlgItemMessageA(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: UINT,
+        arg4: WPARAM,
+        arg5: LPARAM,
+    ) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn SendDlgItemMessageW(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: UINT,
+        arg4: WPARAM,
+        arg5: LPARAM,
+    ) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn SendInput(cInputs: UINT, pInputs: LPINPUT, cbSize: ::core::ffi::c_int) -> UINT;
+}
+unsafe extern "system" {
+    pub fn SendMessageA(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn SendMessageCallbackA(
+        arg1: HWND,
+        arg2: UINT,
+        arg3: WPARAM,
+        arg4: LPARAM,
+        arg5: SENDASYNCPROC,
+        arg6: ULONG_PTR,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SendMessageCallbackW(
+        arg1: HWND,
+        arg2: UINT,
+        arg3: WPARAM,
+        arg4: LPARAM,
+        arg5: SENDASYNCPROC,
+        arg6: ULONG_PTR,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SendMessageTimeoutA(
+        arg1: HWND,
+        arg2: UINT,
+        arg3: WPARAM,
+        arg4: LPARAM,
+        arg5: UINT,
+        arg6: UINT,
+        arg7: PDWORD_PTR,
+    ) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn SendMessageTimeoutW(
+        arg1: HWND,
+        arg2: UINT,
+        arg3: WPARAM,
+        arg4: LPARAM,
+        arg5: UINT,
+        arg6: UINT,
+        arg7: PDWORD_PTR,
+    ) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn SendMessageW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> LRESULT;
+}
+unsafe extern "system" {
+    pub fn SendNotifyMessageA(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SendNotifyMessageW(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetActiveWindow(arg1: HWND) -> HWND;
+}
+unsafe extern "system" {
+    pub fn SetCapture(hWnd: HWND) -> HWND;
+}
+unsafe extern "system" {
+    pub fn SetCaretBlinkTime(arg1: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetCaretPos(arg1: ::core::ffi::c_int, arg2: ::core::ffi::c_int) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetClassLongA(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LONG) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn SetClassLongW(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LONG) -> DWORD;
+}
+unsafe extern "C" {
+    pub fn SetClassLongPtrA(arg1: HWND, arg2: INT, arg3: LONG_PTR) -> ULONG_PTR;
+}
+unsafe extern "C" {
+    pub fn SetClassLongPtrW(arg1: HWND, arg2: INT, arg3: LONG_PTR) -> ULONG_PTR;
+}
+unsafe extern "system" {
+    pub fn SetClassWord(arg1: HWND, arg2: ::core::ffi::c_int, arg3: WORD) -> WORD;
+}
+unsafe extern "system" {
+    pub fn SetClipboardData(arg1: UINT, arg2: HANDLE) -> HANDLE;
+}
+unsafe extern "system" {
+    pub fn SetClipboardViewer(arg1: HWND) -> HWND;
+}
+unsafe extern "system" {
+    pub fn SetCursor(arg1: HCURSOR) -> HCURSOR;
+}
+unsafe extern "system" {
+    pub fn SetCursorPos(arg1: ::core::ffi::c_int, arg2: ::core::ffi::c_int) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetDebugErrorLevel(arg1: DWORD);
+}
+unsafe extern "system" {
+    pub fn SetDeskWallPaper(arg1: LPCSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetDlgItemInt(arg1: HWND, arg2: ::core::ffi::c_int, arg3: UINT, arg4: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetDlgItemTextA(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LPCSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetDlgItemTextW(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LPCWSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetDoubleClickTime(arg1: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetFocus(arg1: HWND) -> HWND;
+}
+unsafe extern "system" {
+    pub fn SetForegroundWindow(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetKeyboardState(arg1: LPBYTE) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetMenu(arg1: HWND, arg2: HMENU) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetMenuContextHelpId(arg1: HMENU, arg2: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetMenuDefaultItem(arg1: HMENU, arg2: UINT, arg3: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetMenuInfo(arg1: HMENU, arg2: LPCMENUINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetMenuItemBitmaps(
+        arg1: HMENU,
+        arg2: UINT,
+        arg3: UINT,
+        arg4: HBITMAP,
+        arg5: HBITMAP,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetMenuItemInfoA(arg1: HMENU, arg2: UINT, arg3: BOOL, arg4: LPCMENUITEMINFOA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetMenuItemInfoW(arg1: HMENU, arg2: UINT, arg3: BOOL, arg4: LPCMENUITEMINFOW) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetMessageExtraInfo(arg1: LPARAM) -> LPARAM;
+}
+unsafe extern "system" {
+    pub fn SetMessageQueue(arg1: ::core::ffi::c_int) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetParent(arg1: HWND, arg2: HWND) -> HWND;
+}
+unsafe extern "system" {
+    pub fn SetProcessDefaultLayout(arg1: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetProcessWindowStation(arg1: HWINSTA) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetPropA(arg1: HWND, arg2: LPCSTR, arg3: HANDLE) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetPropW(arg1: HWND, arg2: LPCWSTR, arg3: HANDLE) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetRect(
+        arg1: LPRECT,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetRectEmpty(arg1: LPRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetScrollInfo(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: LPCSCROLLINFO,
+        arg4: BOOL,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn SetScrollPos(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: BOOL,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn SetScrollRange(
+        arg1: HWND,
+        arg2: ::core::ffi::c_int,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: BOOL,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetSysColors(
+        cElements: ::core::ffi::c_int,
+        lpaElements: *const INT,
+        lpaRgbValues: *const COLORREF,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetSysColorsTemp(
+        arg1: *const COLORREF,
+        arg2: *const HBRUSH,
+        arg3: DWORD_PTR,
+    ) -> DWORD_PTR;
+}
+unsafe extern "system" {
+    pub fn SetSystemCursor(arg1: HCURSOR, arg2: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetSystemMenu(arg1: HWND, arg2: HMENU) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetThreadDesktop(arg1: HDESK) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetTimer(arg1: HWND, arg2: UINT_PTR, arg3: UINT, arg4: TIMERPROC) -> UINT_PTR;
+}
+unsafe extern "system" {
+    pub fn SetSystemTimer(arg1: HWND, arg2: UINT_PTR, arg3: UINT, arg4: TIMERPROC) -> UINT_PTR;
+}
+unsafe extern "system" {
+    pub fn SetUserObjectInformationA(
+        hObj: HANDLE,
+        nIndex: ::core::ffi::c_int,
+        pvInfo: PVOID,
+        nLength: DWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetUserObjectInformationW(
+        hObj: HANDLE,
+        nIndex: ::core::ffi::c_int,
+        pvInfo: PVOID,
+        nLength: DWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetUserObjectSecurity(
+        arg1: HANDLE,
+        arg2: PSECURITY_INFORMATION,
+        arg3: PSECURITY_DESCRIPTOR,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetWinEventHook(
+        arg1: UINT,
+        arg2: UINT,
+        arg3: HMODULE,
+        arg4: WINEVENTPROC,
+        arg5: DWORD,
+        arg6: DWORD,
+        arg7: UINT,
+    ) -> HWINEVENTHOOK;
+}
+unsafe extern "system" {
+    pub fn SetWindowContextHelpId(arg1: HWND, arg2: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetWindowLongA(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LONG) -> LONG;
+}
+unsafe extern "system" {
+    pub fn SetWindowLongW(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LONG) -> LONG;
+}
+unsafe extern "C" {
+    pub fn SetWindowLongPtrA(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LONG_PTR) -> LONG_PTR;
+}
+unsafe extern "C" {
+    pub fn SetWindowLongPtrW(arg1: HWND, arg2: ::core::ffi::c_int, arg3: LONG_PTR) -> LONG_PTR;
+}
+unsafe extern "system" {
+    pub fn SetWindowPlacement(hWnd: HWND, arg1: *const WINDOWPLACEMENT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetWindowPos(
+        arg1: HWND,
+        arg2: HWND,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+        arg6: ::core::ffi::c_int,
+        arg7: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetWindowRgn(arg1: HWND, arg2: HRGN, arg3: BOOL) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn SetWindowsHookA(arg1: ::core::ffi::c_int, arg2: HOOKPROC) -> HHOOK;
+}
+unsafe extern "system" {
+    pub fn SetWindowsHookW(arg1: ::core::ffi::c_int, arg2: HOOKPROC) -> HHOOK;
+}
+unsafe extern "system" {
+    pub fn SetWindowsHookExA(
+        arg1: ::core::ffi::c_int,
+        arg2: HOOKPROC,
+        arg3: HINSTANCE,
+        arg4: DWORD,
+    ) -> HHOOK;
+}
+unsafe extern "system" {
+    pub fn SetWindowsHookExW(
+        arg1: ::core::ffi::c_int,
+        arg2: HOOKPROC,
+        arg3: HINSTANCE,
+        arg4: DWORD,
+    ) -> HHOOK;
+}
+unsafe extern "system" {
+    pub fn SetWindowTextA(arg1: HWND, arg2: LPCSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetWindowTextW(arg1: HWND, arg2: LPCWSTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetWindowWord(arg1: HWND, arg2: ::core::ffi::c_int, arg3: WORD) -> WORD;
+}
+unsafe extern "system" {
+    pub fn ShowCaret(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ShowCursor(arg1: BOOL) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn ShowOwnedPopups(arg1: HWND, arg2: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ShowScrollBar(arg1: HWND, arg2: ::core::ffi::c_int, arg3: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ShowWindow(arg1: HWND, arg2: ::core::ffi::c_int) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ShowWindowAsync(arg1: HWND, arg2: ::core::ffi::c_int) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SubtractRect(arg1: LPRECT, arg2: LPCRECT, arg3: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SwapMouseButton(arg1: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SwitchDesktop(arg1: HDESK) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SwitchToThisWindow(arg1: HWND, arg2: BOOL);
+}
+unsafe extern "system" {
+    pub fn SystemParametersInfoA(
+        uiAction: UINT,
+        uiParam: UINT,
+        pvParam: PVOID,
+        fWinIni: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SystemParametersInfoW(
+        uiAction: UINT,
+        uiParam: UINT,
+        pvParam: PVOID,
+        fWinIni: UINT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn TabbedTextOutA(
+        hdc: HDC,
+        x: ::core::ffi::c_int,
+        y: ::core::ffi::c_int,
+        lpString: LPCSTR,
+        chCount: ::core::ffi::c_int,
+        nTabPositions: ::core::ffi::c_int,
+        lpnTabStopPositions: *const INT,
+        nTabOrigin: ::core::ffi::c_int,
+    ) -> LONG;
+}
+unsafe extern "system" {
+    pub fn TabbedTextOutW(
+        hdc: HDC,
+        x: ::core::ffi::c_int,
+        y: ::core::ffi::c_int,
+        lpString: LPCWSTR,
+        chCount: ::core::ffi::c_int,
+        nTabPositions: ::core::ffi::c_int,
+        lpnTabStopPositions: *const INT,
+        nTabOrigin: ::core::ffi::c_int,
+    ) -> LONG;
+}
+unsafe extern "system" {
+    pub fn TileWindows(
+        hwndParent: HWND,
+        wHow: UINT,
+        lpRect: *const RECT,
+        cKids: UINT,
+        lpKids: *const HWND,
+    ) -> WORD;
+}
+unsafe extern "system" {
+    pub fn ToAscii(
+        arg1: UINT,
+        arg2: UINT,
+        arg3: *const BYTE,
+        arg4: LPWORD,
+        arg5: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn ToAsciiEx(
+        arg1: UINT,
+        arg2: UINT,
+        arg3: *const BYTE,
+        arg4: LPWORD,
+        arg5: UINT,
+        arg6: HKL,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn ToUnicode(
+        wVirtKey: UINT,
+        wScanCode: UINT,
+        lpKeyState: *const BYTE,
+        pwszBuff: LPWSTR,
+        cchBuff: ::core::ffi::c_int,
+        wFlags: UINT,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn ToUnicodeEx(
+        wVirtKey: UINT,
+        wScanCode: UINT,
+        lpKeyState: *const BYTE,
+        pwszBuff: LPWSTR,
+        cchBuff: ::core::ffi::c_int,
+        wFlags: UINT,
+        dwhkl: HKL,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn TrackMouseEvent(arg1: LPTRACKMOUSEEVENT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn TrackPopupMenu(
+        arg1: HMENU,
+        arg2: UINT,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: ::core::ffi::c_int,
+        arg6: HWND,
+        arg7: LPCRECT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn TrackPopupMenuEx(
+        arg1: HMENU,
+        arg2: UINT,
+        arg3: ::core::ffi::c_int,
+        arg4: ::core::ffi::c_int,
+        arg5: HWND,
+        arg6: LPTPMPARAMS,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn TranslateAcceleratorA(arg1: HWND, arg2: HACCEL, arg3: LPMSG) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn TranslateAcceleratorW(arg1: HWND, arg2: HACCEL, arg3: LPMSG) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn TranslateMDISysAccel(arg1: HWND, arg2: LPMSG) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn TranslateMessage(arg1: *const MSG) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnhookWindowsHook(arg1: ::core::ffi::c_int, arg2: HOOKPROC) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnhookWindowsHookEx(arg1: HHOOK) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnhookWinEvent(arg1: HWINEVENTHOOK) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnionRect(arg1: LPRECT, arg2: LPCRECT, arg3: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnloadKeyboardLayout(arg1: HKL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnregisterClassA(arg1: LPCSTR, arg2: HINSTANCE) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnregisterClassW(arg1: LPCWSTR, arg2: HINSTANCE) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnregisterDeviceNotification(arg1: HDEVNOTIFY) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UnregisterHotKey(arg1: HWND, arg2: ::core::ffi::c_int) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UpdateWindow(arg1: HWND) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UserHandleGrantAccess(arg1: HANDLE, arg2: HANDLE, arg3: BOOL) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ValidateRect(arg1: HWND, arg2: LPCRECT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn ValidateRgn(arg1: HWND, arg2: HRGN) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn VkKeyScanA(arg1: CHAR) -> SHORT;
+}
+unsafe extern "system" {
+    pub fn VkKeyScanExA(arg1: CHAR, arg2: HKL) -> SHORT;
+}
+unsafe extern "system" {
+    pub fn VkKeyScanExW(arg1: WCHAR, arg2: HKL) -> SHORT;
+}
+unsafe extern "system" {
+    pub fn VkKeyScanW(arg1: WCHAR) -> SHORT;
+}
+unsafe extern "system" {
+    pub fn WaitForInputIdle(arg1: HANDLE, arg2: DWORD) -> DWORD;
+}
+unsafe extern "system" {
+    pub fn WaitMessage() -> BOOL;
+}
+unsafe extern "system" {
+    pub fn WindowFromDC(hDC: HDC) -> HWND;
+}
+unsafe extern "system" {
+    pub fn WindowFromPoint(arg1: POINT) -> HWND;
+}
+unsafe extern "system" {
+    pub fn WinExec(arg1: LPCSTR, arg2: UINT) -> UINT;
+}
+unsafe extern "system" {
+    pub fn WinHelpA(arg1: HWND, arg2: LPCSTR, arg3: UINT, arg4: ULONG_PTR) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn WinHelpW(arg1: HWND, arg2: LPCWSTR, arg3: UINT, arg4: ULONG_PTR) -> BOOL;
+}
+unsafe extern "C" {
+    pub fn wsprintfA(arg1: LPSTR, arg2: LPCSTR, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wsprintfW(arg1: LPWSTR, arg2: LPCWSTR, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn wvsprintfA(arg1: LPSTR, arg2: LPCSTR, arglist: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn wvsprintfW(arg1: LPWSTR, arg2: LPCWSTR, arglist: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "system" {
+    pub fn AllowSetForegroundWindow(arg1: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn LockSetForegroundWindow(arg1: UINT) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn SetLayeredWindowAttributes(arg1: HWND, arg2: COLORREF, arg3: BYTE, arg4: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn UpdateLayeredWindow(
+        hWnd: HWND,
+        hdcDst: HDC,
+        pptDst: *mut POINT,
+        psize: *mut SIZE,
+        hdcSrc: HDC,
+        pptSrc: *mut POINT,
+        crKey: COLORREF,
+        pblend: *mut BLENDFUNCTION,
+        dwFlags: DWORD,
+    ) -> BOOL;
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagUPDATELAYEREDWINDOWINFO {
+    pub cbSize: DWORD,
+    pub hdcDst: HDC,
+    pub pptDst: *const POINT,
+    pub psize: *const SIZE,
+    pub hdcSrc: HDC,
+    pub pptSrc: *const POINT,
+    pub crKey: COLORREF,
+    pub pblend: *const BLENDFUNCTION,
+    pub dwFlags: DWORD,
+    pub prcDirty: *const RECT,
+}
+pub type UPDATELAYEREDWINDOWINFO = tagUPDATELAYEREDWINDOWINFO;
+pub type PUPDATELAYEREDWINDOWINFO = *mut tagUPDATELAYEREDWINDOWINFO;
+unsafe extern "system" {
+    pub fn UpdateLayeredWindowIndirect(arg1: HWND, arg2: *const UPDATELAYEREDWINDOWINFO) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn GetLayeredWindowAttributes(
+        arg1: HWND,
+        arg2: *mut COLORREF,
+        arg3: *mut BYTE,
+        arg4: *mut DWORD,
+    ) -> BOOL;
 }
 unsafe extern "C" {
     pub static mut IOLETypes_v0_0_c_ifspec: RPC_IF_HANDLE;
@@ -16543,14 +21791,233 @@ unsafe extern "system" {
 unsafe extern "system" {
     pub fn ClearCustData(arg1: LPCUSTDATA);
 }
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _PROPSHEETPAGEA {
+    pub dwSize: DWORD,
+    pub dwFlags: DWORD,
+    pub hInstance: HINSTANCE,
+    pub __bindgen_anon_1: _PROPSHEETPAGEA__bindgen_ty_1,
+    pub __bindgen_anon_2: _PROPSHEETPAGEA__bindgen_ty_2,
+    pub pszTitle: LPCSTR,
+    pub pfnDlgProc: DLGPROC,
+    pub lParam: LPARAM,
+    pub pfnCallback: ::core::option::Option< unsafe extern "system" fn(arg1: HWND, arg2: UINT, arg3: *mut _PROPSHEETPAGEA) -> UINT, >,
+    pub pcRefParent: *mut UINT,
+    pub pszHeaderTitle: LPCSTR,
+    pub pszHeaderSubTitle: LPCSTR,
+    pub hActCtx: HANDLE,
+    pub __bindgen_anon_3: _PROPSHEETPAGEA__bindgen_ty_3,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETPAGEA__bindgen_ty_1 {
+    pub pszTemplate: LPCSTR,
+    pub pResource: LPCDLGTEMPLATE,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETPAGEA__bindgen_ty_2 {
+    pub hIcon: HICON,
+    pub pszIcon: LPCSTR,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETPAGEA__bindgen_ty_3 {
+    pub hbmHeader: HBITMAP,
+    pub pszbmHeader: LPCSTR,
+}
+pub type PROPSHEETPAGEA = _PROPSHEETPAGEA;
+pub type LPPROPSHEETPAGEA = *mut _PROPSHEETPAGEA;
+pub type PROPSHEETPAGEA_LATEST = _PROPSHEETPAGEA;
+pub type LPPROPSHEETPAGEA_LATEST = *mut _PROPSHEETPAGEA;
+pub type LPCPROPSHEETPAGEA = *const PROPSHEETPAGEA;
+pub type LPCPROPSHEETPAGEA_LATEST = *const PROPSHEETPAGEA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _PROPSHEETPAGEW {
+    pub dwSize: DWORD,
+    pub dwFlags: DWORD,
+    pub hInstance: HINSTANCE,
+    pub __bindgen_anon_1: _PROPSHEETPAGEW__bindgen_ty_1,
+    pub __bindgen_anon_2: _PROPSHEETPAGEW__bindgen_ty_2,
+    pub pszTitle: LPCWSTR,
+    pub pfnDlgProc: DLGPROC,
+    pub lParam: LPARAM,
+    pub pfnCallback: ::core::option::Option< unsafe extern "system" fn(arg1: HWND, arg2: UINT, arg3: *mut _PROPSHEETPAGEW) -> UINT, >,
+    pub pcRefParent: *mut UINT,
+    pub pszHeaderTitle: LPCWSTR,
+    pub pszHeaderSubTitle: LPCWSTR,
+    pub hActCtx: HANDLE,
+    pub __bindgen_anon_3: _PROPSHEETPAGEW__bindgen_ty_3,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETPAGEW__bindgen_ty_1 {
+    pub pszTemplate: LPCWSTR,
+    pub pResource: LPCDLGTEMPLATE,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETPAGEW__bindgen_ty_2 {
+    pub hIcon: HICON,
+    pub pszIcon: LPCWSTR,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETPAGEW__bindgen_ty_3 {
+    pub hbmHeader: HBITMAP,
+    pub pszbmHeader: LPCWSTR,
+}
+pub type PROPSHEETPAGEW = _PROPSHEETPAGEW;
+pub type LPPROPSHEETPAGEW = *mut _PROPSHEETPAGEW;
+pub type PROPSHEETPAGEW_LATEST = _PROPSHEETPAGEW;
+pub type LPPROPSHEETPAGEW_LATEST = *mut _PROPSHEETPAGEW;
+pub type LPCPROPSHEETPAGEW = *const PROPSHEETPAGEW;
+pub type LPCPROPSHEETPAGEW_LATEST = *const PROPSHEETPAGEW;
+pub type LPFNPSPCALLBACKA = ::core::option::Option<
+    unsafe extern "system" fn(arg1: HWND, arg2: UINT, arg3: LPPROPSHEETPAGEA) -> UINT,
+>;
+pub type LPFNPSPCALLBACKW = ::core::option::Option<
+    unsafe extern "system" fn(arg1: HWND, arg2: UINT, arg3: LPPROPSHEETPAGEW) -> UINT,
+>;
+pub type PFNPROPSHEETCALLBACK = ::core::option::Option<
+    unsafe extern "system" fn(arg1: HWND, arg2: UINT, arg3: LPARAM) -> ::core::ffi::c_int,
+>;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct HPROPSHEETPAGE__ {
     pub unused: ::core::ffi::c_int,
 }
 pub type HPROPSHEETPAGE = *mut HPROPSHEETPAGE__;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _PROPSHEETHEADERA {
+    pub dwSize: DWORD,
+    pub dwFlags: DWORD,
+    pub hwndParent: HWND,
+    pub hInstance: HINSTANCE,
+    pub __bindgen_anon_1: _PROPSHEETHEADERA__bindgen_ty_1,
+    pub pszCaption: LPCSTR,
+    pub nPages: UINT,
+    pub __bindgen_anon_2: _PROPSHEETHEADERA__bindgen_ty_2,
+    pub __bindgen_anon_3: _PROPSHEETHEADERA__bindgen_ty_3,
+    pub pfnCallback: PFNPROPSHEETCALLBACK,
+    pub __bindgen_anon_4: _PROPSHEETHEADERA__bindgen_ty_4,
+    pub hplWatermark: HPALETTE,
+    pub __bindgen_anon_5: _PROPSHEETHEADERA__bindgen_ty_5,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETHEADERA__bindgen_ty_1 {
+    pub hIcon: HICON,
+    pub pszIcon: LPCSTR,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETHEADERA__bindgen_ty_2 {
+    pub nStartPage: UINT,
+    pub pStartPage: LPCSTR,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _PROPSHEETHEADERA__bindgen_ty_3 {
+    pub ppsp: LPCPROPSHEETPAGEA,
+    pub phpage: *mut HPROPSHEETPAGE,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETHEADERA__bindgen_ty_4 {
+    pub hbmWatermark: HBITMAP,
+    pub pszbmWatermark: LPCSTR,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETHEADERA__bindgen_ty_5 {
+    pub hbmHeader: HBITMAP,
+    pub pszbmHeader: LPCSTR,
+}
+pub type PROPSHEETHEADERA = _PROPSHEETHEADERA;
+pub type LPPROPSHEETHEADERA = *mut _PROPSHEETHEADERA;
+pub type LPCPROPSHEETHEADERA = *const PROPSHEETHEADERA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _PROPSHEETHEADERW {
+    pub dwSize: DWORD,
+    pub dwFlags: DWORD,
+    pub hwndParent: HWND,
+    pub hInstance: HINSTANCE,
+    pub __bindgen_anon_1: _PROPSHEETHEADERW__bindgen_ty_1,
+    pub pszCaption: LPCWSTR,
+    pub nPages: UINT,
+    pub __bindgen_anon_2: _PROPSHEETHEADERW__bindgen_ty_2,
+    pub __bindgen_anon_3: _PROPSHEETHEADERW__bindgen_ty_3,
+    pub pfnCallback: PFNPROPSHEETCALLBACK,
+    pub __bindgen_anon_4: _PROPSHEETHEADERW__bindgen_ty_4,
+    pub hplWatermark: HPALETTE,
+    pub __bindgen_anon_5: _PROPSHEETHEADERW__bindgen_ty_5,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETHEADERW__bindgen_ty_1 {
+    pub hIcon: HICON,
+    pub pszIcon: LPCWSTR,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETHEADERW__bindgen_ty_2 {
+    pub nStartPage: UINT,
+    pub pStartPage: LPCWSTR,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _PROPSHEETHEADERW__bindgen_ty_3 {
+    pub ppsp: LPCPROPSHEETPAGEW,
+    pub phpage: *mut HPROPSHEETPAGE,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETHEADERW__bindgen_ty_4 {
+    pub hbmWatermark: HBITMAP,
+    pub pszbmWatermark: LPCWSTR,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _PROPSHEETHEADERW__bindgen_ty_5 {
+    pub hbmHeader: HBITMAP,
+    pub pszbmHeader: LPCWSTR,
+}
+pub type PROPSHEETHEADERW = _PROPSHEETHEADERW;
+pub type LPPROPSHEETHEADERW = *mut _PROPSHEETHEADERW;
+pub type LPCPROPSHEETHEADERW = *const PROPSHEETHEADERW;
 pub type LPFNADDPROPSHEETPAGE =
     ::core::option::Option<unsafe extern "system" fn(arg1: HPROPSHEETPAGE, arg2: LPARAM) -> BOOL>;
+pub type LPFNADDPROPSHEETPAGES = ::core::option::Option<
+    unsafe extern "system" fn(arg1: LPVOID, arg2: LPFNADDPROPSHEETPAGE, arg3: LPARAM) -> BOOL,
+>;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _PSHNOTIFY {
+    pub hdr: NMHDR,
+    pub lParam: LPARAM,
+}
+pub type PSHNOTIFY = _PSHNOTIFY;
+pub type LPPSHNOTIFY = *mut _PSHNOTIFY;
+unsafe extern "system" {
+    pub fn CreatePropertySheetPageA(arg1: LPCPROPSHEETPAGEA) -> HPROPSHEETPAGE;
+}
+unsafe extern "system" {
+    pub fn CreatePropertySheetPageW(arg1: LPCPROPSHEETPAGEW) -> HPROPSHEETPAGE;
+}
+unsafe extern "system" {
+    pub fn DestroyPropertySheetPage(arg1: HPROPSHEETPAGE) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn PropertySheetA(arg1: LPCPROPSHEETHEADERA) -> INT_PTR;
+}
+unsafe extern "system" {
+    pub fn PropertySheetW(arg1: LPCPROPSHEETHEADERW) -> INT_PTR;
+}
 unsafe extern "system" {
     pub fn InitCommonControls();
 }
@@ -21218,6 +26685,7 @@ pub struct __WIDL_shtypes_generated_name_0000000A {
     pub abID: [BYTE; 1usize],
 }
 pub type SHITEMID = __WIDL_shtypes_generated_name_0000000A;
+pub type LPSHITEMID = *mut __WIDL_shtypes_generated_name_0000000A;
 pub type LPCSHITEMID = *const SHITEMID;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -21232,16 +26700,25 @@ pub type ITEMIDLIST_ABSOLUTE = ITEMIDLIST;
 pub type ITEMID_CHILD = ITEMIDLIST;
 pub type PIDLIST_RELATIVE = *mut ITEMIDLIST_RELATIVE;
 pub type PUIDLIST_RELATIVE = *mut ITEMIDLIST_RELATIVE;
+pub type PCIDLIST_RELATIVE = *const ITEMIDLIST_RELATIVE;
 pub type PCUIDLIST_RELATIVE = *const ITEMIDLIST_RELATIVE;
 pub type PCUIDLIST_RELATIVE_ARRAY = *const PCUIDLIST_RELATIVE;
 pub type PIDLIST_ABSOLUTE = *mut ITEMIDLIST_ABSOLUTE;
+pub type PUIDLIST_ABSOLUTE = *mut ITEMIDLIST_ABSOLUTE;
 pub type PCIDLIST_ABSOLUTE = *const ITEMIDLIST_ABSOLUTE;
 pub type PCUIDLIST_ABSOLUTE = *const ITEMIDLIST_ABSOLUTE;
 pub type PCIDLIST_ABSOLUTE_ARRAY = *const PCIDLIST_ABSOLUTE;
+pub type PCUIDLIST_ABSOLUTE_ARRAY = *const PCUIDLIST_ABSOLUTE;
 pub type PITEMID_CHILD = *mut ITEMID_CHILD;
 pub type PUITEMID_CHILD = *mut ITEMID_CHILD;
+pub type PCITEMID_CHILD = *const ITEMID_CHILD;
 pub type PCUITEMID_CHILD = *const ITEMID_CHILD;
 pub type PCUITEMID_CHILD_ARRAY = *const PCUITEMID_CHILD;
+pub const tagSTRRET_TYPE_STRRET_WSTR: tagSTRRET_TYPE = 0;
+pub const tagSTRRET_TYPE_STRRET_OFFSET: tagSTRRET_TYPE = 1;
+pub const tagSTRRET_TYPE_STRRET_CSTR: tagSTRRET_TYPE = 2;
+pub type tagSTRRET_TYPE = ::core::ffi::c_uint;
+pub use self::tagSTRRET_TYPE as STRRET_TYPE;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _STRRET {
@@ -21265,6 +26742,7 @@ pub struct __WIDL_shtypes_generated_name_0000000C {
     pub str_: STRRET,
 }
 pub type SHELLDETAILS = __WIDL_shtypes_generated_name_0000000C;
+pub type LPSHELLDETAILS = *mut __WIDL_shtypes_generated_name_0000000C;
 #[derive(Copy, Clone)]
 #[repr(C, packed)]
 pub struct _COMDLG_FILTERSPEC {
@@ -21272,6 +26750,28 @@ pub struct _COMDLG_FILTERSPEC {
     pub pszSpec: LPCWSTR,
 }
 pub type COMDLG_FILTERSPEC = _COMDLG_FILTERSPEC;
+pub const tagSHCOLSTATE_SHCOLSTATE_DEFAULT: tagSHCOLSTATE = 0;
+pub const tagSHCOLSTATE_SHCOLSTATE_TYPE_STR: tagSHCOLSTATE = 1;
+pub const tagSHCOLSTATE_SHCOLSTATE_TYPE_INT: tagSHCOLSTATE = 2;
+pub const tagSHCOLSTATE_SHCOLSTATE_TYPE_DATE: tagSHCOLSTATE = 3;
+pub const tagSHCOLSTATE_SHCOLSTATE_TYPEMASK: tagSHCOLSTATE = 15;
+pub const tagSHCOLSTATE_SHCOLSTATE_ONBYDEFAULT: tagSHCOLSTATE = 16;
+pub const tagSHCOLSTATE_SHCOLSTATE_SLOW: tagSHCOLSTATE = 32;
+pub const tagSHCOLSTATE_SHCOLSTATE_EXTENDED: tagSHCOLSTATE = 64;
+pub const tagSHCOLSTATE_SHCOLSTATE_SECONDARYUI: tagSHCOLSTATE = 128;
+pub const tagSHCOLSTATE_SHCOLSTATE_HIDDEN: tagSHCOLSTATE = 256;
+pub const tagSHCOLSTATE_SHCOLSTATE_PREFER_VARCMP: tagSHCOLSTATE = 512;
+pub const tagSHCOLSTATE_SHCOLSTATE_PREFER_FMTCMP: tagSHCOLSTATE = 1024;
+pub const tagSHCOLSTATE_SHCOLSTATE_NOSORTBYFOLDERNESS: tagSHCOLSTATE = 2048;
+pub const tagSHCOLSTATE_SHCOLSTATE_VIEWONLY: tagSHCOLSTATE = 65536;
+pub const tagSHCOLSTATE_SHCOLSTATE_BATCHREAD: tagSHCOLSTATE = 131072;
+pub const tagSHCOLSTATE_SHCOLSTATE_NO_GROUPBY: tagSHCOLSTATE = 262144;
+pub const tagSHCOLSTATE_SHCOLSTATE_FIXED_WIDTH: tagSHCOLSTATE = 4096;
+pub const tagSHCOLSTATE_SHCOLSTATE_NODPISCALE: tagSHCOLSTATE = 8192;
+pub const tagSHCOLSTATE_SHCOLSTATE_FIXED_RATIO: tagSHCOLSTATE = 16384;
+pub const tagSHCOLSTATE_SHCOLSTATE_DISPLAYMASK: tagSHCOLSTATE = 61440;
+pub type tagSHCOLSTATE = ::core::ffi::c_uint;
+pub use self::tagSHCOLSTATE as SHCOLSTATE;
 pub type SHCOLSTATEF = DWORD;
 pub type KNOWNFOLDERID = GUID;
 pub type FOLDERTYPEID = GUID;
@@ -21291,6 +26791,24 @@ pub const tagPERCEIVED_PERCEIVED_TYPE_GAMEMEDIA: tagPERCEIVED = 9;
 pub const tagPERCEIVED_PERCEIVED_TYPE_CONTACTS: tagPERCEIVED = 10;
 pub type tagPERCEIVED = ::core::ffi::c_int;
 pub use self::tagPERCEIVED as PERCEIVED;
+pub const DEVICE_SCALE_FACTOR_DEVICE_SCALE_FACTOR_INVALID: DEVICE_SCALE_FACTOR = 0;
+pub const DEVICE_SCALE_FACTOR_SCALE_100_PERCENT: DEVICE_SCALE_FACTOR = 100;
+pub const DEVICE_SCALE_FACTOR_SCALE_120_PERCENT: DEVICE_SCALE_FACTOR = 120;
+pub const DEVICE_SCALE_FACTOR_SCALE_125_PERCENT: DEVICE_SCALE_FACTOR = 125;
+pub const DEVICE_SCALE_FACTOR_SCALE_140_PERCENT: DEVICE_SCALE_FACTOR = 140;
+pub const DEVICE_SCALE_FACTOR_SCALE_150_PERCENT: DEVICE_SCALE_FACTOR = 150;
+pub const DEVICE_SCALE_FACTOR_SCALE_160_PERCENT: DEVICE_SCALE_FACTOR = 160;
+pub const DEVICE_SCALE_FACTOR_SCALE_175_PERCENT: DEVICE_SCALE_FACTOR = 175;
+pub const DEVICE_SCALE_FACTOR_SCALE_180_PERCENT: DEVICE_SCALE_FACTOR = 180;
+pub const DEVICE_SCALE_FACTOR_SCALE_200_PERCENT: DEVICE_SCALE_FACTOR = 200;
+pub const DEVICE_SCALE_FACTOR_SCALE_225_PERCENT: DEVICE_SCALE_FACTOR = 225;
+pub const DEVICE_SCALE_FACTOR_SCALE_250_PERCENT: DEVICE_SCALE_FACTOR = 250;
+pub const DEVICE_SCALE_FACTOR_SCALE_300_PERCENT: DEVICE_SCALE_FACTOR = 300;
+pub const DEVICE_SCALE_FACTOR_SCALE_350_PERCENT: DEVICE_SCALE_FACTOR = 350;
+pub const DEVICE_SCALE_FACTOR_SCALE_400_PERCENT: DEVICE_SCALE_FACTOR = 400;
+pub const DEVICE_SCALE_FACTOR_SCALE_450_PERCENT: DEVICE_SCALE_FACTOR = 450;
+pub const DEVICE_SCALE_FACTOR_SCALE_500_PERCENT: DEVICE_SCALE_FACTOR = 500;
+pub type DEVICE_SCALE_FACTOR = ::core::ffi::c_uint;
 #[repr(C)]
 #[derive(Debug)]
 pub struct ExplorerBrowser {
@@ -23908,41 +29426,13 @@ pub struct IShellDetails {
 pub struct IQueryInfo {
     pub lpVtbl: *mut IQueryInfoVtbl,
 }
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IInputObject {
-    pub lpVtbl: *mut IInputObjectVtbl,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IInputObjectSite {
-    pub lpVtbl: *mut IInputObjectSiteVtbl,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IObjMgr {
-    pub lpVtbl: *mut IObjMgrVtbl,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct ICurrentWorkingDirectory {
-    pub lpVtbl: *mut ICurrentWorkingDirectoryVtbl,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IACList {
-    pub lpVtbl: *mut IACListVtbl,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IACList2 {
-    pub lpVtbl: *mut IACList2Vtbl,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellFolderViewCB {
-    pub lpVtbl: *mut IShellFolderViewCBVtbl,
-}
+pub use crate::browseui::cpp_classes::IInputObject; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IInputObjectSite; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IObjMgr; // port cppapp owns it
+pub use crate::browseui::cpp_classes::ICurrentWorkingDirectory; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IACList; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IACList2; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IShellFolderViewCB; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _ITEMSPACING {
@@ -23960,16 +29450,8 @@ unsafe extern "C" {
 pub struct IShellFolderView {
     pub lpVtbl: *mut IShellFolderViewVtbl,
 }
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IProgressDialog {
-    pub lpVtbl: *mut IProgressDialogVtbl,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDeskBarClient {
-    pub lpVtbl: *mut IDeskBarClientVtbl,
-}
+pub use crate::browseui::cpp_classes::IProgressDialog; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IDeskBarClient; // port cppapp owns it
 unsafe extern "system" {
     pub fn SHAddToRecentDocs(arg1: UINT, arg2: LPCVOID);
 }
@@ -26959,11 +32441,7 @@ unsafe extern "system" {
 pub struct IShellIconOverlayIdentifier {
     pub lpVtbl: *mut IShellIconOverlayIdentifierVtbl,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDockingWindowSite {
-    pub lpVtbl: *mut IDockingWindowSiteVtbl,
-}
+pub use crate::browseui::cpp_classes::IDockingWindowSite; // port cppapp owns it
 pub type PFNASYNCICONTASKBALLBACK = ::core::option::Option<
     unsafe extern "system" fn(
         pidl: LPCITEMIDLIST,
@@ -26988,11 +32466,7 @@ pub struct BANDINFOSFB {
     pub pidl: PIDLIST_ABSOLUTE,
 }
 pub type PBANDINFOSFB = *mut BANDINFOSFB;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellFolderBand {
-    pub lpVtbl: *mut IShellFolderBandVtbl,
-}
+pub use crate::browseui::cpp_classes::IShellFolderBand; // port cppapp owns it
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _WINDOWDATA {
@@ -28070,11 +33544,7 @@ impl DEFFOLDERSETTINGS {
         __bindgen_bitfield_unit
     }
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IGlobalFolderSettings {
-    pub lpVtbl: *mut IGlobalFolderSettingsVtbl,
-}
+pub use crate::browseui::cpp_classes::IGlobalFolderSettings; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IStartMenuCallback {
@@ -28100,32 +33570,16 @@ pub struct INscTree {
 pub struct INscTree2 {
     pub lpVtbl: *mut INscTree2Vtbl,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IAddressEditBox {
-    pub lpVtbl: *mut IAddressEditBoxVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IBandProxy {
-    pub lpVtbl: *mut IBandProxyVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IExplorerToolbar {
-    pub lpVtbl: *mut IExplorerToolbarVtbl,
-}
+pub use crate::browseui::cpp_classes::IAddressEditBox; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IBandProxy; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IExplorerToolbar; // port cppapp owns it
 pub const tagWALK_TREE_CMD_WALK_TREE_SAVE: tagWALK_TREE_CMD = 0;
 pub const tagWALK_TREE_CMD_WALK_TREE_DESTROY: tagWALK_TREE_CMD = 1;
 pub const tagWALK_TREE_CMD_WALK_TREE_DEFAULT: tagWALK_TREE_CMD = 2;
 pub const tagWALK_TREE_CMD_WALK_TREE_REFRESH: tagWALK_TREE_CMD = 3;
 pub type tagWALK_TREE_CMD = ::core::ffi::c_uint;
 pub use self::tagWALK_TREE_CMD as WALK_TREE_CMD;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IRegTreeOptions {
-    pub lpVtbl: *mut IRegTreeOptionsVtbl,
-}
+pub use crate::browseui::cpp_classes::IRegTreeOptions; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IBandNavigate {
@@ -28141,31 +33595,15 @@ pub struct INamespaceProxy {
 pub struct IShellMenu2 {
     pub lpVtbl: *mut IShellMenu2Vtbl,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IWinEventHandler {
-    pub lpVtbl: *mut IWinEventHandlerVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IAddressBand {
-    pub lpVtbl: *mut IAddressBandVtbl,
-}
+pub use crate::browseui::cpp_classes::IWinEventHandler; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IAddressBand; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellMenuAcc {
     pub lpVtbl: *mut IShellMenuAccVtbl,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IBandSiteHelper {
-    pub lpVtbl: *mut IBandSiteHelperVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellBrowserService {
-    pub lpVtbl: *mut IShellBrowserServiceVtbl,
-}
+pub use crate::browseui::cpp_classes::IBandSiteHelper; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IShellBrowserService; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMruDataList {
@@ -29450,13 +34888,6 @@ pub struct ATL__Copy {
 pub struct ATL__CopyInterface {
     pub _address: u8,
 }
-pub type ATL_CComEnumImpl_enumeratorClass = ATL_CComObject<Base>;
-pub const ATL_CComEnumImpl_FlagBits_BitCopy: ATL_CComEnumImpl_FlagBits = 0;
-pub const ATL_CComEnumImpl_FlagBits_BitOwn: ATL_CComEnumImpl_FlagBits = 0;
-pub type ATL_CComEnumImpl_FlagBits = i32;
-pub type ATL_CComEnum__CComEnum = u8;
-pub type ATL_CComEnum__CComEnumBase = u8;
-pub type ATL_CComEnum__ComMapClass = ATL_CComEnum__CComEnum;
 #[repr(C)]
 #[derive(Debug)]
 pub struct ATL_CComDynamicUnkArray {
@@ -29659,31 +35090,6 @@ unsafe extern "system" {
 }
 unsafe extern "system" {
     pub fn SetLogonNotifyWindow(Wnd: HWND) -> BOOL;
-}
-unsafe extern "system" {
-    pub fn KillSystemTimer(arg1: HWND, arg2: UINT_PTR) -> BOOL;
-}
-unsafe extern "system" {
-    pub fn SetSystemTimer(arg1: HWND, arg2: UINT_PTR, arg3: UINT, arg4: TIMERPROC) -> UINT_PTR;
-}
-unsafe extern "system" {
-    pub fn SetSysColorsTemp(
-        arg1: *const COLORREF,
-        arg2: *const HBRUSH,
-        arg3: DWORD_PTR,
-    ) -> DWORD_PTR;
-}
-unsafe extern "system" {
-    pub fn SetDeskWallPaper(arg1: LPCSTR) -> BOOL;
-}
-unsafe extern "system" {
-    pub fn ScrollChildren(arg1: HWND, arg2: UINT, arg3: WPARAM, arg4: LPARAM);
-}
-unsafe extern "system" {
-    pub fn CalcChildScroll(arg1: HWND, arg2: INT);
-}
-unsafe extern "system" {
-    pub fn RegisterLogonProcess(arg1: DWORD, arg2: BOOL) -> BOOL;
 }
 unsafe extern "system" {
     pub fn GetAppCompatFlags(hTask: HTASK) -> DWORD;
@@ -33577,12 +38983,7 @@ pub struct CComDebugObject<Base> {
 }
 pub type CCoInit = u8;
 pub type COleInit = u8;
-#[repr(C)]
-#[derive(Debug)]
-pub struct CObjectWithSiteBase {
-    pub _base: IObjectWithSite,
-    pub m_pUnkSite: *mut IUnknown,
-}
+pub use crate::browseui::cpp_classes::CObjectWithSiteBase; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug)]
 pub struct CScopedSetObjectWithSite {
@@ -33659,96 +39060,6 @@ pub struct ExplorerCommandLineParseResults {
 pub type EXPLORER_CMDLINE_PARSE_RESULTS = ExplorerCommandLineParseResults;
 pub type PEXPLORER_CMDLINE_PARSE_RESULTS = *mut ExplorerCommandLineParseResults;
 unsafe extern "system" {
-    pub fn InitOCHostClass(param8: ::core::ffi::c_long);
-}
-unsafe extern "system" {
-    pub fn SHOpenFolderWindow(parameters: PIE_THREAD_PARAM_BLOCK) -> ::core::ffi::c_long;
-}
-unsafe extern "system" {
-    pub fn SHCreateSavedWindows();
-}
-unsafe extern "system" {
-    pub fn SHCreateFromDesktop(parseResults: PEXPLORER_CMDLINE_PARSE_RESULTS) -> BOOL;
-}
-unsafe extern "system" {
-    pub fn SHExplorerParseCmdLine(pInfo: PEXPLORER_CMDLINE_PARSE_RESULTS) -> UINT_PTR;
-}
-unsafe extern "system" {
-    pub fn UEMRegisterNotify(param8: ::core::ffi::c_long, paramC: ::core::ffi::c_long);
-}
-unsafe extern "system" {
-    pub fn SHCreateBandForPidl(
-        param8: LPCITEMIDLIST,
-        paramC: *mut IUnknown,
-        param10: BOOL,
-    ) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn SHPidlFromDataObject(
-        param8: *mut IDataObject,
-        paramC: *mut ::core::ffi::c_long,
-        param10: ::core::ffi::c_long,
-        param14: *mut FILEDESCRIPTORW,
-    ) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn IDataObject_GetDeskBandState(param8: ::core::ffi::c_long) -> ::core::ffi::c_long;
-}
-unsafe extern "system" {
-    pub fn SHCreateIETHREADPARAM(
-        param8: ::core::ffi::c_long,
-        paramC: ::core::ffi::c_long,
-        param10: *mut IUnknown,
-        param14: *mut IUnknown,
-    ) -> PIE_THREAD_PARAM_BLOCK;
-}
-unsafe extern "system" {
-    pub fn SHCloneIETHREADPARAM(param: PIE_THREAD_PARAM_BLOCK) -> PIE_THREAD_PARAM_BLOCK;
-}
-unsafe extern "system" {
-    pub fn SHParseIECommandLine(
-        param8: ::core::ffi::c_long,
-        paramC: ::core::ffi::c_long,
-    ) -> ::core::ffi::c_long;
-}
-unsafe extern "system" {
-    pub fn SHDestroyIETHREADPARAM(param: PIE_THREAD_PARAM_BLOCK);
-}
-unsafe extern "system" {
-    pub fn SHOnCWMCommandLine(hSharedInfo: HANDLE) -> BOOL;
-}
-unsafe extern "system" {
-    pub fn Channel_GetFolderPidl() -> LPITEMIDLIST;
-}
-unsafe extern "system" {
-    pub fn ChannelBand_Create(pidl: LPITEMIDLIST) -> *mut IUnknown;
-}
-unsafe extern "system" {
-    pub fn Channels_SetBandInfoSFB(param8: *mut IUnknown) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn IUnknown_SetBandInfoSFB(param8: *mut IUnknown, paramC: ::core::ffi::c_long) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn Channel_QuickLaunch() -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn SHGetNavigateTarget(
-        param8: ::core::ffi::c_long,
-        paramC: ::core::ffi::c_long,
-        param10: ::core::ffi::c_long,
-        param14: ::core::ffi::c_long,
-    ) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn GetInfoTip(
-        param8: *mut IUnknown,
-        paramC: ::core::ffi::c_long,
-        param10: *mut LPTSTR,
-        cchMax: ::core::ffi::c_long,
-    ) -> HRESULT;
-}
-unsafe extern "system" {
     pub fn SHEnumClassesOfCategories(
         cImplemented: ULONG,
         pImplemented: *mut CATID,
@@ -33757,100 +39068,21 @@ unsafe extern "system" {
         out: *mut *mut IEnumGUID,
     ) -> HRESULT;
 }
-unsafe extern "system" {
-    pub fn SHWriteClassesOfCategories(
-        param8: ::core::ffi::c_long,
-        paramC: ::core::ffi::c_long,
-        param10: ::core::ffi::c_long,
-        param14: ::core::ffi::c_long,
-        param18: ::core::ffi::c_long,
-        param1C: ::core::ffi::c_long,
-        param20: ::core::ffi::c_long,
-    ) -> HRESULT;
-}
-unsafe extern "system" {
-    pub fn SHIsExplorerBrowser() -> BOOL;
-}
-unsafe extern "system" {
-    pub fn SHOpenNewFrame(
-        pidl: LPITEMIDLIST,
-        paramC: *mut IUnknown,
-        param10: ::core::ffi::c_long,
-        dwFlags: DWORD,
-    ) -> HRESULT;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IACLCustomMRU {
-    pub lpVtbl: *mut IACLCustomMRUVtbl,
-}
+pub use crate::browseui::cpp_classes::IACLCustomMRU; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct __wine_debug_channel {
     pub flags: ::core::ffi::c_uchar,
     pub name: [::core::ffi::c_char; 15usize],
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct ShellSettings {
-    pub fLocked: BOOL,
-    pub fShowGoButton: BOOL,
-    pub fStatusBarVisible: BOOL,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CabinetStateSettings {
-    pub _base: CABINETSTATE,
-    pub fFullPathAddress: BOOL,
-}
-unsafe extern "C" {
-    pub static mut gCabinetState: CabinetStateSettings;
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CACLCustomMRU {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IEnumString,
-    pub _base_3: IACList,
-    pub _base_4: IACLCustomMRU,
-    pub m_Key: ATL_CRegKey,
-    pub m_MRUList: ATL_CStringW,
-    pub m_MRUData: ATL_CSimpleArray<ATL_CStringW>,
-    pub m_bDirty: bool,
-    pub m_bTypedURLs: BOOL,
-    pub m_ielt: ULONG,
-}
+pub use crate::browseui::cpp_classes::ShellSettings; // port cppapp owns it
+pub use crate::browseui::cpp_classes::CabinetStateSettings; // port cppapp owns it
+pub use crate::browseui::cpp_classes::gCabinetState;
+pub use crate::browseui::cpp_classes::CACLCustomMRU; // port cppapp owns it
 pub type CACLCustomMRU__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CACLHistory {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IEnumString,
-}
+pub use crate::browseui::cpp_classes::CACLHistory; // port cppapp owns it
 pub type CACLHistory__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CACListISF {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IEnumString,
-    pub _base_3: IACList2,
-    pub _base_4: ICurrentWorkingDirectory,
-    pub _base_5: IShellService,
-    pub _base_6: IPersistFolder,
-    pub m_dwOptions: DWORD,
-    pub m_iNextLocation: CACListISF_LOCATION_TYPE,
-    pub m_fShowHidden: BOOL,
-    pub m_szRawPath: ATL_CStringW,
-    pub m_szExpanded: ATL_CStringW,
-    pub m_pidlLocation: ATL_CComHeapPtr<ITEMIDLIST>,
-    pub m_pidlCurDir: ATL_CComHeapPtr<ITEMIDLIST>,
-    pub m_pEnumIDList: ATL_CComPtr<IEnumIDList>,
-    pub m_pShellFolder: ATL_CComPtr<IShellFolder>,
-    pub m_pBrowserService: ATL_CComPtr<IBrowserService>,
-}
+pub use crate::browseui::cpp_classes::CACListISF; // port cppapp owns it
 pub const CACListISF_LOCATION_TYPE_LT_DIRECTORY: CACListISF_LOCATION_TYPE = 0;
 pub const CACListISF_LOCATION_TYPE_LT_DESKTOP: CACListISF_LOCATION_TYPE = 1;
 pub const CACListISF_LOCATION_TYPE_LT_MYCOMPUTER: CACListISF_LOCATION_TYPE = 2;
@@ -33858,18 +39090,7 @@ pub const CACListISF_LOCATION_TYPE_LT_FAVORITES: CACListISF_LOCATION_TYPE = 3;
 pub const CACListISF_LOCATION_TYPE_LT_MAX: CACListISF_LOCATION_TYPE = 4;
 pub type CACListISF_LOCATION_TYPE = ::core::ffi::c_uint;
 pub type CACListISF__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CACLMulti {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IEnumString,
-    pub _base_3: IObjMgr,
-    pub _base_4: IACList,
-    pub fObjectCount: INT,
-    pub fCurrentObject: INT,
-    pub fObjects: *mut CACLMulti_ACLMultiSublist,
-}
+pub use crate::browseui::cpp_classes::CACLMulti; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct CACLMulti_ACLMultiSublist {
@@ -33878,57 +39099,11 @@ pub struct CACLMulti_ACLMultiSublist {
     pub pACL: *mut IACList,
 }
 pub type CACLMulti__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CAddressBand {
-    pub _base: ATL_CWindowImpl<ATL_CWindow>,
-    pub _base_1: u8,
-    pub _base_2: ATL_CComObjectRootEx,
-    pub _base_3: IDeskBand,
-    pub _base_4: IObjectWithSite,
-    pub _base_5: IInputObject,
-    pub _base_6: IPersistStream,
-    pub _base_7: IOleCommandTarget,
-    pub _base_8: IServiceProvider,
-    pub _base_9: IWinEventHandler,
-    pub _base_10: IAddressBand,
-    pub _base_11: IInputObjectSite,
-    pub fSite: ATL_CComPtr<IDockingWindowSite>,
-    pub fAddressEditBox: ATL_CComPtr<IAddressEditBox>,
-    pub fEditControl: HWND,
-    pub fGoButton: HWND,
-    pub fComboBox: HWND,
-    pub fGoButtonShown: bool,
-    pub m_himlNormal: HIMAGELIST,
-    pub m_himlHot: HIMAGELIST,
-}
+pub use crate::browseui::cpp_classes::CAddressBand; // port cppapp owns it
 pub type CAddressBand__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CAddressEditBox {
-    pub _base: ATL_CWindowImpl<ATL_CWindow>,
-    pub _base_1: u8,
-    pub _base_2: ATL_CComObjectRootEx,
-    pub _base_3: IWinEventHandler,
-    pub _base_4: IDispatch,
-    pub _base_5: IAddressBand,
-    pub _base_6: IAddressEditBox,
-    pub _base_7: IOleCommandTarget,
-    pub _base_8: IPersistStream,
-    pub _base_9: IShellService,
-    pub fCombobox: ATL_CContainedWindow,
-    pub fEditWindow: ATL_CContainedWindow,
-    pub fAdviseCookie: DWORD,
-    pub fSite: ATL_CComPtr<IUnknown>,
-    pub m_pidlLastParsed: ATL_CComHeapPtr<ITEMIDLIST_ABSOLUTE>,
-    pub hComboBoxEx: HWND,
-}
+pub use crate::browseui::cpp_classes::CAddressEditBox; // port cppapp owns it
 pub type CAddressEditBox__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CListView {
-    pub _base: ATL_CWindow,
-}
+pub use crate::browseui::cpp_classes::CListView; // port cppapp owns it
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CToolbar {
@@ -33949,85 +39124,15 @@ pub struct CTreeView {
 pub struct CTooltips {
     pub _base: ATL_CWindow,
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CACListView {
-    pub _base: ATL_CWindowImpl<CListView>,
-    pub m_pDropDown: *mut CAutoComplete,
-    pub m_cyItem: INT,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CACScrollBar {
-    pub _base: ATL_CWindowImpl<ATL_CWindow>,
-    pub m_pDropDown: *mut CAutoComplete,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CACSizeBox {
-    pub _base: ATL_CWindowImpl<ATL_CWindow>,
-    pub m_pDropDown: *mut CAutoComplete,
-    pub m_bDowner: BOOL,
-    pub m_bLongList: BOOL,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct AC_THREAD {
-    pub m_pThis: *mut CAutoComplete,
-    pub m_bAppendOK: BOOL,
-    pub m_strText: ATL_CStringW,
-    pub m_innerList: ATL_CSimpleArray<ATL_CStringW>,
-    pub m_outerList: ATL_CSimpleArray<ATL_CStringW>,
-    pub m_bReset: BOOL,
-    pub m_bExpand: BOOL,
-}
+pub use crate::browseui::cpp_classes::CACListView; // port cppapp owns it
+pub use crate::browseui::cpp_classes::CACScrollBar; // port cppapp owns it
+pub use crate::browseui::cpp_classes::CACSizeBox; // port cppapp owns it
+pub use crate::browseui::cpp_classes::AC_THREAD; // port cppapp owns it
 pub type PAC_THREAD = *mut AC_THREAD;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CAutoComplete {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: ATL_CWindowImpl<ATL_CWindow>,
-    pub _base_3: IAutoComplete2,
-    pub _base_4: IAutoCompleteDropDown,
-    pub _base_5: IEnumString,
-    pub m_bInSetText: BOOL,
-    pub m_bInSelectItem: BOOL,
-    pub m_bEditHasFocus: BOOL,
-    pub m_bDowner: BOOL,
-    pub m_dwOptions: DWORD,
-    pub m_bEnabled: DWORD,
-    pub m_hwndCombo: HWND,
-    pub m_hFont: HFONT,
-    pub m_bResized: BOOL,
-    pub m_rcEdit: RECT,
-    pub m_hwndEdit: HWND,
-    pub m_fnOldEditProc: WNDPROC,
-    pub m_fnOldWordBreakProc: EDITWORDBREAKPROCW,
-    pub m_hThread: HANDLE,
-    pub m_pThread: PAC_THREAD,
-    pub m_strText: ATL_CStringW,
-    pub m_strStemText: ATL_CStringW,
-    pub m_strQuickComplete: ATL_CStringW,
-    pub m_hwndList: CACListView,
-    pub m_hwndScrollBar: CACScrollBar,
-    pub m_hwndSizeBox: CACSizeBox,
-    pub m_pEnum: ATL_CComPtr<IEnumString>,
-    pub m_pACList: ATL_CComPtr<IACList>,
-    pub m_innerList: ATL_CSimpleArray<ATL_CStringW>,
-    pub m_outerList: ATL_CSimpleArray<ATL_CStringW>,
-}
+pub use crate::browseui::cpp_classes::CAutoComplete; // port cppapp owns it
 pub type CAutoComplete__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CBandProxy {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IBandProxy,
-    pub fSite: ATL_CComPtr<IUnknown>,
-}
+pub use crate::browseui::cpp_classes::CBandProxy; // port cppapp owns it
 pub type CBandProxy__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CBandSiteBase {
     pub _base: ATL_CComObjectRootEx,
@@ -34058,14 +39163,12 @@ pub struct CBandSiteBase_BandObject {
     pub dbi: DESKBANDINFO,
     pub bHiddenTitle: BOOL,
 }
-#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CBandSite {
     pub _base: u8,
     pub _base_1: CBandSiteBase,
 }
 pub type CBandSite__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CBandSiteMenu {
     pub _base: u8,
@@ -34079,7 +39182,6 @@ pub struct CBandSiteMenu {
     pub m_QLaunchPidl: ATL_CComHeapPtr<ITEMIDLIST>,
 }
 pub type CBandSiteMenu__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CISFBand {
     pub _base: ATL_CWindowImpl<ATL_CWindow>,
@@ -34128,7 +39230,6 @@ pub struct SearchStart {
     pub szQuery: [WCHAR; 260usize],
     pub SearchHidden: BOOL,
 }
-#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CFindFolder {
     pub _base: ATL_CWindowImpl<ATL_CWindow>,
@@ -34149,7 +39250,6 @@ pub struct CFindFolder {
     pub m_SearchId: UINT,
 }
 pub type CFindFolder__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CSearchBar {
     pub _base: u8,
@@ -34168,28 +39268,7 @@ pub struct CSearchBar {
 pub const CSearchBar_IDD: CSearchBar__bindgen_ty_1 = 1000;
 pub type CSearchBar__bindgen_ty_1 = ::core::ffi::c_uint;
 pub type CSearchBar__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CBrandBand {
-    pub _base: ATL_CWindowImpl<ATL_CWindow>,
-    pub _base_1: u8,
-    pub _base_2: ATL_CComObjectRootEx,
-    pub _base_3: IDeskBand,
-    pub _base_4: IObjectWithSite,
-    pub _base_5: IInputObject,
-    pub _base_6: IPersistStream,
-    pub _base_7: IOleCommandTarget,
-    pub _base_8: IServiceProvider,
-    pub _base_9: IWinEventHandler,
-    pub _base_10: IDispatch,
-    pub fSite: ATL_CComPtr<IDockingWindowSite>,
-    pub fProfferCookie: DWORD,
-    pub fCurrentFrame: ::core::ffi::c_int,
-    pub fMaxFrameCount: ::core::ffi::c_int,
-    pub fImageBitmap: HBITMAP,
-    pub fBitmapSize: ::core::ffi::c_int,
-    pub fAdviseCookie: DWORD,
-}
+pub use crate::browseui::cpp_classes::CBrandBand; // port cppapp owns it
 pub type CBrandBand__CreatorClass = ATL_CComCreator2;
 pub const gSearchCommandID: ::core::ffi::c_int = 1003;
 pub const gFoldersCommandID: ::core::ffi::c_int = 1004;
@@ -34207,136 +39286,25 @@ pub const gPropertiesCommandID: ::core::ffi::c_int = 28691;
 pub const gCutCommandID: ::core::ffi::c_int = 28696;
 pub const gCopyCommandID: ::core::ffi::c_int = 28697;
 pub const gPasteCommandID: ::core::ffi::c_int = 28698;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CMenuCallback {
-    pub _base: ATL_CComObjectRootEx,
-    pub _base_1: IShellMenuCallback,
-    pub fFavoritesMenu: ATL_CComPtr<IShellMenu>,
-    pub pSite: *mut IUnknown,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CInternetToolbar {
-    pub _base: ATL_CWindowImpl<ATL_CWindow>,
-    pub _base_1: u8,
-    pub _base_2: ATL_CComObjectRootEx,
-    pub _base_3: IInputObject,
-    pub _base_4: IDockingWindow,
-    pub _base_5: IPersistStreamInit,
-    pub _base_6: IOleCommandTarget,
-    pub _base_7: IDispatch,
-    pub _base_8: IExplorerToolbar,
-    pub _base_9: IShellChangeNotify,
-    pub _base_10: IObjectWithSite,
-    pub _base_11: IServiceProvider,
-    pub _base_12: IWinEventHandler,
-    pub _base_13: IBandSite,
-    pub fSite: ATL_CComPtr<IUnknown>,
-    pub fMainReBar: HWND,
-    pub fLocked: bool,
-    pub fMenuBar: ATL_CComPtr<IShellMenu>,
-    pub fMenuBandWindow: HWND,
-    pub fNavigationWindow: HWND,
-    pub fLogoBar: ATL_CComPtr<IUnknown>,
-    pub fControlsBar: ATL_CComPtr<IUnknown>,
-    pub fNavigationBar: ATL_CComPtr<IUnknown>,
-    pub fMenuCallback: ATL_CComPtr<CMenuCallback>,
-    pub fCommandTarget: ATL_CComPtr<IOleCommandTarget>,
-    pub fCommandCategory: GUID,
-    pub fToolbarWindow: HWND,
-    pub fAdviseCookie: DWORD,
-    pub fBandProxy: ATL_CComPtr<IBandProxy>,
-    pub fSizing: BOOL,
-    pub fStartPosition: POINT,
-    pub fStartHeight: LONG,
-    pub pSettings: *mut ShellSettings,
-    pub fIgnoreChanges: BOOL,
-}
+pub use crate::browseui::cpp_classes::CMenuCallback; // port cppapp owns it
+pub use crate::browseui::cpp_classes::CInternetToolbar; // port cppapp owns it
 pub type CInternetToolbar__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CCommonBrowser {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IShellBrowser,
-    pub _base_3: IBrowserService3,
-    pub _base_4: IServiceProvider,
-    pub _base_5: IOleCommandTarget,
-    pub _base_6: IDockingWindowSite,
-    pub _base_7: IDockingWindowFrame,
-    pub _base_8: IInputObjectSite,
-    pub _base_9: IDropTarget,
-    pub _base_10: IShellBrowserService,
-}
+pub use crate::browseui::cpp_classes::CCommonBrowser; // port cppapp owns it
 pub type CCommonBrowser__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct SBFOLDERSETTINGS {
-    pub FolderSettings: FOLDERSETTINGS,
-}
+pub use crate::browseui::cpp_classes::SBFOLDERSETTINGS; // port cppapp owns it
 pub const SBFOLDERSETTINGS_DEF_FVM: SBFOLDERSETTINGS__bindgen_ty_1 = 4;
 pub type SBFOLDERSETTINGS__bindgen_ty_1 = ::core::ffi::c_uint;
 pub const SBFOLDERSETTINGS_DEF_FWF: SBFOLDERSETTINGS__bindgen_ty_2 = 16777216;
 pub type SBFOLDERSETTINGS__bindgen_ty_2 = ::core::ffi::c_uint;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CGlobalFolderSettings {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IGlobalFolderSettings,
-}
+pub use crate::browseui::cpp_classes::CGlobalFolderSettings; // port cppapp owns it
 pub type CGlobalFolderSettings__CreatorClass = ATL_CComCreator2;
-#[repr(C)]
-pub struct CRegTreeOptions {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IRegTreeOptions,
-    pub _base_3: CObjectWithSiteBase,
-    pub m_hTree: HWND,
-    pub m_hIL: HIMAGELIST,
-}
+pub use crate::browseui::cpp_classes::CRegTreeOptions; // port cppapp owns it
 pub type CRegTreeOptions__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CShellTaskScheduler {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IShellTaskScheduler,
-}
+pub use crate::browseui::cpp_classes::CShellTaskScheduler; // port cppapp owns it
 pub type CShellTaskScheduler__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CTaskbarList {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: ITaskbarList4,
-    pub m_hTaskWnd: HWND,
-    pub m_ShellHookMsg: UINT,
-}
+pub use crate::browseui::cpp_classes::CTaskbarList; // port cppapp owns it
 pub type CTaskbarList__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CProgressDialog {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IProgressDialog,
-    pub _base_3: IOleWindow,
-    pub cs: CRITICAL_SECTION,
-    pub hwnd: HWND,
-    pub dwFlags: DWORD,
-    pub dwUpdate: DWORD,
-    pub lines: [LPWSTR; 3usize],
-    pub cancelMsg: LPWSTR,
-    pub title: LPWSTR,
-    pub isCancelled: BOOL,
-    pub ullCompleted: ULONGLONG,
-    pub ullTotal: ULONGLONG,
-    pub hwndDisabledParent: HWND,
-    pub clockHand: UINT,
-    pub progressClock: [CProgressDialog_progressMark; 30usize],
-    pub dwStartTime: DWORD,
-}
+pub use crate::browseui::cpp_classes::CProgressDialog; // port cppapp owns it
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct CProgressDialog_progressMark {
@@ -34344,13 +39312,7 @@ pub struct CProgressDialog_progressMark {
     pub dwTime: DWORD,
 }
 pub type CProgressDialog__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CUserAssist {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IUserAssist,
-}
+pub use crate::browseui::cpp_classes::CUserAssist; // port cppapp owns it
 pub type CUserAssist__CreatorClass = ATL_CComCreator2;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -34971,8 +39933,318 @@ unsafe extern "system" {
 }
 
 // COM interfaces' C layout (rustconv.com_vtables)
-/* automatically generated by rust-bindgen 0.73.2 */
-
+pub type wchar_t = ::core::ffi::c_ushort;
+pub type ULONG = ::core::ffi::c_ulong;
+pub type USHORT = ::core::ffi::c_ushort;
+pub type UCHAR = ::core::ffi::c_uchar;
+pub type BOOL = ::core::ffi::c_int;
+pub type BYTE = ::core::ffi::c_uchar;
+pub type WORD = ::core::ffi::c_ushort;
+pub type DWORD = ::core::ffi::c_ulong;
+pub type FLOAT = f32;
+pub type LPVOID = *mut ::core::ffi::c_void;
+pub type LPCVOID = *const ::core::ffi::c_void;
+pub type INT = ::core::ffi::c_int;
+pub type UINT = ::core::ffi::c_uint;
+pub type SHANDLE_PTR = ::core::ffi::c_longlong;
+pub type INT_PTR = ::core::ffi::c_longlong;
+pub type UINT_PTR = ::core::ffi::c_ulonglong;
+pub type LONG_PTR = ::core::ffi::c_longlong;
+pub type ULONG_PTR = ::core::ffi::c_ulonglong;
+pub type SIZE_T = ULONG_PTR;
+pub type DWORD_PTR = ULONG_PTR;
+pub type UINT64 = ::core::ffi::c_ulonglong;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _GUID {
+    pub Data1: ::core::ffi::c_uint,
+    pub Data2: ::core::ffi::c_ushort,
+    pub Data3: ::core::ffi::c_ushort,
+    pub Data4: [::core::ffi::c_uchar; 8usize],
+}
+pub type GUID = _GUID;
+pub type IID = GUID;
+pub type CLSID = GUID;
+pub type LPCLSID = *mut GUID;
+pub type PVOID = *mut ::core::ffi::c_void;
+pub type HANDLE = *mut ::core::ffi::c_void;
+pub type CHAR = ::core::ffi::c_char;
+pub type SHORT = ::core::ffi::c_short;
+pub type LONG = ::core::ffi::c_long;
+pub type HRESULT = LONG;
+pub type LONGLONG = ::core::ffi::c_longlong;
+pub type ULONGLONG = ::core::ffi::c_ulonglong;
+pub type LPSTR = *mut CHAR;
+pub type LPCSTR = *const CHAR;
+pub type WCHAR = wchar_t;
+pub type LPWSTR = *mut WCHAR;
+pub type PWSTR = *mut WCHAR;
+pub type LPCWSTR = *const WCHAR;
+pub type PCWSTR = *const WCHAR;
+pub type LPCTSTR = LPCWSTR;
+pub type LCID = DWORD;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _LARGE_INTEGER {
+    pub __bindgen_anon_1: _LARGE_INTEGER__bindgen_ty_1,
+    pub u: _LARGE_INTEGER__bindgen_ty_2,
+    pub QuadPart: LONGLONG,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LARGE_INTEGER__bindgen_ty_1 {
+    pub LowPart: DWORD,
+    pub HighPart: LONG,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LARGE_INTEGER__bindgen_ty_2 {
+    pub LowPart: DWORD,
+    pub HighPart: LONG,
+}
+pub type LARGE_INTEGER = _LARGE_INTEGER;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _ULARGE_INTEGER {
+    pub __bindgen_anon_1: _ULARGE_INTEGER__bindgen_ty_1,
+    pub u: _ULARGE_INTEGER__bindgen_ty_2,
+    pub QuadPart: ULONGLONG,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _ULARGE_INTEGER__bindgen_ty_1 {
+    pub LowPart: DWORD,
+    pub HighPart: DWORD,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _ULARGE_INTEGER__bindgen_ty_2 {
+    pub LowPart: DWORD,
+    pub HighPart: DWORD,
+}
+pub type ULARGE_INTEGER = _ULARGE_INTEGER;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _SECURITY_ATTRIBUTES {
+    pub nLength: DWORD,
+    pub lpSecurityDescriptor: LPVOID,
+    pub bInheritHandle: BOOL,
+}
+pub type SECURITY_ATTRIBUTES = _SECURITY_ATTRIBUTES;
+pub type ACCESS_MASK = DWORD;
+pub type WPARAM = UINT_PTR;
+pub type LPARAM = LONG_PTR;
+pub type LRESULT = LONG_PTR;
+pub type HGLOBAL = HANDLE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HKEY__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HKEY = *mut HKEY__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HINSTANCE__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HINSTANCE = *mut HINSTANCE__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HRGN__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HRGN = *mut HRGN__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HTASK__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HTASK = *mut HTASK__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _FILETIME {
+    pub dwLowDateTime: DWORD,
+    pub dwHighDateTime: DWORD,
+}
+pub type FILETIME = _FILETIME;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HWND__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HWND = *mut HWND__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HACCEL__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HACCEL = *mut HACCEL__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HBITMAP__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HBITMAP = *mut HBITMAP__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HDC__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HDC = *mut HDC__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HENHMETAFILE__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HENHMETAFILE = *mut HENHMETAFILE__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HFONT__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HFONT = *mut HFONT__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HICON__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HICON = *mut HICON__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HMENU__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HMENU = *mut HMENU__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HPALETTE__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HPALETTE = *mut HPALETTE__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HMONITOR__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HMONITOR = *mut HMONITOR__;
+pub type COLORREF = DWORD;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagRECT {
+    pub left: LONG,
+    pub top: LONG,
+    pub right: LONG,
+    pub bottom: LONG,
+}
+pub type RECT = tagRECT;
+pub type LPRECT = *mut tagRECT;
+pub type LPCRECT = *const RECT;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _RECTL {
+    pub left: LONG,
+    pub top: LONG,
+    pub right: LONG,
+    pub bottom: LONG,
+}
+pub type RECTL = _RECTL;
+pub type LPRECTL = *mut _RECTL;
+pub type LPCRECTL = *const RECTL;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagPOINT {
+    pub x: LONG,
+    pub y: LONG,
+}
+pub type POINT = tagPOINT;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _POINTL {
+    pub x: LONG,
+    pub y: LONG,
+}
+pub type POINTL = _POINTL;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagSIZE {
+    pub cx: LONG,
+    pub cy: LONG,
+}
+pub type SIZE = tagSIZE;
+pub type SIZEL = SIZE;
+pub type LPSIZEL = *mut SIZE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _WIN32_FIND_DATAA {
+    pub dwFileAttributes: DWORD,
+    pub ftCreationTime: FILETIME,
+    pub ftLastAccessTime: FILETIME,
+    pub ftLastWriteTime: FILETIME,
+    pub nFileSizeHigh: DWORD,
+    pub nFileSizeLow: DWORD,
+    pub dwReserved0: DWORD,
+    pub dwReserved1: DWORD,
+    pub cFileName: [CHAR; 260usize],
+    pub cAlternateFileName: [CHAR; 14usize],
+}
+pub type WIN32_FIND_DATAA = _WIN32_FIND_DATAA;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _WIN32_FIND_DATAW {
+    pub dwFileAttributes: DWORD,
+    pub ftCreationTime: FILETIME,
+    pub ftLastAccessTime: FILETIME,
+    pub ftLastWriteTime: FILETIME,
+    pub nFileSizeHigh: DWORD,
+    pub nFileSizeLow: DWORD,
+    pub dwReserved0: DWORD,
+    pub dwReserved1: DWORD,
+    pub cFileName: [WCHAR; 260usize],
+    pub cAlternateFileName: [WCHAR; 14usize],
+}
+pub type WIN32_FIND_DATAW = _WIN32_FIND_DATAW;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct HDWP__ {
+    pub unused: ::core::ffi::c_int,
+}
+pub type HDWP = *mut HDWP__;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagCREATESTRUCTW {
+    pub lpCreateParams: LPVOID,
+    pub hInstance: HINSTANCE,
+    pub hMenu: HMENU,
+    pub hwndParent: HWND,
+    pub cy: ::core::ffi::c_int,
+    pub cx: ::core::ffi::c_int,
+    pub y: ::core::ffi::c_int,
+    pub x: ::core::ffi::c_int,
+    pub style: LONG,
+    pub lpszName: LPCWSTR,
+    pub lpszClass: LPCWSTR,
+    pub dwExStyle: DWORD,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagMSG {
+    pub hwnd: HWND,
+    pub message: UINT,
+    pub wParam: WPARAM,
+    pub lParam: LPARAM,
+    pub time: DWORD,
+    pub pt: POINT,
+}
+pub type MSG = tagMSG;
+pub type LPMSG = *mut tagMSG;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagNMHDR {
+    pub hwndFrom: HWND,
+    pub idFrom: UINT_PTR,
+    pub code: UINT,
+}
+pub type REGSAM = ACCESS_MASK;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IUnknownVtbl {
@@ -35056,6 +40328,21 @@ pub struct ISequentialStreamVtbl {
     pub Write: ::core::option::Option< unsafe extern "system" fn( This: *mut ISequentialStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG, ) -> HRESULT, >,
 }
 #[repr(C)]
+#[derive(Copy, Clone)]
+pub struct tagSTATSTG {
+    pub pwcsName: LPOLESTR,
+    pub type_: DWORD,
+    pub cbSize: ULARGE_INTEGER,
+    pub mtime: FILETIME,
+    pub ctime: FILETIME,
+    pub atime: FILETIME,
+    pub grfMode: DWORD,
+    pub grfLocksSupported: DWORD,
+    pub clsid: CLSID,
+    pub grfStateBits: DWORD,
+    pub reserved: DWORD,
+}
+#[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IStreamVtbl {
     pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
@@ -35074,8 +40361,8 @@ pub struct IStreamVtbl {
     pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, ppstm: *mut *mut IStream) -> HRESULT, >,
 }
 pub type RPCOLEDATAREP = ULONG;
-#[derive(Copy, Clone)]
 #[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct tagRPCOLEMESSAGE {
     pub reserved1: *mut ::core::ffi::c_void,
     pub dataRepresentation: RPCOLEDATAREP,
@@ -36221,8 +41508,8 @@ pub struct IBindingVtbl {
 pub struct IBinding {
     pub lpVtbl: *mut IBindingVtbl,
 }
-#[derive(Copy, Clone)]
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct _tagBINDINFO {
     pub cbSize: ULONG,
     pub szExtraInfo: LPWSTR,
@@ -40345,68 +45632,13 @@ pub struct IQueryInfoVtbl {
     pub GetInfoTip: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryInfo, dwFlags: DWORD, lppTips: *mut *mut WCHAR, ) -> HRESULT, >,
     pub GetInfoFlags: ::core::option::Option< unsafe extern "system" fn(This: *mut IQueryInfo, lpFlags: *mut DWORD) -> HRESULT, >,
 }
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IInputObjectVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IInputObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> ULONG>,
-    pub UIActivateIO: ::core::option::Option< unsafe extern "system" fn(This: *mut IInputObject, bActivating: BOOL, lpMsg: LPMSG) -> HRESULT, >,
-    pub HasFocusIO: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> HRESULT>,
-    pub TranslateAcceleratorIO: ::core::option::Option< unsafe extern "system" fn(This: *mut IInputObject, lpMsg: LPMSG) -> HRESULT, >,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IInputObjectSiteVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IInputObjectSite, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObjectSite) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObjectSite) -> ULONG>,
-    pub OnFocusChangeIS: ::core::option::Option< unsafe extern "system" fn( This: *mut IInputObjectSite, lpUnknown: LPUNKNOWN, bFocus: BOOL, ) -> HRESULT, >,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IObjMgrVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IObjMgr, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IObjMgr) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IObjMgr) -> ULONG>,
-    pub Append: ::core::option::Option< unsafe extern "system" fn(This: *mut IObjMgr, punk: LPUNKNOWN) -> HRESULT, >,
-    pub Remove: ::core::option::Option< unsafe extern "system" fn(This: *mut IObjMgr, punk: LPUNKNOWN) -> HRESULT, >,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct ICurrentWorkingDirectoryVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ICurrentWorkingDirectory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ICurrentWorkingDirectory) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ICurrentWorkingDirectory) -> ULONG>,
-    pub GetDirectory: ::core::option::Option< unsafe extern "system" fn( This: *mut ICurrentWorkingDirectory, pwzPath: PWSTR, cchSize: DWORD, ) -> HRESULT, >,
-    pub SetDirectory: ::core::option::Option< unsafe extern "system" fn(This: *mut ICurrentWorkingDirectory, pwzPath: PCWSTR) -> HRESULT, >,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IACListVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IACList, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList) -> ULONG>,
-    pub Expand: ::core::option::Option< unsafe extern "system" fn(This: *mut IACList, str_: LPCOLESTR) -> HRESULT, >,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IACList2Vtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IACList2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList2) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList2) -> ULONG>,
-    pub Expand: ::core::option::Option< unsafe extern "system" fn(This: *mut IACList2, str_: LPCOLESTR) -> HRESULT, >,
-    pub SetOptions: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList2, dwFlag: DWORD) -> HRESULT>,
-    pub GetOptions: ::core::option::Option< unsafe extern "system" fn(This: *mut IACList2, pdwFlag: *mut DWORD) -> HRESULT, >,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellFolderViewCBVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderViewCB, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderViewCB) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderViewCB) -> ULONG>,
-    pub MessageSFVCB: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderViewCB, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, ) -> HRESULT, >,
-}
+pub use crate::browseui::cpp_classes::IInputObjectVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IInputObjectSiteVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IObjMgrVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::ICurrentWorkingDirectoryVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IACListVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IACList2Vtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IShellFolderViewCBVtbl; // port cppapp owns it
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellFolderViewVtbl {
@@ -40442,36 +45674,8 @@ pub struct IShellFolderViewVtbl {
     pub QuerySupport: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pdwSupport: *mut UINT) -> HRESULT, >,
     pub SetAutomationObject: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pdisp: *mut IDispatch) -> HRESULT, >,
 }
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IProgressDialogVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressDialog) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressDialog) -> ULONG>,
-    pub StartProgressDialog: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, hwndParent: HWND, punkEnableModeless: *mut IUnknown, dwFlags: DWORD, reserved: LPCVOID, ) -> HRESULT, >,
-    pub StopProgressDialog: ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressDialog) -> HRESULT>,
-    pub SetTitle: ::core::option::Option< unsafe extern "system" fn(This: *mut IProgressDialog, pwzTitle: LPCWSTR) -> HRESULT, >,
-    pub SetAnimation: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, hInstance: HINSTANCE, uiResourceId: UINT, ) -> HRESULT, >,
-    pub HasUserCancelled: ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressDialog) -> BOOL>,
-    pub SetProgress: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, dwCompleted: DWORD, dwTotal: DWORD, ) -> HRESULT, >,
-    pub SetProgress64: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, ullCompleted: ULONGLONG, ullTotal: ULONGLONG, ) -> HRESULT, >,
-    pub SetLine: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, dwLineNum: DWORD, pwzString: LPCWSTR, bPath: BOOL, reserved: LPCVOID, ) -> HRESULT, >,
-    pub SetCancelMsg: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, pwzCancelMsg: LPCWSTR, reserved: LPCVOID, ) -> HRESULT, >,
-    pub Timer: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, dwTimerAction: DWORD, reserved: LPCVOID, ) -> HRESULT, >,
-}
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDeskBarClientVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDeskBarClient, arg1: *const IID, arg2: *mut PVOID, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDeskBarClient) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDeskBarClient) -> ULONG>,
-    pub GetWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: *mut HWND) -> HRESULT, >,
-    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: BOOL) -> HRESULT, >,
-    pub SetDeskBarSite: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: *mut IUnknown) -> HRESULT, >,
-    pub SetModeDBC: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: DWORD) -> HRESULT, >,
-    pub UIActivateDBC: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: DWORD) -> HRESULT, >,
-    pub GetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: DWORD, arg2: LPRECT) -> HRESULT, >,
-}
+pub use crate::browseui::cpp_classes::IProgressDialogVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IDeskBarClientVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellIconOverlayIdentifierVtbl {
@@ -40482,28 +45686,8 @@ pub struct IShellIconOverlayIdentifierVtbl {
     pub GetOverlayInfo: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellIconOverlayIdentifier, pwszIconFile: LPWSTR, cchMax: ::core::ffi::c_int, pIndex: *mut ::core::ffi::c_int, pdwFlags: *mut DWORD, ) -> HRESULT, >,
     pub GetPriority: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellIconOverlayIdentifier, pIPriority: *mut ::core::ffi::c_int, ) -> HRESULT, >,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IDockingWindowSiteVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDockingWindowSite) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDockingWindowSite) -> ULONG>,
-    pub GetWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IDockingWindowSite, lphwnd: *mut HWND) -> HRESULT, >,
-    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "system" fn(This: *mut IDockingWindowSite, fEnterMode: BOOL) -> HRESULT, >,
-    pub GetBorderDW: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, prcBorder: LPRECT, ) -> HRESULT, >,
-    pub RequestBorderSpaceDW: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS, ) -> HRESULT, >,
-    pub SetBorderSpaceDW: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellFolderBandVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderBand, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderBand) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderBand) -> ULONG>,
-    pub InitializeSFB: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderBand, psf: *mut IShellFolder, pidl: PCIDLIST_ABSOLUTE, ) -> HRESULT, >,
-    pub SetBandInfoSFB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT, >,
-    pub GetBandInfoSFB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT, >,
-}
+pub use crate::browseui::cpp_classes::IDockingWindowSiteVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IShellFolderBandVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IQueryAssociationsVtbl {
@@ -40516,15 +45700,7 @@ pub struct IQueryAssociationsVtbl {
     pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryAssociations, flags: ASSOCF, data: ASSOCDATA, pszExtra: LPCWSTR, pvOut: LPVOID, pcbOut: *mut DWORD, ) -> HRESULT, >,
     pub GetEnum: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryAssociations, flags: ASSOCF, assocenum: ASSOCENUM, pszExtra: LPCWSTR, riid: *const IID, ppvOut: *mut LPVOID, ) -> HRESULT, >,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IACLCustomMRUVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IACLCustomMRU, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IACLCustomMRU) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IACLCustomMRU) -> ULONG>,
-    pub Initialize: ::core::option::Option< unsafe extern "system" fn( This: *mut IACLCustomMRU, pwszMRURegKey: LPCWSTR, dwMax: DWORD, ) -> HRESULT, >,
-    pub AddMRUString: ::core::option::Option< unsafe extern "system" fn(This: *mut IACLCustomMRU, pwszEntry: LPCWSTR) -> HRESULT, >,
-}
+pub use crate::browseui::cpp_classes::IACLCustomMRUVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IInitializeObjectVtbl {
@@ -40544,15 +45720,7 @@ pub struct IBanneredBarVtbl {
     pub SetBitmap: ::core::option::Option< unsafe extern "system" fn(This: *mut IBanneredBar, hBitmap: HBITMAP) -> HRESULT, >,
     pub GetBitmap: ::core::option::Option< unsafe extern "system" fn(This: *mut IBanneredBar, phBitmap: *mut HBITMAP) -> HRESULT, >,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IGlobalFolderSettingsVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalFolderSettings, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IGlobalFolderSettings) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IGlobalFolderSettings) -> ULONG>,
-    pub Get: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalFolderSettings, pFDS: *mut DEFFOLDERSETTINGS, cb: UINT, ) -> HRESULT, >,
-    pub Set: ::core::option::Option< unsafe extern "system" fn( This: *mut IGlobalFolderSettings, pFDS: *const DEFFOLDERSETTINGS, cb: UINT, unknown: UINT, ) -> HRESULT, >,
-}
+pub use crate::browseui::cpp_classes::IGlobalFolderSettingsVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IStartMenuCallbackVtbl {
@@ -40626,61 +45794,10 @@ pub struct INscTree2Vtbl {
     pub RightPaneNavigationFinished: ::core::option::Option< unsafe extern "system" fn(This: *mut INscTree2, paramC: ::core::ffi::c_long) -> HRESULT, >,
     pub CreateTree2: ::core::option::Option< unsafe extern "system" fn( This: *mut INscTree2, paramC: ::core::ffi::c_long, param10: ::core::ffi::c_long, param14: ::core::ffi::c_long, param18: ::core::ffi::c_long, ) -> HRESULT, >,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IAddressEditBoxVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressEditBox, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IAddressEditBox) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IAddressEditBox) -> ULONG>,
-    pub Init: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressEditBox, comboboxEx: HWND, editControl: HWND, param14: ::core::ffi::c_long, param18: *mut IUnknown, ) -> HRESULT, >,
-    pub SetCurrentDir: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddressEditBox, pszPath: PCWSTR) -> HRESULT, >,
-    pub ParseNow: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddressEditBox, paramC: ::core::ffi::c_long) -> HRESULT, >,
-    pub Execute: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddressEditBox, paramC: ::core::ffi::c_long) -> HRESULT, >,
-    pub Save: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddressEditBox, paramC: ::core::ffi::c_long) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IBandProxyVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IBandProxy, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IBandProxy) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IBandProxy) -> ULONG>,
-    pub SetSite: ::core::option::Option< unsafe extern "system" fn(This: *mut IBandProxy, paramC: *mut IUnknown) -> HRESULT, >,
-    pub CreateNewWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IBandProxy, paramC: ::core::ffi::c_long) -> HRESULT, >,
-    pub GetBrowserWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IBandProxy, paramC: *mut *mut IUnknown) -> HRESULT, >,
-    pub IsConnected: ::core::option::Option<unsafe extern "system" fn(This: *mut IBandProxy) -> HRESULT>,
-    pub NavigateToPIDL: ::core::option::Option< unsafe extern "system" fn(This: *mut IBandProxy, pidl: LPCITEMIDLIST) -> HRESULT, >,
-    pub NavigateToURL: ::core::option::Option< unsafe extern "system" fn( This: *mut IBandProxy, paramC: ::core::ffi::c_long, param10: ::core::ffi::c_long, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IExplorerToolbarVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IExplorerToolbar) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IExplorerToolbar) -> ULONG>,
-    pub SetCommandTarget: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, theTarget: *mut IUnknown, category: *mut GUID, param14: ::core::ffi::c_long, ) -> HRESULT, >,
-    pub Unknown1: ::core::option::Option<unsafe extern "system" fn(This: *mut IExplorerToolbar) -> HRESULT>,
-    pub AddButtons: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, buttonCount: ::core::ffi::c_long, buttons: *mut TBBUTTON, ) -> HRESULT, >,
-    pub AddString: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, param10: HINSTANCE, param14: LPCTSTR, param18: *mut ::core::ffi::c_long, ) -> HRESULT, >,
-    pub GetButton: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, paramC: *const GUID, param10: ::core::ffi::c_long, param14: ::core::ffi::c_long, ) -> HRESULT, >,
-    pub GetState: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, commandID: ::core::ffi::c_long, theState: *mut ::core::ffi::c_long, ) -> HRESULT, >,
-    pub SetState: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, commandID: ::core::ffi::c_long, theState: ::core::ffi::c_long, ) -> HRESULT, >,
-    pub AddBitmap: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, param10: ::core::ffi::c_long, buttonCount: ::core::ffi::c_long, lParam: *mut TBADDBITMAP, newIndex: *mut ::core::ffi::c_long, param20: COLORREF, ) -> HRESULT, >,
-    pub GetBitmapSize: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, paramC: *mut ::core::ffi::c_long, ) -> HRESULT, >,
-    pub SendToolbarMsg: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, result: *mut LRESULT, ) -> HRESULT, >,
-    pub SetImageList: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, pguidCmdGroup: *const GUID, param10: HIMAGELIST, param14: HIMAGELIST, param18: HIMAGELIST, ) -> HRESULT, >,
-    pub ModifyButton: ::core::option::Option< unsafe extern "system" fn( This: *mut IExplorerToolbar, paramC: *const GUID, param10: ::core::ffi::c_long, param14: ::core::ffi::c_long, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IRegTreeOptionsVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRegTreeOptions, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRegTreeOptions) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRegTreeOptions) -> ULONG>,
-    pub InitTree: ::core::option::Option< unsafe extern "system" fn( This: *mut IRegTreeOptions, hTV: HWND, hKey: HKEY, SubKey: LPCSTR, pUnknown: *const ::core::ffi::c_char, ) -> HRESULT, >,
-    pub WalkTree: ::core::option::Option< unsafe extern "system" fn(This: *mut IRegTreeOptions, Command: WALK_TREE_CMD) -> HRESULT, >,
-    pub ToggleItem: ::core::option::Option< unsafe extern "system" fn(This: *mut IRegTreeOptions, hTI: HTREEITEM) -> HRESULT, >,
-    pub ShowHelp: ::core::option::Option< unsafe extern "system" fn( This: *mut IRegTreeOptions, hTI: HTREEITEM, Unknown: ::core::ffi::c_ulong, ) -> HRESULT, >,
-}
+pub use crate::browseui::cpp_classes::IAddressEditBoxVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IBandProxyVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IExplorerToolbarVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IRegTreeOptionsVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IBandNavigateVtbl {
@@ -40722,24 +45839,8 @@ pub struct IShellMenu2Vtbl {
     pub SetNoBorder: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellMenu2) -> HRESULT>,
     pub SetTheme: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellMenu2) -> HRESULT>,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IWinEventHandlerVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IWinEventHandler, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IWinEventHandler) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IWinEventHandler) -> ULONG>,
-    pub OnWinEvent: ::core::option::Option< unsafe extern "system" fn( This: *mut IWinEventHandler, hWnd: HWND, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, theResult: *mut LRESULT, ) -> HRESULT, >,
-    pub IsWindowOwner: ::core::option::Option< unsafe extern "system" fn(This: *mut IWinEventHandler, hWnd: HWND) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IAddressBandVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressBand, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IAddressBand) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IAddressBand) -> ULONG>,
-    pub FileSysChange: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressBand, param8: ::core::ffi::c_long, paramC: ::core::ffi::c_long, ) -> HRESULT, >,
-    pub Refresh: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddressBand, param8: ::core::ffi::c_long) -> HRESULT, >,
-}
+pub use crate::browseui::cpp_classes::IWinEventHandlerVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IAddressBandVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellMenuAccVtbl {
@@ -40755,23 +45856,8 @@ pub struct IShellMenuAccVtbl {
     pub GetSubMenu: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellMenuAcc) -> HRESULT>,
     pub IsEmpty: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellMenuAcc) -> HRESULT>,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IBandSiteHelperVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IBandSiteHelper, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IBandSiteHelper) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IBandSiteHelper) -> ULONG>,
-    pub LoadFromStreamBS: ::core::option::Option< unsafe extern "system" fn( This: *mut IBandSiteHelper, arg1: *mut IStream, arg2: *const GUID, arg3: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub SaveToStreamBS: ::core::option::Option< unsafe extern "system" fn( This: *mut IBandSiteHelper, arg1: *mut IUnknown, arg2: *mut IStream, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellBrowserServiceVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowserService, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellBrowserService) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellBrowserService) -> ULONG>,
-    pub GetPropertyBag: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowserService, flags: ::core::ffi::c_long, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-}
+pub use crate::browseui::cpp_classes::IBandSiteHelperVtbl; // port cppapp owns it
+pub use crate::browseui::cpp_classes::IShellBrowserServiceVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMruDataListVtbl {
@@ -61710,224 +66796,6 @@ impl IQueryInfo {
         }
     }
 }
-impl IInputObject {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IInputObject::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IInputObject::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IInputObject::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn UIActivateIO(&mut self, bActivating: BOOL, lpMsg: LPMSG) -> HRESULT {
-        match (*self.lpVtbl).UIActivateIO {
-            Some(f) => f(self, bActivating, lpMsg),
-            None => panic!("IInputObject::UIActivateIO: null vtable slot"),
-        }
-    }
-    pub unsafe fn HasFocusIO(&mut self) -> HRESULT {
-        match (*self.lpVtbl).HasFocusIO {
-            Some(f) => f(self),
-            None => panic!("IInputObject::HasFocusIO: null vtable slot"),
-        }
-    }
-    pub unsafe fn TranslateAcceleratorIO(&mut self, lpMsg: LPMSG) -> HRESULT {
-        match (*self.lpVtbl).TranslateAcceleratorIO {
-            Some(f) => f(self, lpMsg),
-            None => panic!("IInputObject::TranslateAcceleratorIO: null vtable slot"),
-        }
-    }
-}
-impl IInputObjectSite {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IInputObjectSite::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IInputObjectSite::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IInputObjectSite::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn OnFocusChangeIS(&mut self, lpUnknown: LPUNKNOWN, bFocus: BOOL) -> HRESULT {
-        match (*self.lpVtbl).OnFocusChangeIS {
-            Some(f) => f(self, lpUnknown, bFocus),
-            None => panic!("IInputObjectSite::OnFocusChangeIS: null vtable slot"),
-        }
-    }
-}
-impl IObjMgr {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IObjMgr::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IObjMgr::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IObjMgr::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Append(&mut self, punk: LPUNKNOWN) -> HRESULT {
-        match (*self.lpVtbl).Append {
-            Some(f) => f(self, punk),
-            None => panic!("IObjMgr::Append: null vtable slot"),
-        }
-    }
-    pub unsafe fn Remove(&mut self, punk: LPUNKNOWN) -> HRESULT {
-        match (*self.lpVtbl).Remove {
-            Some(f) => f(self, punk),
-            None => panic!("IObjMgr::Remove: null vtable slot"),
-        }
-    }
-}
-impl ICurrentWorkingDirectory {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("ICurrentWorkingDirectory::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("ICurrentWorkingDirectory::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("ICurrentWorkingDirectory::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetDirectory(&mut self, pwzPath: PWSTR, cchSize: DWORD) -> HRESULT {
-        match (*self.lpVtbl).GetDirectory {
-            Some(f) => f(self, pwzPath, cchSize),
-            None => panic!("ICurrentWorkingDirectory::GetDirectory: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetDirectory(&mut self, pwzPath: PCWSTR) -> HRESULT {
-        match (*self.lpVtbl).SetDirectory {
-            Some(f) => f(self, pwzPath),
-            None => panic!("ICurrentWorkingDirectory::SetDirectory: null vtable slot"),
-        }
-    }
-}
-impl IACList {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IACList::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IACList::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IACList::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Expand(&mut self, str_: LPCOLESTR) -> HRESULT {
-        match (*self.lpVtbl).Expand {
-            Some(f) => f(self, str_),
-            None => panic!("IACList::Expand: null vtable slot"),
-        }
-    }
-}
-impl IACList2 {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IACList2::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IACList2::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IACList2::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Expand(&mut self, str_: LPCOLESTR) -> HRESULT {
-        match (*self.lpVtbl).Expand {
-            Some(f) => f(self, str_),
-            None => panic!("IACList2::Expand: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetOptions(&mut self, dwFlag: DWORD) -> HRESULT {
-        match (*self.lpVtbl).SetOptions {
-            Some(f) => f(self, dwFlag),
-            None => panic!("IACList2::SetOptions: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetOptions(&mut self, pdwFlag: *mut DWORD) -> HRESULT {
-        match (*self.lpVtbl).GetOptions {
-            Some(f) => f(self, pdwFlag),
-            None => panic!("IACList2::GetOptions: null vtable slot"),
-        }
-    }
-}
-impl IShellFolderViewCB {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IShellFolderViewCB::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IShellFolderViewCB::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IShellFolderViewCB::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn MessageSFVCB(&mut self, uMsg: UINT, wParam: WPARAM, lParam: LPARAM) -> HRESULT {
-        match (*self.lpVtbl).MessageSFVCB {
-            Some(f) => f(self, uMsg, wParam, lParam),
-            None => panic!("IShellFolderViewCB::MessageSFVCB: null vtable slot"),
-        }
-    }
-}
 impl IShellFolderView {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -62116,142 +66984,6 @@ impl IShellFolderView {
         }
     }
 }
-impl IProgressDialog {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IProgressDialog::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IProgressDialog::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IProgressDialog::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn StartProgressDialog(&mut self, hwndParent: HWND, punkEnableModeless: *mut IUnknown, dwFlags: DWORD, reserved: LPCVOID) -> HRESULT {
-        match (*self.lpVtbl).StartProgressDialog {
-            Some(f) => f(self, hwndParent, punkEnableModeless, dwFlags, reserved),
-            None => panic!("IProgressDialog::StartProgressDialog: null vtable slot"),
-        }
-    }
-    pub unsafe fn StopProgressDialog(&mut self) -> HRESULT {
-        match (*self.lpVtbl).StopProgressDialog {
-            Some(f) => f(self),
-            None => panic!("IProgressDialog::StopProgressDialog: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetTitle(&mut self, pwzTitle: LPCWSTR) -> HRESULT {
-        match (*self.lpVtbl).SetTitle {
-            Some(f) => f(self, pwzTitle),
-            None => panic!("IProgressDialog::SetTitle: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetAnimation(&mut self, hInstance: HINSTANCE, uiResourceId: UINT) -> HRESULT {
-        match (*self.lpVtbl).SetAnimation {
-            Some(f) => f(self, hInstance, uiResourceId),
-            None => panic!("IProgressDialog::SetAnimation: null vtable slot"),
-        }
-    }
-    pub unsafe fn HasUserCancelled(&mut self) -> BOOL {
-        match (*self.lpVtbl).HasUserCancelled {
-            Some(f) => f(self),
-            None => panic!("IProgressDialog::HasUserCancelled: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetProgress(&mut self, dwCompleted: DWORD, dwTotal: DWORD) -> HRESULT {
-        match (*self.lpVtbl).SetProgress {
-            Some(f) => f(self, dwCompleted, dwTotal),
-            None => panic!("IProgressDialog::SetProgress: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetProgress64(&mut self, ullCompleted: ULONGLONG, ullTotal: ULONGLONG) -> HRESULT {
-        match (*self.lpVtbl).SetProgress64 {
-            Some(f) => f(self, ullCompleted, ullTotal),
-            None => panic!("IProgressDialog::SetProgress64: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetLine(&mut self, dwLineNum: DWORD, pwzString: LPCWSTR, bPath: BOOL, reserved: LPCVOID) -> HRESULT {
-        match (*self.lpVtbl).SetLine {
-            Some(f) => f(self, dwLineNum, pwzString, bPath, reserved),
-            None => panic!("IProgressDialog::SetLine: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetCancelMsg(&mut self, pwzCancelMsg: LPCWSTR, reserved: LPCVOID) -> HRESULT {
-        match (*self.lpVtbl).SetCancelMsg {
-            Some(f) => f(self, pwzCancelMsg, reserved),
-            None => panic!("IProgressDialog::SetCancelMsg: null vtable slot"),
-        }
-    }
-    pub unsafe fn Timer(&mut self, dwTimerAction: DWORD, reserved: LPCVOID) -> HRESULT {
-        match (*self.lpVtbl).Timer {
-            Some(f) => f(self, dwTimerAction, reserved),
-            None => panic!("IProgressDialog::Timer: null vtable slot"),
-        }
-    }
-}
-impl IDeskBarClient {
-    pub unsafe fn QueryInterface(&mut self, arg1: *const IID, arg2: *mut PVOID) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, arg1, arg2),
-            None => panic!("IDeskBarClient::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IDeskBarClient::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IDeskBarClient::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetWindow(&mut self, arg1: *mut HWND) -> HRESULT {
-        match (*self.lpVtbl).GetWindow {
-            Some(f) => f(self, arg1),
-            None => panic!("IDeskBarClient::GetWindow: null vtable slot"),
-        }
-    }
-    pub unsafe fn ContextSensitiveHelp(&mut self, arg1: BOOL) -> HRESULT {
-        match (*self.lpVtbl).ContextSensitiveHelp {
-            Some(f) => f(self, arg1),
-            None => panic!("IDeskBarClient::ContextSensitiveHelp: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetDeskBarSite(&mut self, arg1: *mut IUnknown) -> HRESULT {
-        match (*self.lpVtbl).SetDeskBarSite {
-            Some(f) => f(self, arg1),
-            None => panic!("IDeskBarClient::SetDeskBarSite: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetModeDBC(&mut self, arg1: DWORD) -> HRESULT {
-        match (*self.lpVtbl).SetModeDBC {
-            Some(f) => f(self, arg1),
-            None => panic!("IDeskBarClient::SetModeDBC: null vtable slot"),
-        }
-    }
-    pub unsafe fn UIActivateDBC(&mut self, arg1: DWORD) -> HRESULT {
-        match (*self.lpVtbl).UIActivateDBC {
-            Some(f) => f(self, arg1),
-            None => panic!("IDeskBarClient::UIActivateDBC: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetSize(&mut self, arg1: DWORD, arg2: LPRECT) -> HRESULT {
-        match (*self.lpVtbl).GetSize {
-            Some(f) => f(self, arg1, arg2),
-            None => panic!("IDeskBarClient::GetSize: null vtable slot"),
-        }
-    }
-}
 impl IShellIconOverlayIdentifier {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -62287,94 +67019,6 @@ impl IShellIconOverlayIdentifier {
         match (*self.lpVtbl).GetPriority {
             Some(f) => f(self, pIPriority),
             None => panic!("IShellIconOverlayIdentifier::GetPriority: null vtable slot"),
-        }
-    }
-}
-impl IDockingWindowSite {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IDockingWindowSite::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IDockingWindowSite::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IDockingWindowSite::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetWindow(&mut self, lphwnd: *mut HWND) -> HRESULT {
-        match (*self.lpVtbl).GetWindow {
-            Some(f) => f(self, lphwnd),
-            None => panic!("IDockingWindowSite::GetWindow: null vtable slot"),
-        }
-    }
-    pub unsafe fn ContextSensitiveHelp(&mut self, fEnterMode: BOOL) -> HRESULT {
-        match (*self.lpVtbl).ContextSensitiveHelp {
-            Some(f) => f(self, fEnterMode),
-            None => panic!("IDockingWindowSite::ContextSensitiveHelp: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetBorderDW(&mut self, punkObj: *mut IUnknown, prcBorder: LPRECT) -> HRESULT {
-        match (*self.lpVtbl).GetBorderDW {
-            Some(f) => f(self, punkObj, prcBorder),
-            None => panic!("IDockingWindowSite::GetBorderDW: null vtable slot"),
-        }
-    }
-    pub unsafe fn RequestBorderSpaceDW(&mut self, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS) -> HRESULT {
-        match (*self.lpVtbl).RequestBorderSpaceDW {
-            Some(f) => f(self, punkObj, pbw),
-            None => panic!("IDockingWindowSite::RequestBorderSpaceDW: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetBorderSpaceDW(&mut self, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS) -> HRESULT {
-        match (*self.lpVtbl).SetBorderSpaceDW {
-            Some(f) => f(self, punkObj, pbw),
-            None => panic!("IDockingWindowSite::SetBorderSpaceDW: null vtable slot"),
-        }
-    }
-}
-impl IShellFolderBand {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IShellFolderBand::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IShellFolderBand::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IShellFolderBand::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn InitializeSFB(&mut self, psf: *mut IShellFolder, pidl: PCIDLIST_ABSOLUTE) -> HRESULT {
-        match (*self.lpVtbl).InitializeSFB {
-            Some(f) => f(self, psf, pidl),
-            None => panic!("IShellFolderBand::InitializeSFB: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetBandInfoSFB(&mut self, pbi: PBANDINFOSFB) -> HRESULT {
-        match (*self.lpVtbl).SetBandInfoSFB {
-            Some(f) => f(self, pbi),
-            None => panic!("IShellFolderBand::SetBandInfoSFB: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetBandInfoSFB(&mut self, pbi: PBANDINFOSFB) -> HRESULT {
-        match (*self.lpVtbl).GetBandInfoSFB {
-            Some(f) => f(self, pbi),
-            None => panic!("IShellFolderBand::GetBandInfoSFB: null vtable slot"),
         }
     }
 }
@@ -62483,38 +67127,6 @@ impl IBanneredBar {
         match (*self.lpVtbl).GetBitmap {
             Some(f) => f(self, phBitmap),
             None => panic!("IBanneredBar::GetBitmap: null vtable slot"),
-        }
-    }
-}
-impl IGlobalFolderSettings {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IGlobalFolderSettings::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IGlobalFolderSettings::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IGlobalFolderSettings::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Get(&mut self, pFDS: *mut DEFFOLDERSETTINGS, cb: UINT) -> HRESULT {
-        match (*self.lpVtbl).Get {
-            Some(f) => f(self, pFDS, cb),
-            None => panic!("IGlobalFolderSettings::Get: null vtable slot"),
-        }
-    }
-    pub unsafe fn Set(&mut self, pFDS: *const DEFFOLDERSETTINGS, cb: UINT, unknown: UINT) -> HRESULT {
-        match (*self.lpVtbl).Set {
-            Some(f) => f(self, pFDS, cb, unknown),
-            None => panic!("IGlobalFolderSettings::Set: null vtable slot"),
         }
     }
 }
@@ -62846,248 +67458,6 @@ impl INscTree2 {
         }
     }
 }
-impl IAddressEditBox {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IAddressEditBox::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IAddressEditBox::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IAddressEditBox::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Init(&mut self, comboboxEx: HWND, editControl: HWND, param14: ::core::ffi::c_long, param18: *mut IUnknown) -> HRESULT {
-        match (*self.lpVtbl).Init {
-            Some(f) => f(self, comboboxEx, editControl, param14, param18),
-            None => panic!("IAddressEditBox::Init: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetCurrentDir(&mut self, pszPath: PCWSTR) -> HRESULT {
-        match (*self.lpVtbl).SetCurrentDir {
-            Some(f) => f(self, pszPath),
-            None => panic!("IAddressEditBox::SetCurrentDir: null vtable slot"),
-        }
-    }
-    pub unsafe fn ParseNow(&mut self, paramC: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).ParseNow {
-            Some(f) => f(self, paramC),
-            None => panic!("IAddressEditBox::ParseNow: null vtable slot"),
-        }
-    }
-    pub unsafe fn Execute(&mut self, paramC: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).Execute {
-            Some(f) => f(self, paramC),
-            None => panic!("IAddressEditBox::Execute: null vtable slot"),
-        }
-    }
-    pub unsafe fn Save(&mut self, paramC: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).Save {
-            Some(f) => f(self, paramC),
-            None => panic!("IAddressEditBox::Save: null vtable slot"),
-        }
-    }
-}
-impl IBandProxy {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IBandProxy::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IBandProxy::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IBandProxy::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetSite(&mut self, paramC: *mut IUnknown) -> HRESULT {
-        match (*self.lpVtbl).SetSite {
-            Some(f) => f(self, paramC),
-            None => panic!("IBandProxy::SetSite: null vtable slot"),
-        }
-    }
-    pub unsafe fn CreateNewWindow(&mut self, paramC: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).CreateNewWindow {
-            Some(f) => f(self, paramC),
-            None => panic!("IBandProxy::CreateNewWindow: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetBrowserWindow(&mut self, paramC: *mut *mut IUnknown) -> HRESULT {
-        match (*self.lpVtbl).GetBrowserWindow {
-            Some(f) => f(self, paramC),
-            None => panic!("IBandProxy::GetBrowserWindow: null vtable slot"),
-        }
-    }
-    pub unsafe fn IsConnected(&mut self) -> HRESULT {
-        match (*self.lpVtbl).IsConnected {
-            Some(f) => f(self),
-            None => panic!("IBandProxy::IsConnected: null vtable slot"),
-        }
-    }
-    pub unsafe fn NavigateToPIDL(&mut self, pidl: LPCITEMIDLIST) -> HRESULT {
-        match (*self.lpVtbl).NavigateToPIDL {
-            Some(f) => f(self, pidl),
-            None => panic!("IBandProxy::NavigateToPIDL: null vtable slot"),
-        }
-    }
-    pub unsafe fn NavigateToURL(&mut self, paramC: ::core::ffi::c_long, param10: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).NavigateToURL {
-            Some(f) => f(self, paramC, param10),
-            None => panic!("IBandProxy::NavigateToURL: null vtable slot"),
-        }
-    }
-}
-impl IExplorerToolbar {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IExplorerToolbar::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IExplorerToolbar::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IExplorerToolbar::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetCommandTarget(&mut self, theTarget: *mut IUnknown, category: *mut GUID, param14: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).SetCommandTarget {
-            Some(f) => f(self, theTarget, category, param14),
-            None => panic!("IExplorerToolbar::SetCommandTarget: null vtable slot"),
-        }
-    }
-    pub unsafe fn Unknown1(&mut self) -> HRESULT {
-        match (*self.lpVtbl).Unknown1 {
-            Some(f) => f(self),
-            None => panic!("IExplorerToolbar::Unknown1: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddButtons(&mut self, pguidCmdGroup: *const GUID, buttonCount: ::core::ffi::c_long, buttons: *mut TBBUTTON) -> HRESULT {
-        match (*self.lpVtbl).AddButtons {
-            Some(f) => f(self, pguidCmdGroup, buttonCount, buttons),
-            None => panic!("IExplorerToolbar::AddButtons: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddString(&mut self, pguidCmdGroup: *const GUID, param10: HINSTANCE, param14: LPCTSTR, param18: *mut ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).AddString {
-            Some(f) => f(self, pguidCmdGroup, param10, param14, param18),
-            None => panic!("IExplorerToolbar::AddString: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetButton(&mut self, paramC: *const GUID, param10: ::core::ffi::c_long, param14: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).GetButton {
-            Some(f) => f(self, paramC, param10, param14),
-            None => panic!("IExplorerToolbar::GetButton: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetState(&mut self, pguidCmdGroup: *const GUID, commandID: ::core::ffi::c_long, theState: *mut ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).GetState {
-            Some(f) => f(self, pguidCmdGroup, commandID, theState),
-            None => panic!("IExplorerToolbar::GetState: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetState(&mut self, pguidCmdGroup: *const GUID, commandID: ::core::ffi::c_long, theState: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).SetState {
-            Some(f) => f(self, pguidCmdGroup, commandID, theState),
-            None => panic!("IExplorerToolbar::SetState: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddBitmap(&mut self, pguidCmdGroup: *const GUID, param10: ::core::ffi::c_long, buttonCount: ::core::ffi::c_long, lParam: *mut TBADDBITMAP, newIndex: *mut ::core::ffi::c_long, param20: COLORREF) -> HRESULT {
-        match (*self.lpVtbl).AddBitmap {
-            Some(f) => f(self, pguidCmdGroup, param10, buttonCount, lParam, newIndex, param20),
-            None => panic!("IExplorerToolbar::AddBitmap: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetBitmapSize(&mut self, paramC: *mut ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).GetBitmapSize {
-            Some(f) => f(self, paramC),
-            None => panic!("IExplorerToolbar::GetBitmapSize: null vtable slot"),
-        }
-    }
-    pub unsafe fn SendToolbarMsg(&mut self, pguidCmdGroup: *const GUID, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, result: *mut LRESULT) -> HRESULT {
-        match (*self.lpVtbl).SendToolbarMsg {
-            Some(f) => f(self, pguidCmdGroup, uMsg, wParam, lParam, result),
-            None => panic!("IExplorerToolbar::SendToolbarMsg: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetImageList(&mut self, pguidCmdGroup: *const GUID, param10: HIMAGELIST, param14: HIMAGELIST, param18: HIMAGELIST) -> HRESULT {
-        match (*self.lpVtbl).SetImageList {
-            Some(f) => f(self, pguidCmdGroup, param10, param14, param18),
-            None => panic!("IExplorerToolbar::SetImageList: null vtable slot"),
-        }
-    }
-    pub unsafe fn ModifyButton(&mut self, paramC: *const GUID, param10: ::core::ffi::c_long, param14: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).ModifyButton {
-            Some(f) => f(self, paramC, param10, param14),
-            None => panic!("IExplorerToolbar::ModifyButton: null vtable slot"),
-        }
-    }
-}
-impl IRegTreeOptions {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IRegTreeOptions::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IRegTreeOptions::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IRegTreeOptions::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn InitTree(&mut self, hTV: HWND, hKey: HKEY, SubKey_: LPCSTR, pUnknown: *const ::core::ffi::c_char) -> HRESULT {
-        match (*self.lpVtbl).InitTree {
-            Some(f) => f(self, hTV, hKey, SubKey_, pUnknown),
-            None => panic!("IRegTreeOptions::InitTree: null vtable slot"),
-        }
-    }
-    pub unsafe fn WalkTree(&mut self, Command_: WALK_TREE_CMD) -> HRESULT {
-        match (*self.lpVtbl).WalkTree {
-            Some(f) => f(self, Command_),
-            None => panic!("IRegTreeOptions::WalkTree: null vtable slot"),
-        }
-    }
-    pub unsafe fn ToggleItem(&mut self, hTI: HTREEITEM) -> HRESULT {
-        match (*self.lpVtbl).ToggleItem {
-            Some(f) => f(self, hTI),
-            None => panic!("IRegTreeOptions::ToggleItem: null vtable slot"),
-        }
-    }
-    pub unsafe fn ShowHelp(&mut self, hTI: HTREEITEM, Unknown_: ::core::ffi::c_ulong) -> HRESULT {
-        match (*self.lpVtbl).ShowHelp {
-            Some(f) => f(self, hTI, Unknown_),
-            None => panic!("IRegTreeOptions::ShowHelp: null vtable slot"),
-        }
-    }
-}
 impl IBandNavigate {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -63268,70 +67638,6 @@ impl IShellMenu2 {
         }
     }
 }
-impl IWinEventHandler {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IWinEventHandler::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IWinEventHandler::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IWinEventHandler::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn OnWinEvent(&mut self, hWnd: HWND, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, theResult: *mut LRESULT) -> HRESULT {
-        match (*self.lpVtbl).OnWinEvent {
-            Some(f) => f(self, hWnd, uMsg, wParam, lParam, theResult),
-            None => panic!("IWinEventHandler::OnWinEvent: null vtable slot"),
-        }
-    }
-    pub unsafe fn IsWindowOwner(&mut self, hWnd: HWND) -> HRESULT {
-        match (*self.lpVtbl).IsWindowOwner {
-            Some(f) => f(self, hWnd),
-            None => panic!("IWinEventHandler::IsWindowOwner: null vtable slot"),
-        }
-    }
-}
-impl IAddressBand {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IAddressBand::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IAddressBand::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IAddressBand::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn FileSysChange(&mut self, param8: ::core::ffi::c_long, paramC: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).FileSysChange {
-            Some(f) => f(self, param8, paramC),
-            None => panic!("IAddressBand::FileSysChange: null vtable slot"),
-        }
-    }
-    pub unsafe fn Refresh(&mut self, param8: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).Refresh {
-            Some(f) => f(self, param8),
-            None => panic!("IAddressBand::Refresh: null vtable slot"),
-        }
-    }
-}
 impl IShellMenuAcc {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -63397,64 +67703,6 @@ impl IShellMenuAcc {
         match (*self.lpVtbl).IsEmpty {
             Some(f) => f(self),
             None => panic!("IShellMenuAcc::IsEmpty: null vtable slot"),
-        }
-    }
-}
-impl IBandSiteHelper {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IBandSiteHelper::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IBandSiteHelper::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IBandSiteHelper::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn LoadFromStreamBS(&mut self, arg1: *mut IStream, arg2: *const GUID, arg3: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).LoadFromStreamBS {
-            Some(f) => f(self, arg1, arg2, arg3),
-            None => panic!("IBandSiteHelper::LoadFromStreamBS: null vtable slot"),
-        }
-    }
-    pub unsafe fn SaveToStreamBS(&mut self, arg1: *mut IUnknown, arg2: *mut IStream) -> HRESULT {
-        match (*self.lpVtbl).SaveToStreamBS {
-            Some(f) => f(self, arg1, arg2),
-            None => panic!("IBandSiteHelper::SaveToStreamBS: null vtable slot"),
-        }
-    }
-}
-impl IShellBrowserService {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IShellBrowserService::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IShellBrowserService::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IShellBrowserService::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetPropertyBag(&mut self, flags: ::core::ffi::c_long, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).GetPropertyBag {
-            Some(f) => f(self, flags, riid, ppvObject),
-            None => panic!("IShellBrowserService::GetPropertyBag: null vtable slot"),
         }
     }
 }
@@ -66881,38 +71129,6 @@ impl IQueryAssociations {
         match (*self.lpVtbl).GetEnum {
             Some(f) => f(self, flags, assocenum, pszExtra, riid, ppvOut),
             None => panic!("IQueryAssociations::GetEnum: null vtable slot"),
-        }
-    }
-}
-impl IACLCustomMRU {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IACLCustomMRU::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IACLCustomMRU::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IACLCustomMRU::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Initialize(&mut self, pwszMRURegKey: LPCWSTR, dwMax: DWORD) -> HRESULT {
-        match (*self.lpVtbl).Initialize {
-            Some(f) => f(self, pwszMRURegKey, dwMax),
-            None => panic!("IACLCustomMRU::Initialize: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddMRUString(&mut self, pwszEntry: LPCWSTR) -> HRESULT {
-        match (*self.lpVtbl).AddMRUString {
-            Some(f) => f(self, pwszEntry),
-            None => panic!("IACLCustomMRU::AddMRUString: null vtable slot"),
         }
     }
 }

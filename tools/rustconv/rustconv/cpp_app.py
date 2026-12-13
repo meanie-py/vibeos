@@ -5742,13 +5742,40 @@ def _extern_block_spans(text: str) -> list[tuple[int, int]]:
     return spans
 
 
+_CHAR_LITERAL = re.compile(r"b?'(?:\\(?:x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f]+\}|.)|[^\\'\n])'")
+
+
 def _fn_end(text: str, start: int) -> int:
+    """The end of the function body whose `{` follows `start`. Braces inside a char or string
+    literal or a comment are not structure: browseui's LoadMRUList compares against `'}' as
+    u16`, and counting that brace ended the method early -- its tail was left at the top of
+    the file and the crate stopped parsing. A lifetime (`'a`) is no literal."""
     i = text.index("{", start)
     depth = 0
-    while i < len(text):
-        if text[i] == "{":
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "'":
+            lit = _CHAR_LITERAL.match(text, i)
+            if lit is not None:
+                i = lit.end()
+                continue
+        elif ch == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+        elif text.startswith("//", i):
+            i = text.find("\n", i)
+            if i < 0:
+                break
+        elif text.startswith("/*", i):
+            i = text.find("*/", i + 2)
+            if i < 0:
+                break
+            i += 1
+        elif ch == "{":
             depth += 1
-        elif text[i] == "}":
+        elif ch == "}":
             depth -= 1
             if depth == 0:
                 return i + 1
