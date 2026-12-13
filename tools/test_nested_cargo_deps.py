@@ -249,6 +249,7 @@ add_dependencies({package}_target reactos_cargo_compile_db)
         'option(COMMAND_FLAG "real compile option" OFF)\n'
         "add_library(sample OBJECT sample.c)\n"
         "target_compile_definitions(sample PRIVATE FIXTURE_COMMAND_FLAG=$<BOOL:${COMMAND_FLAG}>)\n"
+        f'set(REACTOS_SOURCE_DIR "{REPO}")\n'
         f'include("{context}")\n'
         'reactos_cargo_link_context("${CMAKE_SOURCE_DIR}" fixture amd64 ignored)\n'
         + "".join(commands)
@@ -293,6 +294,105 @@ add_dependencies({package}_target reactos_cargo_compile_db)
     build([3, 3, 3, 1], ["false", "false", "false", "false"])
     configure("-DCOMMAND_FLAG=ON")
     build([3, 3, 3, 2], ["false", "false", "false", "true"])
+
+
+def test_compile_db_shards_rebuild_only_their_readers(tmp_path):
+    """Adding a cmake target (a --winetests switch) must relink no shard reader; a changed
+    command must relink only the cells that read its target."""
+    root = tmp_path / "ccdb shards with spaces"
+    root.mkdir()
+    reader = REPO / "sdk/lib/rust/reactos-link/src/ccdb_shard.rs"
+    context = REPO / "sdk/cmake/cargo_link_context.cmake"
+    readers = {"whole": None, "reads_sample": "sample", "reads_other": "other"}
+    (root / "Cargo.toml").write_text(
+        '[workspace]\nmembers=["whole", "reads_sample", "reads_other"]\nresolver="2"\n'
+    )
+    commands = []
+    for package, target in readers.items():
+        crate = root / package
+        (crate / "src").mkdir(parents=True)
+        (crate / "Cargo.toml").write_text(
+            f'[package]\nname="{package}"\nversion="0.1.0"\nedition="2021"\n'
+        )
+        (crate / "src/main.rs").write_text('fn main() { println!("{}", env!("VALUE")); }')
+        source = (
+            'let db = build.join("compile_commands.json");\n'
+            'println!("cargo:rerun-if-changed={}", db.display());\n'
+            if target is None
+            else f'let db = ccdb_shard::source_for(&build, "{target}");\n'
+        )
+        (crate / "build.rs").write_text(
+            f'#[path="{reader}"] mod ccdb_shard;\n'
+            "fn main() {\n"
+            'let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());\n'
+            'let build = root.parent().unwrap().join("build");\n'
+            + source
+            + "let data = std::fs::read_to_string(&db).unwrap();\n"
+            'let value = data.contains("-DFIXTURE_COMMAND_FLAG=1");\n'
+            'println!("cargo:rustc-env=VALUE={}", value);\n'
+            'let count = root.join("invocations");\n'
+            "let old = std::fs::read_to_string(&count).unwrap_or_default();\n"
+            'std::fs::write(count, old + "run\\n").unwrap();\n'
+            "}\n"
+        )
+        commands.append(
+            f'''set(binary "${{CMAKE_BINARY_DIR}}/{package}-cargo/debug/{package}")
+add_custom_command(OUTPUT "${{CMAKE_BINARY_DIR}}/{package}"
+ COMMAND cargo build --offline -p {package} --target-dir "${{CMAKE_BINARY_DIR}}/{package}-cargo"
+ COMMAND "${{CMAKE_COMMAND}}" -E copy "${{binary}}" "${{CMAKE_BINARY_DIR}}/{package}"
+ COMMAND "{REPO}/tools/build-infra" retarget-depfile
+   --source "${{binary}}.d" --cargo-output "${{binary}}"
+   --target "${{CMAKE_BINARY_DIR}}/{package}" --output "${{CMAKE_BINARY_DIR}}/{package}.d"
+   --dependency-source "${{CMAKE_BINARY_DIR}}/compile_commands.json"
+   --dependency-snapshot "${{CMAKE_BINARY_DIR}}/reactos-link-compile-commands.json"
+ DEPFILE "${{CMAKE_BINARY_DIR}}/{package}.d"
+ DEPENDS "${{CMAKE_SOURCE_DIR}}/{package}/build.rs" "{reader}"
+ WORKING_DIRECTORY "${{CMAKE_SOURCE_DIR}}" VERBATIM)
+add_custom_target({package}_target ALL DEPENDS "${{CMAKE_BINARY_DIR}}/{package}")
+add_dependencies({package}_target reactos_cargo_compile_db)
+'''
+        )
+    (root / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(ccdb_shards C)\n"
+        "set(CMAKE_EXPORT_COMPILE_COMMANDS ON)\n"
+        "cmake_policy(SET CMP0116 NEW)\n"
+        'option(COMMAND_FLAG "real compile option of sample" OFF)\n'
+        'option(EXTRA "one more target, like a winetest suite" OFF)\n'
+        "add_library(sample OBJECT sample.c)\n"
+        "target_compile_definitions(sample PRIVATE FIXTURE_COMMAND_FLAG=$<BOOL:${COMMAND_FLAG}>)\n"
+        "add_library(other OBJECT other.c)\n"
+        "if(EXTRA)\n  add_library(extra OBJECT extra.c)\nendif()\n"
+        f'set(REACTOS_SOURCE_DIR "{REPO}")\n'
+        f'include("{context}")\n'
+        'reactos_cargo_link_context("${CMAKE_SOURCE_DIR}" fixture amd64 ignored)\n'
+        + "".join(commands)
+    )
+    for name in ("sample", "other", "extra"):
+        (root / f"{name}.c").write_text(f"int {name};\n")
+    env = dict(os.environ, RUSTC_WRAPPER="", CARGO_BUILD_RUSTC_WRAPPER="", CARGO_INCREMENTAL="0")
+    for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTUP_TOOLCHAIN"):
+        env.pop(key, None)
+
+    def run(*argv):
+        result = subprocess.run(argv, cwd=root, env=env, capture_output=True, text=True, timeout=90)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout
+
+    def build(configure_args, expected_counts, expected_values):
+        run("cmake", "-S", ".", "-B", "build", "-G", "Ninja", *configure_args)
+        run("ninja", "-C", "build", "-j", "1")
+        assert {
+            name: len((root / name / "invocations").read_text().splitlines()) for name in readers
+        } == dict(zip(readers, expected_counts, strict=True))
+        assert [run(str(root / "build" / name)).strip() for name in readers] == expected_values
+
+    build([], [1, 1, 1], ["false", "false", "false"])
+    # A new target changes the database but no reader's shard: only the whole-db watch runs.
+    build(["-DEXTRA=ON"], [2, 1, 1], ["false", "false", "false"])
+    # sample's own command changed: its reader relinks, other's does not.
+    build(["-DCOMMAND_FLAG=ON"], [3, 2, 1], ["true", "true", "false"])
+    build([], [3, 2, 1], ["true", "true", "false"])
+    assert (root / "build/CMakeFiles/reactos-link-ccdb/count").read_text() == "4096\n"
 
 
 def test_cmake_boolean_projection_refusals(tmp_path):
