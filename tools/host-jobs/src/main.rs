@@ -1160,7 +1160,7 @@ fn run() -> io::Result<i32> {
     let kind = if args.first().is_some_and(|s| s == "--kind") {
         let usage = || {
             io::Error::other(
-                "usage: host-jobs --kind compile|link|lint [--cpus N] -- command [args]",
+                "usage: host-jobs --kind compile|link|lint|edge [--cpus N] -- command [args]",
             )
         };
         // `--cpus N`: the job runs N workers (pytest -n N, cargo --jobs N), so it holds N
@@ -1189,9 +1189,9 @@ fn run() -> io::Result<i32> {
         }
         rust_kind(&args).into()
     };
-    if !matches!(kind.as_str(), "compile" | "link" | "lint") || args.is_empty() {
+    if !matches!(kind.as_str(), "compile" | "link" | "lint" | "edge") || args.is_empty() {
         return Err(io::Error::other(
-            "expected compile/link/lint kind and command",
+            "expected compile/link/lint/edge kind and command",
         ));
     }
     let kind = settle_kind(kind, &args);

@@ -1330,3 +1330,66 @@ fn an_oversize_head_with_the_same_tool_keeps_its_profile_and_waits() {
     assert!(!beside, "a profile from this very build is trusted: it waits for the drain");
     assert!(!row.contains("stale_profile_kib"), "{row}");
 }
+
+/// A cargo cell edge ticket (`--kind edge`) under saturation: more edges than CPU slots, each
+/// running brokered children the way cargo runs build.rs, the body executor and rustc. The
+/// children pass through on the edge's grant (VIBEOS_HOST_JOB_HELD), so an edge never waits
+/// on a ticket of its own child: no deadlock however many edges hold the slots. The edges
+/// themselves are metered: never more running than there are slots.
+#[test]
+fn edges_saturating_every_slot_finish_with_children_on_their_grant() {
+    let f = Fixture::new();
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let edges: Vec<Child> = (0..6)
+        .map(|n| {
+            f.command()
+                .args(["--kind", "edge", "--", "sh", "-c"])
+                .arg(format!(
+                    "{broker} --kind compile -- sleep .2 && {broker} --kind link -- sleep .2 \
+                     && touch '{}'",
+                    f.0.join(format!("edge-{n}")).display()
+                ))
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let mut end = test_budget::fixed(Duration::from_secs(60));
+    for (n, mut e) in edges.into_iter().enumerate() {
+        loop {
+            if let Some(status) = e.try_wait().unwrap() {
+                assert!(status.success(), "edge {n}: {status}");
+                break;
+            }
+            end.check(|| format!("edge {n} never finished: a deadlock"));
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(f.0.join(format!("edge-{n}")).exists());
+    }
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let rows: Vec<&str> = log.lines().collect();
+    assert!(
+        rows.iter().all(|r| r.contains("\"kind\":\"edge\"")),
+        "children took tickets of their own instead of the edge's grant:\n{log}"
+    );
+    assert_eq!(rows.len(), 6, "{log}");
+    let field = |r: &str, k: &str| -> u64 {
+        r.split(&format!("\"{k}\":"))
+            .nth(1)
+            .and_then(|t| t.split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|t| t.parse().ok())
+            .unwrap_or_else(|| panic!("{k} missing: {r}"))
+    };
+    let spans: Vec<(u64, u64)> = rows
+        .iter()
+        .map(|r| {
+            let start = field(r, "created_ms") + field(r, "queue_ms");
+            (start, start + field(r, "elapsed_ms"))
+        })
+        .collect();
+    let most = spans
+        .iter()
+        .map(|(s, _)| spans.iter().filter(|(a, b)| a <= s && s < b).count())
+        .max()
+        .unwrap();
+    assert!(most <= 2, "{most} edges ran at once on 2 slots: {spans:?}");
+}
