@@ -100,3 +100,26 @@ def test_a_generated_source_maps_to_each_instance_build_dir(tmp_path: Path) -> N
         build_rs, {"target": "x_24", "crate": "x-rust", "module_dir": "dll/x_36"}, cml
     )
     assert '&["dll/x_36/rust_cohab_stub.c", "dll/x_24/gen.yy.c"]' in out
+
+
+def test_a_module_behind_a_false_guard_is_named_as_unbuilt(tmp_path: Path) -> None:
+    """d3d12 sits behind `if(DLL_EXPORT_VERSION GREATER_EQUAL 0xA00)`: cmake never creates its
+    build dir, so derive must refuse before anything is scaffolded or bought."""
+    wine = tmp_path / "dll" / "wine"
+    (wine / "d3d12").mkdir(parents=True)
+    (wine / "dxva2").mkdir()
+    (wine / "CMakeLists.txt").write_text(
+        "add_subdirectory(dxva2)\n"
+        "if(DLL_EXPORT_VERSION GREATER_EQUAL 0xA00)\n"
+        "    add_subdirectory(d3d12)\n"
+        "endif()\n"
+    )
+    build = tmp_path / "build-i386"
+    (build / "dll" / "wine" / "dxva2").mkdir(parents=True)
+    (build / "CMakeCache.txt").write_text("")
+    why = port._unbuilt_reason(wine / "d3d12", tmp_path)
+    assert why is not None and "DLL_EXPORT_VERSION GREATER_EQUAL 0xA00" in why, why
+    assert port._unbuilt_reason(wine / "dxva2", tmp_path) is None
+    # No configured build dir: nothing to judge by, so no refusal.
+    (build / "CMakeCache.txt").unlink()
+    assert port._unbuilt_reason(wine / "d3d12", tmp_path) is None

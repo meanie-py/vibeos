@@ -705,6 +705,38 @@ def _island_tus(tus: list[Path], cppapp: bool, stem: str) -> tuple[list[Path], l
     return [p for p in tus if p not in cxx], cxx
 
 
+def _unbuilt_reason(module_dir: Path, repo: Path | None = None) -> str | None:
+    """Why `module_dir` is not part of the build, or None when it is (or cannot be judged).
+
+    cmake creates `build-<arch>/<module dir>/` for every `add_subdirectory` it processes, so a
+    CONFIGURED build dir without it means the module sits behind a false guard. d3d12 is
+    `if(DLL_EXPORT_VERSION GREATER_EQUAL 0xA00)` -- never true at our 0x502 -- and derive,
+    scaffold and a paid translate all ran before anyone noticed nothing would ever build it.
+    """
+    repo = repo or REPO
+    rel = module_dir.resolve().relative_to(repo.resolve())
+    configured = [b for b in sorted(repo.glob("build-*")) if (b / "CMakeCache.txt").is_file()]
+    if not configured or any((b / rel).is_dir() for b in configured):
+        return None
+    guard = ""
+    parent = module_dir.parent / "CMakeLists.txt"
+    if parent.is_file():
+        depth_if: list[str] = []
+        for line in parent.read_text(errors="replace").splitlines():
+            code = line.split("#", 1)[0].strip()
+            if re.match(r"if\s*\(", code):
+                depth_if.append(code)
+            elif re.match(r"endif\s*\(", code) and depth_if:
+                depth_if.pop()
+            elif re.match(rf"add_subdirectory\(\s*{re.escape(module_dir.name)}\s*\)", code):
+                guard = f" behind `{depth_if[-1]}`" if depth_if else ""
+                break
+        else:
+            guard = f" ({parent.relative_to(repo)} never adds it)"
+    names = ", ".join(b.name for b in configured)
+    return f"{rel} is not configured in {names}{guard}: nothing builds it"
+
+
 def stage_derive(
     module_dir: Path,
     target: str | None,
@@ -11889,6 +11921,12 @@ def _writes_nothing(args) -> bool:
 def _main(args) -> int:
     try:
         if args.port_stage == "derive":
+            why = _unbuilt_reason(_module(args.module))
+            if why is not None and not args.allow_unbuilt:
+                raise PortError(
+                    f"derive: {why}. Porting it buys code no build links; enable it in the "
+                    "build first, or pass --allow-unbuilt if that is really the plan"
+                )
             stage_derive(
                 _module(args.module),
                 args.target,
@@ -12051,6 +12089,11 @@ def add_parser(sub) -> None:
         default=[],
         metavar="NAME",
         help="island items to blocklist (EXTRA_BL_ITEMS); remembered",
+    )
+    stages.choices["derive"].add_argument(
+        "--allow-unbuilt",
+        action="store_true",
+        help="port a module no configured build-<arch> includes (behind a false guard)",
     )
     stages.choices["derive"].add_argument(
         "--stem",

@@ -63,11 +63,11 @@ is a lead.
   fn-pointer params; match_arm_break takes a nolint; cmp_polarity catches `!(cmp == 0)`;
   profile_derive inherits ancestor `set()` vars (`${VKD3D_INCLUDE_DIRS}`).
 - **Owed:**
-  1. `port derive` should refuse a module behind a false `add_subdirectory` guard (d3d12:
-     DLL_EXPORT_VERSION ≥ 0xA00). The d3d12 scaffold is parked in
-     `~/vibeos-rust-staging/port/d3d12/scaffold-unbuilt`.
-  2. translate's "Total spent" leaves out audit-reject spend ($0.0236 on the DX buy), so
-     `--cost-cap` can overshoot by about 7%.
+  1. ~~`port derive` should refuse a module behind a false `add_subdirectory` guard~~ DONE:
+     derive names the guard and refuses (`--allow-unbuilt` overrides). The d3d12 scaffold
+     stays parked in `~/vibeos-rust-staging/port/d3d12/scaffold-unbuilt`.
+  2. ~~translate's "Total spent" leaves out audit-reject spend~~ DONE (63af6bf92b6): rejects
+     now count toward the running total and `--cost-cap`.
   3. The cmp_polarity repair handles `!(cmp == 0)` only for logical not; extend it to the
      bitwise `!cmp(` form. A 43-site polarity review queue remains.
   4. Mid-body dropped prints (18 d3dx9 rows, below); scan_guid_values class fix; the
