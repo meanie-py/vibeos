@@ -230,42 +230,51 @@ pub unsafe extern "system" fn CreateColorTransformW(
 
 #[no_mangle]
 pub unsafe extern "system" fn CreateMultiProfileTransform(
-    profiles: *mut isize,
+    profiles: *mut HPROFILE,
     nprofiles: u32,
     intents: *mut u32,
     nintents: u32,
     flags: u32,
     cmm: u32,
-) -> isize {
+) -> HTRANSFORM {
     #[cfg(not(feature = "lcms2"))]
-    { 0 }
+    { core::ptr::null_mut() }
 
     #[cfg(feature = "lcms2")]
     {
+        TRACE!(b"( %p, 0x%08x, %p, 0x%08x, 0x%08x, 0x%08x )\n\0".as_ptr() as *const i8,
+            profiles as *mut core::ffi::c_void, nprofiles, intents as *mut core::ffi::c_void,
+            nintents, flags, cmm);
+        if profiles.is_null() || intents.is_null() || nintents == 0 {
+            return core::ptr::null_mut();
+        }
+        if nprofiles > 2 {
+            unsafe { FIXME(b"more than 2 profiles not supported\n\0".as_ptr() as *const i8) };
+        }
         // The C implementation reads profiles[1] even when nprofiles is one.
         // This backend supports exactly two profiles and consumes one intent.
-        if nprofiles != 2 || nintents == 0 || profiles.is_null() || intents.is_null() {
-            return 0;
+        if nprofiles != 2 {
+            return core::ptr::null_mut();
         }
 
-        let first = unsafe { grab_profile(*profiles as HPROFILE) };
+        let first = unsafe { grab_profile(*profiles) };
         if first.is_null() {
-            return 0;
+            return core::ptr::null_mut();
         }
-        let second = unsafe { grab_profile(*profiles.add(1) as HPROFILE) };
+        let second = unsafe { grab_profile(*profiles.add(1)) };
         if second.is_null() {
             unsafe { release_profile(first) };
-            return 0;
+            return core::ptr::null_mut();
         }
 
         // Little CMS consumes this fixed-size array during the call.
         let handles = unsafe { [(*first).cmsprofile, (*second).cmsprofile] };
         let cms = unsafe { cmsCreateMultiprofileTransform(handles.as_ptr(), 2, 0, 0, *intents, 0) };
-        let mut result = 0;
+        let mut result = core::ptr::null_mut();
         if !cms.is_null() {
             let mut entry = transform { cmstransform: cms };
-            result = unsafe { create_transform(&mut entry) } as isize;
-            if result == 0 {
+            result = unsafe { create_transform(&mut entry) };
+            if result.is_null() {
                 // The handle table takes ownership only on success.
                 unsafe { cmsDeleteTransform(cms) };
             }
