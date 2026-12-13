@@ -14,6 +14,8 @@
 //!                       DISPLAYS in pool dumps (e.g. Gla5, Usqu) — i.e. the
 //!                       little-endian byte order, same convention as verifier's
 //!                       registry PoolTag value. `*` = every eligible allocation.
+//!                       A shorter tag is space-padded, as NT pads them: tokens are
+//!                       split on spaces, so `SPECIALPOOL=Irp` is how to write 'Irp '.
 //!   SPECIALPOOL_UNDERRUNS=1   catch underruns instead of overruns.
 //!   SPECIALPOOL_SELFTEST=pattern|guard   deliberately corrupt one allocation
 //!                       after pool init and expect BUGCHECK 0xC1 (pattern) or
@@ -365,12 +367,14 @@ unsafe fn apply_token(tok: &[u8]) {
     if let Some(val) = token_val(tok, b"SPECIALPOOL") {
         let tag: ULONG = if val == b"*" {
             b'*' as ULONG
-        } else if val.len() == 4 {
-            // Tag written as displayed in pool dumps => little-endian bytes.
-            u32::from_le_bytes([val[0], val[1], val[2], val[3]])
+        } else if (1..=4).contains(&val.len()) {
+            // Tag written as displayed in pool dumps => little-endian bytes, space-padded.
+            let mut b = [b' '; 4];
+            b[..val.len()].copy_from_slice(val);
+            u32::from_le_bytes(b)
         } else {
             DbgPrint(
-                b"[TRIPWIRE] ERROR: SPECIALPOOL tag must be 4 chars or '*' (got %lu bytes)\n\0"
+                b"[TRIPWIRE] ERROR: SPECIALPOOL tag must be 1-4 chars or '*' (got %lu bytes)\n\0"
                     .as_ptr(),
                 val.len() as u32,
             );

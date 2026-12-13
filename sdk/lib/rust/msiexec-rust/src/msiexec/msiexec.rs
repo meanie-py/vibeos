@@ -435,7 +435,7 @@ unsafe extern "C" fn LoadProc(
         ExitProcess(1 as UINT);
     }
     proc_ = core::mem::transmute::<FARPROC, Option<unsafe extern "C" fn() -> *mut c_void>>(
-        GetProcAddress(*DllHandle, ProcName),
+        GetProcAddress(*DllHandle, ProcName), // nolint: procaddr-cdecl (an untyped VOID* in the C; callers re-type it as WINAPI)
     );
     if proc_.is_none() {
         report_error(
