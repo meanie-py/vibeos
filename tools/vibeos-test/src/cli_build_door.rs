@@ -48,6 +48,7 @@ pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
         reservation: None,
         growth: None,
         supervisor: None,
+        supervisor_settled: false,
     };
     let request = door.entry_kwargs();
     let result = vibeos_build::cli_build_entry::dispatch(
@@ -78,6 +79,9 @@ struct Door<'a> {
     /// admission stops charging it twice (diskspace::reserved_on).
     growth: Option<Growth>,
     supervisor: Option<rt::Supervisor>,
+    /// The supervisor was recorded and closed by `finalize` (see `settle_supervisor`); the
+    /// entry's own `build_supervisor_record` that follows is then a no-op.
+    supervisor_settled: bool,
 }
 
 fn environ() -> Value {
@@ -398,6 +402,27 @@ impl Door<'_> {
         }
     }
 
+    /// Record the outer result and close the artifact supervisor as the FIRST act of
+    /// `finalize`, while the run can still take a stage. The entry used to do both after
+    /// `build_locked` returned -- after the run was finalized and summary.json written -- so a
+    /// close-time failure ("supervisor toolchain/runtime changed during outer build") went to
+    /// `fail()`, whose `set_run` hit the finalized run: the build exited 1 saying only "native
+    /// operation after its run was finalized", with a WARN summary (2026-12-12, vibeos-vbscript
+    /// 20261212-043529-b3MZCe). Now that failure is the run's own ARTIFACT_STORE_FAIL stage.
+    fn settle_supervisor(&mut self) -> Result<()> {
+        let Some(mut sup) = self.supervisor.take() else {
+            return Ok(());
+        };
+        self.supervisor_settled = true;
+        let code = if matches!(self.bindings.run()?.verdict(), "OK" | "WARN") { 0 } else { 1 };
+        let recorded = rt::record_outer_result(sup.path(), code);
+        let closed = sup.close(None).map(|_| ());
+        if let Err(error) = recorded.and(closed) {
+            supervisor_failed(self.bindings.run()?, &self.build_dir, code, &error.message)?;
+        }
+        Ok(())
+    }
+
     fn locked(&mut self, a: &Value) -> Result<Value> {
         let env: Environment = std::env::vars().collect();
         let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
@@ -589,6 +614,21 @@ fn payload_env() -> Value {
     Value::Object(m)
 }
 
+/// The artifact store failed while the run is still open: the build's outputs cannot be
+/// trusted, so a build that had succeeded loses its stamp (as the entry's own
+/// ARTIFACT_STORE_FAIL path does) and the run fails with the store's reason.
+fn supervisor_failed(run: &mut Run, build_dir: &Path, code: i64, error: &str) -> Result<()> {
+    if code == 0 {
+        match fs::remove_file(build_dir.join(vibeos_build::provenance::STAMP_NAME)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    run.classification = "ARTIFACT_STORE_FAIL".into();
+    run.add(crate::cli_run::Stage::new("artifact-store", "fail", error.to_owned()));
+    Ok(())
+}
+
 impl Host for Door<'_> {
     fn call(&mut self, op: &str, a: Value) -> Result<Value> {
         match op {
@@ -643,6 +683,7 @@ impl Host for Door<'_> {
             }
             "build_supervisor_open" => Ok(self.open_supervisor(&a)),
             "build_supervisor_close" => Ok(self.close_supervisor()),
+            "build_supervisor_record" if self.supervisor_settled => Ok(Value::Null),
             "build_supervisor_record" => {
                 rt::record_outer_result(Path::new(a["path"].as_str().unwrap_or("")), a["code"].as_i64().unwrap_or(1))?;
                 Ok(Value::Null)
@@ -661,6 +702,7 @@ impl Host for Door<'_> {
                 for tree in std::mem::take(&mut self.hooks) {
                     self.mechanism("failure_moved", json!({"tree": tree}))?;
                 }
+                self.settle_supervisor()?;
                 self.bindings.call(op, a)
             }
             "command" => self.command_measured(op, a),
@@ -802,6 +844,7 @@ mod tests {
                 warned: false,
             }),
             supervisor: None,
+            supervisor_settled: false,
         };
         let inside = door.supervised_scope(|d| {
             (d.reservation.is_some(), d.growth.is_some(), d.policy_lock.is_some())
@@ -810,5 +853,59 @@ mod tests {
         assert!(door.reservation.is_some() && door.growth.is_some());
         assert!(door.policy_lock.is_some(), "the outer lock comes back");
         assert_eq!(vibeos_build::diskspace::live(&root, false).unwrap().len(), 1);
+    }
+
+    /// A supervisor that fails at close, settled inside `finalize`: the failure reaches
+    /// summary.json and the exit code, the build loses its stamp, and a call that still comes
+    /// after finalize names itself instead of exiting 1 with a bare message.
+    #[test]
+    fn a_supervisor_failure_settled_in_finalize_fails_the_run_it_belongs_to() {
+        let tmp = tempfile::tempdir().unwrap();
+        let build = tmp.path().join("build-amd64");
+        fs::create_dir_all(&build).unwrap();
+        let stamp = build.join(vibeos_build::provenance::STAMP_NAME);
+        fs::write(&stamp, "{}").unwrap();
+        let mut run = Run::new("door-test", "amd64").unwrap();
+        let dir = run.dir.clone();
+        run.add(crate::cli_run::Stage::new(
+            "warm-build",
+            "warn",
+            "cargo incremental",
+        ));
+        supervisor_failed(
+            &mut run,
+            &build,
+            0,
+            "supervisor toolchain/runtime changed during outer build",
+        )
+        .unwrap();
+        assert!(!stamp.exists(), "a build whose store failed keeps no stamp");
+
+        let mut bindings = Bindings {
+            repo: tmp.path(),
+            run: Some(run),
+        };
+        let code = bindings.call("finalize", json!({})).unwrap();
+        let summary: Value =
+            serde_json::from_slice(&fs::read(dir.join("summary.json")).unwrap()).unwrap();
+        let late = bindings
+            .call("set_run", json!({"classification": "X"}))
+            .unwrap_err();
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(code, json!(1));
+        assert_eq!(summary["verdict"], "FAIL");
+        assert_eq!(summary["classification"], "ARTIFACT_STORE_FAIL");
+        let last = summary["stages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
+        assert_eq!(
+            (last["name"].as_str(), last["status"].as_str()),
+            (Some("artifact-store"), Some("fail"))
+        );
+        assert!(late.message.contains("`set_run`"), "{}", late.message);
     }
 }

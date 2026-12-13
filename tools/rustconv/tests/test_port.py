@@ -1,6 +1,7 @@
 """rustconv port: the hand-offs it automates are idempotent and land where they should."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -960,6 +961,83 @@ def test_flip_lists_the_variadic_shim_when_integrate_wrote_one(tmp_path, monkeyp
     assert "    rust_cohab_stub.c\n    rust_varargs_shim.c\n    m.h)" in out
     assert port.flip_cmake(out, state) == out, "idempotent"
 
+
+
+def test_flip_lists_every_rust_shim_beside_the_varargs_one(tmp_path, monkeypatch):
+    """windowscodecs keeps libpng/libjpeg's setjmp guards in rust_setjmp_shim.c: a jmp_buf
+    cannot live in a Rust frame. flip must list it exactly like the variadic shim."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    for n in ("rust_varargs_shim.c", "rust_setjmp_shim.c"):
+        (tmp_path / "m" / n).write_text("/* shim */\n")
+    state = {"stem": "m", "crate": "m-rust", "target": "m", "module_dir": "m", "tus": ["m/a.c"]}
+    cml = "list(APPEND SOURCE\n    a.c\n    m.h)\n\nadd_executable(m ${SOURCE} m.rc)\n"
+    out = port.flip_cmake(cml, state)
+    assert "    rust_cohab_stub.c\n    rust_setjmp_shim.c\n    rust_varargs_shim.c\n    m.h)" in out
+    assert port.flip_cmake(out, state) == out, "idempotent"
+
+
+def test_shims_list_closing_on_its_last_source_still_names_every_live_source():
+    """windowscodecs: the list's `)` rode on a generated widl proxy, so the flip found no live
+    source at all and refused the cell half."""
+    cml = (
+        "add_library(windowscodecs_shims OBJECT\n"
+        "    # bitmap.c  # replaced by Rust (windowscodecs-rust/src/windowscodecs/bitmap.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    rust_setjmp_shim.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/windowscodecs_wincodec_p.c)\n"
+        "target_link_libraries(windowscodecs_shims PRIVATE wine)\n"
+    )
+    assert port._live_shim_sources(cml, "windowscodecs") == [
+        "rust_cohab_stub.c",
+        "rust_setjmp_shim.c",
+        "proxy.dlldata.c",
+        "windowscodecs_wincodec_p.c",
+    ]
+    own_line = "add_library(m_shims OBJECT\n    # a.c  # replaced by Rust (m-rust/src/a.rs)\n    rust_cohab_stub.c\n)\n"
+    assert port._live_shim_sources(own_line, "m") == ["rust_cohab_stub.c"]
+
+
+def test_a_cell_declared_inside_an_if_block_is_still_recognized():
+    """dbghelp's cell sits indented under `if(NOT (NOT CMAKE_CROSSCOMPILING))`: column-0
+    anchors missed it, so flip called a cell that compiled every TU 'already flipped'."""
+    cml = (
+        "if(NOT (NOT CMAKE_CROSSCOMPILING))\n"
+        "    add_library(dbghelp_shims OBJECT coff.c dbghelp.c rosstubs.c)\n"
+        "    add_cargo_module(dbghelp dbghelp-cargo dbghelp.dll\n"
+        "        KIND win32dll)\n"
+        "endif()\n"
+    )
+    state = {"stem": "dbghelp", "target": "dbghelp", "tus": ["dll/win32/dbghelp/coff.c"]}
+    assert port._body_less_cell(cml, "dbghelp") == "dbghelp-cargo"
+    assert port._cell_compiles_translated_tus(cml, state)
+    assert port._live_shim_sources(cml, "dbghelp") == ["coff.c", "dbghelp.c", "rosstubs.c"]
+    exploded = port._explode_inline_sources(cml, "dbghelp_shims")
+    assert "    add_library(dbghelp_shims OBJECT\n        coff.c\n        dbghelp.c\n        rosstubs.c)" in exploded
+
+
+def test_flip_comments_the_targets_own_list_not_a_host_list_naming_the_same_tu():
+    """dbghelp: the host `dbghelphost` SOURCE list (stays C) names dbghelp.c before the cell's
+    shims do; the flip commented the host list and left the shims compiling the C."""
+    cml = (
+        "if(NOT CMAKE_CROSSCOMPILING)\n"
+        "    list(APPEND SOURCE\n"
+        "        dbghelp.c\n"
+        "        )\n"
+        "    add_library(dbghelphost ${SOURCE})\n"
+        "else()\n"
+        "    add_library(dbghelp_shims OBJECT\n"
+        "        dbghelp.c\n"
+        "        rosstubs.c)\n"
+        "endif()\n"
+    )
+    state = {"stem": "dbghelp", "target": "dbghelp", "module_dir": "dll/win32/dbghelp",
+             "crate": "dbghelp-rust", "tus": ["dll/win32/dbghelp/dbghelp.c"]}
+    out = port._comment_out_tus(cml, state, "dbghelp_shims")
+    host, cell = out.split("else()")
+    assert "        dbghelp.c\n" in host and "# dbghelp.c" not in host
+    assert "# dbghelp.c  # replaced by Rust" in cell
 
 def test_crt_data_is_read_through_its_accessor(tmp_path):
     # clipbrd/mplay32: `__argc`/`__wargv` are dllimport data, reachable only via the IAT slot.
@@ -2597,6 +2675,30 @@ def test_a_fact_the_first_tu_cannot_evaluate_is_retried_in_the_next(tmp_path, mo
     assert asked == ["data.c", "joy.c"]  # refused in the first, answered by the next
 
 
+def test_a_fact_the_island_now_defines_is_not_probed_back_in(tmp_path, monkeypatch):
+    # vbscript: the stale pass dropped 12 VT_* facts the consensus block aliases to the
+    # island's VARENUM, and the switch-fact seed asked for them again -- re-written every run.
+    from rustconv import sdk_facts
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m/a.c").write_text("int b = VT_BOOL;\n")
+    prelude = tmp_path / "prelude.rs"
+    prelude.write_text(
+        port.prelude_resolve.render_facts({"VT_BOOL": ("i32", 11, "a.c")})
+        + "pub const VT_BOOL: VARENUM = VARENUM_VT_BOOL; // island enum\n"
+    )
+    asked: list[str] = []
+    monkeypatch.setattr(sdk_facts, "resolve", lambda repo, tu, names: asked.append(names))
+    monkeypatch.setattr(port, "_island_constants", lambda state: {"VT_BOOL"})
+    monkeypatch.setattr(port, "_own_object_macros", lambda state: set())
+    monkeypatch.setattr(port, "_known_types", lambda state: set())
+    state = {"tus": ["m/a.c"], "data_tus": [], "usermode": True}
+    port._resolve_facts(state, prelude, ["VT_BOOL"])
+    assert asked == []
+    assert prelude.read_text().count("pub const VT_BOOL") == 1
+
+
 def test_an_array_size_compare_against_a_widened_index_is_widened(tmp_path, monkeypatch):
     monkeypatch.setattr(port, "_crate_dir", lambda state: tmp_path)
     m = tmp_path / "src" / "d"
@@ -3200,6 +3302,22 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert port._unit_stale(state, tu)
 
 
+
+def test_guid_values_reads_decimal_fields(tmp_path):
+    """gdiplusimaging.h spells Data4 bytes as bare `0`: a hex-only pattern found no value, so
+    ImageFormatEMF/WMF got no storage and gdiplus failed to link."""
+    h = tmp_path / "g.h"
+    h.write_text(
+        "DEFINE_GUID(ImageFormatEMF,       0xb96b3cac, 0x728, 0x11d3, "
+        "0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e);\n"
+        "DEFINE_GUID(IID_X, 0x1UL, 2, 0x3, 0x4, 5, 6, 7, 8, 9, 10, 11);\n"
+    )
+    assert port._guid_values("ImageFormatEMF", [h]) == {
+        ("0xb96b3cac", "0x728", "0x11d3", "0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e")
+    }
+    assert port._guid_values("IID_X", [h]) == {("0x1", "2", "0x3", "0x4, 5, 6, 7, 8, 9, 10, 11")}
+
+
 def test_a_c2rust_wide_literal_address_becomes_a_const_block(tmp_path):
     # wbemprox: `&raw const transmute::<[u8; N], [u16; M]>(*b"..")` in a static initializer
     # is the address of a temporary (E0745 x53).
@@ -3359,6 +3477,61 @@ def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
     assert "WARNING" not in capsys.readouterr().err
 
 
+def test_wine_debug_storage_takes_every_attribute_of_the_struct(tmp_path):
+    # vbscript_main.rs: derive_copy had put `#[derive(Copy, Clone)]` between `#[repr(C)]` and
+    # the struct, and the strip left both on the next item -- E0774 on a `pub const`.
+    rs = tmp_path / "m.rs"
+    rs.write_text(
+        "#[repr(C)]\n#[derive(Copy, Clone)]\npub struct __wine_debug_channel {\n"
+        "    pub flags: u8,\n}\n\npub const MIN_BLOCK_SIZE: i32 = 128;\n"
+    )
+    assert "__wine_debug_channel" in port._wine_debug_storage(rs)
+    assert rs.read_text().lstrip() == "pub const MIN_BLOCK_SIZE: i32 = 128;\n"
+
+
+def test_guid_storage_a_kept_c_file_defines_is_read_from_its_object(tmp_path, monkeypatch):
+    # vbscript: parser.tab.c stays C, and vbscript.h includes <initguid.h>, so its object
+    # defines CLSID_VBScript; the translated TUs' objects are not consulted.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    d = tmp_path / "build-amd64/dll/win32/vb/CMakeFiles/vb_shims.dir"
+    d.mkdir(parents=True)
+    (d / "parser.tab.c.obj").write_text("CLSID_VBScript\nparser_parse\n")
+    (d / "main.c.obj").write_text("CLSID_Translated\n")
+    (d / "vb.rc.obj").write_text("CLSID_Resource\n")
+    nm = tmp_path / ".build-tools/llvm-mingw/bin/x86_64-w64-mingw32-nm"
+    nm.parent.mkdir(parents=True)
+    # Fake nm: every line of the object is a defined read-only symbol.
+    nm.write_text('#!/bin/sh\nsed "s/^/00000000 R /" "$3"\n')
+    nm.chmod(0o755)
+    (tmp_path / "dll/win32/vb").mkdir(parents=True)
+    (tmp_path / "dll/win32/vb/CMakeLists.txt").write_text(
+        "add_library(vb_shims OBJECT main.c ${CMAKE_CURRENT_BINARY_DIR}/parser.tab.c)\n"
+    )
+    state = {"module_dir": "dll/win32/vb", "tus": ["dll/win32/vb/main.c"]}
+    assert port.kept_c_guid_symbols(state) == {"CLSID_VBScript"}
+
+
+def test_kept_c_guid_storage_refuses_without_a_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x/CMakeLists.txt").write_text("add_library(x OBJECT kept.c)\n")
+    with pytest.raises(port.PortError, match="build-amd64"):
+        port.kept_c_guid_symbols({"module_dir": "x", "tus": []})
+
+
+def test_kept_c_sources_are_the_cmake_files_the_port_does_not_translate(tmp_path, monkeypatch):
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    m = tmp_path / "dll/vb"
+    m.mkdir(parents=True)
+    (m / "CMakeLists.txt").write_text(
+        "add_library(vb_shims OBJECT\n    # lex.c  # replaced by Rust\n    main.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/parser.tab.c)\n"
+    )
+    state = {"module_dir": "dll/vb", "tus": ["dll/vb/main.c", "dll/vb/lex.c"]}
+    assert port.kept_c_sources(state) == ["parser.tab.c"]
+    assert port.kept_c_guid_symbols({**state, "tus": state["tus"] + ["x/parser.tab.c"]}) == set()
+
+
 def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatch):
     # vfw.h's `#define streamtypeVIDEO mmioFOURCC('v','i','d','s')`: integrate drops the
     # model's copy for clang to answer, so the UPPER_CASE test must not keep clang from it.
@@ -3391,3 +3564,96 @@ def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatc
     assert asked == [["streamtypeVIDEO"]]
     assert left == ["inCommentOnly", "inStringOnly"]
     assert "streamtypeVIDEO" in prelude.read_text()
+
+
+
+def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
+    """`port replay dbgeng --fix-cap 0` opened a deepseek-v4-pro run dir on a Haiku lane:
+    its translate and first macros passes hardcoded "deepseek"."""
+    seen: list[str] = []
+
+    def record(*_a, model=None, **_k):
+        seen.append(model)
+
+    monkeypatch.setattr(port, "stage_translate", record)
+    monkeypatch.setattr(port, "stage_macros", record)
+    monkeypatch.setattr(port, "stage_fix", record, raising=False)
+    for name in ("apply_hand", "stage_resolve", "stage_integrate", "_module_texts"):
+        monkeypatch.setattr(port, name, lambda *a, **k: {})
+    monkeypatch.setattr(port, "load_state", lambda *_a: {"crate": "x-rust"})
+    monkeypatch.setattr(port, "_repair", lambda *_a: "ok")
+    try:
+        port.stage_replay("x", model="haiku")
+    except Exception:
+        pass  # the later stages are not this test's business
+    assert seen and set(seen) == {"haiku"}, seen
+
+
+def test_a_c_port_of_a_mixed_module_islands_only_its_c_tus():
+    # shimgvw: four C TUs and loader.cpp. Islanded -x c++, gdiplus.h took its C++ branch and
+    # GpImage/Status vanished; the C port buys only the C, and loader.cpp stays C++.
+    d = port.REPO / "dll/win32/shimgvw"
+    tus = [d / n for n in ("anime.c", "comsup.c", "loader.cpp", "shimgvw.c", "util.c")]
+    island, cxx = port._island_tus(tus, cppapp=False, stem="shimgvw")
+    assert [p.name for p in cxx] == ["loader.cpp"]
+    assert [p.name for p in island] == ["anime.c", "comsup.c", "shimgvw.c", "util.c"]
+
+
+def test_a_pure_module_keeps_its_own_island_language():
+    d = port.REPO / "base/applications/sndrec"
+    cxx_only = [d / "sndrec.cpp", d / "audio.cpp"]
+    assert port._island_tus(cxx_only, cppapp=True, stem="sndrec") == (cxx_only, [])
+    c_only = [d / "a.c", d / "b.c"]
+    assert port._island_tus(c_only, cppapp=False, stem="x") == (c_only, [])
+
+
+def test_a_cppapp_port_that_would_buy_c_too_is_refused():
+    d = port.REPO / "dll/win32/shimgvw"
+    with pytest.raises(port.PortError, match="keep-c"):
+        port._island_tus([d / "util.c", d / "loader.cpp"], cppapp=True, stem="shimgvw")
+
+
+def _lock_workspace(root):
+    """A workspace shaped like the flip's: a cell depending on panic-lean, locked."""
+    import subprocess
+
+    for name in ("panic-lean", "panic-common"):
+        (root / name / "src").mkdir(parents=True)
+        (root / name / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n'
+        )
+        (root / name / "src" / "lib.rs").write_text("")
+    (root / "inseng-cargo" / "src").mkdir(parents=True)
+    (root / "inseng-cargo" / "src" / "lib.rs").write_text("")
+    (root / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["panic-lean", "panic-common", "inseng-cargo"]\nresolver = "2"\n'
+    )
+    _cell_manifest(root, "panic-lean")
+    subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--offline"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _cell_manifest(root, panic):
+    (root / "inseng-cargo" / "Cargo.toml").write_text(
+        '[package]\nname = "inseng-cargo"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        f'[dependencies]\n{panic} = {{ path = "../{panic}" }}\n'
+    )
+
+
+@pytest.mark.skipif(shutil.which("cargo") is None, reason="needs cargo")
+def test_a_manifest_the_lock_disagrees_with_is_caught_and_the_flip_resyncs_it(tmp_path):
+    # The inseng flip rewrote panic-lean -> panic-common in the cell's manifest and left the
+    # lock naming panic-lean; every build rewrote the lock mid-run and voided itself.
+    _lock_workspace(tmp_path)
+    assert port.cargo_lock_drift(tmp_path) is None
+    _cell_manifest(tmp_path, "panic-common")
+    drift = port.cargo_lock_drift(tmp_path)
+    assert drift and "lock" in drift.lower(), drift
+    assert port.sync_cargo_lock(tmp_path) is True
+    assert port.cargo_lock_drift(tmp_path) is None
+    assert '"panic-common"' in (tmp_path / "Cargo.lock").read_text()
+    assert port.sync_cargo_lock(tmp_path) is False  # settled: a second sync changes nothing

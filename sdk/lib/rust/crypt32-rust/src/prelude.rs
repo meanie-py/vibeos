@@ -43,19 +43,8 @@ pub use crate::{ERR, FIXME, TRACE, WARN};
 #[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
-// <wchar.h> wmemchr: clang expands it as a builtin, so no CRT this tree links exports it
-// (the C crypt32.dll imports none) -- chain.c's match_common_name calls it.
-#[inline]
-pub unsafe fn wmemchr(s: *const WCHAR, c: WCHAR, n: size_t) -> *mut WCHAR {
-    let mut i = 0;
-    while i < n {
-        if *s.add(i) == c {
-            return s.add(i) as *mut WCHAR;
-        }
-        i += 1;
-    }
-    core::ptr::null_mut()
-}
+// <wchar.h> wmemchr (chain.c's match_common_name): no CRT exports it; shared port.
+pub use win32macros_rust::wmemchr;
 
 // ================= CRT ========================================================================
 // NEVER hand-write memcpy/memset/memmove/memcmp in Rust: LLVM folds any byte-copy loop back into

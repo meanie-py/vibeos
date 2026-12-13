@@ -47,6 +47,9 @@ def test_shipping_store_consumer_nested_edits_and_membership_reach_ninja(tmp_pat
         '[workspace]\nmembers=["outer","beep-rust","shared","unrelated"]\nresolver="2"\n',
     )
     write("rust-toolchain.toml", '[toolchain]\nchannel="1.92.0"\n')
+    # What a real supervisor writes at open (artifact_api.rs toolchain_output_identity).
+    toolchain_stamp = ".cache/vibeos-build/artifact-toolchain.json"
+    write(toolchain_stamp, '{"rustc":"fixture","mounted_inputs":{"/toolchain/bin/rustc":"a"}}\n')
     for name in ("outer", "beep-rust", "shared", "unrelated"):
         library = '\n[lib]\ncrate-type=["staticlib"]\n' if name == "beep-rust" else ""
         write(
@@ -178,7 +181,6 @@ add_custom_target(app_target ALL DEPENDS "${{CMAKE_BINARY_DIR}}/app")
         VIBEOS_ARTIFACT_STORE_ROOT=str(immutable),
         VIBEOS_ARTIFACT_SUPERVISOR=str(tmp_path / "fake-supervisor.json"),
         VIBEOS_ARTIFACT_TOOL=str(root / "tools/artifact-helper"),
-        VIBEOS_ARTIFACT_TOOLCHAIN_ID="fixture",
         VIBEOS_ARTIFACT_VERIFY_NONCE="",
     )
     for key in (
@@ -242,3 +244,8 @@ add_custom_target(app_target ALL DEPENDS "${{CMAKE_BINARY_DIR}}/app")
     before = len(invocations())
     build(133)
     assert len(invocations()) == before
+    # A new worker toolchain moves the stamp: the consumer reruns although the ninja command
+    # line no longer carries any toolchain key.
+    write(toolchain_stamp, '{"rustc":"fixture","mounted_inputs":{"/toolchain/bin/rustc":"b"}}\n')
+    build(133)
+    assert len(invocations()) == before + 1

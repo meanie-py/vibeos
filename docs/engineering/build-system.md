@@ -807,6 +807,30 @@ fixture counts both Ninja edges and Cargo build-script runs, checks executable
 behavior after a genuine compile-command change, and confirms that identical
 reconfiguration executes no link edge.
 
+**Per-target shards (2026-12-12).** An identical database was only half the problem:
+any configure that adds or drops a target changes its bytes. Switching `--winetests msi`
+to `wininet` queued 568 edges, nearly all cargo links, and finished 204 of them inside a
+7200 s budget (`20261211-200245-j6AYsk`), although no cell's own commands changed. Every
+reactos-link lookup is scoped to one cmake object dir (`CMakeFiles/<target>.dir`), so the
+`reactos_cargo_compile_db` edge now runs `tools/build-infra ccdb-shards`
+(`tools/vibeos-build/src/ccdb_shards.rs`). It writes the whole-database snapshot as before,
+plus 4096 hash shards under `CMakeFiles/reactos-link-ccdb/`, each holding every entry that
+mentions a target's dir, and touches only the files whose bytes change. Every shard is a
+declared BYPRODUCT, so Ninja restats the links after the edge runs. reactos-link
+(`src/ccdb_shard.rs`) reads and declares the shard of each target it replays. It falls
+back to the whole database where there are no shards, or where they lag it (Cargo run
+outside Ninja after a reconfigure). The RPC cells (services, winlogon, lsasrv, samsrv)
+also stopped watching `build.ninja` for their widl command. They now watch cmake's own
+`<name>_s.c`, which Ninja rewrites exactly when that command changes. With both, the same
+amd64 suite switch runs no cargo link: 126 s of Ninja and 458 s in all
+(`20261212-043701-z4MPpm`). `tools/test_nested_cargo_deps.py` proves both properties:
+an added target relinks no shard reader, and a changed command relinks only the readers
+of its target. Placeholder TUs generated at configure use `vibeos_write_if_changed`
+(CMakeMacros.cmake). A bare `file(WRITE)` re-stamps the file on every configure, so
+its object recompiles and its archive goes out of date for every consumer. The HAL acpi,
+generic and legacy stubs and cmlib's did this; urlmon's `proxy_clsid.h` had already been
+fixed for the same reason.
+
 The combined fix passed two real three-architecture trials at
 `df08aa31d3d37abb46105b4c844513661c09c956`. The steady AMD64 restage logged five
 Cargo-link edges versus 368 previously; its main Ninja phase took 19.8 s versus

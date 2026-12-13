@@ -677,22 +677,32 @@ def _keep_c_split(tus: list[Path], held: set[str], stem: str) -> tuple[list[Path
     return [p for p in tus if p not in stay], stay
 
 
-def _cargo_body_stem(module_dir: Path, target: str) -> str | None:
-    """The stem of the crate a flipped module's C belongs to, when `target` is the OBJECT
-    library its cargo link depends on: portcls's remaining C++ compiles in `portcls_shims`,
-    named by `add_cargo_module(portcls .. BODY_CRATE portcls-rust .. EXTRA_DEPENDS
-    portcls_shims ..)`. Derived without this, the port was keyed `portcls_shims` and named
-    a crate `portcls_shims-rust` beside the real one."""
-    cml = module_dir / "CMakeLists.txt"
-    if not cml.is_file():
-        return None
-    for m in re.finditer(r"\badd_cargo_module\(([^)]*)\)", cml.read_text(errors="replace")):
-        words = m.group(1).split()
-        body = re.search(r"\bBODY_CRATE\s+([\w-]+)-rust\b", m.group(1))
-        deps = re.search(r"\bEXTRA_DEPENDS\s+([^A-Z)]*)", m.group(1))
-        if body and deps and target in deps.group(1).split() and target != words[0]:
-            return body.group(1)
-    return None
+_cargo_body_stem = pd.cargo_body_stem  # moved: profile_derive's own CLI needs it too
+
+
+def _island_tus(tus: list[Path], cppapp: bool, stem: str) -> tuple[list[Path], list[Path]]:
+    """(the TUs the island is derived over, a C port's C++ TUs left out of it).
+
+    The island is parsed in the language of the TUs THIS port translates. A C port of a
+    mixed module leaves its C++ TUs to the C++ lane -- they stay compiled through the flip
+    (`_cxx_lane_tus`) -- so they must not turn the island into C++: shimgvw's four C TUs
+    plus loader.cpp were islanded `-x c++`, where gdiplus.h takes its C++ branch and
+    GpImage, Status and the C COM vtables vanish, failing the island. A cppapp port keeps
+    the C++ island it needs. A port that would buy BOTH is refused: one island cannot be
+    parsed two ways."""
+    own = [p for p in tus if not pd.is_shim_tu(p)]
+    cxx = [p for p in own if p.suffix.lower() in CPP_SUFFIXES]
+    plain = [p for p in own if p not in cxx]
+    if not (cxx and plain):
+        return list(tus), []
+    if cppapp:
+        raise PortError(
+            f"{stem}: a cppapp port of a mixed module would buy {len(plain)} C TU(s) "
+            f"({', '.join(p.name for p in plain)}) and {len(cxx)} C++ TU(s); the island can be "
+            "parsed only one way. fix: port derive --keep-c each C TU (the C++ port), or "
+            "leave cppapp off (the C port; the C++ stays C++)"
+        )
+    return [p for p in tus if p not in cxx], cxx
 
 
 def stage_derive(
@@ -742,8 +752,21 @@ def stage_derive(
     if held_early:
         rest, early_stay = _keep_c_split(list(dp.module.compiled_tus), held_early, stem)
         dp = derive(module_dir, target, usermode=usermode, stem=stem, sources=tuple(rest))
-    _add_island_headers(dp, load_state(stem).get("island_headers", {}))
-    arm = pd.emit_profile(dp)
+    island_dp = dp
+    island_tus, cxx_lane = _island_tus(
+        list(dp.module.compiled_tus), bool(load_state(stem).get("cppapp")), stem
+    )
+    if cxx_lane:
+        island_dp = derive(
+            module_dir, target, usermode=usermode, stem=stem, sources=tuple(island_tus)
+        )
+        print(
+            f"derive: {stem}: island parsed as C, over the TUs this port buys; the C++ lane "
+            "keeps " + ", ".join(p.name for p in cxx_lane)
+        )
+    for d in {id(dp): dp, id(island_dp): island_dp}.values():
+        _add_island_headers(d, load_state(stem).get("island_headers", {}))
+    arm = pd.emit_profile(island_dp)
     if not arm.lstrip().startswith(f"{stem})") and "|" not in arm.split(")", 1)[0]:
         raise PortError(f"derived arm is not labelled {stem!r}:\n{arm[:200]}")
     script = GEN.read_text()
@@ -1921,6 +1944,12 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     fresh = [
         t for t in state["tus"] if t.lower().endswith(CPP_SUFFIXES) and not pd.is_shim_tu(Path(t))
     ]
+    held = set(state.get("keep_c", []))
+    _island_tus(
+        [REPO / t for t in state["tus"] if Path(t).name not in held and t not in held],
+        True,
+        stem,
+    )
     cpp_tus = [t for t in state.get("cpp_tus") or [] if not pd.is_shim_tu(Path(t))]
     cpp_tus += [t for t in fresh if t not in cpp_tus]
     if not cpp_tus:
@@ -2246,9 +2275,13 @@ def set_expand_macros(stem: str, tus: list[str]) -> list[str]:
 
 
 # Literal suffixes allowed: ntddstor.h writes GUID_DEVINTERFACE_STORAGEPORT's Data1 `0x2accfe60L`.
+# Each field is a C integer literal in EITHER base: gdiplusimaging.h writes Data4 as
+# `0x9d, 0x7b, 0, 0, 0xf8, ..`, and a hex-only pattern found no value for ImageFormatEMF/WMF,
+# so port resolve refused their storage and gdiplus failed to link on every arch.
+_GUID_NUM = r"(?:0[xX][0-9A-Fa-f]+|\d+)[uUlL]*"
 _DEFINE_GUID_RE = re.compile(
-    r"^\s*DEFINE_GUID\(\s*(\w+)\s*,\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,"
-    r"\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,((?:\s*0x[0-9A-Fa-f]+[uUlL]*\s*,?){8})\)",
+    rf"^\s*DEFINE_GUID\(\s*(\w+)\s*,\s*({_GUID_NUM})\s*,\s*({_GUID_NUM})\s*,"
+    rf"\s*({_GUID_NUM})\s*,((?:\s*{_GUID_NUM}\s*,?){{8}})\)",
     re.M,
 )
 GUID_BEGIN = "// ==== port resolve: INITGUID storage (generated) ===="
@@ -2383,6 +2416,53 @@ def guid_library_symbols(libs: list[str]) -> set[str]:
 _GUID_NAME = re.compile(r"^(?:IID|CLSID|GUID|DIID|LIBID|CATID|FMTID|MEDIATYPE|MEDIASUBTYPE)_\w+$")
 
 
+def kept_c_sources(state: dict) -> list[str]:
+    """C/C++ files the module's CMakeLists compiles that the port does not translate
+    (`${CMAKE_CURRENT_BINARY_DIR}/parser.tab.c`, a cohab stub), by basename."""
+    cml = REPO / state["module_dir"] / "CMakeLists.txt"
+    if not cml.is_file():
+        return []
+    text = re.sub(r"#[^\n]*", "", cml.read_text(errors="replace"))
+    named = {Path(m).name for m in re.findall(r"[\w${}./-]+\.(?:c|cpp)\b", text)}
+    return sorted(named - {Path(tu).name for tu in state["tus"]})
+
+
+def kept_c_guid_symbols(state: dict) -> set[str]:
+    """GUID storage the module's C objects the port does NOT translate still define.
+
+    A C file that stays C after the flip (vbscript's bison `parser.tab.c`) includes the same
+    header chain as the translated TUs; vbscript.h includes <initguid.h> itself, so that file
+    defines CLSID_VBScript as DECLSPEC_SELECTANY, and the translation's `#[no_mangle]` static
+    is a strong second definition: link-guard refuses the DLL on all three arches. Read
+    from the built objects by llvm-nm (the file may be generated, so no grep can see it).
+    HARD FAILS without a build, as guid_library_symbols does.
+    """
+    if not kept_c_sources(state):
+        return set()
+    build = REPO / "build-amd64"
+    if not build.is_dir():
+        raise PortError("kept C GUID storage: no build-amd64\nfix: ./vibeos-cli build --arch amd64")
+    nm = next(
+        iter(sorted((REPO / ".build-tools" / "llvm-mingw" / "bin").glob("*-w64-mingw32-nm"))), None
+    )
+    if nm is None:
+        raise PortError("kept C GUID storage: no llvm-mingw nm under .build-tools")
+    translated = {Path(tu).name for tu in state["tus"]}
+    objs = [
+        o
+        for o in sorted((build / state["module_dir"] / "CMakeFiles").glob("*.dir/**/*.obj"))
+        if o.name.removesuffix(".obj") not in translated
+        and o.name.removesuffix(".obj").endswith((".c", ".cpp"))
+    ]
+    out: set[str] = set()
+    for o in objs:
+        listing = subprocess.run(
+            [str(nm), "--defined-only", "-g", str(o)], capture_output=True, text=True, check=False
+        ).stdout
+        out |= {n for n in re.findall(r"^[0-9a-fA-F]* [RDB] (\w+)$", listing, re.M)}
+    return {n for n in out if _GUID_NAME.match(n)}
+
+
 def linked_library_guid_refs(cmakelists: Path) -> set[str]:
     """GUIDs a static library the target links REFERENCES but does not define, by llvm-nm.
 
@@ -2455,6 +2535,11 @@ def drop_guid_library_copies(path: Path, defined: set[str]) -> list[str]:
     return dropped
 
 
+def _guid_num(lit: str) -> str:
+    """A DEFINE_GUID field as a Rust literal: the C suffix dropped, the base kept."""
+    return re.sub(r"[uUlL]+$", "", lit.strip())
+
+
 def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]:
     """Every DEFINE_GUID value `files` give `name` (or a `#define` alias spelling it)."""
     values: set[tuple[str, str, str, str]] = set()
@@ -2468,8 +2553,9 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
         )
         for m in _DEFINE_GUID_RE.finditer(text):
             if m.group(1) in spelled:
-                d4 = ", ".join(re.findall(r"0x[0-9A-Fa-f]+", m.group(5)))
-                values.add((m.group(2), m.group(3), m.group(4), d4))
+                d4 = ", ".join(_guid_num(x) for x in re.findall(_GUID_NUM, m.group(5)))
+                d1, d2, d3 = (_guid_num(m.group(k)) for k in (2, 3, 4))
+                values.add((d1, d2, d3, d4))
         # DEFINE_OLEGUID(n, l, w1, w2) is guiddef.h's DEFINE_GUID(n, l, w1, w2, 0xC0,0,0,0,0,0,
         # 0,0x46), and headers wrap it again: mapiguid.h's every IID is
         # `DEFINE_MAPIGUID(IID_IMAPIProp,0x20303,0,0)`, so mapi32 linked with IID_IMAPIProp
@@ -2565,6 +2651,8 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     if libs:
         defined = guid_library_symbols(libs)
         want = {n for n in want if n not in defined}
+    # And a GUID a C file the flip keeps (a generated parser) defines: same SELECTANY case.
+    want -= kept_c_guid_symbols(state)
     out: dict[str, str] = {}
     refused: list[str] = []
     for name in sorted(want):
@@ -3274,8 +3362,8 @@ def _explode_inline_sources(cml: str, target: str) -> str:
     target's own call (logonui's whole CMakeLists is four lines) had no line to comment and
     the flip refused. Only a one-line call is rewritten; a multi-line one is left alone.
     """
-    # Indented and `${_target}`-named inside a cmake function TEMPLATE (d3dx9.cmake), where
-    # `\b` never matches after the `}`.
+    # Indented too: dbghelp's cell sits inside an `if(...)` block. And `${_target}`-named
+    # inside a cmake function TEMPLATE (d3dx9.cmake), where `\b` never matches after the `}`.
     m = re.search(
         rf"^([ \t]*)add_(?:executable|library)\(\s*{re.escape(target)}(?!\w)[^\n()]*\)[ \t]*$",
         cml,
@@ -3310,6 +3398,42 @@ def _cxx_lane_tus(state: dict) -> list[str]:
     ]
 
 
+def _host_only_lines(lines: list[str]) -> set[int]:
+    """Line indices inside `if(NOT CMAKE_CROSSCOMPILING) .. endif()`: the host-tool build of
+    a module, which a flip never touches."""
+    out: set[int] = set()
+    depth = 0
+    for i, ln in enumerate(lines):
+        code = ln.split("#", 1)[0]
+        if depth:
+            if depth == 1 and re.match(r"^\s*else(?:if)?\s*\(", code):
+                depth = 0  # the cross-compiling arm (dbghelp's shims live under `else()`)
+                continue
+            if re.match(r"^\s*if\s*\(", code):
+                depth += 1
+            elif re.match(r"^\s*endif\s*\(", code):
+                depth -= 1
+            out.add(i)
+        elif re.match(r"^\s*if\s*\(\s*NOT\s+CMAKE_CROSSCOMPILING\s*\)", code):
+            depth = 1
+            out.add(i)
+    return out
+
+
+def _call_span(lines: list[str], target: str) -> range | None:
+    """Line indices of the `add_library(<target> ..)` / `add_executable(<target> ..)` call,
+    through the first `)` outside a `#` comment; None when the target has no such call."""
+    head = re.compile(rf"^[ \t]*add_(?:executable|library)\(\s*{re.escape(target)}(?!\w)")
+    start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
+    if start is None:
+        return None
+    for i in range(start, len(lines)):
+        code = lines[i].split("#", 1)[0]
+        if ")" in (code[code.index("(") + 1 :] if i == start else code):
+            return range(start, i + 1)
+    return range(start, len(lines))
+
+
 def _comment_out_tus(cml: str, state: dict, list_target: str, src_prefix: str = "") -> str:
     """Each translated TU's source line commented out naming its `.rs` (the C stays on disk),
     plus the stub TU (and the variadic trampolines) that keep the list non-empty. Shared by
@@ -3331,7 +3455,10 @@ def _comment_out_tus(cml: str, state: dict, list_target: str, src_prefix: str = 
         # EVERY live mention, not the first: rpcrt4 lists cstub.c/ndr_stubless.c/rpc_server.c
         # twice (a SEH-flags `set()` above the shims list), and commenting only the first
         # left the C live in the shims list beside its Rust -- a duplicate-symbol link.
-        hits = [i for i, ln in enumerate(lines) if pat.match(ln)]
+        # Except a HOST-only list: dbghelp lists the same TUs again for `dbghelphost` under
+        # `if(NOT CMAKE_CROSSCOMPILING)`, a build tool that stays C.
+        host = _host_only_lines(lines)
+        hits = [i for i, ln in enumerate(lines) if pat.match(ln) and i not in host]
         hit = hits[0] if hits else None
         if hit is None:
             if any(re.match(rf"^\s*#\s*{re.escape(rel)}\b", ln) for ln in lines):
@@ -3363,25 +3490,35 @@ def _comment_out_tus(cml: str, state: dict, list_target: str, src_prefix: str = 
         extra = []
         if not _list_has_stub(lines, last):
             extra.append(_stub_name(state))
-        # integrate's C trampolines for the module's variadic entry points (ftfd's sprintf,
-        # FT_Message): without them in a source list the variadic symbols do not exist.
-        if (module / "rust_varargs_shim.c").is_file() and "rust_varargs_shim.c" not in text:
-            extra.append("rust_varargs_shim.c")
+        # The module's C trampolines -- every `rust_*_shim.c`: integrate's variadic entry points
+        # (ftfd's sprintf, FT_Message) and the setjmp guards a Rust frame cannot hold
+        # (windowscodecs' libpng/libjpeg). Without them in a source list their symbols do not exist.
+        extra.extend(n for n in _shim_sources(module) if n not in text)
         for k, name in enumerate(extra):
             lines.insert(last + 1 + k, f"{indent}{src_prefix}{name}")
         text = "\n".join(lines)
     # The variadic stage's C trampolines (variadic_shim): without them in the source list
     # every caller of the C-variadic entry links nothing (fontview's ErrorMsgBox, mmc's
     # LoadAndFormatString). integrate only said so; the flip is where the list is written.
-    if (module / "rust_varargs_shim.c").is_file() and "rust_varargs_shim.c" not in text:
-        text = re.sub(
-            r"^(\s*)rust_cohab_stub\.c$",
-            r"\1rust_cohab_stub.c\n\1rust_varargs_shim.c",
-            text,
-            count=1,
-            flags=re.M,
-        )
+    for name in _shim_sources(module):
+        if name not in text:
+            text = re.sub(
+                r"^(\s*)rust_cohab_stub\.c$",
+                rf"\1rust_cohab_stub.c\n\1{name}",
+                text,
+                count=1,
+                flags=re.M,
+            )
     return text
+
+
+def _shim_sources(module: Path) -> list[str]:
+    """The module's hand-kept or generated C trampolines (`rust_<what>_shim.c`), sorted.
+
+    Each exists because stable Rust cannot express the construct (a C-variadic definition, a
+    frame that holds a `jmp_buf`), so it stays C by design and must be in the cell's source list.
+    """
+    return sorted(p.name for p in module.glob("rust_*_shim.c"))
 
 
 def flip_cmake(cml: str, state: dict) -> str:
@@ -3470,8 +3607,8 @@ def _body_less_cell(cml: str, target: str) -> str | None:
     `add_cargo_module(<target> <target>-cargo ..)` over a `<target>_shims` OBJECT library
     holding the C), else None. dsound was converted this way BEFORE it was translated, so
     the classic flip found no `add_library(dsound MODULE ..)` source list to edit."""
-    m = re.search(rf"^add_cargo_module\(\s*{re.escape(target)}\s+(\S+-cargo)\b", cml, re.M)
-    if m and re.search(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M):
+    m = re.search(rf"^[ \t]*add_cargo_module\(\s*{re.escape(target)}\s+(\S+-cargo)\b", cml, re.M)
+    if m and re.search(rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M):
         return m.group(1)
     return None
 
@@ -3483,7 +3620,7 @@ def _cell_compiles_translated_tus(cml: str, state: dict) -> bool:
     if not _body_less_cell(cml, target):
         return False
     shims = re.search(
-        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)\)", cml, re.M | re.S
+        rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)\)", cml, re.M | re.S
     )
     if shims is None:
         return False
@@ -3507,7 +3644,9 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
         count=1,
         flags=re.M,
     )
-    m = re.search(rf"^\s*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S)
+    m = re.search(
+        rf"^[ \t]*add_cargo_module\(\s*{re.escape(target)}(?!\w)[^)]*\)", text, re.M | re.S
+    )
     if m is None:
         raise PortError(f"flip: no add_cargo_module({target}) in the CMakeLists")
     call = m.group(0)
@@ -3530,18 +3669,19 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
 
     The flip explodes the list one source per line and comments each flipped TU as
     `# buffer.c  # replaced by Rust (..rs)` -- a comment that itself ends in `)`, so the
-    list's end is the first NON-comment line that closes it, which is either a bare `)` or
-    the last source with the paren attached: wbemprox's ends
-    `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its bison parser, generated, not translated),
-    which the old `^\s*\)` anchor never found, so the flip read the list as empty. A
-    generated source keeps the spelling the cell generator gives it, `<module>/<name>`.
-    A kept-C TU from a sibling directory (`port derive --keep-c`: dmband compiles
+    list ends at the first `)` OUTSIDE a `#` comment: either a bare `)` or the last source
+    with the paren attached. wbemprox's ends `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its
+    bison parser, generated, not translated) and windowscodecs' `.../windowscodecs_wincodec_p.c)`,
+    which the old `^\s*\)` anchor never found, so the flip read the list as empty. A generated
+    source keeps the spelling the cell generator gives it, `<module>/<name>`. A source outside
+    the module dir (`${REACTOS_SOURCE_DIR}/...`) is kept verbatim for the caller to map. A
+    kept-C TU from a sibling directory (`port derive --keep-c`: dmband compiles
     `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c`) comes back module-relative
     (`../dmusic/band.c`); the regex alone dropped it, and six flipped cells then linked
-    without the C their Rust calls.
+    without the C their Rust calls. The `add_library` itself may be indented (inside an `if()`).
     """
     lines = cml.splitlines()
-    head = re.compile(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
+    head = re.compile(rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
     start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
     if start is None:
         return []
@@ -3549,11 +3689,9 @@ def _live_shim_sources(cml: str, target: str) -> list[str]:
     body = [m.group(1) if m else "", *lines[start + 1 :]]
     out: list[str] = []
     for ln in body:
-        code = ln.strip()
-        if code.startswith("#"):
-            continue
-        closes = code.endswith(")")
-        for item in code.rstrip(")").split():
+        code = ln.split("#", 1)[0].strip()
+        closes = ")" in code
+        for item in code.split(")", 1)[0].split():
             item = item.replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
             item = item.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "")
             if item.startswith(_REPO_SRC_PREFIXES):
@@ -4039,6 +4177,37 @@ def _target_cmake_file(module: Path, target: str) -> Path:
     return hits[0] if hits else cml
 
 
+def cargo_lock_drift(workspace: Path) -> str | None:
+    """None when ``Cargo.lock`` agrees with every manifest in ``workspace``, else cargo's
+    complaint. A flip rewrote inseng-cargo's Cargo.toml (panic-lean -> panic-common) and
+    left the lock naming the old crate: every build then rewrote the lock mid-run, and the
+    input-moved guard voided all three arches. ``--locked --offline`` resolves path deps
+    only, in ~1.5s, and writes nothing."""
+    run = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--offline"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode == 0:
+        return None
+    return (run.stderr.strip().splitlines() or [f"cargo metadata rc={run.returncode}"])[-1]
+
+
+def sync_cargo_lock(workspace: Path) -> bool:
+    """Re-resolve ``Cargo.lock`` after a manifest edit; True when it changed. Loud on a
+    resolve failure: a lock the flip could not settle is one the build would fight over."""
+    lock = workspace / "Cargo.lock"
+    before = lock.read_bytes() if lock.is_file() else b""
+    subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--offline"],
+        cwd=workspace,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    return (lock.read_bytes() if lock.is_file() else b"") != before
+
+
 def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
@@ -4124,6 +4293,15 @@ def stage_flip(stem: str) -> None:
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )
     new = flip_cmake(cml.read_text(), state)
+    # Both halves are computed BEFORE either is written: windowscodecs' cell half refused
+    # after the CMake half had been written, and the half-flipped tree then refused every
+    # re-run as "already a cargo cell".
+    own_cell = _body_less_cell(new, state["target"])
+    cell_rs: tuple[Path, str, str] | None = None
+    if own_cell:
+        build_rs = REPO / "sdk" / "lib" / "rust" / own_cell / "build.rs"
+        text = build_rs.read_text()
+        cell_rs = (build_rs, text, _flip_cell_build_rs(text, state, new))
     stub = module / _stub_name(state)
     # Rewritten while it is still only what a flip writes (an older flip's placeholder, or
     # a stale anchor list); a stub somebody edited by hand is theirs.
@@ -4141,11 +4319,8 @@ def stage_flip(stem: str) -> None:
         )
     _record(state, "flip", started, changed=changed)
     print(f"flip: {cml.relative_to(REPO)} {'rewritten' if changed else 'already flipped'}")
-    own_cell = _body_less_cell(cml.read_text(), state["target"])
-    if own_cell:
-        build_rs = REPO / "sdk" / "lib" / "rust" / own_cell / "build.rs"
-        text = build_rs.read_text()
-        flipped = _flip_cell_build_rs(text, state, cml.read_text())
+    if cell_rs is not None:
+        build_rs, text, flipped = cell_rs
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
@@ -4165,11 +4340,15 @@ def stage_flip(stem: str) -> None:
         # build, from each reconfigured build-<arch>; an arch with no tree yet is named, and
         # needs the codegen and a second build after its first configure.
         _refresh_clib_recipes()
+        if sync_cargo_lock(REPO / "sdk" / "lib" / "rust"):
+            print("flip: sdk/lib/rust/Cargo.lock re-resolved to match the flipped manifests")
         print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
         print(f"flip: {cell.relative_to(REPO)} now links {state['crate']}")
+    if sync_cargo_lock(REPO / "sdk" / "lib" / "rust"):
+        print("flip: sdk/lib/rust/Cargo.lock re-resolved to match the flipped manifests")
     # A flip leaves the module linked by cmake around the stub; the cargo cell is the next
     # step, and `vibeos-cli check` (scan_cmake_linked_rust) fails until it is taken.
     print(
@@ -5830,8 +6009,11 @@ _WINE_DBCH_ITEM = re.compile(
     re.M,
 )
 #: wine/debug.h's own types, which resolve writes into the prelude beside the statics.
+#: ANY attribute run rides with the struct: c_pod.derive_copy puts `#[derive(Copy, Clone)]`
+#: between `#[repr(C)]` and `pub struct`, and matching only `#[repr(C)]` left both behind
+#: on the next item (vbscript_main.rs: E0774 on a `pub const`).
 _WINE_DBCH_TYPES = re.compile(
-    r"^(?:#\[repr\(C\)\]\n)?pub\s+struct\s+(__wine_debug_channel)\s*\{\n(?:[^\n]*\n)*?\}\n"
+    r"^(?:#\[[^\n]*\]\n)*pub\s+struct\s+(__wine_debug_channel)\s*\{\n(?:[^\n]*\n)*?\}\n"
     r"|^pub\s+type\s+(__wine_debug_class)\s*=[^\n]*;\n",
     re.M,
 )
@@ -6853,6 +7035,7 @@ def stage_integrate(stem: str) -> None:
     c_pointer_typedefs = _c_fn_pointer_typedefs(state)
     libs = guid_libraries(REPO / state["module_dir"] / "CMakeLists.txt")
     guid_symbols = guid_library_symbols(libs) if libs else set()
+    guid_symbols |= kept_c_guid_symbols(state)
     unit_c = {_module_name(tu): REPO / tu for tu in state["tus"]}
     for path in _unit_files(crate, stem):
         c_tu = unit_c.get(path.stem)
@@ -6935,8 +7118,8 @@ def stage_integrate(stem: str) -> None:
         if lib_copies:
             changed += 1
             print(
-                f"integrate: {path.stem}: GUID storage a linked library defines dropped: "
-                + ", ".join(lib_copies)
+                f"integrate: {path.stem}: GUID storage a linked library or kept C file "
+                "defines dropped: " + ", ".join(lib_copies)
             )
         shadow = _drop_island_shadows(path, island_consts)
         if shadow:
@@ -7877,7 +8060,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
             f"{', '.join(dead[:12])}{' ...' if len(dead) > 12 else ''}"
         )
         copied = {k: v for k, v in copied.items() if k in live}
-    fresh = prelude_resolve.workspace_items(set(copied), workspace, crate)
+    fresh = prelude_resolve.workspace_items(set(copied), workspace, crate, _target_links(state))
     visible_types = _visible_type_names(crate)
     for name in list(copied):
         if copied[name].path == "island enum":
@@ -8131,7 +8314,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         nested = prelude_resolve.island_nested_type_aliases(todo, crate / "src")
         copied.update(nested)
         todo -= set(nested)
-        items = prelude_resolve.workspace_items(todo, workspace, crate)
+        items = prelude_resolve.workspace_items(todo, workspace, crate, _target_links(state))
         for name in types_only & set(items):
             items[name] = [i for i in items[name] if i.kind == "type"]
         new = len(aliases)
@@ -8463,7 +8646,7 @@ def _settle_by_prototype(state: dict, names: set[str], workspace: Path, crate: P
             protos.update(sdk_facts.function_prototypes(REPO, REPO / tu, todo))
         except MacroAuthorityError:
             continue
-    items = prelude_resolve.workspace_items(set(protos), workspace, crate)
+    items = prelude_resolve.workspace_items(set(protos), workspace, crate, _target_links(state))
     out = {}
     for name, (abi, arity) in protos.items():
         match = [
@@ -8522,6 +8705,14 @@ def _links_oldnames(module_dir: Path) -> bool:
                 if edge.match(line):
                     return "oldnames" in line
     return False
+
+
+def _target_links(state: dict) -> set[str] | None:
+    """What the module being ported links (prelude_resolve.linked_libraries), or None."""
+    module_dir = state.get("module_dir")
+    if not module_dir:
+        return None
+    return prelude_resolve.linked_libraries(REPO / module_dir, REPO)
 
 
 def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
@@ -8694,7 +8885,7 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
     targets = {t for t in sdk_alias.values() if t in todo}
     if targets:
         found_items = prelude_resolve.workspace_items(
-            targets, REPO / "sdk" / "lib" / "rust", _crate_dir(state)
+            targets, REPO / "sdk" / "lib" / "rust", _crate_dir(state), _target_links(state)
         )
         for target in sorted(targets):
             item, _why = prelude_resolve.consensus(target, found_items.get(target, []))
@@ -9529,6 +9720,10 @@ def _resolve_facts(state: dict, prelude: Path, undefined: list[str]) -> list[str
         if (prelude_resolve.looks_constant(n) or n in own or n in mentioned)
         and n not in facts
         and n not in _COMPILER_BUILTIN_MACROS
+        # Defined already (island, consensus block, siblings, a named import): the stale
+        # pass above just dropped such facts, and the switch-fact seed handed vbscript's 16
+        # VT_* straight back in, so each resolve re-wrote the E0428s it had announced fixing.
+        and n not in in_island
     )
     if not wanted:
         prelude_resolve.write_facts(prelude, prelude_resolve.render_facts(facts))
@@ -10100,7 +10295,7 @@ def _repair(stem: str, crate: str) -> str:
 
 
 def stage_replay(
-    stem: str, *, fix_cap: float = 0.0, fix_rounds: int = 1, model: str = "deepseek"
+    stem: str, *, fix_cap: float = 0.0, fix_rounds: int = 1, model: str = "haiku"
 ) -> None:
     """Rebuild the crate from everything already bought, in order, for $0.
 
@@ -10113,9 +10308,12 @@ def stage_replay(
     """
     started = time.time()
     before = _module_texts(stem)
+    # Every pass names the CALLER's model, even at cost_cap 0: a hardcoded "deepseek" here
+    # opened a run dir labelled deepseek-v4-pro on a Haiku-only lane (no call, but a
+    # non-Haiku model needs the user's approval, and a nonzero cap would have bought).
     stage_translate(
         stem,
-        model="deepseek",
+        model=model,
         cost_cap=0.0,
         only=[],
         dry_run=False,
@@ -10129,7 +10327,7 @@ def stage_replay(
     # added TextCompareA resolve declared it `extern` instead of wiring the sibling.
     apply_hand(stem, early_only=True)
     stage_resolve(stem)
-    stage_macros(stem, model="deepseek", cost_cap=0.0, dry_run=False)
+    stage_macros(stem, model=model, cost_cap=0.0, dry_run=False)
     stage_integrate(stem)
     state = load_state(stem)
     print(f"replay: crate-repair {_repair(stem, state['crate'])}")
@@ -11181,8 +11379,18 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
     started = time.time()
     result: dict[str, dict] = {}
     shown: set[str] = set()
+    # Before the cargo run below, which would quietly rewrite a stale lock itself.
+    drift = cargo_lock_drift(REPO / "sdk" / "lib" / "rust")
+    if drift:
+        print(
+            f"check: STALE Cargo.lock -- {drift}; a build would rewrite it mid-run and void "
+            "itself (BUILD_INPUTS_MOVED). fix: cargo metadata --offline in sdk/lib/rust, "
+            "then commit the lock"
+        )
     for arch, diags in _check_json(stem, state["crate"]).items():
         per_file: dict[str, int] = {}
+        if drift:
+            per_file["<stale Cargo.lock>"] = 1
         untranslated = 0
         catch_all = 0
         for d in diags:
