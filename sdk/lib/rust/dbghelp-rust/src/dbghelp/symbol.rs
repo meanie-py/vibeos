@@ -2672,7 +2672,7 @@ unsafe extern "C" fn und_name(
                     ) -> *mut ::core::ffi::c_char,
                 >,
             >(::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress(hMsvcrt as HINSTANCE, b"__unDName\0" as *const u8 as LPCSTR),
+                GetProcAddress(hMsvcrt as HINSTANCE, b"__unDName\0" as *const u8 as LPCSTR), // nolint: procaddr-cdecl (CDECL in the C)
             ));
         }
         if p_undname.is_none() {

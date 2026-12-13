@@ -860,17 +860,33 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     registration. syssetup now sends `SHChangeNotify(SHCNE_ASSOCCHANGED)` when it finishes with a
     shell already up, and the desktop redraws with the computer icon
     (`20261212-132540-Eqv0GW-smoke-amd64`).
-  - **i386 only:** timedate.cpl's analog clock draws as a few horizontal lines (amd64 draws the
-    face); dxdiag's System page leaves manufacturer, model, BIOS, processor, memory, page file
-    and ReactX version blank (amd64 fills them). Owed: check them as 32-bit binaries under amd64
-    WoW64 (the i386 kernel is being retired, its user mode is not); drop them if they are
-    i386-kernel-only.
+  - **i386-kernel-only, dropped: timedate.cpl's analog clock draws as a few horizontal lines.**
+    The same 32-bit applet under amd64 WoW64 draws the full face (shellprobe's 32-bit copy,
+    `20261212-205717-mRFcH3-smoke-amd64`), so it belongs to the retiring kernel, not to 32-bit
+    user mode.
+  - **FIXED 2026-12-12: dxdiag's System page was blank on i386 and 32-bit dxdiag died under
+    WoW64.** One bug: udmihelp-rust called `GetSystemFirmwareTable` (WINAPI) through an
+    `extern "C"` pointer, so on i386 every SMBIOS read left ESP 16 bytes off. The i386 kernel
+    lost the data (blank manufacturer/model/BIOS); WoW64 returned to `eip=0`. Now
+    `extern "system"`, and both fill the page (`20261212-225918-wEKjIR-smoke-i386`,
+    `20261212-233321-AKxfhP-smoke-amd64`). The new lint `scan_procaddr_cconv` found and fixed
+    seven more of these: cmd's `dir`/`mklink`, comctl32's Animate control, msi, dxgi and
+    iphlpapi (field manual, "A `GetProcAddress` result typed `extern "C"`").
   - **FIXED 2026-12-12: amd64 dxdiag's page file read "21 MB used, 17592186044362 MB
     available".** The C computes "available" as `ullTotalPageFile - ullTotalPhys`, which wraps
     when there is no page file (the commit limit sits just under RAM). It now reports the commit
     charge as Windows' dxdiag does (`ullAvailPageFile`).
-  - **Both x86 arches:** My Computer draws both drives (C: and X:) with a red-X
-    (disconnected) overlay.
+  - **FIXED 2026-12-12: My Computer drew C: and X: as the red-X "not connected" drive (every
+    arch, not just x86).** shell32-rust's `CDrivesFolder.rs` `GetDriveNumber` cast the pidl
+    itself to `PIDLDATA` instead of `pidl->mkid.abID`, so it read the drive letter from inside
+    the SHITEMID's `cb`, and every drive typed `DRIVE_UNKNOWN` (shell32 icon 54). Its
+    `GetDrivePath` also built `"C\x02"` for `"C:\"`. After the fix C: draws as a hard drive
+    (`20261212-213727-zHOsmq-smoke-amd64`).
+  - **Branding: X: now shows the live CD's own `autorun.inf` icon** (`boot/bootdata/icon.ico`),
+    which is the ReactOS logo. Right behavior, wrong art; it wants a VibeOS icon (there is no
+    VibeOS .ico in the tree yet).
+  - **Branding: the live CD's "Please wait… Installing devices" dialog shows the ReactOS banner**
+    (seen in the 2026-12-12 amd64 captures while syssetup installs devices after logon).
   - **FIXED 2026-12-12: dxdiag named the machine "COMPUTERNAME".** That was the live CD's
     registry value itself (`hivesys.inf`, a placeholder setup replaces and the live CD never runs);
     it is now "VIBEOS".
