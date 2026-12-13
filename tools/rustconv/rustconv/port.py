@@ -2525,17 +2525,40 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
                 re.M,
             )
         }
+        ole_d4 = "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"
+        d4_of = dict.fromkeys(wrappers, ole_d4)
+        # ...and one spelled as DEFINE_GUID of its parameters plus eight constant bytes: vfw.h's
+        # `#define DEFINE_AVIGUID(name, l, w1, w2) \ DEFINE_GUID(name, l, w1, w2, 0xC0,0,..,0x46)`
+        # gave IID_IGetFrame/IAVIEditStream/IAVIStreaming no value, and avifil32 failed to link.
+        for w in re.finditer(
+            r"^\s*#\s*define\s+(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)"
+            r"(?:\s|\\\n)*DEFINE_GUID\s*\(\s*\2\s*,\s*\3\s*,\s*\4\s*,\s*\5\s*,"
+            r"((?:\s*(?:0x)?[0-9A-Fa-f]+[uUlL]*\s*,){7}\s*(?:0x)?[0-9A-Fa-f]+[uUlL]*)\s*\)",
+            text,
+            re.M,
+        ):
+            d4_of[w.group(1)] = ", ".join(
+                hex(int(_guid_num(x), 0)) for x in re.findall(_GUID_NUM, w.group(6))
+            )
         ole = re.compile(
-            rf"^\s*(?:{'|'.join(map(re.escape, sorted(wrappers)))})\(\s*(\w+)\s*,"
+            rf"^\s*({'|'.join(map(re.escape, sorted(d4_of)))})\(\s*(\w+)\s*,"
             r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,"
             r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*\)",
             re.M,
         )
         for m in ole.finditer(text):
-            if m.group(1) in spelled:
-                hx = [hex(int(g, 0)) for g in m.group(2, 3, 4)]
-                values.add((hx[0], hx[1], hx[2], "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"))
-    return values
+            if m.group(2) in spelled:
+                hx = [hex(int(g, 0)) for g in m.group(3, 4, 5)]
+                values.add((hx[0], hx[1], hx[2], d4_of[m.group(1)]))
+
+    # One spelling per value: `0xC0, 0x00` (a DEFINE_GUID) and `0xc0, 0x0` (a wrapper) are the
+    # same GUID, not two candidates that refuse it.
+    def h(x: str) -> str:
+        return f"0x{int(x.strip(), 0):X}"
+
+    return {
+        (h(d1), h(d2), h(d3), ", ".join(h(b) for b in d4.split(","))) for d1, d2, d3, d4 in values
+    }
 
 
 def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, list[str]]:
@@ -2594,6 +2617,14 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     want = {n for n in declared if re.search(rf"\b{n}\b", body)} - own
     # ...and what a static library the target links needs the C TU's INITGUID copy for.
     want |= linked_library_guid_refs(module_dir / "CMakeLists.txt") - own
+    # ...and a GUID the module EXPORTS as data (`@ extern CLSID_AVISimpleUnMarshal` in
+    # avifil32.spec): nothing in the Rust names it, but the export needs its storage.
+    for spec in sorted(module_dir.glob("*.spec")):
+        want |= {
+            n
+            for n in re.findall(r"^\s*@\s+extern\s+(?:-\S+\s+)*(\w+)", spec.read_text(), re.M)
+            if re.match(r"(?:IID|CLSID|DIID|LIBID|GUID|FMTID|CATID|SID)_", n)
+        } - own
     # A GUID uuid.lib already defines is that library's, when the target links it: the C's
     # INITGUID copy is DECLSPEC_SELECTANY and folds into uuid's at link, but a Rust
     # `#[no_mangle]` static is a strong second definition (msctfime: GUID_TFCAT_TIP_KEYBOARD,
@@ -2622,6 +2653,11 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
             check=False,
         ).stdout.split()
         values = _guid_values(name, [REPO / f for f in files])
+        if len(values) > 1 and state.get("usermode"):
+            # A user-mode module never includes the kernel DDK's headers, and punknown.h spells
+            # IID_IUnknown's Data4 differently from unknown.h: avifil32 got no IID_IUnknown.
+            user = [REPO / f for f in files if not f.startswith("sdk/include/ddk/")]
+            values = _guid_values(name, user) or values
         if not values:
             # A MIDL-generated header exists only in this worktree's build tree: msctf_undoc.h
             # (msctf_undoc.idl: IID_ITfRangeAnchor) under sdk/include, and the module's OWN

@@ -961,7 +961,6 @@ def test_flip_lists_the_variadic_shim_when_integrate_wrote_one(tmp_path, monkeyp
     assert port.flip_cmake(out, state) == out, "idempotent"
 
 
-
 def test_flip_lists_every_rust_shim_beside_the_varargs_one(tmp_path, monkeypatch):
     """windowscodecs keeps libpng/libjpeg's setjmp guards in rust_setjmp_shim.c: a jmp_buf
     cannot live in a Rust frame. flip must list it exactly like the variadic shim."""
@@ -1013,7 +1012,10 @@ def test_a_cell_declared_inside_an_if_block_is_still_recognized():
     assert port._cell_compiles_translated_tus(cml, state)
     assert port._live_shim_sources(cml, "dbghelp") == ["coff.c", "dbghelp.c", "rosstubs.c"]
     exploded = port._explode_inline_sources(cml, "dbghelp_shims")
-    assert "    add_library(dbghelp_shims OBJECT\n        coff.c\n        dbghelp.c\n        rosstubs.c)" in exploded
+    assert (
+        "    add_library(dbghelp_shims OBJECT\n        coff.c\n        dbghelp.c\n        rosstubs.c)"
+        in exploded
+    )
 
 
 def test_flip_comments_the_targets_own_list_not_a_host_list_naming_the_same_tu():
@@ -1031,12 +1033,18 @@ def test_flip_comments_the_targets_own_list_not_a_host_list_naming_the_same_tu()
         "        rosstubs.c)\n"
         "endif()\n"
     )
-    state = {"stem": "dbghelp", "target": "dbghelp", "module_dir": "dll/win32/dbghelp",
-             "crate": "dbghelp-rust", "tus": ["dll/win32/dbghelp/dbghelp.c"]}
+    state = {
+        "stem": "dbghelp",
+        "target": "dbghelp",
+        "module_dir": "dll/win32/dbghelp",
+        "crate": "dbghelp-rust",
+        "tus": ["dll/win32/dbghelp/dbghelp.c"],
+    }
     out = port._comment_out_tus(cml, state, "dbghelp_shims")
     host, cell = out.split("else()")
     assert "        dbghelp.c\n" in host and "# dbghelp.c" not in host
     assert "# dbghelp.c  # replaced by Rust" in cell
+
 
 def test_crt_data_is_read_through_its_accessor(tmp_path):
     # clipbrd/mplay32: `__argc`/`__wargv` are dllimport data, reachable only via the IAT slot.
@@ -2388,7 +2396,47 @@ def test_a_guid_the_island_defers_to_the_prelude_gets_storage(tmp_path, monkeypa
         "fn f() { q(&IID_IDsDriverNotify); g(__wine_dbch_ds); }\n"
     )
     block, refused = port.initguid_storage({"module_dir": "dll/ds"}, crate, crate / "src" / "ds")
-    assert "pub static IID_IDsDriverNotify: GUID = GUID { Data1: 0x00363EF44" in block
+    assert "pub static IID_IDsDriverNotify: GUID = GUID { Data1: 0x363EF44" in block
+    assert refused == []
+
+
+def test_a_spec_exported_guid_and_a_user_mode_iunknown_get_storage(tmp_path, monkeypatch):
+    # avifil32: `@ extern CLSID_AVISimpleUnMarshal` (no Rust names it), and IID_IUnknown had
+    # two values because the DDK's punknown.h spells its Data4 differently -- a user-mode
+    # module never includes it. Both failed avifil32's link on every arch.
+    import subprocess
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    mod = tmp_path / "dll" / "avi"
+    mod.mkdir(parents=True)
+    (mod / "guid.c").write_text("#include <initguid.h>\n#include <vfw.h>\n")
+    (mod / "avi.spec").write_text("@ stdcall AVIFileInit()\n@ extern CLSID_AVISimpleUnMarshal\n")
+    inc = tmp_path / "sdk" / "include"
+    (inc / "psdk").mkdir(parents=True)
+    (inc / "ddk").mkdir(parents=True)
+    (inc / "psdk" / "vfw.h").write_text(
+        "#define DEFINE_AVIGUID(name, l, w1, w2) \\\n"
+        "    DEFINE_GUID(name, l, w1, w2, 0xC0,0,0,0,0,0,0,0x46)\n"
+        "DEFINE_AVIGUID(CLSID_AVISimpleUnMarshal,0x00020009, 0, 0);\n"
+    )
+    (inc / "psdk" / "unknown.h").write_text(
+        "DEFINE_GUID(IID_IUnknown, 0x00000000, 0x0000, 0x0000, "
+        "0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);\n"
+    )
+    (inc / "ddk" / "punknown.h").write_text(
+        "DEFINE_GUID(IID_IUnknown, 0x00000000, 0x0000, 0x0000, "
+        "0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x46);\n"
+    )
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    crate = tmp_path / "avi-rust"
+    (crate / "src" / "avi").mkdir(parents=True)
+    (crate / "src" / "types_amd64.rs").write_text("    pub static IID_IUnknown: GUID;\n")
+    (crate / "src" / "avi" / "api.rs").write_text("fn f() { q(&IID_IUnknown); }\n")
+    state = {"module_dir": "dll/avi", "usermode": True}
+    block, refused = port.initguid_storage(state, crate, crate / "src" / "avi")
+    assert "pub static CLSID_AVISimpleUnMarshal: GUID = GUID { Data1: 0x20009" in block
+    assert "Data4: [0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46] };" in block.split("IID_IUnknown")[1]
     assert refused == []
 
 
@@ -3257,7 +3305,7 @@ def test_guid_values_read_a_generated_idl_header(tmp_path):
     named_only.write_text("/* CLSID_XMLParser is in xmlparser.h */\n")
     assert port._guid_values("CLSID_XMLParser", [named_only]) == set()
     assert port._guid_values("CLSID_XMLParser", [named_only, h]) == {
-        ("0xf5078f19", "0xc551", "0x11d3", "0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21")
+        ("0xF5078F19", "0xC551", "0x11D3", "0x89, 0xB9, 0x0, 0x0, 0xF8, 0x1F, 0xE2, 0x21")
     }
 
 
@@ -3301,7 +3349,6 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert port._unit_stale(state, tu)
 
 
-
 def test_guid_values_reads_decimal_fields(tmp_path):
     """gdiplusimaging.h spells Data4 bytes as bare `0`: a hex-only pattern found no value, so
     ImageFormatEMF/WMF got no storage and gdiplus failed to link."""
@@ -3312,9 +3359,11 @@ def test_guid_values_reads_decimal_fields(tmp_path):
         "DEFINE_GUID(IID_X, 0x1UL, 2, 0x3, 0x4, 5, 6, 7, 8, 9, 10, 11);\n"
     )
     assert port._guid_values("ImageFormatEMF", [h]) == {
-        ("0xb96b3cac", "0x728", "0x11d3", "0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e")
+        ("0xB96B3CAC", "0x728", "0x11D3", "0x9D, 0x7B, 0x0, 0x0, 0xF8, 0x1E, 0xF3, 0x2E")
     }
-    assert port._guid_values("IID_X", [h]) == {("0x1", "2", "0x3", "0x4, 5, 6, 7, 8, 9, 10, 11")}
+    assert port._guid_values("IID_X", [h]) == {
+        ("0x1", "0x2", "0x3", "0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB")
+    }
 
 
 def test_a_c2rust_wide_literal_address_becomes_a_const_block(tmp_path):
@@ -3500,8 +3549,13 @@ def test_a_kept_layout_define_is_found_for_an_unrenamed_module(tmp_path, monkeyp
     monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
     mod = tmp_path / "dll" / "win32" / "m"
     mod.mkdir(parents=True)
-    st = {"stem": "m", "module_dir": "dll/win32/m", "target": "m", "stages": [],
-          "layout_keep": ["X_HAS_EXTRA_FIELDS"]}
+    st = {
+        "stem": "m",
+        "module_dir": "dll/win32/m",
+        "target": "m",
+        "stages": [],
+        "layout_keep": ["X_HAS_EXTRA_FIELDS"],
+    }
     (tmp_path / "state" / "m").mkdir(parents=True)
     (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(st))
     assert port._layout_keep(mod, None, None) == {"X_HAS_EXTRA_FIELDS"}
@@ -3617,7 +3671,6 @@ def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatc
     assert asked == [["streamtypeVIDEO"]]
     assert left == ["inCommentOnly", "inStringOnly"]
     assert "streamtypeVIDEO" in prelude.read_text()
-
 
 
 def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
