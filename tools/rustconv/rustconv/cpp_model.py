@@ -835,6 +835,15 @@ def short_name(name: str) -> str:
     return name.split("<")[0].split("::")[-1].strip()
 
 
+# ATL's window-implementation classes whose DATA (`m_pCurrentMsg`, `m_dwState`,
+# `m_pfnSuperWindowProc`) a body can reach; cpp_app renders it as one `__atl_win` field on the
+# class deriving from the template (base_path routes members of these there).
+ATL_WINDOW_STATE_OWNERS = frozenset(
+    {"CWindowImplRoot", "CWindowImplBaseT", "CWindowImplBase", "CDialogImplBaseT"}
+)
+ATL_WINDOW_STATE_FIELD = "__atl_win"
+_ATL_WINDOW_STATE_TEMPLATES = frozenset({"CWindowImpl", "CDialogImpl", "CPropertyPageImpl"})
+
 # Which template argument of an ATL window template is its TBase (the class it derives from).
 _ATL_TBASE_ARG = {"CWindowImpl": 1, "CDialogImpl": 1, "CWindowImplBaseT": 0}
 
@@ -2025,6 +2034,8 @@ class _Extractor:
 
         if flat_to(start):
             return ""
+        if to in ATL_WINDOW_STATE_OWNERS:
+            return self._atl_window_state_path(start, by_short)
         target = self._tag(to) if deep else to
         to_cls = by_short.get(to)
         queue = [(start, "")]
@@ -2064,6 +2075,29 @@ class _Extractor:
                 external = outside  # not deep: only the starting class's own bases count
         if to not in by_short and external is not None and len(external) == 1:
             return external[0]
+        return ""
+
+    @staticmethod
+    def _atl_window_state_path(start: ClassModel, by_short: dict[str, ClassModel]) -> str:
+        """The path to ATL's window-implementation STATE (`m_pCurrentMsg`, `m_dwState`,
+        `m_pfnSuperWindowProc`) of a class: the `__atl_win` field cpp_app renders on the
+        class that derives from the ATL window template itself. CShellBrowser's own
+        `WindowProc` reads `pThis->m_pCurrentMsg`; the walk below sent it to its flat
+        IShellBrowserService base (`__base6.m_pCurrentMsg`), since a flat interface "holds"
+        any ancestor the module does not define, and CWindowImplRoot is one. The template
+        aliases to its CWindow (atl_base_alias), which has none of this state either, so it
+        is routed here by name. "" when no ancestor is an ATL window: unroutable, not guessed."""
+        queue = [(start, "")]
+        seen: set[str] = set()
+        while queue:
+            cls, path = queue.pop(0)
+            if any(short_name(b.name) in _ATL_WINDOW_STATE_TEMPLATES for b in cls.bases):
+                return f"{path}{ATL_WINDOW_STATE_FIELD}."
+            for i, b in enumerate(cls.bases):
+                nxt = by_short.get(atl_base_alias(b.name))
+                if nxt is not None and nxt.name not in seen:
+                    seen.add(nxt.name)
+                    queue.append((nxt, f"{path}__base{i}."))
         return ""
 
     def _tag(self, name: str) -> str:

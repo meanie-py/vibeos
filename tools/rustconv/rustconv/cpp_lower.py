@@ -47,6 +47,11 @@ ATL_IMPL_METHODS = frozenset(
         "SetWizardButtons",
         "GetWndClassInfo",
         "GetWindowProc",
+        # CShellBrowser's own WindowProc calls both on `pThis`: BEGIN_MSG_MAP's dispatcher and
+        # ATL's virtual no-op. They are the class's glue, never a base's (the walk sent
+        # OnFinalMessage to the flat IShellBrowserService base).
+        "ProcessWindowMessage",
+        "OnFinalMessage",
     }
 )
 
@@ -610,7 +615,14 @@ class Lowerer:
         static_type = self._ty(obj.get("type", {}).get("qualType", ""))
         if not static_type or self._class(static_type) is None:
             return False
-        target = self._ty(base.get("type", {}).get("qualType", ""))
+        cast_type = base.get("type", {}).get("qualType", "")
+        target = self._ty(cast_type)
+        if target.endswith(">"):
+            # A template base that is no module instance (`ATL::CWindowImplRoot<ATL::CWindow>`
+            # for CShellBrowser's `pThis->m_pCurrentMsg`): _strip_type split INSIDE its
+            # arguments and named "CWindow>", which no base is, so the walk fell through to a
+            # flat interface base (`__base6.m_pCurrentMsg`). The template's own name is it.
+            target = _strip_type(cast_type.split("<")[0])
         path = self.base_path(static_type, target, deep=True) or self.base_path(
             static_type, "\0external", deep=True
         )

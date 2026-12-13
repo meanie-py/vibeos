@@ -5812,7 +5812,7 @@ def _kernel_panic(m: CMakeModule) -> str:
     return "kernel"
 
 
-_SHELLUTILS_SHARED = {
+_SHELLUTILS_SHARED: dict[str, str | tuple[str, ...]] = {
     "CCoInit": "CCoInit",
     "COleInit": "COleInit",
     "CDataObjectHIDA": "hida_clipformat",
@@ -5828,6 +5828,16 @@ _SHELLUTILS_SHARED = {
     "DumpIdList": "DumpIdList",
     "ShellFolderImpl_CompareItemIDs": "ShellFolderImpl_CompareItemIDs",
     "ShellFolderImpl_CompareItemColumn": "ShellFolderImpl_CompareItemColumn",
+    "SHILCombine": "SHILCombine",
+    "SHELL_GetDisplayNameOf": "SHELL_GetDisplayNameOf",
+    "SHELL_GetAbsolutePidl": "SHELL_GetAbsolutePidl",
+    # The C++ overloads it on (psf, pidlChild, query) / (pidl, query); Rust spells the
+    # second SHELL_GetAttributesOfAbsolute, as shellutils.h's own name for it.
+    "SHELL_GetAttributesOf": ("SHELL_GetAttributesOf", "SHELL_GetAttributesOfAbsolute"),
+    "SHELL_GetAttributesOfAbsolute": "SHELL_GetAttributesOfAbsolute",
+    "ReleaseCComPtrExpectZero": ("ReleaseCComPtrExpectZero", "ReleaseCComPtrExpectZeroForce"),
+    # browseui's CBandSite.h inline, shared the same way.
+    "_ILIsDesktop": "_ILIsDesktop",
 }
 # shellutils.h's overloaded/templated helpers, as atl_rust macros (crate root): by name.
 _SHELLUTILS_MACROS = ("SHSetStrRet", "ShellObjectCreatorInit", "ShellObjectCreatorIid")
@@ -5836,7 +5846,12 @@ _SHELLUTILS_MACROS = ("SHSetStrRet", "ShellObjectCreatorInit", "ShellObjectCreat
 def _shellutils_uses(texts: list[str]) -> str:
     """`pub use atl_rust::shellutils::{..};` for the shellutils.h names the module uses."""
     names = sorted(
-        {v for k, v in _SHELLUTILS_SHARED.items() if any(re.search(rf"\b{k}\b", t) for t in texts)}
+        {
+            n
+            for k, v in _SHELLUTILS_SHARED.items()
+            if any(re.search(rf"\b{k}\b", t) for t in texts)
+            for n in ((v,) if isinstance(v, str) else v)
+        }
     )
     out = f"pub use atl_rust::shellutils::{{{', '.join(names)}}};\n" if names else ""
     # atl_contract spells `ShellObjectCreator<T>(riid, ppv)` as ShellObjectCreatorIid!, a

@@ -152,6 +152,111 @@ pub unsafe fn SHELL_GetDisplayNameOf<F, P>(psf: *mut F, pidl_child: *const P, fl
     StrRetToStrW(&mut strret as *mut StrRet as *mut _, core::ptr::null(), pp_str)
 }
 
+extern "system" {
+    fn SHBindToParent(
+        pidl: *const core::ffi::c_void,
+        riid: *const core::ffi::c_void,
+        ppv: *mut *mut core::ffi::c_void,
+        ppidl_last: *mut *const core::ffi::c_void,
+    ) -> i32;
+    fn SHParseDisplayName(
+        name: *const u16,
+        pbc: *mut core::ffi::c_void,
+        ppidl: *mut *mut core::ffi::c_void,
+        sfgao_in: u32,
+        psfgao_out: *mut u32,
+    ) -> i32;
+    fn CoTaskMemFree(pv: *mut core::ffi::c_void);
+}
+
+/// `IID_IShellFolder` {000214E6-0000-0000-C000-000000000046}, as GUID bytes.
+static IID_ISHELLFOLDER: [u8; 16] =
+    [0xE6, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46];
+
+/// shellutils.h `SHELL_GetAttributesOf(IShellFolder *psf, LPCITEMIDLIST pidlChild, SFGAOF
+/// query)`: `psf->GetAttributesOf` (IShellFolder slot 9) for the one child, masked to `query`;
+/// 0 when it fails or `psf` is NULL.
+#[inline]
+pub unsafe fn SHELL_GetAttributesOf<F, P>(psf: *mut F, pidl_child: *const P, query: u32) -> u32 {
+    type GetAttributesOf =
+        unsafe extern "system" fn(*mut core::ffi::c_void, u32, *const *const core::ffi::c_void, *mut u32) -> i32;
+    if psf.is_null() {
+        return 0; // E_INVALIDARG
+    }
+    let mut attr = query;
+    let child = pidl_child as *const core::ffi::c_void;
+    let vtbl = *(psf as *const *const GetAttributesOf);
+    let hr = (*vtbl.add(9))(psf as *mut _, 1, &child, &mut attr);
+    if hr >= 0 { attr & query } else { 0 }
+}
+
+/// shellutils.h `SHELL_GetAttributesOfAbsolute(pidl, query)`, which is also the C++
+/// overload `SHELL_GetAttributesOf(PCIDLIST_ABSOLUTE pidl, SFGAOF query)` (Rust has no
+/// overloads, so a two-argument call is spelled with this name).
+#[inline]
+pub unsafe fn SHELL_GetAttributesOfAbsolute<P>(pidl: *const P, query: u32) -> u32 {
+    let mut psf: *mut core::ffi::c_void = core::ptr::null_mut();
+    let mut child: *const core::ffi::c_void = core::ptr::null();
+    let hr = SHBindToParent(
+        pidl as *const _,
+        IID_ISHELLFOLDER.as_ptr() as *const _,
+        &mut psf,
+        &mut child,
+    );
+    if hr < 0 {
+        return 0;
+    }
+    let attrib = SHELL_GetAttributesOf(psf, child, query);
+    crate::com_release(psf);
+    attrib
+}
+
+/// shellutils.h `SHELL_GetAbsolutePidl(psf, pidlChild, ppidl)`: the child's parsing name,
+/// parsed back into an absolute pidl.
+#[inline]
+pub unsafe fn SHELL_GetAbsolutePidl<F, P, Q>(psf: *mut F, pidl_child: *const P, ppidl: *mut *mut Q) -> i32 {
+    const SHGDN_FORPARSING: u32 = 0x8000;
+    let mut path: *mut u16 = core::ptr::null_mut();
+    let mut hr = SHELL_GetDisplayNameOf(psf, pidl_child, SHGDN_FORPARSING, &mut path);
+    if hr >= 0 {
+        hr = SHParseDisplayName(path, core::ptr::null_mut(), ppidl as *mut *mut _, 0, core::ptr::null_mut());
+    }
+    CoTaskMemFree(path as *mut _);
+    hr
+}
+
+/// shellutils.h `ReleaseCComPtrExpectZero(cptr, forceRelease = FALSE)`: detach and release,
+/// warning on the debug channel when references remain (the C++ prints `__FILE__`/`__LINE__`,
+/// which a function cannot see; the count is what matters). With `force`, release until zero.
+pub unsafe fn ReleaseCComPtrExpectZero<T>(cptr: *mut crate::CComPtr<T>) -> u32 {
+    ReleaseCComPtrExpectZeroForce(cptr, false)
+}
+
+/// `ReleaseCComPtrExpectZero(cptr, TRUE)`.
+pub unsafe fn ReleaseCComPtrExpectZeroForce<T>(cptr: *mut crate::CComPtr<T>, force: bool) -> u32 {
+    type Release = unsafe extern "system" fn(*mut core::ffi::c_void) -> u32;
+    let mut r = 0u32;
+    if !(*cptr).p.is_null() {
+        let raw = (*cptr).Detach() as *mut core::ffi::c_void;
+        let release = |p: *mut core::ffi::c_void| (*(*(p as *const *const Release)).add(2))(p);
+        let mut nrc = release(raw) as i32;
+        r = nrc as u32;
+        if nrc > 0 {
+            crate::win::trace(b"WARNING: Unexpected RefCount > 0", nrc as usize);
+        }
+        while nrc > 0 && force {
+            nrc = release(raw) as i32;
+        }
+    }
+    r
+}
+
+/// browseui's CBandSite.h `_ILIsDesktop(pidl)`: NULL, or an empty list (the desktop).
+#[inline]
+pub unsafe fn _ILIsDesktop<P>(pidl: *const P) -> i32 {
+    ILIsEmpty(pidl)
+}
+
 /// shellutils.h `SHELL_ErrorBox(hwndOwner, Error)` (`SHELL_ErrorBoxHelper`): the system's
 /// message for `Error` in a stop box, owned by `hwnd` only while that is visible. C++ defaults
 /// `Error` to `GetLastError()`; a Rust caller passes it.

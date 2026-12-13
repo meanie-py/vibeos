@@ -35,6 +35,7 @@ from . import atl_contract, cpp_templates
 from .cpp_core import c_type_to_rust
 from .cpp_model import (
     ATL_IMPL_METHODS,
+    ATL_WINDOW_STATE_FIELD,
     RUST_UNRAWABLE,
     ClassModel,
     Field,
@@ -83,6 +84,50 @@ def _is_member_fn_ptr(c_type: str, model) -> bool:
 def short(name: str) -> str:
     """A class's short name; ATL's window templates are their CWindow (cpp_model)."""
     return atl_base_alias(name)
+
+
+def needs_atl_window_state(cls: ClassModel) -> bool:
+    """Whether `cls` carries ATL's window-implementation state as data: it derives from the
+    ATL window template itself and either overrides `GetWindowProc` (its own procedure then
+    keeps the state, as CShellBrowser's does) or a body of its own reads that state, which
+    cpp_model.base_path routes to the `__atl_win` field. Every other window keeps none:
+    atl_rust::win routes it by window property and holds nothing of ATL's thunk state."""
+    if atl_template(cls) is None:
+        return False
+    if any(m.name == "GetWindowProc" and not m.static for m in cls.methods):
+        return True
+    return any(f"{ATL_WINDOW_STATE_FIELD}." in (m.lowered or "") for m in cls.methods)
+
+
+_ATL_WINDOW_STATE = """/// ATL's `CWindowImplRoot` / `CWindowImplBaseT` data, for a window class whose own code
+/// reads it (`needs_atl_window_state`): the message being dispatched, the WINSTATE_DESTROYED
+/// bit, and the superclass procedure. atl_rust::win sets `m_pfnSuperWindowProc` before the
+/// class's own procedure first runs, to what ATL's would be (the subclassed window's previous
+/// procedure, else `DefWindowProc`); the other two belong to that procedure alone.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct CWindowImplState {
+    pub m_pCurrentMsg: *const _ATL_MSG,
+    pub m_dwState: DWORD,
+    pub m_pfnSuperWindowProc: WNDPROC,
+}
+/// atlwin.h's `CWindowImplRoot::WINSTATE_DESTROYED`.
+pub const WINSTATE_DESTROYED: DWORD = 0x00000001;
+"""
+
+
+def island_pointer_types(text: str) -> frozenset[str]:
+    """`pub type X = *...;` names, closed over `pub type Y = X;` aliases."""
+    ptrs = set(re.findall(r"^pub type (\w+) = \*", text, re.M))
+    aliases = re.findall(r"^pub type (\w+) = (\w+);", text, re.M)
+    grew = True
+    while grew:
+        grew = False
+        for a, b in aliases:
+            if b in ptrs and a not in ptrs:
+                ptrs.add(a)
+                grew = True
+    return frozenset(ptrs)
 
 
 def atl_template(cls: ClassModel) -> str | None:
@@ -575,6 +620,9 @@ class Hierarchy:
         # ...and those whose fields include a bindgen anonymous union/struct (see
         # island_anon_holders): positional zipping cannot initialize those.
         self.island_anon: frozenset[str] = frozenset()
+        # Type names the island/substrate defines as raw pointers (`LPCWSTR`): a static table
+        # with such a field is not Sync, though its C type spells no `*`.
+        self.island_ptr_types: frozenset[str] = frozenset()
         self.island_enum_consts: dict[str, str] = {}  # island_enum_constants
         self.dep_classes: frozenset[str] = frozenset()
         self.hand_methods: dict[str, set[str]] = {}
@@ -815,10 +863,21 @@ class Hierarchy:
 # ---------------------------------------------------------------------------------------
 
 
+#: Constant names in scope of cpp_classes.rs (the island's and its substrate's `pub const`s),
+#: set while render_classes runs: a parameter spelled like one is a PATTERN matching that
+#: constant, not a binding. browseui's `IRegTreeOptions::ShowHelp(HTREEITEM, DWORD Unknown)`
+#: met ntdll-sys's `pub const Unknown: _MEDIA_TYPE` (E0005, refutable pattern). Only the
+#: rendered classes see it: prompts and synthetic units keep the C++ spelling.
+_PARAM_HAZARDS: frozenset[str] = frozenset()
+
+
 def _params(m: Method, model: ModuleModel) -> list[tuple[str, str]]:
     # `_ident`: certmgr's `CStoreList(StoreType type)` reached its __make/__new wrappers bare.
     return [
-        (_ident(p.name) if p.name else f"a{i}", rust_type(p.c_type, model))
+        (
+            (p.name + "_" if p.name in _PARAM_HAZARDS else _ident(p.name)) if p.name else f"a{i}",
+            rust_type(p.c_type, model),
+        )
         for i, p in enumerate(m.params)
     ]
 
@@ -852,7 +911,21 @@ def drop_generated_statics(text: str, generated: set[str]) -> str:
     return "".join(out) + text[i:]
 
 
-def render_classes(
+def render_classes(*args, **kwargs) -> str:
+    """See `_render_classes`; this sets `_PARAM_HAZARDS` around it."""
+    global _PARAM_HAZARDS
+    island = kwargs.get("island", args[2] if len(args) > 2 else "")
+    substrate = kwargs.get("substrate", args[5] if len(args) > 5 else "")
+    _PARAM_HAZARDS = frozenset(
+        re.findall(r"^pub const ([A-Z]\w*)\s*:", island + "\n" + substrate, re.M)
+    )
+    try:
+        return _render_classes(*args, **kwargs)
+    finally:
+        _PARAM_HAZARDS = frozenset()
+
+
+def _render_classes(
     model: ModuleModel,
     island_structs: frozenset[str] = frozenset(),
     island: str = "",
@@ -881,6 +954,7 @@ def render_classes(
     # read only for struct field names.
     h.island_fields = island_struct_fields(island + "\n" + substrate)
     h.island_anon = island_anon_holders(island + "\n" + substrate)
+    h.island_ptr_types = island_pointer_types(island + "\n" + substrate)
     h.island_enum_consts = island_enum_constants(island + "\n" + substrate)
     h.hand_methods = hand_methods or {}
     # Classes a path dependency owns (`pub use cicero_rust::cicero::cpp_classes::X;`, from
@@ -948,6 +1022,8 @@ def render_classes(
     out += _simple_map_equal_impls("\n".join(out), frozenset(h.by_short))
     if any(c.method("GetWndClassInfo") for c in model.classes.values() if not c.external):
         out.append(_START_WINDOW_PROC)
+    if any(needs_atl_window_state(c) for c in model.classes.values() if not c.external):
+        out.append(_ATL_WINDOW_STATE)
     out.append(_render_globals(model, h))
     out.append(_render_global_init(model, h))
     out.append(_render_island_glue(model, island, hand_names))
@@ -1103,6 +1179,69 @@ _ATL_RUST_PROVIDED = frozenset(
 )
 
 
+# ATL types bindgen lays out uselessly, rendered for real instead of aliased to `ATL_<name>`.
+# CContainedWindow is atl_rust's (subclassing by window property; the island's is the thunk
+# struct with no methods), viewed as the module's CWindow for CWindow's own methods.
+# _ATL_MSG is `MSG` + `bHandled`; bindgen gave it opaque padding where the MSG base is.
+_ATL_ISLAND_REPLACED = {
+    "CContainedWindow": """/// ATL `CContainedWindow` (`CContainedWindowT<CWindow>`): atl_rust's, which subclasses
+/// by window property rather than a thunk. It derefs to this module's CWindow for CWindow's
+/// methods (its `m_hWnd` is that layout's only field, at offset 0).
+#[repr(C)]
+pub struct CContainedWindow(pub atl_rust::win::CContainedWindow);
+const _: () = core::assert!(
+    core::mem::size_of::<CWindow>() == core::mem::size_of::<HWND>()
+        && core::mem::offset_of!(atl_rust::win::CContainedWindow, m_hWnd) == 0
+);
+impl core::ops::Deref for CContainedWindow {
+    type Target = CWindow;
+    fn deref(&self) -> &CWindow { unsafe { &*(self as *const Self as *const CWindow) } }
+}
+impl core::ops::DerefMut for CContainedWindow {
+    fn deref_mut(&mut self) -> &mut CWindow { unsafe { &mut *(self as *mut Self as *mut CWindow) } }
+}
+impl CContainedWindow {
+    /// `CContainedWindowT(LPCTSTR lpszClassName, CMessageMap *pObject, DWORD dwMsgMapID = 0)`.
+    pub fn new<T: atl_rust::win::MessageMap>(class_name: LPCWSTR, object: *mut T, map_id: DWORD) -> Self {
+        CContainedWindow(atl_rust::win::CContainedWindow::new(class_name as *const u16, object, map_id as u32))
+    }
+    pub unsafe fn SubclassWindow(&mut self, hwnd: HWND) -> BOOL {
+        self.0.SubclassWindow(hwnd as _) as BOOL
+    }
+    pub unsafe fn UnsubclassWindow(&mut self, force: BOOL) -> HWND {
+        self.0.UnsubclassWindow(force != 0) as HWND
+    }
+    pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
+        self.0.DefWindowProc(msg as u32, w as usize, l as isize) as LRESULT
+    }
+}""",
+    "_ATL_MSG": """/// atlwin.h `struct _ATL_MSG : public MSG { BOOL bHandled; }`, on the island's MSG.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct _ATL_MSG {
+    pub __base0: MSG,
+    pub bHandled: BOOL,
+}
+const _: () = core::assert!(core::mem::size_of::<_ATL_MSG>() == core::mem::size_of::<ATL__ATL_MSG>());
+impl core::ops::Deref for _ATL_MSG {
+    type Target = MSG;
+    fn deref(&self) -> &MSG { &self.__base0 }
+}
+impl core::ops::DerefMut for _ATL_MSG {
+    fn deref_mut(&mut self) -> &mut MSG { &mut self.__base0 }
+}
+/// `_ATL_MSG(HWND hWnd, UINT uMsg, WPARAM wParamIn, LPARAM lParamIn, BOOL bHandledIn = TRUE)`.
+pub unsafe fn _ATL_MSG__make_0(hwnd: HWND, msg: UINT, w: WPARAM, l: LPARAM) -> _ATL_MSG {
+    let mut m: _ATL_MSG = core::mem::zeroed(); // time = 0, pt = { 0, 0 }
+    m.__base0.hwnd = hwnd;
+    m.__base0.message = msg;
+    m.__base0.wParam = w;
+    m.__base0.lParam = l;
+    m.bHandled = 1;
+    m
+}""",
+}
+
 # C++ namespaces whose types bindgen prefixes and whose members the module names bare.
 _ISLAND_NAMESPACES = ("ATL", "Gdiplus")
 # Never re-exported bare: a const named `Ok` would shadow Result::Ok across the crate.
@@ -1164,6 +1303,8 @@ def _render_island_glue(
     # GDI+'s C++ API lives in `namespace Gdiplus` the same way (`Gdiplus_Status`), and so do
     # its enum constants (`Gdiplus_Unit_UnitPixel`, which the bodies say `UnitPixel`).
     used = _model_words(model)
+    if any(needs_atl_window_state(c) for c in model.classes.values() if not c.external):
+        used |= {"_ATL_MSG"}  # CWindowImplState's m_pCurrentMsg
     aliased: set[str] = set()
     for ns in _ISLAND_NAMESPACES:
         # Not a GENERIC one (`ATL_StrTraitATL<..>`): a bare alias of it is missing arguments.
@@ -1178,7 +1319,14 @@ def _render_island_glue(
                 and name not in aliased
             ):
                 aliased.add(name)
-                lines.append(f"pub type {name} = {ns}_{name};")
+                if ns == "ATL" and name in _ATL_ISLAND_REPLACED:
+                    if "CWindow" not in rendered:
+                        raise CppAppError(
+                            f"ATL {name} is used but the module lays out no CWindow to view it as"
+                        )
+                    lines.append(_ATL_ISLAND_REPLACED[name])
+                else:
+                    lines.append(f"pub type {name} = {ns}_{name};")
         for m in re.finditer(rf"^pub const {ns}_(\w+?)_(\w+): ({ns}_\1) = ", island, re.M):
             name = m.group(2)
             if (
@@ -1265,6 +1413,8 @@ def _render_class(
         # The base's `PROPSHEETPAGE m_psp`, kept where the derived class can write it (acppage
         # sets its title in its constructor); filled by `__psp_init` before the body runs.
         lines.append("    pub m_psp: atl_rust::win::PropSheetPage,")
+    if needs_atl_window_state(cls):
+        lines.append(f"    pub {ATL_WINDOW_STATE_FIELD}: CWindowImplState,")
     for f in cls.fields:
         if f.static:
             continue
@@ -2903,9 +3053,42 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
             "    unsafe fn on_final_message(&mut self, hwnd: atl_rust::win::HWND) "
             f"{{ self.{_handler(cls, 'OnFinalMessage', 1)}(hwnd as _) }}"
         )
+    own_proc = any(m.name == "GetWindowProc" and not m.static for m in cls.methods)
+    if own_proc:
+        # ATL's StartWindowProc asks the virtual GetWindowProc() once and thunks to it with
+        # `this` in the HWND slot; atl_rust asks here and calls it the same way. Before it
+        # runs, the superclass procedure is put where ATL keeps it.
+        lines += [
+            "    unsafe fn get_window_proc(&mut self) -> Option<atl_rust::win::WndProc> {",
+            f"        if self.{ATL_WINDOW_STATE_FIELD}.m_pfnSuperWindowProc.is_none() {{",
+            f"            self.{ATL_WINDOW_STATE_FIELD}.m_pfnSuperWindowProc = "
+            f"core::mem::transmute(atl_rust::win::super_window_proc(self.{base}.m_hWnd as _));",
+            "        }",
+            "        core::mem::transmute(self.GetWindowProc())",
+            "    }",
+        ]
     lines.append("}")
     lines.append(f"impl {n} {{")
     glue_start = len(lines)
+    words = _model_words(model) if own_proc else frozenset()
+    if "ProcessWindowMessage" in words and not cls.method("ProcessWindowMessage"):
+        # BEGIN_MSG_MAP's dispatcher, called BY NAME from the class's own procedure.
+        lines += [
+            "    /// BEGIN_MSG_MAP's `ProcessWindowMessage`, as the class's own procedure calls it.",
+            "    pub unsafe fn ProcessWindowMessage(&mut self, hwnd: HWND, msg: UINT, w: WPARAM, "
+            "l: LPARAM, result: *mut LRESULT, map_id: DWORD) -> BOOL {",
+            "        let mut r: isize = 0;",
+            "        let handled = atl_rust::win::MessageMap::process_window_message(self, hwnd as _, "
+            "msg as u32, w as usize, l as isize, &mut r, map_id as u32);",
+            "        *result = r as LRESULT;",
+            "        handled as BOOL",
+            "    }",
+        ]
+    if "OnFinalMessage" in words and not cls.method("OnFinalMessage"):
+        lines += [
+            "    /// ATL's virtual `OnFinalMessage`, which the class does not override: a no-op.",
+            "    pub unsafe fn OnFinalMessage(&mut self, _hwnd: HWND) {}",
+        ]
     lines.append(
         "    /// ATL `DefWindowProc(uMsg, wParam, lParam)`: the superclass procedure, else the "
         "default."
@@ -4008,7 +4191,18 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
     body = init.strip()
     # A `static` must be Sync, and a raw pointer is not: cabview's const g_Columns holds
     # `const GUID *pkg` (E0277). C's const table is never written, so `static mut` is exact.
-    mut = "" if const and not any("*" in f.c_type for f in fields) else "mut "
+    # A pointer TYPEDEF too: browseui's `static const PREFIX_INFO s_prefixes[]` holds an
+    # `LPCWSTR psz` and rendered as a plain `static` (E0277, `*const u16` is not Sync).
+    mut = (
+        ""
+        if const
+        and not any(
+            "*" in f.c_type
+            or re.sub(r"\b(?:const|volatile)\b", "", f.c_type).strip() in h.island_ptr_types
+            for f in fields
+        )
+        else "mut "
+    )
     if arr:
         items = [v for v in split(body[1:-1]) if v.strip()]
         rendered = [one(v) for v in items]

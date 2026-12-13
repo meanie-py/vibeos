@@ -24,7 +24,8 @@ pub type HWND = *mut c_void;
 pub type WPARAM = usize;
 pub type LPARAM = isize;
 pub type LRESULT = isize;
-type WndProc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
+/// A window procedure, as `WNDPROC` holds it (without the `Option`).
+pub type WndProc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
 type DlgProc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> isize;
 
 const WM_NCCREATE: u32 = 0x0081;
@@ -200,6 +201,14 @@ pub trait MessageMap {
     unsafe fn hwnd_slot(&mut self) -> *mut HWND;
     /// ATL's `OnFinalMessage`, after `WM_NCDESTROY`. A no-op unless the class defines it.
     unsafe fn on_final_message(&mut self, _hwnd: HWND) {}
+    /// ATL's virtual `GetWindowProc()`, for a class that overrides it with a procedure of
+    /// its own (CShellBrowser's `WindowProc`, which lets the menu band translate each message
+    /// first). ATL thunks to it with `this` in the HWND slot, and so does [`window_proc`];
+    /// that procedure then owns the dispatch, `DefWindowProc`, `m_hWnd` and
+    /// `OnFinalMessage`, exactly as ATL's default one would have. `None`: the default.
+    unsafe fn get_window_proc(&mut self) -> Option<WndProc> {
+        None
+    }
 }
 
 /// `DECLARE_WND_CLASS_EX(name, style, bkgnd)` -- the class a `CWindowImpl` registers.
@@ -247,6 +256,9 @@ unsafe extern "system" fn window_proc<T: MessageMap>(
     if this.is_null() {
         return def_window_proc(hwnd, msg, w, l);
     }
+    if let Some(own) = (*this).get_window_proc() {
+        return own_procedure(&User32, this, own, hwnd, msg, w, l);
+    }
     let r = route(this, hwnd, msg, w, l);
     if msg == WM_NCDESTROY {
         RemovePropW(hwnd, PROP_THIS.as_ptr());
@@ -255,6 +267,258 @@ unsafe extern "system" fn window_proc<T: MessageMap>(
         (*this).on_final_message(hwnd);
     }
     r
+}
+
+/// A class's own procedure (`MessageMap::get_window_proc`), called as ATL's thunk calls it:
+/// `this` where the HWND goes. After `WM_NCDESTROY` the window keeps nothing of ours.
+unsafe fn own_procedure<A: WinApi, T>(
+    api: &A,
+    this: *mut T,
+    own: WndProc,
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+) -> LRESULT {
+    let r = own(this as HWND, msg, w, l);
+    if msg == WM_NCDESTROY {
+        api.remove_prop(hwnd, PROP_THIS.as_ptr());
+        api.remove_prop(hwnd, PROP_SUPER.as_ptr());
+    }
+    r
+}
+
+/// ATL's `m_pfnSuperWindowProc` for a window this module routes: the subclassed window's
+/// previous procedure, else `DefWindowProc` (what CWindowImplBaseT's constructor sets).
+pub unsafe fn super_window_proc(hwnd: HWND) -> Option<WndProc> {
+    let sup = GetPropW(hwnd, PROP_SUPER.as_ptr());
+    if sup.is_null() {
+        Some(DefWindowProcW)
+    } else {
+        Some(core::mem::transmute::<*mut c_void, WndProc>(sup))
+    }
+}
+
+/// The user32 calls the routing below makes, behind a trait so that the routing itself is
+/// tested on the host (`tests`) against a fake window manager.
+trait WinApi {
+    unsafe fn get_prop(&self, h: HWND, name: *const u16) -> *mut c_void;
+    unsafe fn set_prop(&self, h: HWND, name: *const u16, v: *mut c_void) -> bool;
+    unsafe fn remove_prop(&self, h: HWND, name: *const u16) -> *mut c_void;
+    unsafe fn get_wndproc(&self, h: HWND) -> isize;
+    unsafe fn set_wndproc(&self, h: HWND, p: isize) -> isize;
+    /// `CallWindowProc(p, ..)`; `None` is `DefWindowProc`.
+    unsafe fn call_proc(&self, p: Option<WndProc>, h: HWND, m: u32, w: WPARAM, l: LPARAM)
+        -> LRESULT;
+    /// `::DefWindowProc` as a GWLP_WNDPROC value.
+    fn def_proc_addr(&self) -> isize;
+    /// The procedure a CContainedWindow installs, as a GWLP_WNDPROC value.
+    fn contained_proc_addr(&self) -> isize;
+}
+
+struct User32;
+impl WinApi for User32 {
+    unsafe fn get_prop(&self, h: HWND, name: *const u16) -> *mut c_void {
+        GetPropW(h, name)
+    }
+    unsafe fn set_prop(&self, h: HWND, name: *const u16, v: *mut c_void) -> bool {
+        SetPropW(h, name, v) != 0
+    }
+    unsafe fn remove_prop(&self, h: HWND, name: *const u16) -> *mut c_void {
+        RemovePropW(h, name)
+    }
+    unsafe fn get_wndproc(&self, h: HWND) -> isize {
+        GetWindowLongPtrW(h, GWLP_WNDPROC)
+    }
+    unsafe fn set_wndproc(&self, h: HWND, p: isize) -> isize {
+        SetWindowLongPtrW(h, GWLP_WNDPROC, p)
+    }
+    unsafe fn call_proc(
+        &self,
+        p: Option<WndProc>,
+        h: HWND,
+        m: u32,
+        w: WPARAM,
+        l: LPARAM,
+    ) -> LRESULT {
+        match p {
+            Some(p) => CallWindowProcW(p, h, m, w, l),
+            None => DefWindowProcW(h, m, w, l),
+        }
+    }
+    fn def_proc_addr(&self) -> isize {
+        DefWindowProcW as usize as isize
+    }
+    fn contained_proc_addr(&self) -> isize {
+        contained_window_proc as usize as isize
+    }
+}
+
+/// L"AtlRustContained": the CContainedWindow that subclassed a window.
+static PROP_CONTAINED: [u16; 17] = utf16("AtlRustContained\0");
+
+type RouteFn = unsafe fn(*mut c_void, HWND, u32, WPARAM, LPARAM, &mut LRESULT, u32) -> bool;
+
+unsafe fn route_to<T: MessageMap>(
+    object: *mut c_void,
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+    result: &mut LRESULT,
+    map_id: u32,
+) -> bool {
+    (*(object as *mut T)).process_window_message(hwnd, msg, w, l, result, map_id)
+}
+
+/// ATL's `CContainedWindow` (`CContainedWindowT<CWindow>`, atlwin.h): a window -- usually a
+/// control the object did not create -- subclassed so that its messages go to the OWNER's
+/// message map, under `m_dwMsgMapID` (an `ALT_MSG_MAP` section; 0 is the main map).
+/// CAddressEditBox routes its combo box and its edit control through one each.
+///
+/// ATL's thunk is again a window property (`L"AtlRustContained"`): the window finds its
+/// `CContainedWindow` from it, so the struct must not move while it is subclassed -- the
+/// same constraint the thunk's embedded `this` puts on the C++ object. A window already
+/// routed by another `CContainedWindow` is refused (SubclassWindow returns false) rather
+/// than chained, since one property cannot hold two. Starts with `m_hWnd` at offset 0, laid
+/// out as ATL's `CWindow` base, so a module may view it as its own CWindow.
+#[repr(C)]
+pub struct CContainedWindow {
+    pub m_hWnd: HWND,
+    pub m_lpszClassName: *const u16,
+    /// The subclassed window's previous procedure. `None` is ATL's `::DefWindowProc`, which
+    /// is also what the comparison in ATL's WM_NCDESTROY path tests for.
+    pub m_pfnSuperWindowProc: Option<WndProc>,
+    pub m_pObject: *mut c_void,
+    route: Option<RouteFn>,
+    pub m_dwMsgMapID: u32,
+}
+
+impl CContainedWindow {
+    /// `CContainedWindowT(LPCTSTR lpszClassName, CMessageMap *pObject, DWORD dwMsgMapID = 0)`.
+    pub fn new<T: MessageMap>(class_name: *const u16, object: *mut T, map_id: u32) -> Self {
+        CContainedWindow {
+            m_hWnd: core::ptr::null_mut(),
+            m_lpszClassName: class_name,
+            m_pfnSuperWindowProc: None,
+            m_pObject: object as *mut c_void,
+            route: Some(route_to::<T>),
+            m_dwMsgMapID: map_id,
+        }
+    }
+
+    /// `BOOL SubclassWindow(HWND hWnd)`.
+    pub unsafe fn SubclassWindow(&mut self, hwnd: HWND) -> bool {
+        contained_subclass(&User32, self, hwnd)
+    }
+
+    /// `HWND UnsubclassWindow(BOOL bForce = FALSE)`.
+    pub unsafe fn UnsubclassWindow(&mut self, force: bool) -> HWND {
+        contained_unsubclass(&User32, self, force)
+    }
+
+    /// `LRESULT DefWindowProc(UINT, WPARAM, LPARAM)`: the superclass procedure.
+    pub unsafe fn DefWindowProc(&mut self, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        User32.call_proc(self.m_pfnSuperWindowProc, self.m_hWnd, msg, w, l)
+    }
+}
+
+unsafe fn contained_subclass<A: WinApi>(api: &A, this: *mut CContainedWindow, hwnd: HWND) -> bool {
+    // ATLASSERT(m_hWnd == NULL): subclassing twice would lose the first window's procedure.
+    if hwnd.is_null() || !(*this).m_hWnd.is_null() {
+        return false;
+    }
+    if !api.get_prop(hwnd, PROP_CONTAINED.as_ptr()).is_null() {
+        return false;
+    }
+    if !api.set_prop(hwnd, PROP_CONTAINED.as_ptr(), this as *mut c_void) {
+        return false;
+    }
+    let old = api.set_wndproc(hwnd, api.contained_proc_addr());
+    if old == 0 {
+        // Not a window (ATL returns FALSE here too); leave nothing of ours on it.
+        api.remove_prop(hwnd, PROP_CONTAINED.as_ptr());
+        return false;
+    }
+    (*this).m_pfnSuperWindowProc = if old == api.def_proc_addr() {
+        None
+    } else {
+        Some(core::mem::transmute::<isize, WndProc>(old))
+    };
+    (*this).m_hWnd = hwnd;
+    true
+}
+
+unsafe fn contained_unsubclass<A: WinApi>(
+    api: &A,
+    this: *mut CContainedWindow,
+    force: bool,
+) -> HWND {
+    let old = (*this).m_hWnd;
+    if old.is_null() {
+        return core::ptr::null_mut(); // ATLASSERT(m_hWnd != NULL)
+    }
+    if !force && api.get_wndproc(old) != api.contained_proc_addr() {
+        return core::ptr::null_mut(); // another procedure subclassed it since
+    }
+    let restore = match (*this).m_pfnSuperWindowProc {
+        Some(p) => p as usize as isize,
+        None => api.def_proc_addr(),
+    };
+    api.set_wndproc(old, restore);
+    api.remove_prop(old, PROP_CONTAINED.as_ptr());
+    (*this).m_pfnSuperWindowProc = None;
+    (*this).m_hWnd = core::ptr::null_mut();
+    old
+}
+
+/// CContainedWindowT::WindowProc, the thunk's target.
+unsafe extern "system" fn contained_window_proc(
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+) -> LRESULT {
+    contained_route(&User32, hwnd, msg, w, l)
+}
+
+unsafe fn contained_route<A: WinApi>(
+    api: &A,
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+) -> LRESULT {
+    let this = api.get_prop(hwnd, PROP_CONTAINED.as_ptr()) as *mut CContainedWindow;
+    // ATL: `if (pThis == NULL || pThis->m_hWnd == NULL || pThis->m_pObject == NULL) return 0;`
+    if this.is_null() || (*this).m_hWnd.is_null() || (*this).m_pObject.is_null() {
+        return 0;
+    }
+    let hwnd = (*this).m_hWnd;
+    let mut result: LRESULT = 0;
+    let handled = match (*this).route {
+        Some(route) => route((*this).m_pObject, hwnd, msg, w, l, &mut result, (*this).m_dwMsgMapID),
+        None => false,
+    };
+    if !handled {
+        if msg == WM_NCDESTROY {
+            let save = api.get_wndproc(hwnd);
+            result = api.call_proc((*this).m_pfnSuperWindowProc, hwnd, msg, w, l);
+            if let Some(sup) = (*this).m_pfnSuperWindowProc {
+                if save == api.get_wndproc(hwnd) {
+                    api.set_wndproc(hwnd, sup as usize as isize);
+                }
+            }
+            (*this).m_hWnd = core::ptr::null_mut();
+        } else {
+            result = api.call_proc((*this).m_pfnSuperWindowProc, hwnd, msg, w, l);
+        }
+    }
+    if msg == WM_NCDESTROY {
+        // The window is going; a property must not outlive it.
+        api.remove_prop(hwnd, PROP_CONTAINED.as_ptr());
+    }
+    result
 }
 
 /// `CWindowImpl::DefWindowProc`: the subclassed window's previous procedure, else the default.
@@ -834,4 +1098,199 @@ pub unsafe fn trace(msg: &[u8], value: usize) {
     }
     buf[n] = b'\n';
     OutputDebugStringA(buf.as_ptr());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    /// A window manager with one procedure and a property list per window, and a log of
+    /// every procedure call that reaches the "superclass".
+    #[derive(Default)]
+    struct Fake {
+        props: RefCell<HashMap<(usize, usize), usize>>,
+        procs: RefCell<HashMap<usize, isize>>,
+        calls: RefCell<Vec<(Option<usize>, usize, u32)>>,
+    }
+    const DEF: isize = 0xdef;
+    const CONTAINED: isize = 0xc0de;
+    impl WinApi for Fake {
+        unsafe fn get_prop(&self, h: HWND, n: *const u16) -> *mut c_void {
+            *self.props.borrow().get(&(h as usize, n as usize)).unwrap_or(&0) as *mut c_void
+        }
+        unsafe fn set_prop(&self, h: HWND, n: *const u16, v: *mut c_void) -> bool {
+            self.props.borrow_mut().insert((h as usize, n as usize), v as usize);
+            true
+        }
+        unsafe fn remove_prop(&self, h: HWND, n: *const u16) -> *mut c_void {
+            self.props.borrow_mut().remove(&(h as usize, n as usize)).unwrap_or(0) as *mut c_void
+        }
+        unsafe fn get_wndproc(&self, h: HWND) -> isize {
+            *self.procs.borrow().get(&(h as usize)).unwrap_or(&0)
+        }
+        unsafe fn set_wndproc(&self, h: HWND, p: isize) -> isize {
+            self.procs.borrow_mut().insert(h as usize, p).unwrap_or(0)
+        }
+        unsafe fn call_proc(&self, p: Option<WndProc>, h: HWND, m: u32, _: WPARAM, _: LPARAM) -> LRESULT {
+            self.calls.borrow_mut().push((p.map(|p| p as usize), h as usize, m));
+            -7
+        }
+        fn def_proc_addr(&self) -> isize {
+            DEF
+        }
+        fn contained_proc_addr(&self) -> isize {
+            CONTAINED
+        }
+    }
+
+    /// An owner whose map handles message 0x100 under map 0 and 0x200 under map 1, and
+    /// records the window and map id it was routed with.
+    struct Owner {
+        hwnd: HWND,
+        seen: Vec<(usize, u32, u32)>,
+    }
+    impl MessageMap for Owner {
+        unsafe fn process_window_message(
+            &mut self,
+            hwnd: HWND,
+            msg: u32,
+            _w: WPARAM,
+            _l: LPARAM,
+            result: &mut LRESULT,
+            map_id: u32,
+        ) -> bool {
+            self.seen.push((hwnd as usize, msg, map_id));
+            if (map_id, msg) == (0, 0x100) || (map_id, msg) == (1, 0x200) {
+                *result = 42;
+                return true;
+            }
+            false
+        }
+        unsafe fn hwnd_slot(&mut self) -> *mut HWND {
+            &mut self.hwnd
+        }
+    }
+
+    unsafe extern "system" fn old_proc(_: HWND, _: u32, _: WPARAM, _: LPARAM) -> LRESULT {
+        0
+    }
+
+    fn setup(map_id: u32) -> (Fake, Box<Owner>, Box<CContainedWindow>, HWND) {
+        let api = Fake::default();
+        let hwnd = 0x1234usize as HWND;
+        api.procs.borrow_mut().insert(hwnd as usize, old_proc as usize as isize);
+        let mut owner = Box::new(Owner { hwnd: core::ptr::null_mut(), seen: Vec::new() });
+        let cw = Box::new(CContainedWindow::new(core::ptr::null(), &mut *owner, map_id));
+        (api, owner, cw, hwnd)
+    }
+
+    #[test]
+    fn subclass_routes_to_the_owner_map_and_falls_back_to_the_old_procedure() {
+        unsafe {
+            let (api, owner, mut cw, hwnd) = setup(0);
+            assert!(contained_subclass(&api, &mut *cw, hwnd));
+            assert_eq!(cw.m_hWnd, hwnd);
+            assert_eq!(api.get_wndproc(hwnd), CONTAINED);
+            // handled by the owner's map: its answer, the superclass never sees it
+            assert_eq!(contained_route(&api, hwnd, 0x100, 0, 0), 42);
+            assert!(api.calls.borrow().is_empty());
+            // not handled: the procedure the window had before
+            assert_eq!(contained_route(&api, hwnd, 0x101, 0, 0), -7);
+            assert_eq!(*api.calls.borrow(), vec![(Some(old_proc as usize), hwnd as usize, 0x101)]);
+            assert_eq!(owner.seen, vec![(hwnd as usize, 0x100, 0), (hwnd as usize, 0x101, 0)]);
+        }
+    }
+
+    #[test]
+    fn the_map_id_selects_the_alt_section() {
+        unsafe {
+            let (api, owner, mut cw, hwnd) = setup(1);
+            assert!(contained_subclass(&api, &mut *cw, hwnd));
+            assert_eq!(contained_route(&api, hwnd, 0x100, 0, 0), -7, "map 0's entry, not 1's");
+            assert_eq!(contained_route(&api, hwnd, 0x200, 0, 0), 42);
+            assert!(owner.seen.iter().all(|&(_, _, id)| id == 1));
+        }
+    }
+
+    #[test]
+    fn a_second_subclass_of_one_window_is_refused_and_twice_on_one_object_too() {
+        unsafe {
+            let (api, mut owner, mut cw, hwnd) = setup(0);
+            assert!(contained_subclass(&api, &mut *cw, hwnd));
+            let mut other = CContainedWindow::new(core::ptr::null(), &mut *owner, 0);
+            assert!(!contained_subclass(&api, &mut other, hwnd));
+            assert!(!contained_subclass(&api, &mut *cw, 0x999usize as HWND));
+        }
+    }
+
+    #[test]
+    fn unsubclass_restores_and_refuses_when_someone_else_subclassed_since() {
+        unsafe {
+            let (api, _owner, mut cw, hwnd) = setup(0);
+            assert!(contained_subclass(&api, &mut *cw, hwnd));
+            api.set_wndproc(hwnd, 0x5555);
+            assert!(contained_unsubclass(&api, &mut *cw, false).is_null());
+            assert_eq!(contained_unsubclass(&api, &mut *cw, true), hwnd);
+            assert_eq!(api.get_wndproc(hwnd), old_proc as usize as isize);
+            assert!(api.get_prop(hwnd, PROP_CONTAINED.as_ptr()).is_null());
+            assert!(cw.m_hWnd.is_null() && cw.m_pfnSuperWindowProc.is_none());
+        }
+    }
+
+    #[test]
+    fn ncdestroy_unhandled_restores_the_old_procedure_and_forgets_the_window() {
+        unsafe {
+            let (api, _owner, mut cw, hwnd) = setup(0);
+            assert!(contained_subclass(&api, &mut *cw, hwnd));
+            assert_eq!(contained_route(&api, hwnd, WM_NCDESTROY, 0, 0), -7);
+            assert_eq!(api.get_wndproc(hwnd), old_proc as usize as isize);
+            assert!(cw.m_hWnd.is_null());
+            assert!(api.get_prop(hwnd, PROP_CONTAINED.as_ptr()).is_null());
+        }
+    }
+
+    #[test]
+    fn a_window_that_had_def_window_proc_keeps_none_as_its_superclass() {
+        unsafe {
+            let (api, _owner, mut cw, hwnd) = setup(0);
+            api.procs.borrow_mut().insert(hwnd as usize, DEF);
+            assert!(contained_subclass(&api, &mut *cw, hwnd));
+            assert!(cw.m_pfnSuperWindowProc.is_none());
+            contained_route(&api, hwnd, 0x101, 0, 0);
+            assert_eq!(api.calls.borrow()[0].0, None, "DefWindowProc");
+            // ATL leaves GWLP_WNDPROC alone at WM_NCDESTROY when the super is DefWindowProc
+            contained_route(&api, hwnd, WM_NCDESTROY, 0, 0);
+            assert_eq!(api.get_wndproc(hwnd), CONTAINED);
+        }
+    }
+
+    thread_local! {
+        static OWN_SEEN: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
+    }
+    unsafe extern "system" fn own(h: HWND, m: u32, _: WPARAM, _: LPARAM) -> LRESULT {
+        OWN_SEEN.with(|s| s.borrow_mut().push((h as usize, m)));
+        9
+    }
+
+    #[test]
+    fn a_class_procedure_gets_this_in_the_hwnd_slot_and_props_go_at_ncdestroy() {
+        unsafe {
+            let api = Fake::default();
+            let hwnd = 0x77usize as HWND;
+            let mut obj = 5u32;
+            let this: *mut u32 = &mut obj;
+            api.set_prop(hwnd, PROP_THIS.as_ptr(), this as *mut c_void);
+            api.set_prop(hwnd, PROP_SUPER.as_ptr(), 1usize as *mut c_void);
+            assert_eq!(own_procedure(&api, this, own, hwnd, 0x100, 0, 0), 9);
+            assert!(!api.get_prop(hwnd, PROP_THIS.as_ptr()).is_null());
+            assert_eq!(own_procedure(&api, this, own, hwnd, WM_NCDESTROY, 0, 0), 9);
+            OWN_SEEN.with(|s| {
+                assert_eq!(*s.borrow(), vec![(this as usize, 0x100), (this as usize, WM_NCDESTROY)])
+            });
+            assert!(api.get_prop(hwnd, PROP_THIS.as_ptr()).is_null());
+            assert!(api.get_prop(hwnd, PROP_SUPER.as_ptr()).is_null());
+        }
+    }
 }
