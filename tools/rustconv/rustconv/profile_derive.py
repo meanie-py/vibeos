@@ -5934,9 +5934,11 @@ def scaffold_crate(
         # CComHeapPtr (the task allocator) and shellutils.h's CCoInit/COleInit: ole32.
         com = any(re.search(r"\b(?:CComHeapPtr|CCoInit|COleInit)\b", t) for t in texts)
         # atlcom.h's connection points (atl_rust::connpt, feature "com"): CFindFolder's body
-        # walks `IConnectionPointImpl<..>::m_vec`, a CComDynamicUnkArray.
+        # walks `IConnectionPointImpl<..>::m_vec`, a CComDynamicUnkArray; CSearchBar and
+        # browseui's bands call AtlAdvise/AtlUnadvise.
         connpt = any(
-            re.search(r"\b(?:IConnectionPointImpl|CComDynamicUnkArray)\b", t) for t in texts
+            re.search(r"\b(?:IConnectionPointImpl|CComDynamicUnkArray|AtlAdvise|AtlUnadvise)\b", t)
+            for t in texts
         )
         com = com or connpt
         # atlpath.h's typedefs: CPath is CPathT<CString>, CPathW CPathT<CStringW> (rapps).
@@ -5998,7 +6000,11 @@ def scaffold_crate(
             "pub use atl_rust::CStringW as CAtlStringW;\n"
             "pub use atl_rust::CStringW as CAtlString;\n"
             + ("pub use atl_rust::CComHeapPtr;\n" if com else "")
-            + ("pub use atl_rust::connpt::CComDynamicUnkArray;\n" if connpt else "")
+            + (
+                "pub use atl_rust::connpt::{AtlAdvise, AtlUnadvise, CComDynamicUnkArray};\n"
+                if connpt
+                else ""
+            )
             + ("pub use atl_rust::bstr::CComBSTR;\n" if bstr else "")
             + ("pub use atl_rust::CComVariant;\n" if variant else "")
             + ("pub use atl_rust::CPath;\npub use atl_rust::CPath as CPathW;\n" if path else "")

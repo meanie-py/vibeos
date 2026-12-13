@@ -17,8 +17,11 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 
 #[allow(clippy::module_inception)]
 pub mod shellfind {
-    pub mod CSearchBar;
-    pub mod CFindFolder;
+    pub mod cpp_classes; // generated: rustconv port cppapp
+    pub mod atlwin_h_h;
+    pub mod shellfind_h_h;
+    pub mod CSearchBar_cpp_h;
+    pub mod CFindFolder_cpp_h;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

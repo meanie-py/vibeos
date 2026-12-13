@@ -1085,6 +1085,27 @@ def test_cpp_module_scaffold_wires_atl_rust(tmp_path):
     )
 
 
+def test_a_module_calling_atladvise_imports_the_connection_point_helpers(tmp_path):
+    """shellfind's CSearchBar calls AtlAdvise (and nothing else from atlcom.h's connection
+    points): `port resolve` found it defined nowhere, because only an IConnectionPointImpl
+    base or a CComDynamicUnkArray brought atl_rust::connpt into the prelude."""
+    root = _cpp_module(tmp_path)
+    _write(
+        _mod(tmp_path) / "helper.cpp",
+        "int helper(void *cp, void *me, unsigned long *c)\n"
+        "{ return AtlAdvise(cp, me, DIID_X, c); }\n",
+    )
+    out = tmp_path / "widget-rust"
+    scaffold_crate(derive(_mod(tmp_path), root), out)
+    prelude = (out / "src/prelude.rs").read_text()
+    assert "pub use atl_rust::connpt::{AtlAdvise, AtlUnadvise, CComDynamicUnkArray};" in prelude
+    # A module with no connection point imports none of it.
+    root = _cpp_module(tmp_path / "plain")
+    out = tmp_path / "plain" / "widget-rust"
+    scaffold_crate(derive(_mod(tmp_path / "plain"), root), out)
+    assert "atl_rust::connpt" not in (out / "src/prelude.rs").read_text()
+
+
 def test_scaffold_refuses_to_clobber(tmp_path):
     root = _basic_module(tmp_path)
     dp = derive(_mod(tmp_path), root)

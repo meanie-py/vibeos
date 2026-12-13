@@ -899,8 +899,16 @@ class Lowerer:
         if m is None:
             return
         params = [p.strip() for p in _split_top_commas(m.group(1))]
+        # Two arguments from ONE macro (shellutils.h's `IID_PPV_ARG(IShellBrowser, &pSB)` is
+        # the `riid, ppv` pair) share its source span; wrapping that span as one argument
+        # made `&(IID_PPV_ARG)(..)`, and the model dropped an argument from every
+        # IUnknown_QueryService in shellfind. ppv_arg_macros spells such a macro out.
+        spans = [_node_span(a, f, lo, hi) for a in inner[1:]]
+        shared = {sp for sp in spans if sp is not None and spans.count(sp) > 1}
         for i, arg in enumerate(inner[1:]):
             if i >= len(params) or not re.search(r"[^&]&$", params[i]):
+                continue
+            if spans[i] in shared:
                 continue
             # A NAMED object only: a materialized temporary (`CStringA(name)` converted in
             # place) or a string literal is an lvalue to clang too, but it is a value in the

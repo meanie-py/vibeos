@@ -2732,7 +2732,7 @@ case "$DRIVER" in
     ;;
   browseui)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-12-13 from dll/win32/browseui/CMakeLists.txt
-    # (27 compiled TU(s), 227 headers in the include closure, 155 switch constant(s)).
+    # (26 compiled TU(s), 227 headers in the include closure, 155 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=1
@@ -2743,7 +2743,7 @@ case "$DRIVER" in
     BLOCKLIST_FUNCS_FROM_CRATE=1
     DRIVER_DIR="${SRC}/dll/win32/browseui"
     LANG_ARGS=( -x c++ -std=gnu++17 )
-    WRAPPER_INC=$'#include <windef.h>\n#include "precomp.h"\n#include <strsafe.h>\n#include <shlwapi.h>\n#include <imm.h> // For IMN_OPENCANDIDATE\n#include <process.h> // _beginthreadex\n#include <commoncontrols.h>\n#include <shlwapi_undoc.h>\n#include <shellapi.h>\n#include <htiframe.h>\n#include <shdocvw_undoc.h>'
+    WRAPPER_INC=$'#include "precomp.h"\n#include <strsafe.h>\n#include <shlwapi.h>\n#include <imm.h> // For IMN_OPENCANDIDATE\n#include <process.h> // _beginthreadex\n#include <commoncontrols.h>\n#include <shlwapi_undoc.h>\n#include <shellapi.h>\n#include <htiframe.h>\n#include <shdocvw_undoc.h>'
     ALLOW_FILES=( --allowlist-file '.*[/\\]browseui_undoc\.h' --allowlist-file '.*[/\\]commctrl\.h'
                   --allowlist-file '.*[/\\]commoncontrols\.h'
                   --allowlist-file '.*[/\\]docobj\.h'
@@ -14643,8 +14643,15 @@ run_arch() {
   # derives Copy over its non-Copy CDialogImplBaseT base -- an island that does not compile.
   # cppapp lays a page out itself (base CWindow; comctl32 copies the PROPSHEETPAGE), so the
   # island's copy has no reader.
+  # atlcom.h's CComEnumImpl<> / CComEnum<> member typedefs: bindgen flattens them to
+  # non-generic aliases over UNBOUND template parameters (`pub type
+  # ATL_CComEnumImpl_enumeratorClass = ATL_CComObject<Base>`), which do not compile. They reach
+  # every C++ island whose module instantiates a connection point (IConnectionPointImpl's
+  # EnumConnections; shellfind, browseui). atl_rust owns the enumerator; nothing names these.
+  # bindgen matches a member typedef by its FLATTENED name (`ATL::CComEnumImpl_enumerator
+  # Class`), so `::` there never matches.
   if printf '%s\n' "${LANG_ARGS[@]-}" | grep -q 'c++'; then
-    EXTRA_BL_ITEMS+=( 'ATL::CPropertyPageImpl.*' )
+    EXTRA_BL_ITEMS+=( 'ATL::CPropertyPageImpl.*' 'ATL::CComEnum(Impl)?_.*' )
   fi
   for _it in "${EXTRA_BL_ITEMS[@]-}"; do [ -n "$_it" ] && ITEM_BL+=( --blocklist-item "$_it" ); done
   local FN_BL=()

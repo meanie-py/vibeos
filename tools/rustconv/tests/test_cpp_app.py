@@ -2222,3 +2222,92 @@ def test_an_island_struct_holding_an_anonymous_union_is_not_zipped_positionally(
         "pub struct tagRECT {\n    pub left: LONG,\n}\n"
     )
     assert cpp_app.island_anon_holders(island) == frozenset({"tagVARIANT", "VARIANT"})
+
+
+def test_a_guid_member_of_a_static_initializer_is_the_headers_value():
+    """shellfind's `g_pidlBrowseDir = { FIELD_OFFSET(..), 0, SPECIAL_BROWSE, CLSID_FindFolder,
+    0 }`: a static initializer cannot read the extern GUID static (E0080), so the member is
+    the value shlguid_undoc.h's DEFINE_GUID gives it."""
+    from rustconv.cpp_model import GlobalVar
+
+    c = ClassModel("SPECIALFINDITEMID", "SPECIALFINDITEMID", "struct", "t.cpp")
+    c.fields = [
+        Field("cb", "WORD"),
+        Field("Type", "BYTE"),
+        Field("Id", "BYTE"),
+        Field("Cls", "CLSID"),
+        Field("Terminator", "WORD"),
+    ]
+    m = ModuleModel()
+    m.classes[c.qualified] = c
+    m.globals = [
+        GlobalVar(
+            "g_pidlBrowseDir",
+            "const SPECIALFINDITEMID",
+            "t.cpp",
+            "{ FIELD_OFFSET(SPECIALFINDITEMID, Terminator), 0, SPECIAL_BROWSE,\n"
+            "  CLSID_FindFolder, 0 }",
+        )
+    ]
+    rs = cpp_app.render_classes(m)
+    assert (
+        "Cls: GUID { Data1: 0xE17D4FC0, Data2: 0x5564, Data3: 0x11D1, "
+        "Data4: [0x83, 0xF2, 0x00, 0xA0, 0xC9, 0x0D, 0xC8, 0x49] }"
+    ) in rs
+    assert "Id: (SPECIAL_BROWSE) as _" in rs
+    # ...and its FIELD_OFFSET is `offset_of!`, not a call of the macro's name (E0423).
+    assert "cb: (core::mem::offset_of!(SPECIALFINDITEMID, Terminator)) as _" in rs
+    # Only a GUID-shaped name that a header defines is folded.
+    assert cpp_app.guid_literal("CLSID_NoSuchThingAnywhere") is None
+    assert cpp_app.guid_literal("SPECIAL_BROWSE") is None
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_a_macro_that_spells_two_reference_arguments_is_left_to_its_expansion(tmp_path):
+    """shellfind's `IUnknown_QueryService(site, SID_SShellBrowser, IID_PPV_ARG(IShellBrowser,
+    &pSB))`: IID_PPV_ARG is the `riid, ppv` PAIR, one source span for two arguments. Wrapped
+    as one REFIID argument it came out `&(IID_PPV_ARG)(..)`, and the model dropped an
+    argument from every such call."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    hdr = tmp_path / "sdk.h"
+    hdr.write_text(
+        "struct GUID { unsigned a; };\n"
+        "struct IUnknown { int x; };\n"
+        "struct IShellBrowser { int y; };\n"
+        "extern const GUID IID_IShellBrowser;\n"
+        "#define SID_SShellBrowser IID_IShellBrowser\n"
+        "#define IID_PPV_ARG(Itype, ppType) IID_##Itype, reinterpret_cast<void**>("
+        "(static_cast<Itype**>(ppType)))\n"
+        "long IUnknown_QueryService(IUnknown *p, const GUID &svc, const GUID &riid, void **ppv);\n"
+    )
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        '#include "sdk.h"\n'
+        "class Bar { public: IUnknown *m_pSite;\n"
+        "  long Get(IShellBrowser **pp) {\n"
+        "    return IUnknown_QueryService(m_pSite, SID_SShellBrowser,\n"
+        "                                 IID_PPV_ARG(IShellBrowser, pp)); }\n"
+        "};\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            ["clang", "--target=i686-w64-mingw32", "-x", "c++", "-fsyntax-only", "-Xclang",
+             "-ast-dump=json", str(src)],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=tmp_path,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    ex.lower_pending()
+    (body,) = [m.lowered for m in ex.model.classes["Bar"].methods if m.name == "Get"]
+    assert "&(IID_PPV_ARG)" not in body
+    assert "&IID_IShellBrowser, (void**)(pp)" in body

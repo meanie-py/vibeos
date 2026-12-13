@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import functools
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -141,6 +142,29 @@ def rust_type(c: str, model: ModuleModel, *, field: bool = False) -> str:
             + t.lstrip("&").removeprefix("mut ").strip()
         )
     return t
+
+
+@functools.cache
+def guid_literal(name: str) -> str | None:
+    """A `DEFINE_GUID` constant's value as a Rust `GUID { .. }` literal, read from the SDK
+    headers; None when no header defines it, or two disagree. A static initializer cannot read
+    an extern GUID static (E0080), so shellfind's `g_pidlBrowseDir = { .., CLSID_FindFolder,
+    0 }` copies the value the header gives, as the C compiler's constant folding did."""
+    if not re.fullmatch(r"(?:CLSID|IID|DIID|GUID|SID|CGID|FMTID|LIBID|CATID)_\w+", name):
+        return None
+    from .port import _guid_values  # port imports this module
+
+    hits = subprocess.run(
+        ["grep", "-rlw", "--include=*.h", name, str(_SDK_INCLUDE)],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.split()
+    values = _guid_values(name, [Path(h) for h in hits])
+    if len(values) != 1:
+        return None
+    d1, d2, d3, d4 = values.pop()
+    return f"GUID {{ Data1: {d1}, Data2: {d2}, Data3: {d3}, Data4: [{d4}] }}"
 
 
 def _init_tree_static(g, model: ModuleModel) -> str | None:
@@ -1848,8 +1872,15 @@ def _c_sizeof(v: str, model: ModuleModel) -> str:
     """C's `sizeof(T)` in a static initializer, as `core::mem::size_of::<T>()`: ucx01000's
     request-size table. A `sizeof(variable)` becomes a type that does not resolve -- a
     compile error naming it, never a silently wrong size."""
-    return _SIZEOF_TYPE_RE.sub(
+    v = _SIZEOF_TYPE_RE.sub(
         lambda m: f"core::mem::size_of::<{rust_type(' '.join(m.group(1).split()), model)}>()", v
+    )
+    # winnt.h's FIELD_OFFSET(T, f) (shellfind's g_pidlBrowseDir.cb): `offset_of!`, which a
+    # static initializer may evaluate. Left as written it is a call of a macro name (E0423).
+    return re.sub(
+        r"\bFIELD_OFFSET\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_][\w.]*)\s*\)",
+        lambda m: f"core::mem::offset_of!({rust_type(m.group(1), model)}, {m.group(2)})",
+        v,
     )
 
 
@@ -3958,6 +3989,11 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
             # the value (`GUID as *const GUID` does not even compile).
             else f"{_ident(f.name)}: core::ptr::addr_of!({_strip_ns(v, model)}) as _"
             if _is_reference(f.c_type)
+            # A GUID member initialized from a DEFINE_GUID constant (shellfind's
+            # g_pidlBrowseDir.Cls = CLSID_FindFolder): the header's value, since a static
+            # cannot read the extern GUID static (E0080).
+            else f"{_ident(f.name)}: {gl}"
+            if (gl := guid_literal(v.strip())) is not None
             else f"{_ident(f.name)}: core::ptr::addr_of!({_strip_ns(a.group(1), model)}) as _"
             if (a := re.fullmatch(r"&\s*(\w+)", v))
             else f"{_ident(f.name)}: ({_c_sizeof(_scalar_text(v), model)}) as _"

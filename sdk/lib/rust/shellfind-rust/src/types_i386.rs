@@ -16845,11 +16845,7 @@ pub struct IShellDetails {
 pub struct IQueryInfo {
     pub lpVtbl: *mut IQueryInfoVtbl,
 }
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IInputObject {
-    pub lpVtbl: *mut IInputObjectVtbl,
-}
+pub use crate::shellfind::cpp_classes::IInputObject; // port cppapp owns it
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IInputObjectSite {
@@ -16875,11 +16871,7 @@ pub struct IACList {
 pub struct IACList2 {
     pub lpVtbl: *mut IACList2Vtbl,
 }
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellFolderViewCB {
-    pub lpVtbl: *mut IShellFolderViewCBVtbl,
-}
+pub use crate::shellfind::cpp_classes::IShellFolderViewCB; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _ITEMSPACING {
@@ -16892,11 +16884,7 @@ pub type ITEMSPACING = _ITEMSPACING;
 unsafe extern "C" {
     pub static IID_IShellFolderView: GUID;
 }
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellFolderView {
-    pub lpVtbl: *mut IShellFolderViewVtbl,
-}
+pub use crate::shellfind::cpp_classes::IShellFolderView; // port cppapp owns it
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IProgressDialog {
@@ -20493,11 +20481,7 @@ pub struct INscTree {
 pub struct INscTree2 {
     pub lpVtbl: *mut INscTree2Vtbl,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IAddressEditBox {
-    pub lpVtbl: *mut IAddressEditBoxVtbl,
-}
+pub use crate::shellfind::cpp_classes::IAddressEditBox; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IBandProxy {
@@ -21490,13 +21474,6 @@ pub struct ATL__Copy {
 pub struct ATL__CopyInterface {
     pub _address: u8,
 }
-pub type ATL_CComEnumImpl_enumeratorClass = ATL_CComObject<Base>;
-pub const ATL_CComEnumImpl_FlagBits_BitCopy: ATL_CComEnumImpl_FlagBits = 0;
-pub const ATL_CComEnumImpl_FlagBits_BitOwn: ATL_CComEnumImpl_FlagBits = 0;
-pub type ATL_CComEnumImpl_FlagBits = i32;
-pub type ATL_CComEnum__CComEnum = u8;
-pub type ATL_CComEnum__CComEnumBase = u8;
-pub type ATL_CComEnum__ComMapClass = ATL_CComEnum__CComEnum;
 #[repr(C)]
 #[derive(Debug)]
 pub struct ATL_CComDynamicUnkArray {
@@ -25746,11 +25723,7 @@ pub struct tagLOCATIONITEM {
     pub szPath: [WCHAR; 1usize],
 }
 pub type LOCATIONITEM = tagLOCATIONITEM;
-#[repr(C)]
-#[derive(Debug)]
-pub struct ScopedFreeLocationItems {
-    pub m_ptr: *mut LOCATIONITEM,
-}
+pub use crate::shellfind::cpp_classes::ScopedFreeLocationItems; // port cppapp owns it
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct SearchStart {
@@ -25759,43 +25732,9 @@ pub struct SearchStart {
     pub szQuery: [WCHAR; 260usize],
     pub SearchHidden: BOOL,
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CFindFolder {
-    pub _base: ATL_CWindowImpl<ATL_CWindow>,
-    pub _base_1: u8,
-    pub _base_2: ATL_CComObjectRootEx,
-    pub _base_3: IShellFolder2,
-    pub _base_4: IPersistFolder2,
-    pub _base_5: IShellFolderViewCB,
-    pub _base_6: IItemNameLimits,
-    pub _base_7: ATL_IConnectionPointContainerImpl,
-    pub _base_8: __BindgenOpaqueArray<[u32; 3usize]>,
-    pub m_pidl: LPITEMIDLIST,
-    pub m_pisfInner: ATL_CComPtr<IShellFolder2>,
-    pub m_pSfDesktop: ATL_CComPtr<IShellFolder2>,
-    pub m_shellFolderView: ATL_CComPtr<IShellFolderView>,
-    pub m_shellBrowser: ATL_CComPtr<IShellBrowser>,
-    pub m_hStopEvent: HANDLE,
-    pub m_SearchId: UINT,
-}
+pub use crate::shellfind::cpp_classes::CFindFolder; // port cppapp owns it
 pub type CFindFolder__CreatorClass = ATL_CComCreator2;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct CSearchBar {
-    pub _base: u8,
-    pub _base_1: ATL_CComObjectRootEx,
-    pub _base_2: IDeskBand,
-    pub _base_3: IObjectWithSite,
-    pub _base_4: IInputObject,
-    pub _base_5: IPersistStream,
-    pub _base_6: IDispatch,
-    pub _base_7: ATL_CDialogImpl<ATL_CWindow>,
-    pub m_pSite: ATL_CComPtr<IUnknown>,
-    pub m_AddressEditBox: ATL_CComPtr<IAddressEditBox>,
-    pub m_RealItemIndex: INT_PTR,
-    pub m_bVisible: BOOL,
-}
+pub use crate::shellfind::cpp_classes::CSearchBar; // port cppapp owns it
 pub const CSearchBar_IDD: CSearchBar__bindgen_ty_1 = 1000;
 pub type CSearchBar__bindgen_ty_1 = ::core::ffi::c_uint;
 pub type CSearchBar__CreatorClass = ATL_CComCreator2;
@@ -34762,16 +34701,7 @@ pub struct IQueryInfoVtbl {
     pub GetInfoTip: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryInfo, dwFlags: DWORD, lppTips: *mut *mut WCHAR, ) -> HRESULT, >,
     pub GetInfoFlags: ::core::option::Option< unsafe extern "system" fn(This: *mut IQueryInfo, lpFlags: *mut DWORD) -> HRESULT, >,
 }
-#[repr(C, packed)]
-#[derive(Copy, Clone)]
-pub struct IInputObjectVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IInputObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> ULONG>,
-    pub UIActivateIO: ::core::option::Option< unsafe extern "system" fn( This: *mut IInputObject, bActivating: BOOL, lpMsg: LPMSG, ) -> HRESULT, >,
-    pub HasFocusIO: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> HRESULT>,
-    pub TranslateAcceleratorIO: ::core::option::Option< unsafe extern "system" fn(This: *mut IInputObject, lpMsg: LPMSG) -> HRESULT, >,
-}
+pub use crate::shellfind::cpp_classes::IInputObjectVtbl; // port cppapp owns it
 #[repr(C, packed)]
 #[derive(Copy, Clone)]
 pub struct IInputObjectSiteVtbl {
@@ -34816,49 +34746,8 @@ pub struct IACList2Vtbl {
     pub SetOptions: ::core::option::Option< unsafe extern "system" fn(This: *mut IACList2, dwFlag: DWORD) -> HRESULT, >,
     pub GetOptions: ::core::option::Option< unsafe extern "system" fn(This: *mut IACList2, pdwFlag: *mut DWORD) -> HRESULT, >,
 }
-#[repr(C, packed)]
-#[derive(Copy, Clone)]
-pub struct IShellFolderViewCBVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderViewCB, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderViewCB) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderViewCB) -> ULONG>,
-    pub MessageSFVCB: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderViewCB, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, ) -> HRESULT, >,
-}
-#[repr(C, packed)]
-#[derive(Copy, Clone)]
-pub struct IShellFolderViewVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> ULONG>,
-    pub Rearrange: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, lParamSort: LPARAM) -> HRESULT, >,
-    pub GetArrangeParam: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, plParamSort: *mut LPARAM, ) -> HRESULT, >,
-    pub ArrangeGrid: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> HRESULT>,
-    pub AutoArrange: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> HRESULT>,
-    pub GetAutoArrange: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> HRESULT>,
-    pub AddObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
-    pub GetObjectW: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, ppidl: *mut PITEMID_CHILD, uItem: UINT, ) -> HRESULT, >,
-    pub RemoveObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
-    pub GetObjectCount: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, puCount: *mut UINT) -> HRESULT, >,
-    pub SetObjectCount: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, uCount: UINT, dwFlags: UINT, ) -> HRESULT, >,
-    pub UpdateObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidlOld: PITEMID_CHILD, pidlNew: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
-    pub RefreshObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
-    pub SetRedraw: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, bRedraw: BOOL) -> HRESULT, >,
-    pub GetSelectedCount: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, puSelected: *mut UINT) -> HRESULT, >,
-    pub GetSelectedObjects: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pppidl: *mut *mut PCUITEMID_CHILD, puItems: *mut UINT, ) -> HRESULT, >,
-    pub IsDropOnSource: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pDropTarget: *mut IDropTarget, ) -> HRESULT, >,
-    pub GetDragPoint: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, ppt: *mut POINT) -> HRESULT, >,
-    pub GetDropPoint: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, ppt: *mut POINT) -> HRESULT, >,
-    pub MoveIcons: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pDataObject: *mut IDataObject, ) -> HRESULT, >,
-    pub SetItemPos: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidl: PCUITEMID_CHILD, ppt: *mut POINT, ) -> HRESULT, >,
-    pub IsBkDropTarget: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pDropTarget: *mut IDropTarget, ) -> HRESULT, >,
-    pub SetClipboard: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, bMove: BOOL) -> HRESULT, >,
-    pub SetPoints: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pDataObject: *mut IDataObject, ) -> HRESULT, >,
-    pub GetItemSpacing: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pSpacing: *mut ITEMSPACING, ) -> HRESULT, >,
-    pub SetCallback: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pNewCB: *mut IShellFolderViewCB, ppOldCB: *mut *mut IShellFolderViewCB, ) -> HRESULT, >,
-    pub Select: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, dwFlags: UINT) -> HRESULT, >,
-    pub QuerySupport: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pdwSupport: *mut UINT) -> HRESULT, >,
-    pub SetAutomationObject: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pdisp: *mut IDispatch) -> HRESULT, >,
-}
+pub use crate::shellfind::cpp_classes::IShellFolderViewCBVtbl; // port cppapp owns it
+pub use crate::shellfind::cpp_classes::IShellFolderViewVtbl; // port cppapp owns it
 #[repr(C, packed)]
 #[derive(Copy, Clone)]
 pub struct IProgressDialogVtbl {
@@ -35034,18 +34923,7 @@ pub struct INscTree2Vtbl {
     pub RightPaneNavigationFinished: ::core::option::Option< unsafe extern "system" fn(This: *mut INscTree2, paramC: ::core::ffi::c_long) -> HRESULT, >,
     pub CreateTree2: ::core::option::Option< unsafe extern "system" fn( This: *mut INscTree2, paramC: ::core::ffi::c_long, param10: ::core::ffi::c_long, param14: ::core::ffi::c_long, param18: ::core::ffi::c_long, ) -> HRESULT, >,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IAddressEditBoxVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressEditBox, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IAddressEditBox) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IAddressEditBox) -> ULONG>,
-    pub Init: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressEditBox, comboboxEx: HWND, editControl: HWND, param14: ::core::ffi::c_long, param18: *mut IUnknown, ) -> HRESULT, >,
-    pub SetCurrentDir: ::core::option::Option< unsafe extern "system" fn(This: *mut IAddressEditBox, pszPath: PCWSTR) -> HRESULT, >,
-    pub ParseNow: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressEditBox, paramC: ::core::ffi::c_long, ) -> HRESULT, >,
-    pub Execute: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressEditBox, paramC: ::core::ffi::c_long, ) -> HRESULT, >,
-    pub Save: ::core::option::Option< unsafe extern "system" fn( This: *mut IAddressEditBox, paramC: ::core::ffi::c_long, ) -> HRESULT, >,
-}
+pub use crate::shellfind::cpp_classes::IAddressEditBoxVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IBandProxyVtbl {
@@ -53584,44 +53462,6 @@ impl IQueryInfo {
         }
     }
 }
-impl IInputObject {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IInputObject::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IInputObject::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IInputObject::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn UIActivateIO(&mut self, bActivating: BOOL, lpMsg: LPMSG) -> HRESULT {
-        match (*self.lpVtbl).UIActivateIO {
-            Some(f) => f(self, bActivating, lpMsg),
-            None => panic!("IInputObject::UIActivateIO: null vtable slot"),
-        }
-    }
-    pub unsafe fn HasFocusIO(&mut self) -> HRESULT {
-        match (*self.lpVtbl).HasFocusIO {
-            Some(f) => f(self),
-            None => panic!("IInputObject::HasFocusIO: null vtable slot"),
-        }
-    }
-    pub unsafe fn TranslateAcceleratorIO(&mut self, lpMsg: LPMSG) -> HRESULT {
-        match (*self.lpVtbl).TranslateAcceleratorIO {
-            Some(f) => f(self, lpMsg),
-            None => panic!("IInputObject::TranslateAcceleratorIO: null vtable slot"),
-        }
-    }
-}
 impl IInputObjectSite {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -53773,220 +53613,6 @@ impl IACList2 {
         match (*self.lpVtbl).GetOptions {
             Some(f) => f(self, pdwFlag),
             None => panic!("IACList2::GetOptions: null vtable slot"),
-        }
-    }
-}
-impl IShellFolderViewCB {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IShellFolderViewCB::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IShellFolderViewCB::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IShellFolderViewCB::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn MessageSFVCB(&mut self, uMsg: UINT, wParam: WPARAM, lParam: LPARAM) -> HRESULT {
-        match (*self.lpVtbl).MessageSFVCB {
-            Some(f) => f(self, uMsg, wParam, lParam),
-            None => panic!("IShellFolderViewCB::MessageSFVCB: null vtable slot"),
-        }
-    }
-}
-impl IShellFolderView {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IShellFolderView::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IShellFolderView::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IShellFolderView::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Rearrange(&mut self, lParamSort: LPARAM) -> HRESULT {
-        match (*self.lpVtbl).Rearrange {
-            Some(f) => f(self, lParamSort),
-            None => panic!("IShellFolderView::Rearrange: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetArrangeParam(&mut self, plParamSort: *mut LPARAM) -> HRESULT {
-        match (*self.lpVtbl).GetArrangeParam {
-            Some(f) => f(self, plParamSort),
-            None => panic!("IShellFolderView::GetArrangeParam: null vtable slot"),
-        }
-    }
-    pub unsafe fn ArrangeGrid(&mut self) -> HRESULT {
-        match (*self.lpVtbl).ArrangeGrid {
-            Some(f) => f(self),
-            None => panic!("IShellFolderView::ArrangeGrid: null vtable slot"),
-        }
-    }
-    pub unsafe fn AutoArrange(&mut self) -> HRESULT {
-        match (*self.lpVtbl).AutoArrange {
-            Some(f) => f(self),
-            None => panic!("IShellFolderView::AutoArrange: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetAutoArrange(&mut self) -> HRESULT {
-        match (*self.lpVtbl).GetAutoArrange {
-            Some(f) => f(self),
-            None => panic!("IShellFolderView::GetAutoArrange: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddObject(&mut self, pidl: PITEMID_CHILD, puItem: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).AddObject {
-            Some(f) => f(self, pidl, puItem),
-            None => panic!("IShellFolderView::AddObject: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetObjectW(&mut self, ppidl: *mut PITEMID_CHILD, uItem: UINT) -> HRESULT {
-        match (*self.lpVtbl).GetObjectW {
-            Some(f) => f(self, ppidl, uItem),
-            None => panic!("IShellFolderView::GetObjectW: null vtable slot"),
-        }
-    }
-    pub unsafe fn RemoveObject(&mut self, pidl: PITEMID_CHILD, puItem: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).RemoveObject {
-            Some(f) => f(self, pidl, puItem),
-            None => panic!("IShellFolderView::RemoveObject: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetObjectCount(&mut self, puCount: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).GetObjectCount {
-            Some(f) => f(self, puCount),
-            None => panic!("IShellFolderView::GetObjectCount: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetObjectCount(&mut self, uCount: UINT, dwFlags: UINT) -> HRESULT {
-        match (*self.lpVtbl).SetObjectCount {
-            Some(f) => f(self, uCount, dwFlags),
-            None => panic!("IShellFolderView::SetObjectCount: null vtable slot"),
-        }
-    }
-    pub unsafe fn UpdateObject(&mut self, pidlOld: PITEMID_CHILD, pidlNew: PITEMID_CHILD, puItem: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).UpdateObject {
-            Some(f) => f(self, pidlOld, pidlNew, puItem),
-            None => panic!("IShellFolderView::UpdateObject: null vtable slot"),
-        }
-    }
-    pub unsafe fn RefreshObject(&mut self, pidl: PITEMID_CHILD, puItem: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).RefreshObject {
-            Some(f) => f(self, pidl, puItem),
-            None => panic!("IShellFolderView::RefreshObject: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetRedraw(&mut self, bRedraw: BOOL) -> HRESULT {
-        match (*self.lpVtbl).SetRedraw {
-            Some(f) => f(self, bRedraw),
-            None => panic!("IShellFolderView::SetRedraw: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetSelectedCount(&mut self, puSelected: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).GetSelectedCount {
-            Some(f) => f(self, puSelected),
-            None => panic!("IShellFolderView::GetSelectedCount: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetSelectedObjects(&mut self, pppidl: *mut *mut PCUITEMID_CHILD, puItems: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).GetSelectedObjects {
-            Some(f) => f(self, pppidl, puItems),
-            None => panic!("IShellFolderView::GetSelectedObjects: null vtable slot"),
-        }
-    }
-    pub unsafe fn IsDropOnSource(&mut self, pDropTarget: *mut IDropTarget) -> HRESULT {
-        match (*self.lpVtbl).IsDropOnSource {
-            Some(f) => f(self, pDropTarget),
-            None => panic!("IShellFolderView::IsDropOnSource: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetDragPoint(&mut self, ppt: *mut POINT) -> HRESULT {
-        match (*self.lpVtbl).GetDragPoint {
-            Some(f) => f(self, ppt),
-            None => panic!("IShellFolderView::GetDragPoint: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetDropPoint(&mut self, ppt: *mut POINT) -> HRESULT {
-        match (*self.lpVtbl).GetDropPoint {
-            Some(f) => f(self, ppt),
-            None => panic!("IShellFolderView::GetDropPoint: null vtable slot"),
-        }
-    }
-    pub unsafe fn MoveIcons(&mut self, pDataObject: *mut IDataObject) -> HRESULT {
-        match (*self.lpVtbl).MoveIcons {
-            Some(f) => f(self, pDataObject),
-            None => panic!("IShellFolderView::MoveIcons: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetItemPos(&mut self, pidl: PCUITEMID_CHILD, ppt: *mut POINT) -> HRESULT {
-        match (*self.lpVtbl).SetItemPos {
-            Some(f) => f(self, pidl, ppt),
-            None => panic!("IShellFolderView::SetItemPos: null vtable slot"),
-        }
-    }
-    pub unsafe fn IsBkDropTarget(&mut self, pDropTarget: *mut IDropTarget) -> HRESULT {
-        match (*self.lpVtbl).IsBkDropTarget {
-            Some(f) => f(self, pDropTarget),
-            None => panic!("IShellFolderView::IsBkDropTarget: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetClipboard(&mut self, bMove: BOOL) -> HRESULT {
-        match (*self.lpVtbl).SetClipboard {
-            Some(f) => f(self, bMove),
-            None => panic!("IShellFolderView::SetClipboard: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetPoints(&mut self, pDataObject: *mut IDataObject) -> HRESULT {
-        match (*self.lpVtbl).SetPoints {
-            Some(f) => f(self, pDataObject),
-            None => panic!("IShellFolderView::SetPoints: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetItemSpacing(&mut self, pSpacing: *mut ITEMSPACING) -> HRESULT {
-        match (*self.lpVtbl).GetItemSpacing {
-            Some(f) => f(self, pSpacing),
-            None => panic!("IShellFolderView::GetItemSpacing: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetCallback(&mut self, pNewCB: *mut IShellFolderViewCB, ppOldCB: *mut *mut IShellFolderViewCB) -> HRESULT {
-        match (*self.lpVtbl).SetCallback {
-            Some(f) => f(self, pNewCB, ppOldCB),
-            None => panic!("IShellFolderView::SetCallback: null vtable slot"),
-        }
-    }
-    pub unsafe fn Select(&mut self, dwFlags: UINT) -> HRESULT {
-        match (*self.lpVtbl).Select {
-            Some(f) => f(self, dwFlags),
-            None => panic!("IShellFolderView::Select: null vtable slot"),
-        }
-    }
-    pub unsafe fn QuerySupport(&mut self, pdwSupport: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).QuerySupport {
-            Some(f) => f(self, pdwSupport),
-            None => panic!("IShellFolderView::QuerySupport: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetAutomationObject(&mut self, pdisp: *mut IDispatch) -> HRESULT {
-        match (*self.lpVtbl).SetAutomationObject {
-            Some(f) => f(self, pdisp),
-            None => panic!("IShellFolderView::SetAutomationObject: null vtable slot"),
         }
     }
 }
@@ -54679,56 +54305,6 @@ impl INscTree2 {
         match (*self.lpVtbl).CreateTree2 {
             Some(f) => f(self, paramC, param10, param14, param18),
             None => panic!("INscTree2::CreateTree2: null vtable slot"),
-        }
-    }
-}
-impl IAddressEditBox {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IAddressEditBox::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IAddressEditBox::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IAddressEditBox::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Init(&mut self, comboboxEx: HWND, editControl: HWND, param14: ::core::ffi::c_long, param18: *mut IUnknown) -> HRESULT {
-        match (*self.lpVtbl).Init {
-            Some(f) => f(self, comboboxEx, editControl, param14, param18),
-            None => panic!("IAddressEditBox::Init: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetCurrentDir(&mut self, pszPath: PCWSTR) -> HRESULT {
-        match (*self.lpVtbl).SetCurrentDir {
-            Some(f) => f(self, pszPath),
-            None => panic!("IAddressEditBox::SetCurrentDir: null vtable slot"),
-        }
-    }
-    pub unsafe fn ParseNow(&mut self, paramC: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).ParseNow {
-            Some(f) => f(self, paramC),
-            None => panic!("IAddressEditBox::ParseNow: null vtable slot"),
-        }
-    }
-    pub unsafe fn Execute(&mut self, paramC: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).Execute {
-            Some(f) => f(self, paramC),
-            None => panic!("IAddressEditBox::Execute: null vtable slot"),
-        }
-    }
-    pub unsafe fn Save(&mut self, paramC: ::core::ffi::c_long) -> HRESULT {
-        match (*self.lpVtbl).Save {
-            Some(f) => f(self, paramC),
-            None => panic!("IAddressEditBox::Save: null vtable slot"),
         }
     }
 }
