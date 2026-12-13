@@ -1,0 +1,23 @@
+# vdmprobe — does DOS or 16-bit Windows code run at all, natively and under WoW64?
+#   VIBEOS_PAYLOAD=vdmprobe ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload vdmprobe
+# A measurement, not a test: it records CreateProcess's answer for a DOS .COM, an MZ-only DOS
+# .EXE and an NE 16-bit exe (with a .bat as the control) from a 64-bit process and from a
+# 32-bit one under WoW64. Written for x64-primary-plan.md's "what retiring the i386 kernel loses".
+name: vdmprobe
+description: CreateProcess of DOS and 16-bit programs, natively and under WoW64
+arches: [amd64]
+
+build_hint: "tools/payloads/vdmprobe/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/vdmprobe/vdmprobe-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/vdmprobe.exe
+  - src: tools/payloads/vdmprobe/vdmprobe-{arch}.exe
+    build_arch: i386
+    dest: bin/vdmprobe32.exe
+
+test:
+  launch_marker: "[VDMPROBE] done"
+  launch_drain_secs: 400

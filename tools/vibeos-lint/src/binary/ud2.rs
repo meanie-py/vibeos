@@ -5,6 +5,12 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+/// What decides this module's per-binary findings (`BinaryContext::memo`).
+fn memo_identity() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| crate::binary::rule_identity(&[("binary/ud2.rs", include_bytes!("ud2.rs"))]))
+}
+
 const EXPECTED_UD2: &[&str] = &[
     "unwrap_unchecked",
     "unreachable_unchecked",
@@ -336,7 +342,16 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             let (bins, corpus) = find_rust_binaries(ctx, &nm)?;
             let all: Vec<Result<Vec<Value>, String>> = bins
                 .par_iter()
-                .map(|p| scan_one(ctx, &obj, p, arch))
+                .map(|p| {
+                    let params = json!({"path": p, "tool": obj, "arch": arch});
+                    ctx.memo("scan_ud2", memo_identity(), &params, || {
+                        Ok(json!(scan_one(ctx, &obj, p, arch)?))
+                    })
+                    .and_then(|v| {
+                        serde_json::from_value::<Vec<Value>>(v)
+                            .map_err(|e| format!("findings cache for scan_ud2: {e}"))
+                    })
+                })
                 .collect();
             let mut bad = Vec::new();
             let mut known = Vec::new();

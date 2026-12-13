@@ -7,6 +7,30 @@ use std::sync::OnceLock;
 const PE_SUFFIXES: &[&str] = &[".sys", ".dll", ".exe", ".drv", ".cpl", ".ocx"];
 const SELF_SUFFIXES: &[&str] = &[".sys", ".dll", ".exe", ".drv"];
 
+/// What decides this module's per-binary findings (`BinaryContext::memo`).
+fn memo_identity() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| {
+        crate::binary::rule_identity(&[("binary/simple.rs", include_bytes!("simple.rs"))])
+    })
+}
+
+/// One binary's raw (module, symbol) findings for `rule`, memoized by content.
+fn memo_pairs(
+    ctx: &BinaryContext,
+    rule: &str,
+    pe: &Path,
+    f: impl FnOnce() -> Result<Vec<(String, String)>, String>,
+) -> Result<Vec<(String, String)>, String> {
+    let v = ctx.memo(
+        rule,
+        memo_identity(),
+        &serde_json::json!({ "path": pe }),
+        || Ok(serde_json::json!(f()?)),
+    )?;
+    serde_json::from_value(v).map_err(|e| format!("findings cache for {rule}: {e}"))
+}
+
 fn re(slot: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     slot.get_or_init(|| Regex::new(pattern).expect("valid scanner regex"))
 }
@@ -157,7 +181,9 @@ pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut hits = Vec::new();
     let mut scanned = 0usize;
     for pe in paths.iter().filter(|p| p.is_file()) {
-        hits.extend(self_recursive_pe(ctx, pe)?);
+        hits.extend(memo_pairs(ctx, "scan_self_recursive", pe, || {
+            self_recursive_pe(ctx, pe)
+        })?);
         scanned += 1;
     }
     if scanned == 0 {
@@ -376,7 +402,9 @@ pub fn export_thunks(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut hits = Vec::new();
     let mut scanned = 0;
     for pe in paths.iter().filter(|p| p.is_file()) {
-        hits.extend(scan_export_pe(ctx, pe)?);
+        hits.extend(memo_pairs(ctx, "scan_export_thunks", pe, || {
+            scan_export_pe(ctx, pe)
+        })?);
         scanned += 1;
     }
     if scanned == 0 {
