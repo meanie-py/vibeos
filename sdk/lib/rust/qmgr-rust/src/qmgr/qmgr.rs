@@ -119,7 +119,7 @@ unsafe extern "system" fn BackgroundCopyManager_EnumJobs(
     flags: DWORD,
     ppEnum: *mut *mut IEnumBackgroundCopyJobs,
 ) -> HRESULT {
-    TRACE!("(0x{:x} {:p})\n", flags, ppEnum);
+    TRACE!("(0x%lx %p)\n", flags, ppEnum);
     return enum_copy_job_create(core::ptr::addr_of_mut!(globalMgr), ppEnum);
 }
 unsafe extern "system" fn BackgroundCopyManager_GetErrorDescription(

@@ -647,7 +647,7 @@ unsafe extern "system" fn audio_IAudioMediaStream_SendEndOfStream(iface: *mut IA
 unsafe extern "system" fn audio_IAudioMediaStream_GetFormat(iface: *mut IAudioMediaStream, format: *mut WAVEFORMATEX) -> HRESULT {
     let mut stream: *mut audio_stream = impl_from_IAudioMediaStream(iface);
 
-    TRACE!("stream {:p}, format {:p}.\n", stream, format);
+    TRACE!("stream %p, format %p.\n", stream, format);
 
     if format.is_null() {
         return E_POINTER;
