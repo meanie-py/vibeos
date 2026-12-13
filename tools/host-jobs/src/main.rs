@@ -1195,6 +1195,11 @@ fn run() -> io::Result<i32> {
         ));
     }
     let kind = settle_kind(kind, &args);
+    // The off switch for cargo cell edge tickets: the edge runs unbrokered, as before them,
+    // and its children take tickets of their own. No reconfigure needed.
+    if kind == "edge" && env::var("VIBEOS_EDGE_TICKETS").as_deref() == Ok("0") {
+        return Ok(code(Command::new(&args[0]).args(&args[1..]).status()?));
+    }
     cached |= Path::new(&args[0])
         .file_name()
         .is_some_and(|n| n == "sccache" || n == "ccache");

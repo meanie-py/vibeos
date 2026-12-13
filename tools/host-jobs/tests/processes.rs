@@ -1393,3 +1393,21 @@ fn edges_saturating_every_slot_finish_with_children_on_their_grant() {
         .unwrap();
     assert!(most <= 2, "{most} edges ran at once on 2 slots: {spans:?}");
 }
+
+/// VIBEOS_EDGE_TICKETS=0: an edge runs its command directly, and a child takes its own ticket.
+#[test]
+fn the_edge_off_switch_runs_the_edge_unbrokered() {
+    let f = Fixture::new();
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let status = f
+        .command()
+        .env("VIBEOS_EDGE_TICKETS", "0")
+        .args(["--kind", "edge", "--", "sh", "-c"])
+        .arg(format!("{broker} --kind compile -- true"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    assert!(!log.contains("\"kind\":\"edge\""), "{log}");
+    assert_eq!(log.matches("\"kind\":\"compile\"").count(), 1, "{log}");
+}
