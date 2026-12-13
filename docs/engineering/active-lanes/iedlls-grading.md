@@ -13,7 +13,7 @@ trace comparisons): `~/vibeos-rust-staging/iedlls-grades/` (`runs.txt` is the in
 State: DONE for the brief. Both modules flipped; at tip 904e391c9db all three arches built,
 smoke x3 green, and graded Rust == C 5/5 against both C variants, failing assertions identical
 line-for-line (i386/amd64 43 lines, arm64 34). Full `check` 20261212-211244-N0dCj0 (WARN:
-manifests not judgeable without this tree's build), `check-tooling` see the table below.
+manifests not judgeable without this tree's build), `check-tooling` 20261213-003355-qZwlCq OK.
 Next: OWED list at the bottom; no paid work pending. Not landed (coordinator lands).
 
 - Payloads: `tools/payloads/ieframewinetest` (Rust; suites ieframe + shdocvw),
