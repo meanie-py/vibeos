@@ -278,7 +278,13 @@ def _render_one(i, b: _Bound, model, params_of, rust_type, is_virtual) -> str:
         # the callee still pops) is the one to export, behind LLVM's no-mangle prefix,
         # since Rust's own decoration would count `__ret`.
         deco = re.search(r"@(\d+)$", b.mangled)
-        if has_this:
+        if b.method is not None and b.method.variadic:
+            # A `...` member is cdecl with `this` pushed first (Itanium i386; clang's
+            # `define void @_ZN8CHString6FormatEPKtz(ptr %this, ptr %0, ...)`), never thiscall:
+            # a thiscall shim would read `this` from ECX, which the caller never set.
+            # The variadic tail is not reachable from stable Rust; the caller pops it.
+            abi, name = "C", itanium_key(e.target)
+        elif has_this:
             abi, name = "thiscall", itanium_key(e.target)
         elif deco:
             abi, name = "stdcall", "\\u{1}_" + itanium_key(b.mangled) + f"@{deco.group(1)}"

@@ -234,3 +234,21 @@ def test_a_conversion_operator_returns_the_type_it_is_named_for():
         is_virtual=lambda cls, x: False,
     )
     assert "(this: *mut CHString) -> *const u16 { (*this).op_to_const_unsigned_short() }" in out
+
+
+def test_a_variadic_member_is_cdecl_on_i386():
+    m = _model()
+    m.classes["CHString"].methods.append(
+        Method("Format", "method", [Param("lpszFormat", "LPCWSTR")], "void", body=("c", 0, 1),
+               rust_name="Format__1", mangled="_ZN8CHString6FormatEPKtz", variadic=True),
+    )  # fmt: skip
+    spec = "@ cdecl -arch=i386 ?Format@CHString@@QAAXPBGZZ() _ZN8CHString6FormatEPKtz\n"
+    out = ce.render(
+        m,
+        ce.parse_spec(spec),
+        params_of=lambda x: [(p.name, "LPCWSTR") for p in x.params],
+        rust_type=lambda c: c,
+        is_virtual=lambda cls, x: False,
+    )
+    assert "thiscall" not in out
+    assert 'extern "C" fn __cxx_export_0(this: *mut CHString, lpszFormat: LPCWSTR)' in out
