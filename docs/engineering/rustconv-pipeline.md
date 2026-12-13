@@ -1293,6 +1293,27 @@ lowers a C++ reference type macro (`REFIID` = `const IID &`) to a pointer alias;
 skips a hand-banked function the cache cannot replay on the C++ path too (it used to refuse,
 one function per run).
 
+framedyn (2026-12-13, $0.09) is the first module whose EXPORTS are C++ members: 80 spec rows
+like `?Left@CHString@@QBE?AV1@H@Z ... _ZNK8CHString4LeftEi`. `cpp_exports.py` binds each row's
+Itanium target to the member whose clang `mangledName` matches (a missing one is refused) and
+emits a `#[export_name]` shim per arch over the Rust method. The ABI is the one clang compiled,
+not the spec's label (framedyn calls the static `__stdcall Release` "thiscall"):
+- **i386:** a non-static member is `extern "thiscall"`; a `...` member is cdecl with `this`
+  pushed; a static `@N` member is stdcall, exported as `\u{1}_<sym>@N`, because Rust's own
+  decoration would count the result pointer.
+- **sret:** a by-value class return is an sret pointer passed BEFORE `this`, and the shim
+  writes the result through it.
+- **arm64:** takes sret in x8, so it needs a naked trampoline.
+- **References:** cross the shim as raw pointers.
+- **Overloaded operators** are named like any overload (`op_assign__N`). One shared
+  `op_assign` gave the synthetic TU seven C functions of one name, and the stitch lost one.
+- **Constant globals:** a global whose constructor only stores literals (`afxNullData`)
+  renders as a `static` initializer instead of needing a `__cxx_global_init`, which a DLL
+  with a C `DllMain` has no place to call.
+
+No C++ exception crosses Rust (panic=abort). Its `throw` sites become `RaiseException`, with
+a DIVERGENCE comment.
+
 ## `body-audit`: did a pre-seal body keep its C's calls? (2026-09-26)
 
 Call sealing makes a dropped call fail at translation time; crates translated before it
