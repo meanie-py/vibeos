@@ -239,8 +239,15 @@ def _render_one(i, b: _Bound, model, params_of, rust_type, is_virtual) -> str:
             "in registers by size class, which cpp_exports does not lay out yet"
         )
     ret_rust = "" if ret_c in ("void", "") else rust_type(ret_c)
-    args = ", ".join(n for n, _ in params)
+    # A C++ reference is a pointer at the ABI. A Rust `&T` in an extern signature needs a
+    # lifetime it cannot name (E0106), so the shim takes and returns raw pointers and
+    # reborrows for the method, which keeps its own reference types.
+    args = ", ".join(_reborrow(n, t) for n, t in params)
+    params = [(n, _as_pointer(t)) for n, t in params]
     body_call = call.replace("__ARGS__", args)
+    if ret_rust.startswith("&"):
+        ret_rust = _as_pointer(ret_rust)
+        body_call = f"{body_call} as {ret_rust}"
     decl = []
     if sret:
         decl.append(f"__ret: *mut {sret_ty}")
@@ -301,6 +308,21 @@ def _render_one(i, b: _Bound, model, params_of, rust_type, is_virtual) -> str:
                 f'"b {{f}}", f = sym {slug}__impl)\n}}'
             )
     return "\n".join(lines)
+
+
+def _as_pointer(t: str) -> str:
+    """`&T` / `&'a T` / `&mut T` -> `*const T` / `*mut T`; anything else unchanged."""
+    m = re.fullmatch(r"&\s*(?:'\w+\s+)?(mut\s+)?(.+)", t.strip())
+    if m is None:
+        return t
+    return f"*{'mut' if m.group(1) else 'const'} {m.group(2).strip()}"
+
+
+def _reborrow(name: str, t: str) -> str:
+    m = re.fullmatch(r"&\s*(?:'\w+\s+)?(mut\s+)?.+", t.strip())
+    if m is None:
+        return name
+    return f"&mut *{name}" if m.group(1) else f"&*{name}"
 
 
 def _split_params(text: str) -> list[str]:

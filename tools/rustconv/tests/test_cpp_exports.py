@@ -193,3 +193,27 @@ def test_the_convention_is_the_members_not_the_specs_label() -> None:
     out = _render(_model(), spec)
     assert '#[export_name = "\\u{1}__ZN8CHString7ReleaseEP12CHStringData@4"]' in out
     assert 'pub unsafe extern "stdcall" fn __cxx_export_0(pData: *mut CHStringData)' in out
+
+
+def test_references_cross_the_export_as_pointers():
+    """`const CHString & operator+=(const CHString &)`: a Rust `&T` in an extern signature
+    is E0106 (no lifetime to name); the shim takes and returns pointers and reborrows."""
+    m = _model()
+    m.classes["CHString"].methods.append(
+        Method("operator+=", "operator", [Param("string", "const CHString &")],
+               "const CHString &", body=("c", 0, 1), rust_name="op_add_assign__3",
+               mangled="_ZN8CHStringpLERKS_"),
+    )  # fmt: skip
+    spec = "@ thiscall -arch=i386 ??YCHString@@QAEABV0@ABV0@@Z(ptr) _ZN8CHStringpLERKS_\n"
+    out = ce.render(
+        m,
+        ce.parse_spec(spec),
+        params_of=lambda x: [(p.name, "&CHString") for p in x.params],
+        rust_type=lambda c: "&CHString",
+        is_virtual=lambda cls, x: False,
+    )
+    assert (
+        'pub unsafe extern "thiscall" fn __cxx_export_0(this: *mut CHString, '
+        "string: *const CHString) -> *const CHString "
+        "{ (*this).op_add_assign__3(&*string) as *const CHString }"
+    ) in out

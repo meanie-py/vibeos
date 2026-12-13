@@ -8,7 +8,8 @@ def test_a_definition_returning_a_reference_is_a_definition():
     inventory missed all eleven, so `port translate --skip-fn` silently skipped none and they
     were bought."""
     text = (
-        "const CHString & CHString__op_assign__0(CHString *this_, char ch)\n{\n    return *this_;\n}\n"
+        "const CHString & CHString__op_assign__0(CHString *this_, char ch)\n"
+        "{\n    return *this_;\n}\n"
         "CHString& CHString__op_add_assign__1(CHString *this_, WCHAR ch) { return *this_; }\n"
         "BOOL Plain(void) { return a & b(c); }\n"
     )
