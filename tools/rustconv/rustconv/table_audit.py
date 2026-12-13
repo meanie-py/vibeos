@@ -31,8 +31,20 @@ _DEFINED_RE = re.compile(r"\bdefined\s*\(?\s*([A-Za-z_]\w*)\s*\)?")
 
 
 _ARCH_MACROS = frozenset(
-    {"__i386__", "_M_IX86", "_X86_", "__x86_64__", "_M_AMD64", "_AMD64_", "_WIN64",
-     "__aarch64__", "_M_ARM64", "_ARM64_", "__arm__", "_M_ARM"}
+    {
+        "__i386__",
+        "_M_IX86",
+        "_X86_",
+        "__x86_64__",
+        "_M_AMD64",
+        "_AMD64_",
+        "_WIN64",
+        "__aarch64__",
+        "_M_ARM64",
+        "_ARM64_",
+        "__arm__",
+        "_M_ARM",
+    }
 )
 
 

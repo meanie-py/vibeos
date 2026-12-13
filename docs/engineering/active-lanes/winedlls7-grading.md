@@ -12,15 +12,30 @@ origin/master was merged (dd1a43c189f), and `fix_silent_unimpl.py` ran over the 
   mscoree 3/3 (run 20261212-040614-bDsbFr vs -041536-IpzJ2f) and atl 3/3 (-042508-xFM4On vs
   -043525-pIxKqv). Records: staging `winedlls7-grades/runs-1212/`.
 - **Fusion after the merge:** master's `fusionwinetest` now ships fex's Rust fusion too, and its
-  `fusion` subtest crashes on i386 (c0000005, EIP on the stack, run 20261212-044950-wYoPO2).
-  asmname 1025/0, asmenum 14/0 (1 skip) and asmcache 2/1 are as before. To place the crash:
-  `fusionwinetestc` (C fusion, shipping mscoree) and `fusionmscoreec` (C mscoree, shipping
-  fusion; this branch's old mscoree oracle, renamed in the merge) are queued on i386
-  (`after.sh`). If the crash follows the Rust fusion, it is fex's and not mscoree's.
-- **Next:** read `runs.txt`. If amd64/arm64 plain builds and smokes are green, and the i386 C
-  halves and the plain i386 build + smoke are done (the first i386 plain build hit
-  BUILD_TIMEOUT at 2132/2157 because the host was starved of CPU), run full `check` and
-  `check-tooling` with no build running.
+  `fusion` subtest crashes on i386 (c0000005, EIP 0x12f0e1 on the stack, run
+  20261212-044950-wYoPO2). **The crash follows the Rust fusion, not mscoree:** `fusionmscoreec`
+  (C mscoree, same Rust fusion, run 20261212-154254-D859Kq) crashes at the same EIP, and all 4
+  subtests are identical between the two (asmname 1025/0, asmenum 14/0 with 1 skip, asmcache
+  2/1, fusion crashed). fex's lane owns it. `fusionwinetestc` (C fusion) hit BUILD_TIMEOUT on
+  the starved host and has not run.
+- **Plain build + smoke on the merged tip (cc1625b113c), all 3 arches:** i386 WARN (run
+  20261212-155348-L5k2La), arm64 WARN (20261212-095106-rhkg2N), amd64 WARN
+  (20261212-211341-cBNw28; the build took 316m on the starved host). WARN is only the
+  warm-build note.
+- **Full `check` on that tip** (20261212-211608-1Aq00l) found 24 new findings in 11 rules.
+  Fixed in 38d8808da0e: six real translation bugs (mscoree parse_override_entry's inverted
+  `!_strnicmp`; uia `uia_condition_clone` with every ConditionType label lowered to `1`;
+  uia `!ref_ == 0` in uia_element_array_Release; two uia `goto exit` that fell through into
+  a memcpy; combase stub_manager_delete's dead page-fault handler, now a real
+  `page_fault_catch`). Three rule false positives fixed in the rules (pack_drift's
+  arch-conditional twins, shadowed_c_define's `#ifndef` defaults, cmake_linked_modules'
+  EXCLUDE_FROM_ALL targets). Two cross-crate const pairs were baselined. The 11 rules re-ran
+  green (20261212-231016-Ef7Ep6). The uia ConditionType bug was in the "clean" crates all
+  along: `port check` only began counting unreachable arms with master's ef6cfa2d503.
+- **OWED:** rebuild + smoke + re-grade the mscoree change in 38d8808da0e (override parsing,
+  not on the boot path); mscoree/atl post-merge re-grade on amd64/arm64 (5h builds);
+  `fusionwinetestc` (C fusion) never ran; fex's Rust fusion `fusion` subtest crash (fex's
+  lane); combase/uia grading needs the COM-split decision (merge-decisions row 9).
 
 ### Before the merge (2026-12-10): full grading on all 3 arches
 
