@@ -798,3 +798,16 @@ def test_the_implementing_crate_exports_each_creator_unmangled():
     )
     with pytest.raises(cpp_app.CppAppError, match="not a COM class"):
         cpp_app.render_classes(_model(), frozenset(), _ISLAND, exported_creators=("CY",))
+
+
+def test_an_aggregatable_object_map_class_is_created_by_the_aggregating_creator():
+    """browseui's CCommonBrowser: OBJECT_ENTRY + DECLARE_AGGREGATABLE is CComAggObject's
+    creator; the plain one would refuse every outer unknown."""
+    rs = cpp_app.render_classes(
+        _model({"DECLARE_REGISTRY_RESOURCEID": "IDR_X", "DECLARE_AGGREGATABLE": "CX"}),
+        frozenset(),
+        _ISLAND,
+    )
+    assert "CX__UpdateRegistry_thunk, atl_rust::dll::agg_creator::<CX>)," in rs
+    assert "impl atl_rust::dll::Aggregatable for CX {" in rs
+    assert "impl atl_rust::dll::CoClass for CX {" in rs

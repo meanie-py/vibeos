@@ -787,6 +787,9 @@ EXTERNAL_CLASSES = {
     # ReactOS's RAII wait cursor: its ctor/dtor swap the cursor, so it must be modeled, not
     # stubbed. Its static members are DECLSPEC_SELECTANY zero/NULL.
     "CWaitCursor": "sdk/include/reactos/ui/CWaitCursor.h",
+    # shellutils.h's IObjectWithSite implementation (browseui's CRegTreeOptions derives it):
+    # a site pointer and a virtual destructor that releases it.
+    "CObjectWithSiteBase": "sdk/include/reactos/shellutils.h",
     # atlimage.h: mspaint calls CImage's STATIC GetImporterFilterString/
     # GetExporterFilterString (GDI+ codec lists); only what is reached is translated.
     "CImage": "sdk/lib/atl/atlimage.h",

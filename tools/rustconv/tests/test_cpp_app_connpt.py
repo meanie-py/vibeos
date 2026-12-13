@@ -255,3 +255,30 @@ def test_a_qualified_base_member_through_implicit_this_keeps_only_the_path():
     )
     assert cpp_lower.drop_base_qualifiers("ATL::CWindow::this_->m_hWnd") == "this_->m_hWnd"
     assert cpp_lower.drop_base_qualifiers("CFoo::Bar(this_->x)") == "CFoo::Bar(this_->x)"
+
+
+def test_a_char_literal_constant_static_is_folded_not_refused():
+    """browseui's ITBARSTATE::SIG, a FOURCC spelled with char literals and shifts."""
+    v = "('R' << 0) | ('O' << 8) | ('S' << 16) | (('i' ^ 't' ^ 'b') << 24)"
+    assert cpp_app._fold_int_constant(v) == 0x7F534F52
+    assert cpp_app._fold_int_constant("0x10u | 1") == 17
+    assert cpp_app._fold_int_constant("FOO | 1") is None
+    assert cpp_app._fold_int_constant("sizeof(X)") is None
+
+
+def test_an_i_named_template_implementing_its_interface_is_a_class_not_an_interface():
+    """browseui's IProfferServiceImpl<T> : IProfferService defines the slots (no `virtual`
+    spelled); taken for an interface, its implementations vanished."""
+    island = _UNK_ISLAND.replace("IFooVtbl", "IProfferServiceVtbl").replace(
+        "This: *mut IFoo", "This: *mut IProfferService"
+    )
+    c = ClassModel(
+        "IProfferServiceImpl_X", "IProfferServiceImpl_X", "class", "n.h", polymorphic=True
+    )
+    c.bases = [Base("IProfferService", "public")]
+    c.methods = [Method("Bar", "method", [], "HRESULT", body=("n.h", 0, 1), lowered="{}")]
+    _assign_names(c)
+    m = ModuleModel()
+    m.classes[c.qualified] = c
+    h = cpp_app.Hierarchy(m, cpp_app.parse_com_vtbls(island))
+    assert "IProfferServiceImpl_X" in h.by_short and not h.module_ifaces

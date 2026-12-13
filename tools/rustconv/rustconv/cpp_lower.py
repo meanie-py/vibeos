@@ -377,6 +377,20 @@ class Lowerer:
         self.ctor_index = {}  # (class short, ctorType qualType) -> N
         self._span: tuple[str, int, int] = ("", 0, 0)
 
+    def _qualified_base_path(self, n: dict, this_class: str) -> str:
+        """The path for a member written `Base<..>::m_vec` through an implicit `this`: the
+        qualifier names the base (CFindFolder's `IConnectionPointImpl<CFindFolder, &DIID_X>
+        ::m_vec`, one of nine bases, eight of them outside the module). "" when unqualified."""
+        f, lo, hi = self._span
+        b = _tok(n.get("range", {}).get("begin", {}), f, lo, hi)
+        e = _tok(n.get("range", {}).get("end", {}), f, lo, hi)
+        if b is None or e is None or e[0] <= b[0]:
+            return ""
+        m = re.search(r"(\w+)\s*(?:<[^;{}()]*>)?\s*::\s*$", cdp_text(f, b[0], e[0]))
+        if m is None or m.group(1) == this_class.split("::")[-1]:
+            return ""
+        return self.base_path(this_class.split("::")[-1], m.group(1))
+
     def _token_text(self, loc: dict) -> str | None:
         f, lo, hi = self._span
         t = _tok(loc, f, lo, hi)
@@ -512,7 +526,8 @@ class Lowerer:
                 path = (
                     ""
                     if name in ATL_IMPL_METHODS
-                    else self.base_path(this_class.split("::")[-1], "\0external")
+                    else self._qualified_base_path(n, this_class)
+                    or self.base_path(this_class.split("::")[-1], "\0external")
                 )
                 put(n["range"]["end"], 0, "this_->" + path, name)
             return

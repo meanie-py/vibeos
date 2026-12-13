@@ -384,6 +384,15 @@ def _module_interface_slots(
     base = short(cls.bases[0].name)
     if base not in com or any(not f.static for f in cls.fields) or not cls.methods:
         return None
+    # A method with a BODY named like a slot of the base implements it (an override need not
+    # say `virtual`): browseui's `template<class T> class IProfferServiceImpl :
+    # IProfferService` defines ProfferService/RevokeService, and taken for an interface it
+    # left CShellBrowser's IProfferService slots with no implementation.
+    if any(
+        m.body is not None and not m.static and m.name in {sl.name for sl in com[base]}
+        for m in cls.methods
+    ):
+        return None
     # A virtual declared without PURE and defined nowhere is abstract all the same: portcls's
     # interfaces.hpp writes `STDMETHOD_(NTSTATUS, Work)(THIS);` in IKsWorkSink and
     # TerminatePacket in IIrpStream's macro without it, and C++ accepts that because no
@@ -2163,6 +2172,9 @@ def _render_com_object_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel) -
     release = f"(*p).{fr[0].rust_name}(); " if fr else ""
     if cls.name in object_map_classes(model):
         coclass = _render_coclass_glue(cls, model)
+        if "DECLARE_AGGREGATABLE" in cls.atl_declares:
+            # browseui's CCommonBrowser: OBJECT_ENTRY's creator is then CComAggObject's.
+            coclass += _aggregatable_impl(n, ctor, "", root, construct)
     elif any(_template_name(b.name) == "CComCoClass" for b in cls.bases):
         # A CComCoClass in no object map is still created through its `_CreatorClass`:
         # shellbars' RSHELL_CBandSite_CreateInstance calls it directly (lower_creator_class).
@@ -2433,7 +2445,9 @@ def _render_coclass_glue(cls: ClassModel, model: ModuleModel) -> list[str]:
     (or the class's own static), and the `extern "system"` thunk the map entry holds."""
     n = cls.name
     for d in _UNPORTED_DECLARES:
-        if d in cls.atl_declares:
+        # DECLARE_AGGREGATABLE is (atl_rust::dll::agg_creator); _aggregated_map_owners
+        # still refuses the other aggregating forms.
+        if d in cls.atl_declares and d != "DECLARE_AGGREGATABLE":
             raise CppAppError(f"{cls.qualified}: {d} is not ported (atl_rust::dll)")
     # No DECLARE_NOT_AGGREGATABLE is still not aggregatable HERE: ReactOS's atlcom.h has
     # CComCoClass's `DECLARE_AGGREGATABLE(T)` commented out ("This should be here, but
@@ -3431,6 +3445,9 @@ def _static_member_init(
         if cast is not None and " ".join(cast.split()) != " ".join(f.c_type.split()):
             lit = f"({lit} as {rust_type(cast, model)})"  # `(BYTE)-1` is 0xFF in any field
         return f"{lit} as {ty}"
+    folded = _fold_int_constant(v)
+    if folded is not None:
+        return f"({folded:#x}i64) as {ty}"
     # A named constant (`static const USHORT SmTimerEventId = SM_NO_EVENT;`, smengine.h): the
     # name, cast. If neither the island nor the module's ported macros define it, that is a
     # compile error naming it -- never a silently zeroed static.
@@ -3464,6 +3481,30 @@ def _static_member_init(
         f"{cls.qualified}::{f.name} = {v}: a static member initializer this cannot render "
         "(cpp_app._static_member_init); extend it rather than leave the static zeroed"
     )
+
+
+_CHAR_LIT = re.compile(r"'(\\?.)'")
+
+
+def _fold_int_constant(v: str) -> int | None:
+    """An integer constant expression of literals (char literals too) and integer operators,
+    folded as C does in `int`: internettoolbar.h's `ITBARSTATE::SIG = ('R' << 0) | ('O' << 8)
+    | ('S' << 16) | (('i' ^ 't' ^ 'b') << 24)`. None for anything else (names, casts, calls):
+    those are not this function's to guess."""
+    esc = {"\\n": 10, "\\t": 9, "\\0": 0, "\\\\": 92, "\\'": 39}
+    text = _CHAR_LIT.sub(lambda m: str(esc.get(m.group(1), ord(m.group(1)[-1]))), v)
+    text = re.sub(r"\b(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\b", r"\1", text)
+    if not re.fullmatch(r"[\s0-9a-fA-FxX()|^&~+\-*<>]+", text) or re.search(
+        r"[a-fA-F]", re.sub(r"0[xX][0-9A-Fa-f]+", "", text)
+    ):
+        return None
+    try:
+        val = eval(compile(text, "<const>", "eval"), {"__builtins__": {}}, {})
+    except (SyntaxError, TypeError, ValueError):
+        return None
+    if not isinstance(val, int) or not -(2**63) <= val < 2**64:
+        return None
+    return val
 
 
 def _brace_items(text: str) -> list[str]:
@@ -3725,7 +3766,11 @@ def atl_module_static(g, model: ModuleModel) -> str | None:
     def creator_of(cls: str) -> str:
         if cls in model.extern_classes:
             return f"{cls}__extern_creator"
-        return f"{cls}__central_creator" if cls in central else f"atl_rust::dll::creator::<{cls}>"
+        if cls in central:
+            return f"{cls}__central_creator"
+        if "DECLARE_AGGREGATABLE" in by_name[cls].atl_declares:
+            return f"atl_rust::dll::agg_creator::<{cls}>"
+        return f"atl_rust::dll::creator::<{cls}>"
 
     missing = [c for _, c in entries if c not in by_name and c not in model.extern_classes]
     if missing:
