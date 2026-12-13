@@ -6,13 +6,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut xmldoc_bsc: bsc = unsafe {
+static mut xmldoc_bsc: bsc =
     bsc {
         IBindStatusCallback_iface: IBindStatusCallback {
             lpVtbl: &raw const bsc_vtbl,
         },
-    }
-};
+    };
 
 #[repr(C)]
 #[allow(non_camel_case_types)]

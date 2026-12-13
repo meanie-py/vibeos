@@ -11,7 +11,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut fw_manager_cf: hnetcfg_cf = unsafe {
+static mut fw_manager_cf: hnetcfg_cf =
     hnetcfg_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const hnetcfg_cf_vtbl,
@@ -19,10 +19,9 @@ static mut fw_manager_cf: hnetcfg_cf = unsafe {
         pfnCreateInstance: Some(
             NetFwMgr_create as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut fw_app_cf: hnetcfg_cf = unsafe {
+static mut fw_app_cf: hnetcfg_cf =
     hnetcfg_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const hnetcfg_cf_vtbl,
@@ -31,10 +30,9 @@ static mut fw_app_cf: hnetcfg_cf = unsafe {
             NetFwAuthorizedApplication_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut fw_openport_cf: hnetcfg_cf = unsafe {
+static mut fw_openport_cf: hnetcfg_cf =
     hnetcfg_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const hnetcfg_cf_vtbl,
@@ -42,10 +40,9 @@ static mut fw_openport_cf: hnetcfg_cf = unsafe {
         pfnCreateInstance: Some(
             NetFwOpenPort_create as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut fw_policy2_cf: hnetcfg_cf = unsafe {
+static mut fw_policy2_cf: hnetcfg_cf =
     hnetcfg_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const hnetcfg_cf_vtbl,
@@ -54,10 +51,9 @@ static mut fw_policy2_cf: hnetcfg_cf = unsafe {
             NetFwPolicy2_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut fw_rule_cf: hnetcfg_cf = unsafe {
+static mut fw_rule_cf: hnetcfg_cf =
     hnetcfg_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const hnetcfg_cf_vtbl,
@@ -66,10 +62,9 @@ static mut fw_rule_cf: hnetcfg_cf = unsafe {
             NetFwRule_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut upnpnat_cf: hnetcfg_cf = unsafe {
+static mut upnpnat_cf: hnetcfg_cf =
     hnetcfg_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const hnetcfg_cf_vtbl,
@@ -78,8 +73,7 @@ static mut upnpnat_cf: hnetcfg_cf = unsafe {
             IUPnPNAT_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 pub struct hnetcfg_cf {

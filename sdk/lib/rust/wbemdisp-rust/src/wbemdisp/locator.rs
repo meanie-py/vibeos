@@ -161,7 +161,7 @@ static mut wbemdisp_typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as 
 static mut wbemdisp_typeinfo: [*mut ITypeInfo; 7] =
     [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 7];
 
-static mut wbemdisp_tid_id: [*const IID; 7] = unsafe {
+static mut wbemdisp_tid_id: [*const IID; 7] =
     [
         &raw const IID_ISWbemLocator,
         &raw const IID_ISWbemObject,
@@ -170,8 +170,7 @@ static mut wbemdisp_tid_id: [*const IID; 7] = unsafe {
         &raw const IID_ISWbemPropertySet,
         &raw const IID_ISWbemServices,
         &raw const IID_ISWbemSecurity,
-    ]
-};
+    ];
 
 pub const DISPID_BASE: u32 = 0x1800000;
 pub const DISPID_BASE_METHOD: u32 = 0x1000000;

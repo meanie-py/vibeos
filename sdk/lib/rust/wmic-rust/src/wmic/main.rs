@@ -260,7 +260,7 @@ static mut win32_processorW: [WCHAR; 16] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut alias_map: [C2RustUnnamed_18; 7] = unsafe {
+static mut alias_map: [C2RustUnnamed_18; 7] =
     [
         C2RustUnnamed_18 {
             alias: &raw const biosW as *const WCHAR,
@@ -290,8 +290,7 @@ static mut alias_map: [C2RustUnnamed_18; 7] = unsafe {
             alias: &raw const processW as *const WCHAR,
             class: &raw const win32_processW as *const WCHAR,
         },
-    ]
-};
+    ];
 
 // #define COBJMACROS: preprocessor flag, no Rust declaration needed.
 // WINE_DEFAULT_DEBUG_CHANNEL(wmic): function-like macro that defines the debug channel; omitted.

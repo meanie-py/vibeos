@@ -2733,7 +2733,7 @@ pub unsafe extern "C" fn wined3d_vk_blitter_create(next: *mut *mut wined3d_blitt
     *next = blitter;
 }
 
-static mut vk_blitter_ops: wined3d_blitter_ops = unsafe {
+static mut vk_blitter_ops: wined3d_blitter_ops =
     wined3d_blitter_ops {
         blitter_destroy: Some(
             vk_blitter_destroy
@@ -2774,10 +2774,9 @@ static mut vk_blitter_ops: wined3d_blitter_ops = unsafe {
                     *const wined3d_format,
                 ) -> DWORD,
         ),
-    }
-};
+    };
 
-static mut wined3d_texture_vk_ops: wined3d_texture_ops = unsafe {
+static mut wined3d_texture_vk_ops: wined3d_texture_ops =
     wined3d_texture_ops {
         texture_prepare_location: Some(
             wined3d_texture_vk_prepare_location
@@ -2839,5 +2838,4 @@ static mut wined3d_texture_vk_ops: wined3d_texture_ops = unsafe {
                     ::core::ffi::c_uint,
                 ) -> (),
         ),
-    }
-};
+    };

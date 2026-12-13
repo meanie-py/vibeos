@@ -422,7 +422,7 @@ pub unsafe extern "system" fn mixerGetControlDetailsW(hmix: HMIXEROBJ, lpmcdW: L
     if uRet != MMSYSERR_NOERROR {
         return uRet;
     }
-    if lpmcdW.is_null() || (*lpmcdW).cbStruct != core::mem::size_of_val(&*lpmcdW) as DWORD {
+    if lpmcdW.is_null() || (*lpmcdW).cbStruct != core::mem::size_of::<MIXERCONTROLDETAILS>() as DWORD {
         return MMSYSERR_INVALPARAM;
     }
     MMDRV_Message(&raw mut (*lpwm).mld, MXDM_GETCONTROLDETAILS, lpmcdW as DWORD_PTR, fdwDetails as DWORD_PTR)

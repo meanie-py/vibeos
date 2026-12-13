@@ -60,7 +60,7 @@ static mut default_mt: AM_MEDIA_TYPE = _AMMediaType {
     pbFormat: ::core::ptr::null::<BYTE>() as *mut BYTE,
 };
 
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             async_reader_get_pin
@@ -85,10 +85,9 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
         filter_stop_stream: None,
         filter_cleanup_stream: None,
         filter_wait_state: None,
-    }
-};
+    };
 
-static mut source_ops: strmbase_source_ops = unsafe {
+static mut source_ops: strmbase_source_ops =
     strmbase_source_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -118,8 +117,7 @@ static mut source_ops: strmbase_source_ops = unsafe {
         pfnDecideBufferSize: None,
         pfnDecideAllocator: None,
         source_disconnect: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug channel macro, not emitted.
 

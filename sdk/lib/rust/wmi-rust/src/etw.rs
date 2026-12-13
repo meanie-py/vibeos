@@ -121,15 +121,17 @@ pub unsafe extern "system" fn EtwActivityIdControl(control_code: ULONG, activity
     if activity_id.is_null() {
         return STATUS_INVALID_PARAMETER;
     }
-    match control_code {
-        EVENT_ACTIVITY_CTRL_GET_ID | EVENT_ACTIVITY_CTRL_GET_SET_ID => *activity_id = [0; 16],
-        EVENT_ACTIVITY_CTRL_SET_ID => {}
+    let id = match control_code {
+        EVENT_ACTIVITY_CTRL_GET_ID | EVENT_ACTIVITY_CTRL_GET_SET_ID => [0; 16],
+        EVENT_ACTIVITY_CTRL_SET_ID => return STATUS_SUCCESS,
         EVENT_ACTIVITY_CTRL_CREATE_ID | EVENT_ACTIVITY_CTRL_CREATE_SET_ID => {
             let mut id = [0u8; 16];
             id[..4].copy_from_slice(&NEXT_ACTIVITY.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-            *activity_id = id;
+            id
         }
         _ => return STATUS_INVALID_PARAMETER,
-    }
+    };
+    // GET and CREATE accept uninitialized output.
+    unsafe { activity_id.write(id) };
     STATUS_SUCCESS
 }

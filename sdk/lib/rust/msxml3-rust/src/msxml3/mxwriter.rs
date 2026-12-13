@@ -343,7 +343,7 @@ static mut windows_1258W: [WCHAR; 13] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut xml_encoding_map: [xml_encoding_data; 20] = unsafe {
+static mut xml_encoding_map: [xml_encoding_data; 20] =
     [
         xml_encoding_data {
             encoding: &raw const iso_8859_1W as *const WCHAR,
@@ -445,30 +445,27 @@ static mut xml_encoding_map: [xml_encoding_data; 20] = unsafe {
             enc: XmlEncoding_windows_1258,
             cp: 1258 as UINT,
         },
-    ]
-};
+    ];
 
 static mut mxwriter_iface_tids: [tid_t; 2] = [IMXWriter_tid, NULL_tid];
 
-static mut mxwriter_dispex: dispex_static_data_t = unsafe {
+static mut mxwriter_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IMXWriter_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const mxwriter_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut mxattrs_iface_tids: [tid_t; 2] = [IMXAttributes_tid, NULL_tid];
 
-static mut mxattrs_dispex: dispex_static_data_t = unsafe {
+static mut mxattrs_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IMXAttributes_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const mxattrs_iface_tids as *const tid_t,
-    }
-};
+    };
 
 pub type xml_encoding = i32;
 pub const XmlEncoding_ISO_8859_1: i32 = 0;

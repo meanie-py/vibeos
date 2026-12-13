@@ -13,7 +13,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut clsid_versions_table: [clsid_version_t; 30] = unsafe {
+static mut clsid_versions_table: [clsid_version_t; 30] =
     [
         clsid_version_t {
             clsid: &raw const CLSID_DOMDocument,
@@ -135,10 +135,9 @@ static mut clsid_versions_table: [clsid_version_t; 30] = unsafe {
             clsid: &raw const CLSID_XMLView,
             version: MSXML_DEFAULT,
         },
-    ]
-};
+    ];
 
-static mut xmldoccf: ClassFactory = unsafe {
+static mut xmldoccf: ClassFactory =
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -146,10 +145,9 @@ static mut xmldoccf: ClassFactory = unsafe {
         pCreateInstance: Some(
             XMLDocument_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut httpreqcf: ClassFactory = unsafe {
+static mut httpreqcf: ClassFactory =
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -157,10 +155,9 @@ static mut httpreqcf: ClassFactory = unsafe {
         pCreateInstance: Some(
             XMLHTTPRequest_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut serverhttp: ClassFactory = unsafe {
+static mut serverhttp: ClassFactory =
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -168,10 +165,9 @@ static mut serverhttp: ClassFactory = unsafe {
         pCreateInstance: Some(
             ServerXMLHTTP_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut xsltemplatecf: ClassFactory = unsafe {
+static mut xsltemplatecf: ClassFactory =
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -179,10 +175,9 @@ static mut xsltemplatecf: ClassFactory = unsafe {
         pCreateInstance: Some(
             XSLTemplate_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut mxnsmanagercf: ClassFactory = unsafe {
+static mut mxnsmanagercf: ClassFactory =
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -191,10 +186,9 @@ static mut mxnsmanagercf: ClassFactory = unsafe {
             MXNamespaceManager_create
                 as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut xmlparsercf: ClassFactory = unsafe {
+static mut xmlparsercf: ClassFactory =
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -202,10 +196,9 @@ static mut xmlparsercf: ClassFactory = unsafe {
         pCreateInstance: Some(
             XMLParser_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut xmlviewcf: ClassFactory = unsafe {
+static mut xmlviewcf: ClassFactory =
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -213,8 +206,7 @@ static mut xmlviewcf: ClassFactory = unsafe {
         pCreateInstance: Some(
             XMLView_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 // COBJMACROS / #undef CLSID_DOMDocument: preprocessor-only, no Rust declaration.
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel registration macro, no Rust declaration emitted.

@@ -6,14 +6,13 @@ use core::ffi::c_void;
 
 static mut domdoctype_iface_tids: [tid_t; 2] = [IXMLDOMDocumentType_tid, NULL_tid];
 
-static mut domdoctype_dispex: dispex_static_data_t = unsafe {
+static mut domdoctype_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMDocumentType_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domdoctype_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml)
 pub const WINE_DEFAULT_DEBUG_CHANNEL_NAME: &[u8] = b"msxml";

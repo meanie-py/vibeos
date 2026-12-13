@@ -22,7 +22,7 @@ use core::ffi::c_void;
 pub static RUSTCONV_C2R_WSTR_228C0BB400D4: [u16; 8] = [0x0063u16, 0x0061, 0x0074, 0x0061, 0x006C, 0x006F, 0x0067, 0x0000];
 pub static RUSTCONV_C2R_WSTR_C97C62500E9C: [u16; 6] = [0x0072u16, 0x0065, 0x0073, 0x0065, 0x0074, 0x0000];
 
-static mut g_TestCmdTable: [CMD_ENTRY; 1] = unsafe {
+static mut g_TestCmdTable: [CMD_ENTRY; 1] =
     [(_CMD_ENTRY {
         pwszCmdToken: RUSTCONV_C2R_WSTR_C97C62500E9C.as_ptr() as LPCWSTR,
         pfnCmdHandler: Some(
@@ -32,10 +32,9 @@ static mut g_TestCmdTable: [CMD_ENTRY; 1] = unsafe {
         dwCmdHlpToken: IDS_HLP_WINSOCK_RESET_EX as DWORD,
         dwFlags: 0 as DWORD,
         pOsVersionCheck: None,
-    })]
-};
+    })];
 
-static mut g_WinsockShowCmdTable: [CMD_ENTRY; 1] = unsafe {
+static mut g_WinsockShowCmdTable: [CMD_ENTRY; 1] =
     [(_CMD_ENTRY {
         pwszCmdToken: RUSTCONV_C2R_WSTR_228C0BB400D4.as_ptr() as LPCWSTR,
         pfnCmdHandler: Some(
@@ -45,8 +44,7 @@ static mut g_WinsockShowCmdTable: [CMD_ENTRY; 1] = unsafe {
         dwCmdHlpToken: IDS_HLP_WINSOCK_SHOW_CATALOG_EX as DWORD,
         dwFlags: 0 as DWORD,
         pOsVersionCheck: None,
-    })]
-};
+    })];
 
 static mut g_WinsockGroupCmds: [CMD_GROUP_ENTRY; 1] = [(_CMD_GROUP_ENTRY {
         pwszCmdGroupToken: { static W: [u16; 5] = unsafe { ::core::mem::transmute::<[u8; 10], [u16; 5]>(*b"s\0h\0o\0w\0\0\0") }; W.as_ptr() } as LPCWSTR,

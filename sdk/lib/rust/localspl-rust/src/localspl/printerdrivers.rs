@@ -415,65 +415,59 @@ static mut win40_subdirW: [WCHAR; 6] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut env_ia64: PRINTENV_T = unsafe {
+static mut env_ia64: PRINTENV_T =
     _PRINTENV_T {
         envname: &raw const ia64_envnameW as LPCWSTR,
         subdir: &raw const ia64_subdirW as LPCWSTR,
         driverversion: 3 as DWORD,
         versionregpath: &raw const version3_regpathW as LPCWSTR,
         versionsubdir: &raw const version3_subdirW as LPCWSTR,
-    }
-};
+    };
 
-static mut env_x86: PRINTENV_T = unsafe {
+static mut env_x86: PRINTENV_T =
     _PRINTENV_T {
         envname: &raw const x86_envnameW as LPCWSTR,
         subdir: &raw const x86_subdirW as LPCWSTR,
         driverversion: 3 as DWORD,
         versionregpath: &raw const version3_regpathW as LPCWSTR,
         versionsubdir: &raw const version3_subdirW as LPCWSTR,
-    }
-};
+    };
 
-static mut env_x64: PRINTENV_T = unsafe {
+static mut env_x64: PRINTENV_T =
     _PRINTENV_T {
         envname: &raw const x64_envnameW as LPCWSTR,
         subdir: &raw const x64_subdirW as LPCWSTR,
         driverversion: 3 as DWORD,
         versionregpath: &raw const version3_regpathW as LPCWSTR,
         versionsubdir: &raw const version3_subdirW as LPCWSTR,
-    }
-};
+    };
 
-static mut env_arm64: PRINTENV_T = unsafe {
+static mut env_arm64: PRINTENV_T =
     _PRINTENV_T {
         envname: &raw const arm64_envnameW as LPCWSTR,
         subdir: &raw const arm64_subdirW as LPCWSTR,
         driverversion: 3 as DWORD,
         versionregpath: &raw const version3_regpathW as LPCWSTR,
         versionsubdir: &raw const version3_subdirW as LPCWSTR,
-    }
-};
+    };
 
-static mut env_win40: PRINTENV_T = unsafe {
+static mut env_win40: PRINTENV_T =
     _PRINTENV_T {
         envname: &raw const win40_envnameW as LPCWSTR,
         subdir: &raw const win40_subdirW as LPCWSTR,
         driverversion: 0 as DWORD,
         versionregpath: &raw const version0_regpathW as LPCWSTR,
         versionsubdir: &raw const version0_subdirW as LPCWSTR,
-    }
-};
+    };
 
-static mut all_printenv: [PPRINTENV_T; 5] = unsafe {
+static mut all_printenv: [PPRINTENV_T; 5] =
     [
         &raw const env_x86 as *mut PRINTENV_T,
         &raw const env_x64 as *mut PRINTENV_T,
         &raw const env_ia64 as *mut PRINTENV_T,
         &raw const env_arm64 as *mut PRINTENV_T,
         &raw const env_win40 as *mut PRINTENV_T,
-    ]
-};
+    ];
 
 static mut di_sizeof: [DWORD; 9] = [
     0 as ::core::ffi::c_int as DWORD,

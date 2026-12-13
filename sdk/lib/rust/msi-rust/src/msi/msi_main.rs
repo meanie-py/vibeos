@@ -42,7 +42,7 @@ pub static mut gszLogFile: *mut WCHAR = ::core::ptr::null::<WCHAR>() as *mut WCH
 #[no_mangle]
 pub static mut msi_hInstance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-static mut MsiServer_CF: class_factory = unsafe {
+static mut MsiServer_CF: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const MsiCF_Vtbl,
@@ -50,8 +50,7 @@ static mut MsiServer_CF: class_factory = unsafe {
         create_object: Some(
             create_msiserver as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msi): debug channel is provided by the DPRINT1!/TRACE! macros in this crate.
 

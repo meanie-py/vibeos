@@ -391,12 +391,9 @@ pub unsafe extern "system" fn RtlpFindExportedRoutineByName(
     let function_address = (image_base as ULONG_PTR) + (export_table.add(ordinal as usize).read_unaligned() as ULONG_PTR);
 
     if !is_forwarder.is_null() {
-        *is_forwarder = 0u8;
-        if (function_address > (export_directory as ULONG_PTR)) &&
-           (function_address < (export_directory as ULONG_PTR) + (export_size as ULONG_PTR))
-        {
-            *is_forwarder = 1u8;
-        }
+        let start = export_directory as ULONG_PTR;
+        let forwarded = function_address > start && function_address < start + export_size as ULONG_PTR;
+        unsafe { is_forwarder.write(u8::from(forwarded)) };
     }
 
     *function = function_address as PVOID;

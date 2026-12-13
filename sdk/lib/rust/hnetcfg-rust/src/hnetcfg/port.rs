@@ -121,7 +121,7 @@ static mut upnp_gateway_connection_lock: SRWLOCK = _RTL_SRWLOCK {
 };
 
 const PORT_MAPPING_TEMPLATE_LEN: usize = 8;
-static mut port_mapping_template: [xml_value_desc; PORT_MAPPING_TEMPLATE_LEN] = unsafe {
+static mut port_mapping_template: [xml_value_desc; PORT_MAPPING_TEMPLATE_LEN] =
     [
         xml_value_desc {
             name: RUSTCONV_C2R_WSTR_3962173425C3.as_ptr() as *const WCHAR,
@@ -155,8 +155,7 @@ static mut port_mapping_template: [xml_value_desc; PORT_MAPPING_TEMPLATE_LEN] = 
             name: RUSTCONV_C2R_WSTR_D926F7F8196E.as_ptr() as *const WCHAR,
             value: ::core::ptr::null::<OLECHAR>() as *mut OLECHAR,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 #[derive(Copy, Clone)]

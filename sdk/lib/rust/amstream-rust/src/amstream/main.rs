@@ -8,7 +8,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut object_creation: [object_creation_info; 5] = unsafe {
+static mut object_creation: [object_creation_info; 5] =
     [
         object_creation_info {
             clsid: &raw const CLSID_AMMultiMediaStream,
@@ -56,8 +56,7 @@ static mut object_creation: [object_creation_info; 5] = unsafe {
                     ) -> HRESULT,
             ),
         },
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug channel name for this translation unit.
 

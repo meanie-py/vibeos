@@ -130,7 +130,7 @@ static mut RECOMMENDED_OUTLINE_A_THRESHOLD: FLOAT = 350.0f32;
 
 static mut RECOMMENDED_NATURAL_PPEM: FLOAT = 20.0f32;
 
-static mut dwrite_font_ops: shaping_font_ops = unsafe {
+static mut dwrite_font_ops: shaping_font_ops =
     shaping_font_ops {
         grab_font_table: Some(
             dwrite_grab_font_table
@@ -157,8 +157,7 @@ static mut dwrite_font_ops: shaping_font_ops = unsafe {
             dwrite_get_glyph
                 as unsafe extern "C" fn(*mut ::core::ffi::c_void, ::core::ffi::c_uint) -> UINT16,
         ),
-    }
-};
+    };
 
 static mut local_fontfile_loader: dwrite_localfontfileloader = dwrite_localfontfileloader {
     IDWriteLocalFontFileLoader_iface: IDWriteLocalFontFileLoader {

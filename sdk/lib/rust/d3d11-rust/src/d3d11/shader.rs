@@ -5,53 +5,47 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d_vertex_shader_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_vertex_shader_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_vertex_shader_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d11_hull_shader_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d11_hull_shader_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d11_hull_shader_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d11_domain_shader_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d11_domain_shader_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d11_domain_shader_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d_geometry_shader_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_geometry_shader_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_geometry_shader_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d_pixel_shader_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_pixel_shader_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_pixel_shader_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d11_compute_shader_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d11_compute_shader_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d11_compute_shader_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 unsafe extern "C" fn impl_from_ID3D11VertexShader(iface: *mut ID3D11VertexShader) -> *mut d3d_vertex_shader {
     (iface as usize).wrapping_sub(core::mem::offset_of!(d3d_vertex_shader, ID3D11VertexShader_iface)) as *mut d3d_vertex_shader
 }

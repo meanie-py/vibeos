@@ -3184,7 +3184,7 @@ static mut dwritescripts_properties: [dwritescript_properties; 171] = [
         },
     ];
 
-static mut system_fallback_config: [fallback_description; 88] = unsafe {
+static mut system_fallback_config: [fallback_description; 88] =
     [
         fallback_description {
             ranges: b"0000-007F, 0080-00FF, 0100-017F, 0180-024F, 0250-02AF, 02B0-02FF, 0300-036F\0"
@@ -3634,8 +3634,7 @@ static mut system_fallback_config: [fallback_description; 88] = unsafe {
             families: RUSTCONV_C2R_WSTR_65F3CBF437A3.as_ptr() as *const WCHAR,
             locale: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 /// The C marks the system fallback with `data.count = ~0u` and tests `count == ~0u`. `count`
 /// is a size_t and `~0u` a 32-bit unsigned, so on 64-bit both ends mean 0x0000_0000_FFFF_FFFF.
@@ -3654,11 +3653,10 @@ static mut system_fallback: fallback_data = fallback_data {
         },
     };
 
-static mut textanalyzer: IDWriteTextAnalyzer2 = unsafe {
+static mut textanalyzer: IDWriteTextAnalyzer2 =
     IDWriteTextAnalyzer2 {
         lpVtbl: &raw const textanalyzervtbl,
-    }
-};
+    };
 
 static mut init_system_fallback_once: INIT_ONCE = _RTL_RUN_ONCE {
     Ptr: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,

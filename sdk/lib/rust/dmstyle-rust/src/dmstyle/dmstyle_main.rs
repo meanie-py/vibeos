@@ -6,7 +6,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut Section_CF: IClassFactoryImpl = unsafe {
+static mut Section_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -15,10 +15,9 @@ static mut Section_CF: IClassFactoryImpl = unsafe {
             create_direct_music_section
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut Style_CF: IClassFactoryImpl = unsafe {
+static mut Style_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -27,10 +26,9 @@ static mut Style_CF: IClassFactoryImpl = unsafe {
             create_dmstyle
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ChordTrack_CF: IClassFactoryImpl = unsafe {
+static mut ChordTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -39,10 +37,9 @@ static mut ChordTrack_CF: IClassFactoryImpl = unsafe {
             create_dmchordtrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut CommandTrack_CF: IClassFactoryImpl = unsafe {
+static mut CommandTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -51,10 +48,9 @@ static mut CommandTrack_CF: IClassFactoryImpl = unsafe {
             create_dmcommandtrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut StyleTrack_CF: IClassFactoryImpl = unsafe {
+static mut StyleTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -63,10 +59,9 @@ static mut StyleTrack_CF: IClassFactoryImpl = unsafe {
             create_dmstyletrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut MotifTrack_CF: IClassFactoryImpl = unsafe {
+static mut MotifTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -75,10 +70,9 @@ static mut MotifTrack_CF: IClassFactoryImpl = unsafe {
             create_dmmotiftrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut AuditionTrack_CF: IClassFactoryImpl = unsafe {
+static mut AuditionTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -87,10 +81,9 @@ static mut AuditionTrack_CF: IClassFactoryImpl = unsafe {
             create_dmauditiontrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut MuteTrack_CF: IClassFactoryImpl = unsafe {
+static mut MuteTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -99,8 +92,7 @@ static mut MuteTrack_CF: IClassFactoryImpl = unsafe {
             create_dmmutetrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 // #define COBJMACROS: preprocessor flag, no Rust declaration needed.
 

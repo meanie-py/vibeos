@@ -46,7 +46,7 @@ static mut data_type_table: [wined3d_data_type; 6] = [
     WINED3D_DATA_FLOAT,
 ];
 
-static mut opcode_table: [wined3d_sm4_opcode_info; 184] = unsafe {
+static mut opcode_table: [wined3d_sm4_opcode_info; 184] =
     [
         wined3d_sm4_opcode_info {
             opcode: WINED3D_SM4_OP_ADD,
@@ -1796,8 +1796,7 @@ static mut opcode_table: [wined3d_sm4_opcode_info; 184] = unsafe {
                     ) -> (),
             ),
         },
-    ]
-};
+    ];
 
 static mut register_type_table: [wined3d_shader_register_type; 42] = [
     WINED3DSPR_TEMP,
@@ -1845,7 +1844,7 @@ static mut register_type_table: [wined3d_shader_register_type; 42] = [
 ];
 
 #[no_mangle]
-pub static mut sm4_shader_frontend: wined3d_shader_frontend = unsafe {
+pub static mut sm4_shader_frontend: wined3d_shader_frontend =
     wined3d_shader_frontend {
         shader_init: Some(
             shader_sm4_init
@@ -1876,8 +1875,7 @@ pub static mut sm4_shader_frontend: wined3d_shader_frontend = unsafe {
             shader_sm4_is_end
                 as unsafe extern "C" fn(*mut ::core::ffi::c_void, *mut *const DWORD) -> BOOL,
         ),
-    }
-};
+    };
 
 // LIBVKD3D_SHADER_SOURCE: empty-valued marker define, no Rust equivalent needed.
 // WINE_DEFAULT_DEBUG_CHANNEL / WINE_DECLARE_DEBUG_CHANNEL: debug-channel registration, not emitted.

@@ -5,13 +5,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d_buffer_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_buffer_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_buffer_wined3d_object_released,
         ),
-    }
-};
+    };
 
 // No file-scope declarations to emit: the WINE_DEFAULT_DEBUG_CHANNEL macro, the two COM vtable tables, and d3d_buffer_wined3d_parent_ops are all skipped by the rules above.
 unsafe extern "C" fn impl_from_ID3D11Buffer(iface: *mut ID3D11Buffer) -> *mut d3d_buffer {

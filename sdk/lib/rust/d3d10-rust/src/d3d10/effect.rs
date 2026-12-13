@@ -31,7 +31,7 @@ pub union C2RustUnnamed_31 {
     pub sampler: d3d10_effect_sampler_desc,
 }
 
-static mut null_technique: d3d10_effect_technique = unsafe {
+static mut null_technique: d3d10_effect_technique =
     d3d10_effect_technique {
         ID3D10EffectTechnique_iface: ID3D10EffectTechnique {
             lpVtbl: &raw const d3d10_effect_technique_vtbl,
@@ -44,10 +44,9 @@ static mut null_technique: d3d10_effect_technique = unsafe {
         },
         pass_count: 0,
         passes: ::core::ptr::null::<d3d10_effect_pass>() as *mut d3d10_effect_pass,
-    }
-};
+    };
 
-static mut null_pass: d3d10_effect_pass = unsafe {
+static mut null_pass: d3d10_effect_pass =
     d3d10_effect_pass {
         ID3D10EffectPass_iface: ID3D10EffectPass {
             lpVtbl: &raw const d3d10_effect_pass_vtbl,
@@ -81,10 +80,9 @@ static mut null_pass: d3d10_effect_pass = unsafe {
         stencil_ref: 0,
         sample_mask: 0,
         blend_factor: [0.; 4],
-    }
-};
+    };
 
-static mut null_type: d3d10_effect_type = unsafe {
+static mut null_type: d3d10_effect_type =
     d3d10_effect_type {
         ID3D10EffectType_iface: ID3D10EffectType {
             lpVtbl: &raw const d3d10_effect_type_vtbl,
@@ -110,10 +108,9 @@ static mut null_type: d3d10_effect_type = unsafe {
         row_count: 0,
         elementtype: ::core::ptr::null::<d3d10_effect_type>() as *mut d3d10_effect_type,
         members: ::core::ptr::null::<d3d10_effect_type_member>() as *mut d3d10_effect_type_member,
-    }
-};
+    };
 
-static mut null_local_buffer: d3d10_effect_variable = unsafe {
+static mut null_local_buffer: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_constant_buffer_vtbl as *const ID3D10EffectVariableVtbl,
@@ -157,10 +154,9 @@ static mut null_local_buffer: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_variable: d3d10_effect_variable = unsafe {
+static mut null_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_variable_vtbl,
@@ -204,10 +200,9 @@ static mut null_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_scalar_variable: d3d10_effect_variable = unsafe {
+static mut null_scalar_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_scalar_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -251,10 +246,9 @@ static mut null_scalar_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_vector_variable: d3d10_effect_variable = unsafe {
+static mut null_vector_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_vector_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -298,10 +292,9 @@ static mut null_vector_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_matrix_variable: d3d10_effect_variable = unsafe {
+static mut null_matrix_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_matrix_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -345,10 +338,9 @@ static mut null_matrix_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_string_variable: d3d10_effect_variable = unsafe {
+static mut null_string_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_string_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -392,10 +384,9 @@ static mut null_string_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_render_target_view_variable: d3d10_effect_variable = unsafe {
+static mut null_render_target_view_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_render_target_view_variable_vtbl
@@ -440,10 +431,9 @@ static mut null_render_target_view_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_depth_stencil_view_variable: d3d10_effect_variable = unsafe {
+static mut null_depth_stencil_view_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_depth_stencil_view_variable_vtbl
@@ -488,10 +478,9 @@ static mut null_depth_stencil_view_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_shader_variable: d3d10_effect_variable = unsafe {
+static mut null_shader_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -535,10 +524,9 @@ static mut null_shader_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_blend_variable: d3d10_effect_variable = unsafe {
+static mut null_blend_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_blend_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -582,10 +570,9 @@ static mut null_blend_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_depth_stencil_variable: d3d10_effect_variable = unsafe {
+static mut null_depth_stencil_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_depth_stencil_variable_vtbl
@@ -630,10 +617,9 @@ static mut null_depth_stencil_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_rasterizer_variable: d3d10_effect_variable = unsafe {
+static mut null_rasterizer_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_rasterizer_variable_vtbl
@@ -678,10 +664,9 @@ static mut null_rasterizer_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_sampler_variable: d3d10_effect_variable = unsafe {
+static mut null_sampler_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_sampler_variable_vtbl
@@ -726,13 +711,12 @@ static mut null_sampler_variable: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
 static mut null_srvs: [*mut ID3D10ShaderResourceView; 128] =
     [::core::ptr::null::<ID3D10ShaderResourceView>() as *mut ID3D10ShaderResourceView; 128];
 
-static mut null_shader_resource_variable: d3d10_effect_variable = unsafe {
+static mut null_shader_resource_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_resource_variable_vtbl
@@ -758,8 +742,7 @@ static mut null_shader_resource_variable: d3d10_effect_variable = unsafe {
                 parent: 0,
             },
         },
-    }
-};
+    };
 
 static mut anonymous_name: [::core::ffi::c_char; 11] =
     unsafe { ::core::mem::transmute::<[u8; 11], [::core::ffi::c_char; 11]>(*b"$Anonymous\0") };
@@ -773,7 +756,7 @@ static mut anonymous_pixelshader_name: [::core::ffi::c_char; 12] =
 static mut anonymous_geometryshader_name: [::core::ffi::c_char; 15] =
     unsafe { ::core::mem::transmute::<[u8; 15], [::core::ffi::c_char; 15]>(*b"geometryshader\0") };
 
-static mut anonymous_vs_type: d3d10_effect_type = unsafe {
+static mut anonymous_vs_type: d3d10_effect_type =
     d3d10_effect_type {
         ID3D10EffectType_iface: ID3D10EffectType {
             lpVtbl: &raw const d3d10_effect_type_vtbl,
@@ -799,10 +782,9 @@ static mut anonymous_vs_type: d3d10_effect_type = unsafe {
         row_count: 0,
         elementtype: ::core::ptr::null::<d3d10_effect_type>() as *mut d3d10_effect_type,
         members: ::core::ptr::null::<d3d10_effect_type_member>() as *mut d3d10_effect_type_member,
-    }
-};
+    };
 
-static mut anonymous_ps_type: d3d10_effect_type = unsafe {
+static mut anonymous_ps_type: d3d10_effect_type =
     d3d10_effect_type {
         ID3D10EffectType_iface: ID3D10EffectType {
             lpVtbl: &raw const d3d10_effect_type_vtbl,
@@ -828,10 +810,9 @@ static mut anonymous_ps_type: d3d10_effect_type = unsafe {
         row_count: 0,
         elementtype: ::core::ptr::null::<d3d10_effect_type>() as *mut d3d10_effect_type,
         members: ::core::ptr::null::<d3d10_effect_type_member>() as *mut d3d10_effect_type_member,
-    }
-};
+    };
 
-static mut anonymous_gs_type: d3d10_effect_type = unsafe {
+static mut anonymous_gs_type: d3d10_effect_type =
     d3d10_effect_type {
         ID3D10EffectType_iface: ID3D10EffectType {
             lpVtbl: &raw const d3d10_effect_type_vtbl,
@@ -857,10 +838,9 @@ static mut anonymous_gs_type: d3d10_effect_type = unsafe {
         row_count: 0,
         elementtype: ::core::ptr::null::<d3d10_effect_type>() as *mut d3d10_effect_type,
         members: ::core::ptr::null::<d3d10_effect_type_member>() as *mut d3d10_effect_type_member,
-    }
-};
+    };
 
-static mut anonymous_vs: d3d10_effect_variable = unsafe {
+static mut anonymous_vs: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -904,10 +884,9 @@ static mut anonymous_vs: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut anonymous_ps: d3d10_effect_variable = unsafe {
+static mut anonymous_ps: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -951,10 +930,9 @@ static mut anonymous_ps: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
-static mut anonymous_gs: d3d10_effect_variable = unsafe {
+static mut anonymous_gs: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -998,8 +976,7 @@ static mut anonymous_gs: d3d10_effect_variable = unsafe {
                 },
             },
         },
-    }
-};
+    };
 
 static mut preshader_ops: [preshader_op_info; 49] = unsafe {
     [
@@ -2272,7 +2249,7 @@ static mut default_sampler_desc: D3D10_SAMPLER_DESC = D3D10_SAMPLER_DESC {
     MaxLOD: FLT_MAX,
 };
 
-static mut d3d10_effect_state_storage_info: [d3d10_effect_state_storage_info; 4] = unsafe {
+static mut d3d10_effect_state_storage_info: [d3d10_effect_state_storage_info; 4] =
     [
         d3d10_effect_state_storage_info {
             id: D3D10_SVT_RASTERIZER,
@@ -2294,8 +2271,7 @@ static mut d3d10_effect_state_storage_info: [d3d10_effect_state_storage_info; 4]
             size: ::core::mem::size_of::<D3D10_SAMPLER_DESC>() as SIZE_T,
             default_state: &raw const default_sampler_desc as *const ::core::ffi::c_void,
         },
-    ]
-};
+    ];
 
 pub const TAG_FX10: u32 = 0x30315846;
 pub const TAG_FXLC: u32 = 0x434C5846;

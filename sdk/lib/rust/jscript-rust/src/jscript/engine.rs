@@ -26,7 +26,7 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut stack_size: size_t = 0x40000 as size_t;
 
-static mut scope_info: builtin_info_t = unsafe {
+static mut scope_info: builtin_info_t =
     builtin_info_t {
         class: JSCLASS_NONE,
         call: None,
@@ -65,10 +65,9 @@ static mut scope_info: builtin_info_t = unsafe {
             scope_gc_traverse
                 as unsafe extern "C" fn(*mut gc_ctx, gc_traverse_op, *mut jsdisp_t) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut op_funcs: [op_func_t; 82] = unsafe {
+static mut op_funcs: [op_func_t; 82] =
     [
         Some(interp_add as unsafe extern "C" fn(*mut script_ctx_t) -> HRESULT),
         Some(interp_and as unsafe extern "C" fn(*mut script_ctx_t) -> HRESULT),
@@ -152,8 +151,7 @@ static mut op_funcs: [op_func_t; 82] = unsafe {
         Some(interp_undefined as unsafe extern "C" fn(*mut script_ctx_t) -> HRESULT),
         Some(interp_void as unsafe extern "C" fn(*mut script_ctx_t) -> HRESULT),
         Some(interp_xor as unsafe extern "C" fn(*mut script_ctx_t) -> HRESULT),
-    ]
-};
+    ];
 
 static mut op_move: [::core::ffi::c_uint; 82] = [
     1 as ::core::ffi::c_int as ::core::ffi::c_uint,

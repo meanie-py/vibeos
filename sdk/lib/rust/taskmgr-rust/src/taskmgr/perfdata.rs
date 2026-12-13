@@ -202,12 +202,11 @@ pub static mut SystemUserSid: PSID = NULL;
 pub static mut global_cache: PCMD_LINE_CACHE =
     ::core::ptr::null::<_CMD_LINE_CACHE>() as *mut _CMD_LINE_CACHE;
 
-static mut SidToUserNameHead: LIST_ENTRY = unsafe {
+static mut SidToUserNameHead: LIST_ENTRY =
     _LIST_ENTRY {
         Flink: &raw const SidToUserNameHead as *mut _LIST_ENTRY,
         Blink: &raw const SidToUserNameHead as *mut _LIST_ENTRY,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct _SIDTOUSERNAME {

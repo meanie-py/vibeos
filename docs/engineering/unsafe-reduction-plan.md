@@ -99,6 +99,74 @@ Function tags are review leads sorted by distinct implicit operation offsets
 - `inspect_body` includes macros, inner items, attributes or explicit blocks
   with no observed implicit operation. `parse_error` requires manual inspection.
 
+### Project-wide triage
+
+Use the project mode to look beyond the kernel census. Run it from a Git
+worktree with the Cargo dependencies and target libraries already installed.
+
+~~~sh
+tools/codegen unsafe-lower --project --json --sites > /tmp/unsafe-project.json
+jq '.operations, .classes, .parse_errors, .eligible' /tmp/unsafe-project.json
+jq '[.functions[] | select(.class=="review_pointer") | {file,line,name,pointer_uses}][:20]' /tmp/unsafe-project.json
+jq '[.functions[] | select(.operations.raw_deref>0) ] | sort_by(-.operations.raw_deref)[:10]' /tmp/unsafe-project.json
+jq '.sites["sdk/lib/rust/ntoskrnl-rust/src/ARM3/helpers.rs"][:10]' /tmp/unsafe-project.json
+~~~
+
+- The source scan reads tracked Rust across the repository, including staged
+  translations without a Cargo package. Paths in project mode are repo relative.
+  See `skipped` for generated sources, symlinks and two Virtual Floppy Drive
+  resource scripts with an .rs extension. The default mode retains SDK-relative
+  paths and the smaller kernel scope.
+- The compiler pass uses SDK workspace libraries. ARM64 uses FreeLDR UEFI
+  and omits the x86-only kdgdb transport. Host differential tests and
+  slist-loom pull in std, and the four generated RPC stubs require the canonical
+  widl build. They stay out of this Cargo invocation. Check vioblk separately
+  because feature unification with netstack would enable an allocator. The
+  tool also checks standalone tools and tests, including usbxhci-host on
+  x86_64-pc-windows-msvc. The Windows ntdll oracle, binary link cells and
+  standalone files without these manifests have source inventory only.
+- `file_masks` records evidence from Cargo artifacts' dep-info and diagnostics.
+  Bits 0–5 represent i386 UP, i386 SMP, amd64 UP, amd64 SMP, ARM64 UP, ARM64 SMP
+  respectively. Bit 6 records standalone host checks. Zero means no evidence.
+  A file hit does not prove every item compiled. `unobserved` keeps functions
+  without file evidence out of the contract queue. Only matching warnings in
+  all six OS checks can trigger `--project --write`.
+- `operations` counts distinct E0133 spans by rustc message category.
+  Pointer methods, union fields, mutable and extern statics, calls, assembly
+  and other operations have separate counts. Unknown messages stay in
+  `other`. `implicit_sites` deduplicates by start byte, so operations sharing
+  one offset can yield a higher total. The optional `sites` map gives one-based
+  line and byte column, half-open byte range, expansion flag and config mask.
+  For direct raw dereferences, `access` describes the enclosing expression,
+  including `size_of_val` for potentially invalid size-only borrows.
+  Macro expansion locations can refer to the definition. Use site totals for
+  the whole project, since nested functions can overlap in the ranked list.
+- `pointer_uses` groups repeated checked names by syntax. Examine stores for
+  write-only destinations, updates for read-modify-write, addresses for
+  borrows and values for repeated loads. A value can be implicitly borrowed.
+  Preserve conditional reads, ordering around calls and independent aliases.
+  Where only the pointee size is needed, use `size_of::<T>()`. Forming
+  `&*p` for `size_of_val` already requires a valid initialized pointee.
+
+Tree-sitter 0.24 misparses some casts followed by `<=`. Both inventories
+retry those error sites using a same-width comparison in a temporary parser
+buffer. The retry must parse cleanly and identify a comparison following a
+cast at each original offset. All source slices and edits use original bytes.
+
+Starting from `d48b3f47eea`, the wider pass removed 835 wrappers in 351
+files across 126 crates. The separate pointer review replaced 29 uses of
+`size_of_val(&*...)` with type sizes, including the null gpsi in DriverEntry.
+The kernel implementation census changed from 51,910 to 51,855 unary
+dereferences. Explicit blocks there rose from 1,029 to 1,043 as output
+writes and reads gained local unsafe scopes. All 12,331 unsafe function
+contracts stayed in place.
+
+For the remaining pointer queue, prioritize size-only borrows, then multiple
+stores on mutually exclusive exits. Keep reads around locks, callbacks,
+volatile accesses, device mappings and user probes distinct until their
+protocols are understood. A repeated name alone cannot justify replacing
+the raw pointer with a reference.
+
 ## Work in order
 
 1. **Mechanical candidates.** Start with scalar helpers and small Copy records.

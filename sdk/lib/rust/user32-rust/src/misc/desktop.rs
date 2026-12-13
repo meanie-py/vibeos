@@ -672,7 +672,7 @@ pub unsafe extern "system" fn GetThreadDesktop(dwThreadId: DWORD) -> HDESK {
         core::ptr::addr_of_mut!(ApiMessage) as PCSR_API_MESSAGE,
         core::ptr::null_mut(),
         CSR_CREATE_API_NUMBER(USERSRV_SERVERDLL_INDEX, UserpGetThreadConsoleDesktop),
-        core::mem::size_of_val(&*GetThreadConsoleDesktopRequest) as u32,
+        core::mem::size_of::<USER_GET_THREAD_CONSOLE_DESKTOP>() as u32,
     );
 
     if NT_SUCCESS(ApiMessage.Status) == false {

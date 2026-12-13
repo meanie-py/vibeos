@@ -48,7 +48,7 @@ pub static mut self_pid: DWORD = 0;
 /// children that /T queued after them.
 static mut pkill_roots: DWORD = 0;
 
-static mut opList: [PWCHAR; 5] = unsafe {
+static mut opList: [PWCHAR; 5] =
     [
         RUSTCONV_C2R_WSTR_9EE4EE67ED95.as_ptr()
             as PWCHAR,
@@ -60,8 +60,7 @@ static mut opList: [PWCHAR; 5] = unsafe {
             as PWCHAR,
         RUSTCONV_C2R_WSTR_8B72557F3C97.as_ptr()
             as PWCHAR,
-    ]
-};
+    ];
 
 // #define wcsicmp _wcsicmp  (alias: call sites use _wcsicmp)
 // WINE_DEFAULT_DEBUG_CHANNEL(taskkill);  (debug channel declaration, no Rust equivalent)

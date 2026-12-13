@@ -200,24 +200,22 @@ static mut device_list7: [enum_device_entry; 3] = unsafe {
 };
 
 #[no_mangle]
-pub static mut ddraw_null_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+pub static mut ddraw_null_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             ddraw_null_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut ddraw_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops = unsafe {
+static mut ddraw_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops =
     wined3d_swapchain_state_parent_ops {
         windowed_state_changed: Some(
             ddraw_swapchain_windowed_state_changed
                 as unsafe extern "C" fn(*mut wined3d_swapchain_state_parent, BOOL) -> (),
         ),
-    }
-};
+    };
 
-static mut ddraw_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
+static mut ddraw_wined3d_device_parent_ops: wined3d_device_parent_ops =
     wined3d_device_parent_ops {
         wined3d_device_created: Some(
             device_parent_wined3d_device_created
@@ -240,8 +238,7 @@ static mut ddraw_wined3d_device_parent_ops: wined3d_device_parent_ops = unsafe {
                     *mut *const wined3d_parent_ops,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(ddraw);
 
@@ -1932,7 +1929,7 @@ unsafe extern "system" fn ddraw7_GetDisplayMode(iface: *mut IDirectDraw7, DDSD: 
     }
 
     memset(DDSD as *mut core::ffi::c_void, 0, (*DDSD).dwSize as usize);
-    (*DDSD).dwSize = core::mem::size_of_val(&*DDSD) as DWORD;
+    (*DDSD).dwSize = core::mem::size_of::<DDSURFACEDESC2>() as DWORD;
     (*DDSD).dwFlags = (DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT | DDSD_PITCH | DDSD_REFRESHRATE) as DWORD;
     (*DDSD).dwWidth = mode.width as DWORD;
     (*DDSD).dwHeight = mode.height as DWORD;
@@ -4337,13 +4334,12 @@ unsafe extern "C" fn ddraw_find_device(
 
 unsafe extern "system" fn d3d3_FindDevice(iface: *mut IDirect3D3, fds: *mut D3DFINDDEVICESEARCH, fdr: *mut D3DFINDDEVICERESULT) -> HRESULT {
     let ddraw: *mut ddraw = impl_from_IDirect3D3(iface);
-    static mut guids: [*const GUID; 3] = unsafe {
+    static mut guids: [*const GUID; 3] =
         [
             core::ptr::addr_of!(IID_D3DDEVICE_WineD3D),
             core::ptr::addr_of!(IID_IDirect3DHALDevice),
             core::ptr::addr_of!(IID_IDirect3DRGBDevice),
-        ]
-    };
+        ];
 
     TRACE!("iface %p, fds %p, fdr %p.\n", iface, fds, fdr);
 
@@ -4363,15 +4359,14 @@ unsafe extern "system" fn d3d2_FindDevice(
     fdr: *mut D3DFINDDEVICERESULT,
 ) -> HRESULT {
     let ddraw: *mut ddraw = impl_from_IDirect3D2(iface);
-    static mut guids: [*const GUID; 5] = unsafe {
+    static mut guids: [*const GUID; 5] =
         [
             &raw const IID_D3DDEVICE_WineD3D,
             &raw const IID_IDirect3DHALDevice,
             &raw const IID_IDirect3DMMXDevice,
             &raw const IID_IDirect3DRGBDevice,
             &raw const IID_IDirect3DRampDevice,
-        ]
-    };
+        ];
 
     return ddraw_find_device(
         ddraw,
@@ -4804,7 +4799,7 @@ pub unsafe extern "C" fn ddraw_find_decl(This: *mut ddraw, fvf: DWORD) -> *mut w
     memmove(
         convertedDecls.offset(low as isize + 1 as isize) as *mut ::core::ffi::c_void,
         convertedDecls.offset(low as isize) as *const ::core::ffi::c_void,
-        core::mem::size_of_val(&*convertedDecls.offset(0 as isize))
+        core::mem::size_of::<FvfToDecl>()
             .wrapping_mul((*This).numConvertedDecls.wrapping_sub(low as UINT) as usize),
     );
     (*convertedDecls.offset(low as isize)).decl = pDecl;

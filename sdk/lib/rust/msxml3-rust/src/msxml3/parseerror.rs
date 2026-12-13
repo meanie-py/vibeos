@@ -8,14 +8,13 @@ use core::ffi::c_void;
 
 static mut parseError_iface_tids: [tid_t; 2] = [IXMLDOMParseError2_tid, NULL_tid];
 
-static mut parseError_dispex: dispex_static_data_t = unsafe {
+static mut parseError_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMParseError2_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const parseError_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // #define COBJMACROS (flag only, no Rust equivalent needed)
 

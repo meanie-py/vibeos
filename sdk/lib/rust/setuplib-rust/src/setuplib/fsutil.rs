@@ -22,7 +22,7 @@ extern "system" {
 pub static RUSTCONV_C2R_WSTR_A953DDDD78B1: [u16; 4] = [0x0046u16, 0x0041, 0x0054, 0x0000];
 pub static RUSTCONV_C2R_WSTR_BB53EE05898F: [u16; 6] = [0x0046u16, 0x0041, 0x0054, 0x0033, 0x0032, 0x0000];
 
-static mut RegisteredFileSystems: [FILE_SYSTEM; 2] = unsafe {
+static mut RegisteredFileSystems: [FILE_SYSTEM; 2] =
     [
         _FILE_SYSTEM {
             FileSystemName: RUSTCONV_C2R_WSTR_A953DDDD78B1.as_ptr() as PCWSTR,
@@ -42,8 +42,7 @@ static mut RegisteredFileSystems: [FILE_SYSTEM; 2] = unsafe {
                 VfatChkdsk,
             ),
         },
-    ]
-};
+    ];
 
 // fsutil.c declares the four boot sectors inside `#include <pshpack1.h>` and pins each
 // size with C_ASSERT. Unpacked, every BPB field from BytesPerSector (offset 11) on moved,

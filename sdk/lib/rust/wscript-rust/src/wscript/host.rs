@@ -26,11 +26,10 @@ pub static mut wshInteractive: VARIANT_BOOL =
 pub static mut wshTimeout: LONG = 0 as LONG;
 
 #[no_mangle]
-pub static mut host_obj: IHost = unsafe {
+pub static mut host_obj: IHost =
     IHost {
         lpVtbl: &raw const HostVtbl,
-    }
-};
+    };
 
 pub const BUILDVERSION: i32 = 16535;
 

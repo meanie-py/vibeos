@@ -7,7 +7,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut RawCodec: CAB_CODEC = unsafe {
+static mut RawCodec: CAB_CODEC =
     _CAB_CODEC {
         Uncompress: Some(
             RawCodecUncompress
@@ -29,10 +29,9 @@ static mut RawCodec: CAB_CODEC = unsafe {
             adler: 0,
             reserved: 0,
         },
-    }
-};
+    };
 
-static mut MSZipCodec: CAB_CODEC = unsafe {
+static mut MSZipCodec: CAB_CODEC =
     _CAB_CODEC {
         Uncompress: Some(
             MSZipCodecUncompress
@@ -54,8 +53,7 @@ static mut MSZipCodec: CAB_CODEC = unsafe {
             adler: 0,
             reserved: 0,
         },
-    }
-};
+    };
 
 pub const SEEK_BEGIN: i32 = 0;
 pub const SEEK_CURRENT: i32 = 1;

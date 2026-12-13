@@ -37,7 +37,7 @@ use core::ffi::c_void;
 static mut dompi_se_tids: [tid_t; 3] =
     [IXMLDOMNode_tid, IXMLDOMProcessingInstruction_tid, NULL_tid];
 
-static mut dom_pi_attr_map: nodemap_funcs = unsafe {
+static mut dom_pi_attr_map: nodemap_funcs =
     nodemap_funcs {
         get_named_item: Some(
             dom_pi_get_named_item
@@ -74,19 +74,17 @@ static mut dom_pi_attr_map: nodemap_funcs = unsafe {
             dom_pi_next_node
                 as unsafe extern "C" fn(xmlNodePtr, *mut LONG, *mut *mut IXMLDOMNode) -> HRESULT,
         ),
-    }
-};
+    };
 
 static mut dompi_iface_tids: [tid_t; 2] = [IXMLDOMProcessingInstruction_tid, NULL_tid];
 
-static mut dompi_dispex: dispex_static_data_t = unsafe {
+static mut dompi_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMProcessingInstruction_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const dompi_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct dom_pi {

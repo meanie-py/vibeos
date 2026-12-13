@@ -1423,12 +1423,11 @@ pub struct font_list {
     pub charset: u32,
 }
 
-pub static mut font_cache: LIST_ENTRY = unsafe {
+pub static mut font_cache: LIST_ENTRY =
     LIST_ENTRY {
         Flink: core::ptr::null_mut(),
         Blink: core::ptr::null_mut(),
-    }
-};
+    };
 
 pub static mut font_cache_critical_debug: CRITICAL_SECTION_DEBUG = unsafe {
     CRITICAL_SECTION_DEBUG {

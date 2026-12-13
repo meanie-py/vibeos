@@ -13,7 +13,7 @@ pub static RUSTCONV_C2R_WSTR_87CCDCA96087: [u16; 23] = [
     0x006E, 0x006B, 0x0000,
 ];
 
-static mut HandlersList: [HandlerItem; 1] = unsafe {
+static mut HandlersList: [HandlerItem; 1] =
     [HandlerItem {
         Handler: Some(
             CreateMain
@@ -24,8 +24,7 @@ static mut HandlersList: [HandlerItem; 1] = unsafe {
         ),
         Command: RUSTCONV_C2R_WSTR_675522AA76ED.as_ptr() as *const TCHAR,
         Desc: RUSTCONV_C2R_WSTR_87CCDCA96087.as_ptr() as *const TCHAR,
-    }]
-};
+    }];
 
 static CREATE_NAME: [TCHAR; 7] = [
     b'c' as TCHAR, b'r' as TCHAR, b'e' as TCHAR, b'a' as TCHAR, b't' as TCHAR, b'e' as TCHAR, 0 as TCHAR,

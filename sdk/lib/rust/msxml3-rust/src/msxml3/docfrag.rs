@@ -7,14 +7,13 @@ static mut domfrag_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMDocumentFragme
 
 static mut domfrag_iface_tids: [tid_t; 2] = [IXMLDOMDocumentFragment_tid, NULL_tid];
 
-static mut domfrag_dispex: dispex_static_data_t = unsafe {
+static mut domfrag_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMDocumentFragment_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domfrag_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct domfrag {

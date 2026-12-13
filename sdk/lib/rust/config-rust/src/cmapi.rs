@@ -2096,6 +2096,14 @@ unsafe fn CmpDeepCopyKeyInternal(
     StorageType: HSTORAGE_TYPE,
     DestKeyCell: PHCELL_INDEX,
 ) -> NTSTATUS {
+    // Publish the final cell only at the original success and cleanup exits.
+    let output = core::ptr::NonNull::new(DestKeyCell);
+    let publish_cell = |cell: HCELL_INDEX| {
+        if let Some(out) = output {
+            unsafe { out.as_ptr().write(cell) };
+        }
+    };
+
     let mut Status: NTSTATUS;
     let mut SrcNode: PCM_KEY_NODE;
     let mut DestNode: PCM_KEY_NODE = core::ptr::null_mut();
@@ -2136,9 +2144,7 @@ unsafe fn CmpDeepCopyKeyInternal(
                 NewKeyCell = HCELL_NIL;
             }
 
-            if !DestKeyCell.is_null() {
-                *DestKeyCell = NewKeyCell;
-            }
+            publish_cell(NewKeyCell);
             return Status;
         }
     }
@@ -2179,9 +2185,7 @@ unsafe fn CmpDeepCopyKeyInternal(
                     NewKeyCell = HCELL_NIL;
                 }
 
-                if !DestKeyCell.is_null() {
-                    *DestKeyCell = NewKeyCell;
-                }
+                publish_cell(NewKeyCell);
                 return Status;
             }
         }
@@ -2226,9 +2230,7 @@ unsafe fn CmpDeepCopyKeyInternal(
                     NewKeyCell = HCELL_NIL;
                 }
 
-                if !DestKeyCell.is_null() {
-                    *DestKeyCell = NewKeyCell;
-                }
+                publish_cell(NewKeyCell);
                 return Status;
             }
         }
@@ -2272,9 +2274,7 @@ unsafe fn CmpDeepCopyKeyInternal(
                 NewKeyCell = HCELL_NIL;
             }
 
-            if !DestKeyCell.is_null() {
-                *DestKeyCell = NewKeyCell;
-            }
+            publish_cell(NewKeyCell);
             return Status;
         }
     }
@@ -2323,9 +2323,7 @@ unsafe fn CmpDeepCopyKeyInternal(
                     NewKeyCell = HCELL_NIL;
                 }
 
-                if !DestKeyCell.is_null() {
-                    *DestKeyCell = NewKeyCell;
-                }
+                publish_cell(NewKeyCell);
                 return Status;
             }
         }
@@ -2358,9 +2356,7 @@ unsafe fn CmpDeepCopyKeyInternal(
                     NewKeyCell = HCELL_NIL;
                 }
 
-                if !DestKeyCell.is_null() {
-                    *DestKeyCell = NewKeyCell;
-                }
+                publish_cell(NewKeyCell);
                 return Status;
             }
         }
@@ -2393,9 +2389,7 @@ unsafe fn CmpDeepCopyKeyInternal(
         NewKeyCell = HCELL_NIL;
     }
 
-    if !DestKeyCell.is_null() {
-        *DestKeyCell = NewKeyCell;
-    }
+    publish_cell(NewKeyCell);
     Status
 }
 

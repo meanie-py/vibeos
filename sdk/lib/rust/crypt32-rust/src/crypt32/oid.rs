@@ -906,7 +906,7 @@ static mut funcSetCSDebug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut funcSetCS: CRITICAL_SECTION = unsafe {
+static mut funcSetCS: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const funcSetCSDebug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -914,17 +914,15 @@ static mut funcSetCS: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut funcSets: list = unsafe {
+static mut funcSets: list =
     list {
         next: &raw const funcSets as *mut list,
         prev: &raw const funcSets as *mut list,
-    }
-};
+    };
 
-static mut LocalizedKeys: [LPCWSTR; 6] = unsafe {
+static mut LocalizedKeys: [LPCWSTR; 6] =
     [
         RUSTCONV_C2R_WSTR_90953F2876F4.as_ptr(),
         RUSTCONV_C2R_WSTR_D90081DF0539.as_ptr(),
@@ -932,8 +930,7 @@ static mut LocalizedKeys: [LPCWSTR; 6] = unsafe {
         RUSTCONV_C2R_WSTR_3F9B2FCDB174.as_ptr(),
         RUSTCONV_C2R_WSTR_219032C80178.as_ptr(),
         RUSTCONV_C2R_WSTR_B89AF30006C8.as_ptr(),
-    ]
-};
+    ];
 
 static mut LocalizedNames: [[WCHAR; 256]; 6] = [[0; 256]; 6];
 
@@ -950,7 +947,7 @@ static mut oidInfoCSDebug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut oidInfoCS: CRITICAL_SECTION = unsafe {
+static mut oidInfoCS: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const oidInfoCSDebug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -958,34 +955,30 @@ static mut oidInfoCS: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut oidInfo: list = unsafe {
+static mut oidInfo: list =
     list {
         next: &raw const oidInfo as *mut list,
         prev: &raw const oidInfo as *mut list,
-    }
-};
+    };
 
 static mut noNullFlag: DWORD = CRYPT_OID_NO_NULL_ALGORITHM_PARA_FLAG as DWORD;
 
 static mut mosaicFlags: DWORD =
     (CRYPT_OID_INHIBIT_SIGNATURE_FORMAT_FLAG | CRYPT_OID_NO_NULL_ALGORITHM_PARA_FLAG) as DWORD;
 
-static mut noNullBlob: CRYPT_DATA_BLOB = unsafe {
+static mut noNullBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<DWORD>() as DWORD,
         pbData: &raw const noNullFlag as *mut BYTE,
-    }
-};
+    };
 
-static mut mosaicFlagsBlob: CRYPT_DATA_BLOB = unsafe {
+static mut mosaicFlagsBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<DWORD>() as DWORD,
         pbData: &raw const mosaicFlags as *mut BYTE,
-    }
-};
+    };
 
 static mut rsaSign: DWORD = CALG_RSA_SIGN as DWORD;
 
@@ -1004,33 +997,29 @@ static mut ecdsaSign: [DWORD; 2] = [
     CRYPT_OID_NO_NULL_ALGORITHM_PARA_FLAG as DWORD,
 ];
 
-static mut rsaSignBlob: CRYPT_DATA_BLOB = unsafe {
+static mut rsaSignBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<DWORD>() as DWORD,
         pbData: &raw const rsaSign as *mut BYTE,
-    }
-};
+    };
 
-static mut dssSignBlob: CRYPT_DATA_BLOB = unsafe {
+static mut dssSignBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const dssSign as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut mosaicSignBlob: CRYPT_DATA_BLOB = unsafe {
+static mut mosaicSignBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const mosaicSign as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut ecdsaSignBlob: CRYPT_DATA_BLOB = unsafe {
+static mut ecdsaSignBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const ecdsaSign as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
 static mut ia5String: [DWORD; 2] = [
     CERT_RDN_IA5_STRING as DWORD,
@@ -1053,35 +1042,31 @@ static mut domainCompTypes: [DWORD; 3] = [
     0 as ::core::ffi::c_int as DWORD,
 ];
 
-static mut ia5StringBlob: CRYPT_DATA_BLOB = unsafe {
+static mut ia5StringBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const ia5String as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut numericStringBlob: CRYPT_DATA_BLOB = unsafe {
+static mut numericStringBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const numericString as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut printableStringBlob: CRYPT_DATA_BLOB = unsafe {
+static mut printableStringBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const printableString as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut domainCompTypesBlob: CRYPT_DATA_BLOB = unsafe {
+static mut domainCompTypesBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 3]>() as DWORD,
         pbData: &raw const domainCompTypes as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut oidInfoConstructors: [OIDInfoConstructor; 226] = unsafe {
+static mut oidInfoConstructors: [OIDInfoConstructor; 226] =
     [
         OIDInfoConstructor {
             dwGroupId: 1 as DWORD,
@@ -3117,8 +3102,7 @@ static mut oidInfoConstructors: [OIDInfoConstructor; 226] = unsafe {
             pwszCNGAlgid: ::core::ptr::null::<WCHAR>(),
             pwszCNGExtraAlgid: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 // CRYPT_OID_INFO_HAS_EXTRA_FIELDS (flag-only macro, no value emitted)
 

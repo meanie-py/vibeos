@@ -4,21 +4,19 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d9_vertexshader_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_vertexshader_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d9_vertexshader_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d9_pixelshader_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_pixelshader_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d9_pixelshader_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d9): debug channel "d3d9" (macro-generated, no direct Rust equivalent here)
 

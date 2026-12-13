@@ -26,7 +26,7 @@ pub static mut ALL_FILES_PATTERN: [::core::ffi::c_ushort; 4] =
     unsafe { ::core::mem::transmute::<[u8; 8], [::core::ffi::c_ushort; 4]>(*b"*\0.\0*\0\0\0") };
 
 #[no_mangle]
-pub static mut StdOutScreen: CON_SCREEN = unsafe {
+pub static mut StdOutScreen: CON_SCREEN =
     _CON_SCREEN {
         Stream: (&raw const csStdOut as PCON_STREAM).cast(),
         csbi: _CONSOLE_SCREEN_BUFFER_INFO {
@@ -45,8 +45,7 @@ pub static mut StdOutScreen: CON_SCREEN = unsafe {
             dwSize: 0,
             bVisible: 0,
         },
-    }
-};
+    };
 
 // NOTE: INIT_CON_SCREEN is not in the provided preamble; its expansion must be supplied by the crate.
 

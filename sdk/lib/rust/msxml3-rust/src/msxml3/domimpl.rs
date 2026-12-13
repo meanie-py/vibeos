@@ -9,14 +9,13 @@ use core::ffi::c_void;
 
 static mut domimpl_iface_tids: [tid_t; 2] = [IXMLDOMImplementation_tid, NULL_tid];
 
-static mut domimpl_dispex: dispex_static_data_t = unsafe {
+static mut domimpl_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMImplementation_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domimpl_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // #define COBJMACROS: flag-only macro with no value, no Rust declaration emitted.
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): function-like macro, skipped.

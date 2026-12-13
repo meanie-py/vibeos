@@ -7,14 +7,13 @@ static mut domcdata_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMCDATASection_
 
 static mut domcdata_iface_tids: [tid_t; 2] = [IXMLDOMCDATASection_tid, NULL_tid];
 
-static mut domcdata_dispex: dispex_static_data_t = unsafe {
+static mut domcdata_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMCDATASection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domcdata_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // #define COBJMACROS (no value; compile-time flag only, nothing to emit)
 

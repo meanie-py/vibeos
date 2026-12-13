@@ -56,7 +56,7 @@ static mut RedirString: [[TCHAR; 3]; 3] = unsafe {
     ]
 };
 
-static mut IfOperatorString: [*const TCHAR; 11] = unsafe {
+static mut IfOperatorString: [*const TCHAR; 11] =
     [
         RUSTCONV_C2R_WSTR_E3126470BC03.as_ptr(),
         RUSTCONV_C2R_WSTR_5780FDC2DDEC.as_ptr(),
@@ -69,8 +69,7 @@ static mut IfOperatorString: [*const TCHAR; 11] = unsafe {
         RUSTCONV_C2R_WSTR_888F2CC94A1A.as_ptr(),
         RUSTCONV_C2R_WSTR_6AF7BDD845B6.as_ptr(),
         RUSTCONV_C2R_WSTR_C966DC48D2F4.as_ptr(),
-    ]
-};
+    ];
 
 static mut TempBuf: [TCHAR; 8192] = [0; 8192];
 

@@ -70,7 +70,7 @@ pub static mut IID_ISecurityObjectTypeInfo: GUID = _GUID {
     ],
 };
 
-static mut vtblISecurityInformation: ifaceISecurityInformationVbtl = unsafe {
+static mut vtblISecurityInformation: ifaceISecurityInformationVbtl =
     ifaceISecurityInformationVbtl {
         QueryInterface: Some(
             ISecurityInformation_fnQueryInterface,
@@ -102,10 +102,9 @@ static mut vtblISecurityInformation: ifaceISecurityInformationVbtl = unsafe {
         PropertySheetPageCallback: Some(
             ISecurityInformation_fnPropertySheetPageCallback,
         ),
-    }
-};
+    };
 
-static mut vtblIEffectivePermission: ifaceIEffectivePermissionVbtl = unsafe {
+static mut vtblIEffectivePermission: ifaceIEffectivePermissionVbtl =
     ifaceIEffectivePermissionVbtl {
         QueryInterface: Some(
             IEffectivePermission_fnQueryInterface,
@@ -119,10 +118,9 @@ static mut vtblIEffectivePermission: ifaceIEffectivePermissionVbtl = unsafe {
         GetEffectivePermission: Some(
             IEffectivePermission_fnGetEffectivePermission,
         ),
-    }
-};
+    };
 
-static mut vtblISecurityObjectTypeInfo: ifaceISecurityObjectTypeInfoVbtl = unsafe {
+static mut vtblISecurityObjectTypeInfo: ifaceISecurityObjectTypeInfoVbtl =
     ifaceISecurityObjectTypeInfoVbtl {
         QueryInterface: Some(
             ISecurityObjectTypeInfo_fnQueryInterface,
@@ -136,10 +134,9 @@ static mut vtblISecurityObjectTypeInfo: ifaceISecurityObjectTypeInfoVbtl = unsaf
         GetInheritSource: Some(
             ISecurityObjectTypeInfo_fnGetInheritSource,
         ),
-    }
-};
+    };
 
-static mut RegAccess: [SI_ACCESS; 12] = unsafe {
+static mut RegAccess: [SI_ACCESS; 12] =
     [
         _SI_ACCESS {
             pguid: &raw const GUID_NULL,
@@ -225,8 +222,7 @@ static mut RegAccess: [SI_ACCESS; 12] = unsafe {
                 as ULONG_PTR as LPWSTR as LPCWSTR,
             dwFlags: SI_ACCESS_SPECIFIC as DWORD,
         },
-    ]
-};
+    ];
 
 static mut RegDefaultAccess: DWORD = 1 as DWORD;
 
@@ -237,7 +233,7 @@ static mut RegAccessMasks: _GENERIC_MAPPING = _GENERIC_MAPPING {
     GenericAll: KEY_ALL_ACCESS as ACCESS_MASK,
 };
 
-static mut RegInheritTypes: [SI_INHERIT_TYPE; 3] = unsafe {
+static mut RegInheritTypes: [SI_INHERIT_TYPE; 3] =
     [
         _SI_INHERIT_TYPE {
             pguid: &raw const GUID_NULL,
@@ -257,8 +253,7 @@ static mut RegInheritTypes: [SI_INHERIT_TYPE; 3] = unsafe {
             pszName: (31202 as ::core::ffi::c_int as DWORD_PTR & 0xffff as DWORD_PTR) as WORD
                 as ULONG_PTR as LPWSTR as LPCWSTR,
         },
-    ]
-};
+    ];
 
 static mut pfnEditSecurity: PEDITSECURITY = None;
 

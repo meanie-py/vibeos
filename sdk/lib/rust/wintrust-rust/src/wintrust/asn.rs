@@ -886,12 +886,11 @@ unsafe extern "system" fn CRYPT_AsnEncodeAlgorithmIdWithNullParams(
 ) -> BOOL {
     let algo: *const CRYPT_ALGORITHM_IDENTIFIER = pvStructInfo as *const CRYPT_ALGORITHM_IDENTIFIER;
     static mut asn1Null: [BYTE; 2] = [ASN_NULL as BYTE, 0 as BYTE];
-    static mut nullBlob: CRYPT_DATA_BLOB = unsafe {
+    static mut nullBlob: CRYPT_DATA_BLOB =
         CRYPT_DATA_BLOB {
             cbData: core::mem::size_of::<[BYTE; 2]>() as DWORD,
             pbData: &raw const asn1Null as *const BYTE as *mut BYTE,
-        }
-    };
+        };
     let mut ret: BOOL;
     let mut items: [AsnEncodeSequenceItem; 2 as usize] = [
         AsnEncodeSequenceItem {

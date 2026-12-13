@@ -1393,7 +1393,7 @@ static mut is_64bit: BOOL = (::core::mem::size_of::<*mut ::core::ffi::c_void>() 
     > ::core::mem::size_of::<::core::ffi::c_int>() as usize)
     as ::core::ffi::c_int;
 
-static mut StandardActions: [C2RustUnnamed_25; 79] = unsafe {
+static mut StandardActions: [C2RustUnnamed_25; 79] =
     [
         C2RustUnnamed_25 {
             action: RUSTCONV_C2R_WSTR_61A8823EC699.as_ptr() as *const WCHAR,
@@ -2008,8 +2008,7 @@ static mut StandardActions: [C2RustUnnamed_25; 79] = unsafe {
             handler: None,
             action_rollback: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 // COBJMACROS: preprocessor flag only, no Rust declaration needed.
 

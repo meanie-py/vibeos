@@ -19,7 +19,7 @@ static mut DT_nsURI: [xmlChar; 36] = unsafe {
 
 static mut domelem_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMElement_tid, NULL_tid];
 
-static mut domelem_attr_map: nodemap_funcs = unsafe {
+static mut domelem_attr_map: nodemap_funcs =
     nodemap_funcs {
         get_named_item: Some(
             domelem_get_named_item
@@ -56,19 +56,17 @@ static mut domelem_attr_map: nodemap_funcs = unsafe {
             domelem_next_node
                 as unsafe extern "C" fn(xmlNodePtr, *mut LONG, *mut *mut IXMLDOMNode) -> HRESULT,
         ),
-    }
-};
+    };
 
 static mut domelem_iface_tids: [tid_t; 2] = [IXMLDOMElement_tid, NULL_tid];
 
-static mut domelem_dispex: dispex_static_data_t = unsafe {
+static mut domelem_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domelem_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 pub struct domelem {

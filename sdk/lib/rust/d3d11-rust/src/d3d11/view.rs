@@ -13,37 +13,33 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d_depth_stencil_view_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_depth_stencil_view_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_depth_stencil_view_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d_render_target_view_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_render_target_view_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_render_target_view_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d_shader_resource_view_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_shader_resource_view_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_shader_resource_view_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d11_unordered_access_view_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d11_unordered_access_view_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d11_unordered_access_view_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 unsafe extern "C" fn get_resource_properties(
     resource: *mut ID3D11Resource,
     dimension: *mut D3D11_RESOURCE_DIMENSION,

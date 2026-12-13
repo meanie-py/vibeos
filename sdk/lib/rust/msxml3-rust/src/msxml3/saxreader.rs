@@ -341,7 +341,7 @@ static mut SchemaValidationW: [WCHAR; 18] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut saxreader_feature_map: [saxreader_feature_pair; 8] = unsafe {
+static mut saxreader_feature_map: [saxreader_feature_pair; 8] =
     [
         saxreader_feature_pair {
             feature: ExhaustiveErrors,
@@ -375,8 +375,7 @@ static mut saxreader_feature_map: [saxreader_feature_pair; 8] = unsafe {
             feature: SchemaValidation,
             name: &raw const SchemaValidationW as *const WCHAR,
         },
-    ]
-};
+    ];
 
 static mut empty_str: WCHAR = 0;
 
@@ -700,14 +699,13 @@ static mut PropertyXMLDeclVersionW: [WCHAR; 16] = [
 
 static mut saxreader_iface_tids: [tid_t; 2] = [IVBSAXXMLReader_tid, NULL_tid];
 
-static mut saxreader_dispex: dispex_static_data_t = unsafe {
+static mut saxreader_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IVBSAXXMLReader_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const saxreader_iface_tids as *const tid_t,
-    }
-};
+    };
 
 pub type saxreader_feature = i32;
 pub const FeatureUnknown: saxreader_feature = 0;

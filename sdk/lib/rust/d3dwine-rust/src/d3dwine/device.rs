@@ -98,7 +98,7 @@ pub static mut WINED3D_default_light: wined3d_light = wined3d_light {
     phi: 0.0f32,
 };
 
-static mut wined3d_allocator_gl_ops: wined3d_allocator_ops = unsafe {
+static mut wined3d_allocator_gl_ops: wined3d_allocator_ops =
     wined3d_allocator_ops {
         allocator_create_chunk: Some(
             wined3d_allocator_gl_create_chunk
@@ -113,8 +113,7 @@ static mut wined3d_allocator_gl_ops: wined3d_allocator_ops = unsafe {
             wined3d_allocator_gl_destroy_chunk
                 as unsafe extern "C" fn(*mut wined3d_allocator_chunk) -> (),
         ),
-    }
-};
+    };
 
 static mut gl_memory_types: [C2RustUnnamed_52; 16] = [
     C2RustUnnamed_52 {

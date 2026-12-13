@@ -16,7 +16,7 @@ static mut temp: calc_node_t = calc_node_t {
 
 static mut percent_mode: BOOL = 0;
 
-static mut operator_list: [calc_operator_t; 15] = unsafe {
+static mut operator_list: [calc_operator_t; 15] =
     [
         calc_operator_t {
             prec: 0 as ::core::ffi::c_uint,
@@ -290,8 +290,7 @@ static mut operator_list: [calc_operator_t; 15] = unsafe {
             op_i: None,
             op_p: None,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct stack_node_t {
