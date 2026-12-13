@@ -1230,7 +1230,6 @@ pub fn supervised_manifest(
         &out.join("artifact-supervisor"),
         &options,
     )?;
-    let state: Value = serde_json::from_slice(&fs::read(sup.path())?)?;
     let mut env = BTreeMap::new();
     env.insert("VIBEOS_ARTIFACT_STORE_MODE".into(), "ON".into());
     env.insert(
@@ -1247,10 +1246,6 @@ pub fn supervised_manifest(
         real.join("tools/build-infra")
             .to_string_lossy()
             .into_owned(),
-    );
-    env.insert(
-        "VIBEOS_ARTIFACT_TOOLCHAIN_ID".into(),
-        string(&state, "toolchain_key")?.to_owned(),
     );
     let result = execute_manifest_checked(
         root, arch, out, gen, pefixup, strip, crates, force_off, &env, jobs,

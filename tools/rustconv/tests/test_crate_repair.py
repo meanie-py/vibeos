@@ -4078,8 +4078,15 @@ def _unit_value(src: bytes, value: bytes) -> dict:
     at = src.index(value)
     return _diag(
         "mismatched types",
-        spans=[_span("src/s.rs", at, at + len(value), is_primary=True,
-                     label="expected `()`, found integer")],
+        spans=[
+            _span(
+                "src/s.rs",
+                at,
+                at + len(value),
+                is_primary=True,
+                label="expected `()`, found integer",
+            )
+        ],
     )
 
 
@@ -4089,7 +4096,9 @@ def test_a_c_assignment_compared_reads_the_assigned_value_back():
     # dmime audiopath.c: `if (FAILED(hr = parse(..)))` -> `(hr = parse(x)) < 0`.
     src = b"fn f() { if (hr = parse(x)) < 0 { return; } }\n"
     plan = propose_edits(
-        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        [_unit_value(src, b"0")],
+        _reader({"src/s.rs": src}),
+        target="amd64",
         rules=[RULE_OBJECT_DEREF],
     )
     assert len(plan.edits) == 1
@@ -4105,7 +4114,9 @@ def test_an_assignment_to_a_place_with_a_call_stays_red():
     # `(*get()).x = v` would evaluate get() twice if read back.
     src = b"fn f() { if ((*get()).x = v) == 0 {} }\n"
     plan = propose_edits(
-        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        [_unit_value(src, b"0")],
+        _reader({"src/s.rs": src}),
+        target="amd64",
         rules=[RULE_OBJECT_DEREF],
     )
     assert not plan.edits
@@ -4151,6 +4162,26 @@ def test_is_null_on_an_integer_vulkan_handle_compares_with_zero():
     assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
         b"if !((*p).pipeline == 0) { g(); }"
     )
+
+
+def test_is_null_on_a_character_width_integer_is_refused_not_compared_with_zero():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # vbscript SubMatches_get_Item: C `!V_BSTR(v)` came back as `(*V_BSTR(v)).is_null()`.
+    # `== 0` would test the first WCHAR -- an empty submatch reported E_OUTOFMEMORY.
+    src = b"if (*V_BSTR!(v)).is_null() { return E_OUTOFMEMORY; }"
+    at = src.index(b"is_null")
+    for ty in ("u16", "u8", "i16"):
+        d = _diag(
+            f"no method named `is_null` found for type `{ty}` in the current scope",
+            code="E0599",
+            spans=[_span("src/a.rs", at, at + len(b"is_null"), is_primary=True)],
+        )
+        plan = propose_edits(
+            [d], _reader({"src/a.rs": src}), target="amd64", rules=[RULE_OBJECT_DEREF]
+        )
+        assert not plan.edits, ty
+        assert [s.rule for s in plan.skipped] == [RULE_OBJECT_DEREF], ty
 
 
 def test_a_const_vtable_stored_into_lpvtbl_borrows_it_shared():
@@ -4731,10 +4762,19 @@ def _slot_mutability(src: bytes, name: bytes, expected: str) -> dict:
     at = src.index(b"Some(" + name) + len(b"Some(")
     return _diag(
         "mismatched types",
-        spans=[_span("src/s.rs", at, at + len(name), is_primary=True,
-                     label="types differ in mutability")],
-        children=[{"message": f"expected fn pointer `{expected}`\n   found fn item `...`",
-                   "level": "note", "spans": [], "children": []}],
+        spans=[
+            _span(
+                "src/s.rs", at, at + len(name), is_primary=True, label="types differ in mutability"
+            )
+        ],
+        children=[
+            {
+                "message": f"expected fn pointer `{expected}`\n   found fn item `...`",
+                "level": "note",
+                "spans": [],
+                "children": [],
+            }
+        ],
     )
 
 
@@ -4751,7 +4791,7 @@ def test_a_vtable_slot_retypes_a_const_pointer_param_to_mut():
     # object) came back `*const IDirectPlay8Address`; the slot says `*mut`. The note resolves
     # aliases (`*mut u32` for DPNHANDLE), so only the pointer prefix is taken from it.
     src = (
-        b"unsafe extern \"system\" fn Connect(\n"
+        b'unsafe extern "system" fn Connect(\n'
         b"    iface: *mut IPeer,\n"
         b"    desc: *const DESC,\n"
         b"    host: *const IAddr,\n"
@@ -4763,8 +4803,9 @@ def test_a_vtable_slot_retypes_a_const_pointer_param_to_mut():
     diag = _slot_mutability(
         src, b"Connect", 'unsafe extern "system" fn(_, _, *mut types_arch::IAddr, *mut u32, _) -> _'
     )
-    plan = propose_edits([diag], _reader({"src/s.rs": src}), target="amd64",
-                         rules=[RULE_OBJECT_DEREF])
+    plan = propose_edits(
+        [diag], _reader({"src/s.rs": src}), target="amd64", rules=[RULE_OBJECT_DEREF]
+    )
     assert _apply(src, plan.edits) == src.replace(
         b"host: *const IAddr", b"host: *mut IAddr"
     ).replace(b"handle: *const DPNHANDLE", b"handle: *mut DPNHANDLE")
@@ -4774,12 +4815,13 @@ def test_a_vtable_slot_at_another_pointer_depth_stays_red():
     from rustconv.crate_repair import RULE_OBJECT_DEREF
 
     src = (
-        b"unsafe extern \"system\" fn Get(iface: *mut I, out: *const *const T) -> HRESULT { 0 }\n"
+        b'unsafe extern "system" fn Get(iface: *mut I, out: *const *const T) -> HRESULT { 0 }\n'
         b"static V: Vtbl = Vtbl { Get: Some(Get) };\n"
     )
     diag = _slot_mutability(src, b"Get", 'unsafe extern "system" fn(_, *mut T) -> _')
-    plan = propose_edits([diag], _reader({"src/s.rs": src}), target="amd64",
-                         rules=[RULE_OBJECT_DEREF])
+    plan = propose_edits(
+        [diag], _reader({"src/s.rs": src}), target="amd64", rules=[RULE_OBJECT_DEREF]
+    )
     assert not plan.edits
 
 
@@ -5544,6 +5586,23 @@ def test_some_of_an_object_where_its_address_is_wanted_becomes_addr_of():
     assert [e.replacement for e in plan.edits] == ["core::ptr::addr_of!(M__A)"]
 
 
+def test_a_const_eval_error_is_uncovered_not_halting():
+    # rustc evaluates statics only after type checking passes, so this uncoded error is what a
+    # pass that clears type errors uncovers; counting it as halting reverted vbscript's 739->68.
+    const_eval = {
+        "level": "error",
+        "message": "pointers cannot be cast to integers during const eval",
+        "code": None,
+        "spans": [],
+    }
+    parse = {"level": "error", "message": "no rules expected `.`", "code": None, "spans": []}
+    from rustconv.crate_repair import count_halting_errors, halting_summaries
+
+    assert count_halting_errors([const_eval]) == 0
+    assert count_halting_errors([const_eval, parse]) == 1
+    assert halting_summaries([const_eval, parse]) == ["no rules expected `.`"]
+
+
 def test_a_str_literal_for_a_c_char_pointer_becomes_its_nul_terminated_bytes():
     from rustconv.crate_repair import RULE_STR_LITERAL_C_STRING, propose_edits
 
@@ -5582,6 +5641,24 @@ def test_a_str_literal_for_a_c_char_pointer_becomes_its_nul_terminated_bytes():
         'b"[mpr] x %S\\n\\0".as_ptr() as *const i8',
         'b"done\\0".as_ptr() as *mut u8',
     ]
+
+
+def test_a_constant_expression_operand_is_cast_not_the_signed_side():
+    # vbscript lex: `sign * e + exp > INT_MAX / 100` -- rustc blames `INT_MAX / 100` (u32, the
+    # bindgen type of the #define). The constant side must take the signed type; promoting the
+    # signed side to u32 made every negative exponent huge and rejected `56.789e-2` at runtime.
+    from rustconv.crate_repair import _constant_expression_value
+
+    consts = {"INT_MAX": 2147483647, "A": 1, "B": 4}
+    assert _constant_expression_value("INT_MAX / 100", consts) == 21474836
+    assert _constant_expression_value("(A | B) << 2", consts) == 20
+    assert _constant_expression_value("-7 / A", consts) == -7
+    assert _constant_expression_value("(0 - 7) / B", consts) == -1  # C truncates toward zero
+    assert _constant_expression_value("100u32 * A", consts) == 100
+    assert _constant_expression_value("42", consts) is None  # no named constant
+    assert _constant_expression_value("x / 100", consts) is None  # unknown name
+    assert _constant_expression_value("f(A)", consts) is None
+    assert _constant_expression_value("A / 0", consts) is None
 
 
 def test_sibling_declared_type_keeps_a_path_type_whole():
