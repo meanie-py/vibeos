@@ -41,6 +41,10 @@ The manifest key is a LABEL — the name of the C construct that was sent for tr
                     `fn method`. Matched as `Class::method` against an index of methods
                     by their impl's self type, never by bare name: `__ctor_0` is defined in
                     hundreds of impls, so a bare match says nothing about THIS class.
+  cpp_free_method   A `Class__method` label whose class never became a Rust type ships as the
+                    free fn `Class_method` (fontext's `CFontExtModule_Init`). Exact
+                    spelling, defined fns only. An operator overload's `op_index_2` maps to
+                    the same `Index` trait as `op_index`.
   varargs_macro     A variadic can also ship as a `macro_rules!` of the same name (fltmc's
                     `LoadAndPrintString`), which is no `fn` at all.
   superseded        An unresolved label that a NEWER run of the same unit banked again: the
@@ -613,12 +617,28 @@ _CPP_OPERATOR_TRAITS = {
 def _cpp_lookup(m: str, cls: str, methods: set[str]) -> str | None:
     """`cls::m`, or `m__body` (a virtual's body behind its dispatcher), or `m` without
     `__body` (a COM interface method IS its body), or an operator's trait method."""
-    cands = [m, f"{m}__body", *_CPP_OPERATOR_TRAITS.get(m, ())]
+    # `op_index_2` is the second overload of `operator[]` (const / non-const): one trait.
+    op = re.sub(r"^(op_\w+?)_\d+$", r"\1", m)
+    cands = [m, f"{m}__body", *_CPP_OPERATOR_TRAITS.get(op, ())]
     if m.endswith("__body"):
         cands.append(m[: -len("__body")])
     for cand in cands:
         if f"{cls}::{cand}" in methods:
             return f"{cls}::{cand}"
+    return None
+
+
+_RE_CPP_LABEL = re.compile(r"^([A-Z]\w*?[a-z0-9])__([A-Za-z]\w*)$")
+
+
+def cpp_free_method(label: str, tree: set[str]) -> str | None:
+    """`CFontExtModule__Init` -> `CFontExtModule_Init` (or `..._Init_body`), if it ships."""
+    m = _RE_CPP_LABEL.match(label)
+    if not m:
+        return None
+    for cand in (f"{m[1]}_{m[2]}", f"{m[1]}_{m[2]}_body"):
+        if cand in tree:
+            return cand
     return None
 
 
@@ -664,6 +684,13 @@ def resolve(
         if fn.name in allow:
             return Resolution(fn, fn.name, "allowlist")
         return Resolution(fn, None, "unresolved")
+
+    # A `Cls__m` label whose class never became a Rust type: the method shipped as the free
+    # function `Cls_m` (fontext's `CFontExtModule_Init`, called from DllMain with `this`).
+    # Exact spelling only, and only for a defined fn, so a stray substring can't satisfy it.
+    free = cpp_free_method(fn.name, tree)
+    if free:
+        return Resolution(fn, free, "cpp_free_method")
 
     # The key may be a macro or a stale label; the body holds what actually shipped.
     # Each declared name goes through the SAME rules, not a raw set test. A
