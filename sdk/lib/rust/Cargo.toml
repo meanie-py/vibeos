@@ -1514,6 +1514,11 @@ members = [
     "hnetcfg-rust",
     "inetcomm-rust",
     "d3dx9_36-rust",
+    "d3dx10_43-rust",
+    "ddrawex-rust",
+    "msdmo-rust",
+    "d3dx11_43-rust",
+    "d3dcompiler_43-rust",
 ]
 resolver = "2"
 
