@@ -1,0 +1,192 @@
+# Rust 1.100 bump: plan
+
+**Status: PLAN, 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
+Evidence is the `rust-1.100` branch (`240188fe016`, worktree `vibeos-rust1100`) and its gate run
+from 2026-12-10, which still exists under `/tmp/vibeos-cli/` (it is gone after a reboot, so the
+parts that matter are copied out below).
+
+**Summary.** The roadmap says the 1.100 gate failed with CARGO_CHECK_FAIL "on all arches" because
+of `-sse,-sse2`. Half right. **Only i386** failed on the SSE ABI error. **amd64 and arm64 failed on
+something else**: cargo 1.100's new build-dir layout, which `link_guard` rejects. Tooling failed on
+version strings hardcoded as `1.92.0` and on targets that were never declared. All of those are
+independent of the i386 kernel and can be fixed **now**, on 1.92. The SSE blocker is real, but
+retiring the i386 kernel does not clear it by itself: **the i386 user-mode cells pass
+`-sse,-sse2` too**, so dropping the flag has to be an explicit step of its own.
+
+---
+
+## 1. How the toolchain is pinned today (measured, `origin/master` `a8c07cc12c5`)
+
+| Pin | Where | Value | Consumers |
+|---|---|---|---|
+| Stable, default | `rust-toolchain.toml` | `1.92.0`, profile `minimal`, targets x86_64/i686-pc-windows-gnu + aarch64-pc-windows-gnullvm | every cargo build without `RUSTUP_TOOLCHAIN`: all amd64/arm64 cells, i386 user-mode cells, all bodies, `tools/vibeos-*` |
+| Nightly, i386 kernel kinds only | `.rust-nightly` | `nightly-2025-12-14` | `sdk/cmake/gcc.cmake:1102-1110` (`RUSTUP_TOOLCHAIN` for `-Z build-std` + the 22 `i686-kernel.json`), reactos-link, `cargo_orchestrate.rs`, `warning_census.rs`, `vibeos-lint` rules, 4 `build-and-test.sh` |
+| **Hardcoded copies of the stable pin** | `tools/vibeos-build/src/artifact_executor.rs:28,364,513` (`PIN`, "executor requires pinned rustc 1.92.0"), `artifact_inputs.rs:693` ("requires audited pinned Cargo 1.92.0"), `artifact_api.rs:541`; `tools/test_artifact_{executor,inputs,native_inputs,ninja}.py` (8 sites) | `1.92.0` | artifact store executor + source discovery |
+
+Installed on this host: `1.92.0`, `1.97.1`, `1.100.1`, `nightly-2025-12-14`. The 1.92 install
+carries **extras that `rust-toolchain.toml` does not declare** and that were added by hand:
+`rustfmt`, and the targets `x86_64-pc-windows-gnullvm` (`tools/bench-infra`),
+`i686-unknown-linux-gnu` (`kbdimage32`/`msvcrt-seh`/`rpcrt4-ndr32` difftests) and
+`x86_64-pc-windows-msvc` (`tests/usbxhci-host/run.py`). The 1.100.1 install has none of them.
+
+## 2. What the 2026-12-10 gate actually measured
+
+Branch `rust-1.100` = one commit (`240188fe016`, the `channel` line only) on `0198133706b`
+(2026-12-10). That base is now **371 commits behind** `origin/master`. Gate run
+`/tmp/vibeos-cli/20261210-205700-w0onR6-gate-i386+amd64+arm64` (summary.json + log tails preserved in `~/vibeos-rust-staging/evidence/rust-1.100-gate-20261210/`, since /tmp does not survive a reboot), verdict FAIL / CARGO_CHECK_FAIL:
+
+| Stage | Result | Root cause, from the per-arch `full.log` |
+|---|---|---|
+| build:i386 (`…-ynoj9U-build-i386`) | FAIL in 9 s | cargo's target-info probe `rustc --print cfg -C target-feature=-sse,-sse2 --target i686-pc-windows-gnu` → *"target feature `sse2` must be enabled to ensure that the ABI of the current target can be implemented correctly"*. The first cell to hit it was `genincdata-cargo`. |
+| build:amd64 (`…-Os4TTc`) and build:arm64 (`…-E6G8Z7`) | FAIL | **Not SSE.** `link-guard: --vibeos-shell-less link of …genincdata.exe has an .rlib that is not one of rustc's own (not in a deps/ dir …): …/release/build/panic-lean/<hash>/out/libpanic_lean-<hash>.rlib`. Cargo 1.100 writes intermediates to `build/<pkg>/<hash>/{out,fingerprint}/`: there is no `deps/` and no `.fingerprint/` in `vibeos-rust1100/sdk/lib/rust/target/cell-link-v1-amd64-25/…/release/` (inspected). |
+| lint:source-early / -deferred | **ok** ("check --strict clean") | `vibeos-cli check` passes under 1.100 (as of the old base) |
+| tooling | FAIL, 4 tests | (a) `artifact_worker::capture_rejects_membership_changes`: "resolution requires audited pinned Cargo 1.92.0". (b) `cli_inventory::…optional_source_discovery…`: `None` unwrap at `cli_inventory.rs:1492`, the same discovery path (inferred to be the same cause). (c) `bench_services_control::windows_launch_handoff…`: E0463, `x86_64-pc-windows-gnullvm` target not installed. (d) `vibeos-lint i386_abi::pinned_rustc_abi_tripwire`: TRIPPED_HARD_ERROR, which is the tripwire **working as designed**. |
+| Warnings (not failures) | | `function_casts_as_integer` at `tools/vibeos-build/src/artifact_executor.rs:1245` (`interrupted as usize`). Every `tools/vibeos-*` crate otherwise compiled on 1.100. |
+
+The earlier run `…-205635-aClcQr` failed in 0.3 s on a missing `.build-tools/llvm-mingw` in the
+fresh worktree. That was provisioning, not the toolchain. Since fixed by `7da4b81639e`/`fc12246ed99`.
+
+**Not measured, because the builds stopped first:** whether 1.100 introduces new warnings in the OS
+crates (the `rust_ub_deny` ratchet is the one that can fail), any codegen change, and boot.
+
+## 3. Blockers
+
+### 3a. Independent of the i386 kernel: fix now, on 1.92
+
+1. **Cargo build-dir layout (`deps/`, `.fingerprint/` → `build/<pkg>/<hash>/{out,fingerprint}`).**
+   This breaks amd64 and arm64. Code that assumes the old layout (`git grep` counts):
+   `link_guard.rs` `is_rustc_input` (the measured failure), `trim.rs` (15, `HASHED_SUBDIRS`),
+   `vibeos-lint/src/binary/warnings.rs` (6), `vibeos-codegen/src/warning_census.rs` (4),
+   `artifact_executor.rs` `collect_diagnostics` (walks for `.fingerprint`), `cli_inventory.rs` (9),
+   `replay_sample.rs` (3), `cargo_units.rs`/`cargo_unit_dirs.json`, `cli_build_checks.rs:322`,
+   `tools/audit-captures.sh:38`, `tools/ntdll-gated-oracle/run.sh:23`, and
+   `gcc.cmake:1437` (spec-stubs, i386 kernel, which retires anyway).
+   **Fail-open hazard (inferred, from reading the code):** `warnings.rs` fails loudly when it finds
+   no units at all ("NO CARGO UNITS", rc 2). `collect_diagnostics` does not: with no `.fingerprint`
+   dirs it would publish empty diagnostics for store-served bodies, and `rust_ub_deny` would pass
+   without having seen them. Teach every reader both layouts, with fixtures for each, and make
+   "zero units found" a hard error in `collect_diagnostics`. Cargo 1.92 cannot produce the new
+   layout (on that version it was `-Z` only), so the fixtures are the test until the bump.
+2. **Hardcoded `1.92.0` pins** (§1 table, about 15 sites). Derive them from `rust-toolchain.toml`,
+   the way `.rust-nightly` is already single-sourced. That way the bump commit stays one line, and
+   no future bump has to search for copies. This clears tooling failures (a) and (b).
+3. **Undeclared toolchain parts.** Add `components = ["rustfmt"]` (needed by `vibeos-cli fmt` and
+   `rustconv/c_body_checks.py:300`) and the three extra targets from §1 to `rust-toolchain.toml`.
+   This clears (c) and makes a fresh install complete.
+4. **`function_casts_as_integer`** at `artifact_executor.rs:1245`: `as *const () as usize`. The
+   kernel's 40 sites were already cleared on nightly (`e43339124f6`). The stable 1.92 does not know
+   the lint, so the OS bodies may still have sites the warning census has never seen.
+5. **Measure the warning delta before the bump, not during it.** Once item 1 lands, run
+   `tools/codegen warning-census` / `lint --rules rust_ub_deny` in the `rust-1.100` worktree
+   (merged up to master) for amd64 and arm64. Every new UB-class lint site is a translation bug
+   to fix in its own commit, not baseline growth.
+6. **Widen the `scan_i386_sse_abi` oracle.** `i386_abi.rs::doomed()` scans only CMakeLists that
+   name the builtin triple, plus `gcc.cmake`: 14 files today. The flag actually lives in about 90
+   places (16 cmake files, **65 `build.rs`**, `.cargo/config.toml:6`, reactos-link `lib.rs` ×5 and
+   `artifact_store.rs`, `cargo_orchestrate.rs` ×2, `artifact_executor.rs:114`,
+   `cargo-cell-args.sh:49`, `cells/i386.jsonl` 694 of 711 lines). This tells §3b how big it is.
+
+### 3b. Cleared only by the i386 kernel retirement
+
+7. **`-C target-feature=-sse,-sse2` on the builtin `i686-pc-windows-gnu`** is a hard error in
+   1.100 (measured). The kernel-ish bodies need SSE off, because the i386 kernel does not save XMM
+   across traps (`stable-toolchain-plan.md`: a plain integer loop emits 19 xmm instructions on the
+   builtin triple). The only sanctioned no-SSE ABI is `x86-softfloat` via custom json, which means
+   nightly `-Z build-std`, so there is no stable fix while the i386 kernel exists. **The user-mode
+   catch:** `sdk/lib/rust/.cargo/config.toml:6` applies the flag to *every* i686 build, and
+   `gcc.cmake:1135-1139` re-states it for i386 win32dll/win32exe cells ("no SSE in our own
+   user-mode code"). The reason is that user and kernel bodies share crates and a target dir, so
+   their flags must match. Retirement makes the flag droppable for the surviving user-mode build:
+   WoW64 hosts (amd64 kernel, FEX on arm64) preserve SSE state. It does not drop it. So
+   **retirement must include, or be followed by, deleting the flag at all ~90 sites**, and the bump
+   cannot land before that.
+   **Behaviour change to verify when the flag goes:** `cfg(target_feature = "sse2")` turns true on
+   i386. `cnt-rust/Cargo.toml:93` then pulls `libm` + `musl-math` into the i386 ntdll/msvcrt
+   builds, `cnt-rust/src/cabi/math.rs:383` gates in new bodies, and LLVM starts emitting SSE2 in
+   i386 user code. The WoW64 ladder and the difftests must cover this. msvcrt's x87-return design
+   (`msvcrt-crt-rust/src/lib.rs:4108-4120`) stays valid: `extern "C" -> f64` still returns in
+   ST(0).
+8. **The nightly kernel-kind cell** (`.rust-nightly`, 22 `i686-kernel.json`, `-Z build-std`,
+   `-Zub-checks=no`). This is *not* a bump blocker: it is pinned separately, and stable bodies plus
+   nightly cells already link together today. Retirement deletes it, which is the "last nightly
+   user" payoff (`scan_nightly_surface` then has nothing to exempt).
+9. **The tripwire itself.** `pinned_rustc_abi_tripwire` fails on any toolchain that has the hard
+   error. After retirement, replace it with a source lint that forbids `target-feature=-sse` anywhere.
+
+### 3c. Things the bump enables (follow-ups, not blockers)
+
+- **C-variadic definitions are stable in 1.100** (`240188fe016`: proven for all three targets,
+  E0658 on 1.92/1.97/1.98). That allows retiring `varargs-rust`: 68 `rust_varargs_shim.c`
+  trampolines, 64 dependent crates, 172 `va_entry!` uses in 21 files. Do this as its own lane
+  after the bump, one module per commit, each through the gate.
+- **Re-probe the 1.92-specific workarounds** and delete the ones that no longer apply:
+  `ke-macros/src/lib.rs:612,1169` (stdcall ABI bug), `cnt-difftest/tests/diff.rs:1`
+  (`#![no_builtins]`), `crt-portable-rust/src/lib.rs:23` (loop-idiom), and the
+  `unnecessary_transmutes` postprocessors in the `*-sys` crates.
+- `stable-toolchain-plan.md` says 1.97 switched to v0 symbol mangling by default. **Not verified
+  here.** If it is true, `tools/flex_array_allowlist.txt` keys on legacy `_ZN…E` names and its
+  entries stop matching: they would surface as new findings (loud, not silent). Check it with
+  `scan_flex_array_panic` on the first green 1.100 build.
+
+## 4. Sequence
+
+1. **Now, on 1.92, as ordinary lanes through the integrator:** §3a items 1–4 and 6. Each one
+   passes the gate on 1.92 by construction and makes no codegen change. Then item 5, the warning
+   delta, in `vibeos-rust1100` after merging master. Fix the sites it finds on 1.92 where they are
+   real bugs. Lints that are new in 1.100 cannot fire on 1.92, so record them for the bump commit.
+2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9). Its definition of done should
+   include §3b item 7: no `-sse` flag anywhere, `cells/i386.jsonl` regenerated, i386 user-mode
+   green on the WoW64 ladder with SSE2 code generation.
+3. **The bump commit:** the `channel` line, plus whatever lint fixes item 5 queued, plus baseline
+   updates justified one by one in the message. Rebuild `vibeos-rust1100` from current master
+   rather than reviving `240188fe016`'s base.
+4. **Schedule the landing.** A toolchain change misses every Rust cache entry: sccache (62 G today)
+   and the artifact store (45 G, keyed on rustc identity) are both cold for every unit. Measured
+   proxy for the cost: the slow tail of December builds is p95 ≈ 100 / 115 / 121 min
+   (amd64 / arm64 / i386, n = 1042 / 595 / 541, including admission waits). 38 worktrees exist,
+   but builds run at the canonical path `/tmp/vibeos`, so cache keys match across worktrees and
+   the fleet should pay roughly once per source state, not 38 times (inferred, not measured). So:
+   land at a quiet point (the Sunday-night park, or before lanes resume), and have the integrator
+   do the first warm build of all three arches right after pushing, so lanes merging master hit
+   warm entries. Pre-install 1.100.1 with the full target/component list on the host first. Keep
+   1.92.0 installed.
+5. **Follow-ups:** the `varargs-rust` retirement, the workaround re-probes, and the `ntoskrnl`
+   `.text` delta, recorded as `stable-toolchain-plan.md` did for its own migration.
+
+## 5. Exit criteria for the bump commit
+
+- `./vibeos-cli check` with 0 NEW findings, and `./vibeos-cli check-tooling` green: the tripwire
+  test is replaced, not skipped.
+- FULL `./vibeos-cli gate` on all three arches, **×3**, on a clean tree, from `--clean` builds
+  (incremental output from 1.92 must not mask anything), including the WoW64 ladder on amd64 and
+  arm64.
+- The miscompile battery (`rust-toolchain.toml`'s own condition): `scan_ud2`, `scan_captures`,
+  `sacred_primitives`, `scan_self_recursive`, `rust_ub_deny` with no new sites, and
+  `scan_flex_array_panic`.
+- `./vibeos-cli difftest` green. In particular the cnt/msvcrt float harnesses, because i386 is now
+  SSE2.
+- The `layout-agnostic` readers from §3a item 1 show a non-zero unit count on a real 1.100 build
+  (the fail-open check).
+
+## 6. Rollback
+
+Never rewind `master`. Roll back by sending the integrator a merge of the `git revert` of the bump
+commit: the `channel` line plus the lint fixes, which are valid on 1.92 anyway. §3a work is
+layout- and version-agnostic, so it stays in. The 1.92 entries are still in sccache and the
+artifact store unless evicted, so a prompt rollback is warm. The retirement does not roll back
+with the bump: it was landed and gated separately. Triggers: any gate classification that
+reproduces on 1.100 but not on the parent commit, or a miscompile tripwire firing.
+
+## 7. Open questions for the user
+
+1. **Bump before retirement at all?** The only stable route is moving every kernel-ish i386 body
+   (42+) onto `i686-kernel.json`, which grows the nightly surface for code that is about to be
+   deleted. Recommendation: no, wait.
+2. **An intermediate pin now?** 1.97.1 is installed. One `scan_i386_sse_abi` run under
+   `RUSTUP_TOOLCHAIN=1.97.1` would show whether 1.93–1.99 still only *warn*. If so, a bump to
+   1.97/1.98 can land before retirement and catch the layout and lint churn early. It does not
+   bring C-variadic, though. Is that worth a second fleet relink?
+3. Should dropping `-sse` from the i386 user-mode code be part of the retirement lane's definition
+   of done (proposed), or its own lane?
+4. Is the "last good 1.92" rollback window worth protecting from sccache eviction (for example by
+   raising the cap for the bump week)?
