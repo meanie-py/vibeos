@@ -1341,6 +1341,29 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
             'once: {
                 /* If DestinationDiskNumber or DestinationPartitionNumber are invalid
                  * (see below), don't select the partition and show the list instead */
+                // Not in the C: -2 is setuplib's "DestinationDiskBus" (CheckUnattendedSetup).
+                // The list then holds only that bus's disks; install onto the one disk left,
+                // and stop if the bus has none or several rather than guess.
+                if USetupData.DestinationDiskNumber == -2 {
+                    let mut Count = 0u32;
+                    let mut Only: ULONG = 0;
+                    let mut Entry = (*PartitionList).DiskListHead.Flink;
+                    while Entry != &mut (*PartitionList).DiskListHead as PLIST_ENTRY {
+                        Only = (*CONTAINING_RECORD!(Entry, DISKENTRY, ListEntry)).DiskNumber;
+                        Count += 1;
+                        Entry = (*Entry).Flink;
+                    }
+                    if Count != 1 {
+                        PopupError(
+                            b"Setup found no single disk on the unattended DestinationDiskBus;\nit will not choose one.\n\0".as_ptr() as PCCH,
+                            core::ptr::null(),
+                            Ir,
+                            POPUP_WAIT_ENTER,
+                        );
+                        return QUIT_PAGE;
+                    }
+                    USetupData.DestinationDiskNumber = Only as LONG;
+                }
                 if USetupData.DestinationDiskNumber == -1
                     || USetupData.DestinationPartitionNumber == -1
                 {

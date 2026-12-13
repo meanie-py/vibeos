@@ -33,9 +33,13 @@ The target disk and the input path are chosen by environment, which `vibeos-cli 
 sets from its options: VIBEOS_INSTALL_TARGET (`ide`, the default; `nvme`; `usb`, a USB mass-
 storage disk on a qemu-xhci), VIBEOS_INSTALL_INPUT (`ps2`, the default; `xhci`, a USB keyboard
 and tablet on a qemu-xhci with the i8042 switched off, which is how every input device on the
-OptiPlex 9020 bench sits), VIBEOS_INSTALL_MEMORY (default 1G) and VIBEOS_INSTALL_DISK_SIZE
-(default 4G). The CD stays on IDE in stage 1: it is the installer's medium, not what is
-under test. Daily-driver plan step D1 (docs/engineering/daily-driver-self-hosting-plan.md).
+OptiPlex 9020 bench sits), VIBEOS_INSTALL_DECOY (`none`, the default; `nvme`: a random-filled
+NVMe enumerated ahead of the target, standing in for the board's netboot NVMe -- the CD's
+unattend.inf then gains `DestinationDiskBus = <target bus>`, setup must install onto the target
+by its bus, and the decoy is hashed after each stage), VIBEOS_INSTALL_MEMORY (default 1G) and
+VIBEOS_INSTALL_DISK_SIZE (default 4G). The CD stays on IDE in stage 1: it is the installer's
+medium, not what is under test. Daily-driver plan steps D1-D2
+(docs/engineering/daily-driver-self-hosting-plan.md).
 
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
 itself (an mkisofs over the same build tree, a minute or two), so the CD can never be
@@ -89,6 +93,12 @@ _INPUTS = ("ps2", "xhci")
 _TARGET = os.environ.get("VIBEOS_INSTALL_TARGET", "ide")
 _INPUT = os.environ.get("VIBEOS_INSTALL_INPUT", "ps2")
 _MEMORY = os.environ.get("VIBEOS_INSTALL_MEMORY", "1G")
+_DECOYS = ("none", "nvme")
+_DECOY = os.environ.get("VIBEOS_INSTALL_DECOY", "none")
+# usetup's unattended DestinationDiskBus (setuplib CheckUnattendedSetup) per target bus.
+_TARGET_BUS = {"ide": "ata", "nvme": "nvme", "usb": "usb"}
+_DECOY_DISK = "decoy.raw"
+_DECOY_CD = "bootcd-bus.iso"
 if _TARGET == "usb":
     # USB mass storage enumerates after the harness's virtio-blk scratch disk, which would
     # then be disk 0, and unattend.inf installs onto disk 0: leave the scratch unattached.
@@ -148,7 +158,9 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
 def _target_args(disk: Path, boot: bool) -> list[str]:
     """The install disk on the chosen bus; `boot` makes it the firmware's first choice."""
     if _TARGET not in _TARGETS:
-        raise ValueError(f"VIBEOS_INSTALL_TARGET={_TARGET!r}: expected one of {', '.join(_TARGETS)}")
+        raise ValueError(
+            f"VIBEOS_INSTALL_TARGET={_TARGET!r}: expected one of {', '.join(_TARGETS)}"
+        )
     index = ",bootindex=0" if boot else ""
     drive = ["-drive", f"file={disk},format=qcow2,if=none,id=inst"]
     if _TARGET == "nvme":
@@ -176,6 +188,84 @@ def _target_args(disk: Path, boot: bool) -> list[str]:
     return [*drive, "-device", f"ide-hd,drive=inst,bus=ide.0,unit=0{index}"]
 
 
+def _decoy_args(work: Path) -> list[str]:
+    """The board's NVMe stand-in: random bytes on an NVMe that enumerates before the target,
+    so it is NT disk 0 and BIOS disk 80h, as the bench NVMe (its GRUB/iPXE chain) is. Setup
+    must install by bus and leave it byte-identical; the test hashes it after each stage."""
+    decoy = work / _DECOY_DISK
+    if not decoy.is_file():
+        return []
+    return [
+        "-drive",
+        f"file={decoy},format=raw,if=none,id=decoy",
+        "-device",
+        "pci-bridge,id=decoybr,chassis_nr=2",
+        "-device",
+        "nvme,serial=VIBEOSDECOY0,drive=decoy,bus=decoybr,addr=1",
+    ]
+
+
+def _arm_decoy(arch: str, work: Path) -> str:
+    """Create the decoy disk and a copy of the CD whose unattend.inf picks the target by
+    bus; returns the decoy's SHA-256."""
+    if _DECOY not in _DECOYS:
+        raise ValueError(f"VIBEOS_INSTALL_DECOY={_DECOY!r}: expected one of {', '.join(_DECOYS)}")
+    if _TARGET == _DECOY:
+        raise ValueError(f"the decoy ({_DECOY}) cannot share the target's bus ({_TARGET})")
+    decoy = work / _DECOY_DISK
+    with decoy.open("wb") as out:
+        out.write(os.urandom(64 << 20))
+    unattend = work / "unattend.inf"
+    subprocess.run(
+        [
+            "xorriso",
+            "-osirrox",
+            "on",
+            "-indev",
+            str(_iso(arch)),
+            "-extract",
+            "/reactos/unattend.inf",
+            str(unattend),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    unattend.chmod(0o644)
+    text = unattend.read_text("latin-1")
+    marker = "[Unattend]"
+    assert marker in text, f"{_iso(arch)}: unattend.inf has no {marker} section"
+    bus = f"DestinationDiskBus = {_TARGET_BUS[_TARGET]}"
+    unattend.write_text(text.replace(marker, f"{marker}\r\n{bus}", 1), "latin-1")
+    subprocess.run(
+        [
+            "xorriso",
+            "-indev",
+            str(_iso(arch)),
+            "-outdev",
+            str(work / _DECOY_CD),
+            "-boot_image",
+            "any",
+            "replay",
+            "-map",
+            str(unattend),
+            "/reactos/unattend.inf",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return _sha256(decoy)
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def _input_args() -> list[str]:
     """xHCI-only input: no i8042 at all, a USB keyboard and tablet on a qemu-xhci."""
     if _INPUT not in _INPUTS:
@@ -196,15 +286,17 @@ def _input_args() -> list[str]:
 
 def _setup_args(self, work_dir: Path) -> list[str]:
     """Stage 1: boot the regtest CD with the blank install disk attached."""
+    cd = self.disk.parent / _DECOY_CD
     return [
         *self.machine_args,
         "-m",
         self.memory,
         *_firmware_args(self.arch, work_dir),
+        *_decoy_args(self.disk.parent),
         *_target_args(self.disk, boot=False),
         *_input_args(),
         "-drive",
-        f"id=cd0,if=none,format=raw,file={_iso(self.arch)},readonly=on",
+        f"id=cd0,if=none,format=raw,file={cd if cd.is_file() else _iso(self.arch)},readonly=on",
         "-device",
         "ide-cd,drive=cd0,bus=ide.1,unit=0,bootindex=0",
         "-vga",
@@ -222,6 +314,7 @@ def _installed_args(self, work_dir: Path) -> list[str]:
         "-m",
         self.memory,
         *_firmware_args(self.arch, work_dir),
+        *_decoy_args(self.disk.parent),
         *_target_args(self.disk, boot=True),
         *_input_args(),
         "-vga",
@@ -461,6 +554,8 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         check=True,
         capture_output=True,
     )
+    if _DECOY != "none":
+        (work / "decoy.sha256").write_text(_arm_decoy(arch, work))
     return disk
 
 
@@ -723,6 +818,14 @@ def _wait_reboot(vm: QemuVM, timeout: float) -> bool:
     return False
 
 
+def _check_decoy(root: Path, stage: str) -> None:
+    """The decoy disk must leave every stage byte-identical: setup wrote nothing to it."""
+    want = root / "decoy.sha256"
+    if want.is_file():
+        got = _sha256(root / _DECOY_DISK)
+        assert got == want.read_text(), f"{stage} wrote to the decoy {_DECOY} disk ({got})"
+
+
 def _wait_exit(vm: QemuVM, timeout: float) -> int | None:
     proc = vm._proc
     deadline = time.monotonic() + timeout
@@ -771,6 +874,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             f"{serial[-6000:]}"
         )
         assert _SETUP_QUIT not in serial, f"setup quit instead of installing: pages={pages}"
+        _check_decoy(root, "stage 1 (text setup)")
 
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:
@@ -790,6 +894,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
+    _check_decoy(root, "stage 2 (installed boots)")
     if failure is not None:
         problems.append(
             f"stage 2 (installed disk) failed after {boots} boot(s): {failure}\n"

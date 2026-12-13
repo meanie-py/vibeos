@@ -1616,6 +1616,7 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     // from the environment, so the pytest run and a by-hand rerun see the same knobs.
     let target = args["target"].as_str().unwrap_or("ide");
     let input = args["input"].as_str().unwrap_or("ps2");
+    let decoy = args["decoy"].as_str().unwrap_or("none");
     let memory = args["memory"].as_str().unwrap_or("1G");
     let smp = args["smp"].as_i64().unwrap_or(0);
     if target == "usb" && arch != "amd64-bios" {
@@ -1628,18 +1629,27 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         ));
         return run.finalize(repo);
     }
+    if decoy == target {
+        run.add(Stage::new(
+            "install",
+            "fail",
+            "--decoy cannot share --target's bus",
+        ));
+        return run.finalize(repo);
+    }
     let mut child_env = env.clone();
     child_env.insert("VIBEOS_INSTALL_TARGET".into(), target.into());
     child_env.insert("VIBEOS_INSTALL_INPUT".into(), input.into());
     child_env.insert("VIBEOS_INSTALL_MEMORY".into(), memory.into());
+    child_env.insert("VIBEOS_INSTALL_DECOY".into(), decoy.into());
     if smp > 0 {
         child_env.insert("VIBEOS_QEMU_SMP".into(), smp.to_string());
     }
-    if target != "ide" || input != "ps2" {
+    if target != "ide" || input != "ps2" || decoy != "none" {
         let mut stage = Stage::new(
             "layout",
             "ok",
-            format!("target={target} input={input} memory={memory} smp={smp}"),
+            format!("target={target} input={input} decoy={decoy} memory={memory} smp={smp}"),
         );
         stage.exit = 0;
         run.add(stage);

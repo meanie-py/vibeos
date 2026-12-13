@@ -48,6 +48,7 @@ def install_smoke(args, repo: Path) -> int:
     # the environment, as the native door sets them.
     target = getattr(args, "target", "ide") or "ide"
     inp = getattr(args, "input", "ps2") or "ps2"
+    decoy = getattr(args, "decoy", "none") or "none"
     memory = getattr(args, "memory", "1G") or "1G"
     smp = int(getattr(args, "smp", 0) or 0)
     if target == "usb" and arch != "amd64-bios":
@@ -59,9 +60,15 @@ def install_smoke(args, repo: Path) -> int:
             )
         )
         return run.finalize(repo)
+    if decoy == target:
+        run.add(Stage("install", status="fail", detail="--decoy cannot share --target's bus"))
+        return run.finalize(repo)
     env = dict(os.environ)
     env.update(
-        VIBEOS_INSTALL_TARGET=target, VIBEOS_INSTALL_INPUT=inp, VIBEOS_INSTALL_MEMORY=memory
+        VIBEOS_INSTALL_TARGET=target,
+        VIBEOS_INSTALL_INPUT=inp,
+        VIBEOS_INSTALL_MEMORY=memory,
+        VIBEOS_INSTALL_DECOY=decoy,
     )
     if smp > 0:
         env["VIBEOS_QEMU_SMP"] = str(smp)
