@@ -969,6 +969,39 @@ def _cmake_commands(text: str) -> list[tuple[str, str, int]]:
     return cmds
 
 
+def _inherited_vars(module_dir: Path, repo_root: Path, vars_: dict[str, list[str]]) -> None:
+    """Seed *vars_* with what a module's ANCESTOR CMakeLists set before add_subdirectory.
+
+    CMake gives a subdirectory a copy of its parent's variable scope. d3d12's
+    `include_directories(${VKD3D_INCLUDE_DIRS})` names a list set in
+    dll/directx/wine/CMakeLists.txt; read without it, the include stayed literal, vkd3d.h
+    was "NOT FOUND", and the derive failed unless the caller remembered `--extra-inc`.
+    Only unconditional top-level `set()`s are taken (anything under if/function/macro/
+    foreach is skipped rather than guessed), outermost directory first, stopping below the
+    repo root, whose CMakeLists is configuration, not a module scope.
+    """
+    try:
+        rel = module_dir.resolve().relative_to(repo_root.resolve())
+    except ValueError:
+        return
+    chain = [repo_root / Path(*rel.parts[:i]) for i in range(1, len(rel.parts))]
+    for d in chain:
+        cm = d / "CMakeLists.txt"
+        if not cm.is_file():
+            continue
+        depth = 0
+        text = _strip_cmake_comments(cm.read_text(errors="replace"))
+        for name, raw, _line in _cmake_commands(text):
+            if name in ("if", "function", "macro", "foreach", "while"):
+                depth += 1
+            elif name in ("endif", "endfunction", "endmacro", "endforeach", "endwhile"):
+                depth = max(0, depth - 1)
+            elif name == "set" and depth == 0:
+                args_raw = _split_args(raw)
+                if args_raw and "PARENT_SCOPE" not in args_raw and "CACHE" not in args_raw:
+                    vars_[args_raw[0]] = [x for a in args_raw[1:] for x in _expand(a, vars_)]
+
+
 def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
@@ -1212,6 +1245,7 @@ def parse_cmakelists(
         "CMAKE_SOURCE_DIR": [str(repo_root)],
         "ARCH": [arch],
     }
+    _inherited_vars(module_dir, repo_root, vars_)
     findings: list[Finding] = []
     # (condition-text or None) stack; None = statically true.
     cond_stack: list[str | None] = []
