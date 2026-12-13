@@ -128,7 +128,7 @@ that, these eight items in this order:
    refactor (Tier 2, scoped, not started; 24,823 exports), the core data-structure work (§6),
    and safe-Rust ownership of IRPs, MDLs and object references.
 4. **Real hardware as a daily driver, then self-hosting.** Scoping: [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). Install to disk on the OptiPlex
-   7010, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
+   9020, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
    Absorbs §10 (kill the VM-only shortcuts).
 5. **GPU acceleration.** Scoping: [`gpu-acceleration-design.md`](../engineering/gpu-acceleration-design.md). In VMs first: virtio-gpu with a Vulkan path (Mesa venus, then DXVK
    for Direct3D). Real GPUs are §12c.
@@ -556,7 +556,7 @@ it" on 2026-10-03.
 The point where vibeos runs **today's Windows binaries unchanged** on real hardware.
 Full plan, oracles and safety rules:
 [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md)
-(owner discussion, 2026-10-05). Test bench: the homelab OptiPlex 7010 (NVMe, Libreboot).
+(owner discussion, 2026-10-05). Test bench: the homelab OptiPlex 9020 (NVMe, Libreboot; `optiplex-bench.md`).
 
 | # | Boss | First rung | Size | Status (2026-10-05) |
 |---|------|-----------|------|--------|
@@ -565,8 +565,8 @@ Full plan, oracles and safety rules:
 | 12c | **Real GPU**: XP x64 driver (XDDM), then WDDM 1.1, then WDDM 2.x (dxgkrnl + a CDD-style adapter so win32k keeps its interface) | Radeon HD 5450 on AMD's XP x64 driver | XXL | proposed |
 | 12d | **Latest Google Chrome**: Windows 10 user-mode surface (mostly Wine), then the sandbox's four kernel primitives (syscall filter, integrity levels, job limits, namespace isolation) plus Windows-exact ntdll stubs | `chrome --headless --no-sandbox --dump-dom` as a smoke ladder rung | XL | proposed |
 
-**Blocked by:** amd64 booting on real hardware at all (the 7010, via firmware graphics),
-§10. Chrome rungs 1–3 are not blocked by any of the kernel work.
+**Blocked by:** §10. (amd64 on real hardware is done: the OptiPlex 9020 boots to the desktop on
+firmware graphics, sysfbprobe PASS at 1920x1080 on 2026-12-13.) Chrome rungs 1–3 are not blocked by any of the kernel work.
 
 ---
 
