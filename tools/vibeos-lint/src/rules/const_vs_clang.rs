@@ -2374,11 +2374,42 @@ fn run_probe_full(
     Ok((parse_probe(&stderr, names, cxx), foreign))
 }
 
-/// clang's diagnostics for one probe, from the persistent cache when every file the probe
-/// read last time (its `-MD` dependency list) still has the same size and mtime. The key is
-/// the exact command and probe text, so a changed flag, name list or TU path misses. The
-/// cache lives in THIS worktree's `.cache/` (never a sibling's); `VIBEOS_BINARY_CACHE=0`
-/// turns it off.
+/// The content digest of the compiler a probe runs (`argv[0]`, resolved on PATH), once per
+/// run: a toolchain upgrade must not reuse diagnostics from the old one.
+fn compiler_id(prog: &str) -> String {
+    static IDS: LazyLock<std::sync::Mutex<HashMap<String, String>>> =
+        LazyLock::new(Default::default);
+    if let Some(id) = IDS.lock().unwrap().get(prog) {
+        return id.clone();
+    }
+    let path = if prog.contains('/') {
+        Some(PathBuf::from(prog))
+    } else {
+        std::env::var_os("PATH").and_then(|p| {
+            std::env::split_paths(&p)
+                .map(|d| d.join(prog))
+                .find(|c| c.is_file())
+        })
+    };
+    let id = path
+        .and_then(|p| std::fs::canonicalize(p).ok())
+        .and_then(|p| crate::facts_store::digest(&p))
+        .unwrap_or_else(|| format!("unresolved:{prog}"));
+    IDS.lock().unwrap().insert(prog.to_owned(), id.clone());
+    id
+}
+
+/// Digests of the probes' discovered inputs, for this run.
+static DIGESTS: LazyLock<crate::facts_store::Memo> = LazyLock::new(Default::default);
+
+/// Shared-store namespace of clang probe diagnostics.
+const NS_PROBE: &str = "clang-probe-v1";
+
+/// clang's diagnostics for one probe, from the fleet-shared facts store when the same probe
+/// (compiler bytes, command, working dir and probe text, root-normalised) ran anywhere and
+/// every file it read (its `-MD` dependency list) still has the same CONTENT. Same-size,
+/// same-mtime rewrites miss; another lane with the same bytes hits. `VIBEOS_BINARY_CACHE=0`
+/// or `VIBEOS_LINT_FACTS_CACHE=0` turns it off.
 fn probe_stderr(
     root: &Path,
     arch: &str,
@@ -2386,6 +2417,7 @@ fn probe_stderr(
     source: &str,
     cxx: bool,
 ) -> Result<String, String> {
+    use crate::facts_store as fs_;
     use sha2::{Digest, Sha256};
     let dir = temp_dir()?;
     let probe = dir.0.join(if cxx { "rcvprobe.cpp" } else { "rcvprobe.c" });
@@ -2395,121 +2427,84 @@ fn probe_stderr(
         &probe,
         &["-fsyntax-only", "-MD", "-MF", &deps.to_string_lossy()],
     );
-    let cache_on = std::env::var("VIBEOS_BINARY_CACHE").map_or(true, |v| v != "0");
+    let here = root.display().to_string();
+    let probe_dir = dir.0.to_string_lossy().into_owned();
+    let norm = |t: &str| t.replace(&probe_dir, "<probe>").replace(&here, "<root>");
+    let build = root.join(format!("build-{arch}"));
+    let cwd = if build.is_dir() {
+        build
+    } else {
+        root.to_path_buf()
+    };
+    let share = fs_::enabled() && std::env::var("VIBEOS_BINARY_CACHE").map_or(true, |v| v != "0");
+    let store = fs_::dir(root);
     let mut hasher = Sha256::new();
-    for a in &args {
-        let a = a.replace(&*dir.0.to_string_lossy(), "<probe>");
-        hasher.update(a.as_bytes());
-        hasher.update([0]);
+    for part in [
+        NS_PROBE.to_owned(),
+        compiler_id(&args[0]),
+        norm(&cwd.display().to_string()),
+    ]
+    .into_iter()
+    .chain(args.iter().map(|a| norm(a)))
+    .chain([norm(source)])
+    {
+        hasher.update((part.len() as u64).to_le_bytes());
+        hasher.update(part.as_bytes());
     }
-    hasher.update(source.as_bytes());
-    let key: String = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let entry = root
-        .join(".cache/vibeos-lint/const-vs-clang")
-        .join(&key[..2])
-        .join(format!("{key}.json"));
-    if cache_on {
-        if let Some(hit) = cached_stderr(&entry) {
-            CACHE_HITS.fetch_add(1, Ordering::Relaxed);
-            return Ok(hit);
+    let key = fs_::hex(hasher.finalize());
+    if share {
+        if let Some(hit) = fs_::get_memo(&store, NS_PROBE, &key, root, Some(&DIGESTS)) {
+            if let Some(text) = hit.as_str() {
+                CACHE_HITS.fetch_add(1, Ordering::Relaxed);
+                return Ok(text.replace("<root>", &here));
+            }
         }
     }
     std::fs::write(&probe, source).map_err(|e| format!("{}: {e}", probe.display()))?;
     CLANG_RUNS.fetch_add(1, Ordering::Relaxed);
-    let build = root.join(format!("build-{arch}"));
     let out = Command::new(&args[0])
         .args(&args[1..])
-        .current_dir(if build.is_dir() {
-            build
-        } else {
-            root.to_path_buf()
-        })
+        .current_dir(&cwd)
         .output()
         .map_err(|e| format!("{}: {e}", args[0]))?;
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-    if cache_on {
-        // No dependency list means clang stopped at a fatal error (a header not found): the
-        // answer then depends on the TU and on what the include directories contain, so
-        // those (directory mtimes change when a file is added) are what it is checked against.
-        let listed = match std::fs::read_to_string(&deps) {
-            Ok(d) => make_deps(&d),
-            Err(_) => {
-                let mut v = vec![args.last().cloned().unwrap_or_default()];
-                v.extend(args.iter().filter_map(|a| {
-                    a.strip_prefix("-I")
-                        .or_else(|| a.strip_prefix("-isystem"))
-                        .map(String::from)
-                }));
-                // The TU the probe includes (its first line).
-                v.extend(
-                    source
-                        .lines()
-                        .next()
-                        .and_then(|l| l.split('"').nth(1))
-                        .map(String::from),
-                );
-                v
+    if share {
+        let mut found = fs_::Discovered::default();
+        let abs = |f: &str| crate::modules::normalize(&cwd.join(f));
+        match std::fs::read_to_string(&deps) {
+            Ok(d) => {
+                for f in make_deps(&d) {
+                    let p = abs(&f);
+                    if !p.starts_with(&dir.0) {
+                        found.add_file_memo(root, &p, &DIGESTS);
+                    }
+                }
             }
-        };
-        {
-            let files: Vec<serde_json::Value> = listed
-                .into_iter()
-                .filter(|f| !Path::new(f).starts_with(&dir.0))
-                .filter_map(|f| {
-                    stamp(Path::new(&f)).map(|(m, l)| serde_json::json!([f, m.to_string(), l]))
-                })
-                .collect();
-            let record = serde_json::json!({"key": key, "deps": files, "stderr": stderr});
-            if let Some(parent) = entry.parent() {
-                let _ = std::fs::create_dir_all(parent);
-                let tmp = parent.join(format!(".{key}.{}.tmp", std::process::id()));
-                if std::fs::write(&tmp, record.to_string()).is_ok() {
-                    let _ = std::fs::rename(&tmp, &entry);
+            // No dependency list: clang stopped at a fatal error (a header not found). The
+            // answer then depends on the TU and on which NAMES the include directories
+            // hold, so those listings are what it is checked against.
+            Err(_) => {
+                if let Some(tu) = source.lines().next().and_then(|l| l.split('"').nth(1)) {
+                    found.add_file_memo(root, &abs(tu), &DIGESTS);
+                }
+                for a in &args {
+                    if let Some(d) = a.strip_prefix("-I").or_else(|| a.strip_prefix("-isystem")) {
+                        if !d.is_empty() {
+                            found.add_listing(root, &abs(d), &DIGESTS);
+                        }
+                    }
                 }
             }
         }
+        let _ = fs_::put(
+            &store,
+            NS_PROBE,
+            &key,
+            &found,
+            serde_json::json!(norm(&stderr)),
+        );
     }
     Ok(stderr)
-}
-
-static STAMPS: LazyLock<std::sync::Mutex<HashMap<PathBuf, Option<(u128, u64)>>>> =
-    LazyLock::new(Default::default);
-
-/// `stamp`, memoised for the run: one header is shared by most probes' dependency lists.
-fn stamp_cached(p: &Path) -> Option<(u128, u64)> {
-    if let Some(s) = STAMPS.lock().unwrap().get(p) {
-        return *s;
-    }
-    let s = stamp(p);
-    STAMPS.lock().unwrap().insert(p.to_path_buf(), s);
-    s
-}
-
-pub(crate) fn stamp(p: &Path) -> Option<(u128, u64)> {
-    let m = std::fs::metadata(p).ok()?;
-    let t = m
-        .modified()
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_nanos();
-    Some((t, m.len()))
-}
-
-fn cached_stderr(entry: &Path) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(entry).ok()?).ok()?;
-    for d in v["deps"].as_array()? {
-        let (f, m, l) = (d[0].as_str()?, d[1].as_str()?, d[2].as_u64()?);
-        let (now_m, now_l) = stamp_cached(Path::new(f))?;
-        if now_m.to_string() != m || now_l != l {
-            return None;
-        }
-    }
-    Some(v["stderr"].as_str()?.to_owned())
 }
 
 /// The prerequisites of a make-format dependency file (`t.o: a.c b.h \` ...).
@@ -3437,7 +3432,10 @@ mod tests {
         std::fs::write(d.join("x-sys/src/lib.rs"), "pub const X: u32 = 1;\n").unwrap();
         let direct = sys_table(&d.join("x-sys/src"), "amd64");
         let via = sys_table(&d.join("a-rust/../x-sys/src"), "amd64");
-        assert!(std::sync::Arc::ptr_eq(&direct, &via), "one table per sys crate, not per dependent");
+        assert!(
+            std::sync::Arc::ptr_eq(&direct, &via),
+            "one table per sys crate, not per dependent"
+        );
         std::fs::remove_dir_all(&d).unwrap();
     }
 
@@ -3891,5 +3889,75 @@ rcvprobe.cpp:8:5: error: implicit instantiation of undefined template 'rcv_show<
             ["clang", "-DX=a b", "-I/p q", "c.c"]
         );
         assert_eq!(shell_split(r#"-DSTR=\"v\""#), [r#"-DSTR="v""#]);
+    }
+
+    /// Probe diagnostics are shared across lanes by content: identical bytes at another root
+    /// hit; a header rewritten at the same size misses; a fatal "not found" answer is
+    /// checked against the include directory's listing. Real clang. (Each scenario has its
+    /// own root: a run memoises digests, as a lint run's inputs do not change.)
+    #[test]
+    fn probe_diagnostics_shared_by_content_across_lanes() {
+        let t = std::env::temp_dir().join(format!("cvc-share-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::env::set_var("VIBEOS_LINT_FACTS_DIR", t.join("store"));
+        let lane = |name: &str, header: Option<&str>| -> PathBuf {
+            let root = t.join(name);
+            std::fs::create_dir_all(root.join("inc")).unwrap();
+            if let Some(h) = header {
+                std::fs::write(root.join("inc/s.h"), h).unwrap();
+            }
+            std::fs::write(root.join("a.c"), "#include \"s.h\"\n").unwrap();
+            root
+        };
+        let probe = |root: &Path| -> (String, usize) {
+            let argv: Vec<String> = ["clang", &format!("-I{}/inc", root.display()), "-c"]
+                .into_iter()
+                .map(String::from)
+                .chain([
+                    root.join("a.c").display().to_string(),
+                    "-o".into(),
+                    "a.o".into(),
+                ])
+                .collect();
+            let source = format!(
+                "#include \"{}/a.c\"\nint probe[sizeof(struct S)] = {{ [99] = 0 }};\n",
+                root.display()
+            );
+            let before = CLANG_RUNS.load(Ordering::Relaxed);
+            let e = probe_stderr(root, "amd64", &argv, &source, false).unwrap();
+            let e = e
+                .lines()
+                .filter(|l| l.contains("error"))
+                .map(|l| l.split(": error: ").nth(1).unwrap_or(l).to_owned())
+                .collect::<Vec<_>>()
+                .join("\n");
+            (e, CLANG_RUNS.load(Ordering::Relaxed) - before)
+        };
+        let four = "struct S { int a; };\n";
+        let (first, runs) = probe(&lane("a", Some(four)));
+        assert_eq!(runs, 1);
+        assert!(
+            first.contains("excess elements") || first.contains("exceeds"),
+            "{first}"
+        );
+        assert_eq!(
+            probe(&lane("b", Some(four))),
+            (first.clone(), 0),
+            "same bytes, other lane: hit"
+        );
+        let (_, runs) = probe(&lane("c", Some("struct S { char a[4]; };\n")));
+        assert_eq!(runs, 1, "a header with new bytes at the same size misses");
+        let (missing, runs) = probe(&lane("d", None));
+        assert!(runs == 1 && missing.contains("not found"), "{missing}");
+        assert_eq!(probe(&lane("e", None)).1, 0, "same missing header: hit");
+        let f = lane("f", None);
+        std::fs::write(f.join("inc/other.h"), "").unwrap();
+        assert_eq!(
+            probe(&f).1,
+            1,
+            "a new name in an include dir re-runs a fatal probe"
+        );
+        std::env::remove_var("VIBEOS_LINT_FACTS_DIR");
+        let _ = std::fs::remove_dir_all(&t);
     }
 }

@@ -98,10 +98,51 @@ pub fn digest(p: &Path) -> Option<String> {
     }
 }
 
+/// The sorted names in a directory (not their contents): what a "file not found" answer
+/// depends on. `None` when it is not a directory.
+pub fn listing(dir: &Path) -> Option<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    Some(hex(Sha256::digest(names.join("\0"))))
+}
+
+/// Digests memoised for one run (one header is shared by thousands of probes). Only for a
+/// process whose inputs do not change while it runs, like a lint.
+#[derive(Default)]
+pub struct Memo(std::sync::Mutex<std::collections::HashMap<String, Option<String>>>);
+
+impl Memo {
+    /// Keyed by the LOCAL path: one portable name is a different file under each root.
+    fn get(&self, name: &str, root: &Path) -> Option<String> {
+        let at = match name.strip_prefix("ls:") {
+            Some(p) => format!("ls:{}", local(root, p).display()),
+            None => local(root, name).display().to_string(),
+        };
+        if let Some(v) = self.0.lock().unwrap().get(&at) {
+            return v.clone();
+        }
+        let v = current(name, root);
+        self.0.lock().unwrap().insert(at, v.clone());
+        v
+    }
+}
+
+/// A recorded input's value now: `ls:<path>` is a directory listing, else content.
+fn current(name: &str, root: &Path) -> Option<String> {
+    match name.strip_prefix("ls:") {
+        Some(p) => listing(&local(root, p)),
+        None => digest(&local(root, name)),
+    }
+}
+
 /// What a computation read beyond its key, discovered while it ran.
 #[derive(Default, Clone, Debug, PartialEq)]
 pub struct Discovered {
-    /// portable path -> digest (`None`: did not exist)
+    /// portable path (`ls:<path>` for a listing) -> digest (`None`: did not exist)
     pub files: BTreeMap<String, Option<String>>,
     /// env var -> value (`None`: unset)
     pub env: BTreeMap<String, Option<String>>,
@@ -111,15 +152,30 @@ impl Discovered {
     pub fn add_file(&mut self, root: &Path, p: &Path) {
         self.files.insert(portable(root, p), digest(p));
     }
+    pub fn add_file_memo(&mut self, root: &Path, p: &Path, memo: &Memo) {
+        let name = portable(root, p);
+        let v = memo.get(&name, root);
+        self.files.insert(name, v);
+    }
+    /// A directory whose LISTING (not contents) the computation depended on.
+    pub fn add_listing(&mut self, root: &Path, dir: &Path, memo: &Memo) {
+        let name = format!("ls:{}", portable(root, dir));
+        let v = memo.get(&name, root);
+        self.files.insert(name, v);
+    }
     pub fn add_env(&mut self, name: &str) {
         self.env.insert(name.to_owned(), std::env::var(name).ok());
     }
     /// The same names, with the values they have now.
-    fn now(names: &serde_json::Value, root: &Path) -> Option<Self> {
+    fn now(names: &serde_json::Value, root: &Path, memo: Option<&Memo>) -> Option<Self> {
         let mut d = Discovered::default();
         for p in names["files"].as_array()? {
             let p = p.as_str()?;
-            d.files.insert(p.to_owned(), digest(&local(root, p)));
+            let v = match memo {
+                Some(m) => m.get(p, root),
+                None => current(p, root),
+            };
+            d.files.insert(p.to_owned(), v);
         }
         for k in names["env"].as_array()? {
             d.add_env(k.as_str()?);
@@ -139,12 +195,27 @@ impl Discovered {
     }
 }
 
+/// Entries are zstd-compressed JSON: clang diagnostics are ~15x smaller that way (a
+/// sampled 7.1 MB compressed to 477 KB), and a full tree's probes were 1.1 GB raw.
 fn entry(store: &Path, ns: &str, key: &str) -> PathBuf {
-    store.join(ns).join(&key[..2]).join(format!("{key}.json"))
+    store.join(ns).join(&key[..2]).join(format!("{key}.zst"))
 }
 
+/// An entry's JSON; a `.json` sibling is the uncompressed format the first version wrote.
 fn read(path: &Path) -> Option<serde_json::Value> {
-    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    match std::fs::read(path) {
+        Ok(z) => serde_json::from_slice(&zstd::stream::decode_all(&z[..]).ok()?).ok(),
+        Err(_) => serde_json::from_slice(&std::fs::read(path.with_extension("json")).ok()?).ok(),
+    }
+}
+
+/// The file `read` found, for the LRU touch.
+fn found(path: &Path) -> PathBuf {
+    if path.exists() {
+        path.to_path_buf()
+    } else {
+        path.with_extension("json")
+    }
 }
 
 /// Last use, for LRU eviction. futimens on a read-only fd works for the owner.
@@ -156,20 +227,31 @@ fn touch(path: &Path) {
 
 /// The facts stored for `key` and the current values of its discovered inputs.
 pub fn get(store: &Path, ns: &str, key: &str, root: &Path) -> Option<serde_json::Value> {
+    get_memo(store, ns, key, root, None)
+}
+
+/// `get`, digesting discovered inputs through a run's `Memo`.
+pub fn get_memo(
+    store: &Path,
+    ns: &str,
+    key: &str,
+    root: &Path,
+    memo: Option<&Memo>,
+) -> Option<serde_json::Value> {
     let manifest = entry(store, ns, key);
     let m = read(&manifest)?;
     if m["key"] != key {
         return None;
     }
     for names in m["inputs"].as_array()? {
-        let Some(now) = Discovered::now(names, root) else {
+        let Some(now) = Discovered::now(names, root, memo) else {
             continue;
         };
         let k2 = now.entry_key(key);
         let path = entry(store, ns, &k2);
         if let Some(v) = read(&path).filter(|v| v["key"] == k2.as_str()) {
-            touch(&manifest);
-            touch(&path);
+            touch(&found(&manifest));
+            touch(&found(&path));
             return Some(v["facts"].clone());
         }
     }
@@ -186,7 +268,10 @@ fn write(path: &Path, body: &serde_json::Value) -> std::io::Result<()> {
         path.file_name().unwrap().to_string_lossy(),
         std::process::id()
     ));
-    std::fs::write(&tmp, body.to_string())?;
+    std::fs::write(
+        &tmp,
+        zstd::stream::encode_all(body.to_string().as_bytes(), 3)?,
+    )?;
     std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o444))?;
     std::fs::rename(&tmp, path)
 }
@@ -231,6 +316,14 @@ mod tests {
         let t = std::env::temp_dir().join(format!("facts-store-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&t);
         let (store, root) = (t.join("store"), t.join("lane"));
+        // The first format (plain `.json`) still reads.
+        let legacy = store.join("ns/ab/abcd-legacy.json");
+        std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        std::fs::write(&legacy, r#"{"key":"x"}"#).unwrap();
+        assert_eq!(
+            read(&store.join("ns/ab/abcd-legacy.zst")).unwrap()["key"],
+            "x"
+        );
         std::fs::create_dir_all(root.join("inc")).unwrap();
         std::fs::write(root.join("inc/a.h"), "one").unwrap();
         let mut d = Discovered::default();
@@ -271,6 +364,20 @@ mod tests {
         assert_eq!(get(&store, "ns", "abcd", &root), Some(serde_json::json!(8)));
         std::fs::remove_file(root.join("gone.h")).unwrap();
         assert_eq!(get(&store, "ns", "abcd", &root), Some(serde_json::json!(7)));
+        // A listing input: a new name in the directory misses; new bytes in a file do not.
+        let memo = Memo::default();
+        let mut ls = Discovered::default();
+        ls.add_listing(&root, &root.join("inc"), &memo);
+        put(&store, "ns", "ef01", &ls, serde_json::json!(9)).unwrap();
+        std::fs::write(root.join("inc/a.h"), "three").unwrap();
+        assert_eq!(get(&store, "ns", "ef01", &root), Some(serde_json::json!(9)));
+        std::fs::write(root.join("inc/b.h"), "").unwrap();
+        assert_eq!(get(&store, "ns", "ef01", &root), None);
+        // A run's memo answers from its first look (the lint's inputs do not change mid-run).
+        assert_eq!(
+            get_memo(&store, "ns", "ef01", &root, Some(&memo)),
+            Some(serde_json::json!(9))
+        );
         let _ = std::fs::remove_dir_all(&t);
     }
 }
