@@ -69,12 +69,13 @@ Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
    - Follow-up: the 2 GiB floor sits far above the p50 edge peak (0.24 GiB). Collect a
      day of edge rows, then consider letting edges learn below the floor once workers are
      attributed (`cache_observation`).
-   - **Latent bug, filed here:** a NESTED ticket (a child that strips `VIBEOS_HOST_JOB_HELD`
+   - **Latent bug, FIXED on `nested-slot-lend` (a0df17c40fd):** a NESTED ticket (a child that strips `VIBEOS_HOST_JOB_HELD`
      and takes its own, as `test_artifact_dlltool` does) still needs a free CPU slot, while
      its parent holds one and waits on it. With every slot held by such parents, nothing
      runs. Proven by mutating the edge saturation test (children with HELD stripped:
      deadlock at its 60 s budget). Fix: a nested ticket borrows its parent's slot while the
-     parent waits on it (make's jobserver token).
+     parent waits on it (make's jobserver token, `cpu_lent_by`); test
+     a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot deadlocks without.
 4. No-op fast path, if ever: hash the same inputs cargo does, never mtimes. Required tests:
    a build.rs edit, an env change, a feature flip and a toolchain bump each rebuild.
 
