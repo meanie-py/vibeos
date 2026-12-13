@@ -81,6 +81,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Cargo target roots inside a worktree (the non-build-* half of prune's reldirs).
 pub const TARGET_RELDIRS: [&str; 2] = ["sdk/lib/rust/target", "ntoskrnl/rust-kernel-target"];
+/// Cargo trees the lints run (vibeos-lint's `binary/bindall.rs` TARGET_RELDIR), judged by
+/// cargo liveness like any cargo dir, not by mtime alone.
+pub const LINT_CARGO_RELDIRS: [&str; 1] = [".cache/vibeos-lint/bindall-target"];
 /// Per-worktree caches that go whole when idle (see IDLE LANE CACHES above).
 pub const IDLE_CACHE_RELDIRS: [&str; 4] = [
     ".cache/binary-facts-rust",
@@ -848,6 +851,16 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
             }
         }
     }
+    // LINT CARGO TREES: scan_bind_all_matches' `cargo check` of the workspace (2.5G),
+    // whole once no cargo holds it and it sat idle. It regenerates on the next scan.
+    for rel in LINT_CARGO_RELDIRS {
+        let t = worktree.join(rel);
+        if real_dir(&t) && cargo_idle(&t, now, idle_hours * 3600.0)? {
+            let sz = size(&t)?;
+            plan.paths.push((t, sz));
+            plan.idle_caches += 1;
+        }
+    }
     for rel in IDLE_CACHE_RELDIRS {
         let d = worktree.join(rel);
         let cutoff = now - idle_hours * 3600.0;
@@ -1271,13 +1284,29 @@ mod tests {
             let f = d.join("s-x/dep-graph.bin");
             fs::write(&f, b"abc").unwrap();
             let at = SystemTime::now() - std::time::Duration::from_secs_f64(age);
-            fs::File::options().write(true).open(&f).unwrap().set_modified(at).unwrap();
-            fs::File::open(d.join("s-x")).unwrap().set_modified(at).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&f)
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+            fs::File::open(d.join("s-x"))
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
             fs::File::open(d).unwrap().set_modified(at).unwrap();
         }
         // An idle release/ build in the same tree is still that tool's live profile: the
         // ad-hoc class (which would take `debug/` or a triple dir whole) never applies.
-        unit(&root.join("release"), "r", DIR_C, 0x33, "lib", &[], 5.0 * DAY);
+        unit(
+            &root.join("release"),
+            "r",
+            DIR_C,
+            0x33,
+            "lib",
+            &[],
+            5.0 * DAY,
+        );
         let plan = plan_worktree(wt, now(), 24.0).unwrap();
         let mut got: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
         got.sort();
@@ -1289,8 +1318,20 @@ mod tests {
                 old_inc.clone(),
             ]
         );
-        assert_eq!((plan.superseded_units, plan.stale_incremental, plan.adhoc_dirs), (1, 1, 0));
-        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().stale_incremental, 1);
+        assert_eq!(
+            (
+                plan.superseded_units,
+                plan.stale_incremental,
+                plan.adhoc_dirs
+            ),
+            (1, 1, 0)
+        );
+        assert_eq!(
+            TrimPlan::from_json(&plan.to_json())
+                .unwrap()
+                .stale_incremental,
+            1
+        );
         // A tool target already going whole as an idle cache is not planned twice.
         let lint = wt.join(".cache/vibeos-lint/test-target/debug");
         unit(&lint, "q", DIR_A, 0x44, "lib", &[], 3.0 * DAY);
@@ -1493,6 +1534,19 @@ mod tests {
         let plan = plan_worktree(&wt, now(), 24.0).unwrap();
         assert!(going(&plan));
         assert!(!plan.paths.iter().any(|(d, _)| d.ends_with("Cargo.toml")));
+    }
+
+    #[test]
+    fn the_bind_all_scan_target_goes_only_when_no_cargo_holds_it() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let target = wt.join(LINT_CARGO_RELDIRS[0]);
+        let lock = cargo_tree(&target, 2.0 * 3600.0);
+        let going = |p: &TrimPlan| p.paths.iter().any(|(d, _)| *d == target);
+        let cargo = held(&lock);
+        assert!(!going(&plan_worktree(wt, now(), 24.0).unwrap()));
+        drop(cargo);
+        assert!(going(&plan_worktree(wt, now(), 24.0).unwrap()));
     }
 
     #[test]
