@@ -1,23 +1,22 @@
-use ntdll_sys::nt::*;
+use crate::prelude::*;
 use core::ffi::c_void;
 
+use crate::mscms::handle::grab_profile;
+use crate::mscms::handle::release_profile;
+use crate::mscms::icc::get_profile_header;
+use crate::mscms::icc::set_tag_data;
+use crate::mscms::icc::get_tag_data;
+use crate::mscms::icc::set_profile_header;
+use crate::mscms::handle::close_profile;
 extern "C" {
-    fn grab_profile(handle: HPROFILE) -> *mut profile;
-    fn release_profile(profile: *mut profile);
     fn cmsGetTagCount(cmsprofile: *mut core::ffi::c_void) -> i32;
     fn cmsGetTagSignature(cmsprofile: *mut core::ffi::c_void, index: i32) -> u32;
-    fn get_profile_header(profile: *mut profile, header: *mut PROFILEHEADER);
-    fn set_tag_data( profile: *mut profile, type_: TAGTYPE, offset: u32, buffer: *mut core::ffi::c_void, size: *mut u32, ) -> i32; // BOOL fn WARN(format: *const i8, ...);
     fn debugstr_w(str: *const u16) -> *const i8;
     fn debugstr_a(s: *const i8) -> *const i8;
 }
 extern "C" {
-    fn get_tag_data(profile: *mut profile, type_: TAGTYPE, offset: DWORD, buffer: PVOID, size: PDWORD) -> BOOL;
     fn cmsTagLinkedTo(profile: cmsHPROFILE, type_: TAGTYPE) -> i32;
     fn cmsIsTag(hProfile: *mut core::ffi::c_void, tag: u32) -> i32;
-    fn set_profile_header(profile: *mut profile, header: PPROFILEHEADER);
-    fn close_profile(profile: HPROFILE) -> BOOL;
-    fn FIXME(format: *const i8, ...);
     #[no_mangle] pub unsafe extern "system" fn GetColorDirectoryW(machine: *const u16, buffer: *mut u16, size: *mut u32) -> i32;
     unsafe fn basename(path: PCWSTR, base: LPWSTR) ;
     #[no_mangle] pub unsafe extern "system" fn GetStandardColorSpaceProfileW(machine: *const u16, id: u32, profile: *mut u16, size: *mut u32) -> i32;
@@ -32,6 +31,7 @@ extern "C" {
     #[no_mangle] pub unsafe extern "system" fn DisassociateColorProfileFromDeviceW(machine: *const u16, profile: *const u16, device: *const u16) -> i32;
 }
 unsafe extern "system" {
+    TRACE!( "( %s, %s, %s )\n", debugstr_w(machine), debugstr_w(profile), debugstr_w(device) );
     fn lstrlenW(lpString: *const u16) -> i32;
     fn lstrcpyW(lpString1: *mut u16, lpString2: *const u16) -> *mut u16;
     fn MultiByteToWideChar(CodePage: u32, dwFlags: u32, lpMultiByteStr: LPCSTR, cbMultiByte: i32, lpWideCharStr: LPWSTR, cchWideChar: i32) -> i32;
@@ -51,56 +51,29 @@ unsafe extern "system" {
     fn HeapReAlloc( hHeap: *mut core::ffi::c_void, dwFlags: u32, lpMem: *mut core::ffi::c_void, dwBytes: usize, ) -> *mut core::ffi::c_void;
 }
 
-const CP_ACP: u32 = 0;
 
 unsafe extern "C" {
     fn wine_dbg_sprintf(format: *const i8, ...) -> *const i8;
 }
 
-const ERROR_MORE_DATA: u32 = 234;
 
 // Forward declarations for unknown functions (caller will dedup)
 
-const PROFILE_READWRITE: u32 = 0x0002; // Placeholder, correct value unknown
 
 // forward declarations for unknown functions
 
-const PROFILE_READWRITE: u32 = 0x2; // icm.h
 
-const ERROR_CALL_NOT_IMPLEMENTED: u32 = ntdll_sys::nt::ERROR_CALL_NOT_IMPLEMENTED as u32; // winerror.h: 120 (was 0x78F)
 
 unsafe extern "C" {
-    fn FIXME(fmt: *const i8, ...);
     fn debugstr_w(s: *const u16) -> *const i8;
 }
 
-const ET_DEVICENAME: u32 = 0x00000001;
-const ET_MEDIATYPE: u32 = 0x00000002;
-const ET_DITHERMODE: u32 = 0x00000004;
-const ET_RESOLUTION: u32 = 0x00000008;
-const ET_CMMTYPE: u32 = 0x00000010;
-const ET_CLASS: u32 = 0x00000020;
-const ET_DATACOLORSPACE: u32 = 0x00000040;
-const ET_CONNECTIONSPACE: u32 = 0x00000080;
-const ET_SIGNATURE: u32 = 0x00000100;
-const ET_PLATFORM: u32 = 0x00000200;
-const ET_PROFILEFLAGS: u32 = 0x00000400;
-const ET_MANUFACTURER: u32 = 0x00000800;
-const ET_MODEL: u32 = 0x00001000;
-const ET_ATTRIBUTES: u32 = 0x00002000;
-const ET_RENDERINGINTENT: u32 = 0x00004000;
-const ET_CREATOR: u32 = 0x00008000;
-const ET_DEVICECLASS: u32 = 0x00010000; // icm.h puts DEVICECLASS last; the port had it at 0x10
 
 // Forward declarations for unknown functions
 
 const LCS_SRGB: u32 = 0x73524742;            // 'sRGB'
-const LCS_WINDOWS_COLOR_SPACE: u32 = 0x57696E20; // 'Win '
 
-const PROFILE_FILENAME: u32 = 1;
-const PROFILE_READ: u32 = 1;
 
-const PROFILE_MEMBUFFER: u32 = 2; // icm.h
 
 unsafe extern "C" {
     unsafe fn header_from_file(filename: *const u16, header: *mut PROFILEHEADER) -> i32;
@@ -109,7 +82,6 @@ unsafe extern "C" {
     unsafe fn match_profile(record: *const ENUMTYPEW, header: *const PROFILEHEADER) -> i32;
 }
 
-const ENUM_TYPE_VERSION: u32 = 0x0300; // icm.h; callers pass this, and 0x201 refused them all
 
 unsafe fn strdupW(str: LPCSTR) -> LPWSTR {
     let mut ret: LPWSTR = core::ptr::null_mut();
@@ -123,7 +95,7 @@ unsafe fn strdupW(str: LPCSTR) -> LPWSTR {
     ret
 }
 #[no_mangle]
-pub unsafe extern "C" fn dbgstr_tag(tag: u32) -> *const i8 {
+pub unsafe extern "C" fn dbgstr_tag(tag: DWORD) -> *const ::core::ffi::c_char {
     wine_dbg_sprintf(
         b"'%c%c%c%c'\0".as_ptr() as *const i8,
         (tag >> 24) as u8 as i32,
@@ -591,105 +563,108 @@ pub unsafe extern "system" fn EnumColorProfilesW(
     if find == INVALID_HANDLE_VALUE {
         return 0;
     }
+    // The C jumps to `exit:` (the cleanup below) on an allocation failure: a labelled
+    // block, leaving `ret` as it stood -- TRUE from GetColorDirectoryW, as in the C.
+    'body: {
 
-    profiles = HeapAlloc(
-        GetProcessHeap(),
-        HEAP_ZERO_MEMORY,
-        core::mem::size_of::<*mut u16>() + 1,
-    ) as *mut *mut u16;
-    if profiles.is_null() {
-        goto exit;
-    }
-
-    ret = header_from_file(data.cFileName.as_ptr(), &mut header);
-    if ret != 0 {
-        match_ = match_profile(record, &header);
-        if match_ != 0 {
-            len = core::mem::size_of::<u16>() as u32 * (lstrlenW(data.cFileName.as_ptr()) + 1);
-            *profiles.add(count as usize) = HeapAlloc(GetProcessHeap(), 0, len as usize) as *mut u16;
-
-            if (*profiles.add(count as usize)).is_null() {
-                goto exit;
-            } else {
-                TRACE!(b"matching profile: %s\n\0".as_ptr() as *const i8, debugstr_w(data.cFileName.as_ptr()));
-                lstrcpyW(*profiles.add(count as usize), data.cFileName.as_ptr());
-                totalsize += len;
-                count += 1;
-            }
+        profiles = HeapAlloc(
+            GetProcessHeap(),
+            HEAP_ZERO_MEMORY,
+            core::mem::size_of::<*mut u16>() + 1,
+        ) as *mut *mut u16;
+        if profiles.is_null() {
+            break 'body;
         }
-    }
 
-    while FindNextFileW(find, &mut data) != 0 {
         ret = header_from_file(data.cFileName.as_ptr(), &mut header);
-        if ret == 0 {
-            continue;
-        }
+        if ret != 0 {
+            match_ = match_profile(record, &header);
+            if match_ != 0 {
+                len = core::mem::size_of::<u16>() as u32 * (lstrlenW(data.cFileName.as_ptr()) + 1);
+                *profiles.add(count as usize) = HeapAlloc(GetProcessHeap(), 0, len as usize) as *mut u16;
 
-        match_ = match_profile(record, &header);
-        if match_ != 0 {
-            let tmp = HeapReAlloc(
-                GetProcessHeap(),
-                HEAP_ZERO_MEMORY,
-                profiles as *mut core::ffi::c_void,
-                core::mem::size_of::<*mut u16>() * (count as usize + 1),
-            ) as *mut *mut u16;
-            if tmp.is_null() {
-                goto exit;
-            } else {
-                profiles = tmp;
-            }
-
-            len = core::mem::size_of::<u16>() as u32 * (lstrlenW(data.cFileName.as_ptr()) + 1);
-            *profiles.add(count as usize) = HeapAlloc(GetProcessHeap(), 0, len as usize) as *mut u16;
-
-            if (*profiles.add(count as usize)).is_null() {
-                goto exit;
-            } else {
-                TRACE!(b"matching profile: %s\n\0".as_ptr() as *const i8, debugstr_w(data.cFileName.as_ptr()));
-                lstrcpyW(*profiles.add(count as usize), data.cFileName.as_ptr());
-                totalsize += len;
-                count += 1;
+                if (*profiles.add(count as usize)).is_null() {
+                    break 'body;
+                } else {
+                    TRACE!(b"matching profile: %s\n\0".as_ptr() as *const i8, debugstr_w(data.cFileName.as_ptr()));
+                    lstrcpyW(*profiles.add(count as usize), data.cFileName.as_ptr());
+                    totalsize += len;
+                    count += 1;
+                }
             }
         }
-    }
 
-    totalsize += 1;
-    if !buffer.is_null() && *size >= totalsize {
-        let mut p = buffer as *mut u16;
+        while FindNextFileW(find, &mut data) != 0 {
+            ret = header_from_file(data.cFileName.as_ptr(), &mut header);
+            if ret == 0 {
+                continue;
+            }
 
-        i = 0;
-        while i < count {
-            lstrcpyW(p, *profiles.add(i as usize));
-            p = p.add(lstrlenW(*profiles.add(i as usize)) as usize + 1);
-            i += 1;
+            match_ = match_profile(record, &header);
+            if match_ != 0 {
+                let tmp = HeapReAlloc(
+                    GetProcessHeap(),
+                    HEAP_ZERO_MEMORY,
+                    profiles as *mut core::ffi::c_void,
+                    core::mem::size_of::<*mut u16>() * (count as usize + 1),
+                ) as *mut *mut u16;
+                if tmp.is_null() {
+                    break 'body;
+                } else {
+                    profiles = tmp;
+                }
+
+                len = core::mem::size_of::<u16>() as u32 * (lstrlenW(data.cFileName.as_ptr()) + 1);
+                *profiles.add(count as usize) = HeapAlloc(GetProcessHeap(), 0, len as usize) as *mut u16;
+
+                if (*profiles.add(count as usize)).is_null() {
+                    break 'body;
+                } else {
+                    TRACE!(b"matching profile: %s\n\0".as_ptr() as *const i8, debugstr_w(data.cFileName.as_ptr()));
+                    lstrcpyW(*profiles.add(count as usize), data.cFileName.as_ptr());
+                    totalsize += len;
+                    count += 1;
+                }
+            }
         }
-        *p = 0;
-        ret = 1;
-    } else {
-        SetLastError(ERROR_INSUFFICIENT_BUFFER);
-        ret = 0;
-    }
 
-    *size = totalsize;
-    if !number.is_null() {
-        *number = count;
-    }
+        totalsize += 1;
+        if !buffer.is_null() && *size >= totalsize {
+            let mut p = buffer as *mut u16;
 
-    'exit: {
-        i = 0;
-        while i < count {
-            HeapFree(
-                GetProcessHeap(),
-                0,
-                *profiles.add(i as usize) as *mut core::ffi::c_void,
-            );
-            i += 1;
+            i = 0;
+            while i < count {
+                lstrcpyW(p, *profiles.add(i as usize));
+                p = p.add(lstrlenW(*profiles.add(i as usize)) as usize + 1);
+                i += 1;
+            }
+            *p = 0;
+            ret = 1;
+        } else {
+            SetLastError(ERROR_INSUFFICIENT_BUFFER);
+            ret = 0;
         }
-        HeapFree(GetProcessHeap(), 0, profiles as *mut core::ffi::c_void);
-        FindClose(find);
 
-        return ret;
+        *size = totalsize;
+        if !number.is_null() {
+            *number = count;
+        }
+
     }
+
+    i = 0;
+    while i < count {
+        HeapFree(
+            GetProcessHeap(),
+            0,
+            *profiles.add(i as usize) as *mut core::ffi::c_void,
+        );
+        i += 1;
+    }
+    HeapFree(GetProcessHeap(), 0, profiles as *mut core::ffi::c_void);
+    FindClose(find);
+
+    return ret;
 }
 
 #[no_mangle]
@@ -863,7 +838,6 @@ pub unsafe extern "system" fn UninstallColorProfileW(machine: PCWSTR, profile: P
     return 1;
 }
 
-const CP_ACP: u32 = 0;
 
 #[no_mangle]
 pub unsafe extern "system" fn OpenColorProfileA(
@@ -872,6 +846,7 @@ pub unsafe extern "system" fn OpenColorProfileA(
     sharing: DWORD,
     creation: DWORD,
 ) -> HPROFILE {
+    TRACE!( "( %p, 0x%08x, 0x%08x, 0x%08x )\n", profile, access, sharing, creation );
     // TRACE( "( %p, 0x%08x, 0x%08x, 0x%08x )\n", profile, access, sharing, creation );
     let mut handle: HPROFILE = core::ptr::null_mut();
     let mut profileW: PROFILE = core::mem::zeroed();
@@ -895,7 +870,8 @@ pub unsafe extern "system" fn OpenColorProfileA(
 
 #[no_mangle]
 pub unsafe extern "system" fn WcsGetUsePerUserProfiles(name: *const u16, class: u32, use_per_user_profile: *mut i32) -> i32 {
-    FIXME(
+    FIXME!( "%s %s %p\n", debugstr_w(name), dbgstr_tag(class), use_per_user_profile );
+    FIXME!(
         b"%s %s %p\n\0".as_ptr() as *const i8,
         debugstr_w(name),
         dbgstr_tag(class),
@@ -907,7 +883,8 @@ pub unsafe extern "system" fn WcsGetUsePerUserProfiles(name: *const u16, class: 
 
 #[no_mangle]
 pub unsafe extern "system" fn WcsEnumColorProfilesSize(scope: WCS_PROFILE_MANAGEMENT_SCOPE, record: *mut ENUMTYPEW, size: *mut DWORD) -> BOOL {
-    FIXME(b"%d %p %p\n\0".as_ptr() as *const i8, scope, record, size);
+    FIXME!( "%d %p %p\n", scope, record, size );
+    FIXME!(b"%d %p %p\n\0".as_ptr() as *const i8, scope, record, size);
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return 0;
 }
@@ -1285,8 +1262,8 @@ pub unsafe extern "system" fn WcsOpenColorProfileA(
 //  *
 //  * PARAMS
 //  *  profile  [I]   Handle to a color profile.
-//  *  type     [I]   ICC tag type. 
-//  *  offset   [I]   Offset in bytes to start copying from. 
+//  *  type     [I]   ICC tag type.
+//  *  offset   [I]   Offset in bytes to start copying from.
 //  *  size     [I/O] Size of the buffer in bytes. On return the variable holds
 //  *                 the number of bytes actually needed.
 //  *  buffer   [O]   Buffer to receive the tag data.
@@ -1328,7 +1305,7 @@ pub unsafe extern "system" fn WcsOpenColorProfileA(
 // /******************************************************************************
 //  * GetColorProfileElementTag               [MSCMS.@]
 //  *
-//  * Get the tag type from a color profile by index. 
+//  * Get the tag type from a color profile by index.
 //  *
 //  * PARAMS
 //  *  profile  [I]   Handle to a color profile.
@@ -1525,13 +1502,13 @@ pub unsafe extern "system" fn WcsOpenColorProfileA(
 //
 //     TRACE( "( 0x%08x, %p, %p )\n", id, profile, size );
 //
-//     if (machine) 
+//     if (machine)
 //     {
 //         SetLastError( ERROR_NOT_SUPPORTED );
 //         return FALSE;
 //     }
 //
-//     if (!size) 
+//     if (!size)
 //     {
 //         SetLastError( ERROR_INVALID_PARAMETER );
 //         return FALSE;
@@ -1588,13 +1565,13 @@ pub unsafe extern "system" fn WcsOpenColorProfileA(
 //
 //     TRACE( "( 0x%08x, %p, %p )\n", id, profile, size );
 //
-//     if (machine) 
+//     if (machine)
 //     {
 //         SetLastError( ERROR_NOT_SUPPORTED );
 //         return FALSE;
 //     }
 //
-//     if (!size) 
+//     if (!size)
 //     {
 //         SetLastError( ERROR_INVALID_PARAMETER );
 //         return FALSE;
@@ -1747,7 +1724,7 @@ pub unsafe extern "system" fn WcsOpenColorProfileA(
 //     {
 //         TRACE( "ET_ATTRIBUTES: 0x%08x, 0x%08x\n",
 //                rec->dwAttributes[0], rec->dwAttributes[1] );
-//         if (rec->dwAttributes[0] != hdr->phAttributes[0] || 
+//         if (rec->dwAttributes[0] != hdr->phAttributes[0] ||
 //             rec->dwAttributes[1] != hdr->phAttributes[1]) return FALSE;
 //     }
 //     if (rec->dwFields & ET_RENDERINGINTENT)
@@ -2147,7 +2124,7 @@ pub unsafe extern "system" fn WcsOpenColorProfileA(
 //  *
 //  * RETURNS
 //  *  Success: TRUE
-//  *  Failure: FALSE 
+//  *  Failure: FALSE
 //  */
 // BOOL WINAPI IsColorProfileValid( HPROFILE handle, PBOOL valid )
 // {
