@@ -1524,6 +1524,9 @@ members = [
     "hnetcfg-rust",
     "inetcomm-rust",
     "d3dx9_36-rust",
+    "dbgeng-rust",
+    "inseng-rust",
+    "d3d10_1-rust",
 ]
 resolver = "2"
 
