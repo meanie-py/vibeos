@@ -511,7 +511,7 @@ extern "C" {
 // Registry-controlled values owned by ARM3/helpers.
 #[no_mangle]
 pub static HELPERS_CONTROL_VECTOR: ntkrnl_sys::SubVector<5> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "LargeStackSize",
             core::ptr::addr_of_mut!(MmLargeStackSize)),
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "HighMemoryThreshold",
@@ -522,7 +522,7 @@ pub static HELPERS_CONTROL_VECTOR: ntkrnl_sys::SubVector<5> =
             core::ptr::addr_of_mut!(MmHeapSegmentReserve)),
         ntkrnl_sys::cv!("Session Manager", "HeapSegmentCommit",
             core::ptr::addr_of_mut!(MmHeapSegmentCommit)),
-    ] });
+    ]);
 
 // ============================================================================
 // PFN_FROM_PPE / PFN_FROM_PXE (PFN_FROM_PTE and PFN_FROM_PDE are in mm.rs)

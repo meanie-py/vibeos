@@ -49,6 +49,56 @@ Assembly includes asm!, naked_asm! and global_asm!. No type resolution or unsafe
 call graph is implied. Track changes in generated bindings and retired i386 code
 separately from conversions.
 
+## Compiler-guided removal and review
+
+Run `tools/codegen unsafe-lower` to preview redundant blocks. For a ranked
+review list and per-site coverage, use
+
+~~~sh
+tools/codegen unsafe-lower --json > /tmp/unsafe-review.json
+jq '.classes, .unused_blocks' /tmp/unsafe-review.json
+jq '[.functions[] | select(.class=="review_pointer")][:10]' /tmp/unsafe-review.json
+jq '[.functions[] | select(.class=="review_contract" and (.abi|not))][:10]' /tmp/unsafe-review.json
+~~~
+
+The command runs offline release-mode Cargo checks of kernel-rust, hal-rust and
+win32k-rust on the three built-in Windows targets, each with and without SMP.
+It selects the default i386 APIC configuration from hal-link. It forces both
+`unused_unsafe` and `unsafe_op_in_unsafe_fn` even where the crate suppresses
+warnings. The isolated Cargo cache and logs live in `.cache/unsafe-lowering`.
+These are type checks. Custom kernel targets, legacy PIC, nondefault features,
+linkage and guest behavior need separate verification.
+
+`tools/codegen unsafe-lower --write` removes only wrappers around static array
+or record initializers. Rustc must flag the same keyword in all six checks
+outside macro expansion. The syntax tree must show a single aggregate with
+no surrounding statements or comments lost by removing the braces. The tool
+checks each file against its input snapshot, reruns the six checks after edits
+and rolls back its own edits on check failure. Review the diff and run the
+source and boot gates. JSON from --write describes the pre-edit locations.
+
+At `d6554669ee8`, 16 of 19 reported blocks met the rule. The other three
+illustrate why partial coverage matters. Two are in the amd64 exception code.
+In ARM3/helpers.rs, mi_make_executable_page is a no-op on non-PAE i386 but
+dereferences the PTE on amd64 and ARM64. Removing its block based on i386
+alone would break both other targets.
+
+Function tags are review leads sorted by distinct implicit operation offsets
+(rustc E0133 warnings across the matrix). They never trigger edits.
+
+- `scope_ops` identifies functions with implicit operations. Review the place
+  expression, borrowing and evaluation order before wrapping a diagnostic span.
+  An assignment through a pointer needs the store to remain a store.
+- `review_pointer` also finds an is_null call and repeated compiler-flagged
+  dereferences on the same identifier. Check control flow, shadowing, alignment,
+  lifetime, aliases and whether the address is user-controlled before borrowing.
+- `review_contract` has no observed implicit operation, explicit unsafe block
+  or macro invocation. Check cfg reachability and caller invariants. An inactive
+  function can have zero warnings, and a safe-looking assignment can establish
+  a length trusted by an unsafe reader.
+- `inspect_body` includes macros, inner items, attributes or explicit blocks
+  with no observed implicit operation. `parse_error` requires manual inspection.
+
 ## Work in order
 
 1. **Mechanical candidates.** Start with scalar helpers and small Copy records.
