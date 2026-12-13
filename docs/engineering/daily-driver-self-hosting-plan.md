@@ -74,8 +74,8 @@ NVMe.
 
 | # | Rung | Exit criterion | Where |
 |---|---|---|---|
-| D0 | Housekeeping: settle Q1 (7010 vs 9020), fix the stale sysfb "OptiPlex blocked" entry, run sysfb step 5 on the board | sysfbprobe PASS on the 9020 at 1920x1080 | bench, netboot |
-| D1 | **QEMU rehearsal of the real layout.** Give `install-smoke` a target-disk option (NVMe, USB) and an xHCI-only input option. Per AGENTS.md, that is a change to the tool, not a hand-run. Run it `-m 32G -smp 8` under SeaBIOS | `install-smoke --arch amd64-bios` installs onto an NVMe and a USB disk and boots them to Explorer | QEMU |
+| D0 | **Done 2026-12-13.** Housekeeping: settle Q1 (7010 vs 9020; the bench is a 9020, a second box is the user's call), fix the stale sysfb "OptiPlex blocked" entry, run sysfb step 5 on the board | sysfbprobe PASS on the 9020 at 1920x1080 (met: `VERDICT=PASS (0 failures)`, VBE 0x192, serial `serial-20261213-154631`) | bench, netboot |
+| D1 | **QEMU rehearsal of the real layout.** Give `install-smoke` a target-disk option (NVMe, USB) and an xHCI-only input option. Per AGENTS.md, that is a change to the tool, not a hand-run. Run it `-m 32G -smp 8` under SeaBIOS | `install-smoke --arch amd64-bios` installs onto an NVMe and a USB disk and boots them to Explorer. **Status 2026-12-13:** the options exist (`--target ide\|nvme\|usb --input ps2\|xhci --memory --smp`, branch install-reboot-fixes). USB + xHCI at 32G/8 CPUs passes (`20261213-150422-2kzWBT`). NVMe reached Explorer twice (`20261213-144026-DKUznt`) but has not yet passed end to end: once the known PlugPlay START_PENDING flake, once a FAT left short of a file's cluster chain after text setup (roadmap bug registry). Fixes it needed: ucx01000 copied, HAL reboot without an 8042, the SeaBIOS NVMe BAR kept below 4G, setup waiting for a late USB disk and a new partition | QEMU |
 | D2 | **Install onto a USB stick on the board.** Netboot a bootcd variant, which needs a `netboot.sh` mode that stages `bootcdregtest.iso` as the RAM-disk CD the same way it stages the livecd. Run setup unattended, then boot the stick from SeaBIOS | 3 plug-cycle boots from the stick reach `shell ready`; a file written in boot 1 reads back in boot 3 | bench |
 | D3 | **Install onto an NVMe partition** (after Q2), with a GRUB chainload entry | Same as D2, from NVMe, with netboot still working as the default GRUB entry | bench |
 | D4 | **Network as a daily driver**: measure I217 TCP bulk both ways (start from the Pi tests' 8 MiB echo, then 1 GiB), DNS, HTTPS (rapps works through mbedTLS, `smoltcp-netstack-design.md`) | 1 GiB transfer intact, SHA-256 checked, at a recorded rate; 24 h soak with the host pinging once a minute | bench, installed |
@@ -193,7 +193,9 @@ are the place.
 ## 4. Open questions for the user
 
 1. **Q1.** The roadmap and modern-compat doc say OptiPlex **7010**; the bench is a **9020**
-   (i7-4770, I217-LM). Is there a 7010 at all? If not, rename the references.
+   (i7-4770, I217-LM). Confirmed from the board itself 2026-12-13: coreboot runs the
+   `OptiPlex 9020` mainboard code and the iGPU's subsystem ID is 1028:05A5 (a 9020). Still for
+   the user: is there a separate 7010 at all? If not, rename the references.
 2. **Q2.** Install target: may we repartition the bench NVMe to add a VibeOS partition and a
    GRUB chainload entry? Or add a SATA SSD? USB sticks are assumed disposable.
 3. **Q3.** What counts as "using it" as a daily driver? Terminal + editor + browser
