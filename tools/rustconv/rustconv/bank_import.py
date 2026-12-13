@@ -159,6 +159,16 @@ def staging_root() -> Path:
     return Path(os.environ.get("VIBEOS_RUST_STAGING", str(Path.home() / "vibeos-rust-staging")))
 
 
+def _holds_work(entry: Path) -> bool:
+    """A staging entry that could hold something bought: a file, or a directory with any file
+    that is not a log. A directory made only to hold a translate's log (shimgvw's, created
+    by `mkdir` just before its first buy) has nothing to import, and counting it refused that
+    very buy as a re-buy of itself."""
+    if not entry.is_dir():
+        return True
+    return any(f.is_file() and f.suffix != ".log" for f in entry.rglob("*"))
+
+
 def units_banked_elsewhere(
     units: list[Path], repo: Path, *, banks: list[Path] | None = None, staging: Path | None = None
 ) -> dict[Path, list[str]]:
@@ -185,7 +195,9 @@ def units_banked_elsewhere(
     mods = sorted({u.parent.name for u in units})
     if stage.is_dir():
         for p in sorted(stage.iterdir()):
-            if any(p.name == m or p.name.startswith((m + "-", m + "_")) for m in mods):
+            if any(p.name == m or p.name.startswith((m + "-", m + "_")) for m in mods) and (
+                _holds_work(p)
+            ):
                 found.setdefault(stage, []).append(p.name)
     return found
 

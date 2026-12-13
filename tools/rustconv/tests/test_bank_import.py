@@ -75,8 +75,11 @@ def test_a_unit_banked_in_a_sibling_or_staged_is_found_before_buying(tmp_path):
     _bank(sib, ns, {"AVIFileInit": "fn f() {}"}, str(unit))
     _bank(sib, "avifil32__empty__factseal_v1", {}, None)  # a namespace with no body: no claim
     stage = tmp_path / "staging"
-    (stage / "avifil32-rust").mkdir(parents=True)
+    (stage / "avifil32-rust" / "src").mkdir(parents=True)
+    (stage / "avifil32-rust" / "src" / "api.rs").write_text("fn f() {}\n")
     (stage / "avifil32x").mkdir()  # another module whose name merely starts the same way
+    (stage / "avifil32-translate-1213").mkdir()  # only a translate's log: nothing bought
+    (stage / "avifil32-translate-1213" / "translate.log").write_text("port: translate ...\n")
 
     got = bank_import.units_banked_elsewhere([unit], tmp_path, banks=[sib], staging=stage)
 
