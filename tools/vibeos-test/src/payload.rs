@@ -403,7 +403,11 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     let ratchet = root
         .join("tools/payloads")
         .join(name)
-        .join(format!("ratchet-{arch}.txt"));
+        // The harness's arch carries the firmware (amd64-uefi); a ratchet is per machine.
+        .join(format!(
+            "ratchet-{}.txt",
+            arch.split('-').next().unwrap_or(arch)
+        ));
     if ratchet.is_file() {
         let list = std::fs::read_to_string(&ratchet)
             .map_err(|e| Error::new(format!("{}: {e}", ratchet.display())))?;
@@ -1077,6 +1081,30 @@ mod tests {
         let out=drain(&mut host,&json!({"callback_clock":true,"marker":"DONE","fail_marker":"*** BUGCHECK","budget_secs":7200.}),None).unwrap();
         assert_eq!(out["reason"], "fail");
         assert_eq!(host.reads, 1);
+    }
+    #[test]
+    fn the_ratchet_is_found_by_machine_whatever_the_firmware() {
+        // The harness passes "amd64-uefi"; the ratchet is ratchet-amd64.txt. Keyed on the
+        // whole string, the 20261213-123810-NvoClS sweep fell back to pass_marker and failed.
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("tools/payloads/demo")).unwrap();
+        std::fs::write(
+            tmp.path().join("tools/payloads/demo/ratchet-amd64.txt"),
+            "app a\n",
+        )
+        .unwrap();
+        let spec = json!({"test":{"launch_marker":"[DEMO] done","pass_marker":"VERDICT=PASS","post_marker_secs":0}});
+        let boot = "[DEMO] app a PASS\n[DEMO] app b FAIL\n[DEMO] done VERDICT=FAIL\n";
+        let mut host = Script::new(1., &[]);
+        let a = json!({"spec":spec,"arch":"amd64-uefi","name":"demo","boot_output":boot,
+                       "artifact_dir":"/nonexistent","callback_clock":true});
+        assert_eq!(launch(tmp.path(), &mut host, &a).unwrap()["status"], "pass");
+        let a = json!({"spec":spec,"arch":"arm64","name":"demo","boot_output":boot,
+                       "artifact_dir":"/nonexistent","callback_clock":true});
+        assert!(
+            launch(tmp.path(), &mut host, &a).is_err(),
+            "no arm64 ratchet: pass_marker"
+        );
     }
     #[test]
     fn a_ratchet_fails_only_on_a_listed_item_that_stops_passing() {
