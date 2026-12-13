@@ -110,6 +110,22 @@ fn full_rs(root: &Path, crate_name: &str, rs: &str) -> Result<PathBuf, String> {
         direct
     })
 }
+/// The crate and `.rs` a flip line names in its own text. On top of `captures`, a full
+/// `sdk/lib/rust/<crate>/src/<file>.rs` path names both, whatever the crate is called:
+/// without it a crate like rtl-strings, rtl-sync, bitmap or utf8 could never be named, and
+/// sdk/lib/rtl's flips sat UNLOCATED in the drift queue (2026-12-13). Only the flip line
+/// itself: as a block header it would let a stray mention ("all 18 wrappers translated to
+/// sdk/lib/rust/cm-inlines/src/lib.rs.") claim every flip below it.
+fn captures_inline(text: &str, cr: &Regex, rr: &Regex) -> (Option<String>, Option<String>) {
+    static FULL: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"\bsdk/lib/rust/([A-Za-z0-9_][A-Za-z0-9_-]*)/(src/[A-Za-z0-9_./-]+\.rs)\b").unwrap()
+    });
+    if let Some(c) = FULL.captures(text) {
+        return (Some(c[1].to_string()), Some(c[2].to_string()));
+    }
+    captures(text, cr, rr)
+}
+
 fn captures(text: &str, cr: &Regex, rr: &Regex) -> (Option<String>, Option<String>) {
     (
         cr.captures(text).map(|c| c[1].to_string()),
@@ -172,7 +188,7 @@ pub fn scan(root: &Path) -> Result<Scan, String> {
                 let Some(key) = resolve(&root, file, &c["path"], c.name("srcdir").is_some()) else {
                     continue;
                 };
-                let (ic, ir) = captures(&c["rest"], &cr, &rr);
+                let (ic, ir) = captures_inline(&c["rest"], &cr, &rr);
                 let parent = Path::new(&key)
                     .parent()
                     .and_then(Path::file_name)
@@ -336,6 +352,29 @@ pub fn render(scan: &Scan) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_full_rust_path_names_a_crate_without_the_rust_suffix() {
+        let cr = Regex::new(r"\b([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*-rust)\b").unwrap();
+        let rr = Regex::new(r"\b(src/[A-Za-z0-9_./-]+\.rs)\b").unwrap();
+        assert_eq!(
+            captures_inline("— replaced by Rust (sdk/lib/rust/rtl-strings/src/cabi/mod.rs)", &cr, &rr),
+            (Some("rtl-strings".into()), Some("src/cabi/mod.rs".into()))
+        );
+        // The old forms are unchanged.
+        assert_eq!(
+            captures("# replaced by Rust (sdk/lib/rust/regedit-rust/src/regedit/security.rs)", &cr, &rr),
+            (Some("regedit-rust".into()), Some("src/regedit/security.rs".into()))
+        );
+        assert_eq!(
+            captures("— replaced by Rust (advapi32-rust)", &cr, &rr),
+            (Some("advapi32-rust".into()), None)
+        );
+        // A bare crate name without -rust still names nothing.
+        assert_eq!(captures_inline("— replaced by Rust (utf8 crate)", &cr, &rr), (None, None));
+        // A block header never takes the full-path form (the cm-inlines continuation line).
+        assert_eq!(captures("# to sdk/lib/rust/cm-inlines/src/lib.rs.", &cr, &rr).0, None);
+    }
+
     #[test]
     fn python_ascii_json_escapes_del_and_surrogate_pairs() {
         let scan = Scan {
