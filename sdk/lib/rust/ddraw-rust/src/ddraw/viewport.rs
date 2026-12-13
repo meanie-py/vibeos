@@ -605,7 +605,7 @@ unsafe extern "system" fn d3d_viewport_SetBackground(iface: *mut IDirect3DViewpo
     let viewport: *mut d3d_viewport = impl_from_IDirect3DViewport3(iface);
     let mut m: *mut d3d_material;
 
-    TRACE!("iface {:p}, material {:#x}.\n", iface, material);
+    TRACE!("iface %p, material %#lx.\n", iface, material);
 
     wined3d_mutex_lock();
 
@@ -615,13 +615,13 @@ unsafe extern "system" fn d3d_viewport_SetBackground(iface: *mut IDirect3DViewpo
         DDRAW_HANDLE_MATERIAL,
     ) as *mut d3d_material;
     if m.is_null() {
-        WARN!("Invalid material handle {:#x}.\n", material);
+        WARN!("Invalid material handle %#lx.\n", material);
         wined3d_mutex_unlock();
         return DDERR_INVALIDPARAMS;
     }
 
     TRACE!(
-        "Setting background color : {:.8e} {:.8e} {:.8e} {:.8e}.\n",
+        "Setting background color : %.8e %.8e %.8e %.8e.\n",
         (*m).mat.__bindgen_anon_1.diffuse.__bindgen_anon_1.r as f64,
         (*m).mat.__bindgen_anon_1.diffuse.__bindgen_anon_2.g as f64,
         (*m).mat.__bindgen_anon_1.diffuse.__bindgen_anon_3.b as f64,

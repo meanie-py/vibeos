@@ -430,7 +430,13 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
         let short = &tip[..tip.len().min(12)];
         state["outcomes"][next]["ours"] = json!(git_ok(repo, &["rev-parse", "HEAD"])?.trim());
         let merge_started = std::time::Instant::now();
-        let (rc, out, err) = git(repo, &["merge", "--no-edit", tip])?;
+        // Always a true merge. A tip that already contains origin/master would otherwise
+        // fast-forward, and the batch's first-parent line becomes the lane's own: its "merge
+        // origin/master" commit then reads as a change to every path master moved, and the
+        // freshness rules (vibeos-lint freshness.rs, dated by `log --first-parent`) call
+        // unchanged archives stale (batch 352: verify_ucrtbase_cohab x3). With --no-ff the
+        // first-parent line is master's plus this batch's merges, which is what they assume.
+        let (rc, out, err) = git(repo, &["merge", "--no-ff", "--no-edit", tip])?;
         let merge_seconds = merge_started.elapsed().as_secs_f64();
         let text = format!("{out}{err}");
         run.log(&text, Some(&format!("git merge {short}")))?;

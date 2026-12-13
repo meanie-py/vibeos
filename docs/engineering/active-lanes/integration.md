@@ -48,11 +48,13 @@ docs-only riders. **Master is `6689fb6aba7`.** The queue is EMPTY except:
 - **Out, not queued:** smp `usb-starve` (i386 conformance 0x19/0x1E, gate
   `20261210-171212-RIVGpb`); smp re-tips only with a fix and an i386 A/B.
 
-Recurring integrator fixes tonight, both now owed as mechanisms by lint-rs (its RESUME HERE):
+Recurring integrator fixes, now mechanisms:
 - Branches generated before the prelude generator fix carry silent `UNIMPLEMENTED`/`_ONCE`.
-  `scan_silent_unimplemented` reds them; the fix is the generator's form
-  (`~/vibeos-rust-staging/integrator/fix_silent_unimpl.py <root> <prelude.rs>...`, the
-  oracle for lint-rs's coming `--fix`).
+  `scan_silent_unimplemented` reds them, and its finding names the fix:
+  `.cache/vibeos-lint/vibeos-lint --root . --fix-silent-unimplemented [FILE]...` (landed in
+  351; no files = every tracked .rs). The hand script
+  `~/vibeos-rust-staging/integrator/fix_silent_unimpl.py` is retired: its fixes are the
+  mechanism's test oracle. On a clean master tree it rewrites nothing (2026-12-13).
 - `guid_libs_fresh` judges against `build-*`'s `libdx10guid_c.a`, which `check` does not
   rebuild: when a batch adds DEFINE_GUIDs, build `dx10guid_c` in each build dir before
   believing a "stale" verdict, and never run its `--write` fix line on a stale archive (it

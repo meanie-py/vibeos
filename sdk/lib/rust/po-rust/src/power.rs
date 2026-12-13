@@ -526,6 +526,14 @@ pub unsafe extern "C" fn PopSetSystemPowerStateTraverse(
         return STATUS_SUCCESS;
     }
 
+    // Each device's SET_POWER is synchronous, so one driver that never completes it hangs the
+    // whole shutdown with nothing after it on serial: name the device before sending, and the
+    // last line names the one that hung (an xHCI root hub did, at S5).
+    DbgPrint(
+        b"[PO] SET_POWER(S%lu) -> %wZ\n\0".as_ptr() as *const i8,
+        ((*PowerStateContext).SystemPowerState as u32).wrapping_sub(1),
+        core::ptr::addr_of!((*DeviceNode).InstancePath),
+    );
     Status = PopSendSetSystemPowerState(
         TopDeviceObject,
         (*PowerStateContext).SystemPowerState,

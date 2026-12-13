@@ -29,6 +29,14 @@ Two VMs over one disk image:
    a device and a disable that lasted one boot (roadmap bug registry, "Installed system
    never installed a device").
 
+The target disk and the input path are chosen by environment, which `vibeos-cli install-smoke`
+sets from its options: VIBEOS_INSTALL_TARGET (`ide`, the default; `nvme`; `usb`, a USB mass-
+storage disk on a qemu-xhci), VIBEOS_INSTALL_INPUT (`ps2`, the default; `xhci`, a USB keyboard
+and tablet on a qemu-xhci with the i8042 switched off, which is how every input device on the
+OptiPlex 9020 bench sits), VIBEOS_INSTALL_MEMORY (default 1G) and VIBEOS_INSTALL_DISK_SIZE
+(default 4G). The CD stays on IDE in stage 1: it is the installer's medium, not what is
+under test. Daily-driver plan step D1 (docs/engineering/daily-driver-self-hosting-plan.md).
+
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
 itself (an mkisofs over the same build tree, a minute or two), so the CD can never be
 older than the build it is checked against.
@@ -75,7 +83,16 @@ def _iso(arch: str) -> Path:
 
 
 _DISK_NAME = "install.qcow2"
-_DISK_SIZE = "4G"
+_DISK_SIZE = os.environ.get("VIBEOS_INSTALL_DISK_SIZE", "4G")
+_TARGETS = ("ide", "nvme", "usb")
+_INPUTS = ("ps2", "xhci")
+_TARGET = os.environ.get("VIBEOS_INSTALL_TARGET", "ide")
+_INPUT = os.environ.get("VIBEOS_INSTALL_INPUT", "ps2")
+_MEMORY = os.environ.get("VIBEOS_INSTALL_MEMORY", "1G")
+if _TARGET == "usb":
+    # USB mass storage enumerates after the harness's virtio-blk scratch disk, which would
+    # then be disk 0, and unattend.inf installs onto disk 0: leave the scratch unattached.
+    os.environ.setdefault("VIBEOS_QEMU_NO_SCRATCH", "1")
 
 # usetup prints these (usetup-rust SuccessPage / QuitPage). The success line is the
 # end of stage 1; the quit line means setup gave up and is about to reboot anyway.
@@ -128,6 +145,55 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
     ]
 
 
+def _target_args(disk: Path, boot: bool) -> list[str]:
+    """The install disk on the chosen bus; `boot` makes it the firmware's first choice."""
+    if _TARGET not in _TARGETS:
+        raise ValueError(f"VIBEOS_INSTALL_TARGET={_TARGET!r}: expected one of {', '.join(_TARGETS)}")
+    index = ",bootindex=0" if boot else ""
+    drive = ["-drive", f"file={disk},format=qcow2,if=none,id=inst"]
+    if _TARGET == "nvme":
+        # Behind a PCI bridge, as on the board (a root port): a bridge's non-prefetchable
+        # window is 32-bit, so the NVMe's BAR stays below 4 GiB. On the root bus SeaBIOS maps
+        # that 64-bit BAR high once the guest has RAM above 4 GiB, then refuses it ("Can not
+        # map memory bar over 4Gig") and boots nothing: `-m 32G` got "No bootable device".
+        return [
+            *drive,
+            "-device",
+            "pci-bridge,id=instbr,chassis_nr=1",
+            "-device",
+            f"nvme,serial=VIBEOSINST0,drive=inst,bus=instbr,addr=1{index}",
+        ]
+    if _TARGET == "usb":
+        # Its own controller, apart from the input one: a stick in a back port and the
+        # keyboard on another are separate root ports on the board, too.
+        return [
+            *drive,
+            "-device",
+            "qemu-xhci,id=instxhci",
+            "-device",
+            f"usb-storage,bus=instxhci.0,drive=inst,removable=off{index}",
+        ]
+    return [*drive, "-device", f"ide-hd,drive=inst,bus=ide.0,unit=0{index}"]
+
+
+def _input_args() -> list[str]:
+    """xHCI-only input: no i8042 at all, a USB keyboard and tablet on a qemu-xhci."""
+    if _INPUT not in _INPUTS:
+        raise ValueError(f"VIBEOS_INSTALL_INPUT={_INPUT!r}: expected one of {', '.join(_INPUTS)}")
+    if _INPUT == "ps2":
+        return []
+    return [
+        "-machine",
+        "i8042=off",
+        "-device",
+        "qemu-xhci,id=inxhci",
+        "-device",
+        "usb-kbd,bus=inxhci.0",
+        "-device",
+        "usb-tablet,bus=inxhci.0",
+    ]
+
+
 def _setup_args(self, work_dir: Path) -> list[str]:
     """Stage 1: boot the regtest CD with the blank install disk attached."""
     return [
@@ -135,10 +201,8 @@ def _setup_args(self, work_dir: Path) -> list[str]:
         "-m",
         self.memory,
         *_firmware_args(self.arch, work_dir),
-        "-drive",
-        f"file={self.disk},format=qcow2,if=none,id=inst",
-        "-device",
-        "ide-hd,drive=inst,bus=ide.0,unit=0",
+        *_target_args(self.disk, boot=False),
+        *_input_args(),
         "-drive",
         f"id=cd0,if=none,format=raw,file={_iso(self.arch)},readonly=on",
         "-device",
@@ -158,10 +222,8 @@ def _installed_args(self, work_dir: Path) -> list[str]:
         "-m",
         self.memory,
         *_firmware_args(self.arch, work_dir),
-        "-drive",
-        f"file={self.disk},format=qcow2,if=none,id=inst",
-        "-device",
-        "ide-hd,drive=inst,bus=ide.0,unit=0,bootindex=0",
+        *_target_args(self.disk, boot=True),
+        *_input_args(),
         "-vga",
         "std",
         "-display",
@@ -185,7 +247,7 @@ def _stage(arch: str, disk: Path, installed: bool) -> ArchConfig:
     # markers are polled), so the budget only bounds a genuine stall.
     config.boot_timeout = 3600.0
     config.hang_silence_seconds = 600.0
-    config.memory = "1G"
+    config.memory = _MEMORY
     config.temp_disk = False  # the install disk must be disk 0 (unattend.inf)
     if installed:
         config.boot_marker = _PERSIST_DONE if _PERSIST else _EXPLORER
@@ -259,6 +321,12 @@ def _missing_computer_files(arch: str) -> list[str]:
     )
 
 
+def _inf_text(path: Path) -> str:
+    """An INF as text: the build writes registry.inf as UTF-16 with a BOM, the sources latin-1."""
+    raw = path.read_bytes()
+    return raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("latin-1")
+
+
 def _uninstalled_service_images(arch: str) -> list[str]:
     """hivesys.inf services whose image the CD carries but setup never copies to the disk.
 
@@ -286,9 +354,12 @@ def _uninstalled_service_images(arch: str) -> list[str]:
         elif section in sections and "=" in line:
             copied.add(line.split("=", 1)[0].strip().lower())
     services: dict[str, dict[str, str]] = {}
+    # hivesys.inf, and the build's registry.inf: every driver's add_registry_inf fragment
+    # concatenated (ucx01000's boot-start service lives only there, and went uncopied).
+    hives = [bootdata / "hivesys.inf", build / "boot" / "bootdata" / "registry.inf"]
     for m in re.finditer(
         r'HKLM,"SYSTEM\\CurrentControlSet\\Services\\([^"\\]+)","(ImagePath|Start)",0x[0-9a-f]+,(.*)',
-        bootdata.joinpath("hivesys.inf").read_text("latin-1"),
+        "\n".join(_inf_text(h) for h in hives),
         re.I,
     ):
         services.setdefault(m.group(1), {})[m.group(2)] = m.group(3).strip().strip('"')

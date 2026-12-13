@@ -717,7 +717,7 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 - [ ] Shared-build binary scanning was deferred — source docs/engineering/disk-optimization.md:242 — no tracking found
 - [ ] dns-resolver-plan: guest lookup through netstack via slirp `dnsq` + smoke x3 after cutover — source docs/engineering/active-lanes/dns-resolver-plan.md (was dns-resolver-plan.md:149) — cutover documented 2026-12-04, verification not confirmed
 - [ ] usbxhci limits: no hub topology / SuperSpeed root hub / isochronous / suspend-resume; no physical Pi validation — source docs/engineering/usbxhci-design.md "Review findings and limits" (was usbxhci-review.md) — roadmap only says "usbxhci gap closed" for HID
-- [ ] Pi 4 step-5 sysfb-pnp and Pi 4 hardware validation owed until bench gear returns; OptiPlex blocked — source docs/engineering/sysfb-pnp-design.md:4, pi4-bench.md — only in bench docs/MEMORY
+- [ ] Pi 4 step-5 sysfb-pnp and Pi 4 hardware validation owed until bench gear returns; OptiPlex step 5 owed (its freeldr-reset block was fixed 2026-11-08, `b3949e55d92`; the run is daily-driver plan D0 and waits on the user's OK to power the OptiPlex) — source docs/engineering/sysfb-pnp-design.md:4, pi4-bench.md
 - [ ] fleet-verification "still owed before enforcement": mixed-fleet shadow observations, disk byte budgets/retention (merge train retired 2026-11-08 so admission items likely moot; disk-retention items survive) — source docs/engineering/build-system.md#fleet-verification-migration:159,237
 
 ## Known bugs & flakes (live registry)
