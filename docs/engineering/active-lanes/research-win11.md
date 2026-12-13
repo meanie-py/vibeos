@@ -11,7 +11,25 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (2026-12-10, parked for the fleet wind-down until 12-11 evening)
+## RESUME HERE (2026-12-12)
+
+**dxva2 LANDED** (357, master `e8715d79d2e`). **d3d10_1** flipped ($0.01), modrun paths PASS on
+3 arches, sent to the integrator. Lane spend about $3.50 on Haiku. msdmo, d3dcompiler_43,
+ddrawex, d3dx10_43/d3dx11_43, d3d12 belong to upstream-sync's DX buy: hands off. Always append
+to `~/vibeos-rust-staging/claimed-modules.txt` before any spend.
+**Next: the flipped-drift queue** (`flipped-drift-queue.md`): claimed user32 controls
+listbox.c / edit.c / combo.c (Tier 1). Read each upstream commit against the `.rs`; mark
+mirrored / cosmetic / REAL.
+- **Owed: quartz's prelude `D3DCOLOR_XRGB` predates the sdk_macros cast-context fix.** Its one
+  use passes literal zeros, so it compiles today; any call with a BYTE argument fails the
+  RELEASE build (arithmetic_overflow). Fix: `rustconv port macros quartz` ($0, SDK lowering),
+  then a release `cargo build -p quartz-rust` on 3 arches.
+- Side fix in this branch: a full build whose artifact supervisor failed at close exited 1
+  saying only "native operation after its run was finalized". The door now settles the
+  supervisor inside `finalize` (`settle_supervisor`), so the failure is an ARTIFACT_STORE_FAIL
+  stage in summary.json.
+
+## Earlier RESUME HERE (2026-12-10, parked for the fleet wind-down until 12-11 evening)
 
 **DX tail queue: dpvoice, d3dxof, dpwsockx and dxdiagn LANDED** (dxdiagn in master `29cceefad7d`,
 with 4 shipping inverted compares that scan_strcmp_polarity_vs_c found once it read sealed wide

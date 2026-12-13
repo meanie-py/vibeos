@@ -76,6 +76,11 @@ set(_wow64_extras
     ${REACTOS_SOURCE_DIR}/build-i386/base/applications/msconfig/msconfig.exe
     ${REACTOS_SOURCE_DIR}/build-i386/base/applications/sndrec32/sndrec32.exe
     ${REACTOS_SOURCE_DIR}/build-i386/base/applications/kbswitch/kbswitch.exe
+    # 32-bit dxdiag, for shellprobe's WoW64 run (tools/payloads/shellprobe): its System page
+    # reads SMBIOS and GlobalMemoryStatusEx, both of which were broken for 32-bit callers.
+    # (timedate.cpl is not staged: its WoW64 check is done, 20261212-205717-mRFcH3, and as an
+    # entry here it went in twice, once as a closure root, which put a timedate000.cpl on the CD.)
+    ${REACTOS_SOURCE_DIR}/build-i386/base/applications/dxdiag/dxdiag.exe
     ${REACTOS_SOURCE_DIR}/tools/doom/doom-i386.exe
     # sqlite32: a third-party STRESS guest (real SQLite, tools/stress/sqlite/build.sh).
     # Built on demand, so absent from a normal tree -- which is exactly what this

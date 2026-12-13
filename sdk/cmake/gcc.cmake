@@ -1177,7 +1177,7 @@ function(add_cargo_module _target _crate _output)
         # then the kind post-link runs. amd64/arm64 and i386 user-mode: stable +
         # builtin triple. i386 kernel kinds: nightly + build-std + the softfloat json.
         COMMAND ${CMAKE_COMMAND} -E env ${_toolchain_env} ${_cargo_env}
-            cargo build --release
+            ${VIBEOS_EDGE_LAUNCHER} cargo build --release
                 --target ${_rust_target}
                 ${_build_std}
                 -p ${_crate} ${_bin_args}

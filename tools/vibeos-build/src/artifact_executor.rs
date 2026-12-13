@@ -196,6 +196,15 @@ pub fn collect_diagnostics(target: &Path, destination: &Path) -> Result<Value> {
             text.push('\n');
         }
     }
+    // A cell that built has units. None means this reader no longer sees how cargo lays out
+    // its build dir (cargo 1.100 has no `.fingerprint/`): publishing that as "no warnings"
+    // would let rust_ub_deny pass builds it never read.
+    if units == 0 {
+        return Err(fail(format!(
+            "{}: a built cell has no cargo `.fingerprint/` units, so its diagnostics cannot be read (did cargo's build-dir layout change?)",
+            target.display()
+        )));
+    }
     fs::write(destination, &text)?;
     let mut record = file_digest(destination)?;
     record["path"] = json!(destination);
@@ -2041,6 +2050,16 @@ mod tests {
             "{}",
             err.message
         );
+        // A build dir with no `.fingerprint/` (cargo 1.100's layout) is an error, not
+        // "no warnings".
+        let bare = t.path().join("bare-target");
+        fs::create_dir_all(bare.join("x86_64-pc-windows-gnu/release/build")).unwrap();
+        let err = collect_diagnostics(&bare, &out).unwrap_err();
+        assert!(
+            err.message.contains("no cargo `.fingerprint/` units"),
+            "{}",
+            err.message
+        );
     }
     fn write(root: &Path, relative: &str, content: &str) {
         let p = root.join(relative);
@@ -2524,6 +2543,8 @@ mod tests {
                 .unwrap()
                 .join(format!("target/{AMD64}/release/libbody.a"));
             fs::create_dir_all(archive.parent().unwrap())?;
+            // A real build leaves a fingerprint unit, which the diagnostics reader needs.
+            fs::create_dir_all(archive.with_file_name(".fingerprint/body-0123456789abcdef"))?;
             let delay = if self.failure == "sampling" || self.failure == "interrupt" {
                 "sleep 30; "
             } else {

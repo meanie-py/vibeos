@@ -1554,6 +1554,84 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
         }
         return St;
     }
+    /* QUOTA_LIMITS and VM_COUNTERS(_EX) are SIZE_T records, so the guest's layout is narrower
+     * than the kernel's (32 vs 48 bytes, 44/48 vs 88/96). Passed straight through, the kernel
+     * rejected the guest's length with STATUS_INFO_LENGTH_MISMATCH and GlobalMemoryStatusEx
+     * failed in every 32-bit process: 32-bit dxdiag showed no memory or page file. Query the
+     * native record and narrow each SIZE_T (saturating, as Windows' WoW64 does for sizes). */
+    if Class == 1 /* ProcessQuotaLimits */ {
+        #[repr(C)]
+        struct Quota64 { f: [SIZE_T; 5], time: i64 }
+        #[repr(C)]
+        struct Quota32 { f: [ULONG; 5], _pad: ULONG, time: i64 }
+        if Len32 as usize != core::mem::size_of::<Quota32>() {
+            if !RetLen32.is_null() {
+                *RetLen32 = core::mem::size_of::<Quota32>() as ULONG;
+            }
+            return 0xC0000004 as ULONG as NTSTATUS;
+        }
+        let mut q: Quota64 = core::mem::zeroed();
+        let St: NTSTATUS = NtQueryInformationProcess(
+            Process,
+            Class,
+            core::ptr::addr_of_mut!(q) as PVOID,
+            core::mem::size_of::<Quota64>() as ULONG,
+            core::ptr::null_mut::<ULONG>(),
+        );
+        if St >= 0 as NTSTATUS {
+            let out = Buf32 as *mut Quota32;
+            for i in 0..5 {
+                (*out).f[i] = q.f[i].min(ULONG::MAX as SIZE_T) as ULONG;
+            }
+            (*out)._pad = 0;
+            (*out).time = q.time;
+            if !RetLen32.is_null() {
+                *RetLen32 = Len32;
+            }
+        }
+        return St;
+    }
+    if Class == 3 /* ProcessVmCounters */ {
+        /* VM_COUNTERS_EX: PeakVirtualSize, VirtualSize, PageFaultCount (ULONG), then nine
+         * SIZE_Ts; the plain VM_COUNTERS is the same minus the last (PrivateUsage). */
+        #[repr(C)]
+        struct Vm64 { a: [SIZE_T; 2], faults: ULONG, b: [SIZE_T; 9] }
+        let plain32 = 11 * 4usize;
+        let ex32 = 12 * 4usize;
+        if Len32 as usize != plain32 && Len32 as usize != ex32 {
+            if !RetLen32.is_null() {
+                *RetLen32 = plain32 as ULONG;
+            }
+            return 0xC0000004 as ULONG as NTSTATUS;
+        }
+        let mut v: Vm64 = core::mem::zeroed();
+        let len64 = if Len32 as usize == ex32 {
+            core::mem::size_of::<Vm64>()
+        } else {
+            core::mem::size_of::<Vm64>() - core::mem::size_of::<SIZE_T>()
+        };
+        let St: NTSTATUS = NtQueryInformationProcess(
+            Process,
+            Class,
+            core::ptr::addr_of_mut!(v) as PVOID,
+            len64 as ULONG,
+            core::ptr::null_mut::<ULONG>(),
+        );
+        if St >= 0 as NTSTATUS {
+            let out = Buf32 as *mut ULONG;
+            let narrow = |x: SIZE_T| x.min(ULONG::MAX as SIZE_T) as ULONG;
+            *out.add(0) = narrow(v.a[0]);
+            *out.add(1) = narrow(v.a[1]);
+            *out.add(2) = v.faults;
+            for i in 0..(Len32 as usize / 4 - 3) {
+                *out.add(3 + i) = narrow(v.b[i]);
+            }
+            if !RetLen32.is_null() {
+                *RetLen32 = Len32;
+            }
+        }
+        return St;
+    }
     /* Scalar / layout-identical classes (ProcessDefaultHardErrorMode,
      * ProcessCookie, ...): pass the guest buffer straight through. Log the
      * class so a pointer-bearing one we haven't special-cased is visible. */

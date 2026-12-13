@@ -172,6 +172,23 @@ reuses successful analysis of an identical kernel and tool inputs. Failed tool
 execution, corrupt cache entries and inputs changing during extraction fail
 explicitly. `VIBEOS_BINARY_CACHE=0` recomputes the analysis.
 
+`scan_struct_vs_clang`'s Rust-side probe results, and the clang probes it and
+`scan_const_vs_clang` run, are shared by every worktree in the lint facts store, `<fleet root>/lint-facts` (beside `sccache`; `VIBEOS_LINT_FACTS_DIR`
+moves it). Only derived facts live there, never build state. Keys are content only, never
+mtimes: the bytes of the crate and every path dependency, Cargo.lock, cargo configs, the
+toolchain (`rustc -vV`, `cargo -V`), the target, the probe's command line and env, the
+inherited `CARGO_*`/`RUST*` env and the crate's standalone resolved features (`cargo
+tree -p`). Inputs that build scripts declare (`rerun-if-changed`/`-env-changed`) are found
+during the run and re-verified on every hit. Misses are checked in groups whose feature
+resolutions agree, so cargo's feature unification cannot change a member's result. A
+crate checked once anywhere, usually by the integrator's gate, is a hit in every lane with
+the same bytes. A clang probe is keyed by the compiler binary's bytes, its command, working
+dir and probe text (root-normalised), and re-verified against the content of every file in
+its `-MD` list (for a fatal "not found", the include directories' listings). Entries are
+zstd-compressed (clang diagnostics shrink ~15x). `VIBEOS_LINT_FACTS_CACHE=0` (or `VIBEOS_BINARY_CACHE=0`) bypasses it.
+`vibeos-cli prune --trim` evicts it least recently used first down to 2 GiB, and
+`disk-status --sizes` reports it.
+
 `check-tooling` records successful checks under the Git common directory in
 `vibeos-tooling-receipts`. A receipt covers the current source contents (including
 uncommitted and new source), execution command, environment, Python packages,

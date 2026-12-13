@@ -210,6 +210,13 @@ pub fn cache_make(repo: &Path, env: &Environment) -> Result<CacheEnv> {
         sccache_bin: which("sccache", env)?,
     })
 }
+/// The fleet-shared lint facts store (`vibeos-lint` `facts_store::dir`: the same rule).
+pub fn lint_facts_dir(repo: &Path, env: &Environment) -> Result<PathBuf> {
+    match env.get("VIBEOS_LINT_FACTS_DIR").filter(|s| !s.is_empty()) {
+        Some(d) => Ok(PathBuf::from(d)),
+        None => Ok(fleet_root(repo, env)?.join("lint-facts")),
+    }
+}
 pub fn cache_environment(cache: &CacheEnv) -> Environment {
     let mut e = Environment::new();
     if cache.ccache_bin.is_some() {

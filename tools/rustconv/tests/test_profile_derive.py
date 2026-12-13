@@ -2742,3 +2742,14 @@ def test_a_comment_opened_after_an_include_does_not_leak_into_the_prologue():
         "#include <stdlib.h>",
         "#include <stdio.h>",
     ]
+
+
+def test_a_mixed_module_islanded_over_its_c_tus_parses_as_c(tmp_path):
+    # The whole module is C++-islanded (the cppapp lane's rule, kept); derived over the C TUs
+    # a C port buys -- what `port derive` now does -- the same module islands as C.
+    root = _cpp_module(tmp_path)
+    full = derive(_mod(tmp_path), root)
+    assert "LANG_ARGS=( -x c++ -std=gnu++17 )" in emit_profile(full)
+    c_tus = tuple(p for p in full.module.compiled_tus if p.suffix == ".c")
+    assert c_tus
+    assert "LANG_ARGS" not in emit_profile(derive(_mod(tmp_path), root, sources=c_tus))
