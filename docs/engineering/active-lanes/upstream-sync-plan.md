@@ -36,6 +36,41 @@ is a lead.
 
 ---
 
+## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+
+- **SENT to the integrator: `upstream-sync-msxml3 @ 05d3ad0e28e`** (merged with master through
+  364), and **HELD** for two AGENTS.md approvals now with the user via control-plane: the
+  msxml3 re-buy (the 2026-12-08 approval below is a relayed record) and deleting translated
+  `xmlelem.rs` (51236f6208e; upstream 11.23 rewrote xmlelem.c into xmldoc.c; no approval was
+  recorded). Do NOT resend until the answer comes back. check WARN rc=0; smoke ×3 green: i386 `20261213-111648-iSkyKT`, amd64
+  `20261213-111649-W3NKa1`, arm64 `20261213-095343-uC1Equ`. FIRST STEP on resume:
+  `./vibeos-cli land-status --tip 05d3ad0e28e`.
+- **In it:** msxml3 at wine-11.23 (two saxreader heap overflows, a node.c infinite loop and an
+  xpath do-while `continue` fixed over the translation); the DX batch msdmo, ddrawex,
+  d3dx10_43, d3dx11_43, d3dcompiler_43 flipped ($0.34 + $0.0013 macros, Haiku); 42 Wine
+  debug-macro sites restored from Rust format strings to the C's printf. The compile-time
+  guard against that class is shared with conformance's iedlls (364): one `const _` item,
+  `__fmt_is_rust_style`.
+- **Spend:** the DX/msxml3 line is about $5.04 of $60.
+- **Tooling done:** port flip template detection (the module must call the function), no
+  duplicate stub on re-flip, a template's `${CMAKE_CURRENT_BINARY_DIR}` sources map to each
+  INSTANCE's build dir; translate prints the invocation total; verify_c_signatures parses
+  fn-pointer params; match_arm_break takes a nolint; cmp_polarity catches `!(cmp == 0)`;
+  profile_derive inherits ancestor `set()` vars (`${VKD3D_INCLUDE_DIRS}`).
+- **Owed:**
+  1. `port derive` should refuse a module behind a false `add_subdirectory` guard (d3d12:
+     DLL_EXPORT_VERSION ≥ 0xA00). The d3d12 scaffold is parked in
+     `~/vibeos-rust-staging/port/d3d12/scaffold-unbuilt`.
+  2. translate's "Total spent" leaves out audit-reject spend ($0.0236 on the DX buy), so
+     `--cost-cap` can overshoot by about 7%.
+  3. The cmp_polarity repair handles `!(cmp == 0)` only for logical not; extend it to the
+     bitwise `!cmp(` form. A 43-site polarity review queue remains.
+  4. Mid-body dropped prints (18 d3dx9 rows, below); scan_guid_values class fix; the
+     crate-repair glob-mask guard; resolve slowness.
+  5. difftest/modrun suites for the five DX modules.
+  6. `vendor-patches/freetype.patch` no longer applies (seen in check); not this branch's
+     diff, so check master.
+
 ## RESUME HERE (2026-12-10 night, PARKED until 12-11 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
 - **d3dx9 + the DX tip LANDED 2026-12-11** in batch 347, master `4bc3e4c4fbe` (gate `20261211-045702-TC0E5e`, OK on 3 arches). FIRST STEP on resume: `git fetch && git merge origin/master` into `upstream-sync-msxml3`.

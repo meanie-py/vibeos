@@ -3402,6 +3402,23 @@ c2rust-transpile)` shows `libLLVM-14.so.1` vs our clang 19.1.7) is not needed fo
 
 The model does not only get things wrong — it omits them. Every entry here compiles.
 
+### A Rust format string in a wine debug macro prints braces and misreads every later argument
+
+**Symptom.** A trace line reads `iface {:p}, index {}.` literally, or prints garbage /
+faults in `vsnprintf` once a `%s` downstream picks up the wrong vararg. 42 sites were
+restored across ~30 crates (msxml3, dwrite, bcrypt, scrrun, evr, msi, d3dcompiler, ...).
+
+**Cause.** `__wine_dprintf!` hands its literal to the C printf with a NUL appended; the
+model wrote Rust's `{:p}`/`{}`/`{:#x}` where the C has `%p`/`%d`/`%#lx`. The arguments are
+still passed as varargs, so nothing fails to compile. Crates whose own TRACE is
+Rust-format-backed (ole32, oleaut32, explorer, win32k) are correct with `{}` — the class
+is only the printf-backed path.
+
+**Fix.** Restore the C twin's format verbatim (and its macro: msi's MsiBeginTransactionW is
+a `FIXME`, not a `TRACE`). The literal arm of `__wine_dprintf!` now carries
+`const _: () = ::core::assert!(!__fmt_is_rust_style($fmt), ..)` (one guard, landed by
+iedlls in 364 and by this lane in parallel), so the class is a compile error. It must be a `const _` ITEM — see "`cargo check` skips inline `const {}` blocks".
+
 ### A dropped call made a whole boot screen dead code (and a ULONG row step hid behind it)
 **Symptom:** no boot logo or progress bar on any arch; the bitmaps, `DisplayBootBitmap` and the
 rotating bar all existed in inbv-rust. **Cause:** `ExpInitializeExecutive`'s translation dropped
@@ -6400,6 +6417,26 @@ island grew a name a local shim already had** (two items under one name via two 
 
 A whole family of bugs where the *verification* is wrong, so the code looks correct. These cost
 more than ordinary bugs because their output is trusted.
+
+### `cargo check` skips inline `const {}` blocks: a compile-time guard that only fires at link
+
+**Symptom.** A `const { assert!(..) }` guard passes `cargo check` on every crate, and the
+same crate fails E0080 hours later inside the cell link (`reactos-link` panics, "isolated
+compiler failed"). Seen with the wine-debug-format guard: evr's `{:p}` passed an i386
+check sweep of every changed crate and broke the arm64 build.
+
+**Cause.** An inline const block in a non-generic fn is evaluated during codegen
+(mono-item collection), which `cargo check` never runs. A `const _: () = ..;` item is
+evaluated during analysis, so check sees it. Reproduced in a 6-line scratch crate: inline
+block — check clean, build E0080; item — both E0080.
+
+**Same family:** an `[T; 0]` incomplete-array index is a build-time `unconditional_panic`
+check never runs either (bindgen section). Any error that needs codegen is invisible to check.
+
+**Fix.** Write compile-time guards in macros as `const _: () = ::core::assert!(..);`
+(`::core::` because crate preludes shadow `assert!` with a one-argument C ASSERT). And a
+sweep that claims "checks clean" for a guard proves nothing until the guard is known to
+fire under check — prove it on one known-bad site first.
 
 ### A before/after payload's C half silently ran the Rust: two media entries for one path
 **Symptom:** shlwapi's Wine suite gave identical results for the Rust and for the "pre-flip C"
