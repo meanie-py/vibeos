@@ -176,6 +176,16 @@ def real_lines(commit: str, c: str) -> int:
     return n
 
 
+def cmake_point(cmake: str, c: str) -> str:
+    """The OLDEST commit that touched a comment line naming `c` in `cmake`: when it was
+    flipped. The newest would let any later edit of that comment (a reworded flip line, a
+    neighbour split onto its own line) silently re-date the row and drop its drift: rtl's
+    locale.c left the queue that way (2026-12-13). Oldest errs toward showing a row."""
+    name = re.escape(Path(c).name)
+    hits = git("log", "--reverse", "--format=%H", "-G", rf"^\s*#.*{name}", "--", cmake)
+    return hits.split("\n", 1)[0] if hits else ""
+
+
 def drift(cmake: str, c: str, base: str, reg: dict[str, dict]) -> dict | None:
     rs = rust_files(c, cmake, reg)
     points = [p for p in (port_point(f) for f in rs) if p]
@@ -184,8 +194,7 @@ def drift(cmake: str, c: str, base: str, reg: dict[str, dict]) -> dict | None:
         # The earliest: a C split across files is current only where every part is.
         point = min(points, key=lambda h: int(git("show", "-s", "--format=%ct", h) or 0))
     else:
-        name = re.escape(Path(c).name)
-        point = git("log", "-1", "--format=%H", "-G", rf"^\s*#.*{name}", "--", cmake)
+        point = cmake_point(cmake, c)
         dated = "cmake"
     if not point:
         return None

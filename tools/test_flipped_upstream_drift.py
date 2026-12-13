@@ -87,3 +87,26 @@ def test_a_cited_commit_is_marked_not_dropped(tmp_path, monkeypatch):
     text = doc.read_text()
     assert "39fee16a692(cited) 19b19ec3056 |" in text
     assert "| 936 |" in text
+
+
+def test_a_cmake_dated_row_dates_from_the_flip_not_the_last_comment_edit(tmp_path, monkeypatch):
+    # rtl's locale.c: splitting its neighbour onto its own line re-dated the row to that day.
+    import subprocess
+
+    def run(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    run("init", "-q")
+    run("config", "user.email", "t@t")
+    run("config", "user.name", "t")
+    for text in (
+        "    locale.c\n",  # compiled
+        "    # condvar.c / locale.c — replaced by Rust\n",  # the flip
+        "    # condvar.c — replaced by Rust\n    # locale.c — replaced by Rust\n",  # an edit
+    ):
+        (tmp_path / "CMakeLists.txt").write_text(text)
+        run("add", "CMakeLists.txt")
+        run("commit", "-qm", "x")
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    newest_first = f.git("log", "--format=%H", "--", "CMakeLists.txt").split()
+    assert f.cmake_point("CMakeLists.txt", "locale.c") == newest_first[1]
