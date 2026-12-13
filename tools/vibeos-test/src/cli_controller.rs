@@ -99,11 +99,11 @@ pub(crate) struct Bindings<'a> {
     pub(crate) run: Option<Run>,
 }
 
+const FINALIZED: &str = "native operation after its run was finalized";
+
 impl Bindings<'_> {
     pub(crate) fn run(&mut self) -> Result<&mut Run> {
-        self.run
-            .as_mut()
-            .ok_or_else(|| Error::new("native operation after its run was finalized"))
+        self.run.as_mut().ok_or_else(|| Error::new(FINALIZED))
     }
 
     fn state(&mut self) -> Result<Value> {
@@ -131,7 +131,25 @@ impl Bindings<'_> {
 }
 
 impl Host for Bindings<'_> {
+    /// A call that reaches a finalized run names itself: the bare message left a build that
+    /// had passed exiting 1 with nothing to say which late call, or why it was made.
     fn call(&mut self, operation: &str, a: Value) -> Result<Value> {
+        self.dispatch(operation, a).map_err(|e| {
+            if e.message == FINALIZED {
+                Error::new(format!(
+                    "native operation `{operation}` after its run was finalized: a stage or \
+                     verdict that late never reaches summary.json, so it must happen before \
+                     `finalize`"
+                ))
+            } else {
+                e
+            }
+        })
+    }
+}
+
+impl Bindings<'_> {
+    fn dispatch(&mut self, operation: &str, a: Value) -> Result<Value> {
         match operation {
             "print" => {
                 let text = a["text"].as_str().unwrap_or("");

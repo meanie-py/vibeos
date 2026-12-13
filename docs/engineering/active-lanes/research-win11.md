@@ -11,7 +11,22 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (2026-12-10, parked for the fleet wind-down until 12-11 evening)
+## RESUME HERE (2026-12-12)
+
+**dxva2 accepted** (`acbd2801423`, integrator batch 356): flipped, modrun green on 3 arches
+(logic PASS; reuse + colors XFAIL by design). Confirm it with `land-status`. Lane spend about
+$3.49 on Haiku. Next: msdmo (~$0.05), then d3dcompiler_43 (reuse cells-fn-d3dcompiler and the
+vibeos-dx `.responses` read_u32 body; never re-buy).
+- **Owed: quartz's prelude `D3DCOLOR_XRGB` predates the sdk_macros cast-context fix.** Its one
+  use passes literal zeros, so it compiles today; any call with a BYTE argument fails the
+  RELEASE build (arithmetic_overflow). Fix: `rustconv port macros quartz` ($0, SDK lowering),
+  then a release `cargo build -p quartz-rust` on 3 arches.
+- Side fix in this branch: a full build whose artifact supervisor failed at close exited 1
+  saying only "native operation after its run was finalized". The door now settles the
+  supervisor inside `finalize` (`settle_supervisor`), so the failure is an ARTIFACT_STORE_FAIL
+  stage in summary.json.
+
+## Earlier RESUME HERE (2026-12-10, parked for the fleet wind-down until 12-11 evening)
 
 **DX tail queue: dpvoice, d3dxof, dpwsockx and dxdiagn LANDED** (dxdiagn in master `29cceefad7d`,
 with 4 shipping inverted compares that scan_strcmp_polarity_vs_c found once it read sealed wide
