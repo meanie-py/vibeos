@@ -4215,6 +4215,14 @@ UNCOVERED: dict[str, str] = {
         "reader's refusals (a non-16-byte symbol, relocations, two values for one name) are "
         "unit tests in tools/vibeos-codegen/src/guidlib.rs."
     ),
+    "table_len_vs_c": (
+        "it pairs each Rust file with its same-stem C twin from the whole tree's C index, which a "
+        "fixture directory does not build. Positive (button.rs's 12-entry tables beside "
+        "MAX_BTN_TYPE = 16), negative (the macro length, a matching literal, nolint, no Rust "
+        "value for the macro) and ambiguity (a name the C declares twice) controls are unit tests "
+        "in tools/vibeos-lint/src/rules/table_len_vs_c.rs. Driven on the real tree when it "
+        "landed: 0 findings, and the pre-fix button.rs put back flags both tables."
+    ),
     "cell_spec_enforced": (
         "it lists the tree's CMake files with `git ls-files`, which a fixture directory is not. "
         "Its positive control (a cell linking without its non-empty spec) and negative controls "
