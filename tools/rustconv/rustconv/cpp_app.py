@@ -30,7 +30,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import atl_contract, cpp_templates
+from . import atl_contract, cpp_exports, cpp_templates
 from .cpp_core import c_type_to_rust
 from .cpp_model import (
     ATL_IMPL_METHODS,
@@ -825,6 +825,7 @@ def render_classes(
     substrate: str = "",
     kernel: bool = False,
     data_names: frozenset[str] = frozenset(),
+    spec_exports: list[cpp_exports.SpecExport] | None = None,
 ) -> str:
     """`island_structs`: names the crate's bindgen island already lays out. A plain struct
     (no methods, no bases, no vtable) the island has is the island's -- its C layout is the
@@ -860,6 +861,15 @@ def render_classes(
         "",
         _KM_HELPERS if kernel else _HELPERS,
         _allocator_helpers(model, kernel=kernel),
+        # The module's .spec exports of its C++ members: none of them has a symbol until
+        # a shim gives it one (framedyn exports 80 CHString/Provider members).
+        cpp_exports.render(
+            model,
+            spec_exports or [],
+            params_of=lambda m: _params(m, model),
+            rust_type=lambda c: rust_type(c, model),
+            is_virtual=h.is_virtual,
+        ),
     ]
     # A plain enum's member is bare in C++ and here. A SCOPED one never is: C++ names it only
     # through its enum, and a glob-exported bare constant shadows every binding of that name

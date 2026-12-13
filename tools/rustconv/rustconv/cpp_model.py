@@ -110,6 +110,10 @@ class Method:
     # Declared with a trailing `...` (usbhub3's `HubIdText::Format(PCWSTR Format, ...)`):
     # stable Rust cannot define one, so its calls become a hand-ported macro.
     variadic: bool = False
+    # clang's `mangledName` for the member (Itanium, as the AST's target spells it): what a
+    # .spec export names (`?AllocBuffer@CHString@@IAEXH@Z` -> `_ZN8CHString11AllocBufferEi`),
+    # so cpp_app can bind the export to this member (`spec_exports`).
+    mangled: str = ""
 
     @property
     def signature_key(self) -> str:
@@ -244,6 +248,9 @@ class FreeFunc:
     unplaced: list[str] = field(default_factory=list)
     # The member calls its lowered body resolved (cpp_lower.Lowered.calls): external reach.
     calls: list[tuple[str, str]] = field(default_factory=list)
+    # clang's `mangledName` (see Method.mangled): a free C++ function a .spec exports
+    # (framedyn's `operator+(const CHString&, const CHString&)`).
+    mangled: str = ""
 
 
 @dataclass
@@ -1778,6 +1785,7 @@ class _Extractor:
             body=body,
             inits=inits,
             abi=self._abi(c, qt),
+            mangled=c.get("mangledName", ""),
         )
 
     # STDCALL: KMDF's own spelling (`VOID STDCALL EVT_WDF_OBJECT_CONTEXT_DESTROY(..)`).
@@ -1824,6 +1832,7 @@ class _Extractor:
         for m in ([prev] if prev is not None else []) + cls.methods:
             if m is prev or (_sig(m) == _sig(defined) and m.kind == defined.kind):
                 m.body, m.inits = defined.body, defined.inits or m.inits
+                m.mangled = m.mangled or defined.mangled
                 # A definition's parameter NAMES are the ones its body uses; the defaults
                 # are written only on the declaration.
                 for p, d in zip(m.params, defined.params, strict=False):
@@ -1953,6 +1962,7 @@ class _Extractor:
             self.rel(whole[0]),
             "",
             n.get("storageClass") == "static",
+            mangled=n.get("mangledName", ""),
         )
         self.model.functions.append(ff)
         self.pending.append((ff, body, None))

@@ -1923,7 +1923,7 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     compiles it (`--via`, the `port headers` mechanism), and `assemble` moves each
     translated `<Class>__<name>` into its class. `src/<stem>/cpp_classes.rs` holds the
     layout, vtables and constructors, generated from clang's class model (cpp_app)."""
-    from . import cpp_app, cpp_model
+    from . import cpp_app, cpp_exports, cpp_model
 
     state = load_state(stem)
     started = time.time()
@@ -2013,6 +2013,11 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
             for f in sorted((crate_src / "guid").glob("*.rs"))
             for m in re.findall(r"#\[no_mangle\]\s*pub static mut (\w+)", f.read_text())
         ),
+        spec_exports=[
+            e
+            for spec in sorted(module_dir.glob("*.spec"))
+            for e in cpp_exports.parse_spec(spec.read_text(errors="replace"))
+        ],
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
 
