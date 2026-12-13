@@ -765,6 +765,7 @@ def stage_derive(
         )
     for d in {id(dp): dp, id(island_dp): island_dp}.values():
         _add_island_headers(d, load_state(stem).get("island_headers", {}))
+        d.extra_unblock = list(load_state(stem).get("island_unblock", []))
     arm = pd.emit_profile(island_dp)
     if not arm.lstrip().startswith(f"{stem})") and "|" not in arm.split(")", 1)[0]:
         raise PortError(f"derived arm is not labelled {stem!r}:\n{arm[:200]}")
