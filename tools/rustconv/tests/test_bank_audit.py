@@ -616,6 +616,8 @@ def test_template_instance_resolves_against_the_generic_impl_only(tmp_path):
             "20261010-000001-cicarray_h.hpp-run-0123456789ab": {
                 "1_CicArray_CUIFMenuItem__Add.rs": body,
                 "2_CicArray_CUIFMenuItem__op_index.rs": body,
+                # the second (const) overload of operator[] is the same trait
+                "5_CicArray_CUIFObject__op_index_2.rs": body,
                 "3_CicIMCCLock_tagCANDIDATEINFO____dtor__body.rs": body,
                 # `other_class` is NOT generic: `other_class_X` is no instance of it
                 "4_other_class_X____ctor_0.rs": body,
@@ -624,6 +626,7 @@ def test_template_instance_resolves_against_the_generic_impl_only(tmp_path):
     )
     assert res["CicArray_CUIFMenuItem__Add"].found_as == "CicArray::Add"
     assert res["CicArray_CUIFMenuItem__op_index"].found_as == "CicArray::index"
+    assert res["CicArray_CUIFObject__op_index_2"].found_as == "CicArray::index"
     assert res["CicIMCCLock_tagCANDIDATEINFO____dtor__body"].found_as == "CicIMCCLock::drop"
     assert {r.via for n, r in res.items() if n != "other_class_X____ctor_0"} == {"cpp_template"}
     assert not res["other_class_X____ctor_0"].integrated
@@ -684,3 +687,33 @@ def test_a_later_run_of_the_same_unit_supersedes_an_earlier_label(tmp_path):
     assert res[("20261010-134835", "Gone")] == "unresolved"
     assert res[("20261010-134835", "Bezier__0")] == "unresolved"
     assert res[("20261010-200000", "Solo")] == "unresolved"
+
+
+def test_a_method_of_a_class_with_no_rust_type_ships_as_a_free_fn(tmp_path):
+    """fontext's CFontExtModule is an empty CComModule subclass: no `impl` exists, and its
+    Init/Term shipped as `CFontExtModule_Init`/`_Term`, called from DllMain with `this`."""
+    _write(
+        tmp_path,
+        "tree/fontext-rust/src/fontext.rs",
+        'pub unsafe extern "C" fn CFontExtModule_Init(this_: *mut u8) {}\n'
+        'extern "C" { fn CFontExtModule_Term(this_: *mut u8); }\n',
+    )
+    body = "pub unsafe fn f(&mut self) {}\n"
+    res = _cpp_audit(
+        tmp_path,
+        {
+            "20261010-000001-fontext_cpp.hpp-run-0123456789ab": {
+                "1_CFontExtModule__Init.rs": body,
+                # declared in an extern block is not shipped
+                "2_CFontExtModule__Term.rs": body,
+                # lowercase-led labels are not C++ class labels
+                "3_audio__thing.rs": body,
+            }
+        },
+    )
+    assert (res["CFontExtModule__Init"].found_as, res["CFontExtModule__Init"].via) == (
+        "CFontExtModule_Init",
+        "cpp_free_method",
+    )
+    assert not res["CFontExtModule__Term"].integrated
+    assert not res["audio__thing"].integrated

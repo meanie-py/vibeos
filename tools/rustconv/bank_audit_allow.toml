@@ -334,3 +334,107 @@ functions = [
     "IPortDMus____ctor_0",
     "IZip____ctor_0",
 ]
+
+[groups.shellutils_debug_helpers]
+reason = """
+sdk/include/reactos/shellutils.h debug-only inlines. No shipping C, C++ or Rust calls them
+(grep: zero references outside the header). `_ROS_FAILED_HELPER` is the body of the
+FAILED_UNEXPECTEDLY macro, which the Rust crates spell as their own `macro_rules!`.
+"""
+functions = [
+    "DbgDumpMenu",
+    "DbgDumpMenuInternal",
+    "DumpIdListOneLine",
+    "Win32DbgPrint",
+    "_ROS_FAILED_HELPER",
+]
+
+[groups.shellutils_unused_or_cpp_only]
+reason = """
+shellutils.h `static inline`s with no Rust caller. SHELL_GetAttributesOfAbsolute and
+SHELL_RegGetStringEx are called by nothing; SHELL_GetAbsolutePidl / SHELL_GetDisplayNameOf
+only by live, unflipped C++ (browseui internettoolbar.cpp / shellbrowser.cpp, shdocvw
+CNSCBand.cpp), which compiles its own copy of the inline. A Rust copy would be dead code.
+"""
+functions = [
+    "SHELL_GetAttributesOfAbsolute",
+    "SHELL_RegGetStringEx",
+    "SHELL_GetAbsolutePidl",
+    "SHELL_GetDisplayNameOf",
+]
+
+[groups.shellutils_overloads_and_classes]
+reason = """
+C++ overloads and classes from shellutils.h that ship under their Rust spellings, which no
+mechanical rule derives: SHSetStrRet's three overloads are a `macro_rules! SHSetStrRet`
+plus `SHSetStrRetEmpty`; StrIsNullOrEmpty's two are `StrIsNullOrEmptyA`/`W`; IsUnicode's
+CMINVOKECOMMANDINFO overloads collapse to one `IsUnicode`. CComDebugObject,
+CDataObjectHIDA and CScopedSetObjectWithSite are bindgen structs in each crate's types,
+with CDataObjectHIDA's CIDA work in the `CDataObjectHIDA_*_RustBridge` fns.
+"""
+functions = [
+    "SHSetStrRet_2",
+    "SHSetStrRet_3",
+    "StrIsNullOrEmpty_2",
+    "IsUnicode_2",
+    "CComDebugObject",
+    "CDataObjectHIDA",
+    "CScopedSetObjectWithSite",
+]
+
+[groups.atl_inlines_unused_by_mspaint]
+reason = """
+ATL header inlines (atlimage.h CImage, atlwin.h CWindow::GetFont) banked from mspaint's
+include closure. mspaint ships its own CImageDx (atlimagedx_h_h.rs: Attach,
+FindCodecForExtension/FileType, SaveDx ...), and every GetDC/ReleaseDC/GetFont call in
+mspaint-rust is CWindow's (atlwin_h_h.rs) or CTextEditWindow's (textedit_h_h.rs), not
+CImage's. No Rust caller reaches these CImage members.
+"""
+functions = [
+    "CImage__Attach",
+    "CImage__AttachInternal",
+    "CImage__Create",
+    "CImage__CreateEx",
+    "CImage__CreateInternal",
+    "CImage__FindCodecForExtension",
+    "CImage__FindCodecForFileType",
+    "CImage__GetDC",
+    "CImage__GetHeight",
+    "CImage__GetWidth",
+    "CImage__ReleaseDC",
+    "CImage__ReleaseGDIPlus",
+    "CWindow__GetFont",
+]
+
+[groups.cicimc_hand_port]
+reason = """
+cicero's CIC_IMCC_LOCK<T>/CicIMCCLock<T> are hand-ported generics
+(cicero-rust/src/cicero/cicimc_t.rs). The base constructor is folded into
+`CicIMCCLock::__ctor_0` (the base only stores the handle), and `operator T_DATA*` is the
+`m_pIMCC` field reached through `Deref` to the base, not a method.
+"""
+functions = [
+    "CIC_IMCC_LOCK_tagCANDIDATEINFO____ctor_0",
+    "CIC_IMCC_LOCK_tagCOMPOSITIONSTRING____ctor_0",
+    "CicIMCCLock_tagCANDIDATEINFO__op_to_tagCANDIDATEINFO",
+    "CicIMCCLock_tagCOMPOSITIONSTRING__op_to_tagCOMPOSITIONSTRING",
+]
+
+[groups.cpp_singletons]
+reason = """
+Each checked against the C:
+- DoGetFontTitle__1 / NewPortPinDMus__1: the renumbered copy of a function defined ONCE in
+  the C (fontext.cpp:256, pin_dmus.cpp:607); the one body ships (fontext_cpp_h.rs:355,
+  pin_dmus_cpp_h.rs:60).
+- CLayerUIPropPageModule____ctor_0: an empty `class : public CComModule {}`; the Rust
+  gModule is `atl_rust::dll::CComModule::new()` (acppage cpp_classes.rs).
+- CMainWnd__ProgramModeToString: no longer exists anywhere in base/applications/mmc_new.
+- TestKs: drivers/wdm/audio/backpln/audio_test is a live C test program, never flipped.
+"""
+functions = [
+    "DoGetFontTitle__1",
+    "NewPortPinDMus__1",
+    "CLayerUIPropPageModule____ctor_0",
+    "CMainWnd__ProgramModeToString",
+    "TestKs",
+]
