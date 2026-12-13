@@ -10,13 +10,13 @@ Each row is a flipped C file (commented out of CMake, Rust owns its symbols) tha
 changed AFTER its Rust was translated. **commits** are those upstream changes, newest first;
 **lines** counts their changed lines, ignoring whitespace, blank lines and comments.
 Comment- and whitespace-only commits are already filtered out (35 of them).
-`<sha>(cited)` marks a commit the Rust cites by SHA as ported (265 of them): a claim
+`<sha>(cited)` marks a commit the Rust cites by SHA as ported (266 of them): a claim
 someone looked, not proof the port is complete. Verify before setting `mirrored`.
 **dated** says where the port point came from: `rust` (the commit that last rewrote the
 `.rs`) or `cmake` (no `.rs` found; the flip comment's date, which can HIDE drift).
 Method and caveats: the docstring of `tools/flipped_upstream_drift.py`.
 
-Upstream merge-base: `539b424a612`. 460 files, 42551 changed lines.
+Upstream merge-base: `539b424a612`. 458 files, 42472 changed lines.
 
 
 ## Tier 1: Shell and UI (user-visible) (179 files, 12316 lines)
@@ -240,7 +240,7 @@ Upstream merge-base: `539b424a612`. 460 files, 42551 changed lines.
 | `drivers/storage/port/storahci/storahci.c` | `storahci-rust/src/storahci.rs` | 0375a3de742 | 2 | rust | REAL, ported (NTAPI callbacks) | rpi-bringup |
 | `drivers/storage/port/storport/ioctl.c` | `storport-rust/src/storport/ioctl.rs` | 0375a3de742(cited) | 2 | rust | mirrored | rpi-bringup |
 
-## Tier 3: Kernel and core runtime (166 files, 8725 lines)
+## Tier 3: Kernel and core runtime (164 files, 8646 lines)
 
 | file | rust | commits | lines | dated | status | owner |
 |---|---|---|---|---|---|---|
@@ -282,18 +282,16 @@ Upstream merge-base: `539b424a612`. 460 files, 42551 changed lines.
 | `hal/halx86/legacy/bus/pcibus.c` | `hal-rust/src/x86/pcibus.rs` | ec3ae1dc4dd 0d6369af12d(cited) b9eb90a2fb6 7748fb7f46b | 54 | rust |  |  |
 | `ntoskrnl/mm/ARM3/pagfault.c` | `ntoskrnl-rust/src/ARM3/pagfault.rs` | 47cbb082e27(cited) de6e2153dcc 76cd9f79473 9749cc04b69 b2addef7719 | 51 | rust |  |  |
 | `ntoskrnl/mm/section.c` | `ntoskrnl-rust/src/ARM3/section.rs`<br>`ntoskrnl-rust/src/mm/section.rs` | 9675f756cea 25a6fdf8678 | 50 | rust |  |  |
-| `sdk/lib/rtl/amd64/stubs.c` | ? | 652403caf28 91b613f1582 | 50 | cmake |  |  |
+| `sdk/lib/rtl/amd64/stubs.c` | `rtl-except/src/amd64/stubs.rs` | 652403caf28 91b613f1582 | 50 | rust |  |  |
 | `sdk/lib/rtl/ppb.c` | ? | 9989b9ec1d6 | 50 | cmake |  |  |
 | `ntoskrnl/io/iomgr/device.c` | `iomgr-rust/src/device.rs` | 3cc9aa99292(cited) 9174dcbd615 1cf31524d50 9a6dfe313d3 b364f702d2f(cited) +2 | 49 | rust |  |  |
 | `ntoskrnl/mm/ARM3/i386/init.c` | `ntoskrnl-rust/src/amd64/init.rs`<br>`ntoskrnl-rust/src/arm/init.rs`<br>`ntoskrnl-rust/src/i386/init.rs` | 4cba65d760a(cited) | 49 | rust |  |  |
 | `win32ss/gdi/gdi32/objects/painting.c` | `gdi32-rust/src/objects/painting.rs` | 049085f1060 | 49 | rust |  |  |
 | `hal/halx86/minihal/halinit.c` | ? | d4a3ad83961 | 44 | cmake |  |  |
-| `sdk/lib/rtl/unicode.c` | ? | 1cf31524d50 3518663767d | 43 | cmake |  |  |
 | `ntoskrnl/mm/ARM3/virtual.c` | `ntoskrnl-rust/src/ARM3/virtual.rs` | 01cd8ae0e12 fca332046ed(cited) | 41 | rust |  |  |
 | `ntoskrnl/ke/thrdobj.c` | `ntoskrnl-rust/src/ke/thrdobj.rs` | 55090b34806 | 40 | rust |  |  |
 | `hal/halx86/generic/sysinfo.c` | `hal-rust/src/x86/sysinfo.rs` | 1704b28ed04 | 39 | rust |  |  |
 | `ntoskrnl/ps/kill.c` | `ps-rust/src/kill.rs` | 9b8bca32f0e(cited) b74ed4ac15e(cited) 55563444377 29f6b92f33e a4621bb2803 | 36 | rust |  |  |
-| `sdk/lib/rtl/locale.c` | ? | 3cc9aa99292 | 36 | cmake |  |  |
 | `ntoskrnl/mm/ARM3/sysldr.c` | `ntoskrnl-rust/src/ARM3/sysldr.rs` | 6eaa9a97e7a(cited) a2d334d5776 6c515f5aa66(cited) | 33 | rust |  |  |
 | `ntoskrnl/config/cmconfig.c` | `config-rust/src/cmconfig.rs` | adeab17b054 13364f7be6a | 31 | rust |  |  |
 | `ntoskrnl/config/cmsysini.c` | `config-rust/src/cmsysini.rs` | 9675f756cea 7f433ed74de | 30 | rust |  |  |
@@ -322,7 +320,7 @@ Upstream merge-base: `539b424a612`. 460 files, 42551 changed lines.
 | `ntoskrnl/ke/i386/patpge.c` | `ntoskrnl-rust/src/ke/i386/patpge.rs` | 47cbb082e27(cited) | 17 | rust |  |  |
 | `ntoskrnl/ke/time.c` | `ntoskrnl-rust/src/ke/time.rs` | 77b88c48a4b | 17 | rust |  |  |
 | `ntoskrnl/mm/ARM3/mminit.c` | `ntoskrnl-rust/src/ARM3/mminit.rs`<br>`ntoskrnl-rust/src/mm/mminit.rs` | 4cba65d760a(cited) | 17 | rust |  |  |
-| `sdk/lib/rtl/i386/thread.c` | ? | 91b613f1582 | 17 | cmake |  |  |
+| `sdk/lib/rtl/i386/thread.c` | `rtl-except/src/i386/thread.rs` | 91b613f1582 | 17 | rust |  |  |
 | `ntoskrnl/mm/mminit.c` | `ntoskrnl-rust/src/ARM3/mminit.rs`<br>`ntoskrnl-rust/src/mm/mminit.rs` | 4cba65d760a(cited) | 15 | rust |  |  |
 | `ntoskrnl/ob/obsecure.c` | `ob-rust/src/obsecure.rs` | 07217d32458(cited) | 15 | rust |  |  |
 | `ntoskrnl/ke/clock.c` | `ntoskrnl-rust/src/ke/clock.rs` | 77b88c48a4b | 13 | rust |  |  |
@@ -345,7 +343,7 @@ Upstream merge-base: `539b424a612`. 460 files, 42551 changed lines.
 | `ntoskrnl/io/iomgr/iotimer.c` | `iomgr-rust/src/iotimer.rs` | 9a6dfe313d3 | 8 | rust |  |  |
 | `ntoskrnl/ps/psmgr.c` | `ps-rust/src/psmgr.rs` | f71318e5d6a 4b4063a01d6 55563444377 | 8 | rust |  |  |
 | `ntoskrnl/vdm/vdmexec.c` | `vdm-rust/src/vdmexec.rs` | 2d5371e0789 | 8 | rust |  |  |
-| `sdk/lib/rtl/amd64/unwind.c` | ? | 5b2f79fe078 | 8 | cmake |  |  |
+| `sdk/lib/rtl/amd64/unwind.c` | `rtl-except/src/amd64/unwind.rs` | 5b2f79fe078(cited) | 8 | rust |  |  |
 | `sdk/lib/rtl/sid.c` | ? | 1cf31524d50 | 8 | cmake |  |  |
 | `win32ss/user/winsrv/usersrv/harderror.c` | `winsrv-rust/src/usersrv/harderror.rs` | 62af95ebaee af0bdb697bb | 8 | rust |  |  |
 | `ntoskrnl/config/cmdata.c` | `config-rust/src/cmdata.rs` | 9174dcbd615 | 7 | rust |  |  |
