@@ -7,6 +7,7 @@ pub mod const_shared;
 pub mod const_values;
 mod crate_cfg;
 pub mod diff_check;
+pub mod facts_store;
 pub mod freshness;
 pub mod vendor_registry;
 pub mod yaml;

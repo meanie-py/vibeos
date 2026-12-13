@@ -1530,6 +1530,9 @@ members = [
     "dxgthk-rust",
     "win32u-rust",
     "localui-rust",
+    "dbgeng-rust",
+    "inseng-rust",
+    "d3d10_1-rust",
 ]
 resolver = "2"
 

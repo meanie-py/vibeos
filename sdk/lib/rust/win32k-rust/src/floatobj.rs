@@ -25,7 +25,6 @@ extern "system" {
     pub fn FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL);
     pub fn FLOATOBJ_SetLong(pf: *mut FLOATOBJ, l: i32);
     pub fn FLOATOBJ_GetFloat(pf: *const FLOATOBJ) -> FLOATL;
-    pub fn EngMulDiv(a: i32, b: i32, c: i32) -> i32;
 }
 
 // ── Group A — inline f32 ops on amd64/arm64 (FLOATOBJ == FLOAT == f32) ───────
@@ -90,7 +89,7 @@ pub unsafe fn FLOATOBJ_bConvertToLong(pf: *const FLOATOBJ, pl: *mut i32) -> i32 
     let l_exp = (*pf).ul2 as i32;
     if l_exp > 32 { return 0; }
     if l_exp < 2 { *pl = 0; return 1; }
-    *pl = EngMulDiv(l_mant, 1 << (l_exp - 2), 0x40000000);
+    *pl = crate::math::eng_mul_div(l_mant, 1 << (l_exp - 2), 0x40000000);
     1
 }
 #[cfg(target_arch = "x86")]
