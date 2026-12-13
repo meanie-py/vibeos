@@ -79,7 +79,7 @@ unsafe fn set_dword(key: HANDLE, name: &[u16], value: u32) {
 
 /// The hex value of tripwire token `<key>=<hex>` in `VibeTripwire` under
 /// CurrentControlSet\Control, where the kernel publishes a rig's tripwire.
-unsafe fn tripwire_value(key: &[u16]) -> Option<u32> {
+pub(crate) unsafe fn tripwire_value(key: &[u16]) -> Option<u32> {
     let mut name = unicode(utf16!("\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Control"));
     let mut oa = attributes(null_mut(), &mut name);
     let mut control: HANDLE = null_mut();

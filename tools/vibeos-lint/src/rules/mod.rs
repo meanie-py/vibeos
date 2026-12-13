@@ -46,6 +46,7 @@ pub mod byte_step_one;
 pub mod unsigned_vs_zero;
 pub mod variant_outptr;
 pub mod byteptr_stride;
+pub mod marker_width;
 pub mod loop_const_exit;
 pub mod swprintf_iso_import;
 pub mod inert_crate_allow;
@@ -604,6 +605,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // turned into 8n on 64-bit. oleaut32's RecordCopy read every field past offset 0
         // from the wrong address; win32k's 16bpp transparent blit wrote 8x past its target.
         Box::new(byteptr_stride::ByteptrStride),
+        Box::new(marker_width::MarkerWidth),
         // A constant-true `if 0 == 0 { break; }` with statements after it: they are dead and
         // rustc is silent. scrrun's delete_folder stopped at its first directory entry and
         // DeleteFolder failed on every non-empty folder.

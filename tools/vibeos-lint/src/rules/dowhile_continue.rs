@@ -196,6 +196,25 @@ fn scan_steps(raw: &str, code: &str) -> Vec<(usize, String, String, usize)> {
         if variable.as_str() == "_" {
             continue;
         }
+        // A store through a pointer (`*pchPath = 0`, shellpath's PathQualifyExW terminator)
+        // advances nothing; it is a loop step only when the condition reads that pointer.
+        if let Some(target) = variable.as_str().strip_prefix('*') {
+            let base: String = target
+                .trim_start_matches('(')
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            let condition = &code[whole.start()..open];
+            let mentioned = condition.match_indices(base.as_str()).any(|(at, _)| {
+                let before = condition[..at].chars().next_back();
+                let after = condition[at + base.len()..].chars().next();
+                !before.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                    && !after.is_some_and(|c| c.is_alphanumeric() || c == '_')
+            });
+            if base.is_empty() || !mentioned {
+                continue;
+            }
+        }
         // Match the literal variable without recompiling a regex for every loop.
         // Check Python's lookbehind and assignment lookahead explicitly.
         let updates: Vec<_> = body
@@ -336,6 +355,15 @@ mod tests {
     fn a_step_in_an_enclosing_block_or_a_nested_loop_continue_is_clean() {
         assert!(scan_steps(STEP_COVERED, &code_only(STEP_COVERED)).is_empty());
     }
+    #[test]
+    fn a_trailing_store_through_an_unrelated_pointer_is_not_a_step() {
+        // shellpath.c's PathQualifyExW: the C's own `continue` skips the terminator too.
+        let clean = "fn f() {\n    while *t != 0 && n > 0 {\n        if dot(t) {\n            t = t.add(1);\n            continue;\n        }\n        t = t.add(1);\n        *p = 0;\n    }\n}\n";
+        assert!(scan_steps(clean, &code_only(clean)).is_empty());
+        let buggy = "fn g() {\n    while *p != 0 {\n        if skip(p) {\n            continue;\n        }\n        *p = 0;\n    }\n}\n";
+        assert_eq!(scan_steps(buggy, &code_only(buggy)).len(), 1);
+    }
+
     #[test]
     fn a_quote_char_literal_does_not_open_a_string() {
         assert!(scan_steps(QUOTE_LITERAL, &code_only(QUOTE_LITERAL)).is_empty());

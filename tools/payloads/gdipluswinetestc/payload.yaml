@@ -1,0 +1,28 @@
+# gdiplus's runtime oracle: Wine's gdiplus suite (gdipluswinetest's list) against the
+# pre-flip C. build.sh builds gdiplus_c.dll (`python -m rustconv.c_oracle dll/win32/gdiplus`)
+# and a copy of the test exe whose "gdiplus" strings read "gdipluc" (same length; see
+# rename_module_refs.py). Diff the [APITEST:...] lines of the two runs.
+name: gdipluswinetestc
+description: Wine gdiplus conformance suite against gdiplus's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate gdipluswinetest's list first (its build.sh); bash tools/payloads/gdipluswinetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/gdipluswinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/gdipluswinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/gdipluswinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/gdipluswinetestc/gdiplus_winetest_c-{arch}.exe
+    dest: bin/gdiplus_winetest.exe
+  - src: tools/payloads/gdipluswinetestc/gdiplus_c-{arch}.dll
+    dest: bin/gdipluc.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

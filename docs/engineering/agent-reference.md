@@ -257,6 +257,11 @@ artifact and that marker, never by a watcher's exit code — and when a watcher 
 - **16-bit assembly:** Homebrew `i686-w64-mingw32-gcc` for boot sectors/frldr16/MVDM (Clang can't handle `.code16`)
 - **Output format:** PE-COFF (Windows executables/DLLs), not ELF
 
+**Formatting Rust: `./vibeos-cli fmt`, never `cargo fmt -- <file>`** (which ignores the path and
+formats the whole crate). It formats the changed `.rs` files (`--staged`, `--untracked`, or name
+them), each with its own crate's edition, and applies only rustfmt's hunks that touch lines you
+changed, because many files are not rustfmt-clean on master. `--check` reports; `--whole-file` formats all of it.
+
 ### Rust is on PINNED STABLE — write stable Rust (2026-07-12)
 
 **The Rust tree builds on stable rustc** (pinned in `rust-toolchain.toml`). Your new code

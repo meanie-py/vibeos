@@ -1,0 +1,5 @@
+winetest-suites-*.txt
+winetest-skip-*.txt
+windowscodecs_c-*.dll
+windowscodecs_winetest_c-*.exe
+regsvr32-*.exe

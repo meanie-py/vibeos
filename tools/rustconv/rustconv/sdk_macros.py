@@ -77,6 +77,10 @@ _C_PRIM = {
     ("unsigned", "long", "long"): "u64",
     ("__int64",): "i64",
     ("unsigned", "__int64"): "u64",
+    # gdiplus `#define isnan(x) _isnan(x)` lowered as `(x) as double`: a bare C name.
+    ("float",): "f32",
+    ("double",): "f64",
+    ("long", "double"): "f64",  # 64-bit under the MSVC ABI these targets use
 }
 
 _TOKEN = re.compile(
@@ -432,6 +436,7 @@ _INT = {
     "ULONG": (32, False),
     "c_ulong": (32, False),
     "COLORREF": (32, False),
+    "D3DCOLOR": (32, False),
     "LCID": (32, False),
     "i64": (64, True),
     "LONGLONG": (64, True),
@@ -555,9 +560,51 @@ def _cast_to(text: str, have: str | None, want: str) -> str:
     return text if have == want else f"(({text}) as {want})"
 
 
+# The integer type an enclosing cast gives the arithmetic beneath it, innermost last. C
+# computes `(BYTE)x << 24` in int (promotion); Rust computes `$p << 24` in whatever the caller's
+# argument is, so d3d9types.h's D3DCOLOR_XRGB -- `((D3DCOLOR)((((0xff)&0xff)<<24)|(((r)&0xff)
+# <<16)|...))` -- shifted a BYTE by 24: arithmetic_overflow, a hard error in the RELEASE build
+# only (dxva2's background colour; `cargo check` never saw it). Under a cast to integer type T,
+# an operand of `| & ^ + - * <<` whose type is unknown computes as T. Those operators' low bits
+# depend only on their operands' low bits, and the cast keeps exactly T's bits, so this equals
+# C whether the argument is narrower than T (C promotes it) or wider (the cast truncates).
+_ARITH_CTX: list[str | None] = []
+_CTX_BINARY = ("|", "&", "^", "+", "-", "*", "<<")
+_CTX_UNARY = ("~", "-", "+")
+
+
+def _carries_ctx(node: Node) -> bool:
+    return (node.kind == "binary" and node.text in _CTX_BINARY) or (
+        node.kind == "unary" and node.text in _CTX_UNARY
+    )
+
+
 def _emit(node: Node) -> tuple[str, str | None]:
     """(Rust text, its C integer type when known). Unknown types are never guessed: rustc
     then reports a mismatch, which is the loud outcome."""
+    if node.kind in ("cast", "num", "ident", "param") or _carries_ctx(node):
+        return _emit_node(node)
+    _ARITH_CTX.append(None)
+    try:
+        return _emit_node(node)
+    finally:
+        _ARITH_CTX.pop()
+
+
+def _emit_cast_body(inner: Node, ty: str, _ptr: bool) -> tuple[str, str | None]:
+    """`(ty)inner`, emitted with `ty` as the arithmetic context of `inner` (see _ARITH_CTX)."""
+    itext, ity = _emit(inner)
+    if ity in _OPTION_TYPES and ty not in _OPTION_TYPES:
+        return f"((core::mem::transmute::<{ity}, usize>({itext})) as {ty})", (_PTR if _ptr else ty)
+    if inner.kind == "num":
+        # Give the literal its C type: Rust infers it from the cast TARGET, so
+        # `0x80000001 as LONG` is an out-of-range i32 literal (HKEY_CURRENT_USER), where C
+        # reads an `unsigned int` and then converts.
+        return f"(({_c_literal(inner.text)}) as {ty})", (_PTR if _ptr else ty)
+    return f"(({itext}) as {ty})", (_PTR if _ptr else ty)
+
+
+def _emit_node(node: Node) -> tuple[str, str | None]:
     k = node.kind
     if k == "num":
         # A bare literal too gets the type C gives it: d3d8types.h's D3DPS_VERSION is
@@ -604,17 +651,11 @@ def _emit(node: Node) -> tuple[str, str | None]:
                     f"an integer cast to callback type {ty} is a sentinel with no Rust constant"
                 )
             return f"({{ let __cb: {ty} = {_emit(inner)[0]}; __cb }})", ty
-        itext, ity = _emit(inner)
-        if ity in _OPTION_TYPES and ty not in _OPTION_TYPES:
-            return f"((core::mem::transmute::<{ity}, usize>({itext})) as {ty})", (
-                _PTR if _ptr else ty
-            )
-        if inner.kind == "num":
-            # Give the literal its C type: Rust infers it from the cast TARGET, so
-            # `0x80000001 as LONG` is an out-of-range i32 literal (HKEY_CURRENT_USER), where C
-            # reads an `unsigned int` and then converts.
-            return f"(({_c_literal(inner.text)}) as {ty})", (_PTR if _ptr else ty)
-        return f"(({_emit(inner)[0]}) as {ty})", (_PTR if _ptr else ty)
+        _ARITH_CTX.append(ty if ty in _INT and not _ptr else None)
+        try:
+            return _emit_cast_body(inner, ty, _ptr)
+        finally:
+            _ARITH_CTX.pop()
     if k == "call":
         fn, *args = node.kids
         if fn.kind == "ident" and fn.text in ("__builtin_offsetof", "offsetof"):
@@ -713,6 +754,14 @@ def _emit(node: Node) -> tuple[str, str | None]:
             if yb == _PTR and ya != _PTR and op == "+":
                 return f"({tb}).wrapping_add(({ta}) as usize)", _PTR
             raise LowerError("pointer - pointer")
+        ctx = _ARITH_CTX[-1] if _ARITH_CTX else None
+        if ctx and op in _CTX_BINARY:
+            # Under an integer cast, an untyped operand computes in the cast's type (see
+            # _ARITH_CTX). A literal still infers, except as the shifted side of `<<`.
+            if ya is None and (op == "<<" or not _is_integer_literal(a)):
+                ta, ya = _cast_to(ta, None, ctx), ctx
+            if yb is None and op != "<<" and not _is_integer_literal(b):
+                tb, yb = _cast_to(tb, None, ctx), ctx
         pa, pb = _promoted(ya), _promoted(yb)
         if op in ("==", "!=", "<", ">", "<=", ">="):
             if pa in _INT and pb in _INT:
@@ -1390,6 +1439,32 @@ def lowers_as_cast(expansion: str, island: set[str]) -> bool:
     return node.kind == "cast" and node.ctype[0] != "()"
 
 
+def per_arch_alias(name: str, per_arch: dict[str, str], island: set[str]) -> str | None:
+    """A macro that names a DIFFERENT island item per arch, as cfg'd aliases.
+
+    activscp.h: `#ifdef _WIN64 #define IActiveScriptParse IActiveScriptParse64 #else ..32`.
+    bindgen emits only the 32/64 items, so the bare name every body uses is defined nowhere;
+    jscript hand-wrote these aliases, and its first copy named the 64-bit IIDs
+    unconditionally -- every i386 QueryInterface for IActiveScriptParse returned
+    E_NOINTERFACE. The split is by pointer width when the 64-bit arches agree (it is a
+    `_WIN64` switch), else by arch. Every arch must expand to one island TYPE (`island` is
+    `island_types`); a value macro (the IIDs) still refuses by name.
+    """
+    if set(per_arch) != set(_ARCHES):
+        return None
+    if not all(re.fullmatch(r"[A-Za-z_]\w*", e) and e in island for e in per_arch.values()):
+        return None
+    if per_arch["amd64"] == per_arch["arm64"]:
+        arms = [
+            ('target_pointer_width = "64"', per_arch["amd64"]),
+            ('target_pointer_width = "32"', per_arch["i386"]),
+        ]
+    else:
+        cfg = {"i386": "x86", "amd64": "x86_64", "arm64": "aarch64"}
+        arms = [(f'target_arch = "{cfg[a]}"', per_arch[a]) for a in _ARCHES]
+    return "\n".join(f"#[cfg({cond})]\npub type {name} = {target};" for cond, target in arms)
+
+
 def object_items(
     repo: Path, tus: list[Path], crate_src: Path, values: set[str], types_wanted: set[str]
 ) -> tuple[dict[str, str], dict[str, str]]:
@@ -1421,7 +1496,7 @@ def object_items(
         want = sorted(n for n in left_v | left_t if all(n in d for d in dumps.values()))
         if not want:
             continue
-        probes: dict[str, set[str]] = {}
+        probes: dict[str, dict[str, str]] = {}
         for arch in _ARCHES:
             argv = compile_argv(repo, arch, tu)
             assert argv is not None
@@ -1430,14 +1505,22 @@ def object_items(
             for n in want:
                 m = re.search(rf"__RCV_BEGIN_{n}__(.*?)__RCV_END__", text, re.S)
                 if m:
-                    probes.setdefault(n, set()).add(" ".join(m.group(1).split()))
+                    probes.setdefault(n, {})[arch] = " ".join(m.group(1).split())
         for n in want:
             as_type = n in left_t
             left_v.discard(n)
             left_t.discard(n)
-            ex = probes.get(n, set())
+            per_arch = probes.get(n, {})
+            ex = set(per_arch.values())
+            if len(ex) > 1:
+                alias = per_arch_alias(n, per_arch, island)
+                if alias is None:
+                    refused[n] = "expands differently per arch"
+                else:
+                    out[n] = alias
+                continue
             if len(ex) != 1:
-                refused[n] = "expands differently per arch" if ex else "no expansion"
+                refused[n] = "no expansion"
                 continue
             expansion = ex.pop()
             # A type alias through the A/W switch (`LV_ITEM` -> `LVITEM` ->

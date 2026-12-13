@@ -64,7 +64,7 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
 
 - **⭐ Exported-symbol trampoline refactor** *(new; Size: M, mechanical)* — split every exported symbol into a snake_case **native `nt_foo()`** (plain Rust ABI, holds the logic) + a generated **`NtFoo` trampoline** that is the *only* place `extern "system"/"fastcall"/stdcall` lives. Done mechanically in Python across all ~1,700+ monolith exports (thousands fleet-wide). **This is the capstone of the ghost-tax "two copies of the truth" program**: internal callers hit the native fn, so there is no hand-written `extern` decl left to drift — it kills the ABI-mismatch bug class the crate-split flushes cross-crate, `scan_cc_mismatch` catches same-crate (316 baseline), and `verify_ffi` guards (161). Also the natural substrate for idiomation (§3) and for **generating** crate-split's cross-crate decls instead of hand-writing them — so do it *aware of* the crate-split. **Re-scoped 2026-07-25 — Size is L-XL, not M: the real surface is 24,823 `#[no_mangle]` exports fleet-wide** (the ~1,700 figure was ntoskrnl-only, and is accurate for it; win32k alone is 3,788). It also cannot be an edit campaign over the decls that exist — it must GENERATE them from one authority and retype call sites in the same pass. Two shortcuts were probed and closed as dead ends (decl-follows-def bakes in wrong ABIs; `verify_ffi`'s 6 ABI findings are correctly baselined local shims, not bugs) — see the warnings-burndown lane plan, 2026-07-25, before restarting.
 - **msvcrt / ucrtbase from pieces** *(Size: M-L; msvcrt DONE; ucrtbase DONE 2026-10-03 -- no Microsoft source or headers left)* — the CRT floor is still ~581 `.c`. Rather than translate it from scratch, **assemble** the Rust CRT from what already exists — `cnt-rust` (libcntpr kernel CRT subset) + the 39-crate `rtl-rust` umbrella — and NT-ify the gaps. Displaces the last big userland C floor. **ucrtbase now links Rust**: its shared TUs live in `crt-shared-rust` and it links `crt-shared-cargo`, deliberately NOT msvcrt's archive — those two collide with ucrtbase.spec on 891 names of which only 35 are ours, so the obvious wiring would have silently shadowed 856 genuine Microsoft UCRT bodies under `--allow-multiple-definition`. the `verify_ucrtbase_cohab` lint gates it; see rust-port-status.md's CRT row.
-- **ntoskrnl crate-split continuation** *(Size: M)* — debug + land **ex** (x86 hang, branch `ex-crate-split-x86-hang`), then split **ke** and **mm/ARM3**; then **win32k** (flat 257K single crate, textbook USER/GDI seam, `freetype` a free leaf — one coordinated pass in a quiet window). Detail + recipe: the crate-split plan.
+- **ntoskrnl crate-split continuation** *(Size: M; moved to Phase 1 item 3, 2026-12-11: less pressing since the slow builds were fixed by other means)* — debug + land **ex** (x86 hang, branch `ex-crate-split-x86-hang`), then split **ke** and **mm/ARM3**; then **win32k** (flat 257K single crate, textbook USER/GDI seam, `freetype` a free leaf — one coordinated pass in a quiet window). Detail + recipe: the crate-split plan.
 
 ### Tier 3 — Resume translation (the through-line)
 
@@ -105,65 +105,73 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 
 ---
 
-## 1. SQLite-Backed Registry
+## Phase 1 — after the remainder (decided 2026-12-11)
 
-Replace the NT registry hive format (binary blobs with transaction logs) with a SQLite database.
+**Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
+retirement (§9), then the Rust 1.100 bump, which it unblocks, and the Wine/DirectX
+translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
+that, these eight items in this order:
 
-**Why:** The registry is a hierarchical KV store with transactional semantics — almost a textbook SQLite workload. SQLite gives atomic commits, checksummed pages, crash recovery via WAL, and eliminates the entire hive flush/repair subsystem. No more chkdsk-style hive repair. Rollback to last known good becomes `ROLLBACK`.
+1. **Reduce `unsafe`, measured.** Make unsafe density the headline number once translation %
+   saturates. Put it on the progress dashboard, count it per crate and per subsystem, and burn
+   it down subsystem by subsystem. Absorbs SEH → `Result`/RAII idiomation (§3) and C-shaped →
+   idiomatic Rust (§2c).
+2. **Replace the vendored C with Rust crates.** The 38 trees in `vendor.yaml` hold about
+   1.5M lines of `.c`/`.cpp` on disk (2026-12-11; not all of it is built). The translation %
+   does not count any of it. Use mature crates where they exist: zlib → zlib-rs, libpng →
+   `png`, libjpeg → `zune-jpeg`/`jpeg-decoder`, FreeType → fontations (skrifa), mbedTLS →
+   rustls, libxml2/libxslt → a Rust XML stack. Translate where none exists: ACPICA, WDF,
+   vkd3d, symcrypt. FEX stays vendored: it is an emulator we drive, not OS code.
+3. **Re-architect the kernel along Rust seams.** The ntoskrnl crate split (Tier 2) belongs
+   here. It still helps compile times, artifact reuse and seams, but the slow builds were
+   fixed by other means, so it waits for this pass. Also here: the exported-symbol trampoline
+   refactor (Tier 2, scoped, not started; 24,823 exports), the core data-structure work (§6),
+   and safe-Rust ownership of IRPs, MDLs and object references.
+4. **Real hardware as a daily driver, then self-hosting.** Install to disk on the OptiPlex
+   7010, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
+   Absorbs §10 (kill the VM-only shortcuts).
+5. **GPU acceleration.** In VMs first: virtio-gpu with a Vulkan path (Mesa venus, then DXVK
+   for Direct3D). Real GPUs are §12c.
+6. **Fuzz the parsers.** The difftest host harnesses already build kernel and DLL code for
+   Linux, so cargo-fuzz is close to free. Targets: PE loader, registry hives, FAT/NTFS/CDFS,
+   the INF parser, fonts, image codecs. Each crash class becomes a static check (AGENTS.md
+   step 5).
+7. **Finish the Windows 11 retarget.** The NT 10.0 build 22631 flip landed 2026-10-31
+   (`558865d4c44`). What remains is the API surface in
+   [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md),
+   measured against the Windows 11 reference VM ([`../engineering/winref.md`](../engineering/winref.md)).
+   Owner: the research lane ([`research-win11.md`](../engineering/active-lanes/research-win11.md)).
+8. **Miri.** Run the host-built Rust (the difftest and unit-test targets) under Miri, which
+   catches undefined behaviour in `unsafe` code as it executes. Pairs with item 1. Kani
+   (§4b) is the proof-based counterpart.
 
-**What changes:**
-- New `sqlitereg.sys` (or integrate into cmlib) that implements `CmRegisterCallback`-compatible registry operations backed by SQLite
-- Schema: `nodes(id, parent_id, name, type)` + `values(node_id, name, type, data)`
-- Boot path: FreeLDR loads the `.db` file into ramdisk alongside ntoskrnl; kernel opens it during CmInit
-- WAL mode with periodic checkpointing; `-shm` eliminated via exclusive locking (single writer in kernel)
-- Migrate existing `.inf`-based hive generation to produce SQLite DB instead
-
-**NOT a filesystem.** Just the registry. The system volume stays as-is (FAT32 ramdisk for ARM64, LiveCD ISO for x86/amd64).
-
-**Risks:** SQLite in ring 0 means a SQL parser + B-tree + pager in kernel space. Bugs become bugchecks. Mitigated by SQLite's battle-tested robustness and the fact that we already run Rust in the kernel.
-
-**Size: L** — Core registry operations are well-scoped, but the boot-time integration and hive migration are significant. Probably 2-3 weeks of focused work.
+Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
+checks (§5a), boot-trace catalog (§5c), Linux-origin refresh (§7c), MSVC tail (§11), and the
+rest of the final bosses (§12).
 
 ---
 
-## 2. Rust Translation Pipeline Evolution
+## 1. SQLite-Backed Registry — DROPPED 2026-12-11
 
-The rustconv pipeline has evolved from file-level translation to dependency-aware per-function semantic lowering. Next steps:
+**Dropped (user, 2026-12-11):** an early idea to replace the hive format with SQLite.
+Translating the registry (cmlib/configmgr) to Rust turned out not to be hard, so the hive
+format stays. The design is in git history.
 
-### 2a. Header Semantic Reconstruction — Size: M
+---
 
-The next scaling bottleneck. C's semantic information lives outside translation units (headers, macros, build system, conventions). The pipeline needs to reconstruct this context more completely:
-- Expand the ntkrnl-sys catalog beyond bindgen (FORCEINLINE functions, macros, preprocessor constants)
-- Auto-detect `gap_functions.toml` entries from compile errors
-- Parse `#ifdef` conditionals to understand arch-specific code paths
+## 2. Rust Translation Pipeline Evolution — OVERTAKEN 2026-12-11
 
-### 2b. `cargo check` → Auto-Repair Loop — Size: M
-
-We're ~80% there. Compiler errors are structured data. The postprocessor already fixes type names and imports. Next:
-- Classify remaining error patterns (lifetime, mutability, unsafe boundary)
-- Generate targeted fixes per error class
-- Run iterative `translate → check → fix → check` until green (with a cycle limit)
-
-### 2c. C-Shaped Rust → Idiomatic Rust — Size: L
-
-Current translations are direct C transliterations (`unsafe` everywhere, raw pointers, manual resource management). Eventually:
-- Replace manual `ExFreePool` patterns with RAII guards (`PoolAllocGuard`, `ObjRefGuard`)
-- Replace `Status < 0` chains with `Result<T, NTSTATUS>` + `?` operator
-- Replace raw pointer arithmetic with typed wrapper structs
-- This is a LATER concern — correctness first, idioms second
-
-> **Concrete design → [`../engineering/idiomatic-rust-idiomization-design.md`](../engineering/kernel-rust-idioms-design.md)** (2026-07-16). The executable plan: a **two-phase** program — (1) a *mechanical* trampoline breakout (`rustconv breakout`, an AST transform, free + behavior-preserving, splits every `#[no_mangle] extern fn` into a thin ABI trampoline + a `_rs()` impl, lands gate-once across ~20–24K exports); (2) *incremental* idiomization of `_rs` to `Result<(T,NTSTATUS),NTSTATUS>` + references. Includes the **reachability ceiling** (public DDK ABI stays raw — `DeviceExtension` 15.6K, `IoStatus`, stack-locations; private plumbing idiomizes now — MMVAD/MMPFN/KWAIT_BLOCK/handle-table), the **IRP façade/DTO experiment** (idiomatic interior + `#[repr(C)]` mailbox, reconcile at owned API seams; soundness test = *async observation must be API-gated*), the **compile-collapse design rule** (hot-path primitives generic/`#[inline]` to cross the `lto=false`/`cgu=256` firewall; `#[no_mangle]` only at the ABI wall), and the **arm64/x86 asymmetry** (shared driver source shackles arm64 to x86's WDM ABI; the internal/external split is what lets it diverge). Sequencing: (a) finish translating → (b) idiomize *ABI-preserving* [this] → (c) driver-model XP→Win10 [§7-adjacent, separate later project, the only ABI-moving one].
-
-### 2d. Cross-Model Review Integration — Size: S
-
-Already proven with Codex. Formalize into the pipeline:
-- After translation, run verify_constants.py automatically
-- Optionally run a different model (Codex, Gemini) for review/audit pass
-- Track which model caught which bug class for pipeline improvement
+**Overtaken (user, 2026-12-11):** the translation will probably finish before this would pay
+off. What it asked for mostly exists in another form: substrate closure and sealing (2a's
+header reconstruction) and `rustconv crate-repair` (2b's auto-repair loop). 2c (idiomatic
+Rust) moved to Phase 1 item 1. 2d (cross-model review) is dropped. The original text is in
+git history.
 
 ---
 
 ## 3. SEH → Result/RAII Idiomation (Pipeline Stage 3)
+
+**Part of Phase 1 item 1 (reduce `unsafe`) since 2026-12-11.**
 
 Already designed, partially implemented. Transform `_SEH2_TRY`/`_SEH2_EXCEPT` patterns (which are dead code under DUMMY_PSEH) into proper Rust error handling.
 
@@ -233,6 +241,10 @@ Add lightweight runtime checks that catch semantic bugs:
 
 ### 5b. Differential Testing (C vs Rust) — Size: L
 
+**Done in another form:** `rustconv difftest-contract` grades shipping Rust against the genuine
+C on the host, and modrun runs a module against its own C in the guest (AGENTS.md, steps 5-6).
+The shadow-C plan below is superseded.
+
 For subsystems with both C and Rust versions available:
 - Run both, compare outputs at function boundary
 - Log divergences for investigation
@@ -248,6 +260,8 @@ Expand debugcon trace points beyond KE init:
 ---
 
 ## 6. Modernize Core Data Structures
+
+**Part of Phase 1 item 3 (re-architect the kernel) since 2026-12-11.**
 
 NT kernel internals use 1990s-era synchronization primitives. Some can be modernized without breaking the DDI contract.
 
@@ -457,6 +471,8 @@ After WoW64/WoWARM64 thunking is working:
 ---
 
 ## 10. Real-Hardware Device Path — kill the VM-only shortcuts — Size: L
+
+**Part of Phase 1 item 4 (daily driver, then self-hosting) since 2026-12-11.**
 
 Today the port leans on **paravirtual, VM-only devices** and dev shortcuts that won't
 survive real hardware: virtio-input/blk/net, an arm64 **RAM disk** (the whole OS in
@@ -696,6 +712,66 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
+  found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
+  generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
+  the user-mode syscall stubs are generated from the same header, so a caller's argument is
+  never copied to the kernel. Fix the header row and regenerate both halves together; the
+  scan_extern_arity baseline entry on napi.rs for this name goes with it.
+- **A successful build can exit 1 with "native operation after its run was finalized" (OPEN,
+  found 2026-12-12 by rustconv-speedrun; research owns).** `cli_controller.rs:106`
+  (`Bindings::run()` after the `finalize` op took the run). Every stage exit 0, livecd.iso
+  written, CLI rc=1: `/tmp/vibeos-cli/20261212-043529-b3MZCe-build-amd64`. First seen ~04:35
+  12-12. Until fixed, judge such builds by their artifacts.
+- **A host package upgrade relinks every cargo cell, and can fail a build in flight (OPEN,
+  found 2026-12-12 by fex and msvcrt-homebrew; lint-rs owns the code half).**
+  unattended-upgrades updated libgcc-s1/libstdc++6 at 06:06 12-12. The artifact supervisor's
+  toolchain key digests host libs in `ldd` of cargo/rustc, and that key sat in every cargo
+  link's command line, so every worktree relinked all ~704 cells on its next build; builds
+  spanning the upgrade died with "provisioned executable/runtime changed:
+  /lib/x86_64-linux-gnu/libgcc_s.so.1". Code fix (key off the link command line, cells watch
+  a toolchain stamp without host libs): branch artifact-watch-identity, in proof. Host half
+  (disable unattended-upgrades or hold the gcc runtimes) awaits the user.
+- **`test_artifact_store.py::test_killed_producer_publishes_nothing_and_gc_does_not_wait`
+  flakes under load (OPEN, unproven cause, seen once 2026-12-11 by lint-rs).** After the
+  producer is killed, `store.gc(apply=True, grace_seconds=0)` found 0 staging dirs and 0 stale
+  leases instead of 1 each (`tools/test_artifact_store.py:219`). Seen in a check-tooling run
+  concurrent with another worktree's check; it passed 3/3 alone and on that branch's re-run.
+  Suspect: GC deciding a lease's holder is alive (pid reuse, or the kill not yet reaped) at a
+  grace of 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
+- **wininet urlcache reads garbage entry fields, Rust AND pre-flip C (OPEN, found 2026-12-10).**
+  Wine's urlcache subtest fails urlcache.c:405/409/433 (and sometimes 438) on both halves of
+  the wininet pair, with values that change run to run on the SAME binary. The C half reported
+  type 0x08, then 0x02; ExemptDelta 3, then 7143533; headers size 1246056. So it is an
+  uninitialised read in logic both share, not a translation bug. The C is
+  `dll/win32/wininet/urlcache.c`; the Rust is wininet-rust urlcache.rs. Runs (amd64):
+  `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
+  (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
+  the cache file never writes.
+- **Idle stealing exposes use-after-frees in the socket/IO close path (OPEN, smp-bringup;
+  found 2026-12-10, A/B 2026-12-12).** `usb-starve` (KiIdleSchedule: an idle CPU takes
+  threads stranded on a busy peer's ready queue) bounced from batch 334 on i386 conformance
+  (gate `20261210-171212-RIVGpb`, 3/3 bugchecks). The A/B below is i386 conformance
+  `--smp 2`, 3 rounds per arm, master `ebf6d31716f`:
+  - **0x19 P1=3 (BAD_POOL_HEADER).** A small nonpaged block is written after its free. The
+    free-list check catches it at a later free, during process-exit address-space teardown
+    (rmap `RmapListFree`). No fix: 2/3 (`20261212-000503-HAba2S`, `-000929-XXgKSs`). With
+    the NPX-after-spin fix: 0/3. The fix: i386 `KiSwapContextEntry` read the new thread's
+    NpxState before spinning on its SwapBusy, and the steal skips SwapBusy threads.
+  - **0x1E in `KiDeliverApc`.** `NtClose` → `IopDeleteFile` (iomgr file.rs:1437) →
+    `ExFreePoolWithTag` → `KeReleaseGuardedMutex` delivers a kernel APC whose memory is
+    freed. It comes right after `[NETSTACK] TDI connect timed out` in TcpIpConnect, a
+    socket file object closing. With the fix: 1/3 (`20261212-004315-1uSq0F`). It was also
+    in the bounce (a1, an AV in iomgr irp.rs:1531 entered from afd). Netstack itself is
+    cleared: worker completion and cancel claim the IRP's token under one lock.
+  Status: idle stealing is ON for amd64/arm64 and OFF for i386 (documented in i386
+  `KiIdleLoop`; i386 retires per x64-primary-plan.md). The 0x1E is shared code that i386
+  timing exposed, so it is OWED as a cross-arch bug. Next: special pool on the file-object
+  and IRP tags, and a farm of the TDI-connect-timeout test at amd64 `--smp 4`. Artifacts:
+  `~/vibeos-rust-staging/usb-starve-i386-20261210/` and `~/vibeos-flake-farm/fails/auto/`.
+  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU
+  until `conformance-smp` (the gate uses 2), so 9 "clean" rounds and a special-pool "no
+  fire" were void.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -736,8 +812,8 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
   kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
   that part of their DIFF.
-- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, found 2026-12-10
-  by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
+- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, DEFERRED by the
+  user's decision 2026-12-12; found 2026-12-10 by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
   compositor (even under `--disable-gpu`) takes `SoftwareOutputDeviceWinSwapChain`:
   `D3D11CreateDevice(D3D_DRIVER_TYPE_WARP)`, `CreateDXGIFactory1`, `DCompositionCreateDevice`,
   then `CHECK_EQ(hr, E_ACCESSDENIED)` on any failure. Ours fail twice over: Wine's d3d11 maps
@@ -746,6 +822,18 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   usable" (`20261210-023547-oDICKq-smoke-amd64`). Rung 3 passes `--disable-direct-composition`
   meanwhile, which Chrome honours by taking its GDI `SoftwareOutputDeviceWinDirect` path. The real
   fix is a WARP device plus a DComp that can present a composition swap chain into an HWND.
+  `tools/payloads/chrome/compprobe.cpp` (sweep, before rung 3) replays Chrome's sequence and
+  names the first failing step. 2026-12-12 (`20261212-005142-W2cWTE-smoke-amd64`):
+  `D3D11CreateDevice` returns E_FAIL for every driver type (HARDWARE, REFERENCE, NULL, WARP),
+  because wined3d has no GL adapter and its no-3D fallback answers feature level 5. So DComp is
+  never reached. The real choices are (a) a resource/copy/present-only device on the no-3D adapter
+  that refuses draws loudly, enough for Chrome; or (b) real software rendering (wined3d's Vulkan
+  backend on a software ICD). Both also need a DComp that binds a composition swap chain to its
+  target HWND.
+  **Decision (user, 2026-12-12): neither for now.** Rung 3 keeps `--disable-direct-composition`.
+  Real software rendering (a software Vulkan ICD such as lavapipe under wined3d's Vulkan backend)
+  is to start Phase 1's GPU item, and a DComp that presents a composition swap chain comes with
+  it. compprobe stays in the sweep as the tracker: it goes green only when the whole path works.
 
 - **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
   (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack
@@ -755,6 +843,34 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `flake-report` has no matching signature. Serial excerpts:
   `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
   advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
+- **dbghelp StackWalk64 on arm64 stops after frame 0, in the C and the Rust alike (OPEN,
+  found 2026-12-08 by winedlls3; owner: unassigned).** modrun dbghelp.logic on arm64
+  (`20261208-003306-NBzOCd`) prints `frame 0 <probe>` then "stack frames 1 (depth 3)" under
+  both variants, so it is not a translation diff. i386 walks 6 frames and amd64 (Rust, since
+  211a4e1f7c3) walks 10. Owed: trace cpu_arm64's unwinder (.pdata/.xdata) on the probe's
+  do_walk to see why it finds no caller. The case's expected frame shape can tighten once
+  that walk is right.
+- **modrun certutil.hashfile fails in both variants: hash extraction returns 234 (OPEN, found
+  2026-12-08 by winedlls3; owner: unassigned, certutil's lane).** The case expects "no
+  context" because, per `suites/certutil.yaml`, the live CD registers no CSP, so
+  CryptAcquireContext fails first. On amd64 (`20261208-113250-T04luj`) the C and the Rust
+  both print "CertUtil: -hashfile command failed to extract hash: 234" (ERROR_MORE_DATA)
+  instead, identically, so it is not a translation diff. Either a CSP is now available and the
+  hash path runs into a short buffer, or the suite's premise is stale. Owed: find which, then
+  fix the buffer handling or update the case's expectation.
+- **CreateFileMappingW of a freshly written file fails 87 on amd64 and i386 (OPEN, found
+  2026-12-08 by winedlls3; owner: MM/section, unassigned).** The modrun dbghelp probe writes
+  a minidump with MiniDumpWriteDump (returns TRUE), then maps the same handle (opened
+  GENERIC_READ|GENERIC_WRITE, CREATE_ALWAYS) with `CreateFileMappingW(file, NULL,
+  PAGE_READONLY, 0, 0, NULL)`. On amd64 that call fails with ERROR_INVALID_PARAMETER (87)
+  under the C and the Rust dbghelp alike (run `20261208-113250-T04luj`, "minidump map failed
+  87 (mapping failed)"). i386 crashed at the same point before the probe checked the result
+  (`20261208-012031-954L2R`). arm64 maps it and reads every stream back
+  (`20261208-003306-NBzOCd`). Since f4fec0e24a6 the probe reports the failure and skips the
+  read-back, so the minidump stream checks are ungraded on amd64/i386 until this is fixed.
+  Owed: reproduce with a write-then-map test, then find which parameter NtCreateSection
+  rejects (the file size after the write is the first suspect, since max size 0 means
+  "the file's size").
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
@@ -6253,26 +6369,15 @@ Field-manual § pointers hold the full writeups. **Update on state change.**
 - **KD continuation** (windbg handoff) — amd64 same-CPL `int 2Dh` resumed-context corruption;
   attach itself works. Low priority; also in the Check-back ledger.
 
-## Priority Order (suggested)
+## Priority Order (2026-12-11)
 
-**Near-term is the Phase 0 tiers above** (Opus-only, post-Fable): T1 finish unlocks (allow-multiple-def, DUMMY_PSEH) → T2 systemic Rust-native (trampoline refactor, msvcrt-from-pieces, crate-split ke/mm/win32k) → T3 resume translation (ROS-native DLL batches, then Wine) → T4 debt burndown (opportunistic). The table below orders the **longer-horizon architecture & future** items (§1–§9), which sit *after* the Phase 0 tiers:
+1. **Phase 0 remainder:** retire the i386 kernel (§9) → Rust 1.100 → the Wine/DirectX
+   translation tail (Tier 3, §7b). Upstream tracking (§7a) runs throughout; Tier 4 debt is
+   burned opportunistically.
+2. **Phase 1, in order:** reduce `unsafe` → replace vendored C with Rust crates →
+   re-architect the kernel along Rust seams → real hardware as a daily driver, then
+   self-hosting → GPU acceleration → fuzz the parsers → finish the Windows 11 retarget →
+   Miri.
+3. **Unranked backlog:** §4a/§4c, §5a, §5c, §7c, §11's tail, the rest of §12.
 
-| # | Item | Size | Blocked By | Impact |
-|---|------|------|-----------|--------|
-| 1 | Testing infrastructure (4a-c) | M | Nothing | Enables everything else safely |
-| 2 | SEH idiomation Stage 3 (3) | L | Trampoline refactor (§0 T2) helps | Correctness + code quality |
-| 3 | Pipeline auto-repair (2b) | M | Nothing | Translation velocity (feeds §0 T3) |
-| 4 | Boot trace expansion (5c) | S | Nothing | Debug velocity |
-| 5 | Semantic plateau mitigation (5a) | M | Testing infra | Runtime correctness |
-| 6 | SQLite registry (1) | L | Nothing | Architecture simplification |
-| 7 | Atomic refcounting (6a) | M | Testing infra | Performance + correctness |
-| 8 | Header reconstruction (2a) | M | Nothing | Translation coverage |
-| 9 | Idiomatic Rust (2c) | L | SEH idiomation | Code quality |
-| 10 | ReactOS upstream tracking (7a) | XL | Pipeline maturity | Sustainability |
-| 11 | Lock-free structures (6b) | L | Testing infra | Performance |
-| 12 | WoW64/WoWARM64 + FEX (8) | XL | Stable kernel | App compatibility |
-| 13 | x86 deprecation (9) | L | WoWARM64 working | Simplification |
-| 14 | Futex primitives (6c) | XL | Lock-free work | Architecture |
-| 15 | Wine DLL re-implementation (7b) | XXL | Pipeline + Rosetta | Full Rust userland (the §0 T3 Wine bucket) |
-| 16 | Linux-origin subsystem refresh (7c) | XL | Pipeline maturity | Remove stale ports |
-| 17 | Final bosses: Windows 10 drivers, GPUs, Chrome (12) | XXL | Real-hardware boot (10) | Runs today's Windows binaries unchanged |
+Dropped: SQLite registry (§1). Overtaken: translation-pipeline evolution (§2).

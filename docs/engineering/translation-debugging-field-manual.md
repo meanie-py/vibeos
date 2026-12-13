@@ -1295,6 +1295,18 @@ pointer type, and it compiles everywhere.
   recycle bin's `INFO2_HEADER + 1` records had it too. Guard: lint rule `byte_step_one`,
   baselined with the four sites where `p` really is a byte pointer; a new hit is a site to read
   against its C.
+- **A 2-D table cast to an ELEMENT pointer, then offset by a row index, strides one element.**
+  Symptom: lookups correct for row 0 and wrong for every other row. rsaenh's
+  `aProvEnumAlgsEx: [[PROV_ENUMALGS_EX; 25]; 5]` was read as `(&raw const T as *const [E; 25])
+  .cast::<E>().offset(personality)`. So every provider but Base searched inside the Base list:
+  Enhanced CryptGenKey failed NTE_BAD_ALGID, and rsaenh_winetest had 369 failures on arm64 (C: 10).
+  Cause: C's `table[p]` is a ROW, which decays to the row's first element; the Rust narrowed
+  before indexing. Fix: index first, `(&raw const T[p]).cast::<E>()`, or `T[p][0]` for a field
+  read. Correct spellings to tell apart: offset the ROW pointer, then cast (d3dwine,
+  dwrite's `[UINT16; 2]`); or scale the index by the row width (`.add(row * 6 + col)` in
+  dwrite's arabic table, msi's `* 80`, wininet's `* 4`). **Not gated** (2026-12-12): no other
+  instance in the tree. A rule would flag `.cast::<E>()` followed by `.offset/.add(i)` on a
+  `[[E; N]; M]` with an unscaled `i`.
 
 ### A WMI client that works in the guest gets ACCESS_DENIED on Windows
 **Symptom.** Every query fails with WBEM_E_ACCESS_DENIED (MI: result 2) on Windows; the same
@@ -2825,7 +2837,7 @@ already dying. Every constant that reaches Rust must come from the header, deter
 never from the model.
 
 ### `~0u` in a size_t: the marker is 32 bits wide, `!0` in Rust is 64
-**Symptom:** windowed Chrome died on its first UI string (access violation at 0x10 in msvcrt `_wcsicmp`, under dwrite's `IDWriteFontFallback::MapCharacters`). **Cause:** dwrite marks its system fallback with `fallback->data.count = ~0u` and tests `count == ~0u`; `count` is a `size_t`, so on 64-bit both ends mean 0x0000_0000_FFFF_FFFF. The translation stored `!(0 as c_uint) as size_t` (right) but compared `count == !0`, which Rust infers as `usize::MAX`, so the fallback read its own empty data as ~4 billion mappings. **Fix:** one named constant for both ends (`SYSTEM_FALLBACK_COUNT: size_t = !0u32 as size_t`); wherever C stores or compares `~0u` against a wider type, write the width out. Found by modrun suite `dwrite` (Rust crashed, C clean; byte-identical after the fix).
+**Symptom:** windowed Chrome died on its first UI string (access violation at 0x10 in msvcrt `_wcsicmp`, under dwrite's `IDWriteFontFallback::MapCharacters`). **Cause:** dwrite marks its system fallback with `fallback->data.count = ~0u` and tests `count == ~0u`; `count` is a `size_t`, so on 64-bit both ends mean 0x0000_0000_FFFF_FFFF. The translation stored `!(0 as c_uint) as size_t` (right) but compared `count == !0`, which Rust infers as `usize::MAX`, so the fallback read its own empty data as ~4 billion mappings. **Fix:** one named constant for both ends (`SYSTEM_FALLBACK_COUNT: size_t = !0u32 as size_t`); wherever C stores or compares `~0u` against a wider type, write the width out. Found by modrun suite `dwrite` (Rust crashed, C clean; byte-identical after the fix). Guard: lint rule `scan_marker_width` (a field stored a widened 32-bit all-ones value and compared against a bare `!0`, paired within a crate; it flags the pre-fix dwrite line).
 
 ### The LLM invents plausible values `[§9.113, §9.113a, §9.113b]`
 **Symptom:** `KeBugCheck(SYMBOL)` came back as `KeBugCheck(0xNN)` and **61 of ~115 translated stop codes were wrong**: right magnitude, valid codes, internally consistent, so review slides off. A wrong stop code relocates the HUNT `[§9.124]`: "arm64 BUGCHECK 0x3 INVALID_AFFINITY_SET" was really `RESOURCE_NOT_OWNED`, and two bugs were chased in the wrong subsystem for weeks. `mm/section.rs` also declared a wrong value that was a real behavioural bug.
