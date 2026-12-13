@@ -895,7 +895,13 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     `extern "system"`, and both fill the page (`20261212-225918-wEKjIR-smoke-i386`,
     `20261212-233321-AKxfhP-smoke-amd64`). The new lint `scan_procaddr_cconv` found and fixed
     seven more of these: cmd's `dir`/`mklink`, comctl32's Animate control, msi, dxgi and
-    iphlpapi (field manual, "A `GetProcAddress` result typed `extern "C"`").
+    iphlpapi (field manual, "A `GetProcAddress` result typed `extern "C"`"), and odbccp32 once
+    master's copy arrived.
+  - **FIXED 2026-12-13: 32-bit dxdiag under WoW64 had no memory or page file.** WoW64 passed
+    `ProcessQuotaLimits` and `ProcessVmCounters` straight through at the guest's 32-bit length,
+    which the kernel rejects, so `GlobalMemoryStatusEx` failed in every 32-bit process. wow64
+    now narrows both records; 32-bit dxdiag reads "505MB RAM", "80 MB used, 372 MB available"
+    (`20261213-042315-0wCmKC-smoke-amd64`).
   - **FIXED 2026-12-12: amd64 dxdiag's page file read "21 MB used, 17592186044362 MB
     available".** The C computes "available" as `ullTotalPageFile - ullTotalPhys`, which wraps
     when there is no page file (the commit limit sits just under RAM). It now reports the commit
