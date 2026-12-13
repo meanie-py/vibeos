@@ -741,7 +741,8 @@ def unseal_facts(
     lost = _dropped_type_sizeofs(rust, sealed)
     if lost:
         raise FactSealError(
-            "model dropped a measured size: the C takes sizeof(" + "), sizeof(".join(lost)
+            "model dropped a measured size: the C takes sizeof("
+            + "), sizeof(".join(lost)
             + ") but the Rust never measures that type (size_of::<T>) although it uses it "
             "-- a sealed value probably took the size's slot"
         )

@@ -9,23 +9,12 @@ trace comparisons): `~/vibeos-rust-staging/iedlls-grades/` (`runs.txt` is the in
 
 ## RESUME HERE
 
-PARKED 2026-12-10 ~19:25 (fleet park until Fri 12-11 evening). Tip: see `git log -1 iedlls`.
-State: both modules FLIPPED, smoke x3 green and graded Rust == C on i386 and amd64
-(identical line-for-line). Commit f7d0e54de2a (Wine-macro Rust-format guard + 24 sites in 12
-crates + trace fixes) is built and smoke x3 green on arm64 only (build
-20261210-183156-uwsHg9, smoke 20261210-193057-wKV3r0, 3/3 reached); the arm64 grading
-payloads were NOT run (chain stopped at the PAUSE gate for the park).
-Exact next step:
-1. `rm ~/vibeos-rust-staging/iedlls-grades/PAUSE`, then
-   `bash ~/vibeos-rust-staging/iedlls-grades/grade.sh arm64 ieframewinetest ieframewinetestc
-   shdocvwwinetestc` (build-arm64 is warm at the tip), then `rvc.py` the Rust serial log vs
-   each C one and fill the arm64 row/column below.
-2. Plain build + `smoke --repeat 3` on i386 and amd64 for the tip (win32macros touched
-   every Wine crate; those arches were last smoked before f7d0e54de2a).
-3. `./vibeos-cli check` (with NO build in flight: it reconfigures build-arm64) and
-   `./vibeos-cli check-tooling`; neither has a clean result for this lane yet (the one
-   attempt at 18:32 hit my own 170s timeout: SCANNER_ERROR SIGTERM, not a finding).
-Spend so far: ≈$0.30 of the $15 cap (table below). No paid work pending.
+2026-12-13. Tip: see `git log -1 iedlls` (merged origin/master ebf6d31716f at 17880aa43c1).
+State: DONE for the brief. Both modules flipped; at tip 904e391c9db all three arches built,
+smoke x3 green, and graded Rust == C 5/5 against both C variants, failing assertions identical
+line-for-line (i386/amd64 43 lines, arm64 34). Full `check` 20261212-211244-N0dCj0 (WARN:
+manifests not judgeable without this tree's build), `check-tooling` see the table below.
+Next: OWED list at the bottom; no paid work pending. Not landed (coordinator lands).
 
 - Payloads: `tools/payloads/ieframewinetest` (Rust; suites ieframe + shdocvw),
   `ieframewinetestc` (system32\ieframe.dll = ieframe_c), `shdocvwwinetestc`
@@ -48,11 +37,11 @@ Total ≈ $0.30 of the $15 cap (2.7× the floor, inside the documented 2–5×).
 
 | subtest | i386 | amd64 | arm64 |
 |---|---|---|---|
-| ie | 0/2/1 = C | 0/2/1 = C | owed |
-| intshcut | 60/11 = C | 60/11 = C | owed |
-| webbrowser | NO-END = C | NO-END = C | owed |
-| shdocvw | 47/8 = C | 47/8 = C | owed |
-| shortcut | 1/2 = C | 1/2 = C | owed |
+| ie | 0/2/1 = C | 0/2/1 = C | TIMEOUT = C (after the create_ie fix) |
+| intshcut | 60/11 = C | 60/11 = C | 60/11 = C |
+| webbrowser | NO-END = C | NO-END = C | NO-END = C |
+| shdocvw | 47/8 = C | 47/8 = C | 55/0 = C |
+| shortcut | 1/2 = C | 1/2 = C | 1/2 = C |
 
 All failing assertions are identical LINE-FOR-LINE between Rust and both C variants (43
 failure lines each, `diff` of sorted `Test failed` lines). They are environmental, C-shared:
@@ -68,10 +57,31 @@ Runs (under /tmp/vibeos-cli/; summary.json + payload serial logs copied to `~/vi
 | i386 (ieframe only) | 20261210-125408-tJZDDh | 20261210-130018-oEkH5Y | 20261210-130850-tj4yEL | — |
 | i386 | 20261210-141822-JdakoW | 20261210-142735-opJOGI | 20261210-143321-F7wqfH | 20261210-144124-RhGgdv |
 | amd64 | 20261210-175331-WSCApv | 20261210-180022-AN01Z7 | 20261210-181225-nlBl7A | 20261210-182152-CXRN0A |
-| arm64 (tip f7d0e54de2a) | 20261210-193057-wKV3r0 | owed | owed | owed |
+| arm64 (tip f7d0e54de2a) | 20261210-193057-wKV3r0 | — | — | — |
+| arm64 (merge 5d1d9070e30) | 20261212-074938-kRs4Hz | 20261212-075924-1kCCNC | 20261212-080933-NGO2lw | 20261212-082239-suOwaf |
+| amd64 (merge 5d1d9070e30) | 20261212-030925-7yTU77 | 20261212-031757-XBChqn | 20261212-032426-LDXZNZ | 20261212-033253-CdtRBn |
+| **arm64 (fix 904e391c9db)** | 20261212-084653-izdIJ9 | 20261212-085904-Uhy8Ay | 20261212-091329-r3fNo6 | 20261212-092447-BwR80z |
+| **amd64 (fix 904e391c9db)** | 20261212-133150-kN15s8 | 20261212-134129-3yRynA | 20261212-135116-wvXhBw | 20261212-140011-3J0Ch7 |
+| **i386 (fix 904e391c9db)** | 20261212-203529-BMke1n | 20261212-204458-fxSEW6 | 20261212-205419-8cJIfi | 20261212-210824-hRIlHc |
+
+Builds at the fix tip: arm64 20261212-083508-cVqCOx, amd64 20261212-093042-H8PpSL, i386
+20261212-140427-zva4K2 (all WARN = warm build). arm64 is the only arch where
+CLSID_InternetExplorer is registered, so its `ie` subtest exercises the iexplore -embedding
+server; it TIMEOUTs on the C too (ie.c:199 unexpected Invoke_NAVIGATEERROR), and the Rust
+payload's FAIL verdict is that shared timeout (the C payloads declare `allow_timeouts`).
+arm64 shdocvw is 55/0 on both sides (x86's 8 failures are ParseURLFromOutsideSource there).
 
 ## Fixes grading/review found (Rust)
 
+- iexplore `create_ie`: `calloc(1, 1)` where the C says `calloc(1, sizeof(InternetExplorer))`
+  (the seal's count token landed in the size slot; every token present once, so the
+  closed-set check passed). Found only by arm64 grading: the iexplore server corrupted its
+  heap (RtlFreeHeap under ole32 RPC_ExecuteCall) and `ie` failed 800706be under Rust only.
+  Fixed in 904e391c9db; mechanized: `fact_seal` rejects a body whose C takes `sizeof(T)`
+  while the Rust uses T but never measures it (tests/test_fact_seal_dropped_sizeof.py). A
+  sweep of every ieframe/shdocvw allocation found no other.
+- After the master merge: 11 new Rust-format trace sites (advpack, amstream, bcrypt,
+  inetcomm, scrrun) fixed to the C's format/level; ieframe/shdocvw UNIMPLEMENTED now print.
 - intshcut `PersistFile_Save`: four `WriteFile`s wrote `(1 - 1)` = 0 bytes (sealed length
   became a self-cancelling literal) → `str_X.len() - 1`. Mechanized: `fact_seal` now rejects
   a restored `(N - N)` the C does not spell.
@@ -102,3 +112,12 @@ Runs (under /tmp/vibeos-cli/; summary.json + payload serial logs copied to `~/vi
 - ieframe winetest stays out of the image; graded via payloads only.
 - `rustconv difftest-contract` and a modrun suite not done for either module.
 - winedlls4's lint rules not backported here.
+- shdocvw's 7 C++ TUs (`shdocvw_sublib`: CExplorerBand, CFavBand, CNSCBand, mrulist,
+  objects, utility, winlist; 4,242 lines) are still C++ by brief (the brief named only the
+  two `.c` TUs): ATL band objects; port with `port cppapp` like shellbars. Unstarted.
+- browseui (27 TUs) + browseui/shellfind (2 TUs): no Rust; not in this brief. browseui's
+  object map is also what keeps shellbars' C++ compiled for browseui.dll (shellbars-rust is
+  live in rshell.dll, intentional, see rust-port-status.md). Unstarted follow-up.
+- Infra: `vibeos-cli` can exit 1 with "native operation after its run was finalized" after a
+  WARN build (i386 20261212-033652-GxNRBT), leaving no build stamp; and a cargo-cell
+  `reactos_link` rlib race failed i386 20261211-220831-uRFxZN once.

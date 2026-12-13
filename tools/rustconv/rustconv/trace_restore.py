@@ -140,9 +140,7 @@ def entry_trace(body_text: str, params: set[str]) -> tuple[str, list[str], list[
                 name = d.group(1) if d else a
                 if not _IDENT.fullmatch(name) or name not in params:
                     return f"argument `{a}` is not a parameter (or debugstr_* of one)"
-            used = sorted(
-                {n for a in args[1:] for n in [_param_of_arg(a)] if n in pure_locals}
-            )
+            used = sorted({n for a in args[1:] for n in [_param_of_arg(a)] if n in pure_locals})
             return level, args, used
         if rest.startswith("#"):
             return "preprocessor line before the first statement"
@@ -167,9 +165,26 @@ def entry_trace(body_text: str, params: set[str]) -> tuple[str, list[str], list[
 # call, but Rust refuses to pass them to one (E0617). The C trace passed the promoted value,
 # so the restored call casts exactly as C promoted.
 _NARROW_INT = {
-    "VARIANT_BOOL", "WORD", "USHORT", "SHORT", "BYTE", "UCHAR", "CHAR", "BOOLEAN", "WCHAR",
-    "VARTYPE", "OLECHAR", "u16", "i16", "u8", "i8", "c_short", "c_ushort", "c_char",
-    "c_uchar", "c_schar",
+    "VARIANT_BOOL",
+    "WORD",
+    "USHORT",
+    "SHORT",
+    "BYTE",
+    "UCHAR",
+    "CHAR",
+    "BOOLEAN",
+    "WCHAR",
+    "VARTYPE",
+    "OLECHAR",
+    "u16",
+    "i16",
+    "u8",
+    "i8",
+    "c_short",
+    "c_ushort",
+    "c_char",
+    "c_uchar",
+    "c_schar",
 }
 _NARROW_FLOAT = {"FLOAT", "f32", "c_float"}
 
