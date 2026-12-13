@@ -3,60 +3,53 @@
 **Status: QUEST (2026-07-10, lane `conformance-ratchet`, worktree
 `~/Projects/os-playground/vibeos-conformance`). Handoff doc — read fully before starting.**
 
-## RESUME HERE (parked 2026-12-10 evening, fleet wind-down until 12-11 evening)
+## RESUME HERE (2026-12-12 night)
 
-**With the integrator (master f3dd48a92f5 when this was written):**
-- 330: the 289 batch, gating.
-- Next, winedlls3 @ `cd5c8d4e4c3` together with drop-mwq-waiver @ `81a77f8f2e8`.
-- Then winedlls4 @ `79152ef6c3a` (SOLO).
-- Then winedlls6 @ `138e3389c09`, before dx. The integrator takes dx's side in crypt32 chain.rs and unions prelude_resolve.py.
-- Check with `./vibeos-cli land-status --tip <sha>`. On landing, remove each worktree; their .responses are banked in `~/vibeos-rust-staging/banks/`.
+**Landed or with the integrator:**
+- Landed: winedlls3 (353, master d84939dc505) and winedlls5 (357, master e8715d79d2e). Both worktrees are pruned and their .responses banked in `~/vibeos-rust-staging/banks/`.
+- Accepted, queued:
+  - macro-promotion @ 0a2a24f1382: batch 362, SOLO, because it re-renders 182 macros in 74 crates. It adds C integer promotion to lowered macros, and resolve now refuses when a static lib is unbuilt.
+  - toolchain-lookup @ 5c69c21a313: in the build-tool batch. It finds llvm-mingw from the main checkout, which fixes `.claude/worktrees/*`.
+- In progress: resolve-macro-names, in worktree vibeos-toolchain-lookup. resolve must declare functions used only inside macro bodies and must never drop an extern a crate uses (avifil32, actxprxy). Control-plane wants this landed before the next paid buy.
 
-**winedlls3 cd5c8d4e4c3 BOUNCED from 339 (2026-12-10 late), held at the back of the queue.**
-Gate: /tmp/vibeos-cli/20261210-232543-T7hPt9-gate-i386+amd64+arm64 (lint-<arch> subdirs).
-Everything else in that gate was green. To fix before re-tipping:
-1. scan_flex_array_panic, on all 3 arches: indexing a `[T; 1]` bindgen flexible array member
-   bounds-checks and panics. Index through a raw pointer instead (field-manual flex-array
-   entry). Sites:
-   - dbghelp `msc::pdb_process_internal`
-   - dbghelp `pdb_virtual_unwind`
-   - gdiplus `GdipPlayMetafileRecord`
-2. scan_silent_unimplemented (from 289): the dbghelp/gdiplus/windowscodecs preludes define
-   UNIMPLEMENTED/_ONCE as nothing. Forward them the way dwrite's Wine prelude does. The
-   integrator's fix is c0a5b0deb7a, on the discarded batch branch: cherry-pick it or redo it.
-3. Merge master, run check, then re-submit.
-winedlls4 and winedlls6 don't contain winedlls3 and proceed without it. drop-mwq-waiver
-81a77f8f2e8 is gating separately as 340.
+**This branch (conformance-ratchet):**
+- mshtml is flipped and smoke-passes 3/3 on all arches:
+  - i386 20261212-113806-IIet8c
+  - arm64 20261212-212433-xYNAjK
+  - amd64 20261212-214007-MROVdu
+- avifil32 is flipped at fefda19ace3. Its crate was clean but never flipped, so 11 TUs were still compiled as C.
+- Next:
+  1. Wait for 360 to land, then merge master once. 359+360 relink every cell once; after that `--winetests` takes minutes, not hours.
+  2. Build and smoke all 3 arches.
+  3. Grade mshtml and avifil32 with `--winetests` + `VIBEOS_PAYLOAD` Rust vs C. Recipe: `~/vibeos-rust-staging/winedlls5-grades/grade.sh`.
+  4. Run check and check-tooling, then submit.
+- Owed fixes, as a generator follow-up:
+  - The mshtml prelude has hand edits INSIDE generated blocks: NS_FAILED as bool, and the header-inline types. A `port macros` re-run reverts them, so the generator must produce them.
+  - heap_realloc_zero's NULL behaviour diverges from the C (documented in prelude).
+  - winedlls5's owed lints: 2-D array unscaled index; dropped `sizeof +` term.
 
-**Landed today:**
-- cvc-base-fallback (318).
-- cvc-cmake-include (329, after two bounces). The amd64 MI_MAX_ZERO_BITS stays a raw-count cap of 21: Windows x64 adds 32 to the count before checking it against 53.
+**Porting lanes (all Haiku, all cargo-clean x3 and flipped; none built/smoked/graded yet):**
+- winedlls8 @ 664be07074d: 8 ACM/video codecs, $0.38.
+- winedlls9 @ cae2e176d0e: 4 MCI drivers, $0.30. mmdevapi is skipped because its add_subdirectory is commented out.
+- winedlls10 @ 30a7b9110b0: 13 crypto/system DLLs including ncrypt, $0.28.
+- winedlls11 @ ddd2c4fe1db: the 2026-12-12 Win32 live-C residue, 52 modules, $0.35.
+  - framedyn is parked: it needs `port cppapp` thiscall export shims (cpp-cluster-plan.md).
+  - mscms is parked: re-buying an existing bank needs the user's OK; control-plane asked.
+- Plan: after 360, merge master into each, then build, smoke and grade them as one batch, staggered one build per tree.
+- winedlls7 (combase/uiautomationcore/mscoree/atl) and iedlls (ieframe/shdocvw) are still finishing under their subagents. iedlls was asked about:
+  - shdocvw's 7 .cpp files that are still C;
+  - shellbars still compiling C although shellbars-rust is on master;
+  - browseui + shellfind, which are unowned, so this lane takes them next.
 
-**Porting lanes:** each is parked by its own subagent; read the lane doc's RESUME HERE.
-- vibeos-winedlls5: rsaenh/cryptui/qmgr/odbccp32. Grading; qmgr `job` needs the C comparison.
-- vibeos-winedlls7: combase/uiautomationcore/mscoree/atl.
-  - mscoree/atl are flipped. combase and uiautomationcore are compile-only crates, unbuilt by owner decision (upstream-sync-merge-decisions.md row 9).
-  - `winedlls7-crates` still has to be merged into `winedlls7`, then that worktree removed.
-  - fex's fusion baseline is in its doc.
-- vibeos-iedlls: ieframe/shdocvw. Translated for $0.355. ieframe's winetest is disabled (Gecko).
-- Haiku spend today: groups 1-5 total $2.37.
-
-**This lane (mshtml):**
-- The WIP commit after this note holds the post-resolve mshtml crate state plus two tool fixes, with tests:
-  - prelude_resolve `_CELL_IMPORT` accepts delay_import_lib;
-  - port.py `round_stalled()` stops when a resolve round makes less than 1% progress.
-- Its subagent ended mid-census. Next:
-  - re-run the census;
-  - fix the remaining root classes;
-  - merge master;
-  - submit;
-  - then grade avifil32.
+**Residue map:** `~/vibeos-rust-staging/win32-residue-reconcile-2026-12-12.md`. Of the 272K "live C" lines, the real unbought gap was about 11K, and it is now bought (winedlls11).
+- CRT is folding three port-audit classes into its is_cohab_plumbing change: oracle-only object libs, compiled-but-unshipped TUs, and GUID tables.
+- msvcrt belongs to CRT; schannel and shimgvw belong to speedrun.
 
 **Owed:**
-- Grade research's polarity fixes (401508ab1db, LANDED) with the wininet and msi winetests, Rust vs C on 3 arches, from vibeos-iecells. That worktree is idle on branch drop-mwq-waiver; switch to a fresh branch from master first.
-- ieframe+shdocvw grading. When vbscript lands (rustconv-speedrun's), watch the mshtml script subtests.
+- Grade research's polarity fixes (401508ab1db, LANDED) with the wininet and msi winetests, Rust vs C on 3 arches. Use a fresh branch from master.
+- ieframe+shdocvw grading. When vbscript lands, watch the mshtml script subtests.
 - Stashes `a9c8b376604` and `7e778cf5a70`: drop when convenient.
-
+- Old tool-bug notes are in `~/vibeos-rust-staging/owed-tool-bugs.md`. Most are now fixed: promotion, libwine.a, and the winedlls11 nine. Fold the rest into the field manual.
 
 Today the project's entire correctness signal is "boots to a desktop" (+28 serial kernel
 tests, +15 net tests). That proves roughly one path through each subsystem. Meanwhile the
