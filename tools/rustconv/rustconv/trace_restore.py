@@ -87,8 +87,17 @@ def _split_args(text: str) -> list[str]:
     return out
 
 
-def entry_trace(body_text: str, params: set[str]) -> tuple[str, list[str]] | str:
-    """(level, [format, args...]) of the trace that opens `body_text`, or why there is none."""
+_IMPL_FROM = re.compile(r"impl_from_\w+\(\s*([A-Za-z_]\w*)\s*\)")
+
+
+def _param_of_arg(arg: str) -> str:
+    d = _DBGSTR.fullmatch(arg)
+    return d.group(1) if d else arg
+
+
+def entry_trace(body_text: str, params: set[str]) -> tuple[str, list[str], list[str]] | str:
+    """(level, [format, args...], [impl_from locals the args read]) of the trace that opens
+    `body_text`, or why there is none."""
     body = _strip_comments(body_text).strip()
     # The scanner's body_text carries the signature too: start after the body's '{'.
     brace = body.find("{")
@@ -96,6 +105,7 @@ def entry_trace(body_text: str, params: set[str]) -> tuple[str, list[str]] | str
         return "no body"
     body = body[brace + 1 :]
     pos = 0
+    pure_locals: set[str] = set()
     while True:
         rest = body[pos:].lstrip()
         skipped = len(body[pos:]) - len(rest)
@@ -130,20 +140,77 @@ def entry_trace(body_text: str, params: set[str]) -> tuple[str, list[str]] | str
                 name = d.group(1) if d else a
                 if not _IDENT.fullmatch(name) or name not in params:
                     return f"argument `{a}` is not a parameter (or debugstr_* of one)"
-            return level, args
+            used = sorted({n for a in args[1:] for n in [_param_of_arg(a)] if n in pure_locals})
+            return level, args, used
         if rest.startswith("#"):
             return "preprocessor line before the first statement"
         d = _DECL.match(rest)
         if not d or re.match(r"(?:return|if|while|for|do|switch|goto)\b", rest):
             return "first statement is not a trace"
-        init = d.group("init") or ""
-        if "(" in init:
+        init = (d.group("init") or "").strip()
+        pure = _IMPL_FROM.fullmatch(init)
+        if pure and pure.group(1) in params:
+            # `T *This = impl_from_X(iface);` is Wine's CONTAINING_RECORD accessor: pure, so
+            # the trace may read `This`; restore() puts it after the Rust binding.
+            local = re.search(r"\*?\s*([A-Za-z_]\w*)\s*=", rest[: d.end()])
+            if local:
+                params = params | {local.group(1)}
+                pure_locals.add(local.group(1))
+        elif "(" in init:
             return "a leading declaration calls something before the trace"
         pos += skipped + d.end()
 
 
+# Rust types narrower than `int`: C's default argument promotions widen them at a variadic
+# call, but Rust refuses to pass them to one (E0617). The C trace passed the promoted value,
+# so the restored call casts exactly as C promoted.
+_NARROW_INT = {
+    "VARIANT_BOOL",
+    "WORD",
+    "USHORT",
+    "SHORT",
+    "BYTE",
+    "UCHAR",
+    "CHAR",
+    "BOOLEAN",
+    "WCHAR",
+    "VARTYPE",
+    "OLECHAR",
+    "u16",
+    "i16",
+    "u8",
+    "i8",
+    "c_short",
+    "c_ushort",
+    "c_char",
+    "c_uchar",
+    "c_schar",
+}
+_NARROW_FLOAT = {"FLOAT", "f32", "c_float"}
+
+
+def _promote(arg: str, ptypes: dict[str, str]) -> str:
+    ty = ptypes.get(arg, "").split("::")[-1].strip()
+    if ty in _NARROW_INT:
+        return f"{arg} as i32"
+    if ty in _NARROW_FLOAT:
+        return f"{arg} as f64"
+    return arg
+
+
+def _param_types(sig: str) -> dict[str, str]:
+    return {
+        m.group(1): m.group(2).strip()
+        for m in re.finditer(r"(?:^|,)\s*(?:mut\s+)?([A-Za-z_]\w*)\s*:\s*([^,]+)", sig)
+    }
+
+
+_SIGS: dict[str, str] = {}
+
+
 def _rust_fns(text: str) -> dict[str, tuple[int, int, list[str]]]:
     """name -> (index just after the body's '{', index of its closing '}', param names)."""
+    _SIGS.clear()
     out = {}
     for m in re.finditer(
         r"^[ \t]*(?:pub\s+)?(?:unsafe\s+)?(?:extern\s+\"\w+\"\s+)?fn\s+(\w+)\s*\(", text, re.M
@@ -163,6 +230,7 @@ def _rust_fns(text: str) -> dict[str, tuple[int, int, list[str]]]:
                 break
             k += 1
         out[m.group(1)] = (a + 1, k, params)
+        _SIGS[m.group(1)] = text[m.end() : j - 1]
     return out
 
 
@@ -190,9 +258,31 @@ def restore(c_path: Path, rs_path: Path, prelude: str = "") -> tuple[str, int, l
             if re.search(rf"\b(?:{'|'.join(LEVELS)})\s*\(", f.body_text):
                 refused.append(Finding(f.name, "?", got))
             continue
-        level, args = got
+        level, args, locals_used = got
         start, end, rparams = fns[f.name]
         body = text[start:end]
+        at = start
+        for loc in locals_used:
+            # The Rust must bind the same local from the same impl_from_ accessor; the trace
+            # goes right after that statement.
+            b = re.search(
+                rf"^[ \t]*let\s+(?:mut\s+)?{loc}\b[^;]*?=\s*impl_from_\w+\s*\([^;]*;[ \t]*\n?",
+                body,
+                re.M,
+            )
+            before = body[: b.start()] if b else ""
+            # Only other `let` bindings may precede it: nothing that runs code first.
+            if not b or any(
+                ln.strip() and not ln.strip().startswith(("let ", "//"))
+                for ln in before.splitlines()
+            ):
+                at = -1
+                break
+            at = max(at, start + b.end() - (1 if body[b.end() - 1 : b.end()] == "\n" else 0))
+        if at < 0:
+            refused.append(Finding(f.name, level, "Rust does not open with the impl_from_ binding"))
+            continue
+        rparams = list(rparams) + list(locals_used)
         if re.search(rf"\b(?:WINE_)?{level}!\s*\(", body):
             continue
 
@@ -204,11 +294,13 @@ def restore(c_path: Path, rs_path: Path, prelude: str = "") -> tuple[str, int, l
         if missing:
             refused.append(Finding(f.name, level, f"Rust parameters differ: {missing}"))
             continue
+        ptypes = _param_types(_SIGS.get(f.name, ""))
+        args = [args[0], *(_promote(a, ptypes) for a in args[1:])]
         line = f"\n    {_macro_name(prelude, level)}!({', '.join(args)});"
         # A trace the model kept only as a comment (`// FIXME("stub\n");`) is replaced, not
         # duplicated beside the restored call.
-        ghost = re.match(rf"\s*//\s*{level}\s*\([^\n]*\n", body)
-        inserts.append((start, line, start + (ghost.end() - 1 if ghost else 0)))
+        ghost = re.match(rf"\s*//\s*{level}\s*\([^\n]*\n", text[at:end])
+        inserts.append((at, line, at + (ghost.end() - 1 if ghost else 0)))
     for at, line, upto in sorted(inserts, reverse=True):
         text = text[:at] + line + text[upto:]
     return text, len(inserts), refused

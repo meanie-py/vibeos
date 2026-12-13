@@ -22,14 +22,15 @@
 //!   private types and fields included, `r#type` included. A sentinel line that always fails
 //!   proves the file was compiled for that arch at all.
 //!
-//! Results are cached (clang: the shared probe cache; Rust: per crate and arch, keyed by the
-//! probe text and the size/mtime of every file of the crate and its path dependencies).
+//! Results are cached fleet-wide in `facts_store` by content (clang: `probe_stderr`; Rust: per
+//! crate and arch, keyed by content: see `rust_side`).
 //! Generic, nested and `#[cfg]`-field types, names with no C record of that name, anonymous
 //! members and bit-fields are LISTED, never failed; a size or offset that differs fails.
 use super::const_vs_clang::{self as cvc, ArchProbe, CompileDbs, Outcome};
 use crate::{Corpus, Rule, SourceSet};
 use rayon::prelude::*;
 use regex::Regex;
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -892,43 +893,6 @@ fn dep_dirs(dir: &Path, memo: &Mutex<HashMap<PathBuf, Vec<PathBuf>>>) -> Vec<Pat
     v
 }
 
-/// sha256 of the (path, size, mtime) of every source file under `dir`, memoised per run.
-fn dir_stamp(dir: &Path, memo: &Mutex<HashMap<PathBuf, String>>) -> String {
-    use sha2::{Digest, Sha256};
-    if let Some(s) = memo.lock().unwrap().get(dir) {
-        return s.clone();
-    }
-    fn walk(d: &Path, h: &mut Sha256) {
-        let mut entries: Vec<PathBuf> = std::fs::read_dir(d)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .collect();
-        entries.sort();
-        for p in entries {
-            let n = p.file_name().unwrap().to_string_lossy();
-            if n == "target" || n.starts_with('.') {
-                continue;
-            }
-            if p.is_dir() {
-                walk(&p, h);
-            } else if p
-                .extension()
-                .is_some_and(|x| x == "rs" || x == "toml" || x == "in" || x == "json")
-            {
-                let (m, l) = cvc::stamp(&p).unwrap_or((0, 0));
-                h.update(format!("{}\0{m}\0{l}\0", p.display()).as_bytes());
-            }
-        }
-    }
-    let mut h = Sha256::new();
-    walk(dir, &mut h);
-    let s: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    memo.lock().unwrap().insert(dir.to_path_buf(), s.clone());
-    s
-}
-
 /// One crate's Rust probe on one arch: the files to copy (repo-relative path -> content) and
 /// where each probe line landed.
 struct RustJob {
@@ -936,6 +900,12 @@ struct RustJob {
     files: BTreeMap<PathBuf, (String, usize)>,
     /// (site, what) -> (repo-relative file, line)
     at: BTreeMap<(usize, What), (PathBuf, usize)>,
+    /// sha256 of the probe copies (repo-relative path + text)
+    probe: String,
+    /// The mirrored manifest and its `vlp-` package name.
+    manifest: String,
+    name: String,
+    /// The content key, once the crate's features are resolved.
     key: String,
 }
 
@@ -948,31 +918,252 @@ fn triple(arch: &str) -> &'static str {
 }
 
 static CARGO_RUNS: AtomicUsize = AtomicUsize::new(0);
+static TREE_RUNS: AtomicUsize = AtomicUsize::new(0);
 static RUST_HITS: AtomicUsize = AtomicUsize::new(0);
 static RUST_MISSES: AtomicUsize = AtomicUsize::new(0);
 
-fn cache_entry(root: &Path, key: &str) -> PathBuf {
-    root.join(".cache/vibeos-lint/struct-vs-clang/rust")
-        .join(&key[..2])
-        .join(format!("{key}.json"))
+/// Shared-store namespaces; bump the version when what a record means changes.
+const NS_RESULT: &str = "struct-vs-clang-rust-v2";
+const NS_FEATURES: &str = "cargo-features-v1";
+
+/// How every probe cargo runs, as part of every key: what the command line and
+/// `cargo_cmd` decide. A change here must change this text.
+const PROBE_CONFIG: &str = "cargo check --frozen --keep-going --lib -p <member>... \
+     --message-format=json --target <triple> (dev profile); RUSTFLAGS=--cap-lints=allow \
+     CARGO_INCREMENTAL=0; unset CARGO_ENCODED_RUSTFLAGS RUSTC_BOOTSTRAP RUSTUP_TOOLCHAIN \
+     CARGO_BUILD_TARGET RUSTC_WORKSPACE_WRAPPER RUSTC_WRAPPER";
+
+/// Variables `cargo_cmd` sets or removes, plus ones that name a place rather than change
+/// what cargo computes; every other `CARGO_*`/`RUST*` the lint inherits keys the result.
+const ENV_NOT_KEYED: &[&str] = &[
+    "CARGO_TARGET_DIR",
+    "RUSTFLAGS",
+    "CARGO_INCREMENTAL",
+    "CARGO_ENCODED_RUSTFLAGS",
+    "RUSTC_BOOTSTRAP",
+    "RUSTUP_TOOLCHAIN",
+    "CARGO_BUILD_TARGET",
+    "RUSTC_WORKSPACE_WRAPPER",
+    "RUSTC_WRAPPER",
+    "CARGO_HOME",
+    "RUSTUP_HOME",
+    "CARGO_MAKEFLAGS",
+    "CARGO_BUILD_JOBS",
+];
+
+fn cargo_cmd(ws: &Path, base: &Path) -> Command {
+    let mut c = Command::new("cargo");
+    c.current_dir(ws)
+        .env("CARGO_TARGET_DIR", base.join("target"))
+        .env("RUSTFLAGS", "--cap-lints=allow")
+        // A crate is only re-checked when its inputs changed: incremental state would be
+        // ~5 GB per arch of nothing reused.
+        .env("CARGO_INCREMENTAL", "0");
+    // RUSTC_WRAPPER: a probe always fails on purpose, and sccache caches no failure.
+    for v in &ENV_NOT_KEYED[3..9] {
+        c.env_remove(v);
+    }
+    c
 }
 
-fn diags_to_json(d: &Diags) -> serde_json::Value {
-    serde_json::json!({
-        "errors": d.errors.iter().map(|((f, l), m)| serde_json::json!([f, l, m])).collect::<Vec<_>>(),
-        "crate_error": d.crate_error,
+/// The inherited environment cargo would see, root-normalised.
+fn cargo_env(root: &Path) -> String {
+    let here = root.display().to_string();
+    let mut vars: Vec<(String, String)> = std::env::vars()
+        .filter(|(k, _)| {
+            (k.starts_with("CARGO_") || k.starts_with("RUST"))
+                && !ENV_NOT_KEYED.contains(&k.as_str())
+        })
+        .map(|(k, v)| (k, v.replace(&here, "<root>")))
+        .collect();
+    vars.sort();
+    vars.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
+}
+
+/// `rustc -vV` + `cargo -V` as cargo will run them from `base` (rust-toolchain.toml applies).
+fn toolchain_id(base: &Path) -> Result<String, String> {
+    let mut out = String::new();
+    for (prog, arg) in [("rustc", "-vV"), ("cargo", "-V")] {
+        let mut c = Command::new(prog);
+        c.arg(arg).current_dir(base);
+        for v in &ENV_NOT_KEYED[3..9] {
+            c.env_remove(v);
+        }
+        let r = c
+            .output()
+            .map_err(|e| format!("scan_struct_vs_clang: cannot run {prog}: {e}"))?;
+        if !r.status.success() {
+            return Err(format!(
+                "scan_struct_vs_clang: `{prog} {arg}` failed: {}",
+                String::from_utf8_lossy(&r.stderr)
+            ));
+        }
+        out.push_str(&String::from_utf8_lossy(&r.stdout));
+    }
+    Ok(out)
+}
+
+/// Every cargo config file cargo would read for a workspace at `ws`, with its digest.
+fn cargo_configs(ws: &Path, root: &Path) -> String {
+    use crate::facts_store::{digest, portable};
+    let mut dirs: Vec<PathBuf> = ws.ancestors().map(|a| a.join(".cargo")).collect();
+    let home = std::env::var_os("CARGO_HOME").map_or_else(
+        || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cargo"),
+        PathBuf::from,
+    );
+    dirs.push(home);
+    let mut out = String::new();
+    for d in dirs {
+        for f in ["config", "config.toml"] {
+            let p = d.join(f);
+            if let Some(h) = digest(&p) {
+                out.push_str(&format!("{} {h}\n", portable(root, &p)));
+            }
+        }
+    }
+    out
+}
+
+fn sha_hex(parts: &[&[u8]]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    for p in parts {
+        h.update((p.len() as u64).to_le_bytes());
+        h.update(p);
+    }
+    crate::facts_store::hex(h.finalize())
+}
+
+/// A member's standalone feature resolution, as `cargo tree` prints it (resolver 2
+/// resolves features per selection, so `-p` alone is what the crate gets on its own).
+fn resolve_features(ws: &Path, base: &Path, root: &Path, name: &str, triple: &str) -> Value {
+    TREE_RUNS.fetch_add(1, Ordering::Relaxed);
+    let out = cargo_cmd(ws, base)
+        .args([
+            "tree",
+            "--frozen",
+            "-p",
+            name,
+            "-e",
+            "normal,build,features",
+        ])
+        .args(["--target", triple, "--prefix", "none", "-f", "{p} {f}"])
+        .output();
+    let norm = |s: &str| {
+        s.replace(&format!("{}/", ws.display()), "<ws>/")
+            .replace(&root.display().to_string(), "<root>")
+    };
+    match out {
+        Ok(o) if o.status.success() => {
+            let text = norm(&String::from_utf8_lossy(&o.stdout));
+            let lines: BTreeSet<&str> = text.lines().map(str::trim_end).collect();
+            serde_json::json!({ "tree": lines.into_iter().collect::<Vec<_>>().join("\n") })
+        }
+        Ok(o) => serde_json::json!({ "error": norm(&String::from_utf8_lossy(&o.stderr)) }),
+        Err(e) => serde_json::json!({ "error": format!("cannot run cargo tree: {e}") }),
+    }
+}
+
+/// package (`name vX (path)` or `name vX`) -> the feature lists it resolves with (two
+/// when it is built for both host and target with different features).
+fn feature_sets(tree: &Value) -> Option<BTreeMap<String, BTreeSet<String>>> {
+    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for line in tree["tree"].as_str()?.lines() {
+        let l = line.trim().trim_end_matches(" (*)").trim_end();
+        if l.is_empty() || l.contains(" feature \"") {
+            continue;
+        }
+        let (pkg, feats) = match l.find(')') {
+            Some(i) => (&l[..=i], l[i + 1..].trim()),
+            None => match l.match_indices(' ').nth(1) {
+                Some((i, _)) => (&l[..i], l[i + 1..].trim()),
+                None => (l, ""),
+            },
+        };
+        out.entry(pkg.to_owned())
+            .or_default()
+            .insert(feats.to_owned());
+    }
+    Some(out)
+}
+
+/// Partition `misses` so no two members of a group resolve a shared package with different
+/// features: within a group cargo's unification is then a no-op and each member's result
+/// is its standalone result, which is what its key describes. A member whose resolution
+/// failed runs alone.
+fn feature_groups(misses: &[usize], trees: &[Value]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<(Vec<usize>, BTreeMap<String, BTreeSet<String>>)> = Vec::new();
+    for &j in misses {
+        let Some(mine) = feature_sets(&trees[j]) else {
+            groups.push((vec![j], BTreeMap::new()));
+            continue;
+        };
+        let fits = |g: &BTreeMap<String, BTreeSet<String>>| {
+            mine.iter().all(|(p, f)| g.get(p).is_none_or(|h| h == f))
+        };
+        match groups
+            .iter_mut()
+            .find(|(m, g)| !g.is_empty() && !m.is_empty() && fits(g))
+        {
+            Some((m, g)) => {
+                m.push(j);
+                g.extend(mine);
+            }
+            None => groups.push((vec![j], mine)),
+        }
+    }
+    groups.into_iter().map(|(m, _)| m).collect()
+}
+
+/// Every package of a resolution, as `cargo tree` names it (`name vX` or `name vX (dir)`).
+fn closure(tree: &Value) -> BTreeSet<String> {
+    feature_sets(tree).unwrap_or_default().into_keys().collect()
+}
+
+/// A cargo package id (`path+file:///d#name@1.0`, `path+file:///d#1.0`,
+/// `registry+https://...#name@1.0`) as `cargo tree` names the package, root-normalised.
+fn package_key(id: &str, ws: &Path, root: &Path) -> Option<String> {
+    let (src, frag) = id.rsplit_once('#')?;
+    let dir = src
+        .split_once("file://")
+        .map(|(_, d)| d.split('?').next().unwrap_or(d));
+    let (name, ver) = match frag.split_once('@') {
+        Some((n, v)) => (n.to_owned(), v),
+        None => (
+            Path::new(dir?).file_name()?.to_string_lossy().into_owned(),
+            frag,
+        ),
+    };
+    Some(match dir {
+        Some(d) => format!(
+            "{name} v{ver} ({})",
+            d.replace(&format!("{}/", ws.display()), "<ws>/")
+                .replace(&root.display().to_string(), "<root>")
+        ),
+        None => format!("{name} v{ver}"),
     })
 }
 
-fn diags_from_json(v: &serde_json::Value) -> Option<Diags> {
+fn diags_to_json(d: &Diags, root: &Path) -> serde_json::Value {
+    let here = root.display().to_string();
+    serde_json::json!({
+        "errors": d.errors.iter().map(|((f, l), m)| serde_json::json!([f, l, m.replace(&here, "<root>")])).collect::<Vec<_>>(),
+        "crate_error": d.crate_error.as_ref().map(|e| e.replace(&here, "<root>")),
+    })
+}
+
+fn diags_from_json(v: &serde_json::Value, root: &Path) -> Option<Diags> {
+    let here = root.display().to_string();
     let mut d = Diags::default();
     for e in v["errors"].as_array()? {
         d.errors.insert(
             (e[0].as_str()?.to_owned(), e[1].as_u64()? as usize),
-            e[2].as_str()?.to_owned(),
+            e[2].as_str()?.replace("<root>", &here),
         );
     }
-    d.crate_error = v["crate_error"].as_str().map(String::from);
+    d.crate_error = v["crate_error"]
+        .as_str()
+        .map(|e| e.replace("<root>", &here));
     Some(d)
 }
 
@@ -999,19 +1190,14 @@ fn mirror_tree(
     Ok(())
 }
 
-/// Mirror the crates of `jobs` into this arch's scratch workspace and `cargo check` them
-/// once; returns each job's diagnostics.
-fn cargo_probe(
+/// Mirror `jobs` into this arch's scratch workspace and settle its lockfile, so every later
+/// cargo run on it can be `--frozen`.
+fn build_ws(
     root: &Path,
-    arch: &str,
+    base: &Path,
     units: &[CrateUnit],
     jobs: &[&RustJob],
-) -> Result<Vec<Diags>, String> {
-    let base = root.join(".cache/vibeos-lint/struct-vs-clang").join(arch);
-    std::fs::create_dir_all(&base).map_err(|e| format!("{}: {e}", base.display()))?;
-    let lock = std::fs::File::create(base.join("lock")).map_err(|e| format!("{e}"))?;
-    lock.lock()
-        .map_err(|e| format!("lock {}: {e}", base.display()))?;
+) -> Result<PathBuf, String> {
     let ws = base.join("ws");
     let _ = std::fs::remove_dir_all(&ws);
     std::fs::create_dir_all(&ws).map_err(|e| format!("{}: {e}", ws.display()))?;
@@ -1037,10 +1223,7 @@ fn cargo_probe(
             }
             let p = e.path();
             if n == "Cargo.toml" {
-                let text =
-                    std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-                std::fs::write(m.join("Cargo.toml"), mirror_manifest(&text, &u.dir))
-                    .map_err(|e| format!("{e}"))?;
+                std::fs::write(m.join("Cargo.toml"), &j.manifest).map_err(|e| format!("{e}"))?;
             } else if p.is_dir() {
                 mirror_tree(&p, &m.join(&name), Path::new(&name), &copies)
                     .map_err(|e| format!("mirror {}: {e}", p.display()))?;
@@ -1061,34 +1244,70 @@ fn cargo_probe(
     let lockfile = root.join("sdk/lib/rust/Cargo.lock");
     std::fs::copy(&lockfile, ws.join("Cargo.lock"))
         .map_err(|e| format!("{}: {e}", lockfile.display()))?;
+    // Adds the vlp- members to the copied lock (offline: path packages only), once.
+    let out = cargo_cmd(&ws, base)
+        .args(["metadata", "--offline", "--format-version", "1"])
+        .output()
+        .map_err(|e| format!("scan_struct_vs_clang: cannot run cargo: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "scan_struct_vs_clang: cargo metadata on the probe workspace failed:\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    Ok(ws)
+}
+
+/// What one build script declared it reads (`rerun-if-changed`, `rerun-if-env-changed`).
+struct BuildScript {
+    /// the package, as `closure` names it
+    pkg: String,
+    files: Vec<PathBuf>,
+    env: Vec<String>,
+}
+
+/// `cargo check` one feature-compatible group of members; each member's diagnostics, plus
+/// every build script the run executed.
+fn cargo_check(
+    root: &Path,
+    arch: &str,
+    base: &Path,
+    ws: &Path,
+    units: &[CrateUnit],
+    jobs: &[&RustJob],
+) -> Result<(Vec<Diags>, Vec<BuildScript>), String> {
     CARGO_RUNS.fetch_add(1, Ordering::Relaxed);
-    let out = Command::new("cargo")
-        .current_dir(&ws)
-        .args([
-            "check",
-            "--offline",
-            "--keep-going",
-            "--lib",
-            "--workspace",
-            "--message-format=json",
-            "--target",
-            triple(arch),
-            "-j",
-            &cargo_jobs().to_string(),
-        ])
-        .env("CARGO_TARGET_DIR", base.join("target"))
-        .env("RUSTFLAGS", "--cap-lints=allow")
-        // A crate is only re-checked when its inputs changed: incremental state would be
-        // ~5 GB per arch of nothing reused.
-        .env("CARGO_INCREMENTAL", "0")
-        .env_remove("RUSTC_BOOTSTRAP")
-        .env_remove("RUSTUP_TOOLCHAIN")
-        .env_remove("CARGO_BUILD_TARGET")
-        .env_remove("RUSTC_WORKSPACE_WRAPPER")
+    let mut c = cargo_cmd(ws, base);
+    c.args(["check", "--frozen", "--keep-going", "--lib"]);
+    for j in jobs {
+        c.args(["-p", &j.name]);
+    }
+    let out = c
+        .args(["--message-format=json", "--target", triple(arch)])
+        .args(["-j", &cargo_jobs().to_string()])
         .output()
         .map_err(|e| format!("scan_struct_vs_clang: cannot run cargo: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let ws_prefix = format!("{}/", ws.display());
+    // A path in the mirror -> the real crate's path.
+    let unmirror = |p: &Path| -> PathBuf {
+        let Ok(rest) = p.strip_prefix(ws) else {
+            return p.to_path_buf();
+        };
+        let mut it = rest.components();
+        let Some(member) = it.next() else {
+            return p.to_path_buf();
+        };
+        match jobs
+            .iter()
+            .map(|j| &units[j.unit])
+            .find(|u| std::ffi::OsStr::new(&u.krate) == member.as_os_str())
+        {
+            Some(u) => u.dir.join(it.as_path()),
+            None => p.to_path_buf(),
+        }
+    };
+    let mut scripts = Vec::new();
     // member dir -> diags (file keys are repo-relative paths of the REAL crate)
     let mut by_member: HashMap<String, Diags> = HashMap::new();
     let mut any = false;
@@ -1096,6 +1315,45 @@ fn cargo_probe(
         let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
             continue;
         };
+        if v["reason"] == "build-script-executed" {
+            let id = v["package_id"].as_str().unwrap_or("");
+            let Some(pkg) = package_key(id, ws, root) else {
+                continue;
+            };
+            // Relative rerun paths are relative to the package dir; a registry package's
+            // dir is its manifest's.
+            let dir = v["out_dir"]
+                .as_str()
+                .and(id.split_once("file://"))
+                .map(|(_, r)| PathBuf::from(r.split(['#', '?']).next().unwrap_or(r)))
+                .or_else(|| registry_dir(&pkg))
+                .unwrap_or_default();
+            let output = Path::new(v["out_dir"].as_str().unwrap_or(""))
+                .parent()
+                .map(|p| p.join("output"));
+            let text = output
+                .and_then(|o| std::fs::read_to_string(o).ok())
+                .unwrap_or_default();
+            let mut s = BuildScript {
+                pkg,
+                files: Vec::new(),
+                env: Vec::new(),
+            };
+            for l in text.lines() {
+                let l = l.trim();
+                let body = l
+                    .strip_prefix("cargo::")
+                    .or_else(|| l.strip_prefix("cargo:"));
+                if let Some(p) = body.and_then(|b| b.strip_prefix("rerun-if-changed=")) {
+                    s.files
+                        .push(unmirror(&crate::modules::normalize(&dir.join(p))));
+                } else if let Some(e) = body.and_then(|b| b.strip_prefix("rerun-if-env-changed=")) {
+                    s.env.push(e.to_owned());
+                }
+            }
+            scripts.push(s);
+            continue;
+        }
         if v["reason"] != "compiler-message" || v["message"]["level"] != "error" {
             continue;
         }
@@ -1155,7 +1413,7 @@ fn cargo_probe(
             tail.into_iter().rev().collect::<Vec<_>>().join("\n")
         ));
     }
-    Ok(jobs
+    let diags = jobs
         .iter()
         .map(|j| {
             by_member
@@ -1168,10 +1426,10 @@ fn cargo_probe(
                     ),
                 })
         })
-        .collect())
+        .collect();
+    Ok((diags, scripts))
 }
 
-/// Every crate's Rust-side diagnostics on `arch` (cache, then one cargo run for the misses).
 /// rustc processes a probe `cargo check` may run at once: half the rayon grant (the
 /// width the broker admitted this lint at, `--cpus N`), since a rustc over one of the
 /// big translated crates holds 1-2 GiB where a clang probe holds a few hundred MiB.
@@ -1179,19 +1437,85 @@ pub fn cargo_jobs() -> usize {
     (rayon::current_num_threads() / 2).max(1)
 }
 
+/// A registry package's unpacked source dir (`name vX` -> `$CARGO_HOME/registry/src/*/name-X`).
+fn registry_dir(pkg: &str) -> Option<PathBuf> {
+    let (name, ver) = pkg.split_once(" v")?;
+    let home = std::env::var_os("CARGO_HOME").map_or_else(
+        || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cargo"),
+        PathBuf::from,
+    );
+    std::fs::read_dir(home.join("registry/src"))
+        .ok()?
+        .flatten()
+        .map(|e| e.path().join(format!("{name}-{ver}")))
+        .find(|d| d.is_dir())
+}
+
+/// Whether a package of a resolution has a build script. Unknown counts as yes: a result
+/// is only shared when every build script in its closure is accounted for.
+fn has_build_script(root: &Path, units: &[CrateUnit], pkg: &str) -> bool {
+    let local = match pkg.find('(').map(|i| &pkg[i + 1..pkg.len() - 1]) {
+        Some(dir) => match dir.strip_prefix("<ws>/") {
+            Some(m) => match units.iter().find(|u| u.krate == m) {
+                Some(u) => u.dir.clone(),
+                None => return true,
+            },
+            None => PathBuf::from(dir.replacen("<root>", &root.display().to_string(), 1)),
+        },
+        None => match registry_dir(pkg) {
+            Some(d) => d,
+            None => return true,
+        },
+    };
+    let manifest = std::fs::read_to_string(local.join("Cargo.toml")).unwrap_or_default();
+    manifest_build_script(&manifest).unwrap_or_else(|| local.join("build.rs").is_file())
+}
+
+/// Cargo's rule from the `[package]` `build` key: `false` none, a path one; absent (`None`)
+/// means `build.rs` decides. Published crates spell `build = false` out.
+fn manifest_build_script(manifest: &str) -> Option<bool> {
+    let mut section = "";
+    for l in manifest.lines() {
+        let t = l.trim();
+        if t.starts_with('[') {
+            section = t;
+            continue;
+        }
+        if section != "[package]" {
+            continue;
+        }
+        let Some(v) = t
+            .strip_prefix("build")
+            .map(str::trim_start)
+            .and_then(|r| r.strip_prefix('='))
+        else {
+            continue;
+        };
+        return Some(v.trim() != "false");
+    }
+    None
+}
+
+/// Every crate's Rust-side diagnostics on `arch`, keyed by content and shared fleet-wide
+/// (`facts_store`): a crate checked anywhere with the same inputs is not checked again.
+///
+/// The key is what cargo itself would hash: the bytes of the crate and of every path
+/// dependency, Cargo.lock, the cargo configs, the toolchain (`rustc -vV`, `cargo -V`), the
+/// target, the probe's own command line and env, the inherited `CARGO_*`/`RUST*` env, and
+/// the crate's resolved features. Build scripts' declared inputs are discovered while the
+/// probe runs and re-verified on every hit. Misses are checked in feature-compatible groups
+/// (`feature_groups`), so a member's result never depends on which others missed with it.
 fn rust_side(
     root: &Path,
     arch: &'static str,
     units: &[CrateUnit],
     cs: &[CSide],
-    stamps: (
-        &Mutex<HashMap<PathBuf, Vec<PathBuf>>>,
-        &Mutex<HashMap<PathBuf, String>>,
-    ),
+    deps_memo: &Mutex<HashMap<PathBuf, Vec<PathBuf>>>,
+    store: Option<&Path>,
 ) -> Result<HashMap<usize, (RustJob, Diags)>, String> {
+    use crate::facts_store as fs_;
     use sha2::{Digest, Sha256};
-    let toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap_or_default();
-    let jobs: Vec<RustJob> = units
+    let mut jobs: Vec<RustJob> = units
         .par_iter()
         .enumerate()
         .filter_map(|(ui, u)| {
@@ -1235,8 +1559,6 @@ fn rust_side(
             let mut files = BTreeMap::new();
             let mut at = BTreeMap::new();
             let mut h = Sha256::new();
-            h.update(toolchain.as_bytes());
-            h.update(arch.as_bytes());
             for (f, lines) in per_file {
                 let text = std::fs::read_to_string(root.join(&f)).ok()?;
                 let rendered: Vec<String> = lines
@@ -1248,55 +1570,203 @@ fn rust_side(
                     at.insert((*si, l.what), (f.clone(), sentinel + 1 + i));
                 }
                 h.update(f.display().to_string().as_bytes());
+                h.update([0]);
                 h.update(copy.as_bytes());
+                h.update([0]);
                 files.insert(f, (copy, sentinel));
             }
-            for d in dep_dirs(&u.dir, stamps.0) {
-                h.update(dir_stamp(&d, stamps.1).as_bytes());
-            }
-            let key: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            let text = std::fs::read_to_string(u.dir.join("Cargo.toml")).ok()?;
+            let manifest = mirror_manifest(&text, &u.dir);
+            let name = manifest
+                .lines()
+                .find_map(|l| l.strip_prefix("name = \"vlp-"))
+                .map(|n| format!("vlp-{}", n.trim_end_matches('"')))?;
             Some(RustJob {
                 unit: ui,
                 files,
                 at,
-                key,
+                probe: fs_::hex(h.finalize()),
+                manifest,
+                name,
+                key: String::new(),
             })
         })
         .collect();
-    let cache_on = std::env::var("VIBEOS_BINARY_CACHE").map_or(true, |v| v != "0");
-    let mut done: HashMap<usize, (RustJob, Diags)> = HashMap::new();
-    let mut misses: Vec<RustJob> = Vec::new();
-    for j in jobs {
-        let hit = cache_on
-            .then(|| std::fs::read(cache_entry(root, &j.key)).ok())
-            .flatten()
-            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-            .and_then(|v| diags_from_json(&v));
-        match hit {
-            Some(d) => {
-                RUST_HITS.fetch_add(1, Ordering::Relaxed);
-                done.insert(j.unit, (j, d));
+    if jobs.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let base = root.join(".cache/vibeos-lint/struct-vs-clang").join(arch);
+    std::fs::create_dir_all(&base).map_err(|e| format!("{}: {e}", base.display()))?;
+    let lock = std::fs::File::create(base.join("lock")).map_err(|e| format!("{e}"))?;
+    lock.lock()
+        .map_err(|e| format!("lock {}: {e}", base.display()))?;
+    let share = store.is_some();
+    let store = store.unwrap_or(Path::new(""));
+    let lockfile = root.join("sdk/lib/rust/Cargo.lock");
+    let lock_bytes =
+        std::fs::read(&lockfile).map_err(|e| format!("{}: {e}", lockfile.display()))?;
+    let common = sha_hex(&[
+        toolchain_id(&base)?.as_bytes(),
+        triple(arch).as_bytes(),
+        PROBE_CONFIG.as_bytes(),
+        cargo_env(root).as_bytes(),
+        cargo_configs(&base.join("ws"), root).as_bytes(),
+    ]);
+    let here = root.display().to_string();
+    let deps: Vec<Vec<PathBuf>> = jobs
+        .iter()
+        .map(|j| dep_dirs(&units[j.unit].dir, deps_memo))
+        .collect();
+    let all_dirs: BTreeSet<&PathBuf> = deps.iter().flatten().collect();
+    let digests: HashMap<&PathBuf, String> = all_dirs
+        .into_par_iter()
+        .map(|d| (d, fs_::digest(d).unwrap_or_default()))
+        .collect();
+    // Resolution depends on manifests only (plus lock, configs, toolchain, target, env).
+    let tree_keys: Vec<String> = jobs
+        .iter()
+        .zip(&deps)
+        .map(|(j, ds)| {
+            let mut parts = vec![
+                NS_FEATURES.as_bytes().to_vec(),
+                common.as_bytes().to_vec(),
+                // The whole lock keys the RESOLUTION (cheap to redo). The result is keyed
+                // by the resolution instead, which names the exact version of every
+                // package in this crate's closure: an unrelated lock entry changing (a
+                // crate added anywhere) must not invalidate every crate in the fleet.
+                lock_bytes.clone(),
+                j.manifest.replace(&here, "<root>").into_bytes(),
+            ];
+            for d in ds {
+                parts.push(fs_::portable(root, d).into_bytes());
+                parts.push(std::fs::read(d.join("Cargo.toml")).unwrap_or_default());
             }
-            None => misses.push(j),
+            sha_hex(&parts.iter().map(Vec::as_slice).collect::<Vec<_>>())
+        })
+        .collect();
+    let key_of = |j: &RustJob, ds: &[PathBuf], tree: &Value| -> String {
+        let mut parts: Vec<Vec<u8>> = vec![
+            NS_RESULT.as_bytes().to_vec(),
+            common.as_bytes().to_vec(),
+            tree.to_string().into_bytes(),
+            j.probe.as_bytes().to_vec(),
+        ];
+        for d in ds {
+            parts.push(fs_::portable(root, d).into_bytes());
+            parts.push(digests[d].clone().into_bytes());
+        }
+        sha_hex(&parts.iter().map(Vec::as_slice).collect::<Vec<_>>())
+    };
+    let mut trees: Vec<Value> = tree_keys
+        .par_iter()
+        .map(|k| {
+            share
+                .then(|| fs_::get(store, NS_FEATURES, k, root))
+                .flatten()
+                .unwrap_or(Value::Null)
+        })
+        .collect();
+    let mut done: HashMap<usize, (RustJob, Diags)> = HashMap::new();
+    let mut hits: Vec<Option<Diags>> = vec![None; jobs.len()];
+    let lookup = |j: &RustJob| -> Option<Diags> {
+        share
+            .then(|| fs_::get(store, NS_RESULT, &j.key, root))
+            .flatten()
+            .and_then(|v| diags_from_json(&v, root))
+    };
+    for i in 0..jobs.len() {
+        if !trees[i].is_null() {
+            jobs[i].key = key_of(&jobs[i], &deps[i], &trees[i]);
+            hits[i] = lookup(&jobs[i]);
         }
     }
-    if !misses.is_empty() {
+    let need: Vec<usize> = (0..jobs.len()).filter(|&i| hits[i].is_none()).collect();
+    if need.is_empty() {
+        RUST_HITS.fetch_add(jobs.len(), Ordering::Relaxed);
+    } else {
+        let refs: Vec<&RustJob> = need.iter().map(|&i| &jobs[i]).collect();
+        let ws = build_ws(root, &base, units, &refs)?;
+        let resolved: Vec<(usize, Value)> = need
+            .par_iter()
+            .filter(|&&i| trees[i].is_null())
+            .map(|&i| {
+                (
+                    i,
+                    resolve_features(&ws, &base, root, &jobs[i].name, triple(arch)),
+                )
+            })
+            .collect();
+        for (i, t) in resolved {
+            if share {
+                let _ = fs_::put(
+                    store,
+                    NS_FEATURES,
+                    &tree_keys[i],
+                    &Default::default(),
+                    t.clone(),
+                );
+            }
+            jobs[i].key = key_of(&jobs[i], &deps[i], &t);
+            trees[i] = t;
+            hits[i] = lookup(&jobs[i]);
+        }
+        let misses: Vec<usize> = need.into_iter().filter(|&i| hits[i].is_none()).collect();
         RUST_MISSES.fetch_add(misses.len(), Ordering::Relaxed);
-        let refs: Vec<&RustJob> = misses.iter().collect();
-        let diags = cargo_probe(root, arch, units, &refs)?;
-        for (j, d) in misses.into_iter().zip(diags) {
-            if cache_on {
-                let entry = cache_entry(root, &j.key);
-                if let Some(parent) = entry.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                    let tmp = parent.join(format!(".{}.{}.tmp", j.key, std::process::id()));
-                    if std::fs::write(&tmp, diags_to_json(&d).to_string()).is_ok() {
-                        let _ = std::fs::rename(&tmp, &entry);
+        if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
+            let names: Vec<&str> = misses
+                .iter()
+                .map(|&i| units[jobs[i].unit].krate.as_str())
+                .collect();
+            eprintln!(
+                "TIMING\tscan_struct_vs_clang:{arch}:misses={}\t0",
+                names.join(",")
+            );
+        }
+        RUST_HITS.fetch_add(jobs.len() - misses.len(), Ordering::Relaxed);
+        let mut results: Vec<(usize, Diags)> = Vec::new();
+        for group in feature_groups(&misses, &trees) {
+            let refs: Vec<&RustJob> = group.iter().map(|&i| &jobs[i]).collect();
+            let (diags, scripts) = cargo_check(root, arch, &base, &ws, units, &refs)?;
+            for (&i, d) in group.iter().zip(diags) {
+                if share {
+                    let closure = closure(&trees[i]);
+                    let mut found = fs_::Discovered::default();
+                    let mut ran: BTreeSet<&str> = BTreeSet::new();
+                    for s in scripts.iter().filter(|s| closure.contains(&s.pkg)) {
+                        ran.insert(&s.pkg);
+                        for f in &s.files {
+                            found.add_file(root, f);
+                        }
+                        for e in &s.env {
+                            found.add_env(e);
+                        }
+                    }
+                    // A build script that did not run (its package failed first) declared
+                    // nothing we could record: keep that result local to this run.
+                    let complete = closure
+                        .iter()
+                        .all(|p| ran.contains(p.as_str()) || !has_build_script(root, units, p));
+                    if complete && trees[i].get("tree").is_some() {
+                        let _ = fs_::put(
+                            store,
+                            NS_RESULT,
+                            &jobs[i].key,
+                            &found,
+                            diags_to_json(&d, root),
+                        );
                     }
                 }
+                results.push((i, d));
             }
-            done.insert(j.unit, (j, d));
         }
+        for (i, d) in results {
+            hits[i] = Some(d);
+        }
+    }
+    drop(lock);
+    for (j, d) in jobs.into_iter().zip(hits) {
+        let d = d.expect("every job is a hit or was checked");
+        done.insert(j.unit, (j, d));
     }
     Ok(done)
 }
@@ -1336,7 +1806,10 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
     timing("c_side", t2);
     let t3 = std::time::Instant::now();
     let memo_deps = Mutex::new(HashMap::new());
-    let memo_stamp = Mutex::new(HashMap::new());
+    // VIBEOS_BINARY_CACHE=0 was this rule's switch before the store was shared; both work.
+    let store = (crate::facts_store::enabled()
+        && std::env::var("VIBEOS_BINARY_CACHE").map_or(true, |v| v != "0"))
+    .then(|| crate::facts_store::dir(root));
     // One arch at a time: three concurrent `cargo check`s at the default `-j` (every core)
     // held ~30 GiB of rustc at once and wedged the host-jobs broker, which reserves a lint
     // by its learned peak. `cargo_jobs` keeps each run inside the lint's own grant.
@@ -1344,7 +1817,7 @@ fn run(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<String>, String> {
         .arches
         .iter()
         .map(|&arch| {
-            rust_side(root, arch, &units, &cs, (&memo_deps, &memo_stamp)).map(|r| (arch, r))
+            rust_side(root, arch, &units, &cs, &memo_deps, store.as_deref()).map(|r| (arch, r))
         })
         .collect::<Result<Vec<_>, String>>()?;
     timing("rust_side", t3);
@@ -1974,5 +2447,230 @@ local = { path = "vendored/local" }
         let with_lib = "[package]\nname = \"x-rust\"\n[lib]\ncrate-type = [\"rlib\"]\n";
         assert!(mirror_manifest(with_lib, Path::new("/r/x"))
             .contains("[lib]\nname = \"x_rust\"\ncrate-type"));
+    }
+
+    #[test]
+    fn build_key_follows_cargo() {
+        let m = |t: &str| manifest_build_script(t);
+        assert_eq!(m("[package]\nname = \"x\"\nbuild = false\n"), Some(false));
+        assert_eq!(m("[package]\nbuild = \"gen.rs\"\n"), Some(true));
+        assert_eq!(
+            m("[package]\nname = \"x\"\n[build-dependencies]\ncc = \"1\"\n"),
+            None
+        );
+        assert_eq!(
+            m("[package]\nbuild-target = 1\n[lib]\nbuild = false\n"),
+            None
+        );
+    }
+
+    /// Two lanes holding the same bytes share the Rust-side result; a changed byte, a
+    /// feature flip, a build script's declared env var and its declared file each re-check;
+    /// and a member batched with another that enables a feature of a shared dependency still
+    /// gets its standalone result. Real cargo, a two-crate tree.
+    #[test]
+    fn rust_side_shares_by_content_and_rekeys_on_everything_cargo_reads() {
+        const KNOB_ENV: &str = "VIBEOS_TEST_STRUCT_VS_CLANG_KNOB";
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let t = std::env::temp_dir().join(format!("svc-share-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let store = t.join("store");
+        let lane = |name: &str| -> PathBuf {
+            let root = t.join(name);
+            let w = |rel: &str, text: &str| {
+                let p = root.join(rel);
+                std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+                std::fs::write(p, text).unwrap();
+            };
+            w(
+                "rust-toolchain.toml",
+                &std::fs::read_to_string(repo.join("rust-toolchain.toml")).unwrap(),
+            );
+            w("sdk/lib/rust/Cargo.lock", "version = 4\n");
+            w("sdk/lib/rust/shared.h", "one\n");
+            w(
+                "sdk/lib/rust/knob/Cargo.toml",
+                "[package]\nname = \"knob\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[features]\nwide = []\n",
+            );
+            w(
+                "sdk/lib/rust/knob/build.rs",
+                &format!(
+                    "fn main() {{\n    println!(\"cargo:rerun-if-changed=../shared.h\");\n    println!(\"cargo:rerun-if-env-changed={KNOB_ENV}\");\n    if std::env::var_os(\"{KNOB_ENV}\").is_some() {{ println!(\"cargo:rustc-cfg=knob_env\"); }}\n}}\n"
+                ),
+            );
+            w(
+                "sdk/lib/rust/knob/src/lib.rs",
+                "#[cfg(feature = \"wide\")]\npub type Word = u64;\n#[cfg(not(feature = \"wide\"))]\npub type Word = u32;\n#[cfg(knob_env)]\npub type Pad = [u8; 8];\n#[cfg(not(knob_env))]\npub type Pad = [u8; 0];\n",
+            );
+            for (krate, feats) in [("a-rust", ""), ("b-rust", ", features = [\"wide\"]")] {
+                w(
+                    &format!("sdk/lib/rust/{krate}/Cargo.toml"),
+                    &format!("[package]\nname = \"{krate}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\nknob = {{ path = \"../knob\"{feats} }}\n"),
+                );
+                w(
+                    &format!("sdk/lib/rust/{krate}/src/lib.rs"),
+                    "#[repr(C)]\npub struct S {\n    pub a: knob::Word,\n    pub b: u32,\n    pub p: knob::Pad,\n}\n",
+                );
+            }
+            root
+        };
+        let units = |root: &Path, which: &[&str]| -> Vec<CrateUnit> {
+            which
+                .iter()
+                .map(|k| CrateUnit {
+                    krate: (*k).into(),
+                    dir: root.join("sdk/lib/rust").join(k),
+                    sites: vec![Site {
+                        file: PathBuf::from(format!("sdk/lib/rust/{k}/src/lib.rs")),
+                        s: HandStruct {
+                            name: "S".into(),
+                            union: false,
+                            line: 2,
+                            fields: vec!["a".into(), "b".into(), "p".into()],
+                            arches: None,
+                            cfg_unknown: false,
+                            skip: None,
+                        },
+                    }],
+                    tus: vec![],
+                    unicode: false,
+                })
+                .collect()
+        };
+        // What C says: a u32, a u32 and nothing: 8 bytes, offsets 0, 4, 8.
+        let c_side = |n: usize| -> Vec<CSide> {
+            (0..n)
+                .map(|_| {
+                    let mut c = CSide::default();
+                    c.got.entry(0).or_default().insert(
+                        "amd64",
+                        (
+                            CLayout {
+                                form: "S".into(),
+                                size: 8,
+                                offsets: vec![Ok(0), Ok(4), Ok(8)],
+                                cxx_abi: false,
+                            },
+                            PathBuf::new(),
+                        ),
+                    );
+                    c
+                })
+                .collect()
+        };
+        // (diags per crate, cargo check runs it took)
+        let run = |root: &Path, which: &[&str], store: Option<&Path>| {
+            let u = units(root, which);
+            let before = CARGO_RUNS.load(Ordering::Relaxed);
+            let got = rust_side(
+                root,
+                "amd64",
+                &u,
+                &c_side(u.len()),
+                &Mutex::default(),
+                store,
+            )
+            .unwrap();
+            let mut d: Vec<(String, BTreeMap<(String, usize), String>, Option<String>)> = got
+                .into_values()
+                .map(|(j, d)| (u[j.unit].krate.clone(), d.errors, d.crate_error))
+                .collect();
+            d.sort();
+            (d, CARGO_RUNS.load(Ordering::Relaxed) - before)
+        };
+        let mismatches = |d: &[(String, BTreeMap<(String, usize), String>, Option<String>)],
+                          k: &str| {
+            let (_, errors, crate_error) = d.iter().find(|x| x.0 == k).unwrap();
+            assert_eq!(crate_error, &None, "{k}: {errors:?}");
+            errors.len() - 1 // the sentinel always fails
+        };
+        let both = ["a-rust", "b-rust"];
+        let a = lane("lane-a");
+        let (first, runs) = run(&a, &both, Some(&store));
+        let (alone, _) = run(&a, &["a-rust"], None);
+        assert_eq!(
+            alone[0], first[0],
+            "batched with b, a still gets its standalone result"
+        );
+        assert!(
+            runs >= 2,
+            "a and b disagree on knob's features: two groups, got {runs}"
+        );
+        assert_eq!(mismatches(&first, "a-rust"), 0, "a alone sees a u32 Word");
+        // b's u64 Word: a@0 b@8 p@12, 16 bytes; size, b and p all differ.
+        assert_eq!(
+            mismatches(&first, "b-rust"),
+            3,
+            "b's wide Word moves b, p and the size"
+        );
+
+        let b = lane("lane-b");
+        assert_eq!(
+            run(&b, &both, Some(&store)),
+            (first.clone(), 0),
+            "same bytes, other lane: all hits"
+        );
+
+        // Lock bytes that do not change this closure's resolution (another lane's lock
+        // with a crate added elsewhere) re-resolve features but share the results.
+        std::fs::write(
+            b.join("sdk/lib/rust/Cargo.lock"),
+            "version = 4\n# elsewhere\n",
+        )
+        .unwrap();
+        assert_eq!(
+            run(&b, &both, Some(&store)),
+            (first.clone(), 0),
+            "unrelated lock change: hits"
+        );
+
+        let edit = |rel: &str, from: &str, to: &str| {
+            let p = b.join(rel);
+            let text = std::fs::read_to_string(&p).unwrap();
+            assert!(text.contains(from));
+            std::fs::write(&p, text.replacen(from, to, 1)).unwrap();
+        };
+        edit("sdk/lib/rust/knob/src/lib.rs", "u32;", "[u32; 2];");
+        let (pair, runs) = run(&b, &both, Some(&store));
+        assert!(runs > 0, "a dependency byte re-checks");
+        assert_eq!(mismatches(&pair, "a-rust"), 3, "and sees the new layout");
+        edit("sdk/lib/rust/knob/src/lib.rs", "[u32; 2];", "u32;");
+        assert_eq!(
+            run(&b, &both, Some(&store)).1,
+            0,
+            "restored bytes hit again"
+        );
+
+        edit(
+            "sdk/lib/rust/a-rust/Cargo.toml",
+            "path = \"../knob\"",
+            "path = \"../knob\", features = [\"wide\"]",
+        );
+        let (wide, runs) = run(&b, &both, Some(&store));
+        assert!(runs > 0, "a feature flip re-checks");
+        assert_eq!(mismatches(&wide, "a-rust"), 3, "and sees the wide Word");
+        edit(
+            "sdk/lib/rust/a-rust/Cargo.toml",
+            ", features = [\"wide\"]",
+            "",
+        );
+
+        std::env::set_var(KNOB_ENV, "1");
+        let (padded, runs) = run(&b, &both, Some(&store));
+        std::env::remove_var(KNOB_ENV);
+        assert!(runs > 0, "a build script's env var re-checks");
+        assert_eq!(
+            mismatches(&padded, "a-rust"),
+            1,
+            "and sees the 8-byte pad (size 16)"
+        );
+        assert_eq!(run(&b, &both, Some(&store)).1, 0, "env back: hit");
+
+        std::fs::write(b.join("sdk/lib/rust/shared.h"), "two\n").unwrap();
+        assert!(
+            run(&b, &both, Some(&store)).1 > 0,
+            "a build script's declared file re-checks"
+        );
+        let _ = std::fs::remove_dir_all(&t);
     }
 }

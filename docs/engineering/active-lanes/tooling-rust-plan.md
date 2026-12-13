@@ -8,7 +8,52 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (2026-12-11 night)
+## RESUME HERE (2026-12-13)
+
+Landed 12-12/13 (lint-rs): artifact-watch-identity (360), findings-cache + lint-facts-store +
+diag-fingerprint-guard (362). Accepted, riding 364: `lint-facts-clang` 442aa036c34 (clang
+probes in the fleet-shared facts store, zstd entries).
+
+Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
+
+1. **Admission.** Two lints reserved 23.8 GiB with 5.3 GiB resident; 24 jobs (2 GiB
+   links/compiles) waited at 6/18 slots. The blocking term is `fits`'s
+   `available - headroom - unconsumed`.
+   - Measured 2026-12-13 (whole-tree lint, clang caches warm, under the broker): RSS climbs
+     steadily from 2 to 6 GiB and stays near the top until the end. There is no early peak,
+     so RSS-plus-remaining-peak and phase-aware reservations would reserve about the same.
+     Learned reservations are about peak + 25% (11.9 G vs 5.9-8.0 G tree peaks), not wildly
+     over. The real cost is queue time: whole-tree lints queued 2,212-4,744 s for 227-2,587 s
+     of work, so shortening lints (the clang caches, 364) shrinks the queue directly. Re-measure
+     `queue_ms` after 364 lands.
+   - Fixed: a cargo under a lint ticket (check-tooling's `cargo test`s, check's linter
+     bootstrap; this was the "msvcrt-homebrew cargo build under a lint ticket") took the
+     6 GiB lint floor. Now it takes 2 GiB plus its learned peak, unless a compiler wrapper is
+     set.
+   - Next lever if the queue stays long: the lint's own 6-8 GiB peak.
+2. **Prune** (`trim.rs` / `cli_prune.rs` are this lane's), delete-only, under the host lock:
+   - Lane `sdk/lib/rust/target` growth: iedlls 60G, d3dx9 52G, msvcrt-homebrew 36G vs ~25G
+     fresh; `prune --trim` reached only 6G. Measure which dirs survive the planner and why,
+     then cap deterministically: units unreferenced by the current build's fingerprint
+     graph, plus `incremental/`, with a dry run that names bytes per reason.
+   - `~/vibeos-rust-staging/port/*/target-*`: 239 dirs, 16G. `plan_port_staging` covers
+     them, but all were under the 24h idle window. Use cargo's own liveness instead: a
+     non-blocking flock probe of `target-*/{debug,release}/.cargo-lock`, plus a ~1h floor.
+     Survey the ~60 non-port stems of `~/vibeos-rust-staging` too.
+   - `tools/*/target` (~11G in one worktree): only hand-run cargo writes them
+     (check-tooling uses `.cache/*`, tools/codegen `.cache/vibeos-codegen/target`). Same
+     lock probe plus floor.
+   - `prune --runs` freed 38.5G (9,738 run dirs over 3 days old) and nothing runs it. Fold
+     it into `--trim`, or have trim print a hint above N GB.
+3. **Edge tickets** for cargo cell edges (kind link-edge, cpu_weight 1, small memory; inner
+   rustc tickets inherit the parent's grant), proven by a saturation test.
+4. No-op fast path, if ever: hash the same inputs cargo does, never mtimes. Required tests:
+   a build.rs edit, an env change, a feature flip and a toolchain bump each rebuild.
+
+Owed: a per-lane refs index in the artifact store for `rust_ub_deny` (it reads all 92,565
+fleet refs, ~26 s); the lane-side freshness false-stale.
+
+## Earlier RESUME (2026-12-11 night)
 
 Branches, and where each stood (confirm with `./vibeos-cli land-status --tip <sha>`, not this
 list). All were sent to the integrator and accepted:
