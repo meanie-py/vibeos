@@ -58,10 +58,10 @@ pub unsafe extern "C" fn __cxx_export_1(this: *mut CHString, nSize: i32) { (*thi
 // ?AllocCopy@CHString@@IBEXAAV1@HHH@Z -> _ZNK8CHString9AllocCopyERS_iii: CHString::AllocCopy
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZNK8CHString9AllocCopyERS_iii"]
-pub unsafe extern "thiscall" fn __cxx_export_2(this: *mut CHString, dest: &mut CHString, nCopyLen: i32, nCopyIndex: i32, nExtraLen: i32) { (*this).AllocCopy(dest, nCopyLen, nCopyIndex, nExtraLen) }
+pub unsafe extern "thiscall" fn __cxx_export_2(this: *mut CHString, dest: *mut CHString, nCopyLen: i32, nCopyIndex: i32, nExtraLen: i32) { (*this).AllocCopy(&mut *dest, nCopyLen, nCopyIndex, nExtraLen) }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZNK8CHString9AllocCopyERS_iii"]
-pub unsafe extern "C" fn __cxx_export_2(this: *mut CHString, dest: &mut CHString, nCopyLen: i32, nCopyIndex: i32, nExtraLen: i32) { (*this).AllocCopy(dest, nCopyLen, nCopyIndex, nExtraLen) }
+pub unsafe extern "C" fn __cxx_export_2(this: *mut CHString, dest: *mut CHString, nCopyLen: i32, nCopyIndex: i32, nExtraLen: i32) { (*this).AllocCopy(&mut *dest, nCopyLen, nCopyIndex, nExtraLen) }
 // ?AllocSysString@CHString@@QBEPAGXZ -> _ZNK8CHString14AllocSysStringEv: CHString::AllocSysString
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZNK8CHString14AllocSysStringEv"]
@@ -79,10 +79,10 @@ pub unsafe extern "C" fn __cxx_export_4(this: *mut CHString, nSrcLen: i32, lpszS
 // ??0CHString@@QAE@ABV0@@Z -> _ZN8CHStringC1ERKS_: CHString::CHString
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringC1ERKS_"]
-pub unsafe extern "thiscall" fn __cxx_export_5(this: *mut CHString, stringSrc: &CHString) { (*this).__ctor_5(stringSrc) }
+pub unsafe extern "thiscall" fn __cxx_export_5(this: *mut CHString, stringSrc: *const CHString) { (*this).__ctor_5(&*stringSrc) }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringC1ERKS_"]
-pub unsafe extern "C" fn __cxx_export_5(this: *mut CHString, stringSrc: &CHString) { (*this).__ctor_5(stringSrc) }
+pub unsafe extern "C" fn __cxx_export_5(this: *mut CHString, stringSrc: *const CHString) { (*this).__ctor_5(&*stringSrc) }
 // ??0CHString@@QAE@PBD@Z -> _ZN8CHStringC1EPKc: CHString::CHString
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringC1EPKc"]
@@ -198,28 +198,28 @@ pub unsafe extern "C" fn __cxx_export_21(this: *mut CHString, lpszCharSet: CHSTR
 // ?Format@CHString@@QAAXIZZ -> _ZN8CHString6FormatEjz: CHString::Format
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHString6FormatEjz"]
-pub unsafe extern "thiscall" fn __cxx_export_22(this: *mut CHString, nFormatID: UINT) { (*this).Format__0(nFormatID) }
+pub unsafe extern "C" fn __cxx_export_22(this: *mut CHString, nFormatID: UINT) { (*this).Format__0(nFormatID) }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHString6FormatEjz"]
 pub unsafe extern "C" fn __cxx_export_22(this: *mut CHString, nFormatID: UINT) { (*this).Format__0(nFormatID) }
 // ?Format@CHString@@QAAXPBGZZ -> _ZN8CHString6FormatEPKtz: CHString::Format
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHString6FormatEPKtz"]
-pub unsafe extern "thiscall" fn __cxx_export_23(this: *mut CHString, lpszFormat: CHSTRING_LPCWSTR) { (*this).Format__1(lpszFormat) }
+pub unsafe extern "C" fn __cxx_export_23(this: *mut CHString, lpszFormat: CHSTRING_LPCWSTR) { (*this).Format__1(lpszFormat) }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHString6FormatEPKtz"]
 pub unsafe extern "C" fn __cxx_export_23(this: *mut CHString, lpszFormat: CHSTRING_LPCWSTR) { (*this).Format__1(lpszFormat) }
 // ?FormatMessageW@CHString@@QAAXIZZ -> _ZN8CHString14FormatMessageWEjz: CHString::FormatMessageW
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHString14FormatMessageWEjz"]
-pub unsafe extern "thiscall" fn __cxx_export_24(this: *mut CHString, nFormatID: UINT) { (*this).FormatMessageW__0(nFormatID) }
+pub unsafe extern "C" fn __cxx_export_24(this: *mut CHString, nFormatID: UINT) { (*this).FormatMessageW__0(nFormatID) }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHString14FormatMessageWEjz"]
 pub unsafe extern "C" fn __cxx_export_24(this: *mut CHString, nFormatID: UINT) { (*this).FormatMessageW__0(nFormatID) }
 // ?FormatMessageW@CHString@@QAAXPBGZZ -> _ZN8CHString14FormatMessageWEPKtz: CHString::FormatMessageW
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHString14FormatMessageWEPKtz"]
-pub unsafe extern "thiscall" fn __cxx_export_25(this: *mut CHString, lpszFormat: CHSTRING_LPCWSTR) { (*this).FormatMessageW__1(lpszFormat) }
+pub unsafe extern "C" fn __cxx_export_25(this: *mut CHString, lpszFormat: CHSTRING_LPCWSTR) { (*this).FormatMessageW__1(lpszFormat) }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHString14FormatMessageWEPKtz"]
 pub unsafe extern "C" fn __cxx_export_25(this: *mut CHString, lpszFormat: CHSTRING_LPCWSTR) { (*this).FormatMessageW__1(lpszFormat) }
@@ -383,7 +383,7 @@ pub unsafe extern "C" fn __cxx_export_44() {
 // ?Release@CHString@@KGXPAUCHStringData@@@Z -> _ZN8CHString7ReleaseEP12CHStringData@4: CHString::Release
 #[cfg(target_arch = "x86")]
 #[export_name = "\u{1}__ZN8CHString7ReleaseEP12CHStringData@4"]
-pub unsafe extern "stdcall" fn __cxx_export_45(pData: *mut CHStringData) { CHString::Release__1(pData) }
+pub unsafe extern "system" fn __cxx_export_45(pData: *mut CHStringData) { CHString::Release__1(pData) }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHString7ReleaseEP12CHStringData"]
 pub unsafe extern "C" fn __cxx_export_45(pData: *mut CHStringData) { CHString::Release__1(pData) }
@@ -426,7 +426,7 @@ pub unsafe extern "C" fn __cxx_export_49() {
 // ?SafeStrlen@CHString@@KGHPBG@Z -> _ZN8CHString10SafeStrlenEPKt: CHString::SafeStrlen
 #[cfg(target_arch = "x86")]
 #[export_name = "\u{1}__ZN8CHString10SafeStrlenEPKt@4"]
-pub unsafe extern "stdcall" fn __cxx_export_50(lpsz: CHSTRING_LPCWSTR) -> i32 { CHString::SafeStrlen__0(lpsz) }
+pub unsafe extern "system" fn __cxx_export_50(lpsz: CHSTRING_LPCWSTR) -> i32 { CHString::SafeStrlen__0(lpsz) }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHString10SafeStrlenEPKt"]
 pub unsafe extern "C" fn __cxx_export_50(lpsz: CHSTRING_LPCWSTR) -> i32 { CHString::SafeStrlen__0(lpsz) }
@@ -491,87 +491,87 @@ pub unsafe extern "C" fn __cxx_export_56(this: *mut CHString) { (*this).UnlockBu
 // ??BCHString@@QBEPBGXZ -> _ZNK8CHStringcvPKtEv: CHString::operator const unsigned short *
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZNK8CHStringcvPKtEv"]
-pub unsafe extern "thiscall" fn __cxx_export_57(this: *mut CHString) { (*this).op_to_const_unsigned_short() }
+pub unsafe extern "thiscall" fn __cxx_export_57(this: *mut CHString) -> *const u16 { (*this).op_to_const_unsigned_short() }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZNK8CHStringcvPKtEv"]
-pub unsafe extern "C" fn __cxx_export_57(this: *mut CHString) { (*this).op_to_const_unsigned_short() }
+pub unsafe extern "C" fn __cxx_export_57(this: *mut CHString) -> *const u16 { (*this).op_to_const_unsigned_short() }
 // ??YCHString@@QAEABV0@ABV0@@Z -> _ZN8CHStringpLERKS_: CHString::operator+=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringpLERKS_"]
-pub unsafe extern "thiscall" fn __cxx_export_58(this: *mut CHString, string: &CHString) -> &CHString { (*this).op_add_assign(string) }
+pub unsafe extern "thiscall" fn __cxx_export_58(this: *mut CHString, string: *const CHString) -> *const CHString { (*this).op_add_assign__3(&*string) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringpLERKS_"]
-pub unsafe extern "C" fn __cxx_export_58(this: *mut CHString, string: &CHString) -> &CHString { (*this).op_add_assign(string) }
+pub unsafe extern "C" fn __cxx_export_58(this: *mut CHString, string: *const CHString) -> *const CHString { (*this).op_add_assign__3(&*string) as *const CHString }
 // ??YCHString@@QAEABV0@D@Z -> _ZN8CHStringpLEc: CHString::operator+=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringpLEc"]
-pub unsafe extern "thiscall" fn __cxx_export_59(this: *mut CHString, ch: i8) -> &CHString { (*this).op_add_assign(ch) }
+pub unsafe extern "thiscall" fn __cxx_export_59(this: *mut CHString, ch: i8) -> *const CHString { (*this).op_add_assign__0(ch) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringpLEc"]
-pub unsafe extern "C" fn __cxx_export_59(this: *mut CHString, ch: i8) -> &CHString { (*this).op_add_assign(ch) }
+pub unsafe extern "C" fn __cxx_export_59(this: *mut CHString, ch: i8) -> *const CHString { (*this).op_add_assign__0(ch) as *const CHString }
 // ??YCHString@@QAEABV0@PBG@Z -> _ZN8CHStringpLEPKt: CHString::operator+=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringpLEPKt"]
-pub unsafe extern "thiscall" fn __cxx_export_60(this: *mut CHString, lpsz: CHSTRING_LPCWSTR) -> &CHString { (*this).op_add_assign(lpsz) }
+pub unsafe extern "thiscall" fn __cxx_export_60(this: *mut CHString, lpsz: CHSTRING_LPCWSTR) -> *const CHString { (*this).op_add_assign__2(lpsz) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringpLEPKt"]
-pub unsafe extern "C" fn __cxx_export_60(this: *mut CHString, lpsz: CHSTRING_LPCWSTR) -> &CHString { (*this).op_add_assign(lpsz) }
+pub unsafe extern "C" fn __cxx_export_60(this: *mut CHString, lpsz: CHSTRING_LPCWSTR) -> *const CHString { (*this).op_add_assign__2(lpsz) as *const CHString }
 // ??YCHString@@QAEABV0@G@Z -> _ZN8CHStringpLEt: CHString::operator+=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringpLEt"]
-pub unsafe extern "thiscall" fn __cxx_export_61(this: *mut CHString, ch: CHSTRING_WCHAR) -> &CHString { (*this).op_add_assign(ch) }
+pub unsafe extern "thiscall" fn __cxx_export_61(this: *mut CHString, ch: CHSTRING_WCHAR) -> *const CHString { (*this).op_add_assign__1(ch) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringpLEt"]
-pub unsafe extern "C" fn __cxx_export_61(this: *mut CHString, ch: CHSTRING_WCHAR) -> &CHString { (*this).op_add_assign(ch) }
+pub unsafe extern "C" fn __cxx_export_61(this: *mut CHString, ch: CHSTRING_WCHAR) -> *const CHString { (*this).op_add_assign__1(ch) as *const CHString }
 // ??4CHString@@QAEABV0@PAV0@@Z -> _ZN8CHStringaSEPS_: CHString::operator=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringaSEPS_"]
-pub unsafe extern "thiscall" fn __cxx_export_62(this: *mut CHString, p: *mut CHString) -> &CHString { (*this).op_assign(p) }
+pub unsafe extern "thiscall" fn __cxx_export_62(this: *mut CHString, p: *mut CHString) -> *const CHString { (*this).op_assign__2(p) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringaSEPS_"]
-pub unsafe extern "C" fn __cxx_export_62(this: *mut CHString, p: *mut CHString) -> &CHString { (*this).op_assign(p) }
+pub unsafe extern "C" fn __cxx_export_62(this: *mut CHString, p: *mut CHString) -> *const CHString { (*this).op_assign__2(p) as *const CHString }
 // ??4CHString@@QAEABV0@ABV0@@Z -> _ZN8CHStringaSERKS_: CHString::operator=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringaSERKS_"]
-pub unsafe extern "thiscall" fn __cxx_export_63(this: *mut CHString, stringSrc: &CHString) -> &CHString { (*this).op_assign(stringSrc) }
+pub unsafe extern "thiscall" fn __cxx_export_63(this: *mut CHString, stringSrc: *const CHString) -> *const CHString { (*this).op_assign__5(&*stringSrc) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringaSERKS_"]
-pub unsafe extern "C" fn __cxx_export_63(this: *mut CHString, stringSrc: &CHString) -> &CHString { (*this).op_assign(stringSrc) }
+pub unsafe extern "C" fn __cxx_export_63(this: *mut CHString, stringSrc: *const CHString) -> *const CHString { (*this).op_assign__5(&*stringSrc) as *const CHString }
 // ??4CHString@@QAEABV0@PBD@Z -> _ZN8CHStringaSEPKc: CHString::operator=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringaSEPKc"]
-pub unsafe extern "thiscall" fn __cxx_export_64(this: *mut CHString, lpsz: LPCSTR) -> &CHString { (*this).op_assign(lpsz) }
+pub unsafe extern "thiscall" fn __cxx_export_64(this: *mut CHString, lpsz: LPCSTR) -> *const CHString { (*this).op_assign__3(lpsz) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringaSEPKc"]
-pub unsafe extern "C" fn __cxx_export_64(this: *mut CHString, lpsz: LPCSTR) -> &CHString { (*this).op_assign(lpsz) }
+pub unsafe extern "C" fn __cxx_export_64(this: *mut CHString, lpsz: LPCSTR) -> *const CHString { (*this).op_assign__3(lpsz) as *const CHString }
 // ??4CHString@@QAEABV0@D@Z -> _ZN8CHStringaSEc: CHString::operator=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringaSEc"]
-pub unsafe extern "thiscall" fn __cxx_export_65(this: *mut CHString, ch: i8) -> &CHString { (*this).op_assign(ch) }
+pub unsafe extern "thiscall" fn __cxx_export_65(this: *mut CHString, ch: i8) -> *const CHString { (*this).op_assign__0(ch) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringaSEc"]
-pub unsafe extern "C" fn __cxx_export_65(this: *mut CHString, ch: i8) -> &CHString { (*this).op_assign(ch) }
+pub unsafe extern "C" fn __cxx_export_65(this: *mut CHString, ch: i8) -> *const CHString { (*this).op_assign__0(ch) as *const CHString }
 // ??4CHString@@QAEABV0@PBE@Z -> _ZN8CHStringaSEPKh: CHString::operator=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringaSEPKh"]
-pub unsafe extern "thiscall" fn __cxx_export_66(this: *mut CHString, lpsz: *const u8) -> &CHString { (*this).op_assign(lpsz) }
+pub unsafe extern "thiscall" fn __cxx_export_66(this: *mut CHString, lpsz: *const u8) -> *const CHString { (*this).op_assign__6(lpsz) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringaSEPKh"]
-pub unsafe extern "C" fn __cxx_export_66(this: *mut CHString, lpsz: *const u8) -> &CHString { (*this).op_assign(lpsz) }
+pub unsafe extern "C" fn __cxx_export_66(this: *mut CHString, lpsz: *const u8) -> *const CHString { (*this).op_assign__6(lpsz) as *const CHString }
 // ??4CHString@@QAEABV0@PBG@Z -> _ZN8CHStringaSEPKt: CHString::operator=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringaSEPKt"]
-pub unsafe extern "thiscall" fn __cxx_export_67(this: *mut CHString, lpsz: CHSTRING_LPCWSTR) -> &CHString { (*this).op_assign(lpsz) }
+pub unsafe extern "thiscall" fn __cxx_export_67(this: *mut CHString, lpsz: CHSTRING_LPCWSTR) -> *const CHString { (*this).op_assign__4(lpsz) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringaSEPKt"]
-pub unsafe extern "C" fn __cxx_export_67(this: *mut CHString, lpsz: CHSTRING_LPCWSTR) -> &CHString { (*this).op_assign(lpsz) }
+pub unsafe extern "C" fn __cxx_export_67(this: *mut CHString, lpsz: CHSTRING_LPCWSTR) -> *const CHString { (*this).op_assign__4(lpsz) as *const CHString }
 // ??4CHString@@QAEABV0@G@Z -> _ZN8CHStringaSEt: CHString::operator=
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZN8CHStringaSEt"]
-pub unsafe extern "thiscall" fn __cxx_export_68(this: *mut CHString, ch: CHSTRING_WCHAR) -> &CHString { (*this).op_assign(ch) }
+pub unsafe extern "thiscall" fn __cxx_export_68(this: *mut CHString, ch: CHSTRING_WCHAR) -> *const CHString { (*this).op_assign__1(ch) as *const CHString }
 #[cfg(any(target_arch = "x86_64" , target_arch = "aarch64"))]
 #[export_name = "_ZN8CHStringaSEt"]
-pub unsafe extern "C" fn __cxx_export_68(this: *mut CHString, ch: CHSTRING_WCHAR) -> &CHString { (*this).op_assign(ch) }
+pub unsafe extern "C" fn __cxx_export_68(this: *mut CHString, ch: CHSTRING_WCHAR) -> *const CHString { (*this).op_assign__1(ch) as *const CHString }
 // ??ACHString@@QBEGH@Z -> _ZNK8CHStringixEi: CHString::operator[]
 #[cfg(target_arch = "x86")]
 #[export_name = "_ZNK8CHStringixEi"]
@@ -589,12 +589,12 @@ pub unsafe extern "C" fn __cxx_export_70(this: *mut CHString) { core::ptr::drop_
 // ??H@YG?AVCHString@@GABV0@@Z -> _ZpltRK8CHString: cxx_op_add__0
 #[cfg(target_arch = "x86")]
 #[export_name = "\u{1}__ZpltRK8CHString@8"]
-pub unsafe extern "stdcall" fn __cxx_export_71(__ret: *mut CHString, ch: CHSTRING_WCHAR, string: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__0(ch: CHSTRING_WCHAR, string: &CHString) -> CHString; } cxx_op_add__0(ch, string) }); __ret }
+pub unsafe extern "system" fn __cxx_export_71(__ret: *mut CHString, ch: CHSTRING_WCHAR, string: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__0(ch: CHSTRING_WCHAR, string: &CHString) -> CHString; } cxx_op_add__0(ch, &*string) }); __ret }
 #[cfg(target_arch = "x86_64")]
 #[export_name = "_ZpltRK8CHString"]
-pub unsafe extern "C" fn __cxx_export_71(__ret: *mut CHString, ch: CHSTRING_WCHAR, string: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__0(ch: CHSTRING_WCHAR, string: &CHString) -> CHString; } cxx_op_add__0(ch, string) }); __ret }
+pub unsafe extern "C" fn __cxx_export_71(__ret: *mut CHString, ch: CHSTRING_WCHAR, string: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__0(ch: CHSTRING_WCHAR, string: &CHString) -> CHString; } cxx_op_add__0(ch, &*string) }); __ret }
 #[cfg(target_arch = "aarch64")]
-unsafe extern "C" fn __cxx_export_71__impl(__ret: *mut CHString, ch: CHSTRING_WCHAR, string: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__0(ch: CHSTRING_WCHAR, string: &CHString) -> CHString; } cxx_op_add__0(ch, string) }); __ret }
+unsafe extern "C" fn __cxx_export_71__impl(__ret: *mut CHString, ch: CHSTRING_WCHAR, string: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__0(ch: CHSTRING_WCHAR, string: &CHString) -> CHString; } cxx_op_add__0(ch, &*string) }); __ret }
 #[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
 #[export_name = "_ZpltRK8CHString"]
@@ -604,12 +604,12 @@ pub unsafe extern "C" fn __cxx_export_71() {
 // ??H@YG?AVCHString@@ABV0@G@Z -> _ZplRK8CHStringt: cxx_op_add__1
 #[cfg(target_arch = "x86")]
 #[export_name = "\u{1}__ZplRK8CHStringt@8"]
-pub unsafe extern "stdcall" fn __cxx_export_72(__ret: *mut CHString, string: &CHString, ch: CHSTRING_WCHAR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__1(string: &CHString, ch: CHSTRING_WCHAR) -> CHString; } cxx_op_add__1(string, ch) }); __ret }
+pub unsafe extern "system" fn __cxx_export_72(__ret: *mut CHString, string: *const CHString, ch: CHSTRING_WCHAR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__1(string: &CHString, ch: CHSTRING_WCHAR) -> CHString; } cxx_op_add__1(&*string, ch) }); __ret }
 #[cfg(target_arch = "x86_64")]
 #[export_name = "_ZplRK8CHStringt"]
-pub unsafe extern "C" fn __cxx_export_72(__ret: *mut CHString, string: &CHString, ch: CHSTRING_WCHAR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__1(string: &CHString, ch: CHSTRING_WCHAR) -> CHString; } cxx_op_add__1(string, ch) }); __ret }
+pub unsafe extern "C" fn __cxx_export_72(__ret: *mut CHString, string: *const CHString, ch: CHSTRING_WCHAR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__1(string: &CHString, ch: CHSTRING_WCHAR) -> CHString; } cxx_op_add__1(&*string, ch) }); __ret }
 #[cfg(target_arch = "aarch64")]
-unsafe extern "C" fn __cxx_export_72__impl(__ret: *mut CHString, string: &CHString, ch: CHSTRING_WCHAR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__1(string: &CHString, ch: CHSTRING_WCHAR) -> CHString; } cxx_op_add__1(string, ch) }); __ret }
+unsafe extern "C" fn __cxx_export_72__impl(__ret: *mut CHString, string: *const CHString, ch: CHSTRING_WCHAR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__1(string: &CHString, ch: CHSTRING_WCHAR) -> CHString; } cxx_op_add__1(&*string, ch) }); __ret }
 #[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
 #[export_name = "_ZplRK8CHStringt"]
@@ -619,12 +619,12 @@ pub unsafe extern "C" fn __cxx_export_72() {
 // ??H@YG?AVCHString@@ABV0@PBG@Z -> _ZplRK8CHStringPKt: cxx_op_add__2
 #[cfg(target_arch = "x86")]
 #[export_name = "\u{1}__ZplRK8CHStringPKt@8"]
-pub unsafe extern "stdcall" fn __cxx_export_73(__ret: *mut CHString, string: &CHString, lpsz: CHSTRING_LPCWSTR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__2(string: &CHString, lpsz: CHSTRING_LPCWSTR) -> CHString; } cxx_op_add__2(string, lpsz) }); __ret }
+pub unsafe extern "system" fn __cxx_export_73(__ret: *mut CHString, string: *const CHString, lpsz: CHSTRING_LPCWSTR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__2(string: &CHString, lpsz: CHSTRING_LPCWSTR) -> CHString; } cxx_op_add__2(&*string, lpsz) }); __ret }
 #[cfg(target_arch = "x86_64")]
 #[export_name = "_ZplRK8CHStringPKt"]
-pub unsafe extern "C" fn __cxx_export_73(__ret: *mut CHString, string: &CHString, lpsz: CHSTRING_LPCWSTR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__2(string: &CHString, lpsz: CHSTRING_LPCWSTR) -> CHString; } cxx_op_add__2(string, lpsz) }); __ret }
+pub unsafe extern "C" fn __cxx_export_73(__ret: *mut CHString, string: *const CHString, lpsz: CHSTRING_LPCWSTR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__2(string: &CHString, lpsz: CHSTRING_LPCWSTR) -> CHString; } cxx_op_add__2(&*string, lpsz) }); __ret }
 #[cfg(target_arch = "aarch64")]
-unsafe extern "C" fn __cxx_export_73__impl(__ret: *mut CHString, string: &CHString, lpsz: CHSTRING_LPCWSTR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__2(string: &CHString, lpsz: CHSTRING_LPCWSTR) -> CHString; } cxx_op_add__2(string, lpsz) }); __ret }
+unsafe extern "C" fn __cxx_export_73__impl(__ret: *mut CHString, string: *const CHString, lpsz: CHSTRING_LPCWSTR) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__2(string: &CHString, lpsz: CHSTRING_LPCWSTR) -> CHString; } cxx_op_add__2(&*string, lpsz) }); __ret }
 #[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
 #[export_name = "_ZplRK8CHStringPKt"]
@@ -634,12 +634,12 @@ pub unsafe extern "C" fn __cxx_export_73() {
 // ??H@YG?AVCHString@@PBGABV0@@Z -> _ZplPKtRK8CHString: cxx_op_add__3
 #[cfg(target_arch = "x86")]
 #[export_name = "\u{1}__ZplPKtRK8CHString@8"]
-pub unsafe extern "stdcall" fn __cxx_export_74(__ret: *mut CHString, lpsz: CHSTRING_LPCWSTR, string: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__3(lpsz: CHSTRING_LPCWSTR, string: &CHString) -> CHString; } cxx_op_add__3(lpsz, string) }); __ret }
+pub unsafe extern "system" fn __cxx_export_74(__ret: *mut CHString, lpsz: CHSTRING_LPCWSTR, string: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__3(lpsz: CHSTRING_LPCWSTR, string: &CHString) -> CHString; } cxx_op_add__3(lpsz, &*string) }); __ret }
 #[cfg(target_arch = "x86_64")]
 #[export_name = "_ZplPKtRK8CHString"]
-pub unsafe extern "C" fn __cxx_export_74(__ret: *mut CHString, lpsz: CHSTRING_LPCWSTR, string: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__3(lpsz: CHSTRING_LPCWSTR, string: &CHString) -> CHString; } cxx_op_add__3(lpsz, string) }); __ret }
+pub unsafe extern "C" fn __cxx_export_74(__ret: *mut CHString, lpsz: CHSTRING_LPCWSTR, string: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__3(lpsz: CHSTRING_LPCWSTR, string: &CHString) -> CHString; } cxx_op_add__3(lpsz, &*string) }); __ret }
 #[cfg(target_arch = "aarch64")]
-unsafe extern "C" fn __cxx_export_74__impl(__ret: *mut CHString, lpsz: CHSTRING_LPCWSTR, string: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__3(lpsz: CHSTRING_LPCWSTR, string: &CHString) -> CHString; } cxx_op_add__3(lpsz, string) }); __ret }
+unsafe extern "C" fn __cxx_export_74__impl(__ret: *mut CHString, lpsz: CHSTRING_LPCWSTR, string: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__3(lpsz: CHSTRING_LPCWSTR, string: &CHString) -> CHString; } cxx_op_add__3(lpsz, &*string) }); __ret }
 #[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
 #[export_name = "_ZplPKtRK8CHString"]
@@ -649,12 +649,12 @@ pub unsafe extern "C" fn __cxx_export_74() {
 // ??H@YG?AVCHString@@ABV0@0@Z -> _ZplRK8CHStringS1_: cxx_op_add__4
 #[cfg(target_arch = "x86")]
 #[export_name = "\u{1}__ZplRK8CHStringS1_@8"]
-pub unsafe extern "stdcall" fn __cxx_export_75(__ret: *mut CHString, string1: &CHString, string2: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__4(string1: &CHString, string2: &CHString) -> CHString; } cxx_op_add__4(string1, string2) }); __ret }
+pub unsafe extern "system" fn __cxx_export_75(__ret: *mut CHString, string1: *const CHString, string2: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__4(string1: &CHString, string2: &CHString) -> CHString; } cxx_op_add__4(&*string1, &*string2) }); __ret }
 #[cfg(target_arch = "x86_64")]
 #[export_name = "_ZplRK8CHStringS1_"]
-pub unsafe extern "C" fn __cxx_export_75(__ret: *mut CHString, string1: &CHString, string2: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__4(string1: &CHString, string2: &CHString) -> CHString; } cxx_op_add__4(string1, string2) }); __ret }
+pub unsafe extern "C" fn __cxx_export_75(__ret: *mut CHString, string1: *const CHString, string2: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__4(string1: &CHString, string2: &CHString) -> CHString; } cxx_op_add__4(&*string1, &*string2) }); __ret }
 #[cfg(target_arch = "aarch64")]
-unsafe extern "C" fn __cxx_export_75__impl(__ret: *mut CHString, string1: &CHString, string2: &CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__4(string1: &CHString, string2: &CHString) -> CHString; } cxx_op_add__4(string1, string2) }); __ret }
+unsafe extern "C" fn __cxx_export_75__impl(__ret: *mut CHString, string1: *const CHString, string2: *const CHString) -> *mut CHString { __ret.write({ extern "C" { fn cxx_op_add__4(string1: &CHString, string2: &CHString) -> CHString; } cxx_op_add__4(&*string1, &*string2) }); __ret }
 #[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
 #[export_name = "_ZplRK8CHStringS1_"]

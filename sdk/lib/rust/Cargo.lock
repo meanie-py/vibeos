@@ -3966,6 +3966,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "framedyn-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "freeldr-cargo"
 version = "0.1.0"
 dependencies = [
