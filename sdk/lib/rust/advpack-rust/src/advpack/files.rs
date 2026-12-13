@@ -428,7 +428,7 @@ pub unsafe extern "system" fn DelNodeW(pszFileOrDirName: LPCWSTR, dwFlags: DWORD
     let mut ret: HRESULT = E_FAIL;
 
     if dwFlags & !ADN_DEL_IF_EMPTY != 0 {
-        FIXME!("Flags {:#x} ignored!\n", dwFlags & !ADN_DEL_IF_EMPTY);
+        FIXME!("Flags %#x ignored!\n", dwFlags & !ADN_DEL_IF_EMPTY);
     }
 
     if !pszFileOrDirName.is_null() && *pszFileOrDirName != 0 {

@@ -2568,6 +2568,25 @@ unsafe fn pick(f: *mut fallback) -> bool {
 }
 """
 
+# scan_procaddr_cconv. Seeded from udmihelp-rust InitializeAPI (2026-12-12): a WINAPI export
+# looked up by name and typed `extern "C"`, so every i386 call left ESP 16 bytes off.
+_PROCADDR_BAD = """\
+unsafe fn init(h: HMODULE) {
+    pGetSystemFirmwareTable = core::mem::transmute::<
+        FARPROC,
+        Option<unsafe extern "C" fn(DWORD, DWORD, PVOID, DWORD) -> UINT>,
+    >(GetProcAddress(h, b"GetSystemFirmwareTable\\0".as_ptr() as LPCSTR));
+}
+"""
+_PROCADDR_GOOD = """\
+unsafe fn init(h: HMODULE) {
+    pGetSystemFirmwareTable = core::mem::transmute::<
+        FARPROC,
+        Option<unsafe extern "system" fn(DWORD, DWORD, PVOID, DWORD) -> UINT>,
+    >(GetProcAddress(h, b"GetSystemFirmwareTable\\0".as_ptr() as LPCSTR));
+}
+"""
+
 # scan_byteptr_stride. Seeded from oleaut32 IRecordInfoImpl_RecordCopy (2026-10-04): the C's
 # `((BYTE*)src_rec) + offset` translated through `*mut PBYTE`, an 8x stride.
 _BYTEPTR_BAD = """\
@@ -3819,6 +3838,12 @@ CONTROLS: list[Control] = [
         script="tools/vibeos-lint/src/rules/marker_width.rs",
         bad={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_BAD},
         good={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_GOOD},
+    ),
+    Control(
+        name="scan_procaddr_cconv",
+        script="tools/vibeos-lint/src/rules/procaddr_cconv.rs",
+        bad={"sdk/lib/rust/x-rust/src/init.rs": _PROCADDR_BAD},
+        good={"sdk/lib/rust/x-rust/src/init.rs": _PROCADDR_GOOD},
     ),
     Control(
         name="scan_undeclared_cfg",

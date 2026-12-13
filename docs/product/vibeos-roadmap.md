@@ -760,30 +760,57 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
   (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
   the cache file never writes.
-- **Idle stealing exposes use-after-frees in the socket/IO close path (OPEN, smp-bringup;
-  found 2026-12-10, A/B 2026-12-12).** `usb-starve` (KiIdleSchedule: an idle CPU takes
-  threads stranded on a busy peer's ready queue) bounced from batch 334 on i386 conformance
-  (gate `20261210-171212-RIVGpb`, 3/3 bugchecks). The A/B below is i386 conformance
-  `--smp 2`, 3 rounds per arm, master `ebf6d31716f`:
-  - **0x19 P1=3 (BAD_POOL_HEADER).** A small nonpaged block is written after its free. The
-    free-list check catches it at a later free, during process-exit address-space teardown
-    (rmap `RmapListFree`). No fix: 2/3 (`20261212-000503-HAba2S`, `-000929-XXgKSs`). With
-    the NPX-after-spin fix: 0/3. The fix: i386 `KiSwapContextEntry` read the new thread's
-    NpxState before spinning on its SwapBusy, and the steal skips SwapBusy threads.
-  - **0x1E in `KiDeliverApc`.** `NtClose` → `IopDeleteFile` (iomgr file.rs:1437) →
-    `ExFreePoolWithTag` → `KeReleaseGuardedMutex` delivers a kernel APC whose memory is
-    freed. It comes right after `[NETSTACK] TDI connect timed out` in TcpIpConnect, a
-    socket file object closing. With the fix: 1/3 (`20261212-004315-1uSq0F`). It was also
-    in the bounce (a1, an AV in iomgr irp.rs:1531 entered from afd). Netstack itself is
-    cleared: worker completion and cancel claim the IRP's token under one lock.
-  Status: idle stealing is ON for amd64/arm64 and OFF for i386 (documented in i386
-  `KiIdleLoop`; i386 retires per x64-primary-plan.md). The 0x1E is shared code that i386
-  timing exposed, so it is OWED as a cross-arch bug. Next: special pool on the file-object
-  and IRP tags, and a farm of the TDI-connect-timeout test at amd64 `--smp 4`. Artifacts:
-  `~/vibeos-rust-staging/usb-starve-i386-20261210/` and `~/vibeos-flake-farm/fails/auto/`.
-  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU
-  until `conformance-smp` (the gate uses 2), so 9 "clean" rounds and a special-pool "no
-  fire" were void.
+- **Idle stealing on i386 loses completion APCs: dead-frame completions (PARKED by
+  decision 2026-12-12, smp-bringup; found 2026-12-10).** `usb-starve` (KiIdleSchedule: an
+  idle CPU takes threads stranded on a busy peer's ready queue) bounced from batch 334 on
+  i386 conformance (gate `20261210-171212-RIVGpb`). It landed in 358 with idle stealing
+  ON for amd64/arm64 and OFF for i386 (documented in i386 `KiIdleLoop`; i386 retires per
+  x64-primary-plan.md).
+  - **What the crashes are.** 0x19 P1=3, 0x1E in `KiDeliverApc`, 0xA in `KiUnwaitThread`
+    at 0x450, and 0x109 are one mechanism. A driver returns a final status, but the
+    completion APC it queued to the caller (IopCompleteRequest) is not delivered before
+    IoCallDriver returns. It runs later, at an unrelated guarded-mutex release
+    (`ExFreePoolWithTag` → `KeReleaseGuardedMutex` → `KiDeliverApc` →
+    `IopCompleteRequest` → `KeSetEvent`). There it sets a UserEvent in the caller's dead
+    frame (`20261212-123952-PQ7B48`), or writes into a freed or reused block (0x19).
+    Field manual: dead-frame completion.
+  - **Evidence.** i386 conformance `--smp 2`, steal re-enabled (throwaway
+    `uaf-i386-repro`), five ×6 runs, diagnostics from `apc-uaf`. `[IO-STRANDED]` (own
+    completion APC still pending after a final status) shows in EVERY crashing round, 1-16
+    reports each. Steal off, it shows 0 times. So does amd64 `--smp 4` ×10 with
+    `SPECIALPOOL=Irp` (`20261212-065928-JZkSWY`), and arm64 `--smp 2` ×3 with steal on
+    (`20261212-142013-6hHyrz`). All 80 stranded APCs were LOCAL inserts on cpu 0 into their
+    own Running thread, with `HalRequestSoftwareInterrupt(APC_LEVEL)` issued. At report
+    time: soft IRQL 0, lazy TPR latch 0, IF=1, the thread unchanged across the call, and
+    KernelApcPending still 1. So no KiDeliverApc ran: the APC self-IPI on cpu 0 (the BSP,
+    which takes the device interrupts) was consumed or lost.
+  - **Checked and faithful to the C:** KiSwapContextExit's APC re-check; every
+    KiSwapContext caller; KiSetThreadSwapBusy at every C site; the steal (locks,
+    NextProcessor); HalpApcInterruptHandler; HalBeginSystemInterrupt's lazy re-queue;
+    ApicRequestSelfInterrupt (DSH_Self); KiDeliverApc. Also fixed on the way: i386
+    `KiSwapContextEntry` read NpxState before the SwapBusy spin, and the steal now skips
+    SwapBusy threads (both in 358).
+  - **Scope.** The self-IPI request (`HalRequestSoftwareInterrupt` →
+    `apic_request_self_interrupt`) is shared by i386 and amd64. The lazy-IRQL path (soft
+    IRQL in `Pcr->Irql`, TPR latched in `Pcr->IRR`, HalBeginSystemInterrupt's re-queue)
+    is i386-only; amd64 keeps IRQL in CR8 and delivers APCs through its own apictrap.S
+    path. arm64's HAL is separate (GIC). So: not reproduced on amd64 `--smp 4` ×10 or arm64
+    `--smp 2` ×3 with steal on. This is not the shared iomgr/ob close path the first triage
+    suspected.
+  - **Next suspect (resume point).** An interrupt on cpu 0 arriving between the APC
+    self-IPI request and its delivery, where the lazy-IRQL spurious path
+    (`HalBeginSystemInterrupt` returning FALSE: EOI, then re-request) or an EOI ordering eats
+    the APC vector. Start from the 0x02000001 data: a local insert with the request issued.
+  - **Tools this left** (`apc-uaf`): `[IO-STRANDED]` with thread/cpu/IF, soft and latched
+    IRQL, and the IRP's IRPTRACE history; `[IO-FREED-QUEUED]` (IoFreeIrp with the APC still
+    queued); `[THREAD-IDENTITY]` across IofCallDriver (IRPTRACE armed); IRPTRACE records the
+    CPU; `SPECIALPOOL=Irp` reaches lookaside IRPs. Under `SPECIALPOOL=Irp` kmtest IoIrp
+    drops 22 → 19 by design (it checks the lookaside allocation flags). Do not put a
+    breadcrumb in `KAPC.SpareLong0`: it is `KTHREAD.KernelTime` through the
+    SuspendApc/SchedulerApc unions.
+  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU until
+  `conformance-smp` (356), so the first 9 "clean" rounds and a special-pool "no fire" were
+  void.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -873,16 +900,52 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
-  - **Pi 5 (arm64, 1920x1080):** the desktop icon labels are clipped at the screen's left edge
-    ("My Compu…", "Interr Brows…"); the same icons on i386 at 1280x800 are not.
-  - **i386 only:** timedate.cpl's analog clock draws as a few horizontal lines (amd64 draws the
-    face); dxdiag's System page leaves manufacturer, model, BIOS, processor, memory, page file
-    and ReactX version blank (amd64 fills them).
-  - **amd64:** dxdiag's page file reads "21 MB used, 17592186044362 MB available", a value just
-    under 2^44, so an unsigned underflow or sign mix-up somewhere in that computation.
-  - **Both x86 arches:** My Computer draws both drives (C: and X:) with a red-X
-    (disconnected) overlay.
-  - **Both x86 arches:** dxdiag names the machine "COMPUTERNAME", the literal placeholder.
+  - **Not a bug: the Pi 5 "clipped" icon labels.** In that capture Notepad's window starts at
+    x=45 and covers the right half of each label; at 1280x800 amd64 they render whole.
+  - **FIXED 2026-12-12: My Computer drew as a blank page on every arch.** vibeos's winlogon
+    starts the shell alongside the live CD's syssetup, so the desktop resolved My Computer before
+    RegistrationPhase2 wrote shell32's `CLSID\{20D04FE0-…}\DefaultIcon`, cached the blank-page
+    fallback and kept it. shellprobe (`tools/payloads/shellprobe`) showed both lookups (HKCU
+    override, HKCR) failing 41 s after logon and resolving to `SHELL32.dll,-16` after
+    registration. syssetup now sends `SHChangeNotify(SHCNE_ASSOCCHANGED)` when it finishes with a
+    shell already up, and the desktop redraws with the computer icon
+    (`20261212-132540-Eqv0GW-smoke-amd64`).
+  - **i386-kernel-only, dropped: timedate.cpl's analog clock draws as a few horizontal lines.**
+    The same 32-bit applet under amd64 WoW64 draws the full face (shellprobe's 32-bit copy,
+    `20261212-205717-mRFcH3-smoke-amd64`), so it belongs to the retiring kernel, not to 32-bit
+    user mode.
+  - **FIXED 2026-12-12: dxdiag's System page was blank on i386 and 32-bit dxdiag died under
+    WoW64.** One bug: udmihelp-rust called `GetSystemFirmwareTable` (WINAPI) through an
+    `extern "C"` pointer, so on i386 every SMBIOS read left ESP 16 bytes off. The i386 kernel
+    lost the data (blank manufacturer/model/BIOS); WoW64 returned to `eip=0`. Now
+    `extern "system"`, and both fill the page (`20261212-225918-wEKjIR-smoke-i386`,
+    `20261212-233321-AKxfhP-smoke-amd64`). The new lint `scan_procaddr_cconv` found and fixed
+    seven more of these: cmd's `dir`/`mklink`, comctl32's Animate control, msi, dxgi and
+    iphlpapi (field manual, "A `GetProcAddress` result typed `extern "C"`"), and odbccp32 once
+    master's copy arrived.
+  - **FIXED 2026-12-13: 32-bit dxdiag under WoW64 had no memory or page file.** WoW64 passed
+    `ProcessQuotaLimits` and `ProcessVmCounters` straight through at the guest's 32-bit length,
+    which the kernel rejects, so `GlobalMemoryStatusEx` failed in every 32-bit process. wow64
+    now narrows both records; 32-bit dxdiag reads "505MB RAM", "80 MB used, 372 MB available"
+    (`20261213-042315-0wCmKC-smoke-amd64`).
+  - **FIXED 2026-12-12: amd64 dxdiag's page file read "21 MB used, 17592186044362 MB
+    available".** The C computes "available" as `ullTotalPageFile - ullTotalPhys`, which wraps
+    when there is no page file (the commit limit sits just under RAM). It now reports the commit
+    charge as Windows' dxdiag does (`ullAvailPageFile`).
+  - **FIXED 2026-12-12: My Computer drew C: and X: as the red-X "not connected" drive (every
+    arch, not just x86).** shell32-rust's `CDrivesFolder.rs` `GetDriveNumber` cast the pidl
+    itself to `PIDLDATA` instead of `pidl->mkid.abID`, so it read the drive letter from inside
+    the SHITEMID's `cb`, and every drive typed `DRIVE_UNKNOWN` (shell32 icon 54). Its
+    `GetDrivePath` also built `"C\x02"` for `"C:\"`. After the fix C: draws as a hard drive
+    (`20261212-213727-zHOsmq-smoke-amd64`).
+  - **Branding: X: now shows the live CD's own `autorun.inf` icon** (`boot/bootdata/icon.ico`),
+    which is the ReactOS logo. Right behavior, wrong art; it wants a VibeOS icon (there is no
+    VibeOS .ico in the tree yet).
+  - **Branding: the live CD's "Please wait… Installing devices" dialog shows the ReactOS banner**
+    (seen in the 2026-12-12 amd64 captures while syssetup installs devices after logon).
+  - **FIXED 2026-12-12: dxdiag named the machine "COMPUTERNAME".** That was the live CD's
+    registry value itself (`hivesys.inf`, a placeholder setup replaces and the live CD never runs);
+    it is now "VIBEOS".
   - **Not a bug: the taskbar clock shows UTC on every arch.** The live CD's zone is Greenwich
     Standard Time, bias 0 (`boot/bootdata/hivesys.inf`); arm64 reads its RTC as UTC
     (`ExpRealTimeIsUniversal`), and QEMU's x86 CMOS holds UTC. So 21:38 EST shows as 2:38 AM.

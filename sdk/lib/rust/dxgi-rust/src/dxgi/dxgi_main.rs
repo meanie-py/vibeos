@@ -99,7 +99,8 @@ unsafe extern "C" fn register_d3d10core_layers(d3d10core: HMODULE) -> HRESULT {
 
     if dxgi_main.d3d10core.is_null() {
         let mut hr: HRESULT;
-        let mut d3d11core_register_layers: unsafe extern "C" fn() -> HRESULT;
+        // WINAPI in the C: `extern "system"`.
+        let mut d3d11core_register_layers: unsafe extern "system" fn() -> HRESULT;
         let mut mod_0: HMODULE = core::ptr::null_mut();
         let mut ret: BOOL;
 
@@ -115,7 +116,7 @@ unsafe extern "C" fn register_d3d10core_layers(d3d10core: HMODULE) -> HRESULT {
 
         d3d11core_register_layers = core::mem::transmute::<
             *mut core::ffi::c_void,
-            unsafe extern "C" fn() -> HRESULT,
+            unsafe extern "system" fn() -> HRESULT,
         >(core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
             GetProcAddress(mod_0 as HINSTANCE, b"D3D11CoreRegisterLayers\0".as_ptr() as LPCSTR),
         ));

@@ -6703,7 +6703,7 @@ pub unsafe extern "system" fn MsiBeginTransactionW(
     id: *mut MSIHANDLE,
     event: *mut HANDLE,
 ) -> UINT {
-    TRACE!("{}, {:#x}, {:p}, {:p}\n", debugstr_w(name), attrs, id, event);
+    FIXME!("%s, %#lx, %p, %p\n", debugstr_w(name), attrs, id, event);
     *id = 0xdeadbeef as MSIHANDLE;
     *event = 0xdeadbeef as HANDLE;
 

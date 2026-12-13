@@ -128,8 +128,10 @@ static mut error_code: [::core::ffi::c_int; 8] = [0; 8];
 
 static mut error_msg: [*const WCHAR; 8] = [::core::ptr::null::<WCHAR>(); 8];
 
+// The ODBC setup entry points (ConfigDSN[W], ConfigDriver[W]) are WINAPI in the C:
+// `extern "system"`. The translation had `extern "C"`, which leaves ESP off on i386.
 static mut pConfigDSN: Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         HWND,
         WORD,
         *const ::core::ffi::c_char,
@@ -138,7 +140,7 @@ static mut pConfigDSN: Option<
 > = None;
 
 static mut pConfigDSNW: Option<
-    unsafe extern "C" fn(HWND, WORD, *const WCHAR, *const WCHAR) -> BOOL,
+    unsafe extern "system" fn(HWND, WORD, *const WCHAR, *const WCHAR) -> BOOL,
 > = None;
 unsafe extern "C" fn push_error(code: core::ffi::c_int, msg: LPCWSTR) {
     if (num_errors as usize) < (core::mem::size_of::<[core::ffi::c_int; 8]>() / core::mem::size_of::<core::ffi::c_int>()) {
@@ -577,14 +579,14 @@ pub unsafe extern "system" fn SQLConfigDataSourceW(
 
     pConfigDSNW = core::mem::transmute::<
         FARPROC,
-        Option<unsafe extern "C" fn(HWND, WORD, LPCWSTR, LPCWSTR) -> BOOL>,
+        Option<unsafe extern "system" fn(HWND, WORD, LPCWSTR, LPCWSTR) -> BOOL>,
     >(GetProcAddress(mod_0, b"ConfigDSNW\0".as_ptr() as LPCSTR));
     if pConfigDSNW.is_some() {
         ret = (pConfigDSNW.unwrap_unchecked())(hwnd, mapped_request, driver, attributes);
     } else {
         pConfigDSN = core::mem::transmute::<
             FARPROC,
-            Option<unsafe extern "C" fn(HWND, WORD, *const i8, *const i8) -> BOOL>,
+            Option<unsafe extern "system" fn(HWND, WORD, *const i8, *const i8) -> BOOL>,
         >(GetProcAddress(mod_0, b"ConfigDSN\0".as_ptr() as LPCSTR));
         if pConfigDSN.is_some() {
             let attr: LPSTR = SQLInstall_strdup_multiWtoA(attributes);
@@ -654,7 +656,7 @@ pub unsafe extern "system" fn SQLConfigDataSource(
     pConfigDSN = core::mem::transmute::<
         *mut core::ffi::c_void,
         Option<
-            unsafe extern "C" fn(
+            unsafe extern "system" fn(
                 HWND,
                 WORD,
                 *const core::ffi::c_char,
@@ -672,7 +674,7 @@ pub unsafe extern "system" fn SQLConfigDataSource(
     } else {
         pConfigDSNW = core::mem::transmute::<
             *mut core::ffi::c_void,
-            Option<unsafe extern "C" fn(HWND, WORD, *const WCHAR, *const WCHAR) -> BOOL>,
+            Option<unsafe extern "system" fn(HWND, WORD, *const WCHAR, *const WCHAR) -> BOOL>,
         >((GetProcAddress(mod_0 as HINSTANCE, b"ConfigDSNW\0".as_ptr() as LPCSTR)).map_or(core::ptr::null_mut(), |f| f as *mut core::ffi::c_void));
         if pConfigDSNW.is_some() {
             let mut attr: *mut WCHAR = core::ptr::null_mut();
@@ -707,7 +709,7 @@ pub unsafe extern "system" fn SQLConfigDriverW(
     msgout: *mut WORD,
 ) -> BOOL {
     let mut pConfigDriverW: Option<
-        unsafe extern "C" fn(HWND, WORD, *const WCHAR, *const WCHAR, *const WCHAR, WORD, *mut WORD) -> BOOL,
+        unsafe extern "system" fn(HWND, WORD, *const WCHAR, *const WCHAR, *const WCHAR, WORD, *mut WORD) -> BOOL,
     > = None;
     let mut hmod: HMODULE = core::ptr::null_mut();
     let mut funcret: BOOL = (FALSE) as BOOL;
@@ -726,7 +728,7 @@ pub unsafe extern "system" fn SQLConfigDriverW(
     pConfigDriverW = core::mem::transmute::<
         *mut core::ffi::c_void,
         Option<
-            unsafe extern "C" fn(HWND, WORD, *const WCHAR, *const WCHAR, *const WCHAR, WORD, *mut WORD) -> BOOL,
+            unsafe extern "system" fn(HWND, WORD, *const WCHAR, *const WCHAR, *const WCHAR, WORD, *mut WORD) -> BOOL,
         >,
     >(core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
         GetProcAddress(hmod as HINSTANCE, b"ConfigDriverW\0" as *const u8 as LPCSTR),
@@ -763,7 +765,7 @@ pub unsafe extern "system" fn SQLConfigDriver(
     msgout: *mut WORD,
 ) -> BOOL {
     let mut pConfigDriverA: Option<
-        unsafe extern "C" fn(
+        unsafe extern "system" fn(
             HWND,
             WORD,
             *const ::core::ffi::c_char,
@@ -808,7 +810,7 @@ pub unsafe extern "system" fn SQLConfigDriver(
     pConfigDriverA = ::core::mem::transmute::<
         *mut ::core::ffi::c_void,
         Option<
-            unsafe extern "C" fn(
+            unsafe extern "system" fn(
                 HWND,
                 WORD,
                 *const ::core::ffi::c_char,
