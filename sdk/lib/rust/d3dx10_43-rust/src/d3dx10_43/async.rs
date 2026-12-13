@@ -1120,7 +1120,10 @@ pub unsafe extern "system" fn D3DX10CreateThreadPump(
 
     i = 0;
     while i < (*object).thread_count {
-        (*object).threads[i as usize] = CreateThread(
+        // `threads` is the C's flexible `HANDLE threads[1]`, allocated for thread_count by the
+        // FIELD_OFFSET above: index it through the pointer, as thread_pump_Release does, or
+        // every thread past the first panics the bounds check.
+        *(&raw mut (*object).threads as *mut HANDLE).add(i as usize) = CreateThread(
             core::ptr::null_mut(),
             0,
             if i < io_threads { Some(io_thread) } else { Some(proc_thread) },
@@ -1128,7 +1131,7 @@ pub unsafe extern "system" fn D3DX10CreateThreadPump(
             0,
             core::ptr::null_mut(),
         );
-        if (*object).threads[i as usize].is_null() {
+        if (*(&raw mut (*object).threads as *mut HANDLE).add(i as usize)).is_null() {
             ID3DX10ThreadPump_Release(core::ptr::addr_of_mut!((*object).ID3DX10ThreadPump_iface));
             return E_FAIL;
         }
