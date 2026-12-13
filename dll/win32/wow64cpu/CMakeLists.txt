@@ -271,6 +271,16 @@ if(_wow64_guest_ok)
     endif()
 endif()
 
+# spawn32/spawn64 rung 16's DOS/16-bit images (build-hello-compute.sh), beside each guest:
+# the livecd is read-only, so the rung cannot write them. Not PEs, so not closure roots.
+foreach(_vdm vdmdos.com vdmmz.exe vdmne16.exe)
+    set(_vdm_file ${REACTOS_SOURCE_DIR}/build-fex-hello/${_vdm})
+    if(EXISTS ${_vdm_file} AND NOT VIBEOS_WOW64_NO_STAGE)
+        add_cd_file(FILE ${_vdm_file} DESTINATION reactos/syswow64 FOR livecd)
+        add_cd_file(FILE ${_vdm_file} DESTINATION reactos/system32 FOR livecd)
+    endif()
+endforeach()
+
 # hello64.exe — the BTCpu64 M1 guest (docs/engineering/wow64-x64-guest-design.md,
 # Fork B). On arm64 it runs under FEX; HERE it runs natively, and that is the
 # point: the same binary passing on real x86-64 hardware semantics is the oracle

@@ -43,7 +43,7 @@
  *      its system32 path: from the 32-bit build WoW64 redirects that to syswow64, so
  *      it fails with "file not found" unless cmd.exe has an i386 twin there. vdmprobe
  *      found exactly that gap 2026-12-12; every `.bat` and system() call goes this way)
- *  16  a DOS .COM, an MZ-only DOS exe and a 16-bit Windows NE exe (written beside this
+ *  16  a DOS .COM, an MZ-only DOS exe and a 16-bit Windows NE exe (staged beside this
  *      exe) each fail to start
  *      with ERROR_BAD_EXE_FORMAT, as on x64 Windows: no NTVDM is carried (decision
  *      2026-12-12). Before, the VDM path failed them with 2 (native) or 87 (WoW64).
@@ -337,21 +337,15 @@ static int RunForeignChild(const WCHAR *Rel, const WCHAR *Args, DWORD Want)
     return 0;
 }
 
-/* Rung 16's images. Static, so they start zeroed with no memset (this guest has no CRT). */
-static BYTE g_DosCom[] = { 0xB8, 0x07, 0x4C, 0xCD, 0x21 }; /* mov ax,4C07h; int 21h */
-static BYTE g_DosMz[0x40];
-static BYTE g_Ne16[0x100];
-
-/* Write <Name> beside this exe and try to start it. 0 = it failed with ERROR_BAD_EXE_FORMAT.
- * Beside the exe because that directory is the one file32 proves writable: %windir%\TEMP
- * refused with ERROR_ACCESS_DENIED on the livecd (run 20261213-071932-3Y1zKu). */
-static int ExpectBadFormat(const WCHAR *Name, const BYTE *Image, DWORD Size)
+/* Start <Name>, staged beside this exe, and expect ERROR_BAD_EXE_FORMAT. 0 = it was refused so.
+ * Staged, not written: the livecd is read-only (file32 skips its write rung for the same
+ * reason), so the images come from build-hello-compute.sh through wow64cpu's staging. */
+static int ExpectBadFormat(const WCHAR *Name)
 {
     WCHAR path[MAX_PATH];
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
-    HANDLE h;
-    DWORD n, i, err, wrote = 0;
+    DWORD n, i, err;
     BYTE *z = (BYTE *)&si;
 
     n = GetModuleFileNameW(NULL, path, MAX_PATH - 40);
@@ -364,15 +358,10 @@ static int ExpectBadFormat(const WCHAR *Name, const BYTE *Image, DWORD Size)
     for (i = 0; Name[i]; i++)
         path[n++] = Name[i];
     path[n] = 0;
-    h = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h == INVALID_HANDLE_VALUE) {
-        SayHex("[spawn32] rung16 cannot write the image, GetLastError", GetLastError());
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
+        Say("[spawn32] rung16 image not staged beside this exe (build-hello-compute.sh)\n");
         return -1;
     }
-    WriteFile(h, Image, Size, &wrote, NULL);
-    CloseHandle(h);
-    if (wrote != Size)
-        return -1;
 
     for (i = 0; i < sizeof(si); i++)
         z[i] = 0;
@@ -383,11 +372,9 @@ static int ExpectBadFormat(const WCHAR *Name, const BYTE *Image, DWORD Size)
         TerminateProcess(pi.hProcess, 1);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
-        DeleteFileW(path);
         return -1;
     }
     err = GetLastError();
-    DeleteFileW(path);
     if (err != ERROR_BAD_EXE_FORMAT) {
         SayHex("[spawn32] rung16 wrong error (want 193 ERROR_BAD_EXE_FORMAT)", err);
         return -1;
@@ -397,40 +384,8 @@ static int ExpectBadFormat(const WCHAR *Name, const BYTE *Image, DWORD Size)
 
 static int RunNo16Bit(void)
 {
-    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)g_DosMz;
-    DWORD i;
-
-    /* MZ-only DOS exe: a 2-paragraph header, the code right after it. */
-    dos->e_magic = IMAGE_DOS_SIGNATURE;
-    dos->e_cblp = 0x20 + sizeof(g_DosCom);
-    dos->e_cp = 1;
-    dos->e_cparhdr = 2;
-    dos->e_maxalloc = 0xFFFF;
-    dos->e_sp = 0x100;
-    for (i = 0; i < sizeof(g_DosCom); i++)
-        g_DosMz[0x20 + i] = g_DosCom[i];
-    /* NE: the same stub, e_lfanew naming an "NE" header whose ne_exetyp is 2
-     * (Windows) -- the 16-bit Windows case (STATUS_INVALID_IMAGE_WIN_16). */
-    for (i = 0; i < 0x20 + sizeof(g_DosCom); i++)
-        g_Ne16[i] = g_DosMz[i];
-    dos = (IMAGE_DOS_HEADER *)g_Ne16;
-    dos->e_cblp = 0;
-    dos->e_cp = 2;
-    dos->e_lfarlc = 0x40;
-    dos->e_lfanew = 0x80;
-    g_Ne16[0x80] = 'N';
-    g_Ne16[0x81] = 'E';
-    g_Ne16[0x80 + 0x36] = 2;
-
-#ifdef _WIN64
-    if (ExpectBadFormat(L"s64dos.com", g_DosCom, sizeof(g_DosCom)) != 0 ||
-        ExpectBadFormat(L"s64dosmz.exe", g_DosMz, 0x20 + sizeof(g_DosCom)) != 0 ||
-        ExpectBadFormat(L"s64ne16.exe", g_Ne16, sizeof(g_Ne16)) != 0)
-#else
-    if (ExpectBadFormat(L"s32dos.com", g_DosCom, sizeof(g_DosCom)) != 0 ||
-        ExpectBadFormat(L"s32dosmz.exe", g_DosMz, 0x20 + sizeof(g_DosCom)) != 0 ||
-        ExpectBadFormat(L"s32ne16.exe", g_Ne16, sizeof(g_Ne16)) != 0)
-#endif
+    if (ExpectBadFormat(L"vdmdos.com") != 0 || ExpectBadFormat(L"vdmmz.exe") != 0 ||
+        ExpectBadFormat(L"vdmne16.exe") != 0)
         return -1;
     return 0;
 }

@@ -683,6 +683,15 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/spawn32.exe (process-creation guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$SPAWN32" ::/reactos/syswow64/spawn32.exe
+            # rung 16's DOS/16-bit images, beside spawn32 and spawn64 (build-hello-compute.sh).
+            for V in vdmdos.com vdmmz.exe vdmne16.exe; do
+                if [ -f "$PROJECT_DIR/build-fex-hello/$V" ]; then
+                    mcopy -o -i "$RAMDISK_IMG" "$PROJECT_DIR/build-fex-hello/$V" "::/reactos/syswow64/$V"
+                    mcopy -o -i "$RAMDISK_IMG" "$PROJECT_DIR/build-fex-hello/$V" "::/reactos/system32/$V"
+                else
+                    fex_soft "VIBEOS_FEX=1: $V not built - spawn32/spawn64 rung 16 will fail"
+                fi
+            done
         else
             fex_soft "VIBEOS_FEX=1: spawn32.exe not built ($SPAWN32) — that ladder rung will not run"
         fi
