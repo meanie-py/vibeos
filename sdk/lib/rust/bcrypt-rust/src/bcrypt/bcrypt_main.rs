@@ -6419,7 +6419,7 @@ unsafe extern "C" fn import_key_pair(
     {
         status = import_legacy_dsa_key((*alg).id, input, input_len, &raw mut key);
     } else {
-        ERR!("unsupported blob type %s\n", debugstr_w(type_));
+        FIXME!("unsupported blob type %s\n", debugstr_w(type_));
         return STATUS_NOT_SUPPORTED;
     }
 
@@ -7440,7 +7440,7 @@ unsafe extern "C" fn get_hash_from_desc(desc: *const BCryptBufferDesc) -> *const
             } else if wcscmp(str_, (BCRYPT_SHA512_ALGORITHM).as_ptr()) == 0 {
                 alg = get_alg_object(BCRYPT_SHA512_ALG_HANDLE);
             } else {
-                ERR!("hash %s not suported\n", debugstr_w(str_));
+                FIXME!("hash %s not suported\n", debugstr_w(str_));
                 return core::ptr::null();
             }
         } else if (*(*desc).pBuffers.offset(i as isize)).BufferType == KDF_SECRET_PREPEND {

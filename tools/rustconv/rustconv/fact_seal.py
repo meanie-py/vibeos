@@ -731,7 +731,81 @@ def unseal_facts(
         if fact.in_sizeof and fact.kind == "symbol":
             rust = _restore_dropped_sizeof(rust, fact.placeholder)
         rust = rust.replace(fact.placeholder, spelling)
+    cancelled = _self_cancelling(rust, sealed)
+    if cancelled:
+        raise FactSealError(
+            "model put a sealed value where another operand belongs: the restored body "
+            "subtracts a literal from itself (" + ", ".join(cancelled) + "), which the C "
+            "does not -- the operand it replaced is gone"
+        )
+    lost = _dropped_type_sizeofs(rust, sealed)
+    if lost:
+        raise FactSealError(
+            "model dropped a measured size: the C takes sizeof("
+            + "), sizeof(".join(lost)
+            + ") but the Rust never measures that type (size_of::<T>) although it uses it "
+            "-- a sealed value probably took the size's slot"
+        )
     return rust
+
+
+# `(N as T - N)` as a whole argument/operand: constant zero, never what a C body means.
+_SELF_CANCEL_RE = re.compile(
+    r"(?:^|[(,=\[])\s*\(?\s*(?P<n>\d+)(?:[iu](?:8|16|32|64|size))?(?:\s+as\s+[\w:]+)?"
+    r"\s*-\s*(?P=n)(?:[iu](?:8|16|32|64|size))?\b(?!\s*[.*/%\w])"
+)
+
+
+def _self_cancelling(rust: str, sealed: SealedSource) -> list[str]:
+    """`N - N` sites in the restored Rust that the C body does not spell.
+
+    intshcut's PersistFile_Save: C `WriteFile(file, str_header, ARRAY_SIZE(str_header) -
+    TOKEN, ..)` where TOKEN is `1`. Haiku wrote `(TOKEN as usize - 1)` -- the token in
+    ARRAY_SIZE's slot and a literal where the token was. Every token present, once; the
+    multiset is right and the placement is not, so the closed-set check passed and the
+    restored call wrote ZERO bytes for the [InternetShortcut] header, URL= and CRLF.
+    """
+    c = sealed.text
+    for fact in sealed.facts:
+        c = c.replace(fact.placeholder, fact.original)
+    c_cancels = {m.group("n") for m in _SELF_CANCEL_RE.finditer(_code_mask(c))}
+    return sorted(
+        {
+            m.group(0).strip(" (,=[")
+            for m in _SELF_CANCEL_RE.finditer(_code_mask(rust))
+            if m.group("n") not in c_cancels
+        }
+    )
+
+
+_C_TYPE_SIZEOF_RE = re.compile(r"\bsizeof\s*\(\s*(?:struct\s+|union\s+)?([A-Za-z_]\w*)\s*\)")
+
+
+def _dropped_type_sizeofs(rust: str, sealed: SealedSource) -> list[str]:
+    """Types the C measures with `sizeof(T)` that the Rust uses as a type but never measures.
+
+    ieframe's create_ie: C `calloc(TOKEN, sizeof(InternetExplorer))` (TOKEN = `1`). Haiku
+    wrote `calloc(1 as size_t, TOKEN as size_t)` -- a literal in the count slot and the
+    token in the size slot, so `sizeof(InternetExplorer)` vanished and the object was
+    ONE byte. Every token present once, so the closed-set check passed; the out-of-process
+    InternetExplorer server then corrupted its heap on the first COM call. Only a name the
+    Rust spells in a type position counts (`*mut T`, `::<T>`, `: T`), so `sizeof(buf)` the
+    Rust writes as `buf.len()` is not flagged.
+    """
+    c = _code_mask(sealed.text)
+    rs = _code_mask(rust)
+    lost = []
+    for name in sorted({m.group(1) for m in _C_TYPE_SIZEOF_RE.finditer(c)}):
+        if re.search(rf"size_of(?:_val)?\s*(?:::\s*<\s*(?:[\w:]+::)?{name}\b|\()", rs):
+            continue
+        as_type = re.search(
+            rf"(?:\*\s*(?:mut|const)\s+(?:[\w:]+::)?{name}\b|::\s*<\s*(?:[\w:]+::)?{name}\b"
+            rf"|:\s*(?:[\w:]+::)?{name}\b)",
+            rs,
+        )
+        if as_type:
+            lost.append(name)
+    return lost
 
 
 # Text that ends where a measured operand begins: `size_of::<`, `size_of_val(&`, ...

@@ -1,0 +1,33 @@
+# d3d10_1 (dll/directx/wine/d3d10_1 -> d3d10_1-rust). Two exports over one helper that picks
+# an adapter -- the caller's, or one a fresh DXGI factory gives for the driver type -- and
+# hands it to d3d10core, optionally wrapping a swap chain round the device. A real device needs
+# a GPU the VM lacks, so the probe grades every path that ends before d3d10core: argument
+# checks, out-parameter clearing, a caller adapter (a counting fake) whose GetParent fails, the
+# software type without a rasterizer, the reference/NULL types without d3d10ref.dll, and a
+# driver type no branch takes. One probe (probes/d3d10_1.c), staged twice: as d3d10_1_c.exe it
+# loads the pre-flip C (d3d10_1_c.dll, from c_oracle.cmake) beside it, under any other name
+# the system d3d10_1.dll. Both print values only, so the outputs must match.
+module: d3d10_1
+variants:
+  c: '%SystemRoot%\bin\modrun\d3d10_1_c.exe'
+  rust: '%SystemRoot%\bin\modrun\d3d10_1_probe.exe'
+ninja: [d3d10_1_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/d3d10_1-{arch}.exe', dest: bin/modrun/d3d10_1_c.exe}
+  - {src: 'tools/payloads/modrun/probes/d3d10_1-{arch}.exe', dest: bin/modrun/d3d10_1_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/d3d10_1/d3d10_1_c.dll', dest: bin/modrun/d3d10_1_c.dll}
+cases:
+  - id: paths
+    expect:
+      - 'd3d10ref present 0'
+      - 'null device hr=80070057'
+      - 'zero level hr=80070057 device-cleared 1 adapter refs 0'
+      - 'adapter no parent hr=887a0002 device-cleared 1 adapter refs 0'
+      - 'software no rasterizer hr=80004005 device-cleared 1'
+      - 'reference no refrast hr=80004005 device-cleared 1'
+      - 'unknown type hr=80004005 device-cleared 1'
+      - 'sc null device hr=80070057 swapchain-cleared 1'
+      - 'sc adapter no parent hr=887a0002 swapchain-cleared -1 device-cleared 1'
+      - 'final adapter refs 0 GetParent calls 3'
+      - 'probe done'
+    timeout: 180

@@ -2394,6 +2394,27 @@ pub unsafe fn InterlockedDecrement64(addend: *mut i64) -> i64 {
 // `__wine_debug_channel` and `ros_dbg_log` are the consumer's own (port resolve writes the
 // channel storage; the extern comes from tree consensus). extrac32 spelled these and found
 // them defined nowhere. Class values are wine/debug.h's enum: FIXME 0, ERR 1, WARN 2, TRACE 3.
+/// True when a debug-macro format literal is a RUST format (`{}`, `{:p}`, `{:08x}`) and not
+/// the C printf one `ros_dbg_log` actually reads. The model writes these when it reaches for
+/// `format!` instead of the C's string; they compile, and the trace prints the braces
+/// literally while every argument goes unread (ieframe's `bind_to_object` logged
+/// `BindToObject failed: {:08x}` where the C said `%08lx`). `{%ld %ld}` stays C.
+#[doc(hidden)]
+pub const fn __fmt_is_rust_style(fmt: &str) -> bool {
+    let b = fmt.as_bytes();
+    let mut i = 0;
+    while i + 1 < b.len() {
+        if b[i] == b'{' && (b[i + 1] == b'}' || b[i + 1] == b':') {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+const _: () = {
+    ::core::assert!(__fmt_is_rust_style("{:p}, {}.\n") && __fmt_is_rust_style("({})"));
+    ::core::assert!(!__fmt_is_rust_style("(%p)->(%s)\n") && !__fmt_is_rust_style("{%ld %ld}"));
+};
 #[doc(hidden)]
 // C's default argument promotions, for the printf behind __wine_dprintf: a `float` goes to a
 // variadic as `double`, and anything narrower than `int` as `int`. Rust refuses those types at
@@ -2470,45 +2491,18 @@ mod va_promote_tests {
         assert_eq!(t, 5.5);
     }
 }
-/// Whether `fmt` holds a Rust format placeholder (`{}` or `{:...}`), which C printf would
-/// print verbatim. `__wine_dprintf!` refuses such a literal at compile time.
-#[doc(hidden)]
-pub const fn __holds_rust_format(fmt: &str) -> bool {
-    let b = fmt.as_bytes();
-    let mut i = 0;
-    while i + 1 < b.len() {
-        if b[i] == b'{' && (b[i + 1] == b'}' || b[i + 1] == b':') {
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
-#[cfg(test)]
-mod holds_rust_format_tests {
-    #[test]
-    fn rust_placeholders_are_caught_and_c_formats_pass() {
-        assert!(super::__holds_rust_format("iface {:p}, index {}.\n"));
-        assert!(super::__holds_rust_format("{}"));
-        assert!(!super::__holds_rust_format("iface %p, index %u.\n"));
-        // debugstr_guid-style braces around a C spec are not a Rust placeholder.
-        assert!(!super::__holds_rust_format("{%08lx-%04x}\n"));
-    }
-}
 #[macro_export]
 macro_rules! __wine_dprintf {
     // A translation keeps C's format as a Rust string literal (`WARN!("x %lu\n", e)`); the
     // callee is C printf, so it gets the NUL-terminated bytes.
     ($cls:expr, $dbch:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
-        // C printf prints `{:p}` / `{}` literally: a Rust format here is always a bug (153 of
-        // them shipped, `TRACE!("iface {:p}, index {}.\n", ..)`). Refuse it at compile time.
-        // `::core::assert!`: crate preludes shadow `assert!` with a one-argument C ASSERT.
         // A `const _` ITEM, not an inline `const {}` block: `cargo check` never evaluates an
-        // inline const in a non-generic fn (only codegen does), so the block form let evr's
-        // `{:p}` pass every check and fail the arm64 link hours later.
+        // inline const in a non-generic fn (only codegen does), so the block form passed every
+        // check and failed at the cell link (qmgr.rs:122 in batch 363; evr on arm64).
+        // `::core::assert!`: some crate preludes shadow `assert!` with a one-argument C ASSERT.
         const _: () = ::core::assert!(
-            !$crate::__holds_rust_format($fmt),
-            "a wine debug macro takes the C's printf format (%p, %d, %#lx), not a Rust format string"
+            !$crate::__fmt_is_rust_style($fmt),
+            "a Wine debug macro takes a C printf format (%p, %lu), not Rust's brace placeholders"
         );
         $crate::__wine_dprintf!($cls, $dbch,
             concat!($fmt, "\0").as_ptr() as *const core::ffi::c_char $(, $a)*)

@@ -1510,6 +1510,8 @@ members = [
     "mapi32-rust",
     "wintrust-rust",
     "itss-rust",
+    "ieframe-rust",
+    "shdocvw-rust",
     "rsaenh-rust",
     "cryptui-rust",
     "qmgr-rust",
@@ -1529,6 +1531,9 @@ members = [
     "msdmo-rust",
     "d3dx11_43-rust",
     "d3dcompiler_43-rust",
+    "dbgeng-rust",
+    "inseng-rust",
+    "d3d10_1-rust",
 ]
 resolver = "2"
 

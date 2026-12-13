@@ -13,10 +13,13 @@ from live in the docs below; this file holds only the lane's state.
 
 ## RESUME HERE (2026-12-12)
 
-**dxva2 accepted** (`acbd2801423`, integrator batch 356): flipped, modrun green on 3 arches
-(logic PASS; reuse + colors XFAIL by design). Confirm it with `land-status`. Lane spend about
-$3.49 on Haiku. Next: msdmo (~$0.05), then d3dcompiler_43 (reuse cells-fn-d3dcompiler and the
-vibeos-dx `.responses` read_u32 body; never re-buy).
+**dxva2 LANDED** (357, master `e8715d79d2e`). **d3d10_1** flipped ($0.01), modrun paths PASS on
+3 arches, sent to the integrator. Lane spend about $3.50 on Haiku. msdmo, d3dcompiler_43,
+ddrawex, d3dx10_43/d3dx11_43, d3d12 belong to upstream-sync's DX buy: hands off. Always append
+to `~/vibeos-rust-staging/claimed-modules.txt` before any spend.
+**Next: the flipped-drift queue** (`flipped-drift-queue.md`): claimed user32 controls
+listbox.c / edit.c / combo.c (Tier 1). Read each upstream commit against the `.rs`; mark
+mirrored / cosmetic / REAL.
 - **Owed: quartz's prelude `D3DCOLOR_XRGB` predates the sdk_macros cast-context fix.** Its one
   use passes literal zeros, so it compiles today; any call with a BYTE argument fails the
   RELEASE build (arithmetic_overflow). Fix: `rustconv port macros quartz` ($0, SDK lowering),

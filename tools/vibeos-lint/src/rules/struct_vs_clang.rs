@@ -22,7 +22,7 @@
 //!   private types and fields included, `r#type` included. A sentinel line that always fails
 //!   proves the file was compiled for that arch at all.
 //!
-//! Results are cached (clang: the shared probe cache; Rust: fleet-wide in `facts_store`, per
+//! Results are cached fleet-wide in `facts_store` by content (clang: `probe_stderr`; Rust: per
 //! crate and arch, keyed by content: see `rust_side`).
 //! Generic, nested and `#[cfg]`-field types, names with no C record of that name, anonymous
 //! members and bit-fields are LISTED, never failed; a size or offset that differs fails.
