@@ -54,8 +54,27 @@ Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
      `target/`s (batch*-preview up to 2.9G, artifact-* harnesses), some inside evidence stores
      (`artifact-pilot/store/v1/quarantine/...`). Not planned: too mixed to reap by rule; ask
      their owners to delete them, or add per-stem rules if they grow.
-3. **Edge tickets** for cargo cell edges (kind link-edge, cpu_weight 1, small memory; inner
-   rustc tickets inherit the parent's grant), proven by a saturation test.
+3. **Edge tickets** (branch `edge-tickets`). `add_cargo_module` launches cargo through
+   `host-jobs --kind edge` (host-jobs.cmake `VIBEOS_EDGE_LAUNCHER`). One slot, a 2 GiB floor
+   raised by a learned peak; everything under it passes through on its grant
+   (`VIBEOS_HOST_JOB_HELD`), since a cell's cargo runs one step at a time. Off switch:
+   `VIBEOS_EDGE_TICKETS=0`.
+   - Real amd64 build (stale tree, all 702 edges): 0 failures; brokered CPU 4,529 s of the
+     build's 5,395 s (~84%); edge peaks p50 0.24, p99 1.35, max 2.10 GiB (one edge 5% over
+     the floor, no OOM).
+   - A/B, 20 touched build.rs, alternating (2026-12-13, load 20-31 on 24 cores): edges on,
+     wall 303/233 s, ~40 tickets, brokered CPU 115-144 s, edge queue 34-53 s in all. Edges
+     off: wall 226/483 s, ~740 inner tickets, brokered CPU 22-23 s, queue 6 s and 1,721 s
+     (1,669 s of it on link slots). No regression within the noise.
+   - Follow-up: the 2 GiB floor sits far above the p50 edge peak (0.24 GiB). Collect a
+     day of edge rows, then consider letting edges learn below the floor once workers are
+     attributed (`cache_observation`).
+   - **Latent bug, filed here:** a NESTED ticket (a child that strips `VIBEOS_HOST_JOB_HELD`
+     and takes its own, as `test_artifact_dlltool` does) still needs a free CPU slot, while
+     its parent holds one and waits on it. With every slot held by such parents, nothing
+     runs. Proven by mutating the edge saturation test (children with HELD stripped:
+     deadlock at its 60 s budget). Fix: a nested ticket borrows its parent's slot while the
+     parent waits on it (make's jobserver token).
 4. No-op fast path, if ever: hash the same inputs cargo does, never mtimes. Required tests:
    a build.rs edit, an env change, a feature flip and a toolchain bump each rebuild.
 
