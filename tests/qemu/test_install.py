@@ -37,8 +37,9 @@ OptiPlex 9020 bench sits), VIBEOS_INSTALL_DECOY (`none`, the default; `nvme`: a 
 NVMe enumerated ahead of the target, standing in for the board's netboot NVMe -- the CD's
 unattend.inf then gains `DestinationDiskBus = <target bus>`, setup must install onto the target
 by its bus, and the decoy is hashed after each stage), VIBEOS_INSTALL_MEMORY (default 1G) and
-VIBEOS_INSTALL_DISK_SIZE (default 4G). The CD stays on IDE in stage 1: it is the installer's
-medium, not what is under test. Daily-driver plan steps D1-D2
+VIBEOS_INSTALL_DISK_SIZE (default 4G); VIBEOS_INSTALL_CD boots a prepared stage-1 CD instead
+(`tools/optiplex/netboot.sh build-setup`, the board's image). The CD stays on IDE in stage 1:
+it is the installer's medium, not what is under test. Daily-driver plan steps D1-D2
 (docs/engineering/daily-driver-self-hosting-plan.md).
 
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
@@ -99,6 +100,10 @@ _DECOY = os.environ.get("VIBEOS_INSTALL_DECOY", "none")
 _TARGET_BUS = {"ide": "ata", "nvme": "nvme", "usb": "usb"}
 _DECOY_DISK = "decoy.raw"
 _DECOY_CD = "bootcd-bus.iso"
+# A prepared stage-1 CD instead of bootcdregtest.iso: `tools/optiplex/netboot.sh build-setup`'s
+# RAM-disk image, so the exact image staged for the board is what gets rehearsed. It already
+# carries DestinationDiskBus, so --decoy does not remaster it.
+_CD = os.environ.get("VIBEOS_INSTALL_CD", "")
 if _TARGET == "usb":
     # USB mass storage enumerates after the harness's virtio-blk scratch disk, which would
     # then be disk 0, and unattend.inf installs onto disk 0: leave the scratch unattached.
@@ -215,6 +220,8 @@ def _arm_decoy(arch: str, work: Path) -> str:
     decoy = work / _DECOY_DISK
     with decoy.open("wb") as out:
         out.write(os.urandom(64 << 20))
+    if _CD:
+        return _sha256(decoy)
     unattend = work / "unattend.inf"
     subprocess.run(
         [
@@ -286,7 +293,7 @@ def _input_args() -> list[str]:
 
 def _setup_args(self, work_dir: Path) -> list[str]:
     """Stage 1: boot the regtest CD with the blank install disk attached."""
-    cd = self.disk.parent / _DECOY_CD
+    cd = Path(_CD) if _CD else self.disk.parent / _DECOY_CD
     return [
         *self.machine_args,
         "-m",
