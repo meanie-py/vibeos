@@ -1510,6 +1510,8 @@ members = [
     "mapi32-rust",
     "wintrust-rust",
     "itss-rust",
+    "ieframe-rust",
+    "shdocvw-rust",
     "rsaenh-rust",
     "cryptui-rust",
     "qmgr-rust",
@@ -1527,6 +1529,9 @@ members = [
     "browseui-rust",
     "shellfind-rust",
     "shdocvw_sublib-rust",
+    "dbgeng-rust",
+    "inseng-rust",
+    "d3d10_1-rust",
 ]
 resolver = "2"
 

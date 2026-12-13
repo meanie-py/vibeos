@@ -1104,7 +1104,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStateW(package: *mut MSIPACKAGE, szFeatur
     let mut feature: *mut MSIFEATURE = core::ptr::null_mut::<MSIFEATURE>();
     let mut child: *mut MSIFEATURE = core::ptr::null_mut::<MSIFEATURE>();
 
-    TRACE!("{} {}\n", debugstr_w(szFeature as *const WCHAR), iState as ::core::ffi::c_int);
+    TRACE!("%s %i\n", debugstr_w(szFeature as *const WCHAR), iState as ::core::ffi::c_int);
 
     feature = msi_get_loaded_feature(package, szFeature as *const WCHAR);
     if feature.is_null() {

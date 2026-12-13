@@ -1,0 +1,20 @@
+# shellprobe — where the desktop's My Computer icon comes from: each step of shell32's
+# CGuidItemExtractIcon registry lookup (HKCU override, then HKCR) for My Computer and for My
+# Network Places, and the shell's own IExtractIconW answer for both.
+#   tools/payloads/shellprobe/build.sh <arch>
+#   VIBEOS_PAYLOAD=shellprobe ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload shellprobe
+name: shellprobe
+description: trace the desktop My Computer icon lookup (HKCU override, HKCR, IExtractIconW)
+
+build_hint: "tools/payloads/shellprobe/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/shellprobe/shellprobe-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/shellprobe.exe
+
+test:
+  launch_marker: "[SHELLPROBE] done"
+  pass_marker: "[SHELLPROBE] done"
+  launch_drain_secs: 600
