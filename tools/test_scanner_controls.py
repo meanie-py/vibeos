@@ -2780,6 +2780,39 @@ _SILENT_UNIMPLEMENTED_GOOD = """\
 #[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 fn f() { UNIMPLEMENTED!(); }
 """
+_EXPORT_NAME_PREFIX_BAD = """\
+#[export_name = "\\u{1}__ZplRK8CHStringS1_@8"]
+pub unsafe extern "stdcall" fn op_add(a: *const u8, b: *const u8) {}
+"""
+_EXPORT_NAME_PREFIX_GOOD = """\
+extern "C" {
+    #[link_name = "\\u{1}__ZplRK8CHStringS1_@8"]
+    fn op_add_import(a: *const u8, b: *const u8);
+}
+pub unsafe extern "stdcall" fn op_add(a: *const u8, b: *const u8) {}
+core::arch::global_asm!(
+    ".globl \\"__ZplRK8CHStringS1_@8\\"",
+    ".set \\"__ZplRK8CHStringS1_@8\\", _op_add@8",
+);
+"""
+_FOREIGN_ENUM_BAD = """\
+#[repr(C)]
+pub enum KIND { File = 1, Stream = 2 }
+#[no_mangle]
+pub unsafe extern "system" fn Close(k: KIND) -> i32 {
+    match k { KIND::File => 1, _ => 0 }
+}
+"""
+_FOREIGN_ENUM_GOOD = """\
+pub type KIND = i32;
+pub const File: KIND = 1;
+#[no_mangle]
+pub unsafe extern "system" fn Close(k: KIND) -> i32 {
+    match k { File => 1, _ => 0 }
+}
+pub enum Local { A, B }
+fn f(l: Local) {}
+"""
 _OR_PATTERN_BITOR_BAD = """\
 fn f(u: u32) {
     match u {
@@ -3775,6 +3808,20 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"bad.rs": _UNCHECKED_CONST_ASSERT_BAD},
         good={"good.rs": _UNCHECKED_CONST_ASSERT_GOOD},
+    ),
+    Control(
+        name="scan_export_name_prefix",
+        script="tools/scan_export_name_prefix.py",
+        argv=["--lint"],
+        bad={"cpp_exports.rs": _EXPORT_NAME_PREFIX_BAD},
+        good={"cpp_exports.rs": _EXPORT_NAME_PREFIX_GOOD},
+    ),
+    Control(
+        name="scan_foreign_enum",
+        script="tools/scan_foreign_enum.py",
+        argv=["--lint"],
+        bad={"find.rs": _FOREIGN_ENUM_BAD},
+        good={"find.rs": _FOREIGN_ENUM_GOOD},
     ),
     Control(
         name="scan_swallowing_debug_macro",

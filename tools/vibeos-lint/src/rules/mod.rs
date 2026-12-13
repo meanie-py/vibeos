@@ -53,6 +53,8 @@ pub mod swprintf_iso_import;
 pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
+pub mod export_name_prefix;
+pub mod foreign_enum;
 pub mod or_pattern_bitor;
 pub mod silent_unimplemented;
 pub mod unchecked_const_assert;
@@ -855,6 +857,15 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // preludes made it expand to nothing, and nine sites were `unimplemented!()`, which
         // PANICS (usbaudio's unknown-descriptor path, three Cc entry points). Baseline: owed.
         Box::new(silent_unimplemented::SilentUnimplemented),
+        // A Rust enum read from memory Rust does not control (an extern fn's parameter, an
+        // import's result, a #[repr(C)] field, a transmute): an unlisted value is UB and
+        // rustc deletes the default arm. kernel32 FindClose lost ERROR_INVALID_HANDLE
+        // that way (2026-12-13). Baseline-ratcheted.
+        Box::new(foreign_enum::ForeignEnum),
+        // `#[export_name = "\u{1}..."]` compiles at O0 and is dropped from O1 up: framedyn's
+        // seven i386 stdcall exports vanished (2026-12-13). Definitions only; link_name
+        // imports are fine. Gated at zero.
+        Box::new(export_name_prefix::ExportNamePrefix),
         // An inline `const { assert!(..) }` (or an associated `const X: () = assert!`) is
         // evaluated only by codegen, so `cargo check` passed guards that failed at the cell
         // link (win32macros' format guard, batch 363) or never fired at all in a generic fn
