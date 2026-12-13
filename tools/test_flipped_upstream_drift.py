@@ -54,7 +54,9 @@ def test_a_commit_the_rust_cites_as_ported_leaves_the_queue(tmp_path, monkeypatc
     # user32 edit.rs, 2026-12-12: its history cites the Wine 11.11 resync it hand-ported,
     # its text cites 1dc2e6de728; 19b19ec3056 (cited nowhere) really was missing.
     monkeypatch.setattr(f, "REPO", tmp_path)
-    (tmp_path / "edit.rs").write_text("// upstream 1dc2e6de728: past line 32767\nx = 0x1234567890;\n")
+    (tmp_path / "edit.rs").write_text(
+        "// upstream 1dc2e6de728: past line 32767\nx = 0x1234567890;\n"
+    )
     log = "user32-rust edit: port the Wine 11.11 resync (upstream 39fee16a692) by hand\n"
     monkeypatch.setattr(f, "git", lambda *a: log if a[0] == "log" else "")
     claimed = f.cited(["edit.rs"])
