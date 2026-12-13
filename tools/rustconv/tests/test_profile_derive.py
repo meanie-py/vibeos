@@ -2288,6 +2288,38 @@ def test_late_includes_are_file_scope_and_live_only():
     assert undecided == [(10, "#include <maybe.h>")]
 
 
+def test_a_defined_conjunction_settles_a_late_include_and_its_config_define():
+    """schannel_mbedtls.c: its mbedTLS includes sit under
+    `#if defined(SONAME_LIBMBEDTLS) && !defined(HAVE_SECURITY_SECURITY_H) && ...` (one
+    config.h #define, two #undefs), after `#define MBEDTLS_ALLOW_PRIVATE_ACCESS`, which
+    renames every private field the module reads. Both must reach the wrapper."""
+    src = (
+        '#include "config.h"\n'
+        "int x;\n"
+        "#if defined(SONAME_LIBMBEDTLS) && !defined(HAVE_SEC) && !defined SONAME_LIBGNUTLS\n"
+        "#define MBEDTLS_ALLOW_PRIVATE_ACCESS\n"
+        "#define HELPER(x) (x)\n"
+        "#include <mbedtls/ssl.h>\n"
+        "#endif\n"
+        "#if defined(SONAME_LIBMBEDTLS) && defined(UNKNOWN_ONE)\n"
+        "#include <maybe.h>\n"
+        "#endif\n"
+        "#if defined(SONAME_LIBMBEDTLS) && defined(HAVE_SEC)\n"
+        "#include <dead.h>\n"
+        "#endif\n"
+        "#if defined(A) || defined(SONAME_LIBMBEDTLS)\n"
+        "#include <or.h>\n"
+        "#endif\n"
+    )
+    undef = frozenset({"HAVE_SEC", "SONAME_LIBGNUTLS"})
+    defined = frozenset({"SONAME_LIBMBEDTLS", "__REACTOS__"})
+    defines: list[tuple[int, str]] = []
+    live, undecided = late_includes(src, undef, defined, defines)
+    assert live == [(6, "#include <mbedtls/ssl.h>")]
+    assert undecided == [(9, "#include <maybe.h>"), (15, "#include <or.h>")]
+    assert defines == [(4, "#define MBEDTLS_ALLOW_PRIVATE_ACCESS"), (5, "#define HELPER(x) (x)")]
+
+
 def test_a_cpp_cohab_stub_is_a_shim_not_a_translation_unit():
     """A flipped C++ app keeps rust_cohab_stub.cpp; rapps recorded it as a TU."""
     assert is_shim_tu(Path("base/applications/rapps/rust_cohab_stub.cpp"))

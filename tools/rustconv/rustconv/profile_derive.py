@@ -1834,6 +1834,42 @@ _IFDEF_RE = re.compile(r"^\s*#\s*if(n?)def\s+([A-Za-z_]\w*)")
 _IF_DEFINED_RE = re.compile(r"^\s*#\s*if\s+(!?)\s*defined\s*\(?\s*([A-Za-z_]\w*)\s*\)?\s*$")
 
 
+_DEFINED_TERM_RE = re.compile(r"^(!?)\s*defined\s*(?:\(\s*([A-Za-z_]\w*)\s*\)|\s([A-Za-z_]\w*))$")
+
+
+def _defined_conjunction(
+    line: str, known_undefined: frozenset[str], known_defined: frozenset[str]
+) -> bool | None:
+    """`#if defined(A) && !defined(B) && ...`: True/False when decidable, else None.
+
+    schannel_mbedtls.c wraps its whole mbedTLS half, includes and all, in
+    `#if defined(SONAME_LIBMBEDTLS) && !defined(HAVE_SECURITY_SECURITY_H) &&
+    !defined(SONAME_LIBGNUTLS)` -- one config.h #define and two #undefs -- and the island
+    carried none of mbedtls.h's types. Only a pure `&&` chain of `[!]defined` terms: one term
+    known FALSE settles it false whatever the rest are; all known TRUE settles it true.
+    """
+    m = _IF_EXPR_RE.match(line.split("//", 1)[0])
+    if m is None or "||" in m.group(1):
+        return None
+    expr = re.sub(r"/\*.*?\*/", " ", m.group(1)).strip()
+    unknown = False
+    for term in expr.split("&&"):
+        t = _DEFINED_TERM_RE.match(term.strip())
+        if t is None:
+            return None
+        name, negated = t.group(2) or t.group(3), t.group(1) == "!"
+        if name in known_defined:
+            value = True
+        elif name in known_undefined:
+            value = False
+        else:
+            unknown = True
+            continue
+        if value == negated:
+            return False
+    return None if unknown else True
+
+
 def _guard_macro(line: str) -> tuple[str, bool] | None:
     """(macro, wants_defined) for a single-macro `#ifdef`/`#ifndef`/`#if defined(X)`."""
     m = _IFDEF_RE.match(line)
@@ -2053,6 +2089,18 @@ def _audit_dead_bodies(module, repo_root: Path, findings: list) -> None:
 
 
 _CONFIG_UNDEF_RE = re.compile(r"^\s*/\*\s*#\s*undef\s+([A-Za-z_]\w*)\s*\*/\s*$", re.M)
+
+
+@functools.lru_cache(maxsize=4)
+def _wine_config_defines(repo_root: Path) -> frozenset[str]:
+    """Macros wine's config.h DEFINES for this tree (`#define SONAME_LIBMBEDTLS "mbedtls"`):
+    the other half of :func:`_wine_config_undefs`, so a guard on one decides as live."""
+    cfg = repo_root / "sdk" / "include" / "wine" / "config.h"
+    try:
+        text = cfg.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return frozenset()
+    return frozenset(re.findall(r"^#define\s+([A-Za-z_]\w*)", text, re.M))
 
 
 @functools.lru_cache(maxsize=4)
@@ -2536,6 +2584,8 @@ def _step_arms(
             arms.append(guard[1])  # dead when the arm wanted it DEFINED
         elif guard is not None and guard[0] in known_defined:
             arms.append(not guard[1])
+        elif (live := _defined_conjunction(line, known_undefined, known_defined)) is not None:
+            arms.append(not live)
         else:
             arms.append(None)
             return True
@@ -2555,8 +2605,12 @@ def late_includes(
     text: str,
     known_undefined: frozenset[str] = frozenset(),
     known_defined: frozenset[str] = KNOWN_DEFINED,
+    defines_out: list[tuple[int, str]] | None = None,
 ) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     """File-scope ``#include`` lines AFTER the prologue: (live, undecidable), each (lineno, text).
+
+    *defines_out*, if given, collects the decidably-live file-scope ``#define`` lines after the
+    prologue (one line each; a continued define is not collected).
 
     wscript's main.c includes ``<msxml2.h>`` at line 749, under ``#ifdef __REACTOS__``, right
     before the .wsf code that uses it. The prologue mirror stops at the first code line, so
@@ -2593,6 +2647,15 @@ def late_includes(
                 if any(a for a in arms):
                     continue
                 (undecided if None in arms else live).append((i + 1, line.strip()))
+            elif (
+                kind == "define"
+                and defines_out is not None
+                and i >= start
+                and depth == 0
+                and not line.rstrip().endswith("\\")
+                and not any(a is not False for a in arms)
+            ):
+                defines_out.append((i + 1, line.strip()))
             continue
         depth += code.count("{") - code.count("}")
     return live, undecided
@@ -4756,7 +4819,9 @@ def derive(
         Module-local, CRT and base-platform late includes are templates or host fallbacks
         far more often than declarations (scanf.h, versionlie.inl, <unistd.h>)."""
         carried: list[str] = []
-        live, undecided = late_includes(_read(tu), undef, defined)
+        defines: list[tuple[int, str]] = []
+        live, undecided = late_includes(_read(tu), undef, defined, defines)
+        last = 0
         for lineno, line in live:
             m = _INCLUDE_RE.match(line)
             assert m is not None
@@ -4764,6 +4829,7 @@ def derive(
             if Path(name).name.lower() == "initguid.h" or _hdr_regex(name) not in allow_reasons:
                 continue
             carried.append(line)
+            last = lineno
             findings.append(
                 Finding(
                     "info",
@@ -4781,13 +4847,23 @@ def derive(
                     "derive cannot decide; NOT carried into the wrapper -- review",
                 )
             )
-        return carried
+        # An object-like #define the TU makes BEFORE a carried include configures that
+        # header: schannel_mbedtls.c's `#define MBEDTLS_ALLOW_PRIVATE_ACCESS` is what makes
+        # mbedTLS 3.x name a field `cipher` instead of `private_cipher`. Carried ahead of the
+        # includes, in source order; a function-like one is code, not configuration.
+        early = [
+            line
+            for n, line in defines
+            if n < last and not re.match(r"#\s*define\s+\w+\(", line)
+        ]
+        return early + carried if carried else carried
 
     for tu in tus:
         # Defined by EVERY compile of this TU: the global ReactOS definition, the language,
         # and the module's character set (set_module_type ... UNICODE).
         known_defined = frozenset(
             {"__REACTOS__"}
+            | (_wine_config_defines(repo_root) - known_undefined)
             | ({"__cplusplus"} if str(tu).lower().endswith(CPP_SUFFIXES) else set())
             | ({"UNICODE", "_UNICODE"} if module.unicode else set())
         )
