@@ -424,3 +424,20 @@ def test_a_bare_constructor_token_gets_its_sealed_argument_back():
     )
     out = call_seal._collapse_constructor_wrap("f(&R, Some(__RUSTCONV_CALL_0000__));", sealed)
     assert out == "f(&R, __RUSTCONV_CALL_0000__(DeviceMachine::SendAltEnumCommand));"
+
+
+def test_a_function_pointer_return_type_is_not_a_call():
+    # mshtml register_server: `HRESULT (WINAPI *pRegInstall)(...)` sealed HRESULT as a
+    # call, and the model's correct use of the token in both type positions was rejected.
+    source = (
+        "HRESULT f(void)\n{\n    HRESULT (WINAPI *pRegInstall)(HMODULE, LPCSTR);\n"
+        "    BOOL (*cb)(void) = (BOOL (*)(void))Get(1);\n"
+        "    int (*tab[2])(int);\n"
+        "    return pRegInstall(Load(0), 0) + Free(*cb);\n}\n"
+    )
+    sealed = seal_calls(source, {"HRESULT", "BOOL", "Get", "Load", "Free"})
+    assert [c.original for c in sealed.calls] == ["Get", "Load", "Free"]
+    assert "HRESULT (WINAPI *pRegInstall)" in sealed.text
+    assert "(BOOL (*)(void))" in sealed.text
+    # `Free(*cb)` is a call whose argument starts with `*`: still sealed.
+    assert "Free(" not in sealed.text

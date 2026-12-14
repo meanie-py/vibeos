@@ -1462,6 +1462,7 @@ members = [
     "winmm-rust",
     "wininet-rust",
     "urlmon-rust",
+    "avifil32-rust",
     "d3d11-rust",
     "dmusic-rust",
     "strmbase-rust",

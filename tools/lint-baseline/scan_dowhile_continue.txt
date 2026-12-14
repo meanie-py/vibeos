@@ -65,3 +65,4 @@ sdk/lib/rust/win32k-rust/src/freetype.rs: fn IntDeleteRegFontEntries: loop ends 
 sdk/lib/rust/win32k-rust/src/gradient.rs: fn IntEngGradientFillRect: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/win32k-rust/src/ntmouse.rs: fn NtUserGetMouseMovePointsEx: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/win32k-rust/src/window.rs: fn NtUserBuildHwndList: loop ends in a do-while condition that `continue` skips
+sdk/lib/rust/mshtml-rust/src/mshtml/conpoint.rs: fn EnumConnections_Next: `continue` skips the while loop's trailing `fetched` update

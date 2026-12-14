@@ -212,10 +212,10 @@ pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! RGBA_GETALPHA { ($p0:expr $(,)?) => { ($p0 >> 24) }; } // gen:9451b35f14e4
-#[macro_export] macro_rules! RGBA_GETBLUE { ($p0:expr $(,)?) => { ($p0 & 0xff) }; } // gen:c5aa4b49444c
-#[macro_export] macro_rules! RGBA_GETGREEN { ($p0:expr $(,)?) => { (($p0 >> 8) & 0xff) }; } // gen:cfd98090cd58
-#[macro_export] macro_rules! RGBA_GETRED { ($p0:expr $(,)?) => { (($p0 >> 16) & 0xff) }; } // gen:be83e97c726d
+#[macro_export] macro_rules! RGBA_GETALPHA { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_shr($p0, 24i32)) }; } // gen:32221f20f10b
+#[macro_export] macro_rules! RGBA_GETBLUE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xffi32)) }; } // gen:c2651dc40659
+#[macro_export] macro_rules! RGBA_GETGREEN { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 8i32)), 0xffi32)) }; } // gen:6fa033c9c1c5
+#[macro_export] macro_rules! RGBA_GETRED { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 16i32)), 0xffi32)) }; } // gen:28e0631d5178
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
 pub const D3DRMERR_BADALLOC: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((783) as c_uint))) as HRESULT); // gen:5970f92e6ccb

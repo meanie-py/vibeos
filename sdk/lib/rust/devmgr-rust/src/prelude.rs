@@ -388,7 +388,7 @@ pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! INDEXTOOVERLAYMASK { ($p0:expr $(,)?) => { ($p0 << 8) }; } // gen:003eebf20e2d
+#[macro_export] macro_rules! INDEXTOOVERLAYMASK { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_shl($p0, 8i32)) }; } // gen:2b0ec597756f
 #[macro_export] macro_rules! ListView_DeleteAllItems { ($p0:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 9)) as _), ((0) as _), ((0) as _))) as BOOL) }; } // gen:d9cc9460e98a
 #[macro_export] macro_rules! ListView_GetItem { ($p0:expr, $p1:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 75)) as _), ((0) as _), (($p1) as LPARAM))) as BOOL) }; } // gen:c3e93244705d
 #[macro_export] macro_rules! ListView_GetItemCount { ($p0:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 4)) as _), ((0) as _), ((0) as _))) as c_int) }; } // gen:d120d9ae80f8

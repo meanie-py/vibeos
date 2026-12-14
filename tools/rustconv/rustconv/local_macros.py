@@ -456,6 +456,27 @@ def com_vtbl_slot_calls(text: str) -> str:
     return _VTBL_SLOT_CALL.sub(lambda m: f"{m.group(1)}.unwrap_unchecked())(", text)
 
 
+def c_promotion_of(name: str, text: str, c_body: str) -> str:
+    """C's integer promotion in a model-written `macro_rules!` (c_promotion.py).
+
+    The prompt asks for it, but a parameter's type is the caller's, so the model cannot
+    spell it with `as`, and nothing checked: mcicda's FRAME_OF_ADDR (`(a)[1] * CDFRAMES_PERMIN`
+    over a UCHAR[4]) came back as `u8 * c_int`, 140 errors, and a `u8 * u8` body would have
+    compiled and wrapped at 256. Deterministic, applied at render, so a banked reply gets it
+    on replay for $0. An arm the parser cannot read stops the stage, naming the macro."""
+    from .c_promotion import PromotionError, c_body_bitnot, c_result_cast, promote_macro_rules
+
+    try:
+        return promote_macro_rules(
+            text, bitnot=c_body_bitnot(c_body), result_cast=c_result_cast(c_body)
+        )
+    except PromotionError as e:
+        raise PromotionError(
+            f"macro {name}: C integer promotion cannot read the port ({e}); hand-port it "
+            "above the generated block with C's promotions spelled as `as` casts"
+        ) from e
+
+
 def render_items(ported: dict[str, str], macros: dict[str, CMacro]) -> dict[str, str]:
     """Each ported item as it stands in the block, `gen:`-stamped (generated_items.py)."""
     out = {}
@@ -464,6 +485,8 @@ def render_items(ported: dict[str, str], macros: dict[str, CMacro]) -> dict[str,
         text = com_vtbl_slot_calls(
             bindgen_field_names(c_promoted_masks(c_truth_conditions(c_source_location(text))))
         )
+        if m.kind == "macro":
+            text = c_promotion_of(name, text, m.body)
         if m.kind == "fn":
             item = f"// {m.where}: header-inline `{name}`\n#[allow(dead_code)]\n{text}"
         else:

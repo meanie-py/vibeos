@@ -332,12 +332,12 @@ extern "C" {
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! D3DCOLOR_ARGB { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { (((((($p0) as D3DCOLOR & 0xff) << 24) | ((($p1) as D3DCOLOR & 0xff) << 16)) | ((($p2) as D3DCOLOR & 0xff) << 8)) | (($p3) as D3DCOLOR & 0xff)) }; } // hand: C shifts in int and casts the result; 0xff << 24 overflows i32, so widen first
-#[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE1 { ($p0:expr $(,)?) => { (3 << (($p0 * 2) + 16)) }; } // gen:ce999672b588
+#[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE1 { ($p0:expr $(,)?) => { (3 << (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul($p0, 2i32)), 16i32))) }; } // gen:c338a4fae0a5
 #[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE2 { ($p0:expr $(,)?) => { 0 }; } // gen:59136ece8cc0
-#[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE3 { ($p0:expr $(,)?) => { (1 << (($p0 * 2) + 16)) }; } // gen:9aa997510932
-#[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE4 { ($p0:expr $(,)?) => { (2 << (($p0 * 2) + 16)) }; } // gen:7bbd40fea2fd
-#[macro_export] macro_rules! D3DPS_VERSION { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFF0000u32 | ($p0 << 8)) | $p1) }; } // gen:4b6922084b76
-#[macro_export] macro_rules! D3DVS_VERSION { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFE0000u32 | ($p0 << 8)) | $p1) }; } // gen:143c24ebf58c
+#[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE3 { ($p0:expr $(,)?) => { (1 << (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul($p0, 2i32)), 16i32))) }; } // gen:15232fc28a5b
+#[macro_export] macro_rules! D3DFVF_TEXCOORDSIZE4 { ($p0:expr $(,)?) => { (2 << (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_mul($p0, 2i32)), 16i32))) }; } // gen:6588ed41454f
+#[macro_export] macro_rules! D3DPS_VERSION { ($p0:expr, $p1:expr $(,)?) => { (::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_or(0xFFFF0000u32, (::win32macros_rust::c_arith::c_shl($p0, 8i32)))), $p1)) }; } // gen:fa01f477a78c
+#[macro_export] macro_rules! D3DVS_VERSION { ($p0:expr, $p1:expr $(,)?) => { (::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_or(0xFFFE0000u32, (::win32macros_rust::c_arith::c_shl($p0, 8i32)))), $p1)) }; } // gen:c51577154853
 #[macro_export] macro_rules! MAKEFOURCC { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((((((($p0) as BYTE)) as DWORD) | ((((($p1) as BYTE)) as DWORD) << 8)) | ((((($p2) as BYTE)) as DWORD) << 16)) | ((((($p3) as BYTE)) as DWORD) << 24)) }; } // gen:67ca4a0bacc7
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a

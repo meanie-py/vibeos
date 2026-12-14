@@ -625,9 +625,9 @@ pub use crate::d3d8::device::wined3dmapflags_from_d3dmapflags;
 // ==== end cross-TU definitions ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! D3DPS_VERSION { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFF0000u32 | ($p0 << 8)) | $p1) }; } // gen:4b6922084b76
+#[macro_export] macro_rules! D3DPS_VERSION { ($p0:expr, $p1:expr $(,)?) => { (::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_or(0xFFFF0000u32, (::win32macros_rust::c_arith::c_shl($p0, 8i32)))), $p1)) }; } // gen:fa01f477a78c
 #[macro_export] macro_rules! D3DVSD_END { () => { 0xFFFFFFFFu32 }; } // gen:0c04424f48bf
-#[macro_export] macro_rules! D3DVS_VERSION { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFE0000u32 | ($p0 << 8)) | $p1) }; } // gen:143c24ebf58c
+#[macro_export] macro_rules! D3DVS_VERSION { ($p0:expr, $p1:expr $(,)?) => { (::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_or(0xFFFE0000u32, (::win32macros_rust::c_arith::c_shl($p0, 8i32)))), $p1)) }; } // gen:c51577154853
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 pub const D3DERR_DEVICELOST: HRESULT = (((((((1) as c_uint) << 31) | (((0x876) as c_uint) << 16)) | ((2152) as c_uint))) as HRESULT); // gen:186ac49170f0
