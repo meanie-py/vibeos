@@ -4,14 +4,13 @@ use crate::k32_externs::{RtlCopyMemory, RtlZeroMemory, InitializeObjectAttribute
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
-#[derive(PartialEq)]
-pub enum _FIND_DATA_TYPE {
-    FindFile = 1,
-    FindStream = 2,
-}
-pub type FIND_DATA_TYPE = _FIND_DATA_TYPE;
-use _FIND_DATA_TYPE::{FindFile, FindStream};
+// C's enum is an `int`, and so is this. `Type` is read out of a CALLER-SUPPLIED handle
+// (FindClose, FindNextFileW, FindNextStreamW validate it), so it can hold any value: as a
+// Rust enum an out-of-range value is undefined behaviour, and rustc deleted FindClose's
+// `default:` (ERROR_INVALID_HANDLE) as unreachable (scan_bind_all_matches, 2026-12-13).
+pub type FIND_DATA_TYPE = core::ffi::c_int;
+pub const FindFile: FIND_DATA_TYPE = 1;
+pub const FindStream: FIND_DATA_TYPE = 2;
 
 extern "system" {
     fn Basep8BitStringToStaticUnicodeString(String: LPCSTR) -> PUNICODE_STRING;
