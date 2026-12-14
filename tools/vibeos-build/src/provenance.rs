@@ -613,6 +613,12 @@ impl CrateMap {
             ) {
                 return Some(found);
             }
+            // A type library is widl's output, never a crate's: `mshtml.tlb` falling back to
+            // mshtml-rust (the DLL's crate) made every mshtml-rust edit leave it "stale" in a
+            // way no build can clear (the gate's STALE_MEDIA on arm64, 2026-12-14).
+            if ext.eq_ignore_ascii_case("tlb") {
+                return None;
+            }
         }
         self.stem(repo, &stem)
     }
@@ -1971,6 +1977,17 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_type_library_never_maps_to_its_dlls_crate() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let krate = repo.join("sdk/lib/rust/mshtml-rust");
+        fs::create_dir_all(&krate).unwrap();
+        fs::write(krate.join("Cargo.toml"), "[package]\nname = \"mshtml-rust\"\n").unwrap();
+        let map = CrateMap { members: None, linked: None };
+        assert_eq!(map.rel(repo, "dll/win32/mshtml/mshtml.dll"), Some(krate.clone()));
+        assert_eq!(map.rel(repo, "dll/win32/mshtml.tlb/mshtml.tlb"), None);
+    }
     #[test]
     fn glob_matching_preserves_unicode_classes_and_relative_components() {
         assert!(match_component(&glob_tokens("x[0-9]?.rs"), "x3é.rs"));
