@@ -738,9 +738,18 @@ mod tests {
         fs::create_dir_all(root.join("build-amd64")).unwrap();
         let ctx = BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
         let tool = root.join("objdump");
-        use std::os::unix::fs::PermissionsExt;
-        fs::write(&tool, "#!/bin/sh\nprintf x >> \"$1.calls\"\ncat \"$1\"\n").unwrap();
-        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        // A child process writes the script: had this (multithreaded) test process held the
+        // write fd, another test's fork could inherit it until that child's exec, and running
+        // the script in that window fails with ETXTBSY ("Text file busy"). `sh` never forks
+        // while it holds the fd, so nothing else can.
+        let ok = std::process::Command::new("sh")
+            .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+            .arg(&tool)
+            .arg("#!/bin/sh\nprintf x >> \"$1.calls\"\ncat \"$1\"\n")
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "could not write the fixture tool");
         (root, ctx, tool)
     }
     /// A findings memo reruns its computation exactly when something it read changed: an
