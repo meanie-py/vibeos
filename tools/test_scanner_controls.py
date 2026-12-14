@@ -2824,6 +2824,10 @@ pub unsafe extern "system" fn Close(k: KIND) -> i32 {
 }
 pub enum Local { A, B }
 fn f(l: Local) {}
+#[repr(C)]
+pub struct Base {
+    kind: Local, // foreign-enum: rust-only (a Rust-invented tag)
+}
 """
 _OR_PATTERN_BITOR_BAD = """\
 fn f(u: u32) {

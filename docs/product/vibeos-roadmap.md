@@ -724,16 +724,6 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
-- **27 Rust enums at a foreign boundary, baselined in scan_foreign_enum (OWED, found
-  2026-12-13; lint-rs owns the burn-down).** A fieldless Rust enum given a value it does not
-  list is UB, and rustc deletes the default/range check (kernel32 FindClose, conutils,
-  vf, wmi fixed; rtl-except DYNAMIC_FUNCTION_TABLE.Type and pnpmgr ADD_DEV_DRIVER_TYPE
-  converted 2026-12-13). Every remaining value is written by Rust today and every enum has
-  a 0 variant, so none is live UB; each is one foreign writer away from it. Left:
-  i8042prt device-extension states (8 fields), kdbg breakpoint/condition types (14 sites,
-  Rust-to-Rust extern calls), inbv BitBltAligned alignments (2), kernel32 PROFILE.encoding,
-  hal-rust arm64 PdoExtension.child, menuband ToolbarKind, kdb_expr RPN_OP_TYPE. Fix each
-  as the C has it (`i32` + consts) and delete its baseline rows; the ratchet refuses new ones.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and

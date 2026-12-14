@@ -13,11 +13,8 @@ pub type PGET_RUNTIME_FUNCTION_CALLBACK =
 // walks (debuggers, the unwinder), and a Rust enum makes any value it does not list UB for
 // every reader (scan_foreign_enum burn-down).
 type FUNCTION_TABLE_TYPE = i32;
-#[allow(dead_code)]
 const RF_SORTED: FUNCTION_TABLE_TYPE = 0x0;
-#[allow(dead_code)]
 const RF_UNSORTED: FUNCTION_TABLE_TYPE = 0x1;
-#[allow(dead_code)]
 const RF_CALLBACK: FUNCTION_TABLE_TYPE = 0x2;
 #[allow(dead_code)]
 const RF_KERNEL_DYNAMIC: FUNCTION_TABLE_TYPE = 0x3;

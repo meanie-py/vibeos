@@ -2,6 +2,16 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Rust enums at a foreign boundary: scan_foreign_enum's 31 baselined sites (FIXED
+  2026-12-13, lint-rs).** A fieldless Rust enum given a value it does not list is UB, and
+  rustc deletes the default/range check. After kernel32 FindClose, conutils, vf and wmi
+  (enum-foreign), every site was either converted to what the C has (`i32` + consts:
+  rtl-except, pnpmgr, i8042prt x8, kdbg x4 types, inbv x2, kernel32 PROFILE.encoding) or
+  marked a reviewed `// foreign-enum: rust-only` exception (menuband's vtable-substitute
+  `ToolbarKind`, hal arm64's `Child`: Rust-invented tags only Rust writes). Converting put
+  back three defaults the C had and the enum had silently dropped: inbv BitBltAligned's
+  `default: return;` (both axes) and kdbg KdbpEnableBreakPoint's `default: ASSERT(0); return
+  TRUE;`. Baseline now empty; the rule gates at zero.
 - **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
   949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
   `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so

@@ -17,7 +17,9 @@
 //! - `cast`: `transmute` or a raw-pointer cast into the enum.
 //!
 //! Fix: what C has, the integer type plus consts (`pub type E = c_int; pub const A: E =
-//! 1;`), or keep the enum and convert with `TryFrom` and an error path at the boundary.
+//! 1;`), or keep the enum and convert with `TryFrom` and an error path at the boundary. An
+//! enum Rust invented, in a struct no foreign code writes, is marked on the site's line with
+//! `// foreign-enum: rust-only` (reviewed; the rule skips it).
 use crate::twins::{blank_rust, match_brace};
 use crate::{Corpus, Rule};
 use regex::Regex;
@@ -74,7 +76,11 @@ impl Rule for ForeignEnum {
             if visible.is_empty() {
                 continue;
             }
+            let lines: Vec<&str> = file.text.lines().collect();
             for (line, kind, name, what) in sites(&blank, &visible) {
+                if lines.get(line - 1).is_some_and(|l| l.contains(RUST_ONLY)) {
+                    continue;
+                }
                 out.push(format!(
                     "{path}:{line}: [{kind}] enum `{name}` {what}: a value it does not list is \
                      UB and rustc deletes the default/error path; use the C integer type + \
@@ -85,6 +91,11 @@ impl Rule for ForeignEnum {
         Ok(out)
     }
 }
+
+/// A reviewed exception, written on the site's line: an enum Rust invented (no C
+/// counterpart) in a struct only Rust ever writes, such as menuband's vtable-substitute
+/// `ToolbarKind` tag. There the exhaustive `match` is the point, and an integer would lose it.
+pub const RUST_ONLY: &str = "foreign-enum: rust-only";
 
 /// `sdk/lib/rust/<crate>/...` -> `<crate>`; anything else is its own top directory pair.
 fn krate(path: &str) -> String {
