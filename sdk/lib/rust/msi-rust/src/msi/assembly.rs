@@ -179,7 +179,8 @@ unsafe extern "C" fn load_fusion_dlls(mut package: *mut MSIPACKAGE) {
 }
 
 unsafe extern "C" fn init_assembly_caches(mut package: *mut MSIPACKAGE) -> BOOL {
-    let mut pCreateAssemblyCache: unsafe extern "C" fn(*mut *mut IAssemblyCache, DWORD) -> HRESULT = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(::core::ptr::null_mut());
+    // `HRESULT (WINAPI *pCreateAssemblyCache)(..)`, also reused for the fusion entry points: `extern "system"`.
+    let mut pCreateAssemblyCache: unsafe extern "system" fn(*mut *mut IAssemblyCache, DWORD) -> HRESULT = ::core::mem::transmute::<*mut ::core::ffi::c_void, _>(::core::ptr::null_mut());
     if (*package).cache_sxs.is_null()
         && CreateAssemblyCache(&raw mut (*package).cache_sxs, 0 as DWORD) != S_OK
     {

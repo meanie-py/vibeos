@@ -16,7 +16,8 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut pExtract: Option<unsafe extern "C" fn(*mut SESSION, LPCSTR) -> HRESULT> = None;
+// `HRESULT (WINAPI *pExtract)(..)` in axinstall.c: stdcall on i386, so `extern "system"`.
+static mut pExtract: Option<unsafe extern "system" fn(*mut SESSION, LPCSTR) -> HRESULT> = None;
 
 pub const EXTRACT_FILLFILELIST: u32 = 0x00000001;
 
@@ -280,7 +281,8 @@ unsafe extern "C" fn extract_cab_file(ctx: *mut install_ctx_t) -> HRESULT {
 unsafe extern "C" fn setup_dll(ctx: *mut install_ctx_t) -> HRESULT {
     let mut module: HMODULE = core::ptr::null_mut();
     let mut hres: HRESULT = 0;
-    let mut reg_func: Option<unsafe extern "C" fn() -> HRESULT> = None;
+    // `HRESULT (WINAPI *reg_func)(void)`: `extern "system"`.
+    let mut reg_func: Option<unsafe extern "system" fn() -> HRESULT> = None;
 
     module = LoadLibraryW((*ctx).install_file as LPCWSTR) as HMODULE;
     if module.is_null() {

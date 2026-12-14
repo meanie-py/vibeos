@@ -75,7 +75,7 @@ pub const NS_SCRIPTSECURITYMANAGER_CONTRACTID: [::core::ffi::c_char; 37] = unsaf
     )
 };
 
-static mut NS_InitXPCOM2: Option<
+static mut NS_InitXPCOM2: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(
         *mut *mut nsIServiceManager,
         *mut ::core::ffi::c_void,
@@ -83,18 +83,18 @@ static mut NS_InitXPCOM2: Option<
     ) -> nsresult,
 > = None;
 
-static mut NS_ShutdownXPCOM: Option<unsafe extern "C" fn(*mut nsIServiceManager) -> nsresult> =
+static mut NS_ShutdownXPCOM: Option<unsafe extern "C" fn(*mut nsIServiceManager) -> nsresult> = // nolint: procaddr-cdecl (nsembed.c: CDECL)
     None;
 
-static mut NS_GetComponentRegistrar: Option<
+static mut NS_GetComponentRegistrar: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut *mut nsIComponentRegistrar) -> nsresult,
 > = None;
 
-static mut NS_StringContainerInit2: Option<
+static mut NS_StringContainerInit2: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsStringContainer, *const PRUnichar, PRUint32, PRUint32) -> nsresult,
 > = None;
 
-static mut NS_CStringContainerInit2: Option<
+static mut NS_CStringContainerInit2: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(
         *mut nsCStringContainer,
         *const ::core::ffi::c_char,
@@ -103,31 +103,31 @@ static mut NS_CStringContainerInit2: Option<
     ) -> nsresult,
 > = None;
 
-static mut NS_StringContainerFinish: Option<
+static mut NS_StringContainerFinish: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsStringContainer) -> nsresult,
 > = None;
 
-static mut NS_CStringContainerFinish: Option<
+static mut NS_CStringContainerFinish: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsCStringContainer) -> nsresult,
 > = None;
 
-static mut NS_StringSetData: Option<
+static mut NS_StringSetData: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsAString, *const PRUnichar, PRUint32) -> nsresult,
 > = None;
 
-static mut NS_CStringSetData: Option<
+static mut NS_CStringSetData: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsACString, *const ::core::ffi::c_char, PRUint32) -> nsresult,
 > = None;
 
-static mut NS_NewLocalFile: Option<
+static mut NS_NewLocalFile: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*const nsAString, cpp_bool, *mut *mut nsIFile) -> nsresult,
 > = None;
 
-static mut NS_StringGetData: Option<
+static mut NS_StringGetData: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*const nsAString, *mut *const PRUnichar, *mut cpp_bool) -> PRUint32,
 > = None;
 
-static mut NS_CStringGetData: Option<
+static mut NS_CStringGetData: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(
         *const nsACString,
         *mut *const ::core::ffi::c_char,
@@ -135,9 +135,9 @@ static mut NS_CStringGetData: Option<
     ) -> PRUint32,
 > = None;
 
-static mut NS_Alloc: Option<unsafe extern "C" fn(SIZE_T) -> *mut ::core::ffi::c_void> = None;
+static mut NS_Alloc: Option<unsafe extern "C" fn(SIZE_T) -> *mut ::core::ffi::c_void> = None; // nolint: procaddr-cdecl (nsembed.c: CDECL)
 
-static mut NS_Free: Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()> = None;
+static mut NS_Free: Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()> = None; // nolint: procaddr-cdecl (nsembed.c: CDECL)
 
 static mut xul_handle: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 

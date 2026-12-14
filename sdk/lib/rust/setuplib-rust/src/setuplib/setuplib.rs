@@ -500,6 +500,67 @@ pub unsafe extern "system" fn CheckUnattendedSetup(
 
         (*pSetupData).DestinationPartitionNumber = IntValue as i32;
 
+        // Not in the C: `DestinationDiskBus = usb|nvme|sata|ata|scsi` picks the install disk by
+        // its bus instead of its number (partlist.rs DESTINATION_DISK_BUS). The list then holds
+        // only that bus's disks, and DestinationDiskNumber -2 tells the partition page to take
+        // the one disk left. An unknown value turns unattended setup off: a wrong target must
+        // stop at an interactive prompt, never fall back to disk 0.
+        static DESTINATION_DISK_BUS_KEY: [u16; 19] = [
+            b'D' as u16,
+            b'e' as u16,
+            b's' as u16,
+            b't' as u16,
+            b'i' as u16,
+            b'n' as u16,
+            b'a' as u16,
+            b't' as u16,
+            b'i' as u16,
+            b'o' as u16,
+            b'n' as u16,
+            b'D' as u16,
+            b'i' as u16,
+            b's' as u16,
+            b'k' as u16,
+            b'B' as u16,
+            b'u' as u16,
+            b's' as u16,
+            0,
+        ];
+        if SpInfFindFirstLine!(
+            UnattendInf,
+            RUSTCONV_WSTR_43552FB35D21.as_ptr(),
+            DESTINATION_DISK_BUS_KEY.as_ptr(),
+            core::ptr::addr_of_mut!(Context),
+        ) != 0
+        {
+            if INF_GetData(
+                core::ptr::addr_of_mut!(Context),
+                core::ptr::null_mut(),
+                core::ptr::addr_of_mut!(Value),
+            ) == 0
+            {
+                DPRINT1!("[SETUP] DestinationDiskBus has no value: unattended setup off\n");
+                break 'Quit;
+            }
+            let Bus = crate::setuplib::partlist::ParseDiskBus(Value);
+            INF_FreeData(Value);
+            match Bus {
+                Some(Bus) => {
+                    crate::setuplib::partlist::DESTINATION_DISK_BUS
+                        .store(Bus, core::sync::atomic::Ordering::Relaxed);
+                    (*pSetupData).DestinationDiskNumber = -2;
+                    DPRINT1!(
+                        "[SETUP] unattended install disk: the one disk on bus %lu\n",
+                        Bus
+                    );
+                }
+                None => {
+                    DPRINT1!("[SETUP] DestinationDiskBus is not usb/nvme/sata/ata/scsi: unattended setup off\n");
+                    break 'Quit;
+                }
+            }
+        }
+
         if SpInfFindFirstLine!(
             UnattendInf,
             RUSTCONV_WSTR_43552FB35D21.as_ptr(),

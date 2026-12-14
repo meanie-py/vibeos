@@ -247,6 +247,7 @@ const REG_OPTION_VOLATILE: ULONG = 0x00000001;
 const REG_OPENED_EXISTING_KEY: ULONG = 0x00000002;
 const RTL_REGISTRY_HANDLE: ULONG = 0x40000000;
 const RTL_QUERY_REGISTRY_REQUIRED: ULONG = 0x00000004;
+const RTL_DUPLICATE_UNICODE_STRING_NULL_TERMINATE: ULONG = 0x00000001;
 const RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING: ULONG = 0x00000002;
 
 const TAG_IO: u32 = 0x20206F49;
@@ -1687,8 +1688,14 @@ unsafe fn IopSetServiceEnumData(
         return Status;
     }
 
+    // ALLOCATE_NULL_STRING alone is an invalid flag set (RtlDuplicateUnicodeString accepts 0,
+    // NULL_TERMINATE, or both, as Windows does) and the C passed it alone, so this returned
+    // STATUS_INVALID_PARAMETER for every device: no devnode got its ServiceName, no service
+    // its Enum key. A boot driver then never learnt of devices enumerated before it loaded:
+    // in setup (acpi.sys ahead of pci.sys) the PCI root waited, UNIATA connected the BIOS's
+    // 8259 Interrupt Line instead of the _PRT's GSI, and setup hung on the OptiPlex 9020.
     Status = RtlDuplicateUnicodeString(
-        RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING,
+        RTL_DUPLICATE_UNICODE_STRING_NULL_TERMINATE | RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING,
         &mut ServiceName as *mut _,
         &mut (*DeviceNode).ServiceName as *mut _,
     );
