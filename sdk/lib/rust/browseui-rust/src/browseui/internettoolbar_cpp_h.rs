@@ -1,4 +1,8 @@
 use crate::prelude::*;
+
+// ITBARSTATE (internettoolbar.cpp) is what Save/Load persist, `sizeof(state)` bytes: cbSize,
+// Signature and ONE UINT of five 1-bit flags, 12 bytes on every target.
+const _: () = core::assert!(core::mem::size_of::<ITBARSTATE>() == 12);
 // Deterministic UTF-16 literals from the selected C++ helper closure.
 pub static CPP_COM_WSTR_3CE858EC7924: [WCHAR; 11] = [0x0057, 0x0065, 0x0062, 0x0042, 0x0072, 0x006F, 0x0077, 0x0073, 0x0065, 0x0072, 0x0000];
 pub static CPP_COM_WSTR_60865B253AEF: [WCHAR; 48] = [0x0053, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x005C, 0x0049, 0x006E, 0x0074, 0x0065, 0x0072, 0x006E, 0x0065, 0x0074, 0x0020, 0x0045, 0x0078, 0x0070, 0x006C, 0x006F, 0x0072, 0x0065, 0x0072, 0x005C, 0x0054, 0x006F, 0x006F, 0x006C, 0x0062, 0x0061, 0x0072, 0x005C, 0x0025, 0x0073, 0x0000];
@@ -1052,9 +1056,9 @@ impl CInternetToolbar {
             ) == S_OK
                 && state.Signature == ITBARSTATE__SIG
             {
-                (*this_).SetBandVisibility((ITBBID_MENUBAND as i32), state.Menubar as i32);
-                (*this_).SetBandVisibility((ITBBID_TOOLSBAND as i32), state.StdToolbar as i32);
-                (*this_).SetBandVisibility((ITBBID_ADDRESSBAND as i32), state.Addressbar as i32);
+                (*this_).SetBandVisibility((ITBBID_MENUBAND as i32), state.Menubar() as i32);
+                (*this_).SetBandVisibility((ITBBID_TOOLSBAND as i32), state.StdToolbar() as i32);
+                (*this_).SetBandVisibility((ITBBID_ADDRESSBAND as i32), state.Addressbar() as i32);
                 //SetBandVisibility(ITBBID_?, state.Linksbar);
                 //SetBandVisibility(ITBBID_?, state.Throbber);
                 hr = S_OK;
@@ -1069,16 +1073,12 @@ impl CInternetToolbar {
         let mut state: ITBARSTATE = ITBARSTATE {
             cbSize: core::mem::size_of::<ITBARSTATE>() as UINT,
             Signature: ITBARSTATE__SIG,
-            StdToolbar: 0,
-            Addressbar: 0,
-            Linksbar: 0,
-            Throbber: 0,
-            Menubar: 0,
+            _bitfield_1: 0, // StdToolbar..Menubar: the C++'s `= {..}` zeroes the bits
         };
-        state.Menubar = ((*this_).IsBandVisible((ITBBID_MENUBAND as i32)) == S_OK) as UINT;
-        state.StdToolbar = ((*this_).IsBandVisible((ITBBID_TOOLSBAND as i32)) == S_OK) as UINT;
-        state.Addressbar = ((*this_).IsBandVisible((ITBBID_ADDRESSBAND as i32)) == S_OK) as UINT;
-        state.Linksbar = FALSE;
+        state.set_Menubar(((*this_).IsBandVisible((ITBBID_MENUBAND as i32)) == S_OK) as UINT);
+        state.set_StdToolbar(((*this_).IsBandVisible((ITBBID_TOOLSBAND as i32)) == S_OK) as UINT);
+        state.set_Addressbar(((*this_).IsBandVisible((ITBBID_ADDRESSBAND as i32)) == S_OK) as UINT);
+        state.set_Linksbar(FALSE as UINT);
         return (*pStm).Write(
             core::ptr::addr_of_mut!(state) as *mut core::ffi::c_void,
             core::mem::size_of::<ITBARSTATE>() as u32,

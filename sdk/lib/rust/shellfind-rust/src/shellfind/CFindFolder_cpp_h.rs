@@ -1,4 +1,18 @@
 use crate::prelude::*;
+
+// CFindFolder.cpp's _SearchData as clang lays it out (each CStringA/W is ATL's one pointer).
+#[cfg(target_pointer_width = "32")]
+const _: () = core::assert!(
+    core::mem::size_of::<_SearchData>() == 44
+        && core::mem::offset_of!(_SearchData, szQueryA) == 16
+        && core::mem::offset_of!(_SearchData, SearchId) == 40
+);
+#[cfg(target_pointer_width = "64")]
+const _: () = core::assert!(
+    core::mem::size_of::<_SearchData>() == 88
+        && core::mem::offset_of!(_SearchData, szQueryA) == 32
+        && core::mem::offset_of!(_SearchData, SearchId) == 80
+);
 // Deterministic UTF-16 literals from the selected C++ helper closure.
 pub static CPP_COM_WSTR_29764B4F6E59: [WCHAR; 13] = [0x0053, 0x0065, 0x0061, 0x0072, 0x0063, 0x0068, 0x0048, 0x0069, 0x0064, 0x0064, 0x0065, 0x006E, 0x0000];
 pub static CPP_COM_WSTR_5548E462B2EE: [WCHAR; 51] = [0x0053, 0x006F, 0x0066, 0x0074, 0x0077, 0x0061, 0x0072, 0x0065, 0x005C, 0x004D, 0x0069, 0x0063, 0x0072, 0x006F, 0x0073, 0x006F, 0x0066, 0x0074, 0x005C, 0x0057, 0x0069, 0x006E, 0x0064, 0x006F, 0x0077, 0x0073, 0x005C, 0x0043, 0x0075, 0x0072, 0x0072, 0x0065, 0x006E, 0x0074, 0x0056, 0x0065, 0x0072, 0x0073, 0x0069, 0x006F, 0x006E, 0x005C, 0x0045, 0x0078, 0x0070, 0x006C, 0x006F, 0x0072, 0x0065, 0x0072, 0x0000];

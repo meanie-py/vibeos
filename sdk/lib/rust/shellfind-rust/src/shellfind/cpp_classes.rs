@@ -44,12 +44,12 @@ pub unsafe fn cpp_free(p: *mut core::ffi::c_void) { free(p) }
 pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { let n: usize = n.try_into().unwrap_or(0); __cxx_op_new_array(n.max(1) * core::mem::size_of::<T>()) as *mut T }
 pub unsafe fn cpp_delete_array<T>(p: *mut T) { if !p.is_null() { free(p as *mut _); } }
 
-pub const SPECIAL_BROWSE: i32 = 42;
+pub const SPECIAL_BROWSE: i32 = 42; // nolint: const-contradiction (private to CSearchBar.cpp)
 
-pub const ENCODING_ANSI: i32 = 0;
-pub const ENCODING_UTF16LE: i32 = 1;
-pub const ENCODING_UTF16BE: i32 = 2;
-pub const ENCODING_UTF8: i32 = 3;
+pub const ENCODING_ANSI: i32 = 0; // nolint: const-contradiction (private to CFindFolder.cpp)
+pub const ENCODING_UTF16LE: i32 = 1; // nolint: const-contradiction (private to CFindFolder.cpp)
+pub const ENCODING_UTF16BE: i32 = 2; // nolint: const-contradiction (private to CFindFolder.cpp)
+pub const ENCODING_UTF8: i32 = 3; // nolint: const-contradiction (private to CFindFolder.cpp)
 
 /// `IAddressEditBox`: an interface the module declares in C++, laid out as WIDL would.
 #[repr(C)]
@@ -706,6 +706,7 @@ impl CSearchBar {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base7.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     pub const IDD: i32 = 1000;
     /// ATL `CDialogImpl::DoModal(hWndParent, dwInitParam)`.
     pub unsafe fn DoModal(&mut self, parent: HWND, init: LPARAM) -> INT_PTR {
@@ -918,6 +919,7 @@ impl CFindFolder {
     pub unsafe fn DefWindowProc(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT {
         atl_rust::win::def_window_proc(self.__base0.m_hWnd as _, msg as u32, w as usize, l as isize) as LRESULT
     }
+    pub unsafe fn DefWindowProcW(&mut self, msg: UINT, w: WPARAM, l: LPARAM) -> LRESULT { self.DefWindowProc(msg, w, l) }
     /// ATL `CWindowImpl::Create(hWndParent, rect, szWindowName, dwStyle, dwExStyle, MenuOrID)`; a zero style is CControlWinTraits's (`T::GetWndStyle`). Named as the C++ qualifies it, since a class's own `Create` hides it.
     pub unsafe fn CWindowImpl_Create(&mut self, parent: HWND, rect: *mut RECT, name: LPCWSTR, style: DWORD, ex_style: DWORD, menu_or_id: impl atl_rust::win::MenuOrId) -> HWND {
         let style = if style == 0 { (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) as DWORD } else { style };

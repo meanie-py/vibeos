@@ -39,6 +39,7 @@ from .cpp_model import (
     RUST_UNRAWABLE,
     ClassModel,
     Field,
+    FreeFunc,
     Method,
     ModuleModel,
     _is_interface,
@@ -99,7 +100,8 @@ def needs_atl_window_state(cls: ClassModel) -> bool:
     return any(f"{ATL_WINDOW_STATE_FIELD}." in (m.lowered or "") for m in cls.methods)
 
 
-_ATL_WINDOW_STATE = """/// ATL's `CWindowImplRoot` / `CWindowImplBaseT` data, for a window class whose own code
+_ATL_WINDOW_STATE = """\
+/// ATL's `CWindowImplRoot` / `CWindowImplBaseT` data, for a window class whose own code
 /// reads it (`needs_atl_window_state`): the message being dispatched, the WINSTATE_DESTROYED
 /// bit, and the superclass procedure. atl_rust::win sets `m_pfnSuperWindowProc` before the
 /// class's own procedure first runs, to what ATL's would be (the subclassed window's previous
@@ -187,6 +189,114 @@ def rust_type(c: str, model: ModuleModel, *, field: bool = False) -> str:
             + t.lstrip("&").removeprefix("mut ").strip()
         )
     return t
+
+
+#: A bit-field's declared type -> (storage bits, signed). The Windows targets lay bit-fields
+#: out the MS way: a run of same-typed bit-fields shares one unit OF THAT TYPE, and a field
+#: that does not fit, or a change of type size, starts the next unit. A type not listed is
+#: refused, not guessed: its unit's size IS the layout.
+_BITFIELD_TYPES: dict[str, tuple[int, bool]] = {
+    **dict.fromkeys(
+        (
+            "UINT",
+            "ULONG",
+            "DWORD",
+            "unsigned int",
+            "unsigned",
+            "unsigned long",
+            "UINT32",
+            "ULONG32",
+            "DWORD32",
+        ),
+        (32, False),
+    ),
+    **dict.fromkeys(
+        ("int", "INT", "BOOL", "LONG", "long", "signed", "signed int", "INT32", "LONG32"),
+        (32, True),
+    ),
+    **dict.fromkeys(("USHORT", "WORD", "unsigned short", "UINT16"), (16, False)),
+    **dict.fromkeys(("SHORT", "short", "INT16"), (16, True)),
+    **dict.fromkeys(("BYTE", "UCHAR", "unsigned char", "BOOLEAN", "UINT8"), (8, False)),
+    **dict.fromkeys(("CHAR", "char", "signed char", "INT8"), (8, True)),
+    **dict.fromkeys(
+        ("ULONGLONG", "DWORD64", "ULONG64", "UINT64", "unsigned long long"), (64, False)
+    ),
+    **dict.fromkeys(("LONGLONG", "LONG64", "INT64", "long long"), (64, True)),
+}
+
+
+@dataclass
+class BitField:
+    field: Field
+    unit: int  # the 1-based `_bitfield_N` storage member it lives in
+    offset: int  # its lowest bit within that unit
+    size: int  # the unit's width in bits
+    signed: bool
+
+
+def bitfield_layout(cls: ClassModel) -> dict[str, BitField]:
+    """Each bit-field of `cls` by name, placed in its storage unit (`_BITFIELD_TYPES`)."""
+    out: dict[str, BitField] = {}
+    unit = 0
+    open_size: int | None = None
+    used = 0
+    for f in cls.fields:
+        if f.static:
+            continue
+        if f.bits is None:
+            open_size = None
+            continue
+        c = " ".join(re.sub(r"\b(?:const|volatile)\b", " ", f.c_type).split())
+        if c not in _BITFIELD_TYPES:
+            raise CppAppError(
+                f"{cls.qualified}::{f.name}: bit-field of type `{f.c_type}`, whose storage unit "
+                "cpp_app does not know (_BITFIELD_TYPES)"
+            )
+        size, signed = _BITFIELD_TYPES[c]
+        if not 0 < f.bits <= size:
+            raise CppAppError(
+                f"{cls.qualified}::{f.name}: bit-field width {f.bits} in a {size}-bit type"
+            )
+        if open_size is not None and open_size != size:
+            # MS starts a new unit here; the Itanium ABI may share the open one. The two
+            # disagree, so neither is assumed.
+            raise CppAppError(
+                f"{cls.qualified}::{f.name}: a {size}-bit bit-field right after a "
+                f"{open_size}-bit one; hand-port the layout"
+            )
+        if open_size is None or used + f.bits > size:
+            unit += 1
+            open_size, used = size, 0
+        out[f.name] = BitField(f, unit, used, size, signed)
+        used += f.bits
+    return out
+
+
+def _bitfield_accessors(cls: ClassModel, layout: dict[str, BitField], model) -> list[str]:
+    """bindgen's accessor pair per bit-field, `X()` and `set_X(v)`, over `_bitfield_N`: C's
+    `s.X` / `s.X = v` read and write only those bits, and a signed one sign-extends."""
+    lines = [f"impl {cls.name} {{"]
+    for name, b in layout.items():
+        ty = rust_type(b.field.c_type, model, field=True)
+        u, i = f"u{b.size}", f"i{b.size}"
+        mask = (1 << b.field.bits) - 1  # type: ignore[operator]
+        place = f"0x{mask << b.offset:X}"
+        unit = f"self._bitfield_{b.unit}"
+        if b.signed:
+            up = b.size - b.offset - b.field.bits  # type: ignore[operator]
+            get = f"((({unit} as {u}) << {up}) as {i} >> {b.size - b.field.bits}) as {ty}"  # type: ignore[operator]
+        else:
+            get = f"((({unit} as {u}) >> {b.offset}) & 0x{mask:X}) as {ty}"
+        lines += [
+            f"    pub fn {name}(&self) -> {ty} {{ {get} }}",
+            f"    pub fn set_{name}(&mut self, v: {ty}) {{",
+            f"        {unit} = ((({unit} as {u}) & !{place})"
+            f" | (((v as {u}) << {b.offset}) & {place})) as _;",
+            "    }",
+        ]
+    lines.append("}")
+    lines.append("")
+    return lines
 
 
 @functools.cache
@@ -1012,6 +1122,13 @@ def _render_classes(
                 " // nolint: const-contradiction (module-private enum from "
                 f"{Path(e.file).name}; the substrate's {name} is a different enum)"
                 if re.search(rf"^pub const {re.escape(name)}\b", substrate, re.M)
+                # An enum a SOURCE file declares is private to that TU in C: another
+                # module's same-named constant (netsh's STATE_GROUP = 2 beside regtreeoptions
+                # .cpp's 8) is a different one.
+                else f" // nolint: const-contradiction (private to {Path(e.file).name})"
+                if Path(e.file).suffix.lower() in (".c", ".cpp", ".cc", ".cxx")
+                # The rule reads CONSTANT_CASE names only; a CamelCase member needs no note.
+                and re.fullmatch(r"[A-Z_][A-Z0-9_]*", name)
                 else ""
             )
             out.append(f"pub const {name}: {e.name or ty} = {val};{note}")
@@ -1190,7 +1307,8 @@ _ATL_RUST_PROVIDED = frozenset(
 # struct with no methods), viewed as the module's CWindow for CWindow's own methods.
 # _ATL_MSG is `MSG` + `bHandled`; bindgen gave it opaque padding where the MSG base is.
 _ATL_ISLAND_REPLACED = {
-    "CContainedWindow": """/// ATL `CContainedWindow` (`CContainedWindowT<CWindow>`): atl_rust's, which subclasses
+    "CContainedWindow": """\
+/// ATL `CContainedWindow` (`CContainedWindowT<CWindow>`): atl_rust's, which subclasses
 /// by window property rather than a thunk. It derefs to this module's CWindow for CWindow's
 /// methods (its `m_hWnd` is that layout's only field, at offset 0).
 #[repr(C)]
@@ -1208,8 +1326,13 @@ impl core::ops::DerefMut for CContainedWindow {
 }
 impl CContainedWindow {
     /// `CContainedWindowT(LPCTSTR lpszClassName, CMessageMap *pObject, DWORD dwMsgMapID = 0)`.
-    pub fn new<T: atl_rust::win::MessageMap>(class_name: LPCWSTR, object: *mut T, map_id: DWORD) -> Self {
-        CContainedWindow(atl_rust::win::CContainedWindow::new(class_name as *const u16, object, map_id as u32))
+    pub fn new<T: atl_rust::win::MessageMap>(
+        class_name: LPCWSTR,
+        object: *mut T,
+        map_id: DWORD,
+    ) -> Self {
+        let class_name = class_name as *const u16;
+        CContainedWindow(atl_rust::win::CContainedWindow::new(class_name, object, map_id as u32))
     }
     pub unsafe fn SubclassWindow(&mut self, hwnd: HWND) -> BOOL {
         self.0.SubclassWindow(hwnd as _) as BOOL
@@ -1221,14 +1344,17 @@ impl CContainedWindow {
         self.0.DefWindowProc(msg as u32, w as usize, l as isize) as LRESULT
     }
 }""",
-    "_ATL_MSG": """/// atlwin.h `struct _ATL_MSG : public MSG { BOOL bHandled; }`, on the island's MSG.
+    "_ATL_MSG": """\
+/// atlwin.h `struct _ATL_MSG : public MSG { BOOL bHandled; }`, on the island's MSG.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct _ATL_MSG {
     pub __base0: MSG,
     pub bHandled: BOOL,
 }
-const _: () = core::assert!(core::mem::size_of::<_ATL_MSG>() == core::mem::size_of::<ATL__ATL_MSG>());
+const _: () = core::assert!(
+    core::mem::size_of::<_ATL_MSG>() == core::mem::size_of::<ATL__ATL_MSG>()
+);
 impl core::ops::Deref for _ATL_MSG {
     type Target = MSG;
     fn deref(&self) -> &MSG { &self.__base0 }
@@ -1432,17 +1558,31 @@ def _render_class(
         lines.append("    pub m_psp: atl_rust::win::PropSheetPage,")
     if needs_atl_window_state(cls):
         lines.append(f"    pub {ATL_WINDOW_STATE_FIELD}: CWindowImplState,")
+    bitfields = bitfield_layout(cls)
+    units_done: set[int] = set()
     for f in cls.fields:
         if f.static:
             continue
         ty = _nested_names(
             rust_type(f.c_type, model, field=True), cls, h.island_names, frozenset(h.by_short)
         )
+        b = bitfields.get(f.name)
+        if b is not None:
+            # One storage member per unit, in bindgen's name; the bits are `X()`/`set_X()`.
+            if b.unit not in units_done:
+                units_done.add(b.unit)
+                lines.append(f"    pub _bitfield_{b.unit}: {ty},")
+            continue
         lines.append(f"    pub {_ident(f.name)}: {ty},")
         if _is_member_fn_ptr(f.c_type, model):
             lines.append(f"    pub __{f.name}_adj: isize,")
     lines.append("}")
     lines.append("")
+    if bitfields and not island_owned:
+        clash = [n for n in bitfields if cls.method(n) or cls.method(f"set_{n}")]
+        if clash:
+            raise CppAppError(f"{cls.qualified}: bit-field accessor names a method: {clash}")
+        lines += _bitfield_accessors(cls, bitfields, model)
     if island_owned:
         lines = [f"// ---- {cls.qualified}: laid out by the bindgen island (types_<arch>.rs)"]
     # vtable struct: a root's, or an extension of the primary base's
@@ -3102,11 +3242,13 @@ def _render_atl_glue(cls: ClassModel, h: Hierarchy, model: ModuleModel, win: Atl
     if "ProcessWindowMessage" in words and not cls.method("ProcessWindowMessage"):
         # BEGIN_MSG_MAP's dispatcher, called BY NAME from the class's own procedure.
         lines += [
-            "    /// BEGIN_MSG_MAP's `ProcessWindowMessage`, as the class's own procedure calls it.",
+            "    /// BEGIN_MSG_MAP's `ProcessWindowMessage`, as the class's own procedure "
+            "calls it.",
             "    pub unsafe fn ProcessWindowMessage(&mut self, hwnd: HWND, msg: UINT, w: WPARAM, "
             "l: LPARAM, result: *mut LRESULT, map_id: DWORD) -> BOOL {",
             "        let mut r: isize = 0;",
-            "        let handled = atl_rust::win::MessageMap::process_window_message(self, hwnd as _, "
+            "        let handled = atl_rust::win::MessageMap::process_window_message("
+            "self, hwnd as _, "
             "msg as u32, w as usize, l as isize, &mut r, map_id as u32);",
             "        *result = r as LRESULT;",
             "        handled as BOOL",
@@ -3804,6 +3946,8 @@ def _struct_literal(
             (c for c in model.classes.values() if short(c.name) == ty), None
         )
         names = [f.name for f in mod.fields if not f.static] if mod is not None else None
+        if mod is not None and any(f.bits is not None for f in mod.fields):
+            return None  # a bit-field is no struct-literal member (`_bitfield_N` holds it)
         # A member-function pointer's second word (`_is_member_fn_ptr`): zero, a non-virtual
         # member's this-adjustment.
         adj = [
@@ -3927,14 +4071,15 @@ def fold_extern_classes(model: ModuleModel, spec: dict[str, dict]) -> list[str]:
             text,
         )
 
-    bodies: list[tuple[str, object]] = [
+    bodies: list[tuple[str, Method | FreeFunc]] = [
         (f"{c.name}::{m.name}", m) for c in model.classes.values() for m in c.methods
-    ] + [(f.name, f) for f in model.functions]
+    ]
+    bodies += [(f.name, f) for f in model.functions]
     word = re.compile(rf"\b(?:{'|'.join(map(re.escape, sorted(names)))})\b") if names else None
     for where, b in bodies:
-        if getattr(b, "lowered", None):
-            b.lowered = rewrite(b.lowered)  # type: ignore[attr-defined]
-            hit = word.search(re.sub(r"//[^\n]*", "", b.lowered)) if word else None  # type: ignore[attr-defined]
+        if b.lowered:
+            b.lowered = rewrite(b.lowered)
+            hit = word.search(re.sub(r"//[^\n]*", "", b.lowered)) if word else None
             if hit:
                 raise CppAppError(
                     f"{where} names {hit.group(0)}, which another crate implements "
@@ -4137,6 +4282,8 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
     if cls is None or cls.bases or any(m.kind == "ctor" for m in cls.methods):
         return None
     fields = [f for f in cls.fields if not f.static]
+    if any(f.bits is not None for f in fields):
+        return None  # positional values are per BIT there, not per storage member
     # A wide literal field (`{ HKEY_CLASSES_ROOT, L"HKEY_CLASSES_ROOT" }`, ntobjshex's
     # RootKeys) is its own static [u16; N], NUL included, and the field its pointer. Any
     # other quote (a narrow string, a char) is still left to the model.
@@ -6116,12 +6263,23 @@ def _class_api(cls: ClassModel, h: Hierarchy, model: ModuleModel) -> str:
         lines.append(
             f"    pub __base{i}: {bn if bn in h.by_short else _external_base(b.name, model)},"
         )
+    bitfields = bitfield_layout(cls)
     for f in cls.fields:
-        if not f.static:
-            lines.append(f"    pub {_ident(f.name)}: {rust_type(f.c_type, model, field=True)},")
-            if _is_member_fn_ptr(f.c_type, model):
-                lines.append(f"    pub __{f.name}_adj: isize,")
+        if f.static:
+            continue
+        ty = rust_type(f.c_type, model, field=True)
+        b = bitfields.get(f.name)
+        if b is not None:
+            if next(x for x in bitfields.values() if x.unit == b.unit) is b:
+                lines.append(f"    pub _bitfield_{b.unit}: {ty},")
+            continue
+        lines.append(f"    pub {_ident(f.name)}: {ty},")
+        if _is_member_fn_ptr(f.c_type, model):
+            lines.append(f"    pub __{f.name}_adj: isize,")
     lines.append("}")
+    for name, b in bitfields.items():
+        ty = rust_type(b.field.c_type, model, field=True)
+        lines.append(f"// bit-field `{name}` (C `o.{name}`): `o.{name}()`, `o.set_{name}(v: {ty})`")
     lines.append(f"// methods, called on a `{cls.name}` object `o` as `o.m(args)`:")
     reached = external_reached(model) if cls.external else set()
     for m in cls.methods:

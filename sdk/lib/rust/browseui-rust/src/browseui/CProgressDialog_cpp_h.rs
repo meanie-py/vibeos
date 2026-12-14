@@ -1,6 +1,9 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
+/// CProgressDialog.cpp:43 `#define BUFFER_SIZE 256`, private to that TU (bytes per line buffer).
+const BUFFER_SIZE: i32 = 256; // nolint: const-contradiction (CProgressDialog.cpp:43 private #define; other modules' BUFFER_SIZE are their own)
+
 
 
 

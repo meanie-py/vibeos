@@ -1971,6 +1971,8 @@ def _extern_class_spec(state: dict) -> dict[str, dict]:
     creator's arity read from the crate that exports it (`#[no_mangle]` + `extern "system"`),
     so a row never calls a creator with the wrong shape. A symbol the crate does not export
     (yet) is refused: run its stem's cppapp with `--export-creator` first."""
+    from tools.source_walk import source_files  # prunes target/ before descent
+
     out = {}
     for cls, where in sorted(state.get("cpp_extern_classes", {}).items()):
         sym, _, crate = where.partition("@")
@@ -1978,7 +1980,7 @@ def _extern_class_spec(state: dict) -> dict[str, dict]:
         if not sym or not crate or not src.is_dir():
             raise PortError(f"--extern-class {cls}={where}: want CLASS=SYMBOL@CRATE (a crate dir)")
         sig = None
-        for f in sorted(src.rglob("*.rs")):
+        for f in sorted(source_files(src)):
             m = re.search(
                 rf'#\[no_mangle\]\s*pub\s+unsafe\s+extern\s+"system"\s+fn\s+{re.escape(sym)}'
                 r"\s*\(([^)]*)\)",
@@ -3811,8 +3813,10 @@ def _flip_sublib_build_rs(build_rs: str, state: dict, cml: str) -> str:
     out = c_call.sub(lambda mm: mm.group(1) + listed + mm.group(2), build_rs, count=1)
     if f'.rust_lib("{crate}"' in out or f'.rust_staticlib("{crate}")' in out:
         return out
-    line_start = out.rfind("\n", 0, c_call.search(out).start()) + 1
-    indent = re.match(r"[ \t]*", out[line_start:]).group(0)
+    # The substitution starts where the match did, so `m` still locates the call in `out`.
+    line_start = out.rfind("\n", 0, m.start()) + 1
+    line = out[line_start:]
+    indent = line[: len(line) - len(line.lstrip(" \t"))]
     sibling = (
         f"{indent}// {target}'s translation units are Rust ({crate}, `rustconv port`): a\n"
         f"{indent}// SIBLING body, linked in the `body` slot beside the module's own crate.\n"

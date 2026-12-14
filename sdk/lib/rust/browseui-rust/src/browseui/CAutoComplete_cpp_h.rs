@@ -1,4 +1,19 @@
 use crate::prelude::*;
+
+// C's layout of the thread block (CAutoComplete.h), as clang lays it out: each CStringW is
+// ATL's one pointer, so m_innerList follows m_strText directly.
+#[cfg(target_pointer_width = "32")]
+const _: () = core::assert!(
+    core::mem::size_of::<AC_THREAD>() == 44
+        && core::mem::offset_of!(AC_THREAD, m_innerList) == 12
+        && core::mem::offset_of!(AC_THREAD, m_outerList) == 24
+);
+#[cfg(target_pointer_width = "64")]
+const _: () = core::assert!(
+    core::mem::size_of::<AC_THREAD>() == 64
+        && core::mem::offset_of!(AC_THREAD, m_innerList) == 24
+        && core::mem::offset_of!(AC_THREAD, m_outerList) == 40
+);
 // Deterministic UTF-16 literals from the selected C++ helper closure.
 pub static CPP_COM_WSTR_96A296D224F2: [WCHAR; 1] = [0x0000];
 pub static CPP_COM_WSTR_BE5A8F5FF888: [WCHAR; 18] = [0x0049, 0x006E, 0x0074, 0x0065, 0x0072, 0x006E, 0x0065, 0x0074, 0x0020, 0x0045, 0x0078, 0x0070, 0x006C, 0x006F, 0x0072, 0x0065, 0x0072, 0x0000];
@@ -894,7 +909,7 @@ impl CAutoComplete {
     pub unsafe fn StartCompletion(&mut self, bAppendOK: BOOL) {
         let this_: *mut Self = self;
 
-        if (*this_).m_pEnum.is_null() || (!(*this_).CanAutoSuggest() != 0 && (*this_).CanAutoAppend() == 0) {
+        if (*this_).m_pEnum.is_null() || ((*this_).CanAutoSuggest() == 0 && (*this_).CanAutoAppend() == 0) {
             return;
         }
 

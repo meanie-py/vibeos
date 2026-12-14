@@ -44,17 +44,17 @@ pub unsafe fn cpp_free(p: *mut core::ffi::c_void) { free(p) }
 pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { let n: usize = n.try_into().unwrap_or(0); __cxx_op_new_array(n.max(1) * core::mem::size_of::<T>()) as *mut T }
 pub unsafe fn cpp_delete_array<T>(p: *mut T) { if !p.is_null() { free(p as *mut _); } }
 
-pub const TYPE_CHECK: i32 = 0;
-pub const TYPE_RADIO: i32 = 1;
-pub const TYPE_GROUP: i32 = 2;
-pub const TYPE_INVALID: i32 = 3;
-pub const STATEIMAGESPERTYPE: i32 = 4;
-pub const STATE_CHECKOFF: i32 = 0;
-pub const STATE_CHECKON: i32 = 1;
-pub const STATE_RADIOOFF: i32 = 4;
-pub const STATE_RADIOON: i32 = 5;
-pub const STATE_GROUP: i32 = 8;
-pub const REG_GET_DIRECT: i32 = -1;
+pub const TYPE_CHECK: i32 = 0; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const TYPE_RADIO: i32 = 1; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const TYPE_GROUP: i32 = 2; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const TYPE_INVALID: i32 = 3; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const STATEIMAGESPERTYPE: i32 = 4; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const STATE_CHECKOFF: i32 = 0; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const STATE_CHECKON: i32 = 1; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const STATE_RADIOOFF: i32 = 4; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const STATE_RADIOON: i32 = 5; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const STATE_GROUP: i32 = 8; // nolint: const-contradiction (private to regtreeoptions.cpp)
+pub const REG_GET_DIRECT: i32 = -1; // nolint: const-contradiction (private to regtreeoptions.cpp)
 
 pub type StandardToolbarButtons = i32;
 pub const StandardToolbarButtons_BtnIdx_Back: StandardToolbarButtons = 0;
@@ -5075,11 +5075,30 @@ pub unsafe fn CProxyDesktop__delete(p: *mut CProxyDesktop) { if p.is_null() { re
 pub struct ITBARSTATE {
     pub cbSize: UINT,
     pub Signature: UINT,
-    pub StdToolbar: UINT,
-    pub Addressbar: UINT,
-    pub Linksbar: UINT,
-    pub Throbber: UINT,
-    pub Menubar: UINT,
+    pub _bitfield_1: UINT,
+}
+
+impl ITBARSTATE {
+    pub fn StdToolbar(&self) -> UINT { (((self._bitfield_1 as u32) >> 0) & 0x1) as UINT }
+    pub fn set_StdToolbar(&mut self, v: UINT) {
+        self._bitfield_1 = (((self._bitfield_1 as u32) & !0x1) | (((v as u32) << 0) & 0x1)) as _;
+    }
+    pub fn Addressbar(&self) -> UINT { (((self._bitfield_1 as u32) >> 1) & 0x1) as UINT }
+    pub fn set_Addressbar(&mut self, v: UINT) {
+        self._bitfield_1 = (((self._bitfield_1 as u32) & !0x2) | (((v as u32) << 1) & 0x2)) as _;
+    }
+    pub fn Linksbar(&self) -> UINT { (((self._bitfield_1 as u32) >> 2) & 0x1) as UINT }
+    pub fn set_Linksbar(&mut self, v: UINT) {
+        self._bitfield_1 = (((self._bitfield_1 as u32) & !0x4) | (((v as u32) << 2) & 0x4)) as _;
+    }
+    pub fn Throbber(&self) -> UINT { (((self._bitfield_1 as u32) >> 3) & 0x1) as UINT }
+    pub fn set_Throbber(&mut self, v: UINT) {
+        self._bitfield_1 = (((self._bitfield_1 as u32) & !0x8) | (((v as u32) << 3) & 0x8)) as _;
+    }
+    pub fn Menubar(&self) -> UINT { (((self._bitfield_1 as u32) >> 4) & 0x1) as UINT }
+    pub fn set_Menubar(&mut self, v: UINT) {
+        self._bitfield_1 = (((self._bitfield_1 as u32) & !0x10) | (((v as u32) << 4) & 0x10)) as _;
+    }
 }
 
 pub static mut ITBARSTATE__SIG: UINT = (0x7f534f52i64) as UINT;
@@ -6485,7 +6504,9 @@ pub struct _ATL_MSG {
     pub __base0: MSG,
     pub bHandled: BOOL,
 }
-const _: () = core::assert!(core::mem::size_of::<_ATL_MSG>() == core::mem::size_of::<ATL__ATL_MSG>());
+const _: () = core::assert!(
+    core::mem::size_of::<_ATL_MSG>() == core::mem::size_of::<ATL__ATL_MSG>()
+);
 impl core::ops::Deref for _ATL_MSG {
     type Target = MSG;
     fn deref(&self) -> &MSG { &self.__base0 }
@@ -6521,8 +6542,13 @@ impl core::ops::DerefMut for CContainedWindow {
 }
 impl CContainedWindow {
     /// `CContainedWindowT(LPCTSTR lpszClassName, CMessageMap *pObject, DWORD dwMsgMapID = 0)`.
-    pub fn new<T: atl_rust::win::MessageMap>(class_name: LPCWSTR, object: *mut T, map_id: DWORD) -> Self {
-        CContainedWindow(atl_rust::win::CContainedWindow::new(class_name as *const u16, object, map_id as u32))
+    pub fn new<T: atl_rust::win::MessageMap>(
+        class_name: LPCWSTR,
+        object: *mut T,
+        map_id: DWORD,
+    ) -> Self {
+        let class_name = class_name as *const u16;
+        CContainedWindow(atl_rust::win::CContainedWindow::new(class_name, object, map_id as u32))
     }
     pub unsafe fn SubclassWindow(&mut self, hwnd: HWND) -> BOOL {
         self.0.SubclassWindow(hwnd as _) as BOOL

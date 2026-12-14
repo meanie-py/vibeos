@@ -123,6 +123,10 @@ class Field:
     access: str = "public"
     static: bool = False
     default_init: str | None = None  # the in-class initializer's text
+    #: A bit-field's declared width (`UINT Menubar : 1;` is 1); None for an ordinary member.
+    #: cpp_app packs a run of them into storage units -- one field per bit was ITBARSTATE's
+    #: 28 bytes where C's are 12, and the toolbar state it persists to a stream.
+    bits: int | None = None
 
 
 @dataclass
@@ -882,6 +886,16 @@ def _const_value(node: dict) -> int | None:
     return None
 
 
+def _bitfield_width(field: dict) -> int:
+    """A bit-field FieldDecl's width: its first child is the width expression, which clang
+    folds (a ConstantExpr's `value`). Loud when it does not: a guessed width is a layout."""
+    inner = field.get("inner") or []
+    width = _const_value({"inner": inner[:1]}) if inner else None
+    if width is None:
+        raise CppModelError(f"bit-field {field.get('name')}: clang gave no folded width")
+    return width
+
+
 #: Rust keywords no `r#` can escape (`r#Self` is an error, not an identifier). C++ has none
 #: of them, so in a module's C++ each is an ordinary name: ucx01000's `UcxPipe* Self;` and
 #: smengine.h's `Machine* Self()`.
@@ -1532,7 +1546,10 @@ class _Extractor:
                 init = None
                 if c.get("hasInClassInitializer") and c.get("inner"):
                     init = self.src.node_text(c["inner"][-1])
-                cls.fields.append(Field(c["name"], c["type"]["qualType"], access, False, init))
+                bits = _bitfield_width(c) if c.get("isBitfield") else None
+                cls.fields.append(
+                    Field(c["name"], c["type"]["qualType"], access, False, init, bits)
+                )
             elif k in ("TypedefDecl", "TypeAliasDecl") and c.get("name"):
                 cls.typedefs[c["name"]] = " ".join(c["type"]["qualType"].split())
             elif k == "EnumDecl" and not c.get("name"):

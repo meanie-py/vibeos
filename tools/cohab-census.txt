@@ -1426,6 +1426,7 @@ dll/win32/browseui/CMakeLists.txt	1	# bandproxy.cpp # replaced by Rust (sdk/lib/
 dll/win32/browseui/CMakeLists.txt	1	# basebarsite.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/basebarsite_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# brandband.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/brandband_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# browseui.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/browseui_cpp_h.rs)
+dll/win32/browseui/CMakeLists.txt	1	# browseui.dll is Rust (browseui-rust; dllinstall.c stays C) and cargo links it:
 dll/win32/browseui/CMakeLists.txt	1	# browseuiord.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/browseuiord_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# commonbrowser.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/commonbrowser_cpp_h.rs)
 dll/win32/browseui/CMakeLists.txt	1	# desktopipc.cpp # replaced by Rust (sdk/lib/rust/browseui-rust/src/browseui/desktopipc_cpp_h.rs)

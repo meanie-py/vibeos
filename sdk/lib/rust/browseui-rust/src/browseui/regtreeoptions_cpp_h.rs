@@ -436,13 +436,15 @@ impl CRegTreeOptions {
         CurrType = NormalizeRegType(CurrType);
         CheckType = NormalizeRegType(CheckType);
         if CurrType == (REG_GET_DIRECT) as UINT {
-            Checked = *(CurrData.as_ptr() as *const BOOL) as DWORD;
+            // A BYTE buffer holds no alignment promise: C's `*(BOOL*)` / `*(LPWSTR)` stores are x86
+            // habits; in Rust a misaligned deref is UB (and a debug-build panic).
+            Checked = core::ptr::read_unaligned(CurrData.as_ptr() as *const BOOL) as DWORD;
         } else if CurrType != CheckType {
             return HRESULT_FROM_WIN32!(ERROR_BAD_FORMAT);
         } else if CheckType == REG_SZ {
-            *(CheckData.as_mut_ptr().add(core::mem::size_of_val(&CheckData) - core::mem::size_of::<WCHAR>()) as LPWSTR) = UNICODE_NULL;
+            core::ptr::write_unaligned(CheckData.as_mut_ptr().add(core::mem::size_of_val(&CheckData) - core::mem::size_of::<WCHAR>()) as LPWSTR, UNICODE_NULL);
             if (CheckSize as usize) <= core::mem::size_of_val(&CheckData) - core::mem::size_of::<WCHAR>() {
-                *(CheckData.as_mut_ptr().add(CheckSize as usize) as LPWSTR) = UNICODE_NULL;
+                core::ptr::write_unaligned(CheckData.as_mut_ptr().add(CheckSize as usize) as LPWSTR, UNICODE_NULL);
             }
             Checked = (lstrcmpiW(CheckData.as_mut_ptr() as LPWSTR, CurrData.as_mut_ptr() as LPWSTR) == 0) as DWORD;
         } else if CheckType == REG_BINARY {

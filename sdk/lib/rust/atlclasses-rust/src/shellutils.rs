@@ -180,13 +180,15 @@ static IID_ISHELLFOLDER: [u8; 16] =
 pub unsafe fn SHELL_GetAttributesOf<F, P>(psf: *mut F, pidl_child: *const P, query: u32) -> u32 {
     type GetAttributesOf =
         unsafe extern "system" fn(*mut core::ffi::c_void, u32, *const *const core::ffi::c_void, *mut u32) -> i32;
-    if psf.is_null() {
-        return 0; // E_INVALIDARG
-    }
+    const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
     let mut attr = query;
     let child = pidl_child as *const core::ffi::c_void;
-    let vtbl = *(psf as *const *const GetAttributesOf);
-    let hr = (*vtbl.add(9))(psf as *mut _, 1, &child, &mut attr);
+    let hr = if psf.is_null() {
+        E_INVALIDARG
+    } else {
+        let vtbl = *(psf as *const *const GetAttributesOf);
+        (*vtbl.add(9))(psf as *mut _, 1, &child, &mut attr)
+    };
     if hr >= 0 { attr & query } else { 0 }
 }
 
