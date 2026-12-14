@@ -215,7 +215,7 @@ gdi32_vista-rust 4256
 gdiplus-rust 1580
 generictable 51
 getopt-rust 16
-hal-rust 1042
+hal-rust 1043
 handle 6
 hdaudbus-rust 648
 hdwwiz-rust 27
@@ -523,17 +523,17 @@ setjmp-rt 3
 setup-rust 2
 setup16-rust 795
 setupapi-rust 1757
-setuplib-rust 641
+setuplib-rust 644
 sfc-rust 6
 sfc_os-rust 7
 shcore-rust 135
 shdocvw-rust 1083
-shell32-rust 6744
+shell32-rust 6863
 shellbars-rust 11673
 shimlib-rust 12
 shlwapi-rust 2398
 shlwapi_autocomp-rust 3365
-shlwapi_shims-rust 10507
+shlwapi_shims-rust 10628
 shsvcs-rust 43
 shutdown-rust 8
 skiplist-rust 21
@@ -564,7 +564,7 @@ strsafe-difftest 10
 strsafe-rust 93
 subst-rust 6
 svcctl-stub 6
-svchost-rust 49
+svchost-rust 53
 swenum-rust 9
 sxs-rust 88
 sysaudio-difftest 6
@@ -625,7 +625,7 @@ user32_optional_vista-rust 60
 user32_vista-rust 15
 userenv-rust 128
 userinit-rust 32
-usetup-rust 218
+usetup-rust 219
 usp10-rust 2136
 usrmgr-rust 76
 utf8 2
@@ -657,7 +657,7 @@ wevtapi-rust 23
 where-rust 21
 whoami-rust 17
 whois-rust 11
-win32k-rust 5607
+win32k-rust 5648
 win32k-sys 17220
 win32macros-rust 90
 windowscodecs-rust 2517
@@ -699,7 +699,7 @@ wmisvc-rust 5
 wmiutils-rust 336
 wmvcore-rust 486
 wordpad-rust 931
-wow64-rust 2147
+wow64-rust 2148
 wowx64-rust 72
 wpprecorder-rust 14
 wpprecorderum-rust 5
