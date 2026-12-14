@@ -69,7 +69,7 @@ Upstream merge-base: `539b424a612`. 464 files, 42048 changed lines.
 | `win32ss/user/user32/controls/icontitle.c` | `user32-rust/src/controls/icontitle.rs` | 39fee16a692(cited) a59131c637f | 80 | rust |  |  |
 | `win32ss/user/user32/misc/ddemisc.c` | `user32-rust/src/misc/ddemisc.rs` | 39fee16a692(cited) | 76 | rust |  |  |
 | `dll/win32/kernel32/client/time.c` | `kernel32-rust/src/client/time.rs` | 9d1418fcb6e 77b88c48a4b | 69 | rust |  |  |
-| `dll/win32/shell32/CCopyMoveToMenu.cpp` | `shell32-rust/src/copy_to_menu.rs`<br>`shell32-rust/src/move_to_menu.rs` | 16bb138e325(cited) a5f51269c88(cited) | 69 | symbols | REAL, browse dialog ported 12080c27fb8; a5f51269c88 cosmetic; OWED: 16bb138e325 DoCopyMoveToFolder + its CDefView/CDefaultContextMenu callers (named copyto/moveto verbs) | msvcrt-homebrew |
+| `dll/win32/shell32/CCopyMoveToMenu.cpp` | `shell32-rust/src/copy_to_menu.rs`<br>`shell32-rust/src/move_to_menu.rs` | 16bb138e325(cited) a5f51269c88(cited) | 69 | symbols | REAL, ported: browse dialog 12080c27fb8, DoCopyMoveToFolder + CDefView/CDefaultContextMenu callers in the next commit; a5f51269c88 cosmetic | msvcrt-homebrew |
 | `dll/win32/wshtcpip/wshtcpip.c` | `wshtcpip-rust/src/wshtcpip/wshtcpip.rs` | 303d27d62f8(cited) 248aa75023a(cited) | 69 | rust |  |  |
 | `dll/win32/kernel32/client/pathansi.c` | `kernel32-rust/src/client/path.rs` | c81bc9f21ea | 68 | symbols |  |  |
 | `dll/win32/shell32/CShellDispatch.cpp` | `shell32-rust/src/shell_dispatch.rs` | 4fecc908e7d a5f51269c88 c891aefdcff a83411cfefe 3b58b347bc1 +1 | 64 | rust |  |  |

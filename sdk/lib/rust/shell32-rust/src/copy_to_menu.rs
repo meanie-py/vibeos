@@ -1479,3 +1479,65 @@ unsafe extern "system" fn BrowseCallbackProc(hwnd: HWND, uMsg: UINT, lParam: LPA
 
     FALSE
 }
+
+// CCopyMoveToMenu::DoCopyMoveToFolder (static, upstream 16bb138e325): Copy To/Move To on a
+// selection without a context menu in hand. CDefView's Edit menu calls it; it replaces
+// CDefaultContextMenu's static "copyto"/"moveto" verbs, which the registered CopyTo/MoveTo
+// shellex handlers (copytomenu.rgs/movetomenu.rgs) now answer.
+pub unsafe fn CCopyMoveToMenu_DoCopyMoveToFolder(
+    Copy: BOOL,
+    hWnd: HWND,
+    pSite: *mut IUnknown,
+    pSF: *mut crate::shellcom::IShellFolder,
+    cidl: UINT,
+    pidls: *const LPCITEMIDLIST,
+) -> HRESULT {
+    const SFGAO_CANCOPY: DWORD = 0x1; // shobjidl.idl
+    const SFGAO_CANMOVE: DWORD = 0x2;
+    const SW_SHOW: INT = 5;
+
+    let mut attr: DWORD = SFGAO_CANCOPY | SFGAO_CANMOVE;
+    let mut hr = ((*(*pSF).lpVtbl).GetAttributesOf)(pSF, cidl, pidls, &mut attr);
+    if hr < 0 {
+        return hr;
+    }
+    if attr & (if Copy != 0 { SFGAO_CANCOPY } else { SFGAO_CANMOVE }) == 0 {
+        return E_INVALIDARG;
+    }
+
+    let mut pDO: *mut IDataObject = core::ptr::null_mut();
+    hr = ((*(*pSF).lpVtbl).GetUIObjectOf)(
+        pSF, hWnd, cidl, pidls,
+        core::ptr::addr_of!(IID_IDataObject).cast(),
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!(pDO).cast(),
+    );
+    if hr < 0 {
+        return hr;
+    }
+
+    let clsid = if Copy != 0 { core::ptr::addr_of!(CLSID_CopyToMenu) } else { core::ptr::addr_of!(CLSID_MoveToMenu) };
+    let mut pCM: *mut IContextMenu = core::ptr::null_mut();
+    hr = crate::propsheet::SHELL_InitializeExtension(
+        clsid.cast(),
+        core::ptr::null(),
+        pDO.cast(),
+        core::ptr::null_mut(),
+        core::ptr::addr_of!(IID_IContextMenu).cast(),
+        core::ptr::addr_of_mut!(pCM).cast(),
+    );
+    ((*(*pDO).lpVtbl).Release)(pDO);
+    if hr < 0 {
+        return hr;
+    }
+    crate::island::IUnknown_SetSite(pCM.cast(), pSite.cast());
+
+    let mut ici: CMINVOKECOMMANDINFO = core::mem::zeroed();
+    ici.cbSize = core::mem::size_of::<CMINVOKECOMMANDINFO>() as DWORD;
+    ici.hwnd = hWnd.cast();
+    ici.lpVerb = IDC_ACTION as usize as LPCSTR; // MAKEINTRESOURCEA(IDC_ACTION)
+    ici.nShow = SW_SHOW;
+    hr = ((*(*pCM).lpVtbl).InvokeCommand)(pCM, core::ptr::addr_of_mut!(ici).cast());
+    ((*(*pCM).lpVtbl).Release)(pCM);
+    hr
+}
