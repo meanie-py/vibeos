@@ -1536,8 +1536,8 @@ pub use crate::jscript::jsutils::variant_to_jsval;
 // ==== end cross-TU definitions ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { ($p0 & 0xFFFF) }; } // gen:cf237b6d05e9
-#[macro_export] macro_rules! HRESULT_FACILITY { ($p0:expr $(,)?) => { (($p0 >> 16) & 0x1FFF) }; } // gen:1588163fe8e1
+#[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xFFFFi32)) }; } // gen:1686272814c2
+#[macro_export] macro_rules! HRESULT_FACILITY { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 16i32)), 0x1FFFi32)) }; } // gen:5ca56fc6acab
 #[macro_export] macro_rules! V_ARRAY { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.parray }; } // gen:3d65c5e7153c
 #[macro_export] macro_rules! V_BOOL { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.boolVal }; } // gen:10deecc53a7c
 #[macro_export] macro_rules! V_BSTR { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.bstrVal }; } // gen:4066e24ecd24
@@ -1752,11 +1752,11 @@ pub use crate::{HRESULT_CODE, HRESULT_FACILITY, V_ARRAY, V_BOOL, V_BSTR, V_CY, V
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/jscript/regexp.c:331: #define GET_ARG(pc) ((WORD)(((pc)[0] << 8) | (pc)[1])) // gen:278e823d536a
+// dll/win32/jscript/regexp.c:331: #define GET_ARG(pc) ((WORD)(((pc)[0] << 8) | (pc)[1])) // gen:df0471b65651
 #[allow(unused_macros)]
 macro_rules! GET_ARG {
     ($pc:expr $(,)?) => {
-        ((((*$pc.cast::<u8>().add(0)) as u16) << 8) | ((*$pc.cast::<u8>().add(1)) as u16))
+        ((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shl(((*$pc.cast::<u8>().add(0)) as u16), 8i32)), ((*$pc.cast::<u8>().add(1)) as u16)))) as WORD
     };
 }
 #[allow(unused_imports)]
@@ -1804,11 +1804,11 @@ macro_rules! JS_ReportErrorNumber {
 }
 #[allow(unused_imports)]
 pub(crate) use JS_ReportErrorNumber;
-// dll/win32/jscript/regexp.c:450: #define JUMP_OFFSET_HI(off) ((jsbytecode)((off) >> 8)) // gen:c2b8517c0430
+// dll/win32/jscript/regexp.c:450: #define JUMP_OFFSET_HI(off) ((jsbytecode)((off) >> 8)) // gen:942386c18d35
 #[allow(unused_macros)]
 macro_rules! JUMP_OFFSET_HI {
     ($off:expr $(,)?) => {
-        ((($off) >> 8) as jsbytecode)
+        ((::win32macros_rust::c_arith::c_shr(($off), 8i32)) as jsbytecode)
     };
 }
 #[allow(unused_imports)]
@@ -1862,12 +1862,12 @@ macro_rules! ReportRegExpErrorHelper {
 }
 #[allow(unused_imports)]
 pub(crate) use ReportRegExpErrorHelper;
-// dll/win32/jscript/regexp.c:332: #define SET_ARG(pc, arg) ((pc)[0] = (jsbytecode) ((arg) >> 8), (pc)[1] = (jsbytecode) (arg)) // gen:5ba1bf232b65
+// dll/win32/jscript/regexp.c:332: #define SET_ARG(pc, arg) ((pc)[0] = (jsbytecode) ((arg) >> 8), (pc)[1] = (jsbytecode) (arg)) // gen:d63798062bd8
 #[allow(unused_macros)]
 macro_rules! SET_ARG {
     ($pc:expr, $arg:expr $(,)?) => {
         {
-            *$pc.cast::<u8>().add(0) = (($arg) >> 8) as jsbytecode;
+            *$pc.cast::<u8>().add(0) = (::win32macros_rust::c_arith::c_shr(($arg), 8i32)) as jsbytecode;
             *$pc.cast::<u8>().add(1) = ($arg) as jsbytecode;
         }
     };

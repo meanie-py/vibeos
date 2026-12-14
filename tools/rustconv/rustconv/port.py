@@ -2569,17 +2569,40 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
                 re.M,
             )
         }
+        ole_d4 = "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"
+        d4_of = dict.fromkeys(wrappers, ole_d4)
+        # ...and one spelled as DEFINE_GUID of its parameters plus eight constant bytes: vfw.h's
+        # `#define DEFINE_AVIGUID(name, l, w1, w2) \ DEFINE_GUID(name, l, w1, w2, 0xC0,0,..,0x46)`
+        # gave IID_IGetFrame/IAVIEditStream/IAVIStreaming no value, and avifil32 failed to link.
+        for w in re.finditer(
+            r"^\s*#\s*define\s+(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)"
+            r"(?:\s|\\\n)*DEFINE_GUID\s*\(\s*\2\s*,\s*\3\s*,\s*\4\s*,\s*\5\s*,"
+            r"((?:\s*(?:0x)?[0-9A-Fa-f]+[uUlL]*\s*,){7}\s*(?:0x)?[0-9A-Fa-f]+[uUlL]*)\s*\)",
+            text,
+            re.M,
+        ):
+            d4_of[w.group(1)] = ", ".join(
+                hex(int(_guid_num(x), 0)) for x in re.findall(_GUID_NUM, w.group(6))
+            )
         ole = re.compile(
-            rf"^\s*(?:{'|'.join(map(re.escape, sorted(wrappers)))})\(\s*(\w+)\s*,"
+            rf"^\s*({'|'.join(map(re.escape, sorted(d4_of)))})\(\s*(\w+)\s*,"
             r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,"
             r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*\)",
             re.M,
         )
         for m in ole.finditer(text):
-            if m.group(1) in spelled:
-                hx = [hex(int(g, 0)) for g in m.group(2, 3, 4)]
-                values.add((hx[0], hx[1], hx[2], "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"))
-    return values
+            if m.group(2) in spelled:
+                hx = [hex(int(g, 0)) for g in m.group(3, 4, 5)]
+                values.add((hx[0], hx[1], hx[2], d4_of[m.group(1)]))
+
+    # One spelling per value: `0xC0, 0x00` (a DEFINE_GUID) and `0xc0, 0x0` (a wrapper) are the
+    # same GUID, not two candidates that refuse it.
+    def h(x: str) -> str:
+        return f"0x{int(x.strip(), 0):X}"
+
+    return {
+        (h(d1), h(d2), h(d3), ", ".join(h(b) for b in d4.split(","))) for d1, d2, d3, d4 in values
+    }
 
 
 def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, list[str]]:
@@ -2638,6 +2661,14 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     want = {n for n in declared if re.search(rf"\b{n}\b", body)} - own
     # ...and what a static library the target links needs the C TU's INITGUID copy for.
     want |= linked_library_guid_refs(module_dir / "CMakeLists.txt") - own
+    # ...and a GUID the module EXPORTS as data (`@ extern CLSID_AVISimpleUnMarshal` in
+    # avifil32.spec): nothing in the Rust names it, but the export needs its storage.
+    for spec in sorted(module_dir.glob("*.spec")):
+        want |= {
+            n
+            for n in re.findall(r"^\s*@\s+extern\s+(?:-\S+\s+)*(\w+)", spec.read_text(), re.M)
+            if re.match(r"(?:IID|CLSID|DIID|LIBID|GUID|FMTID|CATID|SID)_", n)
+        } - own
     # A GUID uuid.lib already defines is that library's, when the target links it: the C's
     # INITGUID copy is DECLSPEC_SELECTANY and folds into uuid's at link, but a Rust
     # `#[no_mangle]` static is a strong second definition (msctfime: GUID_TFCAT_TIP_KEYBOARD,
@@ -2666,6 +2697,11 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
             check=False,
         ).stdout.split()
         values = _guid_values(name, [REPO / f for f in files])
+        if len(values) > 1 and state.get("usermode"):
+            # A user-mode module never includes the kernel DDK's headers, and punknown.h spells
+            # IID_IUnknown's Data4 differently from unknown.h: avifil32 got no IID_IUnknown.
+            user = [REPO / f for f in files if not f.startswith("sdk/include/ddk/")]
+            values = _guid_values(name, user) or values
         if not values:
             # A MIDL-generated header exists only in this worktree's build tree: msctf_undoc.h
             # (msctf_undoc.idl: IID_ITfRangeAnchor) under sdk/include, and the module's OWN
@@ -3305,27 +3341,72 @@ def apply_hand_bodies(crate: Path, stem: str) -> list[str]:
     banked body and, if that body does not parse, blinds resolve and crate-repair for the
     whole crate (atapi's AtaCreateIdeDirectory hid 2,100 errors that way). The file holds the
     complete item; it replaces the item of the same name wherever the module defines it.
+
+    `hand/<module>/<Fn>.rs` targets that one module only. Two C files may each define a
+    static function of the same name over different types (mshtml's `impl_from_IEnumVARIANT`
+    in two TUs), and a crate-wide `hand/<Fn>.rs` can only ever replace the first.
     """
     hand = crate / "hand"
     applied: list[str] = []
     if not hand.is_dir():
         return applied
-    modules = sorted((crate / "src" / stem).glob("*.rs"))
+    src = crate / "src" / stem
+    modules = sorted(src.glob("*.rs"))
+
+    def overlay(mod: Path, name: str, body: str) -> bool:
+        text = mod.read_text()
+        span = _fn_item_span(text, name)
+        if span is None:
+            return False
+        new = text[: span[0]] + body.rstrip("\n") + text[span[1] :]
+        if new != text:
+            mod.write_text(new)
+        return True
+
+    def calls(mod: Path, name: str) -> bool:
+        return re.search(rf"\b{re.escape(name)}\s*\(", mod.read_text()) is not None
+
+    def append(mod: Path, body: str) -> None:
+        text = mod.read_text().rstrip("\n")
+        mod.write_text(text + "\n\n" + body)
+
     for override in sorted(hand.glob("*.rs")):
         name = override.stem
         body = override.read_text().strip("\n") + "\n"
-        for mod in modules:
-            text = mod.read_text()
-            span = _fn_item_span(text, name)
-            if span is None:
-                continue
-            new = text[: span[0]] + body.rstrip("\n") + text[span[1] :]
-            if new != text:
-                mod.write_text(new)
+        if any(overlay(mod, name, body) for mod in modules):
             applied.append(name)
-            break
+            continue
+        # No module defines it: `translate --skip-fn` left it out for a hand port. It goes
+        # where it is CALLED, provided that is one module -- a name called nowhere is a typo,
+        # and two callers need `hand/<module>/` to say which one owns the static.
+        callers = [mod for mod in modules if calls(mod, name)]
+        if len(callers) != 1:
+            raise PortError(
+                f"hand/{override.name}: no module of {stem} defines `fn {name}`, and "
+                + (
+                    "none calls it"
+                    if not callers
+                    else f"{len(callers)} call it ({', '.join(m.stem for m in callers)}); "
+                    f"put it in hand/<module>/{override.name}"
+                )
+            )
+        append(callers[0], body)
+        applied.append(f"{name} (added to {callers[0].stem})")
+    for override in sorted(hand.glob("*/*.rs")):
+        module, name = override.parent.name, override.stem
+        mod = src / f"{module}.rs"
+        if not mod.is_file():
+            raise PortError(f"hand/{module}/{override.name}: {stem} has no module `{module}`")
+        body = override.read_text().strip("\n") + "\n"
+        if overlay(mod, name, body):
+            applied.append(f"{module}::{name}")
+        elif calls(mod, name):
+            append(mod, body)  # a --skip-fn body: the module calls it and defines nothing
+            applied.append(f"{module}::{name} (added)")
         else:
-            raise PortError(f"hand/{override.name}: no module of {stem} defines `fn {name}`")
+            raise PortError(
+                f"hand/{module}/{override.name}: {module}.rs neither defines nor calls `fn {name}`"
+            )
     return applied
 
 
@@ -7909,6 +7990,37 @@ def _arch_link_names(state: dict, prelude: Path) -> list[str]:
     return sorted(set(done))
 
 
+def round_stalled(before: int, after: int, floor: float = 0.01) -> bool:
+    """True when a resolve round cut the unresolved count by less than `floor` of what it
+    started with. mshtml's rounds went 1413 -> 1378 -> 1372 -> 1369: each one a 20-minute
+    cargo check for about three names. Such a round is not converging, so resolve stops and
+    prints what it cannot do, instead of asking for another round."""
+    if before <= 0:
+        return True
+    return (before - after) / before < floor
+
+
+def _require_static_archives(state: dict) -> None:
+    """Stop before resolving when a static library the module links is configured but not
+    built: its exports are read off the archive, so every name it defines would be refused
+    as a header inline and resolve would still exit 0 (prelude_resolve.unbuilt_ninja_archives).
+    Building is left to the caller -- a ninja run in a shared build dir is not resolve's to
+    start -- so the error names the exact command."""
+    missing = prelude_resolve.unbuilt_ninja_archives(REPO / state["module_dir"], REPO)
+    if not missing:
+        return
+    cmds = "\n".join(
+        f"  cd build-{arch} && bash ../tools/canon-run.sh ninja {target}"
+        for _lib, arch, target in missing
+    )
+    raise PortError(
+        f"resolve: static librar{'y' if len(missing) == 1 else 'ies'} "
+        f"{', '.join(lib for lib, _a, _t in missing)} linked by {state['module_dir']} "
+        "configured but not built (a --headers-only build dir?), so their exports are "
+        f"invisible and every name they define would be refused. Build, then re-run:\n{cmds}"
+    )
+
+
 def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """Fill the prelude with what the tree already agrees on (prelude_resolve.py).
 
@@ -7920,6 +8032,7 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """
     workspace = REPO / "sdk" / "lib" / "rust"
     _ensure_integrated(stem)
+    _require_static_archives(load_state(stem))
     prelude = _crate_dir(load_state(stem)) / "src" / "prelude.rs"
     # A callee inside a prelude `macro_rules!` body is a use like any other, but rustc sees it
     # only where a module INVOKES the macro -- and `port macros` (which writes the SDK macro
@@ -7987,9 +8100,12 @@ def _probe_written(prelude: Path, names: set[str]):
 def _stage_resolve_rounds(stem: str, max_passes: int, workspace: Path) -> set[str]:
     """stage_resolve's rounds; returns what is still unresolved after the last one."""
     seen: set[str] = set()
+    before: int | None = None
     left: set[str] = set()
     # Each round can uncover only the NEXT catch-all arm (the earlier one hid it), so a
-    # long switch needs several; the loop stops as soon as a round uncovers nothing new.
+    # long switch needs several; the loop stops as soon as a round uncovers nothing new, or
+    # when a round stops making progress (round_stalled): the names left are then the ones
+    # resolve cannot place itself, and they are printed as the exit summary.
     for _round in range(8):
         _stage_resolve_once(stem, max_passes, extra=seen)
         state = load_state(stem)
@@ -8004,6 +8120,14 @@ def _stage_resolve_rounds(stem: str, max_passes: int, workspace: Path) -> set[st
         )
         if not left or left <= seen:
             return left
+        if before is not None and round_stalled(before, len(left)):
+            print(
+                f"resolve: stopping, the last round left {len(left)} of {before} unresolved "
+                f"(under 1% progress). Still unresolved, needs a port or an allowlist change: "
+                f"{', '.join(sorted(left))}"
+            )
+            return left
+        before = len(left)
         seen |= left
         print(f"resolve: another round for what the last one uncovered: {', '.join(sorted(left))}")
     return left
@@ -10043,6 +10167,8 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
         macro_names |= set(re.findall(r"macro_rules!\s+(\w+)", rs.read_text(errors="replace")))
     lowered, self_ref = sdk_macros.bang_macro_calls(lowered, macro_names)
     refused.update(self_ref)
+    lowered, unpromoted = sdk_macros.promote(lowered)
+    refused.update(unpromoted)
     fresh = sdk_macros.render_items(lowered, items)
     kept = generated_items.preserve(
         prelude,
@@ -10350,12 +10476,18 @@ def _stage_macros(
         )
         for n, text in ported.items()
     }
+    from .c_promotion import PromotionError
+
+    try:
+        rendered = local_macros.render_items(ported, macros)
+    except PromotionError as e:
+        raise PortError(f"macros: {e}") from e
     items = generated_items.preserve(
         prelude,
         local_macros.BEGIN,
         local_macros.END,
         local_macros.split_block,
-        local_macros.render_items(ported, macros),
+        rendered,
     )
     changed = local_macros.write_block(prelude, local_macros.render_block(items))
     _record(
@@ -11794,6 +11926,10 @@ def _hold(name: str):
 def main(args) -> int:
     if args.port_stage == "status":  # read-only: never waits on, or blocks, a running stage
         return _main(args)
+    if args.port_stage == "macros-rerender":  # works on preludes, not on a port's state
+        from . import macro_rerender
+
+        return macro_rerender.main(REPO / "sdk" / "lib" / "rust", args.crates, args.check)
     # derive's --stem NAMES a new port; every other stage's stem must already exist.
     stem = getattr(args, "stem", None) if args.port_stage != "derive" else None
     if stem and not _state_path(stem).is_file():
@@ -12094,6 +12230,15 @@ def add_parser(sub) -> None:
     q.add_argument("--cost-cap", type=float, default=0.30)
     q.add_argument("--dry-run", action="store_true")
     q.add_argument("--thinking", choices=("on", "off"), default="on")
+    q = stages.add_parser(
+        "macros-rerender",
+        help="re-apply `port macros`' render-time rewrites (C integer promotion) to the "
+        "generated macro blocks already in the tree, for $0 (macro_rerender.py)",
+    )
+    q.add_argument("crates", nargs="*", help="crate directories under sdk/lib/rust (default: all)")
+    q.add_argument(
+        "--check", action="store_true", help="write nothing; exit 1 if anything would change"
+    )
     q = stages.add_parser(
         "bank-import",
         help="copy this module's paid response banks from sibling worktrees (missing files "

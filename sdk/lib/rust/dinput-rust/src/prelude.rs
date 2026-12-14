@@ -261,7 +261,7 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 // ==== end wine debug channels ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! DIDFT_GETINSTANCE { ($p0:expr $(,)?) => { (((((($p0 >> 8)) as DWORD_PTR) & 0xffff)) as WORD) }; } // gen:140ac5476c6b
+#[macro_export] macro_rules! DIDFT_GETINSTANCE { ($p0:expr $(,)?) => { ((((((::win32macros_rust::c_arith::c_shr($p0, 8i32))) as DWORD_PTR) & 0xffff)) as WORD) }; } // gen:6aedf70f771d
 #[macro_export] macro_rules! DIDFT_GETTYPE { ($p0:expr $(,)?) => { ((((($p0) as DWORD_PTR) & 0xff)) as BYTE) }; } // gen:6675aae48618
 #[macro_export] macro_rules! DIDFT_MAKEINSTANCE { ($p0:expr $(,)?) => { ((((($p0) as WORD)) as c_int) << 8) }; } // gen:d8688e8fed21
 #[macro_export] macro_rules! GET_DIDEVICE_TYPE { ($p0:expr $(,)?) => { ((((($p0) as DWORD_PTR) & 0xff)) as BYTE) }; } // gen:72e750c46426

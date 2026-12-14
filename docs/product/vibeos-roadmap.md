@@ -760,30 +760,57 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
   (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
   the cache file never writes.
-- **Idle stealing exposes use-after-frees in the socket/IO close path (OPEN, smp-bringup;
-  found 2026-12-10, A/B 2026-12-12).** `usb-starve` (KiIdleSchedule: an idle CPU takes
-  threads stranded on a busy peer's ready queue) bounced from batch 334 on i386 conformance
-  (gate `20261210-171212-RIVGpb`, 3/3 bugchecks). The A/B below is i386 conformance
-  `--smp 2`, 3 rounds per arm, master `ebf6d31716f`:
-  - **0x19 P1=3 (BAD_POOL_HEADER).** A small nonpaged block is written after its free. The
-    free-list check catches it at a later free, during process-exit address-space teardown
-    (rmap `RmapListFree`). No fix: 2/3 (`20261212-000503-HAba2S`, `-000929-XXgKSs`). With
-    the NPX-after-spin fix: 0/3. The fix: i386 `KiSwapContextEntry` read the new thread's
-    NpxState before spinning on its SwapBusy, and the steal skips SwapBusy threads.
-  - **0x1E in `KiDeliverApc`.** `NtClose` → `IopDeleteFile` (iomgr file.rs:1437) →
-    `ExFreePoolWithTag` → `KeReleaseGuardedMutex` delivers a kernel APC whose memory is
-    freed. It comes right after `[NETSTACK] TDI connect timed out` in TcpIpConnect, a
-    socket file object closing. With the fix: 1/3 (`20261212-004315-1uSq0F`). It was also
-    in the bounce (a1, an AV in iomgr irp.rs:1531 entered from afd). Netstack itself is
-    cleared: worker completion and cancel claim the IRP's token under one lock.
-  Status: idle stealing is ON for amd64/arm64 and OFF for i386 (documented in i386
-  `KiIdleLoop`; i386 retires per x64-primary-plan.md). The 0x1E is shared code that i386
-  timing exposed, so it is OWED as a cross-arch bug. Next: special pool on the file-object
-  and IRP tags, and a farm of the TDI-connect-timeout test at amd64 `--smp 4`. Artifacts:
-  `~/vibeos-rust-staging/usb-starve-i386-20261210/` and `~/vibeos-flake-farm/fails/auto/`.
-  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU
-  until `conformance-smp` (the gate uses 2), so 9 "clean" rounds and a special-pool "no
-  fire" were void.
+- **Idle stealing on i386 loses completion APCs: dead-frame completions (PARKED by
+  decision 2026-12-12, smp-bringup; found 2026-12-10).** `usb-starve` (KiIdleSchedule: an
+  idle CPU takes threads stranded on a busy peer's ready queue) bounced from batch 334 on
+  i386 conformance (gate `20261210-171212-RIVGpb`). It landed in 358 with idle stealing
+  ON for amd64/arm64 and OFF for i386 (documented in i386 `KiIdleLoop`; i386 retires per
+  x64-primary-plan.md).
+  - **What the crashes are.** 0x19 P1=3, 0x1E in `KiDeliverApc`, 0xA in `KiUnwaitThread`
+    at 0x450, and 0x109 are one mechanism. A driver returns a final status, but the
+    completion APC it queued to the caller (IopCompleteRequest) is not delivered before
+    IoCallDriver returns. It runs later, at an unrelated guarded-mutex release
+    (`ExFreePoolWithTag` → `KeReleaseGuardedMutex` → `KiDeliverApc` →
+    `IopCompleteRequest` → `KeSetEvent`). There it sets a UserEvent in the caller's dead
+    frame (`20261212-123952-PQ7B48`), or writes into a freed or reused block (0x19).
+    Field manual: dead-frame completion.
+  - **Evidence.** i386 conformance `--smp 2`, steal re-enabled (throwaway
+    `uaf-i386-repro`), five ×6 runs, diagnostics from `apc-uaf`. `[IO-STRANDED]` (own
+    completion APC still pending after a final status) shows in EVERY crashing round, 1-16
+    reports each. Steal off, it shows 0 times. So does amd64 `--smp 4` ×10 with
+    `SPECIALPOOL=Irp` (`20261212-065928-JZkSWY`), and arm64 `--smp 2` ×3 with steal on
+    (`20261212-142013-6hHyrz`). All 80 stranded APCs were LOCAL inserts on cpu 0 into their
+    own Running thread, with `HalRequestSoftwareInterrupt(APC_LEVEL)` issued. At report
+    time: soft IRQL 0, lazy TPR latch 0, IF=1, the thread unchanged across the call, and
+    KernelApcPending still 1. So no KiDeliverApc ran: the APC self-IPI on cpu 0 (the BSP,
+    which takes the device interrupts) was consumed or lost.
+  - **Checked and faithful to the C:** KiSwapContextExit's APC re-check; every
+    KiSwapContext caller; KiSetThreadSwapBusy at every C site; the steal (locks,
+    NextProcessor); HalpApcInterruptHandler; HalBeginSystemInterrupt's lazy re-queue;
+    ApicRequestSelfInterrupt (DSH_Self); KiDeliverApc. Also fixed on the way: i386
+    `KiSwapContextEntry` read NpxState before the SwapBusy spin, and the steal now skips
+    SwapBusy threads (both in 358).
+  - **Scope.** The self-IPI request (`HalRequestSoftwareInterrupt` →
+    `apic_request_self_interrupt`) is shared by i386 and amd64. The lazy-IRQL path (soft
+    IRQL in `Pcr->Irql`, TPR latched in `Pcr->IRR`, HalBeginSystemInterrupt's re-queue)
+    is i386-only; amd64 keeps IRQL in CR8 and delivers APCs through its own apictrap.S
+    path. arm64's HAL is separate (GIC). So: not reproduced on amd64 `--smp 4` ×10 or arm64
+    `--smp 2` ×3 with steal on. This is not the shared iomgr/ob close path the first triage
+    suspected.
+  - **Next suspect (resume point).** An interrupt on cpu 0 arriving between the APC
+    self-IPI request and its delivery, where the lazy-IRQL spurious path
+    (`HalBeginSystemInterrupt` returning FALSE: EOI, then re-request) or an EOI ordering eats
+    the APC vector. Start from the 0x02000001 data: a local insert with the request issued.
+  - **Tools this left** (`apc-uaf`): `[IO-STRANDED]` with thread/cpu/IF, soft and latched
+    IRQL, and the IRP's IRPTRACE history; `[IO-FREED-QUEUED]` (IoFreeIrp with the APC still
+    queued); `[THREAD-IDENTITY]` across IofCallDriver (IRPTRACE armed); IRPTRACE records the
+    CPU; `SPECIALPOOL=Irp` reaches lookaside IRPs. Under `SPECIALPOOL=Irp` kmtest IoIrp
+    drops 22 → 19 by design (it checks the lookaside allocation flags). Do not put a
+    breadcrumb in `KAPC.SpareLong0`: it is `KTHREAD.KernelTime` through the
+    SuspendApc/SchedulerApc unions.
+  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU until
+  `conformance-smp` (356), so the first 9 "clean" rounds and a special-pool "no fire" were
+  void.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,

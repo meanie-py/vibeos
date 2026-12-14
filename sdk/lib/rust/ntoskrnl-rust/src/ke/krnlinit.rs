@@ -50,7 +50,7 @@ pub static mut KiProcessorBlock: [PKPRCB; MAXIMUM_PROCESSORS as usize] = [core::
 pub static mut KiNode0: _KNODE = unsafe { core::mem::zeroed() };
 
 #[no_mangle]
-pub static mut KeNodeBlock: [PKNODE; 1] = unsafe { [core::ptr::addr_of_mut!(KiNode0)] };
+pub static mut KeNodeBlock: [PKNODE; 1] = [core::ptr::addr_of_mut!(KiNode0)];
 
 #[no_mangle]
 pub static mut KeNumberNodes: UCHAR = 1;

@@ -127,7 +127,7 @@ pub type OSVERSIONINFOEX = OSVERSIONINFOEXW;
 #[allow(unused_macros)]
 macro_rules! RANDOM {
     ($min:expr, $max:expr $(,)?) => {
-        ((unsafe { rand() } % ((($max) + 1 - ($min)) as i32)) + ($min))
+        (::win32macros_rust::c_arith::c_add((unsafe { rand() } % ((::win32macros_rust::c_arith::c_sub(::win32macros_rust::c_arith::c_add(($max), 1i32), ($min))) as i32)), ($min)))
     };
 }
 #[allow(unused_imports)]
