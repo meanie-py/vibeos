@@ -3727,6 +3727,23 @@ fallbacks without a warning (glyph advances/bboxes zero; dwrite.dll 5.3 MB -> 2.
 sync grep the new files for `#if.*\(HAVE_\|SONAME_\)` and compare the DLL's size with the one
 before.
 
+### A hand-ported Wine resync takes Wine's side of an `#ifdef __REACTOS__`
+**Symptom:** a control behaviour ReactOS fixed comes back after a Wine resync was ported into
+the Rust: `SetWindowLong(GWL_STYLE, ES_RIGHT)` on an edit no longer realigned it. **Cause:** porting
+a Wine sync diff by reading Wine's code invites taking the `#else` arm. user32 edit.rs's 11.11
+port (c0302a551d8) kept Wine's `style_change_mask` and lost 19b19ec3056's ES_LEFT/RIGHT/CENTER.
+**Fix/guard:** after porting a resync, list every `#if.*__REACTOS__` in the CURRENT C and check
+that the Rust takes the ReactOS side (and lacks `#ifndef __REACTOS__` code); 151 blocks over seven
+user32 files took three read-only agents about two minutes each, and found this one. That check
+cannot see the opposite case: a ReactOS block the SYNC DELETED, leaving Wine's code with no `#ifdef`
+behind. 39fee16a692 replaced listbox/edit's first-message fnid block with Wine's
+`NtUserSetWindowFNID` at creation, and the Rust kept the old block (research found it). So also
+diff `#if.*__REACTOS__` counts before and after the sync (edit: 43 -> 35) and read every one that
+disappeared. Also cite
+each upstream SHA you port in the commit or a comment: `tools/flipped_upstream_drift.py` marks a
+cited commit `(cited)` in the queue (a hand port never moves its port point). It marks, never
+drops: c0302a551d8 cited 39fee16a692 while recording its IME rework as owed.
+
 ### A bank or replay re-applies a body by NAME: re-translation and stale hand banks revert repairs and put back the OLD C
 **Symptom:** (a) A flipped, booted module is re-translated (better model, new seal flags) and the
 diff looks strictly better (real type names, named constants, deterministic UTF-16); integrate it

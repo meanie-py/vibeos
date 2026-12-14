@@ -2,6 +2,7 @@
 use win32k_sys::win32k::*;
 use ntkrnl_sys::ddk::PsGetCurrentThreadWin32Thread;
 use core::ffi::c_void;
+use crate::rect::{RectLike, RECTL_vSetRect};
 
 // --- cdecl (`_Name`) win32k/user exports referenced by nonclient. ---
 extern "C" {
@@ -195,38 +196,9 @@ fn HAS_CLIENTFRAME(Style: u32, ExStyle: u32) -> BOOL {
     (((ExStyle & WS_EX_CLIENTEDGE) != 0) || ((Style & (WS_CHILD | WS_POPUP)) == 0)) as BOOL
 }
 
-// RECT/RECTL are layout-identical ({left,top,right,bottom: LONG}) but are distinct
-// nominal types in bindgen (tagRECT vs _RECTL). The C source mixes them freely in
-// the rect.h FORCEINLINE helpers; model that with a private RectLike trait so the
-// inline helpers accept a pointer to either without call-site casts.
-trait RectLike {
-    unsafe fn rl(p: *const Self) -> LONG;
-    unsafe fn rt(p: *const Self) -> LONG;
-    unsafe fn rr(p: *const Self) -> LONG;
-    unsafe fn rb(p: *const Self) -> LONG;
-    unsafe fn set(p: *mut Self, l: LONG, t: LONG, r: LONG, b: LONG);
-}
-macro_rules! impl_rectlike {
-    ($t:ty) => {
-        impl RectLike for $t {
-            #[inline(always)] unsafe fn rl(p: *const Self) -> LONG { (*p).left }
-            #[inline(always)] unsafe fn rt(p: *const Self) -> LONG { (*p).top }
-            #[inline(always)] unsafe fn rr(p: *const Self) -> LONG { (*p).right }
-            #[inline(always)] unsafe fn rb(p: *const Self) -> LONG { (*p).bottom }
-            #[inline(always)] unsafe fn set(p: *mut Self, l: LONG, t: LONG, r: LONG, b: LONG) {
-                (*p).left = l; (*p).top = t; (*p).right = r; (*p).bottom = b;
-            }
-        }
-    };
-}
-impl_rectlike!(RECTL);
-impl_rectlike!(RECT);
+// RectLike and RECTL_vSetRect are shared from rect.rs (RECT and RECTL are distinct bindgen types).
 
 // RECTL_vSetRect / RECTL_vOffsetRect / RECTL_bIsEmptyRect / RECTL_bPointInRect (rect.h FORCEINLINE).
-#[inline(always)]
-unsafe fn RECTL_vSetRect<R: RectLike>(prcl: *mut R, left: LONG, top: LONG, right: LONG, bottom: LONG) {
-    R::set(prcl, left, top, right, bottom);
-}
 #[inline(always)]
 unsafe fn RECTL_vOffsetRect<R: RectLike>(prcl: *mut R, cx: INT, cy: INT) {
     R::set(prcl, R::rl(prcl) + cx, R::rt(prcl) + cy, R::rr(prcl) + cx, R::rb(prcl) + cy);

@@ -275,8 +275,25 @@ pub fn provenance(rel: &str, reg: &Registry, winesync: &[String]) -> &'static st
     "native"
 }
 
-/// (bucket, surface, note). Vendored is the ONLY provenance that removes a file from its
-/// surface; anything else unmatched is a hard failure, never a default bucket.
+/// The cohab plumbing every flip leaves behind: C that is kept BY DESIGN, so it is never a
+/// translation target and must not read as one. A cmake target needs one TU even when its
+/// body is all Rust (`rust_cohab_stub.c`, `*_rust_stub.c`: a typedef or an empty file), and
+/// stable Rust cannot define a C-variadic function, so `rust_varargs_shim.c` holds
+/// `va_start` trampolines into the Rust `<name>_v`. Matched by FILE NAME, the convention the
+/// generators (cargo_cell_gen, variadic_shim.py) write. A hand-written `*_rust_shim.c`
+/// provider is real code and stays counted. Before this class, a flipped module's dashboard
+/// row listed its placeholders as "leftovers" to translate (Piece 1 of the core residue
+/// tail, 2026-12-12).
+pub fn is_cohab_plumbing(rel: &str) -> bool {
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    matches!(
+        name,
+        "rust_cohab_stub.c" | "rust_cohab_stub.cpp" | "rust_varargs_shim.c" | "rust_variadic_shim.c"
+    ) || name.ends_with("_rust_stub.c")
+}
+
+/// (bucket, surface, note). Vendored and cohab plumbing are the ONLY classes that remove a
+/// file from its surface; anything else unmatched is a hard failure, never a default bucket.
 pub fn classify(
     rel: &str,
     reg: &Registry,
@@ -286,6 +303,13 @@ pub fn classify(
             EXCLUDED,
             "Vendored (vendor.yaml)",
             "third-party, kept in C as a versioned dep",
+        ));
+    }
+    if is_cohab_plumbing(rel) {
+        return Ok((
+            EXCLUDED,
+            "Cohab plumbing",
+            "kept C by design: placeholder TUs + C-variadic trampolines into Rust",
         ));
     }
     let mut best: Option<((&str, &str, &str), usize)> = None;
@@ -686,6 +710,42 @@ pub fn twin_of(rel: &str, crates: &BTreeSet<String>, repo: &Path) -> Option<Stri
     None
 }
 
+/// GUID storage TUs: `#include <initguid.h>` plus headers, and no code. Still C in a
+/// shipped binary, so they stay CORE; but `tools/codegen guid-port` converts one for $0,
+/// so the row says so instead of reading as paid translation debt.
+const GUID_TABLES: (&str, &str, &str) = (
+    CORE,
+    "GUID tables",
+    "$0 mechanical: tools/codegen guid-port (hhctrl, wshom)",
+);
+const GUID_TABLES_KEY: &str = "\0guid-tables";
+
+/// A TU that is only preprocessor lines and comments, and includes <initguid.h>: its whole
+/// output is the DEFINE_GUID storage the headers declare (hhctrl.ocx/guid.c).
+pub fn is_guid_table(text: &str) -> bool {
+    let mut code = String::new();
+    let mut rest = text;
+    // Drop /* */ and // comments; a string literal never appears in such a file, and one
+    // that does makes it code anyway.
+    while let Some(i) = rest.find("/*") {
+        code.push_str(&rest[..i]);
+        rest = rest[i + 2..].split_once("*/").map_or("", |(_, r)| r);
+    }
+    code.push_str(rest);
+    let mut initguid = false;
+    for line in code.lines() {
+        let line = line.split("//").next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if !line.starts_with('#') {
+            return false;
+        }
+        initguid |= line.contains("initguid.h");
+    }
+    initguid
+}
+
 /// The rows (in first-seen order, which breaks ties in the ledger) and the per-arch sets.
 pub fn survey(
     repo: &Path,
@@ -724,6 +784,8 @@ pub fn survey(
     let mut row_for = |rel: &str, rows: &mut Vec<Row>| -> Result<usize, String> {
         let (bucket, surface, note) = if rel == UNSHIPPED_KEY {
             (EXCLUDED, UNSHIPPED, UNSHIPPED_NOTE)
+        } else if rel == GUID_TABLES_KEY {
+            GUID_TABLES
         } else {
             classify(rel, &reg)?
         };
@@ -745,6 +807,11 @@ pub fn survey(
             row_for(UNSHIPPED_KEY, &mut rows)?
         } else if test_only.contains(*rel) {
             row_for("modules/rostests/", &mut rows)?
+        } else if !reg.is_vendored(rel)
+            && std::fs::read(repo.join(rel))
+                .is_ok_and(|b| is_guid_table(&String::from_utf8_lossy(&b)))
+        {
+            row_for(GUID_TABLES_KEY, &mut rows)?
         } else {
             row_for(rel, &mut rows)?
         };
@@ -1384,6 +1451,36 @@ mod tests {
             classify("win32ss/user/ntuser/main.c", &r).unwrap().1,
             "win32k: USER"
         );
+    }
+
+    #[test]
+    fn a_guid_table_is_only_preprocessor_lines_including_initguid() {
+        let hhctrl = "/* DO NOT USE THE PRECOMPILED HEADER */\n\n#include <stdarg.h>\n\
+                      #define WIN32_NO_STATUS\n#include <initguid.h>\n#include <wine/itss.h>\n\
+                      /* NO CODE HERE */\n";
+        assert!(is_guid_table(hhctrl));
+        assert!(!is_guid_table("#include <initguid.h>\nint x;\n"));
+        assert!(!is_guid_table("#include <windows.h>\n// initguid.h\n"));
+        assert!(!is_guid_table("#include <initguid.h>\nDEFINE_GUID(X, 1,2,3,4,5,6,7,8,9,10,11);\n"));
+    }
+
+    #[test]
+    fn cohab_plumbing_is_its_own_class_and_real_shims_stay_counted() {
+        let r = reg();
+        for rel in [
+            "base/applications/cmdutils/attrib/rust_varargs_shim.c",
+            "base/applications/cacls/rust_cohab_stub.c",
+            "base/shell/rshell/rust_cohab_stub.cpp",
+            "dll/ntdll/etw/etwtrace_rust_stub.c",
+        ] {
+            assert_eq!(classify(rel, &r).unwrap(), (EXCLUDED, "Cohab plumbing", classify(rel, &r).unwrap().2), "{rel}");
+        }
+        // A provider written by hand is code, and its module's row keeps it.
+        assert_eq!(
+            classify("win32ss/user/winsrv/consrv/consrv_rust_shim.c", &r).unwrap().0,
+            CORE
+        );
+        assert_eq!(classify("dll/win32/kernel32/client/proc.c", &r).unwrap().0, CORE);
     }
 
     #[test]

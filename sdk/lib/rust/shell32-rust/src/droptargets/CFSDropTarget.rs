@@ -1229,6 +1229,42 @@ pub unsafe fn CFSDropTarget__QueryDrop_body(this: *mut CFSDropTarget, dwKeyState
     FALSE
 }
 
+// CFSDropTarget::TrackPopupMenu (static, upstream 763ce84cf55): shared with CExeDropHandler's
+// right-drag menu. Upstream also dropped TPM_LEFTALIGN/WS_OVERLAPPED/SS_LEFT (all 0) and
+// TPM_NONOTIFY from the old inline copy.
+pub unsafe fn CFSDropTarget_TrackPopupMenu(hMenu: HMENU, pt: &POINTL) -> UINT {
+    // We shouldn't use the site window here because the menu should work even when we
+    // don't have a site.
+    let hwndDummy = CreateWindowExW(
+        0,
+        WC_STATIC_W.as_ptr(),
+        core::ptr::null_mut(),
+        WS_DISABLED | WS_CLIPSIBLINGS | WS_BORDER,
+        pt.x,
+        pt.y,
+        1,
+        1,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+
+    SetForegroundWindow(hwndDummy); // Required for aborting by pressing Esc when dragging from Explorer to desktop
+    // The island types TrackPopupMenu's return as BOOL; with TPM_RETURNCMD it is the UINT id.
+    let uCommand: UINT = TrackPopupMenu(
+        hMenu,
+        TPM_RETURNCMD | TPM_LEFTBUTTON | TPM_RIGHTBUTTON,
+        pt.x,
+        pt.y,
+        0,
+        hwndDummy,
+        core::ptr::null_mut(),
+    ) as UINT;
+    DestroyWindow(hwndDummy);
+    uCommand
+}
+
 pub unsafe fn CFSDropTarget__GetEffectFromMenu_body(this: *mut CFSDropTarget, pDataObject: *mut IDataObject, pt: POINTL, pdwEffect: *mut DWORD, dwAvailableEffects: DWORD) -> HRESULT {
     let mut dwAvailableEffects = dwAvailableEffects;
     let hmenu = LoadMenuW(shell32_hInstance, MAKEINTRESOURCEW(IDM_DRAGFILE));
@@ -1284,35 +1320,7 @@ pub unsafe fn CFSDropTarget__GetEffectFromMenu_body(this: *mut CFSDropTarget, pD
         DCMA_InsertMenuItems(hDCMA, hDCIA, pidlFolder.as_raw().cast(), pDataObject, keys.hKeys.as_mut_ptr().cast(), keys.cKeys, &mut qcmi, 0, (*this).m_site);
     }
 
-    let hwndDummy = CreateWindowExW(
-        0,
-        WC_STATIC_W.as_ptr(),
-        core::ptr::null_mut(),
-        WS_OVERLAPPED | WS_DISABLED | WS_CLIPSIBLINGS | WS_BORDER | SS_LEFT,
-        pt.x,
-        pt.y,
-        1,
-        1,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
-
-    SetForegroundWindow(hwndDummy);
-    // `UINT uCommand` in the C (CFSDropTarget.cpp:439); the island types TrackPopupMenu's
-    // return as BOOL, so pin the width HERE rather than at each of the six comparisons.
-    let uCommand: UINT = TrackPopupMenu(
-        hpopupmenu,
-        TPM_LEFTALIGN | TPM_RETURNCMD | TPM_LEFTBUTTON | TPM_RIGHTBUTTON | TPM_NONOTIFY,
-        pt.x,
-        pt.y,
-        0,
-        hwndDummy,
-        core::ptr::null_mut(),
-    ) as UINT;
-
-    DestroyWindow(hwndDummy);
+    let uCommand: UINT = CFSDropTarget_TrackPopupMenu(hpopupmenu, &pt);
 
     let mut hr = S_FALSE;
     // C_ASSERT is a COMPILE-TIME assertion, so it lowers to a const assert, not a call.

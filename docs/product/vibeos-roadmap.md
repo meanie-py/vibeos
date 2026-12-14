@@ -880,19 +880,6 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `core` (~197K) links as one object. The real fix is LTO or build-std for the loader;
   cnt-rust-lib's `-C no-prepopulate-passes` miscompile guard complicates LTO. Field manual:
   "The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE".
-- **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (OPEN, found
-  2026-12-10 by msvcrt-homebrew).** `FOLDERID_Downloads`, SavedGames, Links, Contacts,
-  SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
-  on amd64 (`20261210-053416-iwAwZy-smoke-amd64`, modrun suite `shell32`, probes/knownfolders.c);
-  the classic CSIDLs are right. User-visible: browsers and installers ask for Downloads. Cause is
-  upstream drift, not the port: the C's SHGetKnownFolderPath is `csidl_from_id()` over
-  shellpath.c's CSIDL_Data, whose rows 0x3f.. were `#ifndef __REACTOS__` until upstream's
-  Wine-11.16 sync (fe98aaf5443, in the 2026-09-20 merge) compiled all 118 in and rewrote the
-  default-path algorithm (parent chains, %PUBLIC%/%ProgramData%). shell32-rust's shellpath.rs
-  still has the pre-sync 63-row table and algorithm. The FolderDescriptions read is NOT the C's
-  path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
-  shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
-  case is the xfail that flips.
 - **wbemprox's Win32_Processor was EMPTY under QEMU's SMBIOS 2.8 tables (FIXED 2026-12-10 by
   fsaudit-2, in the Rust only; seen on i386/amd64, arm64's 3.0 tables were unaffected).**
   `fill_processor` skipped any type-4 entry shorter than the 48-byte SMBIOS 3.0
