@@ -2795,6 +2795,18 @@ core::arch::global_asm!(
     ".set \\"__ZplRK8CHStringS1_@8\\", _op_add@8",
 );
 """
+_UNSAFE_SURFACE_BAD = """\
+pub fn read(p: *const u8) -> u8 {
+    unsafe { *p }
+}
+"""
+_UNSAFE_SURFACE_GOOD = """\
+pub fn read(p: &u8) -> u8 {
+    *p
+}
+// unsafe { in a comment } and "unsafe fn" in a string are not code
+pub const S: &str = "unsafe fn f() {}";
+"""
 _FOREIGN_ENUM_BAD = """\
 #[repr(C)]
 pub enum KIND { File = 1, Stream = 2 }
@@ -3815,6 +3827,13 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"cpp_exports.rs": _EXPORT_NAME_PREFIX_BAD},
         good={"cpp_exports.rs": _EXPORT_NAME_PREFIX_GOOD},
+    ),
+    Control(
+        name="scan_unsafe_surface",
+        script="tools/scan_unsafe_surface.py",
+        argv=["--lint"],
+        bad={"sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD},
+        good={"sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_GOOD},
     ),
     Control(
         name="scan_foreign_enum",

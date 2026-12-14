@@ -55,6 +55,7 @@ pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
 pub mod export_name_prefix;
 pub mod foreign_enum;
+pub mod unsafe_surface;
 pub mod or_pattern_bitor;
 pub mod silent_unimplemented;
 pub mod unchecked_const_assert;
@@ -866,6 +867,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // seven i386 stdcall exports vanished (2026-12-13). Definitions only; link_name
         // imports are fine. Gated at zero.
         Box::new(export_name_prefix::ExportNamePrefix),
+        // Per-crate unsafe fns + outermost unsafe blocks outside unsafe fns may only go
+        // down (counts in tools/lint-baseline/unsafe_surface_counts.txt). The metric is
+        // neutral to an unsafe_op_in_unsafe_fn rollout.
+        Box::new(unsafe_surface::UnsafeSurface),
         // An inline `const { assert!(..) }` (or an associated `const X: () = assert!`) is
         // evaluated only by codegen, so `cargo check` passed guards that failed at the cell
         // link (win32macros' format guard, batch 363) or never fired at all in a generic fn
