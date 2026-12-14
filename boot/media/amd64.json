@@ -2635,7 +2635,6 @@
    ["reactos/syswow64/intl.cpl", "repo:build-i386/dll/cpl/intl/intl.cpl"],
    ["reactos/syswow64/ipconfig.exe", "repo:build-i386/base/applications/network/ipconfig/ipconfig.exe"],
    ["reactos/syswow64/iphlpapi.dll", "repo:build-i386/dll/win32/iphlpapi/iphlpapi.dll"],
-   ["reactos/syswow64/jscript.dll", "repo:build-i386/dll/win32/jscript/jscript.dll"],
    ["reactos/syswow64/jsproxy.dll", "repo:build-i386/dll/win32/jsproxy/jsproxy.dll"],
    ["reactos/syswow64/kbd101.dll", "repo:build-i386/dll/keyboard/kbd101.dll"],
    ["reactos/syswow64/kbd101a.dll", "repo:build-i386/dll/keyboard/kbd101a.dll"],
