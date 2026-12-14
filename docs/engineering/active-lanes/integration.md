@@ -34,19 +34,56 @@ CLI, and that hold is what stops it conducting a train. Do not release it; curre
 never reads it. If a lane on an old commit says its `land` "queued", treat that as a merge
 request and tell it to merge master.
 
-## RESUME HERE (overnight drain 2026-12-10/11 done; fleet resumes 2026-12-11 evening)
+## RESUME HERE (weekly wind-down 2026-12-14; fleet resumes Fri 2026-12-19 evening)
 
-The user un-parked only the integrator overnight (control-plane relaying). Batches 336–347
-landed: dispatch-sort, 289 msvcrt-homebrew, the winedlls3 riders, housekeep-public,
-winedlls4, guards-four, winedlls6, fex vfw, docs-cleanup, upstream-sync-d3dx9, plus
-docs-only riders. **Master is `6689fb6aba7`.** The queue is EMPTY except:
+Today's drain landed batches 357–383, including msxml3 at wine-11.23 + 5 DX flips (375; the
+user approved deleting `xmlelem.rs` on 2026-12-13), mshtml + avifil32 (373), the winedlls8/9/10
+DLL waves (372, 376), fex's syswow64 twins (378), CRT's no-C win32k (381), rpi's PnP
+`IopSetServiceEnumData` fix (382) and lint-rs's re-land (383: foreign enums at zero,
+the `unsafe_surface` ratchet, the PIC-HAL and lockdep forwarding fixes). **Master is
+`064b98848fd`.** The queue is EMPTY. Nothing is held.
 
-- **Held:** conformance `winedlls3 @ cd5c8d4e4c3`, bounced 339 on `scan_flex_array_panic`
-  (dbghelp `pdb_process_internal`/`pdb_virtual_unwind`, gdiplus `GdipPlayMetafileRecord`;
-  gate `20261210-232543-T7hPt9`). conformance re-tips with the
-  raw-pointer fixes plus the prelude forward pinned at `refs/wip/winedlls3-unimplemented-fix`.
-- **Out, not queued:** smp `usb-starve` (i386 conformance 0x19/0x1E, gate
-  `20261210-171212-RIVGpb`); smp re-tips only with a fix and an i386 A/B.
+Owed when the fleet returns (each sits in its lane's doc; listed here so none is lost):
+- **upstream-sync, first item:** `test_reject_spend_counts` (landed 375) still writes
+  `msdmo__dmoreg__*/__rejected__/*.rs` into the REAL `tools/rustconv/.responses` of any tree
+  that runs check-tooling. `rustconv/response_cache.py:80` binds `RESPONSES_DIR` at import.
+  The partial fix b045b0d9ade (379) stopped the fake run dirs. Fix: resolve the bank dir per
+  call, or refuse fake-stamped runs (filed in 318ce17b769, unsent). Until then, after every
+  gate quarantine the integration tree's copies:
+  `mv tools/rustconv/.responses/msdmo__dmoreg__factseal_v1__callseal_v1__wideseal_v1__diag_v1 ~/vibeos-rust-staging/quarantine-fake-dmoreg-integration-20261214/msdmo__dmoreg__N`
+  (verify first that the dir holds only `.source` and `__rejected__/`). Other lanes:
+  vibeos-shimgvw's poisoned msdmo bank, plus fake run dirs in vibeos-rustconv-speedrun and
+  vibeos-winedlls11 (control-plane was told).
+- **fex:** the syswow64 closure misses in-proc COM servers. jscript was staged only through
+  a C mshtml TRACE literal; 378's manifest regen (246b8007356) dropped it, and
+  vbscript/scrrun/wshom were never staged. So 32-bit cscript/wscript/mshtml scripting is broken
+  on amd64. Fix: derive InprocServer32 from the registry INFs.
+- **rustconv-speedrun:** a `port-audit --write-doc` ledger refresh after CRT (381 kept
+  master's generated block plus CRT's hand-written win32k row). Their f2bcf323314 extras
+  (bank-audit va_entry fix) come Friday too.
+- **lint-rs:** a `--lockdep` smoke is owed for the ex-rust forwarding fix (383 landed it
+  compile-verified only).
+- **conformance:** `macros-rerender --check` across the new crates; the ncrypt payload +
+  grade; mshtml/avifil32 c_oracle (no Rust-vs-C grade yet).
+
+Integrator notes from this drain:
+- `unsafe_surface_counts.txt` admits a new crate at its first count, but a recorded crate
+  that grows fails `check`. A lane whose counts predate other landings will bounce. When
+  the growth came from earlier landings, not from the lane, refresh those rows in the
+  assembly merge (as in 064b98848fd) and list them in the landing note.
+- Generated docs that conflict (flipped-drift-queue.md, rust-port-status.md's port_audit
+  block): regenerate the queue on the merged tree from BOTH sides' doc copies
+  (`flipped_upstream_drift.py --doc <copy>`), union the status/owner columns row by row,
+  and check no claim is lost. Keep master's port_audit block and ask rustconv-speedrun to
+  refresh it. Carry hand-written rows outside the block over by hand.
+- A cross-arch media list (amd64's syswow64) goes stale whenever i386 imports change.
+  generated_manifests_fresh then fails the gate; regenerate with
+  `tools/build-infra media-manifest --write` in the batch.
+- Flakes seen (re-run, don't bounce): the vibeos-lint
+  `findings_memo_reruns_on_any_recorded_input_change` ETXTBSY (fixed in 383);
+  `test_vendored.py`'s suite-discovery `.cache` race (upstream-sync owes it); a pyright
+  sibling-import miss under load (roadmap); `serial_evidence` settle timing; i386 kmtest
+  NpfsConnect 679→678.
 
 Recurring integrator fixes, now mechanisms:
 - Branches generated before the prelude generator fix carry silent `UNIMPLEMENTED`/`_ONCE`.
