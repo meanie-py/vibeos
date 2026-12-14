@@ -75,7 +75,7 @@ pub const NS_SCRIPTSECURITYMANAGER_CONTRACTID: [::core::ffi::c_char; 37] = unsaf
     )
 };
 
-static mut NS_InitXPCOM2: Option<
+static mut NS_InitXPCOM2: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(
         *mut *mut nsIServiceManager,
         *mut ::core::ffi::c_void,
@@ -83,18 +83,18 @@ static mut NS_InitXPCOM2: Option<
     ) -> nsresult,
 > = None;
 
-static mut NS_ShutdownXPCOM: Option<unsafe extern "C" fn(*mut nsIServiceManager) -> nsresult> =
+static mut NS_ShutdownXPCOM: Option<unsafe extern "C" fn(*mut nsIServiceManager) -> nsresult> = // nolint: procaddr-cdecl (nsembed.c: CDECL)
     None;
 
-static mut NS_GetComponentRegistrar: Option<
+static mut NS_GetComponentRegistrar: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut *mut nsIComponentRegistrar) -> nsresult,
 > = None;
 
-static mut NS_StringContainerInit2: Option<
+static mut NS_StringContainerInit2: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsStringContainer, *const PRUnichar, PRUint32, PRUint32) -> nsresult,
 > = None;
 
-static mut NS_CStringContainerInit2: Option<
+static mut NS_CStringContainerInit2: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(
         *mut nsCStringContainer,
         *const ::core::ffi::c_char,
@@ -103,31 +103,31 @@ static mut NS_CStringContainerInit2: Option<
     ) -> nsresult,
 > = None;
 
-static mut NS_StringContainerFinish: Option<
+static mut NS_StringContainerFinish: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsStringContainer) -> nsresult,
 > = None;
 
-static mut NS_CStringContainerFinish: Option<
+static mut NS_CStringContainerFinish: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsCStringContainer) -> nsresult,
 > = None;
 
-static mut NS_StringSetData: Option<
+static mut NS_StringSetData: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsAString, *const PRUnichar, PRUint32) -> nsresult,
 > = None;
 
-static mut NS_CStringSetData: Option<
+static mut NS_CStringSetData: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*mut nsACString, *const ::core::ffi::c_char, PRUint32) -> nsresult,
 > = None;
 
-static mut NS_NewLocalFile: Option<
+static mut NS_NewLocalFile: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*const nsAString, cpp_bool, *mut *mut nsIFile) -> nsresult,
 > = None;
 
-static mut NS_StringGetData: Option<
+static mut NS_StringGetData: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(*const nsAString, *mut *const PRUnichar, *mut cpp_bool) -> PRUint32,
 > = None;
 
-static mut NS_CStringGetData: Option<
+static mut NS_CStringGetData: Option< // nolint: procaddr-cdecl (nsembed.c: CDECL)
     unsafe extern "C" fn(
         *const nsACString,
         *mut *const ::core::ffi::c_char,
@@ -135,9 +135,9 @@ static mut NS_CStringGetData: Option<
     ) -> PRUint32,
 > = None;
 
-static mut NS_Alloc: Option<unsafe extern "C" fn(SIZE_T) -> *mut ::core::ffi::c_void> = None;
+static mut NS_Alloc: Option<unsafe extern "C" fn(SIZE_T) -> *mut ::core::ffi::c_void> = None; // nolint: procaddr-cdecl (nsembed.c: CDECL)
 
-static mut NS_Free: Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()> = None;
+static mut NS_Free: Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()> = None; // nolint: procaddr-cdecl (nsembed.c: CDECL)
 
 static mut xul_handle: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
@@ -665,72 +665,72 @@ unsafe extern "C" fn load_xul(gre_path: *const PRUnichar) -> BOOL {
         return (FALSE) as BOOL;
     }
 
-    NS_InitXPCOM2 = core::mem::transmute(GetProcAddress(xul_handle, b"NS_InitXPCOM2\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_InitXPCOM2 = core::mem::transmute(GetProcAddress(xul_handle, b"NS_InitXPCOM2\0".as_ptr() as LPCSTR));
     if NS_InitXPCOM2.is_none() {
         ERR!("Could not GetProcAddress(NS_InitXPCOM2) failed\n");
     }
 
-    NS_ShutdownXPCOM = core::mem::transmute(GetProcAddress(xul_handle, b"NS_ShutdownXPCOM\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_ShutdownXPCOM = core::mem::transmute(GetProcAddress(xul_handle, b"NS_ShutdownXPCOM\0".as_ptr() as LPCSTR));
     if NS_ShutdownXPCOM.is_none() {
         ERR!("Could not GetProcAddress(NS_ShutdownXPCOM) failed\n");
     }
 
-    NS_GetComponentRegistrar = core::mem::transmute(GetProcAddress(xul_handle, b"NS_GetComponentRegistrar\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_GetComponentRegistrar = core::mem::transmute(GetProcAddress(xul_handle, b"NS_GetComponentRegistrar\0".as_ptr() as LPCSTR));
     if NS_GetComponentRegistrar.is_none() {
         ERR!("Could not GetProcAddress(NS_GetComponentRegistrar) failed\n");
     }
 
-    NS_StringContainerInit2 = core::mem::transmute(GetProcAddress(xul_handle, b"NS_StringContainerInit2\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_StringContainerInit2 = core::mem::transmute(GetProcAddress(xul_handle, b"NS_StringContainerInit2\0".as_ptr() as LPCSTR));
     if NS_StringContainerInit2.is_none() {
         ERR!("Could not GetProcAddress(NS_StringContainerInit2) failed\n");
     }
 
-    NS_CStringContainerInit2 = core::mem::transmute(GetProcAddress(xul_handle, b"NS_CStringContainerInit2\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_CStringContainerInit2 = core::mem::transmute(GetProcAddress(xul_handle, b"NS_CStringContainerInit2\0".as_ptr() as LPCSTR));
     if NS_CStringContainerInit2.is_none() {
         ERR!("Could not GetProcAddress(NS_CStringContainerInit2) failed\n");
     }
 
-    NS_StringContainerFinish = core::mem::transmute(GetProcAddress(xul_handle, b"NS_StringContainerFinish\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_StringContainerFinish = core::mem::transmute(GetProcAddress(xul_handle, b"NS_StringContainerFinish\0".as_ptr() as LPCSTR));
     if NS_StringContainerFinish.is_none() {
         ERR!("Could not GetProcAddress(NS_StringContainerFinish) failed\n");
     }
 
-    NS_CStringContainerFinish = core::mem::transmute(GetProcAddress(xul_handle, b"NS_CStringContainerFinish\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_CStringContainerFinish = core::mem::transmute(GetProcAddress(xul_handle, b"NS_CStringContainerFinish\0".as_ptr() as LPCSTR));
     if NS_CStringContainerFinish.is_none() {
         ERR!("Could not GetProcAddress(NS_CStringContainerFinish) failed\n");
     }
 
-    NS_StringSetData = core::mem::transmute(GetProcAddress(xul_handle, b"NS_StringSetData\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_StringSetData = core::mem::transmute(GetProcAddress(xul_handle, b"NS_StringSetData\0".as_ptr() as LPCSTR));
     if NS_StringSetData.is_none() {
         ERR!("Could not GetProcAddress(NS_StringSetData) failed\n");
     }
 
-    NS_CStringSetData = core::mem::transmute(GetProcAddress(xul_handle, b"NS_CStringSetData\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_CStringSetData = core::mem::transmute(GetProcAddress(xul_handle, b"NS_CStringSetData\0".as_ptr() as LPCSTR));
     if NS_CStringSetData.is_none() {
         ERR!("Could not GetProcAddress(NS_CStringSetData) failed\n");
     }
 
-    NS_NewLocalFile = core::mem::transmute(GetProcAddress(xul_handle, b"NS_NewLocalFile\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_NewLocalFile = core::mem::transmute(GetProcAddress(xul_handle, b"NS_NewLocalFile\0".as_ptr() as LPCSTR));
     if NS_NewLocalFile.is_none() {
         ERR!("Could not GetProcAddress(NS_NewLocalFile) failed\n");
     }
 
-    NS_StringGetData = core::mem::transmute(GetProcAddress(xul_handle, b"NS_StringGetData\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_StringGetData = core::mem::transmute(GetProcAddress(xul_handle, b"NS_StringGetData\0".as_ptr() as LPCSTR));
     if NS_StringGetData.is_none() {
         ERR!("Could not GetProcAddress(NS_StringGetData) failed\n");
     }
 
-    NS_CStringGetData = core::mem::transmute(GetProcAddress(xul_handle, b"NS_CStringGetData\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_CStringGetData = core::mem::transmute(GetProcAddress(xul_handle, b"NS_CStringGetData\0".as_ptr() as LPCSTR));
     if NS_CStringGetData.is_none() {
         ERR!("Could not GetProcAddress(NS_CStringGetData) failed\n");
     }
 
-    NS_Alloc = core::mem::transmute(GetProcAddress(xul_handle, b"NS_Alloc\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_Alloc = core::mem::transmute(GetProcAddress(xul_handle, b"NS_Alloc\0".as_ptr() as LPCSTR));
     if NS_Alloc.is_none() {
         ERR!("Could not GetProcAddress(NS_Alloc) failed\n");
     }
 
-    NS_Free = core::mem::transmute(GetProcAddress(xul_handle, b"NS_Free\0".as_ptr() as LPCSTR)); // nolint: procaddr-cdecl (XPCOM's NS_* exports are CDECL: nsembed.c)
+    NS_Free = core::mem::transmute(GetProcAddress(xul_handle, b"NS_Free\0".as_ptr() as LPCSTR));
     if NS_Free.is_none() {
         ERR!("Could not GetProcAddress(NS_Free) failed\n");
     }
