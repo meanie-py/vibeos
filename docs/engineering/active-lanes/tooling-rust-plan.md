@@ -998,6 +998,15 @@ have an explicit external-API reason.
 
 ### Owed lint fixes (lint-rs)
 
+- **Boot-verify the ex-rust lockdep forwarding (owed, 2026-12-14).** kernel-rust's
+  `lockdep` now reaches ex-rust's pushlock park checks (escape-hatch audit). Proven at compile
+  time (a `compile_error!` under the cfg), never booted. An amd64 `--lockdep` build in the
+  vibeos-lint worktree twice hit its stage budget under fleet load (3h, ninja 390/430;
+  /tmp/vibeos-cli/20261213-230253-AGDtZz-build-amd64). Resume with
+  `VIBEOS_BUILD_TIMEOUT=7200 ./vibeos-cli build --arch amd64 --lockdep`, then
+  `./vibeos-cli smoke --arch amd64`, and hand the run dir to the integrator. Pass = the
+  desktop marker with no lockdep self-deadlock report. A report is a real finding the dead
+  checks were hiding, not a regression in the forwarding.
 - **Cargo features no build can enable (filed 2026-12-13, escape-hatch audit).** 41 features
   are declared, and 39 of them gate code, but no default list, Cargo.toml forward, cell
   build.rs, cmake file or vibeos-cli flag can turn them on. They are mostly translated C
