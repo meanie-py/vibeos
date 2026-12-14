@@ -1563,6 +1563,7 @@ dll/win32/fmifs/CMakeLists.txt	1	# init.c # replaced by Rust (sdk/lib/rust/fmifs
 dll/win32/fmifs/CMakeLists.txt	1	# media.c # replaced by Rust (sdk/lib/rust/fmifs-rust/src/fmifs/media.rs)
 dll/win32/fmifs/CMakeLists.txt	1	# query.c # replaced by Rust (sdk/lib/rust/fmifs-rust/src/fmifs/query.rs)
 dll/win32/framedyn/CMakeLists.txt	1	# chstring.cpp # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/chstring_cpp_h.rs)
+dll/win32/framedyn/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/main.rs)
 dll/win32/framedyn/CMakeLists.txt	1	# provider.cpp # replaced by Rust (sdk/lib/rust/framedyn-rust/src/framedyn/provider_cpp_h.rs)
 dll/win32/fusion/CMakeLists.txt	1	# asmcache.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmcache.rs)
 dll/win32/fusion/CMakeLists.txt	1	# asmenum.c # replaced by Rust (sdk/lib/rust/fusion-rust/src/fusion/asmenum.rs)
