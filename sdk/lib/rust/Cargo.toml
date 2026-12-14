@@ -1462,6 +1462,7 @@ members = [
     "winmm-rust",
     "wininet-rust",
     "urlmon-rust",
+    "avifil32-rust",
     "d3d11-rust",
     "dmusic-rust",
     "strmbase-rust",
@@ -1501,6 +1502,10 @@ members = [
     "profmap-rust",
     "msvfw32-rust",
     "mciavi32-rust",
+    "mciwave-rust",
+    "mciseq-rust",
+    "mciqtz32-rust",
+    "mcicda-rust",
     "scrrun-rust",
     "msacm32-rust",
     "fusion-rust",
@@ -1534,6 +1539,11 @@ members = [
     "msacm32drv-rust",
     "iccvid-rust",
     "msvidc32-rust",
+    "d3dx10_43-rust",
+    "ddrawex-rust",
+    "msdmo-rust",
+    "d3dx11_43-rust",
+    "d3dcompiler_43-rust",
     "odbc32-rust",
     "wmvcore-rust",
     "tapi32-rust",
@@ -1556,6 +1566,7 @@ members = [
     "dbgeng-rust",
     "inseng-rust",
     "d3d10_1-rust",
+    "shimgvw-rust",
 ]
 resolver = "2"
 

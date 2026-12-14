@@ -1,8 +1,10 @@
-use crate::msxml3::node::create_node;
 use crate::msxml3::dispex::dispex_query_interface;
+use crate::msxml3::node::domnode_addref;
+use crate::msxml3::node::domnode_get_first_child;
+use crate::msxml3::node::domnode_get_next_sibling;
+use crate::msxml3::node::domnode_release;
+use crate::msxml3::selection::enumvariant;
 use crate::msxml3::dispex::init_dispex;
-use crate::msxml3::domdoc::xmldoc_add_ref;
-use crate::msxml3::domdoc::xmldoc_release;
 use crate::prelude::*;
 use core::ffi::c_void;
 
@@ -49,13 +51,16 @@ static mut xmlnodelist_dispex: dispex_static_data_t = unsafe {
     }
 };
 
+// WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug channel registration, no Rust declaration emitted.
+
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xmlnodelist {
     pub dispex: DispatchEx,
     pub IXMLDOMNodeList_iface: IXMLDOMNodeList,
-    pub ref_: LONG,
-    pub parent: xmlNodePtr,
-    pub current: xmlNodePtr,
+    pub refcount: LONG,
+    pub parent: *mut domnode,
+    pub current: *mut domnode,
     pub enumvariant: *mut IEnumVARIANT,
 }
 
@@ -75,30 +80,29 @@ unsafe extern "C" fn impl_from_IXMLDOMNodeList(
         core::mem::offset_of!(xmlnodelist, IXMLDOMNodeList_iface) as ULONG_PTR,
     ) as *mut xmlnodelist;
 }
-
 unsafe extern "system" fn xmlnodelist_QueryInterface(
     iface: *mut IXMLDOMNodeList,
     riid: *const IID,
-    ppvObject: *mut *mut core::ffi::c_void,
+    ppvObject: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
-    let This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
 
     if ppvObject.is_null() {
         return E_INVALIDARG;
     }
 
-    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown))
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IDispatch))
-        || IsEqualGUID!(riid, core::ptr::addr_of!(IID_IXMLDOMNodeList))
+    if IsEqualGUID!(riid, &raw const IID_IUnknown)
+        || IsEqualGUID!(riid, &raw const IID_IDispatch)
+        || IsEqualGUID!(riid, &raw const IID_IXMLDOMNodeList)
     {
-        *ppvObject = iface as *mut core::ffi::c_void;
-    } else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IEnumVARIANT)) {
-        if (*This).enumvariant.is_null() {
+        *ppvObject = iface as *mut ::core::ffi::c_void;
+    } else if IsEqualGUID!(riid, &raw const IID_IEnumVARIANT) {
+        if (*list).enumvariant.is_null() {
             let hr: HRESULT = create_enumvariant(
                 iface as *mut IUnknown,
                 (FALSE) as BOOL,
-                core::ptr::addr_of!(nodelist_enumvariant),
-                core::ptr::addr_of_mut!((*This).enumvariant),
+                &raw const nodelist_enumvariant,
+                &raw mut (*list).enumvariant,
             );
             if hr < 0 {
                 return hr;
@@ -106,18 +110,18 @@ unsafe extern "system" fn xmlnodelist_QueryInterface(
         }
 
         return IEnumVARIANT_QueryInterface(
-            (*This).enumvariant,
-            core::ptr::addr_of!(IID_IEnumVARIANT),
+            (*list).enumvariant,
+            &raw const IID_IEnumVARIANT,
             ppvObject,
         );
-    } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppvObject) != 0 {
+    } else if dispex_query_interface(&raw mut (*list).dispex, riid, ppvObject) != 0 {
         return if !(*ppvObject).is_null() {
             S_OK
         } else {
             E_NOINTERFACE
         };
     } else {
-        *ppvObject = core::ptr::null_mut();
+        *ppvObject = NULL;
         return E_NOINTERFACE;
     }
 
@@ -125,63 +129,64 @@ unsafe extern "system" fn xmlnodelist_QueryInterface(
 
     S_OK
 }
-unsafe extern "system" fn xmlnodelist_AddRef(mut iface: *mut IXMLDOMNodeList) -> ULONG {
-    let mut This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-    let mut ref_0: ULONG = InterlockedIncrement(
-        core::ptr::addr_of_mut!((*This).ref_) as *mut LONG,
-    ) as ULONG;
-    WINE_TRACE!("%p, refcount %lu.\n", iface, ref_0);
-    return ref_0;
+
+unsafe extern "system" fn xmlnodelist_AddRef(iface: *mut IXMLDOMNodeList) -> ULONG {
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    let refcount: ULONG = InterlockedIncrement(core::ptr::addr_of_mut!((*list).refcount)) as ULONG;
+
+    return refcount;
 }
 
+unsafe extern "C" fn xmlnode_list_release_current(list: *mut xmlnodelist) {
+    if !(*list).current.is_null() && (*list).current != (*list).parent {
+        domnode_release((*list).current);
+    }
+    (*list).current = core::ptr::null_mut();
+}
 unsafe extern "system" fn xmlnodelist_Release(iface: *mut IXMLDOMNodeList) -> ULONG {
-    let This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-    let ref_0: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_)) as ULONG;
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    let refcount: ULONG = InterlockedDecrement(&raw mut (*list).refcount as *mut ::core::ffi::c_long) as ULONG;
 
-    if ref_0 == 0 {
-        xmldoc_release((*(*This).parent).doc as xmlDocPtr);
-        if !(*This).enumvariant.is_null() {
-            IEnumVARIANT_Release((*This).enumvariant);
+    if refcount == 0 {
+        xmlnode_list_release_current(list);
+        domnode_release((*list).parent);
+        if !(*list).enumvariant.is_null() {
+            IEnumVARIANT_Release((*list).enumvariant);
         }
-        free(This as *mut core::ffi::c_void);
+        free(list as *mut ::core::ffi::c_void);
     }
 
-    return ref_0;
+    return refcount;
 }
 
 unsafe extern "system" fn xmlnodelist_GetTypeInfoCount(
-    mut iface: *mut IXMLDOMNodeList,
-    mut pctinfo: *mut UINT,
+    iface: *mut IXMLDOMNodeList,
+    count: *mut UINT,
 ) -> HRESULT {
-    let mut This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-    return IDispatchEx_GetTypeInfoCount(&raw mut (*This).dispex.IDispatchEx_iface, pctinfo);
-}
-unsafe extern "system" fn xmlnodelist_GetTypeInfo(
-    mut iface: *mut IXMLDOMNodeList,
-    mut iTInfo: UINT,
-    mut lcid: LCID,
-    mut ppTInfo: *mut *mut ITypeInfo,
-) -> HRESULT {
-    let mut This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-    return IDispatchEx_GetTypeInfo(
-        core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface),
-        iTInfo,
-        lcid,
-        ppTInfo,
-    );
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    return IDispatchEx_GetTypeInfoCount(&raw mut (*list).dispex.IDispatchEx_iface, count);
 }
 
+unsafe extern "system" fn xmlnodelist_GetTypeInfo(
+    iface: *mut IXMLDOMNodeList,
+    index: UINT,
+    lcid: LCID,
+    ti: *mut *mut ITypeInfo,
+) -> HRESULT {
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    return IDispatchEx_GetTypeInfo(core::ptr::addr_of_mut!((*list).dispex.IDispatchEx_iface), index, lcid, ti);
+}
 unsafe extern "system" fn xmlnodelist_GetIDsOfNames(
     iface: *mut IXMLDOMNodeList,
-    riid: REFIID,
+    riid: *const IID,
     rgszNames: *mut LPOLESTR,
     cNames: UINT,
     lcid: LCID,
     rgDispId: *mut DISPID,
 ) -> HRESULT {
-    let mut This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
     return IDispatchEx_GetIDsOfNames(
-        core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface),
+        core::ptr::addr_of_mut!((*list).dispex.IDispatchEx_iface),
         riid,
         rgszNames,
         cNames,
@@ -189,127 +194,119 @@ unsafe extern "system" fn xmlnodelist_GetIDsOfNames(
         rgDispId,
     );
 }
-
 unsafe extern "system" fn xmlnodelist_Invoke(
     iface: *mut IXMLDOMNodeList,
     dispIdMember: DISPID,
     riid: *const IID,
     lcid: LCID,
-    wFlags: WORD,
-    pDispParams: *mut DISPPARAMS,
-    pVarResult: *mut VARIANT,
-    pExcepInfo: *mut EXCEPINFO,
+    flags: WORD,
+    params: *mut DISPPARAMS,
+    result: *mut VARIANT,
+    ei: *mut EXCEPINFO,
     puArgErr: *mut UINT,
 ) -> HRESULT {
-    let This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
     return IDispatchEx_Invoke(
-        core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface),
+        &raw mut (*list).dispex.IDispatchEx_iface,
         dispIdMember,
         riid,
         lcid,
-        wFlags,
-        pDispParams,
-        pVarResult,
-        pExcepInfo,
+        flags,
+        params,
+        result,
+        ei,
         puArgErr,
     );
 }
-
 unsafe extern "system" fn xmlnodelist_get_item(
     iface: *mut IXMLDOMNodeList,
     index: LONG,
-    listItem: *mut *mut IXMLDOMNode,
+    node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    WINE_TRACE!("%p, %ld, %p.\n", iface, index, listItem);
-    let This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-    let mut curr: xmlNodePtr = core::ptr::null_mut();
-    let mut nodeIndex: LONG = 0;
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    let mut p: *mut list = core::ptr::null_mut();
+    let mut i: LONG = 0;
 
-    if listItem.is_null() {
+    if node.is_null() {
         return E_INVALIDARG;
     }
 
-    *listItem = core::ptr::null_mut();
+    *node = core::ptr::null_mut();
 
     if index < 0 {
         return S_FALSE;
     }
 
-    curr = (*(*This).parent).children as xmlNodePtr;
-    while !curr.is_null() {
-        let fresh15 = nodeIndex;
-        nodeIndex = nodeIndex + 1;
-        if fresh15 == index {
+    p = list_head(core::ptr::addr_of_mut!((*(*list).parent).children));
+    while !p.is_null() {
+        let fresh = i;
+        i = i + 1;
+        if fresh == index {
             break;
         }
-        curr = (*curr).next as xmlNodePtr;
+        p = list_next(core::ptr::addr_of_mut!((*(*list).parent).children), p);
     }
-    if curr.is_null() {
+    if p.is_null() {
         return S_FALSE;
     }
 
-    *listItem = create_node(curr);
-
-    return S_OK;
+    return create_node(
+        (p as *mut u8).offset(-(core::mem::offset_of!(domnode, entry) as isize)) as *mut domnode,
+        node,
+    );
 }
-
 unsafe extern "system" fn xmlnodelist_get_length(
     iface: *mut IXMLDOMNodeList,
-    listLength: *mut LONG,
+    length: *mut LONG,
 ) -> HRESULT {
-    let mut curr: xmlNodePtr = core::ptr::null_mut();
-    let mut nodeCount: LONG = 0;
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
 
-    let This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-
-    if listLength.is_null() {
+    if length.is_null() {
         return E_INVALIDARG;
     }
 
-    curr = (*(*This).parent).children as xmlNodePtr;
-    while !curr.is_null() {
-        nodeCount += 1;
-        curr = (*curr).next as xmlNodePtr;
-    }
-
-    *listLength = nodeCount;
+    *length = list_count(&raw mut (*(*list).parent).children) as LONG;
     return S_OK;
 }
+unsafe extern "system" fn xmlnodelist_nextNode(iface: *mut IXMLDOMNodeList, node: *mut *mut IXMLDOMNode) -> HRESULT {
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    let mut hr: HRESULT;
 
-unsafe extern "system" fn xmlnodelist_nextNode(
-    iface: *mut IXMLDOMNodeList,
-    nextItem: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-
-    if nextItem.is_null() {
+    if node.is_null() {
         return E_INVALIDARG;
     }
 
-    *nextItem = core::ptr::null_mut::<IXMLDOMNode>();
+    *node = core::ptr::null_mut();
 
-    if (*This).current.is_null() {
+    /* First iteration */
+    if (*list).current == (*list).parent {
+        (*list).current = domnode_get_first_child((*list).parent);
+        if !(*list).current.is_null() {
+            domnode_addref((*list).current);
+        }
+    }
+
+    if (*list).current.is_null() {
         return S_FALSE;
     }
 
-    *nextItem = create_node((*This).current);
-    (*This).current = (*(*This).current).next;
-    return S_OK;
-}
+    hr = create_node((*list).current, node);
+    domnode_release((*list).current);
+    (*list).current = domnode_get_next_sibling((*list).current);
+    if !(*list).current.is_null() {
+        domnode_addref((*list).current);
+    }
 
+    return hr;
+}
 unsafe extern "system" fn xmlnodelist_reset(iface: *mut IXMLDOMNodeList) -> HRESULT {
-    let This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-
-    (*This).current = (*(*This).parent).children;
-    return S_OK;
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
+    xmlnode_list_release_current(list);
+    (*list).current = (*list).parent;
+    S_OK
 }
-
-unsafe extern "system" fn xmlnodelist__newEnum(
-    iface: *mut IXMLDOMNodeList,
-    enumv: *mut *mut IUnknown,
-) -> HRESULT {
-    let This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface);
-    return create_enumvariant(iface as *mut IUnknown, (TRUE) as BOOL, core::ptr::addr_of!(nodelist_enumvariant), enumv as *mut *mut IEnumVARIANT);
+unsafe extern "system" fn xmlnodelist__newEnum(iface: *mut IXMLDOMNodeList, enumv: *mut *mut IUnknown) -> HRESULT {
+    return create_enumvariant(iface as *mut IUnknown, (TRUE) as BOOL, &raw const nodelist_enumvariant, enumv as *mut *mut IEnumVARIANT);
 }
 
 unsafe extern "C" fn xmlnodelist_get_dispid(iface: *mut IUnknown, name: BSTR, flags: DWORD, dispid: *mut DISPID) -> HRESULT {
@@ -323,126 +320,103 @@ unsafe extern "C" fn xmlnodelist_get_dispid(iface: *mut IUnknown, name: BSTR, fl
     if *ptr != 0 {
         return DISP_E_UNKNOWNNAME;
     }
-    *dispid = (DISPID_DOM_COLLECTION_BASE + (idx) as u32) as DISPID;
+    *dispid = (DISPID_DOM_COLLECTION_BASE + (idx as u32)) as DISPID;
     WINE_TRACE!("ret %lx\n", *dispid);
     return S_OK;
 }
 
 unsafe extern "C" fn xmlnodelist_invoke(
-    mut iface: *mut IUnknown,
-    mut id: DISPID,
-    mut lcid: LCID,
-    mut flags: WORD,
-    mut params: *mut DISPPARAMS,
-    mut res: *mut VARIANT,
-    mut ei: *mut EXCEPINFO,
+    iface: *mut IUnknown,
+    id: DISPID,
+    lcid: LCID,
+    flags: WORD,
+    params: *mut DISPPARAMS,
+    res: *mut VARIANT,
+    ei: *mut EXCEPINFO,
 ) -> HRESULT {
-    let mut This: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface as *mut IXMLDOMNodeList);
-    TRACE!(
-        "%p, %ld, %lx, %x, %p, %p, %p.\n",
-        iface,
-        id,
-        lcid,
-        flags as c_int,
-        params,
-        res,
-        ei
-    );
+    let list: *mut xmlnodelist = impl_from_IXMLDOMNodeList(iface as *mut IXMLDOMNodeList);
 
     if id >= (DISPID_DOM_COLLECTION_BASE as DISPID) && id <= (DISPID_DOM_COLLECTION_MAX as DISPID) {
-        match (flags as c_int) as u32 {
+        match (flags) as u32 {
             DISPATCH_PROPERTYGET => {
-                let mut disp: *mut IXMLDOMNode = core::ptr::null_mut::<IXMLDOMNode>();
+                let mut disp: *mut IXMLDOMNode = core::ptr::null_mut();
 
                 (*res).n1.n2.vt = VT_DISPATCH as VARTYPE;
                 IXMLDOMNodeList_get_item(
-                    core::ptr::addr_of_mut!((*This).IXMLDOMNodeList_iface),
+                    core::ptr::addr_of_mut!((*list).IXMLDOMNodeList_iface),
                     id - (DISPID_DOM_COLLECTION_BASE as DISPID),
-                    core::ptr::addr_of_mut!(disp),
+                    &mut disp,
                 );
                 (*res).n1.n2.n3.pdispVal = disp as *mut IDispatch;
-                // break
             }
-            _ => {
-                // break
-            }
+            _ => {}
         }
     } else if id == (DISPID_VALUE as DISPID) {
-        match (flags as c_int) as u32 {
-            fl if (fl) as u32 == (DISPATCH_METHOD | DISPATCH_PROPERTYGET)
-                || (fl) as u32 == DISPATCH_PROPERTYGET
-                || (fl) as u32 == DISPATCH_METHOD =>
+        match flags {
+            x if x == (DISPATCH_METHOD | DISPATCH_PROPERTYGET) as WORD
+                || x == DISPATCH_PROPERTYGET as WORD
+                || x == DISPATCH_METHOD as WORD =>
             {
-                let mut item: *mut IXMLDOMNode = core::ptr::null_mut::<IXMLDOMNode>();
-                let mut index: VARIANT = core::mem::zeroed::<VARIANT>();
-                let mut hr: HRESULT = 0;
+                let mut item: *mut IXMLDOMNode = core::ptr::null_mut();
+                let mut index: VARIANT = core::mem::zeroed();
+                let mut hr: HRESULT;
 
-                if (*params).cArgs.wrapping_sub((*params).cNamedArgs) != 1 as UINT {
+                if (*params).cArgs - (*params).cNamedArgs != 1 {
                     return DISP_E_BADPARAMCOUNT;
                 }
 
-                VariantInit(core::ptr::addr_of_mut!(index));
+                VariantInit(&mut index);
                 hr = VariantChangeType(
-                    core::ptr::addr_of_mut!(index),
+                    &mut index,
                     (*params).rgvarg,
-                    0 as USHORT,
-                    VT_I4 as VARTYPE,
+                    0,
+                    (VT_I4 as u16),
                 );
                 if hr < 0 {
-                    FIXME!(
-                        "failed to convert arg, %s\n",
-                        debugstr_variant((*params).rgvarg)
-                    );
                     return hr;
                 }
 
                 IXMLDOMNodeList_get_item(
-                    core::ptr::addr_of_mut!((*This).IXMLDOMNodeList_iface),
+                    core::ptr::addr_of_mut!((*list).IXMLDOMNodeList_iface),
                     index.n1.n2.n3.lVal,
-                    core::ptr::addr_of_mut!(item),
+                    &mut item,
                 );
                 (*res).n1.n2.vt = VT_DISPATCH as VARTYPE;
                 (*res).n1.n2.n3.pdispVal = item as *mut IDispatch;
-                // break
             }
-            _ => {
-                FIXME!("DISPID_VALUE: unimplemented flags %x\n", flags as c_int);
-                // break
-            }
+            _ => {}
         }
     } else {
         return DISP_E_UNKNOWNNAME;
     }
 
-    TRACE!("ret %p\n", (*res).n1.n2.n3.pdispVal);
-
-    return S_OK;
+    S_OK
 }
 #[no_mangle]
-pub unsafe extern "C" fn create_children_nodelist(node: xmlNodePtr) -> *mut IXMLDOMNodeList {
-    let mut This: *mut xmlnodelist = core::ptr::null_mut::<xmlnodelist>();
-    This = malloc(core::mem::size_of::<xmlnodelist>() as size_t) as *mut xmlnodelist;
-    if This.is_null() {
-        return core::ptr::null_mut::<IXMLDOMNodeList>();
+pub unsafe extern "C" fn create_children_nodelist(
+    node: *mut domnode,
+    list: *mut *mut IXMLDOMNodeList,
+) -> HRESULT {
+    let mut object: *mut xmlnodelist = core::ptr::null_mut::<xmlnodelist>();
+    object = calloc(1, (core::mem::size_of::<xmlnodelist>()) as _) as *mut xmlnodelist;
+    if object.is_null() {
+        return E_OUTOFMEMORY;
     }
-    (*This).IXMLDOMNodeList_iface.lpVtbl = core::ptr::addr_of!(xmlnodelist_vtbl) as *const IXMLDOMNodeListVtbl;
-    (*This).ref_ = 1 as LONG;
-    (*This).parent = node;
-    (*This).current = (*node).children as xmlNodePtr;
-    (*This).enumvariant = core::ptr::null_mut::<IEnumVARIANT>();
-    xmldoc_add_ref((*node).doc as xmlDocPtr);
-
+    (*object).IXMLDOMNodeList_iface.lpVtbl = &raw const xmlnodelist_vtbl as *const IXMLDOMNodeListVtbl;
+    (*object).refcount = 1;
+    (*object).parent = domnode_addref(node);
+    (*object).current = (*object).parent;
     init_dispex(
-        core::ptr::addr_of_mut!((*This).dispex),
-        core::ptr::addr_of_mut!((*This).IXMLDOMNodeList_iface) as *mut IUnknown,
-        core::ptr::addr_of_mut!(xmlnodelist_dispex),
+        &raw mut (*object).dispex,
+        &raw mut (*object).IXMLDOMNodeList_iface as *mut IUnknown,
+        &raw mut xmlnodelist_dispex,
     );
-
-    return core::ptr::addr_of_mut!((*This).IXMLDOMNodeList_iface);
+    *list = &raw mut (*object).IXMLDOMNodeList_iface;
+    return S_OK;
 }
 
 // COM vtable tables — generated from nodelist.c by vtbl_gen.py
-/// nodelist.c:300 `static const IXMLDOMNodeListVtbl xmlnodelist_vtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// nodelist.c:275 `static const IXMLDOMNodeListVtbl xmlnodelist_vtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static xmlnodelist_vtbl: IXMLDOMNodeListVtbl = IXMLDOMNodeListVtbl {
     QueryInterface: Some(xmlnodelist_QueryInterface),
     AddRef: Some(xmlnodelist_AddRef),

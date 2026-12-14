@@ -147,7 +147,7 @@ pub unsafe extern "system" fn NetFileEnum(
     prefmaxlen: u32,
     entriesread: *mut u32,
     totalentries: *mut u32,
-    resume_handle: *mut usize,
+    resume_handle: PDWORD_PTR,
 ) -> u32 {
     if level != 2 && level != 3 {
         // srvsvc.c:196 returns ERROR_INVALID_LEVEL (124). The translation emitted the literal

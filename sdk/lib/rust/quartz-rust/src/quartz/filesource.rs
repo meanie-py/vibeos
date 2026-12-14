@@ -439,7 +439,7 @@ pub unsafe extern "C" fn get_media_type(filename: *const WCHAR, majortype: *mut 
             break;
         }
 
-        if !(wcscmp(
+        if !(wcscmp( // nolint: cmp-polarity-vs-c (inverted branch: the C `continue`s on equal)
             &raw mut majortype_str as *mut WCHAR,
             RUSTCONV_WSTR_8A7837CAF8C9.as_ptr(),
         ) == 0)
@@ -523,7 +523,7 @@ pub unsafe extern "C" fn get_media_type(filename: *const WCHAR, majortype: *mut 
                                     break;
                                 }
 
-                                if !(wcscmp(
+                                if !(wcscmp( // nolint: cmp-polarity-vs-c (inverted branch: the C `continue`s on equal)
                                     &raw mut value_name as *mut WCHAR,
                                     RUSTCONV_WSTR_D63A45B97C77.as_ptr(),
                                 ) == 0)

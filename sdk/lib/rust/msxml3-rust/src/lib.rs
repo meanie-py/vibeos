@@ -45,11 +45,14 @@ pub mod msxml3 {
     pub mod text;
     pub mod xdr;
     pub mod xmldoc;
-    pub mod xmlelem;
     pub mod xmlparser;
     pub mod xmlview;
     pub mod factory;
     pub mod uuid;
+    pub mod entity;
+    pub mod xmlregexp;
+    pub mod xpath;
+    pub mod notation;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

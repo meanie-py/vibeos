@@ -110,7 +110,7 @@ extern "C" {
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! DWRITE_MAKE_OPENTYPE_TAG { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { (((((((($p3) as UINT8)) as UINT32) << 24) | ((((($p2) as UINT8)) as UINT32) << 16)) | ((((($p1) as UINT8)) as UINT32) << 8)) | (((($p0) as UINT8)) as UINT32)) }; } // gen:938eb8c444fd
-#[macro_export] macro_rules! FT_IS_SCALABLE { ($p0:expr $(,)?) => { ((((((((*$p0).face_flags & (1 << 0))) as isize == 0) as c_int)) as isize == 0) as c_int) }; } // gen:3d2fee904caf
+#[macro_export] macro_rules! FT_IS_SCALABLE { ($p0:expr $(,)?) => { (((((((::win32macros_rust::c_arith::c_and((*$p0).face_flags, (1i32 << 0i32)))) as isize == 0) as c_int)) as isize == 0) as c_int) }; } // gen:22550d84e1ac
 #[macro_export] macro_rules! GET_BE_DWORD { ($p0:expr $(,)?) => { RtlUlongByteSwap((($p0) as _)) }; } // gen:6d54c573d931
 #[macro_export] macro_rules! GET_BE_WORD { ($p0:expr $(,)?) => { RtlUshortByteSwap((($p0) as _)) }; } // gen:5a5ad0c607de
 #[macro_export] macro_rules! IS_HIGH_SURROGATE { ($p0:expr $(,)?) => { ((((((($p0 >= 0xd800) as c_int)) as isize) != 0) && ((((($p0 <= 0xdbff) as c_int)) as isize) != 0)) as c_int) }; } // gen:d716917c6255
@@ -861,11 +861,11 @@ pub unsafe fn is_simulation_valid(simulations: DWRITE_FONT_SIMULATIONS) -> BOOL 
             | DWRITE_FONT_SIMULATIONS_OBLIQUE))
         == 0) as BOOL
 }
-// dll/directx/wine/dwrite/bidi.c:60: #define odd(x) ((x) & 1) // gen:c84d4bcbdd7e
+// dll/directx/wine/dwrite/bidi.c:60: #define odd(x) ((x) & 1) // gen:70ea02b8efe7
 #[allow(unused_macros)]
 macro_rules! odd {
     ($x:expr $(,)?) => {
-        (($x) & 1)
+        (::win32macros_rust::c_arith::c_and(($x), 1i32))
     };
 }
 #[allow(unused_imports)]

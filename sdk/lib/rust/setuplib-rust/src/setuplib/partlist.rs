@@ -50,6 +50,8 @@ pub static RUSTCONV_WSTR_BA3A1CFAAA14: [u16; 22] = [
 ];
 pub static RUSTCONV_WSTR_BB53EE05898F: [u16; 6] = [0x0046u16, 0x0041, 0x0054, 0x0033, 0x0032, 0x0000];
 pub static RUSTCONV_WSTR_BE0DEB469A7B: [u16; 6] = [0x0042u16, 0x0054, 0x0052, 0x0046, 0x0053, 0x0000];
+/// L"NTFS": hand-restored, the translation dropped the C's NTFS arm (see IsSupportedActivePartition).
+pub static WSTR_NTFS: [u16; 5] = [0x004Eu16, 0x0054, 0x0046, 0x0053, 0x0000];
 pub static RUSTCONV_WSTR_BFE4472B9CA3: [u16; 22] = [
     0x0053u16, 0x0059, 0x0053, 0x0054, 0x0045, 0x004D, 0x005C, 0x004D, 0x006F, 0x0075,
     0x006E, 0x0074, 0x0065, 0x0064, 0x0044, 0x0065, 0x0076, 0x0069, 0x0063, 0x0065,
@@ -3061,6 +3063,12 @@ unsafe extern "C" fn IsSupportedActivePartition(mut PartEntry: PPARTENTRY) -> BO
             || _wcsicmp(
                 &raw mut (*Volume).Info.FileSystem as *mut WCHAR,
                 RUSTCONV_WSTR_BB53EE05898F.as_ptr(),
+            ) == 0
+            // The C tests FAT, FAT32, NTFS, BTRFS; the translation lost NTFS, so an NTFS system
+            // partition was rejected as "doesn't have write support yet".
+            || _wcsicmp(
+                &raw mut (*Volume).Info.FileSystem as *mut WCHAR,
+                WSTR_NTFS.as_ptr(),
             ) == 0
             || _wcsicmp(
                 &raw mut (*Volume).Info.FileSystem as *mut WCHAR,

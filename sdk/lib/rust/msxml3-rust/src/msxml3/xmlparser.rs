@@ -212,7 +212,7 @@ unsafe extern "system" fn xmlparser_Load(
     pBC: LPBC,
     dwMode: DWORD,
 ) -> HRESULT {
-    // FIXME("%p, %d, %p, %p, %ld.\n", iface, bFullyAvailable, pMon, pBC, dwMode);
+    FIXME!("%p, %d, %p, %p, %ld.\n", iface, bFullyAvailable, pMon, pBC, dwMode);
     E_NOTIMPL
 }
 
@@ -238,7 +238,7 @@ unsafe extern "system" fn xmlparser_PushData(
     nChars: ULONG,
     fLastBuffer: BOOL,
 ) -> HRESULT {
-    // FIXME("%p, %s, %lu, %d.\n", iface, debugstr_a(pData), nChars, fLastBuffer);
+    FIXME!("%p, %s, %lu, %d.\n", iface, debugstr_a(pData), nChars, fLastBuffer);
     E_NOTIMPL
 }
 unsafe extern "system" fn xmlparser_LoadDTD(
@@ -267,7 +267,7 @@ unsafe extern "system" fn xmlparser_ParseEntity(
     len: ULONG,
     fpe: BOOL,
 ) -> HRESULT {
-    // FIXME("%p, %s, %lu, %d.\n", iface, debugstr_w(text), len, fpe);
+    FIXME!("%p, %s, %lu, %d.\n", iface, debugstr_w(text), len, fpe);
     E_NOTIMPL
 }
 unsafe extern "system" fn xmlparser_ExpandEntity(
@@ -275,7 +275,7 @@ unsafe extern "system" fn xmlparser_ExpandEntity(
     text: *const WCHAR,
     len: ULONG,
 ) -> HRESULT {
-    // FIXME("%p, %s, %ld.\n", iface, debugstr_w(text), len);
+    FIXME!("%p, %s, %ld.\n", iface, debugstr_w(text), len);
     E_NOTIMPL
 }
 
@@ -291,7 +291,7 @@ unsafe extern "system" fn xmlparser_GetRoot(iface: *mut IXMLParser, ppRoot: *mut
     return E_NOTIMPL;
 }
 unsafe extern "system" fn xmlparser_Run(iface: *mut IXMLParser, chars: LONG) -> HRESULT {
-    // FIXME("%p, %ld.\n", iface, chars);
+    FIXME!("%p, %ld.\n", iface, chars);
     E_NOTIMPL
 }
 

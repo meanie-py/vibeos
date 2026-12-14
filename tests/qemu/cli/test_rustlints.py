@@ -496,6 +496,8 @@ def test_native_bindall_refuses_partial_cargo_diagnostics_and_isolates_compiler_
         PATH=f"{fake.parent}:{os.environ['PATH']}",
         RUSTC_BOOTSTRAP="must-be-removed",
         SCAN_BINDALL_TARGET_DIR=str(tmp_path / "scratch"),
+        # The fixture root IS the canonical path, so cargo runs directly, not via canon-run.
+        VIBEOS_CANON=str(tmp_path),
     )
     cmd = [
         str(runner),
@@ -516,6 +518,13 @@ def test_native_bindall_refuses_partial_cargo_diagnostics_and_isolates_compiler_
     result = subprocess.run(cmd, env=env, capture_output=True, text=True, check=True)
     record = json.loads(result.stdout)["scan_bind_all_matches"]
     assert record["returncode"] == 1 and "[UNREACHABLE]" in record["stdout"], record
+    # Anywhere else it must run at the canonical path (build scripts replay /tmp/vibeos
+    # compile commands); without tools/canon-run.sh it says so instead of reading clean.
+    away = dict(env, VIBEOS_CANON=str(tmp_path / "elsewhere"))
+    result = subprocess.run(cmd, env=away, capture_output=True, text=True, check=True)
+    record = json.loads(result.stdout)["scan_bind_all_matches"]
+    assert record["returncode"] == 2 and "canonical path" in record["stderr"], record
+    assert not record["stdout"]
 
 
 def test_the_native_check_door_lists_the_same_partition_and_binary_rules():

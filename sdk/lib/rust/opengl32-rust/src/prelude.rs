@@ -874,7 +874,7 @@ pub unsafe fn IntSetCurrentICDPrivate(value: *mut core::ffi::c_void) {
 #[allow(unused_macros)]
 macro_rules! WIDTH_BYTES_ALIGN32 {
     ($cx:expr, $bpp:expr $(,)?) => {
-        ((((($cx) * ($bpp) + 31) & !31) >> 3))
+        ((::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add(::win32macros_rust::c_arith::c_mul(($cx), ($bpp)), 31i32)), !31i32)), 3i32)))
     };
 }
 #[allow(unused_imports)]
