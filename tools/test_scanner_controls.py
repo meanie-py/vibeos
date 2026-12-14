@@ -4821,10 +4821,17 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
                 "strip_msvc_cmake",
                 "vendored_registry",
                 "scan_kernel_feature_mode",
+                "scan_unsafe_surface",
             }
             else REPO
         )
-        if ctl.name in {"scan_duplicate_symbols", "scan_export_shadows", "strip_msvc_cmake"}:
+        # scan_unsafe_surface reads its counts file as a git-tracked source.
+        if ctl.name in {
+            "scan_duplicate_symbols",
+            "scan_export_shadows",
+            "strip_msvc_cmake",
+            "scan_unsafe_surface",
+        }:
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             subprocess.run(["git", "-C", str(root), "add", "."], check=True)
         cmd = [str(runner), "--root", str(fixture_root), "--rules", ctl.name]

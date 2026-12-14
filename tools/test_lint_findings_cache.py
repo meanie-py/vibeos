@@ -31,8 +31,11 @@ def _invoke(cache: str):
 # one run at fleet peak took 2,166 s), plus a possible vibeos-lint bootstrap.
 @pytest.mark.timeout(7200)
 def test_cached_binary_findings_equal_uncached():
-    arch = next((a for a in ("amd64", "i386", "arm64") if (REPO / f"build-{a}").is_dir()), None)
-    assert arch, "needs a provisioned build dir: ./vibeos-cli build --arch amd64"
+    # A built tree, not just a build dir: `build --headers-only` (which `check` needs)
+    # makes build-<arch> with no binaries, and every binary rule then dies FATAL.
+    built = [a for a in ("amd64", "i386", "arm64") if (REPO / f"build-{a}/ntoskrnl").is_dir()]
+    arch = next((a for a in built if (REPO / f"build-{a}/ntoskrnl/ntoskrnl.exe").is_file()), None)
+    assert arch, "needs a built tree (ntoskrnl.exe): ./vibeos-cli build --arch amd64"
     names = [n for n in MEMOIZED if n in rustlints.binary_names(arch)]
     uncached = rustlints.run_binary(REPO, arch, names, _invoke("0"))
     filling = rustlints.run_binary(REPO, arch, names, _invoke("1"))
