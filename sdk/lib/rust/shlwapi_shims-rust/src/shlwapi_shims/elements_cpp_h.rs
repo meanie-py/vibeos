@@ -67,7 +67,7 @@ const PATHCCH_NONE: DWORD = 0x00;
 // shlwapi.h:1006 `#define PERCEIVEDFLAG_NATIVESUPPORT 0x0004`
 const PERCEIVEDFLAG_NATIVESUPPORT: INT = 0x0004;
 // evalcmd/resource.h:5-7 (must match shlwapi's string table)
-const IDS_ANY_FILE: UINT = 4864;
+const IDS_ANY_FILE: UINT = 4864; // nolint: const-contradiction (shlwapi resource.h:40 / evalcmd resource.h:5, shlwapi's string table; shell32's shresdef.h IDS_ANY_FILE=299 is a different DLL's)
 const IDS_FILE: UINT = 4865;
 const IDS_FOLDER: UINT = 4866;
 // windef.h MAX_PATH as an array length
