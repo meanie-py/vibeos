@@ -607,11 +607,41 @@ impl CrateMap {
         let p = Path::new(rel);
         let stem = p.file_stem()?.to_string_lossy();
         if let Some(ext) = p.extension() {
-            if let Some(found) = self.stem(
-                repo,
-                &format!("{}_{}", stem, ext.to_string_lossy().to_lowercase()),
-            ) {
+            let qualified = format!("{}_{}", stem, ext.to_string_lossy().to_lowercase());
+            if let Some(found) = self.stem(repo, &qualified) {
                 return Some(found);
+            }
+            // An extension-qualified Cargo cell can share a stem with a
+            // different DLL. Follow its own BODY_CRATE (msacm32.drv) or
+            // just its Cargo depfile for a C-only cell (activeds.tlb).
+            let cmake = repo.join(p.parent()?).join("CMakeLists.txt");
+            if let Ok(text) = fs::read_to_string(cmake) {
+                let filename = p.file_name()?.to_str()?;
+                let cell = format!("{qualified}-cargo");
+                static CALL: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+                    Regex::new(r"(?m)^\s*add_cargo_module\(([^()]*)\)").unwrap()
+                });
+                for call in CALL.captures_iter(&text) {
+                    let mut words = call[1]
+                        .lines()
+                        .flat_map(|line| line.split('#').next().unwrap_or("").split_whitespace());
+                    if words.next() != Some(filename)
+                        || words.next() != Some(cell.as_str())
+                        || words.next() != Some(filename)
+                    {
+                        continue;
+                    }
+                    if !words.any(|arg| matches!(arg, "BODY_CRATE" | "BODY_CRATES")) {
+                        return None;
+                    }
+                    if let Some(found) = words
+                        .next()
+                        .and_then(|n| n.strip_suffix("-rust"))
+                        .and_then(|body| self.stem(repo, body))
+                    {
+                        return Some(found);
+                    }
+                }
             }
         }
         self.stem(repo, &stem)
@@ -1971,6 +2001,36 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn extension_qualified_cells_do_not_inherit_the_dll_body() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let map = CrateMap {
+            members: None,
+            linked: None,
+        };
+        for name in ["foo-rust", "foodrv-rust"] {
+            let dir = repo.join("sdk/lib/rust").join(name);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("Cargo.toml"), "").unwrap();
+        }
+        fs::create_dir(repo.join("dll")).unwrap();
+        fs::write(
+            repo.join("dll/CMakeLists.txt"),
+            "add_cargo_module(foo.tlb foo_tlb-cargo foo.tlb KIND win32dll)\n\
+             add_cargo_module(foo.drv foo_drv-cargo foo.drv\n BODY_CRATE foodrv-rust)",
+        )
+        .unwrap();
+        assert_eq!(map.rel(repo, "dll/foo.tlb"), None);
+        assert_eq!(
+            map.rel(repo, "dll/foo.drv"),
+            Some(repo.join("sdk/lib/rust/foodrv-rust"))
+        );
+        assert_eq!(
+            map.rel(repo, "dll/foo.dll"),
+            Some(repo.join("sdk/lib/rust/foo-rust"))
+        );
+    }
     #[test]
     fn glob_matching_preserves_unicode_classes_and_relative_components() {
         assert!(match_component(&glob_tokens("x[0-9]?.rs"), "x3é.rs"));
