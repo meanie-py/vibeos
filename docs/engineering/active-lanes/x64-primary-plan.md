@@ -760,6 +760,21 @@ child open until the parent has collected rung 7.
 
 ## What WoW64 must prove before the i386 kernel goes (2026-12-12)
 
+> **RESUME HERE (parked 2026-12-14).** `wow64-syswow64-exes` @ `39706466216` is queued SOLO
+> with the integrator (after 376, the hive follow-up). Next, in order:
+> 1. **.nls in syswow64.** 32-bit kernel32's `ntsort.rs` `load()` maps sortdefault.nls, then
+>    sortkey.nls/sorttbls.nls, through `map_system_file`, so the system32 path redirects to
+>    syswow64, which has none of the 134 `.nls` amd64.json stages in system32 (13.8 MB in
+>    all). Windows ships its .nls in SysWOW64 too, so staging them is the faithful fix (the
+>    redirect has no .nls exemption on Windows). Do it in the closure/staging, derived from
+>    the manifest like the system32 twins, then check the ERR line is gone in appstorm32.
+> 2. **cmd: no window** under appstorm32 (32-bit cmd.exe starts, exit 0, 0 windows).
+> 3. **drwtsn32: no window.**
+> 4. **c0000005** msconfig, dxdiag, iexplore: after rpi-bringup's cconv batch lands.
+>
+> The MM teardown pool corruption (roadmap) is smp-bringup's. After landing, remove the
+> vibeos-fusion-stdcall worktree once fusion lands with conformance's winedlls7.
+
 Measured on amd64 by `fex` for `control-plane`. Today `smoke:i386` is the only thing that
 runs the 32-bit user-mode build as a whole. This section maps what that proves, what the
 amd64 WoW64 lane covers in its place, and what has to exist before `smoke:i386` can retire.
