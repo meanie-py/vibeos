@@ -8,6 +8,8 @@ use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag, PsGetCurrentProc
 use ntkrnl_sys::rtl::{RtlCopyMemory, RtlZeroMemory};
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 // Debug-channel macros — no kernel symbol, no-op.
@@ -143,8 +145,6 @@ fn max(a: LONG, b: LONG) -> LONG { if a > b { a } else { b } }
 fn min(a: LONG, b: LONG) -> LONG { if a < b { a } else { b } }
 
 // GDI object-handle type field. GDI_HANDLE_GET_TYPE(h) = h & 0x007f0000.
-#[inline(always)]
-fn GDI_HANDLE_GET_TYPE<T>(h: *mut T) -> ULONG { ((h as usize) & 0x007f0000) as ULONG }
 
 // SURFACE_/BRUSH_ share lock helpers — GDI-object macros (eng/<type>.h), not real
 // fns. Inline-expand via GDIOBJ_* primitives (matches bitmaps.rs/draw.rs).
@@ -178,13 +178,6 @@ unsafe fn ppi_w32pf_flags(ppi: PPROCESSINFO) -> *mut DWORD {
 }
 
 // RECTL_vSetRect / RECTL_vOffsetRect (rect.h FORCEINLINE).
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prcl: *mut RECTL, left: i32, top: i32, right: i32, bottom: i32) {
-    (*prcl).left = left;
-    (*prcl).top = top;
-    (*prcl).right = right;
-    (*prcl).bottom = bottom;
-}
 #[inline(always)]
 unsafe fn RECTL_vOffsetRect(prcl: *mut RECTL, cx: i32, cy: i32) {
     (*prcl).left += cx;

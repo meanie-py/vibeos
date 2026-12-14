@@ -4,6 +4,7 @@ use crate::brushbody::pbrushbody;
 use crate::floatobj::*;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::base::STATUS_SUCCESS;
+use crate::rect::RECTL_vSetRect;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 
@@ -66,10 +67,6 @@ unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
             || ((*b).ulPenStyle & PS_TYPE_MASK) == PS_GEOMETRIC)) as BOOL
 }
 // RECTL_vSetRect / RECTL_bIsEmptyRect (rect.h FORCEINLINE).
-#[inline(always)]
-unsafe fn RECTL_vSetRect(rc: *mut RECTL, left: i32, top: i32, right: i32, bottom: i32) {
-    (*rc).left = left; (*rc).top = top; (*rc).right = right; (*rc).bottom = bottom;
-}
 #[inline(always)]
 unsafe fn RECTL_bIsEmptyRect(rc: *const RECTL) -> BOOL {
     (((*rc).left >= (*rc).right) || ((*rc).top >= (*rc).bottom)) as BOOL
