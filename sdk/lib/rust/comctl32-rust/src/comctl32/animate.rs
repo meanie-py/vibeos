@@ -8,9 +8,11 @@ crate::wine_default_debug_channel!(__wine_dbch_animate);
 #[repr(C)]
 pub struct C2RustUnnamed_12 {
     pub hModule: HMODULE,
-    pub fnICOpen: Option<unsafe extern "C" fn(DWORD, DWORD, UINT) -> HIC>,
-    pub fnICClose: Option<unsafe extern "C" fn(HIC) -> LRESULT>,
-    pub fnICSendMessage: Option<unsafe extern "C" fn(HIC, UINT, DWORD_PTR, DWORD_PTR) -> LRESULT>,
+    // msvfw32's ICOpen/ICClose/ICSendMessage are WINAPI (stdcall on i386); ICDecompress is
+    // WINAPIV, i.e. cdecl. The translation had all four as `extern "C"`.
+    pub fnICOpen: Option<unsafe extern "system" fn(DWORD, DWORD, UINT) -> HIC>,
+    pub fnICClose: Option<unsafe extern "system" fn(HIC) -> LRESULT>,
+    pub fnICSendMessage: Option<unsafe extern "system" fn(HIC, UINT, DWORD_PTR, DWORD_PTR) -> LRESULT>,
     pub fnICDecompress: Option<
         unsafe extern "C" fn(
             HIC,
@@ -1156,7 +1158,7 @@ unsafe extern "C" fn ANIMATE_Create(hWnd: HWND, lpcs: *const CREATESTRUCTW) -> B
 
         fnIC.fnICOpen = core::mem::transmute::<
             *mut core::ffi::c_void,
-            Option<unsafe extern "C" fn(DWORD, DWORD, UINT) -> HIC>,
+            Option<unsafe extern "system" fn(DWORD, DWORD, UINT) -> HIC>,
         >(core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
             GetProcAddress(
                 fnIC.hModule as HINSTANCE,
@@ -1165,7 +1167,7 @@ unsafe extern "C" fn ANIMATE_Create(hWnd: HWND, lpcs: *const CREATESTRUCTW) -> B
         ));
         fnIC.fnICClose = core::mem::transmute::<
             *mut core::ffi::c_void,
-            Option<unsafe extern "C" fn(HIC) -> LRESULT>,
+            Option<unsafe extern "system" fn(HIC) -> LRESULT>,
         >(core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
             GetProcAddress(
                 fnIC.hModule as HINSTANCE,
@@ -1174,7 +1176,7 @@ unsafe extern "C" fn ANIMATE_Create(hWnd: HWND, lpcs: *const CREATESTRUCTW) -> B
         ));
         fnIC.fnICSendMessage = core::mem::transmute::<
             *mut core::ffi::c_void,
-            Option<unsafe extern "C" fn(HIC, UINT, DWORD_PTR, DWORD_PTR) -> LRESULT>,
+            Option<unsafe extern "system" fn(HIC, UINT, DWORD_PTR, DWORD_PTR) -> LRESULT>,
         >(core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
             GetProcAddress(
                 fnIC.hModule as HINSTANCE,
@@ -1196,7 +1198,7 @@ unsafe extern "C" fn ANIMATE_Create(hWnd: HWND, lpcs: *const CREATESTRUCTW) -> B
         >(core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
             GetProcAddress(
                 fnIC.hModule as HINSTANCE,
-                b"ICDecompress\0" as *const u8 as LPCSTR,
+                b"ICDecompress\0" as *const u8 as LPCSTR, // nolint: procaddr-cdecl (WINAPIV)
             ),
         ));
     }

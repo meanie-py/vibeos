@@ -1468,7 +1468,7 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! CreateWindowW { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr, $p5:expr, $p6:expr, $p7:expr, $p8:expr, $p9:expr, $p10:expr $(,)?) => { CreateWindowExW(((0) as _), (($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _), (($p5) as _), (($p6) as _), (($p7) as _), (($p8) as _), (($p9) as _), (($p10) as _)) }; } // gen:b7f7e1f8fe7d
-#[macro_export] macro_rules! INDEXTOSTATEIMAGEMASK { ($p0:expr $(,)?) => { ($p0 << 12) }; } // gen:c6e2a2905646
+#[macro_export] macro_rules! INDEXTOSTATEIMAGEMASK { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_shl($p0, 12i32)) }; } // gen:ec07598e104c
 #[macro_export] macro_rules! ImageList_AddIcon { ($p0:expr, $p1:expr $(,)?) => { ImageList_ReplaceIcon((($p0) as _), (((-(1 as c_int))) as _), (($p1) as _)) }; } // gen:7a52bda87b04
 #[macro_export] macro_rules! IsEqualCLSID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:f2d273a54bca
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
@@ -1727,11 +1727,11 @@ macro_rules! IS_INTMSIDBOPEN {
 }
 #[allow(unused_imports)]
 pub(crate) use IS_INTMSIDBOPEN;
-// dll/win32/msi/msipriv.h:64: #define MSITYPE_IS_BINARY(type) (((type) & ~MSITYPE_NULLABLE) == (MSITYPE_STRING|MSITYPE_VALID)) // gen:6e46c5a468f4
+// dll/win32/msi/msipriv.h:64: #define MSITYPE_IS_BINARY(type) (((type) & ~MSITYPE_NULLABLE) == (MSITYPE_STRING|MSITYPE_VALID)) // gen:d4268446e5de
 #[allow(unused_macros)]
 macro_rules! MSITYPE_IS_BINARY {
     ($t:expr $(,)?) => {
-        ((($t) & !MSITYPE_NULLABLE) == (MSITYPE_STRING | MSITYPE_VALID))
+        (::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and(($t), !MSITYPE_NULLABLE)), (MSITYPE_STRING | MSITYPE_VALID)))
     };
 }
 #[allow(unused_imports)]
@@ -1754,11 +1754,11 @@ macro_rules! SWAPWORD {
 }
 #[allow(unused_imports)]
 pub(crate) use SWAPWORD;
-// dll/win32/msi/action.c:6751: #define check_flag_combo(x, y) ((x) & ~(y)) == (y) // gen:0f48c95e93d5
+// dll/win32/msi/action.c:6751: #define check_flag_combo(x, y) ((x) & ~(y)) == (y) // gen:0c4a620b2e9f
 #[allow(unused_macros)]
 macro_rules! check_flag_combo {
     ($x:expr, $y:expr $(,)?) => {
-        ((($x) & !($y)) == ($y))
+        (::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and(($x), ::win32macros_rust::c_arith::c_not(($y)))), ($y)))
     };
 }
 #[allow(unused_imports)]

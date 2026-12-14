@@ -260,8 +260,8 @@ pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! FIRST_IPADDRESS { ($p0:expr $(,)?) => { (($p0 >> 24) & 0xff) }; } // gen:4674083a9150
-#[macro_export] macro_rules! FOURTH_IPADDRESS { ($p0:expr $(,)?) => { ($p0 & 0xff) }; } // gen:d0abe33a54ea
+#[macro_export] macro_rules! FIRST_IPADDRESS { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 24i32)), 0xffi32)) }; } // gen:f6a78d304d9f
+#[macro_export] macro_rules! FOURTH_IPADDRESS { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xffi32)) }; } // gen:04d3a2f830ea
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { IsEqualGUID!(($p0), ($p1)) }; } // gen:57475db97dfd
 #[macro_export] macro_rules! ListView_GetItemCount { ($p0:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 4)) as _), ((0) as _), ((0) as _))) as c_int) }; } // gen:d120d9ae80f8
 #[macro_export] macro_rules! ListView_SetCheckState { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { { let mut _ms_lvi: LVITEMW = core::mem::zeroed(); { _ms_lvi.stateMask = ((0xF000) as _); }; { _ms_lvi.state = ((((if ($p2) as isize != 0 { 2 } else { 1 }) << 12)) as _); }; SendMessageW((($p0) as _), (((0x1000 + 43)) as _), (($p1) as WPARAM), ((core::ptr::addr_of_mut!(_ms_lvi)) as LPARAM)); } }; } // gen:784a1d02a16d
@@ -274,8 +274,8 @@ pub type PTCH = LPWSTR;
 #[macro_export] macro_rules! MAKE_HRESULT { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ((((((($p0) as c_uint) << 31) | ((($p1) as c_uint) << 16)) | (($p2) as c_uint))) as HRESULT) }; } // gen:829efe363f45
 #[macro_export] macro_rules! PropSheet_PressButton { ($p0:expr, $p1:expr $(,)?) => { SendMessageW((($p0) as _), ((1137) as _), (($p1) as _), ((0) as _)) }; } // gen:e59ece10eeeb
 #[macro_export] macro_rules! PropSheet_SetWizButtons { ($p0:expr, $p1:expr $(,)?) => { PostMessageW((($p0) as _), (((1024 + 112)) as _), ((0) as _), (($p1) as LPARAM)) }; } // gen:346c22101632
-#[macro_export] macro_rules! SECOND_IPADDRESS { ($p0:expr $(,)?) => { (($p0 >> 16) & 0xff) }; } // gen:22e05db4cd9b
-#[macro_export] macro_rules! THIRD_IPADDRESS { ($p0:expr $(,)?) => { (($p0 >> 8) & 0xff) }; } // gen:fbc56406214f
+#[macro_export] macro_rules! SECOND_IPADDRESS { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 16i32)), 0xffi32)) }; } // gen:3092078a3ede
+#[macro_export] macro_rules! THIRD_IPADDRESS { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 8i32)), 0xffi32)) }; } // gen:214625666a78
 pub const E_FAIL: HRESULT = ((0x80004005u32) as HRESULT); // gen:1275c1cb9e8d
 pub const E_INVALIDARG: HRESULT = ((0x80070057u32) as HRESULT); // gen:cd8a52171603
 pub const E_NOINTERFACE: HRESULT = ((0x80004002u32) as HRESULT); // gen:80daa5b2ffa6

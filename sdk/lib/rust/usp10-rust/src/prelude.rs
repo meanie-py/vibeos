@@ -439,11 +439,11 @@ pub unsafe fn get_table_entry_32(table: *const USHORT, ch: UINT) -> USHORT {
 pub unsafe fn is_consonant(r#type: INT) -> BOOL {
     (r#type == (lex_Ra as INT) || r#type == (lex_Consonant as INT)) as i32
 }
-// dll/win32/usp10/usp10_internal.h:251: #define odd(x) ((x) & 1) // gen:eedd2b0638cb
+// dll/win32/usp10/usp10_internal.h:251: #define odd(x) ((x) & 1) // gen:342becb40ef9
 #[allow(unused_macros)]
 macro_rules! odd {
     ($x:expr $(,)?) => {
-        (($x) & 1)
+        (::win32macros_rust::c_arith::c_and(($x), 1i32))
     };
 }
 #[allow(unused_imports)]
@@ -469,11 +469,11 @@ macro_rules! push_stack {
 }
 #[allow(unused_imports)]
 pub(crate) use push_stack;
-// dll/win32/usp10/opentype.c:51: #define round(x) (((x) < 0) ? (int)((x) - 0.5) : (int)((x) + 0.5)) // gen:384f26fd5377
+// dll/win32/usp10/opentype.c:51: #define round(x) (((x) < 0) ? (int)((x) - 0.5) : (int)((x) + 0.5)) // gen:3820d97d2c74
 #[allow(unused_macros)]
 macro_rules! round {
     ($x:expr $(,)?) => {
-        (if ($x) < 0.0 { (($x) - 0.5) as i32 } else { (($x) + 0.5) as i32 })
+        (if ($x) < 0.0 { (::win32macros_rust::c_arith::c_sub(($x), 0.5f64)) as i32 } else { (::win32macros_rust::c_arith::c_add(($x), 0.5f64)) as i32 })
     };
 }
 #[allow(unused_imports)]

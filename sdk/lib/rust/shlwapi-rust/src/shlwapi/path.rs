@@ -1646,7 +1646,7 @@ pub unsafe extern "system" fn PathIsRootW(mut lpszPath: LPCWSTR) -> BOOL {
 pub unsafe extern "system" fn PathIsDirectoryA(lpszPath: LPCSTR) -> BOOL {
     let mut dwAttr: DWORD;
 
-    TRACE!("({})\n", debugstr_a(lpszPath as *const i8));
+    TRACE!("(%s)\n", debugstr_a(lpszPath as *const i8));
 
     if lpszPath.is_null() || PathIsUNCServerA(lpszPath) != 0 {
         return (FALSE) as BOOL;

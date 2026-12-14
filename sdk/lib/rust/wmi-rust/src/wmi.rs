@@ -10,15 +10,9 @@ use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 type PWMI_LOGGER_INFORMATION = PVOID;
 
-#[repr(C)]
-enum WMI_CLOCK_TYPE {
-    WMICT_DEFAULT,
-    WMICT_SYSTEMTIME,
-    WMICT_PERFCOUNTER,
-    WMICT_PROCESS,
-    WMICT_THREAD,
-    WMICT_CPUCYCLE,
-}
+// A C enum, so `int`: WmiGetClock's caller supplies it, and a Rust enum given a value it
+// does not list is UB (scan_foreign_enum). WMICT_DEFAULT..WMICT_CPUCYCLE are 0..5.
+type WMI_CLOCK_TYPE = i32;
 
 #[repr(C)]
 struct WNODE_HEADER {

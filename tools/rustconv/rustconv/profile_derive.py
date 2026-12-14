@@ -2120,8 +2120,13 @@ def version_overrides(prologues: list[list[str]]) -> set[int]:
     return hits
 
 
+# Wine's guid.c idiom (`#define _INC_WINDOWS` / `COM_NO_WINDOWS_H`, so only the GUID headers
+# come in) is an exclusion too: unioned into avifil32's wrapper it kept shlobj.h from reaching
+# wincon.h, and api.c's COORD was undefined in the island. (WIN32_NO_STATUS is NOT one: it is
+# the ntstatus.h pairing every TU of a module may rely on.)
 _EXCLUSION_DEFINE_RE = re.compile(
-    r"^#\s*define\s+((?!NONAMELESS)NO_?[A-Z][A-Z0-9_]*|WIN32_LEAN_AND_MEAN|VC_EXTRALEAN)\b"
+    r"^#\s*define\s+((?!NONAMELESS)NO_?[A-Z][A-Z0-9_]*|WIN32_LEAN_AND_MEAN|VC_EXTRALEAN"
+    r"|_INC_WINDOWS|COM_NO_WINDOWS_H)\b"
 )
 
 
@@ -5792,6 +5797,12 @@ def is_kmdf(m) -> bool:
     return getattr(m, "module_type", None) == "kmdfdriver"
 
 
+#: The macros scaffold's debug block defines in every prelude and re-exports by name.
+PRELUDE_DEBUG_MACROS = frozenset(
+    {"DPRINT", "UNIMPLEMENTED", "UNIMPLEMENTED_ONCE", "TRACE", "ERR", "WARN", "FIXME"}
+)
+
+
 def kernel_prelude_macros() -> frozenset[str]:
     """The macros KERNEL_PRELUDE_EXTRAS defines: a kernel crate's prelude must not import any
     of them from win32macros as well."""
@@ -6022,6 +6033,11 @@ def scaffold_crate(
         # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
         # gained) imported a second time is E0252 in every new kernel crate.
         names = [n for n in names if n not in kernel_prelude_macros()]
+    # Nor a macro the prelude's own debug block defines and re-exports (`pub use
+    # crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE}` and the wine TRACE/ERR/WARN/FIXME):
+    # once win32macros gained UNIMPLEMENTED and UNIMPLEMENTED_ONCE, naming them here as well
+    # made every freshly scaffolded usermode crate E0252 (ncrypt, 2026-12-12).
+    names = [n for n in names if n not in PRELUDE_DEBUG_MACROS]
     # `assert` by NAME is always E0659 against core's `assert!`; d3d11, d2d1 and dwrite each
     # hand-wrote the same fix. A `macro_rules!` in the `#[macro_use]` prelude wins by
     # textual scope, so the prelude forwards it instead (no NDEBUG here: a false expression

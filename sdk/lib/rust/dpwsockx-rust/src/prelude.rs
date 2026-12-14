@@ -222,20 +222,20 @@ pub use crate::{max};
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/dpwsockx/dpwsockx_dll.h:135: #define DPSP_MSG_MAKE_MIXED(s, t) ((s) | (t)) // gen:efaac090aca7
+// dll/directx/wine/dpwsockx/dpwsockx_dll.h:135: #define DPSP_MSG_MAKE_MIXED(s, t) ((s) | (t)) // gen:d32223b75336
 #[allow(unused_macros)]
 macro_rules! DPSP_MSG_MAKE_MIXED {
     ($s:expr, $t:expr $(,)?) => {
-        (($s) | ($t))
+        (::win32macros_rust::c_arith::c_or(($s), ($t)))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use DPSP_MSG_MAKE_MIXED;
-// dll/directx/wine/dpwsockx/dpwsockx_dll.h:136: #define DPSP_MSG_SIZE(m) ((m) & 0x000FFFFF) // gen:741b82905c18
+// dll/directx/wine/dpwsockx/dpwsockx_dll.h:136: #define DPSP_MSG_SIZE(m) ((m) & 0x000FFFFF) // gen:70cf5e81f2d5
 #[allow(unused_macros)]
 macro_rules! DPSP_MSG_SIZE {
     ($m:expr $(,)?) => {
-        (($m) & 0x000FFFFF)
+        (::win32macros_rust::c_arith::c_and(($m), 0x000FFFFFi32))
     };
 }
 #[allow(unused_imports)]

@@ -679,6 +679,31 @@ def _keep_c_split(tus: list[Path], held: set[str], stem: str) -> tuple[list[Path
 _cargo_body_stem = pd.cargo_body_stem  # moved: profile_derive's own CLI needs it too
 
 
+def _island_tus(tus: list[Path], cppapp: bool, stem: str) -> tuple[list[Path], list[Path]]:
+    """(the TUs the island is derived over, a C port's C++ TUs left out of it).
+
+    The island is parsed in the language of the TUs THIS port translates. A C port of a
+    mixed module leaves its C++ TUs to the C++ lane -- they stay compiled through the flip
+    (`_cxx_lane_tus`) -- so they must not turn the island into C++: shimgvw's four C TUs
+    plus loader.cpp were islanded `-x c++`, where gdiplus.h takes its C++ branch and
+    GpImage, Status and the C COM vtables vanish, failing the island. A cppapp port keeps
+    the C++ island it needs. A port that would buy BOTH is refused: one island cannot be
+    parsed two ways."""
+    own = [p for p in tus if not pd.is_shim_tu(p)]
+    cxx = [p for p in own if p.suffix.lower() in CPP_SUFFIXES]
+    plain = [p for p in own if p not in cxx]
+    if not (cxx and plain):
+        return list(tus), []
+    if cppapp:
+        raise PortError(
+            f"{stem}: a cppapp port of a mixed module would buy {len(plain)} C TU(s) "
+            f"({', '.join(p.name for p in plain)}) and {len(cxx)} C++ TU(s); the island can be "
+            "parsed only one way. fix: port derive --keep-c each C TU (the C++ port), or "
+            "leave cppapp off (the C port; the C++ stays C++)"
+        )
+    return [p for p in tus if p not in cxx], cxx
+
+
 def stage_derive(
     module_dir: Path,
     target: str | None,
@@ -726,8 +751,21 @@ def stage_derive(
     if held_early:
         rest, early_stay = _keep_c_split(list(dp.module.compiled_tus), held_early, stem)
         dp = derive(module_dir, target, usermode=usermode, stem=stem, sources=tuple(rest))
-    _add_island_headers(dp, load_state(stem).get("island_headers", {}))
-    arm = pd.emit_profile(dp)
+    island_dp = dp
+    island_tus, cxx_lane = _island_tus(
+        list(dp.module.compiled_tus), bool(load_state(stem).get("cppapp")), stem
+    )
+    if cxx_lane:
+        island_dp = derive(
+            module_dir, target, usermode=usermode, stem=stem, sources=tuple(island_tus)
+        )
+        print(
+            f"derive: {stem}: island parsed as C, over the TUs this port buys; the C++ lane "
+            "keeps " + ", ".join(p.name for p in cxx_lane)
+        )
+    for d in {id(dp): dp, id(island_dp): island_dp}.values():
+        _add_island_headers(d, load_state(stem).get("island_headers", {}))
+    arm = pd.emit_profile(island_dp)
     if not arm.lstrip().startswith(f"{stem})") and "|" not in arm.split(")", 1)[0]:
         raise PortError(f"derived arm is not labelled {stem!r}:\n{arm[:200]}")
     script = GEN.read_text()
@@ -1905,6 +1943,12 @@ def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     fresh = [
         t for t in state["tus"] if t.lower().endswith(CPP_SUFFIXES) and not pd.is_shim_tu(Path(t))
     ]
+    held = set(state.get("keep_c", []))
+    _island_tus(
+        [REPO / t for t in state["tus"] if Path(t).name not in held and t not in held],
+        True,
+        stem,
+    )
     cpp_tus = [t for t in state.get("cpp_tus") or [] if not pd.is_shim_tu(Path(t))]
     cpp_tus += [t for t in fresh if t not in cpp_tus]
     if not cpp_tus:
@@ -2525,17 +2569,40 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
                 re.M,
             )
         }
+        ole_d4 = "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"
+        d4_of = dict.fromkeys(wrappers, ole_d4)
+        # ...and one spelled as DEFINE_GUID of its parameters plus eight constant bytes: vfw.h's
+        # `#define DEFINE_AVIGUID(name, l, w1, w2) \ DEFINE_GUID(name, l, w1, w2, 0xC0,0,..,0x46)`
+        # gave IID_IGetFrame/IAVIEditStream/IAVIStreaming no value, and avifil32 failed to link.
+        for w in re.finditer(
+            r"^\s*#\s*define\s+(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)"
+            r"(?:\s|\\\n)*DEFINE_GUID\s*\(\s*\2\s*,\s*\3\s*,\s*\4\s*,\s*\5\s*,"
+            r"((?:\s*(?:0x)?[0-9A-Fa-f]+[uUlL]*\s*,){7}\s*(?:0x)?[0-9A-Fa-f]+[uUlL]*)\s*\)",
+            text,
+            re.M,
+        ):
+            d4_of[w.group(1)] = ", ".join(
+                hex(int(_guid_num(x), 0)) for x in re.findall(_GUID_NUM, w.group(6))
+            )
         ole = re.compile(
-            rf"^\s*(?:{'|'.join(map(re.escape, sorted(wrappers)))})\(\s*(\w+)\s*,"
+            rf"^\s*({'|'.join(map(re.escape, sorted(d4_of)))})\(\s*(\w+)\s*,"
             r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*,"
             r"\s*((?:0x)?[0-9A-Fa-f]+)[uUlL]*\s*\)",
             re.M,
         )
         for m in ole.finditer(text):
-            if m.group(1) in spelled:
-                hx = [hex(int(g, 0)) for g in m.group(2, 3, 4)]
-                values.add((hx[0], hx[1], hx[2], "0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46"))
-    return values
+            if m.group(2) in spelled:
+                hx = [hex(int(g, 0)) for g in m.group(3, 4, 5)]
+                values.add((hx[0], hx[1], hx[2], d4_of[m.group(1)]))
+
+    # One spelling per value: `0xC0, 0x00` (a DEFINE_GUID) and `0xc0, 0x0` (a wrapper) are the
+    # same GUID, not two candidates that refuse it.
+    def h(x: str) -> str:
+        return f"0x{int(x.strip(), 0):X}"
+
+    return {
+        (h(d1), h(d2), h(d3), ", ".join(h(b) for b in d4.split(","))) for d1, d2, d3, d4 in values
+    }
 
 
 def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, list[str]]:
@@ -2594,6 +2661,14 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
     want = {n for n in declared if re.search(rf"\b{n}\b", body)} - own
     # ...and what a static library the target links needs the C TU's INITGUID copy for.
     want |= linked_library_guid_refs(module_dir / "CMakeLists.txt") - own
+    # ...and a GUID the module EXPORTS as data (`@ extern CLSID_AVISimpleUnMarshal` in
+    # avifil32.spec): nothing in the Rust names it, but the export needs its storage.
+    for spec in sorted(module_dir.glob("*.spec")):
+        want |= {
+            n
+            for n in re.findall(r"^\s*@\s+extern\s+(?:-\S+\s+)*(\w+)", spec.read_text(), re.M)
+            if re.match(r"(?:IID|CLSID|DIID|LIBID|GUID|FMTID|CATID|SID)_", n)
+        } - own
     # A GUID uuid.lib already defines is that library's, when the target links it: the C's
     # INITGUID copy is DECLSPEC_SELECTANY and folds into uuid's at link, but a Rust
     # `#[no_mangle]` static is a strong second definition (msctfime: GUID_TFCAT_TIP_KEYBOARD,
@@ -2622,6 +2697,11 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
             check=False,
         ).stdout.split()
         values = _guid_values(name, [REPO / f for f in files])
+        if len(values) > 1 and state.get("usermode"):
+            # A user-mode module never includes the kernel DDK's headers, and punknown.h spells
+            # IID_IUnknown's Data4 differently from unknown.h: avifil32 got no IID_IUnknown.
+            user = [REPO / f for f in files if not f.startswith("sdk/include/ddk/")]
+            values = _guid_values(name, user) or values
         if not values:
             # A MIDL-generated header exists only in this worktree's build tree: msctf_undoc.h
             # (msctf_undoc.idl: IID_ITfRangeAnchor) under sdk/include, and the module's OWN
@@ -3261,27 +3341,72 @@ def apply_hand_bodies(crate: Path, stem: str) -> list[str]:
     banked body and, if that body does not parse, blinds resolve and crate-repair for the
     whole crate (atapi's AtaCreateIdeDirectory hid 2,100 errors that way). The file holds the
     complete item; it replaces the item of the same name wherever the module defines it.
+
+    `hand/<module>/<Fn>.rs` targets that one module only. Two C files may each define a
+    static function of the same name over different types (mshtml's `impl_from_IEnumVARIANT`
+    in two TUs), and a crate-wide `hand/<Fn>.rs` can only ever replace the first.
     """
     hand = crate / "hand"
     applied: list[str] = []
     if not hand.is_dir():
         return applied
-    modules = sorted((crate / "src" / stem).glob("*.rs"))
+    src = crate / "src" / stem
+    modules = sorted(src.glob("*.rs"))
+
+    def overlay(mod: Path, name: str, body: str) -> bool:
+        text = mod.read_text()
+        span = _fn_item_span(text, name)
+        if span is None:
+            return False
+        new = text[: span[0]] + body.rstrip("\n") + text[span[1] :]
+        if new != text:
+            mod.write_text(new)
+        return True
+
+    def calls(mod: Path, name: str) -> bool:
+        return re.search(rf"\b{re.escape(name)}\s*\(", mod.read_text()) is not None
+
+    def append(mod: Path, body: str) -> None:
+        text = mod.read_text().rstrip("\n")
+        mod.write_text(text + "\n\n" + body)
+
     for override in sorted(hand.glob("*.rs")):
         name = override.stem
         body = override.read_text().strip("\n") + "\n"
-        for mod in modules:
-            text = mod.read_text()
-            span = _fn_item_span(text, name)
-            if span is None:
-                continue
-            new = text[: span[0]] + body.rstrip("\n") + text[span[1] :]
-            if new != text:
-                mod.write_text(new)
+        if any(overlay(mod, name, body) for mod in modules):
             applied.append(name)
-            break
+            continue
+        # No module defines it: `translate --skip-fn` left it out for a hand port. It goes
+        # where it is CALLED, provided that is one module -- a name called nowhere is a typo,
+        # and two callers need `hand/<module>/` to say which one owns the static.
+        callers = [mod for mod in modules if calls(mod, name)]
+        if len(callers) != 1:
+            raise PortError(
+                f"hand/{override.name}: no module of {stem} defines `fn {name}`, and "
+                + (
+                    "none calls it"
+                    if not callers
+                    else f"{len(callers)} call it ({', '.join(m.stem for m in callers)}); "
+                    f"put it in hand/<module>/{override.name}"
+                )
+            )
+        append(callers[0], body)
+        applied.append(f"{name} (added to {callers[0].stem})")
+    for override in sorted(hand.glob("*/*.rs")):
+        module, name = override.parent.name, override.stem
+        mod = src / f"{module}.rs"
+        if not mod.is_file():
+            raise PortError(f"hand/{module}/{override.name}: {stem} has no module `{module}`")
+        body = override.read_text().strip("\n") + "\n"
+        if overlay(mod, name, body):
+            applied.append(f"{module}::{name}")
+        elif calls(mod, name):
+            append(mod, body)  # a --skip-fn body: the module calls it and defines nothing
+            applied.append(f"{module}::{name} (added)")
         else:
-            raise PortError(f"hand/{override.name}: no module of {stem} defines `fn {name}`")
+            raise PortError(
+                f"hand/{module}/{override.name}: {module}.rs neither defines nor calls `fn {name}`"
+            )
     return applied
 
 
@@ -3966,6 +4091,19 @@ def _com_vtbl_system_abi(name: str, text: str) -> str:
     return re.sub(r'\bextern\s+"C"(\s+fn\b)', r'extern "system"\1', text)
 
 
+def _macros_ran_since_integrate(stages: list[dict]) -> bool:
+    """A `macros` stage is recorded after the last `integrate` (or there is no integrate yet
+    and macros ran). Only meaningful with evidence of a gap, such as resolve's unresolved
+    cast-topped macros: replay legitimately runs macros -> integrate, and then nothing is left
+    unresolved for this to explain."""
+    names = [s.get("stage") for s in stages]
+    if "macros" not in names:
+        return False
+    last_macros = len(names) - 1 - names[::-1].index("macros")
+    last_integrate = len(names) - 1 - names[::-1].index("integrate") if "integrate" in names else -1
+    return last_macros > last_integrate
+
+
 def _require_macros(stem: str, allow: bool, stage: str, *, after: bool = False) -> None:
     """Refuse a later stage of a crate whose `port macros` never ran.
 
@@ -4117,6 +4255,37 @@ def _target_cmake_file(module: Path, target: str) -> Path:
     return hits[0] if hits else cml
 
 
+def cargo_lock_drift(workspace: Path) -> str | None:
+    """None when ``Cargo.lock`` agrees with every manifest in ``workspace``, else cargo's
+    complaint. A flip rewrote inseng-cargo's Cargo.toml (panic-lean -> panic-common) and
+    left the lock naming the old crate: every build then rewrote the lock mid-run, and the
+    input-moved guard voided all three arches. ``--locked --offline`` resolves path deps
+    only, in ~1.5s, and writes nothing."""
+    run = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--offline"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode == 0:
+        return None
+    return (run.stderr.strip().splitlines() or [f"cargo metadata rc={run.returncode}"])[-1]
+
+
+def sync_cargo_lock(workspace: Path) -> bool:
+    """Re-resolve ``Cargo.lock`` after a manifest edit; True when it changed. Loud on a
+    resolve failure: a lock the flip could not settle is one the build would fight over."""
+    lock = workspace / "Cargo.lock"
+    before = lock.read_bytes() if lock.is_file() else b""
+    subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--offline"],
+        cwd=workspace,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    return (lock.read_bytes() if lock.is_file() else b"") != before
+
+
 def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
@@ -4249,11 +4418,15 @@ def stage_flip(stem: str) -> None:
         # build, from each reconfigured build-<arch>; an arch with no tree yet is named, and
         # needs the codegen and a second build after its first configure.
         _refresh_clib_recipes()
+        if sync_cargo_lock(REPO / "sdk" / "lib" / "rust"):
+            print("flip: sdk/lib/rust/Cargo.lock re-resolved to match the flipped manifests")
         print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
         print(f"flip: {cell.relative_to(REPO)} now links {state['crate']}")
+    if sync_cargo_lock(REPO / "sdk" / "lib" / "rust"):
+        print("flip: sdk/lib/rust/Cargo.lock re-resolved to match the flipped manifests")
     # A flip leaves the module linked by cmake around the stub; the cargo cell is the next
     # step, and `vibeos-cli check` (scan_cmake_linked_rust) fails until it is taken.
     print(
@@ -7817,6 +7990,37 @@ def _arch_link_names(state: dict, prelude: Path) -> list[str]:
     return sorted(set(done))
 
 
+def round_stalled(before: int, after: int, floor: float = 0.01) -> bool:
+    """True when a resolve round cut the unresolved count by less than `floor` of what it
+    started with. mshtml's rounds went 1413 -> 1378 -> 1372 -> 1369: each one a 20-minute
+    cargo check for about three names. Such a round is not converging, so resolve stops and
+    prints what it cannot do, instead of asking for another round."""
+    if before <= 0:
+        return True
+    return (before - after) / before < floor
+
+
+def _require_static_archives(state: dict) -> None:
+    """Stop before resolving when a static library the module links is configured but not
+    built: its exports are read off the archive, so every name it defines would be refused
+    as a header inline and resolve would still exit 0 (prelude_resolve.unbuilt_ninja_archives).
+    Building is left to the caller -- a ninja run in a shared build dir is not resolve's to
+    start -- so the error names the exact command."""
+    missing = prelude_resolve.unbuilt_ninja_archives(REPO / state["module_dir"], REPO)
+    if not missing:
+        return
+    cmds = "\n".join(
+        f"  cd build-{arch} && bash ../tools/canon-run.sh ninja {target}"
+        for _lib, arch, target in missing
+    )
+    raise PortError(
+        f"resolve: static librar{'y' if len(missing) == 1 else 'ies'} "
+        f"{', '.join(lib for lib, _a, _t in missing)} linked by {state['module_dir']} "
+        "configured but not built (a --headers-only build dir?), so their exports are "
+        f"invisible and every name they define would be refused. Build, then re-run:\n{cmds}"
+    )
+
+
 def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """Fill the prelude with what the tree already agrees on (prelude_resolve.py).
 
@@ -7828,9 +8032,80 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
     """
     workspace = REPO / "sdk" / "lib" / "rust"
     _ensure_integrated(stem)
+    _require_static_archives(load_state(stem))
+    prelude = _crate_dir(load_state(stem)) / "src" / "prelude.rs"
+    # A callee inside a prelude `macro_rules!` body is a use like any other, but rustc sees it
+    # only where a module INVOKES the macro -- and `port macros` (which writes the SDK macro
+    # block) runs after resolve in the chain. The probe asks rustc about every such callee
+    # for the whole run, so it reaches the same passes as any unresolved name.
+    probed = prelude_resolve.macro_probe_names(prelude)
+    with _probe_written(prelude, set(probed)):
+        left = _stage_resolve_rounds(stem, max_passes, workspace)
+    # What a macro body still calls and nothing declared is LISTED and recorded -- never
+    # forward-declared from a guess -- and OWED when a module invokes that macro (it is a
+    # compile error there). A never-invoked macro's callee (35 preludes carry a lowered
+    # `va_start!` -> `__builtin_va_start`, which no DLL exports) is listed, not owed:
+    # re-running resolve cannot fix it, and an owed stage nobody can clear is noise.
+    calls = prelude_resolve.macro_body_calls(prelude.read_text(errors="replace"))
+    invoked = prelude_resolve.invoked_macros(prelude.parent)
+    left &= set(calls)
+    owed = sorted(n for n in left if calls[n] & invoked)
+    dead = sorted(n for n in left if not calls[n] & invoked)
+    state = load_state(stem)
+    if state["stages"] and state["stages"][-1].get("stage") == "resolve":
+        state["stages"][-1]["macro_unresolved"] = owed
+        state["stages"][-1]["macro_unresolved_uninvoked"] = dead
+        _save_state(state)
+    if owed:
+        print(
+            f"resolve: OWED -- {len(owed)} name(s) a prelude macro body calls that no import "
+            "library export + header prototype (nor the tree) declares; hand-declare them from "
+            f"the header, then re-run resolve: "
+            + ", ".join(f"{n} ({'/'.join(sorted(calls[n]))}!)" for n in owed)
+        )
+    if dead:
+        print(
+            f"resolve: {len(dead)} name(s) only never-invoked prelude macros call, declared "
+            "nowhere (drop the macro, or declare them before invoking it): "
+            + ", ".join(f"{n} ({'/'.join(sorted(calls[n]))}!)" for n in dead)
+        )
+
+
+@contextlib.contextmanager
+def _probe_written(prelude: Path, names: set[str]):
+    """The macro-body probe in the prelude for the duration, and never after: a `timeout`
+    (SIGTERM) skips a bare `finally`, and a cmd resolve killed at 40 min left the probe's
+    `use self::__builtin_va_start as _;` lines -- E0432 in every later check. SIGTERM/SIGHUP
+    become SystemExit while it is written, so the cleanup runs."""
+    import signal
+
+    def _exit(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        for s in old:
+            signal.signal(s, _exit)
+    except ValueError:  # not the main thread: cannot install handlers; finally still covers
+        old = {}
+    prelude_resolve.write_probe(prelude, names)
+    try:
+        yield
+    finally:
+        prelude_resolve.clear_probe(prelude)
+        for s, h in old.items():
+            signal.signal(s, h)
+
+
+def _stage_resolve_rounds(stem: str, max_passes: int, workspace: Path) -> set[str]:
+    """stage_resolve's rounds; returns what is still unresolved after the last one."""
     seen: set[str] = set()
+    before: int | None = None
+    left: set[str] = set()
     # Each round can uncover only the NEXT catch-all arm (the earlier one hid it), so a
-    # long switch needs several; the loop stops as soon as a round uncovers nothing new.
+    # long switch needs several; the loop stops as soon as a round uncovers nothing new, or
+    # when a round stops making progress (round_stalled): the names left are then the ones
+    # resolve cannot place itself, and they are printed as the exit summary.
     for _round in range(8):
         _stage_resolve_once(stem, max_passes, extra=seen)
         state = load_state(stem)
@@ -7844,9 +8119,18 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
             state, prelude_resolve._visible_value_names(workspace, state["crate"])
         )
         if not left or left <= seen:
-            return
+            return left
+        if before is not None and round_stalled(before, len(left)):
+            print(
+                f"resolve: stopping, the last round left {len(left)} of {before} unresolved "
+                f"(under 1% progress). Still unresolved, needs a port or an allowlist change: "
+                f"{', '.join(sorted(left))}"
+            )
+            return left
+        before = len(left)
         seen |= left
         print(f"resolve: another round for what the last one uncovered: {', '.join(sorted(left))}")
+    return left
 
 
 def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None = None) -> None:
@@ -8144,10 +8428,15 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # ...which leaves them unresolved, in silence, if that stage never ran: jscript and
         # wininet sat at 729 E0425 for S_OK (`_HRESULT_TYPEDEF_(0)`) through three resolve
         # passes, and wininet's own strdupAtoW/ZALLOC with it, until `port macros` was run.
-        if cast_macros and not any(s.get("stage") == "macros" for s in state.get("stages", [])):
+        # "Ran" means ran over the integrated bodies: macros reads the crate, so a pass made
+        # before the first integrate saw no bodies, recorded "nothing to port", and satisfied a
+        # bare ever-ran test -- fleet9's six crates sat on their HRESULTs that way.
+        if cast_macros and not _macros_ran_since_integrate(state.get("stages", [])):
+            ran = any(s.get("stage") == "macros" for s in state.get("stages", []))
+            when = "has not run since the last integrate" if ran else "has never run"
             print(
-                f"resolve: {len(cast_macros)} name(s) are macros, and `port macros {stem}` has "
-                f"never run -- run it, then integrate: {', '.join(sorted(cast_macros)[:12])}"
+                f"resolve: {len(cast_macros)} name(s) are macros, and `port macros {stem}` "
+                f"{when} -- run it, then integrate: {', '.join(sorted(cast_macros)[:12])}"
                 + (" ..." if len(cast_macros) > 12 else "")
             )
         # Plus every enum member a C `case` label names (derive's SWITCH_CONST_ENUM_PREFIXED):
@@ -8399,7 +8688,8 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         if why.startswith(("ABI disagreement", "mixed", "signature disagreement"))
     }
     abi_split |= id_aliases & seen_names
-    found |= _resolve_externs(state, prelude, (set(res.undefined) | abi_split) - found)
+    unjustified: set[str] = set()
+    found |= _resolve_externs(state, prelude, (set(res.undefined) | abi_split) - found, unjustified)
     res.undefined = [n for n in res.undefined if n not in found]
     res.conflicting = {k: v for k, v in res.conflicting.items() if k not in found}
     res.copied = copied
@@ -8422,6 +8712,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         pending=res.pending,
         undefined=res.undefined,
         conflicting=sorted(res.conflicting),
+        unjustified_externs=sorted(unjustified),
     )
     if siblings:
         print(f"resolve: {len(siblings)} name(s) imported from the module's own translations")
@@ -8610,7 +8901,9 @@ def _target_links(state: dict) -> set[str] | None:
     return prelude_resolve.linked_libraries(REPO / module_dir, REPO)
 
 
-def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
+def _resolve_externs(
+    state: dict, prelude: Path, names: set[str], unjustified: set[str] | None = None
+) -> set[str]:
     """Functions the module's C calls and no Rust declares, two ways, both exact:
 
     * `#define InstallFat12BootCode InstallFatBootCode` -- an object-like macro naming a
@@ -8636,7 +8929,8 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
     # texta.rs defines TextCompareA, and an `extern` for it (kept by the merge below on
     # every later run) collided with the sibling `use` (E0255).
     defined = _crate_defined_fns(modules_dir)
-    names = (set(names) | prelude_resolve.existing_externs(prelude)) - declared - defined
+    had = prelude_resolve.existing_externs(prelude) - declared - defined
+    names = (set(names) | had) - declared - defined
     sigs: dict[str, tuple[str, str, str]] = {}
     module_dir = REPO / state["module_dir"]
     files = _module_sources(module_dir)
@@ -8813,6 +9107,21 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
             + "; ".join(failed)
             + " -- the prelude's extern block is left as it was"
         )
+    # An extern this block HAD, that the crate still names and this run could not justify,
+    # is never dropped in silence: avifil32 went from clean to E0425 when a re-run deleted
+    # `avifil32_DllGetClassObject` (defined by the module's own widl objects, which the export
+    # check did not then count). It goes, loudly, and the caller records it as owed.
+    lost = had - set(sigs) - set(sdk_alias.values())
+    if lost:
+        lost &= prelude_resolve.crate_names(_crate_dir(state) / "src", exclude=prelude)
+    if lost:
+        print(
+            f"resolve: OWED -- {len(lost)} extern(s) this block declared, the crate still uses, "
+            "and no import library, own C object or header prototype justifies now (dropped; "
+            f"build the module's objects or hand-declare): {', '.join(sorted(lost))}"
+        )
+        if unjustified is not None:
+            unjustified |= lost
     prelude_resolve.write_externs(prelude, prelude_resolve.render_externs(sigs))
     if sigs:
         print(f"resolve: {len(sigs)} extern/alias declaration(s): {', '.join(sorted(sigs))}")
@@ -9481,7 +9790,11 @@ def _keep_c_defined(state: dict) -> set[str]:
         path = REPO / tu
         if path.is_file():
             names |= c_functions(path.read_text(errors="replace"))
-    return names
+    if not state.get("module_dir"):
+        return names
+    return names | prelude_resolve.own_c_object_symbols(
+        REPO / state["module_dir"], REPO, {REPO / t for t in state.get("tus", [])}
+    )
 
 
 def _module_own_defines(state: dict) -> set[str]:
@@ -9854,6 +10167,8 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
         macro_names |= set(re.findall(r"macro_rules!\s+(\w+)", rs.read_text(errors="replace")))
     lowered, self_ref = sdk_macros.bang_macro_calls(lowered, macro_names)
     refused.update(self_ref)
+    lowered, unpromoted = sdk_macros.promote(lowered)
+    refused.update(unpromoted)
     fresh = sdk_macros.render_items(lowered, items)
     kept = generated_items.preserve(
         prelude,
@@ -9882,6 +10197,25 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
         refused.pop(name, None)
     for name, why in sorted(refused.items()):
         print(f"macros: SDK macro {name} NOT lowered, hand-port it: {why}")
+
+
+def _undeclared_calls(prelude: Path) -> list[str]:
+    """Callees of the prelude's macro bodies no crate source defines by name: resolve's to
+    declare, so the ledger owes it a run (owed_stages). Over-approximate on purpose (a name a
+    glob provides is listed too); the resolve run that follows is $0 and decides."""
+    invoked = prelude_resolve.invoked_macros(prelude.parent)
+    names = sorted(
+        n
+        for n, macros in prelude_resolve.macro_probe_names(prelude, with_island=True).items()
+        if macros & invoked
+    )
+    if names:
+        print(
+            f"macros: the prelude's macros call {len(names)} name(s) no crate source "
+            f"declares -- `port resolve` is owed: {', '.join(names[:12])}"
+            + (" ..." if len(names) > 12 else "")
+        )
+    return names
 
 
 def _without_token_pasting(macros: dict) -> tuple[dict, list[str]]:
@@ -10073,7 +10407,7 @@ def _stage_macros(
         print(f"macros: token-pasting (##), hand-port above the block: {', '.join(pasting)}")
     if not macros:
         print("macros: nothing to port")
-        _record(state, "macros", started, ported=0, usd=0.0)
+        _record(state, "macros", started, ported=0, usd=0.0, body_calls=_undeclared_calls(prelude))
         return
     # Banked PER ITEM (by its definition, the prompt rules and the thinking mode), so a
     # macro added later buys only itself rather than re-buying the whole set.
@@ -10142,15 +10476,29 @@ def _stage_macros(
         )
         for n, text in ported.items()
     }
+    from .c_promotion import PromotionError
+
+    try:
+        rendered = local_macros.render_items(ported, macros)
+    except PromotionError as e:
+        raise PortError(f"macros: {e}") from e
     items = generated_items.preserve(
         prelude,
         local_macros.BEGIN,
         local_macros.END,
         local_macros.split_block,
-        local_macros.render_items(ported, macros),
+        rendered,
     )
     changed = local_macros.write_block(prelude, local_macros.render_block(items))
-    _record(state, "macros", started, ported=len(ported), usd=round(usd, 4), changed=changed)
+    _record(
+        state,
+        "macros",
+        started,
+        ported=len(ported),
+        usd=round(usd, 4),
+        changed=changed,
+        body_calls=_undeclared_calls(prelude),
+    )
     print(f"macros: {len(ported)} in the prelude; run `port integrate {stem}` to fix call sites")
 
 
@@ -11274,8 +11622,18 @@ def stage_check(stem: str, rendered: bool = False) -> dict:
     started = time.time()
     result: dict[str, dict] = {}
     shown: set[str] = set()
+    # Before the cargo run below, which would quietly rewrite a stale lock itself.
+    drift = cargo_lock_drift(REPO / "sdk" / "lib" / "rust")
+    if drift:
+        print(
+            f"check: STALE Cargo.lock -- {drift}; a build would rewrite it mid-run and void "
+            "itself (BUILD_INPUTS_MOVED). fix: cargo metadata --offline in sdk/lib/rust, "
+            "then commit the lock"
+        )
     for arch, diags in _check_json(stem, state["crate"]).items():
         per_file: dict[str, int] = {}
+        if drift:
+            per_file["<stale Cargo.lock>"] = 1
         untranslated = 0
         catch_all = 0
         for d in diags:
@@ -11485,6 +11843,19 @@ def stage_status(stem: str) -> None:
     by_stage = ", ".join(f"{k} ${v:.2f}" for k, v in sorted(usd.items()))
     print(f"spent ${sum(usd.values()):.2f} ({by_stage or 'nothing'})")
     owed = owed_stages(state)
+    resolves = [s for s in state["stages"] if s["stage"] == "resolve"]
+    if resolves and resolves[-1].get("unjustified_externs"):
+        print(
+            "owed: externs the crate uses that resolve dropped as unjustified (build the "
+            "module's C objects, or hand-declare from the header): "
+            + ", ".join(resolves[-1]["unjustified_externs"])
+        )
+    if resolves and resolves[-1].get("macro_unresolved"):
+        print(
+            "owed by hand: prelude macro bodies call names resolve could not declare "
+            f"(hand-declare from the header, then `port resolve {stem}`): "
+            + ", ".join(resolves[-1]["macro_unresolved"])
+        )
     if owed:
         print(f"next, in order ($0): {', '.join(f'port {s} {stem}' for s in owed)}")
 
@@ -11505,11 +11876,23 @@ def owed_stages(state: dict) -> list[str]:
     owed: list[str] = []
     if state.get("cpp_tus") and "cppapp" not in last:
         owed.append("cppapp")
-    if "translate" not in last:
-        return owed
-    for prev, stage in itertools.pairwise(_AFTER_TRANSLATE):
-        if (owed and owed[-1] == prev) or last.get(stage, -1) < last[prev]:
-            owed.append(stage)
+    if "translate" in last:
+        for prev, stage in itertools.pairwise(_AFTER_TRANSLATE):
+            if (owed and owed[-1] == prev) or last.get(stage, -1) < last[prev]:
+                owed.append(stage)
+    # The chain ends at macros, whose lowered bodies can CALL functions nothing declares
+    # (midimap's strcmpW! -> wcscmp): resolve is owed again until a run after it is clean.
+    # A hand-ported module (no translate) owes it too.
+    stages = state.get("stages", [])
+    if "resolve" not in owed:
+        if "macros" in last and last["macros"] > last.get("resolve", -1):
+            if stages[last["macros"]].get("body_calls"):
+                owed.append("resolve")
+        elif "resolve" in last and (
+            stages[last["resolve"]].get("macro_unresolved")
+            or stages[last["resolve"]].get("unjustified_externs")
+        ):
+            owed.append("resolve")
     return owed
 
 
@@ -11543,6 +11926,10 @@ def _hold(name: str):
 def main(args) -> int:
     if args.port_stage == "status":  # read-only: never waits on, or blocks, a running stage
         return _main(args)
+    if args.port_stage == "macros-rerender":  # works on preludes, not on a port's state
+        from . import macro_rerender
+
+        return macro_rerender.main(REPO / "sdk" / "lib" / "rust", args.crates, args.check)
     # derive's --stem NAMES a new port; every other stage's stem must already exist.
     stem = getattr(args, "stem", None) if args.port_stage != "derive" else None
     if stem and not _state_path(stem).is_file():
@@ -11843,6 +12230,15 @@ def add_parser(sub) -> None:
     q.add_argument("--cost-cap", type=float, default=0.30)
     q.add_argument("--dry-run", action="store_true")
     q.add_argument("--thinking", choices=("on", "off"), default="on")
+    q = stages.add_parser(
+        "macros-rerender",
+        help="re-apply `port macros`' render-time rewrites (C integer promotion) to the "
+        "generated macro blocks already in the tree, for $0 (macro_rerender.py)",
+    )
+    q.add_argument("crates", nargs="*", help="crate directories under sdk/lib/rust (default: all)")
+    q.add_argument(
+        "--check", action="store_true", help="write nothing; exit 1 if anything would change"
+    )
     q = stages.add_parser(
         "bank-import",
         help="copy this module's paid response banks from sibling worktrees (missing files "

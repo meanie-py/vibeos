@@ -113,12 +113,12 @@ pub fn RtlUshortByteSwap(source: USHORT) -> USHORT {
 }
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! CHANGE_PROP_TYPE { ($p0:expr, $p1:expr $(,)?) => { ((0xFFFF0000u32 & $p0) | $p1) }; } // gen:81f8f8fe856b
+#[macro_export] macro_rules! CHANGE_PROP_TYPE { ($p0:expr, $p1:expr $(,)?) => { (::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_and(0xFFFF0000u32, $p0)), $p1)) }; } // gen:86d019c537c6
 #[macro_export] macro_rules! CbNewSPropTagArray { ($p0:expr $(,)?) => { ((((core::mem::offset_of!(SPropTagArray, aulPropTag))) as usize) + ((($p0) as usize) * core::mem::size_of::<ULONG>())) }; } // gen:ed96b5514591
 #[macro_export] macro_rules! CbSPropTagArray { ($p0:expr $(,)?) => { ((((core::mem::offset_of!(SPropTagArray, aulPropTag))) as usize) + ((((*$p0).cValues) as usize) * core::mem::size_of::<ULONG>())) }; } // gen:7759292d9a48
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
-#[macro_export] macro_rules! PROP_ID { ($p0:expr $(,)?) => { ($p0 >> 16) }; } // gen:b1ca292de0ff
-#[macro_export] macro_rules! PROP_TYPE { ($p0:expr $(,)?) => { ($p0 & 0xFFFF) }; } // gen:bed4f550feb7
+#[macro_export] macro_rules! PROP_ID { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_shr($p0, 16i32)) }; } // gen:27cd59e82f62
+#[macro_export] macro_rules! PROP_TYPE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xFFFFi32)) }; } // gen:07fe99fa3699
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
 pub const E_ACCESSDENIED: HRESULT = ((0x80070005u32) as HRESULT); // gen:97ace9e06777

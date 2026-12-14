@@ -1968,29 +1968,29 @@ macro_rules! READ_HTTP_PAYLOAD_FIELD_TYPE {
 }
 #[allow(unused_imports)]
 pub(crate) use READ_HTTP_PAYLOAD_FIELD_TYPE;
-// dll/win32/rpcrt4/ndr_typelib.c:49: #define ROUND_SIZE(size, alignment) (((size) + ((alignment) - 1)) & ~((alignment) - 1)) // gen:2b80980465af
+// dll/win32/rpcrt4/ndr_typelib.c:49: #define ROUND_SIZE(size, alignment) (((size) + ((alignment) - 1)) & ~((alignment) - 1)) // gen:e126fb5fe886
 #[allow(unused_macros)]
 macro_rules! ROUND_SIZE {
     ($size:expr, $alignment:expr $(,)?) => {
-        ((($size) + (($alignment) - 1)) & !(($alignment) - 1))
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add(($size), (::win32macros_rust::c_arith::c_sub(($alignment), 1i32)))), ::win32macros_rust::c_arith::c_not((::win32macros_rust::c_arith::c_sub(($alignment), 1i32)))))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use ROUND_SIZE;
-// dll/win32/rpcrt4/rpc_assoc.c:227: #define ROUND_UP(value, alignment) (((value) + ((alignment) - 1)) & ~((alignment)-1)) // gen:d4006c7bdaef
+// dll/win32/rpcrt4/rpc_assoc.c:227: #define ROUND_UP(value, alignment) (((value) + ((alignment) - 1)) & ~((alignment)-1)) // gen:7649438e2f5b
 #[allow(unused_macros)]
 macro_rules! ROUND_UP {
     ($value:expr, $alignment:expr $(,)?) => {
-        ((($value) + (($alignment) - 1)) & !(($alignment) - 1))
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add(($value), (::win32macros_rust::c_arith::c_sub(($alignment), 1i32)))), ::win32macros_rust::c_arith::c_not((::win32macros_rust::c_arith::c_sub(($alignment), 1i32)))))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use ROUND_UP;
-// dll/win32/rpcrt4/rpc_message.c:52: #define ROUND_UP_AMOUNT(value, alignment) (((alignment) - (((value) % (alignment)))) % (alignment)) // gen:54e927052a91
+// dll/win32/rpcrt4/rpc_message.c:52: #define ROUND_UP_AMOUNT(value, alignment) (((alignment) - (((value) % (alignment)))) % (alignment)) // gen:8ead7b44e591
 #[allow(unused_macros)]
 macro_rules! ROUND_UP_AMOUNT {
     ($value:expr, $alignment:expr $(,)?) => {
-        ((($alignment) - (($value) % ($alignment))) % ($alignment))
+        (::win32macros_rust::c_arith::c_rem((::win32macros_rust::c_arith::c_sub(($alignment), (::win32macros_rust::c_arith::c_rem(($value), ($alignment))))), ($alignment)))
     };
 }
 #[allow(unused_imports)]

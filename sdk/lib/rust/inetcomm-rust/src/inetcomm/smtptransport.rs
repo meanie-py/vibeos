@@ -217,7 +217,7 @@ unsafe extern "C" fn SMTPTransport_CallbackProcessHelloResp(iface: *mut IInterne
     ISMTPCallback_OnResponse((*This).InetTransport.pCallback as *mut ISMTPCallback, &mut response);
 
     if response.rIxpResult.hrServerError < 0 {
-        ERR!("server error: {}\n", debugstr_a(pBuffer));
+        ERR!("server error: %s\n", debugstr_a(pBuffer));
         /* FIXME: handle error */
         return;
     }

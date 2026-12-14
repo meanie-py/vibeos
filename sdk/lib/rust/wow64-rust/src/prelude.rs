@@ -381,11 +381,11 @@ macro_rules! WOW64_BCP_WIDEN {
 }
 #[allow(unused_imports)]
 pub(crate) use WOW64_BCP_WIDEN;
-// dll/win32/wow64/wow64_manual.c:6678: #define WOW64_CTX32_WANTS(f, g) (((f) & (WOW64_CTX32_ARCH | (g))) == (WOW64_CTX32_ARCH | (g))) // gen:8e4c76b30fe3
+// dll/win32/wow64/wow64_manual.c:6678: #define WOW64_CTX32_WANTS(f, g) (((f) & (WOW64_CTX32_ARCH | (g))) == (WOW64_CTX32_ARCH | (g))) // gen:d36b3a048c44
 #[allow(unused_macros)]
 macro_rules! WOW64_CTX32_WANTS {
     ($f:expr, $g:expr $(,)?) => {
-        (($f & (WOW64_CTX32_ARCH | ($g))) == (WOW64_CTX32_ARCH | ($g)))
+        (::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and($f, (::win32macros_rust::c_arith::c_or(WOW64_CTX32_ARCH, ($g))))), (::win32macros_rust::c_arith::c_or(WOW64_CTX32_ARCH, ($g)))))
     };
 }
 #[allow(unused_imports)]

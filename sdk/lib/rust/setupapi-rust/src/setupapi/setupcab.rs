@@ -99,7 +99,7 @@ unsafe extern "C" fn LoadCABINETDll() -> BOOL {
                     ) -> HFDI,
                 >,
             >(::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress(CABINET_hInstance, b"FDICreate\0".as_ptr() as PCSTR),
+                GetProcAddress(CABINET_hInstance, b"FDICreate\0".as_ptr() as PCSTR), // nolint: procaddr-cdecl (DIAMONDAPI is cdecl)
             ));
             sc_FDICopy = ::core::mem::transmute::<
                 *mut ::core::ffi::c_void,
@@ -115,13 +115,13 @@ unsafe extern "C" fn LoadCABINETDll() -> BOOL {
                     ) -> BOOL,
                 >,
             >(::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress(CABINET_hInstance, b"FDICopy\0".as_ptr() as PCSTR),
+                GetProcAddress(CABINET_hInstance, b"FDICopy\0".as_ptr() as PCSTR), // nolint: procaddr-cdecl (DIAMONDAPI is cdecl)
             ));
             sc_FDIDestroy = ::core::mem::transmute::<
                 *mut ::core::ffi::c_void,
                 Option<unsafe extern "C" fn(HFDI) -> BOOL>,
             >(::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
-                GetProcAddress(CABINET_hInstance, b"FDIDestroy\0".as_ptr() as PCSTR),
+                GetProcAddress(CABINET_hInstance, b"FDIDestroy\0".as_ptr() as PCSTR), // nolint: procaddr-cdecl (DIAMONDAPI is cdecl)
             ));
             return (TRUE) as BOOL;
         } else {

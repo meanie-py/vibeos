@@ -635,7 +635,7 @@ unsafe extern "system" fn d3drm_device1_GetClassName(
 ) -> HRESULT {
     let device: *mut d3drm_device = impl_from_IDirect3DRMDevice(iface);
 
-    TRACE!("iface {:p}, size {:p}, name {:p}.\n", iface, size, name);
+    TRACE!("iface %p, size %p, name %p.\n", iface, size, name);
 
     return d3drm_device3_GetClassName(core::ptr::addr_of_mut!((*device).IDirect3DRMDevice3_iface), size, name);
 }

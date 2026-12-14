@@ -517,6 +517,7 @@ fn disk_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             let mut f = vec![
                 cache.ccache_dir,
                 cache.sccache_dir,
+                build_policy::lint_facts_dir(repo, env)?,
                 repo.join("sdk/lib/rust/target"),
             ];
             f.extend(["i386", "amd64", "arm64"].map(|a| repo.join(format!("build-{a}"))));

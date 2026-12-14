@@ -370,9 +370,12 @@ fn callee_head() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| re(r"(\w+)\s*!?\s*$"))
 }
+/// A callee that reads at most an explicit count. Wine's `strncmpW!`-family macros are listed by
+/// their own names: the regex sees the macro, not the `wcsncmp` it expands to (mshtml
+/// fix_url_value's unterminated `urlW` "url(" goes to `strncmpW!(val, urlW, 4)`, as in the C).
 fn bounded() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(||re(r"^(?:wcsncmp|_wcsnicmp|wcsnicmp|strncmp|_strnicmp|memcmp|RtlCompareMemory|RtlEqualMemory|memcpy|memmove|RtlCopyMemory|RtlMoveMemory|copy_nonoverlapping|copy_from_slice|RtlCopyUnicodeString|wcsncpy|wcsncat)$"))
+    R.get_or_init(||re(r"^(?:wcsncmp|_wcsnicmp|wcsnicmp|strncmp|_strnicmp|memcmp|RtlCompareMemory|RtlEqualMemory|memcpy|memmove|RtlCopyMemory|RtlMoveMemory|copy_nonoverlapping|copy_from_slice|RtlCopyUnicodeString|wcsncpy|wcsncat|strncmpW|strncmpiW|memicmpW|strncpyW|memcpyW|memmoveW|memcmpW)$"))
 }
 fn unterminated(text: &str, rel: &str, decls: &[regex::Captures<'_>]) -> Vec<String> {
     let mut out = Vec::new();
@@ -665,6 +668,8 @@ b'S' as u16, b'y' as u16, b's' as u16, b't' as u16, b'e' as u16, b'm' as u16, b'
             .any(|x| x.contains("passed by pointer")));
         let good = "static NAME: [u16; 3] = [65,66,67];\nfn f(){ wcsncmp(NAME.as_ptr(), q, 3); }";
         assert!(wide_facts(good, "x.rs").is_empty());
+        let wine = "static urlW: [u16; 4] = [0x75,0x72,0x6C,0x28];\nfn f(){ if strncmpW!(val, urlW.as_ptr(), 4) != 0 {} }";
+        assert!(wide_facts(wine, "x.rs").is_empty(), "{:?}", wide_facts(wine, "x.rs"));
     }
     #[test]
     fn a_same_named_array_in_another_scope_is_not_a_use() {

@@ -43,12 +43,12 @@ pub static mut MmEnforceWriteProtection: BOOLEAN = 1u8;
 // CmControlVector by config::cmdata. See docs/engineering/cmdata-chopping-plan.md.
 #[no_mangle]
 pub static SYSLDR_CONTROL_VECTOR: ntkrnl_sys::SubVector<2> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "EnforceWriteProtection",
             core::ptr::addr_of_mut!(MmEnforceWriteProtection)),
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "MakeLowMemory",
             core::ptr::addr_of_mut!(MmMakeLowMemory)),
-    ] });
+    ]);
 
 static mut MiKernelResourceStartPte: PMMPTE = core::ptr::null_mut();
 static mut MiKernelResourceEndPte: PMMPTE = core::ptr::null_mut();
