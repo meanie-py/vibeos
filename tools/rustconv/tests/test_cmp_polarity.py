@@ -134,3 +134,13 @@ def test_a_call_named_in_a_block_comment_is_not_a_call():
     assert fixed == ["xpath_is_axis_name:wcscmp#0"], fixed
     assert "if wcscmp(name, A.as_ptr()) == 0 {" in new
     assert '`!wcscmp(name, L"ancestor")`' in new  # the comment itself is untouched
+
+
+def test_only_the_reactos_arm_of_the_c_counts():
+    """mpr's get_drive_connection: Wine's body under `#ifndef __REACTOS__`, ours under
+    `#else`. The dead arm's `!strncmp` must not be demanded of the Rust."""
+    body = (
+        '{\n#ifndef __REACTOS__\n    if (!strncmp(p, "unc/", 4)) return 1;\n'
+        "#else\n    if (wcscmp(a, b)) return 2;\n#endif\n    return 0;\n}\n"
+    )
+    assert c_polarity(body) == {"wcscmp": ((False, "if:return"),)}

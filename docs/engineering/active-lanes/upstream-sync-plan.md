@@ -76,7 +76,7 @@ is a lead.
      certificate pinning (af730424724, below). The rest were correct inversions, stale, or
      two scanner false-positive classes: `/* */` comments counted as calls (fixed,
      c54b8c13baa) and the C read through its `#ifndef __REACTOS__` (Wine) arm (mpr,
-     regedit) -- still owed: c_polarity should take the `__REACTOS__` arm.
+     regedit) -- fixed too: c_polarity now reads only the arm this tree compiles.
   3a. ~~C++ apps missing from the drift queue~~ DONE (2026-12-13, 3cbb5a3f202):
      `tools/flipped_upstream_drift.py` now takes the `.rs` a flip comment names (cppapp's
      `*_cpp_h.rs`). That surfaced rapps' pinning (ported, af730424724) and netshell's
@@ -133,7 +133,12 @@ is a lead.
 - **Owed:**
   1. msxml3 at 11.23: adds xpath/xmlregexp/entity/notation, drops xmlelem. About $1.10.
   2. d3dx10_43. The template flip supports it now; watch for the same dxguid GUID trap.
-  3. Mid-body dropped prints: 18 d3dx9 functions are baselined in `scan_dropped_prints.txt`, about 60 prints. Extend `restore_leading_prints` to `if (...) { PRINT; return/goto }` arms, then drop those baseline rows.
+  3. ~~Mid-body dropped prints~~ PARTLY DONE (2026-12-13): `restore_arm_prints` (crate_integrate,
+     runs after `restore_leading_prints`) puts back a C error arm's print,
+     `if (...) { FIXME(...); return E; }`, when the C and Rust return E the same number of times.
+     30 d3dx9 prints restored, 7 of the 18 baselined functions clear. OWED: the other 11 are
+     `goto` arms, count mismatches, or prints the guards refuse (shadow-renamed names, pointer
+     arithmetic); hand-port them or teach the matcher `break 'label`.
   4. ~~host-jobs panic during amstream spec2def~~ ("comparison function does not correctly implement a total order"). Root-caused by lint-rs: the dispatch sort read the clock on every comparison, so a ticket crossing its 120 s aging boundary mid-sort broke the order. The fix is `dispatch-sort @ d545c2654c6`; rerun the build until it lands.
 
 ## RESUME HERE (2026-12-09; branch `upstream-sync-dx`, worktree `vibeos-dxsync`)
