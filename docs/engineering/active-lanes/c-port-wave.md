@@ -8,14 +8,11 @@ edge consumes it.
 
 ## RESUME HERE (parked 2026-12-14 ~03:00; resume Friday)
 
-- **TOP: cdfs RETURN NARROWED** (branch `rustconv-speedrun`, 78e59515997 + 17792a6da6f):
-  `CdIsLegalName` / `CdIs8dot3Name` return `BOOLEAN`, as cdprocs.h declares. The bug was latent:
-  every return is 0/1, cdfs compiles no C, and all callers are Rust testing `!= 0`. cargo
-  reports 0 errors on all three arches, and `scan_extern_decl_drift` no longer reports them.
-  The baselined siblings `CdAcquireFcbExclusive` / `RtlEqualMemory` are deliberately u32
-  (macros whose callers test the full eax) and stay. CRT's queued branch trips the same two
-  findings, so this lands first. If it isn't on master, submit it (check ran in `vibeos-pa`,
-  which has headers; this worktree has no build-amd64, so check here SCANNER_ERRORs).
+- **cdfs RETURN NARROWED: LANDED** in 380 (master 59496779a9a; gate
+  `/tmp/vibeos-cli/20261214-040815-cwNpYb-gate-i386+amd64+arm64` all PASS).
+  `CdIsLegalName` / `CdIs8dot3Name` now return `BOOLEAN`. (CRT's findings turned out to be
+  shell32/shlwapi `IDS_ANY_FILE`, not cdfs.)
+- **TOP: the ledger refresh after CRT's win32k-no-C (gating as 381) lands.** See OWED below.
 - **Unsubmitted on `rustconv-speedrun`:** a4e4a42785a, bank-audit counts a `va_entry!(Name =>`
   export (and a `<mod>_static_<Name>` one) as defining `Name`. usetup's ten C-variadics had
   read as 20 unintegrated. With it, this worktree audits 0. Run check-tooling and submit.
