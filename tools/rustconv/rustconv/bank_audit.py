@@ -46,7 +46,8 @@ The manifest key is a LABEL — the name of the C construct that was sent for tr
                     spelling, defined fns only. An operator overload's `op_index_2` maps to
                     the same `Index` trait as `op_index`.
   varargs_macro     A variadic can also ship as a `macro_rules!` of the same name (fltmc's
-                    `LoadAndPrintString`), which is no `fn` at all.
+                    `LoadAndPrintString`), which is no `fn` at all. A `va_entry!(Name => ..)`
+                    export (varargs-rust) counts as the definition of `Name` itself.
   superseded        An unresolved label that a NEWER run of the same unit banked again: the
                     later purchase replaced it, and is itself reported if it is missing.
   allowlist         A reviewed exception with a written reason (see ALLOW_PATH). The one
@@ -109,6 +110,10 @@ _STITCH_REJECTED = ".stitch-rejected"
 # `impl<..> [Trait for] Type<..> {` -- the header up to its brace, masked input only.
 _RE_IMPL = re.compile(r"\bimpl\b")
 _RE_MACRO_RULES = re.compile(r"\bmacro_rules!\s*(?P<name>[A-Za-z_]\w*)")
+# varargs-rust's `va_entry!(Name => |a| ..)` defines the C-variadic export `Name` (a naked
+# `#[no_mangle]` thunk), which no `fn Name` spells: usetup's ten variadics (CONSOLE_*,
+# ConcatPaths, MUIDisplayError, ..) read as unintegrated paid work without it.
+_RE_VA_ENTRY = re.compile(r"\bva_entry!\s*\(\s*(?P<name>[A-Za-z_]\w*)\s*=>")
 
 ALLOW_PATH = Path(__file__).resolve().parent.parent / "bank_audit_allow.toml"
 
@@ -306,6 +311,14 @@ def index_tree(rust_root: Path) -> TreeIndex:
             idx.macro_args |= _macro_args_masked(masked)
             idx.methods |= impl_methods(masked)
             idx.macro_rules |= {m.group("name") for m in _RE_MACRO_RULES.finditer(masked)}
+        for m in _RE_VA_ENTRY.finditer(masked):
+            # A STATIC C variadic is exported under a module-unique name and bound back by
+            # `#[link_name]` (usetup's `usetup_static_USetupErrorRoutine`); the link_name
+            # string is masked, so the convention is read off the export's own name.
+            name = m.group("name")
+            idx.fns.add(name)
+            if "_static_" in name:
+                idx.fns.add(name.split("_static_", 1)[1])
     idx.generic_types = {m[:-2] for m in idx.methods if m.endswith("<>")}
     idx.methods = {m for m in idx.methods if not m.endswith("<>")}
     idx.impl_types = {m.split("::", 1)[0] for m in idx.methods}
