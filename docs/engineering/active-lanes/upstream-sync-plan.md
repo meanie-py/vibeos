@@ -76,7 +76,7 @@ is a lead.
      certificate pinning (af730424724, below). The rest were correct inversions, stale, or
      two scanner false-positive classes: `/* */` comments counted as calls (fixed,
      c54b8c13baa) and the C read through its `#ifndef __REACTOS__` (Wine) arm (mpr,
-     regedit) -- still owed: c_polarity should take the `__REACTOS__` arm.
+     regedit) -- fixed too: c_polarity now reads only the arm this tree compiles.
   3a. ~~C++ apps missing from the drift queue~~ DONE (2026-12-13, 3cbb5a3f202):
      `tools/flipped_upstream_drift.py` now takes the `.rs` a flip comment names (cppapp's
      `*_cpp_h.rs`). That surfaced rapps' pinning (ported, af730424724) and netshell's
