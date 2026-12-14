@@ -754,8 +754,10 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     conformance) faults in kmtest_drv.sys.
   - Repro (needs build-i386 from the same tree): `./vibeos-cli build --arch i386`, then
     `VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64`, then
-    `./vibeos-cli smoke --arch amd64 --payload appstorm32 [--tripwire "SPECIALPOOL=MrMp"]`.
-    Try `MrMp` (the block the 0x19 store landed past) and `Mrea` next.
+    `./vibeos-cli smoke --arch amd64 --payload appstorm32 [--tripwire "SPECIALPOOL=pMrM"]`.
+    Try `pMrM` (TAG_RMAP, C `'MrMp'`: the block the 0x19 store landed past) and `aerM`
+    (C `'Mrea'`) next. SPECIALPOOL takes a tag as the pool dump displays it, the C
+    literal's bytes reversed (`MRGN` is TAG_MM_REGION `'NGRM'`).
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
