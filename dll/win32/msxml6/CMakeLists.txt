@@ -25,3 +25,5 @@ add_cargo_module(msxml6 msxml6-cargo msxml6.dll
     BODY_CRATE msxml6-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS msxml6_shims psdk ${CMAKE_CURRENT_BINARY_DIR}/msxml6_tlb.tlb)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

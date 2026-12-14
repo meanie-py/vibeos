@@ -29,3 +29,5 @@ add_cargo_module(wshom wshom-cargo wshom.ocx
     BODY_CRATE wshom-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS wshom_shims psdk wshom_t ${WSHOM_REUSED} uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

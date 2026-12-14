@@ -15,3 +15,5 @@ add_cargo_module(faultrep faultrep-cargo faultrep.dll
     BODY_CRATE faultrep-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS faultrep_shims psdk)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

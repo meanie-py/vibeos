@@ -27,3 +27,5 @@ add_cargo_module(atl80 atl80-cargo atl80.dll
     BODY_CRATE atl80-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS atl80_shims atl80_t ${ATL80_REUSED} psdk uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

@@ -15,3 +15,5 @@ add_cargo_module(riched32 riched32-cargo riched32.dll
     BODY_CRATE riched32-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS riched32_shims psdk)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
