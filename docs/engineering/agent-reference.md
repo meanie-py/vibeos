@@ -863,7 +863,7 @@ add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-
 (about 4 s) and commit the file.
 
 A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's
-`--hal-pic`) is type-checked by `check-tooling`'s `rust:flavor:*` checks; when you add such
+`--hal-pic`) is type-checked by `check-tooling`'s `rust:escape-hatch-flavors` check; when you add such
 an opt-out, add its (package, target, features) row to `ESCAPE_HATCH_FLAVORS` in
 `tools/vibeos-test/src/tooling.rs`, or it will rot unseen.
 

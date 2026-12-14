@@ -92,22 +92,25 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
         // its only type checking, so a flavor behind an opt-out (`vibeos-cli build
         // --hal-pic` -> VIBEOS_PIC_HAL) rots unseen: hal-rust's i386 PIC flavor carried
         // 32 type errors (pic_pic.rs `extern "stdcall"` fns in `extern "system"` tables)
-        // until a by-hand cargo check found them (2026-12-13). One `cargo check` per
-        // (package, target, features) row; ~15 s cold, ~1 s when unchanged.
+        // until a by-hand cargo check found them (2026-12-13). One check runs every row
+        // in sequence: the rows share a target dir (865M for all of them), so separate
+        // checks would only queue on cargo's lock while each held a broker slot. ~100 s
+        // cold, ~10 s unchanged; a failure names its row.
+        let mut script = String::from("set -e\n");
         for (package, target, features) in ESCAPE_HATCH_FLAVORS {
-            let mut cmd: Vec<String> = [
-                "cargo", "check", "--offline", "--release", "--manifest-path",
-                "sdk/lib/rust/Cargo.toml", "-p", package, "--target", target,
-                "--target-dir", ".cache/vibeos-lint/flavor-target",
-            ]
-            .map(String::from)
-            .to_vec();
-            if !features.is_empty() {
-                cmd.extend(["--features".into(), features.to_string()]);
-            }
-            checks.push(json!({"label":format!("rust:flavor:{package}:{target}:{}",
-                if features.is_empty() { "default" } else { features }),"cmd":cmd}));
+            let feats = if features.is_empty() {
+                String::new()
+            } else {
+                format!(" --features {features}")
+            };
+            script.push_str(&format!(
+                "echo '== flavor {package} {target} [{features}]'\n\
+                 cargo check --offline --release --manifest-path sdk/lib/rust/Cargo.toml \
+                 -p {package} --target {target}{feats} \
+                 --target-dir .cache/vibeos-lint/flavor-target\n"
+            ));
         }
+        checks.push(json!({"label":"rust:escape-hatch-flavors","cmd":["bash","-c",script]}));
         // The wall-clock budget helper every waiting test goes through
         // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
         checks.push(json!({"label":"rust:test-budget","cmd":[
@@ -187,10 +190,29 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
 }
 /// (package, target, features): flavors that ship behind an escape hatch and that no
 /// default build compiles, type-checked by check-tooling so they cannot rot unseen.
+///
+/// Audited 2026-12-13 against every `vibeos-cli build` flag and every `VIBEOS_*` env a
+/// build script reads. Opt-ins that change no Rust compilation need no row: `--ata-stack`
+/// and `--up-kernel` (registry/boot data; their drivers build either way),
+/// `VIBEOS_ARM64_TRAP_DEBUG`, `VIBEOS_LAYOUT_CANARY` and cswitchdep's asm define (asm
+/// defines and link order only).
 pub const ESCAPE_HATCH_FLAVORS: &[(&str, &str, &str)] = &[
     // i386's default HAL is the APIC flavor (`apic` feature); the legacy 8259 PIC
-    // flavor is `vibeos-cli build --hal-pic` and compiles x86/pic_pic.rs.
+    // flavor is `vibeos-cli build --hal-pic` and compiles x86/pic_pic.rs. It composes
+    // with `smp` (halmp.dll), so both twins.
     ("hal-rust", "i686-pc-windows-gnu", ""),
+    ("hal-rust", "i686-pc-windows-gnu", "smp"),
+    // `--lockdep` / `--cswitchdep` (VIBEOS_LOCKDEP / VIBEOS_CSWITCHDEP -> the ntoskrnl /
+    // ntkrnlmp cells' build.rs). cswitchdep implies lockdep; each arch gets UP lockdep
+    // and MP cswitchdep. The lockdep feature had silently stopped reaching ex-rust's
+    // pushlock (2026-07-09 to 2026-12-13): a check compiles what a feature reaches, so
+    // these rows catch rot in the gated code, not a feature that reaches too little.
+    ("kernel-rust", "x86_64-pc-windows-gnu", "lockdep"),
+    ("kernel-rust", "x86_64-pc-windows-gnu", "smp,cswitchdep"),
+    ("kernel-rust", "aarch64-pc-windows-gnullvm", "lockdep"),
+    ("kernel-rust", "aarch64-pc-windows-gnullvm", "smp,cswitchdep"),
+    ("kernel-rust", "i686-pc-windows-gnu", "lockdep"),
+    ("kernel-rust", "i686-pc-windows-gnu", "smp,cswitchdep"),
 ];
 
 pub fn check(repo: &Path, a: &Value) -> Result<Value> {

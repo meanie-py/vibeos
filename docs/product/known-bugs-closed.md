@@ -10,8 +10,18 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   right on every arch). **Why no gate saw it:** i386's default HAL is the APIC flavor
   (`apic` feature); PIC is the `--hal-pic` escape hatch, and the gate's builds are its only
   type checking, so the flavor nobody builds rotted. Guard: check-tooling's
-  `rust:flavor:*` checks (`ESCAPE_HATCH_FLAVORS` in tools/vibeos-test/src/tooling.rs)
-  `cargo check` each shipped escape-hatch flavor; add a row for any new opt-out.
+  `rust:escape-hatch-flavors` check `cargo check`s every row of `ESCAPE_HATCH_FLAVORS`
+  (tools/vibeos-test/src/tooling.rs); add a row for any new opt-out.
+- **`--lockdep` / `--cswitchdep` kernels lacked the pushlock self-deadlock checks (FIXED
+  2026-12-13, lint-rs).** lockdep Phase A (0b90df06d64) put `lockdep_check_park` in the
+  pushlock's two blocking waits, in ntoskrnl-rust. The crate split (1a1189feabf,
+  2026-07-09) moved pushlock to ex-rust behind ex-rust's own `lockdep` feature, but
+  `kernel-rust/lockdep` kept forwarding only to ntoskrnl-rust, so from then on every lockdep
+  kernel compiled without the park checks (the Mm WS-pushlock wedge detector) and nothing
+  said so. Found by the escape-hatch audit: a `compile_error!` under ex-rust's lockdep cfg
+  did not fire in a lockdep check. Fix: kernel-rust forwards `ex-rust/lockdep`, and
+  cswitchdep implies kernel-rust's lockdep rather than ntoskrnl-rust's. Not boot-verified
+  (no `--lockdep` smoke); the default build is unchanged.
 - **Rust enums at a foreign boundary: scan_foreign_enum's 31 baselined sites (FIXED
   2026-12-13, lint-rs).** A fieldless Rust enum given a value it does not list is UB, and
   rustc deletes the default/range check. After kernel32 FindClose, conutils, vf and wmi

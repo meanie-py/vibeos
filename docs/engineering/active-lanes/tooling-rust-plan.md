@@ -998,6 +998,19 @@ have an explicit external-API reason.
 
 ### Owed lint fixes (lint-rs)
 
+- **Cargo features no build can enable (filed 2026-12-13, escape-hatch audit).** 41 features
+  are declared, and 39 of them gate code, but no default list, Cargo.toml forward, cell
+  build.rs, cmake file or vibeos-cli flag can turn them on. They are mostly translated C
+  `#ifdef`s that the C also leaves off: ntoskrnl-rust/pae (15 sites), conutils USE_CRT (14),
+  cdrom ENABLE_AACS_TESTING (13), framebuf experimental_mouse_cursor_support (10), fastfat
+  FASTFATDBG (8), ntoskrnl MI_TRACE_PFNS/NEWCC/arm64_uart_trace, hal sarch_pc98/sarch_xbox,
+  and so on. That code is never compiled, so it rots exactly like the escape hatches did, but
+  it is not an escape hatch: no flag reaches it, so `ESCAPE_HATCH_FLAVORS` is the wrong home.
+  Decide per module (check it, delete it, or record it as dead C), then make the class a
+  lint: a declared feature with cfg uses and no enabler. Survey script (python3.12, run from the repo root):
+  `~/vibeos-rust-staging/lint-rs/orphan_feats.py`. The survey is generous: any build script naming the bare string counts
+  as an enabler, which is why it could not have caught ex-rust/lockdep. The lint needs real
+  per-crate feature resolution.
 - `scan_irql_balance` sleep edges are NAME-ONLY across crates: any same-named fn anywhere
   in the workspace (sdhc/vioblk/scsidisk's waiting `fn transfer`) makes a caller "may
   sleep". smp-bringup fixed the comment-token half (47d1b395272: edges now skip comments).
