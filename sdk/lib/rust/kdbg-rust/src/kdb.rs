@@ -1724,6 +1724,11 @@ pub unsafe extern "C" fn KdbpEnableBreakPoint(
             KdbAccessExec => 0u32,
             KdbAccessWrite => 1u32,
             KdbAccessRead | KdbAccessReadWrite => 3u32,
+            // C: `default: ASSERT(0); return TRUE;` (lost while the type was a Rust enum).
+            _ => {
+                debug_assert!(false, "KdbpEnableBreakPoint: bad hardware access type");
+                return 1u8;
+            }
         };
 
         KdbTrapFrame.Dr7 |= (ul as Dr7) << (16 + (i * 4));

@@ -490,15 +490,14 @@ struct DEVICE_ACTION_REQUEST {
 }
 type PDEVICE_ACTION_REQUEST = *mut DEVICE_ACTION_REQUEST;
 
-#[repr(C)]
-#[derive(Copy, Clone)]
-enum ADD_DEV_DRIVER_TYPE {
-    LowerFilter,
-    LowerClassFilter,
-    DeviceDriver,
-    UpperFilter,
-    UpperClassFilter,
-}
+// C's enum, so `int`: it lives in #[repr(C)] list entries, and as a Rust enum any value
+// it does not list would be UB for every reader (scan_foreign_enum burn-down).
+type ADD_DEV_DRIVER_TYPE = i32;
+const LowerFilter: ADD_DEV_DRIVER_TYPE = 0;
+const LowerClassFilter: ADD_DEV_DRIVER_TYPE = 1;
+const DeviceDriver: ADD_DEV_DRIVER_TYPE = 2;
+const UpperFilter: ADD_DEV_DRIVER_TYPE = 3;
+const UpperClassFilter: ADD_DEV_DRIVER_TYPE = 4;
 
 #[repr(C)]
 struct ADD_DEV_DRIVERS_LIST {
@@ -884,7 +883,7 @@ unsafe fn PiAttachFilterDrivers(
     routineContext.DriversListHead = DriversListHead;
     routineContext.DeviceNode = DeviceNode;
 
-    routineContext.DriverType = if Lower != 0 { ADD_DEV_DRIVER_TYPE::LowerFilter } else { ADD_DEV_DRIVER_TYPE::UpperFilter };
+    routineContext.DriverType = if Lower != 0 { LowerFilter } else { UpperFilter };
     QueryTable[0] = RTL_QUERY_REGISTRY_TABLE {
         QueryRoutine: Some(core::mem::transmute(PiAttachFilterDriversCallback as unsafe extern "system" fn(PWSTR, ULONG, PVOID, ULONG, PVOID, PVOID) -> NTSTATUS)),
         Name: if Lower != 0 { w!("LowerFilters").as_ptr() } else { w!("UpperFilters").as_ptr() },
@@ -904,7 +903,7 @@ unsafe fn PiAttachFilterDrivers(
         return Status;
     }
 
-    routineContext.DriverType = if Lower != 0 { ADD_DEV_DRIVER_TYPE::LowerClassFilter } else { ADD_DEV_DRIVER_TYPE::UpperClassFilter };
+    routineContext.DriverType = if Lower != 0 { LowerClassFilter } else { UpperClassFilter };
     QueryTable[0] = RTL_QUERY_REGISTRY_TABLE {
         QueryRoutine: Some(core::mem::transmute(PiAttachFilterDriversCallback as unsafe extern "system" fn(PWSTR, ULONG, PVOID, ULONG, PVOID, PVOID) -> NTSTATUS)),
         Name: if Lower != 0 { w!("LowerFilters").as_ptr() } else { w!("UpperFilters").as_ptr() },
@@ -1031,7 +1030,7 @@ unsafe fn PiCallDriverAddDevice(
 
     let mut routineContext = ATTACH_FILTER_DRIVERS_CONTEXT {
         DriversListHead: &mut drvListHead as *mut _,
-        DriverType: ADD_DEV_DRIVER_TYPE::DeviceDriver,
+        DriverType: DeviceDriver,
         DeviceNode,
     };
 
@@ -1058,7 +1057,7 @@ unsafe fn PiCallDriverAddDevice(
     if Status >= 0 {
     } else if Status == STATUS_OBJECT_NAME_NOT_FOUND && ((*DeviceNode).CapabilityFlags & 0x00000040) != 0 {
         let driverEntry = ExAllocatePoolZero(PagedPool, core::mem::size_of::<ADD_DEV_DRIVERS_LIST>() as _, TAG_PNP_DEVACTION) as PADD_DEV_DRIVERS_LIST;
-        (*driverEntry).DriverType = ADD_DEV_DRIVER_TYPE::DeviceDriver;
+        (*driverEntry).DriverType = DeviceDriver;
         InsertTailList(&mut drvListHead as *mut _, &mut (*driverEntry).ListEntry as *mut _);
     } else {
         if Status == STATUS_OBJECT_TYPE_MISMATCH && ((*DeviceNode).Flags & DNF_HAS_PROBLEM) == 0 {
@@ -1120,7 +1119,7 @@ unsafe fn PiCallDriverAddDevice(
             Status = STATUS_UNSUCCESSFUL;
         }
 
-        if matches!((*driverEntry).DriverType, ADD_DEV_DRIVER_TYPE::DeviceDriver) {
+        if (*driverEntry).DriverType == DeviceDriver {
             if Status >= 0 {
                 let fdo = IoGetAttachedDeviceReference((*DeviceNode).PhysicalDeviceObject);
 

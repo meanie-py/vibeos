@@ -372,7 +372,7 @@ enum ToolbarKind {
 // performs stays address-preserving.
 #[repr(C)]
 pub struct CMenuToolbarBase {
-    kind: ToolbarKind,
+    kind: ToolbarKind, // foreign-enum: rust-only (a Rust-invented tag; only Rust writes it)
 
     // -- toolbar window / subclass state (ATL CWindowImplBaseT's own m_hWnd) --
     m_hWnd: HWND,

@@ -2795,6 +2795,18 @@ core::arch::global_asm!(
     ".set \\"__ZplRK8CHStringS1_@8\\", _op_add@8",
 );
 """
+_UNSAFE_SURFACE_BAD = """\
+pub fn read(p: *const u8) -> u8 {
+    unsafe { *p }
+}
+"""
+_UNSAFE_SURFACE_GOOD = """\
+pub fn read(p: &u8) -> u8 {
+    *p
+}
+// unsafe { in a comment } and "unsafe fn" in a string are not code
+pub const S: &str = "unsafe fn f() {}";
+"""
 _FOREIGN_ENUM_BAD = """\
 #[repr(C)]
 pub enum KIND { File = 1, Stream = 2 }
@@ -2812,6 +2824,10 @@ pub unsafe extern "system" fn Close(k: KIND) -> i32 {
 }
 pub enum Local { A, B }
 fn f(l: Local) {}
+#[repr(C)]
+pub struct Base {
+    kind: Local, // foreign-enum: rust-only (a Rust-invented tag)
+}
 """
 _OR_PATTERN_BITOR_BAD = """\
 fn f(u: u32) {
@@ -3817,6 +3833,20 @@ CONTROLS: list[Control] = [
         good={"cpp_exports.rs": _EXPORT_NAME_PREFIX_GOOD},
     ),
     Control(
+        name="scan_unsafe_surface",
+        script="tools/scan_unsafe_surface.py",
+        argv=["--lint"],
+        # A crate with no row is admitted at its first count, so growth needs a row.
+        bad={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_GOOD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
+        },
+    ),
+    Control(
         name="scan_foreign_enum",
         script="tools/scan_foreign_enum.py",
         argv=["--lint"],
@@ -4814,10 +4844,17 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
                 "strip_msvc_cmake",
                 "vendored_registry",
                 "scan_kernel_feature_mode",
+                "scan_unsafe_surface",
             }
             else REPO
         )
-        if ctl.name in {"scan_duplicate_symbols", "scan_export_shadows", "strip_msvc_cmake"}:
+        # scan_unsafe_surface reads its counts file as a git-tracked source.
+        if ctl.name in {
+            "scan_duplicate_symbols",
+            "scan_export_shadows",
+            "strip_msvc_cmake",
+            "scan_unsafe_surface",
+        }:
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             subprocess.run(["git", "-C", str(root), "add", "."], check=True)
         cmd = [str(runner), "--root", str(fixture_root), "--rules", ctl.name]

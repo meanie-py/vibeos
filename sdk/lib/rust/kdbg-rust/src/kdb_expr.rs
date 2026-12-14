@@ -10,16 +10,21 @@ use crate::kdb::{KdbpSafeReadMemory};
 
 type RPN_BINARY_OPERATOR = Option<unsafe extern "C" fn(ULONGLONG, ULONGLONG) -> ULONGLONG>;
 
-#[repr(C)]
-#[derive(Copy, Clone)]
-enum RPN_OP_TYPE {
-    RpnOpNop,
-    RpnOpBinaryOperator,
-    RpnOpUnaryOperator,
-    RpnOpImmediate,
-    RpnOpRegister,
-    RpnOpDereference,
-}
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+type RPN_OP_TYPE = i32;
+#[allow(dead_code)]
+const RpnOpNop: RPN_OP_TYPE = 0;
+#[allow(dead_code)]
+const RpnOpBinaryOperator: RPN_OP_TYPE = 1;
+#[allow(dead_code)]
+const RpnOpUnaryOperator: RPN_OP_TYPE = 2;
+#[allow(dead_code)]
+const RpnOpImmediate: RPN_OP_TYPE = 3;
+#[allow(dead_code)]
+const RpnOpRegister: RPN_OP_TYPE = 4;
+#[allow(dead_code)]
+const RpnOpDereference: RPN_OP_TYPE = 5;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -473,13 +478,13 @@ unsafe fn RpnpParseExpression(
             HavePoppedOperator = 0u8;
             if *Operator == b'*' || *Operator == b'/' || *Operator == b'%' {
                 if RpnpTopStack(Stack, &raw mut PoppedOperator) != 0
-                    && PoppedOperator.Type as u32 == RPN_OP_TYPE::RpnOpBinaryOperator as u32
+                    && PoppedOperator.Type as u32 == RpnOpBinaryOperator as u32
                     && (PoppedOperator.Data.BinaryOperator == Some(RpnBinaryOperatorAdd)
                         || PoppedOperator.Data.BinaryOperator == Some(RpnBinaryOperatorSub))
                 {
                     RpnpPopStack(Stack, core::ptr::null_mut());
                     HavePoppedOperator = 1u8;
-                } else if PoppedOperator.Type as u32 == RPN_OP_TYPE::RpnOpNop as u32 {
+                } else if PoppedOperator.Type as u32 == RpnOpNop as u32 {
                     RpnpPopStack(Stack, core::ptr::null_mut());
                 }
             } else if (*Operator == b'=' && *Operator.add(1) == b'=')
@@ -555,7 +560,7 @@ unsafe fn RpnpParseExpression(
                 }
 
                 if found < REGISTER_TO_TRAP_FRAME.len() {
-                    RpnOp.Type = RPN_OP_TYPE::RpnOpRegister;
+                    RpnOp.Type = RpnOpRegister;
                     RpnOp.CharacterOffset = CharacterOffset;
                     RpnOp.Data.Register = found as UCHAR;
                     i = strlen(REGISTER_TO_TRAP_FRAME[found].Name.as_ptr()) as INT_PTR;
@@ -564,7 +569,7 @@ unsafe fn RpnpParseExpression(
                 } else {
                     ull = strtoull(p, &raw mut pend, 0);
                     if p != pend {
-                        RpnOp.Type = RPN_OP_TYPE::RpnOpImmediate;
+                        RpnOp.Type = RpnOpImmediate;
                         RpnOp.CharacterOffset = CharacterOffset;
                         RpnOp.Data.Immediate = ull;
                         CharacterOffset += pend.offset_from(p) as ULONG;
@@ -626,7 +631,7 @@ unsafe fn RpnpParseExpression(
                             return 0u8;
                         }
 
-                        RpnOp.Type = RPN_OP_TYPE::RpnOpDereference;
+                        RpnOp.Type = RpnOpDereference;
                         RpnOp.CharacterOffset = CharacterOffset;
                         RpnOp.Data.DerefMemorySize = MemorySize;
 
@@ -653,7 +658,7 @@ unsafe fn RpnpParseExpression(
                         }
                     }
 
-                    RpnOp.Type = RPN_OP_TYPE::RpnOpNop;
+                    RpnOp.Type = RpnOpNop;
                     if RpnpPushStack(Stack, &raw mut RpnOp) == 0 {
                         if !ErrMsg.is_null() {
                             let msg = b"RPN op stack overflow\0";
@@ -670,7 +675,7 @@ unsafe fn RpnpParseExpression(
                     CharacterOffset += pend.offset_from(p) as ULONG;
                     p = pend;
                 } else if First != 0 && *p == b'-' {
-                    RpnOp.Type = RPN_OP_TYPE::RpnOpImmediate;
+                    RpnOp.Type = RpnOpImmediate;
                     RpnOp.CharacterOffset = CharacterOffset;
                     RpnOp.Data.Immediate = 0;
 
@@ -709,7 +714,7 @@ unsafe fn RpnpParseExpression(
 
         if First == 0 {
             RpnOp.CharacterOffset = OperatorOffset as ULONG;
-            RpnOp.Type = RPN_OP_TYPE::RpnOpBinaryOperator;
+            RpnOp.Type = RpnOpBinaryOperator;
             IsComparativeOp = 0u8;
 
             match *Operator {
@@ -843,8 +848,8 @@ unsafe fn RpnpEvaluateStack(
         let Op = ((*Stack).Ops.as_ptr() as *const RPN_OP).add(index as usize);
 
         match (*Op).Type as u32 {
-            x if x == RPN_OP_TYPE::RpnOpNop as u32 => {}
-            x if x == RPN_OP_TYPE::RpnOpImmediate as u32 => {
+            x if x == RpnOpNop as u32 => {}
+            x if x == RpnOpImmediate as u32 => {
                 if ValueStackPointer == RPN_VALUE_STACK_SIZE as ULONG {
                     if !ErrMsg.is_null() {
                         let msg = b"Value stack overflow\0";
@@ -858,7 +863,7 @@ unsafe fn RpnpEvaluateStack(
                 ValueStack[ValueStackPointer as usize] = (*Op).Data.Immediate;
                 ValueStackPointer += 1;
             }
-            x if x == RPN_OP_TYPE::RpnOpRegister as u32 => {
+            x if x == RpnOpRegister as u32 => {
                 if ValueStackPointer == RPN_VALUE_STACK_SIZE as ULONG {
                     if !ErrMsg.is_null() {
                         let msg = b"Value stack overflow\0";
@@ -884,7 +889,7 @@ unsafe fn RpnpEvaluateStack(
                 ValueStack[ValueStackPointer as usize] = ull;
                 ValueStackPointer += 1;
             }
-            x if x == RPN_OP_TYPE::RpnOpDereference as u32 => {
+            x if x == RpnOpDereference as u32 => {
                 if ValueStackPointer < 1 {
                     if !ErrMsg.is_null() {
                         let msg = b"Value stack underflow\0";
@@ -939,7 +944,7 @@ unsafe fn RpnpEvaluateStack(
 
                 ValueStack[(ValueStackPointer - 1) as usize] = ull;
             }
-            x if x == RPN_OP_TYPE::RpnOpBinaryOperator as u32 => {
+            x if x == RpnOpBinaryOperator as u32 => {
                 if ValueStackPointer < 2 {
                     if !ErrMsg.is_null() {
                         let msg = b"Value stack underflow\0";

@@ -103,6 +103,26 @@ def ensure(repo: Path) -> Path:
     return target
 
 
+def prebuild(test_files: list[Path], repo: Path) -> None:
+    """Build the linter once, at collection, when any collected test file uses it.
+
+    `ensure` builds on first use, which made the FIRST test to ask pay the bootstrap inside
+    its own pytest-timeout budget (300 s): under host load the queued release build ran
+    past it and that one test failed, three times on 2026-12-13, while every later test
+    passed in milliseconds. Collection hooks run before any test's timer starts, and the
+    file lock already makes concurrent xdist workers build once. A failed build is left for
+    the tests to report (each calls `ensure` and fails loud with the cargo error).
+    """
+    if not any(
+        f.is_file() and "rustlints" in f.read_text(errors="replace") for f in set(test_files)
+    ):
+        return
+    try:
+        ensure(repo)
+    except RuntimeError as e:
+        print(f"vibeos-lint prebuild failed; the tests that need it will report it: {e}")
+
+
 _REGISTRY: dict[Path, frozenset[str]] = {}
 
 

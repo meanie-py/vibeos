@@ -9,25 +9,21 @@ use ntkrnl_sys::ddk::{CONTEXT, PEPROCESS};
 pub type KDB_KTRAP_FRAME = CONTEXT;
 pub type PKDB_KTRAP_FRAME = *mut CONTEXT;
 
-#[repr(C)]
-#[derive(Copy, Clone, PartialEq, Eq)]
-pub enum KDB_BREAKPOINT_TYPE {
-    KdbBreakPointNone = 0,
-    KdbBreakPointSoftware = 1,
-    KdbBreakPointHardware = 2,
-    KdbBreakPointTemporary = 3,
-}
-pub use KDB_BREAKPOINT_TYPE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type KDB_BREAKPOINT_TYPE = i32;
+pub const KdbBreakPointNone: KDB_BREAKPOINT_TYPE = 0;
+pub const KdbBreakPointSoftware: KDB_BREAKPOINT_TYPE = 1;
+pub const KdbBreakPointHardware: KDB_BREAKPOINT_TYPE = 2;
+pub const KdbBreakPointTemporary: KDB_BREAKPOINT_TYPE = 3;
 
-#[repr(C)]
-#[derive(Copy, Clone, PartialEq, Eq)]
-pub enum KDB_ACCESS_TYPE {
-    KdbAccessRead = 0,
-    KdbAccessWrite = 1,
-    KdbAccessReadWrite = 2,
-    KdbAccessExec = 3,
-}
-pub use KDB_ACCESS_TYPE::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type KDB_ACCESS_TYPE = i32;
+pub const KdbAccessRead: KDB_ACCESS_TYPE = 0;
+pub const KdbAccessWrite: KDB_ACCESS_TYPE = 1;
+pub const KdbAccessReadWrite: KDB_ACCESS_TYPE = 2;
+pub const KdbAccessExec: KDB_ACCESS_TYPE = 3;
 
 /// Hardware breakpoint sub-fields. C uses bitfields; we use full bytes
 /// since this struct is internal to ntoskrnl and never marshalled.
@@ -60,15 +56,13 @@ pub struct KDB_BREAKPOINT {
 }
 pub type PKDB_BREAKPOINT = *mut KDB_BREAKPOINT;
 
-#[repr(C)]
-#[derive(Copy, Clone, PartialEq, Eq)]
-pub enum KDB_ENTER_CONDITION {
-    KdbDoNotEnter = 0,
-    KdbEnterAlways = 1,
-    KdbEnterFromKmode = 2,
-    KdbEnterFromUmode = 3,
-}
-pub use KDB_ENTER_CONDITION::*;
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type KDB_ENTER_CONDITION = i32;
+pub const KdbDoNotEnter: KDB_ENTER_CONDITION = 0;
+pub const KdbEnterAlways: KDB_ENTER_CONDITION = 1;
+pub const KdbEnterFromKmode: KDB_ENTER_CONDITION = 2;
+pub const KdbEnterFromUmode: KDB_ENTER_CONDITION = 3;
 
 #[repr(C)]
 #[derive(Copy, Clone, PartialEq, Eq)]
