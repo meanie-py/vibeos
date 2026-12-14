@@ -1179,13 +1179,17 @@ unsafe extern "system" fn FallbackVariantToPropVariant(
 /// prop.cpp `SHELL_VariantToPropVariant` (prop.h:56).
 unsafe fn SHELL_VariantToPropVariant(pVar: *const VARIANT, pPropVar: *mut PROPVARIANT) -> HRESULT {
     let addr = propsys_export(&PROPSYS_VARIANT_TO_PROPVARIANT, b"VariantToPropVariant\0");
-    if addr == 0 {
-        return FallbackVariantToPropVariant(pVar, pPropVar);
-    }
-    let func = core::mem::transmute::<usize, VariantToPropVariantFn>(addr);
+    let func: VariantToPropVariantFn = if addr == 0 {
+        FallbackVariantToPropVariant
+    } else {
+        core::mem::transmute::<usize, VariantToPropVariantFn>(addr)
+    };
     let hr = func(pVar, pPropVar);
-    if hr < 0 && (*pVar).n1.n2.vt == VT_DATE {
-        return FallbackVariantToPropVariant(pVar, pPropVar);
+    if hr < 0 && func as usize != FallbackVariantToPropVariant as usize {
+        // propsys refuses VT_DATE; the fallback copies it.
+        if (*pVar).n1.n2.vt == VT_DATE {
+            return FallbackVariantToPropVariant(pVar, pPropVar);
+        }
     }
     hr
 }
@@ -1274,13 +1278,16 @@ unsafe fn SHELL_PropVariantChangeType(
     vt: VARTYPE,
 ) -> HRESULT {
     let addr = propsys_export(&PROPSYS_PROPVARIANT_CHANGE_TYPE, b"PropVariantChangeType\0");
-    if addr == 0 {
-        return FallbackPropVariantChangeType(ppvDest, pvSrc, 0, vt);
-    }
-    let func = core::mem::transmute::<usize, PropVariantChangeTypeFn>(addr);
+    let func: PropVariantChangeTypeFn = if addr == 0 {
+        FallbackPropVariantChangeType
+    } else {
+        core::mem::transmute::<usize, PropVariantChangeTypeFn>(addr)
+    };
     let hr = func(ppvDest, pvSrc, 0, vt);
-    if hr < 0 && vt == VT_FILETIME {
-        return FallbackPropVariantChangeType(ppvDest, pvSrc, 0, vt);
+    if hr < 0 && func as usize != FallbackPropVariantChangeType as usize {
+        if vt == VT_FILETIME {
+            return FallbackPropVariantChangeType(ppvDest, pvSrc, 0, vt);
+        }
     }
     hr
 }
