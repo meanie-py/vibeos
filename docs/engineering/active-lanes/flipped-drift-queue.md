@@ -16,10 +16,10 @@ that last rewrote that `.rs`. UNLOCATED flips (no Rust found, so no port point) 
 at the end for someone to map by hand.
 Method and caveats: the docstring of `tools/flipped_upstream_drift.py`.
 
-Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
+Upstream merge-base: `539b424a612`. 466 files, 43128 changed lines.
 
 
-## Tier 1: Shell and UI (user-visible) (200 files, 14595 lines)
+## Tier 1: Shell and UI (user-visible) (200 files, 14281 lines)
 
 | file | rust | commits | lines | dated | status | owner |
 |---|---|---|---|---|---|---|
@@ -32,7 +32,6 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `dll/win32/shell32/CFolderItems.cpp` | `shell32-rust/src/shell32/CFolderItems.rs` | a5f51269c88 c891aefdcff | 461 | rust |  |  |
 | `dll/win32/shell32/CShellItem.cpp` | `shell32-rust/src/shell_item.rs` | 52eaf78aa02 fe98aaf5443 095860df576 | 404 | symbols |  |  |
 | `win32ss/user/user32/controls/combo.c` | `user32-rust/src/controls/combo.rs` | 39fee16a692 a59131c637f | 402 | rust |  | fsaudit-2 |
-| `base/applications/mmc_new/CConsoleWnd.cpp` | `mmc_new-rust/src/mmc_new/CConsoleWnd_cpp_h.rs`<br>`mmc_new-rust/src/mmc_new/cpp_classes.rs` | 90895c3dfd0 857f521a704 c0f01460800 3a98a37a48d 88da81d9b8b +3 | 333 | symbols |  |  |
 | `dll/win32/msgina/gui.c` | `msgina-rust/src/gui.rs` | 6ae2d5ab43f | 311 | rust |  |  |
 | `win32ss/user/user32/controls/static.c` | `user32-rust/src/controls/static_.rs` | 39fee16a692 a59131c637f | 300 | rust |  |  |
 | `dll/win32/kernel32/client/proc.c` | `kernel32-rust/src/proc_getters.rs`<br>`kernel32-rust/src/proc_helpers.rs` | a6bdabdaf62 c6806eaec2c 55563444377 9989b9ec1d6 c81bc9f21ea | 296 | symbols |  |  |
@@ -50,7 +49,7 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `dll/win32/samsrv/user.c` | `samsrv-rust/src/samsrv/user.rs` | e46f4bb1a1e 1cf31524d50 | 170 | rust |  |  |
 | `dll/win32/kernel32/client/console/init.c` | `kernel32-rust/src/console/init.rs` | 40252ff7354 | 167 | rust |  |  |
 | `base/system/diskpart/partlist.c` | `diskpart-rust/src/diskpart/partlist.rs` | ac1ab9e3043 b6f74c0360a | 153 | rust |  |  |
-| `base/applications/rapps/loaddlg.cpp` | `rapps-rust/src/rapps/loaddlg_cpp_h.rs` | 3ebb6cc7a01 7772194f8f2 | 151 | symbols |  |  |
+| `base/applications/rapps/loaddlg.cpp` | `rapps-rust/src/rapps/loaddlg_cpp_h.rs` | 3ebb6cc7a01 7772194f8f2 | 151 | rust | REAL, ported (7772194f8f2 pinning: af730424724; 3ebb6cc7a01 mirrored) | upstream-sync |
 | `dll/win32/syssetup/install.c` | `syssetup-rust/src/syssetup/install.rs` | 9ac0265bf4e 0a2244b0b54 12d3186ce75 d55a77c350e 30b02d038e0 +2 | 149 | rust |  |  |
 | `dll/win32/kernel32/client/path.c` | `kernel32-rust/src/client/path.rs` | 2def708122a c81bc9f21ea | 144 | rust |  |  |
 | `base/applications/regedit/childwnd.c` | `regedit-rust/src/regedit/childwnd.rs` | d4ed37212ac ed12f2328c1 | 135 | rust |  |  |
@@ -129,6 +128,7 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `dll/win32/lsasrv/lookup.c` | `lsasrv-rust/src/lsasrv/lookup.rs` | 006cf40b7e3 | 21 | rust |  |  |
 | `win32ss/user/user32/misc/ddeclient.c` | `user32-rust/src/misc/ddeclient.rs` | 39fee16a692 | 21 | rust |  |  |
 | `dll/win32/kernel32/client/versionansi.c` | `kernel32-rust/src/client/version.rs` | c81bc9f21ea | 20 | symbols |  |  |
+| `base/applications/mmc_new/CConsoleWnd.cpp` | `mmc_new-rust/src/mmc_new/CConsoleWnd_cpp_h.rs` | 90895c3dfd0 | 19 | rust | REAL, ported (7d9f03d4e0e) | upstream-sync |
 | `dll/win32/kernel32/client/version.c` | `kernel32-rust/src/client/version.rs` | c81bc9f21ea | 19 | rust |  |  |
 | `dll/win32/kernel32/winnls/string/nls.c` | `kernel32-rust/src/string/nls.rs` | 5635d244fc2 | 19 | rust |  |  |
 | `dll/win32/shell32/wine/shell32_main.c` | `shell32-rust/src/wine/shell32_main.rs` | fe98aaf5443 afd1ef71031 | 19 | rust |  |  |
@@ -166,15 +166,15 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `dll/win32/shell32/dialogs/recycler_prop.cpp` | `shell32-rust/src/dialogs/recycler_prop.rs` | 1cf31524d50 | 6 | rust |  |  |
 | `dll/win32/shell32/systray.cpp` | `shell32-rust/src/systray.rs` | 8d44ccdd5f7 | 6 | rust |  |  |
 | `dll/win32/shell32/wine/classes.c` | `shell32-rust/src/wine/classes.rs` | fe98aaf5443 93f96e592b2 | 6 | rust |  |  |
-| `base/applications/mmc_new/mmc.cpp` | `mmc_new-rust/src/mmc_new/mmc_cpp_h.rs` | 88da81d9b8b | 5 | symbols |  |  |
-| `base/applications/mmc_new/mscfile.cpp` | `mmc_new-rust/src/mmc_new/mscfile_cpp_h.rs` | 4e54653243e | 5 | symbols |  |  |
+| `base/applications/mmc_new/mmc.cpp` | `mmc_new-rust/src/mmc_new/mmc_cpp_h.rs` | 88da81d9b8b | 5 | rust | mirrored | upstream-sync |
+| `base/applications/mmc_new/mscfile.cpp` | `mmc_new-rust/src/mmc_new/mscfile_cpp_h.rs` | 4e54653243e | 5 | rust | mirrored | upstream-sync |
 | `base/services/dnsrslvr/dnsrslvr.c` | `dnsrslvr-rust/src/dnsrslvr/dnsrslvr.rs` | 89221f5d557 | 5 | rust |  |  |
 | `base/shell/cmd/window.c` | `cmd-rust/src/cmd/window.rs` | 4d1f0148bed | 5 | rust |  |  |
 | `dll/win32/advapi32/misc/hwprofiles.c` | `advapi32-rust/src/misc/hwprofiles.rs` | 1cf31524d50 | 5 | rust |  |  |
 | `dll/win32/netapi32/wksta_new.c` | `netapi32-rust/src/netapi32/wksta_new.rs` | 71ee75477e2 | 5 | rust |  |  |
 | `win32ss/user/user32/windows/message.c` | `user32-rust/src/windows/message.rs` | 7a922dc4127 | 5 | rust |  |  |
 | `base/applications/cmdutils/mode/mode.c` | `mode-rust/src/mode/mode.rs` | 30c0b21154d | 4 | rust |  |  |
-| `base/applications/mmc_new/CAddDialog.cpp` | `mmc_new-rust/src/mmc_new/CAddDialog_cpp_h.rs` | 7c3666ef092 | 4 | symbols |  |  |
+| `base/applications/mmc_new/CAddDialog.cpp` | `mmc_new-rust/src/mmc_new/CAddDialog_cpp_h.rs` | 7c3666ef092 | 4 | rust | mirrored | upstream-sync |
 | `base/services/dhcpcsvc/dhcpcsvc.c` | `dhcpcsvc-rust/src/dhcpcsvc/dhcpcsvc.rs` | afc59c18eb3 | 4 | rust |  |  |
 | `base/services/tcpsvcs/echo.c` | `tcpsvcs-rust/src/tcpsvcs/echo.rs` | 1cf31524d50 | 4 | rust |  |  |
 | `base/setup/lib/bootsup.c` | `setuplib-rust/src/setuplib/bootsup.rs` | f94c10416ee | 4 | rust |  |  |
@@ -201,7 +201,7 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `base/system/diskpart/detail.c` | `diskpart-rust/src/diskpart/detail.rs` | 208bb7f59f9 | 2 | rust |  |  |
 | `dll/cpl/sysdm/startrec.c` | `sysdm-rust/src/sysdm/startrec.rs` | 1cf31524d50 | 2 | rust |  |  |
 | `dll/cpl/sysdm/userprofile.c` | `sysdm-rust/src/sysdm/userprofile.rs` | 1cf31524d50 | 2 | rust |  |  |
-| `dll/shellext/netshell/shfldr_netconnect.cpp` | `netshell-rust/src/netshell/cpp_classes.rs`<br>`netshell-rust/src/netshell/shfldr_netconnect_cpp_h.rs` | c313d47f28b | 2 | symbols |  |  |
+| `dll/shellext/netshell/shfldr_netconnect.cpp` | `netshell-rust/src/netshell/shfldr_netconnect_cpp_h.rs` | c313d47f28b | 2 | rust | REAL, ported (266b626ed1c) | upstream-sync |
 | `dll/win32/advapi32/service/sctrl.c` | `advapi32-rust/src/service/sctrl.rs` | 1cf31524d50 | 2 | rust |  |  |
 | `dll/win32/comctl32/commctrl.c` | `comctl32-rust/src/comctl32/commctrl.rs` | bf4a61dfc22 | 2 | rust |  |  |
 | `dll/win32/lsasrv/authport.c` | `lsasrv-rust/src/lsasrv/authport.rs` | 26db3e7f740 | 2 | rust |  |  |
@@ -337,7 +337,7 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `ntoskrnl/ke/i386/patpge.c` | `ntoskrnl-rust/src/ke/i386/patpge.rs` | 47cbb082e27 | 17 | rust |  |  |
 | `ntoskrnl/ke/time.c` | `ntoskrnl-rust/src/ke/time.rs` | 77b88c48a4b | 17 | rust |  |  |
 | `ntoskrnl/mm/ARM3/mminit.c` | `ntoskrnl-rust/src/ARM3/mminit.rs`<br>`ntoskrnl-rust/src/mm/mminit.rs` | 4cba65d760a | 17 | rust |  |  |
-| `sdk/lib/rtl/i386/thread.c` | `rtl-strings/src/core_rs/thread.rs` | 91b613f1582 | 17 | rust |  |  |
+| `sdk/lib/rtl/i386/thread.c` | `rtl-except/src/i386/thread.rs` | 91b613f1582 | 17 | rust |  |  |
 | `ntoskrnl/mm/mminit.c` | `ntoskrnl-rust/src/ARM3/mminit.rs`<br>`ntoskrnl-rust/src/mm/mminit.rs` | 4cba65d760a | 15 | rust |  |  |
 | `ntoskrnl/ob/obsecure.c` | `ob-rust/src/obsecure.rs` | 07217d32458 | 15 | rust |  |  |
 | `ntoskrnl/ke/clock.c` | `ntoskrnl-rust/src/ke/clock.rs` | 77b88c48a4b | 13 | rust |  |  |
@@ -380,7 +380,7 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `ntoskrnl/kd64/kdinit.c` | `kd64-rust/src/kdinit.rs` | 9336919fec3 | 4 | rust |  |  |
 | `ntoskrnl/lpc/close.c` | `lpc-rust/src/close.rs` | 9675f756cea | 4 | rust |  |  |
 | `sdk/lib/rtl/heap.c` | `rtl-heap/src/heap.rs` | 0e640488129 | 4 | rust |  |  |
-| `win32ss/user/rtl/text.c` | `win32k-rust/src/text.rs` | 64f1cf3b6d4 | 4 | rust |  |  |
+| `win32ss/user/rtl/text.c` | `win32k-rust/src/rtl_text.rs` | 64f1cf3b6d4 | 4 | rust |  |  |
 | `ntoskrnl/config/cmse.c` | `config-rust/src/cmse.rs` | 07217d32458 | 3 | rust |  |  |
 | `ntoskrnl/ke/amd64/usercall.c` | `ntoskrnl-rust/src/ke/amd64/usercall.rs`<br>`ntoskrnl-rust/src/ke/arm64/usercall.rs`<br>`ntoskrnl-rust/src/ke/i386/usercall.rs` | 6bc61687e6e | 3 | rust |  |  |
 | `ntoskrnl/mm/ARM3/hypermap.c` | `ntoskrnl-rust/src/ARM3/hypermap.rs` | 47cbb082e27 | 3 | rust |  |  |
@@ -403,7 +403,7 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `sdk/lib/conutils/stream.c` | `conutils-rust/src/conutils/stream.rs` | 2d07d8a7cdc | 2 | rust |  |  |
 | `sdk/lib/rtl/compress.c` | `compress/src/lib.rs` | 156d29ae809 | 2 | symbols |  |  |
 | `sdk/lib/rtl/error.c` | `rtl-error/src/lib.rs` | e9a67ff1bd5 | 2 | symbols |  |  |
-| `sdk/lib/rtl/thread.c` | `rtl-strings/src/core_rs/thread.rs` | 9b8bca32f0e | 2 | rust |  |  |
+| `sdk/lib/rtl/thread.c` | `rtl-except/src/i386/thread.rs` | 9b8bca32f0e | 2 | rust |  |  |
 | `subsystems/csr/csrlib/connect.c` | `smss-csrss-rust/src/csrlib/connect.rs` | 9b8bca32f0e | 2 | rust |  |  |
 | `win32ss/user/winsrv/concfg/settings.c` | `concfg-rust/src/settings.rs` | 1cf31524d50 | 2 | rust |  |  |
 | `hal/halx86/apic/tsc.c` | `hal-rust/src/x86/tsc.rs` | 6eaae6d7297 | 1 | rust |  |  |
@@ -510,13 +510,12 @@ Upstream merge-base: `539b424a612`. 466 files, 43442 changed lines.
 | `dll/win32/oleaut32/dispatch.c` | `oleaut32-rust/src/dispatch.rs` | e05d78ede06 | 10 | rust | REAL, ported ac35fbdce79 (aggregation, 11.13+) | upstream-sync |
 | `dll/win32/ole32/ole2stubs.c` | `ole32-rust/src/ring/ole2stubs.rs` | 5f6b295cb90 | 9 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 
-## UNLOCATED: no Rust found (190 files)
+## UNLOCATED: no Rust found (195 files)
 
 Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the flip names found the Rust, so there is no port point and drift cannot be counted. Map each by hand (fix its flip comment or the registry) and regenerate.
 
 | file | crates searched | status | owner |
 |---|---|---|---|
-| `base/applications/mmc_new/CSnapinCacheEntry.cpp` | `mmc_new-rust` |  |  |
 | `base/applications/msconfig_new/startuppage.c` | none |  |  |
 | `base/applications/osk/keyboard.c` | `osk-rust` |  |  |
 | `base/applications/sndrec32/audio_format.cpp` | `sndrec32-rust` |  |  |
@@ -532,7 +531,6 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `boot/freeldr/freeldr/ntldr/advopts.c` | `cmboot-rust` |  |  |
 | `dll/cpl/desk/guid.c` | `desk-rust` |  |  |
 | `dll/cpl/desk/rust_varargs_shim.c` | `strsafe-rust`, `desk-rust` |  |  |
-| `dll/directx/wine/d3d10_1/d3d10_1_main.c` | `d3d10_1-rust` |  |  |
 | `dll/directx/wine/dinput/data_formats.c` | `dinput-rust` |  |  |
 | `dll/directx/wine/dinput/effect_linuxinput.c` | `dinput-rust` |  |  |
 | `dll/directx/wine/dwrite/bracket.c` | `dwrite-rust` |  |  |
@@ -544,16 +542,9 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `dll/nls/normaliz/nameprep.c` | `normaliz-rust` |  |  |
 | `dll/win32/aclui/guid.c` | `aclui-rust` |  |  |
 | `dll/win32/aclui/rust_varargs_shim.c` | `aclui-rust` |  |  |
-| `dll/win32/dbgeng/dbgeng.c` | `dbgeng-rust` |  |  |
 | `dll/win32/dbghelp/elf_module.c` | `dbghelp-rust` |  |  |
 | `dll/win32/dbghelp/macho_module.c` | `dbghelp-rust` |  |  |
-| `dll/win32/devmgr/devmgmt/ClassNode.cpp` | `devmgr-rust`, `devmgmt-rust` |  |  |
-| `dll/win32/devmgr/devmgmt/Node.cpp` | `devmgr-rust`, `devmgmt-rust` |  |  |
 | `dll/win32/dnsapi/adns.c` | `dnsapi-rust` |  |  |
-| `dll/win32/inseng/guid.c` | `inseng-rust` |  |  |
-| `dll/win32/inseng/icif.c` | `inseng-rust` |  |  |
-| `dll/win32/inseng/inf.c` | `inseng-rust` |  |  |
-| `dll/win32/inseng/inseng_main.c` | `inseng-rust` |  |  |
 | `dll/win32/kernel32/client/shared_utils.c` | none |  |  |
 | `dll/win32/kernel32/kernel32_vista/DllMain.c` | none |  |  |
 | `dll/win32/kernel32/kernel32_vista/GetFinalPathNameByHandle.c` | none |  |  |
@@ -565,11 +556,15 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `dll/win32/kernelbase/wine/path.c` | none |  |  |
 | `dll/win32/lpk/direction.c` | `lpk-rust` |  |  |
 | `dll/win32/msgina/rust_varargs_shim.c` | `strsafe-rust`, `msgina-rust` |  |  |
+| `dll/win32/mspatcha/lzx.c` | `mspatcha-rust` |  |  |
+| `dll/win32/mspatcha/mspatcha_main.c` | `mspatcha-rust` |  |  |
 | `dll/win32/msvcrt/rust_process_varargs_shim.c` | none |  |  |
 | `dll/win32/netcfgx/rust_strsafe_shim.c` | `strsafe-rust`, `netcfgx-rust` |  |  |
 | `dll/win32/netid/netid_varargs_shim.c` | `netid-rust` |  |  |
+| `dll/win32/odbc32/proxyodbc.c` | `odbc32-rust` |  |  |
 | `dll/win32/ole32/pointermoniker.c` | `ole32-rust` | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 | `dll/win32/oleaut32/thunks.c` | `oleaut32-rust` |  |  |
+| `dll/win32/rtworkq/queue.c` | `rtworkq-rust` |  |  |
 | `dll/win32/shell32/droptargets/CexeDropHandler.cpp` | `shell32-rust` |  |  |
 | `dll/win32/shell32/rust_strsafe_shim.c` | `shell32-rust` |  |  |
 | `dll/win32/shell32/rust_varargs_shim.c` | `shell32-rust` |  |  |
@@ -578,7 +573,20 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `dll/win32/shell32/shellrecyclebin/recyclebin_v5.cpp` | `menuband-rust` |  |  |
 | `dll/win32/shell32/shellrecyclebin/recyclebin_v5_enumerator.cpp` | `menuband-rust` |  |  |
 | `dll/win32/syssetup/addons.c` | `syssetup-rust` |  |  |
+| `dll/win32/tapi32/assisted.c` | `tapi32-rust` |  |  |
+| `dll/win32/tapi32/line.c` | `tapi32-rust` |  |  |
+| `dll/win32/tapi32/phone.c` | `tapi32-rust` |  |  |
 | `dll/win32/userenv/userenv_rust_shims.c` | `userenv-rust` |  |  |
+| `dll/win32/wmvcore/reader.c` | `wmvcore-rust` |  |  |
+| `dll/win32/wmvcore/wmvcore_main.c` | `wmvcore-rust` |  |  |
+| `dll/win32/wmvcore/writer.c` | `wmvcore-rust` |  |  |
+| `dll/win32/wuapi/downloader.c` | `wuapi-rust` |  |  |
+| `dll/win32/wuapi/installer.c` | `wuapi-rust` |  |  |
+| `dll/win32/wuapi/main.c` | `wuapi-rust` |  |  |
+| `dll/win32/wuapi/searcher.c` | `wuapi-rust` |  |  |
+| `dll/win32/wuapi/session.c` | `wuapi-rust` |  |  |
+| `dll/win32/wuapi/systeminfo.c` | `wuapi-rust` |  |  |
+| `dll/win32/wuapi/updates.c` | `wuapi-rust` |  |  |
 | `drivers/base/bootvid/framebuf/bootvid.c` | `framebuf-rust` | cosmetic | rpi-bringup |
 | `drivers/bus/pcix/guid.c` | `pcix-rust` |  |  |
 | `drivers/bus/pcix/intrface/ideintrf.c` | none |  |  |
@@ -590,7 +598,6 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `drivers/input/kbdclass/guid.c` | `kbdclass-rust` |  |  |
 | `drivers/input/mouclass/guid.c` | `mouclass-rust` |  |  |
 | `drivers/network/ndis/ndis/guid.c` | `ndis-rust` |  |  |
-| `drivers/storage/class/cdrom/data.c` | `cdrom-rust` |  |  |
 | `drivers/storage/class/cdrom/guid.c` | `cdrom-rust` |  |  |
 | `drivers/storage/ide/pciidex/chipset/ahci_generic.c` | none |  |  |
 | `drivers/storage/ide/pciidex/chipset/ahci_hw.c` | none |  |  |
@@ -614,11 +621,9 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `drivers/storage/port/scsiport/rust_varargs_shim.c` | `scsiport-rust` |  |  |
 | `drivers/storage/port/storport/rust_varargs_shim.c` | `storport-rust` |  |  |
 | `drivers/usb/ucx01000/guid.cpp` | `ucx01000-rust` |  |  |
-| `drivers/usb/ucx01000/workitem.cpp` | `ucx01000-rust` |  |  |
 | `drivers/usb/usbaudio/guid.c` | `usbaudio-rust` |  |  |
 | `drivers/usb/usbhub3/guid.cpp` | `usbhub3-rust` |  |  |
 | `drivers/wdm/audio/backpln/portcls/guid.cpp` | `portcls-rust` |  |  |
-| `drivers/wdm/audio/backpln/portcls/purecall.cpp` | `portcls-rust` |  |  |
 | `hal/halx86/apic/apic.c` | `hal-rust` |  |  |
 | `hal/halx86/apic/rtctimer.c` | `hal-rust` |  |  |
 | `hal/halx86/generic/spinlock.c` | none |  |  |

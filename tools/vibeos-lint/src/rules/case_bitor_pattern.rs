@@ -1,4 +1,6 @@
-//! Detect a C `case A | B:` translated as Rust's alternative `A | B` pattern.
+//! Detect a C `case A | B:` translated as Rust's alternative `A | B` pattern, by the C
+//! `case` labels the arm spells, and in its parenthesized form `(A | B)` by shape alone
+//! (`or_pattern_bitor.rs`).
 use crate::{lexical, regexes::cached, Corpus, Rule, SourceSet};
 use regex::Regex;
 use std::collections::BTreeSet;
@@ -28,6 +30,31 @@ impl Rule for CaseBitorPattern {
         }
         let mut out = Vec::new();
         for file in corpus.rust_files() {
+            // `(A | B)` as one alternative of an arm: C's `case A|B:` transcribed with its
+            // parentheses, which the label cross-check below cannot read (uxtheme's
+            // draw_diag_edge, 17 cases, 2026-12-13). Needs no C: Rust never needs them.
+            if file.text.contains("match") && file.text.contains('|') {
+                for (line, group) in super::or_pattern_bitor::sites(&file.text) {
+                    if file
+                        .text
+                        .lines()
+                        .nth(line - 1)
+                        .is_some_and(|l| l.contains("nolint: case-bitor-pattern"))
+                    {
+                        continue;
+                    }
+                    out.push(format!(
+                        "{}: or-pattern `{group}` is a C `case` that ORs them into one value \
+                         (parenthesized: name the value, `const X: T = A | B;`, and match that)",
+                        if file.resolved_path().is_absolute() {
+                            &file.path
+                        } else {
+                            file.resolved_path()
+                        }
+                        .display()
+                    ));
+                }
+            }
             for (_line, alts) in scan_text(&file.text, &labels) {
                 out.push(format!(
                     "{}: or-pattern `{alts}` is a C `case` that ORs them into one value",

@@ -1033,6 +1033,16 @@ Every fix below is a stage change, not a recipe.
   stamped before this existed is compared with today's output instead, so a mere
   re-spelling moves too; delete the moved copy to regenerate it. Resolve's blocks (facts,
   substrate, externs, cross-TU) still regenerate wholesale.
+- **Both macro blocks keep C's integer promotion** (`c_promotion.py`, at render): an operator
+  on a parameter-derived or narrow operand becomes a win32macros-rust `c_arith` call, since
+  a `$x:expr` has the caller's type and `as` cannot name it. Banked replies get it on replay
+  ($0); `rustconv port macros-rerender [crate..] [--check]` re-applies it to blocks already
+  in the tree, skipping hand-edited items. Field manual: "A ported macro computes in its
+  argument's narrow type".
+- **resolve refuses to run against an unbuilt static library** the module links when it is a
+  configured ninja target (a `--headers-only` build dir): it exits non-zero with the
+  `canon-run.sh ninja <archive>` command, instead of refusing every name the library exports
+  as a header inline and exiting 0 (libwine's ros_dbg_log/wine_dbg_sprintf).
 - **The anon-union Deref autoref** (`dangerous_implicit_autorefs`, deny): `(*p).a.Field` read
   through the island's `impl Deref` is rewritten to name the member
   (`a.__bindgen_anon_1.Field`) by crate-repair's `anon_union_field` rule.

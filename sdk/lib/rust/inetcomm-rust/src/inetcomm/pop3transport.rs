@@ -48,7 +48,7 @@ unsafe extern "C" fn parse_response(This: *mut POP3Transport) -> HRESULT {
                 (*This).state = STATE_DONE;
                 return S_FALSE;
             }
-            if !(memcmp((*This).response as *const core::ffi::c_void, b"+OK\0".as_ptr() as *const core::ffi::c_void, 3) == 0) {
+            if !(memcmp((*This).response as *const core::ffi::c_void, b"+OK\0".as_ptr() as *const core::ffi::c_void, 3) != 0) {
                 (*This).ptr = (*This).response.offset(3 as isize);
                 (*This).state = STATE_OK;
                 return S_OK;

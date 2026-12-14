@@ -1,8 +1,13 @@
 use crate::msxml3::dispex::dispex_query_interface;
 use crate::msxml3::dispex::init_dispex;
+// Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
-use core::ffi::c_void;
+pub static RUSTCONV_WSTR_8120D4A175C8: [u16; 4] = [0x0058u16, 0x004D, 0x004C, 0x0000];
+pub static RUSTCONV_WSTR_895E81AF2074: [u16; 4] = [0x0044u16, 0x004F, 0x004D, 0x0000];
+pub static RUSTCONV_WSTR_D698E77C4A4C: [u16; 4] = [0x0031u16, 0x002E, 0x0030, 0x0000];
+pub static RUSTCONV_WSTR_FD7C6F18D848: [u16; 7] = [0x004Du16, 0x0053, 0x002D, 0x0044, 0x004F, 0x004D, 0x0000];
 
+use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -18,15 +23,16 @@ static mut domimpl_dispex: dispex_static_data_t = unsafe {
     }
 };
 
-// #define COBJMACROS: flag-only macro with no value, no Rust declaration emitted.
-// WINE_DEFAULT_DEBUG_CHANNEL(msxml): function-like macro, skipped.
-// static const struct IXMLDOMImplementationVtbl domimpl_vtbl: COM vtable, skipped.
+// #define COBJMACROS: flag-only macro, no Rust constant emitted.
+// WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug channel declaration, handled by the DPRINT1!/WARN!/ERR! macros.
 
+#[allow(non_camel_case_types)]
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct domimpl {
     pub dispex: DispatchEx,
     pub IXMLDOMImplementation_iface: IXMLDOMImplementation,
-    pub ref_: LONG,
+    pub refcount: LONG,
 }
 
 unsafe extern "C" fn impl_from_IXMLDOMImplementation(
@@ -36,29 +42,26 @@ unsafe extern "C" fn impl_from_IXMLDOMImplementation(
         core::mem::offset_of!(domimpl, IXMLDOMImplementation_iface),
     ) as *mut domimpl;
 }
-
 unsafe extern "system" fn domimpl_QueryInterface(
     iface: *mut IXMLDOMImplementation,
-    riid: *const GUID,
-    ppvObject: *mut *mut core::ffi::c_void,
+    riid: *const IID,
+    obj: *mut *mut ::core::ffi::c_void,
 ) -> HRESULT {
-    let This: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
-    TRACE!("(%p)->(%s %p)\n", This, debugstr_guid(riid), ppvObject);
+    let domimpl: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
 
-    if IsEqualGUID!(riid, &raw const IID_IXMLDOMImplementation) != false
-        || IsEqualGUID!(riid, &raw const IID_IDispatch) != false
-        || IsEqualGUID!(riid, &raw const IID_IUnknown) != false
+    if IsEqualGUID!(riid, &IID_IXMLDOMImplementation)
+        || IsEqualGUID!(riid, &IID_IDispatch)
+        || IsEqualGUID!(riid, &IID_IUnknown)
     {
-        *ppvObject = iface as *mut core::ffi::c_void;
-    } else if dispex_query_interface(core::ptr::addr_of_mut!((*This).dispex), riid, ppvObject) != 0 {
-        return if !(*ppvObject).is_null() {
+        *obj = iface as *mut ::core::ffi::c_void;
+    } else if dispex_query_interface(&raw mut (*domimpl).dispex, riid, obj) != 0 {
+        return if !(*obj).is_null() {
             S_OK
         } else {
             E_NOINTERFACE
         };
     } else {
-        TRACE!("Unsupported interface %s\n", debugstr_guid(riid));
-        *ppvObject = core::ptr::null_mut();
+        *obj = core::ptr::null_mut();
         return E_NOINTERFACE;
     }
 
@@ -68,42 +71,40 @@ unsafe extern "system" fn domimpl_QueryInterface(
 }
 unsafe extern "system" fn domimpl_AddRef(iface: *mut IXMLDOMImplementation) -> ULONG {
     let domimpl: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
-    let ref_0: ULONG = InterlockedIncrement(
-        core::ptr::addr_of_mut!((*domimpl).ref_) as *mut core::ffi::c_long,
-    ) as ULONG;
-    WINE_TRACE!("%p, refcount %lu.\n", iface, ref_0);
-    return ref_0;
+    let refcount: ULONG = InterlockedIncrement(&raw mut (*domimpl).refcount) as ULONG;
+
+    return refcount;
 }
 unsafe extern "system" fn domimpl_Release(mut iface: *mut IXMLDOMImplementation) -> ULONG {
     let mut domimpl: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
-    let mut ref_0: ULONG = InterlockedDecrement(
-        core::ptr::addr_of_mut!((*domimpl).ref_) as *mut ::core::ffi::c_long,
-    ) as ULONG;
-    WINE_TRACE!("%p, refcount %lu.\n", iface, ref_0);
-    if ref_0 == 0 {
+    let mut refcount: ULONG = InterlockedDecrement(&raw mut (*domimpl).refcount as *mut ::core::ffi::c_long) as ULONG;
+    if refcount == 0 {
         free(domimpl as *mut ::core::ffi::c_void);
     }
-    return ref_0;
+    return refcount;
 }
 
 unsafe extern "system" fn domimpl_GetTypeInfoCount(
-    iface: *mut IXMLDOMImplementation,
-    pctinfo: *mut UINT,
+    mut iface: *mut IXMLDOMImplementation,
+    mut count: *mut UINT,
 ) -> HRESULT {
-    let mut This: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
-    return IDispatchEx_GetTypeInfoCount(core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface), pctinfo);
+    let mut domimpl: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
+    return IDispatchEx_GetTypeInfoCount(&raw mut (*domimpl).dispex.IDispatchEx_iface, count);
 }
-
 unsafe extern "system" fn domimpl_GetTypeInfo(
-    iface: *mut IXMLDOMImplementation,
-    iTInfo: UINT,
-    lcid: LCID,
-    ppTInfo: *mut *mut ITypeInfo,
+    mut iface: *mut IXMLDOMImplementation,
+    mut index: UINT,
+    mut lcid: LCID,
+    mut ti: *mut *mut ITypeInfo,
 ) -> HRESULT {
-    let This: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
-    return IDispatchEx_GetTypeInfo(core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface), iTInfo, lcid, ppTInfo);
+    let mut domimpl: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
+    return IDispatchEx_GetTypeInfo(
+        &raw mut (*domimpl).dispex.IDispatchEx_iface,
+        index,
+        lcid,
+        ti,
+    );
 }
-
 unsafe extern "system" fn domimpl_GetIDsOfNames(
     iface: *mut IXMLDOMImplementation,
     riid: *const IID,
@@ -112,9 +113,9 @@ unsafe extern "system" fn domimpl_GetIDsOfNames(
     lcid: LCID,
     rgDispId: *mut DISPID,
 ) -> HRESULT {
-    let This: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
+    let domimpl: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
     return IDispatchEx_GetIDsOfNames(
-        core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface),
+        core::ptr::addr_of_mut!((*domimpl).dispex.IDispatchEx_iface),
         riid,
         rgszNames,
         cNames,
@@ -122,40 +123,41 @@ unsafe extern "system" fn domimpl_GetIDsOfNames(
         rgDispId,
     );
 }
-
 unsafe extern "system" fn domimpl_Invoke(
-    iface: *mut IXMLDOMImplementation,
-    dispIdMember: DISPID,
-    riid: REFIID,
-    lcid: LCID,
-    wFlags: WORD,
-    pDispParams: *mut DISPPARAMS,
-    pVarResult: *mut VARIANT,
-    pExcepInfo: *mut EXCEPINFO,
-    puArgErr: *mut UINT,
+    mut iface: *mut IXMLDOMImplementation,
+    mut dispIdMember: DISPID,
+    riid: *const IID,
+    mut lcid: LCID,
+    mut flags: WORD,
+    mut params: *mut DISPPARAMS,
+    mut result: *mut VARIANT,
+    mut ei: *mut EXCEPINFO,
+    mut puArgErr: *mut UINT,
 ) -> HRESULT {
-    let This: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
+    let mut domimpl: *mut domimpl = impl_from_IXMLDOMImplementation(iface);
     return IDispatchEx_Invoke(
-        core::ptr::addr_of_mut!((*This).dispex.IDispatchEx_iface),
+        &raw mut (*domimpl).dispex.IDispatchEx_iface,
         dispIdMember,
         riid,
         lcid,
-        wFlags,
-        pDispParams,
-        pVarResult,
-        pExcepInfo,
+        flags,
+        params,
+        result,
+        ei,
         puArgErr,
     );
 }
 
-unsafe extern "system" fn domimpl_hasFeature(This: *mut IXMLDOMImplementation, feature: BSTR, version: BSTR, hasFeature: *mut VARIANT_BOOL) -> HRESULT {
-    static bVersion: [WCHAR; 4] = [0x0031u16, 0x002E, 0x0030, 0x0000];
-    static bXML: [WCHAR; 4] = [0x0058u16, 0x004D, 0x004C, 0x0000];
-    static bDOM: [WCHAR; 4] = [0x0044u16, 0x004F, 0x004D, 0x0000];
-    static bMSDOM: [WCHAR; 7] = [0x004Du16, 0x0053, 0x002D, 0x0044, 0x004F, 0x004D, 0x0000];
-    let mut bValidFeature: BOOL = (FALSE as i32);
-    let mut bValidVersion: BOOL = (FALSE as i32);
-    WINE_TRACE!("(%p)->(%s %s %p)\n", This, debugstr_w(feature as *const WCHAR), debugstr_w(version as *const WCHAR), hasFeature);
+unsafe extern "system" fn domimpl_hasFeature(
+    iface: *mut IXMLDOMImplementation,
+    feature: BSTR,
+    version: BSTR,
+    hasFeature: *mut VARIANT_BOOL,
+) -> HRESULT {
+    let mut bValidFeature: BOOL = (FALSE) as BOOL;
+    let mut bValidVersion: BOOL = (FALSE) as BOOL;
+
+    WINE_TRACE!("%p, %s, %s, %p.\n", iface, debugstr_w(feature as *const u16), debugstr_w(version as *const u16), hasFeature);
 
     if feature.is_null() || hasFeature.is_null() {
         return E_INVALIDARG;
@@ -164,48 +166,46 @@ unsafe extern "system" fn domimpl_hasFeature(This: *mut IXMLDOMImplementation, f
     *hasFeature = VARIANT_FALSE;
 
     if version.is_null()
-        || lstrcmpiW(version as LPCWSTR, core::ptr::addr_of!(bVersion) as LPCWSTR) == 0
+        || wcsicmp(version as *const u16, RUSTCONV_WSTR_D698E77C4A4C.as_ptr()) == 0
     {
-        bValidVersion = (TRUE as i32);
+        bValidVersion = (TRUE) as BOOL;
     }
 
-    if lstrcmpiW(feature as LPCWSTR, core::ptr::addr_of!(bXML) as LPCWSTR) == 0
-        || lstrcmpiW(feature as LPCWSTR, core::ptr::addr_of!(bDOM) as LPCWSTR) == 0
-        || lstrcmpiW(feature as LPCWSTR, core::ptr::addr_of!(bMSDOM) as LPCWSTR) == 0
+    if wcsicmp(feature as *const u16, RUSTCONV_WSTR_8120D4A175C8.as_ptr()) == 0
+        || wcsicmp(feature as *const u16, RUSTCONV_WSTR_895E81AF2074.as_ptr()) == 0
+        || wcsicmp(feature as *const u16, RUSTCONV_WSTR_FD7C6F18D848.as_ptr()) == 0
     {
-        bValidFeature = (TRUE as i32);
+        bValidFeature = (TRUE) as BOOL;
     }
 
     if bValidVersion != 0 && bValidFeature != 0 {
         *hasFeature = VARIANT_TRUE;
     }
 
-    return S_OK;
+    S_OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn create_dom_implementation(ret: *mut *mut IXMLDOMImplementation) -> HRESULT {
-    let mut object: *mut domimpl;
-
-    object = malloc(core::mem::size_of::<domimpl>()) as *mut domimpl;
+    let mut object: *mut domimpl = malloc(core::mem::size_of::<domimpl>()) as *mut domimpl;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    (*object).IXMLDOMImplementation_iface.lpVtbl = &raw const domimpl_vtbl as *const IXMLDOMImplementationVtbl;
-    (*object).ref_ = 1;
+    (*object).IXMLDOMImplementation_iface.lpVtbl = core::ptr::addr_of!(domimpl_vtbl) as *const IXMLDOMImplementationVtbl;
+    (*object).refcount = 1 as LONG;
     init_dispex(
-        &raw mut (*object).dispex,
-        &raw mut (*object).IXMLDOMImplementation_iface as *mut IUnknown,
-        &raw mut domimpl_dispex,
+        core::ptr::addr_of_mut!((*object).dispex),
+        core::ptr::addr_of_mut!((*object).IXMLDOMImplementation_iface) as *mut IUnknown,
+        core::ptr::addr_of_mut!(domimpl_dispex),
     );
 
-    *ret = &raw mut (*object).IXMLDOMImplementation_iface;
+    *ret = core::ptr::addr_of_mut!((*object).IXMLDOMImplementation_iface);
 
     return S_OK;
 }
 
 // COM vtable tables — generated from domimpl.c by vtbl_gen.py
-/// domimpl.c:167 `static const IXMLDOMImplementationVtbl domimpl_vtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// domimpl.c:152 `static const IXMLDOMImplementationVtbl domimpl_vtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static domimpl_vtbl: IXMLDOMImplementationVtbl = IXMLDOMImplementationVtbl {
     QueryInterface: Some(domimpl_QueryInterface),
     AddRef: Some(domimpl_AddRef),

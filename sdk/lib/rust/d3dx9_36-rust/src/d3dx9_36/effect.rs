@@ -1804,6 +1804,7 @@ unsafe extern "C" fn get_annotation_by_name(
         temp_parameter = annotations.add(i as usize);
 
         if strcmp((*temp_parameter).name, name) == 0 {
+            TRACE!("Returning annotation %p\n", temp_parameter);
             return temp_parameter;
         } else if strlen((*temp_parameter).name) == length as usize
             && strncmp((*temp_parameter).name, name, length as usize) == 0
@@ -1921,6 +1922,7 @@ pub unsafe extern "C" fn get_parameter_by_name(store: *mut d3dx_parameters_store
         temp_parameter = (*parameter).members.offset(i as isize);
 
         if strcmp((*temp_parameter).name, name) == 0 {
+            TRACE!("Returning parameter %p\n", temp_parameter);
             return temp_parameter;
         } else if strlen((*temp_parameter).name) == length as usize
             && strncmp((*temp_parameter).name, name, length as usize) == 0
@@ -2084,6 +2086,7 @@ unsafe extern "C" fn get_annotation_from_object(effect: *mut d3dx_effect, object
             return 0;
         }
     } else {
+        FIXME!("Functions are not handled, yet!\n");
         return 0;
     }
 }
@@ -2363,6 +2366,7 @@ unsafe extern "C" fn d3dx_set_shader_const_state(
     element_count = (*param).bytes as UINT / const_tbl[op as usize].elem_size;
 
     if (*param).type_ != const_tbl[op as usize].type_ {
+        FIXME!("Unexpected param type %u.\n", (*param).type_);
         return D3DERR_INVALIDCALL;
     }
 
@@ -2434,6 +2438,7 @@ unsafe extern "C" fn d3dx_set_shader_constants(
     let mut j: ::core::ffi::c_uint;
 
     if (*param).param_eval.is_null() {
+        FIXME!("param_eval structure is null.\n");
         return D3DERR_INVALIDCALL;
     }
     hr = d3dx_param_eval_set_shader_constants(
@@ -3283,9 +3288,11 @@ unsafe extern "system" fn d3dx_effect_GetParameterBySemantic(
 
             if (*temp_param).semantic.is_null() {
                 if semantic.is_null() {
+                    TRACE!("Returning parameter %p\n", temp_param);
                     return get_parameter_handle(temp_param);
                 }
             } else if stricmp((*temp_param).semantic, semantic) == 0 {
+                TRACE!("Returning parameter %p\n", temp_param);
                 return get_parameter_handle(temp_param);
             }
             i = i.wrapping_add(1);
@@ -3297,9 +3304,11 @@ unsafe extern "system" fn d3dx_effect_GetParameterBySemantic(
 
             if (*temp_param).semantic.is_null() {
                 if semantic.is_null() {
+                    TRACE!("Returning parameter %p\n", temp_param);
                     return get_parameter_handle(temp_param);
                 }
             } else if stricmp((*temp_param).semantic, semantic) == 0 {
+                TRACE!("Returning parameter %p\n", temp_param);
                 return get_parameter_handle(temp_param);
             }
             i = i.wrapping_add(1);
@@ -3381,6 +3390,7 @@ unsafe extern "system" fn d3dx_effect_GetPassByName(iface: *mut ID3DXEffect, tec
             let pass: *mut d3dx_pass = (*tech).passes.offset(i as isize);
 
             if strcmp((*pass).name, name) == 0 {
+                TRACE!("Returning pass %p\n", pass);
                 return get_pass_handle(pass);
             }
             i = i.wrapping_add(1);
@@ -3437,6 +3447,7 @@ unsafe extern "system" fn d3dx_effect_GetAnnotationByName(iface: *mut ID3DXEffec
 
     annotation = get_annotation_by_name(effect, annotation_count, annotations, name);
     if !annotation.is_null() {
+        TRACE!("Returning parameter %p\n", annotation);
         return get_parameter_handle(annotation);
     }
 

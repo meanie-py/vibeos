@@ -724,6 +724,30 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Two Rust structs disagree with the C layout, and master's `check` can't see them (OPEN,
+  found 2026-12-14 by conformance; version → conformance, shell32 → CRT, the blind check →
+  lint-rs).** version-rust's TEB (`src/lib.rs:518`) is 200 bytes against C's 4096 on i386 (a
+  partial stub: any field read past byte 200, or a sizeof, is wrong); shell32-rust
+  IApplicationDestinationsImpl / IApplicationDocumentListsImpl (`src/wine/shellpath.rs:3013`,
+  `:3020`) are 16 vs 12 bytes on amd64/arm64. On master, scan_struct_vs_clang marks both C TUs
+  "unevaluable: its C TU has errors of its own under the command"
+  (`/tmp/vibeos-cli/20261213-223108-8gff9n-check-all`), so they go unjudged; in the winedlls11
+  tree the same TUs compile and the rule fires
+  (`/tmp/vibeos-cli/20261214-001640-LLKGxp-check-all`). The blind spot is the real bug: find
+  why those TUs fail under master's command, and make "unevaluable" count against a ratchet
+  rather than pass silently.
+- **Stage time budgets count time spent queued in the host-jobs broker (OPEN, found
+  2026-12-13 by control-plane; lint-rs owns).** With 50-120 jobs waiting, three builds hit their
+  budget and were killed while making progress: upstream-sync's gate (all three builds at
+  3600 s, `/tmp/vibeos-cli/20261213-222121-KdVNfD-gate-i386+amd64+arm64`), lint-rs's amd64
+  `--lockdep` build (twice, ninja 390/430), and smp-bringup's cold i386 build (3 h). Budgets
+  should measure running time, not waiting time, or scale with the broker queue.
+- **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
+  cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
+  import` / `from macro_contract import` give 5 errors in check-tooling
+  (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
+  `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
+  gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
 - **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (OPEN, found
   2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
   hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:

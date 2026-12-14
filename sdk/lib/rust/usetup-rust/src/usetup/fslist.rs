@@ -55,7 +55,7 @@ unsafe extern "C" fn InitializeFileSystemList(
         if !(GetRegisteredFileSystems(fresh, &raw mut FileSystemName) != 0) {
             break;
         }
-        if !(_wcsicmp(FileSystemName, RUSTCONV_WSTR_A953DDDD78B1.as_ptr()) == 0) {
+        if !(_wcsicmp(FileSystemName, RUSTCONV_WSTR_A953DDDD78B1.as_ptr()) == 0) { // nolint: cmp-polarity-vs-c (inverted branch: `continue` unless equal, then the C body)
             continue;
         }
         FatPresent = (TRUE) as u8;

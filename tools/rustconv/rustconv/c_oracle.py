@@ -539,6 +539,51 @@ def reflip(old: str, cml: str, *, split_one_line: bool = False) -> str:
     return "\n".join(out) + "\n"
 
 
+_SOURCE_NAME = re.compile(r"^[\w.+-]+\.(?:c|cc|cpp|cxx|s|S|asm|idl|rc|l|y)$")
+_GRAMMAR_RULE = re.compile(r"^\s*(FLEX_TARGET|BISON_TARGET)\(\s*(\w+)\s+([\w.+-]+)")
+
+
+def drop_deleted(text: str, module_dir: Path) -> str:
+    """`text` without the sources an upstream sync DELETED from `module_dir`.
+
+    The cargo path replays the pre-cargo CMakeLists, which still lists every TU the module
+    had then. msxml3's wine-11.23 sync deleted xmlelem.c and the xslpattern grammar, and the
+    oracle went on naming them -- a source CMake cannot find fails the whole configure, even
+    for a target built only on request. Only a bare file name absent from the module dir is
+    dropped, together with the FLEX_TARGET/BISON_TARGET whose input is gone and every
+    `${FLEX_x_OUTPUTS}` / `${BISON_x_OUTPUTS}` (and ADD_FLEX_BISON_DEPENDENCY) naming one."""
+    gone_rules: set[str] = set()
+    for line in text.splitlines():
+        m = _GRAMMAR_RULE.match(line)
+        if m and not (module_dir / m.group(3)).exists():
+            gone_rules.add(m.group(2))
+    out = []
+    for line in text.splitlines():
+        m = _GRAMMAR_RULE.match(line)
+        if m and m.group(2) in gone_rules:
+            continue
+        if (
+            gone_rules
+            and re.search(r"ADD_FLEX_BISON_DEPENDENCY\(\s*(\w+)\s+(\w+)", line)
+            and set(re.findall(r"\w+", line.split("(", 1)[1])) & gone_rules
+        ):
+            continue
+        flipped = _FLIPPED.match(line)
+        entry = flipped.group(1) if flipped else line.strip().rstrip(")").strip()
+        closes = not flipped and line.rstrip().endswith(")")
+        if _SOURCE_NAME.match(entry) and not (module_dir / entry).exists():
+            if closes:
+                out.append(line[: len(line) - len(line.lstrip())] + ")")
+            continue
+        kept = line
+        for rule in gone_rules:
+            kept = re.sub(rf"\s*\$\{{(?:FLEX|BISON)_{rule}_OUTPUTS\}}", "", kept)
+        if kept != line and not kept.strip():
+            continue  # the line named only a removed grammar's outputs
+        out.append(kept)
+    return "\n".join(out) + "\n"
+
+
 def all_flipped(cml: str) -> str:
     """`cml` as its full flip would leave it: every TU of every source list (and of every
     `add_executable`/`add_library` itself) commented out as replaced by Rust.
@@ -664,7 +709,9 @@ def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> b
     cml_path = module_dir / "CMakeLists.txt"
     cml = cml_path.read_text()
     text = (
-        reflip(pre_cargo(cml_path), cml, split_one_line=True) if "add_cargo_module(" in cml else cml
+        drop_deleted(reflip(pre_cargo(cml_path), cml, split_one_line=True), module_dir)
+        if "add_cargo_module(" in cml
+        else cml
     )
     unflipped = not source_lists(text) and not inline_sources(text)
     if unflipped and (pre_flip or f"include({ORACLE_FILE})" in cml):

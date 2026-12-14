@@ -184,7 +184,11 @@ resolutions agree, so cargo's feature unification cannot change a member's resul
 crate checked once anywhere, usually by the integrator's gate, is a hit in every lane with
 the same bytes. A clang probe is keyed by the compiler binary's bytes, its command, working
 dir and probe text (root-normalised), and re-verified against the content of every file in
-its `-MD` list (for a fatal "not found", the include directories' listings). Entries are
+its `-MD` list (for a fatal "not found", the include directories' listings). The binary
+lint's flipped-TU clang runs (`scan_lost_functions`' `-E`, `scan_sign_compare_minmax`'s
+`-Wsign-compare`) are cached the same way under `flipped-clang-v1`, storing stderr and the
+rule's reduction of stdout (never the preprocessed text): a warm amd64 run of the two went
+from 317 to 9 CPU-s with byte-identical output (2026-12-13). Entries are
 zstd-compressed (clang diagnostics shrink ~15x). `VIBEOS_LINT_FACTS_CACHE=0` (or `VIBEOS_BINARY_CACHE=0`) bypasses it.
 `vibeos-cli prune --trim` evicts it least recently used first down to 2 GiB, and
 `disk-status --sizes` reports it.

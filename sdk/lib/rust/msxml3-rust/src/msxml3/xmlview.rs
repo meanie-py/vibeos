@@ -1,11 +1,45 @@
-use crate::msxml3::xmldoc::bsc;
 use crate::msxml3::domdoc::dom_document_create;
+// Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+pub static RUSTCONV_WSTR_3830889FE8BF: [u16; 16] = [
+    0x0058u16, 0x004D, 0x004C, 0x0042, 0x0075, 0x0066, 0x0066, 0x0065, 0x0072, 0x0053,
+    0x0074, 0x0072, 0x0065, 0x0061, 0x006D, 0x0000,
+];
+pub static RUSTCONV_WSTR_6180B43F8800: [u16; 14] = [
+    0x0058u16, 0x0053, 0x004C, 0x0050, 0x0061, 0x0072, 0x0061, 0x006D, 0x0065, 0x0074,
+    0x0065, 0x0072, 0x0073, 0x0000,
+];
+pub static RUSTCONV_WSTR_7F8358217CC3: [u16; 6] = [0x0058u16, 0x0050, 0x0061, 0x0074, 0x0068, 0x0000];
+pub static RUSTCONV_WSTR_843EFE9EF697: [u16; 18] = [
+    0x005Fu16, 0x005F, 0x0048, 0x0054, 0x004D, 0x004C, 0x004C, 0x004F, 0x0041, 0x0044,
+    0x004F, 0x0050, 0x0054, 0x0049, 0x004F, 0x004E, 0x0053, 0x0000,
+];
+pub static RUSTCONV_WSTR_9673FFED05EC: [u16; 18] = [
+    0x0053u16, 0x0065, 0x006C, 0x0065, 0x0063, 0x0074, 0x0069, 0x006F, 0x006E, 0x004C,
+    0x0061, 0x006E, 0x0067, 0x0075, 0x0061, 0x0067, 0x0065, 0x0000,
+];
+pub static RUSTCONV_WSTR_AAF59CB8B172: [u16; 6] = [0x0068u16, 0x0072, 0x0065, 0x0066, 0x003D, 0x0000];
+pub static RUSTCONV_WSTR_AC29ED06AD16: [u16; 14] = [
+    0x005Fu16, 0x005F, 0x0044, 0x0057, 0x004E, 0x0042, 0x0049, 0x004E, 0x0044, 0x0049,
+    0x004E, 0x0046, 0x004F, 0x0000,
+];
+pub static RUSTCONV_WSTR_D35E2EC05CBF: [u16; 41] = [
+    0x0070u16, 0x0072, 0x006F, 0x0063, 0x0065, 0x0073, 0x0073, 0x0069, 0x006E, 0x0067,
+    0x002D, 0x0069, 0x006E, 0x0073, 0x0074, 0x0072, 0x0075, 0x0063, 0x0074, 0x0069,
+    0x006F, 0x006E, 0x0028, 0x0027, 0x0078, 0x006D, 0x006C, 0x002D, 0x0073, 0x0074,
+    0x0079, 0x006C, 0x0065, 0x0073, 0x0068, 0x0065, 0x0065, 0x0074, 0x0027, 0x0029,
+    0x0000,
+];
+pub static RUSTCONV_WSTR_F2F2409342CF: [u16; 14] = [
+    0x005Fu16, 0x0042, 0x0053, 0x0043, 0x0042, 0x005F, 0x0048, 0x006F, 0x006C, 0x0064,
+    0x0065, 0x0072, 0x005F, 0x0000,
+];
+
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-pub static SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
+pub const SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
     '{' as i32 as WCHAR,
     'd' as i32 as WCHAR,
     '4' as i32 as WCHAR,
@@ -50,7 +84,9 @@ pub static SZ_HTML_CLIENTSITE_OBJECTPARAM: [WCHAR; 39] = [
 // #define COBJMACROS: no value, nothing to emit.
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel declaration, emitted as a comment.
 
+
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct Moniker {
     pub IMoniker_iface: IMoniker,
     pub ref_: LONG,
@@ -60,6 +96,7 @@ pub struct Moniker {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct BindStatusCallback {
     pub IBindStatusCallback_iface: IBindStatusCallback,
     pub ref_: LONG,
@@ -70,6 +107,7 @@ pub struct BindStatusCallback {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct Binding {
     pub IBinding_iface: IBinding,
     pub ref_: LONG,
@@ -268,9 +306,9 @@ unsafe extern "system" fn XMLView_BindStatusCallback_GetPriority(
         let __dbch: *mut core::ffi::c_void = __wine_dbch___default as *mut core::ffi::c_void;
         let __dbcl: i32 = __WINE_DBCL_FIXME as i32;
         ros_dbg_log(
-            (__dbcl) as __wine_debug_class,
+            (__dbcl) as u32,
             (__dbch).cast(),
-            b"dll/win32/msxml3/xmlview.c\0".as_ptr()
+            b"/home/curi/Projects/os-playground/vibeos-smp/dll/win32/msxml3/xmlview.c\0".as_ptr()
                 as *const core::ffi::c_char,
             b"XMLView_BindStatusCallback_GetPriority\0".as_ptr() as *const core::ffi::c_char,
             287i32,
@@ -285,7 +323,7 @@ unsafe extern "system" fn XMLView_BindStatusCallback_OnLowResource(
     iface: *mut IBindStatusCallback,
     reserved: DWORD,
 ) -> HRESULT {
-    // FIXME("%p, %lx.\n", iface, reserved);
+    FIXME!("%p, %lx.\n", iface, reserved);
     E_NOTIMPL
 }
 
@@ -411,75 +449,70 @@ unsafe extern "C" fn report_data(This: *mut BindStatusCallback) -> HRESULT {
 }
 
 unsafe extern "C" fn display_error_page(This: *mut BindStatusCallback) -> HRESULT {
-    // FIXME("Error page not implemented yet.\n");
+    FIXME!("Error page not implemented yet.\n");
     report_data(This)
 }
 
+unsafe extern "C" fn dom_document_use_xpath(doc: *mut IXMLDOMDocument3) {
+    let mut name: BSTR = core::ptr::null_mut::<OLECHAR>();
+    let mut v: VARIANT = core::mem::zeroed();
+
+    (*(&mut v as *mut VARIANT as *mut tagVARIANT)).n1.n2.vt = (VT_BSTR as u16);
+    V_BSTR!(&mut v) = SysAllocString(RUSTCONV_WSTR_7F8358217CC3.as_ptr());
+    name = SysAllocString(RUSTCONV_WSTR_9673FFED05EC.as_ptr());
+    IXMLDOMDocument3_setProperty(doc, name, v);
+    SysFreeString(name);
+    VariantClear(&mut v);
+}
+
 unsafe extern "C" fn handle_xml_load(This: *mut BindStatusCallback) -> HRESULT {
-    static mut selectW: [u16; 41] = [
-    0x0070u16, 0x0072, 0x006F, 0x0063, 0x0065, 0x0073, 0x0073, 0x0069, 0x006E, 0x0067,
-    0x002D, 0x0069, 0x006E, 0x0073, 0x0074, 0x0072, 0x0075, 0x0063, 0x0074, 0x0069,
-    0x006F, 0x006E, 0x0028, 0x0027, 0x0078, 0x006D, 0x006C, 0x002D, 0x0073, 0x0074,
-    0x0079, 0x006C, 0x0065, 0x0073, 0x0068, 0x0065, 0x0065, 0x0074, 0x0027, 0x0029,
-    0x0000,
-];
-    static mut hrefW: [u16; 6] = [0x0068u16, 0x0072, 0x0065, 0x0066, 0x003D, 0x0000];
-
-    let mut xml: *mut IXMLDOMDocument3 = core::ptr::null_mut::<IXMLDOMDocument3>();
-    let mut xsl: *mut IXMLDOMDocument3 = core::ptr::null_mut::<IXMLDOMDocument3>();
-    let mut stylesheet: *mut IXMLDOMNode = core::ptr::null_mut::<IXMLDOMNode>();
-    let mut pbc: *mut IBindCtx = core::ptr::null_mut::<IBindCtx>();
-    let mut mon: *mut IMoniker = core::ptr::null_mut::<IMoniker>();
-    let mut xsl_url: LPOLESTR = core::ptr::null_mut::<OLECHAR>();
-    let mut off: LARGE_INTEGER = core::mem::zeroed::<LARGE_INTEGER>();
+    let mut xml: *mut IXMLDOMDocument3 = core::ptr::null_mut();
+    let mut xsl: *mut IXMLDOMDocument3 = core::ptr::null_mut();
+    let mut stylesheet: *mut IXMLDOMNode = core::ptr::null_mut();
+    let mut pbc: *mut IBindCtx = core::ptr::null_mut();
+    let mut mon: *mut IMoniker = core::ptr::null_mut();
+    let mut xsl_url: LPOLESTR = core::ptr::null_mut();
+    let mut off: LARGE_INTEGER = core::mem::zeroed();
     let mut succ: VARIANT_BOOL = 0;
-    let mut var: VARIANT = core::mem::zeroed::<VARIANT>();
-    let mut href: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
-    let mut p: *mut WCHAR = core::ptr::null_mut::<WCHAR>();
-    let mut bstr: BSTR = core::ptr::null_mut::<OLECHAR>();
-    let mut hres: HRESULT = 0;
+    let mut var: VARIANT = core::mem::zeroed();
+    let mut href: *mut WCHAR = core::ptr::null_mut();
+    let mut p: *mut WCHAR = core::ptr::null_mut();
+    let mut bstr: BSTR = core::ptr::null_mut();
+    let mut hres: HRESULT;
 
-    off.QuadPart = 0 as LONGLONG;
-    hres = IStream_Seek(
-        (*This).stream,
-        off,
-        STREAM_SEEK_SET as DWORD,
-        core::ptr::null_mut::<ULARGE_INTEGER>(),
-    );
+    off.QuadPart = 0;
+    hres = IStream_Seek((*This).stream, off, STREAM_SEEK_SET, core::ptr::null_mut());
     if hres < 0 {
         return display_error_page(This);
     }
 
-    hres = dom_document_create(
-        MSXML_DEFAULT,
-        &raw mut xml as *mut *mut core::ffi::c_void,
-    );
+    hres = dom_document_create(MSXML_DEFAULT, &mut xml as *mut _ as *mut *mut core::ffi::c_void);
     if hres < 0 {
         return display_error_page(This);
     }
+    dom_document_use_xpath(xml);
 
     var.n1.n2.vt = VT_UNKNOWN as VARTYPE;
     var.n1.n2.n3.punkVal = (*This).stream as *mut IUnknown;
-    hres = IXMLDOMDocument3_load(xml, var, &raw mut succ);
+    hres = IXMLDOMDocument3_load(xml, var, &mut succ);
     if hres < 0 || succ == 0 {
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
     var.n1.n2.vt = VT_EMPTY as VARTYPE;
 
-    bstr = SysAllocString(&raw const selectW as *const OLECHAR);
-    hres = IXMLDOMDocument3_selectSingleNode(xml, bstr, &raw mut stylesheet);
+    bstr = SysAllocString(RUSTCONV_WSTR_D35E2EC05CBF.as_ptr());
+    hres = IXMLDOMDocument3_selectSingleNode(xml, bstr, &mut stylesheet);
     SysFreeString(bstr);
     if hres != S_OK {
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = IXMLDOMNode_get_nodeValue(stylesheet, &raw mut var);
+    hres = IXMLDOMNode_get_nodeValue(stylesheet, &mut var);
     IXMLDOMNode_Release(stylesheet);
-    if hres >= 0 && var.n1.n2.vt as i32 != VT_BSTR {
-        FIXME!("Variant type %d not supported\n", var.n1.n2.vt as i32);
-        VariantClear(&raw mut var);
+    if hres >= 0 && var.n1.n2.vt != (VT_BSTR as u16) {
+        VariantClear(&mut var);
         hres = E_FAIL;
     }
     if hres < 0 {
@@ -488,50 +521,34 @@ unsafe extern "C" fn handle_xml_load(This: *mut BindStatusCallback) -> HRESULT {
     }
 
     /* TODO: fix parsing processing instruction value */
-    p = wcsstr(
-        var.n1.n2.n3.bstrVal as *const WCHAR,
-        &raw const hrefW as *const WCHAR,
-    ) as *mut WCHAR;
+    p = wcsstr(var.n1.n2.n3.bstrVal, RUSTCONV_WSTR_AAF59CB8B172.as_ptr());
     if !p.is_null() {
-        p = p.add(
-            (core::mem::size_of::<[u16; 6]>() / core::mem::size_of::<u16>())
-                - (1 as usize),
-        );
-        if *p != '\'' as u16 && *p != '"' as u16 {
-            p = core::ptr::null_mut::<WCHAR>();
+        p = p.offset((ARRAY_SIZE!(RUSTCONV_WSTR_AAF59CB8B172) - 1) as isize);
+        if *p != '\'' as WCHAR && *p != '"' as WCHAR {
+            p = core::ptr::null_mut();
         } else {
-            href = p.add(1 as usize);
+            href = p.offset(1 as isize);
             p = wcschr(href, *p) as *mut WCHAR;
         }
     }
     if !p.is_null() {
         *p = 0 as WCHAR;
     } else {
-        VariantClear(&raw mut var);
+        VariantClear(&mut var);
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = CreateURLMonikerEx(
-        (*This).mon,
-        href as LPCWSTR,
-        &raw mut mon,
-        0 as DWORD,
-    );
-    VariantClear(&raw mut var);
+    hres = CreateURLMonikerEx((*This).mon, href, &mut mon, 0);
+    VariantClear(&mut var);
     if hres < 0 {
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = CreateBindCtx(0 as DWORD, &raw mut pbc);
+    hres = CreateBindCtx(0, &mut pbc);
     if hres >= 0 {
-        hres = IMoniker_GetDisplayName(
-            mon,
-            pbc,
-            core::ptr::null_mut::<IMoniker>(),
-            &raw mut xsl_url,
-        );
+        hres = IMoniker_GetDisplayName(mon, pbc, core::ptr::null_mut(), &mut xsl_url);
         IMoniker_Release(mon);
         IBindCtx_Release(pbc);
     }
@@ -541,45 +558,38 @@ unsafe extern "C" fn handle_xml_load(This: *mut BindStatusCallback) -> HRESULT {
     }
 
     var.n1.n2.vt = VT_BSTR as VARTYPE;
-    var.n1.n2.n3.bstrVal = SysAllocString(xsl_url as *const OLECHAR);
-    CoTaskMemFree(xsl_url as LPVOID);
+    var.n1.n2.n3.bstrVal = SysAllocString(xsl_url);
+    CoTaskMemFree((xsl_url).cast());
     if var.n1.n2.n3.bstrVal.is_null() {
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = dom_document_create(
-        MSXML_DEFAULT,
-        &raw mut xsl as *mut *mut core::ffi::c_void,
-    );
+    hres = dom_document_create(MSXML_DEFAULT, &mut xsl as *mut _ as *mut *mut core::ffi::c_void);
     if hres < 0 {
-        VariantClear(&raw mut var);
+        VariantClear(&mut var);
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
+    dom_document_use_xpath(xsl);
 
     /* TODO: do the binding asynchronously */
-    hres = IXMLDOMDocument3_load(xsl, var, &raw mut succ);
-    VariantClear(&raw mut var);
+    hres = IXMLDOMDocument3_load(xsl, var, &mut succ);
+    VariantClear(&mut var);
     if hres < 0 || succ == 0 {
         IXMLDOMDocument3_Release(xsl);
         IXMLDOMDocument3_Release(xml);
         return display_error_page(This);
     }
 
-    hres = IXMLDOMDocument3_transformNode(xml, xsl as *mut IXMLDOMNode, &raw mut bstr);
+    hres = IXMLDOMDocument3_transformNode(xml, xsl as *mut IXMLDOMNode, &mut bstr);
     IXMLDOMDocument3_Release(xsl);
     IXMLDOMDocument3_Release(xml);
     if hres < 0 {
         return display_error_page(This);
     }
 
-    hres = IStream_Seek(
-        (*This).stream,
-        off,
-        STREAM_SEEK_SET as DWORD,
-        core::ptr::null_mut::<ULARGE_INTEGER>(),
-    );
+    hres = IStream_Seek((*This).stream, off, STREAM_SEEK_SET, core::ptr::null_mut());
     if hres < 0 {
         SysFreeString(bstr);
         return display_error_page(This);
@@ -587,10 +597,9 @@ unsafe extern "C" fn handle_xml_load(This: *mut BindStatusCallback) -> HRESULT {
 
     hres = IStream_Write(
         (*This).stream,
-        bstr as *mut BYTE as *const core::ffi::c_void,
-        (SysStringLen(bstr) as usize).wrapping_mul(core::mem::size_of::<WCHAR>() as usize)
-            as ULONG,
-        core::ptr::null_mut::<ULONG>(),
+        (bstr as *mut BYTE).cast_const().cast(),
+        SysStringLen(bstr) * core::mem::size_of::<WCHAR>() as ULONG,
+        core::ptr::null_mut(),
     );
     SysFreeString(bstr);
     if hres < 0 {
@@ -788,7 +797,7 @@ unsafe extern "system" fn XMLView_Moniker_Reduce(
     ppmkToLeft: *mut *mut IMoniker,
     ppmkReduced: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME("%p, %p, %ld, %p, %p.\n", iface, pbc, dwReduceHowFar, ppmkToLeft, ppmkReduced);
+    FIXME!("%p, %p, %ld, %p, %p.\n", iface, pbc, dwReduceHowFar, ppmkToLeft, ppmkReduced);
     E_NOTIMPL
 }
 
@@ -999,30 +1008,14 @@ unsafe extern "system" fn XMLView_PersistMoniker_IsDirty(iface: *mut IPersistMon
     }
     return E_NOTIMPL;
 }
-
-unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMoniker, fFullyAvailable: BOOL, pimkName: *mut IMoniker, pibc: LPBC, grfMode: DWORD) -> HRESULT {
-    static XSLParametersW: [u16; 14] = [
-    0x0058u16, 0x0053, 0x004C, 0x0050, 0x0061, 0x0072, 0x0061, 0x006D, 0x0065, 0x0074,
-    0x0065, 0x0072, 0x0073, 0x0000,
-];
-    static XMLBufferStreamW: [u16; 16] = [
-    0x0058u16, 0x004D, 0x004C, 0x0042, 0x0075, 0x0066, 0x0066, 0x0065, 0x0072, 0x0053,
-    0x0074, 0x0072, 0x0065, 0x0061, 0x006D, 0x0000,
-];
-    static DWNBINDINFOW: [u16; 14] = [
-    0x005Fu16, 0x005F, 0x0044, 0x0057, 0x004E, 0x0042, 0x0049, 0x004E, 0x0044, 0x0049,
-    0x004E, 0x0046, 0x004F, 0x0000,
-];
-    static HTMLLOADOPTIONSW: [u16; 18] = [
-    0x005Fu16, 0x005F, 0x0048, 0x0054, 0x004D, 0x004C, 0x004C, 0x004F, 0x0041, 0x0044,
-    0x004F, 0x0050, 0x0054, 0x0049, 0x004F, 0x004E, 0x0053, 0x0000,
-];
-    static BSCBHolderW: [u16; 14] = [
-    0x005Fu16, 0x0042, 0x0053, 0x0043, 0x0042, 0x005F, 0x0048, 0x006F, 0x006C, 0x0064,
-    0x0065, 0x0072, 0x005F, 0x0000,
-];
-
-    let mut This: *mut XMLView = impl_from_IPersistMoniker(iface);
+unsafe extern "system" fn XMLView_PersistMoniker_Load(
+    iface: *mut IPersistMoniker,
+    fFullyAvailable: BOOL,
+    pimkName: *mut IMoniker,
+    pibc: LPBC,
+    grfMode: DWORD,
+) -> HRESULT {
+    let This: *mut XMLView = impl_from_IPersistMoniker(iface);
     let mut html_persist_mon: *mut IPersistMoniker = core::ptr::null_mut();
     let mut bsc: *mut IBindStatusCallback = core::ptr::null_mut();
     let mut bsc_html: *mut IBindStatusCallback = core::ptr::null_mut();
@@ -1030,39 +1023,39 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
     let mut stream: *mut IStream = core::ptr::null_mut();
     let mut mon: *mut IMoniker = core::ptr::null_mut();
     let mut unk: *mut IUnknown = core::ptr::null_mut();
-    let mut hres: HRESULT = 0;
+    let mut hres: HRESULT;
 
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const XSLParametersW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, RUSTCONV_WSTR_6180B43F8800.as_ptr().cast_mut(), &mut unk);
     if hres >= 0 {
         IUnknown_Release(unk);
     }
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const XMLBufferStreamW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, RUSTCONV_WSTR_3830889FE8BF.as_ptr().cast_mut(), &mut unk);
     if hres >= 0 {
         IUnknown_Release(unk);
     }
 
-    hres = CreateBindCtx(0 as DWORD, &raw mut bindctx);
+    hres = CreateBindCtx(0, &mut bindctx);
     if hres < 0 {
         return hres;
     }
 
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const DWNBINDINFOW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, RUSTCONV_WSTR_AC29ED06AD16.as_ptr().cast_mut(), &mut unk);
     if hres >= 0 {
-        IBindCtx_RegisterObjectParam(bindctx, &raw const DWNBINDINFOW as *const WCHAR as LPOLESTR, unk);
+        IBindCtx_RegisterObjectParam(bindctx, RUSTCONV_WSTR_AC29ED06AD16.as_ptr().cast_mut(), unk);
         IUnknown_Release(unk);
     }
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const HTMLLOADOPTIONSW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, RUSTCONV_WSTR_843EFE9EF697.as_ptr().cast_mut(), &mut unk);
     if hres >= 0 {
-        IBindCtx_RegisterObjectParam(bindctx, &raw const HTMLLOADOPTIONSW as *const WCHAR as LPOLESTR, unk);
+        IBindCtx_RegisterObjectParam(bindctx, RUSTCONV_WSTR_843EFE9EF697.as_ptr().cast_mut(), unk);
         IUnknown_Release(unk);
     }
-    hres = IBindCtx_GetObjectParam(pibc as *mut IBindCtx, &raw const SZ_HTML_CLIENTSITE_OBJECTPARAM as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(pibc, (SZ_HTML_CLIENTSITE_OBJECTPARAM).as_mut_ptr() as LPOLESTR, &mut unk);
     if hres >= 0 {
-        IBindCtx_RegisterObjectParam(bindctx, &raw const SZ_HTML_CLIENTSITE_OBJECTPARAM as *const WCHAR as LPOLESTR, unk);
+        IBindCtx_RegisterObjectParam(bindctx, (SZ_HTML_CLIENTSITE_OBJECTPARAM).as_mut_ptr() as LPOLESTR, unk);
         IUnknown_Release(unk);
     }
 
-    hres = CreateStreamOnHGlobal(core::ptr::null_mut(), TRUE as BOOL, &raw mut stream);
+    hres = CreateStreamOnHGlobal(core::ptr::null_mut(), (TRUE) as BOOL, &mut stream);
     if hres < 0 {
         IBindCtx_Release(bindctx);
         return hres;
@@ -1074,14 +1067,18 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
     (*This).mon = pimkName;
     IMoniker_AddRef((*This).mon);
 
-    hres = XMLView_Moniker_Create((*This).mon, stream, &raw mut mon);
+    hres = XMLView_Moniker_Create((*This).mon, stream, &mut mon);
     if hres < 0 {
         IStream_Release(stream);
         IBindCtx_Release(bindctx);
         return hres;
     }
 
-    hres = IUnknown_QueryInterface((*This).html_doc, &raw const IID_IPersistMoniker, &raw mut html_persist_mon as *mut *mut core::ffi::c_void);
+    hres = IUnknown_QueryInterface(
+        (*This).html_doc,
+        &IID_IPersistMoniker,
+        &mut html_persist_mon as *mut _ as *mut *mut core::ffi::c_void,
+    );
     if hres < 0 {
         IMoniker_Release(mon);
         IStream_Release(stream);
@@ -1089,7 +1086,13 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
         return hres;
     }
 
-    hres = IPersistMoniker_Load(html_persist_mon, FALSE as BOOL, mon, bindctx as LPBC, 0 as DWORD);
+    hres = IPersistMoniker_Load(
+        html_persist_mon,
+        (FALSE) as BOOL,
+        mon,
+        bindctx,
+        0,
+    );
     IPersistMoniker_Release(html_persist_mon);
     IMoniker_Release(mon);
     if hres < 0 {
@@ -1098,38 +1101,44 @@ unsafe extern "system" fn XMLView_PersistMoniker_Load(iface: *mut IPersistMonike
         return hres;
     }
 
-    hres = IBindCtx_GetObjectParam(bindctx, &raw const BSCBHolderW as *const WCHAR as LPOLESTR, &raw mut unk);
+    hres = IBindCtx_GetObjectParam(bindctx, RUSTCONV_WSTR_F2F2409342CF.as_ptr().cast_mut(), &mut unk);
     IBindCtx_Release(bindctx);
     if hres < 0 {
         IStream_Release(stream);
         return hres;
     }
-    hres = IUnknown_QueryInterface(unk, &raw const IID_IBindStatusCallback, &raw mut bsc_html as *mut *mut core::ffi::c_void);
+    hres = IUnknown_QueryInterface(unk, &IID_IBindStatusCallback, &mut bsc_html as *mut _ as *mut *mut core::ffi::c_void);
     IUnknown_Release(unk);
     if hres < 0 {
         IStream_Release(stream);
         return hres;
     }
 
-    hres = XMLView_BindStatusCallback_Create(bsc_html, (*This).mon, stream, &raw mut bsc);
+    hres = XMLView_BindStatusCallback_Create(bsc_html, (*This).mon, stream, &mut bsc);
     IStream_Release(stream);
     if hres < 0 {
-        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null::<WCHAR>());
+        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null());
         IBindStatusCallback_Release(bsc_html);
         return hres;
     }
 
-    hres = RegisterBindStatusCallback(pibc as *mut IBindCtx, bsc, core::ptr::null_mut(), 0 as DWORD);
+    hres = RegisterBindStatusCallback(pibc, bsc, core::ptr::null_mut(), 0);
     IBindStatusCallback_Release(bsc);
     if hres < 0 {
-        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null::<WCHAR>());
+        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null());
         IBindStatusCallback_Release(bsc_html);
         return hres;
     }
 
-    hres = IMoniker_BindToStorage(pimkName, pibc as *mut IBindCtx, core::ptr::null_mut(), &raw const IID_IStream, &raw mut stream as *mut *mut core::ffi::c_void);
+    hres = IMoniker_BindToStorage(
+        pimkName,
+        pibc,
+        core::ptr::null_mut(),
+        &IID_IStream,
+        &mut stream as *mut _ as *mut *mut core::ffi::c_void,
+    );
     if hres < 0 {
-        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null::<WCHAR>());
+        IBindStatusCallback_OnStopBinding(bsc_html, hres, core::ptr::null());
         IBindStatusCallback_Release(bsc_html);
         return hres;
     }
@@ -1214,7 +1223,7 @@ unsafe extern "system" fn XMLView_PersistHistory_SetPositionCookie(
     iface: *mut IPersistHistory,
     dwPositioncookie: DWORD,
 ) -> HRESULT {
-    // FIXME("%p, %ld.\n", iface, dwPositioncookie);
+    FIXME!("%p, %ld.\n", iface, dwPositioncookie);
     E_NOTIMPL
 }
 
@@ -1264,7 +1273,7 @@ unsafe extern "system" fn XMLView_OleCommandTarget_Exec(
     pvaIn: *mut VARIANT,
     pvaOut: *mut VARIANT,
 ) -> HRESULT {
-    // FIXME("%p, %p, %ld, %lx, %p, %p.\n", iface, pguidCmdGroup, nCmdID, nCmdexecopt, pvaIn, pvaOut);
+    FIXME!("%p, %p, %ld, %lx, %p, %p.\n", iface, pguidCmdGroup, nCmdID, nCmdexecopt, pvaIn, pvaOut);
     E_NOTIMPL
 }
 
@@ -1319,7 +1328,7 @@ unsafe extern "system" fn XMLView_OleObject_Close(
     iface: *mut IOleObject,
     dwSaveOption: DWORD,
 ) -> HRESULT {
-    // FIXME("%p, %lx.\n", iface, dwSaveOption);
+    FIXME!("%p, %lx.\n", iface, dwSaveOption);
     E_NOTIMPL
 }
 unsafe extern "system" fn XMLView_OleObject_SetMoniker(
@@ -1327,7 +1336,7 @@ unsafe extern "system" fn XMLView_OleObject_SetMoniker(
     dwWhichMoniker: DWORD,
     pmk: *mut IMoniker,
 ) -> HRESULT {
-    // FIXME("%p, %lx, %p.\n", iface, dwWhichMoniker, pmk);
+    FIXME!("%p, %lx, %p.\n", iface, dwWhichMoniker, pmk);
     E_NOTIMPL
 }
 unsafe extern "system" fn XMLView_OleObject_GetMoniker(
@@ -1336,7 +1345,7 @@ unsafe extern "system" fn XMLView_OleObject_GetMoniker(
     dwWhichMoniker: DWORD,
     ppmk: *mut *mut IMoniker,
 ) -> HRESULT {
-    // FIXME("%p, %lx, %lx, %p.\n", iface, dwAssign, dwWhichMoniker, ppmk);
+    FIXME!("%p, %lx, %lx, %p.\n", iface, dwAssign, dwWhichMoniker, ppmk);
     E_NOTIMPL
 }
 unsafe extern "system" fn XMLView_OleObject_InitFromData(
@@ -1345,7 +1354,7 @@ unsafe extern "system" fn XMLView_OleObject_InitFromData(
     fCreation: BOOL,
     dwReserved: DWORD,
 ) -> HRESULT {
-    // FIXME("%p, %p, %x, %lx.\n", iface, pDataObject, fCreation, dwReserved);
+    FIXME!("%p, %p, %x, %lx.\n", iface, pDataObject, fCreation, dwReserved);
     E_NOTIMPL
 }
 unsafe extern "system" fn XMLView_OleObject_GetClipboardData(
@@ -1353,7 +1362,7 @@ unsafe extern "system" fn XMLView_OleObject_GetClipboardData(
     dwReserved: DWORD,
     ppDataObject: *mut *mut IDataObject,
 ) -> HRESULT {
-    // FIXME("%p, %lx, %p.\n", iface, dwReserved, ppDataObject);
+    FIXME!("%p, %lx, %p.\n", iface, dwReserved, ppDataObject);
     E_NOTIMPL
 }
 unsafe extern "system" fn XMLView_OleObject_DoVerb(
@@ -1365,7 +1374,7 @@ unsafe extern "system" fn XMLView_OleObject_DoVerb(
     hwndParent: HWND,
     lprcPosRect: LPCRECT,
 ) -> HRESULT {
-    // FIXME("%p, %ld, %p, %p, %ld, %p, %p.\n", iface, iVerb, lpmsg, pActiveSite, lindex, hwndParent, lprcPosRect);
+    FIXME!("%p, %ld, %p, %p, %ld, %p, %p.\n", iface, iVerb, lpmsg, pActiveSite, lindex, hwndParent, lprcPosRect);
     E_NOTIMPL
 }
 
@@ -1375,23 +1384,8 @@ pub unsafe extern "system" fn XMLView_OleObject_EnumVerbs(
     ppEnumOleVerb: *mut *mut IEnumOLEVERB,
 ) -> HRESULT {
     let This: *mut XMLView = impl_from_IOleObject(iface);
-    if (*(*core::ptr::addr_of_mut!(__wine_dbch___default))).flags as i32
-        & (1i32 << __WINE_DBCL_FIXME)
-        != 0
-    {
-        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
-        let __dbcl: i32 = __WINE_DBCL_FIXME;
-        ros_dbg_log(
-            (__dbcl) as __wine_debug_class,
-            __dbch,
-            b"dll/win32/msxml3/xmlview.c\0".as_ptr() as *const i8,
-            b"XMLView_OleObject_EnumVerbs\0".as_ptr() as *const i8,
-            1293,
-            b"(%p)->{%p)\n\0".as_ptr() as *const i8,
-            This,
-            ppEnumOleVerb,
-        );
-    }
+    FIXME!("(%p)->{%p)
+", This, ppEnumOleVerb);
     return E_NOTIMPL;
 }
 
@@ -1420,7 +1414,7 @@ unsafe extern "system" fn XMLView_OleObject_GetUserType(
     dwFormOfType: DWORD,
     pszUserType: *mut LPOLESTR,
 ) -> HRESULT {
-    // FIXME("%p, %lx, %p.\n", iface, dwFormOfType, pszUserType);
+    FIXME!("%p, %lx, %p.\n", iface, dwFormOfType, pszUserType);
     E_NOTIMPL
 }
 unsafe extern "system" fn XMLView_OleObject_SetExtent(
@@ -1428,7 +1422,7 @@ unsafe extern "system" fn XMLView_OleObject_SetExtent(
     dwDrawAspect: DWORD,
     psizel: *mut SIZEL,
 ) -> HRESULT {
-    // FIXME("%p, %lx, %p.\n", iface, dwDrawAspect, psizel);
+    FIXME!("%p, %lx, %p.\n", iface, dwDrawAspect, psizel);
     E_NOTIMPL
 }
 unsafe extern "system" fn XMLView_OleObject_GetExtent(
@@ -1436,7 +1430,7 @@ unsafe extern "system" fn XMLView_OleObject_GetExtent(
     dwDrawAspect: DWORD,
     psizel: *mut SIZEL,
 ) -> HRESULT {
-    // FIXME("%p, %lx, %p.\n", iface, dwDrawAspect, psizel);
+    FIXME!("%p, %lx, %p.\n", iface, dwDrawAspect, psizel);
     E_NOTIMPL
 }
 
@@ -1453,7 +1447,7 @@ unsafe extern "system" fn XMLView_OleObject_Unadvise(
     iface: *mut IOleObject,
     dwConnection: DWORD,
 ) -> HRESULT {
-    // FIXME("%p, %ld.\n", iface, dwConnection);
+    FIXME!("%p, %ld.\n", iface, dwConnection);
     E_NOTIMPL
 }
 
@@ -1469,7 +1463,7 @@ unsafe extern "system" fn XMLView_OleObject_GetMiscStatus(
     dwAspect: DWORD,
     pdwStatus: *mut DWORD,
 ) -> HRESULT {
-    // FIXME("%p, %ld, %p.\n", iface, dwAspect, pdwStatus);
+    FIXME!("%p, %ld, %p.\n", iface, dwAspect, pdwStatus);
     E_NOTIMPL
 }
 
@@ -1526,7 +1520,7 @@ pub static XMLView_BindingVtbl: IBindingVtbl = IBindingVtbl {
     GetBindResult: Some(XMLView_Binding_GetBindResult),
 };
 
-/// xmlview.c:542 `static const IBindStatusCallbackVtbl XMLView_BindStatusCallbackVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// xmlview.c:552 `static const IBindStatusCallbackVtbl XMLView_BindStatusCallbackVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static XMLView_BindStatusCallbackVtbl: IBindStatusCallbackVtbl = IBindStatusCallbackVtbl {
     QueryInterface: Some(XMLView_BindStatusCallback_QueryInterface),
     AddRef: Some(XMLView_BindStatusCallback_AddRef),
@@ -1541,8 +1535,8 @@ pub static XMLView_BindStatusCallbackVtbl: IBindStatusCallbackVtbl = IBindStatus
     OnObjectAvailable: Some(XMLView_BindStatusCallback_OnObjectAvailable),
 };
 
-/// xmlview.c:794 `static const IMonikerVtbl XMLView_MonikerVtbl`  (slot order: com-sys/bindgen_i386.rs)
-pub static XMLView_MonikerVtbl: IMonikerVtbl = IMonikerVtbl {
+/// xmlview.c:804 `static const IMonikerVtbl XMLView_MonikerVtbl`  (slot order: com-sys/bindgen_i386.rs)
+pub static mut XMLView_MonikerVtbl: IMonikerVtbl = IMonikerVtbl {
     QueryInterface: Some(XMLView_Moniker_QueryInterface),
     AddRef: Some(XMLView_Moniker_AddRef),
     Release: Some(XMLView_Moniker_Release),
@@ -1568,7 +1562,7 @@ pub static XMLView_MonikerVtbl: IMonikerVtbl = IMonikerVtbl {
     IsSystemMoniker: Some(XMLView_Moniker_IsSystemMoniker),
 };
 
-/// xmlview.c:1064 `static const IPersistMonikerVtbl XMLView_PersistMonikerVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// xmlview.c:1068 `static const IPersistMonikerVtbl XMLView_PersistMonikerVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static XMLView_PersistMonikerVtbl: IPersistMonikerVtbl = IPersistMonikerVtbl {
     QueryInterface: Some(XMLView_PersistMoniker_QueryInterface),
     AddRef: Some(XMLView_PersistMoniker_AddRef),
@@ -1581,7 +1575,7 @@ pub static XMLView_PersistMonikerVtbl: IPersistMonikerVtbl = IPersistMonikerVtbl
     GetCurMoniker: Some(XMLView_PersistMoniker_GetCurMoniker),
 };
 
-/// xmlview.c:1139 `static const IPersistHistoryVtbl XMLView_PersistHistoryVtbl`  (slot order: rust:types_amd64.rs)
+/// xmlview.c:1143 `static const IPersistHistoryVtbl XMLView_PersistHistoryVtbl`  (slot order: rust:types_amd64.rs)
 pub static XMLView_PersistHistoryVtbl: IPersistHistoryVtbl = IPersistHistoryVtbl {
     QueryInterface: Some(XMLView_PersistHistory_QueryInterface),
     AddRef: Some(XMLView_PersistHistory_AddRef),
@@ -1593,7 +1587,7 @@ pub static XMLView_PersistHistoryVtbl: IPersistHistoryVtbl = IPersistHistoryVtbl
     GetPositionCookie: Some(XMLView_PersistHistory_GetPositionCookie),
 };
 
-/// xmlview.c:1190 `static const IOleCommandTargetVtbl XMLView_OleCommandTargetVtbl`  (slot order: rust:types_amd64.rs)
+/// xmlview.c:1194 `static const IOleCommandTargetVtbl XMLView_OleCommandTargetVtbl`  (slot order: rust:types_amd64.rs)
 pub static XMLView_OleCommandTargetVtbl: IOleCommandTargetVtbl = IOleCommandTargetVtbl {
     QueryInterface: Some(XMLView_OleCommandTarget_QueryInterface),
     AddRef: Some(XMLView_OleCommandTarget_AddRef),
@@ -1602,7 +1596,7 @@ pub static XMLView_OleCommandTargetVtbl: IOleCommandTargetVtbl = IOleCommandTarg
     Exec: Some(XMLView_OleCommandTarget_Exec),
 };
 
-/// xmlview.c:1377 `static const IOleObjectVtbl XMLView_OleObjectVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// xmlview.c:1381 `static const IOleObjectVtbl XMLView_OleObjectVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static XMLView_OleObjectVtbl: IOleObjectVtbl = IOleObjectVtbl {
     QueryInterface: Some(XMLView_OleObject_QueryInterface),
     AddRef: Some(XMLView_OleObject_AddRef),

@@ -15,6 +15,9 @@ HKU,".DEFAULT\Keyboard Layout\Toggle","Hotkey",0x00000000,"1"
 HKU,".DEFAULT\Keyboard Layout\Toggle","Language Hotkey",0x00000000,"1"
 HKU,".DEFAULT\Keyboard Layout\Toggle","Layout Hotkey",0x00000000,"2"
 
+; Alt+numpad hex input (upstream 26c126153f2)
+HKU,".DEFAULT\Control Panel\Input Method","EnableHexNumpad",0x00000000,"1"
+
 ; Cdrom class driver
 HKLM,"SYSTEM\CurrentControlSet\Services\Cdrom","Start",0x00010001,0x00000000
 

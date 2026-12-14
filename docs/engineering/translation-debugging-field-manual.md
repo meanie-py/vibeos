@@ -1010,6 +1010,13 @@ float pointers, float struct fields. Fixes:
 ### i386 symbol lookup and asm aliasing
 - **Three decoration schemes**: cdecl `_name`, stdcall `_name@N`, fastcall `@name@N`. A grep
   for the bare name finds nothing; try all four forms or use `qemu/sym2addr.sh`.
+- **`#[export_name = "\u{1}_f@8"]` vanishes from optimized builds.** LLVM's `\x01` prefix
+  (emit the name verbatim) is the obvious way to give an i386 stdcall export clang's exact
+  spelling, and it works at opt-level 0; from O1 rustc internalizes the definition and drops
+  it. framedyn's i386 link found none of its seven stdcall C++ exports. Keep Rust's own
+  decorated name and alias clang's onto it: `global_asm!(".globl \"X\"", ".set \"X\", _f@12")`
+  (rustconv `cpp_exports`, bebc1e927e4). `#[link_name = "\u{1}…"]` on an IMPORT is fine (an
+  undefined reference is never internalized). Guard: lint rule `export_name_prefix`, gated at zero.
 - **`extern "fastcall"` is i386-only** — cfg-split every fastcall block and every
   `#[no_mangle] extern "fastcall"` export (`@Name@N` is load-bearing for the cohab link); one
   private `_impl` + two thin cfg'd wrappers avoids duplicating bodies.
@@ -1626,6 +1633,9 @@ One of the two "declarations" need not be an `extern` block: a `use ntkrnl_sys::
 ### A kernel object initialized in a `MaybeUninit`, then moved out with `assume_init()`
 **Symptom:** 0x109 (or a garbage-thread unwait) the first time an event is SIGNALED, not waited on. The waitdep check names a user-mode-looking "thread" and `[KX-UNWAIT]` shows the event's wait list pointing at a self-linked entry a few bytes away. **Cause:** `KeInitializeEvent(Event.as_mut_ptr(), ..); let Event = Event.assume_init();` copies the object. An initialized KEVENT's empty wait list points at ITSELF (as do list heads, KTIMER, KMUTANT, KSEMAPHORE, ERESOURCE); the copy's list still points at the old slot, so it looks non-empty and `KeSetEvent` unwaits whatever bytes are there. `IoShutdownSystem` did this (mountmgr's completion bugchecked at the end of every install); pcix's capabilities query had the same code and never fired (optimizer-dependent). The move also hides in a constructor: `fn new_request() -> Req { let mut r = ..; KeInitializeEvent(&mut r.done, ..); r }` (NtCancelIoFileEx: 0x109 on i386, 0xA on amd64). **Fix:** declare the object (`let mut E: KEVENT = zeroed();`), initialize in place at its final address, pass `&mut E` from then on. Guard: lint rule `init_then_move` (`tools/vibeos-lint/src/rules/init_then_move.rs`) gates both shapes.
 
+### A C enum read from caller-supplied memory, typed as a Rust enum: rustc deletes the `default:`
+**Symptom:** a handle API's invalid-handle path never runs; a garbage handle is treated as one of the valid kinds (closes or frees whatever its fields point at) instead of failing with ERROR_INVALID_HANDLE. Seen statically as an `unreachable pattern` on the `_ =>` arm. **Cause:** kernel32's `FindClose` switches on `FindDataHandle->Type`, read from the caller's handle, and C's `default:` catches garbage. The translation declared `_FIND_DATA_TYPE` a fieldless `#[repr(C)] enum` (`FindFile = 1, FindStream = 2`); loading any other value into it is undefined behaviour, so rustc treats the match as exhaustive and drops `_`. The same applies to the `Type != FindFile` handle checks in FindNextFileW/FindNextStreamW. **Fix:** a C enum whose value comes from memory Rust does not control (a handle, a file, a packet, a caller's struct) is the C type, `int`, with the enumerators as consts (`pub type FIND_DATA_TYPE = c_int; pub const FindFile: FIND_DATA_TYPE = 1;`); same layout, and the `default:` survives. A Rust enum is right only for values Rust itself writes. conutils had the same shape with a GUARD instead of an arm: `ConStreamInit`/`ConStreamSetMode` take `Mode` from C console apps and validated it with `(Mode as i32) > UTF8Text as i32`, which rustc proves false for the enum and deletes. A single-variant placeholder enum on an export is the extreme case (vf-rust's `VF_FAILURE_CLASS`: every value but 0 a C driver passes is UB). **Witness:** `scan_bind_all_matches` reports the `_` arm as unreachable (2026-12-13); a deleted comparison leaves no warning. **Guard:** lint rule `foreign_enum` reports a fieldless enum that is an `extern fn` definition's parameter, an import's result or out-pointer, a `#[repr(C)]` field, or a transmute/pointer-cast target (baseline-ratcheted; the baselined rest are Rust-produced values whose enums include 0, so zeroed allocations are valid too).
+
 ### `return &p->field` over a NULL `p`: C does arithmetic, Rust has UB, LLVM deletes the NULL exits
 **Symptom:** access violation at address 0 inside an inlined list walk whose C source checks for NULL (riched20 i386, `editor_ensure_visible+0x23`, every test process at WM_SETTEXT); the disassembly loop (`mov 0x4(%edi),%edi; cmpl $0x5,(%edi); jne`) has no NULL test. **Cause:** `row_from_cursor` is `item = ME_FindItemBack(..); return &item->member.row;`. In C, NULL is fine (a near-NULL pointer the caller dereferences only once rows exist); Rust `addr_of_mut!((*item).member.row)` on NULL is UB, so LLVM takes `item` as non-null and the inlined `ME_FindItemBack`'s `while (di != NULL)` exit is deleted. **Fix:** `if item.is_null() { return null_mut(); }` before forming the place — same rule as the null-place `offsetof` spelling under `CONTAINING_RECORD`: a field projection is never "just an address" in Rust. Guard: lint rule `place_over_nullable` (`rules/place_over_nullable.rs`) gates `p = f(..); return place-of((*p).f)`; allocators/constructors skipped (the C writes through those unchecked too).
 
@@ -1831,6 +1841,41 @@ left, 0 applied).
   (`--expand-goto-macros`, with C's `#x` stringizing: imm32 `CHECK_IME_FN`, opengl32
   `DRV_LOAD`), and `port macros` never ports one. A TU that already has output keeps its banked
   question, so cmd/imm32/opengl32/mmc_new re-buys still see the macro and need the hand port.
+
+### A ported macro computes in its argument's narrow type: C's integer promotion is lost
+**Symptom:** a macro's every expansion fails with `cannot multiply u8 by c_int` / E0308
+(mcicda's `FRAME_OF_ADDR(a) ((a)[1] * CDFRAMES_PERMIN + ...)` over a `UCHAR[4]`: 140 of
+148 errors), or, worse, nothing fails: `u8 * u8`, `b << 8` on a byte and `(u16)a - (u16)b < 0`
+compile in Rust, compute in 8/16 bits and wrap (overflow-checks are off), where C promotes
+every operand narrower than `int` and then converts mixed operands to one common type
+(`-1 < 1u` is false).
+**Cause:** a `macro_rules!` parameter is an untyped `$x:expr`, so the port cannot spell the
+promotion with `as`: the operand's type is each CALLER's. The model was told to widen and
+could not know to what; sdk_macros.py's typed `_emit` promotes only operands whose C type the
+expansion names.
+**Fix (mechanized):** both lowerings end in `c_promotion.py`, which rewrites every operator
+with a parameter-derived, narrow-cast or already-converted operand into win32macros-rust
+`c_arith` (`c_mul(a, b)` is C's `a * b` for whatever types arrive; wrapping, `bool`
+comparisons). It runs at render, so a banked reply gets it on replay for $0, and
+`rustconv port macros-rerender [crate..]` applies it to blocks already in the tree. Pinned
+against the host C compiler in `c_arith.rs`'s tests and `tests/test_c_promotion.py`.
+- **Not in `const` context**: trait methods are not const on stable (E0015). A macro used in a
+  `const`/`static` initializer is hand-ported above the block with the promotion spelled out
+  (`as c_int` per operand), as mcicda's FRAME_OF_* and atapi's NUM_TO_BITMAP were.
+- **A C-typed result lands where Rust wants one type**: the rewrite adds C's implicit
+  conversion (`as _` on an assignment, typed `let`, call argument or struct field; `as usize`
+  on an index), restores a whole-body C cast the port dropped as redundant (jscript's GET_ARG
+  `(WORD)(..)`), spells a literal operand in C's type (`0x7fi32`: left unsuffixed, integer
+  fallback also turned the CALLER's `== 0` into `u32 == i32`), and gives both arms of a
+  ternary port one type by wrapping the `if` in `c_promote(..)` (crypt32's GET_LEN_BYTES
+  `{ 1 } else { c_add(..) }`: without it rustc checks the literal arm against the CALLER's
+  `BYTE` and reports E0308 inside the macro, where no call-site cast reaches). A caller that
+  stores the result in a narrower variable then gets E0308 at the CALL site, which
+  `crate-repair`'s `truncating_numeric_cast` fixes with the `as` C applied silently (ucx01000,
+  eventvwr, rapps, crypt32, wintrust in the 2026-12-12 sweep).
+- **Not covered:** a typed operand of a call or local the model wrote (`foo(x) + 1` with a
+  `u8` return), and a `!` that may be C's `!` (rewritten as `~` only where the C body has `~`
+  and no `!`).
 
 ### A UNICODE module inherits the ANSI TCHAR family from the `-sys` glob
 **Symptom:** every `LPTSTR`/`LPCTSTR`/`TCHAR` in a `set_module_type(<m> win32dll UNICODE)`
@@ -3011,7 +3056,7 @@ Check the CASE of the first component first. The registry root is inserted into 
 **Upstream cause: an incomplete bindgen island `[§9.112]`.** A constant missing from the island is exactly the one a dispatcher matches on; completeness is a correctness property. Prophylactic: allowlist the header that *owns* any constant a `switch` dispatches on and run `python -m rustconv.profile_derive <module> --emit report`. Constants living only in a *secondary* `-sys` island need an explicit `use` (rtl8139's `CmResourceTypePort` is in `hal_bindgen_*.rs`); allowlisting the header does nothing. **A partial allowlist is the same bug:** msvcrt-sys carried 13 of errno.h's 39 codes and 9 of `msvcrt_set_errno`'s 18 targets were missing, including `EDEADLK` (36 in msvcrt, **35 in glibc**) and `ENOTEMPTY` (41 vs 39). Allowlist a header's whole family, not this wave's names.
 
 How a name goes missing (each ends in a binding):
-- **A C case label that ORs constants is ONE value; as a Rust pattern it is TWO.** treeview.c `case TVGN_CARET|TVSI_NOSINGLEEXPAND:` means 0x8009; translated verbatim it is an or-pattern matching 0x0009 or 0x8000. Fix: a guard `x if x == TVGN_CARET | TVSI_NOSINGLEEXPAND =>`. Gated by lint rule `case_bitor_pattern` and rustconv body checks (refused at translation). **Mirror:** C's `case (A | B):` is ONE value; the model keeps the parentheses and `|` is alternation (wined3d GLSL `sincos` `(WRITEMASK_0 | WRITEMASK_1)` meaning `.xy`; rustc flagged it only because earlier arms made it unreachable). `port integrate` (`_or_case_values`) turns a parenthesised label into a value guard.
+- **A C case label that ORs constants is ONE value; as a Rust pattern it is TWO.** treeview.c `case TVGN_CARET|TVSI_NOSINGLEEXPAND:` means 0x8009; translated verbatim it is an or-pattern matching 0x0009 or 0x8000. Fix: a guard `x if x == TVGN_CARET | TVSI_NOSINGLEEXPAND =>`. Gated by lint rule `case_bitor_pattern` and rustconv body checks (refused at translation). **Mirror:** C's `case (A | B):` is ONE value; the model keeps the parentheses and `|` is alternation (wined3d GLSL `sincos` `(WRITEMASK_0 | WRITEMASK_1)` meaning `.xy`; rustc flagged it only because earlier arms made it unreachable). `port integrate` (`_or_case_values`) turns a parenthesised label into a value guard. uxtheme's `draw_diag_edge` shipped 17 of them across two switches (`(BF_RIGHT | BF_LEFT)` = 4 or 1, not 5): diagonal edges with combined flags fell to `_ => {}` and drew no endpoints or fill. rustc warned only on the 14 alternatives that repeated an earlier arm, under a crate-wide allow, and `case_bitor_pattern`'s C-label cross-check read only unparenthesized arms (`A | B =>`), so it missed every one. It now also reports any arm alternative that is a bare parenthesized `|`-group, by shape alone (Rust never needs those parentheses). Fix: `const RIGHT_LEFT: UINT = BF_RIGHT | BF_LEFT;` and match the name. Found by `scan_bind_all_matches` (2026-12-13).
 - **An EMPTY catch-all inside a goto-elimination loop is an infinite spin.** C `switch`es with no `default:` become `'work: loop { match .. }` with `goto Exit`/`break` as `break 'work`; a `_ => {}` arm reaches the END of the loop body and re-matches the UNCHANGED scrutinee. classpnp `ClasspAccessAlignmentProperty` shipped this (arm64 emitted a literal `b .`: silent hang, no bugcheck, no serial). **Whenever the C switch has no `default:`, the Rust catch-all must be `_ => { break 'label; }`.** `scan_ud2`'s successor (lint rule `ud2`, tools/vibeos-lint/src/binary/ud2.rs) catches it post-link on arm64; a source scanner cannot (other arches merge the block). It stayed hidden because classpnp.sys is not in arm64's default target set.
 - **An enumerator exposed only as a prefixed name** (pciidex `BusQueryDeviceID =>` vs island `BUS_QUERY_ID_TYPE_BusQueryDeviceID` answered every PnP ID query with the device ID); `port resolve` now aliases bare enumerator names a pattern uses. **A C ENUM MEMBER is the likeliest to slip past:** bindgen prefixes each member with the enum's name, so fmifs `CALLBACKCOMMAND { PROGRESS, …, DONE }` is `CALLBACKCOMMAND_PROGRESS`/`_DONE` and shell32 `dialogs/drive.cpp`'s format callback was written against the bare spellings: `PROGRESS =>` as the FIRST arm ran for every command including `DONE` (reading a `PBOOLEAN` through a `PDWORD`; no completion box, no label, `Result` never set, every format `SHFMT_ERROR`). Only the later or-pattern arm failed, with E0408 ("variable is not bound in all patterns"), which reads as a syntax complaint. **Do not repair by transcribing ordinals from C declaration order** (`DONE` is 11, `DONEWITHSTRUCTURE` 1); take names from the island.
 - **A constant whose macro body is an EXPRESSION may not reach the island:** commctrl.h:137 `#define NM_CUSTOMDRAW (NM_FIRST-12)`; bindgen emitted `NM_FIRST` and not `NM_CUSTOMDRAW`, so desk's `NM_CUSTOMDRAW =>` bound every notification and seven arms below were dead. The header WAS allowlisted: allowlisting is necessary, not sufficient. `profile_derive` warns `SWITCH_CONST_EXPRESSION: <name> is a macro EXPRESSION; bindgen may not fold it`: treat it as a TODO with a verification step (grep the generated island for every flagged name). Define a missing one in the prelude **from the header's own macro** (`NM_FIRST.wrapping_sub(12)`), not as a pasted `0xFFFFFFF4`.
@@ -3419,6 +3464,23 @@ c2rust-transpile)` shows `libLLVM-14.so.1` vs our clang 19.1.7) is not needed fo
 ## Dropped, degraded & silently-rewritten translation output
 
 The model does not only get things wrong — it omits them. Every entry here compiles.
+
+### A Rust format string in a wine debug macro prints braces and misreads every later argument
+
+**Symptom.** A trace line reads `iface {:p}, index {}.` literally, or prints garbage /
+faults in `vsnprintf` once a `%s` downstream picks up the wrong vararg. 42 sites were
+restored across ~30 crates (msxml3, dwrite, bcrypt, scrrun, evr, msi, d3dcompiler, ...).
+
+**Cause.** `__wine_dprintf!` hands its literal to the C printf with a NUL appended; the
+model wrote Rust's `{:p}`/`{}`/`{:#x}` where the C has `%p`/`%d`/`%#lx`. The arguments are
+still passed as varargs, so nothing fails to compile. Crates whose own TRACE is
+Rust-format-backed (ole32, oleaut32, explorer, win32k) are correct with `{}` — the class
+is only the printf-backed path.
+
+**Fix.** Restore the C twin's format verbatim (and its macro: msi's MsiBeginTransactionW is
+a `FIXME`, not a `TRACE`). The literal arm of `__wine_dprintf!` now carries
+`const _: () = ::core::assert!(!__fmt_is_rust_style($fmt), ..)` (one guard, landed by
+iedlls in 364 and by this lane in parallel), so the class is a compile error. It must be a `const _` ITEM — see "`cargo check` skips inline `const {}` blocks".
 
 ### A dropped call made a whole boot screen dead code (and a ULONG row step hid behind it)
 **Symptom:** no boot logo or progress bar on any arch; the bitmaps, `DisplayBootBitmap` and the
@@ -6418,6 +6480,26 @@ island grew a name a local shim already had** (two items under one name via two 
 
 A whole family of bugs where the *verification* is wrong, so the code looks correct. These cost
 more than ordinary bugs because their output is trusted.
+
+### `cargo check` skips inline `const {}` blocks: a compile-time guard that only fires at link
+
+**Symptom.** A `const { assert!(..) }` guard passes `cargo check` on every crate, and the
+same crate fails E0080 hours later inside the cell link (`reactos-link` panics, "isolated
+compiler failed"). Seen with the wine-debug-format guard: evr's `{:p}` passed an i386
+check sweep of every changed crate and broke the arm64 build.
+
+**Cause.** An inline const block in a non-generic fn is evaluated during codegen
+(mono-item collection), which `cargo check` never runs. A `const _: () = ..;` item is
+evaluated during analysis, so check sees it. Reproduced in a 6-line scratch crate: inline
+block — check clean, build E0080; item — both E0080.
+
+**Same family:** an `[T; 0]` incomplete-array index is a build-time `unconditional_panic`
+check never runs either (bindgen section). Any error that needs codegen is invisible to check.
+
+**Fix.** Write compile-time guards in macros as `const _: () = ::core::assert!(..);`
+(`::core::` because crate preludes shadow `assert!` with a one-argument C ASSERT). And a
+sweep that claims "checks clean" for a guard proves nothing until the guard is known to
+fire under check — prove it on one known-bad site first.
 
 ### A before/after payload's C half silently ran the Rust: two media entries for one path
 **Symptom:** shlwapi's Wine suite gave identical results for the Rust and for the "pre-flip C"

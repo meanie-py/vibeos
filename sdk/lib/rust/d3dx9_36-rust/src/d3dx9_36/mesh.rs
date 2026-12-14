@@ -13501,22 +13501,27 @@ pub unsafe extern "system" fn D3DXComputeTangentFrameEx(mesh: *mut ID3DXMesh, te
     }
 
     if u_partial_out_semantic != D3DX_DEFAULT {
+        FIXME!("tangent vectors computation is not supported\n");
         return E_NOTIMPL;
     }
 
     if v_partial_out_semantic != D3DX_DEFAULT {
+        FIXME!("binormal vectors computation is not supported\n");
         return E_NOTIMPL;
     }
 
     if (options & !(D3DXTANGENT_GENERATE_IN_PLACE | D3DXTANGENT_CALCULATE_NORMALS | D3DXTANGENT_WEIGHT_EQUAL | D3DXTANGENT_WEIGHT_BY_AREA)) != 0 {
+        FIXME!("Unsupported options %#lx.\n", options);
         return E_NOTIMPL;
     }
 
     if (options & D3DXTANGENT_CALCULATE_NORMALS) == 0 {
+        FIXME!("only normals computation is supported\n");
         return E_NOTIMPL;
     }
 
     if (options & D3DXTANGENT_GENERATE_IN_PLACE) == 0 || !mesh_out.is_null() || !vertex_mapping.is_null() {
+        FIXME!("only D3DXTANGENT_GENERATE_IN_PLACE is supported\n");
         return E_NOTIMPL;
     }
 

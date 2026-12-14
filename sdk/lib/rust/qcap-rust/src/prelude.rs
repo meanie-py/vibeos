@@ -507,11 +507,11 @@ pub use crate::{FCC, ICCompressEnd, ICCompressGetFormat, ICCompressGetFormatSize
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/qcap/avimux.c:28: #define ALIGN(x) ((x+1)/2*2) // gen:90dfde945162
+// dll/directx/wine/qcap/avimux.c:28: #define ALIGN(x) ((x+1)/2*2) // gen:9ed6e58a74ee
 #[allow(unused_macros)]
 macro_rules! ALIGN {
     ($x:expr $(,)?) => {
-        (($x + 1) / 2 * 2)
+        (::win32macros_rust::c_arith::c_mul(::win32macros_rust::c_arith::c_div((::win32macros_rust::c_arith::c_add($x, 1i32)), 2i32), 2i32))
     };
 }
 #[allow(unused_imports)]

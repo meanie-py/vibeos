@@ -1036,7 +1036,7 @@ fn sha_hex(parts: &[&[u8]]) -> String {
 
 /// A member's standalone feature resolution, as `cargo tree` prints it (resolver 2
 /// resolves features per selection, so `-p` alone is what the crate gets on its own).
-fn resolve_features(ws: &Path, base: &Path, root: &Path, name: &str, triple: &str) -> Value {
+pub(crate) fn resolve_features(ws: &Path, base: &Path, root: &Path, name: &str, triple: &str) -> Value {
     TREE_RUNS.fetch_add(1, Ordering::Relaxed);
     let out = cargo_cmd(ws, base)
         .args([
@@ -1091,7 +1091,7 @@ fn feature_sets(tree: &Value) -> Option<BTreeMap<String, BTreeSet<String>>> {
 /// features: within a group cargo's unification is then a no-op and each member's result
 /// is its standalone result, which is what its key describes. A member whose resolution
 /// failed runs alone.
-fn feature_groups(misses: &[usize], trees: &[Value]) -> Vec<Vec<usize>> {
+pub(crate) fn feature_groups(misses: &[usize], trees: &[Value]) -> Vec<Vec<usize>> {
     let mut groups: Vec<(Vec<usize>, BTreeMap<String, BTreeSet<String>>)> = Vec::new();
     for &j in misses {
         let Some(mine) = feature_sets(&trees[j]) else {

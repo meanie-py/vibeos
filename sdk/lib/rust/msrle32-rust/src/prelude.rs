@@ -95,7 +95,7 @@ pub const ICTYPE_VIDEO: DWORD = 0x6364_6976;
 pub const cktypeDIBbits: WORD = 0x6264;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! MAKEAVICKID { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((((((if (((($p1 & 0x0f) > 9) as c_int)) as isize != 0 { ((($p1 & 0x0f) - 10) + 65) } else { (($p1 & 0x0f) + 48) })) as BYTE)) as c_int) << 8) | (((((if ((((($p1 & 0xf0) >> 4) > 9) as c_int)) as isize != 0 { (((($p1 & 0xf0) >> 4) - 10) + 65) } else { ((($p1 & 0xf0) >> 4) + 48) })) as BYTE)) as c_int))) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG) }; } // gen:4e8a314df0f7
+#[macro_export] macro_rules! MAKEAVICKID { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((((((if (((::win32macros_rust::c_arith::c_gt((::win32macros_rust::c_arith::c_and($p1, 0x0fi32)), 9i32)) as c_int)) as isize != 0 { (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_sub((::win32macros_rust::c_arith::c_and($p1, 0x0fi32)), 10i32)), 65i32)) } else { (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_and($p1, 0x0fi32)), 48i32)) })) as BYTE)) as c_int) << 8) | (((((if (((::win32macros_rust::c_arith::c_gt((::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and($p1, 0xf0i32)), 4i32)), 9i32)) as c_int)) as isize != 0 { (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_sub((::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and($p1, 0xf0i32)), 4i32)), 10i32)), 65i32)) } else { (::win32macros_rust::c_arith::c_add((::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and($p1, 0xf0i32)), 4i32)), 48i32)) })) as BYTE)) as c_int))) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG) }; } // gen:4e48f55277b0
 #[macro_export] macro_rules! StreamFromFOURCC { ($p0:expr $(,)?) => { (((((if ((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD_PTR) & 0xff)) as BYTE) >= 65) as c_int)) as isize != 0 { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD_PTR) & 0xff)) as BYTE)) as c_int) + 10) - 65) } else { ((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD_PTR) & 0xff)) as BYTE)) as c_int) - 48) }) << 4) + (if (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD_PTR) >> 8) & 0xff)) as BYTE) >= 65) as c_int)) as isize != 0 { ((((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD_PTR) >> 8) & 0xff)) as BYTE)) as c_int) + 10) - 65) } else { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD_PTR) >> 8) & 0xff)) as BYTE)) as c_int) - 48) }))) as WORD) }; } // gen:d73d27fd5210
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 #[macro_export] macro_rules! mmioFOURCC { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { ((((((($p0) as BYTE)) as DWORD) | ((((($p1) as BYTE)) as DWORD) << 8)) | ((((($p2) as BYTE)) as DWORD) << 16)) | ((((($p3) as BYTE)) as DWORD) << 24)) }; } // gen:1c4ece2a2146
@@ -121,11 +121,11 @@ macro_rules! WIDTHBYTES {
 }
 #[allow(unused_imports)]
 pub(crate) use WIDTHBYTES;
-// dll/win32/msrle32/msrle32.c:37: #define compare_fourcc(fcc1, fcc2) (((fcc1)^(fcc2))&~0x20202020) // gen:a02e1d46266c
+// dll/win32/msrle32/msrle32.c:37: #define compare_fourcc(fcc1, fcc2) (((fcc1)^(fcc2))&~0x20202020) // gen:003d4f4d5fb6
 #[allow(unused_macros)]
 macro_rules! compare_fourcc {
     ($fcc1:expr, $fcc2:expr $(,)?) => {
-        ((($fcc1) ^ ($fcc2)) & !0x20202020)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_xor(($fcc1), ($fcc2))), !0x20202020i32))
     };
 }
 #[allow(unused_imports)]

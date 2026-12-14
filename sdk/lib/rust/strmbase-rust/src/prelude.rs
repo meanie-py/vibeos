@@ -412,11 +412,11 @@ pub use crate::{IsEqualIID};
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// sdk/lib/strmbase/qualitycontrol.c:125: #define DO_RUNNING_AVG(avg, val, size) (((val) + ((size)-1) * (avg)) / (size)) // gen:3b428e091968
+// sdk/lib/strmbase/qualitycontrol.c:125: #define DO_RUNNING_AVG(avg, val, size) (((val) + ((size)-1) * (avg)) / (size)) // gen:452cc6ddc680
 #[allow(unused_macros)]
 macro_rules! DO_RUNNING_AVG {
     ($avg:expr, $val:expr, $size:expr $(,)?) => {
-        ((($val) + (($size) - 1) * ($avg)) / ($size))
+        (::win32macros_rust::c_arith::c_div((::win32macros_rust::c_arith::c_add(($val), ::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_sub(($size), 1i32)), ($avg)))), ($size)))
     };
 }
 #[allow(unused_imports)]

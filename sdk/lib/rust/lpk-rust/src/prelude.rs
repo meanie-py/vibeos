@@ -200,11 +200,11 @@ pub const USP_E_SCRIPT_NOT_IN_FONT: HRESULT = (((((((1) as c_uint) << 31) | (((4
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/lpk/bidi.c:51: #define odd(x) ((x) & 1) // gen:0ee0bd3e7874
+// dll/win32/lpk/bidi.c:51: #define odd(x) ((x) & 1) // gen:d0e598c5fde3
 #[allow(unused_macros)]
 macro_rules! odd {
     ($x:expr $(,)?) => {
-        (($x) & 1)
+        (::win32macros_rust::c_arith::c_and(($x), 1i32))
     };
 }
 #[allow(unused_imports)]

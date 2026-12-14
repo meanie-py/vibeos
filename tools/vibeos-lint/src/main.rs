@@ -131,6 +131,23 @@ fn run() -> Result<(), String> {
                 eprintln!("fixed {} file(s); refused {}", fixed.len(), refused.len());
                 return if refused.is_empty() { Ok(()) } else { Err("some files were refused".into()) };
             }
+            "--fix-const-assert" => {
+                // Lift inline `const { assert!(..) };` guards that name no generic to
+                // `const _: () = ..;` items, which `cargo check` evaluates. FILEs, or all of
+                // sdk/lib/rust.
+                let files: Vec<std::path::PathBuf> = args.by_ref().map(Into::into).collect();
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                let (fixed, left) =
+                    vibeos_lint::rules::unchecked_const_assert::fix_files(&root, &files)?;
+                for line in &fixed {
+                    println!("{line}");
+                }
+                eprintln!(
+                    "fixed {} file(s); {left} site(s) left that need a hand (generic, macro, value)",
+                    fixed.len()
+                );
+                return Ok(());
+            }
             "--help" | "-h" => {
                 println!("vibeos-lint [--root REPO] [--path SOURCE] (--rules a,b | --all-ported | --list-rules)");
                 println!("vibeos-lint --root REPO --diff-check RANGE [--patch-tree TREE]   (the integrator's content check, JSON)");
@@ -138,6 +155,7 @@ fn run() -> Result<(), String> {
                 println!("vibeos-lint --list-binary-rules");
                 println!("vibeos-lint --root REPO --fix-cc-mismatch   (move mismatching decls to their definition's convention)");
                 println!("vibeos-lint --root REPO --fix-silent-unimplemented [FILE]...   (silent UNIMPLEMENTED preludes -> generator form)");
+                println!("vibeos-lint --root REPO --fix-const-assert [FILE]...   (inline const asserts -> checked `const _` items)");
                 return Ok(());
             }
             _ => return Err(format!("unknown argument: {arg}")),

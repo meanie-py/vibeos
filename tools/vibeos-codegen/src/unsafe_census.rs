@@ -141,6 +141,11 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         _ => return Err("usage: tools/codegen unsafe-census [--json]".into()),
     };
     let rust = root.join("sdk/lib/rust");
+    let names = scope(&rust)?;
+    report(&rust, names, json)
+}
+
+pub(crate) fn scope(rust: &Path) -> Result<BTreeSet<String>, String> {
     let manifest = fs::read_to_string(rust.join("kernel-rust/Cargo.toml"))
         .map_err(|e| e.to_string())?
         .parse::<toml::Table>()
@@ -162,13 +167,17 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
             names.insert(dep);
         }
     }
+    Ok(names.into_iter().map(str::to_owned).collect())
+}
+
+fn report(rust: &Path, names: BTreeSet<String>, json: bool) -> Result<u8, String> {
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_rust::LANGUAGE.into())
         .map_err(|e| e.to_string())?;
     let mut modules = BTreeMap::new();
     let mut errors = BTreeSet::new();
-    for name in names {
+    for name in &names {
         scan(
             &mut parser,
             &rust.join(name).join("src"),
