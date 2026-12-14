@@ -7,9 +7,9 @@
   tooling. Found by fex. The shape:
   `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` → `MiRosUnmapViewOfSection` →
   `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)` faults as a process exits.
-  - **Rate and catch status, per control-plane:** 0x1E and 0x19 (the 0x19 is in the
-    `MmDeleteRmap` neighbourhood), 2 in ~13 boots, and neither `SPECIALPOOL=MRGN` nor
-    `SPECIALPOOL=*` caught it.
+  - **Rate and catch status, from fex's report to control-plane:** 0x1E and 0x19 (the 0x19 is
+    in the `MmDeleteRmap` neighbourhood), 2 in ~13 boots, and neither `SPECIALPOOL=MRGN` nor
+    `SPECIALPOOL=*` caught it. fex is updating the roadmap entry to match.
   - **fex's roadmap entry** (on `wow64-syswow64-exes` @ `35eb6f921fa`, not yet on master when
     this was written) still says 1 in 9 boots with only 0x1E. Its first hit was
     `/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`.
@@ -27,8 +27,21 @@
     `--smp 4`, `SPECIALPOOL=Irp IRPTRACE=1`, media `e89220fcd5b`) ran 27 boots, all ok
     (amd64 13, arm64 14). Those were plain smoke boots without appstorm32, so they do not
     exercise the repro. A null result is not evidence against the bug.
-- **SMP soak (in progress):** amd64/arm64 at `--smp 4`, plus the amd64-bios `--smp 2`
-  re-judgement below. Next is farm-report, then the top cluster.
+- **SMP soak: PARKED 2026-12-14 for the fleet's week-long pause; relaunch Friday.** It never
+  ran overnight. The fresh worktree's cold i386 build hit the 3h `VIBEOS_BUILD_TIMEOUT`, and
+  amd64 can't stage WoW64 without `build-i386`. Then control-plane stopped it so the integrator
+  had the host. Friday's recipe, worktree `vibeos-smp-soak` (branch `smp-soak`):
+  1. `git merge origin/master`.
+  2. Build in order, i386 first (amd64 media copies SysWOW64 from it):
+     `VIBEOS_BUILD_TIMEOUT=21600 ./vibeos-cli build --arch i386`, then amd64, then arm64.
+     The i386 build is cold-ish, so it needs more than 3h.
+  3. Farms, side by side:
+     - `farm --arches amd64,arm64 --smp 4 --minutes 600 --tripwire "SPECIALPOOL=Irp IRPTRACE=1"`;
+     - `farm --arches amd64-bios --smp 2 --minutes 600 --tripwire "IRPTRACE=1"` (the
+       re-judgement below);
+     - **plus the MM-teardown repro above**: amd64 `--smp 2` with the vdmprobe + appstorm32
+       payloads. First a base rate with no tripwire, then armed.
+  4. Then farm-report, and fix the top cluster.
 
 ## RESUME HERE (2026-12-12)
 
