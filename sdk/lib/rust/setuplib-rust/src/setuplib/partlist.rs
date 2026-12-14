@@ -1701,6 +1701,10 @@ unsafe extern "C" fn AddDiskToList(
         return;
     }
 
+    if !DiskOnDestinationBus(FileHandle, DiskNumber) {
+        return;
+    }
+
     Status = NtDeviceIoControlFile(
         FileHandle,
         core::ptr::null_mut(),
@@ -3459,6 +3463,7 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
             PartitionInfo = &mut (*{ let flex: *mut [_; 1] = core::ptr::addr_of_mut!((*(*DiskEntry).LayoutBuffer).PartitionEntry); core::ptr::addr_of_mut!((*flex)[0]) }.add((*PartEntry).PartitionIndex as usize));
             (*PartEntry).PartitionNumber = (*PartitionInfo).PartitionNumber;
             InitPartitionDeviceName(PartEntry);
+            WaitPartitionDevice(PartEntry);
         }
         (*PartEntry).New = (FALSE) as u8;
 
@@ -3477,6 +3482,7 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
             PartitionInfo = &mut (*{ let flex: *mut [_; 1] = core::ptr::addr_of_mut!((*(*DiskEntry).LayoutBuffer).PartitionEntry); core::ptr::addr_of_mut!((*flex)[0]) }.add((*PartEntry).PartitionIndex as usize));
             (*PartEntry).PartitionNumber = (*PartitionInfo).PartitionNumber;
             InitPartitionDeviceName(PartEntry);
+            WaitPartitionDevice(PartEntry);
         }
         (*PartEntry).New = (FALSE) as u8;
 
@@ -3488,6 +3494,127 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
 
     return Status;
 }
+/// Unattended `DestinationDiskBus` (not in the C): the storage bus the install disk must sit
+/// on. While set, `AddDiskToList` leaves every other disk out of the list, so nothing in setup
+/// (the partition page, AutoPartition's fallback, the system-partition search, the boot-code
+/// writer) can reach a disk on another bus. The bench board netboots from a GRUB chain on its
+/// NVMe, which is BIOS disk 80h and NT disk 0: installing by disk number would wipe it.
+/// `u32::MAX` = no filter.
+pub static DESTINATION_DISK_BUS: core::sync::atomic::AtomicU32 =
+    core::sync::atomic::AtomicU32::new(u32::MAX);
+
+/// BusTypeNvme; the island's ntddstor.h predates it.
+const BUS_TYPE_NVME: u32 = 17;
+const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
+
+/// `usb`, `nvme`, `sata`, `ata`, `scsi` (any case) to a STORAGE_BUS_TYPE.
+pub unsafe fn ParseDiskBus(Value: PCWSTR) -> Option<u32> {
+    let mut name = [0u8; 8];
+    let mut i = 0;
+    while *Value.add(i) != 0 {
+        if i == name.len() {
+            return None;
+        }
+        name[i] = (*Value.add(i) as u8).to_ascii_lowercase();
+        i += 1;
+    }
+    Some(match &name[..i] {
+        b"usb" => _STORAGE_BUS_TYPE_BusTypeUsb as u32,
+        b"nvme" => BUS_TYPE_NVME,
+        b"sata" => _STORAGE_BUS_TYPE_BusTypeSata as u32,
+        b"ata" => _STORAGE_BUS_TYPE_BusTypeAta as u32,
+        b"scsi" => _STORAGE_BUS_TYPE_BusTypeScsi as u32,
+        _ => return None,
+    })
+}
+
+/// Whether `DESTINATION_DISK_BUS` lets this disk into the list. A disk whose bus cannot be
+/// read is left out: the filter exists to keep setup off the wrong disk.
+unsafe fn DiskOnDestinationBus(FileHandle: HANDLE, DiskNumber: ULONG) -> bool {
+    let want = DESTINATION_DISK_BUS.load(core::sync::atomic::Ordering::Relaxed);
+    if want == u32::MAX {
+        return true;
+    }
+    let mut Query: STORAGE_PROPERTY_QUERY = core::mem::zeroed();
+    Query.PropertyId = _STORAGE_PROPERTY_ID_StorageDeviceProperty;
+    Query.QueryType = _STORAGE_QUERY_TYPE_PropertyStandardQuery;
+    let mut Buffer = [0u64; 64];
+    let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let Status = NtDeviceIoControlFile(
+        FileHandle,
+        core::ptr::null_mut(),
+        None,
+        core::ptr::null_mut(),
+        &mut Iosb,
+        IOCTL_STORAGE_QUERY_PROPERTY,
+        &mut Query as *mut _ as PVOID,
+        core::mem::size_of::<STORAGE_PROPERTY_QUERY>() as ULONG,
+        Buffer.as_mut_ptr() as PVOID,
+        core::mem::size_of_val(&Buffer) as ULONG,
+    );
+    let Descriptor = Buffer.as_ptr() as *const STORAGE_DEVICE_DESCRIPTOR;
+    let have_bus = NT_SUCCESS!(Status) != 0
+        && Iosb.Information as usize
+            >= core::mem::offset_of!(STORAGE_DEVICE_DESCRIPTOR, BusType) + 4;
+    let bus = if have_bus {
+        (*Descriptor).BusType as u32
+    } else {
+        u32::MAX
+    };
+    if bus == want {
+        DPRINT1!(
+            "[SETUP] disk %lu is on bus %lu: the install disk\n",
+            DiskNumber,
+            bus
+        );
+        return true;
+    }
+    DPRINT1!(
+        "[SETUP] disk %lu left out: bus %ld (query status 0x%08lx), unattend wants bus %lu\n",
+        DiskNumber,
+        bus as i32,
+        Status,
+        want
+    );
+    false
+}
+
+/// Wait (up to 20 s) until a partition the layout just created can be opened. The C opens it
+/// straight away, but `\Device\HarddiskN\PartitionM` exists only once the partition's PDO
+/// has gone through PnP, which IOCTL_DISK_SET_DRIVE_LAYOUT only queues (a bus-relations
+/// invalidation). An IDE or NVMe disk wins that race; a USB disk did not, and formatting the
+/// new partition failed with STATUS_OBJECT_NAME_NOT_FOUND seventy log lines before the
+/// partition arrived.
+unsafe fn WaitPartitionDevice(PartEntry: PPARTENTRY) {
+    let mut Handle: HANDLE = core::ptr::null_mut();
+    for Round in 0..80 {
+        let Status = pOpenDevice((*PartEntry).DeviceName.as_ptr(), &mut Handle);
+        if NT_SUCCESS!(Status) != 0 {
+            NtClose(Handle);
+            if Round > 0 {
+                DPRINT1!(
+                    "%S appeared after %d ms\n",
+                    (*PartEntry).DeviceName.as_ptr(),
+                    Round * 250
+                );
+            }
+            return;
+        }
+        if Status != STATUS_OBJECT_NAME_NOT_FOUND && Status != STATUS_OBJECT_PATH_NOT_FOUND {
+            // There, but not openable for another reason: the caller's open reports it.
+            return;
+        }
+        let mut Quarter = LARGE_INTEGER {
+            QuadPart: -2_500_000,
+        };
+        NtDelayExecution(FALSE as BOOLEAN, &mut Quarter);
+    }
+    DPRINT1!(
+        "%S did not appear within 20 s\n",
+        (*PartEntry).DeviceName.as_ptr()
+    );
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn WritePartitionsToDisk(List: *mut PARTLIST) -> i32 {
     let mut Status: i32 = 0;

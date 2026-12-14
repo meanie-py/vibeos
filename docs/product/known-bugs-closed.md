@@ -2,6 +2,24 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (FIXED 2026-12-12,
+  msvcrt-homebrew, 99cd24e0b3b, landed in batch 355 / master 1f45c0f6341; found 2026-12-10).**
+  `FOLDERID_Downloads`, SavedGames, Links, Contacts, SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
+  on amd64 (`20261210-053416-iwAwZy-smoke-amd64`, modrun suite `shell32`, probes/knownfolders.c);
+  the classic CSIDLs are right. User-visible: browsers and installers ask for Downloads. Cause is
+  upstream drift, not the port: the C's SHGetKnownFolderPath is `csidl_from_id()` over
+  shellpath.c's CSIDL_Data, whose rows 0x3f.. were `#ifndef __REACTOS__` until upstream's
+  Wine-11.16 sync (fe98aaf5443, in the 2026-09-20 merge) compiled all 118 in and rewrote the
+  default-path algorithm (parent chains, %PUBLIC%/%ProgramData%). shell32-rust's shellpath.rs
+  still has the pre-sync 63-row table and algorithm. The FolderDescriptions read is NOT the C's
+  path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
+  shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
+  case is the xfail that flips.
+  Closed by the re-port of the synced shellpath.c (the user chose re-translation): all 118
+  CSIDL_Data rows, the parent-chain default paths, and SHGetKnownFolderPath/IDList over
+  `csidl_from_id()` (Haiku, all seals, user-approved). The `vista` case's xfail is dropped:
+  all 9 folders return S_OK on amd64 (`20261212-003415-ohUQpG-smoke-amd64`, modrun
+  `shell32.vista`), and the 118-row table was diffed against the C's.
 - **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
   949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
   `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so

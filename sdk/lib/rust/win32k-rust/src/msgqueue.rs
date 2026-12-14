@@ -27,6 +27,7 @@ const STATUS_WAIT_1: NTSTATUS = 0x00000001;
 const STATUS_WAIT_2: NTSTATUS = 0x00000002;
 const STATUS_USER_APC: NTSTATUS = 0x000000C0;
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 // --- NTAPI/stdcall (`_Name@N`) eng exports. extern "system" = stdcall i386. ---
@@ -121,13 +122,6 @@ unsafe fn UserHMGetHandle<T>(obj: *mut T) -> HWND {
 #[inline(always)]
 unsafe fn RECTL_bPointInRect(prcl: *const RECTL, x: LONG, y: LONG) -> BOOLEAN {
     (x >= (*prcl).left && x < (*prcl).right && y >= (*prcl).top && y < (*prcl).bottom) as BOOLEAN
-}
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prcl: *mut RECTL, left: LONG, top: LONG, right: LONG, bottom: LONG) {
-    (*prcl).left = left;
-    (*prcl).top = top;
-    (*prcl).right = right;
-    (*prcl).bottom = bottom;
 }
 // HandleToLong(h) = (LONG)(LONG_PTR)h (basetsd.h).
 #[inline(always)]

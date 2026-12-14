@@ -37,9 +37,10 @@ pub static mut WINMM_cs: CRITICAL_SECTION = _RTL_CRITICAL_SECTION {
     SpinCount: 0,
 };
 
-static mut pGetModuleHandle16: Option<unsafe extern "C" fn(LPCSTR) -> HANDLE> = None;
+// krnl386 entry points declared `(WINAPI *)` in winmm.c: `extern "system"`.
+static mut pGetModuleHandle16: Option<unsafe extern "system" fn(LPCSTR) -> HANDLE> = None;
 
-static mut pLoadLibrary16: Option<unsafe extern "C" fn(LPCSTR) -> DWORD> = None;
+static mut pLoadLibrary16: Option<unsafe extern "system" fn(LPCSTR) -> DWORD> = None;
 
 #[repr(C)]
 pub struct WINE_MIDIStream {

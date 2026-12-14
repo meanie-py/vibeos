@@ -43,6 +43,7 @@ pub mod flag_word_raw_hex;
 pub mod abandoned_translation;
 pub mod bugcheck_codes;
 pub mod byte_step_one;
+pub mod wow64_handle_zext;
 pub mod unsigned_vs_zero;
 pub mod variant_outptr;
 pub mod byteptr_stride;
@@ -201,6 +202,8 @@ pub mod generated_manifests_fresh;
 pub mod winetest_pairs_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
+pub mod cell_spec_enforced;
+pub mod table_len_vs_c;
 pub mod external_tools;
 pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
@@ -298,6 +301,15 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // a NEW line is a module added outside a cargo cell; new ports aim for cargo from the
         // start (`tools/codegen cargo-cell --convert <target>`). Deferred: reads build-<arch>.
         Box::new(cmake_linked_modules::CmakeLinkedModules),
+        // A cargo cell whose module has a non-empty .spec links through it (`.spec2def`), so
+        // an export the body lost fails at link (win32u's flip dropped all 681 syscall stubs,
+        // 2026-12-12). A cell without one is a finding unless EXEMPT names how its exports
+        // are checked. Baseline EMPTY.
+        Box::new(cell_spec_enforced::CellSpecEnforced),
+        // A Rust table with a literal length that is not its C twin's `[MACRO]` size (button.rs's
+        // 12-entry tables for MAX_BTN_TYPE = 16 panic-aborted a split button, 2026-12-12).
+        // Baseline EMPTY.
+        Box::new(table_len_vs_c::TableLenVsC),
         // atl_rust's CAtlList::GetNext returns the element's SLOT; casting it instead of
         // dereferencing compiles for a list of pointers and reads list-node memory as the object
         // (mmc_new, 2026-10-17). Baseline is EMPTY.
@@ -836,6 +848,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // install smoke's first file copy faulted), and setuplib/recyclebin had it too.
         // Baseline: the four sites where `p` really is a byte pointer, each read against its C.
         Box::new(byte_step_one::ByteStepOne),
+        // A guest handle widened by zero-extension in a WoW64 thunk: HWND_MESSAGE (-3) became
+        // 0xFFFFFFFD and every 32-bit message-only window, so every 32-bit COM apartment, failed
+        // (NtUserCreateWindowEx, appstorm32 on amd64). Gated at zero.
+        Box::new(wow64_handle_zext::Wow64HandleZext),
         // `x < 0 as DWORD`: C's FAILED() on an HRESULT kept in a DWORD, translated without the
         // signed cast, so the test is constant and the failure path never runs. shlwapi's
         // UrlGetPartA shipped it (82 Wine url-suite failures the C does not have); rustc's

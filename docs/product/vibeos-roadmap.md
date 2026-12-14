@@ -128,7 +128,7 @@ that, these eight items in this order:
    refactor (Tier 2, scoped, not started; 24,823 exports), the core data-structure work (§6),
    and safe-Rust ownership of IRPs, MDLs and object references.
 4. **Real hardware as a daily driver, then self-hosting.** Scoping: [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). Install to disk on the OptiPlex
-   7010, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
+   9020, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
    Absorbs §10 (kill the VM-only shortcuts).
 5. **GPU acceleration.** Scoping: [`gpu-acceleration-design.md`](../engineering/gpu-acceleration-design.md). In VMs first: virtio-gpu with a Vulkan path (Mesa venus, then DXVK
    for Direct3D). Real GPUs are §12c.
@@ -556,7 +556,7 @@ it" on 2026-10-03.
 The point where vibeos runs **today's Windows binaries unchanged** on real hardware.
 Full plan, oracles and safety rules:
 [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md)
-(owner discussion, 2026-10-05). Test bench: the homelab OptiPlex 7010 (NVMe, Libreboot).
+(owner discussion, 2026-10-05). Test bench: the homelab OptiPlex 9020 (NVMe, Libreboot; `optiplex-bench.md`).
 
 | # | Boss | First rung | Size | Status (2026-10-05) |
 |---|------|-----------|------|--------|
@@ -565,8 +565,8 @@ Full plan, oracles and safety rules:
 | 12c | **Real GPU**: XP x64 driver (XDDM), then WDDM 1.1, then WDDM 2.x (dxgkrnl + a CDD-style adapter so win32k keeps its interface) | Radeon HD 5450 on AMD's XP x64 driver | XXL | proposed |
 | 12d | **Latest Google Chrome**: Windows 10 user-mode surface (mostly Wine), then the sandbox's four kernel primitives (syscall filter, integrity levels, job limits, namespace isolation) plus Windows-exact ntdll stubs | `chrome --headless --no-sandbox --dump-dom` as a smoke ladder rung | XL | proposed |
 
-**Blocked by:** amd64 booting on real hardware at all (the 7010, via firmware graphics),
-§10. Chrome rungs 1–3 are not blocked by any of the kernel work.
+**Blocked by:** §10. (amd64 on real hardware is done: the OptiPlex 9020 boots to the desktop on
+firmware graphics, sysfbprobe PASS at 1920x1080 on 2026-12-13.) Chrome rungs 1–3 are not blocked by any of the kernel work.
 
 ---
 
@@ -717,13 +717,36 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 - [ ] Shared-build binary scanning was deferred — source docs/engineering/disk-optimization.md:242 — no tracking found
 - [ ] dns-resolver-plan: guest lookup through netstack via slirp `dnsq` + smoke x3 after cutover — source docs/engineering/active-lanes/dns-resolver-plan.md (was dns-resolver-plan.md:149) — cutover documented 2026-12-04, verification not confirmed
 - [ ] usbxhci limits: no hub topology / SuperSpeed root hub / isochronous / suspend-resume; no physical Pi validation — source docs/engineering/usbxhci-design.md "Review findings and limits" (was usbxhci-review.md) — roadmap only says "usbxhci gap closed" for HID
-- [ ] Pi 4 step-5 sysfb-pnp and Pi 4 hardware validation owed until bench gear returns; OptiPlex blocked — source docs/engineering/sysfb-pnp-design.md:4, pi4-bench.md — only in bench docs/MEMORY
+- [ ] Pi 4 step-5 sysfb-pnp and Pi 4 hardware validation owed until bench gear returns; OptiPlex step 5 done 2026-12-13 (sysfbprobe PASS at 1920x1080 on the 9020, daily-driver plan D0) — source docs/engineering/sysfb-pnp-design.md:4, pi4-bench.md
 - [ ] fleet-verification "still owed before enforcement": mixed-fleet shadow observations, disk byte budgets/retention (merge train retired 2026-11-08 so admission items likely moot; disk-retention items survive) — source docs/engineering/build-system.md#fleet-verification-migration:159,237
 
 ## Known bugs & flakes (live registry)
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
+  by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
+  `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
+  (GUI setup) pass; after GUI setup's reboot, boot 2 adds the AHCI disk (`[DA] AddDevice
+  SCSI\Disk&Ven_QEMU&Prod_HARDDISK`) and parks in its START (`[CENSUS] Executive=1`, 23 WrQueue)
+  although UNIATA connected the right input (GSI 16). Runs:
+  `/tmp/vibeos-cli/20261214-014857-Hw4xZy-install-smoke-amd64-bios` (with the fix),
+  `/tmp/vibeos-cli/20261213-235212-Wry5UW-install-smoke-amd64-bios` (without). Suspects: an
+  interrupt lost on the shared level-triggered GSI 16 after GUI setup's installed state (a
+  second AHCI instance via pciide/atapi?), or a start-time wait in classpnp.
+- **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
+  2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
+  first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's
+  death bugchecked 0x4C. `fsck.fat -n` on the disk exactly as text setup left it
+  (`/tmp/vibeos-cli/20261213-150452-vdbIzA-install-smoke-amd64-bios/pytest/install0/install.qcow2`):
+  `COMDLG32.DLL`'s directory entry says 1,690,624 bytes and its FAT chain holds 106,496, and the
+  "free" clusters after it were then handed to `sysfbprobe.exe` by the harness's mtools copy
+  (cross-linked). So some FAT sectors setup wrote never reached the disk before the reset,
+  although shutdown ran CcShutdownSystem / MmShutdownSystem ("wrote 0 dirty pages"). The other
+  NVMe run and the USB run of the same build are clean (1188 files). Suspects: fastfat's FAT
+  cache flush at shutdown vs. the NVMe queue, or a lazy-writer race; reproduce with
+  `install-smoke --arch amd64-bios --target nvme --input xhci --memory 32G --smp 8`, then
+  `fsck.fat -n` the stage-1 disk (extract the partition at 1 MiB).
 - **Two Rust structs disagree with the C layout, and master's `check` can't see them (OPEN,
   found 2026-12-14 by conformance; version → conformance, shell32 → CRT, the blind check →
   lint-rs).** version-rust's TEB (`src/lib.rs:518`) is 200 bytes against C's 4096 on i386 (a
@@ -748,7 +771,43 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
-
+- **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (OPEN, found
+  2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
+  hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
+  in a `--repeat` run, boot and payload stages are separate QEMU sessions). Both hits were
+  without a tripwire; none of the 4 clean appstorm32 boots caught anything, 1 under
+  `SPECIALPOOL=MRGN` and 2 under `SPECIALPOOL=*`, so special pool has not caught it yet.
+  Both are in MM's section teardown as a process exits. Symbolize with **ntkrnlmp.exe** (the
+  smoke boots `-smp 2`; `ntoskrnl.exe` gives wrong names at the same offsets):
+  - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
+    as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
+    `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
+    faulted (expool.rs) freeing an MM_REGION off the area's region list.
+  - `0x19` BAD_POOL_HEADER (`/tmp/vibeos-cli/20261213-112825-f35sPZ-smoke-amd64`,
+    appstorm32, after a 32-bit rundll32 exited): `MmFreeSectionPage` → `MmDeleteRmap`
+    (rmap.rs:609) → `ExFreePoolWithTag` → `exp_check_pool_blocks`. The bad header at
+    `…bd50` holds a kernel pointer in its first 8 bytes (`tag=fffffa80`): a stale
+    LIST_ENTRY-style store, landing exactly at the end of a 0x30-byte `MrMp` (rmap)
+    block. The neighbours are `MRGN` (region), `Mrea` (memory area) and `MrMp` blocks, and
+    the last 16 frees in the `[POOL]` dump are all MrMp/MRGN/Mrea. The rmap struct is 32
+    bytes, so this is not its own overflow: suspect a use-after-free of a region or rmap
+    list entry during teardown.
+  - Clean, same workload: `20261213-071932-3Y1zKu` (none), `20261213-093810-lQJ0U1` (MRGN),
+    `20261213-123810-NvoClS` and `20261213-141359-iE418P` (`*`, the latter two with
+    the HWND/process-info thunk fixes). vdmprobe only: `20261213-090528-VJ7hFh` (none, ×4),
+    `20261213-091448-CgWY07` (MRGN, ×4).
+  - Not a cause: wow64-syswow64-exes changes no MM code; appstorm32 on amd64 is a new and
+    heavy workload (55 32-bit apps, ~26 min). The fleet's other 0x1E family (i386
+    conformance) faults in kmtest_drv.sys.
+  - Repro (needs build-i386 from the same tree): `./vibeos-cli build --arch i386`, then
+    `VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64`, then
+    `./vibeos-cli smoke --arch amd64 --payload appstorm32 [--tripwire "SPECIALPOOL=pMrM"]`.
+    Try `pMrM` (TAG_RMAP, C `'MrMp'`: the block the 0x19 store landed past) and `aerM`
+    (C `'Mrea'`) next. SPECIALPOOL takes a tag as the pool dump displays it, the C
+    literal's bytes reversed (`MRGN` is TAG_MM_REGION `'NGRM'`). The Rust tags rmap and
+    memory-area blocks differently from C's tag.h (`ntkrnl-sys` TAG_RMAP `'MrMp'` vs C
+    `'PAMR'`; `marea.rs` TAG_MAREA `'Mrea'` vs C `'ERAM'`), so arm the tags the dump shows,
+    not tag.h's.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
@@ -844,19 +903,6 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `core` (~197K) links as one object. The real fix is LTO or build-std for the loader;
   cnt-rust-lib's `-C no-prepopulate-passes` miscompile guard complicates LTO. Field manual:
   "The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE".
-- **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (OPEN, found
-  2026-12-10 by msvcrt-homebrew).** `FOLDERID_Downloads`, SavedGames, Links, Contacts,
-  SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
-  on amd64 (`20261210-053416-iwAwZy-smoke-amd64`, modrun suite `shell32`, probes/knownfolders.c);
-  the classic CSIDLs are right. User-visible: browsers and installers ask for Downloads. Cause is
-  upstream drift, not the port: the C's SHGetKnownFolderPath is `csidl_from_id()` over
-  shellpath.c's CSIDL_Data, whose rows 0x3f.. were `#ifndef __REACTOS__` until upstream's
-  Wine-11.16 sync (fe98aaf5443, in the 2026-09-20 merge) compiled all 118 in and rewrote the
-  default-path algorithm (parent chains, %PUBLIC%/%ProgramData%). shell32-rust's shellpath.rs
-  still has the pre-sync 63-row table and algorithm. The FolderDescriptions read is NOT the C's
-  path here (only KnownFolderManager uses it, unreachable under ReactOS). Fix: port the synced
-  shellpath.c (re-translation or hand port, awaiting the user's choice); the suite's `vista`
-  case is the xfail that flips.
 - **wbemprox's Win32_Processor was EMPTY under QEMU's SMBIOS 2.8 tables (FIXED 2026-12-10 by
   fsaudit-2, in the Rust only; seen on i386/amd64, arm64's 3.0 tables were unaffected).**
   `fill_processor` skipped any type-4 entry shorter than the 48-byte SMBIOS 3.0

@@ -31,6 +31,14 @@ A commit is COSMETIC when, ignoring whitespace and blank lines, every line it ch
 is a comment. Those are filtered out of the queue (and counted), so a row is real work. A row
 is still a review item, not a proven bug: the change may already be mirrored by hand.
 
+A commit is CITED when the Rust says it was ported: its SHA (9+ hex digits, at least one a-f)
+appears in a commit message that touches the `.rs`, or in the `.rs` text. A hand port touches
+far less than half the file, so it never moves the port point and its row stays queued. Cited
+commits are MARKED (`<sha>(cited)`), never dropped: a citation says someone looked, not that
+the port is complete. user32 edit.rs's 11.11 port (c0302a551d8) cited 39fee16a692 and in the
+same message recorded its IME rework as owed; that and a lost `#ifdef __REACTOS__` mask were
+both real (2026-12-12). A row whose commits are all cited is a quick read, not a done one.
+
 USAGE
     python3 tools/flipped_upstream_drift.py [--upstream upstream/master] [--top N]
     python3 tools/flipped_upstream_drift.py \
@@ -274,6 +282,24 @@ def port_point(rs: str) -> str | None:
     return None
 
 
+_SHA_RE = re.compile(r"\b[0-9a-f]{9,40}\b")
+
+
+def cited(rs: list[str]) -> set[str]:
+    """SHA prefixes the Rust cites as ported: in commit messages touching it, or its text."""
+    text = [git("log", "--format=%B", "--follow", "--", f) for f in rs]
+    for f in rs:
+        try:
+            text.append((REPO / f).read_text(errors="replace"))
+        except OSError:
+            pass
+    return {t for blob in text for t in _SHA_RE.findall(blob) if re.search("[a-f]", t)}
+
+
+def is_cited(commit: str, prefixes: set[str]) -> bool:
+    return any(commit.startswith(p) for p in prefixes)
+
+
 def real_lines(commit: str, c: str) -> int:
     """Lines `commit` changes in `c`, ignoring whitespace, blank lines and comments."""
     diff = git("show", "-w", "--ignore-blank-lines", "--format=", "--unified=0", commit, "--", c)
@@ -309,6 +335,7 @@ def drift(cmake: str, c: str, base: str, reg: dict[str, dict]) -> dict | None:
     commits = git("rev-list", "--no-merges", f"{point}..{base}", "--", c).split()
     if not commits:
         return None
+    claimed = cited(rs)
     real = [(h, real_lines(h, c)) for h in commits]
     kept = [(h, n) for h, n in real if n > 0]
     return {
@@ -319,6 +346,7 @@ def drift(cmake: str, c: str, base: str, reg: dict[str, dict]) -> dict | None:
         "point": point,
         "commits": kept,
         "cosmetic": len(real) - len(kept),
+        "cited": [h for h, _ in kept if is_cited(h, claimed)],
         "lines": sum(n for _, n in kept),
     }
 
@@ -370,6 +398,8 @@ Each row is a flipped C file (commented out of CMake, Rust owns its symbols) tha
 changed AFTER its Rust was translated. **commits** are those upstream changes, newest first;
 **lines** counts their changed lines, ignoring whitespace, blank lines and comments.
 Comment- and whitespace-only commits are already filtered out ({cosmetic} of them).
+`<sha>(cited)` marks a commit the Rust cites by SHA as ported ({cited} of them): a claim
+someone looked, not proof the port is complete. Verify before setting `mirrored`.
 **dated** says how the Rust was found: `rust` (the registry or `<stem>.rs`) or `symbols`
 (the crate files that define the C's functions); either way the port point is the commit
 that last rewrote that `.rs`. UNLOCATED flips (no Rust found, so no port point) are listed
@@ -394,11 +424,12 @@ def read_claims(doc: Path) -> dict[str, tuple[str, str]]:
 
 def emit_doc(doc: Path, rows: list[dict], base: str, unlocated: list[dict] | None = None) -> None:
     claims = read_claims(doc)
-    rel = doc.relative_to(REPO) if doc.is_absolute() else doc
+    rel = doc.relative_to(REPO) if doc.is_absolute() and doc.is_relative_to(REPO) else doc
     out = [
         DOC_HEAD.format(
             doc=rel,
             cosmetic=sum(r["cosmetic"] for r in rows),
+            cited=sum(len(r.get("cited", [])) for r in rows),
             base=base[:11],
             n=len(rows),
             lines=sum(r["lines"] for r in rows),
@@ -415,7 +446,8 @@ def emit_doc(doc: Path, rows: list[dict], base: str, unlocated: list[dict] | Non
         out.append("| file | rust | commits | lines | dated | status | owner |")
         out.append("|---|---|---|---|---|---|---|")
         for r in mine:
-            hashes = [h[:11] for h, _ in r["commits"]]
+            cited_set = set(r.get("cited", []))
+            hashes = [h[:11] + ("(cited)" if h in cited_set else "") for h, _ in r["commits"]]
             shown = " ".join(hashes[:5]) + (f" +{len(hashes) - 5}" if len(hashes) > 5 else "")
             rs = "<br>".join(f"`{Path(f).relative_to('sdk/lib/rust')}`" for f in r["rs"]) or "?"
             status, owner = claims.get(r["c"], ("", ""))
@@ -470,7 +502,7 @@ def main() -> int:
     if a.doc is not None:
         doc = a.doc if a.doc.is_absolute() else REPO / a.doc
         emit_doc(doc, rows, base, unlocated)
-        print(f"wrote {doc.relative_to(REPO)}")
+        print(f"wrote {doc.relative_to(REPO) if doc.is_relative_to(REPO) else doc}")
         return 0
     if a.top == 0:
         for r in sorted(rows, key=lambda r: r["c"]):

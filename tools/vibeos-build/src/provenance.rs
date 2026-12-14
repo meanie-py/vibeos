@@ -611,9 +611,13 @@ impl CrateMap {
             if let Some(found) = self.stem(repo, &qualified) {
                 return Some(found);
             }
+            // A type library belongs to widl even when a DLL shares its stem.
+            if ext.eq_ignore_ascii_case("tlb") {
+                return None;
+            }
             // An extension-qualified Cargo cell can share a stem with a
             // different DLL. Follow its own BODY_CRATE (msacm32.drv) or
-            // just its Cargo depfile for a C-only cell (activeds.tlb).
+            // just its Cargo depfile for a C-only cell.
             let cmake = repo.join(p.parent()?).join("CMakeLists.txt");
             if let Ok(text) = fs::read_to_string(cmake) {
                 let filename = p.file_name()?.to_str()?;
@@ -2017,11 +2021,11 @@ mod tests {
         fs::create_dir(repo.join("dll")).unwrap();
         fs::write(
             repo.join("dll/CMakeLists.txt"),
-            "add_cargo_module(foo.tlb foo_tlb-cargo foo.tlb KIND win32dll)\n\
+            "add_cargo_module(foo.acm foo_acm-cargo foo.acm KIND win32dll)\n\
              add_cargo_module(foo.drv foo_drv-cargo foo.drv\n BODY_CRATE foodrv-rust)",
         )
         .unwrap();
-        assert_eq!(map.rel(repo, "dll/foo.tlb"), None);
+        assert_eq!(map.rel(repo, "dll/foo.acm"), None);
         assert_eq!(
             map.rel(repo, "dll/foo.drv"),
             Some(repo.join("sdk/lib/rust/foodrv-rust"))
@@ -2030,6 +2034,17 @@ mod tests {
             map.rel(repo, "dll/foo.dll"),
             Some(repo.join("sdk/lib/rust/foo-rust"))
         );
+    }
+    #[test]
+    fn a_type_library_never_maps_to_its_dlls_crate() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let krate = repo.join("sdk/lib/rust/mshtml-rust");
+        fs::create_dir_all(&krate).unwrap();
+        fs::write(krate.join("Cargo.toml"), "[package]\nname = \"mshtml-rust\"\n").unwrap();
+        let map = CrateMap { members: None, linked: None };
+        assert_eq!(map.rel(repo, "dll/win32/mshtml/mshtml.dll"), Some(krate.clone()));
+        assert_eq!(map.rel(repo, "dll/win32/mshtml.tlb/mshtml.tlb"), None);
     }
     #[test]
     fn glob_matching_preserves_unicode_classes_and_relative_components() {

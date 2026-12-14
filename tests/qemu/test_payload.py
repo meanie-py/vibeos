@@ -67,7 +67,7 @@ def _callbacks(vm: Any) -> dict[str, Any]:
             return {"error": str(error)}
 
     return {
-        "payload_read": lambda a: vm.serial_output(timeout=a["timeout"]),
+        "payload_read": lambda a: _read(vm, a["timeout"]),
         "payload_screendump": screenshot,
         "payload_qmp": lambda a: vm.qmp.execute(a["command"], **a["arguments"]),
         "payload_cpu_state": capture,
@@ -75,6 +75,14 @@ def _callbacks(vm: Any) -> dict[str, Any]:
         "payload_sleep": lambda a: time.sleep(a["seconds"]),
         "payload_print": lambda a: print(a["message"], flush=True),
     }
+
+
+def _read(vm: Any, timeout: float) -> str:
+    """Serial since the last read, also kept on the VM: a payload test that drains past
+    another payload's marker must not hide it from that payload's own test."""
+    chunk = vm.serial_output(timeout=timeout)
+    vm._payload_seen = getattr(vm, "_payload_seen", "") + chunk
+    return chunk
 
 
 def _run(operation: str, arguments: dict, callbacks: dict) -> Any:
@@ -103,7 +111,7 @@ def _context(vm: Any, arch: str = "", payload: str = "", spec: Any = None) -> di
         "spec": spec,
         "work_dir": str(work),
         "artifact_dir": str(getattr(vm, "artifact_dir", None) or work),
-        "boot_output": getattr(vm, "_boot_output", None) or "",
+        "boot_output": (getattr(vm, "_boot_output", None) or "") + getattr(vm, "_payload_seen", ""),
         "force": os.environ.get("VIBEOS_PAYLOAD_FORCE") == "1",
         "host_port": getattr(config, "payload_hostfwd_port", 0),
         "echo_port": getattr(config, "echo_hostfwd_port", 0),
@@ -204,8 +212,19 @@ class ShotTaker:
         )
 
 
-def test_payload_launched(vm: QemuVM, arch: str, payload: str, spec: dict[str, Any]) -> None:
-    _run("payload_launch", _context(vm, arch, payload, spec), _callbacks(vm))
+def test_payload_launched(
+    vm: QemuVM, arch: str, payload: str, spec: dict[str, Any], request: pytest.FixtureRequest
+) -> None:
+    others = [n for n in _selected_payloads(request.config) if n != payload]
+    cobooted = sum(float(load_spec(n).get("test", {}).get("launch_drain_secs", 30)) for n in others)
+    _launch(vm, arch, payload, spec, cobooted)
+
+
+def _launch(vm: Any, arch: str, payload: str, spec: dict[str, Any], cobooted: float = 0.0) -> None:
+    """Wait for one payload's launch marker and grade it. `cobooted` is the other payloads'
+    budgets on this boot: the guest runs them one after another, in an order not ours."""
+    context = {**_context(vm, arch, payload, spec), "cobooted_drain_secs": cobooted}
+    _run("payload_launch", context, _callbacks(vm))
 
 
 def test_payload_renders(

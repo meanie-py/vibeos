@@ -219,6 +219,12 @@ After modifying a `CMakeLists.txt` or `.cmake` file, re-run cmake before buildin
 bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ dir)
 ```
 
+**Build i386 before amd64** when building several arches. amd64's configure snapshots
+build-i386's modules for SysWOW64 and refuses an incomplete set (`WOW64 E4: SysWOW64 import
+closure INCOMPLETE ... UNRESOLVED import comctl32.dll`). After a change that relinks every
+cargo cell, build-i386 lacks those DLLs until i386 itself is rebuilt; the order
+arm64, amd64, i386 hit this on 2026-12-13.
+
 ### Long work gets DETACHED; the watcher is expendable
 
 Agent background tasks on this box are killed, often within minutes, with

@@ -1572,7 +1572,8 @@ pub unsafe extern "C" fn myAddPrinterDriverEx(mut level: DWORD, mut pDriverInfo:
     let mut env: *const PRINTENV_T = core::ptr::null();
     let mut apd: apd_data_t = core::mem::zeroed();
     let mut di: DRIVER_INFO_8W = core::mem::zeroed();
-    let mut pDrvDriverEvent: Option<unsafe extern "C" fn(DWORD, DWORD, LPBYTE, LPARAM) -> BOOL> = None;
+    // `BOOL (WINAPI *pDrvDriverEvent)(..)`: stdcall on i386, so `extern "system"`.
+    let mut pDrvDriverEvent: Option<unsafe extern "system" fn(DWORD, DWORD, LPBYTE, LPARAM) -> BOOL> = None;
     let mut hui: HMODULE = core::ptr::null_mut();
     let mut file: *mut WCHAR = core::ptr::null_mut();
     let mut hroot: HKEY = core::ptr::null_mut();

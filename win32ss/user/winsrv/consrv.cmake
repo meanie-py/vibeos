@@ -66,10 +66,7 @@ list(APPEND CONSRV_SOURCE
     # consrv/frontends/gui/text.c       — replaced by Rust (frontends/gui/text.rs)
     # consrv/frontends/tui/tuiterm.c    — replaced by Rust (frontends/tui/tuiterm.rs)
     # consrv/frontends/serial/serialterm.c — replaced by Rust (frontends/serial/serialterm.rs)
-    # Provider shim for C macros / MSVC intrinsics that the Rust consrv
-    # translation extern-declares (IS_FULL_WIDTH, IsListEmpty, _Interlocked*,
-    # IShellLinkW_*/IPersistFile_* COBJMACROS). Self-contained (no SDK headers).
-    consrv/consrv_rust_shim.c
+    # consrv/consrv_rust_shim.c  # replaced by Rust (sdk/lib/rust/winsrv-rust/src/consrv/shim.rs)
     # consrv/consrv.rc
     consrv/consrv.h)
 
@@ -80,19 +77,7 @@ list(APPEND CONSRV_SOURCE
 #target_compile_options(consrv PRIVATE "-fms-extensions")
 set_source_files_properties(${CONSRV_SOURCE} PROPERTIES COMPILE_OPTIONS "-fms-extensions")
 
-add_library(consrv ${CONSRV_SOURCE})
-target_link_libraries(consrv pseh)
-add_dependencies(consrv psdk)
-if(ARCH STREQUAL "arm64")
-    target_compile_definitions(consrv PRIVATE SERIALTERM_COMPILE)
-endif()
-add_pch(consrv consrv/consrv.h CONSRV_SOURCE)
-# The Rust-shim is intentionally self-contained (no SDK headers) so it can
-# define the macro/intrinsic providers without colliding with their macro
-# declarations; keep the consrv PCH (and -fms-extensions) out of it.
-set_source_files_properties(consrv/consrv_rust_shim.c PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS "")
-#add_object_library(consrv ${CONSRV_SOURCE})
-#list(APPEND CONSRV_IMPORT_LIBS)
-list(APPEND CONSRV_DELAY_IMPORT_LIBS shell32 ole32 psapi)
-list(APPEND CONSRV_TARGET_LINK_LIBS concfg uuid)
-set_module_type(consrv module UNICODE)
+# No consrv target: every TU is Rust (winsrv-rust/src/consrv/), and the last C,
+# consrv_rust_shim.c, has a Rust twin in consrv/shim.rs. winsrv-cargo never linked
+# libconsrv.a after the Axis B move, so the archive was built for nothing (2026-12-12).
+# The directory-level defines above stay: they still describe how consrv compiles.

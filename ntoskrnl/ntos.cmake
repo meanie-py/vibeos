@@ -300,9 +300,9 @@ list(APPEND SOURCE
     #${REACTOS_SOURCE_DIR}/ntoskrnl/ps/thread.c
     #${REACTOS_SOURCE_DIR}/ntoskrnl/ps/win32.c
     # ps_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/ps.rs + shim_exports.rs)
-    # rtl/ (kernel) — replaced by Rust (ntoskrnl-rust/src/rtl/)
-    #${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/libsupp.c
-    #${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/misc.c
+    # rtl/ (kernel) — replaced by Rust (rtlk-rust, split out of ntoskrnl-rust)
+    #${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/libsupp.c  — replaced by Rust (sdk/lib/rust/rtlk-rust/src/libsupp.rs)
+    #${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/misc.c  — replaced by Rust (sdk/lib/rust/rtlk-rust/src/misc.rs)
     # se/ — replaced by Rust (ntoskrnl-rust/src/se/)
     #${REACTOS_SOURCE_DIR}/ntoskrnl/se/access.c
     #${REACTOS_SOURCE_DIR}/ntoskrnl/se/accesschk.c

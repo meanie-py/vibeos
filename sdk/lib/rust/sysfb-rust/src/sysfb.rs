@@ -1433,7 +1433,9 @@ unsafe fn SysFbWriteServiceConfig(DevExt: PSYSFB_DEVICE_EXTENSION) -> NTSTATUS {
     let device0 = wsz!(b"Device0");
     let installed = wsz!(b"InstalledDisplayDrivers");
     let descr_name = wsz!(b"Device Description");
-    let descr_val = wsz!(b"QEMU Framebuffer");
+    // The name display.inf gives the device (SysFb.DeviceDesc). This used to say "QEMU
+    // Framebuffer", which EnumDisplayDevices then reported on the OptiPlex's Intel iGPU too.
+    let descr_val = wsz!(b"Firmware framebuffer");
     // "framebuf\0\0" — double-NUL-terminated MULTI_SZ. wsz! adds the final
     // NUL; the inner one terminates the single string, the wsz NUL is the
     // list terminator.
