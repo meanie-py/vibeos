@@ -60,6 +60,14 @@ is a lead.
     rustconv-speedrun, winedlls11 and shimgvw. shimgvw also has a poisoned
     `msdmo__dmoreg__*` with no real body behind it. Those lanes clean their own trees.
   - Staging copies (conformance, iedlls, fleet9, smp) were scanned: clean.
+- **The leak fix is PARTIAL (landed 379, master `431c1ade8bb`).** After it, the integration
+  gate's tooling stage still rewrote `msdmo__dmoreg__*/__rejected__/{array_reserve,GUIDToString,
+  string_to_guid}.rs` and `.source` in the integration tree's REAL `.responses` (quarantined:
+  `~/vibeos-rust-staging/quarantine-fake-dmoreg-integration-20261214/`). It does not reproduce in
+  `vibeos-d3dx9`. Prime suspect: `response_cache.RESPONSES_DIR` (line 80), a SECOND name resolved
+  at import that the test does not repoint; the cache namespace and `__rejected__` paths go
+  through it. This is why the structural fix below beats repointing names one at a time:
+  resolve the bank dir per call, or have the sink and cache refuse a fake-stamped run.
 - **Owed, FIRST on Friday** (control-plane asked): make the fix structural. The fake backend
   stamps its runs (model "fake"); the response cache refuses to serve or store a stamped body;
   bank-audit flags one. A future leak then cannot be served as bought.
