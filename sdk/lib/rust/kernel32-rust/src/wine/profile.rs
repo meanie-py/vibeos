@@ -110,6 +110,9 @@ static mut hex: [::core::ffi::c_char; 16] =
 // C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
 // not list is UB for every reader, and rustc deletes the default/range checks.
 pub type ENCODING = i32;
+// Values from profile.c's enum (ENCODING_ANSI = 1, ...). more.c has its own, different
+// ENCODING_* enum (ANSI = 0); the two never meet, so scan_const_contradictions' name-only
+// cross-crate match is baselined for both.
 const ENCODING_ANSI: ENCODING = 1;
 const ENCODING_UTF8: ENCODING = 2;
 const ENCODING_UTF16LE: ENCODING = 3;
