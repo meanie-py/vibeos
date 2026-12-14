@@ -4,6 +4,9 @@
 # differ from it. An empty table is an import pair; see tools/vibeos-codegen/src/payload/pair.rs
 # for the fields. A `<m>winetest/skips.txt`, when present, is honoured by both halves.
 
+[avifil32]
+reach = "com"
+
 [comdlg32]
 
 [crypt32]
@@ -30,11 +33,22 @@ c_timeouts = "a suite that hangs on the C is the oracle's own result."
 
 [msacm32]
 
+[mshtml]
+reach = "replace"
+why = """
+A renamed copy reaches only the test exe's OWN imports: mshtml is also reached through COM
+activation of its registered InprocServer32 classes (HTMLDocument, the protocols) and loaded by
+name by urlmon, ieframe and shdocvw, all of which would still bind the shipping Rust.
+"""
+c_timeouts = "a suite that hangs on the C is the oracle's own result."
+
 [msvfw32]
 
 [msxml3]
 reach = "com"
 forwarders = { msxml2 = "msxmlb", msxml4 = "msxmld", msxml6 = "msxmlf" }
+
+[ncrypt]
 
 [riched20]
 
