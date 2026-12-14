@@ -99,7 +99,7 @@ macro_rules! assert {
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { ($p0 & 0xFFFF) }; } // gen:cf237b6d05e9
+#[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xFFFFi32)) }; } // gen:1686272814c2
 #[macro_export] macro_rules! HWND_32 { ($p0:expr $(,)?) => { (((($p0) as ULONG_PTR)) as HWND) }; } // gen:e60cdcc949f9
 #[macro_export] macro_rules! MAKEMCIRESOURCE { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p1) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG)) as DWORD)) as LRESULT) }; } // gen:fc9149184b0a
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a

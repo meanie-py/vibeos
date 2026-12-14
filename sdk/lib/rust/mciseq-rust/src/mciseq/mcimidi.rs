@@ -498,13 +498,11 @@ unsafe extern "C" fn MIDI_mciReadMThd(wmm: *mut WINE_MCIMIDI, dwOffset: DWORD) -
                 return MCIERR_INVALID_FILE as DWORD;
             }
         }
+        // The C lists `case 4: /* MIDI Time Code */ case 8: case 10: case 80: /* SMPTE bit
+        // resolution */ case 100:` and falls every one of them through to `default`: no
+        // sub-frame count is supported, so a single arm says the same thing.
         match LOBYTE!((*wmm).nDivision) as i32 {
-            4
-            | 8
-            | 10
-            | 80
-            | 100
-            | _ => {
+            _ => {
                 WARN!("Unsupported number of sub-frames %d\n", LOBYTE!((*wmm).nDivision) as i32);
                 return MCIERR_INVALID_FILE as DWORD;
             }
