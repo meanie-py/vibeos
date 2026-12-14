@@ -316,7 +316,6 @@ fn HIWORD(value: DWORD) -> WORD {
 }
 
 // Deterministic UTF-16 literals from the selected C++ helper closure.
-pub static CPP_COM_WSTR_0C71B3CB5580: [WCHAR; 8] = [0x0063, 0x006F, 0x006D, 0x006D, 0x0061, 0x006E, 0x0064, 0x0000]; // L"command"
 pub static CPP_COM_WSTR_3BE8B25B7ED1: [WCHAR; 12] = [0x0044, 0x0065, 0x0066, 0x0061, 0x0075, 0x006C, 0x0074, 0x0049, 0x0063, 0x006F, 0x006E, 0x0000]; // L"DefaultIcon"
 pub static CPP_COM_WSTR_43CC49772B80: [WCHAR; 41] = [0x005C, 0x0053, 0x0074, 0x0072, 0x0069, 0x006E, 0x0067, 0x0046, 0x0069, 0x006C, 0x0065, 0x0049, 0x006E, 0x0066, 0x006F, 0x005C, 0x0025, 0x0030, 0x0034, 0x0078, 0x0025, 0x0030, 0x0034, 0x0078, 0x005C, 0x0046, 0x0069, 0x006C, 0x0065, 0x0044, 0x0065, 0x0073, 0x0063, 0x0072, 0x0069, 0x0070, 0x0074, 0x0069, 0x006F, 0x006E, 0x0000]; // L"\\StringFileInfo\\%04x%04x\\FileDescription"
 pub static CPP_COM_WSTR_54E2098886DA: [WCHAR; 13] = [0x0043, 0x006F, 0x006E, 0x0074, 0x0065, 0x006E, 0x0074, 0x0020, 0x0054, 0x0079, 0x0070, 0x0065, 0x0000]; // L"Content Type"
@@ -1446,10 +1445,8 @@ pub unsafe fn CQueryAssociations_GetKey_body(this: *mut CQueryAssociations, mut 
         }
     }
     if !pAssocElement.is_null() && !pszSetString.is_null() {
-        // NOTE: with DLL_EXPORT_VERSION 0x502 this goes through shlwapi's AssocCreate, which in
-        // this tree only knows CLSID_QueryAssociations (dll/win32/shlwapi/assoc.c:223), so it
-        // fails with CLASS_E_CLASSNOTAVAILABLE and GetKey(ASSOCKEY_APP) returns `hr` (without
-        // trying the base class), exactly as the C does. See GetCommand for the full story.
+        // With DLL_EXPORT_VERSION 0x502 this is shlwapi's AssocCreate, which serves
+        // CLSID_AssocApplicationElement (shlwapi_shims-rust elements_cpp_h.rs).
         let mut pPS2: *mut IPersistString2 = core::ptr::null_mut();
         if SH32_AssocCreateElement(pAssocElement, core::ptr::addr_of!(IID_IPersistString2), &mut pPS2 as *mut *mut IPersistString2 as *mut PVOID) < 0 {
             return hr;
@@ -1591,18 +1588,8 @@ pub unsafe fn CQueryAssociations_GetValue_body(this: *mut CQueryAssociations, hk
 // cpp:889-895 — 93f96e592b2 replaced the Wine registry walk with a query on the ProgID
 // association element. `*command` is SHAlloc'd: free it with SHFree.
 //
-// DEVIATION, flagged for review: with DLL_EXPORT_VERSION 0x502 SH32_AssocCreateElement is
-// shlwapi's AssocCreate, and AssocCreate in this tree (dll/win32/shlwapi/assoc.c:223 and its
-// Rust port shlwapi-rust/src/shlwapi/assoc.rs) only creates CLSID_QueryAssociations; every
-// element CLSID gets CLASS_E_CLASSNOTAVAILABLE. The element classes live in shell32's
-// evalcmd/elements.cpp, built with _SHLWAPI_ at 0x502 ("AssocCreateElement [SHLWAPI internal]
-// (XP)") but linked into no DLL. So the C as written can never produce a command, which would
-// break ASSOCSTR_COMMAND/EXECUTABLE/FRIENDLYAPPNAME that worked before this commit. When, and
-// only when, the element cannot be created at all, we answer the same query directly: the
-// default value of <class>\shell\<verb, or the default verb>\command — what the ProgID
-// element's ASSOCQUERY_COMMAND resolves to (dll/win32/shell32/evalcmd/elements.cpp:54).
-// RegGetValue expands REG_EXPAND_SZ here; GetExecutable's ExpandEnvironmentStrings on an
-// already-expanded string is a no-op. Delete the fallback once AssocCreate can make elements.
+// With DLL_EXPORT_VERSION 0x502, SH32_AssocCreateElement is shlwapi's AssocCreate, which
+// hands out the element classes (shlwapi_shims-rust elements_cpp_h.rs), as the XP shlwapi does.
 pub unsafe fn CQueryAssociations_GetCommand_body(this: *mut CQueryAssociations, extra: *const WCHAR, command: *mut *mut WCHAR) -> HRESULT {
     let hClass = GetClassHandle(this);
     if hClass.is_null() {
@@ -1616,16 +1603,7 @@ pub unsafe fn CQueryAssociations_GetCommand_body(this: *mut CQueryAssociations, 
         extra,
         command,
     );
-    if hr != CLASS_E_CLASSNOTAVAILABLE {
-        return hr;
-    }
-    let mut rkr = RegKeyRef::new();
-    let hr = CQueryAssociations_OpenShellVerbKey(this, 0, extra, CPP_COM_WSTR_0C71B3CB5580.as_ptr() /* L"command" */, &mut rkr);
-    if hr < 0 {
-        return hr;
-    }
-    let hr = SHELL_RegGetStringAlloc(rkr.hKey, core::ptr::null(), core::ptr::null(), command);
-    if hr < 0 { hr } else { S_OK }
+    hr
 }
 
 // cpp:897-968 — *len = SearchPathW char count EXCLUDING the NUL. 93f96e592b2: the command is
