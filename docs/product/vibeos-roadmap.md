@@ -748,16 +748,43 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
-
-- **amd64 BUGCHECK 0x1E in process teardown, freeing an MM_REGION (OPEN, found 2026-12-13
-  by fex, 1 in 9 boots).** `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
-  `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
-  faulted (expool.rs) as vdmprobe.exe exited, under the vdmprobe+appstorm32 payloads
-  (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, symbols from **ntkrnlmp**, the
-  `-smp 2` kernel). Not reproduced in 8 vdmprobe boots, 4 with
-  `--tripwire SPECIALPOOL=MRGN`, nor in one full vdmprobe+appstorm32 boot with special pool
-  armed. The only other 0x1E family (i386 conformance) faults in kmtest_drv.sys, so this
-  one is unrelated. Next hit: keep SPECIALPOOL=MRGN armed, or `*`.
+- **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (OPEN, found
+  2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
+  hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
+  in a `--repeat` run, boot and payload stages are separate QEMU sessions). Both hits were
+  without a tripwire; none of the 4 clean appstorm32 boots caught anything, 1 under
+  `SPECIALPOOL=MRGN` and 2 under `SPECIALPOOL=*`, so special pool has not caught it yet.
+  Both are in MM's section teardown as a process exits. Symbolize with **ntkrnlmp.exe** (the
+  smoke boots `-smp 2`; `ntoskrnl.exe` gives wrong names at the same offsets):
+  - `0x1E` (`/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`, vdmprobe+appstorm32,
+    as vdmprobe.exe exited): `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` →
+    `MiRosUnmapViewOfSection` → `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)`
+    faulted (expool.rs) freeing an MM_REGION off the area's region list.
+  - `0x19` BAD_POOL_HEADER (`/tmp/vibeos-cli/20261213-112825-f35sPZ-smoke-amd64`,
+    appstorm32, after a 32-bit rundll32 exited): `MmFreeSectionPage` → `MmDeleteRmap`
+    (rmap.rs:609) → `ExFreePoolWithTag` → `exp_check_pool_blocks`. The bad header at
+    `…bd50` holds a kernel pointer in its first 8 bytes (`tag=fffffa80`): a stale
+    LIST_ENTRY-style store, landing exactly at the end of a 0x30-byte `MrMp` (rmap)
+    block. The neighbours are `MRGN` (region), `Mrea` (memory area) and `MrMp` blocks, and
+    the last 16 frees in the `[POOL]` dump are all MrMp/MRGN/Mrea. The rmap struct is 32
+    bytes, so this is not its own overflow: suspect a use-after-free of a region or rmap
+    list entry during teardown.
+  - Clean, same workload: `20261213-071932-3Y1zKu` (none), `20261213-093810-lQJ0U1` (MRGN),
+    `20261213-123810-NvoClS` and `20261213-141359-iE418P` (`*`, the latter two with
+    the HWND/process-info thunk fixes). vdmprobe only: `20261213-090528-VJ7hFh` (none, ×4),
+    `20261213-091448-CgWY07` (MRGN, ×4).
+  - Not a cause: wow64-syswow64-exes changes no MM code; appstorm32 on amd64 is a new and
+    heavy workload (55 32-bit apps, ~26 min). The fleet's other 0x1E family (i386
+    conformance) faults in kmtest_drv.sys.
+  - Repro (needs build-i386 from the same tree): `./vibeos-cli build --arch i386`, then
+    `VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64`, then
+    `./vibeos-cli smoke --arch amd64 --payload appstorm32 [--tripwire "SPECIALPOOL=pMrM"]`.
+    Try `pMrM` (TAG_RMAP, C `'MrMp'`: the block the 0x19 store landed past) and `aerM`
+    (C `'Mrea'`) next. SPECIALPOOL takes a tag as the pool dump displays it, the C
+    literal's bytes reversed (`MRGN` is TAG_MM_REGION `'NGRM'`). The Rust tags rmap and
+    memory-area blocks differently from C's tag.h (`ntkrnl-sys` TAG_RMAP `'MrMp'` vs C
+    `'PAMR'`; `marea.rs` TAG_MAREA `'Mrea'` vs C `'ERAM'`), so arm the tags the dump shows,
+    not tag.h's.
 - **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
   found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
   generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
