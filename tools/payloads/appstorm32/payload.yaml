@@ -1,19 +1,22 @@
-# appstorm32 — appstorm's whole sweep as an x86 GUEST on arm64: the stock i386 build of every
-# app and applet, run under FEX (libwow64fex, through wow64). arm64 only, and only on
-# VIBEOS_FEX=1 media. The x86 counterpart of appstorm64, and what trains and grades the x86
+# appstorm32 — appstorm's whole sweep as an x86 GUEST: the stock i386 build of every app and
+# applet, run under WoW64. On arm64 that is FEX (libwow64fex, VIBEOS_FEX=1 media); on amd64
+# it is native WoW64, where it is the candidate post-i386 gate for 32-bit user mode
+# (x64-primary-plan.md, "What WoW64 must prove before the i386 kernel goes"). The x86 counterpart of appstorm64, and what trains and grades the x86
 # guest's code caches (wow64-x64-guest-design.md item 7): with the tripwire
 # "FEX_ENABLECODECACHINGWIP=1 FEX_ENABLELAZYCODECACHINGWIP=1" it runs twice with the
 # generators between the passes.
 #   tools/payloads/appstorm/build.sh i386   (rebuilt automatically when stale)
 #   VIBEOS_FEX=1 VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch arm64   (needs build-i386)
 #   ./vibeos-cli smoke --arch arm64 --payload appstorm32
+#   VIBEOS_PAYLOAD=appstorm32 ./vibeos-cli build --arch amd64   (needs build-i386 from this tree)
+#   ./vibeos-cli smoke --arch amd64 --payload appstorm32
 # appstorm-i386.exe autostarts from the StartUp folder as an x86 process, so every app it
 # launches by name resolves through wow64's system32 -> syswow64 redirect to the i386 copy
 # staged below. appstorm checks each launched process's machine against its own, so an app
 # that ran native instead is a FAIL, not a pass.
 name: appstorm32
-description: appstorm's app and applet sweep, every app the stock i386 build, under FEX on arm64 (x86 guest)
-arches: [arm64]
+description: appstorm's app and applet sweep, every app the stock i386 build, under WoW64 (x86 guest; FEX on arm64)
+arches: [arm64, amd64]
 
 build_hint: "tools/payloads/appstorm/build.sh i386"
 
@@ -130,6 +133,8 @@ guest_sets:
       - dll/win32/bthci/bthci.dll
       - dll/win32/msvfw32/msvfw32.dll
 
+# On amd64 the sweep is not all green yet, so ratchet-amd64.txt (the items that pass) grades it
+# in place of pass_marker: no listed item may stop passing (x64-primary-plan.md owes the rest).
 test:
   launch_marker: "[APPSTORM] done"
   shot_prefix: "[APPSTORM] shot "

@@ -4539,6 +4539,13 @@ UNCOVERED: dict[str, str] = {
         "a multi-line KeAcquireSpinLock on ProcessLock; its must-not cases pin the queued "
         "helpers, plain locks on other fields, a comment and a function definition."
     ),
+    "scan_wow64_handle_zext": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/wow64_handle_zext.rs. Its fire "
+        "cases are the shape four wow64-rust thunks had (`as ULONG_PTR as HANDLE`, and via "
+        "usize as HWND); its must-not cases pin the sign-extending fix, module handles and "
+        "pointers (addresses, which zero-extend) and the shape quoted in a comment."
+    ),
     "scan_unsigned_vs_zero": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/unsigned_vs_zero.rs. Its fire "
