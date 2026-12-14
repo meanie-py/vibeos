@@ -6,39 +6,46 @@ to conformance, and d3dx10_43 belongs to upstream-sync. The survey this wave cam
 `~/vibeos-rust-staging/ctail/c-survey-2026-12-10.txt`; it counts a module only when a link
 edge consumes it.
 
-## RESUME HERE (updated 2026-12-12 afternoon)
+## RESUME HERE (parked 2026-12-14 ~03:00; resume Friday)
 
-- **vbscript, hhctrl: LANDED** in batch 357 (master e8715d79d2e; gate
-  `/tmp/vibeos-cli/20261212-121054-i6TiRi-gate-i386+amd64+arm64` OK, cold builds and smoke x3).
-  vbscript has Wine-suite parity with its C on amd64 (`createobj` 566/0, `run` 4106 / 95, the
-  same failure lines as `vbscript_c`; evidence `rust3-amd64*` in
-  `~/vibeos-rust-staging/ctail/vbs-winetest-2026-12-10/`). Its paid `.responses` are archived
-  in `~/vibeos-rust-staging/vbscript-responses-archive` (79 dirs, verified identical).
-  - Wine's suite runs as payloads `vbscriptwinetest` / `vbscriptwinetestc` (C oracle
-    `vbscript_c`): `VIBEOS_PAYLOAD=<p> ./vibeos-cli build --arch amd64 --winetests vbscript`
-    (`--winetests` is not sticky; cleandead deletes the exe otherwise), then
-    `./vibeos-cli smoke --arch amd64 --payload <p>` and diff the `[APITEST:...]` lines.
-  - Conformance's lead: mshtml's winetests drive vbscript through IActiveScript. If they
-    regress, look there first.
-- **dbgeng, inseng** (worktree `vibeos-dbgeng`, branch `dbgeng`): bought $0.06 + $0.16
-  (Haiku), flipped, 0 cargo errors on 3 arches; builds x3 and smoke x3 boot to the explorer
-  marker (`/tmp/vibeos-cli/20261212-14{3323,3424,3618}-*-smoke-*`). Next: check +
-  check-tooling, submit.
-- **OWED: runtime oracles for hhctrl, dbgeng, inseng.** Smoke loads none of them and none
-  has a Wine suite, so their Rust has never executed. For each: `python -m rustconv.c_oracle
-  <module dir>`, then a `tools/payloads/modrun/suites/<module>.yaml` that drives both
-  (hhctrl: open a .chm, `doWinMain`'s argument parsing; dbgeng: DebugCreate + attach to a
-  child; inseng: the InstallEngine COM surface) and diffs them.
-- **Driver-fleet batch** (worktree `vibeos-fleet9`, branch `fleet9`): odbc32, wmvcore,
-  tapi32, rtworkq, mspatcha, wuapi bought $0.6254 (Haiku, all three seals, no UNVERIFIED
-  CONSTANTS). Integrating: `port resolve` needs the module DLL targets built first (it reads
-  the import libraries). Owed: tapi32's `lineGetTranslateCapsA` (truncated at 32768
-  tokens; line.c assembled without it via `--replay-only --skip-fn`), hand-write it.
-- **Held, still claimed:** schannel needs a deterministic island for `vendor/mbedtls/include`
-  (66 MBEDTLS_* case labels profile_derive reports as unowned) before any buy. shimgvw's
-  island fails as C++; branch `island-lang` makes a C port island only its C TUs (approved
-  by control-plane), and the scaffold waits in `~/vibeos-rust-staging/port/shimgvw/`.
-  framedyn is C++ (CHString) and was released.
+- **TOP: cdfs RETURN NARROWED** (branch `rustconv-speedrun`, 78e59515997 + 17792a6da6f):
+  `CdIsLegalName` / `CdIs8dot3Name` return `BOOLEAN`, as cdprocs.h declares. The bug was latent:
+  every return is 0/1, cdfs compiles no C, and all callers are Rust testing `!= 0`. cargo
+  reports 0 errors on all three arches, and `scan_extern_decl_drift` no longer reports them.
+  The baselined siblings `CdAcquireFcbExclusive` / `RtlEqualMemory` are deliberately u32
+  (macros whose callers test the full eax) and stay. CRT's queued branch trips the same two
+  findings, so this lands first. If it isn't on master, submit it (check ran in `vibeos-pa`,
+  which has headers; this worktree has no build-amd64, so check here SCANNER_ERRORs).
+- **Unsubmitted on `rustconv-speedrun`:** a4e4a42785a, bank-audit counts a `va_entry!(Name =>`
+  export (and a `<mod>_static_<Name>` one) as defining `Name`. usetup's ten C-variadics had
+  read as 20 unintegrated. With it, this worktree audits 0. Run check-tooling and submit.
+- **Landed:** shimgvw (376, master 97aaa781a9b, $0.1236; worktree removed, `.responses`
+  parked in `~/vibeos-rust-staging/parked-responses/shimgvw-20261214/`), the ledger refresh
+  (375), vbscript/hhctrl (357), dbgeng/inseng, fleet9.
+- **OWED: ledger refresh after CRT's 841a6fad5de lands.** Run
+  `tools/codegen port-audit --write-doc` in `vibeos-pa` on DEFAULT-config build dirs (CRT's
+  own regeneration had kmtests on), then submit docs-only.
+- **framedyn** (worktree `vibeos-framedyn`, branch `framedyn`, pushed): C-free. CHString and
+  Provider come via cppapp, DllMain is hand-ported. $0.0924 Haiku. cargo 0 errors x3. i386
+  framedyn.dll links, its 80/80 exports match the .def, and the stdcall `operator+` shim
+  ends `ret 0xc`. bank-audit is 0. The nine pre-rename operator bodies are allowlisted, and
+  copies are parked in `~/vibeos-rust-staging/parked-responses/framedyn-superseded-opnames-20261214/`.
+  Next: build + smoke x3, check, check-tooling, submit. Full builds hit the 3 h
+  BUILD_TIMEOUT on the congested host, and control-plane cancelled the 6 h reruns for the
+  night. Rerun once the broker queue-time budget bug is fixed, or with
+  `VIBEOS_BUILD_TIMEOUT=21600`, one arch at a time, i386 first.
+- **schannel / mscms** (worktrees `vibeos-schannel`, `vibeos-mscms`, pushed): integrated and
+  flipped, cargo 0 errors x3 ($0.1296 / $0.0835), bank-audit 0. Same build timeouts. amd64
+  refuses until i386 finishes, because the WOW64 closure needs it. Same rerun recipe.
+  schannel also owes `schannel-tls-difftest` before submit.
+- **stdunk** (cppapp residue, `sdk/lib/drivers/sound/stdunk`, claimed) is next for C++.
+- **OWED: runtime oracles for hhctrl, dbgeng, inseng and the fleet9 modules.** Smoke loads
+  none of them, so their Rust has never executed. For each: `python -m rustconv.c_oracle
+  <module dir>`, then a `tools/payloads/modrun/suites/<module>.yaml` that drives both and
+  diffs them (hhctrl: open a .chm and `doWinMain`'s argument parsing; dbgeng: DebugCreate +
+  attach to a child; inseng: the InstallEngine COM surface).
+- **OWED:** tapi32's `lineGetTranslateCapsA` hand-write (truncated at 32768 tokens), the
+  DECLARE_HANDLE resolve gap, and rust-port-status rows for framedyn/schannel/mscms when they land.
 
 ## Port-tool lessons from this wave (the fixes are in the vbscript commit)
 
