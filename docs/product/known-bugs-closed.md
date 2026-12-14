@@ -2,6 +2,16 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **hal-rust's i386 PIC flavor did not compile: 32 type errors (FIXED 2026-12-13, lint-rs).**
+  x86/pic_pic.rs defined its ten dismiss routines and one import block `extern "stdcall"`,
+  and put them in `extern "system"` fn-pointer tables (HalpSpecialDismiss{,Level}Table); the
+  two are distinct types to rustc on every toolchain we use (stable 1.92 and the kernel
+  cell's nightly). Same ABI on i386, so the fix is the spelling (`extern "system"`,
+  right on every arch). **Why no gate saw it:** i386's default HAL is the APIC flavor
+  (`apic` feature); PIC is the `--hal-pic` escape hatch, and the gate's builds are its only
+  type checking, so the flavor nobody builds rotted. Guard: check-tooling's
+  `rust:flavor:*` checks (`ESCAPE_HATCH_FLAVORS` in tools/vibeos-test/src/tooling.rs)
+  `cargo check` each shipped escape-hatch flavor; add a row for any new opt-out.
 - **Rust enums at a foreign boundary: scan_foreign_enum's 31 baselined sites (FIXED
   2026-12-13, lint-rs).** A fieldless Rust enum given a value it does not list is UB, and
   rustc deletes the default/range check. After kernel32 FindClose, conutils, vf and wmi

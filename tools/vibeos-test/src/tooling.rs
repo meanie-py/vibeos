@@ -88,6 +88,26 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             }
             checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd,"cpus":cpus}));
         }
+        // Shipped escape-hatch flavors no default build compiles. The gate's builds are
+        // its only type checking, so a flavor behind an opt-out (`vibeos-cli build
+        // --hal-pic` -> VIBEOS_PIC_HAL) rots unseen: hal-rust's i386 PIC flavor carried
+        // 32 type errors (pic_pic.rs `extern "stdcall"` fns in `extern "system"` tables)
+        // until a by-hand cargo check found them (2026-12-13). One `cargo check` per
+        // (package, target, features) row; ~15 s cold, ~1 s when unchanged.
+        for (package, target, features) in ESCAPE_HATCH_FLAVORS {
+            let mut cmd: Vec<String> = [
+                "cargo", "check", "--offline", "--release", "--manifest-path",
+                "sdk/lib/rust/Cargo.toml", "-p", package, "--target", target,
+                "--target-dir", ".cache/vibeos-lint/flavor-target",
+            ]
+            .map(String::from)
+            .to_vec();
+            if !features.is_empty() {
+                cmd.extend(["--features".into(), features.to_string()]);
+            }
+            checks.push(json!({"label":format!("rust:flavor:{package}:{target}:{}",
+                if features.is_empty() { "default" } else { features }),"cmd":cmd}));
+        }
         // The wall-clock budget helper every waiting test goes through
         // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
         checks.push(json!({"label":"rust:test-budget","cmd":[
@@ -165,6 +185,14 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
     }
     Ok(json!({"checks":checks,"skipped":skipped}))
 }
+/// (package, target, features): flavors that ship behind an escape hatch and that no
+/// default build compiles, type-checked by check-tooling so they cannot rot unseen.
+pub const ESCAPE_HATCH_FLAVORS: &[(&str, &str, &str)] = &[
+    // i386's default HAL is the APIC flavor (`apic` feature); the legacy 8259 PIC
+    // flavor is `vibeos-cli build --hal-pic` and compiles x86/pic_pic.rs.
+    ("hal-rust", "i686-pc-windows-gnu", ""),
+];
+
 pub fn check(repo: &Path, a: &Value) -> Result<Value> {
     let label = s(a, "label", "");
     let mut cmd = a["cmd"].clone();

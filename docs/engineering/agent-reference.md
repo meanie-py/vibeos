@@ -862,6 +862,11 @@ Growth fails with the delta; a new crate fails until it has a row. After a burn-
 add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
 (about 4 s) and commit the file.
 
+A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's
+`--hal-pic`) is type-checked by `check-tooling`'s `rust:flavor:*` checks; when you add such
+an opt-out, add its (package, target, features) row to `ESCAPE_HATCH_FLAVORS` in
+`tools/vibeos-test/src/tooling.rs`, or it will rot unseen.
+
 ```bash
 ./vibeos-cli check                      # all source rules, 0-NEW-vs-baseline gate
 ./vibeos-cli check --strict --arch amd64   # also the binary rules (need a build)
