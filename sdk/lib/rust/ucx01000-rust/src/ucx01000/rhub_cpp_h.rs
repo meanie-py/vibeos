@@ -85,8 +85,8 @@ unsafe extern "stdcall" fn UcxClassifyRootHubRequest(
     Setup: *const USB_DEFAULT_PIPE_SETUP_PACKET,
     Callback: *mut PFN_UCX_ROOTHUB_CONTROL_URB,
 ) -> BOOLEAN {
-    let Recipient: UCHAR = UCX_RECIPIENT!((*Setup).bmRequestType.B);
-    let Type: UCHAR = UCX_REQUEST_TYPE!((*Setup).bmRequestType.B);
+    let Recipient: UCHAR = (UCX_RECIPIENT!((*Setup).bmRequestType.B)) as u8;
+    let Type: UCHAR = (UCX_REQUEST_TYPE!((*Setup).bmRequestType.B)) as u8;
     let In: BOOLEAN = (UCX_DIRECTION_IN!((*Setup).bmRequestType.B)) as u8;
     let ToDevice: BOOLEAN = (Recipient == (UCX_RECIPIENT_DEVICE as UCHAR)) as BOOLEAN;
     let ToPort: BOOLEAN = (Recipient == (UCX_RECIPIENT_OTHER as UCHAR)) as BOOLEAN;
@@ -157,8 +157,8 @@ unsafe extern "C" fn UcxClassifyRootHubRequest(
     Setup: *const USB_DEFAULT_PIPE_SETUP_PACKET,
     Callback: *mut PFN_UCX_ROOTHUB_CONTROL_URB,
 ) -> BOOLEAN {
-    let Recipient: UCHAR = UCX_RECIPIENT!((*Setup).bmRequestType.B);
-    let Type: UCHAR = UCX_REQUEST_TYPE!((*Setup).bmRequestType.B);
+    let Recipient: UCHAR = (UCX_RECIPIENT!((*Setup).bmRequestType.B)) as u8;
+    let Type: UCHAR = (UCX_REQUEST_TYPE!((*Setup).bmRequestType.B)) as u8;
     let In: BOOLEAN = (UCX_DIRECTION_IN!((*Setup).bmRequestType.B)) as u8;
     let ToDevice: BOOLEAN = (Recipient == (UCX_RECIPIENT_DEVICE as UCHAR)) as BOOLEAN;
     let ToPort: BOOLEAN = (Recipient == (UCX_RECIPIENT_OTHER as UCHAR)) as BOOLEAN;

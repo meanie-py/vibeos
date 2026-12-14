@@ -486,6 +486,10 @@ class DerivedProfile:
     late_inc: list[str] = field(default_factory=list)
     allow_reasons: dict[str, str] = field(default_factory=dict)
     excluded: dict[str, str] = field(default_factory=dict)
+    # Names to UNBLOCK beyond what opaque_types_to_unblock derives (state `island_unblock`):
+    # a C port whose C++ TU already has Rust names IStream there, but that TU is outside the
+    # island's own-code scan -- shimgvw's loader.cpp, bought before translate skipped C++.
+    extra_unblock: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     compile_db_used: Path | None = None
     #: The BLOCKLIST_FUNCS evidence. None only for a kernel module, where the flag is not
@@ -969,6 +973,39 @@ def _cmake_commands(text: str) -> list[tuple[str, str, int]]:
     return cmds
 
 
+def _inherited_vars(module_dir: Path, repo_root: Path, vars_: dict[str, list[str]]) -> None:
+    """Seed *vars_* with what a module's ANCESTOR CMakeLists set before add_subdirectory.
+
+    CMake gives a subdirectory a copy of its parent's variable scope. d3d12's
+    `include_directories(${VKD3D_INCLUDE_DIRS})` names a list set in
+    dll/directx/wine/CMakeLists.txt; read without it, the include stayed literal, vkd3d.h
+    was "NOT FOUND", and the derive failed unless the caller remembered `--extra-inc`.
+    Only unconditional top-level `set()`s are taken (anything under if/function/macro/
+    foreach is skipped rather than guessed), outermost directory first, stopping below the
+    repo root, whose CMakeLists is configuration, not a module scope.
+    """
+    try:
+        rel = module_dir.resolve().relative_to(repo_root.resolve())
+    except ValueError:
+        return
+    chain = [repo_root / Path(*rel.parts[:i]) for i in range(1, len(rel.parts))]
+    for d in chain:
+        cm = d / "CMakeLists.txt"
+        if not cm.is_file():
+            continue
+        depth = 0
+        text = _strip_cmake_comments(cm.read_text(errors="replace"))
+        for name, raw, _line in _cmake_commands(text):
+            if name in ("if", "function", "macro", "foreach", "while"):
+                depth += 1
+            elif name in ("endif", "endfunction", "endmacro", "endforeach", "endwhile"):
+                depth = max(0, depth - 1)
+            elif name == "set" and depth == 0:
+                args_raw = _split_args(raw)
+                if args_raw and "PARENT_SCOPE" not in args_raw and "CACHE" not in args_raw:
+                    vars_[args_raw[0]] = [x for a in args_raw[1:] for x in _expand(a, vars_)]
+
+
 def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
@@ -1276,6 +1313,7 @@ def parse_cmakelists(
         "CMAKE_SOURCE_DIR": [str(repo_root)],
         "ARCH": [arch],
     }
+    _inherited_vars(module_dir, repo_root, vars_)
     findings: list[Finding] = []
     # (condition-text or None) stack; None = statically true.
     cond_stack: list[str | None] = []
@@ -2120,8 +2158,13 @@ def version_overrides(prologues: list[list[str]]) -> set[int]:
     return hits
 
 
+# Wine's guid.c idiom (`#define _INC_WINDOWS` / `COM_NO_WINDOWS_H`, so only the GUID headers
+# come in) is an exclusion too: unioned into avifil32's wrapper it kept shlobj.h from reaching
+# wincon.h, and api.c's COORD was undefined in the island. (WIN32_NO_STATUS is NOT one: it is
+# the ntstatus.h pairing every TU of a module may rely on.)
 _EXCLUSION_DEFINE_RE = re.compile(
-    r"^#\s*define\s+((?!NONAMELESS)NO_?[A-Z][A-Z0-9_]*|WIN32_LEAN_AND_MEAN|VC_EXTRALEAN)\b"
+    r"^#\s*define\s+((?!NONAMELESS)NO_?[A-Z][A-Z0-9_]*|WIN32_LEAN_AND_MEAN|VC_EXTRALEAN"
+    r"|_INC_WINDOWS|COM_NO_WINDOWS_H)\b"
 )
 
 
@@ -4141,6 +4184,28 @@ def derive_source(
     )
 
 
+def cargo_body_stem(module_dir: Path, target: str) -> str | None:
+    """The stem of the crate a flipped module's C belongs to, when `target` is the OBJECT
+    library its cargo link depends on: portcls's remaining C++ compiles in `portcls_shims`,
+    named by `add_cargo_module(portcls .. BODY_CRATE portcls-rust .. EXTRA_DEPENDS
+    portcls_shims ..)`. Derived without this, the port was keyed `portcls_shims` and named
+    a crate `portcls_shims-rust` beside the real one.
+
+    A cell not yet flipped has no BODY_CRATE: its cargo link replays only the C (vbscript's
+    `add_cargo_module(vbscript .. EXTRA_DEPENDS vbscript_shims ..)`), and the port of that C
+    is the module's own, so the stem is the cargo module's name."""
+    cml = module_dir / "CMakeLists.txt"
+    if not cml.is_file():
+        return None
+    for m in re.finditer(r"\badd_cargo_module\(([^)]*)\)", cml.read_text(errors="replace")):
+        words = m.group(1).split()
+        body = re.search(r"\bBODY_CRATE\s+([\w-]+)-rust\b", m.group(1))
+        deps = re.search(r"\bEXTRA_DEPENDS\s+([^A-Z)]*)", m.group(1))
+        if deps and target in deps.group(1).split() and target != words[0]:
+            return body.group(1) if body else words[0]
+    return None
+
+
 def derive(
     module_dir: Path,
     repo_root: Path,
@@ -4185,6 +4250,10 @@ def derive(
     )
     module.usermode_override = usermode
     module.sys_crate = sys_crate
+    if stem is None and target is not None:
+        # The standalone CLI too: keyed `vbscript_shims`, the prelude probe below looked for
+        # vbscript_shims-rust and reported 16 constants the real prelude already had as BLOCKING.
+        stem = cargo_body_stem(module_dir, target)
     if stem:
         # Set before anything reads crate_stem: the prelude probe below would otherwise read
         # the colliding crate's prelude (cmdutils' dbgprint vs the kernel's dbgprint-rust).
@@ -5237,6 +5306,7 @@ def emit_profile(dp: DerivedProfile) -> str:
             out.append("        ;;")
         out.append("    esac")
     unblock = opaque_types_to_unblock(dp)
+    unblock += [n for n in dp.extra_unblock if n not in unblock]
     if m.is_usermode and m.unicode:
         # ntdll-sys is built WITHOUT UNICODE, so its glob says `TCHAR = c_char`, and a module
         # header's `TCHAR szPath[MAX_PATH]` field inherits it: half the bytes the C has
@@ -5766,6 +5836,12 @@ def is_kmdf(m) -> bool:
     return getattr(m, "module_type", None) == "kmdfdriver"
 
 
+#: The macros scaffold's debug block defines in every prelude and re-exports by name.
+PRELUDE_DEBUG_MACROS = frozenset(
+    {"DPRINT", "UNIMPLEMENTED", "UNIMPLEMENTED_ONCE", "TRACE", "ERR", "WARN", "FIXME"}
+)
+
+
 def kernel_prelude_macros() -> frozenset[str]:
     """The macros KERNEL_PRELUDE_EXTRAS defines: a kernel crate's prelude must not import any
     of them from win32macros as well."""
@@ -5996,6 +6072,11 @@ def scaffold_crate(
         # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
         # gained) imported a second time is E0252 in every new kernel crate.
         names = [n for n in names if n not in kernel_prelude_macros()]
+    # Nor a macro the prelude's own debug block defines and re-exports (`pub use
+    # crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE}` and the wine TRACE/ERR/WARN/FIXME):
+    # once win32macros gained UNIMPLEMENTED and UNIMPLEMENTED_ONCE, naming them here as well
+    # made every freshly scaffolded usermode crate E0252 (ncrypt, 2026-12-12).
+    names = [n for n in names if n not in PRELUDE_DEBUG_MACROS]
     # `assert` by NAME is always E0659 against core's `assert!`; d3d11, d2d1 and dwrite each
     # hand-wrote the same fix. A `macro_rules!` in the `#[macro_use]` prelude wins by
     # textual scope, so the prelude forwards it instead (no NDEBUG here: a false expression

@@ -3195,6 +3195,7 @@ THE SOFTWARE.
 - Version: 1.1.42
 - In this tree: `vendor/libxslt`
 - Licence: MIT
+- Modified by us: yes, see `vendor-patches/libxslt.patch`
 - Grant reproduced from: `vendor/libxslt/Copyright`
 
 ```

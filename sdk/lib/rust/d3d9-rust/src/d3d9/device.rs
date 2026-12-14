@@ -2851,7 +2851,7 @@ unsafe extern "system" fn d3d9_device_GetLight(iface: *mut IDirect3DDevice9Ex, i
 unsafe extern "system" fn d3d9_device_LightEnable(iface: *mut IDirect3DDevice9Ex, index: DWORD, enable: BOOL) -> HRESULT {
     let mut device: *mut d3d9_device = impl_from_IDirect3DDevice9Ex(iface);
     let mut hr: HRESULT = 0;
-    TRACE!("iface {:p}, index {}, enable {:#x}.\n", iface, index, enable);
+    TRACE!("iface %p, index %lu, enable %#x.\n", iface, index, enable);
     wined3d_mutex_lock();
     hr = wined3d_stateblock_set_light_enable((*device).update_state, index as UINT, enable);
     wined3d_mutex_unlock();

@@ -701,7 +701,8 @@ macro_rules! FIELD_OFFSET {
     // `FIELD_OFFSET(DEVICE_RELATIONS, Objects[Count])` -- the size of a variable-length
     // struct holding `Count` elements. `offset_of!` refuses an index, so add the element
     // stride by hand: offsetof(field) + index * sizeof(element), as clang folds it.
-    ($t:ty, $($f:ident).+ [ $idx:expr ]) => {{
+    // `$(,)?`: rustfmt splits a long call and leaves a trailing comma (dbghelp cpu_i386).
+    ($t:ty, $($f:ident).+ [ $idx:expr ] $(,)?) => {{
         const fn __elem<T, const N: usize>(_: *const [T; N]) -> usize {
             core::mem::size_of::<T>()
         }
@@ -1839,7 +1840,8 @@ pub unsafe fn strlenW(s: *const u16) -> usize {
 /// `wchar.h:2602` — `__CRT_INLINE wchar_t *wmemchr(const wchar_t *, wchar_t, size_t)`. A header
 /// inline, never a CRT export: the C never imports it, and an `extern` declaration of it in
 /// a Rust crate links only where some other archive happens to define it (jscript-rust's
-/// linked on i386/amd64 and was `undefined symbol: wmemchr` on arm64).
+/// linked on i386/amd64 and was `undefined symbol: wmemchr` on arm64; windowscodecs' failed
+/// to link on every arch the same way).
 #[inline]
 pub unsafe fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16 {
     let mut i = 0;
@@ -2370,6 +2372,15 @@ mod tests {
     }
 }
 
+/// `InterlockedExchangeAdd`: adds `value` atomically and returns the PRIOR value
+/// (rtworkq's `if (InterlockedExchangeAdd(&startup_count, -1) == 1)`). Same atomic as
+/// [`InterlockedIncrement`].
+#[inline(always)]
+pub unsafe fn InterlockedExchangeAdd(addend: *mut i32, value: i32) -> i32 {
+    (*(addend as *const core::sync::atomic::AtomicI32))
+        .fetch_add(value, core::sync::atomic::Ordering::SeqCst)
+}
+
 /// `winnt.h` `InterlockedIncrement` / `InterlockedDecrement` — intrinsics under MSVC and
 /// `static __inline` here, so no object file defines them. Rust's atomics are the portable
 /// spelling of the same LOCK-prefixed read-modify-write, returning the NEW value as Win32 does.
@@ -2413,6 +2424,27 @@ pub unsafe fn InterlockedDecrement64(addend: *mut i64) -> i64 {
 // `__wine_debug_channel` and `ros_dbg_log` are the consumer's own (port resolve writes the
 // channel storage; the extern comes from tree consensus). extrac32 spelled these and found
 // them defined nowhere. Class values are wine/debug.h's enum: FIXME 0, ERR 1, WARN 2, TRACE 3.
+/// True when a debug-macro format literal is a RUST format (`{}`, `{:p}`, `{:08x}`) and not
+/// the C printf one `ros_dbg_log` actually reads. The model writes these when it reaches for
+/// `format!` instead of the C's string; they compile, and the trace prints the braces
+/// literally while every argument goes unread (ieframe's `bind_to_object` logged
+/// `BindToObject failed: {:08x}` where the C said `%08lx`). `{%ld %ld}` stays C.
+#[doc(hidden)]
+pub const fn __fmt_is_rust_style(fmt: &str) -> bool {
+    let b = fmt.as_bytes();
+    let mut i = 0;
+    while i + 1 < b.len() {
+        if b[i] == b'{' && (b[i + 1] == b'}' || b[i + 1] == b':') {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+const _: () = {
+    ::core::assert!(__fmt_is_rust_style("{:p}, {}.\n") && __fmt_is_rust_style("({})"));
+    ::core::assert!(!__fmt_is_rust_style("(%p)->(%s)\n") && !__fmt_is_rust_style("{%ld %ld}"));
+};
 #[doc(hidden)]
 // C's default argument promotions, for the printf behind __wine_dprintf: a `float` goes to a
 // variadic as `double`, and anything narrower than `int` as `int`. Rust refuses those types at
@@ -2493,10 +2525,18 @@ mod va_promote_tests {
 macro_rules! __wine_dprintf {
     // A translation keeps C's format as a Rust string literal (`WARN!("x %lu\n", e)`); the
     // callee is C printf, so it gets the NUL-terminated bytes.
-    ($cls:expr, $dbch:expr, $fmt:literal $(, $a:expr)* $(,)?) => {
+    ($cls:expr, $dbch:expr, $fmt:literal $(, $a:expr)* $(,)?) => {{
+        // A `const _` ITEM, not an inline `const {}` block: `cargo check` never evaluates an
+        // inline const in a non-generic fn (only codegen does), so the block form passed every
+        // check and failed at the cell link (qmgr.rs:122 in batch 363; evr on arm64).
+        // `::core::assert!`: some crate preludes shadow `assert!` with a one-argument C ASSERT.
+        const _: () = ::core::assert!(
+            !$crate::__fmt_is_rust_style($fmt),
+            "a Wine debug macro takes a C printf format (%p, %lu), not Rust's brace placeholders"
+        );
         $crate::__wine_dprintf!($cls, $dbch,
             concat!($fmt, "\0").as_ptr() as *const core::ffi::c_char $(, $a)*)
-    };
+    }};
     ($cls:expr, $dbch:expr, $fmt:expr $(, $a:expr)* $(,)?) => {{
         let __dbch: *mut __wine_debug_channel = $dbch;
         if (*__dbch).flags as core::ffi::c_int & (1 << $cls) != 0 {
@@ -2788,6 +2828,12 @@ pub fn lrintf(x: f32) -> i32 {
         (x as f64 + 0.5) as i32
     }
 }
+
+// C's integer promotion + usual arithmetic conversions for lowered macro bodies (c_arith.rs).
+pub mod c_arith;
+// The lowered bodies name `::win32macros_rust::c_arith`; this crate's own tests expand them.
+#[cfg(test)]
+extern crate self as win32macros_rust;
 
 // math.h's float/C99 inlines (sqrtf, roundf, fmin...): crt_math.rs says why they are not imports.
 mod crt_math;

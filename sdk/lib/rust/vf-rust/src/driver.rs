@@ -2,15 +2,11 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PSTR};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
-#[repr(C)]
-pub enum VF_OBJECT_TYPE {
-    VfObjectTypeUnknown = 0,
-}
-
-#[repr(C)]
-pub enum VF_FAILURE_CLASS {
-    VfFailureClassUnknown = 0,
-}
+// C enums, so `int`: drivers pass these, and the C header's values (VFFAILURE_FAIL_LOGO,
+// ...) are more than the one invented variant each type used to list. A Rust enum given
+// an unlisted value is UB even when, as here, nothing reads it (scan_foreign_enum).
+pub type VF_OBJECT_TYPE = i32;
+pub type VF_FAILURE_CLASS = i32;
 
 #[no_mangle]
 pub unsafe extern "system" fn VfIsVerificationEnabled(

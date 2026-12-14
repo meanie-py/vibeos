@@ -48,10 +48,11 @@ sdk/lib/rust/serial-rust/src/rw.rs: fn SerialWrite: `continue` skips the while l
 sdk/lib/rust/shell32-rust/src/layout.rs: fn _layout_InitLayouts: `continue` skips the while loop's trailing `(*pInfo).m_margin2.cy` update
 sdk/lib/rust/shell32-rust/src/query_associations.rs: fn string_cch_format_one_w: `continue` skips the while loop's trailing `input` update
 sdk/lib/rust/shell32-rust/src/wine/shellord.rs: fn SHCreatePropSheetExtArrayEx: loop ends in a do-while condition that `continue` skips
-sdk/lib/rust/shell32-rust/src/wine/shellpath.rs: fn PathQualifyExW: `continue` skips the while loop's trailing `*pch_path` update
 sdk/lib/rust/sysdm-rust/src/sysdm/userprofile.rs: fn GetProfileSize: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/syssetup-rust/src/syssetup/netinstall.rs: fn ScanForInfFile: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: fn ApplyAuditEvents: loop ends in a do-while condition that `continue` skips
+sdk/lib/rust/tapi32-rust/src/tapi32/line.rs: fn lineGetTranslateCapsA: `continue` skips the while loop's trailing `pCardEntry` update
+sdk/lib/rust/tapi32-rust/src/tapi32/line.rs: fn lineGetTranslateCapsA: `continue` skips the while loop's trailing `pLocEntry` update
 sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/event.rs: fn PnpEventThread: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_password: `continue` skips the while loop's trailing `*ptr` update
 sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_path_hierarchical: `continue` skips the while loop's trailing `*ptr` update
@@ -64,3 +65,4 @@ sdk/lib/rust/win32k-rust/src/freetype.rs: fn IntDeleteRegFontEntries: loop ends 
 sdk/lib/rust/win32k-rust/src/gradient.rs: fn IntEngGradientFillRect: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/win32k-rust/src/ntmouse.rs: fn NtUserGetMouseMovePointsEx: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/win32k-rust/src/window.rs: fn NtUserBuildHwndList: loop ends in a do-while condition that `continue` skips
+sdk/lib/rust/mshtml-rust/src/mshtml/conpoint.rs: fn EnumConnections_Next: `continue` skips the while loop's trailing `fetched` update

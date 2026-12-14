@@ -139,6 +139,8 @@ def _claim(repo: Path, kind: str) -> tuple[dict, Path, TextIO]:
             "version": 1,
             "pid": os.getpid(),
             "kind": kind,
+            # Integration claims count only integration leases (diskspace::claim_for).
+            "job_class": granted.get("job_class", "unknown"),
             "worktree": str(repo.resolve()),
             "reservations": granted["reservations"],
         }

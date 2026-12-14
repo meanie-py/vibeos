@@ -4536,7 +4536,7 @@ unsafe extern "C" fn read_reply(request: *mut request) -> BOOL {
         }
         status_text = status_text.offset(1);
 
-        if !(memcmp(
+        if !(memcmp( // nolint: cmp-polarity-vs-c (the C `do { } while (!memcmp(..))` exit: break when NOT equal)
             status_code as *const core::ffi::c_void,
             b"100\0".as_ptr() as *const core::ffi::c_void,
             len as usize,

@@ -108,7 +108,7 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 ## Phase 1 — after the remainder (decided 2026-12-11)
 
 **Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
-retirement (§9), then the Rust 1.100 bump, which it unblocks, and the Wine/DirectX
+retirement (§9), then the Rust 1.100 bump, which it unblocks ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
 translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
 that, these eight items in this order:
 
@@ -116,23 +116,23 @@ that, these eight items in this order:
    saturates. Put it on the progress dashboard, count it per crate and per subsystem, and burn
    it down subsystem by subsystem. Absorbs SEH → `Result`/RAII idiomation (§3) and C-shaped →
    idiomatic Rust (§2c).
-2. **Replace the vendored C with Rust crates.** The 38 trees in `vendor.yaml` hold about
+2. **Replace the vendored C with Rust crates.** Scoping: [`vendored-c-to-rust-crates-plan.md`](../engineering/vendored-c-to-rust-crates-plan.md). The 38 trees in `vendor.yaml` hold about
    1.5M lines of `.c`/`.cpp` on disk (2026-12-11; not all of it is built). The translation %
    does not count any of it. Use mature crates where they exist: zlib → zlib-rs, libpng →
    `png`, libjpeg → `zune-jpeg`/`jpeg-decoder`, FreeType → fontations (skrifa), mbedTLS →
    rustls, libxml2/libxslt → a Rust XML stack. Translate where none exists: ACPICA, WDF,
    vkd3d, symcrypt. FEX stays vendored: it is an emulator we drive, not OS code.
-3. **Re-architect the kernel along Rust seams.** The ntoskrnl crate split (Tier 2) belongs
+3. **Re-architect the kernel along Rust seams.** Scoping: [`kernel-rust-seams-design.md`](../engineering/kernel-rust-seams-design.md). The ntoskrnl crate split (Tier 2) belongs
    here. It still helps compile times, artifact reuse and seams, but the slow builds were
    fixed by other means, so it waits for this pass. Also here: the exported-symbol trampoline
    refactor (Tier 2, scoped, not started; 24,823 exports), the core data-structure work (§6),
    and safe-Rust ownership of IRPs, MDLs and object references.
-4. **Real hardware as a daily driver, then self-hosting.** Install to disk on the OptiPlex
+4. **Real hardware as a daily driver, then self-hosting.** Scoping: [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). Install to disk on the OptiPlex
    7010, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
    Absorbs §10 (kill the VM-only shortcuts).
-5. **GPU acceleration.** In VMs first: virtio-gpu with a Vulkan path (Mesa venus, then DXVK
+5. **GPU acceleration.** Scoping: [`gpu-acceleration-design.md`](../engineering/gpu-acceleration-design.md). In VMs first: virtio-gpu with a Vulkan path (Mesa venus, then DXVK
    for Direct3D). Real GPUs are §12c.
-6. **Fuzz the parsers.** The difftest host harnesses already build kernel and DLL code for
+6. **Fuzz the parsers.** Scoping: [`parser-fuzzing-plan.md`](../engineering/parser-fuzzing-plan.md). The difftest host harnesses already build kernel and DLL code for
    Linux, so cargo-fuzz is close to free. Targets: PE loader, registry hives, FAT/NTFS/CDFS,
    the INF parser, fonts, image codecs. Each crash class becomes a static check (AGENTS.md
    step 5).
@@ -141,7 +141,7 @@ that, these eight items in this order:
    [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md),
    measured against the Windows 11 reference VM ([`../engineering/winref.md`](../engineering/winref.md)).
    Owner: the research lane ([`research-win11.md`](../engineering/active-lanes/research-win11.md)).
-8. **Miri.** Run the host-built Rust (the difftest and unit-test targets) under Miri, which
+8. **Miri.** Scoping: [`miri-plan.md`](../engineering/miri-plan.md). Run the host-built Rust (the difftest and unit-test targets) under Miri, which
    catches undefined behaviour in `unsafe` code as it executes. Pairs with item 1. Kani
    (§4b) is the proof-based counterpart.
 
@@ -195,6 +195,8 @@ Already designed, partially implemented. Transform `_SEH2_TRY`/`_SEH2_EXCEPT` pa
 
 ## 4. Testing Infrastructure Modernization
 
+> **Re-scoped 2026-12-12 → [`backlog-scoping.md`](../engineering/backlog-scoping.md).** §4c is done in another form (the kmtest/apitest conformance ratchet runs in every gate); the "28 QEMU kernel tests" / `test_kernel.py` harness below is stubs behind a dead hook. §4a becomes "run the 709 host `#[test]`s (51 crates) in the gate"; §4b (Kani, 24 proofs, no runner) folds into Phase 1 item 8 ([`miri-plan.md`](../engineering/miri-plan.md)). The text below is the original 2026-07 framing.
+
 > **Inline-asm safety — design → [`../engineering/asm-safety-design.md`](../engineering/kernel-rust-idioms-design.md#inline-asm-safety-companion-design)** (2026-07-16, Size: M). ~850 asm blocks split into two regimes: **pure** (barriers/atomics/portio — already Kani/loom-tested in `slist`) and **privileged** (CR/MSR/cli-sti/context-switch — `#GP` in ring 3, untestable in userspace). Three moves: (1) an **asm-constraint linter** (the `verify_ffi` of asm — cross-check instructions vs declared `options`/clobbers; catches the CMPXCHG16B-`rbx` under-declared-clobber class that cost a multi-hour 0x50); (2) **one-wrapper-per-instruction** consolidation (~850 sites → ~40 primitives) + prefer `core::arch` intrinsics; (3) test the privileged half by **shrinking the asm to its irreducible instruction** (test the pure logic, the trampoline lever) + the existing **QEMU ring-0 harness** (`test_kernel.py`) + extending the **`verify_sacred_primitives` "survived optimization"** gate.
 
 Current testing: QEMU smoke tests (boot to desktop) + Rust host tests (unit + Kani + Loom). This is necessary but insufficient.
@@ -229,6 +231,8 @@ The existing 28 QEMU kernel tests use a serial dispatch loop. Expand:
 
 ## 5. Semantic Plateau Mitigation
 
+> **Re-scoped 2026-12-12 → [`backlog-scoping.md`](../engineering/backlog-scoping.md).** §5a: IRQL asserts, pool-tag checks on free and object-type checks already exist; only lock-order (ABBA) checking is missing, as a `LOCKDEP=1` tripwire. §5c is DROPPED: both boot-trace catalogs were stale since 2026-03 and put false `CRASHED BEFORE` lines into smoke triage, so they were deleted (2026-12-12).
+
 The "semantic plateau" is approaching: compile success stops correlating with runtime correctness. The constant-fix work (154 wrong values!) is a preview — code compiled fine but used wrong values at runtime.
 
 ### 5a. Runtime Invariant Checking — Size: M
@@ -260,6 +264,8 @@ Expand debugcon trace points beyond KE init:
 ---
 
 ## 6. Modernize Core Data Structures
+
+> **Re-scoped 2026-12-12 → [`kernel-rust-seams-design.md`](../engineering/kernel-rust-seams-design.md)** (Phase 1 item 3). 6a is done (`Obf(De)ReferenceObject` and `HandleCount` are interlocked on every arch); 6b's pool lookasides are done and lock-free PFN lists are dropped unless profiling shows contention; 6c is dropped (NT wait objects and pushlocks already provide it).
 
 **Part of Phase 1 item 3 (re-architect the kernel) since 2026-12-11.**
 
@@ -358,6 +364,8 @@ DLLs ReactOS never pulled in as vendored C intake.** Plan, measured gap (377 abs
 
 ### 7c. Linux-Origin Subsystem Refresh — Size: XL
 
+> **DROPPED 2026-12-12 ([`backlog-scoping.md`](../engineering/backlog-scoping.md)).** NTFS, ext2 and btrfs were deleted (`14a0563b291`, 2026-06-09; NTFS was ReactOS-original, not a Linux port), lwIP/tcpip was replaced by the Rust netstack (`3feaf6ca5f6`), and USB is all Rust.
+
 Same pattern for other code ReactOS imported from Linux and is now stuck maintaining:
 - **NTFS driver** — ReactOS's NTFS implementation is a port from Linux's ntfs3/ntfs-3g. Rather than maintaining the C port, re-implement from current Linux source via LLM pipeline with IFS (Installable File System) NT-ification
 - **ext2/btrfs drivers** — similar story
@@ -446,7 +454,7 @@ make it urgent rather than tidy:
   ensure that the ABI of the current target can be implemented correctly"). Our i386
   kernel-ish bodies (win32k body, freeldr, cmlib, libcntpr, pci/hidparse/swenum/processr/
   classpnp/usbd) build exactly that way, because the i386 kernel does not save XMM across
-  traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches.
+  traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches (only i386 on `-sse,-sse2`; amd64/arm64 failed on cargo 1.100's new build-dir layout, fixable now; see [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md)).
   The bump is what retires the varargs C trampoline (C-variadic definitions are stable
   in 1.100).
 - **It is the last nightly user.** The i386 kernel cells are the only `-Z build-std` /
@@ -500,6 +508,8 @@ Not trash, leave alone: the firmware-framebuffer display driver (`sysfb`, former
 
 ## 11. Retire MSVC support — Size: M (CMake + stlport DONE 2026-10-03; tail owed)
 
+> **Status 2026-12-12 ([`backlog-scoping.md`](../engineering/backlog-scoping.md)):** `build.yml` was deleted (`34d0ead5ce1`), and the CRT is done as cargo cells (2026-12-04). What remains is deleting the 23 orphaned MSVC-only files, then closing this item. The `_MSC_VER` count below does not reproduce (720 files / 1,548 occurrences measured).
+
 **MSVC is not a supported toolchain** (owner, 2026-09-26): the project builds with
 clang/llvm-mingw, and that was a settled early call. Upstream ReactOS still carries an
 MSVC build, and everything that exists only for it is dead weight here. Owner said "kill
@@ -540,6 +550,8 @@ it" on 2026-10-03.
 ---
 
 ## 12. Final bosses: Windows 10 drivers, real GPUs, latest Chrome — Size: XXL
+
+> **Status 2026-12-12 ([`backlog-scoping.md`](../engineering/backlog-scoping.md)):** the "proposed" column below is stale. 12a's census tool exists (`tools/win10_surface.py`); 12b has NVMe, NDIS 6 and Wi-Fi working; 12d's Chrome rungs 1–3 pass and rung 4 (the sandbox) is an active quest. amd64 boots on the bench to `shell ready` (2026-10-10), so "Blocked by" below is stale. 12c (real GPU) is the true backlog: see [`gpu-acceleration-design.md`](../engineering/gpu-acceleration-design.md).
 
 The point where vibeos runs **today's Windows binaries unchanged** on real hardware.
 Full plan, oracles and safety rules:
@@ -712,6 +724,118 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **Two Rust structs disagree with the C layout, and master's `check` can't see them (OPEN,
+  found 2026-12-14 by conformance; version → conformance, shell32 → CRT, the blind check →
+  lint-rs).** version-rust's TEB (`src/lib.rs:518`) is 200 bytes against C's 4096 on i386 (a
+  partial stub: any field read past byte 200, or a sizeof, is wrong); shell32-rust
+  IApplicationDestinationsImpl / IApplicationDocumentListsImpl (`src/wine/shellpath.rs:3013`,
+  `:3020`) are 16 vs 12 bytes on amd64/arm64. On master, scan_struct_vs_clang marks both C TUs
+  "unevaluable: its C TU has errors of its own under the command"
+  (`/tmp/vibeos-cli/20261213-223108-8gff9n-check-all`), so they go unjudged; in the winedlls11
+  tree the same TUs compile and the rule fires
+  (`/tmp/vibeos-cli/20261214-001640-LLKGxp-check-all`). The blind spot is the real bug: find
+  why those TUs fail under master's command, and make "unevaluable" count against a ratchet
+  rather than pass silently.
+- **Stage time budgets count time spent queued in the host-jobs broker (OPEN, found
+  2026-12-13 by control-plane; lint-rs owns).** With 50-120 jobs waiting, three builds hit their
+  budget and were killed while making progress: upstream-sync's gate (all three builds at
+  3600 s, `/tmp/vibeos-cli/20261213-222121-KdVNfD-gate-i386+amd64+arm64`), lint-rs's amd64
+  `--lockdep` build (twice, ninja 390/430), and smp-bringup's cold i386 build (3 h). Budgets
+  should measure running time, not waiting time, or scale with the broker queue.
+- **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
+  cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
+  import` / `from macro_contract import` give 5 errors in check-tooling
+  (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
+  `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
+  gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
+
+- **w32ksvc64.h gives `NtGdiMakeObjectUnXferable` 0 arguments; the function takes 1 (OPEN,
+  found 2026-12-12 by msvcrt-homebrew).** Upstream table data, not a port bug: win32k-rust's
+  generated napi.rs reproduces it on purpose (it must be byte-identical to the C table), and
+  the user-mode syscall stubs are generated from the same header, so a caller's argument is
+  never copied to the kernel. Fix the header row and regenerate both halves together; the
+  scan_extern_arity baseline entry on napi.rs for this name goes with it.
+- **A successful build can exit 1 with "native operation after its run was finalized" (OPEN,
+  found 2026-12-12 by rustconv-speedrun; research owns).** `cli_controller.rs:106`
+  (`Bindings::run()` after the `finalize` op took the run). Every stage exit 0, livecd.iso
+  written, CLI rc=1: `/tmp/vibeos-cli/20261212-043529-b3MZCe-build-amd64`. First seen ~04:35
+  12-12. Until fixed, judge such builds by their artifacts.
+- **A host package upgrade relinks every cargo cell, and can fail a build in flight (OPEN,
+  found 2026-12-12 by fex and msvcrt-homebrew; lint-rs owns the code half).**
+  unattended-upgrades updated libgcc-s1/libstdc++6 at 06:06 12-12. The artifact supervisor's
+  toolchain key digests host libs in `ldd` of cargo/rustc, and that key sat in every cargo
+  link's command line, so every worktree relinked all ~704 cells on its next build; builds
+  spanning the upgrade died with "provisioned executable/runtime changed:
+  /lib/x86_64-linux-gnu/libgcc_s.so.1". Code fix (key off the link command line, cells watch
+  a toolchain stamp without host libs): branch artifact-watch-identity, in proof. Host half
+  (disable unattended-upgrades or hold the gcc runtimes) awaits the user.
+- **`test_artifact_store.py::test_killed_producer_publishes_nothing_and_gc_does_not_wait`
+  flakes under load (OPEN, unproven cause, seen once 2026-12-11 by lint-rs).** After the
+  producer is killed, `store.gc(apply=True, grace_seconds=0)` found 0 staging dirs and 0 stale
+  leases instead of 1 each (`tools/test_artifact_store.py:219`). Seen in a check-tooling run
+  concurrent with another worktree's check; it passed 3/3 alone and on that branch's re-run.
+  Suspect: GC deciding a lease's holder is alive (pid reuse, or the kill not yet reaped) at a
+  grace of 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
+- **wininet urlcache reads garbage entry fields, Rust AND pre-flip C (OPEN, found 2026-12-10).**
+  Wine's urlcache subtest fails urlcache.c:405/409/433 (and sometimes 438) on both halves of
+  the wininet pair, with values that change run to run on the SAME binary. The C half reported
+  type 0x08, then 0x02; ExemptDelta 3, then 7143533; headers size 1246056. So it is an
+  uninitialised read in logic both share, not a translation bug. The C is
+  `dll/win32/wininet/urlcache.c`; the Rust is wininet-rust urlcache.rs. Runs (amd64):
+  `20261210-183407-lj1n4y` and `20261212-000805-tasrUs` (C), `20261210-182322-MlK6zh`
+  (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
+  the cache file never writes.
+- **Idle stealing on i386 loses completion APCs: dead-frame completions (PARKED by
+  decision 2026-12-12, smp-bringup; found 2026-12-10).** `usb-starve` (KiIdleSchedule: an
+  idle CPU takes threads stranded on a busy peer's ready queue) bounced from batch 334 on
+  i386 conformance (gate `20261210-171212-RIVGpb`). It landed in 358 with idle stealing
+  ON for amd64/arm64 and OFF for i386 (documented in i386 `KiIdleLoop`; i386 retires per
+  x64-primary-plan.md).
+  - **What the crashes are.** 0x19 P1=3, 0x1E in `KiDeliverApc`, 0xA in `KiUnwaitThread`
+    at 0x450, and 0x109 are one mechanism. A driver returns a final status, but the
+    completion APC it queued to the caller (IopCompleteRequest) is not delivered before
+    IoCallDriver returns. It runs later, at an unrelated guarded-mutex release
+    (`ExFreePoolWithTag` → `KeReleaseGuardedMutex` → `KiDeliverApc` →
+    `IopCompleteRequest` → `KeSetEvent`). There it sets a UserEvent in the caller's dead
+    frame (`20261212-123952-PQ7B48`), or writes into a freed or reused block (0x19).
+    Field manual: dead-frame completion.
+  - **Evidence.** i386 conformance `--smp 2`, steal re-enabled (throwaway
+    `uaf-i386-repro`), five ×6 runs, diagnostics from `apc-uaf`. `[IO-STRANDED]` (own
+    completion APC still pending after a final status) shows in EVERY crashing round, 1-16
+    reports each. Steal off, it shows 0 times. So does amd64 `--smp 4` ×10 with
+    `SPECIALPOOL=Irp` (`20261212-065928-JZkSWY`), and arm64 `--smp 2` ×3 with steal on
+    (`20261212-142013-6hHyrz`). All 80 stranded APCs were LOCAL inserts on cpu 0 into their
+    own Running thread, with `HalRequestSoftwareInterrupt(APC_LEVEL)` issued. At report
+    time: soft IRQL 0, lazy TPR latch 0, IF=1, the thread unchanged across the call, and
+    KernelApcPending still 1. So no KiDeliverApc ran: the APC self-IPI on cpu 0 (the BSP,
+    which takes the device interrupts) was consumed or lost.
+  - **Checked and faithful to the C:** KiSwapContextExit's APC re-check; every
+    KiSwapContext caller; KiSetThreadSwapBusy at every C site; the steal (locks,
+    NextProcessor); HalpApcInterruptHandler; HalBeginSystemInterrupt's lazy re-queue;
+    ApicRequestSelfInterrupt (DSH_Self); KiDeliverApc. Also fixed on the way: i386
+    `KiSwapContextEntry` read NpxState before the SwapBusy spin, and the steal now skips
+    SwapBusy threads (both in 358).
+  - **Scope.** The self-IPI request (`HalRequestSoftwareInterrupt` →
+    `apic_request_self_interrupt`) is shared by i386 and amd64. The lazy-IRQL path (soft
+    IRQL in `Pcr->Irql`, TPR latched in `Pcr->IRR`, HalBeginSystemInterrupt's re-queue)
+    is i386-only; amd64 keeps IRQL in CR8 and delivers APCs through its own apictrap.S
+    path. arm64's HAL is separate (GIC). So: not reproduced on amd64 `--smp 4` ×10 or arm64
+    `--smp 2` ×3 with steal on. This is not the shared iomgr/ob close path the first triage
+    suspected.
+  - **Next suspect (resume point).** An interrupt on cpu 0 arriving between the APC
+    self-IPI request and its delivery, where the lazy-IRQL spurious path
+    (`HalBeginSystemInterrupt` returning FALSE: EOI, then re-request) or an EOI ordering eats
+    the APC vector. Start from the 0x02000001 data: a local insert with the request issued.
+  - **Tools this left** (`apc-uaf`): `[IO-STRANDED]` with thread/cpu/IF, soft and latched
+    IRQL, and the IRP's IRPTRACE history; `[IO-FREED-QUEUED]` (IoFreeIrp with the APC still
+    queued); `[THREAD-IDENTITY]` across IofCallDriver (IRPTRACE armed); IRPTRACE records the
+    CPU; `SPECIALPOOL=Irp` reaches lookaside IRPs. Under `SPECIALPOOL=Irp` kmtest IoIrp
+    drops 22 → 19 by design (it checks the lookaside allocation flags). Do not put a
+    breadcrumb in `KAPC.SpareLong0`: it is `KTHREAD.KernelTime` through the
+    SuspendApc/SchedulerApc unions.
+  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU until
+  `conformance-smp` (356), so the first 9 "clean" rounds and a special-pool "no fire" were
+  void.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -752,8 +876,8 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   C3_SYMBOL (TAB..CR, space), so msvcrt's `_ismbcsymbol` calls whitespace a symbol. Fix it in
   kernel32 with a real table, not in msvcrt; then the ucrt Tier 2 `_ismbcsymbol` rows lose
   that part of their DIFF.
-- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, found 2026-12-10
-  by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
+- **Windowed Chrome needs DirectComposition and a WARP D3D11 device (OPEN, DEFERRED by the
+  user's decision 2026-12-12; found 2026-12-10 by rpi-bringup).** Because we report Windows 11 23H2 (build 22631, ≥ 22H2), Chrome's software
   compositor (even under `--disable-gpu`) takes `SoftwareOutputDeviceWinSwapChain`:
   `D3D11CreateDevice(D3D_DRIVER_TYPE_WARP)`, `CreateDXGIFactory1`, `DCompositionCreateDevice`,
   then `CHECK_EQ(hr, E_ACCESSDENIED)` on any failure. Ours fail twice over: Wine's d3d11 maps
@@ -762,6 +886,18 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   usable" (`20261210-023547-oDICKq-smoke-amd64`). Rung 3 passes `--disable-direct-composition`
   meanwhile, which Chrome honours by taking its GDI `SoftwareOutputDeviceWinDirect` path. The real
   fix is a WARP device plus a DComp that can present a composition swap chain into an HWND.
+  `tools/payloads/chrome/compprobe.cpp` (sweep, before rung 3) replays Chrome's sequence and
+  names the first failing step. 2026-12-12 (`20261212-005142-W2cWTE-smoke-amd64`):
+  `D3D11CreateDevice` returns E_FAIL for every driver type (HARDWARE, REFERENCE, NULL, WARP),
+  because wined3d has no GL adapter and its no-3D fallback answers feature level 5. So DComp is
+  never reached. The real choices are (a) a resource/copy/present-only device on the no-3D adapter
+  that refuses draws loudly, enough for Chrome; or (b) real software rendering (wined3d's Vulkan
+  backend on a software ICD). Both also need a DComp that binds a composition swap chain to its
+  target HWND.
+  **Decision (user, 2026-12-12): neither for now.** Rung 3 keeps `--disable-direct-composition`.
+  Real software rendering (a software Vulkan ICD such as lavapipe under wined3d's Vulkan backend)
+  is to start Phase 1's GPU item, and a DComp that presents a composition swap chain comes with
+  it. compprobe stays in the sweep as the tracker: it goes green only when the whole path works.
 
 - **amd64 kernel bugchecks AFTER an advpack winetest run, under both the Rust and the C build
   (OPEN, found 2026-12-09 by winedlls4; owner: unassigned, mm/kernel).** 2 of 6 amd64 advpack
@@ -771,19 +907,83 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   `flake-report` has no matching signature. Serial excerpts:
   `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
   advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
+- **dbghelp StackWalk64 on arm64 stops after frame 0, in the C and the Rust alike (OPEN,
+  found 2026-12-08 by winedlls3; owner: unassigned).** modrun dbghelp.logic on arm64
+  (`20261208-003306-NBzOCd`) prints `frame 0 <probe>` then "stack frames 1 (depth 3)" under
+  both variants, so it is not a translation diff. i386 walks 6 frames and amd64 (Rust, since
+  211a4e1f7c3) walks 10. Owed: trace cpu_arm64's unwinder (.pdata/.xdata) on the probe's
+  do_walk to see why it finds no caller. The case's expected frame shape can tighten once
+  that walk is right.
+- **modrun certutil.hashfile fails in both variants: hash extraction returns 234 (OPEN, found
+  2026-12-08 by winedlls3; owner: unassigned, certutil's lane).** The case expects "no
+  context" because, per `suites/certutil.yaml`, the live CD registers no CSP, so
+  CryptAcquireContext fails first. On amd64 (`20261208-113250-T04luj`) the C and the Rust
+  both print "CertUtil: -hashfile command failed to extract hash: 234" (ERROR_MORE_DATA)
+  instead, identically, so it is not a translation diff. Either a CSP is now available and the
+  hash path runs into a short buffer, or the suite's premise is stale. Owed: find which, then
+  fix the buffer handling or update the case's expectation.
+- **CreateFileMappingW of a freshly written file fails 87 on amd64 and i386 (OPEN, found
+  2026-12-08 by winedlls3; owner: MM/section, unassigned).** The modrun dbghelp probe writes
+  a minidump with MiniDumpWriteDump (returns TRUE), then maps the same handle (opened
+  GENERIC_READ|GENERIC_WRITE, CREATE_ALWAYS) with `CreateFileMappingW(file, NULL,
+  PAGE_READONLY, 0, 0, NULL)`. On amd64 that call fails with ERROR_INVALID_PARAMETER (87)
+  under the C and the Rust dbghelp alike (run `20261208-113250-T04luj`, "minidump map failed
+  87 (mapping failed)"). i386 crashed at the same point before the probe checked the result
+  (`20261208-012031-954L2R`). arm64 maps it and reads every stream back
+  (`20261208-003306-NBzOCd`). Since f4fec0e24a6 the probe reports the failure and skips the
+  read-back, so the minidump stream checks are ungraded on amd64/i386 until this is fixed.
+  Owed: reproduce with a write-then-map test, then find which parameter NtCreateSection
+  rejects (the file size after the write is the first suspect, since max size 0 means
+  "the file's size").
 - **Desktop and applet cosmetics seen in the README screenshots (OPEN, found 2026-12-08 by
   rpi-bringup).** Seen in one Pi 5 HDMI capture and in both x86 appstorm runs, each of which
   screenshots its 52 apps (`20261208-231616-7pyzGf-smoke-i386`, `20261208-231956-tDUSJ8-smoke-amd64`):
-  - **Pi 5 (arm64, 1920x1080):** the desktop icon labels are clipped at the screen's left edge
-    ("My Compu…", "Interr Brows…"); the same icons on i386 at 1280x800 are not.
-  - **i386 only:** timedate.cpl's analog clock draws as a few horizontal lines (amd64 draws the
-    face); dxdiag's System page leaves manufacturer, model, BIOS, processor, memory, page file
-    and ReactX version blank (amd64 fills them).
-  - **amd64:** dxdiag's page file reads "21 MB used, 17592186044362 MB available", a value just
-    under 2^44, so an unsigned underflow or sign mix-up somewhere in that computation.
-  - **Both x86 arches:** My Computer draws both drives (C: and X:) with a red-X
-    (disconnected) overlay.
-  - **Both x86 arches:** dxdiag names the machine "COMPUTERNAME", the literal placeholder.
+  - **Not a bug: the Pi 5 "clipped" icon labels.** In that capture Notepad's window starts at
+    x=45 and covers the right half of each label; at 1280x800 amd64 they render whole.
+  - **FIXED 2026-12-12: My Computer drew as a blank page on every arch.** vibeos's winlogon
+    starts the shell alongside the live CD's syssetup, so the desktop resolved My Computer before
+    RegistrationPhase2 wrote shell32's `CLSID\{20D04FE0-…}\DefaultIcon`, cached the blank-page
+    fallback and kept it. shellprobe (`tools/payloads/shellprobe`) showed both lookups (HKCU
+    override, HKCR) failing 41 s after logon and resolving to `SHELL32.dll,-16` after
+    registration. syssetup now sends `SHChangeNotify(SHCNE_ASSOCCHANGED)` when it finishes with a
+    shell already up, and the desktop redraws with the computer icon
+    (`20261212-132540-Eqv0GW-smoke-amd64`).
+  - **i386-kernel-only, dropped: timedate.cpl's analog clock draws as a few horizontal lines.**
+    The same 32-bit applet under amd64 WoW64 draws the full face (shellprobe's 32-bit copy,
+    `20261212-205717-mRFcH3-smoke-amd64`), so it belongs to the retiring kernel, not to 32-bit
+    user mode.
+  - **FIXED 2026-12-12: dxdiag's System page was blank on i386 and 32-bit dxdiag died under
+    WoW64.** One bug: udmihelp-rust called `GetSystemFirmwareTable` (WINAPI) through an
+    `extern "C"` pointer, so on i386 every SMBIOS read left ESP 16 bytes off. The i386 kernel
+    lost the data (blank manufacturer/model/BIOS); WoW64 returned to `eip=0`. Now
+    `extern "system"`, and both fill the page (`20261212-225918-wEKjIR-smoke-i386`,
+    `20261212-233321-AKxfhP-smoke-amd64`). The new lint `scan_procaddr_cconv` found and fixed
+    seven more of these: cmd's `dir`/`mklink`, comctl32's Animate control, msi, dxgi and
+    iphlpapi (field manual, "A `GetProcAddress` result typed `extern "C"`"), and odbccp32 once
+    master's copy arrived.
+  - **FIXED 2026-12-13: 32-bit dxdiag under WoW64 had no memory or page file.** WoW64 passed
+    `ProcessQuotaLimits` and `ProcessVmCounters` straight through at the guest's 32-bit length,
+    which the kernel rejects, so `GlobalMemoryStatusEx` failed in every 32-bit process. wow64
+    now narrows both records; 32-bit dxdiag reads "505MB RAM", "80 MB used, 372 MB available"
+    (`20261213-042315-0wCmKC-smoke-amd64`).
+  - **FIXED 2026-12-12: amd64 dxdiag's page file read "21 MB used, 17592186044362 MB
+    available".** The C computes "available" as `ullTotalPageFile - ullTotalPhys`, which wraps
+    when there is no page file (the commit limit sits just under RAM). It now reports the commit
+    charge as Windows' dxdiag does (`ullAvailPageFile`).
+  - **FIXED 2026-12-12: My Computer drew C: and X: as the red-X "not connected" drive (every
+    arch, not just x86).** shell32-rust's `CDrivesFolder.rs` `GetDriveNumber` cast the pidl
+    itself to `PIDLDATA` instead of `pidl->mkid.abID`, so it read the drive letter from inside
+    the SHITEMID's `cb`, and every drive typed `DRIVE_UNKNOWN` (shell32 icon 54). Its
+    `GetDrivePath` also built `"C\x02"` for `"C:\"`. After the fix C: draws as a hard drive
+    (`20261212-213727-zHOsmq-smoke-amd64`).
+  - **Branding: X: now shows the live CD's own `autorun.inf` icon** (`boot/bootdata/icon.ico`),
+    which is the ReactOS logo. Right behavior, wrong art; it wants a VibeOS icon (there is no
+    VibeOS .ico in the tree yet).
+  - **Branding: the live CD's "Please wait… Installing devices" dialog shows the ReactOS banner**
+    (seen in the 2026-12-12 amd64 captures while syssetup installs devices after logon).
+  - **FIXED 2026-12-12: dxdiag named the machine "COMPUTERNAME".** That was the live CD's
+    registry value itself (`hivesys.inf`, a placeholder setup replaces and the live CD never runs);
+    it is now "VIBEOS".
   - **Not a bug: the taskbar clock shows UTC on every arch.** The live CD's zone is Greenwich
     Standard Time, bias 0 (`boot/bootdata/hivesys.inf`); arm64 reads its RTC as UTC
     (`ExpRealTimeIsUniversal`), and QEMU's x86 CMOS holds UTC. So 21:38 EST shows as 2:38 AM.

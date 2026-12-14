@@ -3,7 +3,9 @@
 
 winwatch prints the matched window, 4x4-averaged, as `[WINWATCH-IMG] <row> <hex RGB332>` lines
 after a `[WINWATCH-IMG] <w> <h>` header, since nothing else survives a smoke boot.
-Usage: winshot.py <serial.log> <out.png>
+Usage: winshot.py <serial.log> <out.png> [marker]
+`marker` picks one picture when a log holds several (default `WINWATCH-IMG`; shellprobe tags
+each window it captures, e.g. `SHOT-dxdiag`).
 """
 
 import re
@@ -19,9 +21,10 @@ def main():
     # prefix and not on line boundaries, so drop the prefixes and line breaks and split on
     # the marker itself.
     text = re.sub(r"\[APITEST:[^\]]*\] ?", "", text).replace("\r", "").replace("\n", "")
+    marker = sys.argv[3] if len(sys.argv) > 3 else "WINWATCH-IMG"
     size = None
     rows = {}
-    for part in text.split("[WINWATCH-IMG] ")[1:]:
+    for part in text.split(f"[{marker}] ")[1:]:
         m = re.match(r"(\d+) ([0-9a-f]+)", part)
         if not m:
             continue
@@ -32,7 +35,7 @@ def main():
         if size and len(b) >= 2 * size[0]:
             rows[int(a)] = bytes.fromhex(b[: 2 * size[0]])
     if not size:
-        raise SystemExit("no [WINWATCH-IMG] header in the log")
+        raise SystemExit(f"no [{marker}] header in the log")
     w, h = size
     img = Image.new("RGB", (w, h))
     for y in range(h):

@@ -36,6 +36,89 @@ is a lead.
 
 ---
 
+## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+
+- **SENT to the integrator: `upstream-sync-msxml3 @ 05d3ad0e28e`** (merged with master through
+  364). The integrator held it for two AGENTS.md approvals, then UNHELD it: **the user approved
+  deleting translated `xmlelem.rs` on 2026-12-13 (relayed by control-plane)** -- 51236f6208e;
+  upstream 11.23 rewrote xmlelem.c into xmldoc.c, every 11.23 xmldoc.c function is in
+  xmldoc.rs, and the old file is archived in `~/vibeos-rust-staging/port/msxml3/removed-upstream-11.23/`.
+  The msxml3 re-buy rests on the 2026-12-08 re-intake approval below. Queued SOLO behind
+  conformance's combined slot.
+- **DirectX C++ residue for cppapp: none live.** bdaplgin (9 .cpp, 2.5K lines), ksproxy (17,
+  12.1K), msdvbnp (10, 2.9K) and msvidctl (6, 1.4K) are all `#add_subdirectory` -- disabled in
+  trunk, never built. Porting one first means enabling it in the build. check WARN rc=0; smoke ×3 green: i386 `20261213-111648-iSkyKT`, amd64
+  `20261213-111649-W3NKa1`, arm64 `20261213-095343-uC1Equ`. FIRST STEP on resume:
+  `./vibeos-cli land-status --tip 05d3ad0e28e`.
+- **In it:** msxml3 at wine-11.23 (two saxreader heap overflows, a node.c infinite loop and an
+  xpath do-while `continue` fixed over the translation); the DX batch msdmo, ddrawex,
+  d3dx10_43, d3dx11_43, d3dcompiler_43 flipped ($0.34 + $0.0013 macros, Haiku); 42 Wine
+  debug-macro sites restored from Rust format strings to the C's printf. The compile-time
+  guard against that class is shared with conformance's iedlls (364): one `const _` item,
+  `__fmt_is_rust_style`.
+- **Spend:** the DX/msxml3 line is about $5.04 of $60.
+- **Tooling done:** port flip template detection (the module must call the function), no
+  duplicate stub on re-flip, a template's `${CMAKE_CURRENT_BINARY_DIR}` sources map to each
+  INSTANCE's build dir; translate prints the invocation total; verify_c_signatures parses
+  fn-pointer params; match_arm_break takes a nolint; cmp_polarity catches `!(cmp == 0)`;
+  profile_derive inherits ancestor `set()` vars (`${VKD3D_INCLUDE_DIRS}`).
+- **Owed:**
+  1. ~~`port derive` should refuse a module behind a false `add_subdirectory` guard~~ DONE:
+     derive names the guard and refuses (`--allow-unbuilt` overrides). The d3d12 scaffold
+     stays parked in `~/vibeos-rust-staging/port/d3d12/scaffold-unbuilt`.
+  2. ~~translate's "Total spent" leaves out audit-reject spend~~ DONE (63af6bf92b6): rejects
+     now count toward the running total and `--cost-cap`.
+  3. ~~cmp_polarity: bitwise `!cmp(` form; 43-site review queue~~ DONE (2026-12-13). The
+     bitwise form needs no repair: `if !wcscmp(..)` on an i32 does not compile and
+     `!wcscmp(..) != 0` is logical_not's; the one live `!wcsncmp(` (iomgr) is a local bool
+     helper, correct. The queue, read against today's C: 2 real bugs, both fixed --
+     setuplib dropped NTFS from IsSupportedActivePartition (35dd3fc07eb), and rapps had NO
+     certificate pinning (af730424724, below). The rest were correct inversions, stale, or
+     two scanner false-positive classes: `/* */` comments counted as calls (fixed,
+     c54b8c13baa) and the C read through its `#ifndef __REACTOS__` (Wine) arm (mpr,
+     regedit) -- fixed too: c_polarity now reads only the arm this tree compiles.
+  3a. ~~C++ apps missing from the drift queue~~ DONE (2026-12-13, 3cbb5a3f202):
+     `tools/flipped_upstream_drift.py` now takes the `.rs` a flip comment names (cppapp's
+     `*_cpp_h.rs`). That surfaced rapps' pinning (ported, af730424724) and netshell's
+     CompareIDs fix (ported, 266b626ed1c); mmc_new's 12 feature commits predate its Rust.
+     OWED: 36 rows still `?` -- mostly sdk/lib/rtl `.c` (a different mapping gap) plus
+     shell32's CMenuBand.cpp (menuband-rust crate) and recyclebin_generic.cpp (split over
+     several `.rs`); those dated by cmake can hide drift the same way.
+  4. Mid-body dropped prints (18 d3dx9 rows, below); scan_guid_values class fix; the
+     crate-repair glob-mask guard; resolve slowness.
+  5. difftest/modrun suites for the five DX modules.
+  6. ~~`vendor-patches/freetype.patch` no longer applies~~ It does: pristine 2.14.3 + the
+     patch == every vendored file, byte for byte. The line was a stale `vendor_patch_fresh`
+     baseline entry from the day the lint was born; the baseline is now empty.
+
+## RESUME HERE (2026-12-10 night, PARKED until 12-11 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
+
+- **d3dx9 + the DX tip LANDED 2026-12-11** in batch 347, master `4bc3e4c4fbe` (gate `20261211-045702-TC0E5e`, OK on 3 arches). FIRST STEP on resume: `git fetch && git merge origin/master` into `upstream-sync-msxml3`.
+  - The integrator resolved 11 conflicts and added 3 commits. Owed from that: `scan_guid_values` flagged d3dxof GetType's C `static GUID guid` scratch buffer (waived in 3ca14b48336). Class fix: a function-local `static mut` buffer is storage, not a placeholder, so teach the rule that and drop the waiver.
+- **msxml3 at wine-11.23: in progress on `upstream-sync-msxml3`.** The WIP commit is on top of 7bed765383a.
+  - Done:
+    - C synced with `wine_pin sync --merge` (all 19 merges clean vs wine-10.0).
+    - New TUs entity.c, notation.c, xpath.c and xmlregexp.c, plus saxreader_extensions.idl.
+    - Deleted what upstream deleted: xmlelem.c and the xslpattern grammar (xpath.c replaces it).
+  - **Wine's libxml2/libxslt extension vendored:** `_private2`/`_pad` slots in tree.h, xpath.c's xmlNs initializer, and `userData` in xsltInternals.h. Recorded in vendor-patches/libxml2.patch and libxslt.patch, and in vendor.yaml. 11.23's node.c and selection.c do not compile without it. That was the real cause of node.c's c2rust "TagTypeUnknown" panic.
+  - asptlb.idl taken from Wine: it adds IRequest and fixes IRequestDictionary, which had IResponse's uuid. uuid-rust regenerated.
+  - `VT_INT` added to the msxml3 prelude.
+  - **Paid translate FINISHED after park: $0.7827** (Haiku; pass 1 $0.7705, thinking-on rejects $0.0122). The DX/msxml3 line is now about $4.69 of $60. 26 of 31 TUs returned rc=2 (audit findings or rejects): read each `translate-<tu>-thinking-on.log` before integrating. Run details:
+    - Haiku, `--escalate --cost-cap 15`, about 1593 functions (712 changed, 686 new, 195 node.c).
+    - Log: `~/vibeos-rust-staging/msxml3-buy.log`. The output banks in `.responses`.
+    - Its spend gets added to the DX/msxml3 line (was $3.91 of $60).
+  - **Next:**
+    1. Read the buy log: spend, then rejects.
+    2. `port integrate msxml3`, then `wine_pin residue dll/win32/msxml3 --rust sdk/lib/rust/msxml3-rust/src --base wine-10.0`.
+    3. Archive the Rust of removed functions to `~/vibeos-rust-staging/port/msxml3/removed-upstream-11.23/`. This includes xmlelem.rs: xmldoc.c absorbed it.
+    4. Run `port macros/resolve/check` until cargo check is clean on 3 arches, then build and smoke x3.
+  - The tree at this WIP commit does NOT build msxml3: the islands carry the new libxml2 layout and the bodies are still 10.0. Do not submit it.
+- **Tooling fixed tonight:**
+  - The bank_import pre-buy guard counted staging logs (`msxml3-*.log`) as a sibling bank.
+  - c_oracle now drops sources an upstream sync deleted (drop_deleted).
+  - d3dx9 check fixes: see 7bed765383a.
+- **Then:** d3dx10_43 (template flip; watch the dxguid GUID trap).
+
 ## RESUME HERE (2026-12-10; branch `upstream-sync-d3dx9`, worktree `vibeos-d3dx9`)
 
 - **d3dx9_36 is FLIPPED at wine-11.23.** All 20 cells (`d3dx9_24`..`d3dx9_43`) link one `d3dx9_36-rust` body. Per-cell behaviour comes from `__d3dx9_sdk_version` in `sdk_version.c`: D3DXCheckVersion, shader compile flags, the vkd3d path, and the effect vtable (`ID3DXEffectVtbl_v24` for versions below 26).
@@ -50,8 +133,13 @@ is a lead.
 - **Owed:**
   1. msxml3 at 11.23: adds xpath/xmlregexp/entity/notation, drops xmlelem. About $1.10.
   2. d3dx10_43. The template flip supports it now; watch for the same dxguid GUID trap.
-  3. Mid-body dropped prints: 18 d3dx9 functions are baselined in `scan_dropped_prints.txt`, about 60 prints. Extend `restore_leading_prints` to `if (...) { PRINT; return/goto }` arms, then drop those baseline rows.
-  4. An arm64 build panicked once in host-jobs while running spec2def for amstream ("comparison function does not correctly implement a total order"). The rerun passed. host-jobs has no `sort_by`; the comparator is still unfound.
+  3. ~~Mid-body dropped prints~~ PARTLY DONE (2026-12-13): `restore_arm_prints` (crate_integrate,
+     runs after `restore_leading_prints`) puts back a C error arm's print,
+     `if (...) { FIXME(...); return E; }`, when the C and Rust return E the same number of times.
+     30 d3dx9 prints restored, 7 of the 18 baselined functions clear. OWED: the other 11 are
+     `goto` arms, count mismatches, or prints the guards refuse (shadow-renamed names, pointer
+     arithmetic); hand-port them or teach the matcher `break 'label`.
+  4. ~~host-jobs panic during amstream spec2def~~ ("comparison function does not correctly implement a total order"). Root-caused by lint-rs: the dispatch sort read the clock on every comparison, so a ticket crossing its 120 s aging boundary mid-sort broke the order. The fix is `dispatch-sort @ d545c2654c6`; rerun the build until it lands.
 
 ## RESUME HERE (2026-12-09; branch `upstream-sync-dx`, worktree `vibeos-dxsync`)
 

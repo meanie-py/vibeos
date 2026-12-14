@@ -173,3 +173,31 @@ def test_integrate_keeps_a_definition_the_prelude_reexports_from_this_module(tmp
     crate_integrate._PROVIDED_CACHE.clear()
     dropped, _ = crate_integrate.integrate(body, tmp_path, module="vol")
     assert "pub struct _DirSwitchesFlags" not in dropped
+
+
+def test_integrate_keeps_unit_local_types_a_unit_glob_reexports(tmp_path):
+    # avifil32: the prelude glob-re-exported every unit (`pub use crate::avifil32::avifile::*;`)
+    # and integrate then deleted, silently, every struct the units define -- avifile.c's and
+    # icmstream.c's file-local `_IAVIStreamImpl` each counted as "provided" by the other's
+    # glob. A real substrate copy (the island's type) is still dropped.
+    src_dir = tmp_path / "src"
+    (src_dir / "avi").mkdir(parents=True)
+    (src_dir / "types.rs").write_text(
+        "#[repr(C)]\npub struct AVISTREAMINFOW {\n    pub a: u32,\n}\n"
+    )
+    (src_dir / "prelude.rs").write_text(
+        "pub use crate::types::*;\n"
+        "pub use crate::avi::avifile::*;\n"
+        "pub use crate::avi::icmstream::*;\n"
+    )
+    local = "#[repr(C)]\npub struct _IAVIStreamImpl {\n    pub x: i32,\n}\n"
+    (src_dir / "avi" / "avifile.rs").write_text(local)
+    (src_dir / "avi" / "icmstream.rs").write_text(local.replace("x: i32", "y: u8"))
+    body = (
+        "use crate::prelude::*;\n#[repr(C)]\npub struct _IAVIStreamImpl {\n    pub y: u8,\n}\n"
+        "#[repr(C)]\npub struct AVISTREAMINFOW {\n    pub a: u32,\n}\n"
+    )
+    crate_integrate._PROVIDED_CACHE.clear()
+    out, report = crate_integrate.integrate(body, tmp_path, module="icmstream")
+    assert "pub struct _IAVIStreamImpl" in out
+    assert "pub struct AVISTREAMINFOW" not in out and "AVISTREAMINFOW" in report.dropped_type_defs

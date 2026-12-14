@@ -1687,6 +1687,12 @@ unsafe extern "C" fn InstallLiveCD() -> u32 {
     // so by now a shell is usually up: launching userinit then would start a second one.
     if !GetShellWindow().is_null() {
         DPRINT1!("[SYSSETUP] InstallLiveCD: shell already running, not starting userinit\n");
+        // That shell drew the desktop before RegistrationPhase2 wrote the shell folders'
+        // DefaultIcon keys (shell32's mycomputer.rgs), so it cached My Computer as the
+        // blank-page fallback and kept it. Upstream never has this order (userinit starts
+        // the shell after registration). Tell it what any installer does after registering:
+        // the associations changed, so its icon cache goes and the desktop redraws.
+        SHChangeNotify(SHCNE_ASSOCCHANGED as LONG, SHCNF_IDLIST as UINT, core::ptr::null(), core::ptr::null());
         return 0;
     }
 

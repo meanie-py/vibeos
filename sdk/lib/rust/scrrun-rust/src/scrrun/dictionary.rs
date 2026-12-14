@@ -456,7 +456,7 @@ unsafe extern "system" fn dictionary_Release(iface: *mut IDictionary) -> ULONG {
 }
 
 unsafe extern "system" fn dictionary_GetTypeInfoCount(iface: *mut IDictionary, pctinfo: *mut UINT) -> HRESULT {
-    TRACE!("{:p}, {:p}.\n", iface, pctinfo);
+    TRACE!("%p, %p.\n", iface, pctinfo);
 
     *pctinfo = 1;
     return S_OK;

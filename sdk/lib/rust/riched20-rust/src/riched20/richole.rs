@@ -1552,7 +1552,7 @@ unsafe extern "system" fn IRichEditOle_fnGetObjectCount(mut iface: *mut IRichEdi
 
 unsafe extern "system" fn IRichEditOle_fnHandsOffStorage(iface: *mut IRichEditOle, iob: LONG) -> HRESULT {
     let services: *mut text_services = impl_from_IRichEditOle(iface);
-    FIXME!("stub {:p}\n", services);
+    FIXME!("stub %p\n", services);
     let _ = iob;
     return E_NOTIMPL;
 }

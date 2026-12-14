@@ -290,7 +290,7 @@ pub unsafe extern "system" fn SetStandardColorSpaceProfileW(
     id: u32,
     profile: *mut u16,
 ) -> i32 {
-    FIXME!("( 0x{:08x}, {:p} ) stub\n", id, profile);
+    FIXME!("( 0x%08x, %p ) stub\n", id, profile);
     1 // TRUE
 }
 

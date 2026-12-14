@@ -1872,7 +1872,7 @@ pub unsafe extern "C" fn TreeViewAddItem(
 
     Insert.__bindgen_anon_1.item.mask |= TVIF_STATE;
     Insert.__bindgen_anon_1.item.stateMask = TVIS_OVERLAYMASK;
-    Insert.__bindgen_anon_1.item.state = INDEXTOOVERLAYMASK!(1);
+    Insert.__bindgen_anon_1.item.state = (INDEXTOOVERLAYMASK!(1)) as u32;
 
     return TreeView_InsertItem!(hTreeView, core::ptr::addr_of_mut!(Insert));
 }

@@ -231,6 +231,18 @@ INDEX_PATH = REPO / "tools" / ".cache" / "c_twin_defs.json"
 _NAME_PAREN = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 
 
+def _in_directive(text: str, at: int) -> bool:
+    """True when offset ``at`` lies on a preprocessor directive's logical line (a ``#``
+    line, including its backslash continuations)."""
+    start = at
+    while True:
+        nl = text.rfind("\n", 0, start)
+        if nl > 0 and text[nl - 1] == "\\":
+            start = nl - 1
+            continue
+        return text[nl + 1 : at].lstrip().startswith("#")
+
+
 def defined_names(text: str) -> list[str]:
     """Names of the function DEFINITIONS at file scope. `text` must already be blanked.
 
@@ -250,6 +262,12 @@ def defined_names(text: str) -> list[str]:
             depth = 0
         pos = m.end()
         if depth != 0 or m.group(1) in _C_KEYWORDS:
+            continue
+        if _in_directive(text, m.start()):
+            # `#define EnumProcessModulesEx(a, ..) EnumProcessModules(a, ..)`: a call in a
+            # macro body is not a definition, but the scan below would run on past the line
+            # to the NEXT function's `{` and claim it (dbgeng: resolve then refused to
+            # import psapi's EnumProcessModules as "defined by this module's C").
             continue
         close = _match_paren(text, m.end() - 1)
         if close < 0:

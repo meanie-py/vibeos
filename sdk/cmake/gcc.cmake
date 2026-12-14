@@ -910,7 +910,6 @@ function(add_cargo_module _target _crate _output)
         "VIBEOS_ARTIFACT_STORE_MODE=${VIBEOS_ARTIFACT_STORE_MODE}"
         "VIBEOS_ARTIFACT_STORE_ROOT=${VIBEOS_ARTIFACT_STORE_ROOT}"
         "VIBEOS_ARTIFACT_VERIFY_NONCE=${VIBEOS_ARTIFACT_VERIFY_NONCE}"
-        "VIBEOS_ARTIFACT_TOOLCHAIN_ID=${VIBEOS_ARTIFACT_TOOLCHAIN_ID}"
         "VIBEOS_RUST_BODY_SHARDS=${VIBEOS_RUST_BODY_SHARDS}")
     if(VIBEOS_LOCKDEP AND _crate MATCHES "^(ntoskrnl-cargo|ntkrnlmp-cargo)$")
         list(APPEND _cargo_env VIBEOS_LOCKDEP=1)
@@ -1178,7 +1177,7 @@ function(add_cargo_module _target _crate _output)
         # then the kind post-link runs. amd64/arm64 and i386 user-mode: stable +
         # builtin triple. i386 kernel kinds: nightly + build-std + the softfloat json.
         COMMAND ${CMAKE_COMMAND} -E env ${_toolchain_env} ${_cargo_env}
-            cargo build --release
+            ${VIBEOS_EDGE_LAUNCHER} cargo build --release
                 --target ${_rust_target}
                 ${_build_std}
                 -p ${_crate} ${_bin_args}

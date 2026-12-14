@@ -387,14 +387,36 @@ pub fn refuse_if_hopeless(root: &Path, kind: &str, volumes: &[Value]) -> Result<
     Ok(())
 }
 
+/// This process's `VIBEOS_JOB_CLASS`, normalized as hostlock::job_class does.
+pub fn job_class() -> String {
+    match std::env::var("VIBEOS_JOB_CLASS").as_deref().unwrap_or("interactive") {
+        v @ ("interactive" | "integration" | "background") => v.to_string(),
+        _ => "unknown".to_string(),
+    }
+}
+
 /// One admission decision; the caller holds the admission lock across it and the lease it
 /// then writes. Short only because of other jobs' live reservations is `contention` (space
 /// that frees itself); short regardless is `admission`.
 pub fn claim(root: &Path, kind: &str, volumes: &[Value]) -> Result<Value> {
+    claim_for(root, kind, volumes, &job_class())
+}
+
+/// `claim` as `class`. The integration class (the integrator's gate, which every lane's
+/// landing waits on) counts only other INTEGRATION leases' reservations, not lanes': it has
+/// the whole pool above the floor, as it has half the CPU and boot permits. Lanes still count
+/// its lease, so they yield to it. Gate 350 (20261211-213250-MCSqzv) waited 1800 s and was
+/// refused with 200.9 GiB free, behind 175.7 GiB of lane reservations: 19 builds holding 12
+/// each for hours with at most 0.6 GiB written, most of their units queued for CPU. The
+/// floor still applies to everyone, and a lane's real writes are what `free` already shows.
+pub fn claim_for(root: &Path, kind: &str, volumes: &[Value], class: &str) -> Result<Value> {
     fs::create_dir_all(root)?;
     let config = policy(root, true)?;
     let (budget, floor) = (budget_bytes(&config, kind)?, floor_bytes(&config));
-    let leases = live(root, true)?;
+    let mut leases = live(root, true)?;
+    if class == "integration" {
+        leases.retain(|l| l["job_class"] == "integration");
+    }
     let mut reservations = Map::new();
     for v in volumes {
         let (device, path, free) = vol(v);
@@ -420,7 +442,7 @@ pub fn claim(root: &Path, kind: &str, volumes: &[Value]) -> Result<Value> {
         }
         reservations.insert(device.into(), json!(budget));
     }
-    Ok(json!({"kind": kind, "reservations": reservations}))
+    Ok(json!({"kind": kind, "job_class": class, "reservations": reservations}))
 }
 
 /// `disk-status`: read-only — never creates the policy or reaps a lease.
@@ -501,6 +523,7 @@ pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) 
         "version": 1,
         "pid": std::process::id(),
         "kind": kind,
+        "job_class": granted["job_class"],
         "worktree": fs::canonicalize(worktree).unwrap_or_else(|_| worktree.to_path_buf()),
         "reservations": granted["reservations"],
     });
@@ -880,6 +903,14 @@ pub fn dispatch(request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
 
+    /// Hermetic `claim`: the real one reads VIBEOS_JOB_CLASS, and the gate runs this suite
+    /// as `integration`, which ignores lane leases, so a test expecting contention from
+    /// its own lane-class hold passed locally and failed under the gate. Tests that
+    /// exercise a class call `claim_for` directly.
+    fn claim(root: &Path, kind: &str, volumes: &[Value]) -> Result<Value> {
+        claim_for(root, kind, volumes, "interactive")
+    }
+
     fn volume(free: u64) -> Vec<Value> {
         vec![json!({"device": "1", "path": "/fixture", "free_bytes": free})]
     }
@@ -887,7 +918,7 @@ mod tests {
     const ONE_BUILD: u64 = (20 + 12 + 4 + 1) << 30;
 
     fn hold(root: &Path, kind: &str, volumes: &[Value]) -> File {
-        let meta = claim(root, kind, volumes).unwrap();
+        let meta = claim_for(root, kind, volumes, "interactive").unwrap();
         let path = root.join(format!("lease-{kind}-{}.json", std::process::id()));
         let f = OpenOptions::new()
             .read(true)
@@ -1019,6 +1050,34 @@ mod tests {
         .unwrap();
         assert_eq!(full.kind.as_deref(), Some("admission"));
         t.check(|| "a full disk does not wait".into());
+    }
+
+    #[test]
+    fn the_gate_is_not_queued_behind_lane_reservations_but_lanes_yield_to_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        // Room for one build beside the floor, already reserved by a lane.
+        let v = volume((20 + 12 + 1) << 30);
+        let lane = claim_for(&root, "build", &v, "interactive").unwrap();
+        assert_eq!(lane["job_class"], "interactive");
+        let _lane = hold(&root, "build", &v);
+        let blocked = claim_for(&root, "build", &v, "background").unwrap_err();
+        assert_eq!(blocked.kind.as_deref(), Some("contention"));
+        // The gate's build is admitted past it...
+        let gate = claim_for(&root, "build", &v, "integration").unwrap();
+        assert_eq!(gate["job_class"], "integration");
+        let path = root.join("lease-gate.json");
+        let f = OpenOptions::new().read(true).write(true).create_new(true).open(&path).unwrap();
+        assert!(try_lock(&f).unwrap());
+        let mut meta = gate.clone();
+        meta["version"] = json!(1);
+        (&f).write_all(meta.to_string().as_bytes()).unwrap();
+        // ...a second gate build still counts the first...
+        let second = claim_for(&root, "build", &v, "integration").unwrap_err();
+        assert_eq!(second.kind.as_deref(), Some("contention"));
+        // ...and nobody passes the floor.
+        let full = claim_for(&root, "build", &volume(25 << 30), "integration").unwrap_err();
+        assert_eq!(full.kind.as_deref(), Some("admission"));
     }
 
     #[test]

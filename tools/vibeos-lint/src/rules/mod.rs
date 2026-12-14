@@ -47,12 +47,17 @@ pub mod unsigned_vs_zero;
 pub mod variant_outptr;
 pub mod byteptr_stride;
 pub mod marker_width;
+pub mod procaddr_cconv;
 pub mod loop_const_exit;
 pub mod swprintf_iso_import;
 pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
+pub mod export_name_prefix;
+pub mod foreign_enum;
+pub mod or_pattern_bitor;
 pub mod silent_unimplemented;
+pub mod unchecked_const_assert;
 pub mod calloc_elem_type;
 pub mod cdecl_alias;
 pub mod containing_record_null;
@@ -606,6 +611,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // from the wrong address; win32k's 16bpp transparent blit wrote 8x past its target.
         Box::new(byteptr_stride::ByteptrStride),
         Box::new(marker_width::MarkerWidth),
+        Box::new(procaddr_cconv::ProcAddrCconv),
         // A constant-true `if 0 == 0 { break; }` with statements after it: they are dead and
         // rustc is silent. scrrun's delete_folder stopped at its first directory entry and
         // DeleteFolder failed on every non-empty folder.
@@ -851,6 +857,21 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // preludes made it expand to nothing, and nine sites were `unimplemented!()`, which
         // PANICS (usbaudio's unknown-descriptor path, three Cc entry points). Baseline: owed.
         Box::new(silent_unimplemented::SilentUnimplemented),
+        // A Rust enum read from memory Rust does not control (an extern fn's parameter, an
+        // import's result, a #[repr(C)] field, a transmute): an unlisted value is UB and
+        // rustc deletes the default arm. kernel32 FindClose lost ERROR_INVALID_HANDLE
+        // that way (2026-12-13). Baseline-ratcheted.
+        Box::new(foreign_enum::ForeignEnum),
+        // `#[export_name = "\u{1}..."]` compiles at O0 and is dropped from O1 up: framedyn's
+        // seven i386 stdcall exports vanished (2026-12-13). Definitions only; link_name
+        // imports are fine. Gated at zero.
+        Box::new(export_name_prefix::ExportNamePrefix),
+        // An inline `const { assert!(..) }` (or an associated `const X: () = assert!`) is
+        // evaluated only by codegen, so `cargo check` passed guards that failed at the cell
+        // link (win32macros' format guard, batch 363) or never fired at all in a generic fn
+        // (atl_rust's class_info_ptr, which missed CWndClassInfo's ANSI/UNICODE drift).
+        // `const _: () = assert!(..);` items are checked. Baseline: owed.
+        Box::new(unchecked_const_assert::UncheckedConstAssert),
         Box::new(variant_outptr::VariantOutptr),
         // `(*(x as *mut PFOO).read()).F` for the C's `((PFOO)x)->F`: the cast form of
         // scan_ptr_typedef_indirection. usetup's unattended language lookup used L"0000" as a

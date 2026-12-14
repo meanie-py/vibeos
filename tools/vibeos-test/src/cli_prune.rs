@@ -307,37 +307,25 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
     Ok(u8::from(failures > 0))
 }
 
-/// `prune --runs`: CLI run dirs past the retention window.
-fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
-    let root = PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").cloned().unwrap_or_else(|| "/tmp/vibeos-cli".into()));
-    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days})) {
-        Ok(p) => p,
-        Err(e) => {
-            println!("PRUNE_REFUSED: {}", e.message);
-            return Ok(2);
-        }
-    };
-    let header = if apply { "PRUNING" } else { "DRY-RUN (nothing deleted; pass --apply)" };
-    println!("vibeos-cli prune --runs — {header}  ({}, older than {}d)\n", root.display(), py_g(plan["max_age_days"].as_f64().unwrap_or(0.0)));
-    let delete: Vec<(PathBuf, u64)> = plan["delete"].as_array().into_iter().flatten()
-        .map(|d| (PathBuf::from(d[0].as_str().unwrap_or("")), d[1].as_u64().unwrap_or(0))).collect();
-    for k in plan["kept"].as_array().into_iter().flatten() {
-        println!("  keep   {}  {:5} runs  ({})", fmt_size(k[2].as_u64().unwrap_or(0)), k[1].as_u64().unwrap_or(0), k[0].as_str().unwrap_or(""));
-    }
-    let mark = if apply { "PRUNE " } else { "would " };
-    println!("  {mark} {}  {:5} runs", fmt_size(delete.iter().map(|(_, s)| s).sum()), delete.len());
-    if !apply {
-        println!("\n  → re-run with --apply to delete.");
-        return Ok(0);
-    }
+fn runs_root(f: &Fleet) -> PathBuf {
+    PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").cloned().unwrap_or_else(|| "/tmp/vibeos-cli".into()))
+}
+
+fn runs_delete(plan: &Value) -> Vec<(PathBuf, u64)> {
+    plan["delete"].as_array().into_iter().flatten()
+        .map(|d| (PathBuf::from(d[0].as_str().unwrap_or("")), d[1].as_u64().unwrap_or(0))).collect()
+}
+
+/// Delete planned run dirs: (freed, failures), or None when the kill switch appeared.
+fn delete_runs(f: &Fleet, root: &Path, delete: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
     let (mut freed, mut failures) = (0u64, 0usize);
-    for (d, sz) in &delete {
+    for (d, sz) in delete {
         // rechecked per run, so a kill switch stops it mid-way
         if f.kill_switch() {
             println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
-            return Ok(2);
+            return None;
         }
-        if d.is_symlink() || d.parent() != Some(root.as_path()) {
+        if d.is_symlink() || d.parent() != Some(root) {
             failures += 1;
             println!("  FAILED {}: not a run dir directly under {}", d.display(), root.display());
             continue;
@@ -350,6 +338,34 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
             }
         }
     }
+    Some((freed, failures))
+}
+
+/// `prune --runs`: CLI run dirs past the retention window.
+fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
+    let root = runs_root(f);
+    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days})) {
+        Ok(p) => p,
+        Err(e) => {
+            println!("PRUNE_REFUSED: {}", e.message);
+            return Ok(2);
+        }
+    };
+    let header = if apply { "PRUNING" } else { "DRY-RUN (nothing deleted; pass --apply)" };
+    println!("vibeos-cli prune --runs — {header}  ({}, older than {}d)\n", root.display(), py_g(plan["max_age_days"].as_f64().unwrap_or(0.0)));
+    let delete = runs_delete(&plan);
+    for k in plan["kept"].as_array().into_iter().flatten() {
+        println!("  keep   {}  {:5} runs  ({})", fmt_size(k[2].as_u64().unwrap_or(0)), k[1].as_u64().unwrap_or(0), k[0].as_str().unwrap_or(""));
+    }
+    let mark = if apply { "PRUNE " } else { "would " };
+    println!("  {mark} {}  {:5} runs", fmt_size(delete.iter().map(|(_, s)| s).sum()), delete.len());
+    if !apply {
+        println!("\n  → re-run with --apply to delete.");
+        return Ok(0);
+    }
+    let Some((freed, failures)) = delete_runs(f, &root, &delete) else {
+        return Ok(2);
+    };
     println!("\n  freed {} ({} runs).", fmt_size(freed), delete.len() - failures);
     Ok(u8::from(failures > 0))
 }
@@ -399,7 +415,39 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
             plans.push((root, staging));
         }
     }
-    println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum()));
+    // So is the lint facts store: evicted least recently used first, down to its cap.
+    if only.is_empty() {
+        let root = vibeos_build::build_policy::lint_facts_dir(f.repo, f.env)?;
+        let facts = op(
+            f.repo,
+            "trim_plan_lint_facts",
+            json!({"root": root, "now": now()}),
+        )?;
+        if facts["paths"].as_array().is_some_and(|a| !a.is_empty()) {
+            println!(
+                "  {}  {}  ({} least recently used lint facts over the cap)",
+                fmt_size(total(&facts)),
+                root.display(),
+                n(&facts, "idle_caches")
+            );
+            plans.push((root, facts));
+        }
+    }
+    // And the CLI's run dirs past their retention (`prune --runs`, same plan and keep rules):
+    // nothing else runs it, and 9,738 of them had regrown to 38.5G (2026-12-13).
+    let mut old_runs = Vec::new();
+    let runs_dir = runs_root(f);
+    if only.is_empty() {
+        if let Ok(plan) = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null})) {
+            old_runs = runs_delete(&plan);
+            if !old_runs.is_empty() {
+                println!("  {}  {}  ({} CLI runs older than {}d)", fmt_size(old_runs.iter().map(|(_, s)| s).sum()),
+                    runs_dir.display(), old_runs.len(), py_g(plan["max_age_days"].as_f64().unwrap_or(0.0)));
+            }
+        }
+    }
+    let runs_total: u64 = old_runs.iter().map(|(_, s)| s).sum();
+    println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum::<u64>() + runs_total));
     if !apply {
         println!("\n  → re-run with --apply to delete.");
         return Ok(0);
@@ -430,6 +478,11 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
         freed += r["freed"].as_u64().unwrap_or(0);
         failures += r["failures"].as_array().map_or(0, Vec::len);
     }
+    let Some((runs_freed, runs_failed)) = delete_runs(f, &runs_dir, &old_runs) else {
+        return Ok(2);
+    };
+    freed += runs_freed;
+    failures += runs_failed;
     println!("  freed {}.", fmt_size(freed));
     Ok(u8::from(failures > 0))
 }

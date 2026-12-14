@@ -1,6 +1,5 @@
 use crate::msxml3::mxnamespace::MXNamespaceManager_create;
 use crate::msxml3::saxreader::SAXXMLReader_create;
-use crate::msxml3::schema::SchemaCache_create;
 use crate::msxml3::httprequest::ServerXMLHTTP_create;
 use crate::msxml3::httprequest::XMLHTTPRequest_create;
 use crate::msxml3::xmlparser::XMLParser_create;
@@ -10,10 +9,145 @@ use crate::msxml3::domdoc::dom_document_create;
 use crate::prelude::*;
 use core::ffi::c_void;
 
-
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut clsid_versions_table: [clsid_version_t; 30] =
+#[no_mangle]
+pub static mut CLSID_FreeThreadedDOMDocument60: GUID = _GUID {
+    Data1: 0x88d96a06 as ::core::ffi::c_uint,
+    Data2: 0xf192 as ::core::ffi::c_ushort,
+    Data3: 0x11d4 as ::core::ffi::c_ushort,
+    Data4: [
+        0xa6 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x40 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x96 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x51 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0xe5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+    ],
+};
+
+#[no_mangle]
+pub static mut CLSID_XMLHTTP60: GUID = _GUID {
+    Data1: 0x88d96a0a as ::core::ffi::c_uint,
+    Data2: 0xf192 as ::core::ffi::c_ushort,
+    Data3: 0x11d4 as ::core::ffi::c_ushort,
+    Data4: [
+        0xa6 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x40 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x96 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x51 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0xe5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+    ],
+};
+
+#[no_mangle]
+pub static mut CLSID_ServerXMLHTTP60: GUID = _GUID {
+    Data1: 0x88d96a0b as ::core::ffi::c_uint,
+    Data2: 0xf192 as ::core::ffi::c_ushort,
+    Data3: 0x11d4 as ::core::ffi::c_ushort,
+    Data4: [
+        0xa6 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x40 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x96 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x51 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0xe5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+    ],
+};
+
+#[no_mangle]
+pub static mut CLSID_SAXXMLReader60: GUID = _GUID {
+    Data1: 0x88d96a0c as ::core::ffi::c_uint,
+    Data2: 0xf192 as ::core::ffi::c_ushort,
+    Data3: 0x11d4 as ::core::ffi::c_ushort,
+    Data4: [
+        0xa6 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x40 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x96 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x51 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0xe5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+    ],
+};
+
+#[no_mangle]
+pub static mut CLSID_SAXAttributes60: GUID = _GUID {
+    Data1: 0x88d96a0e as ::core::ffi::c_uint,
+    Data2: 0xf192 as ::core::ffi::c_ushort,
+    Data3: 0x11d4 as ::core::ffi::c_ushort,
+    Data4: [
+        0xa6 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x40 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x96 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x51 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0xe5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+    ],
+};
+
+#[no_mangle]
+pub static mut CLSID_MXNamespaceManager60: GUID = _GUID {
+    Data1: 0x88d96a11 as ::core::ffi::c_uint,
+    Data2: 0xf192 as ::core::ffi::c_ushort,
+    Data3: 0x11d4 as ::core::ffi::c_ushort,
+    Data4: [
+        0xa6 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x40 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x96 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x51 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0xe5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+    ],
+};
+
+#[no_mangle]
+pub static mut CLSID_MXXMLWriter60: GUID = _GUID {
+    Data1: 0x88d96a0f as ::core::ffi::c_uint,
+    Data2: 0xf192 as ::core::ffi::c_ushort,
+    Data3: 0x11d4 as ::core::ffi::c_ushort,
+    Data4: [
+        0xa6 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x40 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x96 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x51 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0xe5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+    ],
+};
+
+#[no_mangle]
+pub static mut CLSID_XSLTemplate60: GUID = _GUID {
+    Data1: 0x88d96a08 as ::core::ffi::c_uint,
+    Data2: 0xf192 as ::core::ffi::c_ushort,
+    Data3: 0x11d4 as ::core::ffi::c_ushort,
+    Data4: [
+        0xa6 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x40 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x96 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0x51 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+        0xe5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
+    ],
+};
+
+static mut clsid_versions_table: [clsid_version_t; 30] = unsafe {
     [
         clsid_version_t {
             clsid: &raw const CLSID_DOMDocument,
@@ -135,9 +269,10 @@ static mut clsid_versions_table: [clsid_version_t; 30] =
             clsid: &raw const CLSID_XMLView,
             version: MSXML_DEFAULT,
         },
-    ];
+    ]
+};
 
-static mut xmldoccf: ClassFactory =
+static mut xmldoccf: ClassFactory = unsafe {
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -145,9 +280,10 @@ static mut xmldoccf: ClassFactory =
         pCreateInstance: Some(
             XMLDocument_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    };
+    }
+};
 
-static mut httpreqcf: ClassFactory =
+static mut httpreqcf: ClassFactory = unsafe {
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -155,9 +291,10 @@ static mut httpreqcf: ClassFactory =
         pCreateInstance: Some(
             XMLHTTPRequest_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    };
+    }
+};
 
-static mut serverhttp: ClassFactory =
+static mut serverhttp: ClassFactory = unsafe {
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -165,9 +302,10 @@ static mut serverhttp: ClassFactory =
         pCreateInstance: Some(
             ServerXMLHTTP_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    };
+    }
+};
 
-static mut xsltemplatecf: ClassFactory =
+static mut xsltemplatecf: ClassFactory = unsafe {
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -175,9 +313,10 @@ static mut xsltemplatecf: ClassFactory =
         pCreateInstance: Some(
             XSLTemplate_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    };
+    }
+};
 
-static mut mxnsmanagercf: ClassFactory =
+static mut mxnsmanagercf: ClassFactory = unsafe {
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -186,9 +325,10 @@ static mut mxnsmanagercf: ClassFactory =
             MXNamespaceManager_create
                 as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    };
+    }
+};
 
-static mut xmlparsercf: ClassFactory =
+static mut xmlparsercf: ClassFactory = unsafe {
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -196,9 +336,10 @@ static mut xmlparsercf: ClassFactory =
         pCreateInstance: Some(
             XMLParser_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    };
+    }
+};
 
-static mut xmlviewcf: ClassFactory =
+static mut xmlviewcf: ClassFactory = unsafe {
     ClassFactory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactoryVtbl,
@@ -206,45 +347,36 @@ static mut xmlviewcf: ClassFactory =
         pCreateInstance: Some(
             XMLView_create as unsafe extern "C" fn(*mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    };
-
-// COBJMACROS / #undef CLSID_DOMDocument: preprocessor-only, no Rust declaration.
-// WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel registration macro, no Rust declaration emitted.
-// extern GUID CLSID_XMLSchemaCache60: compiled out under __REACTOS__.
+    }
+};
 
 pub type ClassFactoryCreateInstanceFunc =
     Option<unsafe extern "C" fn(*mut *mut core::ffi::c_void) -> HRESULT>;
-
 pub type DOMFactoryCreateInstanceFunc =
     Option<unsafe extern "C" fn(MSXML_VERSION, *mut *mut core::ffi::c_void) -> HRESULT>;
 
 #[repr(C)]
-#[allow(non_camel_case_types)]
+#[derive(Copy, Clone)]
 pub struct clsid_version_t {
     pub clsid: *const GUID,
     pub version: MSXML_VERSION,
 }
 
 #[repr(C)]
-#[allow(non_snake_case)]
 pub struct ClassFactory {
     pub IClassFactory_iface: IClassFactory,
     pub pCreateInstance: ClassFactoryCreateInstanceFunc,
 }
+pub type PClassFactory = *mut ClassFactory;
 
 #[repr(C)]
-#[allow(non_snake_case)]
 pub struct DOMFactory {
     pub IClassFactory_iface: IClassFactory,
-    pub ref_: LONG,
+    pub ref_: i32,
     pub pCreateInstance: DOMFactoryCreateInstanceFunc,
     pub version: MSXML_VERSION,
 }
-
-// static const struct IClassFactoryVtbl ClassFactoryVtbl: generated by vtbl_gen.py, not emitted.
-// static const struct IClassFactoryVtbl DOMClassFactoryVtbl: generated by vtbl_gen.py, not emitted.
-// xmldoccf, httpreqcf, serverhttp, xsltemplatecf, mxnsmanagercf, xmlparsercf, xmlviewcf:
-// c2rust file-scope data, not emitted here.
+pub type PDOMFactory = *mut DOMFactory;
 
 unsafe extern "C" fn get_msxml_version(clsid: *const GUID) -> MSXML_VERSION {
     let mut i: u32 = 0;
@@ -318,7 +450,7 @@ unsafe extern "system" fn ClassFactory_LockServer(
     iface: *mut IClassFactory,
     dolock: BOOL,
 ) -> HRESULT {
-    // FIXME("(%p)->(%d),stub!\n",iface,dolock);
+    FIXME!("(%p)->(%d),stub!\n",iface,dolock);
     S_OK
 }
 
@@ -516,7 +648,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 }
 
 // COM vtable tables — generated from factory.c by vtbl_gen.py
-/// factory.c:247 `static const IClassFactoryVtbl ClassFactoryVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// factory.c:257 `static const IClassFactoryVtbl ClassFactoryVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static ClassFactoryVtbl: IClassFactoryVtbl = IClassFactoryVtbl {
     QueryInterface: Some(ClassFactory_QueryInterface),
     AddRef: Some(ClassFactory_AddRef),
@@ -525,7 +657,7 @@ pub static ClassFactoryVtbl: IClassFactoryVtbl = IClassFactoryVtbl {
     LockServer: Some(ClassFactory_LockServer),
 };
 
-/// factory.c:256 `static const IClassFactoryVtbl DOMClassFactoryVtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// factory.c:266 `static const IClassFactoryVtbl DOMClassFactoryVtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static DOMClassFactoryVtbl: IClassFactoryVtbl = IClassFactoryVtbl {
     QueryInterface: Some(ClassFactory_QueryInterface),
     AddRef: Some(DOMClassFactory_AddRef),

@@ -330,11 +330,11 @@ macro_rules! TableFromToken {
 }
 #[allow(unused_imports)]
 pub(crate) use TableFromToken;
-// dll/win32/fusion/assembly.c:40: #define TokenFromTable(idx) (idx << 24) // gen:e6bc0ee906a9
+// dll/win32/fusion/assembly.c:40: #define TokenFromTable(idx) (idx << 24) // gen:337efbfd5931
 #[allow(unused_macros)]
 macro_rules! TokenFromTable {
     ($idx:expr $(,)?) => {
-        ($idx << 24)
+        (::win32macros_rust::c_arith::c_shl($idx, 24i32))
     };
 }
 #[allow(unused_imports)]

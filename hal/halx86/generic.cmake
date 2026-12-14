@@ -29,7 +29,7 @@ endif()
 # for add_hal(COMPONENTS ... generic ...).  i386 still has bios.c.
 if(NOT HAL_GENERIC_SOURCE AND NOT HAL_GENERIC_ASM_SOURCE)
     set(HAL_GENERIC_STUB ${CMAKE_CURRENT_BINARY_DIR}/lib_hal_generic_empty.c)
-    file(WRITE ${HAL_GENERIC_STUB} "/* placeholder: HAL generic sources are in hal-rust */\n")
+    vibeos_write_if_changed(${HAL_GENERIC_STUB} "/* placeholder: HAL generic sources are in hal-rust */\n")
     list(APPEND HAL_GENERIC_SOURCE ${HAL_GENERIC_STUB})
 endif()
 

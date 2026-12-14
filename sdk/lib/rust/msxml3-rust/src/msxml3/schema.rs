@@ -1,19 +1,24 @@
+use crate::msxml3::bsc::bind_url;
+use crate::msxml3::bsc::create_moniker_from_url;
+use crate::msxml3::bsc::detach_bsc;
 use crate::msxml3::dispex::dispex_query_interface;
 use crate::msxml3::domdoc::dom_document_create;
 use crate::msxml3::domdoc::domdoc;
-use crate::msxml3::domdoc::get_domdoc_from_xmldoc;
+use crate::msxml3::saxreader::enumeration;
 use crate::msxml3::dispex::init_dispex;
-use crate::msxml3::node::node_create_supporterrorinfo;
-use crate::msxml3::main::wineXmlCallbackError;
-use crate::msxml3::node::xmlNodePtr_from_domnode;
-use crate::msxml3::domdoc::xmldoc_add_ref;
-use crate::msxml3::domdoc::xmldoc_init;
-use crate::msxml3::domdoc::xmldoc_release;
+use crate::msxml3::saxreader::stream_wrapper_create;
 use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct C2RustUnnamed_18 {
+    pub x: [xmlChar; 16],
+    pub w: [WCHAR; 16],
+}
+
 static mut XSD_schema: [xmlChar; 7] =
     unsafe { ::core::mem::transmute::<[u8; 7], [xmlChar; 7]>(*b"schema\0") };
 
@@ -49,449 +54,6 @@ static mut schema_cache_se_tids: [tid_t; 3] = [
     IXMLDOMSchemaCollection_tid,
     IXMLDOMSchemaCollection2_tid,
     NULL_tid,
-];
-
-static mut DT_bin_base64: [xmlChar; 11] =
-    unsafe { ::core::mem::transmute::<[u8; 11], [xmlChar; 11]>(*b"bin.base64\0") };
-
-static mut DT_bin_hex: [xmlChar; 8] =
-    unsafe { ::core::mem::transmute::<[u8; 8], [xmlChar; 8]>(*b"bin.hex\0") };
-
-static mut DT_boolean: [xmlChar; 8] =
-    unsafe { ::core::mem::transmute::<[u8; 8], [xmlChar; 8]>(*b"boolean\0") };
-
-static mut DT_char: [xmlChar; 5] =
-    unsafe { ::core::mem::transmute::<[u8; 5], [xmlChar; 5]>(*b"char\0") };
-
-static mut DT_date: [xmlChar; 5] =
-    unsafe { ::core::mem::transmute::<[u8; 5], [xmlChar; 5]>(*b"date\0") };
-
-static mut DT_date_tz: [xmlChar; 8] =
-    unsafe { ::core::mem::transmute::<[u8; 8], [xmlChar; 8]>(*b"date.tz\0") };
-
-static mut DT_dateTime: [xmlChar; 9] =
-    unsafe { ::core::mem::transmute::<[u8; 9], [xmlChar; 9]>(*b"dateTime\0") };
-
-static mut DT_dateTime_tz: [xmlChar; 12] =
-    unsafe { ::core::mem::transmute::<[u8; 12], [xmlChar; 12]>(*b"dateTime.tz\0") };
-
-static mut DT_entity: [xmlChar; 7] =
-    unsafe { ::core::mem::transmute::<[u8; 7], [xmlChar; 7]>(*b"entity\0") };
-
-static mut DT_entities: [xmlChar; 9] =
-    unsafe { ::core::mem::transmute::<[u8; 9], [xmlChar; 9]>(*b"entities\0") };
-
-static mut DT_enumeration: [xmlChar; 12] =
-    unsafe { ::core::mem::transmute::<[u8; 12], [xmlChar; 12]>(*b"enumeration\0") };
-
-static mut DT_fixed_14_4: [xmlChar; 11] =
-    unsafe { ::core::mem::transmute::<[u8; 11], [xmlChar; 11]>(*b"fixed.14.4\0") };
-
-static mut DT_float: [xmlChar; 6] =
-    unsafe { ::core::mem::transmute::<[u8; 6], [xmlChar; 6]>(*b"float\0") };
-
-static mut DT_i1: [xmlChar; 3] =
-    unsafe { ::core::mem::transmute::<[u8; 3], [xmlChar; 3]>(*b"i1\0") };
-
-static mut DT_i2: [xmlChar; 3] =
-    unsafe { ::core::mem::transmute::<[u8; 3], [xmlChar; 3]>(*b"i2\0") };
-
-static mut DT_i4: [xmlChar; 3] =
-    unsafe { ::core::mem::transmute::<[u8; 3], [xmlChar; 3]>(*b"i4\0") };
-
-static mut DT_i8: [xmlChar; 3] =
-    unsafe { ::core::mem::transmute::<[u8; 3], [xmlChar; 3]>(*b"i8\0") };
-
-static mut DT_id: [xmlChar; 3] =
-    unsafe { ::core::mem::transmute::<[u8; 3], [xmlChar; 3]>(*b"id\0") };
-
-static mut DT_idref: [xmlChar; 6] =
-    unsafe { ::core::mem::transmute::<[u8; 6], [xmlChar; 6]>(*b"idref\0") };
-
-static mut DT_idrefs: [xmlChar; 7] =
-    unsafe { ::core::mem::transmute::<[u8; 7], [xmlChar; 7]>(*b"idrefs\0") };
-
-static mut DT_int: [xmlChar; 4] =
-    unsafe { ::core::mem::transmute::<[u8; 4], [xmlChar; 4]>(*b"int\0") };
-
-static mut DT_nmtoken: [xmlChar; 8] =
-    unsafe { ::core::mem::transmute::<[u8; 8], [xmlChar; 8]>(*b"nmtoken\0") };
-
-static mut DT_nmtokens: [xmlChar; 9] =
-    unsafe { ::core::mem::transmute::<[u8; 9], [xmlChar; 9]>(*b"nmtokens\0") };
-
-static mut DT_notation: [xmlChar; 9] =
-    unsafe { ::core::mem::transmute::<[u8; 9], [xmlChar; 9]>(*b"notation\0") };
-
-static mut DT_number: [xmlChar; 7] =
-    unsafe { ::core::mem::transmute::<[u8; 7], [xmlChar; 7]>(*b"number\0") };
-
-static mut DT_r4: [xmlChar; 3] =
-    unsafe { ::core::mem::transmute::<[u8; 3], [xmlChar; 3]>(*b"r4\0") };
-
-static mut DT_r8: [xmlChar; 3] =
-    unsafe { ::core::mem::transmute::<[u8; 3], [xmlChar; 3]>(*b"r8\0") };
-
-static mut DT_string: [xmlChar; 7] =
-    unsafe { ::core::mem::transmute::<[u8; 7], [xmlChar; 7]>(*b"string\0") };
-
-static mut DT_time: [xmlChar; 5] =
-    unsafe { ::core::mem::transmute::<[u8; 5], [xmlChar; 5]>(*b"time\0") };
-
-static mut DT_time_tz: [xmlChar; 8] =
-    unsafe { ::core::mem::transmute::<[u8; 8], [xmlChar; 8]>(*b"time.tz\0") };
-
-static mut DT_ui1: [xmlChar; 4] =
-    unsafe { ::core::mem::transmute::<[u8; 4], [xmlChar; 4]>(*b"ui1\0") };
-
-static mut DT_ui2: [xmlChar; 4] =
-    unsafe { ::core::mem::transmute::<[u8; 4], [xmlChar; 4]>(*b"ui2\0") };
-
-static mut DT_ui4: [xmlChar; 4] =
-    unsafe { ::core::mem::transmute::<[u8; 4], [xmlChar; 4]>(*b"ui4\0") };
-
-static mut DT_ui8: [xmlChar; 4] =
-    unsafe { ::core::mem::transmute::<[u8; 4], [xmlChar; 4]>(*b"ui8\0") };
-
-static mut DT_uri: [xmlChar; 4] =
-    unsafe { ::core::mem::transmute::<[u8; 4], [xmlChar; 4]>(*b"uri\0") };
-
-static mut DT_uuid: [xmlChar; 5] =
-    unsafe { ::core::mem::transmute::<[u8; 5], [xmlChar; 5]>(*b"uuid\0") };
-
-static mut wDT_bin_base64: [OLECHAR; 11] = [
-    'b' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    '.' as i32 as OLECHAR,
-    'b' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    's' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    '6' as i32 as OLECHAR,
-    '4' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_bin_hex: [OLECHAR; 8] = [
-    'b' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    '.' as i32 as OLECHAR,
-    'h' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'x' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_boolean: [OLECHAR; 8] = [
-    'b' as i32 as OLECHAR,
-    'o' as i32 as OLECHAR,
-    'o' as i32 as OLECHAR,
-    'l' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_char: [OLECHAR; 5] = [
-    'c' as i32 as OLECHAR,
-    'h' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    'r' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_date: [OLECHAR; 5] = [
-    'd' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_date_tz: [OLECHAR; 8] = [
-    'd' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    '.' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'z' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_dateTime: [OLECHAR; 9] = [
-    'd' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'T' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'm' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_dateTime_tz: [OLECHAR; 12] = [
-    'd' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'T' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'm' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    '.' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'z' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_entity: [OLECHAR; 7] = [
-    'e' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'y' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_entities: [OLECHAR; 9] = [
-    'e' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    's' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_enumeration: [OLECHAR; 12] = [
-    'e' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    'u' as i32 as OLECHAR,
-    'm' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'r' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'o' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_fixed_14_4: [OLECHAR; 11] = [
-    'f' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'x' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'd' as i32 as OLECHAR,
-    '.' as i32 as OLECHAR,
-    '1' as i32 as OLECHAR,
-    '4' as i32 as OLECHAR,
-    '.' as i32 as OLECHAR,
-    '4' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_float: [OLECHAR; 6] = [
-    'f' as i32 as OLECHAR,
-    'l' as i32 as OLECHAR,
-    'o' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_i1: [OLECHAR; 3] = [
-    'i' as i32 as OLECHAR,
-    '1' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_i2: [OLECHAR; 3] = [
-    'i' as i32 as OLECHAR,
-    '2' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_i4: [OLECHAR; 3] = [
-    'i' as i32 as OLECHAR,
-    '4' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_i8: [OLECHAR; 3] = [
-    'i' as i32 as OLECHAR,
-    '8' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_id: [OLECHAR; 3] = [
-    'i' as i32 as OLECHAR,
-    'd' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_idref: [OLECHAR; 6] = [
-    'i' as i32 as OLECHAR,
-    'd' as i32 as OLECHAR,
-    'r' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'f' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_idrefs: [OLECHAR; 7] = [
-    'i' as i32 as OLECHAR,
-    'd' as i32 as OLECHAR,
-    'r' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'f' as i32 as OLECHAR,
-    's' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_int: [OLECHAR; 4] = [
-    'i' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_nmtoken: [OLECHAR; 8] = [
-    'n' as i32 as OLECHAR,
-    'm' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'o' as i32 as OLECHAR,
-    'k' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_nmtokens: [OLECHAR; 9] = [
-    'n' as i32 as OLECHAR,
-    'm' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'o' as i32 as OLECHAR,
-    'k' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    's' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_notation: [OLECHAR; 9] = [
-    'n' as i32 as OLECHAR,
-    'o' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'a' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'o' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_number: [OLECHAR; 7] = [
-    'n' as i32 as OLECHAR,
-    'u' as i32 as OLECHAR,
-    'm' as i32 as OLECHAR,
-    'b' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    'r' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_r4: [OLECHAR; 3] = [
-    'r' as i32 as OLECHAR,
-    '4' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_r8: [OLECHAR; 3] = [
-    'r' as i32 as OLECHAR,
-    '8' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_string: [OLECHAR; 7] = [
-    's' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'r' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'n' as i32 as OLECHAR,
-    'g' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_time: [OLECHAR; 5] = [
-    't' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'm' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_time_tz: [OLECHAR; 8] = [
-    't' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'm' as i32 as OLECHAR,
-    'e' as i32 as OLECHAR,
-    '.' as i32 as OLECHAR,
-    't' as i32 as OLECHAR,
-    'z' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_ui1: [OLECHAR; 4] = [
-    'u' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    '1' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_ui2: [OLECHAR; 4] = [
-    'u' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    '2' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_ui4: [OLECHAR; 4] = [
-    'u' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    '4' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_ui8: [OLECHAR; 4] = [
-    'u' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    '8' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_uri: [OLECHAR; 4] = [
-    'u' as i32 as OLECHAR,
-    'r' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
-];
-
-static mut wDT_uuid: [OLECHAR; 5] = [
-    'u' as i32 as OLECHAR,
-    'u' as i32 as OLECHAR,
-    'i' as i32 as OLECHAR,
-    'd' as i32 as OLECHAR,
-    0 as ::core::ffi::c_int as OLECHAR,
 ];
 
 static mut hash_assoc_values: [BYTE; 256] = [
@@ -753,94 +315,250 @@ static mut hash_assoc_values: [BYTE; 256] = [
     116 as ::core::ffi::c_int as BYTE,
 ];
 
-static mut schemacache_enumvariant: enumvariant_funcs =
+static mut schemacache_enumvariant: enumvariant_funcs = unsafe {
     enumvariant_funcs {
         get_item: Some(
             schema_cache_get_item
                 as unsafe extern "C" fn(*mut IUnknown, LONG, *mut VARIANT) -> HRESULT,
         ),
         next: None,
-    };
+    }
+};
 
-static mut DT_string_table: [*const xmlChar; 36] =
+static mut DT_string_table: [C2RustUnnamed_18; 36] = unsafe {
     [
-        &raw const DT_bin_base64 as *const xmlChar,
-        &raw const DT_bin_hex as *const xmlChar,
-        &raw const DT_boolean as *const xmlChar,
-        &raw const DT_char as *const xmlChar,
-        &raw const DT_date as *const xmlChar,
-        &raw const DT_date_tz as *const xmlChar,
-        &raw const DT_dateTime as *const xmlChar,
-        &raw const DT_dateTime_tz as *const xmlChar,
-        &raw const DT_entity as *const xmlChar,
-        &raw const DT_entities as *const xmlChar,
-        &raw const DT_enumeration as *const xmlChar,
-        &raw const DT_fixed_14_4 as *const xmlChar,
-        &raw const DT_float as *const xmlChar,
-        &raw const DT_i1 as *const xmlChar,
-        &raw const DT_i2 as *const xmlChar,
-        &raw const DT_i4 as *const xmlChar,
-        &raw const DT_i8 as *const xmlChar,
-        &raw const DT_id as *const xmlChar,
-        &raw const DT_idref as *const xmlChar,
-        &raw const DT_idrefs as *const xmlChar,
-        &raw const DT_int as *const xmlChar,
-        &raw const DT_nmtoken as *const xmlChar,
-        &raw const DT_nmtokens as *const xmlChar,
-        &raw const DT_notation as *const xmlChar,
-        &raw const DT_number as *const xmlChar,
-        &raw const DT_r4 as *const xmlChar,
-        &raw const DT_r8 as *const xmlChar,
-        &raw const DT_string as *const xmlChar,
-        &raw const DT_time as *const xmlChar,
-        &raw const DT_time_tz as *const xmlChar,
-        &raw const DT_ui1 as *const xmlChar,
-        &raw const DT_ui2 as *const xmlChar,
-        &raw const DT_ui4 as *const xmlChar,
-        &raw const DT_ui8 as *const xmlChar,
-        &raw const DT_uri as *const xmlChar,
-        &raw const DT_uuid as *const xmlChar,
-    ];
-
-static mut DT_wstring_table: [*const WCHAR; 36] =
-    [
-        &raw const wDT_bin_base64 as *const OLECHAR,
-        &raw const wDT_bin_hex as *const OLECHAR,
-        &raw const wDT_boolean as *const OLECHAR,
-        &raw const wDT_char as *const OLECHAR,
-        &raw const wDT_date as *const OLECHAR,
-        &raw const wDT_date_tz as *const OLECHAR,
-        &raw const wDT_dateTime as *const OLECHAR,
-        &raw const wDT_dateTime_tz as *const OLECHAR,
-        &raw const wDT_entity as *const OLECHAR,
-        &raw const wDT_entities as *const OLECHAR,
-        &raw const wDT_enumeration as *const OLECHAR,
-        &raw const wDT_fixed_14_4 as *const OLECHAR,
-        &raw const wDT_float as *const OLECHAR,
-        &raw const wDT_i1 as *const OLECHAR,
-        &raw const wDT_i2 as *const OLECHAR,
-        &raw const wDT_i4 as *const OLECHAR,
-        &raw const wDT_i8 as *const OLECHAR,
-        &raw const wDT_id as *const OLECHAR,
-        &raw const wDT_idref as *const OLECHAR,
-        &raw const wDT_idrefs as *const OLECHAR,
-        &raw const wDT_int as *const OLECHAR,
-        &raw const wDT_nmtoken as *const OLECHAR,
-        &raw const wDT_nmtokens as *const OLECHAR,
-        &raw const wDT_notation as *const OLECHAR,
-        &raw const wDT_number as *const OLECHAR,
-        &raw const wDT_r4 as *const OLECHAR,
-        &raw const wDT_r8 as *const OLECHAR,
-        &raw const wDT_string as *const OLECHAR,
-        &raw const wDT_time as *const OLECHAR,
-        &raw const wDT_time_tz as *const OLECHAR,
-        &raw const wDT_ui1 as *const OLECHAR,
-        &raw const wDT_ui2 as *const OLECHAR,
-        &raw const wDT_ui4 as *const OLECHAR,
-        &raw const wDT_ui8 as *const OLECHAR,
-        &raw const wDT_uri as *const OLECHAR,
-        &raw const wDT_uuid as *const OLECHAR,
-    ];
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"bin.base64\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"b\0i\0n\0.\0b\0a\0s\0e\x006\x004\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"bin.hex\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"b\0i\0n\0.\0h\0e\0x\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"boolean\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"b\0o\0o\0l\0e\0a\0n\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"char\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"c\0h\0a\0r\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"date\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"d\0a\0t\0e\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"date.tz\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"d\0a\0t\0e\0.\0t\0z\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"dateTime\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"d\0a\0t\0e\0T\0i\0m\0e\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"dateTime.tz\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"d\0a\0t\0e\0T\0i\0m\0e\0.\0t\0z\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"entity\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"e\0n\0t\0i\0t\0y\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"entities\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"e\0n\0t\0i\0t\0i\0e\0s\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"enumeration\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"e\0n\0u\0m\0e\0r\0a\0t\0i\0o\0n\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"fixed.14.4\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"f\0i\0x\0e\0d\0.\x001\x004\0.\x004\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"float\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"f\0l\0o\0a\0t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(
+                *b"i1\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"i\x001\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(
+                *b"i2\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"i\x002\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(
+                *b"i4\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"i\x004\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(
+                *b"i8\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"i\08\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(
+                *b"id\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"i\0d\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"idref\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"i\0d\0r\0e\0f\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"idrefs\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"i\0d\0r\0e\0f\0s\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"int\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"i\0n\0t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"nmtoken\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"n\0m\0t\0o\0k\0e\0n\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"nmtokens\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"n\0m\0t\0o\0k\0e\0n\0s\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"notation\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"n\0o\0t\0a\0t\0i\0o\0n\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"number\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"n\0u\0m\0b\0e\0r\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(
+                *b"r4\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"r\x004\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(
+                *b"r8\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"r\08\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"string\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"s\0t\0r\0i\0n\0g\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"time\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"t\0i\0m\0e\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"time.tz\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"t\0i\0m\0e\0.\0t\0z\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"ui1\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"u\0i\x001\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"ui2\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"u\0i\x002\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"ui4\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"u\0i\x004\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"ui8\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"u\0i\08\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"uri\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"u\0r\0i\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+        C2RustUnnamed_18 {
+            x: ::core::mem::transmute::<[u8; 16], [xmlChar; 16]>(*b"uuid\0\0\0\0\0\0\0\0\0\0\0\0"),
+            w: ::core::mem::transmute::<[u8; 32], [WCHAR; 16]>(
+                *b"u\0u\0i\0d\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+        },
+    ]
+};
 
 static mut DT_lookup_table: [XDR_DT; 116] = [
     DT_INVALID,
@@ -965,27 +683,33 @@ static mut _external_entity_loader: xmlExternalEntityLoader = None;
 
 static mut schemacache_iface_tids: [tid_t; 2] = [IXMLDOMSchemaCollection2_tid, NULL_tid];
 
-static mut schemacache_dispex: dispex_static_data_t =
+static mut schemacache_dispex: dispex_static_data_t = unsafe {
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMSchemaCollection2_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const schemacache_iface_tids as *const tid_t,
-    };
+    }
+};
 
 pub const DEFAULT_HASHTABLE_SIZE: i32 = 17;
 
+// WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug-channel macro, handled by the crate's debug setup.
+// COBJMACROS: configuration define with no value, nothing to emit.
+// XDR_to_XSD_doc: prototype only, no definition to emit.
+
 pub type CacheEntryType = i32;
-pub const CacheEntryType_Invalid: CacheEntryType = 0;
-pub const CacheEntryType_XDR: CacheEntryType = 1;
-pub const CacheEntryType_XSD: CacheEntryType = 2;
-pub const CacheEntryType_NS: CacheEntryType = 3;
+pub const CacheEntryType_Invalid: i32 = 0;
+pub const CacheEntryType_XDR: i32 = 1;
+pub const CacheEntryType_XSD: i32 = 2;
+pub const CacheEntryType_NS: i32 = 3;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct schema_cache {
     pub dispex: DispatchEx,
     pub IXMLDOMSchemaCollection2_iface: IXMLDOMSchemaCollection2,
-    pub ref_: LONG,
+    pub refcount: LONG,
 
     pub version: MSXML_VERSION,
     pub cache: xmlHashTablePtr,
@@ -996,22 +720,27 @@ pub struct schema_cache {
     pub validateOnLoad: VARIANT_BOOL,
     pub read_only: i32,
 }
-pub type Pschema_cache = *mut schema_cache;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct cache_entry {
     pub type_: CacheEntryType,
     pub schema: xmlSchemaPtr,
     pub doc: xmlDocPtr,
     pub ref_: LONG,
 }
-pub type Pcache_entry = *mut cache_entry;
 
 pub const DT_MIN_STR_LEN: i32 = 2;
 pub const DT_MAX_STR_LEN: i32 = 11;
 pub const DT_MIN_HASH_VALUE: i32 = 2;
 pub const DT_MAX_HASH_VALUE: i32 = 115;
 
+// DT_ENTRY(name): function-like macro, skipped.
+// DT_string_table, DT_lookup_table, hash_assoc_values, schemacache_enumvariant,
+// schema_cache_se_tids, schemacache_iface_tids, schemacache_dispex, XSD_schema,
+// XSD_nsURI, XDR_schema, XDR_nsURI, DT_nsURI, emptyW: c2rust file-scope data, not emitted here.
+
+// XMLDOMSchemaCollection2Vtbl: COM vtable table, generated by vtbl_gen.py, skipped.
 
 #[no_mangle]
 unsafe extern "C" fn parser_error_v(
@@ -1081,7 +810,7 @@ unsafe extern "C" fn Schema_parse(mut spctx: xmlSchemaParserCtxtPtr) -> xmlSchem
 }
 
 #[no_mangle]
-unsafe extern "C" fn schema__validate_error_v(
+unsafe extern "C" fn validate_error_v(
     mut ctx: *mut ::core::ffi::c_void,
     mut msg: *const ::core::ffi::c_char,
     ap_list: *mut ::core::ffi::c_void,
@@ -1099,7 +828,7 @@ unsafe extern "C" fn schema__validate_error_v(
 
 
 #[no_mangle]
-unsafe extern "C" fn schema__validate_warning_v(
+unsafe extern "C" fn validate_warning_v(
     mut ctx: *mut ::core::ffi::c_void,
     mut msg: *const ::core::ffi::c_char,
     ap_list: *mut ::core::ffi::c_void,
@@ -1144,7 +873,7 @@ unsafe extern "C" fn Schema_validate_tree(mut schema: xmlSchemaPtr, mut tree: xm
     xmlSchemaSetValidErrors(
         svctx,
         Some(
-            schema__validate_error
+            validate_error
                 as unsafe extern "C" fn(
                     *mut ::core::ffi::c_void,
                     *const ::core::ffi::c_char,
@@ -1152,7 +881,7 @@ unsafe extern "C" fn Schema_validate_tree(mut schema: xmlSchemaPtr, mut tree: xm
                 ) -> (),
         ),
         Some(
-            schema__validate_warning
+            validate_warning
                 as unsafe extern "C" fn(
                     *mut ::core::ffi::c_void,
                     *const ::core::ffi::c_char,
@@ -1488,17 +1217,25 @@ unsafe extern "C" fn dt_hash_bstr(bstr: *const OLECHAR, len: ::core::ffi::c_int)
     return hval;
 }
 #[no_mangle]
-pub unsafe extern "C" fn str_to_dt(mut str: *const xmlChar, mut len: ::core::ffi::c_int) -> XDR_DT {
-    let mut hash: DWORD = dt_hash(str, len);
+pub unsafe extern "C" fn str_to_dt(str: *const xmlChar, len: ::core::ffi::c_int) -> XDR_DT {
+    let hash: DWORD = dt_hash(str, len);
     let mut dt: XDR_DT = DT_INVALID;
+
     if hash <= DT_MAX_HASH_VALUE as DWORD {
         dt = DT_lookup_table[hash as usize];
     }
+
     if dt as ::core::ffi::c_int != DT_INVALID as ::core::ffi::c_int
-        && xmlStrcasecmp(str, DT_string_table[dt as usize]) == 0 as ::core::ffi::c_int
+        && xmlStrcasecmp(
+            str,
+            &raw const (*(&raw const DT_string_table as *const C2RustUnnamed_18)
+                .offset(dt as isize))
+            .x as *const xmlChar,
+        ) == 0 as ::core::ffi::c_int
     {
         return dt;
     }
+
     return DT_INVALID;
 }
 #[no_mangle]
@@ -1506,61 +1243,67 @@ pub unsafe extern "C" fn bstr_to_dt(bstr: *const OLECHAR, len: ::core::ffi::c_in
     let hash: DWORD = dt_hash_bstr(bstr, len);
     let mut dt: XDR_DT = DT_INVALID;
 
-    if hash <= DT_MAX_HASH_VALUE as DWORD {
+    if hash <= (DT_MAX_HASH_VALUE as DWORD) {
         dt = DT_lookup_table[hash as usize];
     }
 
-    if dt as ::core::ffi::c_int != DT_INVALID as ::core::ffi::c_int
-        && lstrcmpiW(bstr as LPCWSTR, DT_wstring_table[dt as usize]) == 0
+    if dt != DT_INVALID
+        && wcsicmp(bstr, DT_string_table[dt as usize].w.as_ptr()) == 0
     {
         return dt;
     }
 
-    return DT_INVALID;
+    DT_INVALID
 }
 #[no_mangle]
 pub unsafe extern "C" fn dt_to_str(dt: XDR_DT) -> *const xmlChar {
-    if dt as ::core::ffi::c_int == DT_INVALID {
-        return ::core::ptr::null::<xmlChar>();
+    if dt as i32 == DT_INVALID {
+        return core::ptr::null();
     }
-
-    return DT_string_table[dt as usize];
+    return (*(core::ptr::addr_of!(DT_string_table) as *const C2RustUnnamed_18).offset(dt as isize))
+        .x
+        .as_ptr();
 }
 #[no_mangle]
 pub unsafe extern "C" fn dt_to_bstr(dt: XDR_DT) -> *const OLECHAR {
-    if dt as ::core::ffi::c_int == DT_INVALID {
-        return core::ptr::null_mut();
+    if dt == DT_INVALID {
+        return core::ptr::null();
     }
 
-    return DT_wstring_table[dt as usize];
+    return core::ptr::addr_of!((*(core::ptr::addr_of!(DT_string_table) as *const C2RustUnnamed_18).offset(dt as isize)).w) as *const OLECHAR;
 }
 #[no_mangle]
-pub unsafe extern "C" fn debugstr_dt(mut dt: XDR_DT) -> *const ::core::ffi::c_char {
+pub unsafe extern "C" fn debugstr_dt(dt: XDR_DT) -> *const ::core::ffi::c_char {
     return debugstr_a(
-        if dt as ::core::ffi::c_int != DT_INVALID {
-            DT_string_table[dt as usize] as *const ::core::ffi::c_char
+        if dt as ::core::ffi::c_int != DT_INVALID as ::core::ffi::c_int {
+            &raw const (*(&raw const DT_string_table as *const C2RustUnnamed_18)
+                .offset(dt as isize))
+            .x as *const xmlChar as *const ::core::ffi::c_char
         } else {
             ::core::ptr::null::<::core::ffi::c_char>()
         },
     );
 }
 #[no_mangle]
-pub unsafe extern "C" fn dt_validate(dt: XDR_DT, content: *const xmlChar) -> HRESULT {
-    let mut tmp_doc: xmlDocPtr = core::ptr::null_mut();
-    let mut node: xmlNodePtr = core::ptr::null_mut();
-    let mut ns: xmlNsPtr = core::ptr::null_mut();
-    let mut hr: HRESULT = 0;
+pub unsafe extern "C" fn dt_validate(dt: XDR_DT, contentW: *const WCHAR) -> HRESULT {
+    let mut tmp_doc: xmlDocPtr;
+    let mut content: *mut xmlChar;
+    let mut node: xmlNodePtr;
+    let mut ns: xmlNsPtr;
+    let mut hr: HRESULT;
 
     if datatypes_schema.is_null() {
-        let mut spctx: xmlSchemaParserCtxtPtr = core::ptr::null_mut();
+        let mut spctx: xmlSchemaParserCtxtPtr;
         assert!(!datatypes_src.is_null());
-        spctx = xmlSchemaNewMemParserCtxt(datatypes_src as *const i8, datatypes_len);
+        spctx = xmlSchemaNewMemParserCtxt(datatypes_src as *const ::core::ffi::c_char, datatypes_len);
         datatypes_schema = Schema_parse(spctx);
         xmlSchemaFreeParserCtxt(spctx);
     }
 
-    match dt as i32 {
-        DT_INVALID => return E_FAIL,
+    match dt as ::core::ffi::c_int {
+        DT_INVALID => {
+            return E_FAIL;
+        }
         DT_BIN_BASE64
         | DT_BIN_HEX
         | DT_BOOLEAN
@@ -1591,14 +1334,18 @@ pub unsafe extern "C" fn dt_validate(dt: XDR_DT, content: *const xmlChar) -> HRE
         | DT_URI
         | DT_UUID => {
             if datatypes_schema.is_null() {
-                // "2.13.9" is LIBXML_DOTTED_VERSION (xmlversion.h), pasted into the C literal.
-                ERR!("failed to load schema for urn:schemas-microsoft-com:datatypes, you're probably using an old version of libxml2: 2.13.9\n");
+                ERR!(
+                    "failed to load schema for urn:schemas-microsoft-com:datatypes, \
+                     you're probably using an old version of libxml2: LIBXML_DOTTED_VERSION\n"
+                );
 
                 /* Hopefully they don't need much in the way of XDR datatypes support... */
                 return S_OK;
             }
 
-            if !content.is_null() && xmlStrlen(content) != 0 {
+            if !contentW.is_null() && *contentW != 0 {
+                content = xmlchar_from_wchar(contentW);
+
                 tmp_doc = xmlNewDoc(core::ptr::null());
                 node = xmlNewChild(
                     tmp_doc as xmlNodePtr,
@@ -1606,16 +1353,14 @@ pub unsafe extern "C" fn dt_validate(dt: XDR_DT, content: *const xmlChar) -> HRE
                     dt_to_str(dt),
                     content,
                 );
-                ns = xmlNewNs(
-                    node,
-                    core::ptr::addr_of!(DT_nsURI) as *const xmlChar,
-                    "dt\0".as_ptr() as *mut xmlChar,
-                );
+                ns = xmlNewNs(node, core::ptr::addr_of!(DT_nsURI) as *const xmlChar, b"dt\0".as_ptr() as *const xmlChar);
                 xmlSetNs(node, ns);
                 xmlDocSetRootElement(tmp_doc, node);
 
                 hr = Schema_validate_tree(datatypes_schema, tmp_doc as xmlNodePtr);
                 xmlFreeDoc(tmp_doc);
+
+                free((content).cast());
             } else {
                 /* probably the node is being created manually and has no content yet */
                 hr = S_OK;
@@ -1626,7 +1371,7 @@ pub unsafe extern "C" fn dt_validate(dt: XDR_DT, content: *const xmlChar) -> HRE
             FIXME!("need to handle dt:%s\n", debugstr_dt(dt));
             return S_OK;
         }
-    };
+    }
 }
 
 unsafe extern "C" fn get_node_nsURI(node: xmlNodePtr) -> *const xmlChar {
@@ -1750,25 +1495,16 @@ unsafe extern "C" fn cache_entry_add_ref(entry: *mut cache_entry) -> LONG {
 }
 
 unsafe extern "C" fn cache_entry_release(entry: *mut cache_entry) -> LONG {
-    let mut ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*entry).ref_)) as LONG;
-
+    let mut ref_0: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*entry).ref_) as *mut core::ffi::c_long) as LONG;
     if ref_0 == 0 {
-        if (*entry).type_ as ::core::ffi::c_uint
-            == CacheEntryType_XSD as ::core::ffi::c_int as ::core::ffi::c_uint
-        {
-            xmldoc_release((*entry).doc);
-            (*(*entry).schema).doc = ::core::ptr::null_mut();
+        if (*entry).type_ as core::ffi::c_uint == CacheEntryType_XSD as core::ffi::c_uint {
+            (*(*entry).schema).doc = core::ptr::null_mut::<xmlDoc>();
             xmlSchemaFree((*entry).schema);
-        } else if (*entry).type_ as ::core::ffi::c_uint
-            == CacheEntryType_XDR as ::core::ffi::c_int as ::core::ffi::c_uint
-        {
-            xmldoc_release((*entry).doc);
-            xmldoc_release((*(*entry).schema).doc);
-            (*(*entry).schema).doc = ::core::ptr::null_mut();
+        } else if (*entry).type_ as core::ffi::c_uint == CacheEntryType_XDR as core::ffi::c_uint {
+            (*(*entry).schema).doc = core::ptr::null_mut::<xmlDoc>();
             xmlSchemaFree((*entry).schema);
         }
-
-        free(entry as *mut ::core::ffi::c_void);
+        free(entry as *mut core::ffi::c_void);
     }
     return ref_0;
 }
@@ -1885,58 +1621,40 @@ unsafe extern "C" fn cache_entry_from_xsd_doc(
     mut nsURI: *const xmlChar,
     mut v: MSXML_VERSION,
 ) -> *mut cache_entry {
-    let mut entry: *mut cache_entry =
-        malloc(core::mem::size_of::<cache_entry>() as size_t) as *mut cache_entry;
-    let mut spctx: xmlSchemaParserCtxtPtr = core::ptr::null_mut::<xmlSchemaParserCtxt>();
+    let mut entry: *mut cache_entry = malloc(::core::mem::size_of::<cache_entry>() as size_t) as *mut cache_entry;
+    let mut spctx: xmlSchemaParserCtxtPtr = ::core::ptr::null_mut::<xmlSchemaParserCtxt>();
     let mut new_doc: xmlDocPtr = xmlCopyDoc(doc, 1);
-
     link_datatypes(new_doc);
-
-    /* TODO: if the nsURI is different from the default xmlns or targetNamespace,
-     *       do we need to do something special here? */
     (*entry).type_ = CacheEntryType_XSD;
     (*entry).ref_ = 0;
     spctx = xmlSchemaNewDocParserCtxt(new_doc);
-
     (*entry).schema = Schema_parse(spctx);
     if !(*entry).schema.is_null() {
-        xmldoc_init((*(*entry).schema).doc, v);
         (*entry).doc = (*(*entry).schema).doc;
-        xmldoc_add_ref((*entry).doc);
     } else {
         WINE_FIXME!("failed to parse doc\n");
         xmlFreeDoc(new_doc);
-        free(entry as *mut ::core::ffi::c_void);
-        entry = core::ptr::null_mut::<cache_entry>();
+        free((entry).cast());
+        entry = ::core::ptr::null_mut::<cache_entry>();
     }
     xmlSchemaFreeParserCtxt(spctx);
     return entry;
 }
 
-unsafe extern "C" fn cache_entry_from_xdr_doc(
-    mut doc: xmlDocPtr,
-    mut nsURI: *const xmlChar,
-    mut version: MSXML_VERSION,
-) -> *mut cache_entry {
-    let mut entry: *mut cache_entry =
-        malloc(::core::mem::size_of::<cache_entry>() as size_t) as *mut cache_entry;
-    let mut spctx: xmlSchemaParserCtxtPtr = ::core::ptr::null_mut::<xmlSchemaParserCtxt>();
-    let mut new_doc: xmlDocPtr = xmlCopyDoc(doc, 1 as ::core::ffi::c_int);
-    let mut xsd_doc: xmlDocPtr = XDR_to_XSD_doc(doc, nsURI);
+unsafe extern "C" fn cache_entry_from_xdr_doc(doc: xmlDocPtr, nsURI: *const xmlChar, version: MSXML_VERSION) -> *mut cache_entry {
+    let mut entry: *mut cache_entry = malloc(::core::mem::size_of::<cache_entry>() as size_t) as *mut cache_entry;
+    let mut spctx: xmlSchemaParserCtxtPtr;
+    let new_doc: xmlDocPtr = xmlCopyDoc(doc, 1);
+    let xsd_doc: xmlDocPtr = XDR_to_XSD_doc(doc, nsURI);
 
     link_datatypes(xsd_doc);
 
     (*entry).type_ = CacheEntryType_XDR;
-    (*entry).ref_ = 0 as LONG;
+    (*entry).ref_ = 0;
     spctx = xmlSchemaNewDocParserCtxt(xsd_doc);
 
-    (*entry).schema = Schema_parse(spctx);
-    if !(*entry).schema.is_null() {
+    if { (*entry).schema = Schema_parse(spctx); !(*entry).schema.is_null() } {
         (*entry).doc = new_doc;
-        xmldoc_init((*(*entry).schema).doc, version);
-        xmldoc_init((*entry).doc, version);
-        xmldoc_add_ref((*entry).doc);
-        xmldoc_add_ref((*(*entry).schema).doc);
     } else {
         WINE_FIXME!("failed to parse doc\n");
         xmlFreeDoc(new_doc);
@@ -1949,40 +1667,50 @@ unsafe extern "C" fn cache_entry_from_xdr_doc(
     return entry;
 }
 
+unsafe extern "C" fn cache_entry_on_data_available(obj: *mut core::ffi::c_void, ptr: *mut core::ffi::c_char, len: DWORD) -> HRESULT {
+    let doc: *mut xmlDocPtr = obj as *mut xmlDocPtr;
+    *doc = xmlParseMemory(ptr, len as core::ffi::c_int);
+    if (*doc).is_null() {
+        WARN!("Failed to parse a document.\n");
+        return E_FAIL;
+    }
+    return S_OK;
+}
+
 unsafe extern "C" fn cache_entry_from_url(
-    mut url: VARIANT,
-    mut nsURI: *const xmlChar,
-    mut version: MSXML_VERSION,
+    url: *const WCHAR,
+    nsURI: *const xmlChar,
+    version: MSXML_VERSION,
 ) -> *mut cache_entry {
-    let mut entry: *mut cache_entry = core::ptr::null_mut::<cache_entry>();
-    let mut domdoc: *mut IXMLDOMDocument3 = core::ptr::null_mut::<IXMLDOMDocument3>();
-    let mut doc: xmlDocPtr = core::ptr::null_mut::<xmlDoc>();
-    let mut hr: HRESULT = dom_document_create(
-        version,
-        core::ptr::addr_of_mut!(domdoc) as *mut *mut core::ffi::c_void,
+    let mut type_: CacheEntryType = CacheEntryType_Invalid;
+    let mut doc: xmlDocPtr = core::ptr::null_mut();
+    let mut entry: *mut cache_entry;
+    let mut moniker: *mut IMoniker = core::ptr::null_mut();
+    let mut hr: HRESULT;
+    let mut bsc: *mut bsc_t = core::ptr::null_mut();
+
+    hr = create_moniker_from_url(url as LPCWSTR, &raw mut moniker);
+    if hr < 0 {
+        WARN!("Failed to create a url moniker, hr %#lx.\n", hr);
+        return core::ptr::null_mut();
+    }
+
+    hr = bind_url(
+        moniker,
+        Some(cache_entry_on_data_available as unsafe extern "C" fn(*mut core::ffi::c_void, *mut core::ffi::c_char, DWORD) -> HRESULT),
+        &raw mut doc as *mut core::ffi::c_void,
+        &raw mut bsc,
     );
-    let mut b: VARIANT_BOOL = VARIANT_FALSE;
-    let mut type_0: CacheEntryType = CacheEntryType_Invalid;
-
-    if hr != S_OK {
-        return core::ptr::null_mut::<cache_entry>();
+    IMoniker_Release(moniker);
+    if hr < 0 {
+        return core::ptr::null_mut();
     }
-    assert!((!domdoc.is_null()));
-    assert!((V_VT!(core::ptr::addr_of_mut!(url)) == (VT_BSTR as u16)));
 
-    hr = IXMLDOMDocument3_load(domdoc, url, core::ptr::addr_of_mut!(b));
-    if hr != S_OK {
-        ERR!("load() returned %#lx.\n", hr);
-        if b != VARIANT_TRUE {
-            IXMLDOMDocument3_Release(domdoc);
-            return core::ptr::null_mut::<cache_entry>();
-        }
-    }
-    doc = (*xmlNodePtr_from_domnode(domdoc as *mut IXMLDOMNode, XML_DOCUMENT_NODE)).doc
-        as xmlDocPtr;
-    type_0 = cache_type_from_xmlDocPtr(doc);
+    detach_bsc(bsc);
 
-    match type_0 as core::ffi::c_uint {
+    type_ = cache_type_from_xmlDocPtr(doc);
+
+    match type_ as core::ffi::c_uint {
         2 => {
             entry = cache_entry_from_xsd_doc(doc, nsURI, version);
         }
@@ -1990,10 +1718,11 @@ unsafe extern "C" fn cache_entry_from_url(
             entry = cache_entry_from_xdr_doc(doc, nsURI, version);
         }
         _ => {
-            entry = core::ptr::null_mut::<cache_entry>();
+            entry = core::ptr::null_mut();
         }
     }
-    IXMLDOMDocument3_Release(domdoc);
+
+    xmlFreeDoc(doc);
 
     return entry;
 }
@@ -2071,45 +1800,76 @@ unsafe extern "C" fn cache_remove_entry(cache: *mut schema_cache, uri: *const xm
         }
     }
 }
+
+unsafe extern "C" fn create_xmldoc_for_text(xml: BSTR) -> xmlDocPtr {
+    let str: *mut xmlChar = xmlchar_from_wchar(xml as *const WCHAR);
+    let doc: xmlDocPtr;
+
+    doc = xmlParseMemory(str as *const ::core::ffi::c_char, xmlStrlen(str));
+    free(str as *mut ::core::ffi::c_void);
+    return doc;
+}
 #[no_mangle]
 pub unsafe extern "C" fn cache_from_doc_ns(
-    mut iface: *mut IXMLDOMSchemaCollection2,
-    mut node: *mut xmlnode,
+    iface: *mut IXMLDOMSchemaCollection2,
+    node: *mut domnode,
 ) -> HRESULT {
-    let mut This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    static mut query: [xmlChar; 17] = *b"//*/namespace::*\0";
-    let mut nodeset: xmlXPathObjectPtr = core::ptr::null_mut();
-    let mut ctxt: xmlXPathContextPtr = core::ptr::null_mut();
+    let This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+    static mut query: [xmlChar; 17] =
+        unsafe { ::core::mem::transmute::<[u8; 17], [xmlChar; 17]>(*b"//*/namespace::*\0") };
+    let mut nodeset: xmlXPathObjectPtr = ::core::ptr::null_mut::<xmlXPathObject>();
+    let mut ctxt: xmlXPathContextPtr = ::core::ptr::null_mut::<xmlXPathContext>();
+    let mut xmlnode: xmlNodePtr = ::core::ptr::null_mut::<xmlNode>();
+    let mut doc: xmlDocPtr = ::core::ptr::null_mut::<xmlDoc>();
 
     (*This).read_only = 1;
 
-    ctxt = xmlXPathNewContext((*(*node).node).doc as xmlDocPtr);
+    doc = create_xmldoc_from_domdoc(node, &raw mut xmlnode);
+    ctxt = xmlXPathNewContext(doc);
 
-    nodeset = xmlXPathEvalExpression(core::ptr::addr_of!(query) as *const xmlChar, ctxt);
+    nodeset = xmlXPathEvalExpression(&raw const query as *const xmlChar, ctxt);
     xmlXPathFreeContext(ctxt);
 
     if !nodeset.is_null() {
-        let mut pos: core::ffi::c_int = 0;
-        let mut len: core::ffi::c_int = xmlXPathNodeSetGetLength!((*nodeset).nodesetval);
+        let mut pos: ::core::ffi::c_int = 0;
+        let mut len: ::core::ffi::c_int = if !(*nodeset).nodesetval.is_null() {
+            (*(*nodeset).nodesetval).nodeNr
+        } else {
+            0 as ::core::ffi::c_int
+        };
 
         while pos < len {
-            let mut node_0: xmlNodePtr = xmlXPathNodeSetItem!((*nodeset).nodesetval, pos);
-            if (*node_0).type_ == XML_NAMESPACE_DECL {
-                static mut defns: [xmlChar; 37] = *b"http://www.w3.org/XML/1998/namespace\0";
-                let mut ns: xmlNsPtr = node_0 as xmlNsPtr;
-                let mut entry: *mut cache_entry = core::ptr::null_mut();
+            let node: xmlNodePtr = if !(*nodeset).nodesetval.is_null()
+                && pos >= 0 as ::core::ffi::c_int
+                && pos < (*(*nodeset).nodesetval).nodeNr
+            {
+                *(*(*nodeset).nodesetval).nodeTab.offset(pos as isize)
+            } else {
+                ::core::ptr::null_mut::<xmlNode>()
+            };
+            if (*node).type_ as ::core::ffi::c_uint
+                == XML_NAMESPACE_DECL as ::core::ffi::c_uint
+            {
+                static mut defns: [xmlChar; 37] = unsafe {
+                    ::core::mem::transmute::<[u8; 37], [xmlChar; 37]>(
+                        *b"http://www.w3.org/XML/1998/namespace\0",
+                    )
+                };
+                let ns: xmlNsPtr = node as xmlNsPtr;
+                let mut entry: *mut cache_entry = ::core::ptr::null_mut::<cache_entry>();
 
                 /* filter out default uri */
-                if xmlStrEqual((*ns).href, core::ptr::addr_of!(defns) as *const xmlChar) != 0 {
+                if xmlStrEqual((*ns).href, &raw const defns as *const xmlChar) != 0 {
                     pos += 1;
                     continue;
                 }
 
-                entry = malloc(core::mem::size_of::<cache_entry>()) as *mut cache_entry;
+                entry = malloc(::core::mem::size_of::<cache_entry>() as size_t)
+                    as *mut cache_entry;
                 (*entry).type_ = CacheEntryType_NS;
                 (*entry).ref_ = 1;
-                (*entry).schema = core::ptr::null_mut();
-                (*entry).doc = core::ptr::null_mut();
+                (*entry).schema = ::core::ptr::null_mut::<xmlSchema>();
+                (*entry).doc = ::core::ptr::null_mut::<xmlDoc>();
 
                 cache_add_entry(This, (*ns).href, entry);
             }
@@ -2118,6 +1878,8 @@ pub unsafe extern "C" fn cache_from_doc_ns(
 
         xmlXPathFreeObject(nodeset);
     }
+
+    xmlFreeDoc(doc);
 
     return S_OK;
 }
@@ -2163,28 +1925,28 @@ unsafe extern "system" fn schema_cache_QueryInterface(iface: *mut IXMLDOMSchemaC
     return S_OK;
 }
 unsafe extern "system" fn schema_cache_AddRef(iface: *mut IXMLDOMSchemaCollection2) -> ULONG {
-    let This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    let ref_0: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_));
-    return ref_0 as ULONG;
+    let cache: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+    let refcount: LONG = InterlockedIncrement(core::ptr::addr_of_mut!((*cache).refcount));
+
+    return refcount as ULONG;
 }
-unsafe extern "system" fn schema_cache_Release(iface: *mut IXMLDOMSchemaCollection2) -> ULONG {
-    let This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    let ref_: LONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_) as *mut LONG);
+unsafe extern "system" fn schema_cache_Release(mut iface: *mut IXMLDOMSchemaCollection2) -> ULONG {
+    let mut cache: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+    let mut refcount: LONG = InterlockedDecrement(&raw mut (*cache).refcount as *mut ::core::ffi::c_long as *mut ::core::ffi::c_long) as LONG;
 
-    if ref_ == 0 {
-        let mut i: core::ffi::c_int;
-
-        i = 0;
-        while i < (*This).count {
-            free(*(*This).uris.offset(i as isize) as *mut core::ffi::c_void);
+    if refcount == 0 {
+        let mut i: ::core::ffi::c_int = 0;
+        i = 0 as ::core::ffi::c_int;
+        while i < (*cache).count {
+            free(*(*cache).uris.offset(i as isize) as *mut ::core::ffi::c_void);
             i += 1;
         }
-        free((*This).uris as *mut core::ffi::c_void);
-        xmlHashFree((*This).cache, Some(cache_free));
-        free(This as *mut core::ffi::c_void);
+        free((*cache).uris as *mut ::core::ffi::c_void);
+        xmlHashFree((*cache).cache, Some(cache_free as unsafe extern "C" fn(*mut ::core::ffi::c_void, *const xmlChar) -> ()));
+        free(cache as *mut ::core::ffi::c_void);
     }
 
-    return ref_ as ULONG;
+    return refcount as ULONG;
 }
 
 unsafe extern "system" fn schema_cache_GetTypeInfoCount(iface: *mut IXMLDOMSchemaCollection2, pctinfo: *mut UINT) -> HRESULT {
@@ -2235,185 +1997,197 @@ unsafe extern "system" fn schema_cache_Invoke(
     );
 }
 
-unsafe extern "system" fn schema_cache_add(
-    iface: *mut IXMLDOMSchemaCollection2,
-    uri: BSTR,
-    mut var: VARIANT,
-) -> HRESULT {
-    let mut This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    let mut name: *mut xmlChar = core::ptr::null_mut::<xmlChar>();
+unsafe extern "system" fn schema_cache_add(iface: *mut IXMLDOMSchemaCollection2, uri: BSTR, var: VARIANT) -> HRESULT {
+    let cache: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+    let mut name: *mut xmlChar;
 
-    if (*This).read_only != 0 {
+    if (*cache).read_only != 0 {
         return E_FAIL;
     }
 
     name = if !uri.is_null() {
-        xmlchar_from_wchar(uri as *const WCHAR)
+        xmlchar_from_wchar(uri)
     } else {
-        xmlchar_from_wchar(&raw const emptyW as *const WCHAR)
+        xmlchar_from_wchar(core::ptr::addr_of!(emptyW) as *const WCHAR)
     };
 
-    match (V_VT!(&raw mut var) as u32) as i32 {
+    match V_VT!(&var) as i32 {
         VT_NULL => {
             {
-                cache_remove_entry(This, name);
+                cache_remove_entry(cache, name);
             }
         }
+
         VT_BSTR => {
             {
-                let mut entry: *mut cache_entry = cache_entry_from_url(var, name, (*This).version);
+                let entry: *mut cache_entry = cache_entry_from_url(V_BSTR!(&var), name, (*cache).version);
 
                 if !entry.is_null() {
                     cache_entry_add_ref(entry);
                 } else {
-                    free(name as *mut core::ffi::c_void);
+                    free((name).cast());
                     return E_FAIL;
                 }
 
-                cache_add_entry(This, name, entry);
+                cache_add_entry(cache, name, entry);
             }
         }
+
         VT_DISPATCH | VT_UNKNOWN => {
             {
-                let mut doc: xmlDocPtr = core::ptr::null_mut::<xmlDoc>();
-                let mut entry_0: *mut cache_entry = core::ptr::null_mut::<cache_entry>();
-                let mut type_0: CacheEntryType = CacheEntryType_Invalid;
-                let mut domnode: *mut IXMLDOMNode = core::ptr::null_mut::<IXMLDOMNode>();
-                IUnknown_QueryInterface(
-                    V_UNKNOWN!(&raw mut var),
-                    &raw const IID_IXMLDOMNode,
-                    &raw mut domnode as *mut *mut core::ffi::c_void,
-                );
+                let mut doc: xmlDocPtr = core::ptr::null_mut();
+                let mut entry: *mut cache_entry;
+                let mut type_: CacheEntryType;
+                let mut domnode: *mut IXMLDOMNode = core::ptr::null_mut();
+                let mut domdoc: *mut IXMLDOMDocument = core::mem::zeroed();
+                let mut xml: BSTR = core::mem::zeroed();
+
+                IUnknown_QueryInterface(V_UNKNOWN!(&var), &IID_IXMLDOMNode, &mut domnode as *mut _ as *mut *mut core::ffi::c_void);
 
                 if !domnode.is_null() {
-                    let mut type_1: DOMNodeType = NODE_INVALID;
+                    let mut type_n: DOMNodeType = core::mem::zeroed();
 
-                    IXMLDOMNode_get_nodeType(domnode, &raw mut type_1);
-                    match type_1 as ::core::ffi::c_uint {
-                        NODE_ELEMENT => {
-                            let mut domdoc: *mut IXMLDOMDocument =
-                                core::ptr::null_mut::<IXMLDOMDocument>();
-                            let mut b: VARIANT_BOOL = 0;
-                            let mut xml: BSTR = core::ptr::null_mut::<OLECHAR>();
-
-                            IXMLDOMNode_get_xml(domnode, &raw mut xml);
-                            dom_document_create(
-                                (*This).version,
-                                &raw mut domdoc as *mut *mut core::ffi::c_void,
-                            );
-                            IXMLDOMDocument_loadXML(domdoc, xml, &raw mut b);
-                            SysFreeString(xml);
-                            doc = (*xmlNodePtr_from_domnode(
-                                domdoc as *mut IXMLDOMNode,
-                                XML_DOCUMENT_NODE,
-                            ))
-                            .doc;
-                        }
-                        _ => {
-                            doc = (*xmlNodePtr_from_domnode(domnode, XML_DOCUMENT_NODE)).doc;
-                        }
+                    IXMLDOMNode_get_nodeType(domnode, &mut type_n);
+                    if type_n == NODE_ELEMENT || type_n == NODE_DOCUMENT {
+                        IXMLDOMNode_get_xml(domnode, &mut xml);
+                    } else {
+                        IXMLDOMNode_get_ownerDocument(domnode, &mut domdoc);
+                        IXMLDOMDocument_get_xml(domdoc, &mut xml);
+                        IXMLDOMDocument_Release(domdoc);
                     }
+
+                    IXMLDOMNode_Release(domnode);
+
+                    doc = create_xmldoc_for_text(xml);
+                    SysFreeString(xml);
                 }
 
                 if doc.is_null() {
-                    IXMLDOMNode_Release(domnode);
-                    free(name as *mut core::ffi::c_void);
+                    free((name).cast());
                     return E_INVALIDARG;
                 }
-                type_0 = cache_type_from_xmlDocPtr(doc);
 
-                if type_0 as ::core::ffi::c_uint
-                    == CacheEntryType_XSD as ::core::ffi::c_int as ::core::ffi::c_uint
-                {
-                    entry_0 = cache_entry_from_xsd_doc(doc, name, (*This).version);
-                } else if type_0 as ::core::ffi::c_uint
-                    == CacheEntryType_XDR as ::core::ffi::c_int as ::core::ffi::c_uint
-                {
-                    entry_0 = cache_entry_from_xdr_doc(doc, name, (*This).version);
+                type_ = cache_type_from_xmlDocPtr(doc);
+                if type_ == CacheEntryType_XSD {
+                    entry = cache_entry_from_xsd_doc(doc, name, (*cache).version);
+                } else if type_ == CacheEntryType_XDR {
+                    entry = cache_entry_from_xdr_doc(doc, name, (*cache).version);
                 } else {
                     WARN!("invalid schema!\n");
-                    entry_0 = core::ptr::null_mut::<cache_entry>();
+                    entry = core::ptr::null_mut();
                 }
+                xmlFreeDoc(doc);
 
-                IXMLDOMNode_Release(domnode);
-
-                if !entry_0.is_null() {
-                    cache_entry_add_ref(entry_0);
+                if !entry.is_null() {
+                    cache_entry_add_ref(entry);
                 } else {
-                    free(name as *mut core::ffi::c_void);
+                    free((name).cast());
                     return E_FAIL;
                 }
 
-                cache_add_entry(This, name, entry_0);
+                cache_add_entry(cache, name, entry);
             }
         }
+
         _ => {
-            FIXME!(
-                "arg type is not supported, %s\n",
-                debugstr_variant(&raw mut var)
-            );
-            free(name as *mut core::ffi::c_void);
+            FIXME!("arg type is not supported, %s\n", debugstr_variant(&var));
+            free((name).cast());
             return E_INVALIDARG;
         }
     }
-    free(name as *mut core::ffi::c_void);
+    free((name).cast());
     return S_OK;
 }
+unsafe extern "system" fn schema_cache_get(
+    iface: *mut IXMLDOMSchemaCollection2,
+    uri: BSTR,
+    node: *mut *mut IXMLDOMNode,
+) -> HRESULT {
+    let cache: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+    let mut entry: *mut cache_entry;
+    let mut name: *mut xmlChar;
+    let mut hr: HRESULT;
+    let mut v: VARIANT = core::mem::zeroed();
 
-unsafe extern "system" fn schema_cache_get(iface: *mut IXMLDOMSchemaCollection2, uri: BSTR, node: *mut *mut IXMLDOMNode) -> HRESULT {
-    let mut This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    let mut entry: *mut cache_entry = ::core::ptr::null_mut::<cache_entry>();
-    let mut name: *mut xmlChar = ::core::ptr::null_mut::<xmlChar>();
-    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_w(uri as *const WCHAR), node);
-    if (*This).version as ::core::ffi::c_uint == MSXML6 as ::core::ffi::c_uint
-    {
+    if (*cache).version == MSXML6 {
         if !node.is_null() {
-            *node = ::core::ptr::null_mut::<IXMLDOMNode>();
+            *node = core::ptr::null_mut();
         }
         return E_NOTIMPL;
     }
+
     if node.is_null() {
         return E_POINTER;
     }
-    *node = ::core::ptr::null_mut::<IXMLDOMNode>();
+
+    *node = core::ptr::null_mut();
+
+    name = if !uri.is_null() {
+        xmlchar_from_wchar(uri)
+    } else {
+        xmlchar_from_wchar(core::ptr::addr_of!(emptyW) as *const u16)
+    };
+    entry = xmlHashLookup((*cache).cache, name) as *mut cache_entry;
+    free(name as *mut core::ffi::c_void);
+
+    /* TODO: this should be read-only */
+    if !entry.is_null() && !(*entry).doc.is_null() {
+        let mut stream: *mut ISequentialStream = core::mem::zeroed();
+        let mut doc: *mut IXMLDOMDocument = core::mem::zeroed();
+        let mut buffer: xmlBufferPtr;
+        let mut save: xmlSaveCtxtPtr;
+        let mut b: VARIANT_BOOL = core::mem::zeroed();
+
+        buffer = xmlBufferCreate();
+        save = xmlSaveToBuffer(buffer, b"UTF-8\0".as_ptr() as *const core::ffi::c_char, 0);
+        xmlSaveDoc(save, (*entry).doc);
+
+        dom_document_create((*cache).version, &mut doc as *mut *mut IXMLDOMDocument as *mut *mut core::ffi::c_void);
+        hr = stream_wrapper_create((xmlBufferContent(buffer)).cast(), (xmlBufferLength(buffer)) as DWORD, &mut stream);
+        if hr >= 0 {
+            v.n1.n2.vt = VT_UNKNOWN as VARTYPE;
+            v.n1.n2.n3.punkVal = stream as *mut IUnknown;
+            hr = IXMLDOMDocument_load(doc, v, &mut b);
+            ISequentialStream_Release(stream);
+        }
+
+        xmlSaveClose(save);
+        xmlBufferFree(buffer);
+
+        hr = IXMLDOMDocument_QueryInterface(doc, core::ptr::addr_of!(IID_IXMLDOMNode), node as *mut *mut core::ffi::c_void);
+        IXMLDOMDocument_Release(doc);
+
+        return hr;
+    }
+
+    S_OK
+}
+unsafe extern "system" fn schema_cache_remove(iface: *mut IXMLDOMSchemaCollection2, uri: BSTR) -> HRESULT {
+    let cache: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+    let mut name: *mut xmlChar;
+
+    if (*cache).version == MSXML6 {
+        return E_NOTIMPL;
+    }
+
     name = if !uri.is_null() {
         xmlchar_from_wchar(uri as *const WCHAR)
     } else {
         xmlchar_from_wchar(&raw const emptyW as *const WCHAR)
     };
-    entry = xmlHashLookup((*This).cache, name) as *mut cache_entry;
-    free(name as *mut ::core::ffi::c_void);
-    if !entry.is_null() && !(*entry).doc.is_null() {
-        return get_domdoc_from_xmldoc((*entry).doc, node as *mut *mut IXMLDOMDocument3);
-    }
-    return S_OK;
-}
-
-unsafe extern "system" fn schema_cache_remove(iface: *mut IXMLDOMSchemaCollection2, uri: BSTR) -> HRESULT {
-    let mut This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    let mut name: *mut xmlChar;
-    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_w(uri as *const WCHAR));
-    if (*This).version as ::core::ffi::c_uint == MSXML6 as ::core::ffi::c_uint {
-        return E_NOTIMPL;
-    }
-    name = if !uri.is_null() {
-        xmlchar_from_wchar(uri as *const WCHAR)
-    } else {
-        xmlchar_from_wchar(core::ptr::addr_of!(emptyW) as *const WCHAR)
-    };
-    cache_remove_entry(This, name);
+    cache_remove_entry(cache, name);
     free(name as *mut ::core::ffi::c_void);
     return S_OK;
 }
 
 unsafe extern "system" fn schema_cache_get_length(iface: *mut IXMLDOMSchemaCollection2, length: *mut LONG) -> HRESULT {
-    let This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+    let cache: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
 
     if length.is_null() {
         return E_POINTER;
     }
 
-    *length = (*This).count as LONG;
+    *length = (*cache).count;
     return S_OK;
 }
 
@@ -2456,8 +2230,6 @@ unsafe extern "system" fn schema_cache_addCollection(
     let This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
     let mut That: *mut schema_cache;
 
-    TRACE!("(%p)->(%p)\n", This, collection);
-
     if collection.is_null() {
         return E_POINTER;
     }
@@ -2468,33 +2240,19 @@ unsafe extern "system" fn schema_cache_addCollection(
         return E_FAIL;
     }
 
-    /* TODO: detect errors while copying & return E_FAIL */
-    xmlHashScan(
-        (*That).cache,
-        Some(
-            cache_copy
-                as unsafe extern "C" fn(
-                    *mut core::ffi::c_void,
-                    *mut core::ffi::c_void,
-                    *const xmlChar,
-                ) -> (),
-        ),
-        This as *mut core::ffi::c_void,
-    );
+    xmlHashScan((*That).cache, Some(cache_copy), This as *mut core::ffi::c_void);
 
     return S_OK;
 }
 
 unsafe extern "system" fn schema_cache_get__newEnum(iface: *mut IXMLDOMSchemaCollection2, enumv: *mut *mut IUnknown) -> HRESULT {
-    let This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    TRACE!("(%p)->(%p)\n", This, enumv);
-    return create_enumvariant(iface as *mut IUnknown, (TRUE) as BOOL, core::ptr::addr_of!(schemacache_enumvariant), enumv as *mut *mut IEnumVARIANT);
+    return create_enumvariant(iface as *mut IUnknown, (TRUE) as BOOL, &raw const schemacache_enumvariant, enumv as *mut *mut IEnumVARIANT);
 }
-
-unsafe extern "system" fn schema_cache_validate(iface: *mut IXMLDOMSchemaCollection2) -> HRESULT {
-    let This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    FIXME!("(%p): stub\n", This);
-    return E_NOTIMPL;
+unsafe extern "system" fn schema_cache_validate(
+    iface: *mut IXMLDOMSchemaCollection2,
+) -> HRESULT {
+    FIXME!("%p: stub\n", iface);
+    E_NOTIMPL
 }
 
 unsafe extern "system" fn schema_cache_put_validateOnLoad(iface: *mut IXMLDOMSchemaCollection2, value: VARIANT_BOOL) -> HRESULT {
@@ -2510,69 +2268,70 @@ unsafe extern "system" fn schema_cache_put_validateOnLoad(iface: *mut IXMLDOMSch
 }
 
 unsafe extern "system" fn schema_cache_get_validateOnLoad(
-    mut iface: *mut IXMLDOMSchemaCollection2,
-    mut value: *mut VARIANT_BOOL,
+    iface: *mut IXMLDOMSchemaCollection2,
+    value: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    let mut This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    WINE_TRACE!("(%p)->(%p)\n", This, value);
+    let cache: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
 
     if value.is_null() {
         return E_POINTER;
     }
-    *value = (*This).validateOnLoad;
+    *value = (*cache).validateOnLoad;
 
     return S_OK;
 }
-
-unsafe extern "system" fn schema_cache_getSchema(
-    mut iface: *mut IXMLDOMSchemaCollection2,
-    mut namespaceURI: BSTR,
-    mut schema: *mut *mut ISchema,
-) -> HRESULT {
-    let mut This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    WINE_FIXME!("(%p)->(%s %p): stub\n", This, debugstr_w(namespaceURI as *const WCHAR), schema);
+unsafe extern "system" fn schema_cache_getSchema(iface: *mut IXMLDOMSchemaCollection2, namespaceURI: BSTR, schema: *mut *mut ISchema) -> HRESULT {
+    WINE_FIXME!("%p, %s, %p: stub\n", iface, debugstr_w(namespaceURI as *const WCHAR), schema);
     if !schema.is_null() {
-        *schema = core::ptr::null_mut::<ISchema>();
+        *schema = ::core::ptr::null_mut::<ISchema>();
     }
     return E_NOTIMPL;
 }
 
-unsafe extern "system" fn schema_cache_getDeclaration(iface: *mut IXMLDOMSchemaCollection2, node: *mut IXMLDOMNode, item: *mut *mut ISchemaItem) -> HRESULT {
-    let This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+unsafe extern "system" fn schema_cache_getDeclaration(
+    iface: *mut IXMLDOMSchemaCollection2,
+    node: *mut IXMLDOMNode,
+    item: *mut *mut ISchemaItem,
+) -> HRESULT {
     if !item.is_null() {
         *item = core::ptr::null_mut();
     }
-    return E_NOTIMPL;
+    E_NOTIMPL
 }
 
 unsafe extern "C" fn lookup_schema_elemDecl(
     mut schema: xmlSchemaPtr,
-    mut node: xmlNodePtr,
+    mut name: *const xmlChar,
+    mut uri: *const xmlChar,
 ) -> xmlSchemaElementPtr {
-    let mut decl: xmlSchemaElementPtr = core::ptr::null_mut::<xmlSchemaElement>();
-    let mut nsURI: *const xmlChar = get_node_nsURI(node);
-    WINE_TRACE!("(%p, %p)\n", schema, node);
+    let mut decl: xmlSchemaElementPtr = core::ptr::null_mut();
+    let mut nsURI: *const xmlChar = uri;
+
     if xmlStrEqual(nsURI, (*schema).targetNamespace) != 0 {
-        decl = xmlHashLookup((*schema).elemDecl, (*node).name) as xmlSchemaElementPtr;
+        decl = xmlHashLookup((*schema).elemDecl, name) as xmlSchemaElementPtr;
     }
+
     if decl.is_null() && xmlHashSize((*schema).schemasImports) > 1 {
-        WINE_FIXME!("declaration not found in main schema - need to check schema imports!\n");
+        // declaration not found in main schema - need to check schema imports!
+        // (import lookup logic is commented out in the C source)
     }
+
     return decl;
 }
 
 unsafe extern "C" fn lookup_schema_element(
     mut schema: xmlSchemaPtr,
-    mut node: xmlNodePtr,
+    mut name: *const xmlChar,
+    mut uri: *const xmlChar,
 ) -> xmlNodePtr {
-    let mut decl: xmlSchemaElementPtr = lookup_schema_elemDecl(schema, node);
+    let mut decl: xmlSchemaElementPtr = lookup_schema_elemDecl(schema, name, uri);
     while !decl.is_null() && !(*decl).refDecl.is_null() {
         decl = (*decl).refDecl as xmlSchemaElementPtr;
     }
     return if !decl.is_null() {
         (*decl).node
     } else {
-        core::ptr::null_mut::<xmlNode>()
+        ::core::ptr::null_mut::<xmlNode>()
     };
 }
 #[no_mangle]
@@ -2603,61 +2362,75 @@ pub unsafe extern "C" fn SchemaCache_validate_tree(
 #[no_mangle]
 pub unsafe extern "C" fn SchemaCache_get_node_dt(
     mut iface: *mut IXMLDOMSchemaCollection2,
-    mut node: xmlNodePtr,
+    mut nameW: *const WCHAR,
+    mut uriW: *const WCHAR,
 ) -> XDR_DT {
-    let mut This: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
-    let mut schema: xmlSchemaPtr = get_node_schema(This, node);
+    let mut cache: *mut schema_cache = impl_from_IXMLDOMSchemaCollection2(iface);
+    let mut schema: xmlSchemaPtr = core::ptr::null_mut();
     let mut dt: XDR_DT = DT_INVALID;
-    WINE_TRACE!("(%p, %p)\n", This, node);
-    if !(*node).ns.is_null()
-        && xmlStrEqual((*(*node).ns).href, core::ptr::addr_of!(DT_nsURI) as *const xmlChar) != 0
-    {
-        dt = str_to_dt((*node).name, -(1));
+    let mut uri: *mut xmlChar;
+    let mut name: *mut xmlChar;
+    let mut entry: *mut cache_entry;
+
+    uri = if !uriW.is_null() {
+        xmlchar_from_wchar(uriW)
+    } else {
+        core::ptr::null_mut()
+    };
+    name = xmlchar_from_wchar(nameW);
+
+    entry = get_entry(cache, uri);
+    if !entry.is_null() {
+        schema = (*entry).schema;
+    }
+
+    if !uri.is_null() && xmlStrEqual(uri, DT_nsURI.as_ptr()) != 0 {
+        dt = str_to_dt(name, -1);
     } else if !schema.is_null() {
-        let mut str: *mut xmlChar = core::ptr::null_mut::<xmlChar>();
-        let mut schema_node: xmlNodePtr = lookup_schema_element(schema, node);
+        let mut str: *mut xmlChar;
+        let schema_node: xmlNodePtr = lookup_schema_element(schema, name, uri);
+
         str = xmlGetNsProp(
             schema_node as *const xmlNode,
-            "dt\0".as_ptr() as *mut xmlChar,
-            core::ptr::addr_of!(DT_nsURI) as *const xmlChar,
+            b"dt\0".as_ptr() as *const xmlChar,
+            DT_nsURI.as_ptr(),
         );
         if !str.is_null() {
-            dt = str_to_dt(str, -(1));
-            xmlFree(str as *mut ::core::ffi::c_void);
+            dt = str_to_dt(str, -1);
+            xmlFree((str).cast());
         }
     }
-    return dt;
+
+    free(uri as *mut core::ffi::c_void);
+    free(name as *mut core::ffi::c_void);
+
+    dt
 }
 #[no_mangle]
-pub unsafe extern "C" fn SchemaCache_create(version: MSXML_VERSION, obj: *mut *mut ::core::ffi::c_void) -> HRESULT {
-    let This: *mut schema_cache = malloc(core::mem::size_of::<schema_cache>() as usize) as *mut schema_cache;
-    if This.is_null() {
+pub unsafe extern "C" fn SchemaCache_create(version: MSXML_VERSION, ret: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    let mut object: *mut schema_cache;
+
+    object = calloc(1, (core::mem::size_of::<schema_cache>()) as _) as *mut schema_cache;
+    if object.is_null() {
         return E_OUTOFMEMORY;
     }
 
-    (*This).IXMLDOMSchemaCollection2_iface.lpVtbl = core::ptr::addr_of!(XMLDOMSchemaCollection2Vtbl) as *const IXMLDOMSchemaCollection2Vtbl;
-    (*This).cache = xmlHashCreate(DEFAULT_HASHTABLE_SIZE);
-    (*This).allocated = 10;
-    (*This).count = 0;
-    (*This).uris = malloc(
-        ((*This).allocated as usize).wrapping_mul(core::mem::size_of::<*mut xmlChar>() as usize),
-    ) as *mut *mut xmlChar;
-    (*This).ref_ = 1 as LONG;
-    (*This).version = version;
-    (*This).validateOnLoad = VARIANT_TRUE as VARIANT_BOOL;
-    (*This).read_only = 0;
-    init_dispex(
-        core::ptr::addr_of_mut!((*This).dispex),
-        core::ptr::addr_of_mut!((*This).IXMLDOMSchemaCollection2_iface) as *mut IUnknown,
-        core::ptr::addr_of_mut!(schemacache_dispex),
-    );
+    (*object).IXMLDOMSchemaCollection2_iface.lpVtbl = core::ptr::addr_of!(XMLDOMSchemaCollection2Vtbl);
+    (*object).cache = xmlHashCreate(DEFAULT_HASHTABLE_SIZE);
+    (*object).allocated = 10;
+    (*object).uris = malloc(((*object).allocated as usize) * core::mem::size_of::<*mut xmlChar>()) as *mut *mut xmlChar;
+    (*object).refcount = 1;
+    (*object).version = version;
+    (*object).validateOnLoad = VARIANT_TRUE;
+    init_dispex(core::ptr::addr_of_mut!((*object).dispex), core::ptr::addr_of_mut!((*object).IXMLDOMSchemaCollection2_iface) as *mut IUnknown, core::ptr::addr_of!(schemacache_dispex) as *mut _);
 
-    *obj = core::ptr::addr_of_mut!((*This).IXMLDOMSchemaCollection2_iface) as *mut core::ffi::c_void;
+    *ret = core::ptr::addr_of_mut!((*object).IXMLDOMSchemaCollection2_iface) as *mut core::ffi::c_void;
+
     return S_OK;
 }
 
 // COM vtable tables — generated from schema.c by vtbl_gen.py
-/// schema.c:1480 `static const IXMLDOMSchemaCollection2Vtbl XMLDOMSchemaCollection2Vtbl`  (slot order: rust:types_amd64.rs)
+/// schema.c:1420 `static const IXMLDOMSchemaCollection2Vtbl XMLDOMSchemaCollection2Vtbl`  (slot order: rust:types_amd64.rs)
 pub static XMLDOMSchemaCollection2Vtbl: IXMLDOMSchemaCollection2Vtbl = IXMLDOMSchemaCollection2Vtbl {
     QueryInterface: Some(schema_cache_QueryInterface),
     AddRef: Some(schema_cache_AddRef),

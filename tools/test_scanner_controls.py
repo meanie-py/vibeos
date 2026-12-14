@@ -2568,6 +2568,25 @@ unsafe fn pick(f: *mut fallback) -> bool {
 }
 """
 
+# scan_procaddr_cconv. Seeded from udmihelp-rust InitializeAPI (2026-12-12): a WINAPI export
+# looked up by name and typed `extern "C"`, so every i386 call left ESP 16 bytes off.
+_PROCADDR_BAD = """\
+unsafe fn init(h: HMODULE) {
+    pGetSystemFirmwareTable = core::mem::transmute::<
+        FARPROC,
+        Option<unsafe extern "C" fn(DWORD, DWORD, PVOID, DWORD) -> UINT>,
+    >(GetProcAddress(h, b"GetSystemFirmwareTable\\0".as_ptr() as LPCSTR));
+}
+"""
+_PROCADDR_GOOD = """\
+unsafe fn init(h: HMODULE) {
+    pGetSystemFirmwareTable = core::mem::transmute::<
+        FARPROC,
+        Option<unsafe extern "system" fn(DWORD, DWORD, PVOID, DWORD) -> UINT>,
+    >(GetProcAddress(h, b"GetSystemFirmwareTable\\0".as_ptr() as LPCSTR));
+}
+"""
+
 # scan_byteptr_stride. Seeded from oleaut32 IRecordInfoImpl_RecordCopy (2026-10-04): the C's
 # `((BYTE*)src_rec) + offset` translated through `*mut PBYTE`, an 8x stride.
 _BYTEPTR_BAD = """\
@@ -2760,6 +2779,72 @@ fn f() { unimplemented!(); }
 _SILENT_UNIMPLEMENTED_GOOD = """\
 #[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 fn f() { UNIMPLEMENTED!(); }
+"""
+_EXPORT_NAME_PREFIX_BAD = """\
+#[export_name = "\\u{1}__ZplRK8CHStringS1_@8"]
+pub unsafe extern "stdcall" fn op_add(a: *const u8, b: *const u8) {}
+"""
+_EXPORT_NAME_PREFIX_GOOD = """\
+extern "C" {
+    #[link_name = "\\u{1}__ZplRK8CHStringS1_@8"]
+    fn op_add_import(a: *const u8, b: *const u8);
+}
+pub unsafe extern "stdcall" fn op_add(a: *const u8, b: *const u8) {}
+core::arch::global_asm!(
+    ".globl \\"__ZplRK8CHStringS1_@8\\"",
+    ".set \\"__ZplRK8CHStringS1_@8\\", _op_add@8",
+);
+"""
+_FOREIGN_ENUM_BAD = """\
+#[repr(C)]
+pub enum KIND { File = 1, Stream = 2 }
+#[no_mangle]
+pub unsafe extern "system" fn Close(k: KIND) -> i32 {
+    match k { KIND::File => 1, _ => 0 }
+}
+"""
+_FOREIGN_ENUM_GOOD = """\
+pub type KIND = i32;
+pub const File: KIND = 1;
+#[no_mangle]
+pub unsafe extern "system" fn Close(k: KIND) -> i32 {
+    match k { File => 1, _ => 0 }
+}
+pub enum Local { A, B }
+fn f(l: Local) {}
+"""
+_OR_PATTERN_BITOR_BAD = """\
+fn f(u: u32) {
+    match u {
+        BF_TOP | (BF_RIGHT | BF_LEFT) => {}
+        _ => {}
+    }
+}
+"""
+_OR_PATTERN_BITOR_GOOD = """\
+const RIGHT_LEFT: u32 = BF_RIGHT | BF_LEFT;
+fn f(u: u32, x: Option<u32>) {
+    match u {
+        BF_TOP | RIGHT_LEFT => g(BF_RIGHT | BF_LEFT),
+        _ => {}
+    }
+    match x {
+        Some(A | B) => {}
+        _ => {}
+    }
+}
+"""
+_UNCHECKED_CONST_ASSERT_BAD = """\
+fn f(x: u8) {
+    const { assert!(core::mem::size_of::<u16>() == 2) };
+}
+"""
+_UNCHECKED_CONST_ASSERT_GOOD = """\
+const _: () = assert!(core::mem::size_of::<u16>() == 2);
+fn f(x: u8) {
+    const _: () = assert!(core::mem::size_of::<u32>() == 4);
+}
+static S: [core::sync::atomic::AtomicU32; 2] = [const { core::sync::atomic::AtomicU32::new(0) }; 2];
 """
 _SWALLOWING_DEBUG_MACRO_GOOD = """\
 #[macro_export] macro_rules! DPRINT {
@@ -3249,6 +3334,14 @@ CONTROLS: list[Control] = [
         bad={"treeview.c": _CASE_BITOR_C, "treeview.rs": _CASE_BITOR_BAD},
         good={"treeview.c": _CASE_BITOR_C, "treeview.rs": _CASE_BITOR_GOOD},
     ),
+    # The parenthesized form needs no C beside it (uxtheme's draw_diag_edge).
+    Control(
+        name="scan_case_bitor_pattern",
+        script="tools/scan_case_bitor_pattern.py",
+        argv=["--lint"],
+        bad={"draw.rs": _OR_PATTERN_BITOR_BAD},
+        good={"draw.rs": _OR_PATTERN_BITOR_GOOD},
+    ),
     Control(
         name="scan_list_walk_from_head",
         script="tools/scan_list_walk_from_head.py",
@@ -3710,6 +3803,27 @@ CONTROLS: list[Control] = [
         good={"good.rs": _SILENT_UNIMPLEMENTED_GOOD},
     ),
     Control(
+        name="scan_unchecked_const_assert",
+        script="tools/scan_unchecked_const_assert.py",
+        argv=["--lint"],
+        bad={"bad.rs": _UNCHECKED_CONST_ASSERT_BAD},
+        good={"good.rs": _UNCHECKED_CONST_ASSERT_GOOD},
+    ),
+    Control(
+        name="scan_export_name_prefix",
+        script="tools/scan_export_name_prefix.py",
+        argv=["--lint"],
+        bad={"cpp_exports.rs": _EXPORT_NAME_PREFIX_BAD},
+        good={"cpp_exports.rs": _EXPORT_NAME_PREFIX_GOOD},
+    ),
+    Control(
+        name="scan_foreign_enum",
+        script="tools/scan_foreign_enum.py",
+        argv=["--lint"],
+        bad={"find.rs": _FOREIGN_ENUM_BAD},
+        good={"find.rs": _FOREIGN_ENUM_GOOD},
+    ),
+    Control(
         name="scan_swallowing_debug_macro",
         script="tools/scan_swallowing_debug_macro.py",
         argv=["--lint"],
@@ -3819,6 +3933,12 @@ CONTROLS: list[Control] = [
         script="tools/vibeos-lint/src/rules/marker_width.rs",
         bad={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_BAD},
         good={"sdk/lib/rust/x-rust/src/analyzer.rs": _MARKER_GOOD},
+    ),
+    Control(
+        name="scan_procaddr_cconv",
+        script="tools/vibeos-lint/src/rules/procaddr_cconv.rs",
+        bad={"sdk/lib/rust/x-rust/src/init.rs": _PROCADDR_BAD},
+        good={"sdk/lib/rust/x-rust/src/init.rs": _PROCADDR_GOOD},
     ),
     Control(
         name="scan_undeclared_cfg",

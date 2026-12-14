@@ -1,19 +1,15 @@
+use crate::msxml3::dispex::dispex_query_interface;
+use crate::msxml3::dispex::init_dispex;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
-pub static RUSTCONV_WSTR_7759365BDB6C: [u16; 30] = [
-    0x0068u16, 0x0074, 0x0074, 0x0070, 0x003A, 0x002F, 0x002F, 0x0077, 0x0077, 0x0077,
-    0x002E, 0x0077, 0x0033, 0x002E, 0x006F, 0x0072, 0x0067, 0x002F, 0x0032, 0x0030,
-    0x0030, 0x0030, 0x002F, 0x0078, 0x006D, 0x006C, 0x006E, 0x0073, 0x002F, 0x0000,
-];
+pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 pub static RUSTCONV_WSTR_C8EDD75B0565: [u16; 6] = [0x0078u16, 0x006D, 0x006C, 0x006E, 0x0073, 0x0000];
+pub static RUSTCONV_WSTR_CD845AB7758B: [u16; 10] = [0x0061u16, 0x0074, 0x0074, 0x0072, 0x0069, 0x0062, 0x0075, 0x0074, 0x0065, 0x0000];
 
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut xmlns: [xmlChar; 6] =
-    unsafe { ::core::mem::transmute::<[u8; 6], [xmlChar; 6]>(*b"xmlns\0") };
-
 static mut domattr_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMAttribute_tid, NULL_tid];
 
 static mut domattr_iface_tids: [tid_t; 2] = [IXMLDOMAttribute_tid, NULL_tid];
@@ -26,105 +22,80 @@ static mut domattr_dispex: dispex_static_data_t =
         iface_tids: &raw const domattr_iface_tids as *const tid_t,
     };
 
-// WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug channel name "msxml" (NUL-terminated)
+// `#define COBJMACROS` has no value and only gates header macros, so there is nothing to emit.
+// `WINE_DEFAULT_DEBUG_CHANNEL(msxml)` is a debug-channel declaration macro; the crate's DPRINT macros replace it.
 
 #[repr(C)]
-pub struct _domattr {
-    pub node: xmlnode,
+#[derive(Copy, Clone)]
+pub struct domattr {
+    pub dispex: DispatchEx,
     pub IXMLDOMAttribute_iface: IXMLDOMAttribute,
-    pub ref_: LONG,
-    pub floating: BOOL,
+    pub refcount: LONG,
+    pub node: *mut domnode,
 }
 
-pub type domattr = _domattr;
 unsafe extern "C" fn impl_from_IXMLDOMAttribute(iface: *mut IXMLDOMAttribute) -> *mut domattr {
     return (iface as usize).wrapping_sub(core::mem::offset_of!(domattr, IXMLDOMAttribute_iface)) as *mut domattr;
 }
 
-unsafe extern "system" fn domattr_QueryInterface(
-    iface: *mut IXMLDOMAttribute,
-    riid: REFIID,
-    ppvObject: *mut *mut core::ffi::c_void,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+unsafe extern "system" fn domattr_QueryInterface(iface: *mut IXMLDOMAttribute, riid: *const IID, obj: *mut *mut core::ffi::c_void) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-    if IsEqualGUID!(riid, core::ptr::addr_of!(IID_IXMLDOMAttribute)) != false ||
-         IsEqualGUID!(riid, core::ptr::addr_of!(IID_IXMLDOMNode)) != false ||
-         IsEqualGUID!(riid, core::ptr::addr_of!(IID_IDispatch)) != false ||
-         IsEqualGUID!(riid, core::ptr::addr_of!(IID_IUnknown)) != false
+    if IsEqualGUID!(riid, &IID_IXMLDOMAttribute)
+        || IsEqualGUID!(riid, &IID_IXMLDOMNode)
+        || IsEqualGUID!(riid, &IID_IDispatch)
+        || IsEqualGUID!(riid, &IID_IUnknown)
     {
-        *ppvObject = iface as *mut core::ffi::c_void;
-    }
-    else if node_query_interface(core::ptr::addr_of_mut!((*This).node), riid, ppvObject) != 0
-    {
-        return if !(*ppvObject).is_null() {
-            S_OK
-        } else {
-            E_NOINTERFACE
-        };
-    }
-    else if IsEqualGUID!(riid, core::ptr::addr_of!(IID_ISupportErrorInfo)) != false
-    {
-        return node_create_supporterrorinfo(core::ptr::addr_of!(domattr_se_tids) as *const tid_t, ppvObject);
-    }
-    else
-    {
-        *ppvObject = core::ptr::null_mut();
+        *obj = iface as *mut core::ffi::c_void;
+    } else if dispex_query_interface(core::ptr::addr_of_mut!((*attr).dispex), riid, obj) != 0 {
+        return if !(*obj).is_null() { S_OK } else { E_NOINTERFACE };
+    } else if node_query_interface((*attr).node, riid, obj) != false {
+        return if !(*obj).is_null() { S_OK } else { E_NOINTERFACE };
+    } else if IsEqualGUID!(riid, &IID_ISupportErrorInfo) {
+        return node_create_supporterrorinfo(core::ptr::addr_of!(domattr_se_tids) as *const tid_t, obj);
+    } else {
+        *obj = core::ptr::null_mut();
         return E_NOINTERFACE;
     }
 
     IXMLDOMAttribute_AddRef(iface);
     return S_OK;
 }
-unsafe extern "system" fn domattr_AddRef(mut iface: *mut IXMLDOMAttribute) -> ULONG {
-    let mut attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    let mut ref_0: ULONG = InterlockedIncrement(
-        core::ptr::addr_of_mut!((*attr).ref_) as *mut core::ffi::c_long,
-    ) as ULONG;
-    WINE_TRACE!("%p, refcount %lu.\n", iface, ref_0);
-    return ref_0;
+unsafe extern "system" fn domattr_AddRef(iface: *mut IXMLDOMAttribute) -> ULONG {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    let refcount: ULONG = InterlockedIncrement(&raw mut (*attr).refcount as *mut ::core::ffi::c_long) as ULONG;
+
+    return refcount;
 }
-
 unsafe extern "system" fn domattr_Release(iface: *mut IXMLDOMAttribute) -> ULONG {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    let mut ref_: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_) as *mut core::ffi::c_long) as ULONG;
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    let refcount: ULONG = InterlockedDecrement(&raw mut (*attr).refcount as *mut ::core::ffi::c_long) as ULONG;
 
-    TRACE!("%p, refcount %lu.\n", iface, ref_);
-
-    if ref_ == 0 {
-        destroy_xmlnode(core::ptr::addr_of_mut!((*This).node));
-        if (*This).floating != 0 {
-            xmlFreeNs((*(*This).node.node).ns as xmlNsPtr);
-            xmlFreeNode((*This).node.node);
-        }
-        free(This as *mut core::ffi::c_void);
+    if refcount == 0 {
+        domnode_release((*attr).node);
+        free(attr as *mut ::core::ffi::c_void);
     }
 
-    return ref_;
+    return refcount;
 }
 
 unsafe extern "system" fn domattr_GetTypeInfoCount(
     iface: *mut IXMLDOMAttribute,
-    pctinfo: *mut UINT,
+    count: *mut UINT,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    return IDispatchEx_GetTypeInfoCount(core::ptr::addr_of_mut!((*This).node.dispex.IDispatchEx_iface), pctinfo);
-}
-unsafe extern "system" fn domattr_GetTypeInfo(
-    iface: *mut IXMLDOMAttribute,
-    iTInfo: UINT,
-    lcid: LCID,
-    ppTInfo: *mut *mut ITypeInfo,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    return IDispatchEx_GetTypeInfo(
-        core::ptr::addr_of_mut!((*This).node.dispex.IDispatchEx_iface),
-        iTInfo,
-        lcid,
-        ppTInfo,
-    );
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    return IDispatchEx_GetTypeInfoCount(core::ptr::addr_of_mut!((*attr).dispex.IDispatchEx_iface), count);
 }
 
+unsafe extern "system" fn domattr_GetTypeInfo(
+    iface: *mut IXMLDOMAttribute,
+    index: UINT,
+    lcid: LCID,
+    ti: *mut *mut ITypeInfo,
+) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    return IDispatchEx_GetTypeInfo(core::ptr::addr_of_mut!((*attr).dispex.IDispatchEx_iface), index, lcid, ti);
+}
 unsafe extern "system" fn domattr_GetIDsOfNames(
     iface: *mut IXMLDOMAttribute,
     riid: *const IID,
@@ -133,9 +104,9 @@ unsafe extern "system" fn domattr_GetIDsOfNames(
     lcid: LCID,
     rgDispId: *mut DISPID,
 ) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
     return IDispatchEx_GetIDsOfNames(
-        core::ptr::addr_of_mut!((*This).node.dispex.IDispatchEx_iface),
+        &raw mut (*attr).dispex.IDispatchEx_iface,
         riid,
         rgszNames,
         cNames,
@@ -149,58 +120,45 @@ unsafe extern "system" fn domattr_Invoke(
     dispIdMember: DISPID,
     riid: *const IID,
     lcid: LCID,
-    wFlags: WORD,
+    flags: WORD,
     pDispParams: *mut DISPPARAMS,
     pVarResult: *mut VARIANT,
     pExcepInfo: *mut EXCEPINFO,
     puArgErr: *mut UINT,
 ) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
     return IDispatchEx_Invoke(
-        core::ptr::addr_of_mut!((*This).node.dispex.IDispatchEx_iface),
+        &raw mut (*attr).dispex.IDispatchEx_iface,
         dispIdMember,
         riid,
         lcid,
-        wFlags,
+        flags,
         pDispParams,
         pVarResult,
         pExcepInfo,
         puArgErr,
     );
 }
-unsafe extern "system" fn domattr_get_nodeName(
-    iface: *mut IXMLDOMAttribute,
-    p: *mut BSTR,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%p)\n", This, p);
-    return node_get_nodeName(core::ptr::addr_of_mut!((*This).node), p);
+unsafe extern "system" fn domattr_get_nodeName(iface: *mut IXMLDOMAttribute, p: *mut BSTR) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    WINE_TRACE!("%p, %p.\n", iface, p);
+    node_get_name((*attr).node, p)
 }
-unsafe extern "system" fn domattr_get_nodeValue(
-    iface: *mut IXMLDOMAttribute,
-    value: *mut VARIANT,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    TRACE!("(%p)->(%p)\n", This, value);
-    return node_get_content(core::ptr::addr_of_mut!((*This).node), value);
-}
+unsafe extern "system" fn domattr_get_nodeValue(iface: *mut IXMLDOMAttribute, value: *mut VARIANT) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_put_nodeValue(
-    iface: *mut IXMLDOMAttribute,
-    mut value: VARIANT,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(&raw mut value));
-    return node_put_value_escaped(&raw mut (*This).node, &raw mut value);
+    return node_get_value((*attr).node, value);
 }
+unsafe extern "system" fn domattr_put_nodeValue(iface: *mut IXMLDOMAttribute, mut value: VARIANT) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
+    return node_put_value((*attr).node, &raw mut value);
+}
 unsafe extern "system" fn domattr_get_nodeType(
     iface: *mut IXMLDOMAttribute,
-    domNodeType: *mut DOMNodeType,
+    type_: *mut DOMNodeType,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-
-    *domNodeType = NODE_ATTRIBUTE;
+    *type_ = NODE_ATTRIBUTE;
     return S_OK;
 }
 
@@ -208,471 +166,264 @@ unsafe extern "system" fn domattr_get_parentNode(
     iface: *mut IXMLDOMAttribute,
     parent: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    if parent.is_null() {
-        return E_INVALIDARG;
-    }
-    *parent = core::ptr::null_mut::<IXMLDOMNode>();
-    return S_FALSE;
+    return return_null_node(parent);
 }
+unsafe extern "system" fn domattr_get_childNodes(iface: *mut IXMLDOMAttribute, list: *mut *mut IXMLDOMNodeList) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_get_childNodes(
-    iface: *mut IXMLDOMAttribute,
-    outList: *mut *mut IXMLDOMNodeList,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%p)\n", This, outList);
-    return node_get_child_nodes(core::ptr::addr_of_mut!((*This).node), outList);
+    return node_get_child_nodes((*attr).node, list);
 }
-
 unsafe extern "system" fn domattr_get_firstChild(
     iface: *mut IXMLDOMAttribute,
-    domNode: *mut *mut IXMLDOMNode,
+    node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-    return node_get_first_child(core::ptr::addr_of_mut!((*This).node), domNode);
+    return node_get_first_child((*attr).node, node);
 }
+unsafe extern "system" fn domattr_get_lastChild(iface: *mut IXMLDOMAttribute, node: *mut *mut IXMLDOMNode) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_get_lastChild(
-    iface: *mut IXMLDOMAttribute,
-    domNode: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-
-    return node_get_last_child(core::ptr::addr_of_mut!((*This).node), domNode);
+    return node_get_last_child((*attr).node, node);
 }
-
 unsafe extern "system" fn domattr_get_previousSibling(
-    mut iface: *mut IXMLDOMAttribute,
-    mut domNode: *mut *mut IXMLDOMNode,
+    iface: *mut IXMLDOMAttribute,
+    node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-
-    return return_null_node(domNode);
+    return return_null_node(node);
 }
-unsafe extern "system" fn domattr_get_nextSibling(
-    mut iface: *mut IXMLDOMAttribute,
-    mut domNode: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%p)\n", This, domNode);
-    return return_null_node(domNode);
+unsafe extern "system" fn domattr_get_nextSibling(iface: *mut IXMLDOMAttribute, node: *mut *mut IXMLDOMNode) -> HRESULT {
+    return return_null_node(node);
 }
 
 unsafe extern "system" fn domattr_get_attributes(
     iface: *mut IXMLDOMAttribute,
-    attributeMap: *mut *mut IXMLDOMNamedNodeMap,
+    map: *mut *mut IXMLDOMNamedNodeMap,
 ) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    TRACE!("(%p)->(%p)\n", This, attributeMap);
-
-    return return_null_ptr(attributeMap as *mut *mut core::ffi::c_void);
+    let _ = iface;
+    return_null_ptr(map as *mut *mut core::ffi::c_void)
 }
+unsafe extern "system" fn domattr_insertBefore(iface: *mut IXMLDOMAttribute, newNode: *mut IXMLDOMNode, mut refChild: VARIANT, old_node: *mut *mut IXMLDOMNode) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_insertBefore(
-    iface: *mut IXMLDOMAttribute,
-    newNode: *mut IXMLDOMNode,
-    mut refChild: VARIANT,
-    old_node: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    let mut type_: DOMNodeType = core::mem::zeroed();
-    let mut hr: HRESULT = 0;
-
-    if newNode.is_null() {
-        return E_INVALIDARG;
-    }
-
-    hr = IXMLDOMNode_get_nodeType(newNode, &raw mut type_);
-    if hr != S_OK {
-        return hr;
-    }
-
-    match type_ as u32 {
-        NODE_ATTRIBUTE | NODE_CDATA_SECTION | NODE_COMMENT | NODE_ELEMENT | NODE_PROCESSING_INSTRUCTION => {
-            if !old_node.is_null() {
-                *old_node = core::ptr::null_mut();
-            }
-            return E_FAIL;
-        }
-        _ => {
-            return node_insert_before(&raw mut (*This).node, newNode, &raw mut refChild, old_node);
-        }
-    }
+    return node_insert_before((*attr).node, newNode, &raw mut refChild, old_node);
 }
+unsafe extern "system" fn domattr_replaceChild(iface: *mut IXMLDOMAttribute, newNode: *mut IXMLDOMNode, oldNode: *mut IXMLDOMNode, outOldNode: *mut *mut IXMLDOMNode) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_replaceChild(
-    iface: *mut IXMLDOMAttribute,
-    newNode: *mut IXMLDOMNode,
-    oldNode: *mut IXMLDOMNode,
-    outOldNode: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_FIXME!("(%p)->(%p %p %p) needs tests\n", This, newNode, oldNode, outOldNode);
-    return node_replace_child(
-        core::ptr::addr_of_mut!((*This).node),
-        newNode,
-        oldNode,
-        outOldNode,
-    );
+    return node_replace_child((*attr).node, newNode, oldNode, outOldNode);
 }
+unsafe extern "system" fn domattr_removeChild(iface: *mut IXMLDOMAttribute, child: *mut IXMLDOMNode, oldChild: *mut *mut IXMLDOMNode) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_removeChild(
-    mut iface: *mut IXMLDOMAttribute,
-    mut child: *mut IXMLDOMNode,
-    mut oldChild: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%p %p)\n", This, child, oldChild);
-    return node_remove_child(core::ptr::addr_of_mut!((*This).node), child, oldChild);
+    return node_remove_child((*attr).node, child, oldChild);
 }
+unsafe extern "system" fn domattr_appendChild(iface: *mut IXMLDOMAttribute, child: *mut IXMLDOMNode, outChild: *mut *mut IXMLDOMNode) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_appendChild(
-    iface: *mut IXMLDOMAttribute,
-    child: *mut IXMLDOMNode,
-    outChild: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    return node_append_child(core::ptr::addr_of_mut!((*This).node), child, outChild);
+    return node_append_child((*attr).node, child, outChild);
 }
+unsafe extern "system" fn domattr_hasChildNodes(iface: *mut IXMLDOMAttribute, ret: *mut VARIANT_BOOL) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_hasChildNodes(
-    iface: *mut IXMLDOMAttribute,
-    ret: *mut VARIANT_BOOL,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    return node_has_childnodes(core::ptr::addr_of_mut!((*This).node), ret);
+    return node_has_childnodes((*attr).node, ret);
 }
-unsafe extern "system" fn domattr_get_ownerDocument(
-    mut iface: *mut IXMLDOMAttribute,
-    mut doc: *mut *mut IXMLDOMDocument,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    TRACE!("(%p)->(%p)\n", This, doc);
-    return node_get_owner_doc(core::ptr::addr_of_mut!((*This).node), doc);
+unsafe extern "system" fn domattr_get_ownerDocument(iface: *mut IXMLDOMAttribute, doc: *mut *mut IXMLDOMDocument) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+
+    return node_get_owner_document((*attr).node, doc);
 }
+unsafe extern "system" fn domattr_cloneNode(iface: *mut IXMLDOMAttribute, deep: VARIANT_BOOL, node: *mut *mut IXMLDOMNode) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_cloneNode(
-    iface: *mut IXMLDOMAttribute,
-    deep: VARIANT_BOOL,
-    outNode: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%d %p)\n", This, deep as ::core::ffi::c_int, outNode);
-    return node_clone(core::ptr::addr_of_mut!((*This).node), deep, outNode);
+    return node_clone((*attr).node, deep, node);
 }
-
-unsafe extern "system" fn domattr_get_nodeTypeString(
-    iface: *mut IXMLDOMAttribute,
-    p: *mut BSTR,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    static mut attributeW: [WCHAR; 10] = [0x0061u16, 0x0074, 0x0074, 0x0072, 0x0069, 0x0062, 0x0075, 0x0074, 0x0065, 0x0000];
-
-    TRACE!("(%p)->(%p)\n", This, p);
-
-    return return_bstr(core::ptr::addr_of!(attributeW) as *const WCHAR, p);
+unsafe extern "system" fn domattr_get_nodeTypeString(iface: *mut IXMLDOMAttribute, p: *mut BSTR) -> HRESULT {
+    return_bstr(RUSTCONV_WSTR_CD845AB7758B.as_ptr(), p)
 }
+unsafe extern "system" fn domattr_get_text(iface: *mut IXMLDOMAttribute, p: *mut BSTR) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_get_text(
-    iface: *mut IXMLDOMAttribute,
-    p: *mut BSTR,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    return node_get_text(core::ptr::addr_of_mut!((*This).node), p);
+    return node_get_text((*attr).node, p);
 }
-
 unsafe extern "system" fn domattr_put_text(iface: *mut IXMLDOMAttribute, p: BSTR) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    TRACE!("(%p)->(%s)\n", This, debugstr_w(p as *const WCHAR));
-    return node_put_text(core::ptr::addr_of_mut!((*This).node), p);
-}
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
+    return node_put_data((*attr).node, p);
+}
 unsafe extern "system" fn domattr_get_specified(
-    mut iface: *mut IXMLDOMAttribute,
-    mut isSpecified: *mut VARIANT_BOOL,
+    iface: *mut IXMLDOMAttribute,
+    v: *mut VARIANT_BOOL,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_FIXME!("(%p)->(%p) stub!\n", This, isSpecified);
-    *isSpecified = VARIANT_TRUE;
+    WINE_FIXME!("%p, %p stub!\n", iface, v);
+    *v = VARIANT_TRUE;
     return S_OK;
 }
-
 unsafe extern "system" fn domattr_get_definition(
     iface: *mut IXMLDOMAttribute,
-    definitionNode: *mut *mut IXMLDOMNode,
+    node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    FIXME!("(%p)->(%p)\n", This, definitionNode);
-    return E_NOTIMPL;
+    FIXME!("%p, %p\n", iface, node);
+    E_NOTIMPL
 }
-unsafe extern "system" fn domattr_get_nodeTypedValue(
-    mut iface: *mut IXMLDOMAttribute,
-    mut value: *mut VARIANT,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    let mut doc: *mut IXMLDOMDocument = core::ptr::null_mut::<IXMLDOMDocument>();
-    let mut hr: HRESULT = 0;
-    WINE_TRACE!("(%p)->(%p)\n", This, value);
-    hr = IXMLDOMAttribute_get_ownerDocument(iface, core::ptr::addr_of_mut!(doc));
+
+unsafe extern "system" fn domattr_get_nodeTypedValue(iface: *mut IXMLDOMAttribute, value: *mut VARIANT) -> HRESULT {
+    let mut doc: *mut IXMLDOMDocument = core::ptr::null_mut();
+    let mut hr: HRESULT;
+
+    TRACE!("%p, %p.\n", iface, value);
+
+    hr = IXMLDOMAttribute_get_ownerDocument(iface, &mut doc);
     if hr == S_OK {
-        let mut doc3: *mut IXMLDOMDocument3 = core::ptr::null_mut::<IXMLDOMDocument3>();
-        hr = IXMLDOMDocument_QueryInterface(
-            doc,
-            core::ptr::addr_of!(IID_IXMLDOMDocument3),
-            core::ptr::addr_of_mut!(doc3) as *mut *mut core::ffi::c_void,
-        );
+        let mut doc3: *mut IXMLDOMDocument3 = core::ptr::null_mut();
+
+        hr = IXMLDOMDocument_QueryInterface(doc, &IID_IXMLDOMDocument3, (&mut doc3 as *mut _ as *mut core::ffi::c_void).cast());
         IXMLDOMDocument_Release(doc);
+
         if hr == S_OK {
             let mut schemas: VARIANT = core::mem::zeroed();
-            hr = IXMLDOMDocument3_get_schemas(doc3, core::ptr::addr_of_mut!(schemas));
+
+            hr = IXMLDOMDocument3_get_schemas(doc3, &mut schemas);
             IXMLDOMDocument3_Release(doc3);
+
             if hr != S_OK {
                 return IXMLDOMAttribute_get_value(iface, value);
             } else {
-                WINE_FIXME!("need to query schema for attribute type\n");
-                VariantClear(core::ptr::addr_of_mut!(schemas));
+                FIXME!("need to query schema for attribute type\n");
+                VariantClear(&mut schemas);
             }
         }
     }
-    return return_null_var(value);
-}
 
+    return_null_var(value)
+}
 unsafe extern "system" fn domattr_put_nodeTypedValue(
-    mut iface: *mut IXMLDOMAttribute,
-    mut typedValue: VARIANT,
+    iface: *mut IXMLDOMAttribute,
+    v: VARIANT,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(typedValue)));
-    return E_NOTIMPL;
+    FIXME!("%p, %s\n", iface, debugstr_variant(&v));
+    E_NOTIMPL
 }
-
 unsafe extern "system" fn domattr_get_dataType(
     iface: *mut IXMLDOMAttribute,
-    typename: *mut VARIANT,
+    v: *mut VARIANT,
 ) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%p)\n", This, typename);
-    return return_null_var(typename);
+    return return_null_var(v);
 }
-
-unsafe extern "system" fn domattr_put_dataType(
-    iface: *mut IXMLDOMAttribute,
-    p: BSTR,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_FIXME!("(%p)->(%s)\n", This, debugstr_w(p as *const WCHAR));
+unsafe extern "system" fn domattr_put_dataType(iface: *mut IXMLDOMAttribute, p: BSTR) -> HRESULT {
+    FIXME!("%p, %s.\n", iface, debugstr_w(p));
     if p.is_null() {
         return E_INVALIDARG;
     }
-    return E_FAIL;
+    E_FAIL
 }
+unsafe extern "system" fn domattr_get_xml(iface: *mut IXMLDOMAttribute, p: *mut BSTR) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_get_xml(
-    iface: *mut IXMLDOMAttribute,
-    p: *mut BSTR,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-
-    TRACE!("(%p)->(%p)\n", This, p);
-
-    return node_get_xml(core::ptr::addr_of_mut!((*This).node), (FALSE) as BOOL, p);
+    return node_get_xml((*attr).node, p);
 }
-
 unsafe extern "system" fn domattr_transformNode(
     iface: *mut IXMLDOMAttribute,
     node: *mut IXMLDOMNode,
     p: *mut BSTR,
 ) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%p %p)\n", This, node, p);
-    return node_transform_node(addr_of_mut!((*This).node), node, p);
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+
+    return node_transform_node((*attr).node, node, p);
+}
+unsafe extern "system" fn domattr_selectNodes(iface: *mut IXMLDOMAttribute, p: BSTR, list: *mut *mut IXMLDOMNodeList) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+
+    return node_select_nodes((*attr).node, p, list);
 }
 
-unsafe extern "system" fn domattr_selectNodes(
-    iface: *mut IXMLDOMAttribute,
-    p: BSTR,
-    outList: *mut *mut IXMLDOMNodeList,
-) -> HRESULT {
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%s %p)\n", This, debugstr_w(p as *const WCHAR), outList);
-    return node_select_nodes(&raw mut (*This).node, p, outList);
+unsafe extern "system" fn domattr_selectSingleNode(iface: *mut IXMLDOMAttribute, p: BSTR, node: *mut *mut IXMLDOMNode) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+
+    return node_select_singlenode((*attr).node, p, node);
 }
 
-unsafe extern "system" fn domattr_selectSingleNode(
-    iface: *mut IXMLDOMAttribute,
-    p: BSTR,
-    outNode: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    TRACE!("(%p)->(%s %p)\n", This, debugstr_w(p as *const WCHAR), outNode);
-    return node_select_singlenode(core::ptr::addr_of_mut!((*This).node), p, outNode);
-}
-
-unsafe extern "system" fn domattr_get_parsed(
-    mut iface: *mut IXMLDOMAttribute,
-    mut isParsed: *mut VARIANT_BOOL,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_FIXME!("(%p)->(%p) stub!\n", This, isParsed);
-    *isParsed = VARIANT_TRUE;
+unsafe extern "system" fn domattr_get_parsed(iface: *mut IXMLDOMAttribute, v: *mut VARIANT_BOOL) -> HRESULT {
+    FIXME!("%p, %p stub!\n", iface, v);
+    *v = VARIANT_TRUE;
     return S_OK;
 }
+unsafe extern "system" fn domattr_get_namespaceURI(iface: *mut IXMLDOMAttribute, p: *mut BSTR) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
 
-unsafe extern "system" fn domattr_get_namespaceURI(
-    iface: *mut IXMLDOMAttribute,
-    p: *mut BSTR,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    let mut ns: xmlNsPtr = (*(*This).node.node).ns as xmlNsPtr;
-    let mut nodename: BSTR = core::ptr::null_mut::<OLECHAR>();
-    let mut pfx: BSTR = core::ptr::null_mut::<OLECHAR>();
-    let mut is6: BOOL = 0;
-    let mut isdefault: BOOL = 0;
-    let mut hr: HRESULT = 0;
-    WINE_TRACE!("(%p)->(%p)\n", This, p);
-    if p.is_null() {
-        return E_INVALIDARG;
-    }
-    *p = core::ptr::null_mut::<OLECHAR>();
-    nodename = core::ptr::null_mut::<OLECHAR>();
-    hr = IXMLDOMAttribute_get_nodeName(iface, core::ptr::addr_of_mut!(nodename));
-    if hr < 0 {
-        return hr;
-    }
-    pfx = core::ptr::null_mut::<OLECHAR>();
-    hr = IXMLDOMAttribute_get_prefix(iface, core::ptr::addr_of_mut!(pfx));
-    if hr < 0 {
-        SysFreeString(nodename);
-        return hr;
-    }
-    is6 = (xmldoc_version((*(*This).node.node).doc as xmlDocPtr) as core::ffi::c_uint
-        == MSXML6 as core::ffi::c_uint) as core::ffi::c_int as BOOL;
-    isdefault = (wcscmp(nodename as *const u16, RUSTCONV_WSTR_C8EDD75B0565.as_ptr()) == 0)
-        as core::ffi::c_int as BOOL;
-    if isdefault != 0
-        || (!pfx.is_null()
-            && wcscmp(RUSTCONV_WSTR_C8EDD75B0565.as_ptr(), pfx as *const u16) == 0)
-    {
-        if is6 != 0 {
-            *p = SysAllocString(RUSTCONV_WSTR_7759365BDB6C.as_ptr());
-        } else if ns.is_null() || isdefault == 0 {
-            *p = SysAllocStringLen(core::ptr::null::<OLECHAR>(), 0 as UINT);
-        } else {
-            *p = SysAllocString(RUSTCONV_WSTR_C8EDD75B0565.as_ptr());
-        }
-    } else if !ns.is_null() && !(*ns).href.is_null() {
-        *p = bstr_from_xmlChar((*ns).href);
-    }
-    SysFreeString(nodename);
-    SysFreeString(pfx);
-    WINE_TRACE!("uri: %s\n", debugstr_w(*p as *const WCHAR));
-    return if !(*p).is_null() {
-        S_OK
-    } else {
-        S_FALSE
-    };
+    return node_attribute_get_namespace_uri((*attr).node, p);
 }
-unsafe extern "system" fn domattr_get_prefix(
-    mut iface: *mut IXMLDOMAttribute,
-    mut prefix: *mut BSTR,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    let mut ns: xmlNsPtr = (*(*This).node.node).ns as xmlNsPtr;
-    WINE_TRACE!("(%p)->(%p)\n", This, prefix);
-    if prefix.is_null() {
-        return E_INVALIDARG;
-    }
-    *prefix = ::core::ptr::null_mut::<OLECHAR>();
-    if xmldoc_version((*(*This).node.node).doc as xmlDocPtr) as ::core::ffi::c_uint
-        != MSXML6 as ::core::ffi::c_uint
-        && xmlStrEqual(
-            (*(*This).node.node).name,
-            &raw const xmlns as *const xmlChar,
-        ) != 0
-    {
-        *prefix = bstr_from_xmlChar(&raw const xmlns as *const xmlChar);
-    } else if !ns.is_null() && !(*ns).prefix.is_null() {
-        *prefix = bstr_from_xmlChar((*ns).prefix);
-    }
-    WINE_TRACE!("prefix: %s\n", debugstr_w(*prefix as *const WCHAR));
-    return if !(*prefix).is_null() {
-        S_OK
-    } else {
-        S_FALSE
-    };
-}
+unsafe extern "system" fn domattr_get_prefix(iface: *mut IXMLDOMAttribute, prefix: *mut BSTR) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    let node: *mut domnode = (*attr).node;
 
-unsafe extern "system" fn domattr_get_baseName(
-    iface: *mut IXMLDOMAttribute,
-    name: *mut BSTR,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%p)\n", This, name);
-    return node_get_base_name(core::ptr::addr_of_mut!((*This).node), name);
-}
+    if domdoc_version((*node).owner) != MSXML6 && wcscmp((*node).name as *const u16, RUSTCONV_WSTR_C8EDD75B0565.as_ptr()) == 0 {
+        return return_bstr(RUSTCONV_WSTR_C8EDD75B0565.as_ptr() as *const WCHAR, prefix);
+    }
 
+    return node_get_prefix(node, prefix);
+}
+unsafe extern "system" fn domattr_get_baseName(iface: *mut IXMLDOMAttribute, name: *mut BSTR) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    let node: *mut domnode = (*attr).node;
+
+    if domdoc_version((*node).owner) != MSXML6 && wcscmp((*node).name, RUSTCONV_WSTR_C8EDD75B0565.as_ptr()) == 0 {
+        return return_bstr(RUSTCONV_WSTR_96A296D224F2.as_ptr(), name);
+    }
+
+    return node_get_base_name((*attr).node, name);
+}
 unsafe extern "system" fn domattr_transformNodeToObject(
     iface: *mut IXMLDOMAttribute,
-    domNode: *mut IXMLDOMNode,
-    var1: VARIANT,
+    node: *mut IXMLDOMNode,
+    v: VARIANT,
 ) -> HRESULT {
-    let mut var1 = var1;
-    let This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_FIXME!("(%p)->(%p %s)\n", This, domNode, debugstr_variant(&raw mut var1));
-    return E_NOTIMPL;
+    FIXME!("%p, %p, %s.\n", iface, node, debugstr_variant(&v));
+    E_NOTIMPL
+}
+unsafe extern "system" fn domattr_get_name(iface: *mut IXMLDOMAttribute, p: *mut BSTR) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+
+    return node_get_name((*attr).node, p);
 }
 
-unsafe extern "system" fn domattr_get_name(
-    mut iface: *mut IXMLDOMAttribute,
-    mut p: *mut BSTR,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    TRACE!("(%p)->(%p)\n", This, p);
-    return node_get_nodeName(core::ptr::addr_of_mut!((*This).node), p);
+unsafe extern "system" fn domattr_get_value(iface: *mut IXMLDOMAttribute, value: *mut VARIANT) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+
+    return node_get_value((*attr).node, value);
 }
-unsafe extern "system" fn domattr_get_value(
-    mut iface: *mut IXMLDOMAttribute,
-    mut value: *mut VARIANT,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    TRACE!("(%p)->(%p)\n", This, value);
-    return node_get_content(core::ptr::addr_of_mut!((*This).node), value);
-}
-unsafe extern "system" fn domattr_put_value(
-    mut iface: *mut IXMLDOMAttribute,
-    mut value: VARIANT,
-) -> HRESULT {
-    let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    WINE_TRACE!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(value)));
-    return node_put_value_escaped(core::ptr::addr_of_mut!((*This).node), core::ptr::addr_of_mut!(value));
+unsafe extern "system" fn domattr_put_value(iface: *mut IXMLDOMAttribute, mut value: VARIANT) -> HRESULT {
+    let attr: *mut domattr = impl_from_IXMLDOMAttribute(iface);
+    return node_put_value((*attr).node, &raw mut value);
 }
 #[no_mangle]
-pub unsafe extern "C" fn create_attribute(attribute: xmlNodePtr, floating: BOOL) -> *mut IUnknown {
-    let mut This: *mut domattr;
+pub unsafe extern "C" fn create_attribute(node: *mut domnode, obj: *mut *mut IUnknown) -> HRESULT {
+    let mut object: *mut domattr = core::ptr::null_mut();
 
-    This = malloc(core::mem::size_of::<domattr>() as size_t) as *mut domattr;
-    if This.is_null() {
-        return core::ptr::null_mut();
+    *obj = core::ptr::null_mut();
+
+    object = calloc(1, (core::mem::size_of::<domattr>()) as _) as *mut domattr;
+    if object.is_null() {
+        return E_OUTOFMEMORY;
     }
 
-    (*This).IXMLDOMAttribute_iface.lpVtbl = core::ptr::addr_of!(domattr_vtbl) as *const IXMLDOMAttributeVtbl;
-    (*This).ref_ = 1 as LONG;
-    (*This).floating = floating;
+    (*object).IXMLDOMAttribute_iface.lpVtbl = core::ptr::addr_of!(domattr_vtbl) as *const IXMLDOMAttributeVtbl;
+    (*object).refcount = 1;
+    (*object).node = domnode_addref(node);
 
-    init_xmlnode(
-        core::ptr::addr_of_mut!((*This).node),
-        attribute,
-        core::ptr::addr_of_mut!((*This).IXMLDOMAttribute_iface) as *mut IXMLDOMNode,
+    init_dispex(
+        core::ptr::addr_of_mut!((*object).dispex),
+        core::ptr::addr_of_mut!((*object).IXMLDOMAttribute_iface) as *mut IUnknown,
         core::ptr::addr_of_mut!(domattr_dispex),
     );
 
-    return core::ptr::addr_of_mut!((*This).IXMLDOMAttribute_iface) as *mut IUnknown;
+    *obj = core::ptr::addr_of_mut!((*object).IXMLDOMAttribute_iface) as *mut IUnknown;
+
+    return S_OK;
 }
 
 // COM vtable tables — generated from attribute.c by vtbl_gen.py
-/// attribute.c:668 `static const IXMLDOMAttributeVtbl domattr_vtbl`  (slot order: com-sys/bindgen_i386.rs)
+/// attribute.c:515 `static const IXMLDOMAttributeVtbl domattr_vtbl`  (slot order: com-sys/bindgen_i386.rs)
 pub static domattr_vtbl: IXMLDOMAttributeVtbl = IXMLDOMAttributeVtbl {
     QueryInterface: Some(domattr_QueryInterface),
     AddRef: Some(domattr_AddRef),

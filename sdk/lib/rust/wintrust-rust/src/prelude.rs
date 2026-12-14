@@ -362,11 +362,11 @@ macro_rules! FINALMEMBERSIZE {
 }
 #[allow(unused_imports)]
 pub(crate) use FINALMEMBERSIZE;
-// dll/win32/wintrust/asn.c:1100: #define GET_LEN_BYTES(b) ((b) <= 0x7f ? 1 : 1 + ((b) & 0x7f)) // gen:3f59cb60cdbb
+// dll/win32/wintrust/asn.c:1100: #define GET_LEN_BYTES(b) ((b) <= 0x7f ? 1 : 1 + ((b) & 0x7f)) // gen:c3be2fcb3237
 #[allow(unused_macros)]
 macro_rules! GET_LEN_BYTES {
     ($b:expr $(,)?) => {
-        (if ($b) <= 0x7f { 1 } else { 1 + (($b) & 0x7f) })
+        (::win32macros_rust::c_arith::c_promote(if ($b) <= 0x7f { 1 } else { ::win32macros_rust::c_arith::c_add(1i32, (::win32macros_rust::c_arith::c_and(($b), 0x7fi32))) }))
     };
 }
 #[allow(unused_imports)]

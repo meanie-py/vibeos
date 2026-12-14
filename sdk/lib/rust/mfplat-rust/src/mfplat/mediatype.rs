@@ -3719,7 +3719,7 @@ unsafe extern "system" fn presentation_descriptor_SetBlob(
     let mut presentation_desc: *mut presentation_desc = impl_from_IMFPresentationDescriptor(iface);
 
     TRACE!(
-        "{:p}, {}, {:p}, {}.\n",
+        "%p, %s, %p, %u.\n",
         iface,
         debugstr_attr(key),
         buf,

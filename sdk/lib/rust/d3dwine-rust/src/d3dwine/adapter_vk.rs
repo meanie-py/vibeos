@@ -5421,7 +5421,7 @@ unsafe extern "C" fn wined3d_get_wine_vk_version() -> ::core::ffi::c_uint {
         >(::core::mem::transmute::<FARPROC, *mut ::core::ffi::c_void>(
             GetProcAddress(
                 GetModuleHandleW(RUSTCONV_WSTR_80073828D8A0.as_ptr()),
-                b"wine_get_version\0".as_ptr() as LPCSTR,
+                b"wine_get_version\0".as_ptr() as LPCSTR, // nolint: procaddr-cdecl (ntdll's wine_get_version is CDECL)
             ),
         ));
     if wine_get_version_opt.is_none() {

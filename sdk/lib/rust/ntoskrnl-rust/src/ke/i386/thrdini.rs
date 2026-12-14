@@ -308,6 +308,16 @@ pub unsafe extern "C" fn KiIdleLoop() -> ! {
             KiRetireDpcList(Prcb);
         }
 
+        // NO idle stealing on i386, deliberately. amd64 and arm64 take a thread stranded on
+        // a busy peer's ready queue here (KiIdleSchedule, thrdschd.rs). On i386 that extra
+        // parallelism exposes two use-after-frees in the socket/IO close path. With i386
+        // conformance --smp 2, 3 rounds per arm, no fix: 2x BUGCHECK 0x19 P1=3 (HAba2S,
+        // XXgKSs). With the NPX-after-spin fix: 0x19 gone, but 0x1E in KiDeliverApc via
+        // NtClose -> IopDeleteFile (1uSq0F). The 0x1E is shared code, so it is hunted on
+        // amd64 as a cross-arch bug. Registry: vibeos-roadmap.md Known bugs, "Idle
+        // stealing exposes use-after-frees in the socket/IO close path". i386 keeps
+        // no-steal until it retires (x64-primary-plan.md).
+
         if !(*Prcb).NextThread.is_null() {
             // UP keeps the C shape: sti before the (lock-free) consume.
             // SMP MUST NOT (§9.56 — mirror amd64 stubs.rs KiIdleLoop): consume
@@ -513,6 +523,25 @@ pub unsafe extern "fastcall" fn KiSwapContextEntry(
     // scribbled CPU0's live locals, and CPU0's spilled OldThread became a
     // stack VA (0xf7a29c40) → IN_PAGE_ERROR on OldThread->ApcState.Process.
 
+    // NT MP protocol (2k3 i386 SwapContext / our amd64 ctxswitch.S:179): spin
+    // until the new thread's context is FULLY saved by whichever CPU last ran
+    // it, before adopting its stack.  Acquire pairs with the Release clear in
+    // KiSwapContextExit; KernelStack is read only after the spin completes.
+    // Interrupts are enabled here so IPIs (TLB shootdown) stay serviceable.
+    #[cfg(feature = "smp")]
+    {
+        let busy = core::sync::atomic::AtomicU8::from_ptr(
+            core::ptr::addr_of_mut!((*NewThread).SwapBusy),
+        );
+        while busy.load(core::sync::atomic::Ordering::Acquire) != 0 {
+            core::hint::spin_loop();
+        }
+    }
+
+    // Read the new thread's NPX state only AFTER the spin: until its last processor
+    // clears SwapBusy that processor may still be flushing this thread's FPU state
+    // (NpxState LOADED -> NOT_LOADED), and a stale LOADED would leave CR0.TS clear
+    // here, so the thread would run on this processor's foreign FPU registers.
     _disable();
 
     Cr0 = __readcr0();
@@ -558,20 +587,6 @@ pub unsafe extern "fastcall" fn KiSwapContextEntry(
 
     _enable();
 
-    // NT MP protocol (2k3 i386 SwapContext / our amd64 ctxswitch.S:179): spin
-    // until the new thread's context is FULLY saved by whichever CPU last ran
-    // it, before adopting its stack.  Acquire pairs with the Release clear in
-    // KiSwapContextExit; KernelStack is read only after the spin completes.
-    // Interrupts are enabled here so IPIs (TLB shootdown) stay serviceable.
-    #[cfg(feature = "smp")]
-    {
-        let busy = core::sync::atomic::AtomicU8::from_ptr(
-            core::ptr::addr_of_mut!((*NewThread).SwapBusy),
-        );
-        while busy.load(core::sync::atomic::Ordering::Acquire) != 0 {
-            core::hint::spin_loop();
-        }
-    }
 
     KiSwitchThreads(OldThread, (*NewThread).KernelStack as PKTHREAD);
 }

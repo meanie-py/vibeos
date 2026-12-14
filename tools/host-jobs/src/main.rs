@@ -521,11 +521,26 @@ impl Broker {
             body.contains("\"state\":\"active\"") || body.contains("\"state\":\"granted\"")
         };
         // A weighted ticket (`--cpus N`: a pytest -n N, a cargo test --jobs N) holds N.
+        // A lent grant runs on its parent's slot (see `lend` below), so it holds none.
         let mut active_cpu: usize = rows
             .iter()
-            .filter(|r| occupied(&r.4))
+            .filter(|r| occupied(&r.4) && !is_lent(&r.4))
             .map(|r| weight(&r.4))
             .sum();
+        // Running ticket pid -> the CPU slot it holds, and how many children it lends it to.
+        let mut slot_of: HashMap<usize, usize> = HashMap::new();
+        let mut lending: HashMap<usize, usize> = HashMap::new();
+        for r in rows.iter().filter(|r| occupied(&r.4)) {
+            if is_lent(&r.4) {
+                if let Some(p) = number(&r.4, "cpu_lent_by") {
+                    *lending.entry(p).or_default() += 1;
+                }
+            } else if let (Some(pid), Some(slot)) =
+                (number(&r.4, "pid"), number(&r.4, "cpu_slot"))
+            {
+                slot_of.insert(pid, slot);
+            }
+        }
         let mut active_links = rows
             .iter()
             .filter(|r| occupied(&r.4) && r.3 == "link")
@@ -577,13 +592,28 @@ impl Broker {
         // slot. A COUNT, not an index range: the first version fenced lanes into the low
         // slot NUMBERS, so landing jobs sitting in those numbers left lanes no slot while
         // the high ones idled (and deadlocked test_runner_process_contracts in the gate).
-        let land_present = rows.iter().any(|r| is_landing(&r.4));
+        //
+        // The reserve engages only for a landing job that can USE it: one running, or one
+        // waiting that memory would admit now. A landing ticket memory holds back cannot take
+        // a slot however many sit free, so fencing lanes for it idles the box: on 2026-12-12
+        // the integrator's 9.3 GiB lint waited on memory while 9 slots sat reserved for it,
+        // the lanes held their 9, and 51 tickets (sub-second rustc jobs mostly) waited with
+        // 9 of 18 slots in use and the host ~50% idle. When memory frees it is admissible
+        // again, the reserve re-engages at the next dispatch, and lanes over their share
+        // simply finish. Memory admission itself is unchanged.
+        let land_present = rows.iter().any(|r| {
+            reserve_engaged(&r.4, occupied(&r.4), |w| {
+                admission::admits(w, reserved, unconsumed, policy, available)
+            })
+        });
         let mut active_lanes: usize = rows
             .iter()
-            .filter(|r| occupied(&r.4) && !is_landing(&r.4))
+            .filter(|r| occupied(&r.4) && !is_landing(&r.4) && !is_lent(&r.4))
             .map(|r| weight(&r.4))
             .sum();
         let reserve = non_negative("VIBEOS_HOST_JOB_LAND_RESERVE", self.slots / 2)?;
+        let drain_after_ms =
+            non_negative("VIBEOS_HOST_JOB_DRAIN_AFTER_S", DRAIN_AFTER_S)? as u64 * 1000;
         // Nested tickets first: their parents already hold grants and wait on them.
         //
         // ONE clock reading, and each key computed ONCE. The key used to call `now()` per
@@ -594,14 +624,7 @@ impl Broker {
         // (/tmp/vibeos-cli/20261210-131625-pm6otG-build-arm64). Cached keys also make the
         // order immune to any other live state a future key might read.
         let sorted_at = now();
-        rows.sort_by_cached_key(|r| {
-            (
-                !is_nested(&r.4),
-                effective_rank(r.2, r.1, sorted_at),
-                r.1,
-                r.0.clone(),
-            )
-        });
+        rows.sort_by_cached_key(|r| (dispatch_order(&r.4, r.2, r.1, sorted_at), r.0.clone()));
         // The first aged ticket memory alone holds back, and what was admitted behind it.
         let mut blocked_head: Option<usize> = None;
         let mut behind_head = 0usize;
@@ -632,20 +655,36 @@ impl Broker {
             if kind == "link" && active_links >= link_limit {
                 continue;
             }
-            let room = cpu_room(
-                active_cpu,
-                active_lanes,
-                cpu_limit,
-                reserve,
-                landing,
-                land_present,
-            )
-            .min(usable.len());
-            let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
-            let Some(w) = granted_width(requested_w, room, aged) else {
-                continue;
+            // make's jobserver token: a nested ticket's parent holds a slot and waits on
+            // it, so its first running child runs on that slot instead of a free one.
+            // Without this, parents holding every slot wait on children that wait for a
+            // slot: a deadlock (processes.rs
+            // a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot).
+            let lend = is_nested(&body)
+                .then(|| number(&body, "nested_in"))
+                .flatten()
+                .filter(|p| lending.get(p).copied().unwrap_or(0) == 0)
+                .and_then(|p| slot_of.get(&p).map(|s| (p, *s)));
+            let w = if let Some((_, slot)) = lend {
+                usable = vec![slot];
+                1
+            } else {
+                let room = cpu_room(
+                    active_cpu,
+                    active_lanes,
+                    cpu_limit,
+                    reserve,
+                    landing,
+                    land_present,
+                )
+                .min(usable.len());
+                let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
+                let Some(w) = granted_width(requested_w, room, aged) else {
+                    continue;
+                };
+                usable.truncate(w);
+                w
             };
-            usable.truncate(w);
             let link_pos = if kind == "link" {
                 match links.iter().position(|i| *i < link_limit) {
                     Some(p) => Some(p),
@@ -690,7 +729,7 @@ impl Broker {
                             }
                             break;
                         }
-                        if now().saturating_sub(born) >= 120_000 {
+                        if holds_memory_head(landing, now().saturating_sub(born), drain_after_ms) {
                             blocked_head = Some(weight);
                             behind_head = admitted_since
                                 .iter()
@@ -704,7 +743,9 @@ impl Broker {
             }
             reserved = reserved.saturating_add(weight);
             unconsumed = unconsumed.saturating_add(weight);
-            cpus.retain(|i| !usable.contains(i));
+            if lend.is_none() {
+                cpus.retain(|i| !usable.contains(i));
+            }
             let mut grant = body.replace("\"state\":\"waiting\"", "\"state\":\"granted\"");
             if grant.pop() != Some('}') {
                 return Err(io::Error::other("invalid ticket JSON"));
@@ -719,6 +760,10 @@ impl Broker {
                 );
             }
             grant.push_str(&format!(",\"cpu_slot\":{}", usable[0]));
+            if let Some((parent, _)) = lend {
+                grant.push_str(&format!(",\"cpu_lent_by\":{parent}"));
+                *lending.entry(parent).or_default() += 1;
+            }
             if oversize {
                 // Granted alone, bigger than the box: job-metrics.jsonl carries the ticket's
                 // fields, so a profile that keeps learning past the host stays visible.
@@ -738,9 +783,11 @@ impl Broker {
             }
             grant.push('}');
             fs::write(path, grant)?;
-            active_cpu += w;
-            if !landing {
-                active_lanes += w;
+            if lend.is_none() {
+                active_cpu += w;
+                if !landing {
+                    active_lanes += w;
+                }
             }
         }
         self.wakeup
@@ -844,7 +891,14 @@ impl Broker {
                         } else {
                             let cpu = number(&body, "cpu_slot")
                                 .ok_or_else(|| io::Error::other("grant missing CPU slot"))?;
-                            if let Some((mut locks, slots)) = self.cpu_locks(&body, cpu)? {
+                            // A lent grant runs on its parent's slot, which the parent's
+                            // lock already holds.
+                            let held = if is_lent(&body) {
+                                Some((Vec::new(), Vec::new()))
+                            } else {
+                                self.cpu_locks(&body, cpu)?
+                            };
+                            if let Some((mut locks, slots)) = held {
                                 if t.kind == "link" {
                                     let link = number(&body, "link_slot").ok_or_else(|| {
                                         io::Error::other("grant missing link slot")
@@ -960,6 +1014,10 @@ fn numbers(body: &str, key: &str) -> Option<Vec<usize>> {
         .collect()
 }
 /// Every CPU slot index an occupied ticket holds: its `cpu_slots`, else its `cpu_slot`.
+/// Granted on its parent's CPU slot (the jobserver token), holding none of its own.
+fn is_lent(body: &str) -> bool {
+    body.contains("\"cpu_lent_by\":")
+}
 fn is_nested(body: &str) -> bool {
     body.contains("\"nested_in\":")
 }
@@ -1012,6 +1070,13 @@ fn held_slots(body: &str) -> Vec<usize> {
 fn is_landing(body: &str) -> bool {
     body.contains("\"job_class\":\"integration\"")
 }
+/// Does this ticket hold the landing reserve open: a landing ticket that is running, or
+/// waiting with memory `admitted` for it now (see the reserve in `dispatch`).
+fn reserve_engaged(body: &str, occupied: bool, admitted: impl Fn(usize) -> bool) -> bool {
+    is_landing(body)
+        && (occupied
+            || (body.contains("\"state\":\"waiting\"") && admitted(admission::requested(body))))
+}
 /// CPU slots a waiting ticket could take now: free under its `cpu_limit`, and for a lane
 /// job while a landing job is present, free in the lane share: non-landing jobs share at
 /// most `cpu_limit - reserve` slots, and lanes already over that simply finish. A landing
@@ -1049,6 +1114,40 @@ fn granted_width(want: usize, room: usize, aged: bool) -> Option<usize> {
     } else {
         None
     }
+}
+/// Dispatch order: nested tickets (their parents hold grants and wait on them), then by
+/// effective rank, then a landing ticket ahead of lane tickets of the same rank, then oldest
+/// first. Landing already ranks 0, but so does every AGED lane ticket, and by age alone an
+/// older aged lane ticket that memory held back became the memory head in front of the gate.
+fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, u64) {
+    (
+        !is_nested(body),
+        effective_rank(rank, born, at),
+        !is_landing(body),
+        born,
+    )
+}
+/// How long a LANE ticket that memory holds back waits before it becomes the memory head
+/// that only backfill may pass. While it is the head, nothing may start that would delay it,
+/// so the fleet drains for it.
+///
+/// Draining for a lane head after the 2 min aging line idled the box. 2026-12-12 05:03:
+/// - starve-i386's 11.2 GiB lint became the head at 491 s.
+/// - The memory it needed was reserved by four pytest jobs (2.3-3.2 GiB each, 5-8 min
+///   long), all admitted after it was filed but before it aged.
+/// - "Never delay the head" then let nothing start until those finished. 87 tickets, most
+///   of them sub-second 0.2 GiB compiles, waited with 9 of 18 slots free and the host 62%
+///   idle (replayed from the snapshot with dispatch's own rules).
+/// A lane head now keeps its rank-0 priority from 2 min, but drains the fleet only after 10
+/// min, which still bounds its starvation. A landing (gate) ticket drains at once. Memory
+/// admission is unchanged for every job, so nothing oversubscribes.
+const DRAIN_AFTER_S: usize = 600;
+/// May a ticket memory holds back become the memory head: at once for a landing (gate)
+/// ticket, after `drain_after_ms` for a lane. A gate that had to wait first lost every memory
+/// race to the lane jobs starting meanwhile, because the CPU reserve no longer fences them
+/// once the gate is memory-blocked (`reserve_engaged`).
+fn holds_memory_head(landing: bool, waited_ms: u64, drain_after_ms: u64) -> bool {
+    landing || waited_ms >= drain_after_ms
 }
 fn effective_rank(rank: u8, born: u64, current: u64) -> u8 {
     if current.saturating_sub(born) >= 120_000 {
@@ -1111,7 +1210,7 @@ fn run() -> io::Result<i32> {
     let kind = if args.first().is_some_and(|s| s == "--kind") {
         let usage = || {
             io::Error::other(
-                "usage: host-jobs --kind compile|link|lint [--cpus N] -- command [args]",
+                "usage: host-jobs --kind compile|link|lint|edge [--cpus N] -- command [args]",
             )
         };
         // `--cpus N`: the job runs N workers (pytest -n N, cargo --jobs N), so it holds N
@@ -1140,12 +1239,17 @@ fn run() -> io::Result<i32> {
         }
         rust_kind(&args).into()
     };
-    if !matches!(kind.as_str(), "compile" | "link" | "lint") || args.is_empty() {
+    if !matches!(kind.as_str(), "compile" | "link" | "lint" | "edge") || args.is_empty() {
         return Err(io::Error::other(
-            "expected compile/link/lint kind and command",
+            "expected compile/link/lint/edge kind and command",
         ));
     }
     let kind = settle_kind(kind, &args);
+    // The off switch for cargo cell edge tickets: the edge runs unbrokered, as before them,
+    // and its children take tickets of their own. No reconfigure needed.
+    if kind == "edge" && env::var("VIBEOS_EDGE_TICKETS").as_deref() == Ok("0") {
+        return Ok(code(Command::new(&args[0]).args(&args[1..]).status()?));
+    }
     cached |= Path::new(&args[0])
         .file_name()
         .is_some_and(|n| n == "sccache" || n == "ccache");
@@ -1399,6 +1503,42 @@ mod tests {
         // The lane head has 1 slot of room; the gate's own tickets have the whole reserve.
         assert_eq!(cpu_room(8, 8, 18, 9, false, true), 1);
         assert_eq!(cpu_room(8, 8, 18, 9, true, true), 10);
+    }
+    #[test]
+    fn a_memory_blocked_gate_heads_the_memory_queue_at_once_and_first() {
+        let gate = "{\"job_class\":\"integration\",\"state\":\"waiting\"}";
+        let lane = "{\"job_class\":\"interactive\",\"state\":\"waiting\"}";
+        let at = 1_000_000;
+        // A lane aged 5 min and a gate queued 1 s ago: the gate goes first.
+        let old_lane = dispatch_order(lane, 1, at - 300_000, at);
+        let new_gate = dispatch_order(gate, 0, at - 1_000, at);
+        assert!(new_gate < old_lane);
+        // A fresh lane ticket still sorts after an aged one.
+        assert!(old_lane < dispatch_order(lane, 1, at - 1_000, at));
+        let drain = DRAIN_AFTER_S as u64 * 1000;
+        assert!(holds_memory_head(true, 0, drain));
+        // A lane ticket aged past 2 min ranks first but does not yet drain the fleet.
+        assert!(!holds_memory_head(false, 120_000, drain));
+        assert!(!holds_memory_head(false, drain - 1, drain));
+        assert!(holds_memory_head(false, drain, drain));
+    }
+    #[test]
+    fn a_landing_ticket_memory_holds_back_does_not_fence_lane_slots() {
+        let gate = |state: &str| {
+            format!(
+                "{{\"job_class\":\"integration\",\"memory_kib\":9700000,\"state\":\"{state}\"}}"
+            )
+        };
+        let lane = "{\"job_class\":\"interactive\",\"state\":\"active\"}";
+        // Running or granted: the reserve holds whatever memory says.
+        assert!(reserve_engaged(&gate("active"), true, |_| false));
+        // Waiting and admissible now: the reserve holds, so the gate gets its slots.
+        assert!(reserve_engaged(&gate("waiting"), false, |_| true));
+        // Waiting on memory: no slot helps it, so lanes keep the CPU (the 2026-12-12 stall:
+        // 9 slots fenced for it, lanes at their 9, 51 tickets waiting, the host half idle).
+        assert!(!reserve_engaged(&gate("waiting"), false, |_| false));
+        // A lane job never engages it.
+        assert!(!reserve_engaged(lane, true, |_| true));
     }
     #[test]
     fn lanes_share_a_count_of_slots_while_a_gate_is_present() {

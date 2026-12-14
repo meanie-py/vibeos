@@ -455,7 +455,7 @@ unsafe extern "C" fn parse_desc_xml(desc_xml: *const ::core::ffi::c_char) -> BOO
                         value,
                         urn_wanipconnection.as_ptr(),
                         (urn_wanipconnection.len() as usize - 1 as usize),
-                    ) == 0
+                    ) != 0
                     {
                         break;
                     }

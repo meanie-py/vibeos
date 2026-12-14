@@ -26,15 +26,35 @@ function(reactos_cargo_link_context workspace crate arch output_dir)
                 OUTPUT "${CMAKE_BINARY_DIR}/CMakeFiles/reactos-link-config/${_option}"
                 CONTENT "${_value_bool}\n")
         endforeach()
-        # CMake rewrites compile_commands.json even when its bytes are identical.
-        # Ninja's restat propagates only genuine command changes to link edges.
+        # CMake rewrites compile_commands.json on every configure, and any configure
+        # that adds or drops a target (a --winetests switch) changes its bytes. A cell
+        # reads only the entries of the cmake targets it replays, so vibeos-build splits
+        # the database into per-target hash shards (ccdb_shards.rs), each rewritten only
+        # when its bytes change, and reactos-link declares just the shards it read.
+        # They must be BYPRODUCTS: that gives the edge restat, so Ninja re-checks the
+        # links after it runs instead of trusting mtimes taken before. 16^3 names =
+        # ccdb_shards::SHARD_COUNT; change both together.
+        set(_ccdb_dir "${CMAKE_BINARY_DIR}/CMakeFiles/reactos-link-ccdb")
+        set(_ccdb_shards "${_ccdb_dir}/count")
+        set(_hex 0 1 2 3 4 5 6 7 8 9 a b c d e f)
+        foreach(_a IN LISTS _hex)
+            foreach(_b IN LISTS _hex)
+                foreach(_c IN LISTS _hex)
+                    list(APPEND _ccdb_shards "${_ccdb_dir}/${_a}${_b}${_c}.json")
+                endforeach()
+            endforeach()
+        endforeach()
         add_custom_command(
             OUTPUT "${CMAKE_BINARY_DIR}/reactos-link-compile-commands.json"
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${CMAKE_BINARY_DIR}/compile_commands.json"
-                "${CMAKE_BINARY_DIR}/reactos-link-compile-commands.json"
+            BYPRODUCTS ${_ccdb_shards}
+            COMMAND "${REACTOS_SOURCE_DIR}/tools/build-infra" ccdb-shards
+                --source "${CMAKE_BINARY_DIR}/compile_commands.json"
+                --snapshot "${CMAKE_BINARY_DIR}/reactos-link-compile-commands.json"
+                --dir "${_ccdb_dir}"
             DEPENDS "${CMAKE_BINARY_DIR}/compile_commands.json"
-            COMMENT "Refreshing stable Cargo compile commands"
+                "${REACTOS_SOURCE_DIR}/tools/build-infra"
+                "${REACTOS_SOURCE_DIR}/tools/vibeos-build/src/ccdb_shards.rs"
+            COMMENT "Sharding Cargo compile commands"
             VERBATIM)
         add_custom_target(reactos_cargo_compile_db
             DEPENDS "${CMAKE_BINARY_DIR}/reactos-link-compile-commands.json")

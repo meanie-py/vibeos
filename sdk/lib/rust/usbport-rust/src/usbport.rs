@@ -1007,6 +1007,16 @@ pub unsafe extern "system" fn USBPORT_DpcHandler(FdoDevice: PDEVICE_OBJECT) {
             || LockCounter != 0
             || ((*Endpoint).Flags as u32 & ENDPOINT_FLAG_ROOTHUB_EP0 as u32) != 0
         {
+            if crate::epstats::on() && ((*Endpoint).Flags as u32 & ENDPOINT_FLAG_ROOTHUB_EP0 as u32) == 0 {
+                crate::epstats::note(
+                    Endpoint,
+                    if USBPORT_GetEndpointState(Endpoint) != USBPORT_ENDPOINT_ACTIVE {
+                        crate::epstats::Kind::DpcSkippedState
+                    } else {
+                        crate::epstats::Kind::DpcSkippedLocked
+                    },
+                );
+            }
             InterlockedDecrement(
                 core::ptr::addr_of_mut!((*Endpoint).LockCounter) as *mut core::ffi::c_long,
             );
@@ -1038,6 +1048,7 @@ pub unsafe extern "system" fn USBPORT_DpcHandler(FdoDevice: PDEVICE_OBJECT) {
         (*Endpoint).DispatchLink.Flink = core::ptr::null_mut();
         (*Endpoint).DispatchLink.Blink = core::ptr::null_mut();
 
+        crate::epstats::note(Endpoint, crate::epstats::Kind::DpcWorked);
         USBPORT_EndpointWorker(Endpoint, 1 as BOOLEAN);
         USBPORT_FlushPendingTransfers(Endpoint);
     }
@@ -1348,6 +1359,10 @@ pub unsafe extern "system" fn USBPORT_WorkerThreadHandler(FdoDevice: PDEVICE_OBJ
         KeReleaseSpinLockFromDpcLevel((core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize));
 
         Result = USBPORT_EndpointWorker(Endpoint, 0 as BOOLEAN);
+        crate::epstats::note(
+            Endpoint,
+            if Result != 0 { crate::epstats::Kind::ThreadBusy } else { crate::epstats::Kind::ThreadWorked },
+        );
         KeAcquireSpinLockAtDpcLevel((core::ptr::addr_of_mut!((*FdoExtension).EndpointListSpinLock) as *mut usize));
 
         if Result != 0 {
@@ -1858,6 +1873,7 @@ pub unsafe extern "system" fn USBPORT_TimerDpc(
         USBPORT_IsrDpcHandler(FdoDevice, 0 as BOOLEAN);
 
         USBPORT_BadRequestFlush(FdoDevice);
+        crate::epstats::tick(FdoExtension);
 
         if (*FdoExtension).IdleLockCounter > -1
             && TimerFlags & USBPORT_TMFLAG_IDLE_QUEUEITEM_ON == 0
@@ -2189,6 +2205,7 @@ pub unsafe extern "system" fn USBPORT_AddDevice(
     if (*MiniPortInterface).Packet.MiniPortVersion == USB_MINIPORT_VERSION_XHCI {
         crate::msi::opt_in(PhysicalDeviceObject);
     }
+    crate::epstats::init();
 
     KeInitializeSemaphore(core::ptr::addr_of_mut!((*FdoExtension).DeviceSemaphore), 1, 1);
     KeInitializeSemaphore(core::ptr::addr_of_mut!((*FdoExtension).ControllerSemaphore), 1, 1);
