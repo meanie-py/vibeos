@@ -38,36 +38,42 @@ is a lead.
 
 ## RESUME HERE (2026-12-14, PARKED until Fri 12-19 evening; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
-- **Landed:** msxml3 at wine-11.23, the 5 DX flips and the user-approved `xmlelem.rs` deletion
-  (`ee29de9b4d3`, batch 375, master `3a69ccf7b4a`; gate `20261213-230446-SrP5wm` all PASS).
-- **Gating at park time: `3ee1619f4e3` as batch 377, SOLO** (hive rows -- their first boot is the
-  integrator's smoke; my own gate hit BUILD_TIMEOUT under fleet load, `20261213-222121-KdVNfD`).
-  Contents:
-  - bootdata registry rows 28a26f3b664 dropped (.msc association, NetSh ifmon, CodePage 20932,
-    livecd EnableHexNumpad; skip reasons in the commit message; CRT keeps the DropHandler rows)
-  - the rapps `!flags & SECURE` precedence fix
-  - `restore_arm_prints` (30 d3dx9 prints)
-  - c_polarity reads only the compiled `__REACTOS__` arm
-  FIRST STEP on resume: `./vibeos-cli land-status --tip 3ee1619f4e3`; a boot failure there is
-  this lane's.
-- **Not yet sent:** `59371ff9de2` (scan_guid_values: a function-local `static mut` GUID is
-  storage; d3dxof waiver dropped) and `7a62f7801c9` (test isolation, below). Send after 377 lands.
+- **Landed:**
+  - 375 (`ee29de9b4d3`, master `3a69ccf7b4a`): msxml3 at wine-11.23, the 5 DX flips, the
+    user-approved `xmlelem.rs` deletion.
+  - 377 (`3ee1619f4e3`, master `5623e79847e`, gate `20261214-015709-VF0sKo` all PASS, so the
+    restored hive rows boot on all three arches): bootdata rows that 28a26f3b664 dropped (.msc
+    association, NetSh ifmon, CodePage 20932, livecd EnableHexNumpad; skip reasons in the commit;
+    CRT keeps the DropHandler rows), the rapps `!flags & SECURE` precedence fix,
+    `restore_arm_prints` (30 d3dx9 prints), c_polarity reading only the compiled `__REACTOS__` arm.
+- **Sent at park time: `b045b0d9ade`** (check-tooling OK `20261214-022921-cnMZaB`, check WARN 0 new
+  `20261214-022354-Oock7t`): the `.responses` leak fix (7a62f7801c9) and the scan_guid_values
+  function-local `static mut` class fix (59371ff9de2). FIRST STEP on resume:
+  `./vibeos-cli land-status --tip b045b0d9ade`, then send this doc commit.
 - **Incident, 2026-12-13/14:** `test_reject_spend_counts` (fake backend) wrote into the REAL
-  `.responses` because only the env var was set and six modules bind
-  `RUSTCONV_RESPONSES_DIR` at import. Its fake body overwrote the paid msdmo cache entry for
-  `impl_from_IEnumDMO`. Fixed in the test (7a62f7801c9). Cache repaired locally: real body
-  restored, poisoned manifest entry removed, fakes (10 runs, 30 attempts, 2 rejects) and a
-  pre-repair backup in `~/vibeos-rust-staging/quarantine-fake-dmoreg-20261214/`. Other
-  worktrees that ran check-tooling with 63af6bf92b6..f01abb7a827 may carry the same poison
-  in their own `.responses`. OWED: a tool guard, so that a test whose env points elsewhere
-  cannot write the repo bank (config could re-read the env, or the sink could assert).
+  `.responses`: only the env var was set, and six modules bind `RUSTCONV_RESPONSES_DIR` at
+  import. Its fake body overwrote the paid msdmo cache entry for `impl_from_IEnumDMO`.
+  - Mine is repaired: real body restored, poisoned manifest entry removed, fakes (10 runs,
+    30 attempts, 2 rejects) and a pre-repair backup in
+    `~/vibeos-rust-staging/quarantine-fake-dmoreg-20261214/`.
+  - Elsewhere: fake run dirs in integration (the integrator quarantines its own),
+    rustconv-speedrun, winedlls11 and shimgvw. shimgvw also has a poisoned
+    `msdmo__dmoreg__*` with no real body behind it. Those lanes clean their own trees.
+  - Staging copies (conformance, iedlls, fleet9, smp) were scanned: clean.
+- **Owed, FIRST on Friday** (control-plane asked): make the fix structural. The fake backend
+  stamps its runs (model "fake"); the response cache refuses to serve or store a stamped body;
+  bank-audit flags one. A future leak then cannot be served as bought.
+- **Owed: test race.** `tools/test_gen_suites.py:377` makes a TemporaryDirectory under
+  `REPO/.cache`. A concurrent `tools/codegen vendored` inventory walk then fails on the vanished
+  dir (`test_vendored`, flaked once at b045b0d9ade, passes 61/61 alone). Fix: the inventory
+  skips or tolerates vanished `.cache` entries, or the test uses tmp_path.
 - **Still owed:**
   - 11 d3dx9 dropped-print rows: `goto` arms, count mismatches, refusals.
   - 36 `?` drift rows.
   - crate-repair glob-mask guard.
   - `port resolve` slowness.
   - difftest/modrun suites for the five DX modules.
-- **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged) is removable.
+- **Worktree `vibeos-upstream-sync`** (branch `upstream-sync-2`, fully merged): removed at park.
 
 ## RESUME HERE (2026-12-13; branch `upstream-sync-msxml3`, worktree `vibeos-d3dx9`)
 
