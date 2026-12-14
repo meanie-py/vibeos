@@ -1378,8 +1378,9 @@ unsafe extern "C" fn DirList(
     let mut u64Temp: ULARGE_INTEGER = core::mem::zeroed();
     let mut wfsdStreamInfo: WIN32_FIND_STREAM_DATA = core::mem::zeroed();
     let mut ptrCurNode: *mut PDIRFINDSTREAMNODE = core::ptr::null_mut();
+    // WINAPI in the C (`extern "system"`): `extern "C"` left ESP off by the callee's pop on i386.
     static mut pFindFirstStreamW: Option<
-        unsafe extern "C" fn(
+        unsafe extern "system" fn(
             LPCWSTR,
             STREAM_INFO_LEVELS,
             LPVOID,
@@ -1387,7 +1388,7 @@ unsafe extern "C" fn DirList(
         ) -> HANDLE,
     > = None;
     static mut pFindNextStreamW: Option<
-        unsafe extern "C" fn(HANDLE, LPVOID) -> BOOL,
+        unsafe extern "system" fn(HANDLE, LPVOID) -> BOOL,
     > = None;
 
     /* Initialize variables */
@@ -1452,7 +1453,7 @@ unsafe extern "C" fn DirList(
                         pFindFirstStreamW = core::mem::transmute::<
                             PVOID,
                             Option<
-                                unsafe extern "C" fn(
+                                unsafe extern "system" fn(
                                     LPCWSTR,
                                     STREAM_INFO_LEVELS,
                                     LPVOID,
@@ -1470,7 +1471,7 @@ unsafe extern "C" fn DirList(
                         pFindNextStreamW = core::mem::transmute::<
                             PVOID,
                             Option<
-                                unsafe extern "C" fn(
+                                unsafe extern "system" fn(
                                     HANDLE,
                                     LPVOID,
                                 ) -> BOOL,

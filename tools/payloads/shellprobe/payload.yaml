@@ -13,8 +13,15 @@ binaries:
   - src: tools/payloads/shellprobe/shellprobe-{arch}.exe
     root: image
     dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/shellprobe.exe
+  # The same probe as an x86 program, which the native copy starts after its own run: under
+  # WoW64 (amd64, and FEX on arm64) it runs dxdiag and the Date/Time applet as 32-bit. Outside
+  # Startup because explorer runs Startup items one at a time.
+  - src: tools/payloads/shellprobe/shellprobe-{arch}.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/shellprobe32.exe
 
 test:
   launch_marker: "[SHELLPROBE] done"
   pass_marker: "[SHELLPROBE] done"
-  launch_drain_secs: 600
+  launch_drain_secs: 900
