@@ -768,9 +768,15 @@ child open until the parent has collected rung 7.
 >    all). Windows ships its .nls in SysWOW64 too, so staging them is the faithful fix (the
 >    redirect has no .nls exemption on Windows). Do it in the closure/staging, derived from
 >    the manifest like the system32 twins, then check the ERR line is gone in appstorm32.
-> 2. **cmd: no window** under appstorm32 (32-bit cmd.exe starts, exit 0, 0 windows).
-> 3. **drwtsn32: no window.**
-> 4. **c0000005** msconfig, dxdiag, iexplore: after rpi-bringup's cconv batch lands.
+> 2. **In-proc COM servers in syswow64.** 32-bit mshtml/cscript/wscript load jscript,
+>    vbscript, scrrun, wshom by CLSID, which neither the import walk nor
+>    `--library-literals` sees. jscript was staged only by accident (the C mshtml's
+>    `TRACE("jscript.dll not available")` string) and dropped when mshtml went Rust
+>    (`246b8007356`, gate 378); the other three never were. Derive InprocServer32 modules from
+>    the registry INFs, like the Drivers32 derivation in `payload_closure.rs`.
+> 3. **cmd: no window** under appstorm32 (32-bit cmd.exe starts, exit 0, 0 windows).
+> 4. **drwtsn32: no window.**
+> 5. **c0000005** msconfig, dxdiag, iexplore: after rpi-bringup's cconv batch lands.
 >
 > The MM teardown pool corruption (roadmap) is smp-bringup's. After landing, remove the
 > vibeos-fusion-stdcall worktree once fusion lands with conformance's winedlls7.
