@@ -2527,6 +2527,11 @@ dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_generic.cpp -> R
 dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_generic_enumerator.cpp -> RecycleBinGenericEnum.rs
 dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_v5.cpp -> RecycleBin5.rs + recyclebin_v5_free.rs
 dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_v5_enumerator.cpp -> RecycleBin5Enum.rs + RecycleBin5File.rs
+dll/win32/shimgvw/CMakeLists.txt	1	# anime.c # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/anime.rs)
+dll/win32/shimgvw/CMakeLists.txt	1	# comsup.c # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/comsup.rs)
+dll/win32/shimgvw/CMakeLists.txt	1	# loader.cpp # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/loader.rs)
+dll/win32/shimgvw/CMakeLists.txt	1	# shimgvw.c # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/shimgvw.rs)
+dll/win32/shimgvw/CMakeLists.txt	1	# util.c # replaced by Rust (sdk/lib/rust/shimgvw-rust/src/shimgvw/util.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# (our ordinal.c only had a guessed-prototype FIXME stub), and policy.cpp / querysrc.cpp
 dll/win32/shlwapi/CMakeLists.txt	1	# New upstream TUs taken with this merge: zonechk.c implements ZoneCheckUrlEx* for real
 dll/win32/shlwapi/CMakeLists.txt	1	# appcompat.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/appcompat.rs)
