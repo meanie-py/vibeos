@@ -1818,6 +1818,7 @@ pub const HIGH_SURROGATE_START: u32 = 55296;
 pub const HIGH_SURROGATE_END: u32 = 56319;
 pub const LOW_SURROGATE_START: u32 = 56320;
 pub const LOW_SURROGATE_END: u32 = 57343;
+pub const MB_HELP: u32 = 16384;
 pub const _RICHEDIT_VER: u32 = 768;
 pub const cchTextLimitDefault: u32 = 32767;
 pub const RICHEDIT_CLASS20A: &[u8; 12] = b"RichEdit20A\0";
@@ -2386,6 +2387,7 @@ pub const FOF_NORECURSION: u32 = 4096;
 pub const FOF_NO_CONNECTED_ELEMENTS: u32 = 8192;
 pub const FOF_WANTNUKEWARNING: u32 = 16384;
 pub const FOF_NORECURSEREPARSE: u32 = 32768;
+pub const FOF_NO_UI: u32 = 1556;
 pub const PO_DELETE: u32 = 19;
 pub const PO_RENAME: u32 = 20;
 pub const PO_PORTCHANGE: u32 = 32;
@@ -5853,6 +5855,8 @@ pub const INTERNET_CUSTOMDIAL_SAFE_FOR_UNATTENDED: u32 = 1;
 pub const INTERNET_CUSTOMDIAL_WILL_SUPPLY_STATE: u32 = 2;
 pub const INTERNET_CUSTOMDIAL_CAN_HANGUP: u32 = 4;
 pub const INTERNET_DIALSTATE_DISCONNECTED: u32 = 1;
+pub const PROXY_AUTO_DETECT_TYPE_DHCP: u32 = 1;
+pub const PROXY_AUTO_DETECT_TYPE_DNS_A: u32 = 2;
 pub const RAPPS_NAME: &[u16; 6] = &[0x0052, 0x0041, 0x0070, 0x0070, 0x0073, 0x0000]; // L"RApps"
 pub const RAPPS_DATABASE_SUBDIR: &[u16; 6] = &[0x0061, 0x0070, 0x0070, 0x0064, 0x0062, 0x0000]; // L"appdb"
 pub const APPLICATION_DATABASE_URL: &[u16; 39] = &[0x0068, 0x0074, 0x0074, 0x0070, 0x0073, 0x003A, 0x002F, 0x002F, 0x0072, 0x0061, 0x0070, 0x0070, 0x0073, 0x002E, 0x0072, 0x0065, 0x0061, 0x0063, 0x0074, 0x006F, 0x0073, 0x002E, 0x006F, 0x0072, 0x0067, 0x002F, 0x0072, 0x0061, 0x0070, 0x0070, 0x006D, 0x0067, 0x0072, 0x0032, 0x002E, 0x0063, 0x0061, 0x0062, 0x0000]; // L"https://rapps.reactos.org/rappmgr2.cab"
@@ -6629,6 +6633,9 @@ pub const ZLIB_FILEFUNC_MODE_WRITE: u32 = 2;
 pub const ZLIB_FILEFUNC_MODE_READWRITEFILTER: u32 = 3;
 pub const ZLIB_FILEFUNC_MODE_EXISTING: u32 = 4;
 pub const ZLIB_FILEFUNC_MODE_CREATE: u32 = 8;
+pub const CALG_SHA_256: u32 = 32780;
+pub const CERT_STORE_ADD_ALWAYS: u32 = 4;
+pub const CERT_NAME_RDN_TYPE: u32 = 2;
 pub const Z_BZIP2ED: u32 = 12;
 pub const UNZ_OK: u32 = 0;
 pub const UNZ_END_OF_LIST_OF_FILE: i32 = -100;
@@ -12233,6 +12240,9 @@ pub type CURRENCYFMT = CURRENCYFMTW;
 pub type LPCURRENCYFMT = LPCURRENCYFMTW;
 pub type NUMBERFMT = NUMBERFMTW;
 pub type LPNUMBERFMT = LPNUMBERFMTW;
+unsafe extern "system" {
+    pub fn MessageBoxIndirectA(lpmbp: *const MSGBOXPARAMSA) -> ::core::ffi::c_int;
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _COORD {
@@ -13459,19 +13469,6 @@ pub struct ISequentialStream {
 }
 pub type LPSTREAM = *mut IStream;
 pub type STATSTG = tagSTATSTG;
-pub type RPCOLEDATAREP = ULONG;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagRPCOLEMESSAGE {
-    pub reserved1: *mut ::core::ffi::c_void,
-    pub dataRepresentation: RPCOLEDATAREP,
-    pub Buffer: *mut ::core::ffi::c_void,
-    pub cbBuffer: ULONG,
-    pub iMethod: ULONG,
-    pub reserved2: [*mut ::core::ffi::c_void; 5usize],
-    pub rpcFlags: ULONG,
-}
-pub type RPCOLEMESSAGE = tagRPCOLEMESSAGE;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IRpcChannelBuffer {
@@ -15030,235 +15027,11 @@ pub struct tagVARIANT__bindgen_ty_1___tagVARIANT__bindgen_ty_1___tagBRECORD {
     pub pRecInfo: *mut IRecordInfo,
 }
 pub type VARIANTARG = VARIANT;
-pub type DISPID = LONG;
-pub type HREFTYPE = DWORD;
-pub type MEMBERID = DISPID;
-pub const tagTYPEKIND_TKIND_ENUM: tagTYPEKIND = 0;
-pub const tagTYPEKIND_TKIND_RECORD: tagTYPEKIND = 1;
-pub const tagTYPEKIND_TKIND_MODULE: tagTYPEKIND = 2;
-pub const tagTYPEKIND_TKIND_INTERFACE: tagTYPEKIND = 3;
-pub const tagTYPEKIND_TKIND_DISPATCH: tagTYPEKIND = 4;
-pub const tagTYPEKIND_TKIND_COCLASS: tagTYPEKIND = 5;
-pub const tagTYPEKIND_TKIND_ALIAS: tagTYPEKIND = 6;
-pub const tagTYPEKIND_TKIND_UNION: tagTYPEKIND = 7;
-pub const tagTYPEKIND_TKIND_MAX: tagTYPEKIND = 8;
-pub type tagTYPEKIND = ::core::ffi::c_uint;
-pub use self::tagTYPEKIND as TYPEKIND;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagTYPEDESC {
-    pub __bindgen_anon_1: tagTYPEDESC__bindgen_ty_1,
-    pub vt: VARTYPE,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub union tagTYPEDESC__bindgen_ty_1 {
-    pub lptdesc: *mut tagTYPEDESC,
-    pub lpadesc: *mut tagARRAYDESC,
-    pub hreftype: HREFTYPE,
-}
-pub type TYPEDESC = tagTYPEDESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagARRAYDESC {
-    pub tdescElem: TYPEDESC,
-    pub cDims: USHORT,
-    pub rgbounds: [SAFEARRAYBOUND; 1usize],
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagPARAMDESCEX {
-    pub cBytes: ULONG,
-    pub varDefaultValue: VARIANTARG,
-}
-pub type LPPARAMDESCEX = *mut tagPARAMDESCEX;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagPARAMDESC {
-    pub pparamdescex: LPPARAMDESCEX,
-    pub wParamFlags: USHORT,
-}
-pub type PARAMDESC = tagPARAMDESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagIDLDESC {
-    pub dwReserved: ULONG_PTR,
-    pub wIDLFlags: USHORT,
-}
-pub type IDLDESC = tagIDLDESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagELEMDESC {
-    pub tdesc: TYPEDESC,
-    pub __bindgen_anon_1: tagELEMDESC__bindgen_ty_1,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub union tagELEMDESC__bindgen_ty_1 {
-    pub idldesc: IDLDESC,
-    pub paramdesc: PARAMDESC,
-}
-pub type ELEMDESC = tagELEMDESC;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagTYPEATTR {
-    pub guid: GUID,
-    pub lcid: LCID,
-    pub dwReserved: DWORD,
-    pub memidConstructor: MEMBERID,
-    pub memidDestructor: MEMBERID,
-    pub lpstrSchema: LPOLESTR,
-    pub cbSizeInstance: ULONG,
-    pub typekind: TYPEKIND,
-    pub cFuncs: WORD,
-    pub cVars: WORD,
-    pub cImplTypes: WORD,
-    pub cbSizeVft: WORD,
-    pub cbAlignment: WORD,
-    pub wTypeFlags: WORD,
-    pub wMajorVerNum: WORD,
-    pub wMinorVerNum: WORD,
-    pub tdescAlias: TYPEDESC,
-    pub idldescType: IDLDESC,
-}
-pub type TYPEATTR = tagTYPEATTR;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagDISPPARAMS {
-    pub rgvarg: *mut VARIANTARG,
-    pub rgdispidNamedArgs: *mut DISPID,
-    pub cArgs: UINT,
-    pub cNamedArgs: UINT,
-}
-pub type DISPPARAMS = tagDISPPARAMS;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagEXCEPINFO {
-    pub wCode: WORD,
-    pub wReserved: WORD,
-    pub bstrSource: BSTR,
-    pub bstrDescription: BSTR,
-    pub bstrHelpFile: BSTR,
-    pub dwHelpContext: DWORD,
-    pub pvReserved: PVOID,
-    pub pfnDeferredFillIn: ::core::option::Option<unsafe extern "system" fn(arg1: *mut tagEXCEPINFO) -> HRESULT>,
-    pub scode: SCODE,
-}
-pub type EXCEPINFO = tagEXCEPINFO;
-pub const tagCALLCONV_CC_FASTCALL: tagCALLCONV = 0;
-pub const tagCALLCONV_CC_CDECL: tagCALLCONV = 1;
-pub const tagCALLCONV_CC_MSCPASCAL: tagCALLCONV = 2;
-pub const tagCALLCONV_CC_PASCAL: tagCALLCONV = 2;
-pub const tagCALLCONV_CC_MACPASCAL: tagCALLCONV = 3;
-pub const tagCALLCONV_CC_STDCALL: tagCALLCONV = 4;
-pub const tagCALLCONV_CC_FPFASTCALL: tagCALLCONV = 5;
-pub const tagCALLCONV_CC_SYSCALL: tagCALLCONV = 6;
-pub const tagCALLCONV_CC_MPWCDECL: tagCALLCONV = 7;
-pub const tagCALLCONV_CC_MPWPASCAL: tagCALLCONV = 8;
-pub const tagCALLCONV_CC_MAX: tagCALLCONV = 9;
-pub type tagCALLCONV = ::core::ffi::c_uint;
-pub use self::tagCALLCONV as CALLCONV;
-pub const tagFUNCKIND_FUNC_VIRTUAL: tagFUNCKIND = 0;
-pub const tagFUNCKIND_FUNC_PUREVIRTUAL: tagFUNCKIND = 1;
-pub const tagFUNCKIND_FUNC_NONVIRTUAL: tagFUNCKIND = 2;
-pub const tagFUNCKIND_FUNC_STATIC: tagFUNCKIND = 3;
-pub const tagFUNCKIND_FUNC_DISPATCH: tagFUNCKIND = 4;
-pub type tagFUNCKIND = ::core::ffi::c_uint;
-pub use self::tagFUNCKIND as FUNCKIND;
-pub const tagINVOKEKIND_INVOKE_FUNC: tagINVOKEKIND = 1;
-pub const tagINVOKEKIND_INVOKE_PROPERTYGET: tagINVOKEKIND = 2;
-pub const tagINVOKEKIND_INVOKE_PROPERTYPUT: tagINVOKEKIND = 4;
-pub const tagINVOKEKIND_INVOKE_PROPERTYPUTREF: tagINVOKEKIND = 8;
-pub type tagINVOKEKIND = ::core::ffi::c_uint;
-pub use self::tagINVOKEKIND as INVOKEKIND;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagFUNCDESC {
-    pub memid: MEMBERID,
-    pub lprgscode: *mut SCODE,
-    pub lprgelemdescParam: *mut ELEMDESC,
-    pub funckind: FUNCKIND,
-    pub invkind: INVOKEKIND,
-    pub callconv: CALLCONV,
-    pub cParams: SHORT,
-    pub cParamsOpt: SHORT,
-    pub oVft: SHORT,
-    pub cScodes: SHORT,
-    pub elemdescFunc: ELEMDESC,
-    pub wFuncFlags: WORD,
-}
-pub type FUNCDESC = tagFUNCDESC;
-pub const tagVARKIND_VAR_PERINSTANCE: tagVARKIND = 0;
-pub const tagVARKIND_VAR_STATIC: tagVARKIND = 1;
-pub const tagVARKIND_VAR_CONST: tagVARKIND = 2;
-pub const tagVARKIND_VAR_DISPATCH: tagVARKIND = 3;
-pub type tagVARKIND = ::core::ffi::c_uint;
-pub use self::tagVARKIND as VARKIND;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagVARDESC {
-    pub memid: MEMBERID,
-    pub lpstrSchema: LPOLESTR,
-    pub __bindgen_anon_1: tagVARDESC__bindgen_ty_1,
-    pub elemdescVar: ELEMDESC,
-    pub wVarFlags: WORD,
-    pub varkind: VARKIND,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub union tagVARDESC__bindgen_ty_1 {
-    pub oInst: ULONG,
-    pub lpvarValue: *mut VARIANT,
-}
-pub type VARDESC = tagVARDESC;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDispatch {
     pub lpVtbl: *mut IDispatchVtbl,
 }
-pub const tagDESCKIND_DESCKIND_NONE: tagDESCKIND = 0;
-pub const tagDESCKIND_DESCKIND_FUNCDESC: tagDESCKIND = 1;
-pub const tagDESCKIND_DESCKIND_VARDESC: tagDESCKIND = 2;
-pub const tagDESCKIND_DESCKIND_TYPECOMP: tagDESCKIND = 3;
-pub const tagDESCKIND_DESCKIND_IMPLICITAPPOBJ: tagDESCKIND = 4;
-pub const tagDESCKIND_DESCKIND_MAX: tagDESCKIND = 5;
-pub type tagDESCKIND = ::core::ffi::c_uint;
-pub use self::tagDESCKIND as DESCKIND;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union tagBINDPTR {
-    pub lpfuncdesc: *mut FUNCDESC,
-    pub lpvardesc: *mut VARDESC,
-    pub lptcomp: *mut ITypeComp,
-}
-pub type BINDPTR = tagBINDPTR;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ITypeComp {
-    pub lpVtbl: *mut ITypeCompVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ITypeInfo {
-    pub lpVtbl: *mut ITypeInfoVtbl,
-}
-pub const tagSYSKIND_SYS_WIN16: tagSYSKIND = 0;
-pub const tagSYSKIND_SYS_WIN32: tagSYSKIND = 1;
-pub const tagSYSKIND_SYS_MAC: tagSYSKIND = 2;
-pub const tagSYSKIND_SYS_WIN64: tagSYSKIND = 3;
-pub type tagSYSKIND = ::core::ffi::c_uint;
-pub use self::tagSYSKIND as SYSKIND;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagTLIBATTR {
-    pub guid: GUID,
-    pub lcid: LCID,
-    pub syskind: SYSKIND,
-    pub wMajorVerNum: WORD,
-    pub wMinorVerNum: WORD,
-    pub wLibFlags: WORD,
-}
-pub type TLIBATTR = tagTLIBATTR;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ITypeLib {
@@ -15268,11 +15041,6 @@ pub struct ITypeLib {
 #[derive(Debug, Copy, Clone)]
 pub struct IRecordInfo {
     pub lpVtbl: *mut IRecordInfoVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IErrorLog {
-    pub lpVtbl: *mut IErrorLogVtbl,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -18141,33 +17909,10 @@ unsafe extern "system" {
         arg4: *mut BOOL,
     ) -> HRESULT;
 }
-pub type LPCONNECTIONPOINT = *mut IConnectionPoint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IConnectionPoint {
     pub lpVtbl: *mut IConnectionPointVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IConnectionPointContainer {
-    pub lpVtbl: *mut IConnectionPointContainerVtbl,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct tagCONNECTDATA {
-    pub pUnk: *mut IUnknown,
-    pub dwCookie: DWORD,
-}
-pub type LPCONNECTDATA = *mut tagCONNECTDATA;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IEnumConnections {
-    pub lpVtbl: *mut IEnumConnectionsVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IEnumConnectionPoints {
-    pub lpVtbl: *mut IEnumConnectionPointsVtbl,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -18407,16 +18152,6 @@ pub const GETPROPERTYSTOREFLAGS_GPS_BESTEFFORT: GETPROPERTYSTOREFLAGS = 64;
 pub const GETPROPERTYSTOREFLAGS_GPS_NO_OPLOCK: GETPROPERTYSTOREFLAGS = 128;
 pub const GETPROPERTYSTOREFLAGS_GPS_MASK_VALID: GETPROPERTYSTOREFLAGS = 255;
 pub type GETPROPERTYSTOREFLAGS = ::core::ffi::c_uint;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IObjectWithPropertyKey {
-    pub lpVtbl: *mut IObjectWithPropertyKeyVtbl,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IPropertyChange {
-    pub lpVtbl: *mut IPropertyChangeVtbl,
-}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IPropertyChangeArray {
@@ -20189,6 +19924,25 @@ unsafe extern "C" {
 pub struct IApplicationAssociationRegistration {
     pub lpVtbl: *mut IApplicationAssociationRegistrationVtbl,
 }
+unsafe extern "C" {
+    pub static IID_IApplicationDestinations: GUID;
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IApplicationDestinations {
+    pub lpVtbl: *mut IApplicationDestinationsVtbl,
+}
+pub const APPDOCLISTTYPE_ADLT_RECENT: APPDOCLISTTYPE = 0;
+pub const APPDOCLISTTYPE_ADLT_FREQUENT: APPDOCLISTTYPE = 1;
+pub type APPDOCLISTTYPE = ::core::ffi::c_uint;
+unsafe extern "C" {
+    pub static IID_IApplicationDocumentLists: GUID;
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IApplicationDocumentLists {
+    pub lpVtbl: *mut IApplicationDocumentListsVtbl,
+}
 pub const KNOWNDESTCATEGORY_KDC_FREQUENT: KNOWNDESTCATEGORY = 1;
 pub const KNOWNDESTCATEGORY_KDC_RECENT: KNOWNDESTCATEGORY = 2;
 pub type KNOWNDESTCATEGORY = ::core::ffi::c_uint;
@@ -20794,6 +20548,31 @@ unsafe extern "system" {
         arg4: DWORD,
         arg5: LPCWSTR,
         arg6: LPWSTR,
+    ) -> HRESULT;
+}
+unsafe extern "system" {
+    pub fn SHGetKnownFolderIDList(
+        rfid: *const KNOWNFOLDERID,
+        dwFlags: DWORD,
+        hToken: HANDLE,
+        ppidl: *mut PIDLIST_ABSOLUTE,
+    ) -> HRESULT;
+}
+unsafe extern "system" {
+    pub fn SHGetKnownFolderPath(
+        rfid: *const KNOWNFOLDERID,
+        dwFlags: DWORD,
+        hToken: HANDLE,
+        ppszPath: *mut PWSTR,
+    ) -> HRESULT;
+}
+unsafe extern "system" {
+    pub fn SHGetKnownFolderItem(
+        rfid: *const KNOWNFOLDERID,
+        flags: KNOWN_FOLDER_FLAG,
+        hToken: HANDLE,
+        riid: *const IID,
+        ppv: *mut LPVOID,
     ) -> HRESULT;
 }
 unsafe extern "system" {
@@ -28084,18 +27863,10 @@ pub struct SETTINGS_INFO {
     pub szSourceURL: [WCHAR; 2084usize],
 }
 pub type PSETTINGS_INFO = *mut SETTINGS_INFO;
-unsafe extern "C" {
-    pub static mut SettingsInfo: SETTINGS_INFO;
-}
-unsafe extern "C" {
-    pub static mut szWindowClass: LPCWSTR;
-}
-unsafe extern "C" {
-    pub static mut hMainWnd: HWND;
-}
-unsafe extern "C" {
-    pub static mut hInst: HINSTANCE;
-}
+pub use crate::rapps::cpp_classes::SettingsInfo;
+pub use crate::rapps::winmain_cpp_h::szWindowClass;
+pub use crate::rapps::winmain_cpp_h::hMainWnd;
+pub use crate::rapps::winmain_cpp_h::hInst;
 pub type DEVPROPTYPE = ULONG;
 pub type DEVPROPGUID = GUID;
 pub type DEVPROPID = ULONG;
@@ -31261,9 +31032,7 @@ pub struct CLocalPtr<T> {
 }
 pub use crate::rapps::cpp_classes::CScopedMutex; // port cppapp owns it
 pub use crate::rapps::cpp_classes::CConfigParser; // port cppapp owns it
-unsafe extern "C" {
-    pub static mut g_Busy: LONG;
-}
+pub use crate::rapps::winmain_cpp_h::g_Busy;
 unsafe extern "C" {
     pub static mut g_PendingInstalledViewRefresh: bool;
 }
@@ -33634,9 +33403,7 @@ pub struct Gdiplus_Image {
     pub nativeImage: *mut Gdiplus_GpImage,
     pub lastStatus: Gdiplus_Status,
 }
-unsafe extern "C" {
-    pub static mut g_hDefaultPackageIcon: HICON;
-}
+pub use crate::rapps::appview_cpp_h::g_hDefaultPackageIcon;
 pub const SCRNSHOT_STATUS_SCRNSHOT_PREV_EMPTY: SCRNSHOT_STATUS = 0;
 pub const SCRNSHOT_STATUS_SCRNSHOT_PREV_LOADING: SCRNSHOT_STATUS = 1;
 pub const SCRNSHOT_STATUS_SCRNSHOT_PREV_IMAGE: SCRNSHOT_STATUS = 2;
@@ -34821,6 +34588,342 @@ unsafe extern "C" {
         p_filefunc32: *const zlib_filefunc_def,
     );
 }
+pub type ALG_ID = ::core::ffi::c_uint;
+pub type HCRYPTPROV = ULONG_PTR;
+pub type HCRYPTPROV_LEGACY = ULONG_PTR;
+pub type HCERTSTORE = *mut ::core::ffi::c_void;
+pub type HCRYPTMSG = *mut ::core::ffi::c_void;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPTOAPI_BLOB {
+    pub cbData: DWORD,
+    pub pbData: *mut BYTE,
+}
+pub type CRYPT_INTEGER_BLOB = _CRYPTOAPI_BLOB;
+pub type CRYPT_OBJID_BLOB = _CRYPTOAPI_BLOB;
+pub type CERT_NAME_BLOB = _CRYPTOAPI_BLOB;
+pub type CRYPT_DATA_BLOB = _CRYPTOAPI_BLOB;
+pub type PCRYPT_DATA_BLOB = *mut _CRYPTOAPI_BLOB;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_ALGORITHM_IDENTIFIER {
+    pub pszObjId: LPSTR,
+    pub Parameters: CRYPT_OBJID_BLOB,
+}
+pub type CRYPT_ALGORITHM_IDENTIFIER = _CRYPT_ALGORITHM_IDENTIFIER;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_BIT_BLOB {
+    pub cbData: DWORD,
+    pub pbData: *mut BYTE,
+    pub cUnusedBits: DWORD,
+}
+pub type CRYPT_BIT_BLOB = _CRYPT_BIT_BLOB;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_PUBLIC_KEY_INFO {
+    pub Algorithm: CRYPT_ALGORITHM_IDENTIFIER,
+    pub PublicKey: CRYPT_BIT_BLOB,
+}
+pub type CERT_PUBLIC_KEY_INFO = _CERT_PUBLIC_KEY_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_EXTENSION {
+    pub pszObjId: LPSTR,
+    pub fCritical: BOOL,
+    pub Value: CRYPT_OBJID_BLOB,
+}
+pub type PCERT_EXTENSION = *mut _CERT_EXTENSION;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_INFO {
+    pub dwVersion: DWORD,
+    pub SerialNumber: CRYPT_INTEGER_BLOB,
+    pub SignatureAlgorithm: CRYPT_ALGORITHM_IDENTIFIER,
+    pub Issuer: CERT_NAME_BLOB,
+    pub NotBefore: FILETIME,
+    pub NotAfter: FILETIME,
+    pub Subject: CERT_NAME_BLOB,
+    pub SubjectPublicKeyInfo: CERT_PUBLIC_KEY_INFO,
+    pub IssuerUniqueId: CRYPT_BIT_BLOB,
+    pub SubjectUniqueId: CRYPT_BIT_BLOB,
+    pub cExtension: DWORD,
+    pub rgExtension: PCERT_EXTENSION,
+}
+pub type PCERT_INFO = *mut _CERT_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_CONTEXT {
+    pub dwCertEncodingType: DWORD,
+    pub pbCertEncoded: *mut BYTE,
+    pub cbCertEncoded: DWORD,
+    pub pCertInfo: PCERT_INFO,
+    pub hCertStore: HCERTSTORE,
+}
+pub type CERT_CONTEXT = _CERT_CONTEXT;
+pub type PCERT_CONTEXT = *mut _CERT_CONTEXT;
+pub type PCCERT_CONTEXT = *const CERT_CONTEXT;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRL_ENTRY {
+    pub SerialNumber: CRYPT_INTEGER_BLOB,
+    pub RevocationDate: FILETIME,
+    pub cExtension: DWORD,
+    pub rgExtension: PCERT_EXTENSION,
+}
+pub type PCRL_ENTRY = *mut _CRL_ENTRY;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRL_INFO {
+    pub dwVersion: DWORD,
+    pub SignatureAlgorithm: CRYPT_ALGORITHM_IDENTIFIER,
+    pub Issuer: CERT_NAME_BLOB,
+    pub ThisUpdate: FILETIME,
+    pub NextUpdate: FILETIME,
+    pub cCRLEntry: DWORD,
+    pub rgCRLEntry: PCRL_ENTRY,
+    pub cExtension: DWORD,
+    pub rgExtension: PCERT_EXTENSION,
+}
+pub type PCRL_INFO = *mut _CRL_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_ATTRIBUTE {
+    pub pszObjId: LPSTR,
+    pub cValue: DWORD,
+    pub rgValue: PCRYPT_DATA_BLOB,
+}
+pub type PCRYPT_ATTRIBUTE = *mut _CRYPT_ATTRIBUTE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_ATTRIBUTES {
+    pub cAttr: DWORD,
+    pub rgAttr: PCRYPT_ATTRIBUTE,
+}
+pub type CRYPT_ATTRIBUTES = _CRYPT_ATTRIBUTES;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRL_CONTEXT {
+    pub dwCertEncodingType: DWORD,
+    pub pbCrlEncoded: *mut BYTE,
+    pub cbCrlEncoded: DWORD,
+    pub pCrlInfo: PCRL_INFO,
+    pub hCertStore: HCERTSTORE,
+}
+pub type CRL_CONTEXT = _CRL_CONTEXT;
+pub type PCCRL_CONTEXT = *const CRL_CONTEXT;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CTL_USAGE {
+    pub cUsageIdentifier: DWORD,
+    pub rgpszUsageIdentifier: *mut LPSTR,
+}
+pub type CTL_USAGE = _CTL_USAGE;
+pub type CERT_ENHKEY_USAGE = _CTL_USAGE;
+pub type PCERT_ENHKEY_USAGE = *mut _CTL_USAGE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CTL_ENTRY {
+    pub SubjectIdentifier: CRYPT_DATA_BLOB,
+    pub cAttribute: DWORD,
+    pub rgAttribute: PCRYPT_ATTRIBUTE,
+}
+pub type PCTL_ENTRY = *mut _CTL_ENTRY;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CTL_INFO {
+    pub dwVersion: DWORD,
+    pub SubjectUsage: CTL_USAGE,
+    pub ListIdentifier: CRYPT_DATA_BLOB,
+    pub SequenceNumber: CRYPT_INTEGER_BLOB,
+    pub ThisUpdate: FILETIME,
+    pub NextUpdate: FILETIME,
+    pub SubjectAlgorithm: CRYPT_ALGORITHM_IDENTIFIER,
+    pub cCTLEntry: DWORD,
+    pub rgCTLEntry: PCTL_ENTRY,
+    pub cExtension: DWORD,
+    pub rgExtension: PCERT_EXTENSION,
+}
+pub type PCTL_INFO = *mut _CTL_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CTL_CONTEXT {
+    pub dwMsgAndCertEncodingType: DWORD,
+    pub pbCtlEncoded: *mut BYTE,
+    pub cbCtlEncoded: DWORD,
+    pub pCtlInfo: PCTL_INFO,
+    pub hCertStore: HCERTSTORE,
+    pub hCryptMsg: HCRYPTMSG,
+    pub pbCtlContext: *mut BYTE,
+    pub cbCtlContext: DWORD,
+}
+pub type CTL_CONTEXT = _CTL_CONTEXT;
+pub type PCCTL_CONTEXT = *const CTL_CONTEXT;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CMSG_SIGNER_INFO {
+    pub dwVersion: DWORD,
+    pub Issuer: CERT_NAME_BLOB,
+    pub SerialNumber: CRYPT_INTEGER_BLOB,
+    pub HashAlgorithm: CRYPT_ALGORITHM_IDENTIFIER,
+    pub HashEncryptionAlgorithm: CRYPT_ALGORITHM_IDENTIFIER,
+    pub EncryptedHash: CRYPT_DATA_BLOB,
+    pub AuthAttrs: CRYPT_ATTRIBUTES,
+    pub UnauthAttrs: CRYPT_ATTRIBUTES,
+}
+pub type CMSG_SIGNER_INFO = _CMSG_SIGNER_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_REVOCATION_CRL_INFO {
+    pub cbSize: DWORD,
+    pub pBaseCrlContext: PCCRL_CONTEXT,
+    pub pDeltaCrlContext: PCCRL_CONTEXT,
+    pub pCrlEntry: PCRL_ENTRY,
+    pub fDeltaCrlEntry: BOOL,
+}
+pub type PCERT_REVOCATION_CRL_INFO = *mut _CERT_REVOCATION_CRL_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_REVOCATION_INFO {
+    pub cbSize: DWORD,
+    pub dwRevocationResult: DWORD,
+    pub pszRevocationOid: LPCSTR,
+    pub pvOidSpecificInfo: LPVOID,
+    pub fHasFreshnessTime: BOOL,
+    pub dwFreshnessTime: DWORD,
+    pub pCrlInfo: PCERT_REVOCATION_CRL_INFO,
+}
+pub type PCERT_REVOCATION_INFO = *mut _CERT_REVOCATION_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_TRUST_LIST_INFO {
+    pub cbSize: DWORD,
+    pub pCtlEntry: PCTL_ENTRY,
+    pub pCtlContext: PCCTL_CONTEXT,
+}
+pub type PCERT_TRUST_LIST_INFO = *mut _CERT_TRUST_LIST_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_TRUST_STATUS {
+    pub dwErrorStatus: DWORD,
+    pub dwInfoStatus: DWORD,
+}
+pub type CERT_TRUST_STATUS = _CERT_TRUST_STATUS;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_CHAIN_ELEMENT {
+    pub cbSize: DWORD,
+    pub pCertContext: PCCERT_CONTEXT,
+    pub TrustStatus: CERT_TRUST_STATUS,
+    pub pRevocationInfo: PCERT_REVOCATION_INFO,
+    pub pIssuanceUsage: PCERT_ENHKEY_USAGE,
+    pub pApplicationUsage: PCERT_ENHKEY_USAGE,
+    pub pwszExtendedErrorInfo: LPCWSTR,
+}
+pub type CERT_CHAIN_ELEMENT = _CERT_CHAIN_ELEMENT;
+pub type PCERT_CHAIN_ELEMENT = *mut _CERT_CHAIN_ELEMENT;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_SIMPLE_CHAIN {
+    pub cbSize: DWORD,
+    pub TrustStatus: CERT_TRUST_STATUS,
+    pub cElement: DWORD,
+    pub rgpElement: *mut PCERT_CHAIN_ELEMENT,
+    pub pTrustListInfo: PCERT_TRUST_LIST_INFO,
+    pub fHasRevocationFreshnessTime: BOOL,
+    pub dwRevocationFreshnessTime: DWORD,
+}
+pub type CERT_SIMPLE_CHAIN = _CERT_SIMPLE_CHAIN;
+pub type PCERT_SIMPLE_CHAIN = *mut _CERT_SIMPLE_CHAIN;
+pub type CERT_CHAIN_CONTEXT = _CERT_CHAIN_CONTEXT;
+pub type PCERT_CHAIN_CONTEXT = *mut _CERT_CHAIN_CONTEXT;
+pub type PCCERT_CHAIN_CONTEXT = *const CERT_CHAIN_CONTEXT;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_CHAIN_CONTEXT {
+    pub cbSize: DWORD,
+    pub TrustStatus: CERT_TRUST_STATUS,
+    pub cChain: DWORD,
+    pub rgpChain: *mut PCERT_SIMPLE_CHAIN,
+    pub cLowerQualityChainContext: DWORD,
+    pub rgpLowerQualityChainContext: *mut PCCERT_CHAIN_CONTEXT,
+    pub fHasRevocationFreshnessTime: BOOL,
+    pub dwRevocationFreshnessTime: DWORD,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_USAGE_MATCH {
+    pub dwType: DWORD,
+    pub Usage: CERT_ENHKEY_USAGE,
+}
+pub type PCERT_USAGE_MATCH = *mut _CERT_USAGE_MATCH;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_STRONG_SIGN_SERIALIZED_INFO {
+    pub dwFlags: DWORD,
+    pub pwszCNGSignHashAlgids: *mut WCHAR,
+    pub pwszCNGPubKeyMinBitLengths: *mut WCHAR,
+}
+pub type CERT_STRONG_SIGN_SERIALIZED_INFO = _CERT_STRONG_SIGN_SERIALIZED_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CERT_STRONG_SIGN_PARA {
+    pub cbSize: DWORD,
+    pub dwInfoChoice: DWORD,
+    pub __bindgen_anon_1: _CERT_STRONG_SIGN_PARA__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _CERT_STRONG_SIGN_PARA__bindgen_ty_1 {
+    pub pvInfo: *mut ::core::ffi::c_void,
+    pub pSerializedInfo: *mut CERT_STRONG_SIGN_SERIALIZED_INFO,
+    pub pszOID: *mut ::core::ffi::c_char,
+}
+pub type CERT_STRONG_SIGN_PARA = _CERT_STRONG_SIGN_PARA;
+unsafe extern "system" {
+    pub fn CertOpenStore(
+        lpszStoreProvider: LPCSTR,
+        dwEncodingType: DWORD,
+        hCryptProv: HCRYPTPROV_LEGACY,
+        dwFlags: DWORD,
+        pvPara: *const ::core::ffi::c_void,
+    ) -> HCERTSTORE;
+}
+unsafe extern "system" {
+    pub fn CertFreeCertificateChain(pChainContext: PCCERT_CHAIN_CONTEXT);
+}
+unsafe extern "system" {
+    pub fn CertCloseStore(hCertStore: HCERTSTORE, dwFlags: DWORD) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CertAddCertificateContextToStore(
+        hCertStore: HCERTSTORE,
+        pCertContext: PCCERT_CONTEXT,
+        dwAddDisposition: DWORD,
+        ppStoreContext: *mut PCCERT_CONTEXT,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CryptHashCertificate(
+        hCryptProv: HCRYPTPROV_LEGACY,
+        Algid: ALG_ID,
+        dwFlags: DWORD,
+        pbEncoded: *const BYTE,
+        cbEncoded: DWORD,
+        pbComputedHash: *mut BYTE,
+        pcbComputedHash: *mut DWORD,
+    ) -> BOOL;
+}
+unsafe extern "system" {
+    pub fn CertGetNameStringA(
+        pCertContext: PCCERT_CONTEXT,
+        dwType: DWORD,
+        dwFlags: DWORD,
+        pvTypePara: *mut ::core::ffi::c_void,
+        pszNameString: LPSTR,
+        cchNameString: DWORD,
+    ) -> DWORD;
+}
 unsafe extern "C" {
     pub fn fill_win32_filefunc(pzlib_filefunc_def: *mut zlib_filefunc_def);
 }
@@ -35079,253 +35182,377 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn unzSetOffset(file: unzFile, pos: uLong) -> ::core::ffi::c_int;
 }
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct WINTRUST_FILE_INFO_ {
+    pub cbStruct: DWORD,
+    pub pcwszFilePath: LPCWSTR,
+    pub hFile: HANDLE,
+    pub pgKnownSubject: *mut GUID,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct WINTRUST_CATALOG_INFO_ {
+    pub cbStruct: DWORD,
+    pub dwCatalogVersion: DWORD,
+    pub pcwszCatalogFilePath: LPCWSTR,
+    pub pcwszMemberTag: LPCWSTR,
+    pub pcwszMemberFilePath: LPCWSTR,
+    pub hMemberFile: HANDLE,
+    pub pbCalculatedFileHash: *mut BYTE,
+    pub cbCalculatedFileHash: DWORD,
+    pub pcCatalogContext: PCCTL_CONTEXT,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct WINTRUST_BLOB_INFO_ {
+    pub cbStruct: DWORD,
+    pub gSubject: GUID,
+    pub pcwszDisplayName: LPCWSTR,
+    pub cbMemObject: DWORD,
+    pub pbMemObject: *mut BYTE,
+    pub cbMemSignedMsg: DWORD,
+    pub pbMemSignedMsg: *mut BYTE,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct WINTRUST_SGNR_INFO_ {
+    pub cbStruct: DWORD,
+    pub pcwszDisplayName: LPCWSTR,
+    pub psSignerInfo: *mut CMSG_SIGNER_INFO,
+    pub chStores: DWORD,
+    pub pahStores: *mut HCERTSTORE,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct WINTRUST_CERT_INFO_ {
+    pub cbStruct: DWORD,
+    pub pcwszDisplayName: LPCWSTR,
+    pub psCertContext: *mut CERT_CONTEXT,
+    pub chStores: DWORD,
+    pub pahStores: *mut HCERTSTORE,
+    pub dwFlags: DWORD,
+    pub psftVerifyAsOf: *mut FILETIME,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _WINTRUST_DATA {
+    pub cbStruct: DWORD,
+    pub pPolicyCallbackData: LPVOID,
+    pub pSIPClientData: LPVOID,
+    pub dwUIChoice: DWORD,
+    pub fdwRevocationChecks: DWORD,
+    pub dwUnionChoice: DWORD,
+    pub __bindgen_anon_1: _WINTRUST_DATA__bindgen_ty_1,
+    pub dwStateAction: DWORD,
+    pub hWVTStateData: HANDLE,
+    pub pwszURLReference: *mut WCHAR,
+    pub dwProvFlags: DWORD,
+    pub dwUIContext: DWORD,
+    pub pSignatureSettings: *mut WINTRUST_SIGNATURE_SETTINGS_,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _WINTRUST_DATA__bindgen_ty_1 {
+    pub pFile: *mut WINTRUST_FILE_INFO_,
+    pub pCatalog: *mut WINTRUST_CATALOG_INFO_,
+    pub pBlob: *mut WINTRUST_BLOB_INFO_,
+    pub pSgnr: *mut WINTRUST_SGNR_INFO_,
+    pub pCert: *mut WINTRUST_CERT_INFO_,
+}
+pub type WINTRUST_DATA = _WINTRUST_DATA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct WINTRUST_SIGNATURE_SETTINGS_ {
+    pub cbStruct: DWORD,
+    pub dwIndex: DWORD,
+    pub dwFlags: DWORD,
+    pub cSecondarySigs: DWORD,
+    pub dwVerifiedSigIndex: DWORD,
+    pub pCryptoPolicy: *mut CERT_STRONG_SIGN_PARA,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_PROVUI_DATA {
+    pub cbStruct: DWORD,
+    pub dwFinalError: DWORD,
+    pub pYesButtonText: *mut WCHAR,
+    pub pNoButtonText: *mut WCHAR,
+    pub pMoreInfoButtonText: *mut WCHAR,
+    pub pAdvancedLinkText: *mut WCHAR,
+    pub pCopyActionText: *mut WCHAR,
+    pub pCopyActionTextNoTS: *mut WCHAR,
+    pub pCopyActionTextNotSigned: *mut WCHAR,
+}
+pub type CRYPT_PROVUI_DATA = _CRYPT_PROVUI_DATA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_PROVIDER_CERT {
+    pub cbStruct: DWORD,
+    pub pCert: PCCERT_CONTEXT,
+    pub fCommercial: BOOL,
+    pub fTrustedRoot: BOOL,
+    pub fSelfSigned: BOOL,
+    pub fTestCert: BOOL,
+    pub dwRevokedReason: DWORD,
+    pub dwConfidence: DWORD,
+    pub dwError: DWORD,
+    pub pTrustListContext: *mut CTL_CONTEXT,
+    pub fTrustListSignerCert: BOOL,
+    pub pCtlContext: PCCTL_CONTEXT,
+    pub dwCtlError: DWORD,
+    pub fIsCyclic: BOOL,
+    pub pChainElement: PCERT_CHAIN_ELEMENT,
+}
+pub type CRYPT_PROVIDER_CERT = _CRYPT_PROVIDER_CERT;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_PROVIDER_SGNR {
+    pub cbStruct: DWORD,
+    pub sftVerifyAsOf: FILETIME,
+    pub csCertChain: DWORD,
+    pub pasCertChain: *mut CRYPT_PROVIDER_CERT,
+    pub dwSignerType: DWORD,
+    pub psSigner: *mut CMSG_SIGNER_INFO,
+    pub dwError: DWORD,
+    pub csCounterSigners: DWORD,
+    pub pasCounterSigners: *mut _CRYPT_PROVIDER_SGNR,
+    pub pChainContext: PCCERT_CHAIN_CONTEXT,
+}
+pub type CRYPT_PROVIDER_SGNR = _CRYPT_PROVIDER_SGNR;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_PROVIDER_PRIVDATA {
+    pub cbStruct: DWORD,
+    pub gProviderID: GUID,
+    pub cbProvData: DWORD,
+    pub pvProvData: *mut ::core::ffi::c_void,
+}
+pub type CRYPT_PROVIDER_PRIVDATA = _CRYPT_PROVIDER_PRIVDATA;
+pub type PFN_CPD_MEM_ALLOC =
+    ::core::option::Option<unsafe extern "system" fn(cbSize: DWORD) -> *mut ::core::ffi::c_void>;
+pub type PFN_CPD_MEM_FREE =
+    ::core::option::Option<unsafe extern "system" fn(pvMem2Free: *mut ::core::ffi::c_void)>;
+pub type PFN_CPD_ADD_STORE = ::core::option::Option<
+    unsafe extern "system" fn(
+        pProvData: *mut _CRYPT_PROVIDER_DATA,
+        hStore2Add: HCERTSTORE,
+    ) -> BOOL,
+>;
+pub type PFN_CPD_ADD_SGNR = ::core::option::Option<
+    unsafe extern "system" fn(
+        pProvData: *mut _CRYPT_PROVIDER_DATA,
+        fCounterSigner: BOOL,
+        idxSigner: DWORD,
+        pSgnr2Add: *mut _CRYPT_PROVIDER_SGNR,
+    ) -> BOOL,
+>;
+pub type PFN_CPD_ADD_CERT = ::core::option::Option<
+    unsafe extern "system" fn(
+        pProvData: *mut _CRYPT_PROVIDER_DATA,
+        idxSigner: DWORD,
+        fCounterSigner: BOOL,
+        idxCounterSigner: DWORD,
+        pCert2Add: PCCERT_CONTEXT,
+    ) -> BOOL,
+>;
+pub type PFN_CPD_ADD_PRIVDATA = ::core::option::Option<
+    unsafe extern "system" fn(
+        pProvData: *mut _CRYPT_PROVIDER_DATA,
+        pPrivData2Add: *mut _CRYPT_PROVIDER_PRIVDATA,
+    ) -> BOOL,
+>;
+pub type PFN_PROVIDER_INIT_CALL = ::core::option::Option<
+    unsafe extern "system" fn(pProvData: *mut _CRYPT_PROVIDER_DATA) -> HRESULT,
+>;
+pub type PFN_PROVIDER_OBJTRUST_CALL = ::core::option::Option<
+    unsafe extern "system" fn(pProvData: *mut _CRYPT_PROVIDER_DATA) -> HRESULT,
+>;
+pub type PFN_PROVIDER_SIGTRUST_CALL = ::core::option::Option<
+    unsafe extern "system" fn(pProvData: *mut _CRYPT_PROVIDER_DATA) -> HRESULT,
+>;
+pub type PFN_PROVIDER_CERTTRUST_CALL = ::core::option::Option<
+    unsafe extern "system" fn(pProvData: *mut _CRYPT_PROVIDER_DATA) -> HRESULT,
+>;
+pub type PFN_PROVIDER_FINALPOLICY_CALL = ::core::option::Option<
+    unsafe extern "system" fn(pProvData: *mut _CRYPT_PROVIDER_DATA) -> HRESULT,
+>;
+pub type PFN_PROVIDER_TESTFINALPOLICY_CALL = ::core::option::Option<
+    unsafe extern "system" fn(pProvData: *mut _CRYPT_PROVIDER_DATA) -> HRESULT,
+>;
+pub type PFN_PROVIDER_CLEANUP_CALL = ::core::option::Option<
+    unsafe extern "system" fn(pProvData: *mut _CRYPT_PROVIDER_DATA) -> HRESULT,
+>;
+pub type PFN_PROVIDER_CERTCHKPOLICY_CALL = ::core::option::Option<
+    unsafe extern "system" fn(
+        pProvData: *mut _CRYPT_PROVIDER_DATA,
+        idxSigner: DWORD,
+        fCounterSignerChain: BOOL,
+        idxCounterSigner: DWORD,
+    ) -> BOOL,
+>;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_PROVIDER_FUNCTIONS {
+    pub cbStruct: DWORD,
+    pub pfnAlloc: PFN_CPD_MEM_ALLOC,
+    pub pfnFree: PFN_CPD_MEM_FREE,
+    pub pfnAddStore2Chain: PFN_CPD_ADD_STORE,
+    pub pfnAddSgnr2Chain: PFN_CPD_ADD_SGNR,
+    pub pfnAddCert2Chain: PFN_CPD_ADD_CERT,
+    pub pfnAddPrivData2Chain: PFN_CPD_ADD_PRIVDATA,
+    pub pfnInitialize: PFN_PROVIDER_INIT_CALL,
+    pub pfnObjectTrust: PFN_PROVIDER_OBJTRUST_CALL,
+    pub pfnSignatureTrust: PFN_PROVIDER_SIGTRUST_CALL,
+    pub pfnCertificateTrust: PFN_PROVIDER_CERTTRUST_CALL,
+    pub pfnFinalPolicy: PFN_PROVIDER_FINALPOLICY_CALL,
+    pub pfnCertCheckPolicy: PFN_PROVIDER_CERTCHKPOLICY_CALL,
+    pub pfnTestFinalPolicy: PFN_PROVIDER_TESTFINALPOLICY_CALL,
+    pub psUIpfns: *mut _CRYPT_PROVUI_FUNCS,
+    pub pfnCleanupPolicy: PFN_PROVIDER_CLEANUP_CALL,
+}
+pub type CRYPT_PROVIDER_FUNCTIONS = _CRYPT_PROVIDER_FUNCTIONS;
+#[repr(C)]
+#[derive(Debug)]
+pub struct SIP_DISPATCH_INFO_ {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct SIP_SUBJECTINFO_ {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct SIP_INDIRECT_DATA_ {
+    _unused: [u8; 0],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _PROVDATA_SIP {
+    pub cbStruct: DWORD,
+    pub gSubject: GUID,
+    pub pSip: *mut SIP_DISPATCH_INFO_,
+    pub pCATSip: *mut SIP_DISPATCH_INFO_,
+    pub psSipSubjectInfo: *mut SIP_SUBJECTINFO_,
+    pub psSipCATSubjectInfo: *mut SIP_SUBJECTINFO_,
+    pub psIndirectData: *mut SIP_INDIRECT_DATA_,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_PROVIDER_DATA {
+    pub cbStruct: DWORD,
+    pub pWintrustData: *mut WINTRUST_DATA,
+    pub fOpenedFile: BOOL,
+    pub hWndParent: HWND,
+    pub pgActionID: *mut GUID,
+    pub hProv: HCRYPTPROV,
+    pub dwError: DWORD,
+    pub dwRegSecuritySettings: DWORD,
+    pub dwRegPolicySettings: DWORD,
+    pub psPfns: *mut CRYPT_PROVIDER_FUNCTIONS,
+    pub cdwTrustStepErrors: DWORD,
+    pub padwTrustStepErrors: *mut DWORD,
+    pub chStores: DWORD,
+    pub pahStores: *mut HCERTSTORE,
+    pub dwEncoding: DWORD,
+    pub hMsg: HCRYPTMSG,
+    pub csSigners: DWORD,
+    pub pasSigners: *mut CRYPT_PROVIDER_SGNR,
+    pub csProvPrivData: DWORD,
+    pub pasProvPrivData: *mut CRYPT_PROVIDER_PRIVDATA,
+    pub dwSubjectChoice: DWORD,
+    pub __bindgen_anon_1: _CRYPT_PROVIDER_DATA__bindgen_ty_1,
+    pub pszUsageOID: *mut ::core::ffi::c_char,
+    pub fRecallWithState: BOOL,
+    pub sftSystemTime: FILETIME,
+    pub pszCTLSignerUsageOID: *mut ::core::ffi::c_char,
+    pub dwProvFlags: DWORD,
+    pub dwFinalError: DWORD,
+    pub pRequestUsage: PCERT_USAGE_MATCH,
+    pub dwTrustPubSettings: DWORD,
+    pub dwUIStateFlags: DWORD,
+    pub pSigState: *mut _CRYPT_PROVIDER_SIGSTATE,
+    pub pSigSettings: *mut WINTRUST_SIGNATURE_SETTINGS_,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _CRYPT_PROVIDER_DATA__bindgen_ty_1 {
+    pub pPDSip: *mut _PROVDATA_SIP,
+}
+pub type CRYPT_PROVIDER_DATA = _CRYPT_PROVIDER_DATA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_PROVIDER_SIGSTATE {
+    pub cbStruct: DWORD,
+    pub rhSecondarySigs: *mut HCRYPTMSG,
+    pub hPrimarySig: HCRYPTMSG,
+    pub fFirstAttemptMade: BOOL,
+    pub fNoMoreSigs: BOOL,
+    pub cSecondarySigs: DWORD,
+    pub dwCurrentIndex: DWORD,
+    pub fSupportMultiSig: BOOL,
+    pub dwCryptoPolicySupport: DWORD,
+    pub iAttemptCount: DWORD,
+    pub fCheckedSealing: BOOL,
+    pub pSealingSignature: *mut _SEALING_SIGNATURE_ATTRIBUTE,
+}
+pub type PFN_PROVUI_CALL = ::core::option::Option<
+    unsafe extern "C" fn(hWndSecurityDialog: HWND, pProvData: *mut _CRYPT_PROVIDER_DATA) -> BOOL,
+>;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _CRYPT_PROVUI_FUNCS {
+    pub cbStruct: DWORD,
+    pub psUIData: *mut CRYPT_PROVUI_DATA,
+    pub pfnOnMoreInfoClick: PFN_PROVUI_CALL,
+    pub pfnOnMoreInfoClickDefault: PFN_PROVUI_CALL,
+    pub pfnOnAdvancedClick: PFN_PROVUI_CALL,
+    pub pfnOnAdvancedClickDefault: PFN_PROVUI_CALL,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagCRYPTUI_VIEWCERTIFICATE_STRUCTW {
+    pub dwSize: DWORD,
+    pub hwndParent: HWND,
+    pub dwFlags: DWORD,
+    pub szTitle: LPCWSTR,
+    pub pCertContext: PCCERT_CONTEXT,
+    pub rgszPurposes: *mut LPCSTR,
+    pub cPurposes: DWORD,
+    pub __bindgen_anon_1: tagCRYPTUI_VIEWCERTIFICATE_STRUCTW__bindgen_ty_1,
+    pub fpCryptProviderDataTrustedUsage: BOOL,
+    pub idxSigner: DWORD,
+    pub idxCert: DWORD,
+    pub fCounterSigner: BOOL,
+    pub idxCounterSigner: DWORD,
+    pub cStores: DWORD,
+    pub rghStores: *mut HCERTSTORE,
+    pub cPropSheetPages: DWORD,
+    pub rgPropSheetPages: LPCPROPSHEETPAGEW,
+    pub nStartPage: DWORD,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union tagCRYPTUI_VIEWCERTIFICATE_STRUCTW__bindgen_ty_1 {
+    pub pCryptProviderData: *const CRYPT_PROVIDER_DATA,
+    pub hWVTStateData: HANDLE,
+}
+pub type CRYPTUI_VIEWCERTIFICATE_STRUCTW = tagCRYPTUI_VIEWCERTIFICATE_STRUCTW;
+pub type PCCRYPTUI_VIEWCERTIFICATE_STRUCTW = *const CRYPTUI_VIEWCERTIFICATE_STRUCTW;
+unsafe extern "system" {
+    pub fn CryptUIDlgViewCertificateW(
+        pCertViewInfo: PCCRYPTUI_VIEWCERTIFICATE_STRUCTW,
+        pfPropertiesChanged: *mut BOOL,
+    ) -> BOOL;
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _SEALING_SIGNATURE_ATTRIBUTE {
+    pub _address: u8,
+}
 
 // COM interfaces' C layout (rustconv.com_vtables)
-pub type wchar_t = ::core::ffi::c_ushort;
-pub type ULONG = ::core::ffi::c_ulong;
-pub type USHORT = ::core::ffi::c_ushort;
-pub type UCHAR = ::core::ffi::c_uchar;
-pub type BOOL = ::core::ffi::c_int;
-pub type BYTE = ::core::ffi::c_uchar;
-pub type WORD = ::core::ffi::c_ushort;
-pub type DWORD = ::core::ffi::c_ulong;
-pub type FLOAT = f32;
-pub type LPVOID = *mut ::core::ffi::c_void;
-pub type LPCVOID = *const ::core::ffi::c_void;
-pub type INT = ::core::ffi::c_int;
-pub type UINT = ::core::ffi::c_uint;
-pub type INT_PTR = ::core::ffi::c_int;
-pub type UINT_PTR = ::core::ffi::c_uint;
-pub type LONG_PTR = ::core::ffi::c_long;
-pub type ULONG_PTR = ::core::ffi::c_ulong;
-pub type SIZE_T = ULONG_PTR;
-pub type DWORD_PTR = ULONG_PTR;
-pub type UINT64 = ::core::ffi::c_ulonglong;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _GUID {
-    pub Data1: ::core::ffi::c_uint,
-    pub Data2: ::core::ffi::c_ushort,
-    pub Data3: ::core::ffi::c_ushort,
-    pub Data4: [::core::ffi::c_uchar; 8usize],
-}
-pub type GUID = _GUID;
-pub type IID = GUID;
-pub type CLSID = GUID;
-pub type LPCLSID = *mut GUID;
-pub type PVOID = *mut ::core::ffi::c_void;
-pub type HANDLE = *mut ::core::ffi::c_void;
-pub type CHAR = ::core::ffi::c_char;
-pub type SHORT = ::core::ffi::c_short;
-pub type LONG = ::core::ffi::c_long;
-pub type HRESULT = LONG;
-pub type LONGLONG = ::core::ffi::c_longlong;
-pub type ULONGLONG = ::core::ffi::c_ulonglong;
-pub type LPSTR = *mut CHAR;
-pub type LPCSTR = *const CHAR;
-pub type WCHAR = wchar_t;
-pub type LPWSTR = *mut WCHAR;
-pub type PWSTR = *mut WCHAR;
-pub type LPCWSTR = *const WCHAR;
-pub type PCWSTR = *const WCHAR;
-pub type LCID = DWORD;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union _LARGE_INTEGER {
-    pub __bindgen_anon_1: _LARGE_INTEGER__bindgen_ty_1,
-    pub u: _LARGE_INTEGER__bindgen_ty_2,
-    pub QuadPart: LONGLONG,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LARGE_INTEGER__bindgen_ty_1 {
-    pub LowPart: DWORD,
-    pub HighPart: LONG,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LARGE_INTEGER__bindgen_ty_2 {
-    pub LowPart: DWORD,
-    pub HighPart: LONG,
-}
-pub type LARGE_INTEGER = _LARGE_INTEGER;
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union _ULARGE_INTEGER {
-    pub __bindgen_anon_1: _ULARGE_INTEGER__bindgen_ty_1,
-    pub u: _ULARGE_INTEGER__bindgen_ty_2,
-    pub QuadPart: ULONGLONG,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _ULARGE_INTEGER__bindgen_ty_1 {
-    pub LowPart: DWORD,
-    pub HighPart: DWORD,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _ULARGE_INTEGER__bindgen_ty_2 {
-    pub LowPart: DWORD,
-    pub HighPart: DWORD,
-}
-pub type ULARGE_INTEGER = _ULARGE_INTEGER;
-pub type ACCESS_MASK = DWORD;
-pub type WPARAM = UINT_PTR;
-pub type LPARAM = LONG_PTR;
-pub type LRESULT = LONG_PTR;
-pub type HGLOBAL = HANDLE;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HKEY__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HKEY = *mut HKEY__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HINSTANCE__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HINSTANCE = *mut HINSTANCE__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HTASK__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HTASK = *mut HTASK__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _FILETIME {
-    pub dwLowDateTime: DWORD,
-    pub dwHighDateTime: DWORD,
-}
-pub type FILETIME = _FILETIME;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HWND__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HWND = *mut HWND__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HBITMAP__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HBITMAP = *mut HBITMAP__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HDC__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HDC = *mut HDC__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HENHMETAFILE__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HENHMETAFILE = *mut HENHMETAFILE__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HICON__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HICON = *mut HICON__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HMENU__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HMENU = *mut HMENU__;
-pub type COLORREF = DWORD;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagRECT {
-    pub left: LONG,
-    pub top: LONG,
-    pub right: LONG,
-    pub bottom: LONG,
-}
-pub type RECT = tagRECT;
-pub type LPRECT = *mut tagRECT;
-pub type LPCRECT = *const RECT;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _RECTL {
-    pub left: LONG,
-    pub top: LONG,
-    pub right: LONG,
-    pub bottom: LONG,
-}
-pub type RECTL = _RECTL;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagPOINT {
-    pub x: LONG,
-    pub y: LONG,
-}
-pub type POINT = tagPOINT;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _POINTL {
-    pub x: LONG,
-    pub y: LONG,
-}
-pub type POINTL = _POINTL;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagSIZE {
-    pub cx: LONG,
-    pub cy: LONG,
-}
-pub type SIZE = tagSIZE;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _WIN32_FIND_DATAA {
-    pub dwFileAttributes: DWORD,
-    pub ftCreationTime: FILETIME,
-    pub ftLastAccessTime: FILETIME,
-    pub ftLastWriteTime: FILETIME,
-    pub nFileSizeHigh: DWORD,
-    pub nFileSizeLow: DWORD,
-    pub dwReserved0: DWORD,
-    pub dwReserved1: DWORD,
-    pub cFileName: [CHAR; 260usize],
-    pub cAlternateFileName: [CHAR; 14usize],
-}
-pub type WIN32_FIND_DATAA = _WIN32_FIND_DATAA;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _WIN32_FIND_DATAW {
-    pub dwFileAttributes: DWORD,
-    pub ftCreationTime: FILETIME,
-    pub ftLastAccessTime: FILETIME,
-    pub ftLastWriteTime: FILETIME,
-    pub nFileSizeHigh: DWORD,
-    pub nFileSizeLow: DWORD,
-    pub dwReserved0: DWORD,
-    pub dwReserved1: DWORD,
-    pub cFileName: [WCHAR; 260usize],
-    pub cAlternateFileName: [WCHAR; 14usize],
-}
-pub type WIN32_FIND_DATAW = _WIN32_FIND_DATAW;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct HDWP__ {
-    pub unused: ::core::ffi::c_int,
-}
-pub type HDWP = *mut HDWP__;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagMSG {
-    pub hwnd: HWND,
-    pub message: UINT,
-    pub wParam: WPARAM,
-    pub lParam: LPARAM,
-    pub time: DWORD,
-    pub pt: POINT,
-}
-pub type MSG = tagMSG;
-pub type LPMSG = *mut tagMSG;
-pub type REGSAM = ACCESS_MASK;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IUnknownVtbl {
@@ -35366,44 +35593,19 @@ pub struct ISequentialStreamVtbl {
     pub Read: ::core::option::Option< unsafe extern "system" fn( This: *mut ISequentialStream, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG, ) -> HRESULT, >,
     pub Write: ::core::option::Option< unsafe extern "system" fn( This: *mut ISequentialStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG, ) -> HRESULT, >,
 }
-#[repr(C)]
+pub type RPCOLEDATAREP = ULONG;
 #[derive(Copy, Clone)]
-pub struct tagSTATSTG {
-    pub pwcsName: LPOLESTR,
-    pub type_: DWORD,
-    pub cbSize: ULARGE_INTEGER,
-    pub mtime: FILETIME,
-    pub ctime: FILETIME,
-    pub atime: FILETIME,
-    pub grfMode: DWORD,
-    pub grfLocksSupported: DWORD,
-    pub clsid: CLSID,
-    pub grfStateBits: DWORD,
-    pub reserved: DWORD,
-}
 #[repr(C)]
-#[derive(Copy, Clone)]
-pub struct IStreamVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> ULONG>,
-    pub Read: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG, ) -> HRESULT, >,
-    pub Write: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG, ) -> HRESULT, >,
-    pub Seek: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, dlibMove: LARGE_INTEGER, dwOrigin: DWORD, plibNewPosition: *mut ULARGE_INTEGER, ) -> HRESULT, >,
-    pub SetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, libNewSize: ULARGE_INTEGER) -> HRESULT, >,
-    pub CopyTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pstm: *mut IStream, cb: ULARGE_INTEGER, pcbRead: *mut ULARGE_INTEGER, pcbWritten: *mut ULARGE_INTEGER, ) -> HRESULT, >,
-    pub Commit: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, grfCommitFlags: DWORD) -> HRESULT, >,
-    pub Revert: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> HRESULT>,
-    pub LockRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD, ) -> HRESULT, >,
-    pub UnlockRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD, ) -> HRESULT, >,
-    pub Stat: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pstatstg: *mut STATSTG, grfStatFlag: DWORD, ) -> HRESULT, >,
-    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, ppstm: *mut *mut IStream) -> HRESULT, >,
+pub struct tagRPCOLEMESSAGE {
+    pub reserved1: *mut ::core::ffi::c_void,
+    pub dataRepresentation: RPCOLEDATAREP,
+    pub Buffer: *mut ::core::ffi::c_void,
+    pub cbBuffer: ULONG,
+    pub iMethod: ULONG,
+    pub reserved2: [*mut ::core::ffi::c_void; 5usize],
+    pub rpcFlags: ULONG,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IStream {
-    pub lpVtbl: *mut IStreamVtbl,
-}
+pub type RPCOLEMESSAGE = tagRPCOLEMESSAGE;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IRpcChannelBufferVtbl {
@@ -35888,6 +36090,187 @@ pub struct IServiceProviderVtbl {
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IServiceProvider) -> ULONG>,
     pub QueryService: ::core::option::Option< unsafe extern "system" fn( This: *mut IServiceProvider, guidService: *const GUID, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
 }
+pub type DISPID = LONG;
+pub type HREFTYPE = DWORD;
+pub type MEMBERID = DISPID;
+pub const tagTYPEKIND_TKIND_ENUM: tagTYPEKIND = 0;
+pub const tagTYPEKIND_TKIND_RECORD: tagTYPEKIND = 1;
+pub const tagTYPEKIND_TKIND_MODULE: tagTYPEKIND = 2;
+pub const tagTYPEKIND_TKIND_INTERFACE: tagTYPEKIND = 3;
+pub const tagTYPEKIND_TKIND_DISPATCH: tagTYPEKIND = 4;
+pub const tagTYPEKIND_TKIND_COCLASS: tagTYPEKIND = 5;
+pub const tagTYPEKIND_TKIND_ALIAS: tagTYPEKIND = 6;
+pub const tagTYPEKIND_TKIND_UNION: tagTYPEKIND = 7;
+pub const tagTYPEKIND_TKIND_MAX: tagTYPEKIND = 8;
+pub type tagTYPEKIND = ::core::ffi::c_uint;
+pub use self::tagTYPEKIND as TYPEKIND;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagTYPEDESC {
+    pub __bindgen_anon_1: tagTYPEDESC__bindgen_ty_1,
+    pub vt: VARTYPE,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union tagTYPEDESC__bindgen_ty_1 {
+    pub lptdesc: *mut tagTYPEDESC,
+    pub lpadesc: *mut tagARRAYDESC,
+    pub hreftype: HREFTYPE,
+}
+pub type TYPEDESC = tagTYPEDESC;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagARRAYDESC {
+    pub tdescElem: TYPEDESC,
+    pub cDims: USHORT,
+    pub rgbounds: [SAFEARRAYBOUND; 1usize],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagPARAMDESCEX {
+    pub cBytes: ULONG,
+    pub varDefaultValue: VARIANTARG,
+}
+pub type LPPARAMDESCEX = *mut tagPARAMDESCEX;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagPARAMDESC {
+    pub pparamdescex: LPPARAMDESCEX,
+    pub wParamFlags: USHORT,
+}
+pub type PARAMDESC = tagPARAMDESC;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagIDLDESC {
+    pub dwReserved: ULONG_PTR,
+    pub wIDLFlags: USHORT,
+}
+pub type IDLDESC = tagIDLDESC;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagELEMDESC {
+    pub tdesc: TYPEDESC,
+    pub __bindgen_anon_1: tagELEMDESC__bindgen_ty_1,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union tagELEMDESC__bindgen_ty_1 {
+    pub idldesc: IDLDESC,
+    pub paramdesc: PARAMDESC,
+}
+pub type ELEMDESC = tagELEMDESC;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagTYPEATTR {
+    pub guid: GUID,
+    pub lcid: LCID,
+    pub dwReserved: DWORD,
+    pub memidConstructor: MEMBERID,
+    pub memidDestructor: MEMBERID,
+    pub lpstrSchema: LPOLESTR,
+    pub cbSizeInstance: ULONG,
+    pub typekind: TYPEKIND,
+    pub cFuncs: WORD,
+    pub cVars: WORD,
+    pub cImplTypes: WORD,
+    pub cbSizeVft: WORD,
+    pub cbAlignment: WORD,
+    pub wTypeFlags: WORD,
+    pub wMajorVerNum: WORD,
+    pub wMinorVerNum: WORD,
+    pub tdescAlias: TYPEDESC,
+    pub idldescType: IDLDESC,
+}
+pub type TYPEATTR = tagTYPEATTR;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagDISPPARAMS {
+    pub rgvarg: *mut VARIANTARG,
+    pub rgdispidNamedArgs: *mut DISPID,
+    pub cArgs: UINT,
+    pub cNamedArgs: UINT,
+}
+pub type DISPPARAMS = tagDISPPARAMS;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagEXCEPINFO {
+    pub wCode: WORD,
+    pub wReserved: WORD,
+    pub bstrSource: BSTR,
+    pub bstrDescription: BSTR,
+    pub bstrHelpFile: BSTR,
+    pub dwHelpContext: DWORD,
+    pub pvReserved: PVOID,
+    pub pfnDeferredFillIn: ::core::option::Option<unsafe extern "system" fn(arg1: *mut tagEXCEPINFO) -> HRESULT>,
+    pub scode: SCODE,
+}
+pub type EXCEPINFO = tagEXCEPINFO;
+pub const tagCALLCONV_CC_FASTCALL: tagCALLCONV = 0;
+pub const tagCALLCONV_CC_CDECL: tagCALLCONV = 1;
+pub const tagCALLCONV_CC_MSCPASCAL: tagCALLCONV = 2;
+pub const tagCALLCONV_CC_PASCAL: tagCALLCONV = 2;
+pub const tagCALLCONV_CC_MACPASCAL: tagCALLCONV = 3;
+pub const tagCALLCONV_CC_STDCALL: tagCALLCONV = 4;
+pub const tagCALLCONV_CC_FPFASTCALL: tagCALLCONV = 5;
+pub const tagCALLCONV_CC_SYSCALL: tagCALLCONV = 6;
+pub const tagCALLCONV_CC_MPWCDECL: tagCALLCONV = 7;
+pub const tagCALLCONV_CC_MPWPASCAL: tagCALLCONV = 8;
+pub const tagCALLCONV_CC_MAX: tagCALLCONV = 9;
+pub type tagCALLCONV = ::core::ffi::c_uint;
+pub use self::tagCALLCONV as CALLCONV;
+pub const tagFUNCKIND_FUNC_VIRTUAL: tagFUNCKIND = 0;
+pub const tagFUNCKIND_FUNC_PUREVIRTUAL: tagFUNCKIND = 1;
+pub const tagFUNCKIND_FUNC_NONVIRTUAL: tagFUNCKIND = 2;
+pub const tagFUNCKIND_FUNC_STATIC: tagFUNCKIND = 3;
+pub const tagFUNCKIND_FUNC_DISPATCH: tagFUNCKIND = 4;
+pub type tagFUNCKIND = ::core::ffi::c_uint;
+pub use self::tagFUNCKIND as FUNCKIND;
+pub const tagINVOKEKIND_INVOKE_FUNC: tagINVOKEKIND = 1;
+pub const tagINVOKEKIND_INVOKE_PROPERTYGET: tagINVOKEKIND = 2;
+pub const tagINVOKEKIND_INVOKE_PROPERTYPUT: tagINVOKEKIND = 4;
+pub const tagINVOKEKIND_INVOKE_PROPERTYPUTREF: tagINVOKEKIND = 8;
+pub type tagINVOKEKIND = ::core::ffi::c_uint;
+pub use self::tagINVOKEKIND as INVOKEKIND;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagFUNCDESC {
+    pub memid: MEMBERID,
+    pub lprgscode: *mut SCODE,
+    pub lprgelemdescParam: *mut ELEMDESC,
+    pub funckind: FUNCKIND,
+    pub invkind: INVOKEKIND,
+    pub callconv: CALLCONV,
+    pub cParams: SHORT,
+    pub cParamsOpt: SHORT,
+    pub oVft: SHORT,
+    pub cScodes: SHORT,
+    pub elemdescFunc: ELEMDESC,
+    pub wFuncFlags: WORD,
+}
+pub type FUNCDESC = tagFUNCDESC;
+pub const tagVARKIND_VAR_PERINSTANCE: tagVARKIND = 0;
+pub const tagVARKIND_VAR_STATIC: tagVARKIND = 1;
+pub const tagVARKIND_VAR_CONST: tagVARKIND = 2;
+pub const tagVARKIND_VAR_DISPATCH: tagVARKIND = 3;
+pub type tagVARKIND = ::core::ffi::c_uint;
+pub use self::tagVARKIND as VARKIND;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagVARDESC {
+    pub memid: MEMBERID,
+    pub lpstrSchema: LPOLESTR,
+    pub __bindgen_anon_1: tagVARDESC__bindgen_ty_1,
+    pub elemdescVar: ELEMDESC,
+    pub wVarFlags: WORD,
+    pub varkind: VARKIND,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union tagVARDESC__bindgen_ty_1 {
+    pub oInst: ULONG,
+    pub lpvarValue: *mut VARIANT,
+}
+pub type VARDESC = tagVARDESC;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IDispatchVtbl {
@@ -35899,6 +36282,22 @@ pub struct IDispatchVtbl {
     pub GetIDsOfNames: ::core::option::Option< unsafe extern "system" fn( This: *mut IDispatch, riid: *const IID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID, ) -> HRESULT, >,
     pub Invoke: ::core::option::Option< unsafe extern "system" fn( This: *mut IDispatch, dispIdMember: DISPID, riid: *const IID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT, ) -> HRESULT, >,
 }
+pub const tagDESCKIND_DESCKIND_NONE: tagDESCKIND = 0;
+pub const tagDESCKIND_DESCKIND_FUNCDESC: tagDESCKIND = 1;
+pub const tagDESCKIND_DESCKIND_VARDESC: tagDESCKIND = 2;
+pub const tagDESCKIND_DESCKIND_TYPECOMP: tagDESCKIND = 3;
+pub const tagDESCKIND_DESCKIND_IMPLICITAPPOBJ: tagDESCKIND = 4;
+pub const tagDESCKIND_DESCKIND_MAX: tagDESCKIND = 5;
+pub type tagDESCKIND = ::core::ffi::c_uint;
+pub use self::tagDESCKIND as DESCKIND;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union tagBINDPTR {
+    pub lpfuncdesc: *mut FUNCDESC,
+    pub lpvardesc: *mut VARDESC,
+    pub lptcomp: *mut ITypeComp,
+}
+pub type BINDPTR = tagBINDPTR;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ITypeCompVtbl {
@@ -35907,6 +36306,11 @@ pub struct ITypeCompVtbl {
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeComp) -> ULONG>,
     pub Bind: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeComp, szName: LPOLESTR, lHashVal: ULONG, wFlags: WORD, ppTInfo: *mut *mut ITypeInfo, pDescKind: *mut DESCKIND, pBindPtr: *mut BINDPTR, ) -> HRESULT, >,
     pub BindType: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeComp, szName: LPOLESTR, lHashVal: ULONG, ppTInfo: *mut *mut ITypeInfo, ppTComp: *mut *mut ITypeComp, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ITypeComp {
+    pub lpVtbl: *mut ITypeCompVtbl,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -35934,6 +36338,28 @@ pub struct ITypeInfoVtbl {
     pub ReleaseFuncDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeInfo, pFuncDesc: *mut FUNCDESC), >,
     pub ReleaseVarDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeInfo, pVarDesc: *mut VARDESC), >,
 }
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ITypeInfo {
+    pub lpVtbl: *mut ITypeInfoVtbl,
+}
+pub const tagSYSKIND_SYS_WIN16: tagSYSKIND = 0;
+pub const tagSYSKIND_SYS_WIN32: tagSYSKIND = 1;
+pub const tagSYSKIND_SYS_MAC: tagSYSKIND = 2;
+pub const tagSYSKIND_SYS_WIN64: tagSYSKIND = 3;
+pub type tagSYSKIND = ::core::ffi::c_uint;
+pub use self::tagSYSKIND as SYSKIND;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagTLIBATTR {
+    pub guid: GUID,
+    pub lcid: LCID,
+    pub syskind: SYSKIND,
+    pub wMajorVerNum: WORD,
+    pub wMinorVerNum: WORD,
+    pub wLibFlags: WORD,
+}
+pub type TLIBATTR = tagTLIBATTR;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct ITypeLibVtbl {
@@ -35983,6 +36409,11 @@ pub struct IErrorLogVtbl {
     pub AddError: ::core::option::Option< unsafe extern "system" fn( This: *mut IErrorLog, pszPropName: LPCOLESTR, pExcepInfo: *mut EXCEPINFO, ) -> HRESULT, >,
 }
 #[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IErrorLog {
+    pub lpVtbl: *mut IErrorLogVtbl,
+}
+#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IPropertyBagVtbl {
     pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IPropertyBag, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
@@ -36015,6 +36446,7 @@ pub struct IInternetSecurityManagerVtbl {
     pub SetZoneMapping: ::core::option::Option< unsafe extern "system" fn( This: *mut IInternetSecurityManager, dwZone: DWORD, lpszPattern: LPCWSTR, dwFlags: DWORD, ) -> HRESULT, >,
     pub GetZoneMappings: ::core::option::Option< unsafe extern "system" fn( This: *mut IInternetSecurityManager, dwZone: DWORD, ppenumString: *mut *mut IEnumString, dwFlags: DWORD, ) -> HRESULT, >,
 }
+pub type LPCONNECTIONPOINT = *mut IConnectionPoint;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IConnectionPointVtbl {
@@ -36037,6 +36469,18 @@ pub struct IConnectionPointContainerVtbl {
     pub FindConnectionPoint: ::core::option::Option< unsafe extern "system" fn( This: *mut IConnectionPointContainer, riid: *const IID, ppCP: *mut *mut IConnectionPoint, ) -> HRESULT, >,
 }
 #[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IConnectionPointContainer {
+    pub lpVtbl: *mut IConnectionPointContainerVtbl,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagCONNECTDATA {
+    pub pUnk: *mut IUnknown,
+    pub dwCookie: DWORD,
+}
+pub type LPCONNECTDATA = *mut tagCONNECTDATA;
+#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IEnumConnectionsVtbl {
     pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumConnections, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
@@ -36048,6 +36492,11 @@ pub struct IEnumConnectionsVtbl {
     pub Clone: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumConnections, ppEnum: *mut *mut IEnumConnections, ) -> HRESULT, >,
 }
 #[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IEnumConnections {
+    pub lpVtbl: *mut IEnumConnectionsVtbl,
+}
+#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct IEnumConnectionPointsVtbl {
     pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumConnectionPoints, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
@@ -36057,6 +36506,11 @@ pub struct IEnumConnectionPointsVtbl {
     pub Skip: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumConnectionPoints, cConnections: ULONG, ) -> HRESULT, >,
     pub Reset: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumConnectionPoints) -> HRESULT, >,
     pub Clone: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumConnectionPoints, ppEnum: *mut *mut IEnumConnectionPoints, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IEnumConnectionPoints {
+    pub lpVtbl: *mut IEnumConnectionPointsVtbl,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -36090,15 +36544,6 @@ pub struct IPropertyStoreVtbl {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
-pub struct IObjectWithPropertyKeyVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IObjectWithPropertyKey, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IObjectWithPropertyKey) -> ULONG, >,
-    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IObjectWithPropertyKey) -> ULONG, >,
-    pub SetPropertyKey: ::core::option::Option< unsafe extern "system" fn( This: *mut IObjectWithPropertyKey, key: *const PROPERTYKEY, ) -> HRESULT, >,
-    pub GetPropertyKey: ::core::option::Option< unsafe extern "system" fn( This: *mut IObjectWithPropertyKey, key: *mut PROPERTYKEY, ) -> HRESULT, >,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
 pub struct IPropertyChangeVtbl {
     pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IPropertyChange, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IPropertyChange) -> ULONG>,
@@ -36106,6 +36551,11 @@ pub struct IPropertyChangeVtbl {
     pub SetPropertyKey: ::core::option::Option< unsafe extern "system" fn(This: *mut IPropertyChange, key: *const PROPERTYKEY) -> HRESULT, >,
     pub GetPropertyKey: ::core::option::Option< unsafe extern "system" fn(This: *mut IPropertyChange, key: *mut PROPERTYKEY) -> HRESULT, >,
     pub ApplyToPropVariant: ::core::option::Option< unsafe extern "system" fn( This: *mut IPropertyChange, propvarin: *const PROPVARIANT, propvarout: *mut PROPVARIANT, ) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IPropertyChange {
+    pub lpVtbl: *mut IPropertyChangeVtbl,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -37562,6 +38012,25 @@ pub struct IApplicationAssociationRegistrationVtbl {
     pub SetAppAsDefault: ::core::option::Option< unsafe extern "system" fn( This: *mut IApplicationAssociationRegistration, pszAppRegistryName: LPCWSTR, pszSet: LPCWSTR, atSetType: ASSOCIATIONTYPE, ) -> HRESULT, >,
     pub SetAppAsDefaultAll: ::core::option::Option< unsafe extern "system" fn( This: *mut IApplicationAssociationRegistration, pszAppRegistryName: LPCWSTR, ) -> HRESULT, >,
     pub ClearUserAssociations: ::core::option::Option< unsafe extern "system" fn(This: *mut IApplicationAssociationRegistration) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IApplicationDestinationsVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IApplicationDestinations, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IApplicationDestinations) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IApplicationDestinations) -> ULONG, >,
+    pub SetAppID: ::core::option::Option< unsafe extern "system" fn( This: *mut IApplicationDestinations, pszAppID: LPCWSTR, ) -> HRESULT, >,
+    pub RemoveDestination: ::core::option::Option< unsafe extern "system" fn( This: *mut IApplicationDestinations, punk: *mut IUnknown, ) -> HRESULT, >,
+    pub RemoveAllDestinations: ::core::option::Option< unsafe extern "system" fn(This: *mut IApplicationDestinations) -> HRESULT, >,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IApplicationDocumentListsVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IApplicationDocumentLists, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IApplicationDocumentLists) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IApplicationDocumentLists) -> ULONG, >,
+    pub SetAppID: ::core::option::Option< unsafe extern "system" fn( This: *mut IApplicationDocumentLists, pszAppID: LPCWSTR, ) -> HRESULT, >,
+    pub GetList: ::core::option::Option< unsafe extern "system" fn( This: *mut IApplicationDocumentLists, list_type: APPDOCLISTTYPE, item_count: UINT, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -40589,154 +41058,6 @@ impl IDispatch {
         }
     }
 }
-impl ITypeComp {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("ITypeComp::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("ITypeComp::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("ITypeComp::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Bind(&mut self, szName: LPOLESTR, lHashVal: ULONG, wFlags: WORD, ppTInfo: *mut *mut ITypeInfo, pDescKind: *mut DESCKIND, pBindPtr: *mut BINDPTR) -> HRESULT {
-        match (*self.lpVtbl).Bind {
-            Some(f) => f(self, szName, lHashVal, wFlags, ppTInfo, pDescKind, pBindPtr),
-            None => panic!("ITypeComp::Bind: null vtable slot"),
-        }
-    }
-    pub unsafe fn BindType(&mut self, szName: LPOLESTR, lHashVal: ULONG, ppTInfo: *mut *mut ITypeInfo, ppTComp: *mut *mut ITypeComp) -> HRESULT {
-        match (*self.lpVtbl).BindType {
-            Some(f) => f(self, szName, lHashVal, ppTInfo, ppTComp),
-            None => panic!("ITypeComp::BindType: null vtable slot"),
-        }
-    }
-}
-impl ITypeInfo {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("ITypeInfo::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("ITypeInfo::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("ITypeInfo::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetTypeAttr(&mut self, ppTypeAttr: *mut *mut TYPEATTR) -> HRESULT {
-        match (*self.lpVtbl).GetTypeAttr {
-            Some(f) => f(self, ppTypeAttr),
-            None => panic!("ITypeInfo::GetTypeAttr: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetTypeComp(&mut self, ppTComp: *mut *mut ITypeComp) -> HRESULT {
-        match (*self.lpVtbl).GetTypeComp {
-            Some(f) => f(self, ppTComp),
-            None => panic!("ITypeInfo::GetTypeComp: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetFuncDesc(&mut self, index: UINT, ppFuncDesc: *mut *mut FUNCDESC) -> HRESULT {
-        match (*self.lpVtbl).GetFuncDesc {
-            Some(f) => f(self, index, ppFuncDesc),
-            None => panic!("ITypeInfo::GetFuncDesc: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetVarDesc(&mut self, index: UINT, ppVarDesc: *mut *mut VARDESC) -> HRESULT {
-        match (*self.lpVtbl).GetVarDesc {
-            Some(f) => f(self, index, ppVarDesc),
-            None => panic!("ITypeInfo::GetVarDesc: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetNames(&mut self, memid: MEMBERID, rgBstrNames: *mut BSTR, cMaxNames: UINT, pcNames: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).GetNames {
-            Some(f) => f(self, memid, rgBstrNames, cMaxNames, pcNames),
-            None => panic!("ITypeInfo::GetNames: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetRefTypeOfImplType(&mut self, index: UINT, pRefType: *mut HREFTYPE) -> HRESULT {
-        match (*self.lpVtbl).GetRefTypeOfImplType {
-            Some(f) => f(self, index, pRefType),
-            None => panic!("ITypeInfo::GetRefTypeOfImplType: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetImplTypeFlags(&mut self, index: UINT, pImplTypeFlags: *mut INT) -> HRESULT {
-        match (*self.lpVtbl).GetImplTypeFlags {
-            Some(f) => f(self, index, pImplTypeFlags),
-            None => panic!("ITypeInfo::GetImplTypeFlags: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetIDsOfNames(&mut self, rgszNames: *mut LPOLESTR, cNames: UINT, pMemId: *mut MEMBERID) -> HRESULT {
-        match (*self.lpVtbl).GetIDsOfNames {
-            Some(f) => f(self, rgszNames, cNames, pMemId),
-            None => panic!("ITypeInfo::GetIDsOfNames: null vtable slot"),
-        }
-    }
-    pub unsafe fn Invoke(&mut self, pvInstance: PVOID, memid: MEMBERID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).Invoke {
-            Some(f) => f(self, pvInstance, memid, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr),
-            None => panic!("ITypeInfo::Invoke: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetDocumentation(&mut self, memid: MEMBERID, pBstrName: *mut BSTR, pBstrDocString: *mut BSTR, pdwHelpContext: *mut DWORD, pBstrHelpFile: *mut BSTR) -> HRESULT {
-        match (*self.lpVtbl).GetDocumentation {
-            Some(f) => f(self, memid, pBstrName, pBstrDocString, pdwHelpContext, pBstrHelpFile),
-            None => panic!("ITypeInfo::GetDocumentation: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetDllEntry(&mut self, memid: MEMBERID, invKind: INVOKEKIND, pBstrDllName: *mut BSTR, pBstrName: *mut BSTR, pwOrdinal: *mut WORD) -> HRESULT {
-        match (*self.lpVtbl).GetDllEntry {
-            Some(f) => f(self, memid, invKind, pBstrDllName, pBstrName, pwOrdinal),
-            None => panic!("ITypeInfo::GetDllEntry: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetRefTypeInfo(&mut self, hRefType: HREFTYPE, ppTInfo: *mut *mut ITypeInfo) -> HRESULT {
-        match (*self.lpVtbl).GetRefTypeInfo {
-            Some(f) => f(self, hRefType, ppTInfo),
-            None => panic!("ITypeInfo::GetRefTypeInfo: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddressOfMember(&mut self, memid: MEMBERID, invKind: INVOKEKIND, ppv: *mut PVOID) -> HRESULT {
-        match (*self.lpVtbl).AddressOfMember {
-            Some(f) => f(self, memid, invKind, ppv),
-            None => panic!("ITypeInfo::AddressOfMember: null vtable slot"),
-        }
-    }
-    pub unsafe fn CreateInstance(&mut self, pUnkOuter: *mut IUnknown, riid: *const IID, ppvObj: *mut PVOID) -> HRESULT {
-        match (*self.lpVtbl).CreateInstance {
-            Some(f) => f(self, pUnkOuter, riid, ppvObj),
-            None => panic!("ITypeInfo::CreateInstance: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetMops(&mut self, memid: MEMBERID, pBstrMops: *mut BSTR) -> HRESULT {
-        match (*self.lpVtbl).GetMops {
-            Some(f) => f(self, memid, pBstrMops),
-            None => panic!("ITypeInfo::GetMops: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetContainingTypeLib(&mut self, ppTLib: *mut *mut ITypeLib, pIndex: *mut UINT) -> HRESULT {
-        match (*self.lpVtbl).GetContainingTypeLib {
-            Some(f) => f(self, ppTLib, pIndex),
-            None => panic!("ITypeInfo::GetContainingTypeLib: null vtable slot"),
-        }
-    }
-}
 impl ITypeLib {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -40927,32 +41248,6 @@ impl IRecordInfo {
         }
     }
 }
-impl IErrorLog {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IErrorLog::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IErrorLog::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IErrorLog::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddError(&mut self, pszPropName: LPCOLESTR, pExcepInfo: *mut EXCEPINFO) -> HRESULT {
-        match (*self.lpVtbl).AddError {
-            Some(f) => f(self, pszPropName, pExcepInfo),
-            None => panic!("IErrorLog::AddError: null vtable slot"),
-        }
-    }
-}
 impl IPropertyBag {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -41135,126 +41430,6 @@ impl IConnectionPoint {
         }
     }
 }
-impl IConnectionPointContainer {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IConnectionPointContainer::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IConnectionPointContainer::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IConnectionPointContainer::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn EnumConnectionPoints(&mut self, ppEnum: *mut *mut IEnumConnectionPoints) -> HRESULT {
-        match (*self.lpVtbl).EnumConnectionPoints {
-            Some(f) => f(self, ppEnum),
-            None => panic!("IConnectionPointContainer::EnumConnectionPoints: null vtable slot"),
-        }
-    }
-    pub unsafe fn FindConnectionPoint(&mut self, riid: *const IID, ppCP: *mut *mut IConnectionPoint) -> HRESULT {
-        match (*self.lpVtbl).FindConnectionPoint {
-            Some(f) => f(self, riid, ppCP),
-            None => panic!("IConnectionPointContainer::FindConnectionPoint: null vtable slot"),
-        }
-    }
-}
-impl IEnumConnections {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IEnumConnections::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IEnumConnections::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IEnumConnections::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Next(&mut self, cConnections: ULONG, rgcd: LPCONNECTDATA, pcFetched: *mut ULONG) -> HRESULT {
-        match (*self.lpVtbl).Next {
-            Some(f) => f(self, cConnections, rgcd, pcFetched),
-            None => panic!("IEnumConnections::Next: null vtable slot"),
-        }
-    }
-    pub unsafe fn Skip(&mut self, cConnections: ULONG) -> HRESULT {
-        match (*self.lpVtbl).Skip {
-            Some(f) => f(self, cConnections),
-            None => panic!("IEnumConnections::Skip: null vtable slot"),
-        }
-    }
-    pub unsafe fn Reset(&mut self) -> HRESULT {
-        match (*self.lpVtbl).Reset {
-            Some(f) => f(self),
-            None => panic!("IEnumConnections::Reset: null vtable slot"),
-        }
-    }
-    pub unsafe fn Clone(&mut self, ppEnum: *mut *mut IEnumConnections) -> HRESULT {
-        match (*self.lpVtbl).Clone {
-            Some(f) => f(self, ppEnum),
-            None => panic!("IEnumConnections::Clone: null vtable slot"),
-        }
-    }
-}
-impl IEnumConnectionPoints {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IEnumConnectionPoints::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IEnumConnectionPoints::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IEnumConnectionPoints::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn Next(&mut self, cConnections: ULONG, ppCP: *mut LPCONNECTIONPOINT, pcFetched: *mut ULONG) -> HRESULT {
-        match (*self.lpVtbl).Next {
-            Some(f) => f(self, cConnections, ppCP, pcFetched),
-            None => panic!("IEnumConnectionPoints::Next: null vtable slot"),
-        }
-    }
-    pub unsafe fn Skip(&mut self, cConnections: ULONG) -> HRESULT {
-        match (*self.lpVtbl).Skip {
-            Some(f) => f(self, cConnections),
-            None => panic!("IEnumConnectionPoints::Skip: null vtable slot"),
-        }
-    }
-    pub unsafe fn Reset(&mut self) -> HRESULT {
-        match (*self.lpVtbl).Reset {
-            Some(f) => f(self),
-            None => panic!("IEnumConnectionPoints::Reset: null vtable slot"),
-        }
-    }
-    pub unsafe fn Clone(&mut self, ppEnum: *mut *mut IEnumConnectionPoints) -> HRESULT {
-        match (*self.lpVtbl).Clone {
-            Some(f) => f(self, ppEnum),
-            None => panic!("IEnumConnectionPoints::Clone: null vtable slot"),
-        }
-    }
-}
 impl IObjectWithSite {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -41334,76 +41509,6 @@ impl IPropertyStore {
         match (*self.lpVtbl).Commit {
             Some(f) => f(self),
             None => panic!("IPropertyStore::Commit: null vtable slot"),
-        }
-    }
-}
-impl IObjectWithPropertyKey {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IObjectWithPropertyKey::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IObjectWithPropertyKey::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IObjectWithPropertyKey::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetPropertyKey(&mut self, key: *const PROPERTYKEY) -> HRESULT {
-        match (*self.lpVtbl).SetPropertyKey {
-            Some(f) => f(self, key),
-            None => panic!("IObjectWithPropertyKey::SetPropertyKey: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetPropertyKey(&mut self, key: *mut PROPERTYKEY) -> HRESULT {
-        match (*self.lpVtbl).GetPropertyKey {
-            Some(f) => f(self, key),
-            None => panic!("IObjectWithPropertyKey::GetPropertyKey: null vtable slot"),
-        }
-    }
-}
-impl IPropertyChange {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppvObject),
-            None => panic!("IPropertyChange::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IPropertyChange::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IPropertyChange::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetPropertyKey(&mut self, key: *const PROPERTYKEY) -> HRESULT {
-        match (*self.lpVtbl).SetPropertyKey {
-            Some(f) => f(self, key),
-            None => panic!("IPropertyChange::SetPropertyKey: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetPropertyKey(&mut self, key: *mut PROPERTYKEY) -> HRESULT {
-        match (*self.lpVtbl).GetPropertyKey {
-            Some(f) => f(self, key),
-            None => panic!("IPropertyChange::GetPropertyKey: null vtable slot"),
-        }
-    }
-    pub unsafe fn ApplyToPropVariant(&mut self, propvarin: *const PROPVARIANT, propvarout: *mut PROPVARIANT) -> HRESULT {
-        match (*self.lpVtbl).ApplyToPropVariant {
-            Some(f) => f(self, propvarin, propvarout),
-            None => panic!("IPropertyChange::ApplyToPropVariant: null vtable slot"),
         }
     }
 }
@@ -47975,6 +48080,76 @@ impl IApplicationAssociationRegistration {
         }
     }
 }
+impl IApplicationDestinations {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IApplicationDestinations::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IApplicationDestinations::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IApplicationDestinations::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn SetAppID(&mut self, pszAppID: LPCWSTR) -> HRESULT {
+        match (*self.lpVtbl).SetAppID {
+            Some(f) => f(self, pszAppID),
+            None => panic!("IApplicationDestinations::SetAppID: null vtable slot"),
+        }
+    }
+    pub unsafe fn RemoveDestination(&mut self, punk: *mut IUnknown) -> HRESULT {
+        match (*self.lpVtbl).RemoveDestination {
+            Some(f) => f(self, punk),
+            None => panic!("IApplicationDestinations::RemoveDestination: null vtable slot"),
+        }
+    }
+    pub unsafe fn RemoveAllDestinations(&mut self) -> HRESULT {
+        match (*self.lpVtbl).RemoveAllDestinations {
+            Some(f) => f(self),
+            None => panic!("IApplicationDestinations::RemoveAllDestinations: null vtable slot"),
+        }
+    }
+}
+impl IApplicationDocumentLists {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IApplicationDocumentLists::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IApplicationDocumentLists::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IApplicationDocumentLists::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn SetAppID(&mut self, pszAppID: LPCWSTR) -> HRESULT {
+        match (*self.lpVtbl).SetAppID {
+            Some(f) => f(self, pszAppID),
+            None => panic!("IApplicationDocumentLists::SetAppID: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetList(&mut self, list_type: APPDOCLISTTYPE, item_count: UINT, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).GetList {
+            Some(f) => f(self, list_type, item_count, riid, ppv),
+            None => panic!("IApplicationDocumentLists::GetList: null vtable slot"),
+        }
+    }
+}
 impl ICustomDestinationList {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
@@ -51759,89 +51934,335 @@ impl IObjectWithRegistryKey {
         }
     }
 }
-impl IStream {
+impl ITypeComp {
     pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
         match (*self.lpVtbl).QueryInterface {
             Some(f) => f(self, riid, ppvObject),
-            None => panic!("IStream::QueryInterface: null vtable slot"),
+            None => panic!("ITypeComp::QueryInterface: null vtable slot"),
         }
     }
     pub unsafe fn AddRef(&mut self) -> ULONG {
         match (*self.lpVtbl).AddRef {
             Some(f) => f(self),
-            None => panic!("IStream::AddRef: null vtable slot"),
+            None => panic!("ITypeComp::AddRef: null vtable slot"),
         }
     }
     pub unsafe fn Release(&mut self) -> ULONG {
         match (*self.lpVtbl).Release {
             Some(f) => f(self),
-            None => panic!("IStream::Release: null vtable slot"),
+            None => panic!("ITypeComp::Release: null vtable slot"),
         }
     }
-    pub unsafe fn Read(&mut self, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG) -> HRESULT {
-        match (*self.lpVtbl).Read {
-            Some(f) => f(self, pv, cb, pcbRead),
-            None => panic!("IStream::Read: null vtable slot"),
+    pub unsafe fn Bind(&mut self, szName: LPOLESTR, lHashVal: ULONG, wFlags: WORD, ppTInfo: *mut *mut ITypeInfo, pDescKind: *mut DESCKIND, pBindPtr: *mut BINDPTR) -> HRESULT {
+        match (*self.lpVtbl).Bind {
+            Some(f) => f(self, szName, lHashVal, wFlags, ppTInfo, pDescKind, pBindPtr),
+            None => panic!("ITypeComp::Bind: null vtable slot"),
         }
     }
-    pub unsafe fn Write(&mut self, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG) -> HRESULT {
-        match (*self.lpVtbl).Write {
-            Some(f) => f(self, pv, cb, pcbWritten),
-            None => panic!("IStream::Write: null vtable slot"),
+    pub unsafe fn BindType(&mut self, szName: LPOLESTR, lHashVal: ULONG, ppTInfo: *mut *mut ITypeInfo, ppTComp: *mut *mut ITypeComp) -> HRESULT {
+        match (*self.lpVtbl).BindType {
+            Some(f) => f(self, szName, lHashVal, ppTInfo, ppTComp),
+            None => panic!("ITypeComp::BindType: null vtable slot"),
         }
     }
-    pub unsafe fn Seek(&mut self, dlibMove: LARGE_INTEGER, dwOrigin: DWORD, plibNewPosition: *mut ULARGE_INTEGER) -> HRESULT {
-        match (*self.lpVtbl).Seek {
-            Some(f) => f(self, dlibMove, dwOrigin, plibNewPosition),
-            None => panic!("IStream::Seek: null vtable slot"),
+}
+impl ITypeInfo {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("ITypeInfo::QueryInterface: null vtable slot"),
         }
     }
-    pub unsafe fn SetSize(&mut self, libNewSize: ULARGE_INTEGER) -> HRESULT {
-        match (*self.lpVtbl).SetSize {
-            Some(f) => f(self, libNewSize),
-            None => panic!("IStream::SetSize: null vtable slot"),
-        }
-    }
-    pub unsafe fn CopyTo(&mut self, pstm: *mut IStream, cb: ULARGE_INTEGER, pcbRead: *mut ULARGE_INTEGER, pcbWritten: *mut ULARGE_INTEGER) -> HRESULT {
-        match (*self.lpVtbl).CopyTo {
-            Some(f) => f(self, pstm, cb, pcbRead, pcbWritten),
-            None => panic!("IStream::CopyTo: null vtable slot"),
-        }
-    }
-    pub unsafe fn Commit(&mut self, grfCommitFlags: DWORD) -> HRESULT {
-        match (*self.lpVtbl).Commit {
-            Some(f) => f(self, grfCommitFlags),
-            None => panic!("IStream::Commit: null vtable slot"),
-        }
-    }
-    pub unsafe fn Revert(&mut self) -> HRESULT {
-        match (*self.lpVtbl).Revert {
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
             Some(f) => f(self),
-            None => panic!("IStream::Revert: null vtable slot"),
+            None => panic!("ITypeInfo::AddRef: null vtable slot"),
         }
     }
-    pub unsafe fn LockRegion(&mut self, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD) -> HRESULT {
-        match (*self.lpVtbl).LockRegion {
-            Some(f) => f(self, libOffset, cb, dwLockType),
-            None => panic!("IStream::LockRegion: null vtable slot"),
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("ITypeInfo::Release: null vtable slot"),
         }
     }
-    pub unsafe fn UnlockRegion(&mut self, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD) -> HRESULT {
-        match (*self.lpVtbl).UnlockRegion {
-            Some(f) => f(self, libOffset, cb, dwLockType),
-            None => panic!("IStream::UnlockRegion: null vtable slot"),
+    pub unsafe fn GetTypeAttr(&mut self, ppTypeAttr: *mut *mut TYPEATTR) -> HRESULT {
+        match (*self.lpVtbl).GetTypeAttr {
+            Some(f) => f(self, ppTypeAttr),
+            None => panic!("ITypeInfo::GetTypeAttr: null vtable slot"),
         }
     }
-    pub unsafe fn Stat(&mut self, pstatstg: *mut STATSTG, grfStatFlag: DWORD) -> HRESULT {
-        match (*self.lpVtbl).Stat {
-            Some(f) => f(self, pstatstg, grfStatFlag),
-            None => panic!("IStream::Stat: null vtable slot"),
+    pub unsafe fn GetTypeComp(&mut self, ppTComp: *mut *mut ITypeComp) -> HRESULT {
+        match (*self.lpVtbl).GetTypeComp {
+            Some(f) => f(self, ppTComp),
+            None => panic!("ITypeInfo::GetTypeComp: null vtable slot"),
         }
     }
-    pub unsafe fn Clone(&mut self, ppstm: *mut *mut IStream) -> HRESULT {
+    pub unsafe fn GetFuncDesc(&mut self, index: UINT, ppFuncDesc: *mut *mut FUNCDESC) -> HRESULT {
+        match (*self.lpVtbl).GetFuncDesc {
+            Some(f) => f(self, index, ppFuncDesc),
+            None => panic!("ITypeInfo::GetFuncDesc: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetVarDesc(&mut self, index: UINT, ppVarDesc: *mut *mut VARDESC) -> HRESULT {
+        match (*self.lpVtbl).GetVarDesc {
+            Some(f) => f(self, index, ppVarDesc),
+            None => panic!("ITypeInfo::GetVarDesc: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetNames(&mut self, memid: MEMBERID, rgBstrNames: *mut BSTR, cMaxNames: UINT, pcNames: *mut UINT) -> HRESULT {
+        match (*self.lpVtbl).GetNames {
+            Some(f) => f(self, memid, rgBstrNames, cMaxNames, pcNames),
+            None => panic!("ITypeInfo::GetNames: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetRefTypeOfImplType(&mut self, index: UINT, pRefType: *mut HREFTYPE) -> HRESULT {
+        match (*self.lpVtbl).GetRefTypeOfImplType {
+            Some(f) => f(self, index, pRefType),
+            None => panic!("ITypeInfo::GetRefTypeOfImplType: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetImplTypeFlags(&mut self, index: UINT, pImplTypeFlags: *mut INT) -> HRESULT {
+        match (*self.lpVtbl).GetImplTypeFlags {
+            Some(f) => f(self, index, pImplTypeFlags),
+            None => panic!("ITypeInfo::GetImplTypeFlags: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetIDsOfNames(&mut self, rgszNames: *mut LPOLESTR, cNames: UINT, pMemId: *mut MEMBERID) -> HRESULT {
+        match (*self.lpVtbl).GetIDsOfNames {
+            Some(f) => f(self, rgszNames, cNames, pMemId),
+            None => panic!("ITypeInfo::GetIDsOfNames: null vtable slot"),
+        }
+    }
+    pub unsafe fn Invoke(&mut self, pvInstance: PVOID, memid: MEMBERID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT) -> HRESULT {
+        match (*self.lpVtbl).Invoke {
+            Some(f) => f(self, pvInstance, memid, wFlags, pDispParams, pVarResult, pExcepInfo, puArgErr),
+            None => panic!("ITypeInfo::Invoke: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetDocumentation(&mut self, memid: MEMBERID, pBstrName: *mut BSTR, pBstrDocString: *mut BSTR, pdwHelpContext: *mut DWORD, pBstrHelpFile: *mut BSTR) -> HRESULT {
+        match (*self.lpVtbl).GetDocumentation {
+            Some(f) => f(self, memid, pBstrName, pBstrDocString, pdwHelpContext, pBstrHelpFile),
+            None => panic!("ITypeInfo::GetDocumentation: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetDllEntry(&mut self, memid: MEMBERID, invKind: INVOKEKIND, pBstrDllName: *mut BSTR, pBstrName: *mut BSTR, pwOrdinal: *mut WORD) -> HRESULT {
+        match (*self.lpVtbl).GetDllEntry {
+            Some(f) => f(self, memid, invKind, pBstrDllName, pBstrName, pwOrdinal),
+            None => panic!("ITypeInfo::GetDllEntry: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetRefTypeInfo(&mut self, hRefType: HREFTYPE, ppTInfo: *mut *mut ITypeInfo) -> HRESULT {
+        match (*self.lpVtbl).GetRefTypeInfo {
+            Some(f) => f(self, hRefType, ppTInfo),
+            None => panic!("ITypeInfo::GetRefTypeInfo: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddressOfMember(&mut self, memid: MEMBERID, invKind: INVOKEKIND, ppv: *mut PVOID) -> HRESULT {
+        match (*self.lpVtbl).AddressOfMember {
+            Some(f) => f(self, memid, invKind, ppv),
+            None => panic!("ITypeInfo::AddressOfMember: null vtable slot"),
+        }
+    }
+    pub unsafe fn CreateInstance(&mut self, pUnkOuter: *mut IUnknown, riid: *const IID, ppvObj: *mut PVOID) -> HRESULT {
+        match (*self.lpVtbl).CreateInstance {
+            Some(f) => f(self, pUnkOuter, riid, ppvObj),
+            None => panic!("ITypeInfo::CreateInstance: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetMops(&mut self, memid: MEMBERID, pBstrMops: *mut BSTR) -> HRESULT {
+        match (*self.lpVtbl).GetMops {
+            Some(f) => f(self, memid, pBstrMops),
+            None => panic!("ITypeInfo::GetMops: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetContainingTypeLib(&mut self, ppTLib: *mut *mut ITypeLib, pIndex: *mut UINT) -> HRESULT {
+        match (*self.lpVtbl).GetContainingTypeLib {
+            Some(f) => f(self, ppTLib, pIndex),
+            None => panic!("ITypeInfo::GetContainingTypeLib: null vtable slot"),
+        }
+    }
+}
+impl IErrorLog {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IErrorLog::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IErrorLog::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IErrorLog::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddError(&mut self, pszPropName: LPCOLESTR, pExcepInfo: *mut EXCEPINFO) -> HRESULT {
+        match (*self.lpVtbl).AddError {
+            Some(f) => f(self, pszPropName, pExcepInfo),
+            None => panic!("IErrorLog::AddError: null vtable slot"),
+        }
+    }
+}
+impl IConnectionPointContainer {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IConnectionPointContainer::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IConnectionPointContainer::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IConnectionPointContainer::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn EnumConnectionPoints(&mut self, ppEnum: *mut *mut IEnumConnectionPoints) -> HRESULT {
+        match (*self.lpVtbl).EnumConnectionPoints {
+            Some(f) => f(self, ppEnum),
+            None => panic!("IConnectionPointContainer::EnumConnectionPoints: null vtable slot"),
+        }
+    }
+    pub unsafe fn FindConnectionPoint(&mut self, riid: *const IID, ppCP: *mut *mut IConnectionPoint) -> HRESULT {
+        match (*self.lpVtbl).FindConnectionPoint {
+            Some(f) => f(self, riid, ppCP),
+            None => panic!("IConnectionPointContainer::FindConnectionPoint: null vtable slot"),
+        }
+    }
+}
+impl IEnumConnections {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IEnumConnections::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IEnumConnections::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IEnumConnections::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn Next(&mut self, cConnections: ULONG, rgcd: LPCONNECTDATA, pcFetched: *mut ULONG) -> HRESULT {
+        match (*self.lpVtbl).Next {
+            Some(f) => f(self, cConnections, rgcd, pcFetched),
+            None => panic!("IEnumConnections::Next: null vtable slot"),
+        }
+    }
+    pub unsafe fn Skip(&mut self, cConnections: ULONG) -> HRESULT {
+        match (*self.lpVtbl).Skip {
+            Some(f) => f(self, cConnections),
+            None => panic!("IEnumConnections::Skip: null vtable slot"),
+        }
+    }
+    pub unsafe fn Reset(&mut self) -> HRESULT {
+        match (*self.lpVtbl).Reset {
+            Some(f) => f(self),
+            None => panic!("IEnumConnections::Reset: null vtable slot"),
+        }
+    }
+    pub unsafe fn Clone(&mut self, ppEnum: *mut *mut IEnumConnections) -> HRESULT {
         match (*self.lpVtbl).Clone {
-            Some(f) => f(self, ppstm),
-            None => panic!("IStream::Clone: null vtable slot"),
+            Some(f) => f(self, ppEnum),
+            None => panic!("IEnumConnections::Clone: null vtable slot"),
+        }
+    }
+}
+impl IEnumConnectionPoints {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IEnumConnectionPoints::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IEnumConnectionPoints::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IEnumConnectionPoints::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn Next(&mut self, cConnections: ULONG, ppCP: *mut LPCONNECTIONPOINT, pcFetched: *mut ULONG) -> HRESULT {
+        match (*self.lpVtbl).Next {
+            Some(f) => f(self, cConnections, ppCP, pcFetched),
+            None => panic!("IEnumConnectionPoints::Next: null vtable slot"),
+        }
+    }
+    pub unsafe fn Skip(&mut self, cConnections: ULONG) -> HRESULT {
+        match (*self.lpVtbl).Skip {
+            Some(f) => f(self, cConnections),
+            None => panic!("IEnumConnectionPoints::Skip: null vtable slot"),
+        }
+    }
+    pub unsafe fn Reset(&mut self) -> HRESULT {
+        match (*self.lpVtbl).Reset {
+            Some(f) => f(self),
+            None => panic!("IEnumConnectionPoints::Reset: null vtable slot"),
+        }
+    }
+    pub unsafe fn Clone(&mut self, ppEnum: *mut *mut IEnumConnectionPoints) -> HRESULT {
+        match (*self.lpVtbl).Clone {
+            Some(f) => f(self, ppEnum),
+            None => panic!("IEnumConnectionPoints::Clone: null vtable slot"),
+        }
+    }
+}
+impl IPropertyChange {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IPropertyChange::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IPropertyChange::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IPropertyChange::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn SetPropertyKey(&mut self, key: *const PROPERTYKEY) -> HRESULT {
+        match (*self.lpVtbl).SetPropertyKey {
+            Some(f) => f(self, key),
+            None => panic!("IPropertyChange::SetPropertyKey: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetPropertyKey(&mut self, key: *mut PROPERTYKEY) -> HRESULT {
+        match (*self.lpVtbl).GetPropertyKey {
+            Some(f) => f(self, key),
+            None => panic!("IPropertyChange::GetPropertyKey: null vtable slot"),
+        }
+    }
+    pub unsafe fn ApplyToPropVariant(&mut self, propvarin: *const PROPVARIANT, propvarout: *mut PROPVARIANT) -> HRESULT {
+        match (*self.lpVtbl).ApplyToPropVariant {
+            Some(f) => f(self, propvarin, propvarout),
+            None => panic!("IPropertyChange::ApplyToPropVariant: null vtable slot"),
         }
     }
 }

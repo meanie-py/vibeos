@@ -110,3 +110,24 @@ def test_unlocated_flips_get_their_own_section_and_keep_their_claims(tmp_path, m
     doc.write_text(text.replace("| `rtl-rust` |  |  |", "| `rtl-rust` | mapped by hand | CRT |"))
     f.emit_doc(doc, [], "539b424a612", gone)
     assert "| `rtl-rust` | mapped by hand | CRT |" in doc.read_text()
+
+
+def test_a_flip_comment_naming_its_rs_is_the_owner(tmp_path, monkeypatch):
+    """port cppapp writes `<Stem>_cpp_h.rs` and names it in the flip comment. The stem search
+    knew neither, which hid rapps' certificate-pinning rework (7772194f8f2)."""
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    rs = tmp_path / "sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"
+    rs.parent.mkdir(parents=True)
+    rs.write_text("// rust\n")
+    cm = tmp_path / "base/applications/rapps/CMakeLists.txt"
+    cm.parent.mkdir(parents=True)
+    cm.write_text(
+        "# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)\n"
+    )
+    c = "base/applications/rapps/loaddlg.cpp"
+    (tmp_path / c).write_text("void f(void) {}\n")
+    want = ["sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"]
+    assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == (want, "rust")
+    # Without the path in the comment, the crate search still finds `<stem>_cpp_h.rs`.
+    cm.write_text("# loaddlg.cpp  # replaced by Rust (rapps-rust)\n")
+    assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == (want, "rust")

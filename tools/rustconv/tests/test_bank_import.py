@@ -80,10 +80,15 @@ def test_a_unit_banked_in_a_sibling_or_staged_is_found_before_buying(tmp_path):
     (stage / "avifil32x").mkdir()  # another module whose name merely starts the same way
     (stage / "avifil32-translate-1213").mkdir()  # only a translate's log: nothing bought
     (stage / "avifil32-translate-1213" / "translate.log").write_text("port: translate ...\n")
+    (stage / "avifil32-buy.log").write_text("translate: ...")  # a log, not a translation
+    (stage / "avifil32_api.rs").write_text("fn f() {}")  # a loose staged translation
 
     got = bank_import.units_banked_elsewhere([unit], tmp_path, banks=[sib], staging=stage)
 
-    assert got == {tmp_path / "vibeos-conformance": [ns], stage: ["avifil32-rust"]}
+    assert got == {
+        tmp_path / "vibeos-conformance": [ns],
+        stage: ["avifil32-rust", "avifil32_api.rs"],
+    }
 
 
 def test_a_fresh_module_and_a_foreign_claim_are_not_banked_elsewhere(tmp_path):
