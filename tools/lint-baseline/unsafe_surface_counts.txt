@@ -114,8 +114,11 @@ d3d10_1-rust 25
 d3d11-rust 5208
 d3d8-rust 444
 d3d9-rust 599
+d3dcompiler_43-rust 241
 d3drm-rust 1335
 d3dwine-rust 15266
+d3dx10_43-rust 1098
+d3dx11_43-rust 40
 d3dx9_36-rust 3284
 d3dxof-rust 123
 dbgeng-rust 1854
@@ -126,6 +129,7 @@ dbgprint_app-rust 1
 dcomlaunch-rust 14
 dcomp-rust 12
 ddraw-rust 1328
+ddrawex-rust 536
 delayimp-rt 2
 desk-rust 1034
 deskadp-rust 832
@@ -332,6 +336,7 @@ mscms-rust 71
 msconfig-rust 812
 msctf-rust 2938
 msctfime-rust 1617
+msdmo-rust 59
 msfs-rust 24
 msg711-rust 36
 msgina-rust 139
@@ -356,7 +361,7 @@ msvcrt-sys 723
 msvfw32-rust 923
 msvidc32-rust 20
 mswsock-rust 531
-msxml3-rust 2565
+msxml3-rust 4163
 mup-rust 73
 musl-math-difftest 2
 mydocs-rust 5869
@@ -446,7 +451,7 @@ quartz-rust 1497
 qwave-rust 12
 ramdisk-rust 151
 random 4
-rapps-rust 9055
+rapps-rust 9041
 rapps_com-rust 2
 rasadhlp-rust 49
 rasapi32-rust 60
