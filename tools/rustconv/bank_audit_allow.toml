@@ -438,3 +438,24 @@ functions = [
     "CMainWnd__ProgramModeToString",
     "TestKs",
 ]
+
+[groups.framedyn_operator_renames]
+reason = """
+framedyn's CHString operators were bought under the planner's dedup names (`op_assign_2`..`_7`,
+`op_add_assign_2`..`_4`) while cpp_model gave every overload of an operator ONE name. The fix
+(2b92d4f9b1b) names them like any overload, `op_assign__N`. The same bodies were bought again
+under those names ($0.0100) and ship in framedyn-rust's chstring_cpp_h.rs. No run asks for the
+old names any more. Copies are parked, sha-verified, in
+~/vibeos-rust-staging/parked-responses/framedyn-superseded-opnames-20261214/.
+"""
+functions = [
+    "CHString__op_assign_2",
+    "CHString__op_assign_3",
+    "CHString__op_assign_4",
+    "CHString__op_assign_5",
+    "CHString__op_assign_6",
+    "CHString__op_assign_7",
+    "CHString__op_add_assign_2",
+    "CHString__op_add_assign_3",
+    "CHString__op_add_assign_4",
+]
