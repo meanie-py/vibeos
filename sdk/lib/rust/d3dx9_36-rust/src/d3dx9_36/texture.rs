@@ -850,6 +850,7 @@ pub unsafe extern "system" fn D3DXCreateTextureFromFileInMemoryEx(
             0,
         );
         if hr < 0 {
+            FIXME!("Unrecognized file format, returning failure.\n");
             return hr;
         }
 
@@ -1416,6 +1417,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTexture(
     );
 
     if hr < 0 {
+        TRACE!("D3DXCheckCubeTextureRequirements failed\n");
         return hr;
     }
 
@@ -1474,6 +1476,7 @@ pub unsafe extern "system" fn D3DXCreateVolumeTexture(
     );
 
     if hr < 0 {
+        TRACE!("D3DXCheckVolumeTextureRequirements failed\n");
         return hr;
     }
 
@@ -1974,6 +1977,7 @@ pub unsafe extern "system" fn D3DXFillTexture(
             || is_index_format(format) != 0
             || is_compressed_format(format) != 0
         {
+            FIXME!("Unsupported texture format %#x.\n", desc.Format);
             return D3DERR_INVALIDCALL;
         }
 
@@ -2097,6 +2101,7 @@ pub unsafe extern "system" fn D3DXCreateCubeTextureFromFileInMemoryEx(
     mip_filter = d3dx9_get_mip_filter_value(mip_filter, &raw mut skip_levels) as DWORD;
     hr = d3dx_image_init(src_data, src_data_size, &raw mut image, skip_levels, 0);
     if hr < 0 {
+        FIXME!("Unrecognized file format, returning failure.\n");
         return hr;
     }
 
@@ -2590,6 +2595,7 @@ pub unsafe extern "system" fn D3DXFillCubeTexture(
             || is_index_format(format) != 0
             || is_compressed_format(format) != 0
         {
+            FIXME!("Unsupported texture format %#x\n", desc.Format);
             return D3DERR_INVALIDCALL;
         }
 
@@ -2724,6 +2730,7 @@ pub unsafe extern "system" fn D3DXFillVolumeTexture(
             || is_index_format(format) != 0
             || is_compressed_format(format) != 0
         {
+            FIXME!("Unsupported texture format %#x\n", desc.Format);
             return D3DERR_INVALIDCALL;
         }
 

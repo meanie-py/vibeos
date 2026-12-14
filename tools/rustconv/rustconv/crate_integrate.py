@@ -999,6 +999,148 @@ def restore_leading_prints(src: str, macros: set[str]) -> tuple[str, int]:
     return head + tail, count
 
 
+def _mask_c(text: str) -> str:
+    """Comments and string/char literals blanked to spaces, length kept, so a scan for
+    braces or `return` cannot match inside them."""
+
+    def blank(m: re.Match[str]) -> str:
+        return re.sub(r"[^\n]", " ", m.group(0))
+
+    return re.sub(
+        r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', blank, text, flags=re.S
+    )
+
+
+def _close(masked: str, open_: int) -> int:
+    """Index of the bracket closing the one at `open_` (`{`/`(`), or -1."""
+    pair = {"{": "}", "(": ")"}[masked[open_]]
+    depth = 0
+    for k in range(open_, len(masked)):
+        if masked[k] == masked[open_]:
+            depth += 1
+        elif masked[k] == pair:
+            depth -= 1
+            if depth == 0:
+                return k
+    return -1
+
+
+def _norm_ret(v: str) -> str:
+    v = re.sub(r"\s+", "", v)
+    while True:
+        w = re.sub(r"as[A-Za-z_][\w:]*$", "", v) if re.search(r"\)as[A-Za-z_]", v) else v
+        w = w[1:-1] if w.startswith("(") and w.endswith(")") and _close(w, 0) == len(w) - 1 else w
+        if w == v:
+            return v
+        v = w
+
+
+_ARM_PRINT = re.compile(r"\{\s*((?:WINE_)?(?:TRACE|WARN|FIXME|ERR))\s*\(")
+_RETURN = re.compile(r"(?<![\w.])return\b\s*([^;]*);")
+
+
+def restore_arm_prints(src: str, macros: set[str]) -> tuple[str, int]:
+    """Put back the print of a C error arm, `if (...) { WARN("..."); return E; }`, that the
+    bought Rust kept as a bare `{ return E; }`.
+
+    d3dx9 lost ~60 of these (`FIXME("Unsupported texture format %#x\n", ...)` ahead of
+    `return D3DERR_INVALIDCALL;`): every unsupported path became silent. A restructured body
+    gives the print no general home, so only the anchored case is handled: the C function and
+    the Rust function return the same value V the SAME number of times, so the i-th
+    `return V` of one is the i-th of the other, and the Rust one is the whole of its block.
+    Anything else (a count mismatch, a `goto` arm, a print naming something the Rust lacks)
+    is left for `scan_dropped_prints` to report.
+    """
+    cut = src.find(_C_SOURCE_BANNER)
+    if cut == -1:
+        return src, 0
+    head, tail = src[:cut], src[cut:]
+    c_text = "\n".join(re.sub(r"^// ?", "", ln) for ln in tail.splitlines())
+    c_mask = _mask_c(c_text)
+    count = 0
+    for m in _C_FN_DEF.finditer(c_mask):
+        name = m.group(1)
+        if name in ("if", "while", "for", "switch", "return", "sizeof"):
+            continue
+        c_end = _close(c_mask, m.end() - 1)
+        if c_end == -1:
+            continue
+        c_lo, c_hi = m.end(), c_end
+        # The C's returns, in order, each marked with the print its arm opens with (if any).
+        c_rets: list[tuple[str, tuple[str, str] | None]] = []
+        armed: dict[int, tuple[str, str]] = {}
+        for am in _ARM_PRINT.finditer(c_mask, c_lo, c_hi):
+            if am.group(1) not in macros:
+                continue
+            a_open = am.end() - 1
+            a_close = _close(c_mask, a_open)
+            if a_close == -1:
+                continue
+            rest = re.match(r"\s*;\s*(return\b\s*[^;]*;)\s*\}", c_mask[a_close + 1 : c_hi])
+            if rest:
+                armed[a_close + 1 + rest.start(1)] = (am.group(1), c_text[a_open : a_close + 1])
+        for rm in _RETURN.finditer(c_mask, c_lo, c_hi):
+            c_rets.append((_norm_ret(c_text[rm.start(1) : rm.end(1)]), armed.get(rm.start())))
+        if not armed:
+            continue
+        fm = re.search(rf"\bfn\s+{re.escape(name)}\s*\(", head)
+        if fm is None:
+            continue
+        h_mask = _mask_c(head)
+        p_close = _close(h_mask, fm.end() - 1)
+        r_open = h_mask.find("{", p_close) if p_close != -1 else -1
+        r_close = _close(h_mask, r_open) if r_open != -1 else -1
+        if r_close == -1:
+            continue
+        r_rets = [
+            (_norm_ret(head[rm.start(1) : rm.end(1)]), rm.start())
+            for rm in _RETURN.finditer(h_mask, r_open, r_close)
+        ]
+        inserts: list[tuple[int, str]] = []
+        for value in {v for v, p in c_rets if p}:
+            cs = [p for v, p in c_rets if v == value]
+            rs = [at for v, at in r_rets if v == value]
+            if len(cs) != len(rs):
+                continue
+            for printed, at in zip(cs, rs, strict=True):
+                if printed is None or not h_mask[:at].rstrip().endswith("{"):
+                    continue
+                fn_text = head[fm.start() : r_close]
+                rendered = _rust_print_or_none(printed[0], printed[1], fn_text, head)
+                # Every variable the print names must exist in the Rust function; a field
+                # (`desc.Format`) rides on its base, a call on whatever the prelude has.
+                bare = re.sub(r'"(?:\\.|[^"\\])*"', "", printed[1])
+                names = re.findall(r"(?<![\w.>])([A-Za-z_]\w*)\b(?!\s*\()", bare)
+                # Not scope-aware, so refuse what scope would decide: a name the Rust
+                # shadow-renamed somewhere (`element` / `element_0` in d3dx9's
+                # UpdateSkinnedMesh), and pointer arithmetic (`ptr + 4`, a `*mut i8` in
+                # Rust), whose spelling is not the C's.
+                if (
+                    rendered is None
+                    or re.search(r"\+|-(?!>)", bare)
+                    or any(
+                        n not in _RUST_KW
+                        and (
+                            not re.search(rf"(?<![\w.]){re.escape(n)}\b", fn_text)
+                            or re.search(rf"(?<![\w.]){re.escape(n)}_\d+\b", fn_text)
+                        )
+                        for n in names
+                    )
+                ):
+                    continue
+                line = head.rfind("\n", 0, at) + 1
+                indent = re.match(r"[ \t]*", head[line:at])
+                pad = indent.group(0) if indent and head[line:at].strip() == "" else None
+                if pad is None:  # `{ return E; }` on one line
+                    inserts.append((at, f"{rendered} "))
+                else:
+                    inserts.append((line, f"{pad}{rendered}\n"))
+        for at, text in sorted(inserts, reverse=True):
+            head = head[:at] + text + head[at:]
+            count += 1
+    return head + tail, count
+
+
 def fix_macro_calls(src: str, macros: set[str], defined: set[str]) -> tuple[str, list[str]]:
     """Turn `NAME(args)` into `NAME!(args)` for every prelude macro. Returns (src, fixed).
 
@@ -1598,6 +1740,8 @@ def integrate(
     defined -= set(report.noop_macro_fns)
     src, report.prints_revived = revive_commented_prints(src, macros)
     src, restored = restore_leading_prints(src, macros)
+    report.prints_revived += restored
+    src, restored = restore_arm_prints(src, macros)
     report.prints_revived += restored
     src, report.macro_calls_fixed = fix_macro_calls(src, macros, defined)
     # ...and the other way: a name the prelude defines as a FUNCTION and not as a macro is a
