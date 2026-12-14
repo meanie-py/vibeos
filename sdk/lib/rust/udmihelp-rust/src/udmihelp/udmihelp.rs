@@ -20,8 +20,13 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
+// WINAPI, as the C declares it: `extern "system"`. The translation had `extern "C"`, which is
+// the same thing everywhere but i386, where the callee (stdcall) pops its 16 bytes and the
+// cdecl caller adjusts again. Every i386 user of the SMBIOS data (dxdiag, sysdm) came back
+// from the call with ESP 16 bytes off: dxdiag's System page stayed blank on the i386 kernel
+// and 32-bit dxdiag returned to address 0 under WoW64.
 static mut pGetSystemFirmwareTable: Option<
-    unsafe extern "C" fn(DWORD, DWORD, PVOID, DWORD) -> UINT,
+    unsafe extern "system" fn(DWORD, DWORD, PVOID, DWORD) -> UINT,
 > = None;
 
 static mut bInitAPI: BOOL = (FALSE as i32);
@@ -38,7 +43,7 @@ unsafe extern "C" fn InitializeAPI() {
 
     pGetSystemFirmwareTable = core::mem::transmute::<
         *mut core::ffi::c_void,
-        Option<unsafe extern "C" fn(DWORD, DWORD, PVOID, DWORD) -> UINT>,
+        Option<unsafe extern "system" fn(DWORD, DWORD, PVOID, DWORD) -> UINT>,
     >(core::mem::transmute::<FARPROC, *mut core::ffi::c_void>(
         GetProcAddress(
             hKernel as HINSTANCE,

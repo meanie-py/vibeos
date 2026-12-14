@@ -827,7 +827,7 @@ pub(crate) use IS_CROSS_THREAD_HIMC;
 #[allow(unused_macros)]
 macro_rules! ImeDpi_IsUnicode {
     ($pImeDpi:expr $(,)?) => {
-        ((((*$pImeDpi).ImeInfo.fdwProperty & IME_PROP_UNICODE)) != 0)
+        (::win32macros_rust::c_arith::c_ne(((::win32macros_rust::c_arith::c_and((*$pImeDpi).ImeInfo.fdwProperty, IME_PROP_UNICODE))), 0i32))
     };
 }
 #[allow(unused_imports)]
@@ -863,7 +863,7 @@ pub(crate) use KOR_IS_LEAD_BYTE;
 #[allow(unused_macros)]
 macro_rules! ROUNDUP4 {
     ($n:expr $(,)?) => {
-        ((($n) + 3) & !3)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add(($n), 3i32)), !3i32))
     };
 }
 #[allow(unused_imports)]

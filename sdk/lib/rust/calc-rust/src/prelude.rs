@@ -407,7 +407,7 @@ pub use crate::{CreateDialog, MAKEINTRESOURCE, MAKELPARAM, MAKEWPARAM};
 #[allow(unused_macros)]
 macro_rules! NEXT {
     ($n:expr, $i:expr $(,)?) => {
-        ((($n) + ($i) / ($n)) >> 1)
+        (::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_add(($n), ::win32macros_rust::c_arith::c_div(($i), ($n)))), 1i32))
     };
 }
 #[allow(unused_imports)]

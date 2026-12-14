@@ -568,7 +568,7 @@ pub use crate::{MmGetMdlVirtualAddress, va_end, va_start};
 #[allow(unused_macros)]
 macro_rules! TEST_FLAG {
     ($flags:expr, $bit:expr $(,)?) => {
-        ((($flags) & ($bit)) != 0)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(($flags), ($bit))), 0i32))
     };
 }
 #[allow(unused_imports)]

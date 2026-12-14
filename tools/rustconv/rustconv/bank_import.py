@@ -185,6 +185,11 @@ def units_banked_elsewhere(
     mods = sorted({u.parent.name for u in units})
     if stage.is_dir():
         for p in sorted(stage.iterdir()):
+            # A staged translation is a directory or a `.rs`. A loose log or note that only
+            # shares the prefix (`msxml3-buy.log`, written by the very run being checked)
+            # is not one: counting it refused msxml3's first buy on 2026-12-10.
+            if p.is_file() and p.suffix != ".rs":
+                continue
             if any(p.name == m or p.name.startswith((m + "-", m + "_")) for m in mods):
                 found.setdefault(stage, []).append(p.name)
     return found

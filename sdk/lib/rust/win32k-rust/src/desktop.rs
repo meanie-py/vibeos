@@ -2373,8 +2373,8 @@ unsafe fn IntPaintDesktop_impl(hDC: HDC) -> i32 {
                     }
                 }
 
-                scaledWidth = EngMulDiv(gspv.cxWallpaper as i32 , scaleNum, scaleDen);
-                scaledHeight = EngMulDiv(gspv.cyWallpaper as i32 , scaleNum, scaleDen);
+                scaledWidth = crate::math::eng_mul_div(gspv.cxWallpaper as i32 , scaleNum, scaleDen);
+                scaledHeight = crate::math::eng_mul_div(gspv.cyWallpaper as i32 , scaleNum, scaleDen);
 
                 if gspv.WallpaperMode == wmFill {
                     wallpaperX = ((scaledWidth - sz.cx) * (gspv.cxWallpaper as i32)) / (2 * scaledWidth);

@@ -1183,7 +1183,7 @@ impl CAppsListView {
     pub unsafe fn SetCheckState(&mut self, item: INT, fCheck: BOOL) {
         let this_: *mut Self = self;
         if (*this_).bHasCheckboxes {
-            (*this_).__base0.__base2.SetItemState(item, INDEXTOSTATEIMAGEMASK!(if ((fCheck) != 0) { 2 } else { 1 }), LVIS_STATEIMAGEMASK);
+            (*this_).__base0.__base2.SetItemState(item, (INDEXTOSTATEIMAGEMASK!(if ((fCheck) != 0) { 2 } else { 1 })) as u32, LVIS_STATEIMAGEMASK);
         }
     }
     pub unsafe fn CheckAll(&mut self) {

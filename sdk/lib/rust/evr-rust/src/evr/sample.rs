@@ -250,7 +250,7 @@ unsafe extern "system" fn tracked_async_result_GetStatus(iface: *mut IMFAsyncRes
 unsafe extern "system" fn tracked_async_result_SetStatus(iface: *mut IMFAsyncResult, status: HRESULT) -> HRESULT {
     let result: *mut tracked_async_result = impl_from_IMFAsyncResult(iface);
 
-    TRACE!("{:p}, {:#x}.\n", iface, status);
+    TRACE!("%p, %#lx.\n", iface, status);
 
     (*result).result.hrStatusResult = status;
 

@@ -44,6 +44,11 @@ Accepted shapes, each with its precondition:
     :func:`_lower_constant_expression` for why all arithmetic is excluded).
     Requires a non-``void`` return type, and a non-pointer return type when the
     constant is an integer literal.
+``container_of``
+    ``return CONTAINING_RECORD(p, T, f);`` (``f`` may be a nested ``a.b`` path) — the
+    ``impl_from_IFoo`` helper every Wine COM object has, 36 of them in mshtml alone. Requires
+    ``p`` to be a pointer parameter and the return type to be exactly ``T *``; lowered to
+    the prelude-independent ``(p as *mut u8).sub(offset_of!(T, f)) as *mut T``.
 ``param_return``
     ``return <param>;`` where the parameter's C type spelling equals the return
     type's, so no conversion is implied.
@@ -155,6 +160,14 @@ SHAPES = (
 # It is deliberately lowercase so `_constants` stops counting it on the C side too,
 # which keeps the missing/invented constant invariant symmetric.
 _NULL_SENTINEL = "__rustconv_null"
+_CONTAINER_SENTINEL = "__rustconv_containing_record"
+# The `container_of` shape's Rust spelling, folded back to one call so the verifier compares
+# it token-for-token with the C macro call (see verify_trivial_lowering).
+_RE_RUST_CONTAINER_OF = re.compile(
+    r"\((?P<ptr>\w+) as \*mut u8\)\.sub\(core::mem::offset_of!\((?P<ty>\w+), "
+    r"(?P<field>\w+(?:\.\w+)*)\)\) as \*mut (?P=ty)"
+)
+_RE_C_CONTAINER_OF = re.compile(r"(?<![A-Za-z0-9_])CONTAINING_RECORD(?=\s*\()")
 _RE_C_NULL = re.compile(r"(?<![A-Za-z0-9_])NULL(?![A-Za-z0-9_])")
 _RE_RUST_NULL = re.compile(r"core::ptr::null(?:_mut)?\(\)")
 
@@ -197,12 +210,49 @@ KEPT_DEBUG_MACROS = frozenset({"ERR", "WARN", "WINE_ERR", "WINE_WARN", "DPRINT1"
 _RE_KEPT_STATEMENT = re.compile(rf"^({'|'.join(sorted(KEPT_DEBUG_MACROS))})\s*\((.*)\)\s*;$", re.S)
 
 
+_RE_LITERAL_OR_IDENT = re.compile(
+    r"\"(?:[^\"\\]|\\.)*\"" + r"|'(?:[^'\\]|\\.)*'" + r"|(?<![\w#])([A-Za-z_]\w*)"
+)
+
+
+def _escape_keyword_identifiers(text: str) -> str | None:
+    """``text`` with every identifier that is a Rust keyword raw-escaped, string and char
+    literals untouched; None when one cannot be (``self``/``crate``/``super``/``Self``).
+
+    A kept diagnostic is re-emitted VERBATIM, so a C parameter named ``macro`` or ``type``
+    reached the Rust as a bare keyword next to a signature that spells it ``r#macro``:
+    dbgeng's ``FIXME("%s", debugstr_a(macro))`` made the whole crate fail to parse."""
+    out: list[str] = []
+    pos = 0
+    for m in _RE_LITERAL_OR_IDENT.finditer(text):
+        out.append(text[pos : m.start()])
+        word = m.group(1)
+        if word is None:
+            out.append(m.group(0))
+        else:
+            escaped = _rust_ident(word)
+            if escaped is None:
+                return None
+            out.append(escaped)
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
 def _kept_rendering(statement: str) -> str | None:
     """The Rust macro statement a kept C diagnostic becomes, or None if it is dropped."""
     match = _RE_KEPT_STATEMENT.match(statement)
     if match is None:
         return None
-    return f"{match.group(1)}!({match.group(2)});"
+    # Verbatim is only Rust when the arguments use no C-only syntax: inseng's
+    # `FIXME("%s", bInstall ? "TRUE" : "FALSE")` reached the crate as a ternary.
+    bare = _RE_LITERAL_OR_IDENT.sub(lambda m: m.group(0) if m.group(1) else '""', match.group(2))
+    if re.search(r"\?|->|\bsizeof\b", bare):
+        return None
+    args = _escape_keyword_identifiers(match.group(2))
+    if args is None:
+        return None
+    return f"{match.group(1)}!({args});"
 
 
 def _statement_rendering(text: str, keep_diagnostics: bool, fn_name: str | None) -> str | None:
@@ -281,7 +331,10 @@ def _call_rendering(statement: str, fn_name: str | None) -> str | None:
                 return None
             out.append(f'c"{fn_name}".as_ptr()')
         elif _RE_PLAIN_ARG.match(arg):
-            out.append(arg)
+            escaped = _escape_keyword_identifiers(arg)
+            if escaped is None:
+                return None
+            out.append(escaped)
         else:
             return None
     return f"{name}({', '.join(out)});"
@@ -368,6 +421,10 @@ _UNRAWABLE_KEYWORDS = frozenset({"crate", "self", "Self", "super"})
 _RE_EMPTY = re.compile(r"(?:return\s*;)?")
 _RE_CONST_RETURN = re.compile(r"return\s+(?P<expr>\S.*?)\s*;")
 _RE_FORWARD = re.compile(rf"(?P<ret>return\s+)?(?P<callee>{_IDENT})\s*\((?P<args>.*)\)\s*;")
+_RE_CONTAINER_OF = re.compile(
+    rf"return\s+CONTAINING_RECORD\s*\(\s*(?P<ptr>{_IDENT})\s*,\s*(?P<ty>{_IDENT})\s*,"
+    rf"\s*(?P<field>{_IDENT}(?:\s*\.\s*{_IDENT})*)\s*\)\s*;"
+)
 _RE_GETTER = re.compile(rf"return\s+(?P<base>{_IDENT})\s*(?P<op>->|\.)\s*(?P<field>{_IDENT})\s*;")
 _RE_SETTER = re.compile(
     rf"(?P<base>{_IDENT})\s*->\s*(?P<field>{_IDENT})\s*=\s*(?P<value>\S.*?)\s*;"
@@ -865,6 +922,24 @@ def _match_shape(
     if _RE_EMPTY.fullmatch(residual) is not None:
         return ("empty", "") if void else None
 
+    match = _RE_CONTAINER_OF.fullmatch(residual)
+    if match is not None:
+        ptr, ty, field = match.group("ptr", "ty", "field")
+        field = re.sub(r"\s+", "", field)
+        # The record type must BE the return type's pointee, spelled the same, so the cast
+        # back implies no other conversion; and the address must be a pointer parameter.
+        if void or ptr not in by_name or "*" not in _normalize_c_type(by_name[ptr]):
+            return None
+        if _normalize_c_type(return_type).replace(" ", "") != f"{ty}*":
+            return None
+        names_ok = [_rust_ident(ptr), _rust_ident(ty), *map(_rust_ident, field.split("."))]
+        if any(item is None for item in names_ok) or names_ok[1] != ty:
+            return None
+        return (
+            "container_of",
+            f"({names_ok[0]} as *mut u8).sub(core::mem::offset_of!({ty}, {field})) as *mut {ty}",
+        )
+
     match = _RE_GETTER.fullmatch(residual)
     if match is not None:
         base, op, field = match.group("base", "op", "field")
@@ -1210,6 +1285,15 @@ def verify_trivial_lowering(
     # the C spelling is copied through verbatim).
     residual = _RE_C_NULL.sub(_NULL_SENTINEL, residual)
     rust_inner = _RE_C_NULL.sub(_NULL_SENTINEL, _RE_RUST_NULL.sub(_NULL_SENTINEL, rust_inner_raw))
+    # `container_of`: C's `CONTAINING_RECORD(p, T, f.g)` and Rust's
+    # `(p as *mut u8).sub(core::mem::offset_of!(T, f.g)) as *mut T` fold to one call with the
+    # same three arguments, so a swapped type, a wrong field or a different pointer still
+    # perturbs the identifier sequence. The expansion's own scaffolding (u8, sub, core, mem)
+    # is the only thing removed, and only in that exact spelling.
+    residual = _RE_C_CONTAINER_OF.sub(_CONTAINER_SENTINEL, residual)
+    rust_inner = _RE_RUST_CONTAINER_OF.sub(
+        lambda m: f"{_CONTAINER_SENTINEL}({m['ptr']}, {m['ty']}, {m['field']})", rust_inner
+    )
     rust_canon = _block_body(f"fn {_PROBE}() {{{rust_inner}}}")
     if rust_canon is None:
         return [*findings, "generated Rust has no function block"]

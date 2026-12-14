@@ -1764,7 +1764,7 @@ unsafe extern "system" fn dwritefactory_CreateCustomRenderingParams(
     let mut hr: HRESULT;
 
     TRACE!(
-        "{:p}, {:.8e}, {:.8e}, {:.8e}, {}, {}, {:p}.\n",
+        "%p, %.8e, %.8e, %.8e, %d, %d, %p.\n",
         iface,
         gamma as core::ffi::c_double,
         enhancedContrast as core::ffi::c_double,

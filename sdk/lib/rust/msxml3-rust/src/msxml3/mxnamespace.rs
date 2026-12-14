@@ -1,56 +1,20 @@
 use crate::msxml3::dispex::dispex_query_interface;
 use crate::msxml3::dispex::init_dispex;
+// Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+pub static RUSTCONV_WSTR_415A7A584334: [u16; 4] = [0x0078u16, 0x006D, 0x006C, 0x0000];
+pub static RUSTCONV_WSTR_45073E4BBC8E: [u16; 37] = [
+    0x0068u16, 0x0074, 0x0074, 0x0070, 0x003A, 0x002F, 0x002F, 0x0077, 0x0077, 0x0077,
+    0x002E, 0x0077, 0x0033, 0x002E, 0x006F, 0x0072, 0x0067, 0x002F, 0x0058, 0x004D,
+    0x004C, 0x002F, 0x0031, 0x0039, 0x0039, 0x0038, 0x002F, 0x006E, 0x0061, 0x006D,
+    0x0065, 0x0073, 0x0070, 0x0061, 0x0063, 0x0065, 0x0000,
+];
+pub static RUSTCONV_WSTR_C8EDD75B0565: [u16; 6] = [0x0078u16, 0x006D, 0x006C, 0x006E, 0x0073, 0x0000];
+
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut xmlW: [WCHAR; 4] = [
-    'x' as i32 as WCHAR,
-    'm' as i32 as WCHAR,
-    'l' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
-
-static mut xmluriW: [WCHAR; 37] = [
-    'h' as i32 as WCHAR,
-    't' as i32 as WCHAR,
-    't' as i32 as WCHAR,
-    'p' as i32 as WCHAR,
-    ':' as i32 as WCHAR,
-    '/' as i32 as WCHAR,
-    '/' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    '.' as i32 as WCHAR,
-    'w' as i32 as WCHAR,
-    '3' as i32 as WCHAR,
-    '.' as i32 as WCHAR,
-    'o' as i32 as WCHAR,
-    'r' as i32 as WCHAR,
-    'g' as i32 as WCHAR,
-    '/' as i32 as WCHAR,
-    'X' as i32 as WCHAR,
-    'M' as i32 as WCHAR,
-    'L' as i32 as WCHAR,
-    '/' as i32 as WCHAR,
-    '1' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '9' as i32 as WCHAR,
-    '8' as i32 as WCHAR,
-    '/' as i32 as WCHAR,
-    'n' as i32 as WCHAR,
-    'a' as i32 as WCHAR,
-    'm' as i32 as WCHAR,
-    'e' as i32 as WCHAR,
-    's' as i32 as WCHAR,
-    'p' as i32 as WCHAR,
-    'a' as i32 as WCHAR,
-    'c' as i32 as WCHAR,
-    'e' as i32 as WCHAR,
-    0 as ::core::ffi::c_int as WCHAR,
-];
 
 static mut namespacemanager_iface_tids: [tid_t; 2] = [IVBMXNamespaceManager_tid, NULL_tid];
 
@@ -63,25 +27,27 @@ static mut namespacemanager_dispex: dispex_static_data_t = unsafe {
     }
 };
 
-pub const WINE_DEFAULT_DEBUG_CHANNEL_NAME: &str = "msxml";
-
 #[repr(C)]
+#[allow(non_camel_case_types)]
+#[derive(Copy, Clone)]
 pub struct ns {
     pub prefix: BSTR,
     pub uri: BSTR,
 }
 
 #[repr(C)]
+#[allow(non_camel_case_types)]
+#[derive(Copy, Clone)]
 pub struct nscontext {
     pub entry: list,
     pub ns: *mut ns,
-    pub count: i32,
-    pub max_alloc: i32,
+    pub count: usize,
+    pub capacity: usize,
 }
 
-pub const DEFAULT_PREFIX_ALLOC_COUNT: i32 = 16;
-
 #[repr(C)]
+#[allow(non_camel_case_types)]
+#[derive(Copy, Clone)]
 pub struct namespacemanager {
     pub dispex: DispatchEx,
     pub IMXNamespaceManager_iface: IMXNamespaceManager,
@@ -105,42 +71,38 @@ unsafe extern "C" fn impl_from_IVBMXNamespaceManager(
     return CONTAINING_RECORD!(iface, namespacemanager, IVBMXNamespaceManager_iface);
 }
 
-unsafe extern "C" fn declare_prefix(
-    This: *mut namespacemanager,
-    mut prefix: *const WCHAR,
-    uri: *const WCHAR,
-) -> HRESULT {
-    let mut ctxt: *mut nscontext = (list_head(&raw mut (*This).ctxts) as *mut u8)
-        .sub(core::mem::offset_of!(nscontext, entry)) as *mut nscontext;
+unsafe extern "C" fn declare_prefix(This: *mut namespacemanager, prefix: *const WCHAR, uri: *const WCHAR) -> HRESULT {
+    let ctxt: *mut nscontext = LIST_ENTRY!(list_head(&raw mut (*This).ctxts), nscontext, entry);
     static mut emptyW: [WCHAR; 1] = [0];
     let mut ns: *mut ns = core::ptr::null_mut::<ns>();
     let mut i: i32;
+    let mut prefix = prefix;
 
-    if (*ctxt).count == (*ctxt).max_alloc {
-        (*ctxt).max_alloc *= 2;
-        (*ctxt).ns = realloc(
-            (*ctxt).ns as *mut core::ffi::c_void,
-            ((*ctxt).max_alloc as usize).wrapping_mul(core::mem::size_of::<ns>()),
-        ) as *mut ns;
+    if !array_reserve(
+        &raw mut (*ctxt).ns as *mut *mut core::ffi::c_void,
+        &raw mut (*ctxt).capacity,
+        (*ctxt).count + 1,
+        core::mem::size_of::<ns>(),
+    ) {
+        return E_OUTOFMEMORY;
     }
 
     if prefix.is_null() {
-        prefix = core::ptr::addr_of!(emptyW) as *const WCHAR;
+        prefix = &raw const emptyW as *const WCHAR;
     }
 
     ns = core::ptr::null_mut::<ns>();
     i = 0;
-    while i < (*ctxt).count {
+    while (i as usize) < (*ctxt).count {
         if wcscmp((*(*ctxt).ns.offset(i as isize)).prefix, prefix) == 0 {
             ns = (*ctxt).ns.offset(i as isize);
             break;
-        } else {
-            i += 1;
         }
+        i += 1;
     }
 
     if !ns.is_null() {
-        if (*This).override_ as i32 == (VARIANT_TRUE) as _ {
+        if (*This).override_ == VARIANT_TRUE {
             SysFreeString((*ns).uri);
             (*ns).uri = SysAllocString(uri);
             return S_FALSE;
@@ -148,23 +110,23 @@ unsafe extern "C" fn declare_prefix(
             return E_FAIL;
         }
     } else {
-        (*(*ctxt).ns.offset((*ctxt).count as isize)).prefix = SysAllocString(prefix);
-        (*(*ctxt).ns.offset((*ctxt).count as isize)).uri = SysAllocString(uri);
+        (*(*ctxt).ns.add((*ctxt).count)).prefix = SysAllocString(prefix);
+        (*(*ctxt).ns.add((*ctxt).count)).uri = SysAllocString(uri);
         (*ctxt).count += 1;
     }
 
-    return S_OK;
+    S_OK
 }
 
 unsafe extern "C" fn get_declared_prefix_idx(ctxt: *const nscontext, mut index: LONG, prefix: *mut BSTR) -> HRESULT {
     *prefix = core::ptr::null_mut();
 
-    if index >= (*ctxt).count || index < 0 {
+    if index as usize >= (*ctxt).count || index < 0 {
         return E_FAIL;
     }
 
     if index > 0 {
-        index = (*ctxt).count - index;
+        index = ((*ctxt).count - (index) as usize) as i32;
     }
     *prefix = (*(*ctxt).ns.offset(index as isize)).prefix;
 
@@ -176,7 +138,7 @@ unsafe extern "C" fn get_declared_prefix_uri(ctxts: *const list, uri: *const WCH
     ctxt = ((*ctxts).next as *mut u8).sub(core::mem::offset_of!(nscontext, entry)) as *mut nscontext;
     while core::ptr::addr_of_mut!((*ctxt).entry) != ctxts as *mut list {
         let mut i: core::ffi::c_int = 0;
-        while i < (*ctxt).count {
+        while (i as usize) < (*ctxt).count {
             if wcscmp((*(*ctxt).ns.offset(i as isize)).uri as *const WCHAR, uri) == 0 {
                 *prefix = (*(*ctxt).ns.offset(i as isize)).prefix;
                 return S_OK;
@@ -195,7 +157,7 @@ unsafe extern "C" fn get_uri_from_prefix(
     uri: *mut BSTR,
 ) -> HRESULT {
     let mut i: core::ffi::c_int = 0;
-    while i < (*ctxt).count {
+    while (i as usize) < (*ctxt).count {
         if wcscmp((*(*ctxt).ns.offset(i as isize)).prefix as *const WCHAR, prefix) == 0 {
             *uri = (*(*ctxt).ns.offset(i as isize)).uri;
             return S_OK;
@@ -207,32 +169,33 @@ unsafe extern "C" fn get_uri_from_prefix(
 }
 
 unsafe extern "C" fn alloc_ns_context() -> *mut nscontext {
-    let mut ctxt: *mut nscontext;
-    ctxt = malloc(core::mem::size_of::<nscontext>()) as *mut nscontext;
+    let mut ctxt: *mut nscontext = calloc(1, (::core::mem::size_of::<nscontext>()) as _) as *mut nscontext;
     if ctxt.is_null() {
-        return core::ptr::null_mut::<nscontext>();
+        return ::core::ptr::null_mut();
     }
-    (*ctxt).count = 0;
-    (*ctxt).max_alloc = DEFAULT_PREFIX_ALLOC_COUNT;
-    (*ctxt).ns = malloc(
-        ((*ctxt).max_alloc as usize) * core::mem::size_of::<ns>(),
-    ) as *mut ns;
-    if (*ctxt).ns.is_null() {
-        free(ctxt as *mut core::ffi::c_void);
-        return core::ptr::null_mut::<nscontext>();
+
+    if !array_reserve(
+        &raw mut (*ctxt).ns as *mut *mut ::core::ffi::c_void,
+        &raw mut (*ctxt).capacity,
+        1,
+        ::core::mem::size_of::<ns>(),
+    ) {
+        free(ctxt as *mut ::core::ffi::c_void);
+        return ::core::ptr::null_mut();
     }
+
     /* first allocated prefix is always 'xml' */
-    (*(*ctxt).ns.offset(0 as isize)).prefix =
-        SysAllocString(core::ptr::addr_of!(xmlW) as *const OLECHAR);
-    (*(*ctxt).ns.offset(0 as isize)).uri =
-        SysAllocString(core::ptr::addr_of!(xmluriW) as *const OLECHAR);
-    (*ctxt).count += 1;
+    let ref mut fresh15 = (*(*ctxt).ns.offset(0 as isize)).prefix;
+    *fresh15 = SysAllocString(RUSTCONV_WSTR_415A7A584334.as_ptr() as *const OLECHAR);
+    let ref mut fresh16 = (*(*ctxt).ns.offset(0 as isize)).uri;
+    *fresh16 = SysAllocString(RUSTCONV_WSTR_45073E4BBC8E.as_ptr() as *const OLECHAR);
+    (*ctxt).count = (*ctxt).count.wrapping_add(1);
     if (*(*ctxt).ns.offset(0 as isize)).prefix.is_null()
         || (*(*ctxt).ns.offset(0 as isize)).uri.is_null()
     {
-        free((*ctxt).ns as *mut core::ffi::c_void);
-        free(ctxt as *mut core::ffi::c_void);
-        return core::ptr::null_mut::<nscontext>();
+        free((*ctxt).ns as *mut ::core::ffi::c_void);
+        free(ctxt as *mut ::core::ffi::c_void);
+        return ::core::ptr::null_mut();
     }
 
     return ctxt;
@@ -240,7 +203,7 @@ unsafe extern "C" fn alloc_ns_context() -> *mut nscontext {
 
 unsafe extern "C" fn free_ns_context(ctxt: *mut nscontext) {
     let mut i: core::ffi::c_int = 0;
-    while i < (*ctxt).count {
+    while (i as usize) < (*ctxt).count {
         SysFreeString((*(*ctxt).ns.offset(i as isize)).prefix);
         SysFreeString((*(*ctxt).ns.offset(i as isize)).uri);
         i += 1;
@@ -296,25 +259,21 @@ unsafe extern "system" fn namespacemanager_popContext(iface: *mut IMXNamespaceMa
     let This: *mut namespacemanager = impl_from_IMXNamespaceManager(iface);
     return IVBMXNamespaceManager_popContext(core::ptr::addr_of_mut!((*This).IVBMXNamespaceManager_iface));
 }
-
 unsafe extern "system" fn namespacemanager_declarePrefix(
-    mut iface: *mut IMXNamespaceManager,
-    mut prefix: *const WCHAR,
-    mut namespaceURI: *const WCHAR,
+    iface: *mut IMXNamespaceManager,
+    prefix: *const u16,
+    namespaceURI: *const u16,
 ) -> HRESULT {
-    static mut xmlnsW: [WCHAR; 6] = [0x0078u16, 0x006D, 0x006C, 0x006E, 0x0073, 0x0000];
-    let mut This: *mut namespacemanager = impl_from_IMXNamespaceManager(iface);
-    WINE_TRACE!("(%p)->(%s %s)\n", This, debugstr_w(prefix), debugstr_w(namespaceURI));
+    let This: *mut namespacemanager = impl_from_IMXNamespaceManager(iface);
+
     if !prefix.is_null()
-        && (wcscmp(prefix as *const wchar_t, &raw const xmlW as *const wchar_t) == 0
-            || wcscmp(
-                prefix as *const wchar_t,
-                &raw const xmlnsW as *const wchar_t,
-            ) == 0
+        && (wcscmp(prefix, RUSTCONV_WSTR_415A7A584334.as_ptr()) == 0
+            || wcscmp(prefix, RUSTCONV_WSTR_C8EDD75B0565.as_ptr()) == 0
             || namespaceURI.is_null())
     {
         return E_INVALIDARG;
     }
+
     return declare_prefix(This, prefix, namespaceURI);
 }
 unsafe extern "system" fn namespacemanager_getDeclaredPrefix(
@@ -696,7 +655,7 @@ pub unsafe extern "C" fn MXNamespaceManager_create(obj: *mut *mut ::core::ffi::c
 }
 
 // COM vtable tables — generated from mxnamespace.c by vtbl_gen.py
-/// mxnamespace.c:382 `static const IMXNamespaceManagerVtbl MXNamespaceManagerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxnamespace.c:368 `static const IMXNamespaceManagerVtbl MXNamespaceManagerVtbl`  (slot order: rust:types_amd64.rs)
 pub static MXNamespaceManagerVtbl: IMXNamespaceManagerVtbl = IMXNamespaceManagerVtbl {
     QueryInterface: Some(namespacemanager_QueryInterface),
     AddRef: Some(namespacemanager_AddRef),
@@ -713,7 +672,7 @@ pub static MXNamespaceManagerVtbl: IMXNamespaceManagerVtbl = IMXNamespaceManager
     getURI: Some(namespacemanager_getURI),
 };
 
-/// mxnamespace.c:604 `static const IVBMXNamespaceManagerVtbl VBMXNamespaceManagerVtbl`  (slot order: rust:types_amd64.rs)
+/// mxnamespace.c:590 `static const IVBMXNamespaceManagerVtbl VBMXNamespaceManagerVtbl`  (slot order: rust:types_amd64.rs)
 pub static VBMXNamespaceManagerVtbl: IVBMXNamespaceManagerVtbl = IVBMXNamespaceManagerVtbl {
     QueryInterface: Some(vbnamespacemanager_QueryInterface),
     AddRef: Some(vbnamespacemanager_AddRef),

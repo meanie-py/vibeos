@@ -6,6 +6,7 @@ use core::ffi::c_void;
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug channel declaration, handled by the crate's DPRINT macros
 
+
 pub type Pbsc_t = *mut bsc_t;
 
 // static const struct IBindStatusCallbackVtbl bsc_vtbl = {...};
@@ -183,7 +184,7 @@ unsafe extern "system" fn bsc_OnObjectAvailable(
 }
 #[no_mangle]
 pub unsafe extern "C" fn create_uri(mut base: *mut IUri, mut url: *const WCHAR, uri: *mut *mut IUri) -> HRESULT {
-    let mut fileUrl: [WCHAR; (INTERNET_MAX_URL_LENGTH) as _] = [0; (INTERNET_MAX_URL_LENGTH) as _];
+    let mut fileUrl: [WCHAR; INTERNET_MAX_URL_LENGTH] = [0; INTERNET_MAX_URL_LENGTH];
     let mut hr: HRESULT;
 
     TRACE!("%s\n", debugstr_w(url));
@@ -261,54 +262,61 @@ pub unsafe extern "C" fn create_moniker_from_url(url: LPCWSTR, mon: *mut *mut IM
     IUri_Release(uri);
     return hr;
 }
-/// bsc.c's `HRESULT (*onDataAvailable)(void*,char*,DWORD)`.
-pub type bsc_on_data_available =
-    Option<unsafe extern "C" fn(*mut ::core::ffi::c_void, *mut ::core::ffi::c_char, DWORD) -> HRESULT>;
-
 #[no_mangle]
-pub unsafe extern "C" fn bind_url(mut mon: *mut IMoniker, mut onDataAvailable: bsc_on_data_available, mut obj: *mut ::core::ffi::c_void, mut ret: *mut *mut bsc_t) -> HRESULT {
-    let mut bsc: *mut bsc_t = ::core::ptr::null_mut::<bsc_t>();
-    let mut pbc: *mut IBindCtx = ::core::ptr::null_mut::<IBindCtx>();
-    let mut hr: HRESULT = 0;
-    WINE_TRACE!("%p\n", mon);
-    hr = CreateBindCtx(0, core::ptr::addr_of_mut!(pbc));
+pub unsafe extern "C" fn bind_url(mon: *mut IMoniker, onDataAvailable: Option<
+            unsafe extern "C" fn(
+                *mut ::core::ffi::c_void,
+                *mut ::core::ffi::c_char,
+                DWORD,
+            ) -> HRESULT,
+        >, obj: *mut ::core::ffi::c_void, ret: *mut *mut bsc_t) -> HRESULT {
+    let mut bsc: *mut bsc_t = core::ptr::null_mut();
+    let mut pbc: *mut IBindCtx = core::ptr::null_mut();
+    let mut hr: HRESULT;
+
+    hr = CreateBindCtx(0, &mut pbc);
     if hr < 0 {
         return hr;
     }
-    bsc = malloc(core::mem::size_of::<bsc_t>() as size_t) as *mut bsc_t;
-    (*bsc).IBindStatusCallback_iface.lpVtbl = core::ptr::addr_of!(bsc_vtbl) as *const IBindStatusCallbackVtbl;
-    (*bsc).ref_ = 1 as LONG;
+
+    bsc = malloc(core::mem::size_of::<bsc_t>()) as *mut bsc_t;
+
+    (*bsc).IBindStatusCallback_iface.lpVtbl = &bsc_vtbl as *const _;
+    (*bsc).ref_ = 1;
     (*bsc).obj = obj;
     (*bsc).onDataAvailable = onDataAvailable;
-    (*bsc).binding = ::core::ptr::null_mut::<IBinding>();
-    (*bsc).memstream = ::core::ptr::null_mut::<IStream>();
+    (*bsc).binding = core::ptr::null_mut();
+    (*bsc).memstream = core::ptr::null_mut();
     (*bsc).hres = S_OK;
+
     hr = RegisterBindStatusCallback(
         pbc,
         core::ptr::addr_of_mut!((*bsc).IBindStatusCallback_iface),
-        ::core::ptr::null_mut::<*mut IBindStatusCallback>(),
+        core::ptr::null_mut(),
         0,
     );
     if hr >= 0 {
-        let mut stream: *mut IStream = ::core::ptr::null_mut::<IStream>();
+        let mut stream: *mut IStream = core::ptr::null_mut();
         hr = IMoniker_BindToStorage(
             mon,
             pbc,
-            ::core::ptr::null_mut::<IMoniker>(),
-            core::ptr::addr_of!(IID_IStream),
-            core::ptr::addr_of_mut!(stream) as *mut *mut ::core::ffi::c_void,
+            core::ptr::null_mut(),
+            &IID_IStream,
+            &mut stream as *mut *mut IStream as *mut LPVOID,
         );
         if !stream.is_null() {
             IStream_Release(stream);
         }
-        IBindCtx_Release(pbc);
     }
+    IBindCtx_Release(pbc);
+
     if hr < 0 {
         IBindStatusCallback_Release(core::ptr::addr_of_mut!((*bsc).IBindStatusCallback_iface));
-        bsc = ::core::ptr::null_mut::<bsc_t>();
+        bsc = core::ptr::null_mut();
     }
+
     *ret = bsc;
-    return hr;
+    hr
 }
 #[no_mangle]
 pub unsafe extern "C" fn detach_bsc(bsc: *mut bsc_t) -> HRESULT {
@@ -339,3 +347,8 @@ pub static bsc_vtbl: IBindStatusCallbackVtbl = IBindStatusCallbackVtbl {
     OnDataAvailable: Some(bsc_OnDataAvailable),
     OnObjectAvailable: Some(bsc_OnObjectAvailable),
 };
+
+#[no_mangle]
+/// bsc.c's `HRESULT (*onDataAvailable)(void*,char*,DWORD)`.
+pub type bsc_on_data_available =
+    Option<unsafe extern "C" fn(*mut ::core::ffi::c_void, *mut ::core::ffi::c_char, DWORD) -> HRESULT>;

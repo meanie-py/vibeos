@@ -76,12 +76,12 @@ pub static mut MmTrackLockedPages: BOOLEAN = 0;
 // CmControlVector by config::cmdata. See docs/engineering/cmdata-chopping-plan.md.
 #[no_mangle]
 pub static MDLSUP_CONTROL_VECTOR: ntkrnl_sys::SubVector<2> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "TrackLockedPages",
             core::ptr::addr_of_mut!(MmTrackLockedPages)),
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "TrackPtes",
             core::ptr::addr_of_mut!(MmTrackPtes)),
-    ] });
+    ]);
 
 #[no_mangle]
 pub static mut MmSystemLockPagesCount: SIZE_T = 0;

@@ -1799,6 +1799,9 @@ struct _xsltTransformContext {
     xsltNewLocaleFunc newLocale;
     xsltFreeLocaleFunc freeLocale;
     xsltGenSortKeyFunc genSortKey;
+
+    /* Wine extension: msxml3 hangs its processor object here (node.c, selection.c) */
+    void *userData;
 };
 
 /**

@@ -551,7 +551,7 @@ pub use crate::KSPROPERTY_SET_IRP_STORAGE;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! GTI_MILLISECONDS { ($p0:expr $(,)?) => { ((($p0) as ULONGLONG) * 10000) }; } // gen:108b0521d1de
-#[macro_export] macro_rules! PACKAGE_EVT { ($p0:expr $(,)?) => { ((*$p0).usFlags & 0x0002) }; } // gen:fd03860292fb
+#[macro_export] macro_rules! PACKAGE_EVT { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((*$p0).usFlags, 0x0002i32)) }; } // gen:7839b1b0b9e3
 #[macro_export] macro_rules! ROUND_TO_PAGES { ($p0:expr $(,)?) => { ((((($p0) as ULONG_PTR) + 0x1000) - 1) & (!(0x1000 - 1))) }; } // gen:37637bdd2af5
 pub const PCFILTER_NODE: ULONG = (((-(1 as c_int))) as ULONG); // gen:1df7939b021f
 pub const PORT_CLASS_DEVICE_EXTENSION_SIZE: usize = (64usize * core::mem::size_of::<ULONG_PTR>()); // gen:9976da8f29fa

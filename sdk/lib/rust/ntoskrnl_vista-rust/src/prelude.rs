@@ -318,8 +318,8 @@ pub const FIELDS_SIZE: LONG = (core::mem::offset_of!(
 )) as LONG;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! BooleanFlagOn { ($p0:expr, $p1:expr $(,)?) => { ((((($p0 & $p1) != 0) as c_int)) as BOOLEAN) }; }
-#[macro_export] macro_rules! IsReparseTagMicrosoft { ($p0:expr $(,)?) => { ($p0 & 0x80000000) }; }
+#[macro_export] macro_rules! BooleanFlagOn { ($p0:expr, $p1:expr $(,)?) => { ((((::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and($p0, $p1)), 0i32)) as c_int)) as BOOLEAN) }; }
+#[macro_export] macro_rules! IsReparseTagMicrosoft { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0x80000000u32)) }; }
 pub const STATUS_FT_READ_FROM_COPY: NTSTATUS = 0x40000035usize as NTSTATUS;
 pub const STATUS_IO_REPARSE_DATA_INVALID: NTSTATUS = 0xc0000278usize as NTSTATUS;
 pub const STATUS_IO_REPARSE_TAG_INVALID: NTSTATUS = 0xc0000276usize as NTSTATUS;

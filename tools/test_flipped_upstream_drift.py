@@ -48,3 +48,86 @@ def test_regenerating_the_doc_keeps_each_rows_status_and_owner(tmp_path, monkeyp
     doc.write_text(text.replace("| rust |  |  |", "| rust | REAL (owed) | CRT |"))
     f.emit_doc(doc, [row], "539b424a612")
     assert "| rust | REAL (owed) | CRT |" in doc.read_text()
+
+
+def test_c_definitions_take_bodies_not_prototypes_calls_or_keywords():
+    text = """
+static HRESULT Proto(int a);
+/* static int Commented(void) { } */
+NTSTATUS
+NTAPI
+RtlThing(IN PVOID p,
+         IN ULONG n)
+{
+    if (n) { Call(p); }
+    return 0;
+}
+HRESULT STDMETHODCALLTYPE CFolder::get_ParentFolder(Folder **ppsf) { return S_OK; }
+CFolder::~CFolder() {}
+static const int table[] = { 1 };
+"""
+    assert f.c_definitions(text) == {"RtlThing", "CFolder::get_ParentFolder", "CFolder::~CFolder"}
+
+
+def test_rust_definitions_skip_extern_declarations():
+    text = """
+extern "system" { fn HeapFree(h: HANDLE, f: DWORD, m: *mut c_void) -> BOOL; }
+pub unsafe fn GetClassKeyName(a: u32) -> HRESULT { 0 }
+impl CImage { fn Attach(&mut self) {} }
+"""
+    fns, impls = f.rust_definitions(text)
+    assert fns == {"GetClassKeyName", "Attach"} and impls == {"CImage"}
+
+
+def test_a_cpp_method_matches_each_ported_spelling():
+    assert f.defines("CFolder::Items", {"CFolder_Items_body"}, set())
+    assert f.defines("CFolder::Items", {"CFolder_Folder2_Items"}, set())
+    assert f.defines("CImage::Attach", {"Attach"}, {"CImage"})
+    assert not f.defines("CImage::Attach", {"Attach"}, set())
+    assert not f.defines("Free", {"FreeAll"}, set())
+
+
+def test_symbols_pick_the_owning_file_not_a_stray_same_named_helper():
+    syms = {"OpenClassKey", "GetClassKeyName", "SHELL32_AssocGetFileDescription", "Reset"}
+    index = {
+        "q.rs": ({"OpenClassKey", "GetClassKeyName", "SHELL32_AssocGetFileDescription"}, set()),
+        "other.rs": ({"Reset"}, set()),
+        "none.rs": ({"Unrelated"}, set()),
+    }
+    assert f.files_defining(syms, index) == ["q.rs"]
+    assert f.files_defining(set(), index) == []
+
+
+def test_unlocated_flips_get_their_own_section_and_keep_their_claims(tmp_path, monkeypatch):
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    monkeypatch.setattr(f, "_WINE_SYNCED", set())
+    doc = tmp_path / "queue.md"
+    gone = [{"c": "sdk/lib/rtl/foo.c", "crates": ["rtl-rust"], "dated": "UNLOCATED"}]
+    f.emit_doc(doc, [], "539b424a612", gone)
+    text = doc.read_text()
+    assert "## UNLOCATED: no Rust found (1 files)" in text
+    assert "| `sdk/lib/rtl/foo.c` | `rtl-rust` |  |  |" in text
+    doc.write_text(text.replace("| `rtl-rust` |  |  |", "| `rtl-rust` | mapped by hand | CRT |"))
+    f.emit_doc(doc, [], "539b424a612", gone)
+    assert "| `rtl-rust` | mapped by hand | CRT |" in doc.read_text()
+
+
+def test_a_flip_comment_naming_its_rs_is_the_owner(tmp_path, monkeypatch):
+    """port cppapp writes `<Stem>_cpp_h.rs` and names it in the flip comment. The stem search
+    knew neither, which hid rapps' certificate-pinning rework (7772194f8f2)."""
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    rs = tmp_path / "sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"
+    rs.parent.mkdir(parents=True)
+    rs.write_text("// rust\n")
+    cm = tmp_path / "base/applications/rapps/CMakeLists.txt"
+    cm.parent.mkdir(parents=True)
+    cm.write_text(
+        "# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)\n"
+    )
+    c = "base/applications/rapps/loaddlg.cpp"
+    (tmp_path / c).write_text("void f(void) {}\n")
+    want = ["sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"]
+    assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == (want, "rust")
+    # Without the path in the comment, the crate search still finds `<stem>_cpp_h.rs`.
+    cm.write_text("# loaddlg.cpp  # replaced by Rust (rapps-rust)\n")
+    assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == (want, "rust")

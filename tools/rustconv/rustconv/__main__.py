@@ -4189,7 +4189,29 @@ def cmd_translate(args):
                             )
                             cache.put_rejected(dp.name, r.rust_code, str(error))
                             parallel_errors.append(str(error))
-                            print(f"  [{fi}] {dp.name} AUDIT REJECT: {error}", file=sys.stderr)
+                            # A rejected body was BILLED: count it, and let it reach the cap.
+                            # Skipping it put the DX batch's $0.0236 of rejects in the ledger
+                            # but not in "Total spent", so --cost-cap could overshoot ~7%.
+                            running_cost += cost_usd(
+                                model,
+                                r.input_tokens,
+                                r.output_tokens,
+                                r.cache_read_tokens,
+                                cache_write_tokens=r.cache_write_tokens,
+                            )
+                            print(
+                                f"  [{fi}] {dp.name} AUDIT REJECT: {error}"
+                                f"  [running ${running_cost:.4f}]",
+                                file=sys.stderr,
+                            )
+                            if cost_cap is not None and running_cost >= cost_cap:
+                                stop.set()
+                                capped = True
+                                print(
+                                    f"  ⛔ COST CAP ${running_cost:.2f} ≥ ${cost_cap:.2f} "
+                                    f"— halting new calls",
+                                    file=sys.stderr,
+                                )
                             continue
                         translated[dp.name] = body
                         # The cache keeps the RAW sealed reply: it is what the model said,
@@ -4487,10 +4509,28 @@ def cmd_translate(args):
                         **_result_fields(result, elapsed_ms),
                     )
                     sequential_errors.append(str(error))
+                    # The final rejected attempt was billed too (earlier ones are counted
+                    # in the retry loop): count it, and honour the cap before moving on.
+                    running_cost += cost_usd(
+                        model,
+                        result.input_tokens,
+                        result.output_tokens,
+                        result.cache_read_tokens,
+                        cache_write_tokens=result.cache_write_tokens,
+                    )
                     print(
-                        f"  [{func_idx}] {dep.name} AUDIT REJECT: {error}",
+                        f"  [{func_idx}] {dep.name} AUDIT REJECT: {error}"
+                        f"  [running ${running_cost:.4f}]",
                         file=sys.stderr,
                     )
+                    if cost_cap is not None and running_cost >= cost_cap:
+                        print(
+                            f"  ⛔ COST CAP HIT: ${running_cost:.2f} ≥ ${cost_cap:.2f} after "
+                            f"{dep.name}",
+                            file=sys.stderr,
+                        )
+                        capped = True
+                        break
                     continue
                 translated[dep.name] = body
                 # Persist the RAW sealed reply for cross-run resume (see the parallel path).

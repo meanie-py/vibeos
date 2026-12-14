@@ -406,31 +406,31 @@ pub use crate::{IDirectPlayLobby_ConnectEx, IDirectPlayX_AddGroupToGroup, IDirec
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/dplayx/dplayx_messages.h:291: #define DPLAYI_SUPERPACKEDPLAYER_PLAYER_COUNT_SIZE(mask) (((mask) >> 6) & 0x3) // gen:f4b461594f34
+// dll/directx/wine/dplayx/dplayx_messages.h:291: #define DPLAYI_SUPERPACKEDPLAYER_PLAYER_COUNT_SIZE(mask) (((mask) >> 6) & 0x3) // gen:77bc74a40743
 #[allow(unused_macros)]
 macro_rules! DPLAYI_SUPERPACKEDPLAYER_PLAYER_COUNT_SIZE {
-    ($mask:expr $(,)?) => { ((($mask) >> 6) & 0x3) };
+    ($mask:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($mask), 6i32)), 0x3i32)) };
 }
 #[allow(unused_imports)]
 pub(crate) use DPLAYI_SUPERPACKEDPLAYER_PLAYER_COUNT_SIZE;
-// dll/directx/wine/dplayx/dplayx_messages.h:290: #define DPLAYI_SUPERPACKEDPLAYER_PLAYER_DATA_LENGTH_SIZE(mask) (((mask) >> 4) & 0x3) // gen:00310ad38543
+// dll/directx/wine/dplayx/dplayx_messages.h:290: #define DPLAYI_SUPERPACKEDPLAYER_PLAYER_DATA_LENGTH_SIZE(mask) (((mask) >> 4) & 0x3) // gen:a7a5cd5ad70a
 #[allow(unused_macros)]
 macro_rules! DPLAYI_SUPERPACKEDPLAYER_PLAYER_DATA_LENGTH_SIZE {
-    ($mask:expr $(,)?) => { ((($mask) >> 4) & 0x3) };
+    ($mask:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($mask), 4i32)), 0x3i32)) };
 }
 #[allow(unused_imports)]
 pub(crate) use DPLAYI_SUPERPACKEDPLAYER_PLAYER_DATA_LENGTH_SIZE;
-// dll/directx/wine/dplayx/dplayx_messages.h:293: #define DPLAYI_SUPERPACKEDPLAYER_SHORTCUT_COUNT_SIZE(mask) (((mask) >> 9) & 0x3) // gen:e200093da5f8
+// dll/directx/wine/dplayx/dplayx_messages.h:293: #define DPLAYI_SUPERPACKEDPLAYER_SHORTCUT_COUNT_SIZE(mask) (((mask) >> 9) & 0x3) // gen:860d9a2d5064
 #[allow(unused_macros)]
 macro_rules! DPLAYI_SUPERPACKEDPLAYER_SHORTCUT_COUNT_SIZE {
-    ($mask:expr $(,)?) => { ((($mask) >> 9) & 0x3) };
+    ($mask:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($mask), 9i32)), 0x3i32)) };
 }
 #[allow(unused_imports)]
 pub(crate) use DPLAYI_SUPERPACKEDPLAYER_SHORTCUT_COUNT_SIZE;
-// dll/directx/wine/dplayx/dplayx_messages.h:289: #define DPLAYI_SUPERPACKEDPLAYER_SP_DATA_LENGTH_SIZE(mask) (((mask) >> 2) & 0x3) // gen:f33b4725ffc4
+// dll/directx/wine/dplayx/dplayx_messages.h:289: #define DPLAYI_SUPERPACKEDPLAYER_SP_DATA_LENGTH_SIZE(mask) (((mask) >> 2) & 0x3) // gen:447e2db2d6e4
 #[allow(unused_macros)]
 macro_rules! DPLAYI_SUPERPACKEDPLAYER_SP_DATA_LENGTH_SIZE {
-    ($mask:expr $(,)?) => { ((($mask) >> 2) & 0x3) };
+    ($mask:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($mask), 2i32)), 0x3i32)) };
 }
 #[allow(unused_imports)]
 pub(crate) use DPLAYI_SUPERPACKEDPLAYER_SP_DATA_LENGTH_SIZE;

@@ -28,17 +28,19 @@ unsafe extern "C" fn CreateJunction(mut LinkName: LPCTSTR, mut TargetName: LPCTS
         + core::mem::size_of::<[BYTE; 1]>();
     let NTDLL_NAME: [u16; 6] = ['N' as u16, 'T' as u16, 'D' as u16, 'L' as u16, 'L' as u16, 0];
     let mut hNTDLL: HMODULE = GetModuleHandleW(NTDLL_NAME.as_ptr());
+    // WINAPI in the C, so `extern "system"`: the translation's `extern "C"` unbalanced the stack
+    // by the callee's pop on i386 after each call (same bug as udmihelp's GetSystemFirmwareTable).
     let mut RtlDosPathNameToNtPathName_U: Option<
-        unsafe extern "C" fn(PCWSTR, PUNICODE_STRING, *mut PCWSTR, *mut CURDIR) -> BOOLEAN,
+        unsafe extern "system" fn(PCWSTR, PUNICODE_STRING, *mut PCWSTR, *mut CURDIR) -> BOOLEAN,
     > = ::core::mem::transmute::<
         FARPROC,
-        Option<unsafe extern "C" fn(PCWSTR, PUNICODE_STRING, *mut PCWSTR, *mut CURDIR) -> BOOLEAN>,
+        Option<unsafe extern "system" fn(PCWSTR, PUNICODE_STRING, *mut PCWSTR, *mut CURDIR) -> BOOLEAN>,
     >(GetProcAddress(
         hNTDLL as HINSTANCE,
         b"RtlDosPathNameToNtPathName_U\0".as_ptr() as LPCSTR,
     ));
-    let mut RtlFreeUnicodeString: Option<unsafe extern "C" fn(PUNICODE_STRING)> =
-        ::core::mem::transmute::<FARPROC, Option<unsafe extern "C" fn(PUNICODE_STRING)>>(
+    let mut RtlFreeUnicodeString: Option<unsafe extern "system" fn(PUNICODE_STRING)> =
+        ::core::mem::transmute::<FARPROC, Option<unsafe extern "system" fn(PUNICODE_STRING)>>(
             GetProcAddress(
                 hNTDLL as HINSTANCE,
                 b"RtlFreeUnicodeString\0".as_ptr() as LPCSTR,

@@ -4221,7 +4221,7 @@ pub unsafe extern "system" fn CryptSetOIDFunctionValue(
     let mut hKey: HKEY = core::ptr::null_mut();
 
     TRACE!(
-        "{:x} {} {} {} {} {:p} {}\n",
+        "%lx %s %s %s %ld %p %ld\n",
         dwEncodingType,
         debugstr_a(pszFuncName as *const i8),
         debugstr_a(pszOID as *const i8),

@@ -23,7 +23,7 @@ import "oaidl.idl";
 [
     object,
     dual,
-    uuid(D97A6DA0-A864-11cf-83BE-00A0C90C2BD8)
+    uuid(D97A6DA0-A85F-11DF-83AE-00A0C90C2BD8)
 ]
 interface IRequestDictionary : IDispatch
 {
@@ -38,7 +38,7 @@ interface IRequestDictionary : IDispatch
 
     [propget]
     HRESULT Key([in] VARIANT key, [retval, out] VARIANT *value);
-};
+}
 
 [
     object,
@@ -129,4 +129,50 @@ interface IResponse : IDispatch
 
     [propput]
     HRESULT LCID([in] LONG lcid);
+}
+
+[
+    object,
+    dual,
+    uuid(d97a6da0-a861-11cf-93ae-00a0c90c2bd8)
+]
+interface IRequest : IDispatch
+{
+    [propget]
+    HRESULT Item(
+        [in] BSTR var,
+        [retval, out] IDispatch **object
+    );
+    [propget]
+    HRESULT QueryString(
+        [retval, out] IRequestDictionary **dict
+    );
+    [propget]
+    HRESULT Form(
+        [retval, out] IRequestDictionary **dict
+    );
+    [hidden, propget]
+    HRESULT Body(
+        [retval, out] IRequestDictionary **dict
+    );
+    [propget]
+    HRESULT ServerVariables(
+        [retval, out] IRequestDictionary **dict
+    );
+    [propget]
+    HRESULT ClientCertificate(
+        [retval, out] IRequestDictionary **dict
+    );
+    [propget]
+    HRESULT Cookies(
+        [retval, out] IRequestDictionary **dict
+    );
+    [propget]
+    HRESULT TotalBytes(
+        [retval, out] LONG *value
+    );
+    HRESULT BinaryRead(
+        [in, out] VARIANT *length,
+        [retval, out] VARIANT *out
+    );
 }

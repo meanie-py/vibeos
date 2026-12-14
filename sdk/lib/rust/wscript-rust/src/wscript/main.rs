@@ -727,7 +727,7 @@ unsafe extern "C" fn print_banner() {
         // C: `const char * (CDECL *wine_get_version)(void)` taken from GetProcAddress.
         let wine_get_version: Option<unsafe extern "C" fn() -> *const c_char> = GetProcAddress(
             GetModuleHandleW(RUSTCONV_WSTR_80073828D8A0.as_ptr()),
-            b"wine_get_version\0".as_ptr() as *const i8,
+            b"wine_get_version\0".as_ptr() as *const i8, // nolint: procaddr-cdecl (CDECL in the C)
         ).map(|f| core::mem::transmute::<_, unsafe extern "C" fn() -> *const c_char>(f));
         header = header_buf.as_ptr();
         if let Some(wine_get_version) = wine_get_version {

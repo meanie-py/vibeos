@@ -284,9 +284,12 @@ fn contradictions(
             continue;
         }
         let mut groups: Vec<Vec<_>> = Vec::new();
+        // Names whose width legitimately depends on which header a crate includes: they must
+        // agree WITHIN a crate, not across crates. TCHAR follows UNICODE; HCALL is a HANDLE in
+        // tapi.h but a DWORD in winfax.h and ms-dtyp.idl, so tapi32 and browser are both right.
         if matches!(
             name.as_str(),
-            "TCHAR" | "_TCHAR" | "TBYTE" | "BCHAR" | "_TUCHAR" | "_TSCHAR" | "_TXCHAR"
+            "TCHAR" | "_TCHAR" | "TBYTE" | "BCHAR" | "_TUCHAR" | "_TSCHAR" | "_TXCHAR" | "HCALL"
         ) {
             let mut m: BTreeMap<String, Vec<_>> = BTreeMap::new();
             for s in sites {
@@ -378,6 +381,39 @@ mod tests {
             ],
         );
         assert!(TypeAliasContradictions.run(&good).unwrap().is_empty());
+    }
+    #[test]
+    fn a_header_dependent_name_must_agree_only_within_its_crate() {
+        let file = |p: &str, t: &str| crate::SourceFile::new(p.into(), t.into());
+        // tapi.h: `typedef HANDLE HCALL`; winfax.h / ms-dtyp.idl: `typedef DWORD HCALL`.
+        let across = Corpus::new(
+            "/repo".into(),
+            vec![
+                file(
+                    "sdk/lib/rust/tapi32-rust/src/types_amd64.rs",
+                    "pub type HCALL = HANDLE;\n",
+                ),
+                file(
+                    "sdk/lib/rust/browser-rust/src/types_amd64.rs",
+                    "pub type HCALL = DWORD;\n",
+                ),
+            ],
+        );
+        assert!(TypeAliasContradictions.run(&across).unwrap().is_empty());
+        let within = Corpus::new(
+            "/repo".into(),
+            vec![
+                file(
+                    "sdk/lib/rust/tapi32-rust/src/types_amd64.rs",
+                    "pub type HCALL = HANDLE;\n",
+                ),
+                file(
+                    "sdk/lib/rust/tapi32-rust/src/line.rs",
+                    "type HCALL = DWORD;\n",
+                ),
+            ],
+        );
+        assert_eq!(TypeAliasContradictions.run(&within).unwrap().len(), 2);
     }
     #[test]
     fn widths_arch_buckets_and_alias_resolution() {

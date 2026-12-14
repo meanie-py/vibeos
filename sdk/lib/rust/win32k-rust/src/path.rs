@@ -912,8 +912,8 @@ unsafe fn PATH_RoundRect_impl(
     ell_width = min(w32r_RECTL_lGetWidth(&mut ellipse), w32r_RECTL_lGetWidth(&mut rect));
     ell_height = min(w32r_RECTL_lGetHeight(&mut ellipse), w32r_RECTL_lGetHeight(&mut rect));
 
-    xOffset = EngMulDiv(ell_width, 44771525, 200000000);
-    yOffset = EngMulDiv(ell_height, 44771525, 200000000);
+    xOffset = crate::math::eng_mul_div(ell_width, 44771525, 200000000);
+    yOffset = crate::math::eng_mul_div(ell_height, 44771525, 200000000);
     DbgPrint(
         b"xOffset %d, yOffset %d, Rect WxH: %dx%d.\n\0".as_ptr() as *const i8,
         xOffset,
@@ -922,8 +922,8 @@ unsafe fn PATH_RoundRect_impl(
         w32r_RECTL_lGetHeight(&mut rect),
     );
 
-    ell_width = EngMulDiv(ell_width, 1, 2);
-    ell_height = EngMulDiv(ell_height, 1, 2);
+    ell_width = crate::math::eng_mul_div(ell_width, 1, 2);
+    ell_height = crate::math::eng_mul_div(ell_height, 1, 2);
 
     points[0].x = rect.right;
     points[0].y = rect.top + ell_height;
@@ -1005,8 +1005,8 @@ pub unsafe extern "C" fn PATH_Ellipse(dc: PDC, x1: INT, y1: INT, x2: INT, y2: IN
     bottom.x = rect.right - xRadius;
     bottom.y = rect.bottom;
 
-    xOffset = EngMulDiv(w32r_RECTL_lGetWidth(core::ptr::addr_of_mut!(rect)), 55428475, 200000000);
-    yOffset = EngMulDiv(w32r_RECTL_lGetHeight(core::ptr::addr_of_mut!(rect)), 55428475, 200000000);
+    xOffset = crate::math::eng_mul_div(w32r_RECTL_lGetWidth(core::ptr::addr_of_mut!(rect)), 55428475, 200000000);
+    yOffset = crate::math::eng_mul_div(w32r_RECTL_lGetHeight(core::ptr::addr_of_mut!(rect)), 55428475, 200000000);
 
     let pPath: PPATH = PATH_LockPath((*dc).dclevel.hPath);
     if pPath.is_null() {

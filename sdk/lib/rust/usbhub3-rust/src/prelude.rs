@@ -1183,7 +1183,7 @@ pub use crate::usbhub3::wdf_contexts::*;
 #[macro_export] macro_rules! ACPI_METHOD_NEXT_ARGUMENT { ($p0:expr $(,)?) => {{ let a = ($p0) as PACPI_METHOD_ARGUMENT; let n = (*a).DataLength as usize; let n = if core::mem::size_of::<ULONG>() > n { core::mem::size_of::<ULONG>() } else { n }; (a as PUCHAR).wrapping_add(core::mem::offset_of!(ACPI_METHOD_ARGUMENT, __bindgen_anon_1.Data) + n) as PACPI_METHOD_ARGUMENT }}; }
 #[macro_export] macro_rules! MmLockPagableCodeSection { ($p0:expr $(,)?) => { MmLockPagableDataSection((($p0) as _)) }; } // gen:369f10e506bb
 #[macro_export] macro_rules! SM_BREAK { ($p0:expr $(,)?) => { ntkrnl_sys::NT_ASSERTMSG!($p0, FALSE) }; } // gen:366f7b0f24f3
-#[macro_export] macro_rules! USB_ENDPOINT_DIRECTION_IN { ($p0:expr $(,)?) => { ($p0 & 0x80) }; } // gen:4ba423d8bc41
+#[macro_export] macro_rules! USB_ENDPOINT_DIRECTION_IN { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0x80i32)) }; } // gen:e9cb56a3cb0b
 #[macro_export] macro_rules! va_end { ($p0:expr $(,)?) => { __builtin_va_end((($p0) as _)) }; } // gen:70e72d575819
 #[macro_export] macro_rules! va_start { ($p0:expr, $p1:expr $(,)?) => { __builtin_va_start((($p0) as _), (($p1) as _)) }; } // gen:ce7a1aa01504
 pub const ANSI_NULL: CHAR = ((0) as CHAR); // gen:c71ec491a7a6
@@ -1315,11 +1315,11 @@ macro_rules! RTL_CONSTANT_LARGE_INTEGER {
 }
 #[allow(unused_imports)]
 pub(crate) use RTL_CONSTANT_LARGE_INTEGER;
-// drivers/usb/usbhub3/devreq.cpp:25: #define XFER_TYPE(RequestType) (((RequestType) >> 5) & 3) // gen:84bb13b07f3b
+// drivers/usb/usbhub3/devreq.cpp:25: #define XFER_TYPE(RequestType) (((RequestType) >> 5) & 3) // gen:050b632ba737
 #[allow(unused_macros)]
 macro_rules! XFER_TYPE {
     ($request_type:expr $(,)?) => {
-        ((($request_type) >> 5) & 3)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($request_type), 5i32)), 3i32))
     };
 }
 #[allow(unused_imports)]
