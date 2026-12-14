@@ -11,14 +11,13 @@ pub struct class_factory_tag {
     pub ref_: LONG,
 }
 
-pub static mut class_factory: class_factory_tag = unsafe {
+pub static mut class_factory: class_factory_tag =
     class_factory_tag {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const class_factory_vtbl as *mut IClassFactoryVtbl,
         },
         ref_: 0 as LONG,
-    }
-};
+    };
 
 // #define COBJMACROS: no Rust equivalent, omitted.
 // WINE_DEFAULT_DEBUG_CHANNEL(objsel): debug channel handled by the crate's DPRINT/ERR/WARN macros.

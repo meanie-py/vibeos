@@ -20,14 +20,13 @@ unsafe fn IHTMLEventObj_AddRef(This: *mut IHTMLEventObj) -> ULONG {
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut window_list: list = unsafe {
+static mut window_list: list =
     list {
         next: &raw const window_list as *mut list,
         prev: &raw const window_list as *mut list,
-    }
-};
+    };
 
-static mut HTMLWindow_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLWindow_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: None,
         get_dispid: None,
@@ -53,8 +52,7 @@ static mut HTMLWindow_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
             HTMLWindow_bind_event
                 as unsafe extern "C" fn(*mut DispatchEx, ::core::ffi::c_int) -> (),
         ),
-    }
-};
+    };
 
 static mut HTMLWindow_iface_tids: [tid_t; 5] = [
     IHTMLWindow2_tid,
@@ -64,14 +62,13 @@ static mut HTMLWindow_iface_tids: [tid_t; 5] = [
     NULL_tid,
 ];
 
-static mut HTMLWindow_dispex: dispex_static_data_t = unsafe {
+static mut HTMLWindow_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLWindow_dispex_vtbl,
         disp_tid: DispHTMLWindow2_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLWindow_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

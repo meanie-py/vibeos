@@ -39,12 +39,11 @@ pub static WC_EDITW: [::core::ffi::c_ushort; 5] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_ushort; 5]>(*b"E\0d\0i\0t\0\0\0") };
 
 #[no_mangle]
-pub static mut window_list: list = unsafe {
+pub static mut window_list: list =
     list {
         next: &raw const window_list as *mut list,
         prev: &raw const window_list as *mut list,
-    }
-};
+    };
 
 static mut szEmpty: [WCHAR; 1] = [0 as ::core::ffi::c_int as WCHAR];
 

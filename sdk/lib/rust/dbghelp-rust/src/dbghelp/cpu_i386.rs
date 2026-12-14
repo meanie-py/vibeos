@@ -26,7 +26,7 @@ pub struct C2RustUnnamed_7 {
 }
 
 #[no_mangle]
-pub static mut cpu_i386: cpu = unsafe {
+pub static mut cpu_i386: cpu =
     cpu {
         machine: IMAGE_FILE_MACHINE_I386 as DWORD,
         word_size: 4 as DWORD,
@@ -77,8 +77,7 @@ pub static mut cpu_i386: cpu = unsafe {
                     ::core::ffi::c_uint,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
 pub const V86_FLAG: u32 = 0x00020000;
 

@@ -154,7 +154,11 @@ buffer. The retry must parse cleanly and identify a comparison following a
 cast at each original offset. All source slices and edits use original bytes.
 
 Starting from `d48b3f47eea`, the wider pass removed 835 wrappers in 351
-files across 126 crates. The separate pointer review replaced 29 uses of
+files across 126 crates. After merging `5623e79847e`, 23 of those edits
+were superseded and the six-way pass removed 289 more wrappers, for
+1,101 removals relative to that merge parent.
+
+The separate pointer review replaced 29 uses of
 `size_of_val(&*...)` with type sizes, including the null gpsi in DriverEntry.
 The kernel implementation census changed from 51,910 to 51,855 unary
 dereferences. Explicit blocks there rose from 1,029 to 1,043 as output

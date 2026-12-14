@@ -4,11 +4,10 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut MyIStorage: IStorage = unsafe {
+static mut MyIStorage: IStorage =
     IStorage {
         lpVtbl: &raw const MyIStorageTable,
-    }
-};
+    };
 
 unsafe extern "C" fn impl_from_IOleClientSite(iface: *mut IOleClientSite) -> *mut WebBrowserContainer {
     CONTAINING_RECORD!(iface, WebBrowserContainer, IOleClientSite_iface)

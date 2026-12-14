@@ -13,7 +13,7 @@ static mut builtin_signature: [::core::ffi::c_char; 17] = unsafe {
     ::core::mem::transmute::<[u8; 17], [::core::ffi::c_char; 17]>(*b"Wine builtin DLL\0")
 };
 
-static mut pe_file_map_ops: image_file_map_ops = unsafe {
+static mut pe_file_map_ops: image_file_map_ops =
     image_file_map_ops {
         map_section: Some(
             pe_map_section
@@ -36,8 +36,7 @@ static mut pe_file_map_ops: image_file_map_ops = unsafe {
                 as unsafe extern "C" fn(*const image_section_map) -> ::core::ffi::c_uint,
         ),
         unmap_file: Some(pe_unmap_file as unsafe extern "C" fn(*mut image_file_map) -> ()),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(dbghelp): debug-channel macro, supplied by the crate's TRACE!/ERR! machinery; no declaration emitted here.
 

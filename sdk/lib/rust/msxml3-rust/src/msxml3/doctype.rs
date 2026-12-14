@@ -14,7 +14,7 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut doctype_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMDocumentType_tid, NULL_tid];
 
-static mut domdoctype_entities_map: nodemap_funcs = unsafe {
+static mut domdoctype_entities_map: nodemap_funcs =
     nodemap_funcs {
         get_named_item: Some(
             domdoctype_entities_get_named_item
@@ -61,10 +61,9 @@ static mut domdoctype_entities_map: nodemap_funcs = unsafe {
                     *mut *mut IXMLDOMNode,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut domdoctype_notations_map: nodemap_funcs = unsafe {
+static mut domdoctype_notations_map: nodemap_funcs =
     nodemap_funcs {
         get_named_item: Some(
             domdoctype_notations_get_named_item
@@ -111,8 +110,7 @@ static mut domdoctype_notations_map: nodemap_funcs = unsafe {
                     *mut *mut IXMLDOMNode,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 static mut domdoctype_iface_tids: [tid_t; 2] = [IXMLDOMDocumentType_tid, NULL_tid];
 

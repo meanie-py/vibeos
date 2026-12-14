@@ -28,14 +28,13 @@ static mut HTMLInputElement_iface_tids: [tid_t; 8] = [
     NULL_tid,
 ];
 
-static mut HTMLInputElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLInputElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLInputElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLInputElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLLabelElement_iface_tids: [tid_t; 8] = [
     IHTMLDOMNode_tid,
@@ -48,14 +47,13 @@ static mut HTMLLabelElement_iface_tids: [tid_t; 8] = [
     NULL_tid,
 ];
 
-static mut HTMLLabelElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLLabelElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLLabelElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLLabelElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLButtonElement_iface_tids: [tid_t; 8] = [
     IHTMLDOMNode_tid,
@@ -68,14 +66,13 @@ static mut HTMLButtonElement_iface_tids: [tid_t; 8] = [
     NULL_tid,
 ];
 
-static mut HTMLButtonElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLButtonElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLButtonElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLButtonElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

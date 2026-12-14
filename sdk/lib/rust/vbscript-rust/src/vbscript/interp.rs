@@ -21,7 +21,7 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut propput_dispid: DISPID = DISPID_PROPERTYPUT;
 
-static mut op_funcs: [instr_func_t; 57] = unsafe {
+static mut op_funcs: [instr_func_t; 57] =
     [
         Some(interp_add as unsafe extern "C" fn(*mut exec_ctx_t) -> HRESULT),
         Some(interp_and as unsafe extern "C" fn(*mut exec_ctx_t) -> HRESULT),
@@ -80,8 +80,7 @@ static mut op_funcs: [instr_func_t; 57] = unsafe {
         Some(interp_sub as unsafe extern "C" fn(*mut exec_ctx_t) -> HRESULT),
         Some(interp_val as unsafe extern "C" fn(*mut exec_ctx_t) -> HRESULT),
         Some(interp_xor as unsafe extern "C" fn(*mut exec_ctx_t) -> HRESULT),
-    ]
-};
+    ];
 
 static mut op_move: [::core::ffi::c_uint; 57] = [
     1 as ::core::ffi::c_int as ::core::ffi::c_uint,

@@ -5,7 +5,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut cpu_x86_64: cpu = unsafe {
+pub static mut cpu_x86_64: cpu =
     cpu {
         machine: IMAGE_FILE_MACHINE_AMD64 as DWORD,
         word_size: 8 as DWORD,
@@ -59,8 +59,7 @@ pub static mut cpu_x86_64: cpu = unsafe {
                     ::core::ffi::c_uint,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
 pub const UWOP_PUSH_NONVOL: i32 = 0;
 pub const UWOP_ALLOC_LARGE: i32 = 1;
