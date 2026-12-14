@@ -798,6 +798,7 @@ def stage_derive(
         )
     for d in {id(dp): dp, id(island_dp): island_dp}.values():
         _add_island_headers(d, load_state(stem).get("island_headers", {}))
+        d.extra_unblock = list(load_state(stem).get("island_unblock", []))
     arm = pd.emit_profile(island_dp)
     if not arm.lstrip().startswith(f"{stem})") and "|" not in arm.split(")", 1)[0]:
         raise PortError(f"derived arm is not labelled {stem!r}:\n{arm[:200]}")
@@ -2940,7 +2941,9 @@ def stage_translate(
     if skip_fn:
         state["skip_fn"] = sorted(set(state.get("skip_fn", [])) | set(skip_fn))
         _record(state, "skip-fn", started, names=state["skip_fn"])
-    picked = [t for t in _units(state) if not only or Path(t).name in only]
+    picked = _without_cxx_lane(
+        state, [t for t in _units(state) if not only or Path(t).name in only], only
+    )
     vias: dict[str, str] = state.get("header_tus", {})
     # An escalation pass revisits TUs that already have output: their good bodies replay
     # for $0 and only rejected / audit-failing functions are bought again, with thinking.
@@ -3494,6 +3497,35 @@ def _explode_inline_sources(cml: str, target: str) -> str:
     first = " ".join([head + args[0], *keep])
     body = "".join(f"\n{indent}    {a}" for a in rest)
     return cml[: m.start()] + f"{first}{body})" + cml[m.end() :]
+
+
+def _without_cxx_lane(state: dict, picked: list[str], only: list[str] | None) -> list[str]:
+    """`picked` minus a C port's C++ TUs that have no output yet: those are the C++ lane's
+    (`_cxx_lane_tus`) and stay compiled through the flip, and this port's island is C, where
+    a C++ header's classes do not exist. shimgvw's derive said "the C++ lane keeps
+    loader.cpp" and translate bought it anyway. Naming one with --only is refused, never
+    skipped: buying C++ against a C island is the request that is wrong."""
+    if state.get("cppapp"):
+        return picked
+    cxx = [
+        t
+        for t in picked
+        if t.lower().endswith((".cpp", ".cc", ".cxx")) and not _has_body(_tu_output(state, t))
+    ]
+    asked = [t for t in cxx if only and Path(t).name in only]
+    if asked:
+        raise PortError(
+            f"translate: {', '.join(Path(t).name for t in asked)} is C++ in a C port of "
+            f"{state.get('stem', '?')}: its island is C, so a C++ header's classes are not in it.\n"
+            f"fix: leave it to the C++ lane (it stays compiled through the flip), or port the "
+            f"module through `port cppapp`"
+        )
+    if cxx:
+        print(
+            "translate: the C++ lane keeps (not bought by this C port): "
+            + ", ".join(Path(t).name for t in cxx)
+        )
+    return [t for t in picked if t not in cxx]
 
 
 def _cxx_lane_tus(state: dict) -> list[str]:

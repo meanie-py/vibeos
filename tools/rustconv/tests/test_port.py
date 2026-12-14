@@ -2963,6 +2963,21 @@ def test_a_macros_pass_made_before_integrate_does_not_count_as_ran():
     assert not port._macros_ran_since_integrate([])
 
 
+def test_a_c_port_does_not_buy_its_cxx_lane(tmp_path, monkeypatch):
+    # shimgvw: derive kept loader.cpp out of the C island, and translate bought it anyway.
+    state = {"stem": "shimgvw", "tus": ["m/loader.cpp", "m/util.c", "m/old.cpp"]}
+    monkeypatch.setattr(port, "_tu_output", lambda st, tu: tmp_path / Path(tu).name)
+    (tmp_path / "old.cpp").write_text("x")  # already has output: nothing to buy, not skipped
+    monkeypatch.setattr(port, "_has_body", lambda p: p.is_file())
+    picked = list(state["tus"])
+    assert port._without_cxx_lane(state, picked, None) == ["m/util.c", "m/old.cpp"]
+    # Naming it is the request that is wrong: refused, never quietly dropped.
+    with pytest.raises(port.PortError, match="cppapp"):
+        port._without_cxx_lane(state, ["m/loader.cpp"], ["loader.cpp"])
+    # A cppapp port owns its C++ TUs.
+    assert port._without_cxx_lane({**state, "cppapp": True}, picked, None) == picked
+
+
 def test_a_fn_pointer_alias_takes_its_c_typedefs_convention(tmp_path, monkeypatch):
     # dsound: `typedef HRESULT (*FnCreateInstance)(..)` is cdecl; it came back extern "system".
     mod = tmp_path / "dll" / "m"

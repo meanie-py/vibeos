@@ -1502,6 +1502,10 @@ members = [
     "profmap-rust",
     "msvfw32-rust",
     "mciavi32-rust",
+    "mciwave-rust",
+    "mciseq-rust",
+    "mciqtz32-rust",
+    "mcicda-rust",
     "scrrun-rust",
     "msacm32-rust",
     "fusion-rust",
@@ -1562,6 +1566,7 @@ members = [
     "dbgeng-rust",
     "inseng-rust",
     "d3d10_1-rust",
+    "shimgvw-rust",
 ]
 resolver = "2"
 
