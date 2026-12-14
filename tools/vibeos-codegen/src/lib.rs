@@ -44,6 +44,7 @@ pub mod ucrt_cases;
 pub mod ucrt_refset;
 pub mod unorm;
 pub mod unsafe_census;
+pub mod unsafe_lower;
 pub mod vendor_audit;
 pub mod vendored_cli;
 pub mod vendor_registry;

@@ -2376,7 +2376,7 @@ fn run_probe_full(
 
 /// The content digest of the compiler a probe runs (`argv[0]`, resolved on PATH), once per
 /// run: a toolchain upgrade must not reuse diagnostics from the old one.
-fn compiler_id(prog: &str) -> String {
+pub(crate) fn compiler_id(prog: &str) -> String {
     static IDS: LazyLock<std::sync::Mutex<HashMap<String, String>>> =
         LazyLock::new(Default::default);
     if let Some(id) = IDS.lock().unwrap().get(prog) {

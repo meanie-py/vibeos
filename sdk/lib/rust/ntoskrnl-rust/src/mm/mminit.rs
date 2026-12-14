@@ -70,10 +70,10 @@ pub static mut MmDisablePagingExecutive: u8 = 1; // Forced to off
 // unique #[no_mangle] link symbol for config-rust's runtime CmControlVector assembler.
 #[no_mangle]
 pub static MM_MMINIT_CONTROL_VECTOR: ntkrnl_sys::SubVector<1> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "DisablePagingExecutive",
             core::ptr::addr_of_mut!(MmDisablePagingExecutive)),
-    ] });
+    ]);
 
 #[no_mangle]
 pub static mut MmSharedUserDataPte: PMMPTE = core::ptr::null_mut();
