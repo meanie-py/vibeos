@@ -3836,8 +3836,15 @@ CONTROLS: list[Control] = [
         name="scan_unsafe_surface",
         script="tools/scan_unsafe_surface.py",
         argv=["--lint"],
-        bad={"sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD},
-        good={"sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_GOOD},
+        # A crate with no row is admitted at its first count, so growth needs a row.
+        bad={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_BAD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
+        },
+        good={
+            "sdk/lib/rust/w-rust/src/lib.rs": _UNSAFE_SURFACE_GOOD,
+            "tools/lint-baseline/unsafe_surface_counts.txt": "w-rust 0\n",
+        },
     ),
     Control(
         name="scan_foreign_enum",

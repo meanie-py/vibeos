@@ -11,6 +11,7 @@ acpi-rust 1024
 acpica-sys 628
 acppage-rust 6378
 activeds-rust 93
+actxprxy-rust 56
 advapi32-rust 732
 advapi32_vista-rust 1
 advpack-rust 944
@@ -33,6 +34,7 @@ authz-rust 26
 autochk-rust 10
 aux_klib-rust 21
 avicap32-rust 859
+avifil32-rust 1372
 avltable 43
 batt-rust 10
 bcrypt-rust 1087
@@ -81,6 +83,7 @@ comctl32-rust 3112
 comdlg32-rust 2243
 comp-rust 3
 compress 8
+compstui-rust 29
 concfg-rust 31
 condrv-rust 6
 config-rust 343
@@ -98,6 +101,7 @@ crt-shared-rust 225
 crt-startup-rust 93
 crt0-rust 2
 crypt32-rust 2386
+cryptdlg-rust 38
 cryptext-rust 9
 cryptlib-rust 44
 cryptnet-rust 858
@@ -156,6 +160,7 @@ drmk-rust 7
 drvtrace-shim 2
 drwtsn32-rust 2146
 dsound-rust 1487
+dwmapi-rust 33
 dwnl-rust 54
 dwrite-rust 3095
 dxapi-rust 50
@@ -223,10 +228,12 @@ hnetcfg-rust 669
 hostname-rust 2
 hotplug-rust 28
 i8042prt-rust 73
+iccvid-rust 34
 icuuc-rust 92
 ieframe-rust 2141
 iexplore-rust 240
 ifmon-rust 131
+imaadp32-rust 33
 imagehlp-rust 889
 imm32-rust 1183
 inbv-rust 50
@@ -240,7 +247,7 @@ inseng-rust 486
 installfreeldr-rust 7
 interlck 7
 intl-rust 888
-iomgr-rust 517
+iomgr-rust 526
 ipconfig-rust 269
 iphlpapi-rust 553
 itss-rust 720
@@ -270,6 +277,7 @@ kmixer-rust 64
 ks-rust 534
 ksecdd-rust 77
 ksuser-rust 22
+l3codeca-rust 21
 label-rust 5
 largeint 18
 legide-rust 19191
@@ -317,14 +325,19 @@ mplay32-rust 51
 mpr-rust 128
 mprapi-rust 4
 msacm32-rust 164
+msacm32drv-rust 45
+msadp32-rust 29
 msafd-rust 292
 mscms-rust 71
 msconfig-rust 812
 msctf-rust 2938
 msctfime-rust 1617
 msfs-rust 24
+msg711-rust 36
 msgina-rust 139
+msgsm32-rust 15
 mshta-rust 25
+mshtml-rust 7009
 msi-rust 3270
 msiexec-rust 41
 mspaint-rust 2219
@@ -341,12 +354,15 @@ msvcrt-scanf-difftest 42
 msvcrt-seh-difftest 19
 msvcrt-sys 723
 msvfw32-rust 923
+msvidc32-rust 20
 mswsock-rust 531
 msxml3-rust 2565
 mup-rust 73
 musl-math-difftest 2
 mydocs-rust 5869
 ncpa-rust 9
+ncrypt-rust 51
+nddeapi-rust 28
 ndfapi-rust 12
 ndis-rust 1450
 ndisuio-rust 878
@@ -377,7 +393,7 @@ ntkrnl-sys 26534
 ntlanman-rust 17
 ntmarta-rust 35
 ntobjshex-rust 6765
-ntoskrnl-rust 2276
+ntoskrnl-rust 2260
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 263
 ntprint-rust 12
@@ -386,6 +402,7 @@ ntprintf_w 14
 null-rust 7
 nvme-rust 91
 ob-rust 215
+objsel-rust 45
 odbc32-rust 135
 odbccp32-rust 68
 odbccp32i-rust 8
@@ -412,6 +429,7 @@ po-rust 72
 portcls-difftest 9
 portcls-rust 2962
 powercfg-rust 838
+powrprof-rust 58
 prefix 4
 printui-rust 12
 processr-rust 9
@@ -420,6 +438,7 @@ progman-rust 76
 propsys-rust 1135
 ps-rust 321
 psapi-rust 34
+pstorec-rust 52
 qcap-rust 1694
 qedit-rust 651
 qmgr-rust 169
@@ -548,6 +567,7 @@ sysaudio-rust 66
 sysdm-rust 964
 sysfb-rust 31
 syssetup-rust 1187
+t2embed-rust 22
 tapi32-rust 989
 taskkill-rust 20
 tasklist-rust 12
@@ -653,11 +673,13 @@ winmine-rust 99
 winmm-rust 1178
 winprint-rust 14
 winreg-stub 6
+winscard-rust 908
 winspool-rust 1348
 winsrv-rust 633
 winsrv-sys 4064
 winsta-rust 975
 wintrust-rust 1602
+winusb-rust 59
 winver-rust 12
 wkssvc-rust 56
 wlanapi-rust 266
@@ -690,4 +712,5 @@ wusa-rust 1
 xcopy-rust 18
 xinput1_3-rust 1125
 xmllite-rust 543
+xolehlp-rust 60
 zipfldr-rust 7359

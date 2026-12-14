@@ -110,10 +110,10 @@ static mut hex: [::core::ffi::c_char; 16] =
 // C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
 // not list is UB for every reader, and rustc deletes the default/range checks.
 pub type ENCODING = i32;
-pub const ENCODING_ANSI: ENCODING = 1;
-pub const ENCODING_UTF8: ENCODING = 2;
-pub const ENCODING_UTF16LE: ENCODING = 3;
-pub const ENCODING_UTF16BE: ENCODING = 4;
+const ENCODING_ANSI: ENCODING = 1;
+const ENCODING_UTF8: ENCODING = 2;
+const ENCODING_UTF16LE: ENCODING = 3;
+const ENCODING_UTF16BE: ENCODING = 4;
 
 #[repr(C)]
 pub struct tagPROFILEKEY {
