@@ -51,12 +51,12 @@ def install_smoke(args, repo: Path) -> int:
     decoy = getattr(args, "decoy", "none") or "none"
     memory = getattr(args, "memory", "1G") or "1G"
     smp = int(getattr(args, "smp", 0) or 0)
-    if target == "usb" and arch != "amd64-bios":
+    if target in ("usb", "sata") and arch != "amd64-bios":
         run.add(
             Stage(
                 "install",
                 status="fail",
-                detail="--target usb is wired for amd64-bios only (the daily-driver layout)",
+                detail=f"--target {target} is wired for amd64-bios only (the daily-driver layout)",
             )
         )
         return run.finalize(repo)

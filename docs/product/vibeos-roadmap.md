@@ -724,6 +724,16 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **q35: the installed disk's second boot stalls starting the AHCI disk (OPEN, found 2026-12-14
+  by crashpad-nopool, 2 of 2 runs, with and without the IopSetServiceEnumData fix).**
+  `install-smoke --arch amd64-bios --target sata`: text setup and the first installed boot
+  (GUI setup) pass; after GUI setup's reboot, boot 2 adds the AHCI disk (`[DA] AddDevice
+  SCSI\Disk&Ven_QEMU&Prod_HARDDISK`) and parks in its START (`[CENSUS] Executive=1`, 23 WrQueue)
+  although UNIATA connected the right input (GSI 16). Runs:
+  `/tmp/vibeos-cli/20261214-014857-Hw4xZy-install-smoke-amd64-bios` (with the fix),
+  `/tmp/vibeos-cli/20261213-235212-Wry5UW-install-smoke-amd64-bios` (without). Suspects: an
+  interrupt lost on the shared level-triggered GSI 16 after GUI setup's installed state (a
+  second AHCI instance via pciide/atapi?), or a start-time wait in classpnp.
 - **Text setup can leave the installed FAT short of a file's cluster chain (OPEN, found
   2026-12-13 by crashpad-nopool, intermittent: 1 of 2 NVMe installs).** The installed disk's
   first boot died at once: autochk exited 1, fastfat raised STATUS_FILE_CORRUPT_ERROR and smss's

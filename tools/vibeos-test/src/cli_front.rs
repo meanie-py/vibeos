@@ -1619,13 +1619,14 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let decoy = args["decoy"].as_str().unwrap_or("none");
     let memory = args["memory"].as_str().unwrap_or("1G");
     let smp = args["smp"].as_i64().unwrap_or(0);
-    if target == "usb" && arch != "amd64-bios" {
+    if (target == "usb" || target == "sata") && arch != "amd64-bios" {
         // OVMF boots a USB disk too, but only the SeaBIOS path is what D1 rehearses; say so
-        // rather than run an untried layout under a passing-looking name.
+        // rather than run an untried layout under a passing-looking name. ("sata" swaps the
+        // i440fx for a q35, whose AHCI routes INTx as the board's PCH does.)
         run.add(Stage::new(
             "install",
             "fail",
-            "--target usb is wired for amd64-bios only (the daily-driver layout)",
+            &format!("--target {target} is wired for amd64-bios only (the daily-driver layout)"),
         ));
         return run.finalize(repo);
     }

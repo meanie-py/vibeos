@@ -18,6 +18,27 @@ checked. Dates are when the cited doc recorded the fact.
 
 ---
 
+## RESUME HERE (parked 2026-12-14 night; branch `crashpad-nopool`, worktree `vibeos-graviton`)
+
+1. **D2, the real USB install on the board: Friday, not before (control plane).** The user OK'd
+   wiping the Ventoy stick (2026-12-13, relayed by control plane). The setup hang that blocked it
+   is fixed: `IopSetServiceEnumData`'s `RtlDuplicateUnicodeString` flag (field manual, "A boot
+   driver never gets devices enumerated before it loaded"). Steps: power the OptiPlex on (Shelly
+   e8f60a, `tools/optiplex/power.sh on`), `tools/optiplex/netboot.sh build-setup` then
+   `stage-setup` (the real unattended image, `DestinationDiskBus = usb`; the hold image with
+   `UnattendSetupEnabled = no` is for debugging only), ESC at SeaBIOS via the Pico, entry 3
+   (NVMe → GRUB → iPXE netboot; the stick boots first otherwise). Confirm in serial: setup lists
+   exactly one disk (`[SETUP] disk N is on bus 7: the install disk`, the NVMe `left out: bus
+   17`), `connect intr: level=18`. Then boot the stick via SeaBIOS entry 2 three times with the
+   file-persistence check. The NVMe stays untouched (D3 needs the user's OK).
+2. **q35 second-boot AHCI stall** (roadmap Known bugs, 2026-12-14): `install-smoke --target
+   sata` passes stage 1 and boot 1, then boot 2 parks in the AHCI disk's START with the right
+   GSI. Deterministic (2/2). Until it is fixed the `sata` variant is red at stage 2; its stage-1
+   INTx check is what guards the setup fix.
+3. Owed small: `netboot.sh build_setup` adds `DestinationDiskBus` again when the CD already has
+   it (harmless duplicate; make it idempotent).
+
+
 ## 0. Which machine: the bench is a 9020, not a 7010
 
 The roadmap (item 4, §12) and `modern-windows-compat-roadmap.md` ("The test bench: OptiPlex

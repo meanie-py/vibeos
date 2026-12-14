@@ -36,6 +36,15 @@ is a lead.
 
 ---
 
+> **Note for upstream / the next sync (2026-12-14, crashpad-nopool):** ReactOS's
+> `ntoskrnl/io/pnpmgr/devaction.c` `IopSetServiceEnumData` calls
+> `RtlDuplicateUnicodeString(RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING, ...)`. That flag
+> alone is rejected by their own `sdk/lib/rtl/unicode.c` (and by Windows) with
+> STATUS_INVALID_PARAMETER, so no devnode gets its ServiceName and no service its `Enum` key;
+> boot drivers loaded after their device was enumerated then miss it. Fixed on our side in
+> devaction.rs (NULL_TERMINATE | ALLOCATE_NULL_STRING). Worth reporting upstream; on a sync,
+> keep our fix if their C still has it.
+
 ## RESUME HERE (2026-12-10; branch `upstream-sync-d3dx9`, worktree `vibeos-d3dx9`)
 
 - **d3dx9_36 is FLIPPED at wine-11.23.** All 20 cells (`d3dx9_24`..`d3dx9_43`) link one `d3dx9_36-rust` body. Per-cell behaviour comes from `__d3dx9_sdk_version` in `sdk_version.c`: D3DXCheckVersion, shader compile flags, the vkd3d path, and the effect vtable (`ID3DXEffectVtbl_v24` for versions below 26).

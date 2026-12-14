@@ -10731,6 +10731,24 @@ phase markers at the suspect boundaries, then read the timestamps.
 
 ## Drivers & real-hardware bring-up
 
+### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
+**Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]
+HwInitialize done`, with `[SCSIPORT] connect intr: level=10` where the livecd shows `level=18`;
+`[DA] AddDevice ACPI\PNP0A08` appears only after uniata.sys has initialized. QEMU's i440fx passes,
+because its IDE uses ISA IRQs 14/15 and its PIRQs land on the very inputs the Interrupt Line names.
+**Cause.** `IopSetServiceEnumData` passed `RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING`
+alone to `RtlDuplicateUnicodeString`, an invalid flag set (0, NULL_TERMINATE or both are
+accepted, as in Windows). It returned STATUS_INVALID_PARAMETER for every device on every boot,
+so no devnode got its ServiceName and no service its volatile `Enum` key. `IopInitializeBuiltinDriver`
+finds a boot driver's waiting devices only through that key; in setup acpi.sys loads ahead of
+pci.sys, so the PCI root waited for a later full enumeration, and UNIATA's ScsiPort scan (in
+DriverEntry) connected the BIOS's 8259 Interrupt Line instead of the _PRT's GSI. The ReactOS C
+caller has the same bug. **Fix.** Pass NULL_TERMINATE | ALLOCATE_NULL_STRING. **Repro without
+hardware:** `install-smoke --arch amd64-bios --target sata` (q35's ICH9 AHCI): its stage-1 check
+fails on any storage `connect intr` below input 16. Side effect to expect: devices now reach
+their boot driver earlier, so disk order can change (the harness's virtio scratch disk came
+ahead of the AHCI disk; install-smoke now leaves the scratch off).
+
 ### The amd64 BIOS loader maps 1 GiB: an allocation past it resets the board
 **Symptom.** A real BIOS machine with lots of RAM resets to its firmware ~165 ms after some
 `[FLDR] phase:` line, every boot, no message; QEMU's `amd64-bios` smoke passes the same point; the
