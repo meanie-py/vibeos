@@ -71,6 +71,24 @@ starting a piece: never price from this list.
 
 ## Status
 
+### RESUME HERE (2026-12-14 01:15, msvcrt-homebrew @ the AssocCreate commits)
+
+The association elements are served: `1cd935ea0fa` (elements.cpp + evalcmd.cpp hand-ported
+into shlwapi_shims-rust, AssocCreate routes to AssocCreateElement, shlwapi strings/spec
+restored, CQueryAssociations' registry fallback removed) and `27a93b83a60` + the census
+reword (shlwapi_apitest's SEH-provoking sources get native SEH). amd64 shlwapigrade
+(`/tmp/vibeos-cli/20261214-001209-r3o8of-smoke-amd64`): AssocQueryKey 108 failures -> 4,
+AssocQueryString crash -> 0. `check` is clean except 2 cdfs RETURN NARROWED findings that
+arrived with a9235f62106 on origin/master (not this branch); difftest green.
+Next:
+1. Gate (all arches) if the wind-down stopped it; then `./vibeos-cli land` and send the merge
+   request to merge-integrator; then ping research.
+2. The 4 AssocQueryKey failures (AssocQueryKey.c:179/184/196): an unregistered extension
+   returns ERROR_NOT_FOUND / ERROR_NO_ASSOCIATION where Windows returns S_OK (a key for
+   the bare extension). Compare against shlwapigradec first.
+3. IsQSForward.cpp (C++, still dummy SEH) and SHPropertyBag (faults in the test itself)
+   still crash their suites, the same as on 2026-12-04.
+
 2026-12-05: ndk/tests excluded, cmlib retired, and the five GUID libraries are Rust
 (e1538a71252): `tools/codegen guid-lib` generates uuid-rust/dxguid-rust/strmiids-rust/
 mfuuid-rust/dmoguids-rust (4,556 GUIDs) from the C `<lib>_c` reference targets, and

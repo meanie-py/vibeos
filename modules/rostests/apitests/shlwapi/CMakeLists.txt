@@ -42,8 +42,8 @@ add_rc_deps(testdata.rc ${CMAKE_CURRENT_BINARY_DIR}/shlwapi_resource_dll/shlwapi
 # pcchOut) in _SEH2_EXCEPT. Under the default _USE_DUMMY_PSEH that handler is dead
 # code, so the expected exception killed the whole suite (AssocQueryKey once GetKey
 # was implemented, AssocQueryString since the merge). Real SEH the gdi32 apitests'
-# way: _USE_NATIVE_SEH plus the -windows-msvc retarget. IsQSForward.cpp also uses
-# _SEH2 but is C++, where the msvc retarget changes the ABI; it stays dummy.
+# way: _USE_NATIVE_SEH plus the -windows-msvc retarget. The IsQSForward suite also uses
+# _SEH2, but it is C++, where the msvc retarget changes the ABI; it stays dummy.
 list(APPEND SHLWAPI_APITEST_NATIVE_SEH
     AssocQueryKey.c
     AssocQueryString.c
