@@ -296,3 +296,63 @@ pub unsafe fn CEnumIDListBase_Reset_body(this: *mut CEnumIDListBase) -> HRESULT 
 }
 
 pub unsafe fn CEnumIDListBase_Clone_body(this: *mut CEnumIDListBase, ppenum: *mut *mut IEnumIDList) -> HRESULT { E_NOTIMPL }
+
+/// `CEnumIDListBase::CREATEINSTANCEFILTERFUNC` (upstream a5f51269c88): S_OK keeps the item,
+/// any other success code skips it, a failure aborts the copy.
+pub type CREATEINSTANCEFILTERFUNC =
+    Option<unsafe extern "system" fn(CallerCookie: *mut c_void, pidl: LPCITEMIDLIST) -> HRESULT>;
+
+/// `static HRESULT CEnumIDListBase::CreateInstance(IEnumIDList &Source,
+/// CREATEINSTANCEFILTERFUNC Filter, void *CallerCookie, IEnumIDList **ppEnum)` (upstream
+/// a5f51269c88): snapshot `Source` from its current position into a new list enumerator,
+/// keeping only the items `Filter` accepts. Named apart from the activation factory
+/// `CEnumIDListBase_CreateInstance`, which the static overloads in C++ but Rust cannot.
+pub unsafe fn CEnumIDListBase_CreateFilteredInstance(
+    Source: *mut IEnumIDList,
+    Filter: CREATEINSTANCEFILTERFUNC,
+    CallerCookie: *mut c_void,
+    ppEnum: *mut *mut IEnumIDList,
+) -> HRESULT {
+    *ppEnum = core::ptr::null_mut();
+    let mut pEnum: *mut IEnumIDList = core::ptr::null_mut();
+    let mut hr = CEnumIDListBase_CreateInstance(
+        core::ptr::null_mut(),
+        core::ptr::addr_of!(IID_IEnumIDList),
+        core::ptr::addr_of_mut!(pEnum).cast(),
+    );
+    if hr < 0 {
+        return hr;
+    }
+    // `IEnumIDList_iface` is the first field, so the interface pointer is the object.
+    let this = pEnum as *mut CEnumIDListBase;
+
+    loop {
+        let mut pidl: PITEMID_CHILD = core::ptr::null_mut();
+        hr = ((*(*Source).lpVtbl).Next)(Source, 1, &mut pidl, core::ptr::null_mut());
+        if hr == S_OK {
+            if let Some(filter) = Filter {
+                hr = filter(CallerCookie, pidl as LPCITEMIDLIST);
+            }
+            if hr < 0 || hr != S_OK || CEnumIDListBase_AddToEnumList_body(this, pidl as LPITEMIDLIST) == 0 {
+                // The CComHeapPtr frees the item on every path except a successful add.
+                SHFree(pidl);
+                if hr < 0 {
+                    ((*(*pEnum).lpVtbl).Release)(pEnum);
+                    return hr;
+                }
+                if hr != S_OK {
+                    continue;
+                }
+                ((*(*pEnum).lpVtbl).Release)(pEnum);
+                return E_OUTOFMEMORY;
+            }
+            continue; // AddToEnumList took ownership
+        }
+        if hr < 0 {
+            ((*(*pEnum).lpVtbl).Release)(pEnum);
+            return hr;
+        }
+        *ppEnum = pEnum;
+        return S_OK;
+    }
+}

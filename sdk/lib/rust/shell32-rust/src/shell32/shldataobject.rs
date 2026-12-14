@@ -297,6 +297,34 @@ pub unsafe extern "C" fn SHELL_CloneDataObject(pDO: *mut IDataObject, ppDO: *mut
     hr
 }
 
+// upstream c891aefdcff: a DWORD-valued clipboard format on a data object
+// (learn.microsoft.com/en-us/windows/win32/shell/dataobject). Plain C++ linkage upstream (no
+// EXTERN_C), so these are crate-internal Rust functions, not exports.
+
+/// `static inline HRESULT DataObj_GetDWORD(IDataObject*, UINT cf, DWORD *pdwOut)` — the
+/// out-parameter overload.
+#[inline]
+unsafe fn DataObj_GetDWORDInto(pdtobj: *mut IDataObject, cf: UINT, pdwOut: *mut DWORD) -> HRESULT {
+    DataObject_GetData(pdtobj, cf as CLIPFORMAT, pdwOut.cast(), core::mem::size_of::<DWORD>() as SIZE_T)
+}
+
+/// `DWORD DataObj_GetDWORD(IDataObject *pdtobj, UINT cf, DWORD dwDefault)`.
+pub unsafe fn DataObj_GetDWORD(pdtobj: *mut IDataObject, cf: UINT, dwDefault: DWORD) -> DWORD {
+    let mut dwValue: DWORD = 0;
+    if DataObj_GetDWORDInto(pdtobj, cf, &mut dwValue) == S_OK { dwValue } else { dwDefault }
+}
+
+/// `HRESULT DataObj_SetDWORD(IDataObject *pdtobj, UINT cf, DWORD dwValue)`.
+pub unsafe fn DataObj_SetDWORD(pdtobj: *mut IDataObject, cf: UINT, dwValue: DWORD) -> HRESULT {
+    let mut dwValue = dwValue;
+    DataObject_SetData(
+        pdtobj,
+        cf as CLIPFORMAT,
+        (&mut dwValue as *mut DWORD).cast(),
+        core::mem::size_of::<DWORD>() as SIZE_T,
+    )
+}
+
 
 // ============================================================================
 // ORIGINAL C SOURCE
