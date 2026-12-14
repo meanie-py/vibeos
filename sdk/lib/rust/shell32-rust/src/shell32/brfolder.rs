@@ -787,7 +787,7 @@ unsafe extern "C" fn BrFolder_OnNotify(
             return BrFolder_Treeview_Keydown(info, pnmtv as *mut NMTVKEYDOWN);
         }
         _ => {
-            WARN!("unhandled ({})\n", (*pnmtv).hdr.code);
+            WARN!("unhandled (%d)\n", (*pnmtv).hdr.code);
         }
     }
 

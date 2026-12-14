@@ -867,7 +867,7 @@ trees:
     upstream: https://gitlab.gnome.org/GNOME/libxml2
     license: MIT
     license_file: vendor/libxml2/Copyright
-    modified: yes  # ONE file, two lines; see review
+    modified: yes  # xmlschemas.c (2 lines) + Wine's _private2/_pad slots (tree.h, xpath.c); see review
     patch: vendor-patches/libxml2.patch
     version:
       # READS BACK OUR OWN SUBSTITUTION, and there is no better source in the vendored
@@ -876,6 +876,17 @@ trees:
       file: vendor/libxml2/include/libxml/xmlversion.h
       pattern: '#define LIBXML_DOTTED_VERSION "([^"]+)"'
     review: >
+      WINE EXTENSION ADDED 2026-12-10 for msxml3 at wine-11.23, whose node.c/selection.c
+      store DOM objects in a second application slot. Wine's own bundled libxml2 (libs/xml2)
+      adds `void *_private2` after `_private` in xmlAttribute, xmlElement, xmlDtd, xmlAttr,
+      xmlNode and xmlDoc, and `void *_pad` after xmlNs.next so `type` keeps the offset the
+      node structs moved it to (libxml2 reads ->type through node pointers that may be
+      namespaces). xpath.c's positional xmlNs initializer gets the matching NULL -- the one
+      positional initializer of these structs in libxml2 or libxslt. libxml2 itself never
+      touches the slots. All consumers here link it statically from these headers;
+      msxml3-rust is the only Rust crate carrying the layouts. Copied from Wine, not designed:
+      a re-vendor carries these hunks forward as long as msxml3 tracks Wine.
+
       BUMPED 2.12.8 -> 2.13.9 ON 2026-09-20, and the delta went from three files to ONE
       FILE AND TWO LINES. Builds clean on i386, amd64 and arm64, as do both consumers
       (libxslt and msxml3). Patch round-trips byte-for-byte from
@@ -1607,11 +1618,17 @@ trees:
     upstream: https://gitlab.gnome.org/GNOME/libxslt
     license: MIT
     license_file: vendor/libxslt/Copyright
-    modified: no  # de-patched 2026-09-19; one -D replaces the edit
+    modified: yes  # Wine's `userData` slot (xsltInternals.h, appended); see review
+    patch: vendor-patches/libxslt.patch
     version:
       file: vendor/libxslt/include/libxslt/xsltconfig.h
       pattern: '#define LIBXSLT_DOTTED_VERSION "([^"]+)"'
     review: >
+      RE-PATCHED 2026-12-10, ONE FIELD: msxml3 at wine-11.23 keeps its XSLT processor in
+      `xsltTransformContext.userData`, a "Wine extension" Wine's bundled libxslt (libs/xslt,
+      1.1.45) appends to the struct. Appended last, so no existing offset moves; libxslt
+      never reads it. Everything below still holds for the other 27 files.
+
       DE-PATCHED 2026-09-19 — all 28 shared files byte-identical to pristine 1.1.42.
       The one behavioural line moved into the build: CMakeLists.txt passes
       `-DHAVE_STAT` and win32config.h is upstream's again. security.c's outer gate is

@@ -78,6 +78,7 @@ def flipped_sources() -> list[tuple[str, str]]:
 REWRITE_FRACTION = 0.5
 _COMMENT_LINE_RE = re.compile(r"^\s*(//|/\*|\*|\*/|#\s*if\s+0\b)|^\s*$")
 _CRATE_RE = re.compile(r"\b([\w-]+-rust)\b")
+_NAMED_RS_RE = re.compile(r"\((sdk/lib/rust/[^\s()]+\.rs)\)")
 _CRATE_PATH_RE = re.compile(r"sdk/lib/rust/([\w.-]+)")
 
 
@@ -122,9 +123,17 @@ def rust_files(c: str, cmake: str, reg: dict[str, dict]) -> tuple[list[str], str
     files = [f for f in entry.get("rust_files") or [] if (REPO / f).is_file()]
     if files:
         return files, "rust"
+    # `# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)`:
+    # the flip comment names the owner outright, as every port-cppapp module does. Without
+    # this, rapps' certificate-pinning rework (7772194f8f2) went unlisted.
+    for line in (REPO / cmake).read_text(errors="replace").splitlines():
+        m = _NAMED_RS_RE.search(line) if Path(c).name in line else None
+        if m and (REPO / m.group(1)).is_file():
+            return [m.group(1)], "rust"
     roots = candidate_crates(c, cmake, reg)
     stem = Path(c).stem.lower()
-    names = {f"{stem}.rs", f"{stem}_{Path(c).suffix[1:]}.rs"}
+    suffix = Path(c).suffix[1:]
+    names = {f"{stem}.rs", f"{stem}_{suffix}.rs", f"{stem}_{suffix}_h.rs"}
     for root in roots:
         found = sorted(
             str(p.relative_to(REPO))

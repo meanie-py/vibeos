@@ -19,9 +19,10 @@ static mut parseError_dispex: dispex_static_data_t = unsafe {
 
 // #define COBJMACROS (flag only, no Rust equivalent needed)
 
-pub static __WINE_DBCH_DEFAULT: [u8; 6] = *b"msxml\0";
+pub static __WINE_DBCH_DEFAULT: [u8; 7] = *b"msxml\0\0";
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct parse_error_t {
     pub dispex: DispatchEx,
     pub IXMLDOMParseError2_iface: IXMLDOMParseError2,
@@ -277,41 +278,31 @@ unsafe extern "system" fn parseError_get_errorParametersCount(
     return E_NOTIMPL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn create_parseError(
-    code: LONG,
-    url: BSTR,
-    reason: BSTR,
-    srcText: BSTR,
-    line: LONG,
-    linepos: LONG,
-    filepos: LONG,
-) -> *mut IXMLDOMParseError {
-    let mut This: *mut parse_error_t = core::ptr::null_mut::<parse_error_t>();
+pub unsafe extern "C" fn create_parse_error(code: LONG, reason: BSTR, ret: *mut *mut IXMLDOMParseError) -> HRESULT {
+    let mut object: *mut parse_error_t = core::ptr::null_mut();
 
-    This = malloc(core::mem::size_of::<parse_error_t>() as usize) as *mut parse_error_t;
-    if This.is_null() {
-        return core::ptr::null_mut::<IXMLDOMParseError>();
+    if {
+        object = calloc(1, (core::mem::size_of::<parse_error_t>() as usize) as _) as *mut parse_error_t;
+        object.is_null()
+    } {
+        return E_OUTOFMEMORY;
     }
 
-    (*This).IXMLDOMParseError2_iface.lpVtbl =
-        core::ptr::addr_of!(XMLDOMParseError2Vtbl) as *const IXMLDOMParseError2Vtbl;
-    (*This).ref_ = 1;
+    (*object).IXMLDOMParseError2_iface.lpVtbl = &raw const XMLDOMParseError2Vtbl as *const IXMLDOMParseError2Vtbl;
+    (*object).ref_ = 1;
 
-    (*This).code = code;
-    (*This).url = url;
-    (*This).reason = reason;
-    (*This).srcText = srcText;
-    (*This).line = line;
-    (*This).linepos = linepos;
-    (*This).filepos = filepos;
+    (*object).code = code;
+    (*object).reason = reason;
 
     init_dispex(
-        core::ptr::addr_of_mut!((*This).dispex),
-        core::ptr::addr_of_mut!((*This).IXMLDOMParseError2_iface) as *mut IUnknown,
-        core::ptr::addr_of_mut!(parseError_dispex),
+        &raw mut (*object).dispex,
+        &raw mut (*object).IXMLDOMParseError2_iface as *mut IUnknown,
+        &raw mut parseError_dispex,
     );
 
-    return core::ptr::addr_of_mut!((*This).IXMLDOMParseError2_iface) as *mut IXMLDOMParseError;
+    *ret = &raw mut (*object).IXMLDOMParseError2_iface as *mut IXMLDOMParseError;
+
+    return S_OK;
 }
 
 // COM vtable tables — generated from parseerror.c by vtbl_gen.py

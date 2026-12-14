@@ -48,6 +48,7 @@ from . import (
     bitfield_inits,
     c2rust_debug_fold,
     c_pod,
+    cmp_polarity,
     cohab_stub,
     crate_integrate,
     dead_regions,
@@ -702,6 +703,38 @@ def _island_tus(tus: list[Path], cppapp: bool, stem: str) -> tuple[list[Path], l
             "leave cppapp off (the C port; the C++ stays C++)"
         )
     return [p for p in tus if p not in cxx], cxx
+
+
+def _unbuilt_reason(module_dir: Path, repo: Path | None = None) -> str | None:
+    """Why `module_dir` is not part of the build, or None when it is (or cannot be judged).
+
+    cmake creates `build-<arch>/<module dir>/` for every `add_subdirectory` it processes, so a
+    CONFIGURED build dir without it means the module sits behind a false guard. d3d12 is
+    `if(DLL_EXPORT_VERSION GREATER_EQUAL 0xA00)` -- never true at our 0x502 -- and derive,
+    scaffold and a paid translate all ran before anyone noticed nothing would ever build it.
+    """
+    repo = repo or REPO
+    rel = module_dir.resolve().relative_to(repo.resolve())
+    configured = [b for b in sorted(repo.glob("build-*")) if (b / "CMakeCache.txt").is_file()]
+    if not configured or any((b / rel).is_dir() for b in configured):
+        return None
+    guard = ""
+    parent = module_dir.parent / "CMakeLists.txt"
+    if parent.is_file():
+        depth_if: list[str] = []
+        for line in parent.read_text(errors="replace").splitlines():
+            code = line.split("#", 1)[0].strip()
+            if re.match(r"if\s*\(", code):
+                depth_if.append(code)
+            elif re.match(r"endif\s*\(", code) and depth_if:
+                depth_if.pop()
+            elif re.match(rf"add_subdirectory\(\s*{re.escape(module_dir.name)}\s*\)", code):
+                guard = f" behind `{depth_if[-1]}`" if depth_if else ""
+                break
+        else:
+            guard = f" ({parent.relative_to(repo)} never adds it)"
+    names = ", ".join(b.name for b in configured)
+    return f"{rel} is not configured in {names}{guard}: nothing builds it"
 
 
 def stage_derive(
@@ -3427,7 +3460,12 @@ def _list_has_stub(lines: list[str], at: int) -> bool:
         depth += lines[end].count("(") - lines[end].count(")")
         if depth <= 0 and end >= at:
             break
-    return any(re.match(r"^\s*rust_cohab_stub\.c(?:pp)?\b", ln) for ln in lines[start : end + 1])
+    # A cmake function TEMPLATE spells it `${_srcdir}/rust_cohab_stub.c`; matching only the
+    # bare name made a second `port flip` of d3dcompiler_43 add the stub again.
+    return any(
+        re.match(r"^\s*(?:\$\{\w+\}/)?rust_cohab_stub\.c(?:pp)?\b", ln)
+        for ln in lines[start : end + 1]
+    )
 
 
 def _explode_inline_sources(cml: str, target: str) -> str:
@@ -4138,18 +4176,31 @@ class _CellTemplate:
     target_var: str  # `_target`
     src_var: str | None  # `_srcdir`, the variable naming the module dir, if any
     instances: tuple[str, ...]  # the arguments of every call, e.g. ("24", .., "43")
+    # Each instance's repo-relative directory (the CMakeLists that calls the function), in
+    # `instances` order: its CMAKE_CURRENT_BINARY_DIR is where its generated sources land.
+    instance_dirs: tuple[str, ...] = ()
 
 
 def _cell_template(module: Path) -> _CellTemplate | None:
     """The module's cell template, or None for an ordinary one-target module. The calls are
     looked for in every CMakeLists.txt beside the module (d3dx9_24/CMakeLists.txt is
-    `add_d3dx9_target(24)`)."""
+    `add_d3dx9_target(24)`).
+
+    The module must instantiate the function ITSELF. d3dx10_43 keeps
+    d3dx10_forwarders.cmake beside its sources: a cell function for the forwarders
+    d3dx10_33..42, each compiling its own `_main.c`, while d3dx10_43 is an ordinary
+    cell. Taken as d3dx10_43's template, the flip went looking for async.c in the
+    forwarders' source list and refused."""
+    own = module / "CMakeLists.txt"
+    own_text = own.read_text(errors="replace") if own.is_file() else ""
     for f in sorted(module.glob("*.cmake")):
         text = f.read_text(errors="replace")
         for fm in re.finditer(
             r"^function\(\s*(\w+)\s+(\w+)\s*\)(.*?)^endfunction\(\)", text, re.M | re.S
         ):
             func, arg, body = fm.group(1), fm.group(2), fm.group(3)
+            if not re.search(rf"^\s*{re.escape(func)}\(", own_text, re.M):
+                continue
             tm = re.search(rf"\bset\(\s*(\w+)\s+(\w*)\$\{{{arg}\}}\s*\)", body)
             if tm is None or not re.search(rf"add_cargo_module\(\s*\$\{{{tm.group(1)}\}}", body):
                 continue
@@ -4157,17 +4208,28 @@ def _cell_template(module: Path) -> _CellTemplate | None:
                 rf"\bset\(\s*(\w+)\s+\$\{{CMAKE_CURRENT_SOURCE_DIR\}}/\.\./{re.escape(module.name)}\s*\)",
                 body,
             )
-            calls = sorted(
-                {
-                    c
-                    for cml in module.parent.glob("*/CMakeLists.txt")
-                    for c in re.findall(
-                        rf"^\s*{func}\(\s*(\w+)\s*\)", cml.read_text(errors="replace"), re.M
-                    )
-                }
+            where = {
+                c: cml.parent
+                for cml in module.parent.glob("*/CMakeLists.txt")
+                for c in re.findall(
+                    rf"^\s*{func}\(\s*(\w+)\s*\)", cml.read_text(errors="replace"), re.M
+                )
+            }
+            calls = sorted(where)
+            dirs = tuple(
+                where[c].resolve().relative_to(REPO.resolve()).as_posix()
+                if where[c].resolve().is_relative_to(REPO.resolve())
+                else where[c].as_posix()
+                for c in calls
             )
             return _CellTemplate(
-                f, func, tm.group(2), tm.group(1), sm.group(1) if sm else None, tuple(calls)
+                f,
+                func,
+                tm.group(2),
+                tm.group(1),
+                sm.group(1) if sm else None,
+                tuple(calls),
+                dirs,
             )
     return None
 
@@ -4202,9 +4264,17 @@ def _flip_template_cells(state: dict, t: _CellTemplate, started: float) -> None:
             [str(REPO / "tools" / "codegen"), "cohab-census", "--write"], cwd=REPO, check=True
         )
     print(f"flip: {t.cmake.relative_to(REPO)} {'rewritten' if changed else 'already flipped'}")
-    for inst in t.instances:
+    for n, inst in enumerate(t.instances):
         target = t.prefix + inst
         expanded = new.replace(f"${{{t.target_var}}}", target)
+        if n < len(t.instance_dirs):
+            # A generated source (d3dcompiler's flex/bison `${CMAKE_CURRENT_BINARY_DIR}/
+            # asmshader.yy.c`) lands in the INSTANCE's build dir. Read as module-relative it
+            # became `d3dcompiler_43/asmshader.yy.c` for all 13 cells, and reactos-link found
+            # no compile_commands entry for it under `d3dcompiler_33_shims`.
+            expanded = expanded.replace(
+                "${CMAKE_CURRENT_BINARY_DIR}/", f"${{REACTOS_SOURCE_DIR}}/{t.instance_dirs[n]}/"
+            )
         if t.src_var:
             expanded = expanded.replace(
                 f"${{{t.src_var}}}/", f"${{REACTOS_SOURCE_DIR}}/{state['module_dir']}/"
@@ -7474,6 +7544,7 @@ def stage_integrate(stem: str) -> None:
         text = path.read_text()
         new, fixes = pointer_depth.repair(text, decls, ptr_types, ptr_targets)
         new, not_fixed, not_refused = logical_not.repair(new, decls)
+        new, pol_fixed, pol_refused = cmp_polarity.repair(new, decls)
         # C indexes a trailing `T Arr[1]` past its declared length; Rust's bounds check on the
         # bindgen `[T; 1]` panics instead (pciidex's resource walk, on the PIIX3's second
         # descriptor, was the --ata-stack boot's first Rust panic).
@@ -7489,6 +7560,15 @@ def stage_integrate(stem: str) -> None:
         for f in not_refused:
             print(
                 f"integrate: {path.stem}::{f} has `!(x) ==/!= 0` and its C uses `~`: check by hand"
+            )
+        for f in pol_fixed:
+            print(
+                f"integrate: {path.stem}::{f} comparator tested for the opposite of the C, flipped"
+            )
+        for f in pol_refused:
+            print(
+                f"integrate: {path.stem}::{f} comparator polarity disagrees with the C: "
+                "check by hand"
             )
     variadic, variadic_refused = _variadic_twins(state, crate, stem)
     changed += bool(variadic)
@@ -11977,6 +12057,12 @@ def _writes_nothing(args) -> bool:
 def _main(args) -> int:
     try:
         if args.port_stage == "derive":
+            why = _unbuilt_reason(_module(args.module))
+            if why is not None and not args.allow_unbuilt:
+                raise PortError(
+                    f"derive: {why}. Porting it buys code no build links; enable it in the "
+                    "build first, or pass --allow-unbuilt if that is really the plan"
+                )
             stage_derive(
                 _module(args.module),
                 args.target,
@@ -12029,7 +12115,7 @@ def _main(args) -> int:
                 stale = failing_audit_tus(load_state(args.stem))
                 if args.only:
                     stale = [t for t in stale if t in args.only]
-                stage_translate(
+                more, _ = stage_translate(
                     args.stem,
                     model=args.model,
                     cost_cap=max(0.0, args.cost_cap - spent),
@@ -12040,6 +12126,10 @@ def _main(args) -> int:
                     thinking="on",
                     escalate=True,
                 )
+                # Each pass prints its own `translate: N TU(s), $X`, and the escalation's comes
+                # LAST -- five DX modules each ended "$0.0000" after a cheap pass that cost
+                # $0.34. The invocation total is the figure a reader takes away.
+                print(f"translate: invocation total ${spent + more:.4f} (cheap pass + escalation)")
         elif args.port_stage == "headers":
             stage_headers(
                 args.stem,
@@ -12135,6 +12225,11 @@ def add_parser(sub) -> None:
         default=[],
         metavar="NAME",
         help="island items to blocklist (EXTRA_BL_ITEMS); remembered",
+    )
+    stages.choices["derive"].add_argument(
+        "--allow-unbuilt",
+        action="store_true",
+        help="port a module no configured build-<arch> includes (behind a false guard)",
     )
     stages.choices["derive"].add_argument(
         "--stem",

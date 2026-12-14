@@ -19,7 +19,8 @@
 //! and its first argument's last identifier: every C use of that key in the twin is an equality
 //! test (`!cmp(` or `cmp(..) == 0`, but not `!!cmp(`), both sides call it equally often, and a
 //! Rust use is `!= 0` that is not negated back (`!(cmp(..) != 0)`, `(cmp(..) != 0) as BOOL ^ 1`)
-//! and does not open an empty then-arm of an inverted `if .. {} else`. The second form needs no
+//! and does not open an empty then-arm of an inverted `if .. {} else`, or is `== 0` negated
+//! back (`!(cmp(..) == 0)`). The second form needs no
 //! twin. `// nolint: cmp-polarity-vs-c (why)` on the call's line suppresses.
 use crate::{twins, Corpus, Rule};
 use rayon::prelude::*;
@@ -184,12 +185,16 @@ fn sites(body: &str, rust: bool) -> Vec<Site> {
         let (eq, ne) = if rust {
             let negated_back =
                 before.ends_with('(') && before[..before.len() - 1].trim_end().ends_with('!');
-            let ne = NE_ZERO.is_match(after)
+            // `!(cmp(..) == 0)` is NOT-equal too: dwrite's should_skip_transform skipped the
+            // transform for every matrix BUT the identity, inetcomm's POP3 read `+OK` as failure.
+            let eq0 = EQ_ZERO.is_match(after);
+            let ne = (NE_ZERO.is_match(after)
                 && !negated_back
                 && !NE_THEN_XOR.is_match(after)
-                && !NE_EMPTY_THEN.is_match(after);
+                && !NE_EMPTY_THEN.is_match(after))
+                || (negated_back && eq0);
             (
-                EQ_ZERO.is_match(after) || (negated_back && NE_ZERO.is_match(after)),
+                (eq0 && !negated_back) || (negated_back && NE_ZERO.is_match(after)),
                 ne,
             )
         } else {
@@ -318,6 +323,12 @@ mod tests {
             &body("(lstrcmpiA(szFile, szFileList) != 0) as BOOL ^ 1 != 0")
         )
         .is_empty());
+    }
+
+    #[test]
+    fn a_negated_back_equal_test_is_flagged() {
+        let got = run(C, &body("!(lstrcmpiA(szFile, szFileList) == 0)"));
+        assert_eq!(got.len(), 1, "{got:?}");
     }
 
     #[test]
