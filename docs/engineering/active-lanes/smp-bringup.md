@@ -1,5 +1,35 @@
 # smp-bringup lane
 
+## RESUME HERE (2026-12-14)
+
+- **TOP, owned from 2026-12-14 (start Friday): amd64 pool corruption in MM process teardown.**
+  Assigned by control-plane, because it is corruption and this lane has the tripwire and IRP
+  tooling. Found by fex. The shape:
+  `MmCleanProcessAddressSpace` → `MiRosCleanupMemoryArea` → `MiRosUnmapViewOfSection` →
+  `MmUnmapViewOfSegment` → `ExFreePoolWithTag(TAG_MM_REGION)` faults as a process exits.
+  - **Rate and catch status, per control-plane:** 0x1E and 0x19 (the 0x19 is in the
+    `MmDeleteRmap` neighbourhood), 2 in ~13 boots, and neither `SPECIALPOOL=MRGN` nor
+    `SPECIALPOOL=*` caught it.
+  - **fex's roadmap entry** (on `wow64-syswow64-exes` @ `35eb6f921fa`, not yet on master when
+    this was written) still says 1 in 9 boots with only 0x1E. Its first hit was
+    `/tmp/vibeos-cli/20261213-085903-xTfllu-smoke-amd64`.
+  - **Repro recipe (from that entry):** amd64 `-smp 2` (ntkrnlmp, so symbolize against the
+    MP kernel), payloads vdmprobe+appstorm32, crashing as vdmprobe.exe exits. vdmprobe alone
+    did not reproduce in 8 boots.
+  - **First moves:**
+    1. Re-read the entry on master for anything fex added after `35eb6f921fa`.
+    2. Farm the recipe with no tripwire, to get a base rate on current master.
+    3. Special pool missed a corruption on a pool block, so the stray store may hit a
+       *non*-pool page, or the bad free may be a double free of a valid MRGN block. Check the
+       region list's ownership under SMP before assuming an overrun: is the working-set or
+       address-space lock held across the region walk vs a concurrent `MmDeleteRmap`?
+  - **Did this lane's soak ever hit it? No.** The 2026-12-13 daytime soak (amd64 + arm64
+    `--smp 4`, `SPECIALPOOL=Irp IRPTRACE=1`, media `e89220fcd5b`) ran 27 boots, all ok
+    (amd64 13, arm64 14). Those were plain smoke boots without appstorm32, so they do not
+    exercise the repro. A null result is not evidence against the bug.
+- **SMP soak (in progress):** amd64/arm64 at `--smp 4`, plus the amd64-bios `--smp 2`
+  re-judgement below. Next is farm-report, then the top cluster.
+
 ## RESUME HERE (2026-12-12)
 
 - **usb-starve, reworked after the batch-334 bounce:** idle stealing is ON for amd64 and arm64
