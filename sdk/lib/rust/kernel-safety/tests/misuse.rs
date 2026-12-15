@@ -31,6 +31,12 @@ fn public_ownership_and_view_contracts() {
         ("let _ = objects.adopt(object);", Some("E0133")),
         ("let _ = objects.acquire(object);", Some("E0133")),
         ("let _ = pool.capture(p);", Some("E0133")),
+        ("*boxed += 1; let moved = boxed; assert_eq!(*moved, 10);", None),
+        ("let _ = pool.try_boxed(9u16);", Some("E0133")),
+        ("drop(boxed); drop(boxed);", Some("E0382")),
+        ("require_send(boxed);", Some("E0277")),
+        ("let view = &*boxed; drop(boxed); assert_eq!(*view, 9);", Some("E0505")),
+        ("let view = &*boxed; *boxed = 3; assert_eq!(*view, 9);", Some("E0502")),
         ("let _ = *guard;", Some("E0614")),
         ("drop(guard); drop(guard);", Some("E0382")),
         ("require_send(guard);", Some("E0277")),
@@ -63,6 +69,7 @@ fn public_ownership_and_view_contracts() {
                 let p = kernel_safety::UnicodeParts {{ buffer: data.as_ptr(), length: 2, maximum_length: 2 }};
                 let pool = TaggedPool {{ kind: 1, tag: 1, allocate, free }};
                 let name = unsafe {{ pool.capture(p) }}.unwrap();
+                let mut boxed = unsafe {{ pool.try_boxed(9u16) }}.unwrap();
                 let objects = ObjectReferences {{ reference: |_| {{}}, dereference: |_| {{}} }};
                 let mut value = 0u8;
                 let object = std::ptr::addr_of_mut!(value);

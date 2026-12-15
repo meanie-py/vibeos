@@ -25,7 +25,7 @@ use ntkrnl_sys::ddk::{
     POBJECT_HEADER_HANDLE_INFO, POBJECT_HEADER_QUOTA_INFO, POBJECT_HEADER_NAME_INFO,
     POBJECT_HEADER_CREATOR_INFO, POBJECT_HANDLE_COUNT_ENTRY, POBJECT_HANDLE_COUNT_DATABASE,
     POBJECT_HANDLE_INFORMATION, POBP_FIND_HANDLE_DATA, POBP_CLOSE_HANDLE_CONTEXT,
-    POBP_SET_HANDLE_ATTRIBUTES_CONTEXT, POBP_LOOKUP_CONTEXT, POB_TEMP_BUFFER,
+    POBP_SET_HANDLE_ATTRIBUTES_CONTEXT, POBP_LOOKUP_CONTEXT,
     PACCESS_STATE, PAUX_ACCESS_DATA, POBJECT_ATTRIBUTES, PUNICODE_STRING,
     ACCESS_MASK, KPROCESSOR_MODE, HANDLE, OB_OPEN_REASON,
     PSECURITY_INFORMATION, SECURITY_OPERATION_CODE,
@@ -1928,160 +1928,143 @@ pub unsafe extern "system" fn ObOpenObjectByName(
     let mut handle = opaque_ptr(handle);
     let mut object = core::ptr::null_mut();
     let mut object_name: _UNICODE_STRING = core::mem::zeroed();
-    let mut status: NTSTATUS;
-    let mut status2: NTSTATUS;
-    let object_header: POBJECT_HEADER;
-    let mut generic_mapping: PGENERIC_MAPPING = core::ptr::null_mut();
-    let open_reason: OB_OPEN_REASON;
-    let temp_buffer: POB_TEMP_BUFFER;
-
     *handle = core::ptr::null_mut();
 
     if object_attributes.is_null() {
         return STATUS_INVALID_PARAMETER;
     }
 
-    temp_buffer = ExAllocatePoolWithTag(
-        NonPagedPool,
-        core::mem::size_of::<_OB_TEMP_BUFFER>(),
-        TAG_OB_TEMP_STORAGE,
-    ) as POB_TEMP_BUFFER;
-    if temp_buffer.is_null() {
+    // SAFETY: this scratch structure contains only zero-valid ABI fields.
+    // OPEN_TEMP binds a matching nonpaged allocator and tag. The call owns
+    // this storage exclusively until all dependent cleanup below completes.
+    let Some(mut storage) = (unsafe {
+        crate::ownership::OPEN_TEMP.try_boxed(core::mem::zeroed::<_OB_TEMP_BUFFER>())
+    }) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
+    // Capture can point SecurityQos back into ObjectCreateInfo. The local
+    // access state and AuxData also point into one another. Take each field
+    // address once and never reborrow or move the contents during this open.
+    let temp = &mut *storage;
+    let create_info = core::ptr::addr_of_mut!(temp.ObjectCreateInfo);
+    let lookup = core::ptr::addr_of_mut!(temp.LookupContext);
+    let local = core::ptr::addr_of_mut!(temp.LocalAccessState);
+    let aux = core::ptr::addr_of_mut!(temp.AuxData);
 
-    status = ObpCaptureObjectCreateInformation(
-        object_attributes,
-        access_mode,
-        access_mode,
-        1u8,
-        &mut (*temp_buffer).ObjectCreateInfo as *mut _,
-        &mut object_name as *mut _,
+    let mut status = ObpCaptureObjectCreateInformation(
+        object_attributes, access_mode, access_mode, 1u8, create_info, &mut object_name,
     );
     if status < 0 {
-        ExFreePoolWithTag(temp_buffer as PVOID, TAG_OB_TEMP_STORAGE);
         return status;
     }
 
-    if passed_access_state.is_null() {
-        if !object_type.is_null() {
-            generic_mapping = core::ptr::addr_of_mut!((*object_type).TypeInfo.GenericMapping);
+    let mut created_access = false;
+    let mut previous_descriptor = None;
+    'open: {
+        if passed_access_state.is_null() {
+            let mapping = if object_type.is_null() {
+                core::ptr::null_mut()
+            } else {
+                core::ptr::addr_of_mut!((*object_type).TypeInfo.GenericMapping)
+            };
+            status = SeCreateAccessState(local, aux, desired_access, mapping);
+            if status < 0 {
+                break 'open;
+            }
+            created_access = true;
+            passed_access_state = local;
         }
 
-        passed_access_state = &mut (*temp_buffer).LocalAccessState as *mut _;
-        status = SeCreateAccessState(
-            &mut (*temp_buffer).LocalAccessState as *mut _,
-            &mut (*temp_buffer).AuxData as *mut _,
-            desired_access,
-            generic_mapping,
+        let descriptor = (*create_info).SecurityDescriptor;
+        if !descriptor.is_null() {
+            if !created_access {
+                previous_descriptor = Some((*passed_access_state).SecurityDescriptor);
+            }
+            (*passed_access_state).SecurityDescriptor = descriptor;
+        }
+
+        status = ObpValidateAccessMask(passed_access_state);
+        if status < 0 {
+            // Lookup has not started, so no lookup context needs releasing.
+            break 'open;
+        }
+
+        status = ObpLookupObjectName(
+            (*create_info).RootDirectory,
+            &mut object_name,
+            (*create_info).Attributes,
+            object_type,
+            access_mode,
+            parse_context,
+            (*create_info).SecurityQos,
+            core::ptr::null_mut(),
+            passed_access_state,
+            lookup,
+            &mut object,
         );
         if status < 0 {
-            ObpReleaseObjectCreateInformation(&mut (*temp_buffer).ObjectCreateInfo as *mut _);
-            if !object_name.Buffer.is_null() {
-                ObpFreeObjectNameBuffer(&mut object_name as *mut _);
+            ObpReleaseLookupContext(lookup);
+            break 'open;
+        }
+
+        let object_header = OBJECT_TO_OBJECT_HEADER(object);
+        let open_reason: OB_OPEN_REASON;
+        if (*object_header).Flags & OB_FLAG_CREATE_INFO != 0 {
+            open_reason = ObCreateHandle;
+
+            if !(*object_header).__bindgen_anon_2.ObjectCreateInfo.is_null() {
+                ObpFreeObjectCreateInformation((*object_header).__bindgen_anon_2.ObjectCreateInfo);
+                (*object_header).__bindgen_anon_2.ObjectCreateInfo = core::ptr::null_mut();
             }
-            ExFreePoolWithTag(temp_buffer as PVOID, TAG_OB_TEMP_STORAGE);
-            return status;
+        } else {
+            open_reason = ObOpenHandle;
         }
-    }
 
-    if !(*temp_buffer).ObjectCreateInfo.SecurityDescriptor.is_null() {
-        (*passed_access_state).SecurityDescriptor =
-            (*temp_buffer).ObjectCreateInfo.SecurityDescriptor;
-    }
+        // Windows 11 will not open an object type by name: \ObjectTypes\Directory gives
+        // STATUS_INVALID_PARAMETER whatever the attributes (kmtest ObReference :180, ObTypes :80).
+        if (*(*object_header).Type).TypeInfo.InvalidAttributes
+            & (*create_info).Attributes
+            != 0
+            || (*object_header).Type == ObpTypeObjectType
+        {
+            status = STATUS_INVALID_PARAMETER;
 
-    status = ObpValidateAccessMask(passed_access_state);
-    if status < 0 {
-        ObpReleaseLookupContext(&mut (*temp_buffer).LookupContext as *mut _);
-        if passed_access_state == &mut (*temp_buffer).LocalAccessState as *mut _ {
-            SeDeleteAccessState(passed_access_state);
-        }
-        ObpReleaseObjectCreateInformation(&mut (*temp_buffer).ObjectCreateInfo as *mut _);
-        if !object_name.Buffer.is_null() {
-            ObpFreeObjectNameBuffer(&mut object_name as *mut _);
-        }
-        ExFreePoolWithTag(temp_buffer as PVOID, TAG_OB_TEMP_STORAGE);
-        return status;
-    }
-
-    status = ObpLookupObjectName(
-        (*temp_buffer).ObjectCreateInfo.RootDirectory,
-        &mut object_name as *mut _,
-        (*temp_buffer).ObjectCreateInfo.Attributes,
-        object_type,
-        access_mode,
-        parse_context,
-        (*temp_buffer).ObjectCreateInfo.SecurityQos,
-        core::ptr::null_mut(),
-        passed_access_state,
-        &mut (*temp_buffer).LookupContext as *mut _,
-        &mut object as *mut _,
-    );
-    if status < 0 {
-        ObpReleaseLookupContext(&mut (*temp_buffer).LookupContext as *mut _);
-        if passed_access_state == &mut (*temp_buffer).LocalAccessState as *mut _ {
-            SeDeleteAccessState(passed_access_state);
-        }
-        ObpReleaseObjectCreateInformation(&mut (*temp_buffer).ObjectCreateInfo as *mut _);
-        if !object_name.Buffer.is_null() {
-            ObpFreeObjectNameBuffer(&mut object_name as *mut _);
-        }
-        ExFreePoolWithTag(temp_buffer as PVOID, TAG_OB_TEMP_STORAGE);
-        return status;
-    }
-
-    object_header = OBJECT_TO_OBJECT_HEADER(object);
-    if (*object_header).Flags & OB_FLAG_CREATE_INFO != 0 {
-        open_reason = ObCreateHandle;
-
-        if !(*object_header).__bindgen_anon_2.ObjectCreateInfo.is_null() {
-            ObpFreeObjectCreateInformation((*object_header).__bindgen_anon_2.ObjectCreateInfo);
-            (*object_header).__bindgen_anon_2.ObjectCreateInfo = core::ptr::null_mut();
-        }
-    } else {
-        open_reason = ObOpenHandle;
-    }
-
-    // Windows 11 will not open an object type by name: \ObjectTypes\Directory gives
-    // STATUS_INVALID_PARAMETER whatever the attributes (kmtest ObReference :180, ObTypes :80).
-    if (*(*object_header).Type).TypeInfo.InvalidAttributes
-        & (*temp_buffer).ObjectCreateInfo.Attributes
-        != 0
-        || (*object_header).Type == ObpTypeObjectType
-    {
-        status = STATUS_INVALID_PARAMETER;
-
-        ObpReleaseLookupContext(&mut (*temp_buffer).LookupContext as *mut _);
-        ObDereferenceObject(object);
-    } else {
-        status2 = ObpCreateHandle(
-            open_reason,
-            object,
-            object_type,
-            passed_access_state,
-            0,
-            (*temp_buffer).ObjectCreateInfo.Attributes,
-            &mut (*temp_buffer).LookupContext as *mut _,
-            access_mode,
-            core::ptr::null_mut(),
-            handle,
-        );
-        if status2 < 0 {
+            ObpReleaseLookupContext(lookup);
             ObDereferenceObject(object);
-            status = status2;
+        } else {
+            let status2 = ObpCreateHandle(
+                open_reason,
+                object,
+                object_type,
+                passed_access_state,
+                0,
+                (*create_info).Attributes,
+                lookup,
+                access_mode,
+                core::ptr::null_mut(),
+                handle,
+            );
+            if status2 < 0 {
+                ObDereferenceObject(object);
+                status = status2;
+            }
         }
     }
 
-    if passed_access_state == &mut (*temp_buffer).LocalAccessState as *mut _ {
-        SeDeleteAccessState(passed_access_state);
+    if created_access {
+        SeDeleteAccessState(local);
+    } else if let Some(previous) = previous_descriptor {
+        // The caller's access state outlives the capture. Unlike the C,
+        // don't leave it pointing at a descriptor we're about to release.
+        // Keep a replacement installed by a callout.
+        if (*passed_access_state).SecurityDescriptor == (*create_info).SecurityDescriptor {
+            (*passed_access_state).SecurityDescriptor = previous;
+        }
     }
-
-    ObpReleaseObjectCreateInformation(&mut (*temp_buffer).ObjectCreateInfo as *mut _);
+    ObpReleaseObjectCreateInformation(create_info);
     if !object_name.Buffer.is_null() {
-        ObpFreeObjectNameBuffer(&mut object_name as *mut _);
+        ObpFreeObjectNameBuffer(&mut object_name);
     }
-    ExFreePoolWithTag(temp_buffer as PVOID, TAG_OB_TEMP_STORAGE);
-
     status
 }
 

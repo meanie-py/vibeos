@@ -510,6 +510,9 @@ pub unsafe extern "system" fn ObpCaptureObjectCreateInformation(
                     core::mem::size_of::<ULONG>(),
                     AccessMode,
                 ) {
+                    // As in the C exception handler, release any descriptor
+                    // captured before the QoS probe, just as on read failure.
+                    ObpReleaseObjectCreateInformation(ObjectCreateInfo);
                     return s;
                 }
             }

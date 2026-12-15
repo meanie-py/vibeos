@@ -3709,6 +3709,17 @@ Use the existing fault-tolerant capture path for user input. Lookaside
 storage and paths that parse callbacks can replace have different
 ownership rules.
 
+### Several exits free the same temporary pool buffer
+
+For one private initialized value, bind the original pool kind, tag and
+allocator pair and use `TaggedPool::try_boxed`. Verify the IRQL on every
+exit. In `ObOpenObjectByName`, the QoS and access-state fields can point
+into the buffer itself. Take their addresses after boxing, keep the
+contents in place, and finish foreign cleanup while the box is live.
+Restore any pointers lent to the caller before releasing their targets.
+The box frees its own allocation. Nested captures and lookup contexts
+still need their matching release operations.
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the
