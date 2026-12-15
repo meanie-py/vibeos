@@ -189,13 +189,14 @@ fn scan(
     rows: &mut BTreeMap<String, Counts>,
     errors: &mut BTreeSet<String>,
     prefix: &str,
+    boundaries: &mut crate::unsafe_boundaries::Index,
 ) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;
         let p = entry.path();
         let name = format!("{prefix}/{}", entry.file_name().to_string_lossy());
         if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
-            scan(parser, &p, rows, errors, &name)?;
+            scan(parser, &p, rows, errors, &name, boundaries)?;
         } else if p.extension().is_some_and(|x| x == "rs") {
             let s = fs::read_to_string(&p).map_err(|e| format!("{name}: {e}"))?;
             let tree = parse(parser, &s).ok_or_else(|| format!("parser failed: {name}"))?;
@@ -203,6 +204,8 @@ fn scan(
                 .entry(name.trim_end_matches(".rs").to_owned())
                 .or_insert_with(empty);
             inc_file(row, tree.root_node(), &s);
+            let (krate, path) = name.split_once('/').unwrap();
+            boundaries.add(tree.root_node(), &s, &format!("{krate}/src/{path}"));
             if tree.root_node().has_error() {
                 errors.insert(name);
             }
@@ -216,10 +219,17 @@ fn inc_file(out: &mut Counts, n: Node, s: &str) {
     visit(n, s, out);
 }
 pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
+    if args.first().is_some_and(|a| a == "--boundaries") {
+        return crate::unsafe_boundaries::cli(root, &args[1..]);
+    }
     let json = match args {
         [] => false,
         [x] if x == "--json" => true,
-        _ => return Err("usage: tools/codegen unsafe-census [--json]".into()),
+        _ => {
+            return Err(
+                "usage: tools/codegen unsafe-census [--json | --boundaries FILE.rs ...]".into(),
+            )
+        }
     };
     let rust = root.join("sdk/lib/rust");
     let names = scope(&rust)?;
@@ -258,6 +268,7 @@ fn report(rust: &Path, names: BTreeSet<String>, json: bool) -> Result<u8, String
         .map_err(|e| e.to_string())?;
     let mut modules = BTreeMap::new();
     let mut errors = BTreeSet::new();
+    let mut boundaries = crate::unsafe_boundaries::Index::default();
     for name in &names {
         scan(
             &mut parser,
@@ -265,8 +276,10 @@ fn report(rust: &Path, names: BTreeSet<String>, json: bool) -> Result<u8, String
             &mut modules,
             &mut errors,
             name,
+            &mut boundaries,
         )?;
     }
+    let boundaries = boundaries.finish();
     let mut total = empty();
     let mut bodies = empty();
     let mut bindings = empty();
@@ -298,9 +311,10 @@ fn report(rust: &Path, names: BTreeSet<String>, json: bool) -> Result<u8, String
     if json {
         println!(
             "{}",
-            serde_json::json!({"total":total,"bodies":bodies,"bindings":bindings,"crates":crates,"subsystems":subsystems,"modules":modules,"parse_errors":errors})
+            serde_json::json!({"boundaries":boundaries,"total":total,"bodies":bodies,"bindings":bindings,"crates":crates,"subsystems":subsystems,"modules":modules,"parse_errors":errors})
         );
     } else {
+        boundaries.print_summary();
         println!("scope\t{}", KEYS.join("\t"));
         for (name, row) in std::iter::once(("total", &total))
             .chain([("bodies", &bodies), ("bindings", &bindings)])
