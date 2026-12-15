@@ -830,6 +830,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
     parser
         .set_language(&tree_sitter_rust::LANGUAGE.into())
         .map_err(|e| e.to_string())?;
+    let mut boundaries = crate::unsafe_boundaries::Index::default();
     let mut report = Report {
         include_sites,
         project,
@@ -842,12 +843,15 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
             report.parse_errors.push(path.clone())
         }
         let ev = evidence.remove(path).unwrap_or_default();
+        boundaries.add(tree.root_node(), src, path);
         inventory(tree.root_node(), src, path, &ev, &mut report);
         walk(tree.root_node(), src, path, &ev, &mut report);
     }
     report
         .functions
         .sort_by_key(|f| std::cmp::Reverse(f["implicit_sites"].as_u64().unwrap()));
+    let boundaries = boundaries.finish();
+    boundaries.annotate(&mut report.functions);
     let mut classes = BTreeMap::new();
     for f in &report.functions {
         *classes
@@ -862,6 +866,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         #[derive(serde::Serialize)]
         struct Output<'a> {
             targets: &'a [&'a str],
+            boundaries: crate::unsafe_boundaries::Boundaries,
             files: usize,
             file_masks: BTreeMap<&'a String, u8>,
             skipped: Vec<String>,
@@ -878,6 +883,7 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
             std::io::stdout().lock(),
             &Output {
                 targets: &TARGETS,
+                boundaries,
                 files: files.len(),
                 file_masks: coverage,
                 skipped,
@@ -894,8 +900,9 @@ pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
         .map_err(|e| e.to_string())?;
         println!();
     } else {
+        boundaries.print_summary();
         println!(
-            "{} files, {} skipped, {} parse errors. Operations: {:?}",
+            "{} files, {} skipped, {} parse errors. Implicit compiler diagnostics: {:?}",
             files.len(),
             skipped.len(),
             report.parse_errors.len(),

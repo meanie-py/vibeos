@@ -98,6 +98,43 @@ Function tags are review leads sorted by distinct implicit operation offsets
   a length trusted by an unsafe reader.
 - `inspect_body` includes macros, inner items, attributes or explicit blocks
   with no observed implicit operation. `parse_error` requires manual inspection.
+- `review_boundary` flags explicit blocks, suspected unsafe closures or calls
+  to possible safe-signature wrappers. A pointer candidate, parse error or
+  unobserved function keeps that tag and still gets the source evidence.
+
+### Reviewing a change across function boundaries
+
+Both `unsafe-census --json` and `unsafe-lower --json` include a `boundaries`
+object. Compare the same files before and after a change. To inspect selected
+files without Cargo, run this from the checkout root.
+
+```sh
+tools/codegen unsafe-census --boundaries sdk/lib/rust/cdrom-rust/src/cdrom.rs > /tmp/boundaries.json
+jq '.functions[] | select(.closure_calls + .wrapper_calls > 0) | {name,via}' /tmp/boundaries.json
+```
+
+`deref_assignments` counts assignments through a syntactic dereference,
+including fields. `write_calls` counts calls named write, write_bytes,
+write_volatile or write_unaligned. `explicit_derefs` and `explicit_calls`
+include ordinary safe operations in unsafe blocks. `closure_calls` attributes
+calls to local closures with explicit unsafe work or a suspected implicit
+store. `wrapper_calls` follows safe-signature functions with explicit blocks
+through safe forwarders, including cycles. Each lexical call counts once.
+The per-function `via` map gives names and counts. The columns overlap.
+
+Wrapper matching uses the last name within a crate's src tree. Include all
+relevant files. Same-name methods, shadowing, inactive configurations and
+ordinary references can give false positives. Macros, opaque aliases,
+indirect calls, external dependencies and cross-crate calls can hide work.
+Check the callees and the compiler evidence. No count establishes safety.
+
+For example, the rejected stores patch at `a5f04df473a` had 1,856 fewer
+dereference assignments across its 591 Rust files but 2,953 more suspected
+closure calls. The regression test reduces the CD-ROM writer to two calls.
+Require an explanation of which operations were eliminated on a real path
+or which obligation is now enforced by the type system. Combining conditional
+stores can simplify review while leaving runtime writes and caller obligations
+unchanged. Moving the stores behind a callable earns no safety credit.
 
 ### Project-wide triage
 
