@@ -343,6 +343,10 @@ pub unsafe extern "system" fn ObpDeleteSymbolicLink(ObjectBody: PVOID) {
     }
 }
 
+/// # Safety
+/// Lookup holds a live link and supplies separate descriptors for its
+/// exclusively writable, pool-backed path and the remaining suffix. The
+/// immutable target must be disjoint from the path. NextObject is writable.
 #[no_mangle]
 pub unsafe extern "system" fn ObpParseSymbolicLink(
     ParsedObject: PVOID,
@@ -364,205 +368,120 @@ pub unsafe extern "system" fn ObpParseSymbolicLink(
     let Context = opaque_ptr(Context);
     let NextObject = opaque_ptr(NextObject);
     let SymlinkObject = ParsedObject as POBJECT_SYMBOLIC_LINK;
-    let mut TargetPath: PUNICODE_STRING;
-    let mut NewTargetPath: PWSTR;
-    let mut LengthUsed: SIZE_T;
-    let mut MaximumLength: SIZE_T;
-    let mut TempLength: SIZE_T;
-    let mut Status: NTSTATUS;
-
     *NextObject = core::ptr::null_mut();
-
-    if (*RemainingName).Length == 0 {
-        if ObjectType != core::ptr::null_mut() {
-            Status = ObReferenceObjectByPointer(
-                ParsedObject,
-                0,
-                ObjectType as POBJECT_TYPE,
-                AccessMode,
-            );
-            if Status >= 0 {
-                *NextObject = ParsedObject;
-            }
-
-            if Status >= 0 || Status != STATUS_OBJECT_TYPE_MISMATCH {
-                return Status;
-            }
-        }
-    } else if *(*RemainingName).Buffer.offset(0) != OBJ_NAME_PATH_SEPARATOR as u16 {
-        return STATUS_OBJECT_TYPE_MISMATCH;
-    }
-
-    if (*SymlinkObject).LinkTargetObject != core::ptr::null_mut() {
-        if (*SymlinkObject).LinkTargetRemaining.Length == 0 {
-            *NextObject = (*SymlinkObject).LinkTargetObject;
-            return STATUS_REPARSE_OBJECT;
-        }
-
-        TempLength = (*SymlinkObject).LinkTargetRemaining.Length as SIZE_T;
-        if *(*SymlinkObject)
-            .LinkTargetRemaining
-            .Buffer
-            .offset((TempLength / core::mem::size_of::<WCHAR>()) as isize - 1)
-            == OBJ_NAME_PATH_SEPARATOR as u16
-            && *(*RemainingName).Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR as u16
-        {
-            TempLength -= core::mem::size_of::<WCHAR>();
-        }
-
-        LengthUsed = TempLength + (*RemainingName).Length as SIZE_T;
-        LengthUsed += core::mem::size_of::<WCHAR>()
-            * ((*RemainingName).Buffer as usize - (*FullPath).Buffer as usize)
-            / core::mem::size_of::<WCHAR>();
-
-        if LengthUsed > 0xFFF0 {
-            return STATUS_NAME_TOO_LONG;
-        }
-
-        if (*FullPath).MaximumLength as SIZE_T > LengthUsed {
-            if (*RemainingName).Length != 0 {
-                core::ptr::copy(
-                    (*RemainingName).Buffer as *const u8,
-                    ((*RemainingName).Buffer as usize + TempLength) as *mut u8,
-                    (*RemainingName).Length as usize,
-                );
-            }
-
-            core::ptr::copy_nonoverlapping(
-                (*SymlinkObject).LinkTargetRemaining.Buffer as *const u8,
-                (*RemainingName).Buffer as *mut u8,
-                TempLength,
-            );
-
-            (*FullPath).Length += (*SymlinkObject).LinkTargetRemaining.Length;
-            (*RemainingName).Length += (*SymlinkObject).LinkTargetRemaining.Length;
-            (*RemainingName).MaximumLength +=
-                (*RemainingName).Length + core::mem::size_of::<WCHAR>() as USHORT;
-            *(*FullPath)
-                .Buffer
-                .offset(((*FullPath).Length / core::mem::size_of::<WCHAR>() as USHORT) as isize) =
-                0;
-
-            *NextObject = (*SymlinkObject).LinkTargetObject;
-            return STATUS_REPARSE_OBJECT;
-        }
-
-        MaximumLength = LengthUsed + core::mem::size_of::<WCHAR>();
-        NewTargetPath = ExAllocatePoolWithTag(
-            NonPagedPool,
-            MaximumLength as SIZE_T,
-            OB_NAME_TAG,
-        ) as PWSTR;
-        if NewTargetPath == core::ptr::null_mut() {
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
-
-        core::ptr::copy_nonoverlapping(
-            (*FullPath).Buffer as *const u8,
-            NewTargetPath as *mut u8,
-            core::mem::size_of::<WCHAR>()
-                * ((*RemainingName).Buffer as usize - (*FullPath).Buffer as usize)
-                / core::mem::size_of::<WCHAR>(),
+    let remaining = *RemainingName;
+    if remaining.Length == 0 && !ObjectType.is_null() {
+        let status = ObReferenceObjectByPointer(
+            ParsedObject,
+            0,
+            ObjectType as POBJECT_TYPE,
+            AccessMode,
         );
-
-        if (*RemainingName).Length != 0 {
-            core::ptr::copy_nonoverlapping(
-                (*RemainingName).Buffer as *const u8,
-                (NewTargetPath as usize
-                    + ((*RemainingName).Buffer as usize - (*FullPath).Buffer as usize)
-                    + TempLength) as *mut u8,
-                (*RemainingName).Length as usize,
-            );
+        if status >= 0 {
+            *NextObject = ParsedObject;
         }
-
-        core::ptr::copy_nonoverlapping(
-            (*SymlinkObject).LinkTargetRemaining.Buffer as *const u8,
-            (NewTargetPath as usize
-                + ((*RemainingName).Buffer as usize - (*FullPath).Buffer as usize))
-                as *mut u8,
-            TempLength,
-        );
-
-        ExFreePool((*FullPath).Buffer as PVOID);
-
-        (*FullPath).Buffer = NewTargetPath;
-        (*FullPath).MaximumLength = MaximumLength as USHORT;
-        (*FullPath).Length = LengthUsed as USHORT;
-
-        (*RemainingName).Length = (LengthUsed
-            + NewTargetPath as usize
-            - (NewTargetPath as usize
-                + ((*RemainingName).Buffer as usize - (*FullPath).Buffer as usize)))
-            as USHORT;
-        (*RemainingName).Buffer = (NewTargetPath as usize
-            + ((*RemainingName).Buffer as usize - (*FullPath).Buffer as usize))
-            as PWSTR;
-        (*RemainingName).MaximumLength =
-            (*RemainingName).Length + core::mem::size_of::<WCHAR>() as USHORT;
-
-        *NextObject = (*SymlinkObject).LinkTargetObject;
-        return STATUS_REPARSE_OBJECT;
-    }
-
-    TargetPath = &mut (*SymlinkObject).LinkTarget;
-    TempLength = (*TargetPath).Length as SIZE_T;
-
-    if TempLength != 0 && (*RemainingName).Length != 0 {
-        if *(*TargetPath)
-            .Buffer
-            .offset((TempLength / core::mem::size_of::<WCHAR>()) as isize - 1)
-            == OBJ_NAME_PATH_SEPARATOR as u16
-            && *(*RemainingName).Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR as u16
-        {
-            TempLength -= core::mem::size_of::<WCHAR>();
+        if status != STATUS_OBJECT_TYPE_MISMATCH {
+            return status;
         }
     }
 
-    LengthUsed = TempLength + (*RemainingName).Length as SIZE_T;
-
-    if LengthUsed > 0xFFF0 {
-        return STATUS_NAME_TOO_LONG;
+    // RemainingName is a suffix of the current kernel capture. Derive its
+    // offset before any move and use the full allocation's provenance.
+    let full = *FullPath;
+    let Some(prefix_bytes) = full.Length.checked_sub(remaining.Length) else {
+        return STATUS_OBJECT_NAME_INVALID;
+    };
+    let offset = usize::from(prefix_bytes / 2);
+    let suffix = usize::from(remaining.Length / 2);
+    if !full.Buffer.is_aligned()
+        || prefix_bytes % 2 != 0
+        || remaining.Length > remaining.MaximumLength
+        || (suffix != 0 && remaining.Buffer != full.Buffer.wrapping_add(offset))
+    {
+        return STATUS_OBJECT_NAME_INVALID;
+    }
+    // SAFETY: lookup owns the stable captured name until this callout
+    // changes it. Only the separator decision escapes the callback.
+    match unsafe {
+        crate::unicode_parts(full).with_units(|path| {
+            suffix == 0 || path.get(offset) == Some(&(OBJ_NAME_PATH_SEPARATOR as u16))
+        })
+    } {
+        Err(_) => return STATUS_OBJECT_NAME_INVALID,
+        Ok(false) => return STATUS_OBJECT_TYPE_MISMATCH,
+        Ok(true) => {}
     }
 
-    if (*FullPath).MaximumLength as SIZE_T <= LengthUsed {
-        MaximumLength = LengthUsed + core::mem::size_of::<WCHAR>();
-        NewTargetPath = ExAllocatePoolWithTag(
-            NonPagedPool,
-            MaximumLength as SIZE_T,
-            OB_NAME_TAG,
-        ) as PWSTR;
-        if NewTargetPath == core::ptr::null_mut() {
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
+    let next = (*SymlinkObject).LinkTargetObject;
+    let target = if next.is_null() {
+        (*SymlinkObject).LinkTarget
     } else {
-        MaximumLength = (*FullPath).MaximumLength as SIZE_T;
-        NewTargetPath = (*FullPath).Buffer;
+        let tail = (*SymlinkObject).LinkTargetRemaining;
+        if tail.Length == 0 {
+            // SAFETY: the caller provides a writable parse result slot.
+            unsafe { NextObject.write_volatile(next) };
+            return STATUS_REPARSE_OBJECT;
+        }
+        tail
+    };
+    let prefix = if next.is_null() { 0 } else { offset };
+    // SAFETY: lookup references the link throughout parsing. Its captured
+    // target is immutable and separate from the writable full path.
+    let plan = match unsafe {
+        crate::unicode_parts(target).with_units(|units| dos_name::splice(prefix, units, suffix))
+    } {
+        Err(_) => return STATUS_OBJECT_NAME_INVALID,
+        Ok(None) => return STATUS_NAME_TOO_LONG,
+        Ok(Some(plan)) => plan,
+    };
+
+    let length = (plan.total * core::mem::size_of::<WCHAR>()) as USHORT;
+    let required = length + core::mem::size_of::<WCHAR>() as USHORT;
+    let replace = full.Buffer.is_null() || full.MaximumLength < required;
+    let (buffer, capacity) = if replace {
+        let buffer = ExAllocatePoolWithTag(NonPagedPool, required as SIZE_T, OB_NAME_TAG) as PWSTR;
+        if buffer.is_null() {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+        (buffer, required)
+    } else {
+        (full.Buffer, full.MaximumLength)
+    };
+
+    // SAFETY: lookup grants exclusive writes to the captured path. The
+    // checked layout fits including the terminator. Both reparse variants
+    // move the suffix before writing the target, allowing in-place overlap.
+    unsafe {
+        if replace && plan.prefix != 0 {
+            core::ptr::copy(full.Buffer, buffer, plan.prefix);
+        }
+        if suffix != 0 {
+            core::ptr::copy(full.Buffer.add(offset), buffer.add(plan.prefix + plan.insert), suffix);
+        }
+        if plan.insert != 0 {
+            core::ptr::copy(target.Buffer, buffer.add(plan.prefix), plan.insert);
+        }
+        buffer.add(plan.total).write(0);
     }
 
-    if (*RemainingName).Length != 0 {
-        core::ptr::copy(
-            (*RemainingName).Buffer as *const u8,
-            (NewTargetPath as usize + TempLength) as *mut u8,
-            (*RemainingName).Length as usize,
-        );
+    (*FullPath).Buffer = buffer;
+    (*FullPath).Length = length;
+    (*FullPath).MaximumLength = capacity;
+    if replace && !full.Buffer.is_null() {
+        ExFreePool(full.Buffer as PVOID);
+    }
+    if next.is_null() {
+        return STATUS_REPARSE;
     }
 
-    core::ptr::copy_nonoverlapping(
-        (*TargetPath).Buffer as *const u8,
-        NewTargetPath as *mut u8,
-        TempLength,
-    );
-    *(NewTargetPath as *mut u16).offset((LengthUsed / core::mem::size_of::<WCHAR>()) as isize) = 0;
-
-    if NewTargetPath != (*FullPath).Buffer {
-        ExFreePool((*FullPath).Buffer as PVOID);
-    }
-
-    (*FullPath).Length = LengthUsed as USHORT;
-    (*FullPath).MaximumLength = MaximumLength as USHORT;
-    (*FullPath).Buffer = NewTargetPath;
-
-    STATUS_REPARSE
+    // Rebase onto the live allocation even when a duplicate separator
+    // shortened the insertion. Never derive an offset from a freed pointer.
+    (*RemainingName).Buffer = buffer.wrapping_add(plan.prefix);
+    (*RemainingName).Length = length - prefix_bytes;
+    (*RemainingName).MaximumLength = capacity - prefix_bytes;
+    // SAFETY: the caller provides a writable parse result slot.
+    unsafe { NextObject.write_volatile(next) };
+    STATUS_REPARSE_OBJECT
 }
 
 #[no_mangle]

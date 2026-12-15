@@ -99,3 +99,64 @@ fn compare_all_short_targets_with_counted_component_boundaries() {
         }
     }
 }
+
+#[test]
+fn object_path_start_uses_the_count_not_a_terminator() {
+    use dos_name::{start, Start};
+    let path = wide(r"\??\Device");
+    for (len, expected) in [
+        (0, Start::Empty),
+        (1, Start::Absolute),
+        (2, Start::Absolute),
+        (3, Start::DosRoot),
+        (4, Start::DosPrefix),
+        (path.len(), Start::DosPrefix),
+    ] {
+        let kind = start(&path[..len]);
+        assert_eq!(kind, expected);
+        assert_eq!(kind.absolute(), len != 0);
+    }
+    assert_eq!(start(&wide("\\??\0")), Start::Absolute);
+    assert_eq!(start(&wide(r"\\??\a")), Start::Absolute);
+    assert_eq!(start(&wide(r"\Device")), Start::Absolute);
+    assert_eq!(start(&wide(r"??\file")), Start::Relative);
+    assert!(!start(&[0, 92]).absolute());
+}
+
+#[test]
+fn reparse_layout_preserves_prefix_and_suffix() {
+    for cached in [false, true] {
+        for target in ["", r"\", r"\dev", r"\dev\", r"\dev\\", "a\0b"] {
+            for suffix in ["", r"\", r"\child", r"\\child"] {
+                let (target, suffix) = (wide(target), wide(suffix));
+                let prefix = if cached { wide(r"\link") } else { vec![] };
+                let plan = dos_name::splice(prefix.len(), &target, suffix.len()).unwrap();
+                let mut expected = prefix.clone();
+                expected.extend(&target);
+                if !target.is_empty() && target.last() == suffix.first() {
+                    expected.pop();
+                }
+                expected.extend(&suffix);
+                assert_eq!(plan.prefix, prefix.len());
+                assert_eq!(plan.total, expected.len());
+                let mut buffer = vec![0xffff; plan.total + 1];
+                buffer[..plan.prefix].copy_from_slice(&prefix);
+                let at = plan.prefix + plan.insert;
+                buffer[plan.prefix..at].copy_from_slice(&target[..plan.insert]);
+                buffer[at..plan.total].copy_from_slice(&suffix);
+                buffer[plan.total] = 0;
+                assert_eq!(&buffer[..plan.total], expected);
+                assert_eq!(buffer[plan.total], 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn reparse_limit_applies_after_separator_coalescing() {
+    let max = 0xfff0 / 2;
+    assert_eq!(dos_name::splice(max - 1, &[92], 1).unwrap().total, max);
+    assert!(dos_name::splice(max - 1, &[65], 1).is_none());
+    assert!(dos_name::splice(usize::MAX, &[65], 0).is_none());
+    assert!(dos_name::splice(1, &[], usize::MAX).is_none());
+}
