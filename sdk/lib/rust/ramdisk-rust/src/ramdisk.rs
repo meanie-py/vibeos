@@ -1392,7 +1392,7 @@ pub unsafe extern "system" fn RamdiskDeviceControl(
                         /* Fill it out */
                         (*Toc).Length[0] = 0;
                         (*Toc).Length[1] =
-                            (RAMDISK_TOC_SIZE - core::mem::size_of_val(&(*Toc).Length)) as u8;
+                            (RAMDISK_TOC_SIZE - core::mem::size_of::<[u8; 2]>()) as u8;
                         (*Toc).FirstTrack = 1;
                         (*Toc).LastTrack = 1;
                         (*Toc).TrackData[0].set_Adr(1);

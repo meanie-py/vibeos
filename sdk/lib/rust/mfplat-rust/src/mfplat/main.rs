@@ -12205,7 +12205,7 @@ unsafe extern "system" fn property_store_SetValue(iface: *mut IPropertyStore, ke
         core::ptr::addr_of_mut!((*store).values) as *mut *mut core::ffi::c_void,
         core::ptr::addr_of_mut!((*store).capacity),
         (*store).count.wrapping_add(1 as usize),
-        core::mem::size_of_val(&*(*store).values) as usize,
+        core::mem::size_of::<property_store_value>() as usize,
     ) == 0
     {
         LeaveCriticalSection(core::ptr::addr_of_mut!((*store).cs));

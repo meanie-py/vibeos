@@ -981,7 +981,7 @@ unsafe extern "system" fn FileAsyncReader_RequestAllocator(
 
     (*filter).requests = calloc(
         ((*filter).max_requests as size_t) as _,
-        (core::mem::size_of_val(&*(*filter).requests.offset(0 as isize)) as size_t) as _,
+        (core::mem::size_of::<request>() as size_t) as _,
     ) as *mut request;
 
     if (*filter).requests.is_null() {

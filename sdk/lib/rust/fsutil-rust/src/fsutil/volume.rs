@@ -188,8 +188,8 @@ unsafe extern "C" fn PrintUsage(Command: *const TCHAR) {
         [' ' as u16, 'V' as u16, 'O' as u16, 'L' as u16, 'U' as u16, 'M' as u16, 'E' as u16, ' ' as u16, 0u16].as_ptr() as *const TCHAR,
         Command,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0])) as i32,
+        (core::mem::size_of::<[HandlerItem; 2]>()
+            / core::mem::size_of::<HandlerItem>()) as i32,
     );
 }
 #[no_mangle]
@@ -198,8 +198,8 @@ pub unsafe extern "C" fn VolumeMain(argc: ::core::ffi::c_int, argv: *mut *const 
         argc,
         argv,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList[0])))
+        (core::mem::size_of::<[HandlerItem; 2]>()
+            / core::mem::size_of::<HandlerItem>())
             as i32,
         Some(PrintUsage as unsafe extern "C" fn(*const TCHAR) -> ()),
     );

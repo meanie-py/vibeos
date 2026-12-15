@@ -1397,7 +1397,7 @@ unsafe fn PdoQueryBusInformation(
         core::ptr::copy_nonoverlapping(
             core::ptr::addr_of!(GUID_BUS_TYPE_INTERNAL) as *const u8,
             core::ptr::addr_of_mut!((*BusInfo).BusTypeGuid) as *mut u8,
-            core::mem::size_of_val(&(*BusInfo).BusTypeGuid),
+            core::mem::size_of::<ntkrnl_sys::ddk::_GUID>(),
         );
         (*BusInfo).LegacyBusType = _INTERFACE_TYPE_PNPBus;
         (*BusInfo).BusNumber = 0;

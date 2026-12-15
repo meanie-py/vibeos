@@ -1534,7 +1534,7 @@ unsafe extern "C" fn xmldoc_parse(mut doc: *mut xmldoc, mut stream: *mut IStream
     memset(
         &raw mut (*doc).dtd as *mut ::core::ffi::c_void,
         0,
-        ::core::mem::size_of_val(&(*doc).dtd) as size_t,
+        ::core::mem::size_of::<xmldoc_dtd>() as size_t,
     );
     (*doc).root = _node_grab(c.root);
     (*doc).dtd.name = c.dtd.name;

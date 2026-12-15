@@ -184,7 +184,7 @@ pub unsafe extern "system" fn NtUserInitializeClientPfnArrays(
         ) || !crate::copy::capture_from_user(
             core::ptr::addr_of_mut!((*gpsi).aStoCidPfn) as *mut core::ffi::c_void,
             pfnClientW as *const core::ffi::c_void,
-            core::mem::size_of_val(&(*gpsi).aStoCidPfn),
+            core::mem::size_of::<[WNDPROC; 7]>(),
         ) {
             Status = STATUS_ACCESS_VIOLATION;
         } else {

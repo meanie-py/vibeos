@@ -2015,7 +2015,7 @@ pub unsafe extern "system" fn USBH_ChangeIndicationQueryChange(
 
     (*Urb).TransferFlags = (USBD_SHORT_TRANSFER_OK | USBD_TRANSFER_DIRECTION_IN) as u32;
     (*Urb).TransferBuffer = core::ptr::addr_of_mut!((*HubExtension).PortStatus) as PVOID;
-    (*Urb).TransferBufferLength = core::mem::size_of_val(&(*HubExtension).PortStatus) as u32;
+    (*Urb).TransferBufferLength = core::mem::size_of::<_USB_PORT_STATUS_AND_CHANGE>() as u32;
     (*Urb).TransferBufferMDL = core::ptr::null_mut();
     (*Urb).UrbLink = core::ptr::null_mut();
 
@@ -4931,9 +4931,9 @@ pub unsafe extern "system" fn USBH_ResetDevice(
                 HubExtension,
                 *DeviceHandle,
                 core::ptr::addr_of_mut!((*PortExtension).DeviceDescriptor.bLength),
-                core::mem::size_of_val(&(*PortExtension).DeviceDescriptor) as ULONG,
+                core::mem::size_of::<_USB_DEVICE_DESCRIPTOR>() as ULONG,
                 core::ptr::addr_of_mut!((*PortExtension).ConfigDescriptor.bLength),
-                core::mem::size_of_val(&(*PortExtension).ConfigDescriptor) as ULONG,
+                core::mem::size_of::<_USB_CONFIGURATION_DESCRIPTOR>() as ULONG,
             );
 
             if NT_SUCCESS(Status) {

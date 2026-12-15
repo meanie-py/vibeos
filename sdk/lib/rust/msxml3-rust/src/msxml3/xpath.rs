@@ -3783,7 +3783,7 @@ unsafe extern "C" fn xpath_eval_collect_namespaces(ctxt: *mut xpath_parser_conte
     memset(
         core::ptr::addr_of_mut!((*ctxt).namespaces) as *mut core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*ctxt).namespaces),
+        core::mem::size_of::<xpath_parser_context_namespaces>(),
     );
 
     node = (*(*ctxt).context).node;
@@ -3834,7 +3834,7 @@ unsafe extern "C" fn xpath_next_namespace(
         memset(
             core::ptr::addr_of_mut!((*ctxt).namespaces) as *mut core::ffi::c_void,
             0,
-            core::mem::size_of_val(&(*ctxt).namespaces),
+            core::mem::size_of::<xpath_parser_context_namespaces>(),
         );
     }
 

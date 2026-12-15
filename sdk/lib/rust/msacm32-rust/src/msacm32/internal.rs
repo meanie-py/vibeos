@@ -355,7 +355,7 @@ unsafe extern "C" fn MSACM_WriteCache(padid: *const WINE_ACMDRIVERID) -> BOOL {
             REG_BINARY as DWORD,
             (*padid).aFormatTag as *mut core::ffi::c_void as *const BYTE,
             ((*padid).cFormatTags as usize)
-                .wrapping_mul(core::mem::size_of_val(&(*((*padid).aFormatTag).add((0) as usize))) as usize)
+                .wrapping_mul(core::mem::size_of::<_WINE_ACMDRIVERID__bindgen_ty_1>() as usize)
                 as DWORD,
         ) != 0
         {

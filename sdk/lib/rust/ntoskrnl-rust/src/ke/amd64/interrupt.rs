@@ -94,7 +94,7 @@ pub unsafe extern "system" fn KeInitializeInterrupt(
     core::ptr::copy_nonoverlapping(
         core::ptr::addr_of!(KiInterruptDispatchTemplate) as *const u8,
         core::ptr::addr_of_mut!((*Interrupt).DispatchCode) as *mut u8,
-        core::mem::size_of_val(&(*Interrupt).DispatchCode),
+        core::mem::size_of::<[u32; 4]>(),
     );
 
     (*Interrupt).DispatchAddress = None;

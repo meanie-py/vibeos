@@ -1074,7 +1074,7 @@ pub unsafe extern "system" fn LdrpLoadImportModule(
         if ((*ImpDescName).Length as ULONG
             + LdrApiDefaultExtension.Length as ULONG
             + core::mem::size_of::<WCHAR>() as ULONG)
-            >= core::mem::size_of_val(&(*Teb).StaticUnicodeBuffer) as ULONG
+            >= core::mem::size_of::<[WCHAR; 261]>() as ULONG
         {
             DbgPrintEx(
                 DPFLTR_LDR_ID,

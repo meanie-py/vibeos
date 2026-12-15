@@ -985,18 +985,18 @@ pub unsafe extern "system" fn wWinMain(hInst: HINSTANCE, hPrev: HINSTANCE, szCmd
     hInstance = hInst;
 
     /* The title doubles as the window class name, so it has to exist. */
-    LoadString(hInst, IDS_SOL_NAME as _, core::ptr::addr_of_mut!(szAppName) as LPTSTR, (core::mem::size_of_val(&(*core::ptr::addr_of!(szAppName)))  / core::mem::size_of_val(&(*core::ptr::addr_of!(szAppName))[0 as usize])) as i32);
+    LoadString(hInst, IDS_SOL_NAME as _, core::ptr::addr_of_mut!(szAppName) as LPTSTR, (core::mem::size_of::<[TCHAR; 128]>()  / core::mem::size_of::<TCHAR>()) as i32);
     if (*core::ptr::addr_of!(szAppName))[0 as usize] == ('\0' as u16) {
         lstrcpy(core::ptr::addr_of_mut!(szAppName) as LPTSTR, (&[0x0053, 0x006f, 0x006c, 0x0069, 0x0074, 0x0061, 0x0069, 0x0072, 0x0065, 0x0000u16]).as_ptr() /* _T "Solitaire" */);
     }
 
     /* Loaded once here rather than every time a message box goes up. */
-    LoadString(hInst, IDS_SOL_ABOUT as _, core::ptr::addr_of_mut!(MsgAbout) as LPTSTR, (core::mem::size_of_val(&(*core::ptr::addr_of!(MsgAbout))) / core::mem::size_of_val(&(*core::ptr::addr_of!(MsgAbout))[0 as usize])) as i32);
-    LoadString(hInst, IDS_SOL_QUIT as _, core::ptr::addr_of_mut!(MsgQuit) as LPTSTR, (core::mem::size_of_val(&(*core::ptr::addr_of!(MsgQuit))) / core::mem::size_of_val(&(*core::ptr::addr_of!(MsgQuit))[0 as usize])) as i32);
-    LoadString(hInst, IDS_SOL_WIN as _, core::ptr::addr_of_mut!(MsgWin) as LPTSTR, (core::mem::size_of_val(&(*core::ptr::addr_of!(MsgWin))) / core::mem::size_of_val(&(*core::ptr::addr_of!(MsgWin))[0 as usize])) as i32);
-    LoadString(hInst, IDS_SOL_DEAL as _, core::ptr::addr_of_mut!(MsgDeal) as LPTSTR, (core::mem::size_of_val(&(*core::ptr::addr_of!(MsgDeal))) / core::mem::size_of_val(&(*core::ptr::addr_of!(MsgDeal))[0 as usize])) as i32);
-    LoadString(hInst, IDS_SOL_SCORE as _, core::ptr::addr_of_mut!(MsgScore) as LPTSTR, (core::mem::size_of_val(&(*core::ptr::addr_of!(MsgScore))) / core::mem::size_of_val(&(*core::ptr::addr_of!(MsgScore))[0 as usize])) as i32);
-    LoadString(hInst, IDS_SOL_TIME as _, core::ptr::addr_of_mut!(MsgTime) as LPTSTR, (core::mem::size_of_val(&(*core::ptr::addr_of!(MsgTime))) / core::mem::size_of_val(&(*core::ptr::addr_of!(MsgTime))[0 as usize])) as i32);
+    LoadString(hInst, IDS_SOL_ABOUT as _, core::ptr::addr_of_mut!(MsgAbout) as LPTSTR, (core::mem::size_of::<[TCHAR; 128]>() / core::mem::size_of::<TCHAR>()) as i32);
+    LoadString(hInst, IDS_SOL_QUIT as _, core::ptr::addr_of_mut!(MsgQuit) as LPTSTR, (core::mem::size_of::<[TCHAR; 128]>() / core::mem::size_of::<TCHAR>()) as i32);
+    LoadString(hInst, IDS_SOL_WIN as _, core::ptr::addr_of_mut!(MsgWin) as LPTSTR, (core::mem::size_of::<[TCHAR; 128]>() / core::mem::size_of::<TCHAR>()) as i32);
+    LoadString(hInst, IDS_SOL_DEAL as _, core::ptr::addr_of_mut!(MsgDeal) as LPTSTR, (core::mem::size_of::<[TCHAR; 128]>() / core::mem::size_of::<TCHAR>()) as i32);
+    LoadString(hInst, IDS_SOL_SCORE as _, core::ptr::addr_of_mut!(MsgScore) as LPTSTR, (core::mem::size_of::<[TCHAR; 64]>() / core::mem::size_of::<TCHAR>()) as i32);
+    LoadString(hInst, IDS_SOL_TIME as _, core::ptr::addr_of_mut!(MsgTime) as LPTSTR, (core::mem::size_of::<[TCHAR; 64]>() / core::mem::size_of::<TCHAR>()) as i32);
 
     LoadSettings();
 

@@ -344,7 +344,7 @@ pub unsafe extern "system" fn CreateProcessInternalW(
     core::ptr::write_bytes(
         &mut (*CreateProcessMsg).Sxs as *mut _ as *mut u8,
         0,
-        core::mem::size_of_val(&(*CreateProcessMsg).Sxs),
+        core::mem::size_of::<_BASE_SXS_CREATEPROCESS_MSG>(),
     );
     core::ptr::write_bytes(
         &mut LocalProcessAttributes as *mut SECURITY_ATTRIBUTES as *mut u8,

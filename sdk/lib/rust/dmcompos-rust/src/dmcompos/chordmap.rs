@@ -163,17 +163,17 @@ unsafe extern "system" fn IPersistStreamImpl_Load(iface: *mut IPersistStream, pS
                             DMUS_FOURCC_GUID_CHUNK => {
                                 WINE_TRACE_!(__wine_dbch_dmfile, b": GUID chunk\n\0".as_ptr() as *const i8);
                                 (*This).dmobj.desc.dwValidData |= DMUS_OBJ_OBJECT as DWORD;
-                                read_field(pStm, core::ptr::addr_of_mut!((*This).dmobj.desc.guidObject) as *mut core::ffi::c_void, core::mem::size_of_val(&(*This).dmobj.desc.guidObject), chunkSize);
+                                read_field(pStm, core::ptr::addr_of_mut!((*This).dmobj.desc.guidObject) as *mut core::ffi::c_void, core::mem::size_of::<_GUID>(), chunkSize);
                             }
                             DMUS_FOURCC_VERSION_CHUNK => {
                                 WINE_TRACE_!(__wine_dbch_dmfile, b": version chunk\n\0".as_ptr() as *const i8);
                                 (*This).dmobj.desc.dwValidData |= DMUS_OBJ_VERSION as DWORD;
-                                read_field(pStm, core::ptr::addr_of_mut!((*This).dmobj.desc.vVersion) as *mut core::ffi::c_void, core::mem::size_of_val(&(*This).dmobj.desc.vVersion), chunkSize);
+                                read_field(pStm, core::ptr::addr_of_mut!((*This).dmobj.desc.vVersion) as *mut core::ffi::c_void, core::mem::size_of::<_DMUS_VERSION>(), chunkSize);
                             }
                             DMUS_FOURCC_CATEGORY_CHUNK => {
                                 WINE_TRACE_!(__wine_dbch_dmfile, b": category chunk\n\0".as_ptr() as *const i8);
                                 (*This).dmobj.desc.dwValidData |= DMUS_OBJ_CATEGORY as DWORD;
-                                read_field(pStm, core::ptr::addr_of_mut!((*This).dmobj.desc.wszCategory) as *mut core::ffi::c_void, core::mem::size_of_val(&(*This).dmobj.desc.wszCategory), chunkSize);
+                                read_field(pStm, core::ptr::addr_of_mut!((*This).dmobj.desc.wszCategory) as *mut core::ffi::c_void, core::mem::size_of::<[u16; 64]>(), chunkSize);
                             }
                             FOURCC_LIST => {
                                 IStream_Read(pStm, core::ptr::addr_of_mut!(chunkID) as *mut core::ffi::c_void, core::mem::size_of::<FOURCC>() as ULONG, core::ptr::null_mut());
@@ -195,7 +195,7 @@ unsafe extern "system" fn IPersistStreamImpl_Load(iface: *mut IPersistStream, pS
                                                 1296125513 | DMUS_FOURCC_UNAM_CHUNK => {
                                                     WINE_TRACE_!(__wine_dbch_dmfile, b": name chunk\n\0".as_ptr() as *const i8);
                                                     (*This).dmobj.desc.dwValidData |= DMUS_OBJ_NAME as DWORD;
-                                                    read_field(pStm, core::ptr::addr_of_mut!((*This).dmobj.desc.wszName) as *mut core::ffi::c_void, core::mem::size_of_val(&(*This).dmobj.desc.wszName), chunkSize);
+                                                    read_field(pStm, core::ptr::addr_of_mut!((*This).dmobj.desc.wszName) as *mut core::ffi::c_void, core::mem::size_of::<[u16; 64]>(), chunkSize);
                                                 }
                                                 // mmioFOURCC('I','A','R','T')
                                                 1414676809 | DMUS_FOURCC_UART_CHUNK => {

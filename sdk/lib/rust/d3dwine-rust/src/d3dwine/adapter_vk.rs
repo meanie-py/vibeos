@@ -7287,12 +7287,12 @@ unsafe extern "C" fn wined3d_adapter_vk_init(
             memcpy(
                 &raw mut (*adapter).driver_uuid as *mut ::core::ffi::c_void,
                 &raw mut id_properties.driverUUID as *mut uint8_t as *const ::core::ffi::c_void,
-                core::mem::size_of_val(&(*adapter).driver_uuid) as size_t,
+                core::mem::size_of::<GUID>() as size_t,
             );
             memcpy(
                 &raw mut (*adapter).device_uuid as *mut ::core::ffi::c_void,
                 &raw mut id_properties.deviceUUID as *mut uint8_t as *const ::core::ffi::c_void,
-                core::mem::size_of_val(&(*adapter).device_uuid) as size_t,
+                core::mem::size_of::<GUID>() as size_t,
             );
 
             if wined3d_adapter_vk_init_format_info(adapter_vk, vk_info) == 0 {

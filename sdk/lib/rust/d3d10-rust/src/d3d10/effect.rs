@@ -6029,7 +6029,7 @@ unsafe extern "C" fn parse_fx10_object_variable(
             return E_FAIL;
         }
 
-        if (*storage_info).size as usize > core::mem::size_of_val(&(*v).u.state.desc) {
+        if (*storage_info).size as usize > core::mem::size_of::<d3d10_effect_state_object_variable__bindgen_ty_1>() {
             ERR!(b"Invalid storage size %#Ix.\n\0".as_ptr() as *const core::ffi::c_char, (*storage_info).size);
             return E_FAIL;
         }

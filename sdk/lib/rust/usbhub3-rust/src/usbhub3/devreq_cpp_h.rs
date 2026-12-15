@@ -639,7 +639,7 @@ impl DeviceMachine {
             (HUB_MSOS_STRING_INDEX as u8),
             0,
             core::ptr::addr_of_mut!((*(*this_).m_Device).m_MsOsString) as *mut core::ffi::c_void,
-            core::mem::size_of_val(&(*(*this_).m_Device).m_MsOsString) as u32,
+            core::mem::size_of::<HubMsOsString>() as u32,
         );
     }
     pub unsafe fn ReadSerialNumber(&mut self) {
@@ -726,7 +726,7 @@ impl DeviceMachine {
             0,
             0,
             core::ptr::addr_of_mut!((*(*this_).m_Device).m_Qualifier) as *mut core::ffi::c_void,
-            core::mem::size_of_val(&(*(*this_).m_Device).m_Qualifier) as u32,
+            core::mem::size_of::<_USB_DEVICE_QUALIFIER_DESCRIPTOR>() as u32,
         );
     }
     pub unsafe fn SetIsochDelay(&mut self) {

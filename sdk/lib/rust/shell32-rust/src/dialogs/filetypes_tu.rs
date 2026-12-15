@@ -240,7 +240,7 @@ unsafe extern "C" fn EditTypeDlg_UpdateEntryIcon(
 
     crate::open_with_menu_support::StringCbCopyW(
         (*pEntry).IconPath.as_mut_ptr(),
-        core::mem::size_of_val(&(*pEntry).IconPath),
+        core::mem::size_of::<[u16; MAX_PATH as usize]>(),
         (*pEditType).szIconPath.as_ptr(),
     );
     (*pEntry).nIconIndex = (*pEditType).nIconIndex;
@@ -597,7 +597,7 @@ unsafe extern "C" fn GetFileTypeIconsEx(
         }
         StringCbCopyW(
             (*Entry).IconPath.as_mut_ptr(),
-            core::mem::size_of_val(&(*Entry).IconPath),
+            core::mem::size_of::<[u16; MAX_PATH as usize]>(),
             IconLocation,
         );
     } else {
@@ -725,7 +725,7 @@ unsafe extern "C" fn GetTypeName(Entry: PFILE_TYPE_ENTRY, pG: PFILE_TYPE_GLOBALS
                 );
             }
         } else {
-            let mut cb: u32 = core::mem::size_of_val(&(*Entry).FileDescription) as u32;
+            let mut cb: u32 = core::mem::size_of::<[u16; TYPENAME_CCHMAX]>() as u32;
             let mut Fallback: u32 = TRUE as UINT;
             let mut ClassKey: LPCWSTR = core::ptr::null_mut();
             let hr: HRESULT = GetClassKey(Entry as *const _FILE_TYPE_ENTRY, &mut ClassKey);
@@ -1981,11 +1981,11 @@ unsafe extern "C" fn EditTypeDlg_ReadClass(hwndDlg: HWND, pEditType: *mut _EDITT
     let mut dwSize: DWORD = core::mem::size_of_val(&DefaultVerb) as DWORD;
     if RegQueryValueExW(hShellKey, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), (DefaultVerb.as_mut_ptr()) as LPBYTE, &mut dwSize) == ERROR_SUCCESS as INT
     {
-        StringCbCopyW((*pEditType).szDefaultVerb.as_mut_ptr(), core::mem::size_of_val(&(*pEditType).szDefaultVerb), DefaultVerb.as_ptr());
+        StringCbCopyW((*pEditType).szDefaultVerb.as_mut_ptr(), core::mem::size_of::<[u16; VERBKEY_CCHMAX as usize]>(), DefaultVerb.as_ptr());
     }
     else
     {
-        StringCbCopyW((*pEditType).szDefaultVerb.as_mut_ptr(), core::mem::size_of_val(&(*pEditType).szDefaultVerb), CPP_COM_WSTR_82DB442E7A60.as_ptr());
+        StringCbCopyW((*pEditType).szDefaultVerb.as_mut_ptr(), core::mem::size_of::<[u16; VERBKEY_CCHMAX as usize]>(), CPP_COM_WSTR_82DB442E7A60.as_ptr());
     }
 
     let mut szVerbName: [u16; VERBKEY_CCHMAX as usize] = [0; VERBKEY_CCHMAX as usize];
@@ -2151,7 +2151,7 @@ unsafe extern "C" fn EditTypeDlg_OnCommand(
                 {
                     StringCbCopyW(
                         (*pEditType).szDefaultVerb.as_mut_ptr(),
-                        core::mem::size_of_val(&(*pEditType).szDefaultVerb),
+                        core::mem::size_of::<[u16; VERBKEY_CCHMAX as usize]>(),
                         action.szAction.as_ptr(),
                     );
                     InvalidateRect(
@@ -2323,7 +2323,7 @@ unsafe extern "C" fn EditTypeDlg_OnCommand(
             );
             StringCbCopyW(
                 (*pEditType).szDefaultVerb.as_mut_ptr(),
-                core::mem::size_of_val(&(*pEditType).szDefaultVerb),
+                core::mem::size_of::<[u16; VERBKEY_CCHMAX as usize]>(),
                 action.szAction.as_ptr(),
             );
             EnableWindow(
@@ -2353,7 +2353,7 @@ unsafe extern "C" fn EditTypeDlg_OnInitDialog(
     (*pEditType).nIconIndex = (*pEntry).nIconIndex;
     StringCbCopyW(
         (*pEditType).szDefaultVerb.as_mut_ptr(),
-        core::mem::size_of_val(&(*pEditType).szDefaultVerb),
+        core::mem::size_of::<[u16; VERBKEY_CCHMAX as usize]>(),
         CPP_COM_WSTR_82DB442E7A60.as_ptr(),
     );
     (*pEditType).ChangedIcon = false;

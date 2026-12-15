@@ -34,7 +34,7 @@ impl CClassNode {
         if hKey != (INVALID_HANDLE_VALUE).cast()
         {
             // Lookup the class description (win7+)
-            Size = core::mem::size_of_val(&(*this_).__base0.m_DisplayName) as DWORD;
+            Size = core::mem::size_of::<[WCHAR; 256]>() as DWORD;
             Success = (RegQueryValueExW(hKey,
                                        CPP_COM_WSTR_F5612CDBA813.as_ptr(),
                                        core::ptr::null_mut(),
@@ -52,13 +52,13 @@ impl CClassNode {
                 {
                     // The description is located in a module resource
                     Success = (*this_).ConvertResourceDescriptorToString(addr_of_mut!((*this_).__base0.m_DisplayName) as LPWSTR,
-                        core::mem::size_of_val(&(*this_).__base0.m_DisplayName) as DWORD);
+                        core::mem::size_of::<[WCHAR; 256]>() as DWORD);
                 }
             }
             else if Success == ERROR_FILE_NOT_FOUND
             {
                 // WinXP stores the description in the default value
-                Size = core::mem::size_of_val(&(*this_).__base0.m_DisplayName) as DWORD;
+                Size = core::mem::size_of::<[WCHAR; 256]>() as DWORD;
                 Success = (RegQueryValueExW(hKey,
                                            core::ptr::null(),
                                            core::ptr::null_mut(),

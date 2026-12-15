@@ -18,27 +18,27 @@ pub unsafe extern "C" fn IDirectMusicUtils_IPersistStream_ParseDescGeneric(pChun
     match (*pChunk).fccID {
         DMUS_FOURCC_GUID_CHUNK => {
             (*pDesc).dwValidData |= DMUS_OBJ_OBJECT;
-            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).guidObject) as *mut core::ffi::c_void, core::mem::size_of_val(&(*pDesc).guidObject), (*pChunk).dwSize);
+            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).guidObject) as *mut core::ffi::c_void, core::mem::size_of::<_GUID>(), (*pChunk).dwSize);
         }
         DMUS_FOURCC_DATE_CHUNK => {
             (*pDesc).dwValidData |= DMUS_OBJ_DATE;
-            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).ftDate) as *mut core::ffi::c_void, core::mem::size_of_val(&(*pDesc).ftDate), (*pChunk).dwSize);
+            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).ftDate) as *mut core::ffi::c_void, core::mem::size_of::<_FILETIME>(), (*pChunk).dwSize);
         }
         DMUS_FOURCC_NAME_CHUNK => {
             (*pDesc).dwValidData |= DMUS_OBJ_NAME;
-            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).wszName) as *mut core::ffi::c_void, core::mem::size_of_val(&(*pDesc).wszName), (*pChunk).dwSize);
+            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).wszName) as *mut core::ffi::c_void, core::mem::size_of::<[u16; 64]>(), (*pChunk).dwSize);
         }
         DMUS_FOURCC_FILE_CHUNK => {
             (*pDesc).dwValidData |= DMUS_OBJ_FILENAME;
-            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).wszFileName) as *mut core::ffi::c_void, core::mem::size_of_val(&(*pDesc).wszFileName), (*pChunk).dwSize);
+            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).wszFileName) as *mut core::ffi::c_void, core::mem::size_of::<[u16; 260]>(), (*pChunk).dwSize);
         }
         DMUS_FOURCC_VERSION_CHUNK => {
             (*pDesc).dwValidData |= DMUS_OBJ_VERSION;
-            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).vVersion) as *mut core::ffi::c_void, core::mem::size_of_val(&(*pDesc).vVersion), (*pChunk).dwSize);
+            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).vVersion) as *mut core::ffi::c_void, core::mem::size_of::<_DMUS_VERSION>(), (*pChunk).dwSize);
         }
         DMUS_FOURCC_CATEGORY_CHUNK => {
             (*pDesc).dwValidData |= DMUS_OBJ_CATEGORY;
-            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).wszCategory) as *mut core::ffi::c_void, core::mem::size_of_val(&(*pDesc).wszCategory), (*pChunk).dwSize);
+            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).wszCategory) as *mut core::ffi::c_void, core::mem::size_of::<[u16; 64]>(), (*pChunk).dwSize);
         }
         _ => {
             return S_FALSE;
@@ -52,7 +52,7 @@ pub unsafe extern "C" fn IDirectMusicUtils_IPersistStream_ParseUNFOGeneric(pChun
     match (*pChunk).fccID {
         1296125513 /* mmioFOURCC('I','N','A','M') */ | DMUS_FOURCC_UNAM_CHUNK => {
             (*pDesc).dwValidData |= DMUS_OBJ_NAME;
-            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).wszName) as *mut core::ffi::c_void, core::mem::size_of_val(&(*pDesc).wszName), (*pChunk).dwSize);
+            read_field(pStm, core::ptr::addr_of_mut!((*pDesc).wszName) as *mut core::ffi::c_void, core::mem::size_of::<[u16; 64]>(), (*pChunk).dwSize);
         }
         1414676809 /* mmioFOURCC('I','A','R','T') */ | DMUS_FOURCC_UART_CHUNK => {
             liMove.QuadPart = (*pChunk).dwSize as LONGLONG;

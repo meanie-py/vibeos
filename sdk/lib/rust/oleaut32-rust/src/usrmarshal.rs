@@ -902,7 +902,7 @@ pub unsafe extern "system" fn LPSAFEARRAY_UserSize(
             size += core::mem::size_of::<IID>() as ULONG;
         }
 
-        size += (core::mem::size_of_val(&(*psa).rgsabound[0]) * (*psa).cDims as usize) as ULONG;
+        size += (core::mem::size_of::<tagSAFEARRAYBOUND>() * (*psa).cDims as usize) as ULONG;
 
         size += core::mem::size_of::<ULONG>() as ULONG;
 

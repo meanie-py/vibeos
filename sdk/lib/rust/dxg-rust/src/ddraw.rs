@@ -68,38 +68,38 @@ unsafe fn intDdGetAllDriverInfo(peDdGl: PEDD_DIRECTDRAW_GLOBAL) {
     if (*peDdGl).ddHalInfo.GetDriverInfo.is_some()
         && (*peDdGl).ddHalInfo.dwFlags & DDHALINFO_GETDRIVERINFOSET != 0
     {
-        intDdGetDriverInfo(peDdGl, GUID_KernelCaps, core::ptr::addr_of_mut!((*peDdGl).ddKernelCaps) as PVOID, core::mem::size_of_val(&(*peDdGl).ddKernelCaps) as ULONG, core::ptr::null_mut());
-        intDdGetDriverInfo(peDdGl, GUID_KernelCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddKernelCallbacks) as PVOID, core::mem::size_of_val(&(*peDdGl).ddKernelCallbacks) as ULONG, core::ptr::null_mut());
+        intDdGetDriverInfo(peDdGl, GUID_KernelCaps, core::ptr::addr_of_mut!((*peDdGl).ddKernelCaps) as PVOID, core::mem::size_of::<_DDKERNELCAPS>() as ULONG, core::ptr::null_mut());
+        intDdGetDriverInfo(peDdGl, GUID_KernelCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddKernelCallbacks) as PVOID, core::mem::size_of::<win32k_sys::win32k::DD_KERNELCALLBACKS>() as ULONG, core::ptr::null_mut());
 
-        if intDdGetDriverInfo(peDdGl, GUID_D3DCallbacks3, core::ptr::addr_of_mut!((*peDdGl).d3dNtHalCallbacks3) as PVOID, core::mem::size_of_val(&(*peDdGl).d3dNtHalCallbacks3) as ULONG, core::ptr::null_mut()) != 0 {
+        if intDdGetDriverInfo(peDdGl, GUID_D3DCallbacks3, core::ptr::addr_of_mut!((*peDdGl).d3dNtHalCallbacks3) as PVOID, core::mem::size_of::<_D3DNTHAL_CALLBACKS3>() as ULONG, core::ptr::null_mut()) != 0 {
             (*peDdGl).dwCallbackFlags |= EDDDGBL_D3DCALLBACKS3;
         }
 
-        if intDdGetDriverInfo(peDdGl, GUID_ColorControlCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddColorControlCallbacks) as PVOID, core::mem::size_of_val(&(*peDdGl).ddColorControlCallbacks) as ULONG, core::ptr::null_mut()) != 0 {
+        if intDdGetDriverInfo(peDdGl, GUID_ColorControlCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddColorControlCallbacks) as PVOID, core::mem::size_of::<_DD_COLORCONTROLCALLBACKS>() as ULONG, core::ptr::null_mut()) != 0 {
             (*peDdGl).dwCallbackFlags |= EDDDGBL_COLORCONTROLCALLBACKS;
         }
 
-        if intDdGetDriverInfo(peDdGl, GUID_MiscellaneousCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddMiscellanousCallbacks) as PVOID, core::mem::size_of_val(&(*peDdGl).ddMiscellanousCallbacks) as ULONG, core::ptr::null_mut()) != 0 {
+        if intDdGetDriverInfo(peDdGl, GUID_MiscellaneousCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddMiscellanousCallbacks) as PVOID, core::mem::size_of::<_DD_MISCELLANEOUSCALLBACKS>() as ULONG, core::ptr::null_mut()) != 0 {
             (*peDdGl).dwCallbackFlags |= EDDDGBL_MISCCALLBACKS;
         }
 
-        if intDdGetDriverInfo(peDdGl, GUID_Miscellaneous2Callbacks, core::ptr::addr_of_mut!((*peDdGl).ddMiscellanous2Callbacks) as PVOID, core::mem::size_of_val(&(*peDdGl).ddMiscellanous2Callbacks) as ULONG, core::ptr::null_mut()) != 0 {
+        if intDdGetDriverInfo(peDdGl, GUID_Miscellaneous2Callbacks, core::ptr::addr_of_mut!((*peDdGl).ddMiscellanous2Callbacks) as PVOID, core::mem::size_of::<_DD_MISCELLANEOUS2CALLBACKS>() as ULONG, core::ptr::null_mut()) != 0 {
             (*peDdGl).dwCallbackFlags |= EDDDGBL_MISC2CALLBACKS;
         }
 
-        if intDdGetDriverInfo(peDdGl, GUID_NTCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddNtCallbacks) as PVOID, core::mem::size_of_val(&(*peDdGl).ddNtCallbacks) as ULONG, core::ptr::null_mut()) != 0 {
+        if intDdGetDriverInfo(peDdGl, GUID_NTCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddNtCallbacks) as PVOID, core::mem::size_of::<_DD_NTCALLBACKS>() as ULONG, core::ptr::null_mut()) != 0 {
             (*peDdGl).dwCallbackFlags |= EDDDGBL_NTCALLBACKS;
         }
 
-        if intDdGetDriverInfo(peDdGl, GUID_DDMoreCaps, core::ptr::addr_of_mut!((*peDdGl).ddMoreCaps) as PVOID, core::mem::size_of_val(&(*peDdGl).ddMoreCaps) as ULONG, core::ptr::null_mut()) != 0 {
+        if intDdGetDriverInfo(peDdGl, GUID_DDMoreCaps, core::ptr::addr_of_mut!((*peDdGl).ddMoreCaps) as PVOID, core::mem::size_of::<_DD_MORECAPS>() as ULONG, core::ptr::null_mut()) != 0 {
             (*peDdGl).dwCallbackFlags |= EDDDGBL_DDMORECAPS;
         }
 
-        if intDdGetDriverInfo(peDdGl, GUID_NTPrivateDriverCaps, core::ptr::addr_of_mut!((*peDdGl).ddNtPrivateDriverCaps) as PVOID, core::mem::size_of_val(&(*peDdGl).ddNtPrivateDriverCaps) as ULONG, core::ptr::null_mut()) != 0 {
+        if intDdGetDriverInfo(peDdGl, GUID_NTPrivateDriverCaps, core::ptr::addr_of_mut!((*peDdGl).ddNtPrivateDriverCaps) as PVOID, core::mem::size_of::<DD_NTPRIVATEDRIVERCAPS>() as ULONG, core::ptr::null_mut()) != 0 {
             (*peDdGl).dwCallbackFlags |= EDDDGBL_PRIVATEDRIVERCAPS;
         }
 
-        if intDdGetDriverInfo(peDdGl, GUID_MotionCompCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddMotionCompCallbacks) as PVOID, core::mem::size_of_val(&(*peDdGl).ddMotionCompCallbacks) as ULONG, core::ptr::null_mut()) != 0 {
+        if intDdGetDriverInfo(peDdGl, GUID_MotionCompCallbacks, core::ptr::addr_of_mut!((*peDdGl).ddMotionCompCallbacks) as PVOID, core::mem::size_of::<win32k_sys::win32k::DD_MOTIONCOMPCALLBACKS>() as ULONG, core::ptr::null_mut()) != 0 {
             (*peDdGl).dwCallbackFlags |= EDDDGBL_MOTIONCOMPCALLBACKS;
         }
     }
@@ -453,7 +453,7 @@ pub unsafe extern "system" fn DxDdQueryDirectDrawObject(
             core::ptr::copy_nonoverlapping(
                 core::ptr::addr_of!((*peDdGl).d3dNtHalCallbacks) as *const u8,
                 pd3dNtHalCallbacks as *mut u8,
-                core::mem::size_of_val(&(*peDdGl).d3dNtHalCallbacks),
+                core::mem::size_of::<_D3DNTHAL_CALLBACKS>(),
             );
         }
 
@@ -461,7 +461,7 @@ pub unsafe extern "system" fn DxDdQueryDirectDrawObject(
             core::ptr::copy_nonoverlapping(
                 core::ptr::addr_of!((*peDdGl).d3dNtGlobalDriverData) as *const u8,
                 pd3dNtGlobalDriverData as *mut u8,
-                core::mem::size_of_val(&(*peDdGl).d3dNtGlobalDriverData),
+                core::mem::size_of::<_D3DNTHAL_GLOBALDRIVERDATA>(),
             );
         }
 
@@ -469,7 +469,7 @@ pub unsafe extern "system" fn DxDdQueryDirectDrawObject(
             core::ptr::copy_nonoverlapping(
                 core::ptr::addr_of!((*peDdGl).d3dBufCallbacks) as *const u8,
                 pd3dBufCallbacks as *mut u8,
-                core::mem::size_of_val(&(*peDdGl).d3dBufCallbacks),
+                core::mem::size_of::<_DD_D3DBUFCALLBACKS>(),
             );
         }
 
@@ -608,7 +608,7 @@ pub unsafe extern "system" fn intDdCreateNewSurfaceObject(
         core::ptr::copy_nonoverlapping(
             core::ptr::addr_of!((*pDdSurfGlob).ddpfSurface) as *const u8,
             core::ptr::addr_of_mut!((*pSurface).ddsSurfaceGlobal.ddpfSurface) as *mut u8,
-            core::mem::size_of_val(&(*pSurface).ddsSurfaceGlobal.ddpfSurface),
+            core::mem::size_of::<_DDPIXELFORMAT>(),
         );
         (*pSurface).ddsSurfaceLocal.ddsCaps.dwCaps = (*pDdSurfLoc).ddsCaps.dwCaps;
         (*pSurface).ddsSurfaceMore.ddsCapsEx.dwCaps2 = (*pDdSurfMore).ddsCapsEx.dwCaps2;

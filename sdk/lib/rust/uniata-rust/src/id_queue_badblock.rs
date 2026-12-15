@@ -555,7 +555,7 @@ pub unsafe extern "system" fn InitBadBlocks(LunExt: PHW_LU_EXTENSION) {
         Length += EncodeVendorStr(
             DevSerial.as_mut_ptr().add(Length as usize),
             (*LunExt).IdentifyData.SerialNumber.as_ptr() as PUCHAR,
-            core::mem::size_of_val(&(*LunExt).IdentifyData.SerialNumber) as ULONG,
+            core::mem::size_of::<[u8; 20]>() as ULONG,
         );
 
         (*LunExt).nBadBlocks = 0;

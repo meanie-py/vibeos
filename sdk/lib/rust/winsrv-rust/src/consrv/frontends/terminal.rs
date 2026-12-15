@@ -165,7 +165,7 @@ pub(crate) unsafe fn ConSrvLoadFrontEnd(
     let mut i: ULONG;
 
     i = 0;
-    while i < (core::mem::size_of_val(&*&raw const FrontEndLoadingMethods) / core::mem::size_of::<(
+    while i < (core::mem::size_of::<[FrontEndLoadingMethod; 1]>() / core::mem::size_of::<(
         [CHAR; 80],
         FRONTEND_LOAD,
         FRONTEND_UNLOAD,
@@ -820,7 +820,7 @@ pub(crate) unsafe fn ResetFrontEnd(Console: PCONSOLE) {
 
     RtlZeroMemory(
         core::ptr::addr_of_mut!((*ConSrvConsole).FrontEndIFace) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&(*ConSrvConsole).FrontEndIFace),
+        core::mem::size_of::<winsrv_sys::winsrv::_FRONTEND>(),
     );
     InitConSrvTermVtblIfNeeded();
     // C source: `ConSrvConsole->FrontEndIFace.Vtbl = &ConSrvTermVtbl;` —

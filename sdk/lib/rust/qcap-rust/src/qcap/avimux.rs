@@ -661,7 +661,7 @@ unsafe extern "C" fn avi_mux_cleanup_stream(iface: *mut strmbase_filter) -> HRES
                     .cast::<_avisuperindex__avisuperindex_entry>();
                 let cur = entries.add(n);
                 (*cur).qwOffset = (*avimuxin).ix_off as DWORDLONG;
-                (*cur).dwSize = ::core::mem::size_of_val(&(*avimuxin).ix_data) as DWORD;
+                (*cur).dwSize = ::core::mem::size_of::<[u8; 32032]>() as DWORD;
                 (*cur).dwDuration = (*avimuxin).strh.dwLength;
                 if n != 0 {
                     (*cur).dwDuration =

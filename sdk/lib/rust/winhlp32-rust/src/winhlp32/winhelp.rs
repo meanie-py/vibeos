@@ -1102,9 +1102,7 @@ unsafe extern "C" fn WINHELP_RememberPage(win: *mut WINHELP_WINDOW, wpage: *mut 
             core::ptr::addr_of!(Globals.history.set[0 as usize])
                 as *const ::core::ffi::c_void,
             (Globals.history.index as usize)
-                * core::mem::size_of_val(
-                    &*core::ptr::addr_of!(Globals.history.set[0 as usize]),
-                ),
+                * core::mem::size_of::<WINHELP_WNDPAGE>(),
         );
         Globals.history.set[0 as usize] = *wpage;
         Globals.history.index += 1;
@@ -1126,9 +1124,7 @@ unsafe extern "C" fn WINHELP_RememberPage(win: *mut WINHELP_WINDOW, wpage: *mut 
             core::ptr::addr_of!((*win).back.set[1 as usize])
                 as *const ::core::ffi::c_void,
             ((num - 1) as usize)
-                * core::mem::size_of_val(
-                    &*core::ptr::addr_of!((*win).back.set[0 as usize]),
-                ),
+                * core::mem::size_of::<WINHELP_WNDPAGE>(),
         );
         (*win).back.index -= 1;
     }

@@ -10599,7 +10599,8 @@ static mut s_sim2tra: [WCHAR_PAIR; 2191] = [
     },
 ];
 
-static mut s_tra2sim: [WCHAR_PAIR; 2619] = [
+const TRA2SIM_COUNT: usize = 2619;
+static mut s_tra2sim: [WCHAR_PAIR; TRA2SIM_COUNT] = [
     tagWCHAR_PAIR {
         from: 0x4e1f as WCHAR,
         to: 0x4e22 as WCHAR,
@@ -27821,7 +27822,7 @@ unsafe fn map_to_simplified_chinese(
         if pos < dstlen {
             *dst.offset(pos as isize) = find_wchar_pair(
                 core::ptr::addr_of!(s_tra2sim) as *const WCHAR_PAIR,
-                core::mem::size_of_val(&*(&raw const s_tra2sim)) / core::mem::size_of::<WCHAR_PAIR>(),
+                TRA2SIM_COUNT,
                 wch,
             );
         }
@@ -29821,7 +29822,7 @@ pub unsafe extern "system" fn EnumSystemGeoID(
     }
 
     i = 0;
-    while (i as usize) < core::mem::size_of_val(&*(&raw const geoinfodata)) / core::mem::size_of::<geoinfo_t>() {
+    while (i as usize) < core::mem::size_of::<[geoinfo_t; 299]>() / core::mem::size_of::<geoinfo_t>() {
         let ptr: *const geoinfo_t = &geoinfodata[i as usize];
 
         if geoclass == GEOCLASS_NATION && (*ptr).kind == LOCATION_REGION {

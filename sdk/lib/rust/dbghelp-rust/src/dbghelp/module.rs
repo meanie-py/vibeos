@@ -1592,7 +1592,7 @@ pub unsafe extern "system" fn EnumerateLoadedModulesW64(
         hProcess,
         hMods,
         (256 as usize)
-            .wrapping_mul(core::mem::size_of_val(&*hMods.offset(0 as isize)))
+            .wrapping_mul(core::mem::size_of::<HMODULE>())
             as DWORD,
         &raw mut sz,
     ) == 0

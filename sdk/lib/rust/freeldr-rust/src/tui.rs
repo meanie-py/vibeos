@@ -266,13 +266,13 @@ pub unsafe extern "C" fn TuiInitialize() -> BOOLEAN {
 
     RtlStringCbCopyA(
         (*&raw mut UiTitleBoxTitleText).as_mut_ptr(),
-        core::mem::size_of_val(&*&raw const UiTitleBoxTitleText),
+        core::mem::size_of::<[i8; 260]>(),
         (b"Boot Menu\0".as_ptr()) as *const i8 ,
     );
 
     RtlStringCbCopyA(
         (*&raw mut UiTimeText).as_mut_ptr(),
-        core::mem::size_of_val(&*&raw const UiTimeText),
+        core::mem::size_of::<[i8; 260]>(),
         (b"[Time Remaining: %d]\0".as_ptr()) as *const i8 ,
     );
 

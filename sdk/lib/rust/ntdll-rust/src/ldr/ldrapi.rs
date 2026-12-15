@@ -906,7 +906,7 @@ pub unsafe extern "system" fn LdrQueryProcessModuleInformationEx(
 
                 AnsiString.Length = 0;
                 AnsiString.MaximumLength =
-                    core::mem::size_of_val(&(*ModulePtr).FullPathName) as u16;
+                    core::mem::size_of::<[CHAR; 256]>() as u16;
                 AnsiString.Buffer = (*ModulePtr).FullPathName.as_mut_ptr() as *mut i8;
                 RtlUnicodeStringToAnsiString(
                     &mut AnsiString,

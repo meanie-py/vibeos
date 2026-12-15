@@ -806,7 +806,7 @@ pub unsafe extern "system" fn QuerySecurityPackageInfoA(
                 memcpy(
                     *ppPackageInfo as *mut core::ffi::c_void,
                     core::ptr::addr_of!((*package).infoW) as *const core::ffi::c_void,
-                    core::mem::size_of_val(&(*package).infoW),
+                    core::mem::size_of::<SecPkgInfoW>(),
                 );
                 if !(*package).infoW.Name.is_null() {
                     (**ppPackageInfo).Name = nextString;

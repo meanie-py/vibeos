@@ -2214,9 +2214,9 @@ unsafe extern "C" fn RetrieveTimeZone(
         return (ERROR_NOT_ENOUGH_MEMORY) as i32;
     }
 
-    DescriptionSize = core::mem::size_of_val(&(*Entry).Description) as ULONG;
-    StandardNameSize = core::mem::size_of_val(&(*Entry).StandardName) as ULONG;
-    DaylightNameSize = core::mem::size_of_val(&(*Entry).DaylightName) as ULONG;
+    DescriptionSize = core::mem::size_of::<[u16; 128]>() as ULONG;
+    StandardNameSize = core::mem::size_of::<[u16; 32]>() as ULONG;
+    DaylightNameSize = core::mem::size_of::<[u16; 32]>() as ULONG;
 
     lError = QueryTimeZoneData(hZoneKey,
                                core::ptr::addr_of_mut!((*Entry).Index),

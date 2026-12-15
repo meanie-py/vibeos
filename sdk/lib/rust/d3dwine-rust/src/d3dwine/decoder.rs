@@ -1176,12 +1176,12 @@ unsafe extern "C" fn create_h264_params(decoder_vk: *mut wined3d_decoder_vk, con
     memcpy(
         core::ptr::addr_of_mut!(scaling_lists.ScalingList4x4) as *mut core::ffi::c_void,
         core::ptr::addr_of!((*matrices).bScalingLists4x4) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*matrices).bScalingLists4x4),
+        core::mem::size_of::<[[UCHAR; 16]; 6]>(),
     );
     memcpy(
         core::ptr::addr_of_mut!(scaling_lists.ScalingList8x8) as *mut core::ffi::c_void,
         core::ptr::addr_of!((*matrices).bScalingLists8x8) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*matrices).bScalingLists8x8),
+        core::mem::size_of::<[[UCHAR; 64]; 2]>(),
     );
 
     vr = ((*vk_info).vk_ops.vkCreateVideoSessionParametersKHR.unwrap_unchecked())(

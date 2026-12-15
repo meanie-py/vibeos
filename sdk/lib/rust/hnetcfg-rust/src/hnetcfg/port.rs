@@ -785,7 +785,7 @@ unsafe extern "C" fn gateway_connection_cleanup() {
     memset(
         core::ptr::addr_of_mut!(upnp_gateway_connection) as *mut core::ffi::c_void,
         0 as i32,
-        core::mem::size_of_val(&*core::ptr::addr_of!(upnp_gateway_connection)),
+        core::mem::size_of::<C2RustUnnamed_20>(),
     );
 }
 
