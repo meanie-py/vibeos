@@ -82,7 +82,10 @@ reference-count machinery.
 
 ## Evidence and rollout
 
-Run these from the checkout root on the host.
+`./vibeos-cli check-tooling` runs the crate's unit tests and the explicit
+`misuse` integration target in the `rust:kernel-safety` stage unless
+`--no-tests` is set. To run them directly and check the Object Manager's
+name policy on the host, use the following commands from the checkout root.
 
 ```sh
 cargo test --locked --offline --manifest-path sdk/lib/rust/Cargo.toml -p kernel-safety

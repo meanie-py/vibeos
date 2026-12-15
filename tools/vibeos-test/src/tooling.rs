@@ -111,6 +111,13 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             ));
         }
         checks.push(json!({"label":"rust:escape-hatch-flavors","cmd":["bash","-c",script]}));
+        // Host-only. Name the compile-fail target explicitly so removing it
+        // cannot leave a green run of just the descriptor unit tests.
+        checks.push(json!({"label":"rust:kernel-safety","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
+            "--target-dir",".cache/kernel-safety/test-target",
+            "--lib","--test","misuse","--","--test-threads=1"]}));
         // The wall-clock budget helper every waiting test goes through
         // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
         checks.push(json!({"label":"rust:test-budget","cmd":[

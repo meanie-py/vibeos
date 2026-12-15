@@ -7,8 +7,12 @@ fn scoped_view_requires_unsafe_and_cannot_be_mutated_or_saved() {
     fs::create_dir(&dir).unwrap();
     let rustc = || {
         let mut cmd = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()));
-        cmd.current_dir(&dir)
-            .args(["--edition=2021", "--emit=link"]);
+        cmd.current_dir(&dir).args([
+            "--edition=2021",
+            "--emit=link",
+            "--error-format=short",
+            "--color=never",
+        ]);
         cmd
     };
     let lib = rustc()
@@ -26,7 +30,10 @@ fn scoped_view_requires_unsafe_and_cannot_be_mutated_or_saved() {
         ("let _ = p.with_units(|s| s.len());", Some("E0133")),
         ("let _ = unsafe { p.with_units(|s| s[0] = 0) };", Some("E0594")),
         ("let mut saved = None; unsafe { p.with_units(|s| saved = Some(s)) }.unwrap(); drop(saved);", Some("E0521")),
-        ("let _ = unsafe { p.with_units(|s| s) };", Some("lifetime may not live long enough")),
+        // An identity closure produces an uncoded lifetime diagnostic. A named
+        // function ties the output to the input and tests the same escape
+        // against the callback's independent result type.
+        ("fn view(s: &[u16]) -> &[u16] { s } let _ = unsafe { p.with_units(view) };", Some("E0308")),
     ] {
         fs::write(dir.join("client.rs"), format!(r#"
             fn main() {{
@@ -36,8 +43,11 @@ fn scoped_view_requires_unsafe_and_cannot_be_mutated_or_saved() {
             }}"#)).unwrap();
         let build = rustc().args(["--extern", "kernel_safety=libkernel_safety.rlib", "client.rs"]).output().unwrap();
         let diagnostic = String::from_utf8_lossy(&build.stderr);
-        if let Some(reason) = error {
-            assert!(!build.status.success() && diagnostic.contains(reason), "{body}: {diagnostic}");
+        if let Some(code) = error {
+            assert!(
+                !build.status.success() && diagnostic.contains(&format!("error[{code}]")),
+                "expected {code} for {body}: {diagnostic}"
+            );
         } else {
             assert!(build.status.success(), "{diagnostic}");
             assert!(Command::new(dir.join(format!("client{}", std::env::consts::EXE_SUFFIX))).status().unwrap().success());

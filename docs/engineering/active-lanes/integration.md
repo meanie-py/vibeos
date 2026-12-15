@@ -67,6 +67,10 @@ Owed when the fleet returns (each sits in its lane's doc; listed here so none is
   grade; mshtml/avifil32 c_oracle (no Rust-vs-C grade yet).
 
 Integrator notes from this drain:
+- `land --direct` skips its gate only for a stamp minted in this worktree. A lane that
+  merged master before sending produces the integrator's exact merge tree, and its own
+  (possibly warm, non-default-config) gate stamp used to skip the integrator's cold gate:
+  kernel-unicode-pilot landed that way in 389, and 388's gate covered it after the fact.
 - `unsafe_surface_counts.txt` admits a new crate at its first count, but a recorded crate
   that grows fails `check`. A lane whose counts predate other landings will bounce. When
   the growth came from earlier landings, not from the lane, refresh those rows in the
