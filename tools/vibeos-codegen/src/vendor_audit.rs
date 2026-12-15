@@ -18,6 +18,7 @@ const SRC: &[&str] = &[".c", ".cpp", ".cxx", ".cc", ".h", ".hpp", ".hxx"];
 const SUSPECT_SKIP: &[&str] = &[
     ".git",
     ".claude",
+    ".cache",
     "build-i386",
     "build-amd64",
     "build-arm64",
@@ -1067,16 +1068,9 @@ pub fn inventory(
             // of directory links (recorded, but never descended).
             if kind.is_dir() || (kind.is_symlink() && entry.path().is_dir()) {
                 out.directories.insert(name.clone());
-                if !kind.is_symlink()
-                    && ![
-                        ".git",
-                        ".claude",
-                        "build-i386",
-                        "build-amd64",
-                        "build-arm64",
-                    ]
-                    .contains(&name.as_str())
-                {
+                // Root-relative exclusions only. Concurrent tooling creates
+                // and removes scratch trees in .cache during this walk.
+                if !kind.is_symlink() && !skip_suspect(&name) {
                     dirs.push(path);
                 }
             } else {
@@ -1130,6 +1124,37 @@ mod tests {
     }
     fn base_registry() -> Value {
         serde_json::json!({"trees":[{"path":"vendor/a","name":"A","reason":"fixture","license":"MIT","license_note":"none","translate":"keep"}],"ours":[],"containers":[]})
+    }
+
+    #[test]
+    fn inventory_skips_only_the_checkout_cache_and_keeps_named_inputs() {
+        let temp = crate::resources::TempDir::new().unwrap();
+        let root = temp.path();
+        for name in [
+            ".cache/suite-discovery-example/generated.c",
+            ".cache/NOTICE",
+            "vendor/.cache/source.c",
+            ".cache-other/source.c",
+        ] {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, name).unwrap();
+        }
+        let registry = serde_json::json!({"license_file":".cache/NOTICE"});
+        let snapshot = inventory(root, &registry, &|name| {
+            fs::read_to_string(root.join(name)).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(!snapshot
+            .directories
+            .contains(".cache/suite-discovery-example"));
+        for name in [
+            ".cache/NOTICE",
+            "vendor/.cache/source.c",
+            ".cache-other/source.c",
+        ] {
+            assert_eq!(snapshot.file(name), Some(name));
+        }
     }
 
     #[test]
