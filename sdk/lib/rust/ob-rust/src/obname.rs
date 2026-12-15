@@ -842,6 +842,10 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                         }
                     };
                     if !start.absolute() {
+                        // Differs from obname.c on purpose: the C reads
+                        // Buffer[0] of an empty replacement (past the count,
+                        // or through NULL). An empty reparse names nothing,
+                        // so fail it here instead of walking zero components.
                         if start == Start::Empty || root_directory == ObpRootDirectoryObject {
                             object = core::ptr::null_mut();
                             status = STATUS_OBJECT_NAME_NOT_FOUND;
