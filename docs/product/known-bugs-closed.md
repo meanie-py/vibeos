@@ -2,6 +2,23 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **test_cached_binary_findings_equal_uncached races the gate's own rebuild of
+  `build-amd64/ntoskrnl.exe` (FIXED 2026-12-15 by the integrator, batch 395; found
+  2026-12-15 in batch 391, hit again in 394; owner was lint-rs).** `tools/test_lint_findings_cache.py` runs scan_ud2 on the live `build-amd64`
+  binary twice, cached then uncached, and asserts equal output. Inside `gate`, the tooling stage
+  runs concurrently with the builds, so the two scans can see different `ntoskrnl.exe`s
+  ("cached findings differ from uncached": the ud2 offsets moved). Run:
+  `/tmp/vibeos-cli/20261215-124439-KSKldB-gate-i386+amd64+arm64` (all boots and conformance
+  green; the re-run is the verdict). Fix: scan a snapshot copy taken once, or a committed
+  fixture binary, never a build dir another stage may rewrite.
+  Fixed in the test, not the rules: it now brackets the two cached passes with a second
+  uncached pass. If the uncached passes disagree, the inputs moved mid-test and nothing was
+  compared, so it retries (3 attempts) and then skips with a message naming the moved rules.
+  Only a cached result that differs from a stable uncached one fails. A snapshot would need
+  the whole build dir plus `sdk/lib/rust/target` (the rules read both), and nothing shows the
+  rules racing in a real gate: the gate's lint stages run after its builds; only
+  check-tooling's pytest overlaps them. The retry, skip and fail branches were checked
+  against faked scanner output.
 - **SHGetKnownFolderPath: every Vista-only FOLDERID is ERROR_FILE_NOT_FOUND (FIXED 2026-12-12,
   msvcrt-homebrew, 99cd24e0b3b, landed in batch 355 / master 1f45c0f6341; found 2026-12-10).**
   `FOLDERID_Downloads`, SavedGames, Links, Contacts, SavedSearches, LocalAppDataLow, Public, PublicDownloads and UserProfiles all return 80070002
