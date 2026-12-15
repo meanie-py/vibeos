@@ -151,24 +151,24 @@ pub unsafe extern "system" fn UnionRect(
         return 0;
     }
 
-    if IsRectEmpty(lprcSrc1) != 0 {
+    // Either input may also be the destination. Finish reading both before publishing.
+    let result = if IsRectEmpty(lprcSrc1) != 0 {
         if IsRectEmpty(lprcSrc2) != 0 {
             SetRectEmpty(lprcDst);
             return 0;
-        } else {
-            *lprcDst = *lprcSrc2;
         }
+        *lprcSrc2
+    } else if IsRectEmpty(lprcSrc2) != 0 {
+        *lprcSrc1
     } else {
-        if IsRectEmpty(lprcSrc2) != 0 {
-            *lprcDst = *lprcSrc1;
-        } else {
-            (*lprcDst).left = core::cmp::min((*lprcSrc1).left, (*lprcSrc2).left);
-            (*lprcDst).top = core::cmp::min((*lprcSrc1).top, (*lprcSrc2).top);
-            (*lprcDst).right = core::cmp::max((*lprcSrc1).right, (*lprcSrc2).right);
-            (*lprcDst).bottom = core::cmp::max((*lprcSrc1).bottom, (*lprcSrc2).bottom);
+        RECT {
+            left: core::cmp::min((*lprcSrc1).left, (*lprcSrc2).left),
+            top: core::cmp::min((*lprcSrc1).top, (*lprcSrc2).top),
+            right: core::cmp::max((*lprcSrc1).right, (*lprcSrc2).right),
+            bottom: core::cmp::max((*lprcSrc1).bottom, (*lprcSrc2).bottom),
         }
-    }
-
+    };
+    unsafe { lprcDst.write(result) };
     1
 }
 

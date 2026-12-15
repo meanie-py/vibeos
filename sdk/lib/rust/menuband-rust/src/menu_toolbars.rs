@@ -762,11 +762,8 @@ unsafe fn CMenuToolbarBase_GetWindow(this: *mut CMenuToolbarBase, phwnd: *mut HW
     if phwnd.is_null() {
         return E_FAIL;
     }
-    if !(*this).m_pager_hwnd.is_null() {
-        *phwnd = (*this).m_pager_hwnd;
-    } else {
-        *phwnd = (*this).m_hWnd;
-    }
+    let window_handle: HWND = if !(*this).m_pager_hwnd.is_null() { (*this).m_pager_hwnd } else { (*this).m_hWnd };
+    unsafe { phwnd.write(window_handle) };
     S_OK
 }
 

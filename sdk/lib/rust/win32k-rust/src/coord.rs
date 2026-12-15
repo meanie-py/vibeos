@@ -1835,7 +1835,6 @@ pub unsafe extern "system" fn GreGetDCPoint(
     iPoint: UINT,
     Point: PPOINTL,
 ) -> BOOL {
-    let mut Ret: BOOL = 1;
     let pdc: *mut DC;
     let mut Size: SIZE = core::mem::zeroed();
     let pszlViewportExt: PSIZEL;
@@ -1851,38 +1850,31 @@ pub unsafe extern "system" fn GreGetDCPoint(
         return 0;
     }
 
-    match iPoint {
+    let result = match iPoint {
         GdiGetViewPortExt => {
             pszlViewportExt = DC_pszlViewportExt(pdc);
-            (*Point).x = (*pszlViewportExt).cx;
-            (*Point).y = (*pszlViewportExt).cy;
+            POINTL { x: (*pszlViewportExt).cx, y: (*pszlViewportExt).cy }
         }
         GdiGetWindowExt => {
-            (*Point).x = (*(*pdc).pdcattr).szlWindowExt.cx;
-            (*Point).y = (*(*pdc).pdcattr).szlWindowExt.cy;
+            let extent = (*(*pdc).pdcattr).szlWindowExt;
+            POINTL { x: extent.cx, y: extent.cy }
         }
-        GdiGetViewPortOrg => {
-            *Point = (*(*pdc).pdcattr).ptlViewportOrg;
-        }
-        GdiGetWindowOrg => {
-            *Point = (*(*pdc).pdcattr).ptlWindowOrg;
-        }
-        GdiGetDCOrg => {
-            *Point = (*pdc).ptlDCOrig;
-        }
+        GdiGetViewPortOrg => (*(*pdc).pdcattr).ptlViewportOrg,
+        GdiGetWindowOrg => (*(*pdc).pdcattr).ptlWindowOrg,
+        GdiGetDCOrg => (*pdc).ptlDCOrig,
         GdiGetAspectRatioFilter => {
             DC_vGetAspectRatioFilter(pdc, &mut Size);
-            (*Point).x = Size.cx;
-            (*Point).y = Size.cy;
+            POINTL { x: Size.cx, y: Size.cy }
         }
         _ => {
             EngSetLastError(ERROR_INVALID_PARAMETER);
-            Ret = 0;
+            DC_UnlockDc(pdc);
+            return 0;
         }
-    }
-
+    };
+    unsafe { Point.write(result) };
     DC_UnlockDc(pdc);
-    Ret
+    1
 }
 #[no_mangle]
 pub unsafe extern "system" fn GreSetDCOrg(
