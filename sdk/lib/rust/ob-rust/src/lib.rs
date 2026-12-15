@@ -19,6 +19,7 @@ pub mod obdir;
 pub mod obhandle;
 pub mod obinit;
 pub mod oblife;
+mod type_name;
 pub mod oblink;
 pub mod obname;
 pub mod obref;
