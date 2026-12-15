@@ -514,11 +514,12 @@ pub unsafe extern "C" fn InfpGetData(
     if !Key.is_null() {
         *Key = (*CacheLine).Key;
     }
-    if (*CacheLine).FirstField.is_null() {
-        *Data = core::ptr::null_mut();
+    let field_data: PWCHAR = if (*CacheLine).FirstField.is_null() {
+        core::ptr::null_mut()
     } else {
-        *Data = core::ptr::addr_of_mut!((*(*CacheLine).FirstField).Data) as PWCHAR;
-    }
+        core::ptr::addr_of_mut!((*(*CacheLine).FirstField).Data) as PWCHAR
+    };
+    unsafe { Data.write(field_data) };
     INF_STATUS_SUCCESS
 }
 
