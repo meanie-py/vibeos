@@ -418,7 +418,8 @@ pub unsafe extern "system" fn ObpParseSymbolicLink(
     } else {
         let tail = (*SymlinkObject).LinkTargetRemaining;
         if tail.Length == 0 {
-            *NextObject = next;
+            // SAFETY: the caller provides a writable parse result slot.
+            unsafe { NextObject.write_volatile(next) };
             return STATUS_REPARSE_OBJECT;
         }
         tail
@@ -448,17 +449,17 @@ pub unsafe extern "system" fn ObpParseSymbolicLink(
     };
 
     // SAFETY: lookup grants exclusive writes to the captured path. The
-    // checked layout fits including the terminator. Move the suffix before
-    // writing the target because the in-place ranges can overlap.
+    // checked layout fits including the terminator. Both reparse variants
+    // move the suffix before writing the target, allowing in-place overlap.
     unsafe {
         if replace && plan.prefix != 0 {
-            core::ptr::copy_nonoverlapping(full.Buffer, buffer, plan.prefix);
+            core::ptr::copy(full.Buffer, buffer, plan.prefix);
         }
         if suffix != 0 {
             core::ptr::copy(full.Buffer.add(offset), buffer.add(plan.prefix + plan.insert), suffix);
         }
         if plan.insert != 0 {
-            core::ptr::copy_nonoverlapping(target.Buffer, buffer.add(plan.prefix), plan.insert);
+            core::ptr::copy(target.Buffer, buffer.add(plan.prefix), plan.insert);
         }
         buffer.add(plan.total).write(0);
     }
@@ -478,7 +479,8 @@ pub unsafe extern "system" fn ObpParseSymbolicLink(
     (*RemainingName).Buffer = buffer.wrapping_add(plan.prefix);
     (*RemainingName).Length = length - prefix_bytes;
     (*RemainingName).MaximumLength = capacity - prefix_bytes;
-    *NextObject = next;
+    // SAFETY: the caller provides a writable parse result slot.
+    unsafe { NextObject.write_volatile(next) };
     STATUS_REPARSE_OBJECT
 }
 

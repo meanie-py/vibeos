@@ -416,7 +416,6 @@ pub unsafe extern "system" fn ObpLookupObjectName(
     let mut object_header: POBJECT_HEADER;
     let mut remaining_name: ntkrnl_sys::ddk::UNICODE_STRING;
     let mut directory: POBJECT_DIRECTORY = core::ptr::null_mut();
-    let mut parent_directory: POBJECT_DIRECTORY = core::ptr::null_mut();
     let mut root_directory: POBJECT_DIRECTORY = core::ptr::null_mut();
     let mut referenced_directory: POBJECT_DIRECTORY = core::ptr::null_mut();
     let mut referenced_parent_directory: POBJECT_DIRECTORY = core::ptr::null_mut();
@@ -452,7 +451,7 @@ pub unsafe extern "system" fn ObpLookupObjectName(
     }
 
     access_check_mode = if attrs & OBJ_FORCE_ACCESS_CHECK != 0 {
-        1i8
+        UserMode
     } else {
         AccessMode
     };
@@ -617,11 +616,10 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 directory = (*device_map).DosDevicesDirectory;
                 if start == Start::DosRoot {
                     status = ObReferenceObjectByPointer(directory as PVOID, 0, ObjectType, AccessMode);
-                    if status >= 0 {
-                        *FoundObject = directory as PVOID;
-                    }
-                    ObfDereferenceDeviceMap(device_map);
-                    return status;
+                    object = if status >= 0 { directory as PVOID } else { core::ptr::null_mut() };
+                    // The common exit releases the map and any directories
+                    // held across a reparse before publishing the result.
+                    break;
                 }
                 let bytes = core::mem::size_of_val(&dos_name::DOS_PREFIX) as u16;
                 remaining_name.Length -= bytes;
@@ -659,13 +657,16 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 directory = root_directory;
             }
 
-            if access_check_mode != 0 && (*AccessState).Flags & TOKEN_HAS_TRAVERSE_PRIVILEGE == 0 {
+            if access_check_mode != KernelMode && (*AccessState).Flags & TOKEN_HAS_TRAVERSE_PRIVILEGE == 0 {
                 ObReferenceObject(directory as PVOID);
                 referenced_directory = directory;
 
-                if !parent_directory.is_null() {
+                // Use the held reference itself. A relative reparse drops
+                // that hold before the callout and starts a new walk under
+                // the handle, with no parent from the previous path.
+                if !referenced_parent_directory.is_null() {
                     if ObpCheckTraverseAccess(
-                        parent_directory as PVOID,
+                        referenced_parent_directory as PVOID,
                         1,
                         AccessState,
                         0,
@@ -857,7 +858,6 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                     ObDereferenceObject(root_directory as PVOID);
                     RootHandle = core::ptr::null_mut();
                 }
-                parent_directory = core::ptr::null_mut();
                 root_directory = ObpRootDirectoryObject;
                 if status == STATUS_REPARSE {
                     reparse = true;
@@ -873,7 +873,7 @@ pub unsafe extern "system" fn ObpLookupObjectName(
 
             if remaining_name.Length == 0 {
                 if InsertObject.is_null() {
-                    if access_check_mode != 0 && (*AccessState).Flags & TOKEN_HAS_TRAVERSE_PRIVILEGE == 0 {
+                    if access_check_mode != KernelMode && (*AccessState).Flags & TOKEN_HAS_TRAVERSE_PRIVILEGE == 0 {
                         // A direct reparse can return an object without a
                         // containing directory. Do not check a null object
                         // or silently grant the required traverse access.
@@ -902,7 +902,6 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                     }
 
                     referenced_parent_directory = referenced_directory;
-                    parent_directory = directory;
                     directory = object as POBJECT_DIRECTORY;
                     referenced_directory = core::ptr::null_mut();
                 } else {

@@ -94,7 +94,10 @@ the replacement and restart from its descriptor, including for relative
 paths under a handle. STATUS_REPARSE_OBJECT instead resumes on the returned
 object without consuming another component. Both transitions consume the
 same 30-attempt budget in the main loop. Switching from a referenced root
-to the global root releases the handle's reference once.
+to the global root releases the handle's reference once. Traverse checks
+use the held parent reference directly. A relative reparse under a handle
+has also dropped that reference before the callout, so the new walk must
+never check a parent from the previous path.
 
 `ObpParseSymbolicLink` validates the suffix against the full path before
 moving bytes. A direct object reparse preserves the resolved prefix. A
