@@ -765,6 +765,23 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   3600 s, `/tmp/vibeos-cli/20261213-222121-KdVNfD-gate-i386+amd64+arm64`), lint-rs's amd64
   `--lockdep` build (twice, ninja 390/430), and smp-bringup's cold i386 build (3 h). Budgets
   should measure running time, not waiting time, or scale with the broker queue.
+- **test_cached_binary_findings_equal_uncached races the gate's own rebuild of
+  `build-amd64/ntoskrnl.exe` (OPEN, found 2026-12-15 by the integrator, batch 391; owner
+  lint-rs).** `tools/test_lint_findings_cache.py` runs scan_ud2 on the live `build-amd64`
+  binary twice, cached then uncached, and asserts equal output. Inside `gate`, the tooling stage
+  runs concurrently with the builds, so the two scans can see different `ntoskrnl.exe`s
+  ("cached findings differ from uncached": the ud2 offsets moved). Run:
+  `/tmp/vibeos-cli/20261215-124439-KSKldB-gate-i386+amd64+arm64` (all boots and conformance
+  green; the re-run is the verdict). Fix: scan a snapshot copy taken once, or a committed
+  fixture binary, never a build dir another stage may rewrite.
+- **Codegen pytest cases hit the 300 s pytest-timeout under concurrent host load (OPEN, found
+  2026-12-15 by the integrator, batch 392; owner lint-rs).** Seven unrelated cases
+  (test_resource_codegen, test_binding_codegen, test_module_codegen, test_gen_suites,
+  test_gen_ctype_tables, test_compiler_codegen, …) timed out together in a 46-minute gate while
+  a lane's full build ran alongside: `/tmp/vibeos-cli/20261215-130531-9UL42O-gate-i386+amd64+arm64`.
+  Same family as the stage-budget entry above: a wall-clock budget that counts waiting for CPU
+  as the test's own time. Fix: budget under the broker (or scale with its queue), or make the
+  slow cases cheaper; a flat 300 s is not a property of the code under test.
 - **pyright sometimes can't resolve rustconv's sibling imports under load (OPEN, unproven
   cause, seen twice 2026-12-13/14 by conformance).** `cpp_cohort`'s `from host_provenance
   import` / `from macro_contract import` give 5 errors in check-tooling
