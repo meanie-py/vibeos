@@ -928,11 +928,7 @@ pub unsafe extern "system" fn ObCreateObjectType(
 
     // The caller supplies a stable kernel descriptor and backing store
     // through lookup and copy. Keep the shared borrow inside this callback.
-    let parts = kernel_safety::UnicodeParts {
-        buffer: (*TypeName).Buffer,
-        length: (*TypeName).Length,
-        maximum_length: (*TypeName).MaximumLength,
-    };
+    let parts = crate::unicode_parts(*TypeName);
     // SAFETY: the trusted type initializer owns the readable name for this
     // call. The callback only inspects it and makes no external calls.
     let name = match unsafe {

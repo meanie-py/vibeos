@@ -14,6 +14,7 @@
 pub use dbgprint_rust::dbg_print;
 
 pub mod devicemap;
+mod dos_name;
 pub mod inherit_list;
 pub mod obdir;
 pub mod obhandle;
@@ -27,3 +28,14 @@ pub mod obsdcach;
 pub mod obsecure;
 pub mod obwait;
 pub mod inlines;
+
+/// Snapshot the ABI fields without borrowing the buffer or granting access.
+/// Each caller must still justify its own unsafe `with_units` call.
+#[inline]
+fn unicode_parts(name: ntkrnl_sys::ddk::UNICODE_STRING) -> kernel_safety::UnicodeParts {
+    kernel_safety::UnicodeParts {
+        buffer: name.Buffer,
+        length: name.Length,
+        maximum_length: name.MaximumLength,
+    }
+}
