@@ -228,7 +228,7 @@ unsafe extern "C" fn enumerate_processes() -> BOOL {
         return (FALSE) as BOOL;
     }
     (*process_list.offset(0 as isize)).p.dwSize =
-        core::mem::size_of_val(&(*process_list.offset(0 as isize)).p) as DWORD;
+        core::mem::size_of::<tagPROCESSENTRY32W>() as DWORD;
     if Process32FirstW(
         snapshot,
         &raw mut (*process_list.offset(0 as isize)).p,
@@ -255,7 +255,7 @@ unsafe extern "C" fn enumerate_processes() -> BOOL {
             process_list = realloc_list as *mut C2RustUnnamed_11;
         }
         (*process_list.offset(process_count as isize)).p.dwSize =
-            core::mem::size_of_val(&(*process_list.offset(process_count as isize)).p) as DWORD;
+            core::mem::size_of::<tagPROCESSENTRY32W>() as DWORD;
         if !(Process32NextW(
             snapshot,
             &raw mut (*process_list.offset(process_count as isize)).p,

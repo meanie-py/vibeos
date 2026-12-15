@@ -161,8 +161,8 @@ unsafe extern "C" fn PrintUsage(Command: *const TCHAR) {
         DIRTY.as_ptr() as *const TCHAR,
         Command,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))
+        (core::mem::size_of::<[HandlerItem; 2]>()
+            / core::mem::size_of::<HandlerItem>())
             as core::ffi::c_int,
     );
 }
@@ -172,8 +172,8 @@ pub unsafe extern "C" fn DirtyMain(argc: ::core::ffi::c_int, argv: *mut *const T
         argc,
         argv,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))
+        (core::mem::size_of::<[HandlerItem; 2]>()
+            / core::mem::size_of::<HandlerItem>())
             as ::core::ffi::c_int,
         Some(PrintUsage),
     );

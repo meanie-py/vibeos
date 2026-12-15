@@ -80,8 +80,8 @@ unsafe extern "C" fn PrintUsage(Command: *const TCHAR) {
         HlWide.as_ptr() as *const TCHAR,
         Command,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))
+        (core::mem::size_of::<[HandlerItem; 1]>()
+            / core::mem::size_of::<HandlerItem>())
             as core::ffi::c_int,
     );
 }
@@ -91,10 +91,8 @@ pub unsafe extern "C" fn HardLinkMain(mut argc: ::core::ffi::c_int, mut argv: *m
         argc,
         argv,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            .wrapping_div(core::mem::size_of_val(
-                &(*core::ptr::addr_of!(HandlersList))[0],
-            ))) as ::core::ffi::c_int,
+        (core::mem::size_of::<[HandlerItem; 1]>()
+            .wrapping_div(core::mem::size_of::<HandlerItem>())) as ::core::ffi::c_int,
         Some(PrintUsage as unsafe extern "C" fn(*const TCHAR) -> ()),
     );
 }

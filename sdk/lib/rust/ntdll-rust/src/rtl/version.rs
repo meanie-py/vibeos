@@ -244,7 +244,7 @@ pub unsafe extern "system" fn RtlGetVersion(lpVersionInformation: PRTL_OSVERSION
     write_bytes(
         csd_dst as *mut u8,
         0,
-        size_of_val(&(*lpVersionInformation).szCSDVersion),
+        core::mem::size_of::<[WCHAR; 128]>(),
     );
 
     // If we have a CSD version string, initialized by Application Compatibility...

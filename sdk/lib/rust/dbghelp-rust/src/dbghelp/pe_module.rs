@@ -265,7 +265,7 @@ pub unsafe extern "C" fn pe_map_file(
                 memcpy(
                     &raw mut (*fmap).u.pe.ntheader as *mut ::core::ffi::c_void,
                     nthdr as *const ::core::ffi::c_void,
-                    ::core::mem::size_of_val(&(*fmap).u.pe.ntheader),
+                    ::core::mem::size_of::<IMAGE_NT_HEADERS>(),
                 );
                 match (*nthdr).OptionalHeader.Magic as ::core::ffi::c_int {
                     0x10b => {

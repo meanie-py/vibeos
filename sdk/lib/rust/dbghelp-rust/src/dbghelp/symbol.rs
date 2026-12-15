@@ -1557,8 +1557,7 @@ unsafe extern "C" fn symt_enum_locals(pcs: *mut process, mask: *const WCHAR, se:
     let mut pc: DWORD_PTR = (*pcs).ctx_frame.InstructionOffset as DWORD_PTR;
 
     (*(*se).sym_info).SizeOfStruct = core::mem::size_of::<SYMBOL_INFO>() as ULONG;
-    (*(*se).sym_info).MaxNameLen = (core::mem::size_of_val(&(*se).buffer) as usize)
-        .wrapping_sub(core::mem::size_of::<SYMBOL_INFO>() as usize) as ULONG;
+    (*(*se).sym_info).MaxNameLen = MAX_SYM_NAME;
 
     pair.pcs = pcs;
     pair.requested = module_find_by_addr(pair.pcs, pc as DWORD64, DMT_UNKNOWN);

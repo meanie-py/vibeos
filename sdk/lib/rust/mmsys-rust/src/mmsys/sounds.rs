@@ -509,7 +509,7 @@ pub unsafe extern "C" fn EnumerateSoundProfiles(pGlobalData: PGLOBAL_DATA, hwndD
     let mut cbDefault: DWORD = 0;
     let mut szName: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
 
-    cbDefault = core::mem::size_of_val(&(*pGlobalData).szDefault) as DWORD;
+    cbDefault = core::mem::size_of::<[u16; 260]>() as DWORD;
     if RegQueryValueExW(
         hKey,
         core::ptr::null(),

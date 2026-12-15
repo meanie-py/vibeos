@@ -608,7 +608,7 @@ unsafe extern "C" fn do_regexp_match_next(ctx: *mut script_ctx_t, regexp: *mut R
             memset(
                 (*ctx).match_parens.as_mut_ptr().add(n as usize) as *mut core::ffi::c_void,
                 0,
-                core::mem::size_of_val(&(*ctx).match_parens)
+                core::mem::size_of::<[match_result_t; 9]>()
                     - (n as usize) * core::mem::size_of::<match_result_t>(),
             );
         }

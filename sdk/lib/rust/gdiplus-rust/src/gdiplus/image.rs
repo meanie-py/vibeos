@@ -9185,9 +9185,7 @@ pub unsafe extern "system" fn GdipInitializePalette(
                 core::ptr::addr_of_mut!((*palette).Entries) as *mut ARGB as *mut core::ffi::c_void,
                 core::ptr::addr_of_mut!((*wic_palette).Entries) as *mut ARGB as *const core::ffi::c_void,
                 ((*wic_palette).Count as usize)
-                    .wrapping_mul(core::mem::size_of_val(
-                        &(*wic_palette).Entries[0 as usize],
-                    )),
+                    .wrapping_mul(core::mem::size_of::<u32>()),
             );
         } else {
             status = GenericError;

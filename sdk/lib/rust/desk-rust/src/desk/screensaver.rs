@@ -475,7 +475,7 @@ unsafe extern "C" fn AddScreenSaver(
         {
             hr = StringCbCopy(
                 ((*ScreenSaverItem).szDisplayName.as_mut_ptr() as *mut core::ffi::c_void).cast(),
-                core::mem::size_of_val(&(*ScreenSaverItem).szDisplayName),
+                core::mem::size_of::<[u16; 256]>(),
                 pszFileName,
             );
             if hr < 0 {
@@ -488,7 +488,7 @@ unsafe extern "C" fn AddScreenSaver(
     } else {
         hr = StringCbCopy(
             ((*ScreenSaverItem).szDisplayName.as_mut_ptr() as *mut core::ffi::c_void).cast(),
-            core::mem::size_of_val(&(*ScreenSaverItem).szDisplayName),
+            core::mem::size_of::<[u16; 256]>(),
             w!("Unknown"),
         );
         if hr < 0 {
@@ -498,7 +498,7 @@ unsafe extern "C" fn AddScreenSaver(
 
     hr = StringCbCopy(
         ((*ScreenSaverItem).szFilename.as_mut_ptr() as *mut core::ffi::c_void).cast(),
-        core::mem::size_of_val(&(*ScreenSaverItem).szFilename),
+        core::mem::size_of::<[TCHAR; MAX_PATH as usize]>(),
         pszFilePath,
     );
     if hr < 0 {

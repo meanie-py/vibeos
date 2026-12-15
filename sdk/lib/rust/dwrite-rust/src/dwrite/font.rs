@@ -1010,7 +1010,7 @@ unsafe extern "C" fn fontface_cache_clear(fontface: *mut dwrite_fontface) {
     memset(
         &raw mut (*fontface).cache as *mut core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*fontface).cache),
+        core::mem::size_of::<dwrite_fontface__bindgen_ty_1>(),
     );
 }
 

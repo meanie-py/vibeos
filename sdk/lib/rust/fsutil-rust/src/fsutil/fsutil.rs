@@ -95,8 +95,8 @@ unsafe extern "C" fn PrintUsage(Command: *const TCHAR) {
         (&[0x0020, 0x0000u16]).as_ptr() /* _T " " */,
         Command,
         core::ptr::addr_of!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))
+        (core::mem::size_of::<[HandlerItem; 4]>()
+            / core::mem::size_of::<HandlerItem>())
             as core::ffi::c_int,
     );
 }
@@ -107,8 +107,8 @@ pub unsafe extern "C" fn wmain(argc: i32, argv: *mut *const TCHAR) -> i32 {
         argc,
         argv,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))
+        (core::mem::size_of::<[HandlerItem; 4]>()
+            / core::mem::size_of::<HandlerItem>())
             as i32,
         Some(PrintUsage as unsafe extern "C" fn(*const TCHAR) -> ()),
     );

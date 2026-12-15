@@ -1826,7 +1826,7 @@ unsafe extern "C" fn APPINFO_QueryOption(
                             ::core::ptr::addr_of_mut!((*optionW).Value)
                                 as *mut ::core::ffi::c_void,
                             0 as ::core::ffi::c_int,
-                            ::core::mem::size_of_val(&(*optionW).Value) as size_t,
+                            ::core::mem::size_of::<_INTERNET_PER_CONN_OPTIONW__bindgen_ty_1>() as size_t,
                         );
                     }
                     _ => {
@@ -3973,7 +3973,7 @@ unsafe extern "C" fn query_global_option(mut option: DWORD, mut buffer: *mut ::c
                     }
                     INTERNET_PER_CONN_AUTOCONFIG_SECONDARY_URL | INTERNET_PER_CONN_AUTOCONFIG_RELOAD_DELAY_MINS | INTERNET_PER_CONN_AUTOCONFIG_LAST_DETECT_TIME => {
                         FIXME!("Unhandled dwOption %ld\n", (*optionW).dwOption);
-                        memset(&raw mut (*optionW).Value as *mut ::core::ffi::c_void, 0 as ::core::ffi::c_int, core::mem::size_of_val(&(*optionW).Value) as usize);
+                        memset(&raw mut (*optionW).Value as *mut ::core::ffi::c_void, 0 as ::core::ffi::c_int, core::mem::size_of::<_INTERNET_PER_CONN_OPTIONW__bindgen_ty_1>() as usize);
                     }
                     INTERNET_PER_CONN_FLAGS_UI => {
                         WARN!("Unhandled dwOption %d\n", (*optionW).dwOption);

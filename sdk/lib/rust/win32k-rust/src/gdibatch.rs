@@ -844,7 +844,7 @@ unsafe fn flush_guest_batch() {
     let batch = core::ptr::addr_of_mut!((*teb32).GdiTebBatch);
     let count = (*teb32).GdiBatchCount;
     let buf = (*batch).Buffer.as_ptr() as *const u8;
-    let buf_len = core::mem::size_of_val(&(*batch).Buffer);
+    let buf_len = core::mem::size_of::<[u32; 310]>();
 
     if count > 0 && count <= (GDIBATCHBUFSIZE / 4) {
         let hDC = guest_handle((*batch).HDC) as HDC;

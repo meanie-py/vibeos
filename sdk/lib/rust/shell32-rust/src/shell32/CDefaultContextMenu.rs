@@ -1333,7 +1333,7 @@ pub unsafe fn CDefaultContextMenu_AddStaticEntriesForKey_body(this: *mut CDefaul
     }
 
     if (*this).m_DefVerbs[0] == 0 {
-        let mut cb: DWORD = core::mem::size_of_val(&(*this).m_DefVerbs) as DWORD;
+        let mut cb: DWORD = core::mem::size_of::<[u16; 260]>() as DWORD;
         RegGetValueW(hShellKey, core::ptr::null(), core::ptr::null(), RRF_RT_REG_SZ, core::ptr::null_mut(), (*this).m_DefVerbs.as_mut_ptr() as *mut _, &mut cb);
     }
 

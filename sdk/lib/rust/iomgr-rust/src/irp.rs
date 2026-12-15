@@ -543,7 +543,7 @@ unsafe fn IopWriteUserIosb(Irp: PIRP) {
         let _ = ntkrnl_sys::probe::safe_copy_raw(
             (*Irp).UserIosb as *mut core::ffi::c_void,
             addr_of!((*Irp).IoStatus) as *const core::ffi::c_void,
-            core::mem::size_of_val(&(*Irp).IoStatus),
+            core::mem::size_of::<ntkrnl_sys::ddk::_IO_STATUS_BLOCK>(),
         );
     }
 }

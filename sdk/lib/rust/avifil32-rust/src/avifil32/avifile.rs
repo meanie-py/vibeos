@@ -319,7 +319,7 @@ unsafe extern "system" fn IAVIFile_fnDeleteStream(iface: *mut IAVIFile, fccType:
                 core::ptr::addr_of_mut!((*This).ppStreams[nStream as usize]) as *mut core::ffi::c_void,
                 core::ptr::addr_of_mut!((*This).ppStreams[(nStream + 1 as ULONG) as usize]) as *const core::ffi::c_void,
                 (((*This).fInfo.dwStreams as ULONG).wrapping_sub(nStream) as usize)
-                    .wrapping_mul(core::mem::size_of_val(&(*This).ppStreams[0 as usize])),
+                    .wrapping_mul(core::mem::size_of::<*mut IAVIStreamImpl>()),
             );
         }
         (*This).ppStreams[(*This).fInfo.dwStreams as usize] = core::ptr::null_mut::<IAVIStreamImpl>();
@@ -1521,7 +1521,7 @@ unsafe extern "C" fn AVIFILE_LoadFile(This: *mut IAVIFileImpl) -> HRESULT {
     memset(
         (*This).ppStreams.as_mut_ptr() as *mut core::ffi::c_void,
         0 as core::ffi::c_int,
-        core::mem::size_of_val(&(*This).ppStreams),
+        core::mem::size_of::<[*mut IAVIStreamImpl; MAX_AVISTREAMS as usize]>(),
     );
 
     ckRIFF.fccType = formtypeAVI as FOURCC;
@@ -1827,7 +1827,7 @@ unsafe extern "C" fn AVIFILE_LoadFile(This: *mut IAVIFileImpl) -> HRESULT {
                         memset(
                             (*pStream).sInfo.szName.as_mut_ptr() as *mut core::ffi::c_void,
                             0 as core::ffi::c_int,
-                            core::mem::size_of_val(&(*pStream).sInfo.szName),
+                            core::mem::size_of::<[u16; 64]>(),
                         );
 
                         wsprintfW(

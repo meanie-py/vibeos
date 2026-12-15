@@ -528,12 +528,12 @@ pub unsafe extern "C" fn CabinetOpen(CabinetContext: PCABINET_CONTEXT) -> ULONG 
     if (*(*CabinetContext).PCABHeader).Flags & CAB_FLAG_HASPREV != 0 {
         wcscpy((*CabinetContext).CabinetPrev.as_mut_ptr(), (*CabinetContext).CabinetName.as_mut_ptr());
         RemoveFileName((*CabinetContext).CabinetPrev.as_mut_ptr());
-        CabinetNormalizePath((*CabinetContext).CabinetPrev.as_mut_ptr(), (core::mem::size_of_val(&(*CabinetContext).CabinetPrev)) as _);
+        CabinetNormalizePath((*CabinetContext).CabinetPrev.as_mut_ptr(), (core::mem::size_of::<[WCHAR; 256]>()) as _);
         RtlInitAnsiString(&mut astring, Buffer as *const i8);
 
         StringLength = (wcslen((*CabinetContext).CabinetPrev.as_mut_ptr()) as u16) * core::mem::size_of::<u16>() as u16;
         ustring.Buffer = (*CabinetContext).CabinetPrev.as_mut_ptr().add(StringLength as usize);
-        ustring.MaximumLength = (core::mem::size_of_val(&(*CabinetContext).CabinetPrev) - StringLength as usize) as u16;
+        ustring.MaximumLength = (core::mem::size_of::<[WCHAR; 256]>() - StringLength as usize) as u16;
         ustring.Length = 0;
         RtlAnsiStringToUnicodeString(&mut ustring, &mut astring, (FALSE) as BOOLEAN);
         Buffer = Buffer.add(astring.Length as usize + 1);
@@ -541,7 +541,7 @@ pub unsafe extern "C" fn CabinetOpen(CabinetContext: PCABINET_CONTEXT) -> ULONG 
         RtlInitAnsiString(&mut astring, Buffer as *const i8);
         ustring.Length = 0;
         ustring.Buffer = (*CabinetContext).DiskPrev.as_mut_ptr();
-        ustring.MaximumLength = core::mem::size_of_val(&(*CabinetContext).DiskPrev) as u16;
+        ustring.MaximumLength = core::mem::size_of::<[WCHAR; 256]>() as u16;
         RtlAnsiStringToUnicodeString(&mut ustring, &mut astring, (FALSE) as BOOLEAN);
         Buffer = Buffer.add(astring.Length as usize + 1);
     } else {
@@ -557,7 +557,7 @@ pub unsafe extern "C" fn CabinetOpen(CabinetContext: PCABINET_CONTEXT) -> ULONG 
 
         StringLength = (wcslen((*CabinetContext).CabinetNext.as_mut_ptr()) as u16) * core::mem::size_of::<u16>() as u16;
         ustring.Buffer = (*CabinetContext).CabinetNext.as_mut_ptr().add(StringLength as usize);
-        ustring.MaximumLength = (core::mem::size_of_val(&(*CabinetContext).CabinetNext) - StringLength as usize) as u16;
+        ustring.MaximumLength = (core::mem::size_of::<[WCHAR; 256]>() - StringLength as usize) as u16;
         ustring.Length = 0;
         RtlAnsiStringToUnicodeString(&mut ustring, &mut astring, (FALSE) as BOOLEAN);
         Buffer = Buffer.add(astring.Length as usize + 1);
@@ -565,7 +565,7 @@ pub unsafe extern "C" fn CabinetOpen(CabinetContext: PCABINET_CONTEXT) -> ULONG 
         RtlInitAnsiString(&mut astring, Buffer as *const i8);
         ustring.Length = 0;
         ustring.Buffer = (*CabinetContext).DiskNext.as_mut_ptr();
-        ustring.MaximumLength = core::mem::size_of_val(&(*CabinetContext).DiskNext) as u16;
+        ustring.MaximumLength = core::mem::size_of::<[WCHAR; 256]>() as u16;
         RtlAnsiStringToUnicodeString(&mut ustring, &mut astring, (FALSE) as BOOLEAN);
         Buffer = Buffer.add(astring.Length as usize + 1);
     } else {

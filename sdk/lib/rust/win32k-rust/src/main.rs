@@ -567,7 +567,7 @@ pub unsafe extern "system" fn InitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
 
     /* Initialize the CLIENTINFO */
     pci = (*pTeb).Win32ClientInfo.as_mut_ptr() as PCLIENTINFO;
-    RtlZeroMemory(pci as *mut core::ffi::c_void, core::mem::size_of_val(&*pci));
+    RtlZeroMemory(pci as *mut core::ffi::c_void, core::mem::size_of::<_CLIENTINFO>());
     (*pci).ppi = (*ptiCurrent).ppi;
     (*pci).fsHooks = (*ptiCurrent).fsHooks;
     (*pci).dwTIFlags = (*ptiCurrent).TIF_flags;

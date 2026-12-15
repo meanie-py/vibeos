@@ -580,13 +580,13 @@ pub unsafe extern "system" fn GuiInitFrontEnd(This: PFRONTEND, Console: PCONSRV_
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*GuiData).Selection) as *mut u8,
         0,
-        core::mem::size_of_val(&(*GuiData).Selection)
+        core::mem::size_of::<_CONSOLE_SELECTION_INFO>()
     );
     (*GuiData).Selection.dwFlags = CONSOLE_NO_SELECTION;
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*GuiData).dwSelectionCursor) as *mut u8,
         0,
-        core::mem::size_of_val(&(*GuiData).dwSelectionCursor)
+        core::mem::size_of::<_COORD>()
     );
     (*GuiData).LineSelection = 0;
 

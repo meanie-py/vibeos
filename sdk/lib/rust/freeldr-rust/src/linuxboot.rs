@@ -173,7 +173,7 @@ pub unsafe extern "C" fn LoadAndBootLinux(
         if !Description.is_null() && *Description != 0 {
             RtlStringCbPrintfA(
                 (*&raw mut LinuxBootDescription).as_mut_ptr(),
-                core::mem::size_of_val(&*&raw const LinuxBootDescription),
+                core::mem::size_of::<[i8; 80]>(),
                 b"Loading %s...\0".as_ptr() as *const i8,
                 Description,
             );

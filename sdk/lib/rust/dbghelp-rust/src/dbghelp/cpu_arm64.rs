@@ -337,7 +337,7 @@ unsafe extern "C" fn arm64_fetch_context_reg(
             || regno == CV_ARM64_X0 + 27
             || regno == CV_ARM64_X0 + 28
         {
-            *size = ::core::mem::size_of_val(&(*ctx).__bindgen_anon_1.X[0 as usize]) as ::core::ffi::c_uint;
+            *size = ::core::mem::size_of::<u64>() as ::core::ffi::c_uint;
             return (&raw mut (*ctx).__bindgen_anon_1.X as *mut DWORD64).offset(
                 regno.wrapping_sub(CV_ARM64_X0 as ::core::ffi::c_uint) as isize,
             ) as *mut DWORD64 as *mut ::core::ffi::c_void;

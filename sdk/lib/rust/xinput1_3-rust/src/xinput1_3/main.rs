@@ -1133,7 +1133,7 @@ unsafe extern "C" fn controller_destroy(controller: *mut xinput_controller, alre
         memset(
             core::ptr::addr_of_mut!((*controller).hid) as *mut core::ffi::c_void,
             0,
-            core::mem::size_of_val(&(*controller).hid),
+            core::mem::size_of::<xinput_controller_hid>(),
         );
     }
 }

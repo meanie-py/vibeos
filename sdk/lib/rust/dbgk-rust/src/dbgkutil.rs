@@ -255,7 +255,7 @@ pub unsafe extern "system" fn DbgkCreateThread(Thread: PETHREAD, StartAddress: P
             ];
             let src = NTDLL_NAME.as_ptr();
             let dst = (*teb).StaticUnicodeBuffer.as_mut_ptr();
-            let max_len = core::mem::size_of_val(&(*teb).StaticUnicodeBuffer) / core::mem::size_of::<u16>();
+            let max_len = core::mem::size_of::<[u16; 261]>() / core::mem::size_of::<u16>();
             let src_len = 10;
             let copy_len = if src_len < max_len { src_len } else { max_len };
             core::ptr::copy_nonoverlapping(src, dst, copy_len);

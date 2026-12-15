@@ -803,7 +803,7 @@ unsafe extern "C" fn PiPropInitLocale(Name: PPIP_PROP_NAME, Lcid: LCID) -> NTSTA
     RtlInitEmptyUnicodeString(
         (&raw mut (*Name).Locale).cast(),
         (*Name).LocaleBuffer.as_mut_ptr(),
-        core::mem::size_of_val(&(*Name).LocaleBuffer) as USHORT,
+        core::mem::size_of::<[u16; 85]>() as USHORT,
     );
 
     if (Lcid != LOCALE_NEUTRAL) && RtlLCIDToCultureName(Lcid, (&raw mut (*Name).Locale).cast()) == 0 {

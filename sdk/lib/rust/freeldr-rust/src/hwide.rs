@@ -1189,7 +1189,7 @@ unsafe fn AtapBuildReadPacketCommand(
 
     RtlZeroMemory(
         (*Request).u.Cdb.as_mut_ptr() as *mut core::ffi::c_void,
-        core::mem::size_of_val(&(*Request).u.Cdb)
+        core::mem::size_of::<[u8; 16]>()
     );
 
     if Lba > u32::MAX as u64
@@ -1606,7 +1606,7 @@ unsafe fn AtapAnalyzeIdentifyData(
     }
 
     i = 0;
-    while i < (core::mem::size_of_val(&(*Id).SerialNumber) / 2) as ULONG {
+    while i < (core::mem::size_of::<[u8; 20]>() / 2) as ULONG {
         ((*Id).SerialNumber.as_mut_ptr() as PUSHORT).add(i as usize).write(
             RtlUshortByteSwap(((*Id).SerialNumber.as_ptr() as PUSHORT).add(i as usize).read())
         );
@@ -1614,7 +1614,7 @@ unsafe fn AtapAnalyzeIdentifyData(
     }
 
     i = 0;
-    while i < (core::mem::size_of_val(&(*Id).FirmwareRevision) / 2) as ULONG {
+    while i < (core::mem::size_of::<[u8; 8]>() / 2) as ULONG {
         ((*Id).FirmwareRevision.as_mut_ptr() as PUSHORT).add(i as usize).write(
             RtlUshortByteSwap(((*Id).FirmwareRevision.as_ptr() as PUSHORT).add(i as usize).read())
         );
@@ -1622,7 +1622,7 @@ unsafe fn AtapAnalyzeIdentifyData(
     }
 
     i = 0;
-    while i < (core::mem::size_of_val(&(*Id).ModelNumber) / 2) as ULONG {
+    while i < (core::mem::size_of::<[u8; 40]>() / 2) as ULONG {
         ((*Id).ModelNumber.as_mut_ptr() as PUSHORT).add(i as usize).write(
             RtlUshortByteSwap(((*Id).ModelNumber.as_ptr() as PUSHORT).add(i as usize).read())
         );
@@ -1715,7 +1715,7 @@ unsafe fn AtaReadLogicalSectors(
 }
 
 unsafe fn AtaGetDevice(UnitNumber: UCHAR) -> PDEVICE_UNIT {
-    if (UnitNumber as usize) < (core::mem::size_of_val(&*&raw const AtapUnits) / core::mem::size_of::<ATA_UNIT>()) {
+    if (UnitNumber as usize) < (core::mem::size_of::<[PHW_DEVICE_UNIT; CHANNEL_MAX_CHANNELS * CHANNEL_MAX_DEVICES]>() / core::mem::size_of::<ATA_UNIT>()) {
         return core::ptr::addr_of_mut!(AtapUnits[UnitNumber as usize]) as PDEVICE_UNIT;
     }
     

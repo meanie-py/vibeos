@@ -576,7 +576,7 @@ pub unsafe extern "system" fn CheckUnattendedSetup(
             {
                 RtlStringCchCopyW(
                     (*pSetupData).InstallationDirectory.as_mut_ptr() as PWSTR,
-                    core::mem::size_of_val(&(*pSetupData).InstallationDirectory)
+                    core::mem::size_of::<[u16; 260]>()
                         / core::mem::size_of::<u16>(),
                     Value,
                 );

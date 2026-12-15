@@ -195,7 +195,7 @@ pub unsafe extern "system" fn FindFirstChangeNotificationW(
         core::ptr::null_mut(),
         &raw mut staticIoStatusBlock,
         (*(&raw mut staticchangebuff)).as_mut_ptr() as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*(&raw const staticchangebuff)) as u32,
+        core::mem::size_of::<[i8; 32]>() as u32,
         dwNotifyFilter,
         bWatchSubtree as u8,
     );

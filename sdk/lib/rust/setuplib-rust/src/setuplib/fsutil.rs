@@ -623,7 +623,7 @@ pub unsafe extern "system" fn FormatVolume(
 
     RtlStringCbCopyW(
         (*Volume).FileSystem.as_mut_ptr(),
-        core::mem::size_of_val(&(*Volume).FileSystem),
+        core::mem::size_of::<[u16; 261]>(),
         FileSystemName,
     );
     if Label.is_null() {
@@ -631,7 +631,7 @@ pub unsafe extern "system" fn FormatVolume(
     }
     RtlStringCbCopyW(
         (*Volume).VolumeLabel.as_mut_ptr(),
-        core::mem::size_of_val(&(*Volume).VolumeLabel),
+        core::mem::size_of::<[u16; 33]>(),
         Label,
     );
 

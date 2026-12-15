@@ -1097,14 +1097,14 @@ pub unsafe extern "C" fn ClasspDuidGetDriveLayout(
             RtlCopyMemory(
                 core::ptr::addr_of_mut!((*driveLayoutSignature).DeviceSpecific.MbrSignature) as *mut core::ffi::c_void,
                 core::ptr::addr_of!((*layoutEx).__bindgen_anon_1.Mbr.Signature) as *const core::ffi::c_void,
-                (core::mem::size_of_val(&(*layoutEx).__bindgen_anon_1.Mbr.Signature) as u32) as usize,
+                (core::mem::size_of::<u32>() as u32) as usize,
             );
         } else {
             (*driveLayoutSignature).Mbr = 0u8;
             RtlCopyMemory(
                 core::ptr::addr_of_mut!((*driveLayoutSignature).DeviceSpecific.GptDiskId) as *mut core::ffi::c_void,
                 core::ptr::addr_of!((*layoutEx).__bindgen_anon_1.Gpt.DiskId) as *const core::ffi::c_void,
-                (core::mem::size_of_val(&(*layoutEx).__bindgen_anon_1.Gpt.DiskId) as u32) as usize,
+                (core::mem::size_of::<ntkrnl_sys::ddk::_GUID>() as u32) as usize,
             );
         }
 

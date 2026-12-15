@@ -3011,7 +3011,7 @@ pub unsafe extern "C" fn wined3d_texture_gl_bind(texture_gl: *mut wined3d_textur
     memset(
         core::ptr::addr_of_mut!((*gl_tex).sampler_desc.border_color) as *mut core::ffi::c_void,
         0,
-        core::mem::size_of_val(&(*gl_tex).sampler_desc.border_color),
+        core::mem::size_of::<[f32; 4]>(),
     );
     (*gl_tex).sampler_desc.mag_filter = WINED3D_TEXF_LINEAR;
     (*gl_tex).sampler_desc.min_filter = WINED3D_TEXF_POINT;

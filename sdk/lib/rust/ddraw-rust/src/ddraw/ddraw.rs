@@ -1934,7 +1934,7 @@ unsafe extern "system" fn ddraw7_GetDisplayMode(iface: *mut IDirectDraw7, DDSD: 
     (*DDSD).dwWidth = mode.width as DWORD;
     (*DDSD).dwHeight = mode.height as DWORD;
     (*DDSD).__bindgen_anon_3.dwRefreshRate = mode.refresh_rate as DWORD;
-    (*DDSD).__bindgen_anon_5.ddpfPixelFormat.dwSize = core::mem::size_of_val(&(*DDSD).__bindgen_anon_5.ddpfPixelFormat) as DWORD;
+    (*DDSD).__bindgen_anon_5.ddpfPixelFormat.dwSize = core::mem::size_of::<_DDPIXELFORMAT>() as DWORD;
     ddrawformat_from_wined3dformat(&raw mut (*DDSD).__bindgen_anon_5.ddpfPixelFormat, mode.format_id);
     (*DDSD).__bindgen_anon_1.lPitch = (mode.width as u32).wrapping_mul((*DDSD).__bindgen_anon_5.ddpfPixelFormat.__bindgen_anon_1.dwRGBBitCount as u32).wrapping_div(8 as u32) as LONG;
 
@@ -2854,11 +2854,11 @@ unsafe extern "system" fn ddraw7_GetDeviceIdentifier(
     adapter_id.driver = core::ptr::addr_of_mut!((*DDDI).szDriver)
         as *mut ::core::ffi::c_char;
     adapter_id.driver_size =
-        core::mem::size_of_val(&(*DDDI).szDriver) as ::core::ffi::c_uint;
+        core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_uint;
     adapter_id.description = core::ptr::addr_of_mut!((*DDDI).szDescription)
         as *mut ::core::ffi::c_char;
     adapter_id.description_size =
-        core::mem::size_of_val(&(*DDDI).szDescription) as ::core::ffi::c_uint;
+        core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_uint;
     wined3d_mutex_lock();
     hr = wined3d_adapter_get_identifier(
         (*ddraw).wined3d_adapter,

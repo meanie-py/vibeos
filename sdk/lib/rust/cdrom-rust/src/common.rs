@@ -1330,7 +1330,7 @@ pub unsafe extern "C" fn DeviceFindFeaturePage(
         | (((*FeatureBuffer).DataLength[2] as u32) << 8)
         | ((*FeatureBuffer).DataLength[3] as u32))
         + (core::mem::offset_of!(GET_CONFIGURATION_HEADER, DataLength)
-            + core::mem::size_of_val(&(*FeatureBuffer).DataLength)) as u32;
+            + core::mem::size_of::<[u8; 4]>()) as u32;
 
     if (Length as usize) < (core::mem::size_of::<GET_CONFIGURATION_HEADER>() + core::mem::size_of::<FEATURE_HEADER>()) {
         return core::ptr::null_mut();

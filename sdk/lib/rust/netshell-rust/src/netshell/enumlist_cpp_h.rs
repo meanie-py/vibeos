@@ -81,7 +81,7 @@ pub unsafe extern "C" fn ILCreateNetConnectItem(pItem: *mut INetConnection) -> P
         memset(
             core::ptr::addr_of_mut!((*pnetid).Unknown) as *mut core::ffi::c_void,
             0,
-            core::mem::size_of_val(&*core::ptr::addr_of!((*pnetid).Unknown)),
+            core::mem::size_of::<[BYTE; 8]>(),
         );
         (*pnetid).clsidThisObject = (*pProperties).clsidThisObject;
         (*pnetid).guidId = (*pProperties).guidId;

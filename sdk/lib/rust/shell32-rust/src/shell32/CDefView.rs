@@ -3087,15 +3087,15 @@ pub unsafe fn CDefView_ctor_body(this: *mut CDefView) -> () {
 
     ZeroMemory(
         core::ptr::addr_of_mut!((*this).m_FolderSettings) as *mut _,
-        core::mem::size_of_val(&(*this).m_FolderSettings)
+        core::mem::size_of::<__WIDL_shobjidl_generated_name_00000027>()
     );
     ZeroMemory(
         core::ptr::addr_of_mut!((*this).m_ptLastMousePos) as *mut _,
-        core::mem::size_of_val(&(*this).m_ptLastMousePos)
+        core::mem::size_of::<POINT>()
     );
     ZeroMemory(
         core::ptr::addr_of_mut!((*this).m_Category) as *mut _,
-        core::mem::size_of_val(&(*this).m_Category)
+        core::mem::size_of::<CLSID>()
     );
 
     (*this).m_viewinfo_data.clrText = CLR_INVALID;
@@ -4229,7 +4229,7 @@ pub unsafe fn CDefView_FillList_body(this: *mut CDefView, IsRefreshCommand: BOOL
         (*this).m_viewinfo_data.hbmBack = core::ptr::null_mut();
     }
 
-    (*this).m_viewinfo_data.cbSize = core::mem::size_of_val(&(*this).m_viewinfo_data) as _;
+    (*this).m_viewinfo_data.cbSize = core::mem::size_of::<SFVM_CUSTOMVIEWINFO_DATA>() as _;
     CDefView__DoFolderViewCB_body(this, SFVM_GET_CUSTOMVIEWINFO,
         0,
         &mut (*this).m_viewinfo_data as *mut _ as LPARAM,

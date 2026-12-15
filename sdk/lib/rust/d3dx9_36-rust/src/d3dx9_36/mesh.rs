@@ -7632,31 +7632,31 @@ unsafe extern "C" fn generate_effects(
         MaterialEffect {
             param_name: b"Diffuse\0".as_ptr() as *const core::ffi::c_char,
             name_size: 8,
-            num_bytes: core::mem::size_of_val(&(*material_ptr).MatD3D.Diffuse) as DWORD,
+            num_bytes: core::mem::size_of::<_D3DCOLORVALUE>() as DWORD,
             value_offset: core::mem::offset_of!(D3DXMATERIAL, MatD3D.Diffuse) as DWORD,
         },
         MaterialEffect {
             param_name: b"Power\0".as_ptr() as *const core::ffi::c_char,
             name_size: 6,
-            num_bytes: core::mem::size_of_val(&(*material_ptr).MatD3D.Power) as DWORD,
+            num_bytes: core::mem::size_of::<f32>() as DWORD,
             value_offset: core::mem::offset_of!(D3DXMATERIAL, MatD3D.Power) as DWORD,
         },
         MaterialEffect {
             param_name: b"Specular\0".as_ptr() as *const core::ffi::c_char,
             name_size: 9,
-            num_bytes: core::mem::size_of_val(&(*material_ptr).MatD3D.Specular) as DWORD,
+            num_bytes: core::mem::size_of::<_D3DCOLORVALUE>() as DWORD,
             value_offset: core::mem::offset_of!(D3DXMATERIAL, MatD3D.Specular) as DWORD,
         },
         MaterialEffect {
             param_name: b"Emissive\0".as_ptr() as *const core::ffi::c_char,
             name_size: 9,
-            num_bytes: core::mem::size_of_val(&(*material_ptr).MatD3D.Emissive) as DWORD,
+            num_bytes: core::mem::size_of::<_D3DCOLORVALUE>() as DWORD,
             value_offset: core::mem::offset_of!(D3DXMATERIAL, MatD3D.Emissive) as DWORD,
         },
         MaterialEffect {
             param_name: b"Ambient\0".as_ptr() as *const core::ffi::c_char,
             name_size: 8,
-            num_bytes: core::mem::size_of_val(&(*material_ptr).MatD3D.Ambient) as DWORD,
+            num_bytes: core::mem::size_of::<_D3DCOLORVALUE>() as DWORD,
             value_offset: core::mem::offset_of!(D3DXMATERIAL, MatD3D.Ambient) as DWORD,
         },
     ];
@@ -11086,7 +11086,7 @@ unsafe extern "C" fn add_points(array: *mut outline, num: core::ffi::c_int) -> *
     if reserve(
         array as *mut dynamic_array,
         (*array).count + num,
-        core::mem::size_of_val(&*(*array).items.add(0)) as core::ffi::c_int,
+        core::mem::size_of::<point2d>() as core::ffi::c_int,
     ) == 0
     {
         return core::ptr::null_mut();
@@ -11101,7 +11101,7 @@ unsafe extern "C" fn add_outline(array: *mut outline_array) -> *mut outline {
     if reserve(
         array as *mut dynamic_array,
         (*array).count + 1,
-        core::mem::size_of_val(&*(*array).items.add(0 as usize)) as core::ffi::c_int,
+        core::mem::size_of::<outline>() as core::ffi::c_int,
     ) == 0
     {
         return core::ptr::null_mut();
@@ -11121,7 +11121,7 @@ unsafe extern "C" fn add_triangulation(array: *mut triangulation_array) -> *mut 
     if reserve(
         array as *mut dynamic_array,
         (*array).count + 1,
-        core::mem::size_of_val(&*(*array).items.add(0 as usize)) as core::ffi::c_int,
+        core::mem::size_of::<triangulation>() as core::ffi::c_int,
     ) == 0
     {
         return core::ptr::null_mut();
@@ -11783,7 +11783,7 @@ unsafe extern "C" fn triangulate(triangulations: *mut triangulation_array) -> HR
     qsort(
         (*glyph).ordered_vertices.items as *mut ::core::ffi::c_void,
         nb_vertices as usize,
-        ::core::mem::size_of_val(&*(*glyph).ordered_vertices.items.offset(0 as isize)),
+        ::core::mem::size_of::<point2d_index>(),
         Some(compare_vertex_indices as unsafe extern "C" fn(*const ::core::ffi::c_void, *const ::core::ffi::c_void) -> i32),
     );
 

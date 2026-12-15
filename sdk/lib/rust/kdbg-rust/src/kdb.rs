@@ -586,7 +586,7 @@ pub unsafe extern "C" fn KdbpGetNextBreakPointNr(
     Start: ULONG
 ) -> LONG {
     let mut Start = Start;
-    while Start < (core::mem::size_of_val(&*(&raw const KdbBreakPoints)) / core::mem::size_of::<KDB_BREAKPOINT>()) as ULONG {
+    while Start < (core::mem::size_of::<[KDB_BREAKPOINT; KDB_MAXIMUM_BREAKPOINT_COUNT]>() / core::mem::size_of::<KDB_BREAKPOINT>()) as ULONG {
         if KdbBreakPoints[Start as usize].Type != KdbBreakPointNone {
             return Start as LONG;
         }
@@ -913,7 +913,7 @@ pub unsafe extern "C" fn KdbpGetEnterCondition(
     Condition: *mut KDB_ENTER_CONDITION,
 ) -> BOOLEAN {
     
-    if ExceptionNr >= (core::mem::size_of_val(&*(&raw const KdbEnterConditions)) / core::mem::size_of::<[KDB_ENTER_CONDITION; 2]>()) as LONG {
+    if ExceptionNr >= (core::mem::size_of::<[[KDB_ENTER_CONDITION; 2]; 22]>() / core::mem::size_of::<[KDB_ENTER_CONDITION; 2]>()) as LONG {
         return 0u8;
     }
 
@@ -1130,7 +1130,7 @@ unsafe fn KdbpGetExceptionNumberFromStatus(
             Ret = 20;
         }
         _ => {
-            Ret = (core::mem::size_of_val(&*(&raw const KdbEnterConditions)) / core::mem::size_of::<KDB_ENTER_CONDITION>()) as ULONG - 1;
+            Ret = (core::mem::size_of::<[[KDB_ENTER_CONDITION; 2]; 22]>() / core::mem::size_of::<KDB_ENTER_CONDITION>()) as ULONG - 1;
         }
     }
 
