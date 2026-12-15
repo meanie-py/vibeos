@@ -15,15 +15,16 @@ the ABI layout stays in ntkrnl-sys and host tests need no Windows imports.
 memory. Its unsafe `with_units` method checks shape, then lends a shared slice
 to a higher-ranked callback. The result type is independent of the borrow.
 A callback can copy out a raw address, but dereferencing it later requires
-a new unsafe justification. The crate allocates nothing and takes no locks.
+a new unsafe justification. This view allocates nothing and takes no locks.
+The owned form below uses a tagged pool allocator.
 
 ### Who establishes each condition
 
 | Condition | Responsible party |
 |---|---|
-| Readable initialized descriptor, trusted origin and stable contents through the last use | Kernel caller. The entry point rejects null and misaligned name descriptors before reading fields. |
+| Readable initialized descriptor, trusted origin and stable contents through capture | Kernel caller. The entry point rejects null and misaligned name descriptors before reading fields. |
 | Even byte length within capacity, nonempty buffer non-null and aligned, no address wrap or oversized slice | `with_units` before its single slice construction. Empty input produces an empty slice without touching storage. |
-| Live provenance, initialized prefix in one allocation, residency at the current IRQL, no concurrent mutation or exclusive access | Unsafe caller for the full callback. No external calls, lock changes or reentry during the pilot borrow. |
+| Live provenance, initialized prefix in one allocation, residency at the current IRQL, no concurrent mutation or exclusive access | Unsafe caller for the full callback. Capture validates shape before calling the allocator and holds no borrow across it. |
 | No safe writes through the view and no escaping reference | Shared slice and `for<'view> FnOnce(&'view [u16]) -> R` enforced by Rust. |
 | Nonempty name, no path separator, exact case and length | Object Manager policy. Embedded zeros and unpaired surrogates remain counted code units. |
 
@@ -35,7 +36,7 @@ freed by a callback.
 ### Behavior and remaining unsafe work
 
 Malformed shapes and empty names return STATUS_INVALID_PARAMETER. A separator
-returns STATUS_OBJECT_NAME_INVALID. The callback returns an owned kind and
+returns STATUS_OBJECT_NAME_INVALID. The private copy supplies the kind and
 fallback key before directory locking. File and WaitablePort retain their
 special offsets and UseDefaultObject still takes precedence. Lookup, pool
 ownership, ABI calls and output publication retain their existing contracts.
@@ -108,6 +109,72 @@ before copying the target because the old and new suffix can overlap.
 Rebase the suffix from the saved offset in the live allocation. Neither
 a shared borrow nor an offset calculation uses the freed buffer.
 
+## Owned references and captured names
+
+### One count per ObRef
+
+`ob-rust/src/ownership.rs` binds the existing ntkrnl-sys object routines
+once, including the x86 calling convention. Use `OBJECTS.adopt` only when
+the caller transfers a count it already owns. Use `OBJECTS.acquire` while
+another hold protects the increment. Both constructors are unsafe and
+reject null. A guard holds exactly one count. Moving it to the parent slot
+releases the old parent. Clearing the slot releases the current count.
+Early returns run the same destructor. Deliberately forgetting an owner
+can still leak it.
+
+The guard exposes a raw address. A reference count does not establish
+exclusive access or even immutability, so there is no Deref, safe field
+access or implicit clone. Both owners are confined to one thread. A
+constructor must account for IRQL and deletion callbacks at every drop.
+The types cannot enforce lock order, prevent arbitrary unsafe foreign
+code from releasing the same count, or prevent use of an escaped raw
+address by other unsafe code.
+
+In `ObpLookupObjectName` only a handle root has an owner. The global
+root stays borrowed. Directory and parent holds end after lookup cleanup
+and before parse callouts. The parse input has a separate guard because
+the callback can overwrite the result slot. Keep the count through
+`ObpCalloutEnd`. In DOS traversal the outer link stays borrowed and
+nested holds end before releasing the lookup context. In
+`NtQuerySymbolicLinkObject` the guard drops after unlocking.
+
+### One owner for each name allocation
+
+`NAMES.capture` copies a trusted kernel name into ordinary paged pool.
+The source must be stable through allocation and copying. Shape checks
+precede allocation. Copy only the counted prefix and zero all remaining
+whole units. Zero capacity requires no allocation. The capture remembers
+the matching free routine and tag. Its `units()` borrow prevents destruction
+or transfer until the last read. `parts()` is a raw snapshot for a
+read-only call. `into_parts()` consumes the owner when foreign code takes
+responsibility for freeing the allocation.
+
+Type registration now performs a single capture before name inspection
+and lookup. The same bytes determine the policy, directory key, ANSI tag
+and published name. A collision or object allocation failure drops the
+capture. On success the header owns it and the type aliases it. Under
+pool exhaustion allocation failure can now precede a separator or
+collision diagnostic. This avoids reading caller storage under the lock.
+For component insertion, copy before publishing the entry and transfer
+only after insertion succeeds. Both paths use the existing ObNm tag.
+Do not adopt user buffers, lookaside blocks, mutable reparse paths or
+device memory into this immutable owner.
+
+### Proof boundary
+
+The stable host tests run the resource models on every tooling check.
+Kani additionally explores symbolic inputs. It checks descriptor shape
+for arbitrary 16-bit counts and host addresses without dereferencing
+those addresses. The reference model covers a borrowed base count,
+optional adoption, acquisition, replacement, aliasing and early returns.
+The copy model checks four arbitrary UTF-16 units, capacities through nine
+bytes, allocation failure, tag pairing, zeroed spare units, the untouched
+tail and either drop or foreign transfer. Counts are checked while held
+and at exit. Kani models these operations sequentially. These are bounded
+proofs assuming the allocator and reference callbacks meet their contracts.
+They do not verify the kernel allocator, synchronization, object layout or
+the behavior of foreign consumers.
+
 ## Evidence and rollout
 
 `./vibeos-cli check-tooling` runs the crate's unit tests and the explicit
@@ -121,20 +188,36 @@ rustc --edition=2021 --test sdk/lib/rust/ob-rust/src/type_name.rs -o .cache/type
 .cache/type-name-test
 ```
 
-The misuse test links and runs a valid client, then demands the expected
+Kani 0.68.0 runs separately from the pinned kernel compiler. After
+`cargo install --locked kani-verifier --version 0.68.0` and `cargo kani setup`,
+enable the additional `rust:kernel-safety-kani` stage with
+`VIBEOS_KANI=1 ./vibeos-cli check-tooling`. It requires the verifier on
+PATH. To run only the proofs, use the command below.
+
+```sh
+CARGO_NET_OFFLINE=true cargo kani --lib --manifest-path sdk/lib/rust/Cargo.toml \
+    -p kernel-safety --target-dir "$PWD/.cache/kernel-safety/kani-target" --output-format terse
+```
+
+The misuse test links and runs positive controls, then demands the expected
 diagnostics for calling without unsafe, writing through the view, saving the
-borrow and returning it. Test the boot path separately on all three
+borrow and returning it. It also rejects moving either owner twice, crossing
+threads and transferring or dropping a borrowed name. Test the boot path on all three
 architectures through the full gate. Submit the pilot alone.
 
 Review each expansion by recording what was checked, who owns the storage,
 where the borrow ends, what calls can invalidate it and which operations
 remain unsafe. Count calls across wrappers and explicit blocks. Changing a
 spelling or hiding a store in a closure supplies no new guarantee. The
-unsafe surface baseline for kernel-safety includes its test calls.
+kernel-safety baseline includes tests. The ownership pilot adds six
+production contracts or blocks (adopt, acquire, object release, capture,
+slice access and pool release) and nine in the host models. The caller
+crate needs no increase. Review these changes alongside the eliminated
+manual releases and raw copies.
 
 Keep other subsystems separate. Before considering a list abstraction,
 coordinate with the SMP memory-corruption investigation and establish lock,
 membership and reclamation rules. IRP views need completion and cancellation
-lifetimes. Pool ownership needs a unique owner, matching allocator and tag,
+lifetimes. General pool ownership needs a unique owner, matching allocator and tag,
 transfer rules and valid free IRQL. Each needs an isolated pilot and misuse
 tests before any mechanical expansion.

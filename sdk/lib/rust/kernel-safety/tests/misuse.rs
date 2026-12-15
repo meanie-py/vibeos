@@ -2,7 +2,7 @@
 use std::{fs, process::Command};
 
 #[test]
-fn scoped_view_requires_unsafe_and_cannot_be_mutated_or_saved() {
+fn public_ownership_and_view_contracts() {
     let dir = std::env::temp_dir().join(format!("kernel-safety-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let rustc = || {
@@ -27,6 +27,18 @@ fn scoped_view_requires_unsafe_and_cannot_be_mutated_or_saved() {
     );
     for (body, error) in [
         ("assert_eq!(unsafe { p.with_units(|s| s[0]) }, Ok(9));", None),
+        ("assert_eq!(guard.as_ptr(), object); assert_eq!(name.units(), &[9]);", None),
+        ("let _ = objects.adopt(object);", Some("E0133")),
+        ("let _ = objects.acquire(object);", Some("E0133")),
+        ("let _ = pool.capture(p);", Some("E0133")),
+        ("let _ = *guard;", Some("E0614")),
+        ("drop(guard); drop(guard);", Some("E0382")),
+        ("require_send(guard);", Some("E0277")),
+        ("require_send(name);", Some("E0277")),
+        ("name.units()[0] = 2;", Some("E0594")),
+        ("let _ = name.into_parts(); drop(name);", Some("E0382")),
+        ("let text = name.units(); drop(name); assert_eq!(text[0], 9);", Some("E0505")),
+        ("let text = name.units(); let _ = name.into_parts(); assert_eq!(text[0], 9);", Some("E0505")),
         ("let _ = p.with_units(|s| s.len());", Some("E0133")),
         ("let _ = unsafe { p.with_units(|s| s[0] = 0) };", Some("E0594")),
         ("let mut saved = None; unsafe { p.with_units(|s| saved = Some(s)) }.unwrap(); drop(saved);", Some("E0521")),
@@ -36,9 +48,25 @@ fn scoped_view_requires_unsafe_and_cannot_be_mutated_or_saved() {
         ("fn view(s: &[u16]) -> &[u16] { s } let _ = unsafe { p.with_units(view) };", Some("E0308")),
     ] {
         fs::write(dir.join("client.rs"), format!(r#"
+            use kernel_safety::{{ObjectReferences, TaggedPool}};
+            use std::ffi::c_void;
+            fn require_send<T: Send>(_: T) {{}}
+            extern "system" fn allocate(_: u32, bytes: usize, _: u32) -> *mut c_void {{
+                assert_eq!(bytes, 2);
+                Box::into_raw(Box::new(0u16)).cast()
+            }}
+            unsafe extern "system" fn free(p: *mut c_void, _: u32) {{
+                drop(Box::from_raw(p.cast::<u16>()));
+            }}
             fn main() {{
                 let data = [9u16];
                 let p = kernel_safety::UnicodeParts {{ buffer: data.as_ptr(), length: 2, maximum_length: 2 }};
+                let pool = TaggedPool {{ kind: 1, tag: 1, allocate, free }};
+                let name = unsafe {{ pool.capture(p) }}.unwrap();
+                let objects = ObjectReferences {{ reference: |_| {{}}, dereference: |_| {{}} }};
+                let mut value = 0u8;
+                let object = std::ptr::addr_of_mut!(value);
+                let guard = unsafe {{ objects.acquire(object) }}.unwrap();
                 {body}
             }}"#)).unwrap();
         let build = rustc().args(["--extern", "kernel_safety=libkernel_safety.rlib", "client.rs"]).output().unwrap();

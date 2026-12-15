@@ -110,6 +110,7 @@ fn tooling(repo: &Path, env: &Environment, run: &mut Run, options: &Value) -> Re
     for (k, v) in options.as_object().into_iter().flatten() {
         request[k] = v.clone();
     }
+    request["kani"] = json!(env.get("VIBEOS_KANI").map(String::as_str) == Some("1"));
     let plan = crate::tooling::plan(repo, &request)?;
     request["dir"] = json!(run.dir);
     request["run_start"] = json!(run.run_start());

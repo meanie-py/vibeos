@@ -15,6 +15,7 @@ pub use dbgprint_rust::dbg_print;
 
 pub mod devicemap;
 mod dos_name;
+mod ownership;
 pub mod inherit_list;
 pub mod obdir;
 pub mod obhandle;
