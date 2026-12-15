@@ -404,6 +404,7 @@ pub unsafe extern "system" fn ObpLookupObjectName(
     FoundObject: *mut PVOID,
 ) -> NTSTATUS {
     use crate::dos_name::{self, Start};
+    use crate::ownership::{descriptor, NAMES, OBJECTS};
 
     let RootHandle = opaque_ptr(RootHandle);
     let ObjectName = opaque_ptr(ObjectName);
@@ -416,18 +417,14 @@ pub unsafe extern "system" fn ObpLookupObjectName(
     let mut object_header: POBJECT_HEADER;
     let mut remaining_name: ntkrnl_sys::ddk::UNICODE_STRING;
     let mut directory: POBJECT_DIRECTORY = core::ptr::null_mut();
-    let mut root_directory: POBJECT_DIRECTORY = core::ptr::null_mut();
-    let mut referenced_directory: POBJECT_DIRECTORY = core::ptr::null_mut();
-    let mut referenced_parent_directory: POBJECT_DIRECTORY = core::ptr::null_mut();
+    let mut root_reference = None;
+    let mut referenced_directory = None;
+    let mut referenced_parent_directory: Option<kernel_safety::ObRef<_OBJECT_DIRECTORY>> = None;
     let mut callout_irql: KIRQL = 0;
     let mut status: NTSTATUS;
     let access_check_mode: KPROCESSOR_MODE;
-    let mut new_name: PWCH;
     let mut object_name_info: POBJECT_HEADER_NAME_INFO;
     let mut device_map: PDEVICE_MAP = core::ptr::null_mut();
-
-    #[allow(non_snake_case)]
-    let mut RootHandle = RootHandle;
 
     ObpInitializeLookupContext(LookupContext);
     *FoundObject = core::ptr::null_mut();
@@ -457,6 +454,7 @@ pub unsafe extern "system" fn ObpLookupObjectName(
     };
 
     if !RootHandle.is_null() {
+        let mut root_directory: POBJECT_DIRECTORY = core::ptr::null_mut();
         status = ObReferenceObjectByHandle(
             RootHandle,
             0,
@@ -469,16 +467,21 @@ pub unsafe extern "system" fn ObpLookupObjectName(
             return status;
         }
 
+        // SAFETY: a successful handle lookup transfers exactly one count.
+        // The global root is borrowed and never gets a guard.
+        let Some(root) = (unsafe { OBJECTS.adopt(root_directory) }) else {
+            return STATUS_INVALID_HANDLE;
+        };
+        let root_directory = root.as_ptr();
+        root_reference = Some(root);
         object_header = OBJECT_TO_OBJECT_HEADER(root_directory as PVOID);
 
         if start.absolute() && (*object_header).Type != IoFileObjectType {
-            ObDereferenceObject(root_directory as PVOID);
             return STATUS_OBJECT_PATH_SYNTAX_BAD;
         }
 
         if (*object_header).Type != ObpDirectoryObjectType {
             let Some(parse_routine) = (*(*object_header).Type).TypeInfo.ParseProcedure else {
-                ObDereferenceObject(root_directory as PVOID);
                 return STATUS_INVALID_HANDLE;
             };
 
@@ -510,7 +513,6 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                     }
 
                     *FoundObject = object;
-                    ObDereferenceObject(root_directory as PVOID);
                     return status;
                 }
 
@@ -519,19 +521,15 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 start = match unsafe { crate::unicode_parts(*ObjectName).with_units(dos_name::start) } {
                     Ok(kind) => kind,
                     Err(_) => {
-                        ObDereferenceObject(root_directory as PVOID);
                         return STATUS_OBJECT_NAME_INVALID;
                     }
                 };
                 if start != Start::Relative {
-                    ObDereferenceObject(root_directory as PVOID);
-                    root_directory = ObpRootDirectoryObject;
-                    RootHandle = core::ptr::null_mut();
+                    root_reference = None;
                     break;
                 } else {
                     max_reparse -= 1;
                     if max_reparse == 0 {
-                        ObDereferenceObject(root_directory as PVOID);
                         *FoundObject = object;
                         if object.is_null() {
                             status = STATUS_OBJECT_NAME_NOT_FOUND;
@@ -552,12 +550,11 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 object = root_directory as PVOID;
             }
 
-            ObDereferenceObject(root_directory as PVOID);
             *FoundObject = object;
             return status;
         }
     } else {
-        root_directory = ObpRootDirectoryObject;
+        let root_directory = ObpRootDirectoryObject;
 
         if !start.absolute() {
             return STATUS_OBJECT_PATH_SYNTAX_BAD;
@@ -600,6 +597,10 @@ pub unsafe extern "system" fn ObpLookupObjectName(
     let mut reparse = true;
     while reparse {
         reparse = false;
+        let mut root_directory = match &root_reference {
+            Some(root) => root.as_ptr(),
+            None => ObpRootDirectoryObject,
+        };
         remaining_name = *ObjectName;
         if !device_map.is_null() {
             ObfDereferenceDeviceMap(device_map);
@@ -657,16 +658,24 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 directory = root_directory;
             }
 
-            if access_check_mode != KernelMode && (*AccessState).Flags & TOKEN_HAS_TRAVERSE_PRIVILEGE == 0 {
-                ObReferenceObject(directory as PVOID);
-                referenced_directory = directory;
-
+            let check_traverse = access_check_mode != KernelMode
+                && (*AccessState).Flags & TOKEN_HAS_TRAVERSE_PRIVILEGE == 0;
+            if check_traverse || remaining_name.Length == 0 {
+                // SAFETY: the root, device map or lookup context still
+                // holds this directory. The next lookup can release it.
+                referenced_directory = unsafe { OBJECTS.acquire(directory) };
+                if referenced_directory.is_none() {
+                    status = STATUS_OBJECT_PATH_NOT_FOUND;
+                    break;
+                }
+            }
+            if check_traverse {
                 // Use the held reference itself. A relative reparse drops
                 // that hold before the callout and starts a new walk under
                 // the handle, with no parent from the previous path.
-                if !referenced_parent_directory.is_null() {
+                if let Some(parent) = &referenced_parent_directory {
                     if ObpCheckTraverseAccess(
-                        referenced_parent_directory as PVOID,
+                        parent.as_ptr() as PVOID,
                         1,
                         AccessState,
                         0,
@@ -679,15 +688,8 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 }
             }
 
-            if remaining_name.Length == 0 {
-                if referenced_directory.is_null() {
-                    ObReferenceObject(directory as PVOID);
-                    referenced_directory = directory;
-                }
-
-                if !InsertObject.is_null() {
-                    ObpAcquireLookupContextLock(LookupContext, directory);
-                }
+            if remaining_name.Length == 0 && !InsertObject.is_null() {
+                ObpAcquireLookupContextLock(LookupContext, directory);
             }
 
             object = ObpLookupEntryDirectory(
@@ -736,11 +738,20 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                     }
                 }
 
-                new_name = ExAllocatePoolWithTag(PagedPool, component_name.Length as usize, OB_NAME_TAG) as PWCH;
-                if new_name.is_null() || ObpInsertEntryDirectory(directory, LookupContext, object_header) == 0 {
-                    if !new_name.is_null() {
-                        ExFreePoolWithTag(new_name as PVOID, OB_NAME_TAG);
+                // SAFETY: this counted component belongs to the stable kernel
+                // path. No callout can replace it during the paged-pool copy.
+                let new_name = match unsafe { NAMES.capture(crate::unicode_parts(component_name)) } {
+                    Ok(name) => name,
+                    Err(kernel_safety::CaptureError::NoMemory) => {
+                        status = STATUS_INSUFFICIENT_RESOURCES;
+                        break 'components;
                     }
+                    Err(kernel_safety::CaptureError::Invalid(_)) => {
+                        status = STATUS_OBJECT_NAME_INVALID;
+                        break 'components;
+                    }
+                };
+                if ObpInsertEntryDirectory(directory, LookupContext, object_header) == 0 {
                     status = STATUS_INSUFFICIENT_RESOURCES;
                     break;
                 }
@@ -751,19 +762,11 @@ pub unsafe extern "system" fn ObpLookupObjectName(
 
                 ObReferenceObject(directory as PVOID);
 
-                core::ptr::copy_nonoverlapping(
-                    component_name.Buffer as *const u8,
-                    new_name as *mut u8,
-                    component_name.Length as usize,
-                );
-
                 if !(*object_name_info).Name.Buffer.is_null() {
                     ExFreePoolWithTag((*object_name_info).Name.Buffer as PVOID, OB_NAME_TAG);
                 }
 
-                (*object_name_info).Name.Buffer = new_name;
-                (*object_name_info).Name.Length = component_name.Length;
-                (*object_name_info).Name.MaximumLength = component_name.Length;
+                (*object_name_info).Name = descriptor(new_name.into_parts());
 
                 status = STATUS_SUCCESS;
                 object = InsertObject;
@@ -781,26 +784,19 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 }
                 directory = core::ptr::null_mut();
 
-                InterlockedExchangeAddSizeT(
-                    core::ptr::addr_of_mut!((*object_header).PointerCount) as *mut isize,
-                    1,
-                );
-
+                // SAFETY: lookup (or the reparse provider) holds the object
+                // here. Keep the exact input alive even if parse replaces it.
+                let Some(parsed) = (unsafe { OBJECTS.acquire(object) }) else {
+                    status = STATUS_OBJECT_NAME_NOT_FOUND;
+                    break 'components;
+                };
                 ObpReleaseLookupContext(LookupContext);
-
-                if !referenced_directory.is_null() {
-                    ObDereferenceObject(referenced_directory as PVOID);
-                    referenced_directory = core::ptr::null_mut();
-                }
-
-                if !referenced_parent_directory.is_null() {
-                    ObDereferenceObject(referenced_parent_directory as PVOID);
-                    referenced_parent_directory = core::ptr::null_mut();
-                }
+                referenced_directory = None;
+                referenced_parent_directory = None;
 
                 ObpCalloutStart(&mut callout_irql);
                 status = parse_routine(
-                    object,
+                    parsed.as_ptr(),
                     ObjectType as PVOID,
                     AccessState,
                     access_check_mode,
@@ -813,7 +809,7 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 );
                 ObpCalloutEnd(callout_irql, b"Parse\0".as_ptr() as PCHAR, (*object_header).Type, object);
 
-                ObDereferenceObject(core::ptr::addr_of_mut!((*object_header).Body) as PVOID);
+                drop(parsed);
 
                 if status != STATUS_REPARSE && status != STATUS_REPARSE_OBJECT {
                     if status < 0 {
@@ -858,10 +854,7 @@ pub unsafe extern "system" fn ObpLookupObjectName(
 
                 // Transfer away from a referenced root exactly once. The
                 // common exit must never release the global root in its place.
-                if !RootHandle.is_null() {
-                    ObDereferenceObject(root_directory as PVOID);
-                    RootHandle = core::ptr::null_mut();
-                }
+                root_reference = None;
                 root_directory = ObpRootDirectoryObject;
                 if status == STATUS_REPARSE {
                     reparse = true;
@@ -901,13 +894,8 @@ pub unsafe extern "system" fn ObpLookupObjectName(
                 break;
             } else {
                 if (*object_header).Type == ObpDirectoryObjectType {
-                    if !referenced_parent_directory.is_null() {
-                        ObDereferenceObject(referenced_parent_directory as PVOID);
-                    }
-
-                    referenced_parent_directory = referenced_directory;
+                    referenced_parent_directory = referenced_directory.take();
                     directory = object as POBJECT_DIRECTORY;
-                    referenced_directory = core::ptr::null_mut();
                 } else {
                     status = STATUS_OBJECT_TYPE_MISMATCH;
                     object = core::ptr::null_mut();
@@ -925,23 +913,14 @@ pub unsafe extern "system" fn ObpLookupObjectName(
         ObfDereferenceDeviceMap(device_map);
     }
 
-    if !referenced_directory.is_null() {
-        ObDereferenceObject(referenced_directory as PVOID);
-    }
-
-    if !referenced_parent_directory.is_null() {
-        ObDereferenceObject(referenced_parent_directory as PVOID);
-    }
+    drop(referenced_directory);
+    drop(referenced_parent_directory);
 
     *FoundObject = object;
     if object.is_null() {
         if status == STATUS_REPARSE || status >= 0 {
             status = STATUS_OBJECT_NAME_NOT_FOUND;
         }
-    }
-
-    if !RootHandle.is_null() {
-        ObDereferenceObject(root_directory as PVOID);
     }
 
     status

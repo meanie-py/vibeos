@@ -1,6 +1,12 @@
-//! Scoped views of trusted kernel storage. No ABI layout or ownership is implied.
+//! Scoped reads and owned kernel resources, without kernel imports.
 #![no_std]
 #![deny(unsafe_op_in_unsafe_fn)]
+
+mod ownership;
+pub use ownership::{CaptureError, CapturedUnicode, ObRef, ObjectReferences, TaggedPool};
+
+#[cfg(any(test, kani))]
+mod models;
 
 /// A snapshot of UNICODE_STRING fields. Both lengths are bytes.
 #[derive(Clone, Copy)]
@@ -17,6 +23,24 @@ pub enum UnicodeError {
 }
 
 impl UnicodeParts {
+    fn checked_units(self) -> Result<usize, UnicodeError> {
+        if self.length > self.maximum_length || self.length % 2 != 0 {
+            return Err(UnicodeError::InvalidLength);
+        }
+        if self.length == 0 {
+            return Ok(0);
+        }
+        let bytes = usize::from(self.length);
+        if self.buffer.is_null()
+            || !self.buffer.is_aligned()
+            || self.buffer.addr().checked_add(bytes).is_none()
+            || bytes > isize::MAX as usize
+        {
+            return Err(UnicodeError::InvalidBuffer);
+        }
+        Ok(bytes / 2)
+    }
+
     /// Inspect counted code units, including embedded zeros and lone surrogates.
     /// Empty input never touches the buffer. Spare capacity need not be even.
     ///
@@ -31,24 +55,14 @@ impl UnicodeParts {
         self,
         read: impl for<'view> FnOnce(&'view [u16]) -> R,
     ) -> Result<R, UnicodeError> {
-        if self.length > self.maximum_length || self.length % 2 != 0 {
-            return Err(UnicodeError::InvalidLength);
-        }
-        if self.length == 0 {
+        let count = self.checked_units()?;
+        if count == 0 {
             return Ok(read(&[]));
-        }
-        let bytes = usize::from(self.length);
-        if self.buffer.is_null()
-            || !self.buffer.is_aligned()
-            || self.buffer.addr().checked_add(bytes).is_none()
-            || bytes > isize::MAX as usize
-        {
-            return Err(UnicodeError::InvalidBuffer);
         }
         // SAFETY: The checks establish alignment, non-nullness and extent
         // arithmetic. The caller supplies provenance, stability and validity.
         // R is independent of the temporary shared borrow.
-        let units = unsafe { core::slice::from_raw_parts(self.buffer, bytes / 2) };
+        let units = unsafe { core::slice::from_raw_parts(self.buffer, count) };
         Ok(read(units))
     }
 }

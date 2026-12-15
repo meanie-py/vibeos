@@ -3691,6 +3691,24 @@ RtlCopyUnicodeString writes a whole WCHAR when any capacity remains, so give
 the destination a whole-unit capacity. The tests and contract are in
 [kernel safety design](kernel-safety-design.md).
 
+### A lookup or callout replaces the object or storage you were using
+
+A directory lookup can release the previous lookup context's object.
+In ob-rust, use `OBJECTS.acquire` while that hold is live to keep a nested
+link alive across lookups. Use `OBJECTS.adopt` for the count already
+returned by a successful handle lookup. Moving the guard moves the
+release obligation. Keep it through the last use and drop it outside
+locks that the delete procedure may reacquire. A raw pointer copied from
+`as_ptr()` does not extend the hold.
+
+For a stable kernel name needed beyond the initial read, use
+`NAMES.capture` and read the private copy via `units()`. Transfer with
+`into_parts()` only after the object header accepts the allocation.
+Failure before that point frees the tagged buffer automatically.
+Use the existing fault-tolerant capture path for user input. Lookaside
+storage and paths that parse callbacks can replace have different
+ownership rules.
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the

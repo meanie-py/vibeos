@@ -1,4 +1,5 @@
 use crate::dos_name;
+use crate::ownership::OBJECTS;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -129,10 +130,14 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
             // has LookupContext's reference, which ObpLookupEntryDirectory
             // releases on the very next lookup. Hold our own until the last
             // component, including an empty, malformed or missing component.
-            if link != SymbolicLink {
-                ObReferenceObject(link as PVOID);
-            }
-            let target = (*link).LinkTarget;
+            // SAFETY: the previous lookup holds any nested link here.
+            let nested = if link == SymbolicLink {
+                None
+            } else {
+                unsafe { OBJECTS.acquire(link) }
+            };
+            let held_link = nested.as_ref().map_or(SymbolicLink, |guard| guard.as_ptr());
+            let target = (*held_link).LinkTarget;
             let parts = crate::unicode_parts(target);
 
             // Re-evaluate the shortcut for every reparse (ReparseTargetPath
@@ -198,9 +203,7 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
                 DirectoryObject = found as POBJECT_DIRECTORY;
             };
 
-            if link != SymbolicLink {
-                ObDereferenceObject(link as PVOID);
-            }
+            drop(nested);
             let Some(found) = result else {
                 ObpReleaseLookupContext(&mut LookupContext);
                 return;
@@ -687,6 +690,12 @@ pub unsafe extern "system" fn NtQuerySymbolicLinkObject(
         core::ptr::null_mut(),
     );
     if Status >= 0 {
+        // SAFETY: the successful lookup transfers one count. Release the
+        // object lock before the guard can run the delete procedure.
+        let Some(link) = (unsafe { OBJECTS.adopt(SymlinkObject) }) else {
+            return STATUS_INVALID_HANDLE;
+        };
+        let SymlinkObject = link.as_ptr();
         ObjectHeader = OBJECT_TO_OBJECT_HEADER(SymlinkObject as PVOID);
 
         ObpAcquireObjectLock(ObjectHeader);
@@ -735,7 +744,6 @@ pub unsafe extern "system" fn NtQuerySymbolicLinkObject(
         }
 
         ObpReleaseObjectLock(ObjectHeader);
-        ObDereferenceObject(SymlinkObject as PVOID);
     }
 
     Status

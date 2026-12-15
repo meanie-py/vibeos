@@ -50,7 +50,7 @@ use ntkrnl_sys::ddk::{
     PsGetCurrentProcessId, PsGetCurrentProcessSessionId, PsReturnSharedPoolQuota,
     SeCaptureSecurityDescriptor, SeComputeQuotaInformationSize,
     SeSinglePrivilegeCheck,
-    RtlCopyUnicodeString, RtlInitEmptyUnicodeString,
+    RtlInitEmptyUnicodeString,
     RtlUnicodeStringToAnsiString, RtlFreeAnsiString,
 };
 
@@ -909,7 +909,6 @@ pub unsafe extern "system" fn ObCreateObjectType(
     let mut Status: NTSTATUS;
     let mut Context: OBP_LOOKUP_CONTEXT = core::mem::zeroed();
     let mut i: ULONG;
-    let mut ObjectName: _UNICODE_STRING = core::mem::zeroed();
     let mut AnsiName: ANSI_STRING = core::mem::zeroed();
 
     if TypeName.is_null()
@@ -926,18 +925,18 @@ pub unsafe extern "system" fn ObCreateObjectType(
         return STATUS_INVALID_PARAMETER;
     }
 
-    // The caller supplies a stable kernel descriptor and backing store
-    // through lookup and copy. Keep the shared borrow inside this callback.
-    let parts = crate::unicode_parts(*TypeName);
-    // SAFETY: the trusted type initializer owns the readable name for this
-    // call. The callback only inspects it and makes no external calls.
-    let name = match unsafe {
-        parts.with_units(|units| type_name::inspect(units, OBJ_NAME_PATH_SEPARATOR as u16))
-    } {
-        Ok(Some(name)) => name,
-        Ok(None) => return STATUS_OBJECT_NAME_INVALID,
-        Err(_) => return STATUS_INVALID_PARAMETER,
+    // SAFETY: the kernel caller supplies readable, stable text through
+    // capture. Registration runs at paged-pool IRQL. From here on lookup,
+    // policy and publication all use the same immutable snapshot.
+    let capture = match unsafe { crate::ownership::NAMES.capture(crate::unicode_parts(*TypeName)) } {
+        Ok(name) => name,
+        Err(kernel_safety::CaptureError::Invalid(_)) => return STATUS_INVALID_PARAMETER,
+        Err(kernel_safety::CaptureError::NoMemory) => return STATUS_INSUFFICIENT_RESOURCES,
     };
+    let Some(name) = type_name::inspect(capture.units(), OBJ_NAME_PATH_SEPARATOR as u16) else {
+        return STATUS_OBJECT_NAME_INVALID;
+    };
+    let mut ObjectName = crate::ownership::descriptor(capture.parts());
 
     ObpInitializeLookupContext(core::ptr::addr_of_mut!(Context));
 
@@ -946,7 +945,7 @@ pub unsafe extern "system" fn ObCreateObjectType(
 
         if !ObpLookupEntryDirectory(
             ObpTypeDirectoryObject,
-            TypeName,
+            core::ptr::addr_of_mut!(ObjectName),
             OBJ_CASE_INSENSITIVE,
             0u8,
             core::ptr::addr_of_mut!(Context),
@@ -956,21 +955,6 @@ pub unsafe extern "system" fn ObCreateObjectType(
             return STATUS_OBJECT_NAME_COLLISION;
         }
     }
-
-    // RtlCopyUnicodeString writes a full WCHAR whenever any capacity
-    // remains. Only advertise complete units in the destination.
-    ObjectName.MaximumLength = parts.maximum_length & !1;
-    ObjectName.Buffer = ExAllocatePoolWithTag(
-        PagedPool,
-        ObjectName.MaximumLength as usize,
-        OB_NAME_TAG,
-    ) as PWCHAR;
-    if ObjectName.Buffer.is_null() {
-        ObpReleaseLookupContext(core::ptr::addr_of_mut!(Context));
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
-
-    RtlCopyUnicodeString(core::ptr::addr_of_mut!(ObjectName) as PUNICODE_STRING, TypeName as PCUNICODE_STRING);
 
     Status = ObpAllocateObject(
         core::ptr::null_mut(),
@@ -982,12 +966,13 @@ pub unsafe extern "system" fn ObCreateObjectType(
     );
     if !NT_SUCCESS(Status) {
         ObpReleaseLookupContext(core::ptr::addr_of_mut!(Context));
-        ExFreePool(ObjectName.Buffer as PVOID);
         return Status;
     }
 
     LocalObjectType = core::ptr::addr_of_mut!((*Header).Body) as POBJECT_TYPE;
-    (*LocalObjectType).Name = ObjectName;
+    // ObpAllocateObject copied the descriptor into the header on success.
+    // Its name info now owns the buffer. The type keeps a non-owning alias.
+    (*LocalObjectType).Name = crate::ownership::descriptor(capture.into_parts());
     (*Header).Flags |= OB_FLAG_KERNEL_MODE | OB_FLAG_PERMANENT;
 
     (*LocalObjectType).TotalNumberOfObjects = 0;
@@ -1002,7 +987,7 @@ pub unsafe extern "system" fn ObCreateObjectType(
         (*LocalObjectType).TotalNumberOfObjects = 1;
         (*LocalObjectType).Key = TAG_OBJECT_TYPE;
     } else {
-        Status = RtlUnicodeStringToAnsiString(core::ptr::addr_of_mut!(AnsiName) as PANSI_STRING, TypeName as PCUNICODE_STRING, 1u8);
+        Status = RtlUnicodeStringToAnsiString(core::ptr::addr_of_mut!(AnsiName) as PANSI_STRING, core::ptr::addr_of!(ObjectName) as PCUNICODE_STRING, 1u8);
         if NT_SUCCESS(Status) {
             // The converter can allocate only Length + 1 bytes. Pad
             // our tag locally and never read the buffer as an aligned ULONG.

@@ -118,6 +118,19 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
             "--target-dir",".cache/kernel-safety/test-target",
             "--lib","--test","misuse","--","--test-threads=1"]}));
+        // The ordinary test above always exercises the concrete resource
+        // models. Explicit opt-in adds symbolic verification with Kani's
+        // separate toolchain. A missing verifier must fail the stage.
+        if a["kani"] == true {
+            checks.push(json!({"label":"rust:kernel-safety-kani","cmd":[
+                "env","CARGO_NET_OFFLINE=true","cargo","kani","--lib",
+                "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
+                "--target-dir",repo.join(".cache/kernel-safety/kani-target"),
+                "--output-format","terse","--exact",
+                "--harness","models::descriptor_shape",
+                "--harness","models::reference_balance",
+                "--harness","models::capture_balance_and_contents"]}));
+        }
         // The wall-clock budget helper every waiting test goes through
         // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
         checks.push(json!({"label":"rust:test-budget","cmd":[
