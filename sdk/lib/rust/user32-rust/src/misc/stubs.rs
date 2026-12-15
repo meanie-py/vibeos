@@ -446,7 +446,7 @@ pub unsafe extern "system" fn DeviceEventWorker(
             core::ptr::addr_of_mut!(ApiMessage) as PCSR_API_MESSAGE,
             core::ptr::null_mut(),
             CSR_CREATE_API_NUMBER(USERSRV_SERVERDLL_INDEX, UserpDeviceEvent),
-            core::mem::size_of_val(&*pusem) as ULONG,
+            core::mem::size_of::<USER_DEVICE_EVENT_MSG>() as ULONG,
         );
     } else {
         let pdev_br: PDEV_BROADCAST_HDR = lParam as PDEV_BROADCAST_HDR;
@@ -469,7 +469,7 @@ pub unsafe extern "system" fn DeviceEventWorker(
             core::ptr::addr_of_mut!(ApiMessage) as PCSR_API_MESSAGE,
             pcsrcb,
             CSR_CREATE_API_NUMBER(USERSRV_SERVERDLL_INDEX, UserpDeviceEvent),
-            core::mem::size_of_val(&*pusem) as ULONG,
+            core::mem::size_of::<USER_DEVICE_EVENT_MSG>() as ULONG,
         );
 
         CsrFreeCaptureBuffer(pcsrcb);

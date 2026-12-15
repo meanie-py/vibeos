@@ -16,7 +16,7 @@ static mut MACRO_Loaded: *mut MacroDesc = ::core::ptr::null::<MacroDesc>() as *m
 
 static mut MACRO_NumLoaded: ::core::ffi::c_uint = 0;
 
-static mut MACRO_Builtins: [MacroDesc; 92] = unsafe {
+static mut MACRO_Builtins: [MacroDesc; 92] =
     [
         MacroDesc {
             name: b"About\0" as *const u8 as *const ::core::ffi::c_char,
@@ -662,8 +662,7 @@ static mut MACRO_Builtins: [MacroDesc; 92] = unsafe {
             arguments: ::core::ptr::null::<::core::ffi::c_char>(),
             fn_: NULL,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct MacroDesc {

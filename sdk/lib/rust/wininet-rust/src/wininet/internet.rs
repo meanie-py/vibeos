@@ -106,7 +106,7 @@ static mut WININET_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SEC
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut WININET_cs: CRITICAL_SECTION = unsafe {
+static mut WININET_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const WININET_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -114,8 +114,7 @@ static mut WININET_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut handle_table: *mut *mut object_header_t =
     ::core::ptr::null::<*mut object_header_t>() as *mut *mut object_header_t;
@@ -156,7 +155,7 @@ static mut global_proxy: proxyinfo_t = proxyinfo_t {
     autoconf_url: ::core::ptr::null_mut::<WCHAR>(),
 };
 
-static mut APPINFOVtbl: object_vtbl_t = unsafe {
+static mut APPINFOVtbl: object_vtbl_t =
     object_vtbl_t {
         Destroy: Some(APPINFO_Destroy as unsafe extern "C" fn(*mut object_header_t) -> ()),
         CloseConnection: None,
@@ -185,10 +184,9 @@ static mut APPINFOVtbl: object_vtbl_t = unsafe {
         QueryDataAvailable: None,
         FindNextFileW: None,
         LockRequestFile: None,
-    }
-};
+    };
 
-static mut url_schemes: [*const WCHAR; 11] = unsafe {
+static mut url_schemes: [*const WCHAR; 11] =
     [
         RUSTCONV_C2R_WSTR_26425124C0A2.as_ptr(),
         RUSTCONV_C2R_WSTR_176E271A7FD6.as_ptr(),
@@ -201,8 +199,7 @@ static mut url_schemes: [*const WCHAR; 11] = unsafe {
         RUSTCONV_C2R_WSTR_15677A2D9CF1.as_ptr(),
         RUSTCONV_C2R_WSTR_3FBC2EDFF3D6.as_ptr(),
         RUSTCONV_C2R_WSTR_99D75F5CD82B.as_ptr(),
-    ]
-};
+    ];
 
 static mut WININET_wkday: [[WCHAR; 4]; 7] = unsafe {
     [

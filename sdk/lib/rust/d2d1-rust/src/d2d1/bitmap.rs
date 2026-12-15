@@ -769,7 +769,7 @@ pub unsafe extern "C" fn d2d_bitmap_create_from_wic_bitmap(mut context: *mut d2d
     let mut pitch: UINT32 = 0;
     let mut hr: HRESULT = 0;
     let mut data: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
-    static mut format_lookup: [C2RustUnnamed_50; 4] = unsafe {
+    static mut format_lookup: [C2RustUnnamed_50; 4] =
         [
             C2RustUnnamed_50 {
                 wic: &raw const GUID_WICPixelFormat32bppPBGRA,
@@ -799,8 +799,7 @@ pub unsafe extern "C" fn d2d_bitmap_create_from_wic_bitmap(mut context: *mut d2d
                     alphaMode: D2D1_ALPHA_MODE_IGNORE,
                 },
             },
-        ]
-    };
+        ];
     hr = IWICBitmapSource_GetSize(bitmap_source, &raw mut size.width, &raw mut size.height);
     if hr < 0 {
         WARN!("Failed to get bitmap size, hr %#lx.\n", hr);

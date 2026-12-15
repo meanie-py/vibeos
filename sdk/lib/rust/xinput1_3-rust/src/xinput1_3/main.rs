@@ -133,7 +133,7 @@ pub static mut GUID_DEVINTERFACE_WINEXINPUT: GUID = _GUID {
     ],
 };
 
-static mut xinput_cs: CRITICAL_SECTION = unsafe {
+static mut xinput_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const xinput_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -141,8 +141,7 @@ static mut xinput_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut xinput_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,

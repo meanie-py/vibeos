@@ -427,7 +427,7 @@ pub unsafe extern "system" fn NtUserProcessConnect(
     let W32Process: PPROCESSINFO;
 
     if pUserConnect.is_null()
-        || Size as usize != core::mem::size_of_val(&*pUserConnect)
+        || Size as usize != core::mem::size_of::<USERCONNECT>()
     {
         return STATUS_UNSUCCESSFUL;
     }

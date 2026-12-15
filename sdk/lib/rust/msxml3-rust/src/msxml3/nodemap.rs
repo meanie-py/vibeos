@@ -8,16 +8,15 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut nodemap_enumvariant: enumvariant_funcs = unsafe {
+static mut nodemap_enumvariant: enumvariant_funcs =
     enumvariant_funcs {
         get_item: Some(
             nodemap_get_item as unsafe extern "C" fn(*mut IUnknown, LONG, *mut VARIANT) -> HRESULT,
         ),
         next: None,
-    }
-};
+    };
 
-static mut xmlnodemap_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut xmlnodemap_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         get_dispid: Some(
             xmlnodemap_get_dispid
@@ -35,19 +34,17 @@ static mut xmlnodemap_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
                     *mut EXCEPINFO,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 static mut xmlnodemap_iface_tids: [tid_t; 2] = [IXMLDOMNamedNodeMap_tid, NULL_tid];
 
-static mut xmlnodemap_dispex: dispex_static_data_t = unsafe {
+static mut xmlnodemap_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const xmlnodemap_dispex_vtbl,
         disp_tid: IXMLDOMNamedNodeMap_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const xmlnodemap_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

@@ -19,14 +19,13 @@ static mut docfrag_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMDocumentFragme
 
 static mut docfrag_iface_tids: [tid_t; 2] = [IXMLDOMDocumentFragment_tid, NULL_tid];
 
-static mut docfrag_dispex: dispex_static_data_t = unsafe {
+static mut docfrag_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMDocumentFragment_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const docfrag_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug channel name
 pub const __WINE_DEFAULT_DEBUG_CHANNEL_NAME: &[u8; 6] = b"msxml\0";

@@ -14,7 +14,7 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut doctype_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMDocumentType_tid, NULL_tid];
 
-static mut domdoctype_entities_map: nodemap_funcs = unsafe {
+static mut domdoctype_entities_map: nodemap_funcs =
     nodemap_funcs {
         get_named_item: Some(
             domdoctype_entities_get_named_item
@@ -61,10 +61,9 @@ static mut domdoctype_entities_map: nodemap_funcs = unsafe {
                     *mut *mut IXMLDOMNode,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut domdoctype_notations_map: nodemap_funcs = unsafe {
+static mut domdoctype_notations_map: nodemap_funcs =
     nodemap_funcs {
         get_named_item: Some(
             domdoctype_notations_get_named_item
@@ -111,19 +110,17 @@ static mut domdoctype_notations_map: nodemap_funcs = unsafe {
                     *mut *mut IXMLDOMNode,
                 ) -> HRESULT,
         ),
-    }
-};
+    };
 
 static mut domdoctype_iface_tids: [tid_t; 2] = [IXMLDOMDocumentType_tid, NULL_tid];
 
-static mut domdoctype_dispex: dispex_static_data_t = unsafe {
+static mut domdoctype_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMDocumentType_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domdoctype_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

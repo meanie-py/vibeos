@@ -52,36 +52,32 @@ static mut NS_TOOLTIPTEXTPROVIDER_CID: nsIID = _GUID {
     ],
 };
 
-static mut nsPromptService: nsIPromptService = unsafe {
+static mut nsPromptService: nsIPromptService =
     nsIPromptService {
         lpVtbl: &raw const PromptServiceVtbl,
-    }
-};
+    };
 
-static mut nsTooltipTextProvider: nsITooltipTextProvider = unsafe {
+static mut nsTooltipTextProvider: nsITooltipTextProvider =
     nsITooltipTextProvider {
         lpVtbl: &raw const nsTooltipTextProviderVtbl,
-    }
-};
+    };
 
-static mut nsPromptServiceFactory: nsServiceFactory = unsafe {
+static mut nsPromptServiceFactory: nsServiceFactory =
     nsServiceFactory {
         nsIFactory_iface: nsIFactory {
             lpVtbl: &raw const nsServiceFactoryVtbl,
         },
         service: &raw const nsPromptService as *mut nsIPromptService as *mut nsISupports,
-    }
-};
+    };
 
-static mut nsTooltipTextFactory: nsServiceFactory = unsafe {
+static mut nsTooltipTextFactory: nsServiceFactory =
     nsServiceFactory {
         nsIFactory_iface: nsIFactory {
             lpVtbl: &raw const nsServiceFactoryVtbl,
         },
         service: &raw const nsTooltipTextProvider as *mut nsITooltipTextProvider
             as *mut nsISupports,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

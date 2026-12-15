@@ -22,14 +22,13 @@ static mut HTMLCommentElement_iface_tids: [tid_t; 8] = [
     NULL_tid,
 ];
 
-static mut HTMLCommentElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLCommentElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLCommentElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLCommentElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[allow(non_snake_case)]

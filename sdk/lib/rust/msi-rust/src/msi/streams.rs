@@ -16,7 +16,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut streams_ops: MSIVIEWOPS = unsafe {
+static mut streams_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             STREAMS_fetch_int
@@ -79,8 +79,7 @@ static mut streams_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // #define COBJMACROS (no Rust equivalent; omitted)
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb); (debug channel declaration; omitted)

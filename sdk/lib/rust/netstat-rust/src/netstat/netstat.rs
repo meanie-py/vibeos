@@ -116,7 +116,7 @@ pub static mut Protocol: ProtoType = (IP as u32);
 pub static mut Interval: DWORD = 0;
 
 #[no_mangle]
-pub static mut TcpState: [PCWSTR; 13] = unsafe {
+pub static mut TcpState: [PCWSTR; 13] =
     [
         RUSTCONV_C2R_WSTR_08FB49E2C2FF.as_ptr(),
         RUSTCONV_C2R_WSTR_78C25BA1E868.as_ptr(),
@@ -131,8 +131,7 @@ pub static mut TcpState: [PCWSTR; 13] = unsafe {
         RUSTCONV_C2R_WSTR_B2D0F00591F6.as_ptr(),
         RUSTCONV_C2R_WSTR_9F4ABB728B94.as_ptr(),
         RUSTCONV_C2R_WSTR_78135B84F833.as_ptr(),
-    ]
-};
+    ];
 
 pub const IP: i32 = 0;
 pub const TCP: i32 = 1;  // nolint: shadowed-c-define (netstat protocol index, not rnr20lib.h)

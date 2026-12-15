@@ -12,7 +12,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut HTMLTable_cpc: [cpc_entry_t; 3] = unsafe {
+static mut HTMLTable_cpc: [cpc_entry_t; 3] =
     [
         cpc_entry_t {
             riid: &raw const DIID_HTMLTableEvents,
@@ -26,8 +26,7 @@ static mut HTMLTable_cpc: [cpc_entry_t; 3] = unsafe {
             riid: ::core::ptr::null::<IID>(),
             desc: ::core::ptr::null::<cp_static_data_t>() as *mut cp_static_data_t,
         },
-    ]
-};
+    ];
 
 static mut HTMLTable_iface_tids: [tid_t; 10] = [
     IHTMLDOMNode_tid,
@@ -42,14 +41,13 @@ static mut HTMLTable_iface_tids: [tid_t; 10] = [
     NULL_tid,
 ];
 
-static mut HTMLTable_dispex: dispex_static_data_t = unsafe {
+static mut HTMLTable_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLTable_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLTable_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

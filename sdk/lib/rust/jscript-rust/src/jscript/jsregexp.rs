@@ -41,7 +41,7 @@ pub static RUSTCONV_C2R_WSTR_F828CDF9FD73: [u16; 12] = [
 ];
 pub static RUSTCONV_C2R_WSTR_FFF0D5438965: [u16; 7] = [0x0067u16, 0x006C, 0x006F, 0x0062, 0x0061, 0x006C, 0x0000];
 
-static mut RegExp_props: [builtin_prop_t; 8] = unsafe {
+static mut RegExp_props: [builtin_prop_t; 8] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_AB3681E84239.as_ptr() as *const WCHAR,
@@ -167,8 +167,7 @@ static mut RegExp_props: [builtin_prop_t; 8] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut RegExp_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_REGEXP,
@@ -204,7 +203,7 @@ static mut RegExp_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut RegExpInst_props: [builtin_prop_t; 5] = unsafe {
+static mut RegExpInst_props: [builtin_prop_t; 5] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_FFF0D5438965.as_ptr() as *const WCHAR,
@@ -279,8 +278,7 @@ static mut RegExpInst_props: [builtin_prop_t; 5] = unsafe {
             ),
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut RegExpInst_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_REGEXP,
@@ -316,7 +314,7 @@ static mut RegExpInst_info: builtin_info_t = builtin_info_t {
         ),
     };
 
-static mut RegExpConstr_props: [builtin_prop_t; 11] = unsafe {
+static mut RegExpConstr_props: [builtin_prop_t; 11] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_A4DFD3B0E86E.as_ptr() as *const WCHAR,
@@ -505,8 +503,7 @@ static mut RegExpConstr_props: [builtin_prop_t; 11] = unsafe {
                     as unsafe extern "C" fn(*mut script_ctx_t, *mut jsdisp_t, jsval_t) -> HRESULT,
             ),
         },
-    ]
-};
+    ];
 
 static mut RegExpConstr_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,

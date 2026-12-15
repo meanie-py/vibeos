@@ -121,13 +121,12 @@ static mut wined3d_usage_lookup: [C2RustUnnamed_19; 17] = [
     },
 ];
 
-static mut d3d8_vertexdeclaration_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d8_vertexdeclaration_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d8_vertexdeclaration_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d8);
 pub const WINE_DEFAULT_DEBUG_CHANNEL_NAME: &str = "d3d8";

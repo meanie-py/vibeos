@@ -5,11 +5,10 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut D3DPERF_event_level: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 
-static mut shader_validator: IDirect3DShaderValidator9 = unsafe {
+static mut shader_validator: IDirect3DShaderValidator9 =
     IDirect3DShaderValidator9 {
         vtbl: &raw const shader_validator_vtbl,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d9); (debug channel macro, no Rust declaration emitted)
 

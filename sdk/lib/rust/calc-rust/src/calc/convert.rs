@@ -1032,7 +1032,7 @@ static mut conv_WEIGHT: [conv_t; 16] = [
     },
 ];
 
-static mut conv_table: [conv_category_t; 13] = unsafe {
+static mut conv_table: [conv_category_t; 13] =
     [
         conv_category_t {
             category: IDS_CONV_ANGLE as DWORD,
@@ -1086,8 +1086,7 @@ static mut conv_table: [conv_category_t; 13] = unsafe {
             category: IDS_CONV_WEIGHT as DWORD,
             items: &raw const conv_WEIGHT as *const conv_t,
         },
-    ]
-};
+    ];
 
 // Unit IDs (IDS_<CATEGORY>_<UNIT>) are referenced by name; their numeric values come from the resource header.
 

@@ -116,14 +116,13 @@ pub static RUSTCONV_C2R_WSTR_6B04803ED4D0: [u16; 11] = [
     0x0000,
 ];
 
-static mut clr_version: [*const WCHAR; 4] = unsafe {
+static mut clr_version: [*const WCHAR; 4] =
     [
         RUSTCONV_C2R_WSTR_2968A8384EC9.as_ptr(),
         RUSTCONV_C2R_WSTR_0A34A2FCEB1B.as_ptr(),
         RUSTCONV_C2R_WSTR_3C40C364AEC0.as_ptr(),
         RUSTCONV_C2R_WSTR_6B04803ED4D0.as_ptr(),
-    ]
-};
+    ];
 
 // #define COBJMACROS: flag-only object-like macro with no value, nothing to emit.
 

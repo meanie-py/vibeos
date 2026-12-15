@@ -106,7 +106,7 @@ pub static mut ConsInitialized: BOOL = 0;
 // C's BOOL (six, counting GuiSetScreenInfo). That call-compatibility happened to
 // hold on amd64/arm64 and broke i386: csrss died (BUGCHECK 0xF4) creating its
 // first GUI console.
-pub static mut GuiVtbl: FRONTEND_VTBL = unsafe { FRONTEND_VTBL {
+pub static mut GuiVtbl: FRONTEND_VTBL = FRONTEND_VTBL {
     InitFrontEnd: Some(GuiInitFrontEnd),
     DeinitFrontEnd: Some(GuiDeinitFrontEnd),
     DrawRegion: Some(GuiDrawRegion),
@@ -133,7 +133,7 @@ pub static mut GuiVtbl: FRONTEND_VTBL = unsafe { FRONTEND_VTBL {
     MenuControl: Some(GuiMenuControl),
     SetMenuClose: Some(GuiSetMenuClose),
     GetFontSize: Some(GuiGetFontSize),
-} };
+};
 
 pub unsafe fn GuiConsoleMoveWindow(GuiData: PGUI_CONSOLE_DATA) {
     if (*GuiData).GuiInfo.AutoPosition == 0 {

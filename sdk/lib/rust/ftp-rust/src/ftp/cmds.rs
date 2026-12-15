@@ -29,7 +29,7 @@ pub static mut mname: *const ::core::ffi::c_char = ::core::ptr::null::<::core::f
 pub static mut jabort: jmp_buf = unsafe { core::mem::zeroed() };
 
 #[no_mangle]
-pub static mut types: [types; 6] = unsafe {
+pub static mut types: [types; 6] =
     [
         types {
             t_name: b"ascii\0" as *const u8 as *const ::core::ffi::c_char,
@@ -67,8 +67,7 @@ pub static mut types: [types; 6] = unsafe {
             t_type: 0,
             t_arg: ::core::ptr::null::<::core::ffi::c_char>() as *mut ::core::ffi::c_char,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut stype: [*const ::core::ffi::c_char; 3] = [

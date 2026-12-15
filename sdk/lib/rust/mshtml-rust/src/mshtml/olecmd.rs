@@ -24,7 +24,7 @@ pub static NSCMD_COPY: [::core::ffi::c_char; 9] =
 pub static NSCMD_SELECTALL: [::core::ffi::c_char; 14] =
     unsafe { ::core::mem::transmute::<[u8; 14], [::core::ffi::c_char; 14]>(*b"cmd_selectAll\0") };
 
-static mut exec_table: [C2RustUnnamed_18; 64] = unsafe {
+static mut exec_table: [C2RustUnnamed_18; 64] =
     [
         C2RustUnnamed_18 {
             cmdf: 0 as OLECMDF,
@@ -555,10 +555,9 @@ static mut exec_table: [C2RustUnnamed_18; 64] = unsafe {
                     ) -> HRESULT,
             ),
         },
-    ]
-};
+    ];
 
-static mut base_cmds: [cmdtable_t; 13] = unsafe {
+static mut base_cmds: [cmdtable_t; 13] =
     [
         cmdtable_t {
             id: IDM_COPY as DWORD,
@@ -725,8 +724,7 @@ static mut base_cmds: [cmdtable_t; 13] = unsafe {
             query: None,
             exec: None,
         },
-    ]
-};
+    ];
 
 
 #[repr(C)]

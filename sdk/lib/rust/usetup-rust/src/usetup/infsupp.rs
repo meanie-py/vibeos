@@ -4,7 +4,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut SpInfExports: SPINF_EXPORTS = unsafe {
+pub static mut SpInfExports: SPINF_EXPORTS =
     _SPINF_EXPORTS {
         SpInfCloseInfFile: Some(SetupCloseInfFile),
         SpInfFindFirstLine: Some(
@@ -30,8 +30,7 @@ pub static mut SpInfExports: SPINF_EXPORTS = unsafe {
         SpInfOpenInfFile: Some(
             SetupOpenInfFileExW,
         ),
-    }
-};
+    };
 
 #[no_mangle]
 pub unsafe extern "system" fn SetupCloseInfFile(InfHandle: HINF) {

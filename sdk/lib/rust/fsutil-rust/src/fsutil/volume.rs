@@ -19,7 +19,7 @@ pub static RUSTCONV_C2R_WSTR_0E9A807B7FD0: [u16; 30] = [
 pub static RUSTCONV_C2R_WSTR_15B4329BA100: [u16; 9] = [0x0064u16, 0x0069, 0x0073, 0x006B, 0x0066, 0x0072, 0x0065, 0x0065, 0x0000];
 pub static RUSTCONV_C2R_WSTR_E8F3862CD9F2: [u16; 9] = [0x0064u16, 0x0069, 0x0073, 0x006D, 0x006F, 0x0075, 0x006E, 0x0074, 0x0000];
 
-static mut HandlersList: [HandlerItem; 2] = unsafe {
+static mut HandlersList: [HandlerItem; 2] =
     [
         HandlerItem {
             Handler: Some(
@@ -43,8 +43,7 @@ static mut HandlersList: [HandlerItem; 2] = unsafe {
             Command: RUSTCONV_C2R_WSTR_15B4329BA100.as_ptr() as *const TCHAR,
             Desc: RUSTCONV_C2R_WSTR_0E9A807B7FD0.as_ptr() as *const TCHAR,
         },
-    ]
-};
+    ];
 
 #[allow(non_snake_case)]
 #[repr(C)]

@@ -68,7 +68,7 @@ pub static RUSTCONV_C2R_WSTR_E20712666EC4: [u16; 5] = [0x0048u16, 0x0045, 0x004C
 pub static RUSTCONV_C2R_WSTR_E305D3022030: [u16; 4] = [0x0052u16, 0x0045, 0x004D, 0x0000];
 
 #[no_mangle]
-pub static mut cmds: [COMMAND; 45] = unsafe {
+pub static mut cmds: [COMMAND; 45] =
     [
         _COMMAND {
             cmd1: RUSTCONV_C2R_WSTR_1D6778824391.as_ptr() as PWSTR,
@@ -436,8 +436,7 @@ pub static mut cmds: [COMMAND; 45] = unsafe {
             help: IDS_NONE,
             help_detail: MSG_NONE as DWORD,
         },
-    ]
-};
+    ];
 #[no_mangle]
 pub unsafe extern "C" fn InterpretCmd(
     argc: i32,

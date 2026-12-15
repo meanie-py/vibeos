@@ -2135,7 +2135,7 @@ static mut misc_state_template_vk: [wined3d_state_entry_template; 34] = [
         },
     ];
 
-static mut wined3d_allocator_vk_ops: wined3d_allocator_ops = unsafe {
+static mut wined3d_allocator_vk_ops: wined3d_allocator_ops =
     wined3d_allocator_ops {
         allocator_create_chunk: Some(
             wined3d_allocator_vk_create_chunk
@@ -2150,9 +2150,8 @@ static mut wined3d_allocator_vk_ops: wined3d_allocator_ops = unsafe {
             wined3d_allocator_vk_destroy_chunk
                 as unsafe extern "C" fn(*mut wined3d_allocator_chunk) -> (),
         ),
-    }
-};
-static mut wined3d_adapter_vk_ops: wined3d_adapter_ops = unsafe {
+    };
+static mut wined3d_adapter_vk_ops: wined3d_adapter_ops =
     wined3d_adapter_ops {
         adapter_destroy: Some(
             adapter_vk_destroy as unsafe extern "C" fn(*mut wined3d_adapter) -> (),
@@ -2416,8 +2415,7 @@ static mut wined3d_adapter_vk_ops: wined3d_adapter_ops = unsafe {
                     *mut wined3d_shader_resource_view,
                 ) -> (),
         ),
-    }
-};
+    };
 
 static mut vulkan_instance_extensions: [C2RustUnnamed_55; 4] = [
     C2RustUnnamed_55 {

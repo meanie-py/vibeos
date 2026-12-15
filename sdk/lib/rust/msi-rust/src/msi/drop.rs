@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut drop_ops: MSIVIEWOPS = unsafe {
+static mut drop_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: None,
         fetch_stream: None,
@@ -29,8 +29,7 @@ static mut drop_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb): debug-channel registration macro, handled by the DPRINT macros in the crate.
 

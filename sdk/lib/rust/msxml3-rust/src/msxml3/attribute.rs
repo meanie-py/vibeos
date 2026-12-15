@@ -14,14 +14,13 @@ static mut domattr_se_tids: [tid_t; 3] = [IXMLDOMNode_tid, IXMLDOMAttribute_tid,
 
 static mut domattr_iface_tids: [tid_t; 2] = [IXMLDOMAttribute_tid, NULL_tid];
 
-static mut domattr_dispex: dispex_static_data_t = unsafe {
+static mut domattr_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXMLDOMAttribute_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const domattr_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // `#define COBJMACROS` has no value and only gates header macros, so there is nothing to emit.
 // `WINE_DEFAULT_DEBUG_CHANNEL(msxml)` is a debug-channel declaration macro; the crate's DPRINT macros replace it.

@@ -1202,7 +1202,7 @@ static mut is_win64: BOOL = (::core::mem::size_of::<*mut ::core::ffi::c_void>() 
     > ::core::mem::size_of::<::core::ffi::c_int>() as usize)
     as ::core::ffi::c_int;
 
-static mut CSIDL_Data: [CSIDL_DATA; 118] = unsafe {
+static mut CSIDL_Data: [CSIDL_DATA; 118] =
     [
         CSIDL_DATA {
             id: &raw const FOLDERID_Desktop,
@@ -3006,8 +3006,7 @@ static mut CSIDL_Data: [CSIDL_DATA; 118] = unsafe {
             typeid: ::core::ptr::null::<FOLDERTYPEID>(),
             nShell32IconIndex: 0,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct IApplicationDestinationsImpl {

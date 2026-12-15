@@ -1479,7 +1479,7 @@ pub unsafe extern "system" fn CreateSecurityPage(psi: LPSECURITYINFO) -> HPROPSH
 
     ZeroMemory!(
         sPage as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*sPage),
+        core::mem::size_of::<SECURITY_PAGE>(),
     );
 
     (*sPage).psi = psi;

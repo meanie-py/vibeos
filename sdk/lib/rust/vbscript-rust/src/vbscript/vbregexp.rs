@@ -130,14 +130,13 @@ pub static mut IID_ISubMatches: GUID = _GUID {
     ],
 };
 
-static mut tid_ids: [*const IID; 4] = unsafe {
+static mut tid_ids: [*const IID; 4] =
     [
         &raw const IID_IRegExp2,
         &raw const IID_IMatch2,
         &raw const IID_IMatchCollection2,
         &raw const IID_ISubMatches,
-    ]
-};
+    ];
 
 static mut typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *mut ITypeLib;
 

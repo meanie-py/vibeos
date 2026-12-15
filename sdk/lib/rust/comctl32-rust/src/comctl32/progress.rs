@@ -11,7 +11,7 @@ pub const PROGRESS_CLASSW: [::core::ffi::c_ushort; 18] = unsafe {
     )
 };
 
-static mut drawProcClassic: [ProgressDrawProc; 8] = unsafe {
+static mut drawProcClassic: [ProgressDrawProc; 8] =
     [
         Some(
             draw_solid_bar_H
@@ -77,10 +77,9 @@ static mut drawProcClassic: [ProgressDrawProc; 8] = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    ]
-};
+    ];
 
-static mut drawProcThemed: [ProgressDrawProc; 8] = unsafe {
+static mut drawProcThemed: [ProgressDrawProc; 8] =
     [
         Some(
             draw_theme_bar_H
@@ -146,8 +145,7 @@ static mut drawProcThemed: [ProgressDrawProc; 8] = unsafe {
                     ::core::ffi::c_int,
                 ) -> (),
         ),
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(progress); (debug channel declaration, no Rust equivalent)
 

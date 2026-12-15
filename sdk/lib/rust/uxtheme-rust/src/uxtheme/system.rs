@@ -324,7 +324,7 @@ static mut keyIconTitleFont: [WCHAR; 14] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut backupSysParams: [BackupSysParam; 3] = unsafe {
+static mut backupSysParams: [BackupSysParam; 3] =
     [
         BackupSysParam {
             spiGet: (SPI_GETFLATMENU as i32),
@@ -341,8 +341,7 @@ static mut backupSysParams: [BackupSysParam; 3] = unsafe {
             spiSet: -(1 as ::core::ffi::c_int),
             keyName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct BackupSysParam {

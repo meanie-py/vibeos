@@ -175,11 +175,10 @@ static mut gecko_path: [WCHAR; 260] = [0; 260];
 
 static mut gecko_path_len: ::core::ffi::c_uint = 0;
 
-static mut nsDirectoryServiceProvider2: nsIDirectoryServiceProvider2 = unsafe {
+static mut nsDirectoryServiceProvider2: nsIDirectoryServiceProvider2 =
     nsIDirectoryServiceProvider2 {
         lpVtbl: &raw const nsDirectoryServiceProvider2Vtbl,
-    }
-};
+    };
 
 static mut cs_load_gecko_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -194,7 +193,7 @@ static mut cs_load_gecko_dbg: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SE
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut cs_load_gecko: CRITICAL_SECTION = unsafe {
+static mut cs_load_gecko: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const cs_load_gecko_dbg as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as LONG),
@@ -202,8 +201,7 @@ static mut cs_load_gecko: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 // WINE_DECLARE_DEBUG_CHANNEL(gecko);
 // (debug channel declaration macro: no Rust declaration emitted)

@@ -213,7 +213,7 @@ static mut trW: [WCHAR; 3] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut tag_descs: [tag_desc_t; 24] = unsafe {
+static mut tag_descs: [tag_desc_t; 24] =
     [
         tag_desc_t {
             name: &raw const aW as *const WCHAR,
@@ -479,19 +479,17 @@ static mut tag_descs: [tag_desc_t; 24] = unsafe {
                     ) -> HRESULT,
             ),
         },
-    ]
-};
+    ];
 
 static mut HTMLRect_iface_tids: [tid_t; 2] = [IHTMLRect_tid, NULL_tid];
 
-static mut HTMLRect_dispex: dispex_static_data_t = unsafe {
+static mut HTMLRect_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IHTMLRect_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLRect_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut titleW: [WCHAR; 6] = [
     't' as i32 as WCHAR,
@@ -536,7 +534,7 @@ pub static mut HTMLElementEvents2_data: cp_static_data_t = _cp_static_data_t {
 };
 
 #[no_mangle]
-pub static mut HTMLElement_cpc: [cpc_entry_t; 2] = unsafe {
+pub static mut HTMLElement_cpc: [cpc_entry_t; 2] =
     [
         cpc_entry_t {
             riid: &raw const DIID_HTMLElementEvents2,
@@ -546,8 +544,7 @@ pub static mut HTMLElement_cpc: [cpc_entry_t; 2] = unsafe {
             riid: ::core::ptr::null::<IID>(),
             desc: ::core::ptr::null::<cp_static_data_t>() as *mut cp_static_data_t,
         },
-    ]
-};
+    ];
 
 static mut HTMLElement_iface_tids: [tid_t; 7] = [
     IHTMLDOMNode_tid,
@@ -559,7 +556,7 @@ static mut HTMLElement_iface_tids: [tid_t; 7] = [
     NULL_tid,
 ];
 
-static mut HTMLElement_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLElement_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: None,
         get_dispid: Some(
@@ -590,19 +587,17 @@ static mut HTMLElement_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
             HTMLElement_bind_event
                 as unsafe extern "C" fn(*mut DispatchEx, ::core::ffi::c_int) -> (),
         ),
-    }
-};
+    };
 
-static mut HTMLElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLElement_dispex_vtbl as *mut dispex_static_data_vtbl_t,
         disp_tid: DispHTMLUnknownElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
-static mut HTMLFiltersCollection_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLFiltersCollection_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: None,
         get_dispid: Some(
@@ -625,21 +620,19 @@ static mut HTMLFiltersCollection_dispex_vtbl: dispex_static_data_vtbl_t = unsafe
         populate_props: None,
         get_event_target_ptr: None,
         bind_event: None,
-    }
-};
+    };
 
 static mut HTMLFiltersCollection_iface_tids: [tid_t; 2] = [IHTMLFiltersCollection_tid, NULL_tid];
 
-static mut HTMLFiltersCollection_dispex: dispex_static_data_t = unsafe {
+static mut HTMLFiltersCollection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLFiltersCollection_dispex_vtbl,
         disp_tid: IHTMLFiltersCollection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLFiltersCollection_iface_tids as *const tid_t,
-    }
-};
+    };
 
-static mut HTMLAttributeCollection_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLAttributeCollection_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: None,
         get_dispid: Some(
@@ -662,8 +655,7 @@ static mut HTMLAttributeCollection_dispex_vtbl: dispex_static_data_vtbl_t = unsa
         populate_props: None,
         get_event_target_ptr: None,
         bind_event: None,
-    }
-};
+    };
 
 static mut HTMLAttributeCollection_iface_tids: [tid_t; 4] = [
     IHTMLAttributeCollection_tid,
@@ -672,14 +664,13 @@ static mut HTMLAttributeCollection_iface_tids: [tid_t; 4] = [
     NULL_tid,
 ];
 
-static mut HTMLAttributeCollection_dispex: dispex_static_data_t = unsafe {
+static mut HTMLAttributeCollection_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLAttributeCollection_dispex_vtbl,
         disp_tid: DispHTMLAttributeCollection_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLAttributeCollection_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

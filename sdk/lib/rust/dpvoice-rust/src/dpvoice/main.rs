@@ -5,7 +5,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut DPVOICE_CFS: [IClassFactoryImpl; 4] = unsafe {
+static mut DPVOICE_CFS: [IClassFactoryImpl; 4] =
     [
         IClassFactoryImpl {
             IClassFactory_iface: IClassFactory {
@@ -63,8 +63,7 @@ static mut DPVOICE_CFS: [IClassFactoryImpl; 4] = unsafe {
             rclsid: ::core::ptr::null::<CLSID>(),
             pfnCreateInstanceFactory: None,
         },
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(dpvoice): debug-channel macro, no Rust declaration emitted here.
 

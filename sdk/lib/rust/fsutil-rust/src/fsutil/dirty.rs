@@ -18,7 +18,7 @@ pub static RUSTCONV_C2R_WSTR_E3190BF6C52F: [u16; 19] = [
 ];
 pub static RUSTCONV_C2R_WSTR_FCABAF3CA758: [u16; 4] = [0x0073u16, 0x0065, 0x0074, 0x0000];
 
-static mut HandlersList: [HandlerItem; 2] = unsafe {
+static mut HandlersList: [HandlerItem; 2] =
     [
         HandlerItem {
             Handler: Some(
@@ -42,8 +42,7 @@ static mut HandlersList: [HandlerItem; 2] = unsafe {
             Command: RUSTCONV_C2R_WSTR_FCABAF3CA758.as_ptr() as *const TCHAR,
             Desc: RUSTCONV_C2R_WSTR_A5207BF78705.as_ptr() as *const TCHAR,
         },
-    ]
-};
+    ];
 
 // `static HandlerProc QueryMain;` and `static HandlerProc SetMain;` are forward
 // prototypes only; the Rust functions of those names are defined elsewhere in the crate.

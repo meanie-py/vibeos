@@ -42,7 +42,7 @@ pub static RUSTCONV_C2R_WSTR_BA604A4F9B54: [u16; 9] = [0x0074u16, 0x006F, 0x0053
 pub static RUSTCONV_C2R_WSTR_BCB8EE7D852F: [u16; 4] = [0x0070u16, 0x006F, 0x0070, 0x0000];
 pub static RUSTCONV_C2R_WSTR_F4CC275C5AB3: [u16; 7] = [0x0066u16, 0x0069, 0x006C, 0x0074, 0x0065, 0x0072, 0x0000];
 
-static mut Array_props: [builtin_prop_t; 21] = unsafe {
+static mut Array_props: [builtin_prop_t; 21] =
     [
         builtin_prop_t {
             name: RUSTCONV_C2R_WSTR_7D189C20DD26.as_ptr() as *const WCHAR,
@@ -401,8 +401,7 @@ static mut Array_props: [builtin_prop_t; 21] = unsafe {
             getter: None,
             setter: None,
         },
-    ]
-};
+    ];
 
 static mut Array_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_ARRAY,
@@ -425,7 +424,7 @@ static mut Array_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut ArrayInst_props: [builtin_prop_t; 1] = unsafe {
+static mut ArrayInst_props: [builtin_prop_t; 1] =
     [builtin_prop_t {
         name: RUSTCONV_C2R_WSTR_44EB30BDA1AD.as_ptr() as *const WCHAR,
         invoke: None,
@@ -438,8 +437,7 @@ static mut ArrayInst_props: [builtin_prop_t; 1] = unsafe {
             Array_set_length
                 as unsafe extern "C" fn(*mut script_ctx_t, *mut jsdisp_t, jsval_t) -> HRESULT,
         ),
-    }]
-};
+    }];
 
 static mut ArrayInst_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_ARRAY,
@@ -462,7 +460,7 @@ static mut ArrayInst_info: builtin_info_t = builtin_info_t {
         gc_traverse: None,
     };
 
-static mut ArrayConstr_props: [builtin_prop_t; 1] = unsafe {
+static mut ArrayConstr_props: [builtin_prop_t; 1] =
     [builtin_prop_t {
         name: RUSTCONV_C2R_WSTR_1DB921A47F60.as_ptr() as *const WCHAR,
         invoke: Some(
@@ -479,8 +477,7 @@ static mut ArrayConstr_props: [builtin_prop_t; 1] = unsafe {
         flags: (PROPF_ES5 | PROPF_METHOD | (1 as ::core::ffi::c_int) as u32) as DWORD,
         getter: None,
         setter: None,
-    }]
-};
+    }];
 
 static mut ArrayConstr_info: builtin_info_t = builtin_info_t {
         class: JSCLASS_FUNCTION,

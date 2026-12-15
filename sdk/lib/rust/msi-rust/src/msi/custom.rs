@@ -132,7 +132,7 @@ static mut custom_action_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITIC
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut custom_action_cs: CRITICAL_SECTION = unsafe {
+static mut custom_action_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const custom_action_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -140,15 +140,13 @@ static mut custom_action_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut pending_custom_actions: list = unsafe {
+static mut pending_custom_actions: list =
     list {
         next: &raw const pending_custom_actions as *mut list,
         prev: &raw const pending_custom_actions as *mut list,
-    }
-};
+    };
 
 pub const CUSTOM_ACTION_TYPE_MASK: i32 = 0x3F;
 

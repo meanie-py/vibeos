@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut jpeg_decoder_vtable: decoder_funcs = unsafe {
+static mut jpeg_decoder_vtable: decoder_funcs =
     decoder_funcs {
         initialize: Some(
             jpeg_decoder_initialize
@@ -44,10 +44,9 @@ static mut jpeg_decoder_vtable: decoder_funcs = unsafe {
                 ) -> HRESULT,
         ),
         destroy: Some(jpeg_decoder_destroy as unsafe extern "C" fn(*mut decoder) -> ()),
-    }
-};
+    };
 
-static mut compress_formats: [jpeg_compress_format; 4] = unsafe {
+static mut compress_formats: [jpeg_compress_format; 4] =
     [
         jpeg_compress_format {
             guid: &raw const GUID_WICPixelFormat24bppBGR,
@@ -77,10 +76,9 @@ static mut compress_formats: [jpeg_compress_format; 4] = unsafe {
             color_space: JCS_UNKNOWN,
             swap_rgb: 0,
         },
-    ]
-};
+    ];
 
-static mut jpeg_encoder_vtable: encoder_funcs = unsafe {
+static mut jpeg_encoder_vtable: encoder_funcs =
     encoder_funcs {
         initialize: Some(
             jpeg_encoder_initialize as unsafe extern "C" fn(*mut encoder, *mut IStream) -> HRESULT,
@@ -104,8 +102,7 @@ static mut jpeg_encoder_vtable: encoder_funcs = unsafe {
             jpeg_encoder_commit_file as unsafe extern "C" fn(*mut encoder) -> HRESULT,
         ),
         destroy: Some(jpeg_encoder_destroy as unsafe extern "C" fn(*mut encoder) -> ()),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(wincodecs) and WINE_DECLARE_DEBUG_CHANNEL(jpeg) are
 // debug-channel macros; their expansion is handled by the crate's DPRINT macros.

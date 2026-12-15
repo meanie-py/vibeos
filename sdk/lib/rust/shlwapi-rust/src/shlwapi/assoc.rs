@@ -470,7 +470,7 @@ pub static mut type_application: [WCHAR; 12] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut known_types: [AssocPerceivedInfo; 9] = unsafe {
+static mut known_types: [AssocPerceivedInfo; 9] =
     [
         AssocPerceivedInfo {
             Type: ::core::ptr::null::<WCHAR>(),
@@ -535,8 +535,7 @@ static mut known_types: [AssocPerceivedInfo; 9] = unsafe {
             FlagSoftcoded: (PERCEIVEDFLAG_SOFTCODED as i32),
             Extensions: &raw const application_exts as PCWSTR,
         },
-    ]
-};
+    ];
 
 // #undef _WIN32_WINNT / #define _WIN32_WINNT _WIN32_WINNT_VISTA: preprocessor-only, no Rust emitted.
 // WINE_DEFAULT_DEBUG_CHANNEL(shell): debug-channel macro, no Rust emitted.

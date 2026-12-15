@@ -937,12 +937,13 @@ pub unsafe extern "system" fn DriverEntry(
 
     ExInitializeResourceLite(core::ptr::addr_of_mut!(UserLock) as *mut _);
     UserEnterExclusive();
-    gpsi = UserHeapAlloc(core::mem::size_of_val(&*gpsi)) as PSERVERINFO;
+    // gpsi is null until the allocation succeeds. Only its type has a size here.
+    gpsi = UserHeapAlloc(core::mem::size_of::<tagSERVERINFO>()) as PSERVERINFO;
     UserLeave();
     if gpsi.is_null() {
         return STATUS_UNSUCCESSFUL;
     }
-    RtlZeroMemory(gpsi as PVOID, core::mem::size_of_val(&*gpsi));
+    RtlZeroMemory(gpsi as PVOID, core::mem::size_of::<tagSERVERINFO>());
 
     Status = InitGdiHandleTable();
     if !NT_SUCCESS(Status) { return Status; }

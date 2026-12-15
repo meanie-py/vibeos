@@ -184,7 +184,7 @@ unsafe fn IntReadConsole(
         &mut ApiMessage as *mut CONSOLE_API_MESSAGE as PCSR_API_MESSAGE,
         CaptureBuffer,
         CSR_CREATE_API_NUMBER(CONSRV_SERVERDLL_INDEX, ConsolepReadConsole),
-        core::mem::size_of_val(&*ReadConsoleRequest) as u32,
+        core::mem::size_of::<winsrv_sys::winsrv::CONSOLE_READCONSOLE>() as u32,
     );
 
     /* Check for success */
@@ -304,7 +304,7 @@ unsafe fn IntGetConsoleInput(
         &mut ApiMessage as *mut CONSOLE_API_MESSAGE as PCSR_API_MESSAGE,
         CaptureBuffer,
         CSR_CREATE_API_NUMBER(CONSRV_SERVERDLL_INDEX, ConsolepGetConsoleInput),
-        core::mem::size_of_val(&*GetInputRequest) as ULONG,
+        core::mem::size_of::<winsrv_sys::winsrv::CONSOLE_GETINPUT>() as ULONG,
     );
 
     /* Check for success */

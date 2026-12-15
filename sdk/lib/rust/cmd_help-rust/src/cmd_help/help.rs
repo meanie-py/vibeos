@@ -74,7 +74,7 @@ pub static RUSTCONV_C2R_WSTR_FA9FFEFCB3A3: [u16; 6] = [0x0074u16, 0x0069, 0x0074
 pub static RUSTCONV_C2R_WSTR_FCABAF3CA758: [u16; 4] = [0x0073u16, 0x0065, 0x0074, 0x0000];
 
 #[no_mangle]
-pub static mut InternalCommands: [LPCWSTR; 65] = unsafe {
+pub static mut InternalCommands: [LPCWSTR; 65] =
     [
         RUSTCONV_C2R_WSTR_B6606303E6BB.as_ptr(),
         RUSTCONV_C2R_WSTR_A0E70D05E916.as_ptr(),
@@ -141,8 +141,7 @@ pub static mut InternalCommands: [LPCWSTR; 65] = unsafe {
         RUSTCONV_C2R_WSTR_E88850D59C7F.as_ptr(),
         RUSTCONV_C2R_WSTR_DAB33750E84A.as_ptr(),
         RUSTCONV_C2R_WSTR_A79350E81205.as_ptr(),
-    ]
-};
+    ];
 
 unsafe extern "C" fn IsInternalCommand(Cmd: PCWSTR) -> BOOL {
     let mut i: size_t;

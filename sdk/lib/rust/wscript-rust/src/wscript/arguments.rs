@@ -10,11 +10,10 @@ pub static mut argums: *mut *mut WCHAR = ::core::ptr::null::<*mut WCHAR>() as *m
 pub static mut numOfArgs: ::core::ffi::c_int = 0;
 
 #[no_mangle]
-pub static mut arguments_obj: IArguments2 = unsafe {
+pub static mut arguments_obj: IArguments2 =
     IArguments2 {
         lpVtbl: &raw const Arguments2Vtbl,
-    }
-};
+    };
 
 unsafe extern "system" fn Arguments2_QueryInterface(iface: *mut IArguments2, riid: *const GUID, ppv: *mut *mut core::ffi::c_void) -> HRESULT {
     WINE_TRACE!(b"(%s %p)\n\0".as_ptr() as *const i8, wine_dbgstr_guid(riid), ppv);

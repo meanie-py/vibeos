@@ -63,23 +63,20 @@ static mut request_method_strings: [*const ::core::ffi::c_char; 3] = [
     b"POST\0" as *const u8 as *const ::core::ffi::c_char,
 ];
 
-static mut nsIOService: nsIIOService = unsafe {
+static mut nsIOService: nsIIOService =
     nsIIOService {
         lpVtbl: &raw const nsIOServiceVtbl,
-    }
-};
+    };
 
-static mut nsNetUtil: nsINetUtil = unsafe {
+static mut nsNetUtil: nsINetUtil =
     nsINetUtil {
         lpVtbl: &raw const nsNetUtilVtbl,
-    }
-};
+    };
 
-static mut nsIOServiceFactory: nsIFactory = unsafe {
+static mut nsIOServiceFactory: nsIFactory =
     nsIFactory {
         lpVtbl: &raw const nsIOServiceFactoryVtbl,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

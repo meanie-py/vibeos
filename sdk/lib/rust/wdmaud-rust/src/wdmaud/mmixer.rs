@@ -6,7 +6,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut MixerContext: MIXER_CONTEXT = unsafe {
+pub static mut MixerContext: MIXER_CONTEXT =
     MIXER_CONTEXT {
         SizeOfStruct: ::core::mem::size_of::<MIXER_CONTEXT>() as ULONG,
         MixerContext: NULL,
@@ -39,8 +39,7 @@ pub static mut MixerContext: MIXER_CONTEXT = unsafe {
         FreeEventData: Some(FreeEventData as unsafe extern "C" fn(PVOID) -> ()),
         AcquireLock: Some(MixerEventListAcquire as unsafe extern "C" fn()),
         ReleaseLock: Some(MixerEventListRelease as unsafe extern "C" fn()),
-    }
-};
+    };
 
 /// Guards every mixer's EventList (MIXER_CONTEXT.AcquireLock/ReleaseLock; the C had no lock).
 /// mmixer holds it across the notify callbacks, so it is a KMUTEX: recursive, and EventCallback

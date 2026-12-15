@@ -6,31 +6,28 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d11_swapchain_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d11_swapchain_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d11_swapchain_wined3d_object_released,
         ),
-    }
-};
+    };
 
-static mut d3d11_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops = unsafe {
+static mut d3d11_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops =
     wined3d_swapchain_state_parent_ops {
         windowed_state_changed: Some(
             d3d11_swapchain_windowed_state_changed
                 as unsafe extern "C" fn(*mut wined3d_swapchain_state_parent, BOOL) -> (),
         ),
-    }
-};
+    };
 
-static mut d3d12_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops = unsafe {
+static mut d3d12_swapchain_state_parent_ops: wined3d_swapchain_state_parent_ops =
     wined3d_swapchain_state_parent_ops {
         windowed_state_changed: Some(
             d3d12_swapchain_windowed_state_changed
                 as unsafe extern "C" fn(*mut wined3d_swapchain_state_parent, BOOL) -> (),
         ),
-    }
-};
+    };
 
 pub const INVALID_VK_IMAGE_INDEX: u32 = !0u32;
 

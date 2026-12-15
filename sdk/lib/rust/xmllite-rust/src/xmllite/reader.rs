@@ -41,7 +41,7 @@ pub static RUSTCONV_C2R_WSTR_B98E282E4861: [u16; 7] = [0x0055u16, 0x0054, 0x0046
 // IID_IXmlReaderInput: its storage is guid.c's (the INITGUID TU), here an extern declaration only.
 pub use super::guid::IID_IXmlReaderInput;
 
-static mut xml_encoding_map: [xml_encoding_data; 3] = unsafe {
+static mut xml_encoding_map: [xml_encoding_data; 3] =
     [
         xml_encoding_data {
             name: RUSTCONV_C2R_WSTR_933FD65B019A.as_ptr() as *const WCHAR,
@@ -58,8 +58,7 @@ static mut xml_encoding_map: [xml_encoding_data; 3] = unsafe {
             enc: XmlEncoding_UTF8,
             cp: CP_UTF8 as UINT,
         },
-    ]
-};
+    ];
 
 static mut emptyW: [WCHAR; 1] = unsafe { ::core::mem::transmute::<[u8; 2], [WCHAR; 1]>(*b"\0\0") };
 
@@ -69,29 +68,26 @@ static mut xmlW: [WCHAR; 4] =
 static mut xmlnsW: [WCHAR; 6] =
     unsafe { ::core::mem::transmute::<[u8; 12], [WCHAR; 6]>(*b"x\0m\0l\0n\0s\0\0\0") };
 
-static mut strval_empty: strval = unsafe {
+static mut strval_empty: strval =
     strval {
         str: &raw const emptyW as *mut WCHAR,
         len: 0 as UINT,
         start: 0,
-    }
-};
+    };
 
-static mut strval_xml: strval = unsafe {
+static mut strval_xml: strval =
     strval {
         str: &raw const xmlW as *mut WCHAR,
         len: 3 as UINT,
         start: 0,
-    }
-};
+    };
 
-static mut strval_xmlns: strval = unsafe {
+static mut strval_xmlns: strval =
     strval {
         str: &raw const xmlnsW as *mut WCHAR,
         len: 5 as UINT,
         start: 0,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(xmllite): debug-channel macro, no declaration emitted.
 // COBJMACROS: configuration macro, no declaration emitted.

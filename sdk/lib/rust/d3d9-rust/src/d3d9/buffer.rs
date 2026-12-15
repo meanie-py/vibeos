@@ -5,21 +5,19 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d9_vertexbuffer_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_vertexbuffer_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d9_vertexbuffer_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d9_indexbuffer_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_indexbuffer_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d9_indexbuffer_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 
 unsafe extern "C" fn impl_from_IDirect3DVertexBuffer9(
