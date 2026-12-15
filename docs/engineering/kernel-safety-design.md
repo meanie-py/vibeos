@@ -80,6 +80,31 @@ shipping name policies. It runs in `check-tooling` under `rust:vibeos-test`.
 It exercises counted parsing independently of the kernel lookup and
 reference-count machinery.
 
+## Object path lookup and reparse
+
+`ObpLookupObjectName` receives a kernel capture. Inspect it for an empty,
+relative, absolute, DOS root or DOS-prefixed path before reading any units.
+The DOS shortcut retains the alignment requirement even though comparison
+uses only counted units. Each component leaves the following separator in
+the suffix. Advance its buffer, length and capacity together. Only a
+nonempty component goes to directory lookup.
+
+A parse procedure can free the old capture. After STATUS_REPARSE classify
+the replacement and restart from its descriptor, including for relative
+paths under a handle. STATUS_REPARSE_OBJECT instead resumes on the returned
+object without consuming another component. Both transitions consume the
+same 30-attempt budget in the main loop. Switching from a referenced root
+to the global root releases the handle's reference once.
+
+`ObpParseSymbolicLink` validates the suffix against the full path before
+moving bytes. A direct object reparse preserves the resolved prefix. A
+normal reparse replaces it. The layout uses UTF-16 units, trims one
+duplicate separator and checks the 0xfff0 byte limit before allocation.
+The destination needs space for a whole final WCHAR. Move the suffix
+before copying the target because the old and new suffix can overlap.
+Rebase the suffix from the saved offset in the live allocation. Neither
+a shared borrow nor an offset calculation uses the freed buffer.
+
 ## Evidence and rollout
 
 `./vibeos-cli check-tooling` runs the crate's unit tests and the explicit
