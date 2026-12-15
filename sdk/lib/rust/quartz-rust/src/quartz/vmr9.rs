@@ -1303,11 +1303,12 @@ unsafe extern "system" fn VMR9FilterConfig_GetRenderingMode(iface: *mut IVMRFilt
         return E_POINTER;
     }
 
-    if (*This).mode as u64 != 0 {
-        *mode = (*This).mode as DWORD;
+    let rendering_mode: DWORD = if (*This).mode as u64 != 0 {
+        (*This).mode as DWORD
     } else {
-        *mode = VMR9Mode_Windowed as DWORD;
-    }
+        VMR9Mode_Windowed as DWORD
+    };
+    unsafe { mode.write(rendering_mode) };
 
     return S_OK;
 }

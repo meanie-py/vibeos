@@ -985,11 +985,12 @@ unsafe extern "system" fn filter_config_GetRenderingMode(iface: *mut IVMRFilterC
         return E_POINTER;
     }
 
-    if (*filter).mode as u64 != 0 {
-        *mode = (*filter).mode as DWORD;
+    let rendering_mode: DWORD = if (*filter).mode as u64 != 0 {
+        (*filter).mode as DWORD
     } else {
-        *mode = VMRMode_Windowed as DWORD;
-    }
+        VMRMode_Windowed as DWORD
+    };
+    unsafe { mode.write(rendering_mode) };
 
     return S_OK;
 }

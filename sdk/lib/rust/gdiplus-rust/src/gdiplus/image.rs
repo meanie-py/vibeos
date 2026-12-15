@@ -4432,11 +4432,12 @@ pub unsafe extern "system" fn GdipGetImagePixelFormat(image: *mut GpImage, forma
     if image.is_null() || format.is_null() {
         return InvalidParameter;
     }
-    if (*image).type_ as u32 != ImageTypeBitmap as i32 as u32 {
-        *format = PixelFormat24bppRGB as PixelFormat;
+    let pixel_format: PixelFormat = if (*image).type_ as u32 != ImageTypeBitmap as i32 as u32 {
+        PixelFormat24bppRGB as PixelFormat
     } else {
-        *format = (*(image as *mut GpBitmap)).format;
-    }
+        (*(image as *mut GpBitmap)).format
+    };
+    unsafe { format.write(pixel_format) };
     return Ok_0;
 }
 
