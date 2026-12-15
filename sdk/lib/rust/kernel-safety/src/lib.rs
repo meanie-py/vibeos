@@ -3,7 +3,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod ownership;
-pub use ownership::{CaptureError, CapturedUnicode, ObRef, ObjectReferences, TaggedPool};
+pub use ownership::{CaptureError, CapturedUnicode, ObRef, ObjectReferences, PoolBox, TaggedPool};
 
 #[cfg(any(test, kani))]
 mod models;

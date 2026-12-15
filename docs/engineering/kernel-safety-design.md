@@ -109,7 +109,7 @@ before copying the target because the old and new suffix can overlap.
 Rebase the suffix from the saved offset in the live allocation. Neither
 a shared borrow nor an offset calculation uses the freed buffer.
 
-## Owned references and captured names
+## Owned references, captured names and pool storage
 
 ### One count per ObRef
 
@@ -124,7 +124,7 @@ can still leak it.
 
 The guard exposes a raw address. A reference count does not establish
 exclusive access or even immutability, so there is no Deref, safe field
-access or implicit clone. Both owners are confined to one thread. A
+access or implicit clone. All owners are confined to one thread. A
 constructor must account for IRQL and deletion callbacks at every drop.
 The types cannot enforce lock order, prevent arbitrary unsafe foreign
 code from releasing the same count, or prevent use of an escaped raw
@@ -160,6 +160,29 @@ only after insertion succeeds. Both paths use the existing ObNm tag.
 Do not adopt user buffers, lookaside blocks, mutable reparse paths or
 device memory into this immutable owner.
 
+### One owner for temporary pool storage
+
+`TaggedPool::try_boxed` moves an initialized value into fresh, exclusive
+storage. The unsafe caller supplies matched kernel callbacks and ensures
+that residency and IRQL permit access, destruction and free. A zero-sized
+value skips allocation. On exhaustion or insufficient alignment the input
+drops and construction returns `None`. A misaligned block goes back untouched.
+The same private allocation guard now owns the bytes for `CapturedUnicode`.
+
+`PoolBox<T>` lends its value through Rust borrows. Drop destroys the value
+before the allocation guard frees the original base with its original tag.
+Moving the box preserves the address, but a mutable borrower can replace
+the value. Code with internal pointers must prevent replacement and finish
+all foreign access before borrowing again or dropping the owner.
+
+`ObOpenObjectByName` uses one nonpaged box for its temporary buffer. Five
+manual frees disappear. The code takes disjoint field addresses once,
+before capture or access-state setup can install internal pointers. Nested
+resources still have their own cleanup rules. A failed QoS probe releases
+the descriptor already captured. A caller-supplied access state gets its
+previous descriptor back before capture cleanup unless a callout replaced
+the temporary one. Only a successfully created local state needs deletion.
+
 ### Proof boundary
 
 The stable host tests run the resource models on every tooling check.
@@ -170,7 +193,12 @@ optional adoption, acquisition, replacement, aliasing and early returns.
 The copy model checks four arbitrary UTF-16 units, capacities through nine
 bytes, allocation failure, tag pairing, zeroed spare units, the untouched
 tail and either drop or foreign transfer. Counts are checked while held
-and at exit. Kani models these operations sequentially. These are bounded
+and at exit. The box model uses an arbitrary 64-bit payload, checks mutation
+and moves, and records destructor and free order for explicit and scope
+drop. It also checks zero size, exhaustion and rejection of a misaligned
+block with 16 untouched bytes. Both allocation outcomes that return storage
+check the exact address passed to free. Kani models these operations
+sequentially. These are bounded
 proofs assuming the allocator and reference callbacks meet their contracts.
 They do not verify the kernel allocator, synchronization, object layout or
 the behavior of foreign consumers.
@@ -201,8 +229,9 @@ CARGO_NET_OFFLINE=true cargo kani --lib --manifest-path sdk/lib/rust/Cargo.toml 
 
 The misuse test links and runs positive controls, then demands the expected
 diagnostics for calling without unsafe, writing through the view, saving the
-borrow and returning it. It also rejects moving either owner twice, crossing
-threads and transferring or dropping a borrowed name. Test the boot path on all three
+borrow and returning it. It also rejects moving an owner twice, crossing
+threads, dropping a borrowed box, mutating through a shared borrow and
+transferring or dropping a borrowed name. Test the boot path on all three
 architectures through the full gate. Submit the pilot alone.
 
 Review each expansion by recording what was checked, who owns the storage,
@@ -213,11 +242,14 @@ kernel-safety baseline includes tests. The ownership pilot adds six
 production contracts or blocks (adopt, acquire, object release, capture,
 slice access and pool release) and nine in the host models. The caller
 crate needs no increase. Review these changes alongside the eliminated
-manual releases and raw copies.
+manual releases and raw copies. The pool pilot raises the library baseline
+from 20 to 28. Five new sites handle allocation, initialization, shared and
+exclusive borrowing and destruction. Three are in the box model. The
+Object Manager baseline stays unchanged.
 
 Keep other subsystems separate. Before considering a list abstraction,
 coordinate with the SMP memory-corruption investigation and establish lock,
 membership and reclamation rules. IRP views need completion and cancellation
-lifetimes. General pool ownership needs a unique owner, matching allocator and tag,
-transfer rules and valid free IRQL. Each needs an isolated pilot and misuse
+lifetimes. Lock guards need acquisition order, execution context and
+release rules. Each needs an isolated pilot and misuse
 tests before any mechanical expansion.

@@ -7,7 +7,7 @@ use core::{
     cell::Cell,
     ffi::c_void,
     ptr,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicPtr, AtomicUsize, Ordering},
 };
 
 unsafe fn retain(p: *mut c_void) {
@@ -106,23 +106,25 @@ extern "system" fn refuse(_: u32, _: usize, _: u32) -> *mut c_void {
     ptr::null_mut()
 }
 
+// Use plain assertions in the allocation models so Kani avoids expanding
+// Debug formatting for values such as arrays on callback failure paths.
 extern "system" fn allocate(kind: u32, bytes: usize, tag: u32) -> *mut c_void {
-    assert_eq!(kind, 1);
-    assert_eq!(tag, MODEL_NAME_TAG);
+    assert!(kind == 1);
+    assert!(tag == MODEL_NAME_TAG);
     assert!(bytes > 0 && bytes <= 8 && bytes % 2 == 0);
-    assert_eq!(LIVE.swap(bytes, Ordering::Relaxed), 0);
+    assert!(LIVE.swap(bytes, Ordering::Relaxed) == 0);
     Box::into_raw(Box::new([SENTINEL; 4])).cast()
 }
 
 unsafe extern "system" fn free(p: *mut c_void, tag: u32) {
-    assert_eq!(tag, MODEL_NAME_TAG);
+    assert!(tag == MODEL_NAME_TAG);
     let bytes = LIVE.swap(0, Ordering::Relaxed);
     assert!(bytes > 0);
     // SAFETY: the model allocated one Box, consumed exactly once here.
     let data = unsafe { Box::from_raw(p.cast::<[u16; 4]>()) };
     for i in 0..4 {
         if i >= bytes / 2 {
-            assert_eq!(data[i], SENTINEL);
+            assert!(data[i] == SENTINEL);
         }
     }
 }
@@ -146,39 +148,38 @@ fn copy_case(mut data: [u16; 4], length: u16, capacity: u16, fail: bool, transfe
     let result = unsafe { pool.capture(source) };
     let bytes = capacity & !1;
     if length > capacity || length % 2 != 0 {
-        assert_eq!(
-            result.err(),
-            Some(CaptureError::Invalid(UnicodeError::InvalidLength))
-        );
+        assert!(result.err() == Some(CaptureError::Invalid(UnicodeError::InvalidLength)));
     } else if fail && bytes != 0 {
-        assert_eq!(result.err(), Some(CaptureError::NoMemory));
+        assert!(result.err() == Some(CaptureError::NoMemory));
     } else {
         let Ok(name) = result else {
             panic!("valid capture unexpectedly failed")
         };
         data.fill(42);
-        assert_eq!(name.parts().maximum_length, bytes);
-        assert_eq!(name.parts().length, length);
-        assert_eq!(name.units().len(), usize::from(length / 2));
-        assert_eq!(LIVE.load(Ordering::Relaxed), usize::from(bytes));
+        let parts = name.parts();
+        let text = name.units();
+        assert!(parts.maximum_length == bytes);
+        assert!(parts.length == length);
+        assert!(text.len() == usize::from(length / 2));
+        assert!(LIVE.load(Ordering::Relaxed) == usize::from(bytes));
         for i in 0..4 {
-            if i < name.units().len() {
-                assert_eq!(name.units()[i], before[i]);
+            if i < text.len() {
+                assert!(text[i] == before[i]);
             } else if i < usize::from(bytes / 2) {
                 // SAFETY: capture owns and zeroes whole spare units.
-                assert_eq!(unsafe { *name.parts().buffer.add(i) }, 0);
+                assert!(unsafe { *parts.buffer.add(i) } == 0);
             }
         }
         if transfer {
             let parts = name.into_parts();
-            assert_eq!(LIVE.load(Ordering::Relaxed), usize::from(bytes));
+            assert!(LIVE.load(Ordering::Relaxed) == usize::from(bytes));
             if bytes != 0 {
                 // SAFETY: transfer made us the sole owner of this allocation.
                 unsafe { free(parts.buffer.cast_mut().cast(), MODEL_NAME_TAG) };
             }
         }
     }
-    assert_eq!(LIVE.load(Ordering::Relaxed), 0);
+    assert!(LIVE.load(Ordering::Relaxed) == 0);
 }
 
 #[cfg(kani)]
@@ -224,4 +225,111 @@ fn descriptor_shape() {
         parts.checked_units().ok(),
         (fits && (bytes == 0 || storage)).then_some(bytes / 2)
     );
+}
+
+// Separate state from the name model so the host tests can run concurrently.
+// Events are digits in order: 1 allocate, 2 drop the value, 3 free the block.
+static EVENTS: AtomicUsize = AtomicUsize::new(0);
+static OUTSTANDING: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
+const MODEL_BOX_TAG: u32 = 0x4567;
+
+fn record(event: usize) {
+    let previous = EVENTS.load(Ordering::Relaxed);
+    EVENTS.store(previous * 10 + event, Ordering::Relaxed);
+}
+
+#[repr(align(8))]
+struct Value(u64);
+
+impl Drop for Value {
+    fn drop(&mut self) {
+        record(2);
+    }
+}
+
+#[repr(align(8))]
+struct Block([u8; 16]);
+
+extern "system" fn reserve(kind: u32, bytes: usize, tag: u32) -> *mut c_void {
+    assert!(bytes == core::mem::size_of::<Value>());
+    assert!(tag == MODEL_BOX_TAG);
+    if kind == 0 {
+        return ptr::null_mut();
+    }
+    record(1);
+    let base = Box::into_raw(Box::new(Block([0x5a; 16]))).cast::<u8>();
+    // The second pool returns a deliberately misaligned but freeable block.
+    let raw = base.wrapping_add(usize::from(kind == 2)).cast();
+    assert!(OUTSTANDING.swap(raw, Ordering::Relaxed).is_null());
+    raw
+}
+
+unsafe extern "system" fn release_block(raw: *mut c_void, tag: u32) {
+    assert!(tag == MODEL_BOX_TAG);
+    assert!(OUTSTANDING.swap(ptr::null_mut(), Ordering::Relaxed) == raw);
+    record(3);
+    let offset = raw.addr() % 8;
+    assert!(offset <= 1);
+    // SAFETY: undo reserve's displacement and take its unique allocation.
+    let block = unsafe { Box::from_raw(raw.cast::<u8>().sub(offset).cast::<Block>()) };
+    // On rejection no byte of the unaligned destination was initialized.
+    if offset != 0 {
+        assert!(block.0 == [0x5a; 16]);
+    }
+}
+
+fn box_case(kind: u32, payload: u64, early: bool) {
+    assert!(kind <= 2);
+    EVENTS.store(0, Ordering::Relaxed);
+    let pool = TaggedPool {
+        kind,
+        tag: MODEL_BOX_TAG,
+        allocate: reserve,
+        free: release_block,
+    };
+    // SAFETY: both non-null mock results have space for Value and a matching
+    // free. Zero-sized values must be rejected without calling reserve.
+    assert!(unsafe { pool.try_boxed(()) }.is_none());
+    let result = unsafe { pool.try_boxed(Value(payload)) };
+    if let Some(mut owner) = result {
+        assert!(kind == 1);
+        assert!(EVENTS.load(Ordering::Relaxed) == 1);
+        assert!(owner.0 == payload);
+        let original = ptr::from_ref(&*owner);
+        owner.0 = !payload;
+        let moved = owner;
+        assert!(ptr::from_ref(&*moved) == original);
+        assert!(moved.0 == !payload);
+        if !early {
+            drop(moved);
+            assert!(EVENTS.load(Ordering::Relaxed) == 123);
+        }
+    } else {
+        assert!(kind != 1);
+    }
+    let expected = match kind {
+        0 => 2,   // failure drops the input
+        1 => 123, // the stored value drops before its allocation
+        _ => 132, // unaligned storage is returned before dropping the input
+    };
+    assert!(EVENTS.load(Ordering::Relaxed) == expected);
+    assert!(OUTSTANDING.load(Ordering::Relaxed).is_null());
+}
+
+#[test]
+fn pool_box_lifetime() {
+    for kind in 0..=2 {
+        for early in [false, true] {
+            box_case(kind, 42, early);
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(18)]
+fn pool_box_ownership() {
+    let kind: u32 = kani::any();
+    kani::assume(kind <= 2);
+    box_case(kind, kani::any(), kani::any());
 }

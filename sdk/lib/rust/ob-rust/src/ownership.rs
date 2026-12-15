@@ -2,10 +2,10 @@
 //! Use the architecture-specific ntkrnl-sys wrappers, including x86 fastcall.
 use kernel_safety::{ObjectReferences, TaggedPool, UnicodeParts};
 use ntkrnl_sys::{
-    constants::OB_NAME_TAG,
+    constants::{OB_NAME_TAG, TAG_OB_TEMP_STORAGE},
     ddk::UNICODE_STRING,
     ex::{ExAllocatePoolWithTag, ExFreePoolWithTag},
-    mm::PagedPool,
+    mm::{NonPagedPool, PagedPool},
     ob::{ObDereferenceObject, ObReferenceObject},
 };
 
@@ -19,6 +19,13 @@ pub(crate) const OBJECTS: ObjectReferences = ObjectReferences {
 pub(crate) const NAMES: TaggedPool = TaggedPool {
     kind: PagedPool,
     tag: OB_NAME_TAG,
+    allocate: ExAllocatePoolWithTag,
+    free: ExFreePoolWithTag,
+};
+
+pub(crate) const OPEN_TEMP: TaggedPool = TaggedPool {
+    kind: NonPagedPool,
+    tag: TAG_OB_TEMP_STORAGE,
     allocate: ExAllocatePoolWithTag,
     free: ExFreePoolWithTag,
 };
