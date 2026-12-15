@@ -5424,6 +5424,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernel-safety"
+version = "0.1.0"
+
+[[package]]
 name = "kernel32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -8155,6 +8159,7 @@ name = "ob-rust"
 version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
+ "kernel-safety",
  "ntkrnl-sys",
 ]
 

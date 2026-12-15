@@ -3675,6 +3675,22 @@ used by lookup, create and rename. Graded by modrun suite `samsrv`, whose probe 
 with no spare slot. **Generalize:** in any `*srv` RPC server, grep for `->Buffer` of an
 RPC-received string passed as a `PCWSTR`.
 
+### A counted kernel name can be shorter than its four-byte tag
+
+For a trusted, stable kernel UNICODE_STRING, check the descriptor before
+reading its fields. Pass Buffer, Length and MaximumLength in bytes to
+`kernel_safety::UnicodeParts`. Justify initialized storage, residency and
+absence of writers before the unsafe `with_units` call. Return owned results
+from the callback before releasing a lock or entering other code. Never use
+a null check or a user probe as a substitute for these guarantees.
+
+See `ob-rust/src/oblife.rs` at `ObCreateObjectType`. A single UTF-16 unit
+cannot supply an ULONG load. An ANSI conversion may allocate only Length + 1
+bytes. Form the tag in a local array and copy only the counted prefix.
+RtlCopyUnicodeString writes a whole WCHAR when any capacity remains, so give
+the destination a whole-unit capacity. The tests and contract are in
+[kernel safety design](kernel-safety-design.md).
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the

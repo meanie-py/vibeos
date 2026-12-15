@@ -705,6 +705,7 @@ members = [
     "kdbg-rust",
     "config-rust",
     "ex-rust",
+    "kernel-safety",
     "ob-rust",
     "ps-rust",
     "kd-rust",
