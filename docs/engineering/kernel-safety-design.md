@@ -51,6 +51,35 @@ Three bounds matter even for valid names.
   remains. Round the destination capacity down to whole units so an odd spare
   byte never permits a two-byte terminator. The source descriptor is unchanged.
 
+## DOS device symbolic links
+
+`ObpProcessDosDeviceSymbolicLink` walks captured targets during drive-map
+updates. The old loop read unit zero before checking the count, including
+after consuming the entire DOS prefix. `ob-rust/src/dos_name.rs` inspects
+only counted units. It returns a nonempty range and whether to enter the DOS
+directory. The range ends at the next separator or the count. Directory
+lookup receives just that range with no spare capacity. Empty or malformed
+components exit through lookup cleanup. Drive-letter detection copies one
+unit before calling the kernel upcase routine.
+
+A shared slice ending before lookup is only half the lifetime argument.
+`ObpLookupEntryDirectory` releases the previous context object on every
+lookup. A nested link therefore needs its own reference while its target
+is being consumed, even between callbacks. Acquire that reference while
+the context still owns the link. Release it after the last component or
+on failure. The outer caller keeps the original link alive. The target is
+captured before insertion and freed by the link delete procedure.
+
+Recheck the aligned DOS prefix on each nested target as at
+`ReparseTargetPath` in `ntoskrnl/ob/oblink.c`. Preserve the 32-reparse
+limit and the existing directory lock handling. The previous Rust
+`continue` resumed the inner scan and skipped the prefix check.
+
+The host integration test `tools/vibeos-test/tests/ob_names.rs` imports the
+shipping name policies. It runs in `check-tooling` under `rust:vibeos-test`.
+It exercises counted parsing independently of the kernel lookup and
+reference-count machinery.
+
 ## Evidence and rollout
 
 `./vibeos-cli check-tooling` runs the crate's unit tests and the explicit

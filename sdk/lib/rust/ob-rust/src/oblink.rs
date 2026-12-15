@@ -1,3 +1,4 @@
+use crate::dos_name;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -99,8 +100,6 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
     DeleteLink: BOOLEAN,
 ) {
     let mut DeviceMap: PDEVICE_MAP;
-    let mut TargetPath: _UNICODE_STRING = core::mem::zeroed();
-    let mut LocalTarget: _UNICODE_STRING = core::mem::zeroed();
     let mut NameDirectory: POBJECT_DIRECTORY;
     let mut DirectoryObject: POBJECT_DIRECTORY;
     let mut MaxReparse: ULONG;
@@ -124,65 +123,55 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
     ObpInitializeLookupContext(&mut LookupContext);
 
     if (*SymbolicLink).LinkTargetObject != core::ptr::null_mut() || DeleteLink == 0 {
-        DirectoryObject = ObpRootDirectoryObject;
-
-        LocalTarget = (*SymbolicLink).LinkTarget;
-
-        if ObpLUIDDeviceMapsEnabled != 0 {
-            DeviceMap = ObSystemDeviceMap;
-        } else {
-            DeviceMap = (*(PsGetCurrentProcess() as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP;
-        }
-
+        let mut link = SymbolicLink;
         loop {
-            if DeviceMap != core::ptr::null_mut() {
-                if (LocalTarget.Buffer as ULONG_PTR) & 7 == 0 {
-                    if (*DeviceMap).DosDevicesDirectory != core::ptr::null_mut() {
-                        if LocalTarget.Length >= ObpDosDevicesShortName.Length
-                            && (*(LocalTarget.Buffer as *const ULONGLONG)
-                                == *(&raw const ObpDosDevicesShortNamePrefix as *const _UNICODE_STRING as *const u64))
-                        {
-                            DirectoryObject = (*DeviceMap).DosDevicesDirectory;
-
-                            LocalTarget.Length -= ObpDosDevicesShortName.Length;
-                            LocalTarget.Buffer = LocalTarget.Buffer.offset(
-                                (ObpDosDevicesShortName.Length
-                                    / core::mem::size_of::<WCHAR>() as USHORT) as isize,
-                            );
-                        }
-                    }
-                }
+            // The caller keeps the original link alive. A nested link only
+            // has LookupContext's reference, which ObpLookupEntryDirectory
+            // releases on the very next lookup. Hold our own until the last
+            // component, including an empty, malformed or missing component.
+            if link != SymbolicLink {
+                ObReferenceObject(link as PVOID);
             }
+            let target = (*link).LinkTarget;
+            let parts = crate::unicode_parts(target);
 
-            loop {
-                if *LocalTarget.Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR as u16 {
-                    LocalTarget.Buffer = LocalTarget.Buffer.offset(1);
-                    LocalTarget.Length -= core::mem::size_of::<WCHAR>() as USHORT;
+            // Re-evaluate the shortcut for every reparse (ReparseTargetPath
+            // in oblink.c). Preserve its alignment and device-map policy.
+            DirectoryObject = ObpRootDirectoryObject;
+            DeviceMap = if ObpLUIDDeviceMapsEnabled != 0 {
+                ObSystemDeviceMap
+            } else {
+                (*(PsGetCurrentProcess() as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP
+            };
+            let dos_directory = if !DeviceMap.is_null() && (target.Buffer as usize) & 7 == 0 {
+                (*DeviceMap).DosDevicesDirectory
+            } else {
+                core::ptr::null_mut()
+            };
+            let mut offset = 0;
+            let result = loop {
+                // SAFETY: NtCreateSymbolicLinkObject captures the counted
+                // target in kernel pool before insertion. The link reference
+                // protects the immutable buffer. No borrow crosses lookup.
+                let Ok(Some(component)) = (unsafe {
+                    parts.with_units(|units| {
+                        dos_name::component(units, offset, !dos_directory.is_null())
+                    })
+                }) else {
+                    break None;
+                };
+                if component.enter_dos_directory {
+                    DirectoryObject = dos_directory;
                 }
-
-                TargetPath = LocalTarget;
-
-                if LocalTarget.Length != 0 {
-                    loop {
-                        if *LocalTarget.Buffer.offset(0) == OBJ_NAME_PATH_SEPARATOR as u16 {
-                            break;
-                        }
-
-                        LocalTarget.Buffer = LocalTarget.Buffer.offset(1);
-                        LocalTarget.Length -= core::mem::size_of::<WCHAR>() as USHORT;
-
-                        if LocalTarget.Length == 0 {
-                            break;
-                        }
-                    }
-                }
-
-                TargetPath.Length -= LocalTarget.Length;
-
-                if TargetPath.Length == 0 {
-                    ObpReleaseLookupContext(&mut LookupContext);
-                    return;
-                }
+                // The range is within a USHORT byte count. Advertise only
+                // this component, with no spare capacity or terminator.
+                let bytes = (component.units.len() * core::mem::size_of::<WCHAR>()) as USHORT;
+                let mut TargetPath = _UNICODE_STRING {
+                    Buffer: target.Buffer.wrapping_add(component.units.start),
+                    Length: bytes,
+                    MaximumLength: bytes,
+                };
+                offset = component.units.end;
 
                 if DirectoryObject == NameDirectory {
                     DirectoryLocked = LookupContext.DirectoryLocked;
@@ -191,7 +180,7 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
                     DirectoryLocked = 0;
                 }
 
-                Object = ObpLookupEntryDirectory(
+                let found = ObpLookupEntryDirectory(
                     DirectoryObject,
                     &mut TargetPath as *mut _UNICODE_STRING as PUNICODE_STRING,
                     0,
@@ -203,35 +192,33 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
                     LookupContext.DirectoryLocked = DirectoryLocked;
                 }
 
-                if Object == core::ptr::null_mut() {
-                    break;
+                if found.is_null() || (*OBJECT_TO_OBJECT_HEADER(found)).Type != ObpDirectoryObjectType {
+                    break Some(found);
                 }
+                DirectoryObject = found as POBJECT_DIRECTORY;
+            };
 
-                if (*OBJECT_TO_OBJECT_HEADER(Object)).Type != ObpDirectoryObjectType {
-                    if (*OBJECT_TO_OBJECT_HEADER(Object)).Type != ObpSymbolicLinkObjectType
-                        || (*((Object as POBJECT_SYMBOLIC_LINK))).DosDeviceDriveIndex != 0
-                    {
-                        break;
-                    }
-
-                    if MaxReparse == 0 {
-                        Object = core::ptr::null_mut();
-                        break;
-                    }
-
-                    MaxReparse -= 1;
-
-                    DirectoryObject = ObpRootDirectoryObject;
-
-                    LocalTarget = (*(Object as POBJECT_SYMBOLIC_LINK)).LinkTarget;
-
-                    continue;
-                }
-
-                DirectoryObject = Object as POBJECT_DIRECTORY;
+            if link != SymbolicLink {
+                ObDereferenceObject(link as PVOID);
             }
-
-            break;
+            let Some(found) = result else {
+                ObpReleaseLookupContext(&mut LookupContext);
+                return;
+            };
+            // Any found object still has the lookup context's reference.
+            if found.is_null()
+                || (*OBJECT_TO_OBJECT_HEADER(found)).Type != ObpSymbolicLinkObjectType
+                || (*(found as POBJECT_SYMBOLIC_LINK)).DosDeviceDriveIndex != 0
+            {
+                Object = found;
+                break;
+            }
+            if MaxReparse == 0 {
+                Object = core::ptr::null_mut();
+                break;
+            }
+            MaxReparse -= 1;
+            link = found as POBJECT_SYMBOLIC_LINK;
         }
     } else {
         Object = core::ptr::null_mut();
@@ -326,9 +313,13 @@ pub unsafe extern "system" fn ObpCreateSymbolicLinkName(SymbolicLink: POBJECT_SY
     if (*ObjectNameInfo).Directory != core::ptr::null_mut()
         && (*(*ObjectNameInfo).Directory).DeviceMap != core::ptr::null_mut()
     {
-        if (*ObjectNameInfo).Name.Length == 2 * core::mem::size_of::<WCHAR>() as USHORT {
-            if *(*ObjectNameInfo).Name.Buffer.offset(1) == b':' as u16 {
-                UpperDrive = RtlUpcaseUnicodeChar(*(*ObjectNameInfo).Name.Buffer.offset(0));
+        let name = (*ObjectNameInfo).Name;
+        if name.Length == 2 * core::mem::size_of::<WCHAR>() as USHORT {
+            let parts = crate::unicode_parts(name);
+            // SAFETY: the referenced name info retains the captured name
+            // during insertion. Only the copied character crosses the callout.
+            if let Ok(Some(letter)) = unsafe { parts.with_units(dos_name::drive_letter) } {
+                UpperDrive = RtlUpcaseUnicodeChar(letter);
                 if UpperDrive >= b'A' as u16 && UpperDrive <= b'Z' as u16 {
                     (*SymbolicLink).DosDeviceDriveIndex = (UpperDrive - (b'A' as u16 - 1)) as ULONG;
                 }
