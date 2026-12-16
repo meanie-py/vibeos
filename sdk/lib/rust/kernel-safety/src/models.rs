@@ -1012,3 +1012,360 @@ fn interlocked_fields() {
 fn worker_accounting() {
     worker_case(kani::any(), kani::any());
 }
+
+fn frame_case(size: u16, count: i8, index: i8) {
+    use core::mem::size_of;
+    let base = size_of::<ddk::_IRP>();
+    let stride = size_of::<ddk::_IO_STACK_LOCATION>();
+    let offset = native::irp::frame_offset(size, count, index);
+    let room = usize::from(size).saturating_sub(base) / stride;
+    assert!(offset.is_some() == (index > 0 && index <= count && count as usize <= room));
+    if let Some(start) = offset {
+        assert!(start >= base && start + stride <= usize::from(size));
+        assert!(start + stride == base + index as usize * stride);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn irp_frame_bounds() {
+    frame_case(kani::any(), kani::any(), kani::any());
+}
+
+fn list_case(mask: u8) {
+    use core::mem::MaybeUninit;
+    use intrusive::{Detached, List};
+    struct Waiting;
+    let mut head = MaybeUninit::<ddk::LIST_ENTRY>::uninit();
+    let mut nodes = MaybeUninit::<[ddk::LIST_ENTRY; 3]>::uninit();
+    let head = head.as_mut_ptr();
+    let base = nodes.as_mut_ptr().cast::<ddk::LIST_ENTRY>();
+    // SAFETY: disjoint stable nodes, one sentinel, private until both
+    // walks are complete. No pointer survives the scope.
+    unsafe {
+        head.write(ddk::LIST_ENTRY {
+            Flink: head,
+            Blink: head,
+        });
+        List::<Waiting>::with_exclusive(head, |list| {
+            list.extract_if(|_| panic!("empty"), |_| panic!("sentinel"));
+            for i in 0..3 {
+                list.push_back(Detached::adopt(base.add(i)));
+            }
+            let mut visits = 0;
+            let mut taken = 0u8;
+            list.extract_if(
+                |view| {
+                    let i = visits;
+                    visits += 1;
+                    assert!(view.as_ptr() == base.add(i));
+                    mask & (1 << i) != 0
+                },
+                |ticket| {
+                    let p = ticket.into_raw();
+                    assert!((*p).Flink == p && (*p).Blink == p);
+                    let i = p.offset_from(base) as usize;
+                    assert!(i < 3 && taken & (1 << i) == 0);
+                    taken |= 1 << i;
+                },
+            );
+            assert!(visits == 3 && taken == mask & 7);
+            let mut cursor = head;
+            for i in 0..3 {
+                if mask & (1 << i) == 0 {
+                    let p = base.add(i);
+                    assert!((*cursor).Flink == p && (*p).Blink == cursor);
+                    cursor = p;
+                }
+            }
+            assert!((*cursor).Flink == head && (*head).Blink == cursor);
+            list.extract_if(
+                |_| true,
+                |ticket| {
+                    let _ = ticket.into_raw();
+                },
+            );
+            assert!((*head).Flink == head && (*head).Blink == head);
+        });
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(5)]
+fn intrusive_membership() {
+    list_case(kani::any());
+}
+
+#[cfg(all(test, not(kani)))]
+#[test]
+fn list_membership_and_immediate_free() {
+    use intrusive::{Detached, List};
+    for mask in 0..8 {
+        list_case(mask);
+    }
+    let mut head = core::mem::MaybeUninit::<ddk::LIST_ENTRY>::uninit();
+    let head = head.as_mut_ptr();
+    let mut count = 0;
+    // SAFETY: release each allocation as soon as the list hands it back.
+    // Miri checks the next iteration doesn't follow its retired links.
+    unsafe {
+        head.write(ddk::LIST_ENTRY {
+            Flink: head,
+            Blink: head,
+        });
+        List::<()>::with_exclusive(head, |list| {
+            for _ in 0..8 {
+                let p = Box::into_raw(Box::new(ddk::LIST_ENTRY {
+                    Flink: head,
+                    Blink: head,
+                }));
+                list.push_back(Detached::adopt(p));
+            }
+            list.extract_if(
+                |_| true,
+                |node| {
+                    drop(Box::from_raw(node.into_raw()));
+                    count += 1;
+                },
+            );
+        });
+    }
+    assert_eq!(count, 8);
+}
+
+#[cfg(all(test, not(kani)))]
+#[test]
+fn retired_callbacks() {
+    type Storage = core::mem::MaybeUninit<[u64; 8]>;
+    struct Header {
+        next: *mut Header,
+    }
+    struct Record(usize);
+    static DROPS: AtomicUsize = AtomicUsize::new(0);
+    impl Drop for Record {
+        fn drop(&mut self) {
+            assert_eq!(DROPS.fetch_add(1, Ordering::Relaxed), self.0);
+        }
+    }
+    extern "system" fn alloc(_: u32, bytes: usize, _: u32) -> *mut c_void {
+        assert!(bytes <= core::mem::size_of::<Storage>());
+        Box::into_raw(Box::new(Storage::uninit())).cast()
+    }
+    unsafe extern "system" fn free(p: *mut c_void, _: u32) {
+        // SAFETY: matching allocation from alloc().
+        drop(unsafe { Box::from_raw(p.cast::<Storage>()) });
+    }
+    unsafe fn next(p: *mut Header) -> *mut *mut Header {
+        // SAFETY: no read before first push.
+        unsafe { &raw mut (*p).next }
+    }
+    let pool = TaggedPool {
+        kind: 0,
+        tag: 0,
+        allocate: alloc,
+        free,
+    };
+    // SAFETY: headers contain a dedicated, private retirement link.
+    unsafe {
+        let mut retired = Retired::new(next);
+        for n in (0..4).rev() {
+            retired.push(Callback::new(&pool, Record(n)).unwrap());
+        }
+        assert_eq!(DROPS.load(Ordering::Relaxed), 0);
+    }
+    assert_eq!(DROPS.load(Ordering::Relaxed), 4);
+}
+
+#[cfg(all(test, not(kani)))]
+#[test]
+fn leaf_dispatch() {
+    use constants::*;
+    use core::mem::size_of;
+    use native::irp::{dispatch, Done, Request};
+    const SIZE: usize = size_of::<ddk::FILE_STANDARD_INFORMATION>();
+    for n in [0, 1, 2, 3, 127] {
+        for i in [-128, -1, 0, 1, 2, 127] {
+            for bytes in [0, 1, 255, 512, u16::MAX] {
+                frame_case(bytes, n, i);
+            }
+        }
+    }
+    for case in 0..12 {
+        let mut packet = ddk::Packet::zeroed();
+        let mut file = ddk::File {
+            Flags: 2,
+            PrivateCacheMap: ptr::null_mut(),
+        };
+        let mut output = [0xa5u8; SIZE + 2];
+        // SAFETY: contiguous packet, private output and file. Invalid
+        // descriptors must be refused before accessing a stack arm.
+        unsafe {
+            let irp = ddk::Packet::initialize(&raw mut packet);
+            let sp = (*irp).stack;
+            (*sp).FileObject = &raw mut file;
+            (*sp).MajorFunction = [0, 2, 3, 4, 5, 5, 5, 5, 0x11, 0xff, 4, 4][case];
+            (*sp).Parameters.Write.Length = 1234;
+            (*sp).Parameters.QueryFile.Length = if case == 5 {
+                SIZE as u32 - 1
+            } else {
+                SIZE as u32
+            };
+            (*sp).Parameters.QueryFile.FileInformationClass = if case == 6 { 0 } else { 5 };
+            if case != 7 {
+                (*irp).AssociatedIrp.SystemBuffer = output.as_mut_ptr().add(1).cast();
+            }
+            if case == 10 {
+                (*irp).stack = sp.sub(1);
+            }
+            if case == 11 {
+                (*irp).Size -= 1;
+            }
+            let status = dispatch(irp, 0, |r| {
+                assert!(case < 10);
+                match r {
+                    Request::Create(f) | Request::Close(f) => {
+                        f.mark_synchronous_non_cached();
+                        Done::success()
+                    }
+                    Request::Write(w) => {
+                        assert_eq!(w.length(), 1234);
+                        w.accepted()
+                    }
+                    Request::Read => Done::eof(),
+                    Request::Query(q) => q.empty_file(),
+                    Request::Lock => Done::success(),
+                    Request::Other => Done::unsupported(),
+                }
+            });
+            let expected = match case {
+                2 => STATUS_END_OF_FILE,
+                5 => STATUS_INFO_LENGTH_MISMATCH,
+                6 => STATUS_INVALID_INFO_CLASS,
+                7 | 10 | 11 => STATUS_INVALID_PARAMETER,
+                9 => STATUS_INVALID_DEVICE_REQUEST,
+                _ => 0,
+            };
+            assert_eq!(status, expected);
+            assert!((*irp).completed);
+            assert_eq!((*irp).IoStatus.__bindgen_anon_1.Status, expected);
+            assert_eq!(
+                (*irp).IoStatus.Information,
+                match case {
+                    3 => 1234,
+                    4 => SIZE,
+                    _ => 0,
+                }
+            );
+        }
+        assert_eq!(file.PrivateCacheMap.addr(), usize::from(case < 2));
+        let mut expected = [0xa5u8; SIZE + 2];
+        if case == 4 {
+            expected[1..=SIZE].fill(0);
+            expected[17] = 1;
+        }
+        assert_eq!(output, expected);
+    }
+}
+
+#[cfg(all(test, not(kani)))]
+#[test]
+fn cancel_queue_ownership() {
+    use native::irp::{CancelContext, CancelQueue, Completion, LockedQueue};
+    use token::{with_token, Passive};
+    struct Timer(ddk::PIRP);
+    // SAFETY: the queue has exclusive access to the sole attachment slot.
+    unsafe impl CancelContext for Timer {
+        unsafe fn request_slot(p: *mut Self) -> *mut ddk::PIRP {
+            unsafe { &raw mut (*p).0 }
+        }
+    }
+    fn match_one(q: &mut LockedQueue<'_, '_, Timer>) -> Option<Completion> {
+        let mut result = None;
+        let mut removed = false;
+        q.extract_if(
+            |_, _| true,
+            |context, right| {
+                assert!(!removed);
+                // SAFETY: the model retains this context through delivery.
+                assert!(unsafe { (*context).0.is_null() });
+                removed = true;
+                result = right;
+            },
+        );
+        assert!(removed);
+        result
+    }
+    type Queue = CancelQueue<Timer>;
+    for case in 0..6 {
+        ke::enter(0);
+        let mut storage = core::mem::MaybeUninit::<Queue>::uninit();
+        let queue = storage.as_mut_ptr();
+        let mut packet = ddk::Packet::zeroed();
+        let mut timer = Timer(ptr::null_mut());
+        let context = &raw mut timer;
+        // SAFETY: one resident queue, a live packet, a distinct timer.
+        // Model the interval between cancel slot exchange and callback
+        // entry by running expiry or matching on behalf of another CPU.
+        unsafe {
+            Queue::initialize(queue);
+            let irp = ddk::Packet::initialize(&raw mut packet);
+            (*irp).Cancel = u8::from(case == 0);
+            with_token::<Passive, _>(|mut token| {
+                let submitted =
+                    Queue::with(queue, &mut token, |q| q.enqueue(irp, context, Some(|| {})));
+                if case == 0 {
+                    assert_eq!(submitted, Err(constants::STATUS_CANCELLED));
+                    assert_eq!((*(*irp).stack).Control, 0);
+                    assert!((*irp).CancelRoutine.is_none() && (*context).0.is_null());
+                    return;
+                }
+                assert_eq!(submitted, Ok(()));
+                assert_eq!((*(*irp).stack).Control, 1);
+                assert_eq!((*context).0, irp);
+                let cancel = matches!(case, 1 | 4 | 5);
+                if cancel {
+                    ddk::IoAcquireCancelSpinLock(&raw mut (*irp).CancelIrql);
+                    (*irp).Cancel = 1;
+                    assert!(ddk::IoSetCancelRoutine(irp, None).is_some());
+                }
+                let result = match case {
+                    2 | 4 => Queue::with(queue, &mut token, |q| q.expire(context)),
+                    3 | 5 => Queue::with(queue, &mut token, match_one),
+                    _ => None,
+                };
+                let right = if cancel {
+                    assert!(result.is_none());
+                    let (right, cleanup) = Queue::cancelled(irp, |p| p);
+                    assert_eq!(cleanup, (case == 1).then_some(context));
+                    right
+                } else {
+                    result.unwrap()
+                };
+                assert!((*context).0.is_null());
+                assert_eq!(ke::KeGetCurrentIrql(), 0);
+                if case == 3 {
+                    let mut head = core::mem::MaybeUninit::<ddk::LIST_ENTRY>::uninit();
+                    let head = head.as_mut_ptr();
+                    head.write(ddk::LIST_ENTRY {
+                        Flink: head,
+                        Blink: head,
+                    });
+                    right.defer(head, 0);
+                    assert!(!(*irp).completed);
+                    native::irp::complete_deferred(head, 2);
+                    assert!((*head).Flink == head && (*head).Blink == head);
+                    native::irp::complete_deferred(head, 2);
+                } else {
+                    right.complete(0, 0);
+                }
+                assert!((*irp).completed);
+                // A late DPC can still own the timer, never the request.
+                Queue::with(queue, &mut token, |q| {
+                    assert!(q.expire(context).is_none());
+                    q.extract_if(|_, _| panic!("still queued"), |_, _| panic!("duplicate"));
+                });
+            });
+        }
+    }
+}

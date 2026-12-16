@@ -215,3 +215,15 @@ fn last_dynamic_worker_slot() {
         assert_eq!(queue.processed(), 1);
     });
 }
+
+// Exercise the native queue with a modeled spin lock and cancel slot.
+#[path = "../../kernel-safety/tests/native/driver.rs"]
+mod fixture;
+use fixture::constants;
+#[path = "../../ntkrnl-sys/src/intrusive.rs"]
+mod intrusive;
+#[allow(dead_code, unused_imports)]
+#[path = "../../ntkrnl-sys/src/irp.rs"]
+mod irp;
+mod irp_model;
+use irp_model::{ddk, driver_ddk, inline, token};

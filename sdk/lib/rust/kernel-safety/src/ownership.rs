@@ -377,3 +377,52 @@ impl CapturedUnicode {
         parts
     }
 }
+
+/// Private, allocation-free stack of terminal callbacks. Collect under
+/// a lock, then release payloads and pool storage after unlocking. No
+/// exposed cursor and no competing pop, so no atomic ABA protocol.
+pub struct Retired<H: 'static, T: Send + 'static> {
+    head: *mut H,
+    next: unsafe fn(*mut H) -> *mut *mut H,
+    _owner: core::marker::PhantomData<Callback<H, T>>,
+}
+
+impl<H: 'static, T: Send + 'static> Retired<H, T> {
+    /// # Safety
+    /// For every header allocation, including an uninitialized header,
+    /// next must project the same aligned pointer slot strictly within H
+    /// without reading it, reentering or unwinding. That slot is unused
+    /// after cancellation. Keep destruction legal where this stack drops.
+    pub unsafe fn new(next: unsafe fn(*mut H) -> *mut *mut H) -> Self {
+        Self {
+            head: core::ptr::null_mut(),
+            next,
+            _owner: core::marker::PhantomData,
+        }
+    }
+
+    pub fn push(&mut self, owner: Callback<H, T>) {
+        // SAFETY: publication consumes the unique terminal owner. This
+        // private stack is the only possible recipient.
+        unsafe {
+            owner.publish(|p| {
+                (self.next)(p).write(self.head);
+                self.head = p;
+            })
+        }
+    }
+}
+
+impl<H: 'static, T: Send + 'static> Drop for Retired<H, T> {
+    fn drop(&mut self) {
+        while !self.head.is_null() {
+            let p = self.head;
+            // SAFETY: unlink before dropping the sole recovered owner.
+            // No access to p after destruction, including its link slot.
+            unsafe {
+                self.head = (self.next)(p).read();
+                drop(Callback::<H, T>::reclaim(p));
+            }
+        }
+    }
+}

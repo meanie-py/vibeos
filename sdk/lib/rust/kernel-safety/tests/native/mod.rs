@@ -107,7 +107,11 @@ pub(crate) mod ke {
 pub(crate) mod cpu;
 
 pub(crate) mod inline {
+    pub(crate) mod tier1 {
+        pub use super::super::ddk::{IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSetCancelRoutine};
+    }
     pub(crate) mod ke {
+        pub use super::super::ddk::KeInitializeSpinLock;
         use super::super::ddk::_KPRCB;
         use core::ptr;
         use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering::Relaxed};
@@ -213,3 +217,13 @@ pub(crate) mod probe {
         unsafe { safe_copy_raw(dst, src, n) }
     }
 }
+
+pub(crate) mod driver;
+pub(crate) use driver::constants;
+pub(crate) mod driver_ddk {
+    pub use super::ddk::IoCompleteRequest;
+}
+#[path = "../../../ntkrnl-sys/src/intrusive.rs"]
+pub(crate) mod intrusive;
+#[path = "../../../ntkrnl-sys/src/irp.rs"]
+pub(crate) mod irp;
