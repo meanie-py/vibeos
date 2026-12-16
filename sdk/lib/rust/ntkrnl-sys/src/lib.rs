@@ -56,6 +56,8 @@ pub mod ob;
 pub mod probe;
 pub mod guards;
 pub mod locks;
+// The local CPU scope uses kernel-only interrupt and PRCB intrinsics.
+#[cfg(feature = "inline_exports")]
 pub mod cpu;
 pub mod token;
 pub mod ps;
