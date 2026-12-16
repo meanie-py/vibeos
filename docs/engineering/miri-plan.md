@@ -1,15 +1,16 @@
 # Miri plan (roadmap Phase 1, item 8)
 
-**Status: SCOPING, 2026-12-12.** Nothing built or run. Miri is not installed on any local
-toolchain. Every number is from reading the tree at `a8c07cc12c5` unless marked *inferred*.
+**Kernel safety pilot, 2026-12-15.** The six `kernel-safety` library tests passed
+under both Stacked Borrows and Tree Borrows. Both run in `check-tooling`.
+See [host setup and coverage](kernel-safety-design.md#host-checks). The wider
+survey below describes the tree at `a8c07cc12c5` on 2026-12-12.
 
 **Summary.** Miri interprets Rust and stops at undefined behaviour as it happens:
 out-of-bounds or misaligned access, use-after-free, aliasing violations, data races, and
 invalid values. About 20 pure-Rust crates with 266 `#[test]`s, plus 3 C-free difftest
 harnesses, are candidates for phase 0 with little or no change. The other 19 difftest
 harnesses call a genuine-C oracle, which Miri cannot execute, so they need a Rust-only
-`cfg(miri)` mode. Miri is nightly-only. That conflicts with the pinned-stable rule unless the
-user accepts a dev-only nightly tool kept outside the build (open question 1).
+`cfg(miri)` mode. The checking toolchain is independent of the kernel compiler.
 
 ---
 
@@ -107,24 +108,12 @@ blocks: `rtl-strings` (76 tests, 347 `unsafe`, 6 `asm!`, 17 extern blocks), `str
 - **A per-crate "Miri-clean" flag** for the item-1 unsafe-density dashboard. Unsafe density
   says where the risk is; Miri-clean says which of it has been exercised.
 
-## Toolchain decision (user)
+## Toolchain decision
 
-Miri is a rustup component that exists only on nightly. It is not installed on any of the six
-local toolchains (measured). The only sanctioned nightly is `.rust-nightly` =
-`nightly-2025-12-14` (which has `rust-src`), used by the i386 kernel `*-cargo` cell, and that
-cell retires with the i386 kernel in Phase 0.
-
-Proposal: a **dev-only pinned nightly used only by `vibeos-cli miri`**, never by any build.
-- The harness code needs no `#![feature]`; `cfg(miri)` is stable. `scan_nightly_surface`
-  (`#![feature` in `sdk/lib/rust/**/*.rs`, `RUSTC_BOOTSTRAP` in cmake) therefore stays green
-  without an exemption.
-- Pin the date in its own file, not `.rust-nightly`, so retiring the i386 nightly does not
-  drag Miri along. Bump it deliberately, as with the stable pin.
-- Miri findings are fixed in the Rust and pinned by an ordinary stable test (or a lint rule),
-  so **nothing that gates a merge depends on nightly**.
-
-If the user rejects any nightly, this item cannot proceed. Kani needs its own toolchain as
-well, so the same decision covers both.
+Miri uses the dated nightly in `.rust-miri` for host checks only. Kani also has a
+separate checking toolchain. The stable build pin, i386 exception in `.rust-nightly`
+and `scan_nightly_surface` stay unchanged. Preserve fixes with stable regression tests
+where possible.
 
 ## Plan
 
@@ -157,8 +146,8 @@ report plus backtrace, the strict-provenance count and the wall time.
 
 ## Placement and cost
 
-- Not in smoke. **Not in `vibeos-cli gate`**: it needs nightly and is slow. Its findings reach
-  the gate as stable tests and lint rules.
+- The small `kernel-safety` pilot runs in the gate's tooling stage. Keep the proposed
+  full-corpus sweep separate until its cost and failure modes are measured.
 - Run weekly at first, nightly once phase 1 is stable, with CPU leased through the
   `host-jobs` broker at the lowest priority.
 - The host was saturated when measured (2026-12-12 23:39: 24 CPUs, load average 32.3,
@@ -170,11 +159,8 @@ report plus backtrace, the strict-provenance count and the wall time.
 
 ## Open questions for the user
 
-1. **Nightly:** accept a dev-only pinned nightly for `vibeos-cli miri` (and fuzzing, and
-   Kani), outside every build and gate? Without it, item 8 stops here.
-2. Is Tree Borrows the gating model, with Stacked Borrows advisory? Or are both
-   required to be clean?
-3. Should strict provenance be a ratcheted metric (count per crate, may only fall) under
+1. Should the broader sweep use the same two required models as the kernel safety pilot?
+2. Should strict provenance be a ratcheted metric (count per crate, may only fall) under
    item 1, or a hard target?
-4. Can Miri findings in another lane's module be fixed by whoever finds them (the AGENTS.md
+3. Can Miri findings in another lane's module be fixed by whoever finds them (the AGENTS.md
    default)? Or do they go to the owning lane's queue?
