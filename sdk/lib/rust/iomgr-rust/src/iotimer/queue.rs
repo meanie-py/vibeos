@@ -158,7 +158,8 @@ impl TimerQueue {
                     }
                     remaining != 0
                 });
-                debug_assert_eq!(remaining, 0, "timer count exceeds active membership");
+                // Keep the Kani check free of debug formatting paths.
+                debug_assert!(remaining == 0);
             });
         }
     }
