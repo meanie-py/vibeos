@@ -62,7 +62,14 @@ fn walk(first: &Cell<u8>, second: &Cell<u8>, has_root: bool, has_next: bool, sto
         parent = child;
         assert_eq!(second.get(), before + 1);
     }
-    drop(root);
+    if let Some(root) = root {
+        let before = first.get();
+        let address = root.into_raw();
+        assert_eq!(address, owned);
+        assert_eq!(first.get(), before);
+        // SAFETY: the modeled native recipient now owns exactly one count.
+        unsafe { release(address.cast()) };
+    }
     drop(parent);
 }
 
@@ -193,6 +200,12 @@ fn capture_balance_and_contents() {
 
 #[test]
 fn capture_boundaries() {
+    // Same test because both models check one live allocation at a time.
+    for n in 0..=3 {
+        for flags in 0..8 {
+            name_case(n, flags & 1, flags & 2 != 0, flags & 4 != 0);
+        }
+    }
     for length in 0..=10 {
         for capacity in 0..=9 {
             for mask in 0..4 {
@@ -826,6 +839,24 @@ fn dispatcher_scopes() {
         for flags in 0..16 {
             paging_case(flags);
         }
+        #[cfg(not(kani))]
+        for late in [false, true] {
+            ddk::WAITING.store(false, Ordering::Relaxed);
+            ddk::queue::LATE.store(late, Ordering::Relaxed);
+            let mut status = 0;
+            let borrowed = &mut status;
+            let task = Box::new(123);
+            let output = with_token::<Passive, _>(|token| {
+                token.join_delayed(move |_| {
+                    *borrowed = *task;
+                    task
+                })
+            });
+            assert_eq!((status, *output), (123, 123));
+            if let Some(worker) = ddk::queue::WORKER.lock().unwrap().take() {
+                worker.join().unwrap();
+            }
+        }
         ddk::EVENT.store(ptr::null_mut(), Ordering::Relaxed);
     }
 }
@@ -1367,5 +1398,118 @@ fn cancel_queue_ownership() {
                 });
             });
         }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn terminated_name_layout() {
+    let n: usize = kani::any();
+    match ownership::name_layout(n) {
+        Ok((length, capacity, bytes)) => {
+            assert!(n <= 32767);
+            assert!(usize::from(length) == n * 2);
+            assert!(bytes == n * 2 + 2);
+            assert!(usize::from(capacity) == bytes.min(65534));
+        }
+        Err(e) => assert!(n > 32767 && e == NameError::TooLong),
+    }
+}
+
+fn name_case(n: usize, value: u16, fault: bool, oom: bool) {
+    assert!(n <= 3);
+    let pool = TaggedPool {
+        kind: 1,
+        tag: MODEL_NAME_TAG,
+        allocate: if oom { refuse } else { allocate },
+        free,
+    };
+    // SAFETY: the model has room for three counted units and one terminator.
+    let result = unsafe {
+        pool.try_name_with(n, |text| {
+            assert!(!oom && text.len() == n);
+            if fault {
+                if n > 0 {
+                    text[0] = value;
+                }
+                return Err(-5);
+            }
+            text.fill(value);
+            Ok(())
+        })
+    };
+    if oom {
+        assert!(result.err() == Some(NameError::NoMemory));
+    } else if fault {
+        assert!(result.err() == Some(NameError::Copy(-5)));
+    } else if n != 0 && value == 0 {
+        assert!(result.err() == Some(NameError::Invalid));
+    } else {
+        let Ok(name) = result else {
+            panic!("name rejected")
+        };
+        assert!(name.units().len() == n);
+        for &unit in name.units() {
+            assert!(unit == value);
+        }
+        // SAFETY: the model owns the initialized extra unit as well.
+        assert!(unsafe { *name.parts().buffer.add(n) } == 0);
+    }
+    assert!(LIVE.load(Ordering::Relaxed) == 0);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(6)]
+fn terminated_name_capture() {
+    let n = kani::any();
+    kani::assume(n <= 3);
+    name_case(n, kani::any(), kani::any(), kani::any());
+}
+
+#[test]
+fn joined_names() {
+    use self::std::alloc::{alloc, dealloc, Layout};
+    fn layout() -> Layout {
+        Layout::from_size_align(65536, 2).unwrap()
+    }
+    unsafe extern "system" fn big(_: u32, bytes: usize, _: u32) -> *mut c_void {
+        assert!(bytes <= 65536);
+        unsafe { alloc(layout()).cast() }
+    }
+    unsafe extern "system" fn release(p: *mut c_void, _: u32) {
+        unsafe { dealloc(p.cast(), layout()) }
+    }
+    let pool = TaggedPool {
+        kind: 1,
+        tag: 0,
+        allocate: big,
+        free: release,
+    };
+    // SAFETY: matching allocator pair and private storage.
+    unsafe {
+        for size in [0, isize::MAX as usize + 1, usize::MAX] {
+            assert!(pool.with_scratch::<u16, _>(size, |_| ()).is_none());
+        }
+        let path = pool.join_name(&[&[1, 2], &[], &[3]]).unwrap();
+        assert_eq!(path.units(), &[1, 2, 3]);
+        let p = path.into_parts();
+        assert_eq!(*p.buffer.add(3), 0);
+        release(p.buffer.cast_mut().cast(), 0);
+        let last = self::std::vec![7; 32767];
+        let max = pool.join_name(&[&last]).unwrap();
+        assert_eq!(max.parts().maximum_length, 65534);
+        assert_eq!(*max.parts().buffer.add(32767), 0);
+        assert_eq!(
+            pool.join_name(&[&last, &[1]]).err(),
+            Some(NameError::TooLong)
+        );
+        assert_eq!(
+            pool.with_scratch::<u16, _>(12, |p| {
+                p.add(5).write(42);
+                p.add(5).read()
+            }),
+            Some(42)
+        );
     }
 }

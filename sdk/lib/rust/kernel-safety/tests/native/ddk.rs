@@ -311,3 +311,54 @@ pub unsafe fn IoCompleteRequest(irp: PIRP, _: i8) {
         (*irp).completed = true;
     }
 }
+
+#[allow(non_upper_case_globals)]
+pub const _WORK_QUEUE_TYPE_DelayedWorkQueue: u32 = 1;
+pub struct _WORK_QUEUE_ITEM {
+    pub WorkerRoutine: Option<unsafe extern "system" fn(*mut core::ffi::c_void)>,
+    pub Parameter: *mut core::ffi::c_void,
+}
+
+#[cfg(not(kani))]
+pub mod queue {
+    extern crate std;
+    use super::*;
+    use std::thread;
+    pub static LATE: AtomicBool = AtomicBool::new(false);
+    pub static WORKER: std::sync::Mutex<Option<thread::JoinHandle<()>>> =
+        std::sync::Mutex::new(None);
+
+    // SAFETY: model only the one-shot delivery of a Send task whose issuer
+    // keeps the storage live through the notification.
+    unsafe impl Send for _WORK_QUEUE_ITEM {}
+    impl _WORK_QUEUE_ITEM {
+        pub unsafe fn run(self) {
+            super::super::ke::set_level(0);
+            unsafe { self.WorkerRoutine.unwrap()(self.Parameter) }
+        }
+    }
+    pub unsafe fn enqueue(item: _WORK_QUEUE_ITEM) {
+        if LATE.load(Relaxed) {
+            *WORKER.lock().unwrap() = Some(thread::spawn(move || {
+                while !WAITING.load(core::sync::atomic::Ordering::Acquire) {
+                    thread::yield_now();
+                }
+                unsafe { item.run() }
+            }));
+        } else {
+            unsafe { item.run() }
+        }
+    }
+}
+
+pub unsafe fn ExQueueWorkItem(p: *mut _WORK_QUEUE_ITEM, kind: u32) {
+    assert!(kind == _WORK_QUEUE_TYPE_DelayedWorkQueue);
+    #[cfg(not(kani))]
+    unsafe {
+        queue::enqueue(p.read())
+    }
+    #[cfg(kani)]
+    unsafe {
+        (*p).WorkerRoutine.unwrap()((*p).Parameter)
+    }
+}
