@@ -528,3 +528,115 @@ fn reject_incorrect_ffi_level() {
     // Exercise the raw FFI path with a deliberately wrong exact level.
     let _ = unsafe { token::remint_at_ffi_entry::<token::Passive>() };
 }
+
+static PACKETS: AtomicUsize = AtomicUsize::new(0);
+extern "system" fn packet_alloc(kind: u32, bytes: usize, tag: u32) -> *mut c_void {
+    assert!(kind == 0 && tag == MODEL_NAME_TAG && bytes <= 64);
+    assert!(PACKETS.fetch_add(1, Ordering::Relaxed) == 0);
+    Box::into_raw(Box::new(core::mem::MaybeUninit::<[u64; 8]>::uninit())).cast()
+}
+unsafe extern "system" fn packet_free(p: *mut c_void, tag: u32) {
+    assert!(tag == MODEL_NAME_TAG);
+    assert!(PACKETS.fetch_sub(1, Ordering::Relaxed) == 1);
+    // SAFETY: packet_alloc supplies exactly this allocation. The native
+    // header may have uninitialized padding, so keep the storage opaque.
+    drop(unsafe { Box::from_raw(p.cast::<core::mem::MaybeUninit<[u64; 8]>>()) });
+}
+
+fn callback_case(fail: bool, reject: bool, inline: bool, payload: u32) {
+    type Item = Callback<u64, u32>;
+    let pool = TaggedPool {
+        kind: 0,
+        tag: MODEL_NAME_TAG,
+        allocate: if fail { refuse } else { packet_alloc },
+        free: packet_free,
+    };
+    // SAFETY: the model allocates one non-overlapping packet. Delivery
+    // consumes it exactly once, possibly even before submission returns.
+    unsafe {
+        let item = Item::new(&pool, payload);
+        assert!(item.is_none() == fail);
+        if let Some(item) = item {
+            let mut pending = ptr::null_mut();
+            let result = item.submit(|header| {
+                header.write(123);
+                if !reject {
+                    if inline {
+                        let run = Item::reclaim(header);
+                        assert!(*run.payload() == payload);
+                    } else {
+                        pending = header;
+                    }
+                }
+                !reject
+            });
+            assert!(result.is_err() == reject);
+            if let Err(owner) = result {
+                assert!(*owner.payload() == payload);
+                drop(owner);
+            } else if !inline {
+                // One-shot timer DPC transfers the same packet to a worker.
+                assert!(*pending == 123);
+                let dpc = Item::reclaim(pending);
+                dpc.publish(|header| {
+                    assert!(header == pending);
+                    header.write(321);
+                    let worker = Item::reclaim(header);
+                    assert!(*worker.payload() == payload);
+                });
+            }
+        }
+    }
+    assert!(PACKETS.load(Ordering::Relaxed) == 0);
+}
+
+#[test]
+fn callback_handoff() {
+    for bits in 0..8 {
+        callback_case(bits & 1 != 0, bits & 2 != 0, bits & 4 != 0, 55);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn callback_ownership() {
+    callback_case(kani::any(), kani::any(), kani::any(), kani::any());
+}
+
+fn dpc_case(cancel: bool, refuse: bool) {
+    let state = DpcRundown::new();
+    let mut delivered = false;
+    let mut freed = false;
+    // SAFETY: exactly one accepted operation, either dequeued to run
+    // before shutdown or removed during shutdown. Rejection owes nothing.
+    unsafe {
+        assert!(state.queue(|| !refuse) == !refuse);
+        if !refuse && !cancel {
+            state.run(|| delivered = true);
+        }
+        DpcRundown::retire(
+            &state,
+            || !refuse && cancel,
+            || panic!("unexpected outstanding delivery"),
+            || freed = true,
+        );
+        assert!(!state.queue(|| panic!("closed")));
+    }
+    assert!(freed && delivered == (!cancel && !refuse));
+}
+
+#[test]
+fn delivery_or_removal() {
+    for bits in 0..4 {
+        dpc_case(bits & 1 != 0, bits & 2 != 0);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(3)]
+fn dpc_accounting() {
+    // One submit and one close with no interference. An unwind failure
+    // would mean this sequential path retried or waited unexpectedly.
+    dpc_case(kani::any(), kani::any());
+}

@@ -160,10 +160,14 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
 
             InterlockedIncrement(core::ptr::addr_of_mut!((*WorkQueue).WorkItemsProcessed) as *mut LONG);
 
-            WorkItem = (QueueEntry as usize - core::mem::offset_of!(_WORK_QUEUE_ITEM, List)) as PWORK_QUEUE_ITEM;
-
-            if let Some(routine) = (*WorkItem).WorkerRoutine {
-                routine((*WorkItem).Parameter);
+            WorkItem = QueueEntry.cast::<u8>()
+                .sub(core::mem::offset_of!(_WORK_QUEUE_ITEM, List)).cast();
+            // A worker can free or requeue the item before returning.
+            // Even bugcheck diagnostics must use the original snapshots.
+            let callback = (*WorkItem).WorkerRoutine;
+            let parameter = (*WorkItem).Parameter;
+            if let Some(routine) = callback {
+                routine(parameter);
             }
 
             #[cfg(target_arch = "x86")]
@@ -182,9 +186,9 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
             if KeGetCurrentIrql() != PASSIVE_LEVEL as u8 {
                 KeBugCheckEx(
                     ntkrnl_sys::bugcodes::WORKER_THREAD_RETURNED_AT_BAD_IRQL,
-                    (*WorkItem).WorkerRoutine.unwrap() as ULONG_PTR,
+                    callback.map_or(0, |routine| routine as ULONG_PTR),
                     KeGetCurrentIrql() as ULONG_PTR,
-                    (*WorkItem).Parameter as ULONG_PTR,
+                    parameter as ULONG_PTR,
                     WorkItem as ULONG_PTR,
                 );
             }
@@ -192,8 +196,8 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
             if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
                 KeBugCheckEx(
                     ntkrnl_sys::bugcodes::IMPERSONATING_WORKER_THREAD,
-                    (*WorkItem).WorkerRoutine.unwrap() as ULONG_PTR,
-                    (*WorkItem).Parameter as ULONG_PTR,
+                    callback.map_or(0, |routine| routine as ULONG_PTR),
+                    parameter as ULONG_PTR,
                     WorkItem as ULONG_PTR,
                     0,
                 );

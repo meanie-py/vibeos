@@ -22,5 +22,6 @@ crate-type = ["rlib"]
 arm64_uart_trace = []
 
 [dependencies]
+kernel-safety = { path = "../kernel-safety" }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 dbgprint-rust = { path = "../dbgprint-rust" }

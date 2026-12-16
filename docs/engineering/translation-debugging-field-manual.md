@@ -3743,6 +3743,15 @@ in-stack node through release. Moving a filled handle into a returned
 guard can leave another CPU pointing at its former address. Use
 `with_queued_spin_lock` to keep the node in place for the whole call.
 
+A callback can return the allocation to pool before the submitting call
+returns. Snapshot work item fields before invoking a routine, including
+fields used only on error paths. For a single-shot timer, a false cancel
+result can mean expiry won but its DPC has yet to start. Leave the packet
+with that delivery. Queue depth excludes running routines. For multiple
+overlapping deliveries, reserve before insertion and join every accepted
+delivery before freeing shared state. See the
+[callback pilots](kernel-safety-design.md#deferred-ownership).
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the

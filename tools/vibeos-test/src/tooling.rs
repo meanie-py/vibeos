@@ -118,6 +118,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
             "--target-dir",".cache/kernel-safety/test-target",
             "--lib","--test","misuse","--","--test-threads=1"]}));
+        checks.push(json!({"label":"rust:kernel-safety-loom","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1","--lib",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety-loom",
+            "--target-dir",".cache/kernel-safety/loom-target","--","--test-threads=1"]}));
         // The misuse test invokes rustc and stays on stable. Run the host
         // models twice, with independent reports and no inherited overrides.
         // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.
@@ -148,6 +152,8 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "--harness","models::pool_box_ownership",
                 "--harness","models::spin_scope",
                 "--harness","models::native_lock_scopes",
+                "--harness","models::callback_ownership",
+                "--harness","models::dpc_accounting",
                 "--harness","models::capture_balance_and_contents"]}));
         }
         // The wall-clock budget helper every waiting test goes through
@@ -233,6 +239,10 @@ fn tooling_schedules_both_miri_models_by_default() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let pin = std::fs::read_to_string(repo.join(".rust-miri")).unwrap();
     let checks = plan(&repo, &json!({})).unwrap();
+    assert!(checks["checks"].as_array().unwrap().iter().any(|c| {
+        c["label"] == "rust:kernel-safety-loom"
+            && c["cmd"].as_array().unwrap().iter().any(|arg| arg == "kernel-safety-loom")
+    }));
     for (model, flags) in [
         ("stacked", "MIRIFLAGS="),
         ("tree", "MIRIFLAGS=-Zmiri-tree-borrows"),

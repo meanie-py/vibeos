@@ -706,6 +706,7 @@ members = [
     "config-rust",
     "ex-rust",
     "kernel-safety",
+    "kernel-safety-loom",
     "ob-rust",
     "ps-rust",
     "kd-rust",

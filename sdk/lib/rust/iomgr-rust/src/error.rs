@@ -1,3 +1,5 @@
+use kernel_safety::{Callback, TaggedPool};
+use ntkrnl_sys::token::{with_token, Dispatch, Passive, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -18,7 +20,6 @@ use ntkrnl_sys::ddk::{
     ObQueryNameString, KeInitializeApc, KeInsertQueueApc, KeInitializeDpc,
     KeInitializeTimer, KeSetTimer, ZwConnectPort, ZwRequestPort, ZwClose,
     SECURITY_QUALITY_OF_SERVICE, _SECURITY_QUALITY_OF_SERVICE,
-    ExAllocatePool, ExFreePool,
     PsGetCurrentThread, KeAreApcsDisabled, RtlInitEmptyUnicodeString,
     HANDLE, CSHORT,
     _UNICODE_STRING,
@@ -80,8 +81,8 @@ extern "system" {
 
 // ExInitializeWorkItem is a FORCEINLINE macro
 #[inline(always)]
-unsafe fn ExInitializeWorkItem(Item: *mut WORK_QUEUE_ITEM, Routine: PVOID, Context: PVOID) {
-    (*Item).WorkerRoutine = core::mem::transmute(Routine);
+unsafe fn ExInitializeWorkItem(Item: *mut WORK_QUEUE_ITEM, Routine: unsafe extern "system" fn(PVOID), Context: PVOID) {
+    (*Item).WorkerRoutine = Some(Routine);
     (*Item).Parameter = Context;
     (*Item).List = core::mem::zeroed();
 }
@@ -154,8 +155,12 @@ type PELF_API_MSG = *mut ELF_API_MSG;
 struct IOP_ERROR_LOG_WORKER_DPC {
     Dpc: _KDPC,
     Timer: _KTIMER,
+    Work: WORK_QUEUE_ITEM,
 }
-type PIOP_ERROR_LOG_WORKER_DPC = *mut IOP_ERROR_LOG_WORKER_DPC;
+
+// The worker entry point is copied out before freeing the packet. Its
+// signature requires the system worker's PASSIVE_LEVEL entry token.
+type Retry = Callback<IOP_ERROR_LOG_WORKER_DPC, unsafe fn(RunToken<'_, Passive>)>;
 
 const IOP_MAXIMUM_LOG_SIZE: LONG = 100 * 4096;
 
@@ -176,33 +181,27 @@ pub static mut IopErrorLogWorkItem: WORK_QUEUE_ITEM = unsafe { core::mem::zeroed
 pub static mut IopErrorLogObject: PDEVICE_OBJECT = core::ptr::null_mut();
 
 unsafe extern "system" fn IopLogDpcRoutine(
-    Dpc: PKDPC,
-    _DeferredContext: PVOID,
+    _Dpc: PKDPC,
+    context: PVOID,
     _SystemArgument1: PVOID,
     _SystemArgument2: PVOID,
 ) {
-    IopLogDpcRoutineInner(Dpc, _DeferredContext, _SystemArgument1, _SystemArgument2);
+    // SAFETY: a private one-shot timer has expired. There is no periodic
+    // rearm or external cancellation path. Only this DPC owns the packet.
+    with_token::<Dispatch, _>(|token| {
+        let retry = Retry::reclaim(context.cast());
+        queue_log_retry(token, retry);
+    });
 }
-#[inline(always)]
-unsafe fn IopLogDpcRoutineInner(
-    Dpc: PKDPC,
-    _DeferredContext: PVOID,
-    _SystemArgument1: PVOID,
-    _SystemArgument2: PVOID,
-) {
-    if !Dpc.is_null() {
-        ExFreePool(Dpc as PVOID);
-    }
 
-    ExInitializeWorkItem(
-        core::ptr::addr_of_mut!(IopErrorLogWorkItem),
-        IopLogWorker as PVOID,
-        core::ptr::null_mut(),
-    );
-    ExQueueWorkItem(
-        core::ptr::addr_of_mut!(IopErrorLogWorkItem),
-        DelayedWorkQueue,
-    );
+unsafe fn queue_log_retry(_token: RunToken<'_, Dispatch>, retry: Retry) {
+    // ExQueueWorkItem has no refusal result. The worker can complete on
+    // another CPU before this call returns. Never touch the packet again.
+    retry.publish(|packet| {
+        let item = &raw mut (*packet).Work;
+        ExInitializeWorkItem(item, IopLogWorker, packet.cast());
+        ExQueueWorkItem(item, DelayedWorkQueue);
+    });
 }
 
 unsafe fn IopGetErrorLogEntry() -> PLIST_ENTRY {
@@ -223,25 +222,29 @@ unsafe fn IopGetErrorLogEntry() -> PLIST_ENTRY {
 }
 
 unsafe fn IopRestartLogWorker() {
-    let WorkerDpc = ExAllocatePool(NonPagedPool, core::mem::size_of::<IOP_ERROR_LOG_WORKER_DPC>() as _) as PIOP_ERROR_LOG_WORKER_DPC;
-    if WorkerDpc.is_null() {
-        IopLogWorkerRunning = 0u8;
+    let pool = TaggedPool {
+        kind: NonPagedPool,
+        tag: TAG_IO,
+        allocate: ExAllocatePoolWithTag,
+        free: ExFreePoolWithTag,
+    };
+    let Some(retry) = Retry::new(&pool, run_log_worker) else {
+        // Producers inspect this bit under the same lock.
+        let _guard = ntkrnl_sys::guards::SpinLockGuard::acquire(&raw mut IopLogListLock);
+        IopLogWorkerRunning = 0;
         return;
-    }
+    };
 
-    KeInitializeDpc(
-        core::ptr::addr_of_mut!((*WorkerDpc).Dpc),
-        Some(IopLogDpcRoutine),
-        WorkerDpc as PVOID,
-    );
-    KeInitializeTimer(core::ptr::addr_of_mut!((*WorkerDpc).Timer));
-
-    let mut Timeout = ntkrnl_sys::ddk::_LARGE_INTEGER { QuadPart: -300000000i64 };
-    KeSetTimer(
-        core::ptr::addr_of_mut!((*WorkerDpc).Timer),
-        Timeout,
-        core::ptr::addr_of_mut!((*WorkerDpc).Dpc),
-    );
+    // KeSetTimer returns the *previous* armed state, not queue success.
+    // A fresh timer is never armed twice. Only expiry consumes the packet.
+    retry.publish(|packet| {
+        let dpc = &raw mut (*packet).Dpc;
+        let timer = &raw mut (*packet).Timer;
+        KeInitializeDpc(dpc, Some(IopLogDpcRoutine), packet.cast());
+        KeInitializeTimer(timer);
+        let due = ntkrnl_sys::ddk::_LARGE_INTEGER { QuadPart: -300000000i64 };
+        KeSetTimer(timer, due, dpc);
+    });
 }
 
 unsafe fn IopConnectLogPort() -> BOOLEAN {
@@ -282,7 +285,23 @@ unsafe fn IopConnectLogPort() -> BOOLEAN {
     0u8
 }
 
-unsafe extern "system" fn IopLogWorker(_Parameter: PVOID) {
+unsafe extern "system" fn IopLogWorker(context: PVOID) {
+    with_token::<Passive, _>(|token| {
+        if context.is_null() {
+            // The initial submission uses the static item, with no allocation.
+            run_log_worker(token);
+        } else {
+            // The queue detached this item before invoking us. Only a timer
+            // retry supplies a non-null parameter. Drop before any rearm.
+            let retry = Retry::reclaim(context.cast());
+            let run = *retry.payload();
+            drop(retry);
+            run(token);
+        }
+    });
+}
+
+unsafe fn run_log_worker(_token: RunToken<'_, Passive>) {
     if IopConnectLogPort() == 0 {
         return;
     }
@@ -524,6 +543,8 @@ unsafe extern "system" fn IopLogWorker(_Parameter: PVOID) {
     ExFreePoolWithTag(Message as PVOID, TAG_IO);
 }
 
+type ErrorApc = Callback<_KAPC, ()>;
+
 unsafe extern "system" fn IopFreeApc(
     Apc: PKAPC,
     _NormalRoutine: *mut PKNORMAL_ROUTINE,
@@ -531,7 +552,16 @@ unsafe extern "system" fn IopFreeApc(
     _SystemArgument1: *mut PVOID,
     _SystemArgument2: *mut PVOID,
 ) {
-    ExFreePoolWithTag(Apc as PVOID, TAG_APC);
+    // Ke has copied the normal routine and context before calling us.
+    drop(ErrorApc::reclaim(Apc));
+}
+
+unsafe extern "system" fn IopRundownErrorApc(apc: PKAPC) {
+    // No normal routine will be called on rundown. The pending IRP still
+    // needs the same completion as an unsuccessful allocation.
+    let irp = (*apc).NormalContext as PIRP;
+    drop(ErrorApc::reclaim(apc));
+    IoCompleteRequest(irp, IO_DISK_INCREMENT);
 }
 
 unsafe extern "system" fn IopRaiseHardError(
@@ -657,7 +687,7 @@ pub unsafe extern "system" fn IoWriteErrorLogEntry(ElEntry: PVOID) {
         IopLogWorkerRunning = 1u8;
         ExInitializeWorkItem(
             core::ptr::addr_of_mut!(IopErrorLogWorkItem),
-            IopLogWorker as PVOID,
+            IopLogWorker,
             core::ptr::null_mut(),
         );
         ExQueueWorkItem(
@@ -707,24 +737,34 @@ pub unsafe extern "system" fn IoRaiseHardError(
         return;
     }
 
-    let ErrorApc = ExAllocatePoolWithTag(NonPagedPool, core::mem::size_of::<_KAPC>(), TAG_APC) as PKAPC;
-    if ErrorApc.is_null() {
+    let pool = TaggedPool {
+        kind: NonPagedPool,
+        tag: TAG_APC,
+        allocate: ExAllocatePoolWithTag,
+        free: ExFreePoolWithTag,
+    };
+    let Some(packet) = ErrorApc::new(&pool, ()) else {
         IoCompleteRequest(Irp, IO_DISK_INCREMENT);
         return;
+    };
+    if let Err(refused) = packet.submit(|apc| {
+        KeInitializeApc(
+            apc,
+            &raw mut (*(Thread as *mut _ETHREAD)).Tcb,
+            (*Irp).ApcEnvironment as u32,
+            Some(IopFreeApc),
+            Some(IopRundownErrorApc),
+            Some(IopRaiseHardError),
+            0i8,
+            Irp as PVOID,
+        );
+        KeInsertQueueApc(apc, Vpb as PVOID, RealDeviceObject as PVOID, IO_NO_INCREMENT as i32) != 0
+    }) {
+        // A fresh APC cannot already be queued. If the target has stopped
+        // accepting APCs, no future callback can release it or finish the IRP.
+        drop(refused);
+        IoCompleteRequest(Irp, IO_DISK_INCREMENT);
     }
-
-    KeInitializeApc(
-        ErrorApc,
-        core::ptr::addr_of_mut!((*(Thread as *mut _ETHREAD)).Tcb),
-        (*Irp).ApcEnvironment as u32,
-        Some(IopFreeApc),
-        None,
-        Some(IopRaiseHardError),
-        0i8,
-        Irp as PVOID,
-    );
-
-    KeInsertQueueApc(ErrorApc, Vpb as PVOID, RealDeviceObject as PVOID, IO_NO_INCREMENT as i32);
 }
 
 #[no_mangle]
