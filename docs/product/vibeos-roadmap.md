@@ -141,7 +141,8 @@ that, these eight items in this order:
    [`../engineering/modern-windows-compat-roadmap.md`](../engineering/modern-windows-compat-roadmap.md),
    measured against the Windows 11 reference VM ([`../engineering/winref.md`](../engineering/winref.md)).
    Owner: the research lane ([`research-win11.md`](../engineering/active-lanes/research-win11.md)).
-8. **Miri.** Scoping: [`miri-plan.md`](../engineering/miri-plan.md). Run the host-built Rust (the difftest and unit-test targets) under Miri, which
+8. **Miri.** Both aliasing models run on `kernel-safety` in `check-tooling`.
+   [The wider plan](../engineering/miri-plan.md) covers host-built Rust (the difftest and unit-test targets) under Miri, which
    catches undefined behaviour in `unsafe` code as it executes. Pairs with item 1. Kani
    (§4b) is the proof-based counterpart.
 

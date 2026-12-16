@@ -118,6 +118,22 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
             "--target-dir",".cache/kernel-safety/test-target",
             "--lib","--test","misuse","--","--test-threads=1"]}));
+        // The misuse test invokes rustc and stays on stable. Run the host
+        // models twice, with independent reports and no inherited overrides.
+        // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.
+        let pin = std::fs::read_to_string(repo.join(".rust-miri"))
+            .map_err(|e| Error::new(format!("reading .rust-miri for check-tooling: {e}")))?;
+        for (model, flags) in [("stacked", ""), ("tree", "-Zmiri-tree-borrows")] {
+            checks.push(json!({
+                "label":format!("rust:kernel-safety-miri-{model}"),
+                "cmd":["env","-u","MIRI","-u","MIRI_SYSROOT","CARGO_NET_OFFLINE=true",
+                    format!("MIRIFLAGS={flags}"),"rustup","run",pin.trim(),"cargo","miri",
+                    "test","--offline","--locked","--jobs","1","--lib",
+                    "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety",
+                    "--target-dir",format!(".cache/kernel-safety/miri-{model}"),
+                    "--","--test-threads=1"]
+            }));
+        }
         // The ordinary test above always exercises the concrete resource
         // models. Explicit opt-in adds symbolic verification with Kani's
         // separate toolchain. A missing verifier must fail the stage.
@@ -209,6 +225,44 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
     }
     Ok(json!({"checks":checks,"skipped":skipped}))
 }
+
+#[test]
+fn tooling_schedules_both_miri_models_by_default() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let pin = std::fs::read_to_string(repo.join(".rust-miri")).unwrap();
+    let checks = plan(&repo, &json!({})).unwrap();
+    for (model, flags) in [
+        ("stacked", "MIRIFLAGS="),
+        ("tree", "MIRIFLAGS=-Zmiri-tree-borrows"),
+    ] {
+        let label = format!("rust:kernel-safety-miri-{model}");
+        let check = checks["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["label"] == label)
+            .expect("missing Miri stage");
+        let cmd = check["cmd"].as_array().unwrap();
+        for arg in [
+            pin.trim(),
+            "miri",
+            flags,
+            "kernel-safety",
+            "--lib",
+            "--offline",
+        ] {
+            assert!(cmd.iter().any(|v| v == arg), "{label} missing {arg}");
+        }
+        assert!(!cmd.iter().any(|v| v == "misuse"));
+    }
+    let skipped = plan(&repo, &json!({"no_tests":true})).unwrap();
+    assert!(!skipped["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| s(c, "label", "").starts_with("rust:kernel-safety")));
+}
+
 /// (package, target, features): flavors that ship behind an escape hatch and that no
 /// default build compiles, type-checked by check-tooling so they cannot rot unseen.
 ///
@@ -272,9 +326,12 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         args["env"] = json!(env);
     }
     let mut out = artifacts::command(&args)?;
-    let output = format!("{}{}", s(&out, "stdout", ""), s(&out, "stderr", ""))
+    let mut output = format!("{}{}", s(&out, "stdout", ""), s(&out, "stderr", ""))
         .trim()
         .to_owned();
+    if label.starts_with("rust:kernel-safety-miri-") && out["returncode"] != 0 {
+        output.push_str("\nFor a missing Miri toolchain or sysroot, see docs/engineering/kernel-safety-design.md#host-checks.");
+    }
     out["result"] = json!([label, out["returncode"] == 0, output]);
     drop(temp);
     Ok(out)

@@ -198,16 +198,53 @@ and moves, and records destructor and free order for explicit and scope
 drop. It also checks zero size, exhaustion and rejection of a misaligned
 block with 16 untouched bytes. Both allocation outcomes that return storage
 check the exact address passed to free. Kani models these operations
-sequentially. These are bounded
-proofs assuming the allocator and reference callbacks meet their contracts.
+sequentially. These bounded proofs assume the allocator and reference
+callbacks meet their contracts.
 They do not verify the kernel allocator, synchronization, object layout or
 the behavior of foreign consumers.
 
 ## Evidence and rollout
 
+### Definition of done for a safety pilot
+
+1. Link and run valid clients on stable. Compile invalid clients and check
+   for the intended diagnostic codes.
+2. Exercise the production abstraction with host callbacks under both Miri
+   aliasing models. Cover successful use, early return and cleanup failures.
+3. Model the critical invariant. Report the proof bounds, assumptions and
+   result. Use Kani for sequential properties. When the abstraction owns a
+   concurrency protocol, also test the relevant interleavings. Record any
+   obligations that remain outside the model.
+4. Migrate a real caller and verify the kernel change through the isolated
+   three-architecture gate. Record which caller obligations disappeared.
+
+### Host checks
+
+Set up Miri once per host user, and repeat when the separate `.rust-miri`
+pin changes. This step needs network access on a fresh host. It prepares
+the interpreter's standard library before the offline checks run.
+
+```sh
+pin=$(cat .rust-miri)
+rustup toolchain install "$pin" --profile minimal --component miri,rust-src
+rustup run "$pin" cargo miri setup
+./vibeos-cli check-tooling
+```
+
+The `rust:kernel-safety-miri-stacked` and `rust:kernel-safety-miri-tree`
+stages run the library tests on every tooling run with tests enabled.
+The pinned interpreter defaults to Stacked Borrows. The second stage sets
+`-Zmiri-tree-borrows`. Recheck the default when updating the pin. Both
+stages must pass. Both models are experimental. Investigate discrepancies
+against the Rust contracts and save a regression test for the failing path.
+Miri sees only executed host paths, including our mock callbacks. Kernel
+allocator behavior, IRQL and interrupt delivery still need separate review.
+
 `./vibeos-cli check-tooling` runs the crate's unit tests and the explicit
-`misuse` integration target in the `rust:kernel-safety` stage unless
-`--no-tests` is set. To run them directly and check the Object Manager's
+`misuse` integration target on stable in the `rust:kernel-safety` stage.
+`--no-tests` skips the stable tests, Miri and Kani. The misuse clients
+invoke the host compiler, so only the library tests run under Miri.
+To run the stable tests directly and check the Object Manager's
 name policy on the host, use the following commands from the checkout root.
 
 ```sh
