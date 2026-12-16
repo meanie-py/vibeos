@@ -60,6 +60,12 @@ fn public_ownership_and_view_contracts() {
         ("let _ = unsafe { kernel_safety::Callback::<usize, _>::new(&pool, std::rc::Rc::new(0)) };", Some("E0277")),
         ("let _ = unsafe { kernel_safety::Callback::<usize, _>::new(&pool, &cell) };", Some("E0597")),
         ("let _ = kernel_safety::Callback::<usize, u8>::reclaim(word);", Some("E0133")),
+        ("fn duplicate<A: kernel_safety::Account>(entry: kernel_safety::Charge<A>) { drop(entry); drop(entry); }", Some("E0382")),
+        ("token.with_current_cpu(|cpu| cpu.times());", Some("E0133")),
+        ("let mut saved = None; unsafe { token.with_current_cpu(|cpu| saved = Some(cpu)) }; drop(saved);", Some("E0521")),
+        ("unsafe { token.with_current_cpu(|cpu| require_send(cpu)) };", Some("E0277")),
+        ("unsafe { token.with_current_cpu(|_| drop(token)) };", Some("E0505")),
+        ("unsafe { token.with_current_cpu(|cpu| cpu.prcb) };", Some("E0616")),
         ("let _ = objects.adopt(object);", Some("E0133")),
         ("let _ = objects.acquire(object);", Some("E0133")),
         ("let _ = pool.capture(p);", Some("E0133")),
@@ -88,7 +94,7 @@ fn public_ownership_and_view_contracts() {
         fs::write(dir.join("client.rs"), format!(r#"
             #[path = "{native}"]
             mod native;
-            use native::{{base, ddk, guards, ke, locks::Mode, token::{{self, Passive, RunToken}}}};
+            use native::{{base, ddk, guards, inline, ke, locks::Mode, token::{{self, Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
             fn require_send<T: Send>(_: T) {{}}

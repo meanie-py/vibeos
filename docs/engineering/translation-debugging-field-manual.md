@@ -3752,6 +3752,13 @@ overlapping deliveries, reserve before insertion and join every accepted
 delivery before freeing shared state. See the
 [callback pilots](kernel-safety-design.md#deferred-ownership).
 
+Keep one atomic representation for every access to a shared counter,
+including barrier helpers. Use a single conditional reservation when
+the result governs admission. For local clock counters, obtain the PRCB
+inside `with_current_cpu`, copy the fields, then write foreign outputs
+after the mask is restored. Other CPUs can still access that memory.
+See [local CPU state](kernel-safety-design.md#interlocked-accounting-and-local-cpu-state).
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the

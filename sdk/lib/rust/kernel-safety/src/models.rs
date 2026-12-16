@@ -640,3 +640,106 @@ fn dpc_accounting() {
     // would mean this sequential path retried or waited unexpectedly.
     dpc_case(kani::any(), kani::any());
 }
+
+struct LogAccount;
+impl Account for LogAccount {
+    const LIMIT: i32 = 409_600;
+    fn total() -> &'static core::sync::atomic::AtomicI32 {
+        static TOTAL: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
+        &TOTAL
+    }
+}
+
+fn charge_case(used: i32, bytes: usize) {
+    let total = LogAccount::total();
+    total.store(used, Ordering::Relaxed);
+    let charge = Charge::<LogAccount>::reserve(bytes);
+    let valid = bytes != 0
+        && bytes <= usize::from(u16::MAX)
+        && bytes <= (LogAccount::LIMIT - used) as usize;
+    assert!(charge.is_some() == valid);
+    if let Some(owner) = charge {
+        assert!(usize::from(owner.bytes()) == bytes);
+        assert!(total.load(Ordering::Relaxed) == used + bytes as i32);
+        drop(owner);
+    }
+    assert!(total.load(Ordering::Relaxed) == used);
+    total.store(0, Ordering::Relaxed);
+}
+
+#[test]
+fn log_budget() {
+    assert!(core::mem::size_of::<Charge<LogAccount>>() == 2);
+    for used in [0, 409_599, LogAccount::LIMIT] {
+        for bytes in [0, 1, 65_535, 65_536, usize::MAX] {
+            charge_case(used, bytes);
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(3)]
+fn byte_admission() {
+    let used = kani::any();
+    kani::assume(used >= 0 && used <= LogAccount::LIMIT);
+    charge_case(used, kani::any());
+}
+
+fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number: u8) {
+    let overlay = ddk::Overlay {
+        __bindgen_anon_3: ddk::Ticks { KernelTime: idle },
+    };
+    let mut thread = ddk::Idle {
+        #[cfg(target_arch = "x86")]
+        __bindgen_anon_9: overlay,
+        #[cfg(not(target_arch = "x86"))]
+        __bindgen_anon_7: overlay,
+    };
+    let mut cpu = ddk::_KPRCB {
+        IdleThread: &raw mut thread,
+        KernelTime: kernel,
+        UserTime: user,
+        Number: number,
+    };
+    ke::set_level(level);
+    inline::ke::start(&raw mut cpu, enabled);
+    // SAFETY: the local mock PRCB and idle thread are exclusively held
+    // here. The model enforces mask, lookup and restoration in order.
+    let sample = unsafe { native::cpu::current_times() };
+    inline::ke::check(enabled);
+    assert!(sample.number == u32::from(number));
+    assert!(sample.idle == idle && sample.total == kernel.wrapping_add(user));
+}
+
+#[test]
+fn local_accounting() {
+    for level in [0, 1, 2, 13] {
+        for enabled in [false, true] {
+            cpu_case(level, enabled, 17, u32::MAX, 2, 5);
+        }
+    }
+    for (idle, total, expected) in [(0, 0, 0), (2, 8, 75), (21, 20, 0), (0, 9, 100)] {
+        let counts = native::cpu::CpuTimes {
+            number: 1,
+            idle,
+            total,
+        };
+        assert_eq!(counts.usage(), expected);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn local_sample() {
+    let level = kani::any();
+    kani::assume(level <= 15);
+    cpu_case(
+        level,
+        kani::any(),
+        kani::any(),
+        kani::any(),
+        kani::any(),
+        kani::any(),
+    );
+}

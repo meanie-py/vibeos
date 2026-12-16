@@ -165,3 +165,24 @@ pub unsafe fn KeReleaseInStackQueuedSpinLock(handle: *mut KLOCK_QUEUE_HANDLE) {
     super::ke::set_level(node.saved);
     IRQL.store(node.saved, Relaxed);
 }
+
+// Only the fields read by the shipping CPU adapter. The actual layouts
+// and architecture-specific field selection are compiled by the OS builds.
+pub struct _KPRCB {
+    pub IdleThread: *mut Idle,
+    pub KernelTime: u32,
+    pub UserTime: u32,
+    pub Number: u8,
+}
+pub struct Idle {
+    #[cfg(target_arch = "x86")]
+    pub __bindgen_anon_9: Overlay,
+    #[cfg(not(target_arch = "x86"))]
+    pub __bindgen_anon_7: Overlay,
+}
+pub struct Overlay {
+    pub __bindgen_anon_3: Ticks,
+}
+pub struct Ticks {
+    pub KernelTime: u32,
+}

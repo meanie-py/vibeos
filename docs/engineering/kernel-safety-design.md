@@ -331,6 +331,39 @@ request report and the transferable file reference. Kernel APC rundown
 is a terminal hook when invoked. It cannot replace normal kernel APC
 delivery at thread exit, where this kernel checks for pending APCs.
 
+### Interlocked accounting and local CPU state
+
+The LUID counter uses a private AtomicU64 with sequentially consistent
+fetch-add. Only the counter requires eight-byte alignment. The output
+uses the caller's LUID layout. In contrast, the I/O error log needs a
+conditional update. A separate limit check and interlocked add could
+admit competing allocations into the last available space.
+
+A successful compare-exchange reserves the entire rounded allocation.
+`Charge<LogBytes>` replaces the private 16-bit entry size in place.
+It rolls back on pool failure, stays charged while queued or retrying,
+and drops at the common release point. Relaxed ordering suffices for
+quantity. The queue lock publishes the entry. The LPC envelope has its
+own smaller budget. The worker checks the dump and string boundary,
+reserves room for terminators and retires entries whose fixed part
+cannot fit. It copies the trailing strings only after placing the names.
+
+The two Ex processor queries use `RunToken::with_current_cpu`. A private
+guard saves and restores the local interrupt mask, even on entry with
+interrupts disabled. The scope exposes only copied fields through a
+thread-bound view. Compute percentages and write caller outputs after
+restoring the mask. Local clock exclusion requires an initialized PRCB,
+a resident idle thread and exclusively local updates. This gives no
+protection against remote writers, NMIs or a body that unmasks interrupts.
+
+Loom races two reservations for the last space. Kani checks sequential
+admission and rollback, plus counter arithmetic and interrupt restoration
+against a mock CPU. Both Miri models run the same host code. Compile tests
+reject retaining or sending the view. Real PRCB layout, interrupt
+instructions, LPC consumers and kernel scheduling remain outside those
+models. This step adds four ntkrnl-sys unsafe sites for the local scope,
+one shared I/O cleanup function and one host model site.
+
 ### Proof boundary
 
 The stable host tests run the resource models on every tooling check.

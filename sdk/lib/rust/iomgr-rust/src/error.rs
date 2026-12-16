@@ -1,4 +1,5 @@
-use kernel_safety::{Callback, TaggedPool};
+use core::sync::atomic::AtomicI32;
+use kernel_safety::{Account, Callback, Charge, TaggedPool};
 use ntkrnl_sys::token::{with_token, Dispatch, Passive, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
@@ -6,7 +7,6 @@ use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
-use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
@@ -20,7 +20,7 @@ use ntkrnl_sys::ddk::{
     ObQueryNameString, KeInitializeApc, KeInsertQueueApc, KeInitializeDpc,
     KeInitializeTimer, KeSetTimer, ZwConnectPort, ZwRequestPort, ZwClose,
     SECURITY_QUALITY_OF_SERVICE, _SECURITY_QUALITY_OF_SERVICE,
-    PsGetCurrentThread, KeAreApcsDisabled, RtlInitEmptyUnicodeString,
+    PsGetCurrentThread, KeAreApcsDisabled,
     HANDLE, CSHORT,
     _UNICODE_STRING,
 };
@@ -124,7 +124,7 @@ const IO_ERROR_LOG_MESSAGE_LENGTH: usize = if PORT_MAXIMUM_MESSAGE_LENGTH > ERRO
 #[repr(C)]
 struct ERROR_LOG_ENTRY {
     Type: CSHORT,
-    Size: USHORT,
+    Size: Charge<LogBytes>,
     DeviceObject: PDEVICE_OBJECT,
     DriverObject: PDRIVER_OBJECT,
     TimeStamp: LARGE_INTEGER,
@@ -165,7 +165,18 @@ type Retry = Callback<IOP_ERROR_LOG_WORKER_DPC, unsafe fn(RunToken<'_, Passive>)
 const IOP_MAXIMUM_LOG_SIZE: LONG = 100 * 4096;
 
 #[no_mangle]
-pub static mut IopTotalLogSize: LONG = 0;
+pub static IopTotalLogSize: AtomicI32 = AtomicI32::new(0);
+
+struct LogBytes;
+impl Account for LogBytes {
+    const LIMIT: i32 = IOP_MAXIMUM_LOG_SIZE;
+    fn total() -> &'static AtomicI32 { &IopTotalLogSize }
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<Charge<LogBytes>>() == core::mem::size_of::<USHORT>());
+    assert!(core::mem::align_of::<Charge<LogBytes>>() == core::mem::align_of::<USHORT>());
+};
 #[no_mangle]
 pub static mut IopErrorLogListHead: LIST_ENTRY = unsafe { core::mem::zeroed() };
 #[no_mangle]
@@ -321,42 +332,44 @@ unsafe fn run_log_worker(_token: RunToken<'_, Passive>) {
             break;
         }
 
-        let LogEntry = ((ListEntry as usize) - core::mem::offset_of!(ERROR_LOG_ENTRY, ListEntry)) as PERROR_LOG_ENTRY;
-        let Packet = ((LogEntry as usize) + core::mem::size_of::<ERROR_LOG_ENTRY>()) as PIO_ERROR_LOG_PACKET;
+        let LogEntry = ListEntry.cast::<u8>().sub(core::mem::offset_of!(ERROR_LOG_ENTRY, ListEntry)) as PERROR_LOG_ENTRY;
+        let Packet = LogEntry.add(1).cast::<IO_ERROR_LOG_PACKET>();
 
-        let mut MessageLength = core::mem::size_of::<IO_ERROR_LOG_MESSAGE>()
-            - core::mem::size_of::<ERROR_LOG_ENTRY>()
-            - core::mem::size_of::<IO_ERROR_LOG_PACKET>()
-            + (*LogEntry).Size as usize;
-
-        core::ptr::copy_nonoverlapping(
-            Packet as *const u8,
-            core::ptr::addr_of_mut!((*ErrorMessage).EntryData) as *mut u8,
-            (*LogEntry).Size as usize - core::mem::size_of::<ERROR_LOG_ENTRY>(),
-        );
-
+        let packet_bytes = usize::from((*LogEntry).Size.bytes()) - core::mem::size_of::<ERROR_LOG_ENTRY>();
+        // The LPC limit includes the envelope. Copy only the fixed part
+        // and dump first. The original strings follow both inserted names.
+        let prefix = if (*Packet).NumberOfStrings == 0 {
+            packet_bytes
+        } else {
+            usize::from((*Packet).StringOffset)
+        };
+        let header = core::mem::offset_of!(IO_ERROR_LOG_MESSAGE, EntryData);
+        let start = core::mem::offset_of!(ELF_API_MSG, IoErrorMessage) + header;
+        if prefix > packet_bytes || prefix & 1 != 0
+            || prefix < core::mem::offset_of!(IO_ERROR_LOG_PACKET, DumpData)
+                + usize::from((*Packet).DumpDataSize)
+            || (*Packet).NumberOfStrings == u16::MAX
+            || start + prefix + 6 > IO_ERROR_LOG_MESSAGE_LENGTH
+        {
+            // A malformed or unrepresentable entry cannot improve on retry.
+            release_log_entry(LogEntry);
+            continue;
+        }
+        let mut MessageLength = header + prefix;
+        let data = (Message as *mut u8).add(start);
+        core::ptr::copy_nonoverlapping(Packet.cast::<u8>(), data, prefix);
         (*ErrorMessage).TimeStamp = (*LogEntry).TimeStamp;
         (*ErrorMessage).Type = IO_TYPE_ERROR_MESSAGE;
-
-        let mut StringBuffer: *mut u8;
-        if (*Packet).NumberOfStrings != 0 {
-            StringBuffer = (core::ptr::addr_of_mut!((*ErrorMessage).EntryData) as *mut u8)
-                .add((*Packet).StringOffset as usize);
-        } else {
-            StringBuffer = (ErrorMessage as *mut u8).add(MessageLength);
-        }
-
-        StringBuffer = ((StringBuffer as usize + core::mem::align_of::<u16>() - 1) & !(core::mem::align_of::<u16>() - 1)) as *mut u8;
-
-        (*ErrorMessage).DriverNameOffset = (StringBuffer as usize - ErrorMessage as usize) as ULONG;
-
-        let mut RemainingLength = (Message as usize + IO_ERROR_LOG_MESSAGE_LENGTH - StringBuffer as usize) as ULONG;
+        (*ErrorMessage).DriverNameOffset = MessageLength as ULONG;
+        let mut StringBuffer = data.add(prefix);
+        let mut RemainingLength = (IO_ERROR_LOG_MESSAGE_LENGTH - start - prefix) as ULONG;
 
         let mut NameString: *mut u16 = core::ptr::null_mut();
         let mut DriverNameLength: ULONG = 0;
         let mut DeviceNameLength: ULONG = 0;
         let mut PoolObjectNameInfo: POBJECT_NAME_INFORMATION = core::ptr::null_mut();
-        let mut Buffer = [0u8; core::mem::size_of::<_OBJECT_NAME_INFORMATION>() + IO_ERROR_OBJECT_NAMES_LENGTH];
+        const NAME_BYTES: usize = core::mem::size_of::<_OBJECT_NAME_INFORMATION>() + IO_ERROR_OBJECT_NAMES_LENGTH;
+        let mut Buffer = [0usize; NAME_BYTES.div_ceil(core::mem::size_of::<usize>())];
         let mut ObjectNameInfo = Buffer.as_mut_ptr() as POBJECT_NAME_INFORMATION;
 
         let DriverObject = (*LogEntry).DriverObject;
@@ -374,7 +387,7 @@ unsafe fn run_log_worker(_token: RunToken<'_, Passive>) {
                 let Status = ObQueryNameString(
                     DriverObject as PVOID,
                     ObjectNameInfo,
-                    Buffer.len() as ULONG,
+                    NAME_BYTES as ULONG,
                     &mut ReturnedLength,
                 );
                 if Status < 0 || (*ObjectNameInfo).Name.Length == 0 {
@@ -394,6 +407,7 @@ unsafe fn run_log_worker(_token: RunToken<'_, Passive>) {
             DriverNameLength = 17 * 2;
         }
 
+        DriverNameLength &= !1;
         if DriverNameLength != 0 {
             let mut p = NameString.add((DriverNameLength / 2) as usize);
             DriverNameLength = 2;
@@ -429,46 +443,41 @@ unsafe fn run_log_worker(_token: RunToken<'_, Passive>) {
             let mut Status = ObQueryNameString(
                 (*LogEntry).DeviceObject as PVOID,
                 ObjectNameInfo,
-                (Buffer.len() - DriverNameLength as usize) as ULONG,
+                NAME_BYTES as ULONG,
                 &mut ReturnedLength,
             );
-            if Status < 0 || (*ObjectNameInfo).Name.Length == 0 {
-                RtlInitEmptyUnicodeString(
-                    core::ptr::addr_of_mut!((*ObjectNameInfo).Name),
-                    w!("").as_ptr() as *mut u16,
-                    0,
-                );
-
-                if Status == STATUS_INFO_LENGTH_MISMATCH {
-                    PoolObjectNameInfo = ExAllocatePoolWithTag(PagedPool, ReturnedLength as usize, TAG_IO) as POBJECT_NAME_INFORMATION;
-                    if !PoolObjectNameInfo.is_null() {
-                        ObjectNameInfo = PoolObjectNameInfo;
-                        Status = ObQueryNameString(
-                            (*LogEntry).DeviceObject as PVOID,
-                            ObjectNameInfo,
-                            ReturnedLength,
-                            &mut ReturnedLength,
-                        );
-                        if Status >= 0 {
-                            (*ObjectNameInfo).Name.Length = (IO_ERROR_OBJECT_NAMES_LENGTH - DriverNameLength as usize) as USHORT;
-                        }
-                    }
+            if Status == STATUS_INFO_LENGTH_MISMATCH {
+                PoolObjectNameInfo = ExAllocatePoolWithTag(PagedPool, ReturnedLength as usize, TAG_IO) as POBJECT_NAME_INFORMATION;
+                if !PoolObjectNameInfo.is_null() {
+                    ObjectNameInfo = PoolObjectNameInfo;
+                    Status = ObQueryNameString(
+                        (*LogEntry).DeviceObject as PVOID,
+                        ObjectNameInfo,
+                        ReturnedLength,
+                        &mut ReturnedLength,
+                    );
                 }
             }
 
-            NameString = (*ObjectNameInfo).Name.Buffer;
-            DeviceNameLength = (*ObjectNameInfo).Name.Length as ULONG;
-        } else {
-            NameString = w!("").as_ptr() as *mut u16;
-            DeviceNameLength = 0;
+            if Status >= 0 && !(*ObjectNameInfo).Name.Buffer.is_null() {
+                NameString = (*ObjectNameInfo).Name.Buffer;
+                DeviceNameLength = (*ObjectNameInfo).Name.Length as ULONG & !1;
+                if !PoolObjectNameInfo.is_null() {
+                    DeviceNameLength = DeviceNameLength.min(
+                        (IO_ERROR_OBJECT_NAMES_LENGTH as ULONG).saturating_sub(DriverNameLength)
+                    );
+                }
+            }
         }
 
-        DeviceNameLength = core::cmp::min(DeviceNameLength, RemainingLength - 2 * 2);
-        core::ptr::copy_nonoverlapping(
-            NameString as *const u8,
-            StringBuffer,
-            DeviceNameLength as usize,
-        );
+        DeviceNameLength = DeviceNameLength.min(RemainingLength - 4);
+        if DeviceNameLength != 0 {
+            core::ptr::copy_nonoverlapping(
+                NameString as *const u8,
+                StringBuffer,
+                DeviceNameLength as usize,
+            );
+        }
 
         *(StringBuffer.add(DeviceNameLength as usize) as *mut u16) = 0;
         DeviceNameLength += 2;
@@ -483,24 +492,18 @@ unsafe fn run_log_worker(_token: RunToken<'_, Passive>) {
         RemainingLength -= DeviceNameLength;
 
         if (*Packet).NumberOfStrings != 0 {
-            let mut ExtraStringLength = (*LogEntry).Size as ULONG
-                - core::mem::size_of::<ERROR_LOG_ENTRY>() as ULONG
-                - (*Packet).StringOffset as ULONG;
-
-            ExtraStringLength = (ExtraStringLength + 1) & !1 ;
-
-            if ExtraStringLength > RemainingLength - 2 {
-                MessageLength -= (ExtraStringLength - RemainingLength) as usize;
-                ExtraStringLength = RemainingLength - 2;
-            }
-
+            let ExtraStringLength = (packet_bytes - prefix).min(RemainingLength as usize - 2);
             core::ptr::copy_nonoverlapping(
-                (Packet as *const u8).add((*Packet).StringOffset as usize),
+                Packet.cast::<u8>().add(prefix),
                 StringBuffer,
-                ExtraStringLength as usize,
+                ExtraStringLength,
             );
-
-            *(StringBuffer.add(ExtraStringLength as usize) as *mut u16) = 0;
+            *(StringBuffer.add(ExtraStringLength) as *mut u16) = 0;
+            MessageLength += ExtraStringLength;
+            if ExtraStringLength < packet_bytes - prefix {
+                // Include the replacement terminator in the transmitted length.
+                MessageLength += 2;
+            }
         }
 
         (*ErrorMessage).DriverNameLength = DriverNameLength as USHORT;
@@ -529,15 +532,7 @@ unsafe fn run_log_worker(_token: RunToken<'_, Passive>) {
             break;
         }
 
-        if !(*LogEntry).DeviceObject.is_null() {
-            ObDereferenceObject((*LogEntry).DeviceObject as PVOID);
-        }
-        if !(*LogEntry).DriverObject.is_null() {
-            ObDereferenceObject((*LogEntry).DriverObject as PVOID);
-        }
-
-        InterlockedExchangeAdd(core::ptr::addr_of_mut!(IopTotalLogSize), -((*LogEntry).Size as LONG));
-        ExFreePoolWithTag(LogEntry as PVOID, TAG_ERROR_LOG);
+        release_log_entry(LogEntry);
     }
 
     ExFreePoolWithTag(Message as PVOID, TAG_IO);
@@ -614,12 +609,14 @@ pub unsafe extern "system" fn IoAllocateErrorLogEntry(
         return core::ptr::null_mut();
     }
 
-    let RoundedEntrySize = ((EntrySize as usize + core::mem::size_of::<PVOID>() - 1) & !(core::mem::size_of::<PVOID>() - 1)) as UCHAR;
-    let LogEntrySize = core::mem::size_of::<ERROR_LOG_ENTRY>() + RoundedEntrySize as usize;
-
-    if IopTotalLogSize + LogEntrySize as LONG > IOP_MAXIMUM_LOG_SIZE {
+    let align = core::mem::size_of::<PVOID>();
+    let rounded = (usize::from(EntrySize) + align - 1) & !(align - 1);
+    let LogEntrySize = core::mem::size_of::<ERROR_LOG_ENTRY>() + rounded;
+    // Check and claim together. A failed pool allocation rolls the charge
+    // back. A successful one keeps it through retries in the log worker.
+    let Some(charge) = Charge::<LogBytes>::reserve(LogEntrySize) else {
         return core::ptr::null_mut();
-    }
+    };
 
     let LogEntry = ExAllocatePoolWithTag(NonPagedPool, LogEntrySize, TAG_ERROR_LOG) as PERROR_LOG_ENTRY;
     if LogEntry.is_null() {
@@ -633,15 +630,13 @@ pub unsafe extern "system" fn IoAllocateErrorLogEntry(
         ObReferenceObject(DriverObject as PVOID);
     }
 
-    InterlockedExchangeAdd(core::ptr::addr_of_mut!(IopTotalLogSize), LogEntrySize as LONG);
-
     core::ptr::write_bytes(LogEntry as *mut u8, 0, LogEntrySize);
     (*LogEntry).Type = IO_TYPE_ERROR_LOG as i16;
-    (*LogEntry).Size = LogEntrySize as USHORT;
+    (&raw mut (*LogEntry).Size).write(charge);
     (*LogEntry).DeviceObject = ActualDeviceObject;
     (*LogEntry).DriverObject = DriverObject;
 
-    (LogEntry as usize + core::mem::size_of::<ERROR_LOG_ENTRY>()) as PVOID
+    LogEntry.add(1).cast()
 }
 
 #[no_mangle]
@@ -651,8 +646,14 @@ pub unsafe extern "system" fn IoFreeErrorLogEntry(ElEntry: PVOID) {
         return;
     }
 
-    let LogEntry = ((ElEntry as usize) - core::mem::size_of::<ERROR_LOG_ENTRY>()) as PERROR_LOG_ENTRY;
+    let LogEntry = ElEntry.cast::<ERROR_LOG_ENTRY>().sub(1);
 
+    release_log_entry(LogEntry);
+}
+
+// Both terminal paths retire the object references, byte charge and
+// allocation together. The retry path keeps all three.
+unsafe fn release_log_entry(LogEntry: PERROR_LOG_ENTRY) {
     if !(*LogEntry).DeviceObject.is_null() {
         ObDereferenceObject((*LogEntry).DeviceObject as PVOID);
     }
@@ -660,7 +661,7 @@ pub unsafe extern "system" fn IoFreeErrorLogEntry(ElEntry: PVOID) {
         ObDereferenceObject((*LogEntry).DriverObject as PVOID);
     }
 
-    InterlockedExchangeAdd(core::ptr::addr_of_mut!(IopTotalLogSize), -((*LogEntry).Size as LONG));
+    core::ptr::drop_in_place(&raw mut (*LogEntry).Size);
     ExFreePoolWithTag(LogEntry as PVOID, TAG_ERROR_LOG);
 }
 
@@ -671,7 +672,7 @@ pub unsafe extern "system" fn IoWriteErrorLogEntry(ElEntry: PVOID) {
         return;
     }
 
-    let LogEntry = ((ElEntry as usize) - core::mem::size_of::<ERROR_LOG_ENTRY>()) as PERROR_LOG_ENTRY;
+    let LogEntry = ElEntry.cast::<ERROR_LOG_ENTRY>().sub(1);
 
     KeQuerySystemTime(core::ptr::addr_of_mut!((*LogEntry).TimeStamp));
 

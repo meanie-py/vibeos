@@ -159,3 +159,33 @@ fn one_shot_timer_and_canceller_drop_once() {
         assert!(entry.load(Ordering::Acquire).is_null());
     });
 }
+
+#[path = "../../kernel-safety/src/charge.rs"]
+mod charge;
+use charge::{Account, Charge};
+
+struct Log;
+impl Account for Log {
+    const LIMIT: i32 = 100;
+    fn total() -> &'static atomic::AtomicI32 {
+        loom::lazy_static! {
+            static ref TOTAL: atomic::AtomicI32 = atomic::AtomicI32::new(0);
+        }
+        &TOTAL
+    }
+}
+
+#[test]
+fn two_allocators_cannot_overbook() {
+    loom::model(|| {
+        let worker = thread::spawn(|| Charge::<Log>::reserve(60));
+        let a = Charge::<Log>::reserve(60);
+        let b = worker.join().unwrap();
+        assert_ne!(a.is_some(), b.is_some());
+        assert_eq!(Log::total().load(Ordering::Relaxed), 60);
+        let remaining = Charge::<Log>::reserve(40).unwrap();
+        assert!(Charge::<Log>::reserve(1).is_none());
+        drop((a, b, remaining));
+        assert_eq!(Log::total().load(Ordering::Relaxed), 0);
+    });
+}

@@ -46,7 +46,8 @@ pub unsafe extern "C" fn _iomgr_global_write_barrier() {
     write_volatile(addr_of_mut!(crate::driver::IopHardwareDatabaseKey), read_volatile(addr_of!(crate::driver::IopHardwareDatabaseKey)));
     write_volatile(addr_of_mut!(crate::driver::IoDriverObjectType), read_volatile(addr_of!(crate::driver::IoDriverObjectType)));
     // error.rs
-    write_volatile(addr_of_mut!(crate::error::IopTotalLogSize), read_volatile(addr_of!(crate::error::IopTotalLogSize)));
+    // Preserve the write barrier without mixing atomic and plain accesses.
+    crate::error::IopTotalLogSize.fetch_or(0, core::sync::atomic::Ordering::Relaxed);
     write_volatile(addr_of_mut!(crate::error::IopErrorLogListHead), read_volatile(addr_of!(crate::error::IopErrorLogListHead)));
     write_volatile(addr_of_mut!(crate::error::IopLogListLock), read_volatile(addr_of!(crate::error::IopLogListLock)));
     write_volatile(addr_of_mut!(crate::error::IopErrorLogWorkItem), read_volatile(addr_of!(crate::error::IopErrorLogWorkItem)));

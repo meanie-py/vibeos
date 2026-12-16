@@ -25,7 +25,6 @@ extern "system" {
     fn RtlEqualLuid(L1: *const LUID, L2: *const LUID) -> BOOLEAN;
 }
 extern "C" {
-    fn InterlockedExchangeAdd64(Addend: *mut i64, Value: i64) -> i64;
     fn SeQuerySubjectContextToken(SubjectContext: *mut SECURITY_SUBJECT_CONTEXT) -> PACCESS_TOKEN;
 }
 extern "system" {
@@ -105,8 +104,7 @@ static UUID_ALLOCATOR: FastMutex<UuidAllocator> = FastMutex::new(UuidAllocator {
 });
 static mut ExpUuidCachedValues: UUID_CACHED_VALUES_STRUCT = UUID_CACHED_VALUES_STRUCT::new();
 static mut ExpUuidCacheValid: BOOLEAN = 0;
-static mut ExpLuidIncrement: ULONG = 1;
-static mut ExpLuid: LARGE_INTEGER = unsafe { core::mem::transmute(0x3e9_u64) };
+static NEXT_LUID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0x3e9);
 
 // CODE_SEG("INIT")
 #[no_mangle]
@@ -351,10 +349,10 @@ pub unsafe extern "system" fn ExLuidInitialization() -> BOOLEAN {
 #[no_mangle]
 pub unsafe extern "system" fn ExAllocateLocallyUniqueId(LocallyUniqueId: *mut LUID) {
     let LocallyUniqueId = opaque_ptr(LocallyUniqueId);
-    *(LocallyUniqueId as *mut i64) = InterlockedExchangeAdd64(
-        core::ptr::addr_of_mut!(ExpLuid.QuadPart),
-        ExpLuidIncrement as i64,
-    );
+    // InterlockedExchangeAdd64 returns the pre-increment value. A LUID
+    // requires only 32-bit alignment, so store it through its declared type.
+    let value = NEXT_LUID.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+    LocallyUniqueId.write(LUID { LowPart: value as u32, HighPart: (value >> 32) as i32 });
 }
 
 #[no_mangle]

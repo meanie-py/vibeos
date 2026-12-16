@@ -101,3 +101,43 @@ pub(crate) mod ke {
         pub fn KeReleaseSpinLockFromDpcLevel(word: PKSPIN_LOCK);
     }
 }
+
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/cpu.rs"]
+pub(crate) mod cpu;
+
+pub(crate) mod inline {
+    pub(crate) mod ke {
+        use super::super::ddk::_KPRCB;
+        use core::ptr;
+        use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering::Relaxed};
+
+        static LOCAL: AtomicPtr<_KPRCB> = AtomicPtr::new(ptr::null_mut());
+        static ENABLED: AtomicBool = AtomicBool::new(false);
+        static PHASE: AtomicU8 = AtomicU8::new(0);
+
+        pub fn start(local: *mut _KPRCB, enabled: bool) {
+            assert!(LOCAL.swap(local, Relaxed).is_null());
+            ENABLED.store(enabled, Relaxed);
+            PHASE.store(0, Relaxed);
+        }
+        pub fn KeDisableInterrupts() -> u8 {
+            assert!(PHASE.swap(1, Relaxed) == 0);
+            u8::from(ENABLED.swap(false, Relaxed))
+        }
+        pub fn KeGetCurrentPrcb() -> *mut _KPRCB {
+            assert!(PHASE.swap(2, Relaxed) == 1);
+            assert!(!ENABLED.load(Relaxed));
+            LOCAL.load(Relaxed)
+        }
+        pub fn KeRestoreInterrupts(saved: u8) {
+            assert!(PHASE.swap(3, Relaxed) == 2);
+            assert!(!ENABLED.swap(saved != 0, Relaxed));
+        }
+        pub fn check(enabled: bool) {
+            assert!(PHASE.load(Relaxed) == 3);
+            assert!(ENABLED.load(Relaxed) == enabled);
+            LOCAL.store(ptr::null_mut(), Relaxed);
+        }
+    }
+}

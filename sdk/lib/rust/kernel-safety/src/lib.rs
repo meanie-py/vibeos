@@ -5,9 +5,13 @@
 mod ownership;
 mod spin;
 use core::sync::atomic;
+mod charge;
+pub use charge::{Account, Charge};
 mod rundown;
+pub use ownership::{
+    Callback, CaptureError, CapturedUnicode, ObRef, ObjectReferences, PoolBox, TaggedPool,
+};
 pub use rundown::DpcRundown;
-pub use ownership::{Callback, CaptureError, CapturedUnicode, ObRef, ObjectReferences, PoolBox, TaggedPool};
 pub use spin::SpinLock;
 
 #[cfg(any(test, kani))]
@@ -16,7 +20,7 @@ mod models;
 #[path = "../tests/native/mod.rs"]
 mod native;
 #[cfg(any(test, kani))]
-use native::{base, ddk, guards, ke, token};
+use native::{base, ddk, guards, inline, ke, token};
 
 /// A snapshot of UNICODE_STRING fields. Both lengths are bytes.
 #[derive(Clone, Copy)]
