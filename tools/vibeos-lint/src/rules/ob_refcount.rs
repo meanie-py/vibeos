@@ -104,9 +104,60 @@ fn identifiers(s: &str) -> HashSet<String> {
         .map(str::to_owned)
         .collect()
 }
+// For a simple output slot, follow the pointer expression rather than
+// counting tokens. In (&raw mut raw).cast() the second raw is the slot,
+// and cast is only a method name. Keep the old fallback for complex forms.
+fn slot<'a>(n: Node<'_>, s: &'a str) -> Option<&'a str> {
+    match n.kind() {
+        "identifier" => Some(text(n, s)),
+        "parenthesized_expression" => slot(n.named_child(0)?, s),
+        "reference_expression" | "type_cast_expression" => slot(n.child_by_field_name("value")?, s),
+        "call_expression" => {
+            let f = n.child_by_field_name("function")?;
+            if f.kind() != "field_expression" || text(f.child_by_field_name("field")?, s) != "cast"
+            {
+                return None;
+            }
+            slot(f.child_by_field_name("value")?, s)
+        }
+        _ => None,
+    }
+}
+
+// Recognize the explicit transfer into a local guard. Do not give credit
+// for unrelated adopt methods, a conditional call or a different argument.
+fn adopted<'a>(
+    n: Node<'_>,
+    body: Node<'_>,
+    s: &'a str,
+    bindings: &HashSet<&str>,
+) -> Option<&'a str> {
+    if n.kind() != "call_expression"
+        || n.parent()?.kind() != "let_declaration"
+        || n.parent()?.parent()? != body
+    {
+        return None;
+    }
+    let f = n.child_by_field_name("function")?;
+    if f.kind() != "field_expression"
+        || text(f.child_by_field_name("field")?, s) != "adopt"
+        || !bindings.contains(text(f.child_by_field_name("value")?, s))
+    {
+        return None;
+    }
+    let arguments = args(n.child_by_field_name("arguments"));
+    let [arg] = arguments.as_slice() else {
+        return None;
+    };
+    (arg.kind() == "identifier").then(|| text(*arg, s))
+}
+
 fn arg_ids_from(a: &[Node<'_>], s: &str, idx: usize) -> HashSet<String> {
     if idx >= a.len() {
         return HashSet::new();
+    }
+    if let Some(id) = slot(a[idx], s) {
+        return HashSet::from([id.to_owned()]);
     }
     let mut v = text(a[idx], s);
     if let Some(m) = AS.find(v) {
@@ -210,7 +261,12 @@ fn enclosing_guard<'a>(n: Node<'a>, body: Node<'a>) -> Option<Node<'a>> {
 fn within(n: Node<'_>, c: Option<Node<'_>>) -> bool {
     c.is_some_and(|x| x.start_byte() <= n.start_byte() && n.end_byte() <= x.end_byte())
 }
-fn scan_body(body: Node<'_>, s: &str, lines: &[&str]) -> Vec<(usize, String, String)> {
+fn scan_body(
+    body: Node<'_>,
+    s: &str,
+    lines: &[&str],
+    bindings: &HashSet<&str>,
+) -> Vec<(usize, String, String)> {
     let mut all = Vec::new();
     walk(body, &mut all);
     let mut held = HashMap::<String, (Option<String>, Option<Node<'_>>)>::new();
@@ -247,6 +303,16 @@ fn scan_body(body: Node<'_>, s: &str, lines: &[&str]) -> Vec<(usize, String, Str
                 }
             }
             continue;
+        }
+        if !held.is_empty() && !bindings.is_empty() {
+            if let Some(id) = adopted(n, body, s, bindings) {
+                let c = canon(id, &alias);
+                if held.remove(&c).is_some() {
+                    did_deref = true;
+                    alias.retain(|_, v| *v != c);
+                }
+                continue;
+            }
         }
         if let Some((name, a)) = call(n, s) {
             let call_args = args(a);
@@ -369,11 +435,30 @@ fn scan_file(f: &SourceFile) -> Result<Vec<(usize, String, String)>, String> {
     let t = f.rust_tree()?;
     let lines: Vec<_> = f.text.split('\n').collect();
     let mut out = Vec::new();
+    let mut bindings = HashSet::new();
+    if f.text.contains(".adopt") {
+        for item in crate::syntax::preorder(t.root_node())
+            .filter(|n| matches!(n.kind(), "const_item" | "static_item"))
+        {
+            if let (Some(ty), Some(name)) = (
+                item.child_by_field_name("type"),
+                item.child_by_field_name("name"),
+            ) {
+                if matches!(
+                    text(ty, &f.text),
+                    "ObjectReferences" | "kernel_safety::ObjectReferences"
+                ) {
+                    bindings.insert(text(name, &f.text));
+                }
+            }
+        }
+    }
     for fnn in functions(&t) {
         out.extend(scan_body(
             fnn.child_by_field_name("body").unwrap(),
             &f.text,
             &lines,
+            &bindings,
         ));
     }
     out.sort();
@@ -427,6 +512,49 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].1, "OBREF_LEAK_RETURN");
     }
+    #[test]
+    fn adoption_transfers_only_the_named_output() {
+        let source = |before: &str, receiver: &str, arg: &str| {
+            f(&format!(
+                r#"
+            const OBJECTS: ObjectReferences = bindings();
+            unsafe fn driver() {{
+                let status = ObReferenceObjectByName(a,b,c,d,e,f,g,(&raw mut raw).cast());
+                if status < 0 {{ return status; }}
+                {before}
+                let Some(guard) = {receiver}.adopt({arg}) else {{ return -1; }};
+                if early {{ return -2; }}
+                ObDereferenceObject(other);
+            }}"#
+            ))
+        };
+        assert!(scan_file(&source("", "OBJECTS", "raw")).unwrap().is_empty());
+        for (before, receiver, arg) in [
+            ("if bad { return -3; }", "OBJECTS", "raw"),
+            ("", "OBJECTS", "other"),
+            ("", "unknown", "raw"),
+        ] {
+            let found = scan_file(&source(before, receiver, arg)).unwrap();
+            assert!(found.iter().any(|(_, _, detail)| detail.contains("raw —")));
+        }
+    }
+
+    #[test]
+    fn conditional_adoption_does_not_discharge_other_paths() {
+        let src = f(r#"
+            const REFS: kernel_safety::ObjectReferences = bindings();
+            unsafe fn driver() {
+                ObReferenceObject(raw);
+                if approved { let guard = REFS.adopt(raw); }
+                if failed { return; }
+                ObDereferenceObject(raw.cast());
+                return;
+            }"#);
+        let found = scan_file(&src).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, 6);
+    }
+
     #[test]
     fn control_output() {
         let c = Corpus::new(
