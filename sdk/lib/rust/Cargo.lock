@@ -3709,6 +3709,7 @@ name = "ex-rust"
 version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
+ "kernel-safety",
  "ntkrnl-sys",
  "win32macros-rust",
 ]

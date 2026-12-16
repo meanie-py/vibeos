@@ -5,6 +5,12 @@
 
 use crate::base::*;
 use crate::ddk;
+use crate::pte::{publish, PteWord};
+
+// The interlocked helpers operate on exactly one native word on each
+// supported architecture. A PAE port must supply a different width.
+const _: () = assert!(core::mem::size_of::<ddk::MMPTE>() == core::mem::size_of::<usize>());
+const _: () = assert!(core::mem::align_of::<ddk::MMPTE>() >= core::mem::align_of::<core::sync::atomic::AtomicUsize>());
 
 // MDL flags (from wdm.h #defines, not in bindgen)
 const MDL_MAPPED_TO_SYSTEM_VA: i16 = 0x0001;
@@ -185,19 +191,13 @@ pub unsafe fn MiPageWriteCombined(pte: ddk::PMMPTE) {
 /// MiIsPageWriteable — check if PTE is writable.
 #[inline]
 pub unsafe fn MiIsPageWriteable(pte: ddk::PMMPTE) -> BOOLEAN {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    { if (*pte).u.Hard.Write() == 1 { 1 } else { 0 } }
-    #[cfg(target_arch = "aarch64")]
-    { if (*pte).u.Hard.Writable() == 1 { 1 } else { 0 } }
+    PteWord((&raw const (*pte).u.Long).read_volatile() as usize).writable() as BOOLEAN
 }
 
 /// MiIsPageDirty — check if PTE dirty bit is set.
 #[inline]
 pub unsafe fn MiIsPageDirty(pte: ddk::PMMPTE) -> BOOLEAN {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    { if (*pte).u.Hard.Dirty() == 1 { 1 } else { 0 } }
-    #[cfg(target_arch = "aarch64")]
-    { if (*pte).u.Hard.NotDirty() == 0 { 1 } else { 0 } }
+    PteWord((&raw const (*pte).u.Long).read_volatile() as usize).dirty() as BOOLEAN
 }
 
 /// MiMakeOwnerPage — set Owner bit (user-mode accessible).
@@ -253,34 +253,7 @@ pub unsafe fn MiInterlockedCompareExchangePte(
     exchange: LONG_PTR,
     comperand: LONG_PTR,
 ) -> LONG_PTR {
-    #[cfg(target_arch = "x86")]
-    {
-        use core::sync::atomic::{AtomicI32, Ordering};
-        let atomic = &*(pte as *const AtomicI32);
-        match atomic.compare_exchange(
-            comperand as i32,
-            exchange as i32,
-            Ordering::SeqCst,
-            Ordering::SeqCst,
-        ) {
-            Ok(v) => v as LONG_PTR,
-            Err(v) => v as LONG_PTR,
-        }
-    }
-    #[cfg(not(target_arch = "x86"))]
-    {
-        use core::sync::atomic::{AtomicI64, Ordering};
-        let atomic = &*(pte as *const AtomicI64);
-        match atomic.compare_exchange(
-            comperand as i64,
-            exchange as i64,
-            Ordering::SeqCst,
-            Ordering::SeqCst,
-        ) {
-            Ok(v) => v as LONG_PTR,
-            Err(v) => v as LONG_PTR,
-        }
-    }
+    publish(pte.cast(), PteWord(exchange as usize), Some(PteWord(comperand as usize))).0 as LONG_PTR
 }
 
 /// MiInterlockedExchangePte — atomic exchange on PTE.
@@ -289,18 +262,7 @@ pub unsafe fn MiInterlockedExchangePte(
     pte: ddk::PMMPTE,
     value: LONG_PTR,
 ) -> LONG_PTR {
-    #[cfg(target_arch = "x86")]
-    {
-        use core::sync::atomic::{AtomicI32, Ordering};
-        let atomic = &*(pte as *const AtomicI32);
-        atomic.swap(value as i32, Ordering::SeqCst) as LONG_PTR
-    }
-    #[cfg(not(target_arch = "x86"))]
-    {
-        use core::sync::atomic::{AtomicI64, Ordering};
-        let atomic = &*(pte as *const AtomicI64);
-        atomic.swap(value as i64, Ordering::SeqCst) as LONG_PTR
-    }
+    publish(pte.cast(), PteWord(value as usize), None).0 as LONG_PTR
 }
 
 // ============================================================================

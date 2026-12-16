@@ -65,11 +65,8 @@ use ntkrnl_sys::ddk::{
     KeBugCheck,
     KeBugCheckEx,
     KeDelayExecutionThread,
-    KeInitializeEvent,
     KeStackAttachProcess,
     KeUnstackDetachProcess,
-    KeWaitForSingleObject,
-    KEVENT,
     KPROCESSOR_MODE,
     LARGE_INTEGER,
     MDL,
@@ -145,7 +142,6 @@ extern "system" {
     #[link_name = "MmGetPageEntrySectionSegment"]
     fn MmGetPageEntrySectionSegmentDdk(Segment: PVOID, Offset: *const u64) -> ULONG_PTR;
     fn MmBuildMdlFromPages(Mdl: *mut MDL, Pages: *const PFN_NUMBER);
-    fn MmUnmapLockedPages(MappedSystemVa: PVOID, Mdl: *mut MDL);
     fn MmReleasePageMemoryConsumer(Type: ULONG, Page: ULONG_PTR) -> NTSTATUS;
     fn MmGetSavedSwapEntryPage(Page: ULONG_PTR) -> ULONG_PTR;
     fn MmSetSavedSwapEntryPage(Page: ULONG_PTR, SwapEntry: ULONG_PTR);
@@ -718,10 +714,12 @@ unsafe fn ImageSectionObjectFromSegment(Segment: PMM_SECTION_SEGMENT) -> PMM_IMA
 }
 
 unsafe fn MiWritePage(Segment: PMM_SECTION_SEGMENT, SegOffset: i64, Page: PFN_NUMBER) -> NTSTATUS {
-    let mut IoStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut Event: KEVENT = core::mem::zeroed();
-    let mut MdlBase: [u8; core::mem::size_of::<MDL>() + core::mem::size_of::<PFN_NUMBER>()] = core::mem::zeroed();
-    let Mdl = MdlBase.as_mut_ptr() as *mut MDL;
+    // The native PFN array immediately follows the aligned descriptor.
+    #[repr(C)]
+    struct SinglePage { mdl: MDL, pfn: PFN_NUMBER }
+    const _: () = assert!(core::mem::offset_of!(SinglePage, pfn) == core::mem::size_of::<MDL>());
+    let mut storage = core::mem::MaybeUninit::<SinglePage>::zeroed();
+    let Mdl = storage.as_mut_ptr().cast::<MDL>();
     let FileObject = (*Segment).FileObject;
     let mut FileOffset = LARGE_INTEGER { QuadPart: (*Segment).Image.FileOffset as i64 + SegOffset };
 
@@ -729,16 +727,11 @@ unsafe fn MiWritePage(Segment: PMM_SECTION_SEGMENT, SegOffset: i64, Page: PFN_NU
     MmBuildMdlFromPages(Mdl, core::ptr::addr_of!(Page));
     (*Mdl).MdlFlags |= 0x02; // MDL_PAGES_LOCKED — caller pre-locked the page
 
-    KeInitializeEvent(core::ptr::addr_of_mut!(Event), 0, 0u8);
-    let Status = IoSynchronousPageWrite(FileObject, Mdl, core::ptr::addr_of_mut!(FileOffset), core::ptr::addr_of_mut!(Event), core::ptr::addr_of_mut!(IoStatus));
-    let Status = if Status == STATUS_PENDING {
-        KeWaitForSingleObject(core::ptr::addr_of_mut!(Event) as PVOID, 0, 0i8, 0u8, core::ptr::null_mut());
-        IoStatus.__bindgen_anon_1.Status
-    } else { Status };
-
-    if (*Mdl).MdlFlags & 0x01 != 0 {
-        MmUnmapLockedPages((*Mdl).MappedSystemVa, Mdl);
-    }
+    let Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::BelowDispatch, _>(|token| {
+        token.page_io(Mdl, false, |mdl, event, iosb| {
+            IoSynchronousPageWrite(FileObject, mdl, &raw mut FileOffset, event, iosb)
+        })
+    });
 
     if !NT_SUCCESS(Status) {
         ntkrnl_sys::driver_ddk::DbgPrint(c"[MM] MiWritePage FAILED st=%08lx off=%I64x fo=%p\n".as_ptr(),
@@ -915,7 +908,6 @@ unsafe fn MmMakeSegmentResident(
     extern "system" {
     fn MmRequestPageMemoryConsumer(Type: ULONG, CanWait: BOOLEAN, Page: *mut ULONG_PTR) -> NTSTATUS;
     fn MmBuildMdlFromPages(Mdl: *mut MDL, Pages: *const PFN_NUMBER);
-    fn MmUnmapLockedPages(MappedSystemVa: PVOID, Mdl: *mut MDL);
 }
 
     // Use 16K readahead chunks instead of 64K (workaround for IoPageRead hang with >=32K reads on i386 CDFS)
@@ -1035,48 +1027,17 @@ unsafe fn MmMakeSegmentResident(
             }
             (*Mdl).MdlFlags |= 0x0002 | 0x0040; // MDL_PAGES_LOCKED | MDL_IO_PAGE_READ
             let mut FileOffset = LARGE_INTEGER { QuadPart: (*Segment).Image.FileOffset as i64 + ChunkOffset };
-            let mut Event: KEVENT = core::mem::zeroed();
-            KeInitializeEvent(core::ptr::addr_of_mut!(Event), 0, 0u8);
             let mut OldIrql: KIRQL = 0;
             KeRaiseIrql(APC_LEVEL as KIRQL, core::ptr::addr_of_mut!(OldIrql));
-            let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
-            let mut Status = IoPageRead((*Segment).FileObject, Mdl, core::ptr::addr_of_mut!(FileOffset), core::ptr::addr_of_mut!(Event), core::ptr::addr_of_mut!(Iosb));
-            if Status == STATUS_PENDING {
-                KeWaitForSingleObject(core::ptr::addr_of_mut!(Event) as PVOID, 0, 0i8, 0u8, core::ptr::null_mut());
-                Status = Iosb.__bindgen_anon_1.Status;
-            }
-            // ARM's instruction fetch is not coherent with its data cache. The
-            // read above filled these pages through the D-cache, so until the
-            // lines are cleaned to the point of unification an instruction fetch
-            // from them reads whatever the RAM held before - on a Raspberry Pi 4,
-            // smss died with STATUS_ILLEGAL_INSTRUCTION on the first `stp` of
-            // RtlSetUnhandledExceptionFilter, a page of zeros decoding as UDF.
-            // QEMU models no caches, so only hardware shows it. Clean through a
-            // system mapping (A72 caches are physically indexed, so any alias
-            // reaches the lines) and invalidate the I-cache, which may hold stale
-            // instructions for a recycled physical page even when the driver
-            // wrote by DMA. Image segments only: data-file pages are never
-            // executed from this path. The existing cleanup below unmaps
-            // whatever mapping is present, including one made here.
-            #[cfg(target_arch = "aarch64")]
-            if NT_SUCCESS(Status) && (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0 {
-                if (*Mdl).MdlFlags & 0x01 == 0 {
-                    use ntkrnl_sys::ddk::{
-                        MmMapLockedPagesSpecifyCache, _MEMORY_CACHING_TYPE_MmCached,
-                        _MM_PAGE_PRIORITY_HighPagePriority, _MODE_KernelMode,
-                    };
-                    // A CACHED alias, so the clean below reaches the same lines the
-                    // read dirtied. Bugcheck on failure (the 1) rather than skip it.
-                    MmMapLockedPagesSpecifyCache(
-                        Mdl as _, _MODE_KernelMode as _, _MEMORY_CACHING_TYPE_MmCached,
-                        core::ptr::null_mut(), 1, _MM_PAGE_PRIORITY_HighPagePriority as ULONG,
-                    );
-                }
-                ntkrnl_sys::inline::ke::KeSweepICache((*Mdl).MappedSystemVa, ReadLength as ULONG_PTR);
-            }
-            if (*Mdl).MdlFlags & 0x01 != 0 {
-                MmUnmapLockedPages((*Mdl).MappedSystemVa, Mdl);
-            }
+            // On ARM64, image reads need a D-cache clean and I-cache
+            // invalidation before unmapping, even for DMA. QEMU does not
+            // model the Pi 4's split caches. Keep the MDL locked throughout.
+            let executable = cfg!(target_arch = "aarch64") && (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0;
+            let mut Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Apc, _>(|token| {
+                token.page_io(Mdl, executable, |mdl, event, iosb| {
+                    IoPageRead((*Segment).FileObject, mdl, &raw mut FileOffset, event, iosb)
+                })
+            });
             KeLowerIrql(OldIrql);
             if Status == STATUS_END_OF_FILE {
                 Status = STATUS_SUCCESS;

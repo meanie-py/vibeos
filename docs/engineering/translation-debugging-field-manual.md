@@ -3759,6 +3759,19 @@ inside `with_current_cpu`, copy the fields, then write foreign outputs
 after the mask is restored. Other CPUs can still access that memory.
 See [local CPU state](kernel-safety-design.md#interlocked-accounting-and-local-cpu-state).
 
+Initialize a stack KEVENT at its pinned address. A successful submission
+can finish inline. Keep an issuer count through the last submission and
+join outstanding callbacks before returning, even on errors. Use
+[`with_reports`](kernel-safety-design.md#dispatcher-waits-and-stack-storage)
+for independent workers and `page_io` for a private locked paging MDL.
+A mapping flag alone cannot tell you who owns an unmap.
+
+Never turn an I/O port number into a Rust allocation or borrow user
+memory after a probe. Use integer offsets for ports and a volatile access
+for mapped device registers. For small syscall buffers, protect the copy
+itself and decode only a complete private copy. See
+[UART and caller buffers](kernel-safety-design.md#uart-registers-and-caller-buffers).
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the

@@ -697,6 +697,8 @@ fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number:
         __bindgen_anon_7: overlay,
     };
     let mut cpu = ddk::_KPRCB {
+        DpcRoutineActive: number & 1,
+        DpcStack: core::ptr::without_provenance_mut(kernel as usize),
         IdleThread: &raw mut thread,
         KernelTime: kernel,
         UserTime: user,
@@ -708,6 +710,32 @@ fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number:
     // here. The model enforces mask, lookup and restoration in order.
     let sample = unsafe { native::cpu::current_times() };
     inline::ke::check(enabled);
+    #[cfg(not(kani))]
+    {
+        inline::ke::start(&raw mut cpu, enabled);
+        // SAFETY: same mocked CPU, kept at the supplied level throughout.
+        unsafe {
+            let check = |view: native::cpu::CurrentCpu<'_>| {
+                let high = kernel as usize;
+                let expected = if number & 1 == 1 && high >= 16 {
+                    Some((high - 16, high))
+                } else {
+                    None
+                };
+                assert_eq!(view.dpc_stack_containing(high, 16), expected);
+                assert!(view.dpc_stack_containing(high, 0).is_none());
+                assert!(view
+                    .dpc_stack_containing(high.wrapping_add(1), 16)
+                    .is_none());
+            };
+            if level <= 2 {
+                token::with_token::<token::AtMostDispatch, _>(|mut t| t.with_current_cpu(check));
+            } else {
+                token::with_token::<token::Interrupt, _>(|mut t| t.with_current_cpu(check));
+            }
+        }
+        inline::ke::check(enabled);
+    }
     assert!(sample.number == u32::from(number));
     assert!(sample.idle == idle && sample.total == kernel.wrapping_add(user));
 }
@@ -742,4 +770,245 @@ fn local_sample() {
         kani::any(),
         kani::any(),
     );
+}
+
+#[test]
+fn dispatcher_scopes() {
+    use native::dispatcher::Acquisition;
+    use token::{with_token, Passive};
+    ke::set_level(0);
+    let mut lock = 0usize;
+    let word = &raw mut lock;
+    // SAFETY: these model objects are stable for the synchronous waits.
+    unsafe {
+        with_token::<Passive, _>(|token| {
+            token.with_permit(word, |token| {
+                token.with_mutant(word, |_, how| {
+                    assert!(how == Acquisition::Normal);
+                    assert!(ddk::RETURNS.load(Ordering::Relaxed) == 0);
+                });
+                assert!(ddk::RETURNS.load(Ordering::Relaxed) == 1);
+            });
+        });
+        assert!(ddk::RETURNS.load(Ordering::Relaxed) == 3);
+        ddk::ABANDONED.store(true, Ordering::Relaxed);
+        with_token::<Passive, _>(|token| {
+            token.with_mutant(word, |_, how| {
+                assert!(how == Acquisition::Abandoned);
+            })
+        });
+        assert!(ddk::RETURNS.load(Ordering::Relaxed) == 4);
+        let data = AtomicUsize::new(0);
+        with_token::<Passive, _>(|token| {
+            token.with_reports(&data, |batch| {
+                drop(batch.try_report().unwrap());
+                assert!(!ddk::WAITING.load(Ordering::Relaxed));
+            })
+        });
+        assert!(!ddk::WAITING.load(Ordering::Relaxed));
+        let worker = with_token::<Passive, _>(|token| {
+            token.with_reports(&data, |batch| {
+                let report = batch.try_report().unwrap();
+                drop(batch.try_report().unwrap());
+                std::thread::spawn(move || {
+                    while !ddk::WAITING.load(Ordering::Acquire) {
+                        std::thread::yield_now();
+                    }
+                    report.data().store(1, Ordering::Relaxed);
+                    drop(report);
+                })
+            })
+        });
+        // Check publication before thread join could supply another fence.
+        assert!(data.load(Ordering::Relaxed) == 1);
+        worker.join().unwrap();
+        // Share this test because the KE model records one event identity.
+        for flags in 0..16 {
+            paging_case(flags);
+        }
+        ddk::EVENT.store(ptr::null_mut(), Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+fn paging_case(flags: u8) {
+    let (pending, driver_map, code, failed) = (
+        flags & 1 != 0,
+        flags & 2 != 0,
+        flags & 4 != 0,
+        flags & 8 != 0,
+    );
+    let status = if failed { -7 } else { 0 };
+    let mut mdl = ddk::Mdl {
+        ByteCount: 4096,
+        MdlFlags: 2,
+        MappedSystemVa: ptr::null_mut(),
+    };
+    ddk::MAPPING.store(0, Ordering::Relaxed);
+    ddk::WAITING.store(false, Ordering::Relaxed);
+    // SAFETY: this mock IRP never retains storage. An already signaled
+    // pending completion must still take status from the pinned IOSB.
+    let result = unsafe {
+        token::with_token::<token::Passive, _>(|token| {
+            token.page_io(&raw mut mdl, code, |p, event, iosb| {
+                if driver_map {
+                    (*p).MdlFlags |= 1;
+                    (*p).MappedSystemVa = p.cast();
+                }
+                if pending {
+                    (*iosb).__bindgen_anon_1.Status = status;
+                    ddk::KeSetEvent(event, 0, 0);
+                    0x103
+                } else {
+                    status
+                }
+            })
+        })
+    };
+    assert_eq!(result, status);
+    assert_eq!(ddk::WAITING.load(Ordering::Relaxed), pending);
+    let sync = code && !failed;
+    let expected =
+        u8::from(sync && !driver_map) + 2 * u8::from(sync) + 4 * u8::from(sync || driver_map);
+    assert_eq!(ddk::MAPPING.load(Ordering::Relaxed), expected);
+}
+
+fn pte_case(old: usize, value: usize, expected: usize) {
+    use native::pte::PteWord;
+    let slot = AtomicUsize::new(old);
+    let previous = PteWord(value).replace(&slot, Some(PteWord(expected)));
+    assert!(previous.0 == old);
+    let after = if old == expected { value } else { old };
+    assert!(slot.load(Ordering::SeqCst) == after);
+    assert!(PteWord(old).replace(&slot, None).0 == after);
+    assert!(slot.load(Ordering::SeqCst) == old);
+}
+#[test]
+fn pte_words() {
+    use native::pte::PteWord;
+    for old in [0, 1, 2, 64, 128, usize::MAX] {
+        pte_case(old, !old, old);
+        pte_case(old, !old, !old);
+        let mut slot = old;
+        // SAFETY: a private, initialized aligned native word.
+        let seen =
+            unsafe { native::pte::publish(&raw mut slot, PteWord(!old), Some(PteWord(old))) };
+        assert!(seen.0 == old && slot == !old);
+        #[cfg(not(target_arch = "aarch64"))]
+        {
+            assert_eq!(seen.dirty(), old & 64 != 0);
+            assert_eq!(seen.writable(), old & 2 != 0);
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            assert_eq!(seen.dirty(), old & 128 == 0);
+            assert_eq!(seen.writable(), old & (1 << 55) != 0);
+        }
+    }
+}
+#[cfg(kani)]
+#[kani::proof]
+fn pte_publication() {
+    pte_case(kani::any(), kani::any(), kani::any());
+}
+
+#[test]
+fn user_bytes() {
+    let mut seed = [1u8, 2, 3, 4, 5, 6];
+    let mut out = [0x5a_u8; 8];
+    ke::set_level(0);
+    // SAFETY: mock copies operate on our local arrays. Null is used
+    // only for empty transfers and the modeled preflight rejection.
+    unsafe {
+        token::with_token::<token::Passive, _>(|mut t| {
+            assert_eq!(t.probe_capture_bytes::<0>(ptr::null(), 0, 1), Ok([]));
+            assert_eq!(
+                t.probe_capture_bytes::<6>(seed.as_ptr(), 3, 1),
+                Err(0x80000002u32 as i32)
+            );
+            assert_eq!(
+                t.probe_write_bytes::<1>(ptr::null_mut(), 1, 1, || panic!("consumed ID")),
+                Err(-1)
+            );
+            for i in 0..6 {
+                probe::COPY_LIMIT.store(i, Ordering::Relaxed);
+                assert_eq!(t.probe_capture_bytes::<6>(seed.as_ptr(), 1, 1), Err(-1));
+                out.fill(0x5a);
+                assert_eq!(
+                    t.probe_write_bytes(out.as_mut_ptr(), 1, 1, || seed),
+                    Err(-1)
+                );
+                assert_eq!(&out[..i], &seed[..i]);
+                assert!(out[i..].iter().all(|v| *v == 0x5a));
+            }
+            probe::COPY_LIMIT.store(usize::MAX, Ordering::Relaxed);
+            let owned = t.probe_capture_bytes::<6>(seed.as_ptr(), 1, 1).unwrap();
+            seed.fill(0);
+            assert_eq!(owned, [1, 2, 3, 4, 5, 6]);
+            assert_eq!(
+                t.probe_write_bytes(out.as_mut_ptr(), 1, 0, || owned),
+                Ok(())
+            );
+            assert_eq!(out, [1, 2, 3, 4, 5, 6, 0x5a, 0x5a]);
+        });
+    }
+}
+
+#[test]
+fn uart_window() {
+    use native::uart::{Bank, Read, Write};
+    assert!(Bank::<true>::valid_base(65528));
+    assert!(!Bank::<true>::valid_base(65529));
+    assert!(!Bank::<false>::valid_base(usize::MAX - 6));
+    assert!(!Bank::<false>::valid_base(0));
+    let mut device = [0u8; 10];
+    device[6] = 0x60;
+    // SAFETY: the middle eight bytes stand in for volatile registers.
+    // Never execute privileged port instructions on the host.
+    unsafe {
+        Bank::<false>::with(device.as_mut_ptr().add(1), |mut bank| {
+            bank.write(Write::TransmitOrDivisorLow, 9);
+            bank.write(Write::Scratch, 17);
+            assert_eq!(bank.read(Read::Scratch), 17);
+            assert_eq!(bank.read(Read::LineStatus), 0x60);
+        })
+        .unwrap();
+    }
+    assert_eq!(device, [0, 9, 0, 0, 0, 0, 0x60, 0, 17, 0]);
+}
+
+fn worker_case(flags: u32, processed: u32) {
+    use core::sync::atomic::{AtomicI32, AtomicU32, Ordering::SeqCst};
+    let info = AtomicU32::new(flags);
+    let dynamic = AtomicI32::new(0);
+    let work = AtomicU32::new(processed);
+    let counters = WorkerCounts::new(&info, &dynamic, &work);
+    assert!(counters.may_grow() == (flags & 2 != 0) && counters.user_wait() == (flags & 4 != 0));
+    assert!(!counters.start_dynamic(|| false));
+    assert!(dynamic.load(SeqCst) == 0);
+    let started = counters.start_dynamic(|| {
+        if !counters.enter() {
+            return false;
+        }
+        assert!(info.load(SeqCst) == flags + 8);
+        counters.record_item();
+        assert!(counters.retire_dynamic());
+        true
+    });
+    assert!(started == (flags & 1 == 0 && flags <= u32::MAX - 8));
+    assert!(info.load(SeqCst) == flags && dynamic.load(SeqCst) == 0);
+    assert!(counters.processed() == processed.wrapping_add(started as u32));
+}
+#[test]
+fn interlocked_fields() {
+    for flags in 0..8 {
+        worker_case(flags, u32::MAX);
+        worker_case(!flags, 17);
+    }
+}
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(3)]
+fn worker_accounting() {
+    worker_case(kani::any(), kani::any());
 }

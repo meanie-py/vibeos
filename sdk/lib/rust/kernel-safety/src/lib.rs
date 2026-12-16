@@ -5,6 +5,8 @@
 mod ownership;
 mod spin;
 use core::sync::atomic;
+mod workers;
+pub use workers::WorkerCounts;
 mod charge;
 pub use charge::{Account, Charge};
 mod rundown;
@@ -20,7 +22,7 @@ mod models;
 #[path = "../tests/native/mod.rs"]
 mod native;
 #[cfg(any(test, kani))]
-use native::{base, ddk, guards, inline, ke, token};
+use native::{base, ddk, guards, inline, ke, probe, token};
 
 /// A snapshot of UNICODE_STRING fields. Both lengths are bytes.
 #[derive(Clone, Copy)]

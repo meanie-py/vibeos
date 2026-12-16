@@ -169,6 +169,8 @@ pub unsafe fn KeReleaseInStackQueuedSpinLock(handle: *mut KLOCK_QUEUE_HANDLE) {
 // Only the fields read by the shipping CPU adapter. The actual layouts
 // and architecture-specific field selection are compiled by the OS builds.
 pub struct _KPRCB {
+    pub DpcRoutineActive: u8,
+    pub DpcStack: *mut core::ffi::c_void,
     pub IdleThread: *mut Idle,
     pub KernelTime: u32,
     pub UserTime: u32,
@@ -185,4 +187,100 @@ pub struct Overlay {
 }
 pub struct Ticks {
     pub KernelTime: u32,
+}
+
+// A deliberately small dispatcher. The event's initialized address is
+// recorded separately so moving it between initialization and wait fails.
+pub type _KEVENT = AtomicBool;
+pub type PKEVENT = *mut _KEVENT;
+pub type PKMUTANT = *mut usize;
+pub type PKSEMAPHORE = *mut usize;
+#[allow(non_upper_case_globals)]
+pub const _EVENT_TYPE_NotificationEvent: u32 = 0;
+pub static EVENT: AtomicPtr<_KEVENT> = AtomicPtr::new(ptr::null_mut());
+pub static WAITING: AtomicBool = AtomicBool::new(false);
+pub static RETURNS: AtomicU8 = AtomicU8::new(0);
+pub static ABANDONED: AtomicBool = AtomicBool::new(false);
+
+pub unsafe fn KeInitializeEvent(p: PKEVENT, kind: u32, initial: u8) {
+    assert!(kind == 0 && initial == 0);
+    // SAFETY: fresh storage supplied by the model.
+    unsafe { p.write(AtomicBool::new(false)) };
+    EVENT.store(p, Relaxed);
+}
+pub unsafe fn KeSetEvent(p: PKEVENT, boost: i32, wait: u8) -> i32 {
+    assert!(boost == 0 && wait == 0 && EVENT.load(Relaxed) == p);
+    // SAFETY: only the last live report can signal the initialized event.
+    assert!(!unsafe { (*p).swap(true, core::sync::atomic::Ordering::Release) });
+    0
+}
+pub unsafe fn KeWaitForSingleObject(
+    p: *mut core::ffi::c_void,
+    reason: u32,
+    mode: i8,
+    alert: u8,
+    timeout: *mut i64,
+) -> i32 {
+    assert!(reason == 0 && mode == 0 && alert == 0 && timeout.is_null());
+    if EVENT.load(Relaxed) == p.cast() {
+        WAITING.store(true, core::sync::atomic::Ordering::Release);
+        // SAFETY: only the pinned mock event enters this arm.
+        while !unsafe { (*p.cast::<_KEVENT>()).load(core::sync::atomic::Ordering::Acquire) } {
+            #[cfg(not(kani))]
+            {
+                extern crate std;
+                std::thread::yield_now();
+            }
+        }
+    }
+    if ABANDONED.swap(false, Relaxed) {
+        0x80
+    } else {
+        0
+    }
+}
+pub fn KeReleaseMutex(_: PKMUTANT, wait: u8) -> i32 {
+    assert!(wait == 0);
+    RETURNS.fetch_add(1, Relaxed);
+    0
+}
+pub fn KeReleaseSemaphore(_: PKSEMAPHORE, boost: i32, adjustment: i32, wait: u8) -> i32 {
+    assert!(boost == 0 && adjustment == 1 && wait == 0);
+    RETURNS.fetch_add(2, Relaxed);
+    0
+}
+
+pub struct _IO_STATUS_BLOCK {
+    pub __bindgen_anon_1: IoResult,
+}
+pub struct IoResult {
+    pub Status: i32,
+}
+pub type PIO_STATUS_BLOCK = *mut _IO_STATUS_BLOCK;
+pub struct Mdl {
+    pub ByteCount: u32,
+    pub MdlFlags: i16,
+    pub MappedSystemVa: *mut core::ffi::c_void,
+}
+pub type PMDL = *mut Mdl;
+#[allow(non_upper_case_globals)]
+pub const _MEMORY_CACHING_TYPE_MmCached: u32 = 1;
+#[allow(non_upper_case_globals)]
+pub const _MM_PAGE_PRIORITY_HighPagePriority: u32 = 32;
+pub static MAPPING: AtomicU8 = AtomicU8::new(0);
+pub fn MmMapLockedPagesSpecifyCache(
+    mdl: PMDL,
+    mode: i8,
+    cache: u32,
+    address: *mut core::ffi::c_void,
+    mandatory: u32,
+    priority: u32,
+) -> *mut core::ffi::c_void {
+    assert!(mode == 0 && cache == 1 && address.is_null() && mandatory == 1 && priority == 32);
+    assert!(MAPPING.swap(1, Relaxed) == 0);
+    mdl.cast()
+}
+pub fn MmUnmapLockedPages(address: *mut core::ffi::c_void, mdl: PMDL) {
+    assert!(address == mdl.cast());
+    assert!(MAPPING.fetch_or(4, Relaxed) & 4 == 0);
 }

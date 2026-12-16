@@ -135,7 +135,7 @@ use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 const STATUS_NO_SUCH_DEVICE: NTSTATUS = 0xC000000Eu32 as i32;
 const STATUS_VOLUME_DISMOUNTED: NTSTATUS = 0xC000026Eu32 as i32;
 
-static mut IopDeviceObjectNumber: ULONG = 0;
+static NEXT_DEVICE: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 #[no_mangle]
 pub static mut ShutdownListHead: LIST_ENTRY = unsafe { core::mem::zeroed() };
 #[no_mangle]
@@ -1102,7 +1102,7 @@ pub unsafe extern "system" fn IoCreateDevice(
             AutoNameBuffer.as_mut_ptr(),
             AutoNameBuffer.len(),
             crate::wstr!("\\Device\\%08lx"),
-            InterlockedIncrementUL(core::ptr::addr_of_mut!(IopDeviceObjectNumber) as *mut ULONG),
+            NEXT_DEVICE.fetch_add(1, core::sync::atomic::Ordering::SeqCst).wrapping_add(1),
         );
         RtlInitUnicodeString(core::ptr::addr_of_mut!(AutoName), AutoNameBuffer.as_ptr());
         DeviceName = core::ptr::addr_of_mut!(AutoName);
