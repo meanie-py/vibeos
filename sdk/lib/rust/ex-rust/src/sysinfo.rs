@@ -978,7 +978,7 @@ unsafe fn ExpCopyLookasideInformation(
 pub unsafe extern "system" fn ExGetCurrentProcessorCpuUsage(CpuUsage: *mut ULONG) {
     let CpuUsage = opaque_ptr(CpuUsage);
     let sample = ntkrnl_sys::cpu::current_times();
-    *CpuUsage = sample.usage();
+    core::ptr::write_volatile(CpuUsage, sample.usage());
 }
 
 #[no_mangle]
@@ -992,9 +992,9 @@ pub unsafe extern "system" fn ExGetCurrentProcessorCounts(
     let ProcessorNumber = opaque_ptr(ProcessorNumber);
     // Write through caller pointers only after restoring interrupt state.
     let sample = ntkrnl_sys::cpu::current_times();
-    *IdleTime = sample.idle;
-    *KernelAndUserTime = sample.total;
-    *ProcessorNumber = sample.number;
+    core::ptr::write_volatile(IdleTime, sample.idle);
+    core::ptr::write_volatile(KernelAndUserTime, sample.total);
+    core::ptr::write_volatile(ProcessorNumber, sample.number);
 }
 
 #[no_mangle]

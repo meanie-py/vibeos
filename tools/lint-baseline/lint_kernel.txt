@@ -73,8 +73,6 @@
            *ConventionalCylinders = 1024;
            *Cookie = (*Callback).Cookie;
            *CopyOnOpen = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).CopyOnOpen;
-           *CpuUsage = (100 - (ScaledIdle / TotalTime as ULONGLONG)) as ULONG;
-           *CpuUsage = 0;
            *Dacl = core::ptr::null_mut();
            *Dacl = token_dacl;
            *DataLength = (*CurEntry).DataLength;
@@ -140,7 +138,6 @@
            *Hive = (**Kcb).__bindgen_anon_2.__bindgen_anon_1.KeyHive;
            *Hive = NewHive;
            *Hive = core::ptr::null_mut();
-           *IdleTime = idle_thread_kernel_time(Prcb);
            *ImpersonationLevel =
            *InKernel = 0u8;
            *InKernel = 1u8;
@@ -157,7 +154,6 @@
            *Irql = KeAcquireQueuedSpinLock(LockQueueIoVpbLock);
            *IsInherited = 0u8;
            *IsInherited = 1u8;
-           *KernelAndUserTime = (*Prcb).KernelTime + (*Prcb).UserTime;
            *LastName = 1u8;
            *LastName = if (*RemainingName).Length == 0 { 1u8 } else { 0u8 };
            *LayoutInfo = Buffer;
@@ -256,7 +252,6 @@
            *Primary = core::ptr::null_mut();
            *PrimaryDisposition = 2;
            *PrimaryDisposition = IoStatusBlock.Information as u32;
-           *ProcessorNumber = (*Prcb).Number as ULONG;
            *ProductType = 1;
            *ProductType = 2;
            *ProductType = 3;
@@ -967,12 +962,7 @@
     L 963 SeDeassignSecurity(): *SecurityDescriptor = ...
     L 965 FstubReadPartitionTableEFI(): *DriveLayout = ...
     L 981 FstubReadPartitionTableMBR(): *ReturnedDriveLayout = ...
-    L 985 ExGetCurrentProcessorCpuUsage(): *CpuUsage = ...
-    L 987 ExGetCurrentProcessorCpuUsage(): *CpuUsage = ...
-    L1001 ExGetCurrentProcessorCounts(): *IdleTime = ...
     L1001 MiMapViewInSystemSpace(): *mapped_base = ...
-    L1002 ExGetCurrentProcessorCounts(): *KernelAndUserTime = ...
-    L1003 ExGetCurrentProcessorCounts(): *ProcessorNumber = ...
     L1011 CcRosGetVacb(): *vacb = ...
     L1021 SeSubProcessToken(): *token = ...
     L1022 FstubReadPartitionTableMBR(): *ReturnedDriveLayout = ...
