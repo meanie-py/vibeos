@@ -10,6 +10,13 @@ pub(crate) mod guards;
 #[path = "../../../ntkrnl-sys/src/token.rs"]
 pub(crate) mod token;
 
+pub(crate) mod ddk;
+// The stand-ins that only compare lock identities have no unsafe operations.
+// Keep the shipping module's unsafe blocks around the real native calls.
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/locks.rs"]
+pub(crate) mod locks;
+
 pub(crate) mod base {
     pub type PVOID = *mut core::ffi::c_void;
     pub type KIRQL = u8;
@@ -22,6 +29,7 @@ pub(crate) mod ke {
     use core::ptr;
     use core::sync::atomic::{AtomicPtr, AtomicU8, Ordering::Relaxed};
 
+    pub use super::ddk::{KeAcquireGuardedMutex, KeReleaseGuardedMutex, PKGUARDED_MUTEX};
     pub type PKSPIN_LOCK = *mut usize;
     static HELD: AtomicPtr<usize> = AtomicPtr::new(ptr::null_mut());
     static IRQL: AtomicU8 = AtomicU8::new(0);

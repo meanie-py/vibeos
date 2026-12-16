@@ -223,6 +223,38 @@ becomes nonpaged. The existing limit is 16 staged arrays of at most
 4,097 pointer widths each, including the original parent field. Temporary
 captures before publication also consume nonpaged pool.
 
+### Native lock scopes
+
+Use the six scoped methods on `ntkrnl_sys::token::RunToken` when NT
+already owns the storage and defines the locking protocol. These methods
+live beside the token in `ntkrnl-sys/src/locks.rs` so they can call the
+architecture's actual bindings. Each borrows the token exclusively and
+keeps the cleanup private. The callback receives neither a guard nor a
+Rust reference to the foreign data. Return a result to perform further
+work after release, including a retry, output copy or potentially blocking
+cleanup.
+
+| Method | Protocol | First use |
+|---|---|---|
+| `with_push_lock` | Enter a critical region, acquire shared or exclusive, release in that mode, then leave. | Handle allocation rechecks the free head under exclusive access and retries failed shared claims after unlocking. |
+| `with_resource` | Enter a critical region. An unsuccessful acquisition skips the body and release, leaves the region and returns `None`. Success releases before leaving. | The module query waits for exclusive access. Unexpected failure returns `STATUS_INSUFFICIENT_RESOURCES` without walking the lists. |
+| `with_fast_mutex` | The regular Ex pair raises to APC_LEVEL and restores IRQL. | UUID refill and allocation return status through the scope. Output writes follow release. |
+| `with_guarded_mutex` | The Ke pair handles special APC suppression and restoration. | Shadow directory lookup and DOS drive map updates. |
+| `with_spin_lock` | Reuse the native spin guard, including when already at DISPATCH_LEVEL. | Timer dispatch, removal, start and stop. Even an idle dispatch takes the lock to read the enabled count. Timer callbacks still run under the lock. |
+| `with_queued_spin_lock` | Pin one in-stack queue handle. Use its original address for release and restore the saved IRQL. | Insertion and removal on the global executive resource list. |
+
+At an unsafe entry, claim only the context the caller guarantees.
+`BelowDispatch` represents a thread at PASSIVE_LEVEL or APC_LEVEL.
+`AtMostDispatch` also covers a DPC and permits only the spin pair of
+these six methods. An interrupt token cannot acquire either kind of spin
+lock. These bounds are compile-time restrictions. Minting a token does
+not sample IRQL. The caller must supply the correct class, a live
+initialized lock with suitable residency, the same protocol used by
+other holders, legal lock order, and a body whose calls and destructors
+are legal while held. In particular, never mix queued and ordinary spin
+operations on one lock. Raw access to foreign data still needs independent
+lifetime and aliasing guarantees.
+
 ### Proof boundary
 
 The stable host tests run the resource models on every tooling check.
@@ -250,6 +282,14 @@ level, exact release address, restored level and a second acquisition.
 It assumes the native lock supplies mutual exclusion and memory ordering.
 Neither that protocol nor interrupt delivery is modeled. Use an
 interleaving model when implementing a synchronization protocol in Rust.
+
+The native scope models also import the shipping lock adapters. The
+callbacks check mode, lock and queue node identity, single release,
+restored IRQL and nested APC disable counts. Both resource modes exercise
+success and failure, with and without waiting. Compile-fail clients check
+the token borrow in all six callbacks and reject unsupported contexts.
+These tests model callback contracts sequentially. They assume NT
+implements the actual exclusion, queueing and scheduling protocols.
 
 ## Evidence and rollout
 
@@ -337,9 +377,14 @@ statics disappear from the Object Manager. Its baseline remains 215.
 Review the two unsafe trait implementations separately. The counter
 omits both the lock's `Sync` contract and the slot's `Send` contract.
 
+The native scopes raise the `ntkrnl-sys` baseline from 26,534 to 26,541
+for six unsafe entry points and one critical-region block. The
+`kernel-safety` increase from 34 to 38 is confined to host models.
+The Executive, I/O Manager and Object Manager baselines stay unchanged.
+
 Keep other subsystems separate. Before considering a list abstraction,
 coordinate with the SMP memory-corruption investigation and establish lock,
 membership and reclamation rules. IRP views need completion and cancellation
-lifetimes. Queued locks, push locks and executive resources need separate
-acquisition, APC and release rules. Each needs an isolated pilot and
-misuse tests before any mechanical expansion.
+lifetimes. Keep lock conversions, owner transfer, split acquire/release
+across calls and at-DPC-only variants separate from these scoped pilots.
+Each needs its own protocol and misuse tests before mechanical expansion.

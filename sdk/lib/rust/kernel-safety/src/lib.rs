@@ -13,7 +13,7 @@ mod models;
 #[path = "../tests/native/mod.rs"]
 mod native;
 #[cfg(any(test, kani))]
-use native::{base, guards, ke};
+use native::{base, ddk, guards, ke, token};
 
 /// A snapshot of UNICODE_STRING fields. Both lengths are bytes.
 #[derive(Clone, Copy)]

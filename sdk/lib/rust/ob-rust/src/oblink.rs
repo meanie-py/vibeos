@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 use crate::dos_name;
 use crate::ownership::OBJECTS;
 use ntkrnl_sys::base::*;
@@ -97,6 +98,7 @@ unsafe fn ProbeForWriteUnicodeString(ptr: *mut _UNICODE_STRING) -> Result<_UNICO
 pub static mut ObpSymbolicLinkObjectType: POBJECT_TYPE = core::ptr::null_mut();
 
 unsafe fn ObpProcessDosDeviceSymbolicLink(
+    token: &mut RunToken<'_, BelowDispatch>,
     SymbolicLink: POBJECT_SYMBOLIC_LINK,
     DeleteLink: BOOLEAN,
 ) {
@@ -249,13 +251,11 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
         }
 
         if DeviceMap != core::ptr::null_mut() {
-            KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-            (*DeviceMap).DriveType[((*SymbolicLink).DosDeviceDriveIndex - 1) as usize] =
-                DOSDEVICE_DRIVE_UNKNOWN as u8;
-            (*DeviceMap).DriveMap &= !(1 << ((*SymbolicLink).DosDeviceDriveIndex - 1));
-
-            KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+            token.with_guarded_mutex(&raw mut ObpDeviceMapLock as PKGUARDED_MUTEX, || {
+                (*DeviceMap).DriveType[((*SymbolicLink).DosDeviceDriveIndex - 1) as usize] =
+                    DOSDEVICE_DRIVE_UNKNOWN as u8;
+                (*DeviceMap).DriveMap &= !(1 << ((*SymbolicLink).DosDeviceDriveIndex - 1));
+            });
 
             (*SymbolicLink).DosDeviceDriveIndex = 0;
         }
@@ -282,13 +282,11 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
         }
 
         if DeviceMap != core::ptr::null_mut() {
-            KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-            (*DeviceMap).DriveType[((*SymbolicLink).DosDeviceDriveIndex - 1) as usize] =
-                DriveType as u8;
-            (*DeviceMap).DriveMap |= 1 << ((*SymbolicLink).DosDeviceDriveIndex - 1);
-
-            KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+            token.with_guarded_mutex(&raw mut ObpDeviceMapLock as PKGUARDED_MUTEX, || {
+                (*DeviceMap).DriveType[((*SymbolicLink).DosDeviceDriveIndex - 1) as usize] =
+                    DriveType as u8;
+                (*DeviceMap).DriveMap |= 1 << ((*SymbolicLink).DosDeviceDriveIndex - 1);
+            });
         }
     }
 
@@ -297,7 +295,9 @@ unsafe fn ObpProcessDosDeviceSymbolicLink(
 
 #[no_mangle]
 pub unsafe extern "system" fn ObpDeleteSymbolicLinkName(SymbolicLink: POBJECT_SYMBOLIC_LINK) {
-    ObpProcessDosDeviceSymbolicLink(SymbolicLink, 1);
+    with_token::<BelowDispatch, _>(|mut token| {
+        ObpProcessDosDeviceSymbolicLink(&mut token, SymbolicLink, 1);
+    });
 }
 
 #[no_mangle]
@@ -329,7 +329,9 @@ pub unsafe extern "system" fn ObpCreateSymbolicLinkName(SymbolicLink: POBJECT_SY
             }
         }
 
-        ObpProcessDosDeviceSymbolicLink(SymbolicLink, 0);
+        with_token::<BelowDispatch, _>(|mut token| {
+            ObpProcessDosDeviceSymbolicLink(&mut token, SymbolicLink, 0);
+        });
     }
 
     ObpDereferenceNameInfo(ObjectNameInfo);

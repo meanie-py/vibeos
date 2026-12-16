@@ -12,10 +12,9 @@
 //! - **Invariant brand lifetime** (the GhostCell trick): values minted from a
 //!   token (`Pcpu`-style accessors, phase 3) carry `'brand` and become lifetime
 //!   errors after the wait that consumed the token.
-//! - **Typestate level** (`Passive`/`Apc`/`Dispatch`/`Interrupt`): the wait API
-//!   is bounded on `Waitable` (Passive + Apc — NT legally waits at APC_LEVEL,
-//!   `WaitIrql` exists for exactly that), so "wait from ISR/DPC context" is
-//!   unrepresentable rather than a runtime assert.
+//! - **Typestate level**. Exact levels and conservative upper bounds
+//!   share sealed traits. `Waitable` requires thread context at or below
+//!   APC_LEVEL. `CanSpin` also admits DISPATCH_LEVEL, including DPCs.
 //! - **Guards borrow it `&mut`** — a live guard means the token cannot be
 //!   moved into the (by-value, CPS) wait: "sleep with a spinlock held" is a
 //!   borrow-check error.
@@ -47,6 +46,12 @@ impl<'brand> InvariantLifetime<'brand> {
 
 /// Typestate levels. Sealed: the set of execution-context classes is closed.
 pub trait Level: sealed::Sealed {}
+/// A legacy thread entry guarantees IRQL <= APC_LEVEL, but the exact
+/// level is unknown. It cannot stand in for a Passive token.
+pub struct BelowDispatch;
+/// A legacy entry at IRQL <= DISPATCH_LEVEL, possibly a DPC. Grants no
+/// right to wait, even when this particular invocation started lower.
+pub struct AtMostDispatch;
 /// Thread context at PASSIVE_LEVEL.
 pub struct Passive;
 /// Thread context at APC_LEVEL (guarded region / special-APC-disabled) —
@@ -58,18 +63,31 @@ pub struct Dispatch;
 /// ISR/DPC context — no wait API exists for this state, by construction.
 pub struct Interrupt;
 
+impl Level for BelowDispatch {}
+impl Level for AtMostDispatch {}
 impl Level for Passive {}
 impl Level for Apc {}
 impl Level for Dispatch {}
 impl Level for Interrupt {}
 
+/// Levels from which the ordinary raise-to-DISPATCH spin APIs are legal.
+pub trait CanSpin: Level {}
+impl CanSpin for Passive {}
+impl CanSpin for Apc {}
+impl CanSpin for BelowDispatch {}
+impl CanSpin for Dispatch {}
+impl CanSpin for AtMostDispatch {}
+
 /// Levels a blocking wait is legal from (NT: IRQL <= APC_LEVEL).
-pub trait Waitable: Level {}
+pub trait Waitable: CanSpin {}
+impl Waitable for BelowDispatch {}
 impl Waitable for Passive {}
 impl Waitable for Apc {}
 
 mod sealed {
     pub trait Sealed {}
+    impl Sealed for super::BelowDispatch {}
+    impl Sealed for super::AtMostDispatch {}
     impl Sealed for super::Passive {}
     impl Sealed for super::Apc {}
     impl Sealed for super::Dispatch {}
@@ -104,7 +122,9 @@ impl<'b, L: Level> RunToken<'b, L> {
     pub unsafe fn raise<'g>(&'g mut self, new_irql: KIRQL) -> TokenIrqlGuard<'g> {
         TokenIrqlGuard { inner: IrqlGuard::raise(new_irql), _borrow: PhantomData }
     }
+}
 
+impl<L: CanSpin> RunToken<'_, L> {
     /// Acquire a spinlock (raises to DISPATCH), borrowing the token
     /// exclusively — "sleep with this lock held" becomes a borrow error.
     ///
@@ -218,8 +238,9 @@ pub unsafe fn wait_for<L: Waitable, R>(
 /// function called from C mints its region's token here, once, at the top.
 ///
 /// # Safety
-/// Caller must be genuine thread context (not ISR/DPC unless `L = Interrupt`),
-/// actually at the IRQL class `L` claims. Every call site is greppable; the
+/// The context must satisfy the IRQL class `L` claims. Waitable levels
+/// require genuine thread context. A DPC may use `AtMostDispatch`, and
+/// higher interrupts require `Interrupt`. Every call site is greppable; the
 /// planned `irqlck` pass verifies mint sites are true entry points.
 #[inline]
 pub unsafe fn with_token<L: Level, R>(f: impl for<'new> FnOnce(RunToken<'new, L>) -> R) -> R {

@@ -55,6 +55,7 @@ pub mod portio;
 pub mod ob;
 pub mod probe;
 pub mod guards;
+pub mod locks;
 pub mod token;
 pub mod ps;
 pub mod rtl;

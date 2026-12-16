@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ke::{KSPIN_LOCK, DbgBreakPoint, KeBugCheckEx};
@@ -915,15 +916,12 @@ pub unsafe extern "system" fn ExConvertExclusiveToSharedLite(Resource: PERESOURC
 pub unsafe extern "system" fn ExDeleteResourceLite(Resource: PERESOURCE) -> NTSTATUS {
     ExpVerifyResource(Resource);
 
-    let mut LockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
-    KeAcquireInStackQueuedSpinLock(
-        core::ptr::addr_of_mut!(ExpResourceSpinLock),
-        &mut LockHandle,
-    );
-
-    RemoveEntryList(core::ptr::addr_of_mut!((*Resource).SystemResourcesList) as PLIST_ENTRY);
-
-    KeReleaseInStackQueuedSpinLock(&mut LockHandle);
+    // The global resource list uses the queued protocol even on UP.
+    with_token::<AtMostDispatch, _>(|mut token| {
+        token.with_queued_spin_lock(&raw mut ExpResourceSpinLock, || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*Resource).SystemResourcesList) as PLIST_ENTRY);
+        });
+    });
 
     if !(*Resource).OwnerTable.is_null() {
         ExFreePoolWithTag((*Resource).OwnerTable as PVOID, TAG_RESOURCE_TABLE);
@@ -972,16 +970,15 @@ pub unsafe extern "system" fn ExInitializeResourceLite(Resource: PERESOURCE) -> 
 
     KeInitializeSpinLock(core::ptr::addr_of_mut!((*Resource).SpinLock));
 
-    let mut LockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
-    KeAcquireInStackQueuedSpinLock(
-        core::ptr::addr_of_mut!(ExpResourceSpinLock),
-        &mut LockHandle,
-    );
-    InsertTailList(
-        core::ptr::addr_of_mut!(ExpSystemResourcesList) as PLIST_ENTRY,
-        core::ptr::addr_of_mut!((*Resource).SystemResourcesList) as PLIST_ENTRY,
-    );
-    KeReleaseInStackQueuedSpinLock(&mut LockHandle);
+    // The global resource list uses the queued protocol even on UP.
+    with_token::<AtMostDispatch, _>(|mut token| {
+        token.with_queued_spin_lock(&raw mut ExpResourceSpinLock, || {
+            InsertTailList(
+                core::ptr::addr_of_mut!(ExpSystemResourcesList) as PLIST_ENTRY,
+                core::ptr::addr_of_mut!((*Resource).SystemResourcesList) as PLIST_ENTRY,
+            );
+        });
+    });
 
     STATUS_SUCCESS
 }
