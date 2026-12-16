@@ -18,15 +18,17 @@
 //!
 //! Entries are matched by handle-table entry address rather than handle value, because
 //! ExDupHandleTable's callback is given entries, not handles.
+use kernel_safety::SpinLock;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
-use ntkrnl_sys::ex::{ExAllocatePoolWithTag, ExFreePoolWithTag};
-use ntkrnl_sys::ke::{KeAcquireSpinLock, KeReleaseSpinLock, KSPIN_LOCK};
-use ntkrnl_sys::mm::PagedPool;
 use ntkrnl_sys::ddk::{
     ExMapHandleToPointer, ExUnlockHandleTableEntry, KeEnterCriticalRegion, KeLeaveCriticalRegion,
-    KPROCESSOR_MODE, HANDLE, PEPROCESS, PETHREAD, PHANDLE_TABLE_ENTRY,
+    HANDLE, KPROCESSOR_MODE, PEPROCESS, PETHREAD, PHANDLE_TABLE_ENTRY,
 };
+use ntkrnl_sys::ex::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use ntkrnl_sys::ke::KeGetCurrentIrql;
+use ntkrnl_sys::mm::NonPagedPool;
+use ntkrnl_sys::token::{with_token, Apc, Passive, RunToken, Waitable};
 
 use ntkrnl_sys::ddk::ObReferenceObjectByHandle;
 use ntkrnl_sys::macros::PsProcessType;
@@ -42,7 +44,6 @@ const INHERIT_LIST_SLOTS: usize = 16;
 const TAG_OB_INHERIT_LIST: u32 = u32::from_le_bytes(*b"ObIL");
 const INHERIT_LIST_PROCESS_CREATE_PROCESS: ULONG = 0x0080;
 
-#[derive(Clone, Copy)]
 struct Slot {
     thread: PETHREAD,
     /// The parent the list was resolved in; referenced while staged.
@@ -53,32 +54,39 @@ struct Slot {
     /// list filters that one inheritance and nothing else the thread does.
     active: bool,
 }
-const EMPTY: Slot = Slot {
-    thread: core::ptr::null_mut(),
-    process: core::ptr::null_mut(),
-    entries: core::ptr::null_mut(),
-    count: 0,
-    active: false,
-};
+// SAFETY: a slot owns the nonpaged array and one process reference. The
+// thread and entry addresses are only identity keys. No thread-local
+// borrow travels with a slot and only its creator removes it under lock.
+unsafe impl Send for Slot {}
 
-static mut LOCK: KSPIN_LOCK = 0;
-static mut TABLE: [Slot; INHERIT_LIST_SLOTS] = [EMPTY; INHERIT_LIST_SLOTS];
+type Slots = [Option<Slot>; INHERIT_LIST_SLOTS];
+static TABLE: SpinLock<Slots> = SpinLock::new([const { None }; INHERIT_LIST_SLOTS]);
 
-unsafe fn take_slot(thread: PETHREAD) -> Option<Slot> {
-    let mut irql = 0;
-    KeAcquireSpinLock(core::ptr::addr_of_mut!(LOCK), &mut irql);
-    let table = &mut *core::ptr::addr_of_mut!(TABLE);
-    let found = table.iter_mut().find(|s| s.thread == thread).map(|s| core::mem::replace(s, EMPTY));
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(LOCK), irql);
-    found
-}
-
-unsafe fn free_slot(slot: Slot) {
-    if !slot.entries.is_null() {
-        ExFreePoolWithTag(slot.entries as PVOID, TAG_OB_INHERIT_LIST);
+/// Called in thread context at IRQL <= APC_LEVEL. Staging captures a user
+/// buffer and duplication can wait on handle entries. Neither is a DPC.
+/// The callback may only inspect resident data and move slots. In
+/// particular, release the process reference after the guard drops.
+#[inline]
+unsafe fn with_slots<R>(body: impl FnOnce(&mut Slots) -> R) -> R {
+    #[inline]
+    unsafe fn locked<L: Waitable, R>(
+        mut token: RunToken<'_, L>,
+        body: impl FnOnce(&mut Slots) -> R,
+    ) -> R {
+        // SAFETY: the static lock and its payload are resident. Every
+        // operation uses the same Ke spin lock via the native token guard.
+        TABLE.with(&mut token, RunToken::acquire, body)
     }
-    if !slot.process.is_null() {
-        ObDereferenceObject(slot.process as PVOID);
+
+    // Mint only for this synchronous region, at the actual entry level.
+    // The <= APC precondition belongs to the unsafe caller. Never hand
+    // a waitable token to a DISPATCH_LEVEL caller, even in release builds.
+    let level = KeGetCurrentIrql();
+    if level == PASSIVE_LEVEL {
+        with_token::<Passive, _>(|token| locked(token, body))
+    } else {
+        assert!(level == APC_LEVEL);
+        with_token::<Apc, _>(|token| locked(token, body))
     }
 }
 
@@ -109,7 +117,8 @@ unsafe fn resolve(
             status = STATUS_INVALID_PARAMETER;
             break;
         }
-        let inheritable = (*entry).__bindgen_anon_1.ObAttributes as usize & OBJ_INHERIT as usize != 0;
+        let inheritable =
+            (*entry).__bindgen_anon_1.ObAttributes as usize & OBJ_INHERIT as usize != 0;
         ExUnlockHandleTableEntry(table, entry);
         if !inheritable || (0..i).any(|j| *entries.add(j) == entry) {
             status = STATUS_INVALID_PARAMETER;
@@ -130,10 +139,7 @@ pub unsafe extern "system" fn ObVibeStageInheritList(
     length: ULONG,
     mode: KPROCESSOR_MODE,
 ) -> NTSTATUS {
-    let thread = PsGetCurrentThread();
-    if let Some(old) = take_slot(thread) {
-        free_slot(old);
-    }
+    end();
     let length = length as usize;
     if length == 0 {
         return STATUS_SUCCESS;
@@ -142,7 +148,9 @@ pub unsafe extern "system" fn ObVibeStageInheritList(
     if length % width != 0 || length / width < 2 || length / width - 1 > INHERIT_LIST_MAX_HANDLES {
         return STATUS_INVALID_PARAMETER;
     }
-    let captured = ExAllocatePoolWithTag(PagedPool, length, TAG_OB_INHERIT_LIST) as *mut HANDLE;
+    // This same allocation becomes the entry array. allows() reads it at
+    // DISPATCH_LEVEL, so even a successfully captured paged buffer is wrong.
+    let captured = ExAllocatePoolWithTag(NonPagedPool, length, TAG_OB_INHERIT_LIST) as *mut HANDLE;
     if captured.is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -186,18 +194,20 @@ pub unsafe extern "system" fn ObVibeStageInheritList(
         return status;
     }
 
-    let mut irql = 0;
-    KeAcquireSpinLock(core::ptr::addr_of_mut!(LOCK), &mut irql);
-    let table = &mut *core::ptr::addr_of_mut!(TABLE);
-    let free = table.iter_mut().find(|s| s.thread.is_null());
-    let status = match free {
-        Some(s) => {
-            *s = Slot { thread, process, entries, count, active: false };
-            STATUS_SUCCESS
-        }
-        None => STATUS_INSUFFICIENT_RESOURCES,
-    };
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(LOCK), irql);
+    let thread = PsGetCurrentThread();
+    let status = with_slots(|table| {
+        let Some(free) = table.iter_mut().find(|s| s.is_none()) else {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        };
+        *free = Some(Slot {
+            thread,
+            process,
+            entries,
+            count,
+            active: false,
+        });
+        STATUS_SUCCESS
+    });
     if status != STATUS_SUCCESS {
         ObDereferenceObject(process as PVOID);
         ExFreePoolWithTag(captured as PVOID, TAG_OB_INHERIT_LIST);
@@ -209,28 +219,33 @@ pub unsafe extern "system" fn ObVibeStageInheritList(
 /// list resolved in `parent`'s table. Returns whether it did.
 pub(crate) unsafe fn begin(parent: PEPROCESS) -> bool {
     let thread = PsGetCurrentThread();
-    let mut irql = 0;
-    KeAcquireSpinLock(core::ptr::addr_of_mut!(LOCK), &mut irql);
-    let table = &mut *core::ptr::addr_of_mut!(TABLE);
-    let staged = match table
-        .iter_mut()
-        .find(|s| s.thread == thread && s.process as usize == parent as usize)
-    {
-        Some(s) => {
-            s.active = true;
-            true
-        }
-        None => false,
-    };
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(LOCK), irql);
-    staged
+    with_slots(|table| {
+        let Some(slot) = table
+            .iter_mut()
+            .flatten()
+            .find(|s| s.thread == thread && s.process == parent)
+        else {
+            return false;
+        };
+        slot.active = true;
+        true
+    })
 }
 
-/// ObInitProcess, after the inheritance `begin` filtered: discard the list, which applies to
-/// one process creation.
+/// Discard the current thread's list before restaging or after duplication.
+/// Only fully initialized slots are published. Take ownership under the
+/// lock, then release both resources after restoring the entry IRQL.
 pub(crate) unsafe fn end() {
-    if let Some(old) = take_slot(PsGetCurrentThread()) {
-        free_slot(old);
+    let thread = PsGetCurrentThread();
+    let old = with_slots(|table| {
+        table
+            .iter_mut()
+            .find(|s| s.as_ref().is_some_and(|slot| slot.thread == thread))
+            .and_then(Option::take)
+    });
+    if let Some(slot) = old {
+        ExFreePoolWithTag(slot.entries as PVOID, TAG_OB_INHERIT_LIST);
+        ObDereferenceObject(slot.process as PVOID);
     }
 }
 
@@ -238,13 +253,15 @@ pub(crate) unsafe fn end() {
 /// otherwise whether the parent's `entry` is on the list.
 pub(crate) unsafe fn allows(entry: PHANDLE_TABLE_ENTRY) -> Option<bool> {
     let thread = PsGetCurrentThread();
-    let mut irql = 0;
-    KeAcquireSpinLock(core::ptr::addr_of_mut!(LOCK), &mut irql);
-    let table = &*core::ptr::addr_of!(TABLE);
-    let verdict = table
-        .iter()
-        .find(|s| s.thread == thread && s.active)
-        .map(|s| (0..s.count).any(|i| *s.entries.add(i) == entry));
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(LOCK), irql);
-    verdict
+    with_slots(|table| {
+        let slot = table
+            .iter()
+            .flatten()
+            .find(|s| s.thread == thread && s.active)?;
+        // SAFETY: resolve initialized count entries in one bounded, nonpaged
+        // allocation. A published slot is immutable until removed under this
+        // same lock. We compare addresses without dereferencing the entries.
+        let entries = core::slice::from_raw_parts(slot.entries, slot.count);
+        Some(entries.contains(&entry))
+    })
 }

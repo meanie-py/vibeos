@@ -183,6 +183,46 @@ the descriptor already captured. A caller-supplied access state gets its
 previous descriptor back before capture cleanup unless a callout replaced
 the temporary one. Only a successfully created local state needs deletion.
 
+### Scoped spin locks and IRQL
+
+`ntkrnl-sys` already provides the native guard and the branded
+[`RunToken`](archive/execution-context-ownership-model.md). The guard
+stores the previous IRQL and calls the architecture's matching Ke release
+routine on drop. The new `kernel_safety::SpinLock<T>` keeps the zeroed
+native word and its protected value private. Sharing a lock requires
+`T: Send` because successive holders can run on different threads.
+
+The adapter passes `RunToken::acquire` to `SpinLock::with`. This unsafe
+boundary requires one consistent lock protocol, resident storage, legal
+entry IRQL and lock order, and a body legal at DISPATCH_LEVEL. The token
+is borrowed exclusively until the call returns. The body gets only a
+scoped mutable borrow of the value. It cannot return that borrow, move
+the entry token into a wait, or forget the guard. On early return the
+guard restores IRQL before the caller receives the result.
+
+| Region | Evidence and obligations |
+|---|---|
+| Object Manager entry | In thread context, read the current level. Mint a scoped Passive or Apc token. Only `Waitable` levels enter the adapter. An unexpected higher level violates the caller contract and trips an assertion. |
+| Holding the lock | The native guard raises to DISPATCH_LEVEL. The body may use resident data. No blocking, pageable access, recursive acquisition or callout that can reenter the table. |
+| After release | The original IRQL is restored. Only now may the caller free the detached array and release the process reference. |
+
+This enforces token use within a Rust region. Existing raw calls, a second
+unsafe token mint, a copied raw address, or an implicit destructor can
+still violate the IRQL rules. A waitable level alone also says nothing
+about APC delivery, lock order or whether a particular wait is legal.
+Future pageable APIs should borrow the existing token with the narrowest
+applicable level bound. A raw spin guard exposed by itself could be
+forgotten, which would end the loan without restoring IRQL.
+
+The first caller is the inheritance table in `ob-rust/src/inherit_list.rs`.
+Publication, activation, filtering and removal share one lock. A slot owns
+its process reference and array. Its thread and handle-entry pointers are
+identity keys. Removing a slot moves it out before cleanup. Filtering
+reads a bounded array under the lock, so the original paged allocation
+becomes nonpaged. The existing limit is 16 staged arrays of at most
+4,097 pointer widths each, including the original parent field. Temporary
+captures before publication also consume nonpaged pool.
+
 ### Proof boundary
 
 The stable host tests run the resource models on every tooling check.
@@ -202,6 +242,14 @@ sequentially. These bounded proofs assume the allocator and reference
 callbacks meet their contracts.
 They do not verify the kernel allocator, synchronization, object layout or
 the behavior of foreign consumers.
+
+The spin model imports the shipping `guards.rs` and `token.rs` against
+sequential KE callbacks. For either entry level, either early or normal
+return and an arbitrary 32-bit payload, it checks the held word, raised
+level, exact release address, restored level and a second acquisition.
+It assumes the native lock supplies mutual exclusion and memory ordering.
+Neither that protocol nor interrupt delivery is modeled. Use an
+interleaving model when implementing a synchronization protocol in Rust.
 
 ## Evidence and rollout
 
@@ -282,11 +330,16 @@ crate needs no increase. Review these changes alongside the eliminated
 manual releases and raw copies. The pool pilot raises the library baseline
 from 20 to 28. Five new sites handle allocation, initialization, shared and
 exclusive borrowing and destruction. Three are in the box model. The
-Object Manager baseline stays unchanged.
+Object Manager baseline stays unchanged. The spin pilot changes the
+library baseline from 28 to 34 with one production method and five
+model sites. Four manual acquisition/release pairs and two mutable
+statics disappear from the Object Manager. Its baseline remains 215.
+Review the two unsafe trait implementations separately. The counter
+omits both the lock's `Sync` contract and the slot's `Send` contract.
 
 Keep other subsystems separate. Before considering a list abstraction,
 coordinate with the SMP memory-corruption investigation and establish lock,
 membership and reclamation rules. IRP views need completion and cancellation
-lifetimes. Lock guards need acquisition order, execution context and
-release rules. Each needs an isolated pilot and misuse
-tests before any mechanical expansion.
+lifetimes. Queued locks, push locks and executive resources need separate
+acquisition, APC and release rules. Each needs an isolated pilot and
+misuse tests before any mechanical expansion.

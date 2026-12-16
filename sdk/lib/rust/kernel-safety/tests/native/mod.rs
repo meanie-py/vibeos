@@ -1,0 +1,72 @@
+//! Single-thread KE model. Compile the shipping token and guard against
+//! these callbacks so the tests exercise the actual saved-IRQL/drop path.
+#![allow(dead_code, non_snake_case, non_camel_case_types)]
+
+// The imported modules follow ntkrnl-sys's unsafe-op lint policy.
+#[allow(unsafe_op_in_unsafe_fn)]
+#[path = "../../../ntkrnl-sys/src/guards.rs"]
+pub(crate) mod guards;
+#[allow(unsafe_op_in_unsafe_fn)]
+#[path = "../../../ntkrnl-sys/src/token.rs"]
+pub(crate) mod token;
+
+pub(crate) mod base {
+    pub type PVOID = *mut core::ffi::c_void;
+    pub type KIRQL = u8;
+    pub const APC_LEVEL: KIRQL = 1;
+    pub const DISPATCH_LEVEL: KIRQL = 2;
+}
+
+pub(crate) mod ke {
+    use super::base::*;
+    use core::ptr;
+    use core::sync::atomic::{AtomicPtr, AtomicU8, Ordering::Relaxed};
+
+    pub type PKSPIN_LOCK = *mut usize;
+    static HELD: AtomicPtr<usize> = AtomicPtr::new(ptr::null_mut());
+    static IRQL: AtomicU8 = AtomicU8::new(0);
+    static RELEASES: AtomicU8 = AtomicU8::new(0);
+
+    pub fn enter(level: KIRQL) {
+        assert!(HELD.load(Relaxed).is_null());
+        IRQL.store(level, Relaxed);
+        RELEASES.store(0, Relaxed);
+    }
+
+    pub fn check(level: KIRQL, held: bool, releases: u8) {
+        assert!(IRQL.load(Relaxed) == level);
+        assert!(HELD.load(Relaxed).is_null() != held);
+        assert!(RELEASES.load(Relaxed) == releases);
+    }
+
+    pub unsafe fn KeAcquireSpinLock(word: PKSPIN_LOCK, saved: *mut KIRQL) {
+        let old = IRQL.swap(DISPATCH_LEVEL, Relaxed);
+        assert!(old <= DISPATCH_LEVEL);
+        assert!(HELD.swap(word, Relaxed).is_null());
+        // SAFETY: the guard passes a writable saved level and the lock's
+        // resident word. Only this sequential model accesses either.
+        unsafe {
+            assert!(*word == 0);
+            *word = 1;
+            *saved = old;
+        }
+    }
+
+    pub unsafe fn KeReleaseSpinLock(word: PKSPIN_LOCK, saved: KIRQL) {
+        assert!(HELD.swap(ptr::null_mut(), Relaxed) == word);
+        // SAFETY: the live guard kept this same word locked until now.
+        unsafe {
+            assert!(*word == 1);
+            *word = 0;
+        }
+        assert!(IRQL.swap(saved, Relaxed) == DISPATCH_LEVEL);
+        RELEASES.fetch_add(1, Relaxed);
+    }
+
+    // These other guard paths have no host implementation. Linking a
+    // test that uses one should fail until its contract is modeled.
+    unsafe extern "system" {
+        pub fn KeAcquireSpinLockAtDpcLevel(word: PKSPIN_LOCK);
+        pub fn KeReleaseSpinLockFromDpcLevel(word: PKSPIN_LOCK);
+    }
+}

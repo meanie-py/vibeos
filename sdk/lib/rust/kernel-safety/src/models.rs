@@ -333,3 +333,62 @@ fn pool_box_ownership() {
     kani::assume(kind <= 2);
     box_case(kind, kani::any(), kani::any());
 }
+
+fn spin_case(apc: bool, early: bool, value: u32) {
+    use crate::ke;
+    use crate::native::token::{with_token, Apc, Passive, RunToken, Waitable};
+
+    fn exercise<L: Waitable>(mut token: RunToken<'_, L>, level: u8, early: bool, value: u32) {
+        let lock = SpinLock::new(value);
+        // SAFETY: only this execution accesses the model lock. The native
+        // token guard calls the KE model above and cannot leave the scope.
+        let outcome = unsafe {
+            lock.with(&mut token, RunToken::acquire, |data| {
+                ke::check(2, true, 0);
+                if early {
+                    return None;
+                }
+                *data = !*data;
+                Some(*data)
+            })
+        };
+        ke::check(level, false, 1);
+        assert!(outcome == if early { None } else { Some(!value) });
+        // SAFETY: same backend and token. Reentry here requires the first
+        // acquisition to have restored the word as well as the IRQL.
+        let observed = unsafe {
+            lock.with(&mut token, RunToken::acquire, |data| {
+                ke::check(2, true, 1);
+                *data
+            })
+        };
+        assert!(observed == if early { value } else { !value });
+        ke::check(level, false, 2);
+    }
+
+    let level = u8::from(apc);
+    ke::enter(level);
+    // SAFETY: enter sets exactly the modeled level for this region.
+    unsafe {
+        if apc {
+            with_token::<Apc, _>(|t| exercise(t, level, early, value))
+        } else {
+            with_token::<Passive, _>(|t| exercise(t, level, early, value))
+        }
+    }
+}
+
+#[test]
+fn spin_scope_restores_entry_context() {
+    for apc in [false, true] {
+        for early in [false, true] {
+            spin_case(apc, early, 17);
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn spin_scope() {
+    spin_case(kani::any(), kani::any(), kani::any());
+}
