@@ -38,6 +38,21 @@ impl CpuTimes {
 }
 
 impl CurrentCpu<'_> {
+    /// Report limits only for a stack address in the active DPC stack.
+    /// No pointer or reference into per-CPU storage leaves the scope.
+    #[inline]
+    pub fn dpc_stack_containing(&self, address: usize, stack_bytes: usize) -> Option<(usize, usize)> {
+        // SAFETY: local DPC execution cannot change within the masked scope.
+        let high = unsafe {
+            if (&raw const (*self.prcb).DpcRoutineActive).read_volatile() == 0 {
+                return None;
+            }
+            (&raw const (*self.prcb).DpcStack).read_volatile().addr()
+        };
+        let low = high.checked_sub(stack_bytes)?;
+        (stack_bytes != 0 && (low..=high).contains(&address)).then_some((low, high))
+    }
+
     #[inline]
     pub fn times(&self) -> CpuTimes {
         // SAFETY: the scope keeps us on the CPU with its local clock

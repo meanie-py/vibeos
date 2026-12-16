@@ -116,6 +116,10 @@ pub(crate) mod inline {
         static ENABLED: AtomicBool = AtomicBool::new(false);
         static PHASE: AtomicU8 = AtomicU8::new(0);
 
+        pub fn KeSweepICache(address: *mut core::ffi::c_void, length: usize) {
+            assert!(!address.is_null() && length == 4096);
+            assert!(super::super::ddk::MAPPING.fetch_or(2, Relaxed) < 2);
+        }
         pub fn start(local: *mut _KPRCB, enabled: bool) {
             assert!(LOCAL.swap(local, Relaxed).is_null());
             ENABLED.store(enabled, Relaxed);
@@ -139,5 +143,73 @@ pub(crate) mod inline {
             assert!(ENABLED.load(Relaxed) == enabled);
             LOCAL.store(ptr::null_mut(), Relaxed);
         }
+    }
+}
+
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/dispatcher.rs"]
+pub(crate) mod dispatcher;
+
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/paging.rs"]
+pub(crate) mod paging;
+
+#[path = "../../../ntkrnl-sys/src/pte.rs"]
+pub(crate) mod pte;
+
+#[path = "../../../cport-rust/src/uart.rs"]
+pub(crate) mod uart;
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/user.rs"]
+pub(crate) mod user;
+
+pub(crate) mod probe {
+    use core::{
+        ffi::c_void,
+        sync::atomic::{AtomicUsize, Ordering::Relaxed},
+    };
+    pub const STATUS_DATATYPE_MISALIGNMENT: i32 = -2;
+    pub static COPY_LIMIT: AtomicUsize = AtomicUsize::new(usize::MAX);
+    pub fn probe_user_buffer_write(
+        p: *const c_void,
+        n: usize,
+        align: usize,
+        mode: i8,
+    ) -> Result<(), i32> {
+        if n == 0 || mode == 0 {
+            return Ok(());
+        }
+        if p.is_null() {
+            return Err(-1);
+        }
+        if p.addr() % align != 0 {
+            return Err(STATUS_DATATYPE_MISALIGNMENT);
+        }
+        Ok(())
+    }
+    pub unsafe fn safe_copy_raw(dst: *mut c_void, src: *const c_void, n: usize) -> Result<(), i32> {
+        if n == 0 {
+            return Ok(());
+        }
+        let copied = n.min(COPY_LIMIT.load(Relaxed));
+        // SAFETY: tests supply disjoint live arrays and inject a fault
+        // after a chosen prefix, without actually dereferencing bad memory.
+        unsafe { core::ptr::copy_nonoverlapping(src.cast::<u8>(), dst.cast::<u8>(), copied) };
+        if copied == n {
+            Ok(())
+        } else {
+            Err(-1)
+        }
+    }
+    pub unsafe fn safe_copy_from_user(
+        dst: *mut c_void,
+        src: *const c_void,
+        n: usize,
+        align: usize,
+        mode: i8,
+    ) -> Result<(), i32> {
+        probe_user_buffer_write(src, n, align, mode)?;
+        // SAFETY: same live test storage.
+        unsafe { safe_copy_raw(dst, src, n) }
     }
 }

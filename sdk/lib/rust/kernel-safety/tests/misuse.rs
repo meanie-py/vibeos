@@ -61,6 +61,22 @@ fn public_ownership_and_view_contracts() {
         ("let _ = unsafe { kernel_safety::Callback::<usize, _>::new(&pool, &cell) };", Some("E0597")),
         ("let _ = kernel_safety::Callback::<usize, u8>::reclaim(word);", Some("E0133")),
         ("fn duplicate<A: kernel_safety::Account>(entry: kernel_safety::Charge<A>) { drop(entry); drop(entry); }", Some("E0382")),
+        ("token.with_permit(word, |_| ());", Some("E0133")),
+        ("unsafe { token.with_mutant(word, |_, _| drop(token)) };", Some("E0382")),
+        ("fn wait(t: RunToken<'_,token::Dispatch>) { unsafe { t.wait_event(std::ptr::null_mut(), |_| ()) } }", Some("E0599")),
+        ("fn wait(t: RunToken<'_,token::AtMostDispatch>) { unsafe { t.with_permit(std::ptr::null_mut(), |_| ()) } }", Some("E0599")),
+        ("unsafe { token.with_reports(&std::cell::Cell::new(0u8), |_| ()) };", Some("E0277")),
+        ("let mut saved = None; unsafe { token.with_reports(&0usize, |batch| saved = Some(batch)) };", Some("E0521")),
+        ("fn duplicate(r: native::dispatcher::Report<u8>) { drop(r); drop(r); }", Some("E0382")),
+        ("fn claim(b: &native::dispatcher::Batch<'_,u8>) { let _ = b.report(); }", Some("E0133")),
+        ("fn page(t: RunToken<'_,token::Dispatch>) { unsafe { t.page_io(std::ptr::null_mut(), false, |_,_,_| 0) }; }", Some("E0599")),
+        ("token.page_io(std::ptr::null_mut(), false, |_,_,_| 0);", Some("E0133")),
+        ("token.capture_bytes::<4>(std::ptr::null(), 1, 1);", Some("E0133")),
+        ("token.return_bytes(std::ptr::null_mut(), 1, 1, || [1u8]);", Some("E0133")),
+        ("fn capture(mut t: RunToken<'_,token::Dispatch>) { unsafe { t.capture_bytes::<1>(std::ptr::null(),1,1) }; }", Some("E0599")),
+        ("let mut saved = None; unsafe { native::uart::Uart::with(std::ptr::null_mut(), |port| saved = Some(port)) };", Some("E0521")),
+        ("fn wrong(mut port: native::uart::Uart<'_>) { port.write(native::uart::Read::LineStatus, 1); }", Some("E0308")),
+        ("fn send(port: native::uart::Uart<'_>) { require_send(port); }", Some("E0277")),
         ("token.with_current_cpu(|cpu| cpu.times());", Some("E0133")),
         ("let mut saved = None; unsafe { token.with_current_cpu(|cpu| saved = Some(cpu)) }; drop(saved);", Some("E0521")),
         ("unsafe { token.with_current_cpu(|cpu| require_send(cpu)) };", Some("E0277")),
@@ -94,7 +110,7 @@ fn public_ownership_and_view_contracts() {
         fs::write(dir.join("client.rs"), format!(r#"
             #[path = "{native}"]
             mod native;
-            use native::{{base, ddk, guards, inline, ke, locks::Mode, token::{{self, Passive, RunToken}}}};
+            use native::{{base, ddk, guards, inline, ke, probe, locks::Mode, token::{{self, Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
             fn require_send<T: Send>(_: T) {{}}

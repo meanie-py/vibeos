@@ -263,9 +263,11 @@ native event at a stable address. Startup claims initialization once and
 publishes the initialized data with release ordering. A premature access
 or a second initialization fails. A holder borrows the token and can
 borrow the data only inside the callback. Sharing requires `T: Send`.
-The UUID allocator keeps its last timestamp, sequence and two flags here.
-The public cache has independent readers, so the mutex grants no exclusive
-borrow of the cache. The device map and system lists are also foreign
+The UUID allocator now keeps its entire private cache here. Cache hits
+also acquire the mutex so the timestamp, remaining range and clock/seed
+bytes come from one generation. Copy results to caller storage after
+unlocking. The cost is one lock acquisition per hit.
+The device map and system lists are foreign
 storage with other access paths. Keep their raw scopes until every accessor
 can subscribe to a single data ownership contract.
 
@@ -297,7 +299,7 @@ is outside the contract. The adapters use the following rules.
 | I/O log retry | A fresh single-shot timer expires once. The DPC at DISPATCH_LEVEL transfers the packet to a private work item. Its worker copies the task, frees the packet, then runs at PASSIVE_LEVEL. The first submission still uses the static item. Ex snapshots callback and parameter before invoking any worker, including for later diagnostics. |
 | Named pipe waiter | The packet owns a file reference. Under WaitLock only a successful timer cancellation returns the owner. On a loss, detach the IRP and let the DPC reclaim the entry. A matching pipe can defer many drops through a private list. All file releases and frees occur outside the lock. Quota allocation now includes the private trailer. |
 | Passive interrupt | Each successful DPC insertion owes one completion. Reserve before publication, undo coalesced attempts, and release on callback exit or successful removal. Disconnect joins the worker and synchronizes the interrupt sources before closing the counter. Wait for all older invocations before freeing their common block. |
-| Special kernel APC | The cancel request is pinned through a non-alertable kernel wait. Each packet owns a report, including allocation failure, rejected insertion and rundown. The caller keeps the initial count through submission. Event storage uses interior mutability. The private Send implementation relies on that join and on the comparison-only use of saved addresses. |
+| Special kernel APC | The cancel request is pinned through a non-alertable kernel wait. Each packet owns a report, including allocation failure, rejected insertion and rundown. The caller keeps the initial count through submission. Event storage uses interior mutability. The report's Send implementation relies on that join. The request's Sync implementation permits only comparison of saved addresses and atomic publication of the result. |
 | Normal kernel APC | The hard-error APC frees the packet in its kernel routine after Ke copies its normal arguments. Refusal and rundown finish the pending request directly. Normal delivery still uses the original normal routine. |
 | User completion APC | The detached IRP already embeds a native APC. Queue refusal follows the existing rundown action, since no delivery will free the IRP. No added allocation. |
 
@@ -363,6 +365,77 @@ reject retaining or sending the view. Real PRCB layout, interrupt
 instructions, LPC consumers and kernel scheduling remain outside those
 models. This step adds four ntkrnl-sys unsafe sites for the local scope,
 one shared I/O cleanup function and one host model site.
+
+### Worker queues and DPC stacks
+
+`WorkerCounts` borrows the three atomic words of a resident executive
+queue. Preserve the low three flags when charging worker units. Reserve a
+dynamic slot before starting a thread and undo a failed start. Loom
+races two starts at the limit. Kani checks sequential counter transitions.
+Bumping the device number uses an independent wrapping atomic increment.
+
+`IoGetStackLimits` first checks the thread stack. On the DPC path,
+`CurrentCpu` reads the active flag and checks the bounds on the same CPU
+under the saved interrupt mask. Only copied limits cross that scope.
+
+### Dispatcher waits and stack storage
+
+Use `wait_event`, `with_permit` and `with_mutant` only for indefinite,
+non-alertable KernelMode waits on stable resident objects. The resume
+token is fresh. A private guard returns the semaphore permit or releases
+one acquisition on the same thread. Mutant abandonment transfers ownership
+and requires a recovery decision. Alertable waits, timeouts, ownership
+transfer and atomic signal-and-wait need separate protocols.
+
+`with_reports` pins a notification event before initialization. Each
+special APC gets one report on the shared request. The issuer holds a
+count until submission ends so inline completions cannot signal early.
+The issuer either observes the last decrement or joins through the event
+before returning, including early returns. The last remote owner signals
+after all request accesses. This depends on KE completing its event accesses
+before the wait returns. Never swap the issuer stack, leak a report or
+make its completion depend on the blocked issuer. The host test forces
+a remote completion after wait entry.
+
+### Page entries and private paging MDLs
+
+`PteWord` decodes a copied native entry with architecture-specific dirty
+and write bits. Publication uses a native-width atomic operation. Kani
+checks the old word and final contents on exchange and both outcomes of
+compare-exchange. MM still owns valid transitions, exclusive access against
+non-atomic writers, PFN references, barriers and TLB maintenance.
+
+`page_io` pins its completion event and status block. Only pending I/O
+can retain them and must publish terminal status before signaling. The
+caller retains the locked pages. Only a fresh private paging MDL may
+transfer its temporary system mapping to this scope. Read the flags after
+completion, synchronize executable reads on ARM64, then unmap once even on
+I/O failure. Borrowed mappings, partial MDLs and pool MDLs are excluded.
+Host models vary submission, completion, mapping and cache maintenance.
+They cannot verify a driver or a hardware cache.
+
+### UART registers and caller buffers
+
+The Cport NS16550 bank bounds eight byte registers. Read and write enums
+select valid offsets. Use integer port numbers on x86 and volatile accesses
+on ARM64. The caller supplies the bus, permission, mapping, device ordering
+and serialization, including the divisor latch protocol. Host tests use
+ordinary storage for volatile accesses and check port bounds without
+executing privileged instructions.
+
+`capture_bytes` returns initialized arrays only after a protected transfer.
+`return_bytes` preflights before consuming an ID and protects the store
+itself. A fault can still leave a partially written output or a consumed ID.
+Use the real previous mode, process context and ABI alignment. Keep the
+array small and validate any higher-level representation separately.
+Host tests inject faults at byte boundaries. A copy gives no guarantee of
+an atomic snapshot of changing user memory.
+
+For these pilots the measured production unsafe surface rose by nine
+sites relative to cf0fc212a25. The native bindings gained sixteen, Cport
+and I/O lost three each and Ex lost one. Eleven further sites are host
+models. The baseline also retires three unused Ex allowances. Review
+ownership, synchronization and the remaining caller obligations directly.
 
 ### Proof boundary
 

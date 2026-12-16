@@ -227,19 +227,10 @@ pub unsafe fn wait_for<L: Waitable, R>(
     timeout: *mut i64,
     k: impl for<'new> FnOnce(RunToken<'new, L>, i32) -> R,
 ) -> R {
-    extern "system" {
-        fn KeWaitForSingleObject(
-            Object: crate::base::PVOID,
-            WaitReason: u32,
-            WaitMode: i8,
-            Alertable: u8,
-            Timeout: *mut i64,
-        ) -> i32;
-    }
     // Consume the caller's token: the CPU is being given back to the
     // scheduler; everything branded by `tok` dies here.
     drop(tok);
-    let status = KeWaitForSingleObject(object, wait_reason, wait_mode, alertable, timeout);
+    let status = crate::ddk::KeWaitForSingleObject(object, wait_reason as _, wait_mode, alertable, timeout.cast());
     // SAFETY: back in the same thread context at the same typestate level
     // (KeWaitForSingleObject restores the entry IRQL); the fresh brand is
     // callee-bound via the for<'new> closure bound.

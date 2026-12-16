@@ -37,7 +37,6 @@ use ntkrnl_sys::ddk::{
     KeInitializeEvent,
     KeSetEvent,
     KeInitializeMutex,
-    KeReleaseMutex,
     KeWaitForSingleObject,
     KeSetPriorityThread,
     PsGetCurrentThread,
@@ -561,7 +560,7 @@ unsafe extern "system" fn IopPassiveWorker(Context: PVOID) {
     // An ETHREAD begins with its KTHREAD (Tcb); KeGetCurrentThread is inline-only on amd64.
     KeSetPriorityThread(PsGetCurrentThread().cast(), PASSIVE_INTERRUPT_PRIORITY as _);
     loop {
-        KeWaitForSingleObject((&raw mut (*p).wake).cast(), 0, 0, 0, core::ptr::null_mut());
+        with_token::<PassiveLevel, _>(|token| token.wait_event(&raw mut (*p).wake, |_| ()));
         if (*p).stop.load(Ordering::Acquire) {
             break;
         }
@@ -576,17 +575,20 @@ unsafe extern "system" fn IopPassiveWorker(Context: PVOID) {
                     continue;
                 }
                 again = true;
-                KeWaitForSingleObject(&mut (*p).lock as *mut KMUTEX as PVOID, 0, 0, 0, core::ptr::null_mut());
-                match ((*t).routine, (*t).line_routine) {
-                    (Some(routine), _) => {
-                        routine((*t).interrupt, (*t).context, (*t).message_id);
-                    }
-                    (None, Some(routine)) => {
-                        routine((*t).interrupt, (*t).context);
-                    }
-                    (None, None) => {}
-                }
-                KeReleaseMutex(&mut (*p).lock, 0);
+                with_token::<PassiveLevel, _>(|token| {
+                    // The connection owns this KMUTEX until the worker is joined.
+                    token.with_mutant(&raw mut (*p).lock, |_, _| {
+                        match ((*t).routine, (*t).line_routine) {
+                            (Some(routine), _) => {
+                                routine((*t).interrupt, (*t).context, (*t).message_id);
+                            }
+                            (None, Some(routine)) => {
+                                routine((*t).interrupt, (*t).context);
+                            }
+                            (None, None) => {}
+                        }
+                    })
+                });
                 if let Some((vector, irql, mode)) = (*p).line {
                     HalEnableSystemInterrupt(vector, irql, mode);
                 }
@@ -609,12 +611,15 @@ pub unsafe extern "system" fn IopSynchronizePassiveInterrupt(
     let Some(p) = passive_of(Interrupt) else {
         return NOT_PASSIVE;
     };
-    KeWaitForSingleObject(&mut (*p).lock as *mut KMUTEX as PVOID, 0, 0, 0, core::ptr::null_mut());
-    let result = match Routine {
-        Some(routine) => routine(Context),
-        None => 0,
-    };
-    KeReleaseMutex(&mut (*p).lock, 0);
+    let result = with_token::<PassiveLevel, _>(|token| {
+        // The connection owns this KMUTEX until the worker is joined.
+        token.with_mutant(&raw mut (*p).lock, |_, _| {
+            match Routine {
+                Some(routine) => routine(Context),
+                None => 0,
+            }
+        })
+    });
     result as ULONG
 }
 

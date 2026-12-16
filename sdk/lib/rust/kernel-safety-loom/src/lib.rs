@@ -189,3 +189,29 @@ fn two_allocators_cannot_overbook() {
         assert_eq!(Log::total().load(Ordering::Relaxed), 0);
     });
 }
+
+#[path = "../../kernel-safety/src/workers.rs"]
+mod workers;
+
+#[test]
+fn last_dynamic_worker_slot() {
+    use atomic::{AtomicI32, AtomicU32};
+    use workers::WorkerCounts;
+    loom::model(|| {
+        let fields = Arc::new((AtomicU32::new(6), AtomicI32::new(15), AtomicU32::new(0)));
+        let other = fields.clone();
+        let worker = thread::spawn(move || {
+            WorkerCounts::new(&other.0, &other.1, &other.2).start_dynamic(|| true)
+        });
+        let queue = WorkerCounts::new(&fields.0, &fields.1, &fields.2);
+        let accepted = queue.start_dynamic(|| true);
+        assert_ne!(worker.join().unwrap(), accepted);
+        assert!(!queue.room() && queue.user_wait() && queue.may_grow());
+        assert!(queue.enter());
+        queue.record_item();
+        assert!(queue.retire_dynamic());
+        assert_eq!(fields.0.load(Ordering::SeqCst), 6);
+        assert_eq!(fields.1.load(Ordering::SeqCst), 15);
+        assert_eq!(queue.processed(), 1);
+    });
+}

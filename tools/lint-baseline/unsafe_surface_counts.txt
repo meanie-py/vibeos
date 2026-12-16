@@ -93,7 +93,7 @@ console-rust 50
 control-rust 32
 conutils-h 3
 conutils-rust 42
-cport-rust 17
+cport-rust 14
 crc32 1
 credui-rust 36
 crt-dllmain-rust 1
@@ -184,7 +184,7 @@ eventlog-rust 313
 eventvwr-rust 92
 evr-rust 1175
 evtlib-rust 20
-ex-rust 655
+ex-rust 651
 expand-rust 11
 explorer-rust 782
 explorer-sys 24
@@ -255,7 +255,7 @@ inseng-rust 485
 installfreeldr-rust 7
 interlck 7
 intl-rust 888
-iomgr-rust 530
+iomgr-rust 527
 ipconfig-rust 268
 iphlpapi-rust 553
 itss-rust 717
@@ -277,7 +277,7 @@ kdgdb-rust 80
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 53
+kernel-safety 64
 kernel-safety-loom 4
 kernel32-rust 1675
 kernel32-shared-rust 6
@@ -405,7 +405,7 @@ nt-rust 3
 ntdll-rust 329
 ntdll-sys 2645
 ntdsapi-rust 10
-ntkrnl-sys 26548
+ntkrnl-sys 26564
 ntlanman-rust 17
 ntmarta-rust 35
 ntobjshex-rust 6765
