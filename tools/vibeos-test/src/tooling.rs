@@ -158,6 +158,8 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "--harness","models::local_sample",
                 "--harness","models::pte_publication",
                 "--harness","models::worker_accounting",
+                "--harness","models::irp_frame_bounds",
+                "--harness","models::intrusive_membership",
                 "--harness","models::capture_balance_and_contents"]}));
         }
         // The wall-clock budget helper every waiting test goes through

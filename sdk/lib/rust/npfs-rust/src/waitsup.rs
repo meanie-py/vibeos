@@ -1,34 +1,22 @@
 //! waitsup.rs — waitsup.c: Pipes Waiting Support (the FSCTL_PIPE_WAIT wait queue).
 //!
-//! NpAddWaiter parks a wait IRP with a KTIMER+KDPC; NpTimerDispatch is the KDEFERRED_ROUTINE
-//! that fires on timeout; NpCancelWaitQueueIrp is the DRIVER_CANCEL; NpCancelWaiter walks the
-//! list satisfying matching waits. Faithful translation of the ReactOS C source.
-#![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
+//! WaitLock protects membership and the IRP backpointer. The cancel slot
+//! decides who completes. Only successful timer cancellation can transfer
+//! the packet out of the DPC path.
+#![allow(non_snake_case, non_camel_case_types)]
 
-use kernel_safety::{Callback, TaggedPool};
-use ntkrnl_sys::token::{with_token, Dispatch};
-use core::ptr::{addr_of, addr_of_mut, null_mut};
-
-use ntkrnl_sys::base::{NT_SUCCESS, InitializeListHead, InsertHeadList, InsertTailList, RemoveEntryList, RemoveHeadList, RemoveTailList, IsListEmpty};
-use ntkrnl_sys::ddk::*;
 use crate::glue::*;
-use crate::globals::*;
 use crate::types::*;
-use crate::helpers::*;
-use crate::CONTAINING_RECORD;
-
-// Explicit imports to disambiguate the globs ---------------------------------
-use ntkrnl_sys::ke::{KeAcquireSpinLock, KeReleaseSpinLock, KeBugCheckEx};
-use ntkrnl_sys::inline::ke::KeInitializeSpinLock;
-use ntkrnl_sys::inline::tier1::{IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSetCancelRoutine};
-use ntkrnl_sys::inline::common::RtlInitEmptyUnicodeString;
-use ntkrnl_sys::ex::{ExAllocatePoolWithTag, ExFreePoolWithTag};
-use ntkrnl_sys::ob::{ObReferenceObject, ObDereferenceObject};
-use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 use core::mem::transmute;
+use core::ptr::{addr_of, addr_of_mut, null_mut};
+use kernel_safety::{Callback, Retired, TaggedPool};
+use ntkrnl_sys::ddk::*;
+use ntkrnl_sys::ex::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use ntkrnl_sys::inline::common::RtlInitEmptyUnicodeString;
+use ntkrnl_sys::inline::tier1::IoGetCurrentIrpStackLocation;
+use ntkrnl_sys::ob::{ObDereferenceObject, ObReferenceObject};
+use ntkrnl_sys::token::{with_token, AtMostDispatch, Dispatch};
 
-// NpTimerDispatch is a KDEFERRED_ROUTINE (NTAPI); transmute the fn item to the bindgen slot
-// type for KeInitializeDpc (contract §9).
 type DpcFn = unsafe extern "system" fn(PKDPC, PVOID, PVOID, PVOID);
 // NpCancelWaitQueueIrp is a DRIVER_CANCEL (NTAPI); transmute to PDRIVER_CANCEL for
 // IoSetCancelRoutine.
@@ -49,7 +37,9 @@ unsafe impl Send for WaitFile {}
 impl Drop for WaitFile {
     fn drop(&mut self) {
         // SAFETY: NpAddWaiter takes this count before constructing WaitFile.
-        unsafe { ObDereferenceObject(self.0.cast()); }
+        unsafe {
+            ObDereferenceObject(self.0.cast());
+        }
     }
 }
 
@@ -60,87 +50,57 @@ unsafe extern "system" fn allocate_wait(kind: u32, bytes: usize, tag: u32) -> PV
     ExAllocatePoolWithQuotaTag(kind as _, bytes as _, tag)
 }
 
-// Hold WaitLock throughout. A losing canceller detaches the IRP while
-// the DPC is still excluded. Only a winner can take the entry home.
-unsafe fn cancel_timer(entry: PNP_WAIT_QUEUE_ENTRY) -> Option<Waiter> {
-    let owner = Waiter::cancel(entry, |p| KeCancelTimer(&raw mut (*p).Timer) != 0);
-    if owner.is_none() {
-        (*entry).Irp = null_mut();
+// SAFETY: the native entry reserves Irp for the queue. Only the
+// queue reads or changes the backpointer while the entry is live.
+unsafe impl ntkrnl_sys::irp::CancelContext for NP_WAIT_QUEUE_ENTRY {
+    unsafe fn request_slot(entry: *mut Self) -> *mut PIRP {
+        &raw mut (*entry).Irp
     }
-    owner
 }
 
-/// &Irp->Tail.Overlay.DriverContext[i] (bindgen anon-union path).
-#[inline(always)]
-unsafe fn irp_driver_context(Irp: PIRP, i: usize) -> *mut PVOID {
-    addr_of_mut!((*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext[i])
+// Both attachment slots are already clear. A losing canceller leaves
+// only the packet to the DPC, with no access to the detached IRP.
+unsafe fn cancel_timer(entry: PNP_WAIT_QUEUE_ENTRY) -> Option<Waiter> {
+    Waiter::cancel(entry, |p| KeCancelTimer(&raw mut (*p).Timer) != 0)
 }
 
-pub unsafe extern "system" fn NpCancelWaitQueueIrp(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-) {
-    let mut OldIrql: KIRQL = 0;
-    let mut WaitEntry: PNP_WAIT_QUEUE_ENTRY;
-    let WaitQueue: PNP_WAIT_QUEUE;
+// The timer has been removed. Its DPC cannot run and the queue pointer
+// in the terminal packet is now available as an intrusive stack link.
+unsafe fn retired_link(entry: PNP_WAIT_QUEUE_ENTRY) -> *mut PNP_WAIT_QUEUE_ENTRY {
+    (&raw mut (*entry).WaitQueue).cast()
+}
 
-    IoReleaseCancelSpinLock((*Irp).CancelIrql);
-
-    WaitQueue = *irp_driver_context(Irp, 0) as PNP_WAIT_QUEUE;
-
-    KeAcquireSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, addr_of_mut!(OldIrql));
-
-    WaitEntry = *irp_driver_context(Irp, 1) as PNP_WAIT_QUEUE_ENTRY;
-    let owner = if !WaitEntry.is_null() {
-        RemoveEntryList(irp_list_entry(Irp));
-        *irp_driver_context(Irp, 1) = null_mut();
-        cancel_timer(WaitEntry)
-    } else {
-        None
-    };
-
-    KeReleaseSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, OldIrql);
+pub unsafe extern "system" fn NpCancelWaitQueueIrp(_DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
+    let (completion, owner) = NP_WAIT_QUEUE::cancelled(Irp, |entry| cancel_timer(entry));
     drop(owner);
-
-    (*Irp).IoStatus.Information = 0 as _;
-    (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
-    IoCompleteRequest(Irp, IO_NAMED_PIPE_INCREMENT);
+    completion.complete(STATUS_CANCELLED, IO_NAMED_PIPE_INCREMENT);
 }
 
 pub unsafe extern "system" fn NpTimerDispatch(
-    Dpc: PKDPC,
+    _Dpc: PKDPC,
     Context: PVOID,
-    Argument1: PVOID,
-    Argument2: PVOID,
+    _Argument1: PVOID,
+    _Argument2: PVOID,
 ) {
     let entry = Context as PNP_WAIT_QUEUE_ENTRY;
-    // Ke has expired a private, nonperiodic timer. Cancellation can
-    // detach the IRP but can no longer acquire ownership of the entry.
+    // Expiry owns the private packet. A cancellation loser can only
+    // detach its IRP under the same queue lock.
     let queue = (*entry).WaitQueue;
-    let (owner, irp) = with_token::<Dispatch, _>(|mut token| {
-        token.with_spin_lock((&raw mut (*queue).WaitLock).cast(), || {
+    let (owner, completion) = with_token::<Dispatch, _>(|mut token| {
+        NP_WAIT_QUEUE::with(queue, &mut token, |locked| {
             let owner = Waiter::reclaim(entry);
-            let mut irp = (*entry).Irp;
-            if !irp.is_null() {
-                RemoveEntryList(irp_list_entry(irp));
-                *irp_driver_context(irp, 1) = null_mut();
-                if IoSetCancelRoutine(irp, None).is_none() {
-                    irp = null_mut();
-                }
-            }
-            (owner, irp)
+            let completion = locked.expire(entry);
+            (owner, completion)
         })
     });
-    if !irp.is_null() {
-        (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_IO_TIMEOUT;
-        IoCompleteRequest(irp, IO_NAMED_PIPE_INCREMENT);
+    if let Some(right) = completion {
+        right.complete(STATUS_IO_TIMEOUT, IO_NAMED_PIPE_INCREMENT);
     }
     drop(owner);
 }
 
 pub unsafe extern "system" fn NpInitializeWaitQueue(WaitQueue: PNP_WAIT_QUEUE) {
-    InitializeListHead(addr_of_mut!((*WaitQueue).WaitList));
-    KeInitializeSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _);
+    NP_WAIT_QUEUE::initialize(WaitQueue);
 }
 
 unsafe fn NpEqualUnicodeString(
@@ -168,23 +128,9 @@ pub unsafe extern "system" fn NpCancelWaiter(
     List: *mut LIST_ENTRY,
 ) -> NTSTATUS {
     let mut PipePathUpper: UNICODE_STRING = core::mem::zeroed();
-    let mut OldIrql: KIRQL = 0;
     let Buffer: *mut u16;
-    let mut NextEntry: *mut LIST_ENTRY;
-    let mut WaitEntry: PNP_WAIT_QUEUE_ENTRY;
-    let mut Linkage: PNP_WAIT_QUEUE_ENTRY;
-    let mut WaitIrp: PIRP;
-    let mut WaitBuffer: PFILE_PIPE_WAIT_FOR_BUFFER;
-    let mut WaitName: UNICODE_STRING = core::mem::zeroed();
-    let mut PipeName: UNICODE_STRING = core::mem::zeroed();
-
-    Linkage = null_mut();
-
-    Buffer = ExAllocatePoolWithTag(
-        NonPagedPool,
-        (*PipePath).Length as _,
-        NPFS_WAIT_BLOCK_TAG,
-    ) as *mut u16;
+    Buffer = ExAllocatePoolWithTag(NonPagedPool, (*PipePath).Length as _, NPFS_WAIT_BLOCK_TAG)
+        as *mut u16;
     if Buffer.is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -192,65 +138,51 @@ pub unsafe extern "system" fn NpCancelWaiter(
     RtlInitEmptyUnicodeString(addr_of_mut!(PipePathUpper), Buffer, (*PipePath).Length);
     RtlUpcaseUnicodeString(addr_of_mut!(PipePathUpper), PipePath as *const _, FALSE);
 
-    KeAcquireSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, addr_of_mut!(OldIrql));
-
-    NextEntry = (*WaitQueue).WaitList.Flink;
-    while NextEntry != addr_of_mut!((*WaitQueue).WaitList) {
-        WaitIrp = irp_from_list_entry(NextEntry);
-        NextEntry = (*NextEntry).Flink;
-        WaitEntry = *irp_driver_context(WaitIrp, 1) as PNP_WAIT_QUEUE_ENTRY;
-
-        if (*WaitEntry).AliasName.Length != 0 {
-            // ASSERT(FALSE);
-            /* We have an alias. Use that for comparison */
-            WaitName = (*WaitEntry).AliasName;
-            PipeName = PipePathUpper;
-        } else {
-            /* Use the name from the wait buffer to compare */
-            WaitBuffer = (*WaitIrp).AssociatedIrp.SystemBuffer as PFILE_PIPE_WAIT_FOR_BUFFER;
-            WaitName.Buffer = (*WaitBuffer).Name.as_mut_ptr();
-            WaitName.Length = (*WaitBuffer).NameLength as USHORT;
-            WaitName.MaximumLength = WaitName.Length;
-
-            /* WaitName doesn't have a leading backslash,
-             * so skip the one in PipePathUpper for the comparison */
-            PipeName.Buffer = PipePathUpper.Buffer.add(1);
-            PipeName.Length = PipePathUpper.Length - core::mem::size_of::<u16>() as USHORT;
-            PipeName.MaximumLength = PipeName.Length;
-        }
-
-        /* Can't use RtlEqualUnicodeString with a spinlock held */
-        if NpEqualUnicodeString(addr_of!(WaitName), addr_of!(PipeName)) != FALSE {
-            /* Found a matching wait. Cancel it */
-            RemoveEntryList(irp_list_entry(WaitIrp));
-            *irp_driver_context(WaitIrp, 1) = null_mut();
-            if let Some(owner) = cancel_timer(WaitEntry) {
-                // Transfer to the private deferred-free list. This single
-                // consumer drains it outside the spin lock.
-                owner.publish(|p| {
-                    (*p).WaitQueue = Linkage.cast();
-                    Linkage = p;
-                });
-            }
-
-            if IoSetCancelRoutine(WaitIrp, None).is_some() {
-                (*WaitIrp).IoStatus.Information = 0 as _;
-                (*WaitIrp).IoStatus.__bindgen_anon_1.Status = Status;
-                InsertTailList(List, irp_list_entry(WaitIrp));
-            }
-        }
-    }
-
-    KeReleaseSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, OldIrql);
-
+    // The stack outlives the spin scope. No release or pool free in the
+    // scan, even if several matching timers were cancelled successfully.
+    let mut retired = Retired::<NP_WAIT_QUEUE_ENTRY, WaitFile>::new(retired_link);
+    with_token::<AtMostDispatch, _>(|mut token| {
+        NP_WAIT_QUEUE::with(WaitQueue, &mut token, |locked| {
+            locked.extract_if(
+                |entry, buffer| {
+                    if (*entry).AliasName.Length != 0 {
+                        return NpEqualUnicodeString(
+                            &raw const (*entry).AliasName,
+                            &raw const PipePathUpper,
+                        ) != FALSE;
+                    }
+                    // NpWaitForNamedPipe checked the buffered request length.
+                    // The flexible array has no leading path separator.
+                    let wait = buffer as PFILE_PIPE_WAIT_FOR_BUFFER;
+                    let len = (*wait).NameLength as USHORT;
+                    let name = UNICODE_STRING {
+                        Buffer: (&raw mut (*wait).Name).cast(),
+                        Length: len,
+                        MaximumLength: len,
+                    };
+                    let Some(length) = PipePathUpper.Length.checked_sub(2) else {
+                        return false;
+                    };
+                    let pipe = UNICODE_STRING {
+                        Buffer: PipePathUpper.Buffer.add(1),
+                        Length: length,
+                        MaximumLength: length,
+                    };
+                    NpEqualUnicodeString(&name, &pipe) != FALSE
+                },
+                |entry, completion| {
+                    if let Some(owner) = cancel_timer(entry) {
+                        retired.push(owner);
+                    }
+                    if let Some(right) = completion {
+                        right.defer(List, Status);
+                    }
+                },
+            );
+        });
+    });
     ExFreePoolWithTag(Buffer as PVOID, NPFS_WAIT_BLOCK_TAG);
-
-    while !Linkage.is_null() {
-        WaitEntry = Linkage;
-        Linkage = (*Linkage).WaitQueue as PNP_WAIT_QUEUE_ENTRY;
-        drop(Waiter::reclaim(WaitEntry));
-    }
-
+    drop(retired);
     STATUS_SUCCESS
 }
 
@@ -261,11 +193,9 @@ pub unsafe extern "system" fn NpAddWaiter(
     AliasName: *mut UNICODE_STRING,
 ) -> NTSTATUS {
     let IoStack: PIO_STACK_LOCATION;
-    let mut OldIrql: KIRQL = 0;
-    let mut Status: NTSTATUS;
-    let mut WaitEntry: PNP_WAIT_QUEUE_ENTRY;
+    let WaitEntry: PNP_WAIT_QUEUE_ENTRY;
     let WaitBuffer: PFILE_PIPE_WAIT_FOR_BUFFER;
-    let mut DueTime: LARGE_INTEGER;
+    let DueTime: LARGE_INTEGER;
     let mut i: ULONG;
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
@@ -298,7 +228,6 @@ pub unsafe extern "system" fn NpAddWaiter(
     }
 
     (*WaitEntry).WaitQueue = WaitQueue;
-    (*WaitEntry).Irp = Irp;
 
     WaitBuffer = (*Irp).AssociatedIrp.SystemBuffer as PFILE_PIPE_WAIT_FOR_BUFFER;
     if (*WaitBuffer).TimeoutSpecified != FALSE {
@@ -310,41 +239,35 @@ pub unsafe extern "system" fn NpAddWaiter(
     i = 0;
     // (*WaitBuffer).Name is a [WCHAR; 1] flexible-array member; the real buffer extends past
     // it in the allocation. Use raw pointer arithmetic to avoid a Rust bounds-check panic.
-    let NamePtr = (*WaitBuffer).Name.as_mut_ptr();
+    let NamePtr = (&raw mut (*WaitBuffer).Name).cast::<u16>();
     while i < (*WaitBuffer).NameLength / core::mem::size_of::<u16>() as ULONG {
         let p = NamePtr.add(i as usize);
         *p = RtlUpcaseUnicodeChar(*p);
         i += 1;
     }
 
-    *irp_driver_context(Irp, 0) = WaitQueue as PVOID;
-    *irp_driver_context(Irp, 1) = WaitEntry as PVOID;
-
-    KeAcquireSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, addr_of_mut!(OldIrql));
-
-    IoSetCancelRoutine(Irp, transmute::<CancelFn, PDRIVER_CANCEL>(NpCancelWaitQueueIrp));
-
-    if (*Irp).Cancel != FALSE && IoSetCancelRoutine(Irp, None).is_some() {
-        Status = STATUS_CANCELLED;
-    } else {
-        InsertTailList(addr_of_mut!((*WaitQueue).WaitList), irp_list_entry(Irp));
-
-        IoMarkIrpPending(Irp);
-        Status = STATUS_PENDING;
-
-        (*WaitEntry).FileObject = file;
-        owner.publish(|p| {
-            KeSetTimer(&raw mut (*p).Timer, DueTime, &raw mut (*p).Dpc);
-        });
-        KeReleaseSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, OldIrql);
-        return Status;
+    (*WaitEntry).FileObject = file;
+    let cancel = transmute::<CancelFn, PDRIVER_CANCEL>(NpCancelWaitQueueIrp);
+    // Keep the owner outside the lock on refusal. On success the callback
+    // owns the packet before the lock can admit cancellation or expiry.
+    let result = with_token::<AtMostDispatch, _>(|mut token| {
+        NP_WAIT_QUEUE::with(WaitQueue, &mut token, |locked| {
+            if let Err(status) = locked.enqueue(Irp, WaitEntry, cancel) {
+                return Err((status, owner));
+            }
+            owner.publish(|p| {
+                KeSetTimer(&raw mut (*p).Timer, DueTime, &raw mut (*p).Dpc);
+            });
+            Ok(())
+        })
+    });
+    match result {
+        Ok(()) => STATUS_PENDING,
+        Err((status, owner)) => {
+            drop(owner);
+            status
+        }
     }
-
-    // Cancelled before publication. Neither callback may use this entry.
-    *irp_driver_context(Irp, 1) = null_mut();
-    KeReleaseSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, OldIrql);
-    drop(owner);
-    Status
 }
 
 /* EOF */

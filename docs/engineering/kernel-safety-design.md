@@ -437,6 +437,116 @@ and I/O lost three each and Ex lost one. Eleven further sites are host
 models. The baseline also retires three unused Ex allowances. Review
 ownership, synchronization and the remaining caller obligations directly.
 
+### Intrusive membership and IRP ownership
+
+A stable address solves only one problem for a LIST_ENTRY. It does not tell
+us which list owns the link, whether a cancellation callback has claimed a
+request, or when the containing record can be freed. Checking reciprocal
+links would itself dereference pointers whose lifetime needs proof. Start
+with a queue where every mutation, including cancellation, can use the
+same lock. The named-pipe wait queue meets that requirement. The page
+frame database, arbitrary foreign lists and lock-free SLISTs need their
+own reclamation protocols.
+
+#### Membership
+
+The native head and every enclosing record have fixed, resident storage
+before insertion. The unsafe boundary supplies that storage and the lock.
+A record can contain several links. Each role gets its own type. Never
+mix a waiting link with a deferred completion link, even where NT reuses
+the same field for both phases.
+
+* `List::with_exclusive` scopes the head to an exclusive borrow. The
+  caller holds a private lock or has exclusive ownership of a local list.
+  The sentinel never becomes a payload. No public iterator lends out
+  references to the enclosing record.
+* Insertion consumes a non-copy `Detached<Role>`. Selection sees a
+  temporary `Linked` view. Extraction saves the successor, repairs both
+  neighboring links and self-links the removed entry before handing it
+  back. A consumer may immediately free or relink the record. No callback
+  may mutate the rest of the list while the scan owns it.
+* Arbitrary pointer removal is unsafe. Only the queue adapter uses the
+  constant-time removal path. Its membership proof is the live pairing
+  of the queue and context slots under the private lock. Cancellation
+  and expiry do not search all waiters at DISPATCH_LEVEL.
+* A terminal callback that must be destroyed outside the lock goes onto
+  a private singly linked `Retired` stack. Push consumes the packet. Pop
+  reads the next pointer before destruction. Only a successful one-shot
+  timer cancellation makes the old queue pointer available for this use.
+  Neither a shared lock-free stack nor concurrent reclamation is assumed.
+
+#### Named-pipe wait ownership
+
+`CancelQueue<C>` keeps the native head and spin lock together. The driver
+supplies a projection of the IRP slot in the resident timer packet. The
+queue owns this backpointer and DriverContext slots 0 and 1 until detach.
+The two opposite attachment pointers are cleared while both are live.
+Slot 0 stays readable by an already-claimed cancel routine through entry.
+
+| Transition | Who owns completion | What happens to the packet |
+|---|---|---|
+| Already cancelled at submission | Dispatch caller, with no pending mark | Drop after unlock |
+| Published | Undecided until cancel-slot exchange | Private timer armed before unlocking |
+| Cancel routine wins first | Cancel routine, after releasing both locks | Successful timer removal returns ownership, otherwise expiry retains it |
+| Match unlinks first | Only a successful cancel-slot exchange permits deferred completion | Cancel the timer or leave a detached packet to the DPC |
+| Expiry unlinks first | Only a successful exchange permits timeout completion | DPC drops after unlocking |
+| Cancel claimed before match or expiry unlinks | Cancel routine finds the attachment already clear and still completes | The path that detached the packet handles its cleanup |
+
+Submission takes the private lock then the system cancel lock for the
+Cancel flag and installation. A cancel routine releases the system lock
+**before** acquiring the private lock. No timer call runs under the system
+lock. No completion, file dereference or pool free runs under the private
+lock. A `Completion` can be consumed once, either directly or by transfer
+to the private FIFO. `complete_deferred` unlinks before invoking the I/O
+manager and preserves the prepared status and byte count. IRQL, absence
+of conflicting locks, queue lifetime through the final callback and legal
+driver status remain caller obligations. Dropping a right without consuming
+it would lose completion, so callers must handle every successful claim.
+
+#### Leaf dispatch
+
+The Null driver uses `irp::dispatch` for synchronous requests. It checks
+the one-based current index against StackCount, the extent of the
+contiguous frame array against Size, and the stored frame address against
+the computed slot. The I/O manager must still supply a live completable
+packet of the stated size. These checks cannot repair corrupt kernel state.
+Only the selected union arm is read. The driver can accept a write's length
+or fill a sufficiently large buffered query. Short or unsupported standard
+information requests return zero bytes. Success initializes padding too.
+A branded result cannot escape to a different dispatch. The adapter
+completes once and returns the saved status without rereading the IRP.
+
+Forwarding to another device, stack copying and skipping, completion
+routine unwind, partial transfers, direct I/O and METHOD_NEITHER are
+separate contracts. Do not apply this leaf interface to those operations.
+Keep fast I/O on its independent ABI.
+
+#### Evidence and limits
+
+Real-build misuse cases reject double insertion, mismatched roles,
+escaping views, mutation during selection, forged byte counts and reuse
+of a completion right. Host tests cover immediate free, deferred drain,
+pre-cancelled requests, a delayed cancel callback, query bounds and
+status publication under both Miri models. Kani checks the frame formula
+with arbitrary counts, indices and sizes on the host layout and both
+directions of a three-node list for every removal mask. Loom runs the
+production queue after successful submission with a modeled spin lock,
+atomic cancel slot and timer expiry. It checks one completion, one timer
+retirement and an empty queue after joining. It does not model interrupt
+priorities, the native spin machinery or the driver's lifetime at unload.
+
+The optional `irpcheck` guest payload opens NUL, checks its read, write
+and standard-information results, holds a pipe busy, observes a timeout,
+cancels one of four waiters and satisfies the others. Its event signals
+thread entry. Only the cancelled request is required to have actually
+pended. The host models cover the exact ordering cases.
+
+```bash
+tools/payloads/irpcheck/build.sh amd64
+VIBEOS_PAYLOAD=irpcheck ./vibeos-cli build --arch amd64
+./vibeos-cli smoke --arch amd64 --payload irpcheck
+```
+
 ### Proof boundary
 
 The stable host tests run the resource models on every tooling check.
@@ -564,9 +674,16 @@ for six unsafe entry points and one critical-region block. The
 `kernel-safety` increase from 34 to 38 is confined to host models.
 The Executive, I/O Manager and Object Manager baselines stay unchanged.
 
-Keep other subsystems separate. Before considering a list abstraction,
-coordinate with the SMP memory-corruption investigation and establish lock,
-membership and reclamation rules. IRP views need completion and cancellation
-lifetimes. Keep lock conversions, owner transfer, split acquire/release
-across calls and at-DPC-only variants separate from these scoped pilots.
-Each needs its own protocol and misuse tests before mechanical expansion.
+The intrusive and driver pilots add 24 native adapter sites, three
+private retirement-stack sites and one in NPFS. Null loses two. Host
+models add 17 in kernel-safety and five in kernel-safety-loom. This is
+a net increase of 26 production sites relative to 57c23fda0bb. Review
+the unsafe trait and its implementations separately. The safety gains
+are specific to the ownership transfers and scope restrictions above.
+
+Keep the SMP memory-corruption investigation separate. Before applying
+these list operations elsewhere, establish the complete lock, membership
+and reclamation protocol. Keep lock conversions, owner transfer, split
+acquire/release across calls and at-DPC-only variants separate from these
+scoped pilots. Each needs its own protocol and misuse tests before
+mechanical expansion.

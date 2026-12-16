@@ -10,7 +10,6 @@ use ntkrnl_sys::ddk::{
     ExAcquireResourceExclusiveLite, ExAcquireResourceSharedLite, ExReleaseResourceLite,
     LIST_ENTRY, PIRP, _IRP,
 };
-use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 
 use crate::glue::{IO_NAMED_PIPE_INCREMENT, TRUE};
 use crate::globals::NpVcb;
@@ -55,11 +54,7 @@ pub unsafe fn NpReleaseVcb() {
 /// Process deferred IRPs outside the VCB lock but still within the critical region.
 #[inline(always)]
 pub unsafe fn NpCompleteDeferredIrps(DeferredList: *mut LIST_ENTRY) {
-    let mut ThisEntry = (*DeferredList).Flink;
-    while ThisEntry != DeferredList {
-        let NextEntry = (*ThisEntry).Flink;
-        let Irp = irp_from_list_entry(ThisEntry);
-        IoCompleteRequest(Irp, IO_NAMED_PIPE_INCREMENT);
-        ThisEntry = NextEntry;
-    }
+    // The caller keeps a private stack head through this drain. Unlink
+    // each IRP before completion can free or repurpose its list entry.
+    ntkrnl_sys::irp::complete_deferred(DeferredList, IO_NAMED_PIPE_INCREMENT);
 }

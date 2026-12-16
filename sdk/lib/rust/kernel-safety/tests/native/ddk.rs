@@ -284,3 +284,30 @@ pub fn MmUnmapLockedPages(address: *mut core::ffi::c_void, mdl: PMDL) {
     assert!(address == mdl.cast());
     assert!(MAPPING.fetch_or(4, Relaxed) & 4 == 0);
 }
+
+pub use super::driver::*;
+static CANCEL_HELD: AtomicBool = AtomicBool::new(false);
+pub unsafe fn IoAcquireCancelSpinLock(saved: *mut u8) {
+    assert!(!CANCEL_HELD.swap(true, Relaxed));
+    // SAFETY: the lock saves the current level in a caller local.
+    unsafe { saved.write(super::ke::KeGetCurrentIrql()) };
+}
+pub fn IoReleaseCancelSpinLock(_: u8) {
+    assert!(CANCEL_HELD.swap(false, Relaxed));
+}
+pub unsafe fn IoSetCancelRoutine(irp: PIRP, new: PDRIVER_CANCEL) -> PDRIVER_CANCEL {
+    if new.is_some() {
+        assert!(CANCEL_HELD.load(Relaxed));
+    }
+    // SAFETY: single-threaded model. Loom supplies a synchronized exchange.
+    unsafe { (&raw mut (*irp).CancelRoutine).replace(new) }
+}
+pub unsafe fn IoCompleteRequest(irp: PIRP, _: i8) {
+    assert!(!CANCEL_HELD.load(Relaxed));
+    assert!(super::ke::KeGetCurrentIrql() <= 2);
+    // SAFETY: record a single completion on a live model packet.
+    unsafe {
+        assert!(!(*irp).completed && (*irp).CancelRoutine.is_none());
+        (*irp).completed = true;
+    }
+}

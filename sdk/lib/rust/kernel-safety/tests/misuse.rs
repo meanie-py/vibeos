@@ -26,6 +26,20 @@ fn public_ownership_and_view_contracts() {
         String::from_utf8_lossy(&lib.stderr)
     );
     for (body, error) in [
+        ("fn twice(l: &mut intrusive::List<'_, ()>, n: intrusive::Detached<()>) { l.push_back(n); l.push_back(n); }", Some("E0382")),
+        ("fn wrong(l: &mut intrusive::List<'_, u8>, n: intrusive::Detached<u16>) { l.push_back(n); }", Some("E0308")),
+        ("fn escape(l: &mut intrusive::List<'_, ()>) { let mut saved = None; l.extract_if(|v| { saved = Some(v); false }, |_| ()); drop(saved); }", Some("E0521")),
+        ("fn mutate(l: &mut intrusive::List<'_, ()>) { l.extract_if(|_| true, |n| l.push_back(n)); }", Some("E0501")),
+        ("fn claim(p: ddk::PLIST_ENTRY) { let _ = intrusive::Detached::<()>::adopt(p); }", Some("E0133")),
+        ("fn send(n: intrusive::Detached<()>) { require_send(n); }", Some("E0277")),
+        ("fn dispatch(p: ddk::PIRP) { let _ = native::irp::dispatch(p, 0, |_| native::irp::Done::success()); }", Some("E0133")),
+        ("fn twice(x: native::irp::Completion) { unsafe { x.complete(0,0); x.complete(0,0); } }", Some("E0382")),
+        ("fn defer(x: native::irp::Completion, h: ddk::PLIST_ENTRY) { unsafe { x.defer(h,0); x.complete(0,0); } }", Some("E0382")),
+        ("fn send(x: native::irp::Completion) { require_send(x); }", Some("E0277")),
+        ("fn twice(w: native::irp::Write<'_>) { let _ = w.accepted(); let _ = w.accepted(); }", Some("E0382")),
+        ("fn escape(p: ddk::PIRP) { let mut saved = None; unsafe { native::irp::dispatch(p,0,|r| { saved = Some(r); native::irp::Done::success() }); } drop(saved); }", Some("E0521")),
+        ("fn bad<'a>(w: native::irp::Write<'a>) -> native::irp::Done<'a> { native::irp::Done(0, 999, std::marker::PhantomData) }", Some("E0603")),
+        ("fn good(w: native::irp::Write<'_>) -> native::irp::Done<'_> { w.accepted() } fn give(l: &mut intrusive::List<'_, ()>, n: intrusive::Detached<()>) { l.push_back(n); }", None),
         ("assert_eq!(unsafe { p.with_units(|s| s[0]) }, Ok(9));", None),
         ("assert_eq!(guard.as_ptr(), object); assert_eq!(name.units(), &[9]);", None),
         ("unsafe { lock.with(&mut token, RunToken::acquire, |v| *v += 1) }; ke::check(0, false, 1);", None),
@@ -110,7 +124,7 @@ fn public_ownership_and_view_contracts() {
         fs::write(dir.join("client.rs"), format!(r#"
             #[path = "{native}"]
             mod native;
-            use native::{{base, ddk, guards, inline, ke, probe, locks::Mode, token::{{self, Passive, RunToken}}}};
+            use native::{{base, constants, ddk, driver_ddk, guards, inline, intrusive, ke, probe, locks::Mode, token::{{self, Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
             fn require_send<T: Send>(_: T) {{}}

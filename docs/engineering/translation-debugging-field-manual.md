@@ -3772,6 +3772,14 @@ for mapped device registers. For small syscall buffers, protect the copy
 itself and decode only a complete private copy. See
 [UART and caller buffers](kernel-safety-design.md#uart-registers-and-caller-buffers).
 
+For a cancellable intrusive IRP queue, prove three things separately.
+Under the queue lock, decide who can unlink and clear both attachment
+pointers. The cancel-slot exchange determines who can complete. Timer
+cancellation determines who can free the packet. A cancel callback must
+release the system cancel lock before taking the private lock. Remove
+each deferred link before completion can reuse the overlay or free the
+IRP. See [IRP ownership](kernel-safety-design.md#intrusive-membership-and-irp-ownership).
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the
