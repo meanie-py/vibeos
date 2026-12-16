@@ -3,10 +3,17 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod ownership;
+mod spin;
 pub use ownership::{CaptureError, CapturedUnicode, ObRef, ObjectReferences, PoolBox, TaggedPool};
+pub use spin::SpinLock;
 
 #[cfg(any(test, kani))]
 mod models;
+#[cfg(any(test, kani))]
+#[path = "../tests/native/mod.rs"]
+mod native;
+#[cfg(any(test, kani))]
+use native::{base, guards, ke};
 
 /// A snapshot of UNICODE_STRING fields. Both lengths are bytes.
 #[derive(Clone, Copy)]

@@ -28,6 +28,15 @@ fn public_ownership_and_view_contracts() {
     for (body, error) in [
         ("assert_eq!(unsafe { p.with_units(|s| s[0]) }, Ok(9));", None),
         ("assert_eq!(guard.as_ptr(), object); assert_eq!(name.units(), &[9]);", None),
+        ("unsafe { lock.with(&mut token, RunToken::acquire, |v| *v += 1) }; ke::check(0, false, 1);", None),
+        ("lock.with(&mut token, RunToken::acquire, |_| ());", Some("E0133")),
+        ("let mut saved = None; unsafe { lock.with(&mut token, RunToken::acquire, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
+        ("unsafe { lock.with(&mut token, RunToken::acquire, |_| drop(token)) };", Some("E0505")),
+        ("unsafe { lock.with(&mut token, RunToken::acquire, |_| { let _ = &mut token; }) };", Some("E0499")),
+        ("require_send(token);", Some("E0277")),
+        ("let mut word = 0; require_send(unsafe { token.acquire(&mut word) });", Some("E0277")),
+        ("fn can_wait<L: native::token::Waitable>() {} can_wait::<native::token::Dispatch>();", Some("E0277")),
+        ("fn shared<T: Sync>() {} shared::<kernel_safety::SpinLock<std::rc::Rc<()>>>();", Some("E0277")),
         ("let _ = objects.adopt(object);", Some("E0133")),
         ("let _ = objects.acquire(object);", Some("E0133")),
         ("let _ = pool.capture(p);", Some("E0133")),
@@ -54,6 +63,9 @@ fn public_ownership_and_view_contracts() {
         ("fn view(s: &[u16]) -> &[u16] { s } let _ = unsafe { p.with_units(view) };", Some("E0308")),
     ] {
         fs::write(dir.join("client.rs"), format!(r#"
+            #[path = "{native}"]
+            mod native;
+            use native::{{base, guards, ke, token::{{Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
             fn require_send<T: Send>(_: T) {{}}
@@ -74,8 +86,11 @@ fn public_ownership_and_view_contracts() {
                 let mut value = 0u8;
                 let object = std::ptr::addr_of_mut!(value);
                 let guard = unsafe {{ objects.acquire(object) }}.unwrap();
+                ke::enter(0);
+                let lock = kernel_safety::SpinLock::new(0u8);
+                let mut token = unsafe {{ native::token::remint_at_ffi_entry::<Passive>() }};
                 {body}
-            }}"#)).unwrap();
+            }}"#, native = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/native/mod.rs"))).unwrap();
         let build = rustc().args(["--extern", "kernel_safety=libkernel_safety.rlib", "client.rs"]).output().unwrap();
         let diagnostic = String::from_utf8_lossy(&build.stderr);
         if let Some(code) = error {

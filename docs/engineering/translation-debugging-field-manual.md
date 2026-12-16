@@ -3720,6 +3720,20 @@ Restore any pointers lent to the caller before releasing their targets.
 The box frees its own allocation. Nested captures and lookup contexts
 still need their matching release operations.
 
+### A spin lock protects a pointer to pageable storage
+
+Check every allocation reachable from the locked data. In
+`ob-rust/src/inherit_list.rs`, the static slots were resident but the
+array read by `allows` came from paged pool. The lock raises IRQL to
+DISPATCH_LEVEL before that read. Keep the array resident or move the
+read outside the lock with a separate lifetime guarantee.
+
+Use `SpinLock::with` with the native `RunToken::acquire` adapter for an
+ordinary private spin lock. Move a removed item out of the callback and
+run potentially blocking cleanup after the original IRQL is restored.
+The [IRQL contract](kernel-safety-design.md#scoped-spin-locks-and-irql)
+also applies to implicit drops in the callback.
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the
