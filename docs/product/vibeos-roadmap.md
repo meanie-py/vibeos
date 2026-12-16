@@ -805,6 +805,11 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
     `20261213-123810-NvoClS` and `20261213-141359-iE418P` (`*`, the latter two with
     the HWND/process-info thunk fixes). vdmprobe only: `20261213-090528-VJ7hFh` (none, ×4),
     `20261213-091448-CgWY07` (MRGN, ×4).
+  - Bisect marker: batch 402 (master `61e3b92c4b2`, Codex kernel-dispatch-memory-io,
+    2026-12-16) rewrote MM section paging I/O (`ntoskrnl-rust/src/mm/section.rs`, a page_io
+    MDL guard) and the PTE inlines (`ntkrnl-sys` `inline/mm.rs`, typed PTE words). Its gate
+    was clean (`20261216-115149-krqdCE`), but the hits above predate it; if the signature
+    changes after 2026-12-16, bisect across it first.
   - Not a cause: wow64-syswow64-exes changes no MM code; appstorm32 on amd64 is a new and
     heavy workload (55 32-bit apps, ~26 min). The fleet's other 0x1E family (i386
     conformance) faults in kmtest_drv.sys.
