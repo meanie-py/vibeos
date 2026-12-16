@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -60,51 +61,39 @@ pub unsafe extern "system" fn IopTimerDispatch(
     let DeferredContext = opaque_ptr(DeferredContext);
     let SystemArgument1 = opaque_ptr(SystemArgument1);
     let SystemArgument2 = opaque_ptr(SystemArgument2);
-    let mut OldIrql: KIRQL = 0;
-    let mut TimerEntry: PLIST_ENTRY;
-    let mut Timer: PIO_TIMER;
-    let mut i: ULONG;
-
-    if IopTimerCount != 0 {
-        KeAcquireSpinLock(
-            core::ptr::addr_of_mut!(IopTimerLock),
-            core::ptr::addr_of_mut!(OldIrql),
-        );
-
-        TimerEntry = IopTimerQueueHead.Flink;
-        i = IopTimerCount;
-
-        while TimerEntry != core::ptr::addr_of_mut!(IopTimerQueueHead) as PLIST_ENTRY && i != 0 {
-            // CONTAINING_RECORD(TimerEntry, IO_TIMER, IoTimerList)
-            Timer = (TimerEntry as usize - core::mem::offset_of!(_IO_TIMER, IoTimerList)) as PIO_TIMER;
-
-            if (*Timer).TimerEnabled != 0 {
-                ((*Timer).TimerRoutine.unwrap())((*Timer).DeviceObject, (*Timer).Context);
-                i -= 1;
+    // Even the empty-queue test must synchronize with start and stop.
+    // The DPC already runs at DISPATCH_LEVEL. The guard restores that level.
+    with_token::<AtMostDispatch, _>(|mut token| {
+        token.with_spin_lock(&raw mut IopTimerLock, || {
+            let mut remaining = IopTimerCount;
+            if remaining == 0 {
+                return;
             }
-
-            TimerEntry = (*TimerEntry).Flink;
-        }
-
-        KeReleaseSpinLock(core::ptr::addr_of_mut!(IopTimerLock), OldIrql);
-    }
+            let head = &raw mut IopTimerQueueHead;
+            let mut entry = (*head).Flink;
+            while remaining != 0 && entry != head {
+                let timer = entry.cast::<u8>()
+                    .sub(core::mem::offset_of!(_IO_TIMER, IoTimerList)) as PIO_TIMER;
+                if (*timer).TimerEnabled != 0 {
+                    ((*timer).TimerRoutine.unwrap())((*timer).DeviceObject, (*timer).Context);
+                    remaining -= 1;
+                }
+                entry = (*entry).Flink;
+            }
+        });
+    });
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn IopRemoveTimerFromTimerList(Timer: PIO_TIMER) {
-    let mut OldIrql: KIRQL = 0;
-
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!(IopTimerLock),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-
-    RemoveEntryList(core::ptr::addr_of_mut!((*Timer).IoTimerList));
-    if (*Timer).TimerEnabled != 0 {
-        IopTimerCount -= 1;
-    }
-
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(IopTimerLock), OldIrql);
+    with_token::<AtMostDispatch, _>(|mut token| {
+        token.with_spin_lock(&raw mut IopTimerLock, || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*Timer).IoTimerList));
+            if (*Timer).TimerEnabled != 0 {
+                IopTimerCount -= 1;
+            }
+        });
+    });
 }
 
 #[no_mangle]
@@ -149,44 +138,36 @@ pub unsafe extern "system" fn IoInitializeTimer(
 #[no_mangle]
 pub unsafe extern "system" fn IoStartTimer(DeviceObject: PDEVICE_OBJECT) {
     let DeviceObject = opaque_ptr(DeviceObject);
-    let mut OldIrql: KIRQL = 0;
     let IoTimer: PIO_TIMER = (*DeviceObject).Timer;
 
     let extension = (*DeviceObject).DeviceObjectExtension as PEXTENDED_DEVOBJ_EXTENSION;
     let flags = (*extension).ExtensionFlags;
 
     if (flags & (0x00000001 | 0x00000002 | 0x00000004 | 0x00000008)) == 0 {
-        KeAcquireSpinLock(
-            core::ptr::addr_of_mut!(IopTimerLock),
-            core::ptr::addr_of_mut!(OldIrql),
-        );
-
-        if (*IoTimer).TimerEnabled == 0 {
-            (*IoTimer).TimerEnabled = 1u16;
-            IopTimerCount += 1;
-        }
-
-        KeReleaseSpinLock(core::ptr::addr_of_mut!(IopTimerLock), OldIrql);
+        with_token::<AtMostDispatch, _>(|mut token| {
+            token.with_spin_lock(&raw mut IopTimerLock, || {
+                if (*IoTimer).TimerEnabled == 0 {
+                    (*IoTimer).TimerEnabled = 1u16;
+                    IopTimerCount += 1;
+                }
+            });
+        });
     }
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn IoStopTimer(DeviceObject: PDEVICE_OBJECT) {
     let DeviceObject = opaque_ptr(DeviceObject);
-    let mut OldIrql: KIRQL = 0;
     let IoTimer: PIO_TIMER = (*DeviceObject).Timer;
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!(IopTimerLock),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-
-    if (*IoTimer).TimerEnabled != 0 {
-        (*IoTimer).TimerEnabled = 0u16;
-        IopTimerCount -= 1;
-    }
-
-    KeReleaseSpinLock(core::ptr::addr_of_mut!(IopTimerLock), OldIrql);
+    with_token::<AtMostDispatch, _>(|mut token| {
+        token.with_spin_lock(&raw mut IopTimerLock, || {
+            if (*IoTimer).TimerEnabled != 0 {
+                (*IoTimer).TimerEnabled = 0u16;
+                IopTimerCount -= 1;
+            }
+        });
+    });
 }
 
 

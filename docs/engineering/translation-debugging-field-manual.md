@@ -3734,6 +3734,15 @@ run potentially blocking cleanup after the original IRQL is restored.
 The [IRQL contract](kernel-safety-design.md#scoped-spin-locks-and-irql)
 also applies to implicit drops in the callback.
 
+For a lock owned by NT, use the matching
+[native scope](kernel-safety-design.md#native-lock-scopes) on `RunToken`.
+Push locks and executive resources include the critical region. Remove
+the matching manual enter and leave together. Handle a failed resource
+acquisition outside the callback. For a queued spin lock, keep the same
+in-stack node through release. Moving a filled handle into a returned
+guard can leave another CPU pointing at its former address. Use
+`with_queued_spin_lock` to keep the node in place for the whole call.
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 **Symptom:** a driver fails with no message: on arm64 every AHCI port's `START` returned
 `0xC000009A` and the serial log said nothing; atapi's `AtaPortTimeout` printed nothing and the

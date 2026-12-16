@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::interlocked::*;
@@ -8,7 +9,7 @@ use ntkrnl_sys::ddk::{
     PACCESS_TOKEN, SECURITY_SUBJECT_CONTEXT,
     PKEY_VALUE_PARTIAL_INFORMATION,
     _OBJECT_ATTRIBUTES, _UNICODE_STRING, HANDLE,
-    ExInitializeFastMutex, ExAcquireFastMutex, ExReleaseFastMutex,
+    ExInitializeFastMutex,
     KeQueryPerformanceCounter,
     ExGetPreviousMode,
     ZwOpenKey, ZwQueryValueKey, ZwSetValueKey, ZwClose,
@@ -374,7 +375,7 @@ pub unsafe extern "system" fn ExUuidCreate(Uuid: *mut UUID) -> NTSTATUS {
     let Uuid = opaque_ptr(Uuid);
     let mut Status: NTSTATUS = STATUS_SUCCESS;
 
-    loop {
+    with_token::<BelowDispatch, _>(|mut token| loop {
         let mut Time: LARGE_INTEGER;
         let mut Valid: BOOLEAN;
         let mut AllocatedCount: LONG;
@@ -411,18 +412,21 @@ pub unsafe extern "system" fn ExUuidCreate(Uuid: *mut UUID) -> NTSTATUS {
             return Status;
         }
 
-        ExAcquireFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-        if Time.QuadPart == ExpUuidCachedValues.Time as i64 {
-            Status = ExpUuidGetValues(core::ptr::addr_of_mut!(ExpUuidCachedValues));
-            if Status != STATUS_SUCCESS {
-                ExReleaseFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-                return Status;
+        // Recheck under the mutex. Another thread may have refilled the cache.
+        let refill = token.with_fast_mutex(&raw mut ExpUuidLock, || {
+            if Time.QuadPart != ExpUuidCachedValues.Time as i64 {
+                return STATUS_SUCCESS;
             }
-
-            ExpUuidSaveSequenceNumberIf();
+            let status = ExpUuidGetValues(&raw mut ExpUuidCachedValues);
+            if status == STATUS_SUCCESS {
+                ExpUuidSaveSequenceNumberIf();
+            }
+            status
+        });
+        if refill != STATUS_SUCCESS {
+            return refill;
         }
-        ExReleaseFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-    }
+    })
 }
 
 #[no_mangle]
@@ -456,20 +460,18 @@ pub unsafe extern "system" fn NtAllocateUuids(
         }
     }
 
-    ExAcquireFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-
-    let Status = ExpAllocateUuids(
-        core::ptr::addr_of_mut!(IntTime),
-        core::ptr::addr_of_mut!(IntRange),
-        core::ptr::addr_of_mut!(IntSequence),
-    );
+    let Status = with_token::<BelowDispatch, _>(|mut token| {
+        token.with_fast_mutex(&raw mut ExpUuidLock, || {
+            let status = ExpAllocateUuids(&raw mut IntTime, &raw mut IntRange, &raw mut IntSequence);
+            if status >= 0 {
+                ExpUuidSaveSequenceNumberIf();
+            }
+            status
+        })
+    });
     if Status < 0 {
-        ExReleaseFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
         return Status;
     }
-
-    ExpUuidSaveSequenceNumberIf();
-    ExReleaseFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
 
     // C: the write-back is under _SEH2_TRY, whose handler returns the code. The
     // pointers were probed above (user mode) or are trusted (kernel mode); the

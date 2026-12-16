@@ -1,0 +1,157 @@
+//! One operation at a time, with one pre-existing APC disable of each
+//! kind. Identity-only stand-ins never interpret foreign lock layouts.
+use core::ptr;
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering::Relaxed};
+
+pub type PEX_PUSH_LOCK = *mut usize;
+pub type PERESOURCE = *mut usize;
+pub type PFAST_MUTEX = *mut usize;
+pub type PKGUARDED_MUTEX = *mut usize;
+pub type PKSPIN_LOCK = *mut usize;
+
+pub const PUSH_SHARED: u8 = 1;
+pub const PUSH_EXCLUSIVE: u8 = 2;
+pub const RESOURCE_SHARED: u8 = 3;
+pub const RESOURCE_EXCLUSIVE: u8 = 4;
+pub const FAST: u8 = 5;
+pub const GUARDED: u8 = 6;
+pub const QUEUED: u8 = 7;
+
+static NORMAL: AtomicU8 = AtomicU8::new(1);
+static SPECIAL: AtomicU8 = AtomicU8::new(1);
+static IRQL: AtomicU8 = AtomicU8::new(0);
+static PRIOR: AtomicU8 = AtomicU8::new(0);
+static ADDRESS: AtomicPtr<usize> = AtomicPtr::new(ptr::null_mut());
+static KIND: AtomicU8 = AtomicU8::new(0);
+static GRANT: AtomicBool = AtomicBool::new(false);
+static WAIT: AtomicBool = AtomicBool::new(false);
+static HELD: AtomicBool = AtomicBool::new(false);
+static ATTEMPTS: AtomicU8 = AtomicU8::new(0);
+static RELEASES: AtomicU8 = AtomicU8::new(0);
+
+pub fn start(kind: u8, lock: *mut usize, level: u8, wait: bool, grant: bool) {
+    KIND.store(kind, Relaxed);
+    ADDRESS.store(lock, Relaxed);
+    PRIOR.store(level, Relaxed);
+    IRQL.store(level, Relaxed);
+    WAIT.store(wait, Relaxed);
+    GRANT.store(grant, Relaxed);
+    ATTEMPTS.store(0, Relaxed);
+    RELEASES.store(0, Relaxed);
+}
+
+pub fn inside() {
+    let kind = KIND.load(Relaxed);
+    assert!(HELD.load(Relaxed));
+    assert!(NORMAL.load(Relaxed) == 1 + u8::from(kind <= RESOURCE_EXCLUSIVE));
+    assert!(SPECIAL.load(Relaxed) == 1 + u8::from(kind == GUARDED));
+    let expected = match kind {
+        FAST => 1,
+        QUEUED => 2,
+        _ => PRIOR.load(Relaxed),
+    };
+    assert!(IRQL.load(Relaxed) == expected);
+}
+
+pub fn finish() {
+    assert!(!HELD.load(Relaxed));
+    assert!(ATTEMPTS.load(Relaxed) == 1);
+    assert!(RELEASES.load(Relaxed) == u8::from(GRANT.load(Relaxed)));
+    assert!(IRQL.load(Relaxed) == PRIOR.load(Relaxed));
+    assert!(NORMAL.load(Relaxed) == 1 && SPECIAL.load(Relaxed) == 1);
+    assert!(NODE.load(Relaxed).is_null());
+    ADDRESS.store(ptr::null_mut(), Relaxed);
+}
+
+pub fn KeEnterCriticalRegion() {
+    assert!(NORMAL.fetch_add(1, Relaxed) == 1);
+}
+
+pub fn KeLeaveCriticalRegion() {
+    assert!(!HELD.load(Relaxed));
+    assert!(NORMAL.fetch_sub(1, Relaxed) == 2);
+}
+
+fn acquire(lock: *mut usize, kind: u8) -> u8 {
+    assert!(KIND.load(Relaxed) == kind);
+    assert!(ADDRESS.load(Relaxed) == lock);
+    assert!(ATTEMPTS.fetch_add(1, Relaxed) == 0);
+    assert!(NORMAL.load(Relaxed) == 1 + u8::from(kind <= RESOURCE_EXCLUSIVE));
+    let grant = GRANT.load(Relaxed);
+    assert!(!HELD.swap(grant, Relaxed));
+    u8::from(grant)
+}
+
+fn release(lock: *mut usize, kind: u8) {
+    inside();
+    assert!(KIND.load(Relaxed) == kind);
+    assert!(ADDRESS.load(Relaxed) == lock);
+    HELD.store(false, Relaxed);
+    RELEASES.fetch_add(1, Relaxed);
+}
+
+pub fn ExAcquirePushLockShared(p: PEX_PUSH_LOCK) {
+    acquire(p, PUSH_SHARED);
+}
+pub fn ExReleasePushLockShared(p: PEX_PUSH_LOCK) {
+    release(p, PUSH_SHARED);
+}
+pub fn ExAcquirePushLockExclusive(p: PEX_PUSH_LOCK) {
+    acquire(p, PUSH_EXCLUSIVE);
+}
+pub fn ExReleasePushLockExclusive(p: PEX_PUSH_LOCK) {
+    release(p, PUSH_EXCLUSIVE);
+}
+
+pub fn ExAcquireResourceSharedLite(p: PERESOURCE, wait: u8) -> u8 {
+    assert!(wait == u8::from(WAIT.load(Relaxed)));
+    acquire(p, RESOURCE_SHARED)
+}
+pub fn ExAcquireResourceExclusiveLite(p: PERESOURCE, wait: u8) -> u8 {
+    assert!(wait == u8::from(WAIT.load(Relaxed)));
+    acquire(p, RESOURCE_EXCLUSIVE)
+}
+pub fn ExReleaseResourceLite(p: PERESOURCE) {
+    let kind = KIND.load(Relaxed);
+    assert!(kind == RESOURCE_SHARED || kind == RESOURCE_EXCLUSIVE);
+    release(p, kind);
+}
+
+pub fn ExAcquireFastMutex(p: PFAST_MUTEX) {
+    acquire(p, FAST);
+    IRQL.store(1, Relaxed);
+}
+pub fn ExReleaseFastMutex(p: PFAST_MUTEX) {
+    release(p, FAST);
+    IRQL.store(PRIOR.load(Relaxed), Relaxed);
+}
+pub fn KeAcquireGuardedMutex(p: PKGUARDED_MUTEX) {
+    acquire(p, GUARDED);
+    SPECIAL.fetch_add(1, Relaxed);
+}
+pub fn KeReleaseGuardedMutex(p: PKGUARDED_MUTEX) {
+    release(p, GUARDED);
+    SPECIAL.fetch_sub(1, Relaxed);
+}
+
+pub struct KLOCK_QUEUE_HANDLE {
+    lock: *mut usize,
+    saved: u8,
+}
+static NODE: AtomicPtr<KLOCK_QUEUE_HANDLE> = AtomicPtr::new(ptr::null_mut());
+
+pub unsafe fn KeAcquireInStackQueuedSpinLock(p: PKSPIN_LOCK, handle: *mut KLOCK_QUEUE_HANDLE) {
+    acquire(p, QUEUED);
+    assert!(NODE.swap(handle, Relaxed).is_null());
+    let saved = IRQL.swap(2, Relaxed);
+    // SAFETY: the adapter supplies writable stack space until release.
+    unsafe { handle.write(KLOCK_QUEUE_HANDLE { lock: p, saved }) };
+}
+
+pub unsafe fn KeReleaseInStackQueuedSpinLock(handle: *mut KLOCK_QUEUE_HANDLE) {
+    assert!(NODE.swap(ptr::null_mut(), Relaxed) == handle);
+    // SAFETY: the same live queue node initialized by acquire.
+    let node = unsafe { handle.read() };
+    release(node.lock, QUEUED);
+    IRQL.store(node.saved, Relaxed);
+}

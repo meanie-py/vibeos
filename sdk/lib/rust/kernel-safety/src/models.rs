@@ -378,8 +378,33 @@ fn spin_case(apc: bool, early: bool, value: u32) {
     }
 }
 
+fn foreign_spin_case(level: u8) {
+    use crate::{
+        ke,
+        token::{with_token, AtMostDispatch},
+    };
+    let mut word = 0;
+    ke::enter(level);
+    // SAFETY: the model is the only owner of this word and enters at
+    // PASSIVE, APC or DISPATCH. The native guard uses its KE callbacks.
+    let observed = unsafe {
+        with_token::<AtMostDispatch, _>(|mut token| {
+            token.with_spin_lock(&raw mut word, || {
+                ke::check(2, true, 0);
+                level
+            })
+        })
+    };
+    ke::check(level, false, 1);
+    assert!(observed == level && word == 0);
+}
+
 #[test]
 fn spin_scope_restores_entry_context() {
+    // Share one test because these cases use the same modeled KE state.
+    for level in 0..=2 {
+        foreign_spin_case(level);
+    }
     for apc in [false, true] {
         for early in [false, true] {
             spin_case(apc, early, 17);
@@ -390,5 +415,81 @@ fn spin_scope_restores_entry_context() {
 #[cfg(kani)]
 #[kani::proof]
 fn spin_scope() {
+    let level = kani::any();
+    kani::assume(level <= 2);
+    foreign_spin_case(level);
     spin_case(kani::any(), kani::any(), kani::any());
+}
+
+fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
+    use crate::ddk::*;
+    use crate::native::locks::Mode;
+    use crate::token::{with_token, AtMostDispatch, BelowDispatch};
+
+    let mut storage = 0usize;
+    let lock = &raw mut storage;
+    start(kind, lock, level, wait, grant);
+    let mut ran = false;
+    let body = || {
+        inside();
+        assert!(!ran);
+        ran = true;
+        result
+    };
+    // SAFETY: the harness chooses a legal entry level for each operation.
+    // The mock lock address and queue node stay live through release.
+    let observed = unsafe {
+        if kind == QUEUED {
+            with_token::<AtMostDispatch, _>(|mut t| Some(t.with_queued_spin_lock(lock, body)))
+        } else {
+            with_token::<BelowDispatch, _>(|mut t| match kind {
+                PUSH_SHARED => Some(t.with_push_lock(lock, Mode::Shared, body)),
+                PUSH_EXCLUSIVE => Some(t.with_push_lock(lock, Mode::Exclusive, body)),
+                RESOURCE_SHARED => t.with_resource(lock, Mode::Shared, wait, body),
+                RESOURCE_EXCLUSIVE => t.with_resource(lock, Mode::Exclusive, wait, body),
+                FAST => Some(t.with_fast_mutex(lock, body)),
+                GUARDED => Some(t.with_guarded_mutex(lock, body)),
+                _ => unreachable!(),
+            })
+        }
+    };
+    assert!(observed == grant.then_some(result));
+    assert!(ran == grant);
+    finish();
+}
+
+#[test]
+fn native_lock_scopes_restore_nested_state() {
+    use crate::ddk::*;
+    for kind in PUSH_SHARED..=QUEUED {
+        for level in 0..=if kind == QUEUED { 2 } else { 1 } {
+            if kind == RESOURCE_SHARED || kind == RESOURCE_EXCLUSIVE {
+                for wait in [false, true] {
+                    for grant in [false, true] {
+                        lock_case(kind, level, wait, grant, 17);
+                    }
+                }
+            } else {
+                lock_case(kind, level, false, true, 17);
+            }
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn native_lock_scopes() {
+    use crate::ddk::*;
+    let kind = kani::any();
+    let level = kani::any();
+    kani::assume(kind >= PUSH_SHARED && kind <= QUEUED);
+    kani::assume(level <= 1 || (kind == QUEUED && level == 2));
+    let resource = kind == RESOURCE_SHARED || kind == RESOURCE_EXCLUSIVE;
+    lock_case(
+        kind,
+        level,
+        kani::any(),
+        !resource || kani::any(),
+        kani::any(),
+    );
 }

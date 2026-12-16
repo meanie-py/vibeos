@@ -1,3 +1,4 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 // Cross-crate ke/mm/ARM3 globals+recorders as link symbols (all #[no_mangle]
 // in ntoskrnl-rust). crate-split Phase 1b.
@@ -44,10 +45,8 @@ use ntkrnl_sys::ddk::{
     EXHANDLE,
     EX_PUSH_LOCK,
     ExAcquirePushLockShared,
-    ExAcquireResourceExclusiveLite,
     ExGetPoolTagInfo,
     ExReleasePushLockShared,
-    ExReleaseResourceLite,
     ExSystemExceptionFilter,
     ExUnlockHandleTableEntry,
     ExpLockHandleTableEntry,
@@ -1733,18 +1732,18 @@ unsafe extern "C" fn QSI_SystemCallTimeInformation(_Buffer: PVOID, _Size: ULONG,
 
 // Class 11
 unsafe extern "C" fn QSI_SystemModuleInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(&raw mut PsLoadedModuleResource, 1u8);
-    let Status = ExpQueryModuleInformation(
-        &raw mut PsLoadedModuleList,
-        &raw mut MmLoadedUserImageList,
-        Buffer as PRTL_PROCESS_MODULES,
-        Size,
-        ReqSize,
-    );
-    ExReleaseResourceLite(&raw mut PsLoadedModuleResource);
-    KeLeaveCriticalRegion();
-    Status
+    // The module lists are readable only after successful acquisition.
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.with_resource(&raw mut PsLoadedModuleResource, Mode::Exclusive, true, || {
+            ExpQueryModuleInformation(
+                &raw mut PsLoadedModuleList,
+                &raw mut MmLoadedUserImageList,
+                Buffer as PRTL_PROCESS_MODULES,
+                Size,
+                ReqSize,
+            )
+        }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES)
+    })
 }
 
 // Class 12

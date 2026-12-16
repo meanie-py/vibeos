@@ -37,6 +37,21 @@ fn public_ownership_and_view_contracts() {
         ("let mut word = 0; require_send(unsafe { token.acquire(&mut word) });", Some("E0277")),
         ("fn can_wait<L: native::token::Waitable>() {} can_wait::<native::token::Dispatch>();", Some("E0277")),
         ("fn shared<T: Sync>() {} shared::<kernel_safety::SpinLock<std::rc::Rc<()>>>();", Some("E0277")),
+        ("unsafe { token.with_push_lock(word, Mode::Shared, || ()) }; ddk::finish();", None),
+        ("token.with_fast_mutex(word, || ());", Some("E0133")),
+        ("unsafe { token.with_push_lock(word, Mode::Exclusive, || drop(token)) };", Some("E0505")),
+        ("unsafe { token.with_resource(word, Mode::Shared, false, || drop(token)) };", Some("E0505")),
+        ("unsafe { token.with_spin_lock(word, || drop(token)) };", Some("E0505")),
+        ("unsafe { token.with_queued_spin_lock(word, || drop(token)) };", Some("E0505")),
+        ("unsafe { token.with_fast_mutex(word, || drop(token)) };", Some("E0505")),
+        ("unsafe { token.with_guarded_mutex(word, || drop(token)) };", Some("E0505")),
+        ("fn check(mut dpc: RunToken<'_, token::AtMostDispatch>, word: *mut usize) { unsafe { dpc.with_push_lock(word, Mode::Shared, || ()) }; }", Some("E0599")),
+        ("fn check(mut dpc: RunToken<'_, token::AtMostDispatch>, word: *mut usize) { unsafe { dpc.with_resource(word, Mode::Exclusive, true, || ()) }; }", Some("E0599")),
+        ("fn check(mut dpc: RunToken<'_, token::AtMostDispatch>, word: *mut usize) { unsafe { dpc.with_fast_mutex(word, || ()) }; }", Some("E0599")),
+        ("fn check(mut dpc: RunToken<'_, token::AtMostDispatch>, word: *mut usize) { unsafe { dpc.with_guarded_mutex(word, || ()) }; }", Some("E0599")),
+        ("fn check(mut isr: RunToken<'_, token::Interrupt>, word: *mut usize) { unsafe { isr.acquire(word) }; }", Some("E0599")),
+        ("fn check(mut isr: RunToken<'_, token::Interrupt>, word: *mut usize) { unsafe { isr.with_spin_lock(word, || ()) }; }", Some("E0599")),
+        ("fn check(mut isr: RunToken<'_, token::Interrupt>, word: *mut usize) { unsafe { isr.with_queued_spin_lock(word, || ()) }; }", Some("E0599")),
         ("let _ = objects.adopt(object);", Some("E0133")),
         ("let _ = objects.acquire(object);", Some("E0133")),
         ("let _ = pool.capture(p);", Some("E0133")),
@@ -65,7 +80,7 @@ fn public_ownership_and_view_contracts() {
         fs::write(dir.join("client.rs"), format!(r#"
             #[path = "{native}"]
             mod native;
-            use native::{{base, guards, ke, token::{{Passive, RunToken}}}};
+            use native::{{base, ddk, guards, ke, locks::Mode, token::{{self, Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
             fn require_send<T: Send>(_: T) {{}}
@@ -89,6 +104,9 @@ fn public_ownership_and_view_contracts() {
                 ke::enter(0);
                 let lock = kernel_safety::SpinLock::new(0u8);
                 let mut token = unsafe {{ native::token::remint_at_ffi_entry::<Passive>() }};
+                let mut cell = 0usize;
+                let word = &raw mut cell;
+                ddk::start(ddk::PUSH_SHARED, word, 0, false, true);
                 {body}
             }}"#, native = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/native/mod.rs"))).unwrap();
         let build = rustc().args(["--extern", "kernel_safety=libkernel_safety.rlib", "client.rs"]).output().unwrap();
