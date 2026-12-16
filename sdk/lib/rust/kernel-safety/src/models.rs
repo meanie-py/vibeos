@@ -422,16 +422,15 @@ fn spin_scope() {
 }
 
 fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
-    use crate::ddk::*;
     use crate::native::locks::Mode;
     use crate::token::{with_token, AtMostDispatch, BelowDispatch};
 
     let mut storage = 0usize;
     let lock = &raw mut storage;
-    start(kind, lock, level, wait, grant);
+    ddk::start(kind, lock, level, wait, grant);
     let mut ran = false;
     let body = || {
-        inside();
+        ddk::inside();
         assert!(!ran);
         ran = true;
         result
@@ -439,31 +438,30 @@ fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
     // SAFETY: the harness chooses a legal entry level for each operation.
     // The mock lock address and queue node stay live through release.
     let observed = unsafe {
-        if kind == QUEUED {
+        if kind == ddk::QUEUED {
             with_token::<AtMostDispatch, _>(|mut t| Some(t.with_queued_spin_lock(lock, body)))
         } else {
             with_token::<BelowDispatch, _>(|mut t| match kind {
-                PUSH_SHARED => Some(t.with_push_lock(lock, Mode::Shared, body)),
-                PUSH_EXCLUSIVE => Some(t.with_push_lock(lock, Mode::Exclusive, body)),
-                RESOURCE_SHARED => t.with_resource(lock, Mode::Shared, wait, body),
-                RESOURCE_EXCLUSIVE => t.with_resource(lock, Mode::Exclusive, wait, body),
-                FAST => Some(t.with_fast_mutex(lock, body)),
-                GUARDED => Some(t.with_guarded_mutex(lock, body)),
+                ddk::PUSH_SHARED => Some(t.with_push_lock(lock, Mode::Shared, body)),
+                ddk::PUSH_EXCLUSIVE => Some(t.with_push_lock(lock, Mode::Exclusive, body)),
+                ddk::RESOURCE_SHARED => t.with_resource(lock, Mode::Shared, wait, body),
+                ddk::RESOURCE_EXCLUSIVE => t.with_resource(lock, Mode::Exclusive, wait, body),
+                ddk::FAST => Some(t.with_fast_mutex(lock, body)),
+                ddk::GUARDED => Some(t.with_guarded_mutex(lock, body)),
                 _ => unreachable!(),
             })
         }
     };
     assert!(observed == grant.then_some(result));
     assert!(ran == grant);
-    finish();
+    ddk::finish();
 }
 
 #[test]
 fn native_lock_scopes_restore_nested_state() {
-    use crate::ddk::*;
-    for kind in PUSH_SHARED..=QUEUED {
-        for level in 0..=if kind == QUEUED { 2 } else { 1 } {
-            if kind == RESOURCE_SHARED || kind == RESOURCE_EXCLUSIVE {
+    for kind in ddk::PUSH_SHARED..=ddk::QUEUED {
+        for level in 0..=if kind == ddk::QUEUED { 2 } else { 1 } {
+            if kind == ddk::RESOURCE_SHARED || kind == ddk::RESOURCE_EXCLUSIVE {
                 for wait in [false, true] {
                     for grant in [false, true] {
                         lock_case(kind, level, wait, grant, 17);
@@ -479,12 +477,11 @@ fn native_lock_scopes_restore_nested_state() {
 #[cfg(kani)]
 #[kani::proof]
 fn native_lock_scopes() {
-    use crate::ddk::*;
     let kind = kani::any();
     let level = kani::any();
-    kani::assume(kind >= PUSH_SHARED && kind <= QUEUED);
-    kani::assume(level <= 1 || (kind == QUEUED && level == 2));
-    let resource = kind == RESOURCE_SHARED || kind == RESOURCE_EXCLUSIVE;
+    kani::assume(kind >= ddk::PUSH_SHARED && kind <= ddk::QUEUED);
+    kani::assume(level <= 1 || (kind == ddk::QUEUED && level == 2));
+    let resource = kind == ddk::RESOURCE_SHARED || kind == ddk::RESOURCE_EXCLUSIVE;
     lock_case(
         kind,
         level,
