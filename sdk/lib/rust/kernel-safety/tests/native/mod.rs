@@ -35,7 +35,28 @@ pub(crate) mod ke {
     static IRQL: AtomicU8 = AtomicU8::new(0);
     static RELEASES: AtomicU8 = AtomicU8::new(0);
 
+    #[cfg(not(kani))]
+    extern crate std;
+    #[cfg(not(kani))]
+    std::thread_local! {
+        static CURRENT: core::cell::Cell<KIRQL> = const { core::cell::Cell::new(0) };
+    }
+    #[cfg(kani)]
+    static CURRENT: AtomicU8 = AtomicU8::new(0);
+    pub fn set_level(level: KIRQL) {
+        #[cfg(not(kani))]
+        CURRENT.set(level);
+        #[cfg(kani)]
+        CURRENT.store(level, Relaxed);
+    }
+    pub fn KeGetCurrentIrql() -> KIRQL {
+        #[cfg(not(kani))]
+        return CURRENT.get();
+        #[cfg(kani)]
+        return CURRENT.load(Relaxed);
+    }
     pub fn enter(level: KIRQL) {
+        set_level(level);
         assert!(HELD.load(Relaxed).is_null());
         IRQL.store(level, Relaxed);
         RELEASES.store(0, Relaxed);
@@ -55,6 +76,7 @@ pub(crate) mod ke {
         // resident word. Only this sequential model accesses either.
         unsafe {
             assert!(*word == 0);
+            set_level(DISPATCH_LEVEL);
             *word = 1;
             *saved = old;
         }
@@ -68,6 +90,7 @@ pub(crate) mod ke {
             *word = 0;
         }
         assert!(IRQL.swap(saved, Relaxed) == DISPATCH_LEVEL);
+        set_level(saved);
         RELEASES.fetch_add(1, Relaxed);
     }
 

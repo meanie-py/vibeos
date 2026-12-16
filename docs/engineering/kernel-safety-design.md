@@ -247,13 +247,32 @@ At an unsafe entry, claim only the context the caller guarantees.
 `BelowDispatch` represents a thread at PASSIVE_LEVEL or APC_LEVEL.
 `AtMostDispatch` also covers a DPC and permits only the spin pair of
 these six methods. An interrupt token cannot acquire either kind of spin
-lock. These bounds are compile-time restrictions. Minting a token does
-not sample IRQL. The caller must supply the correct class, a live
+lock. These bounds are compile-time restrictions. Both token constructors check the IRQL against the claimed class in
+debug builds. Release builds rely on the caller. A numeric level alone
+cannot establish thread context or APC delivery. The caller must supply the correct class, a live
 initialized lock with suitable residency, the same protocol used by
 other holders, legal lock order, and a body whose calls and destructors
 are legal while held. In particular, never mix queued and ordinary spin
 operations on one lock. Raw access to foreign data still needs independent
 lifetime and aliasing guarantees.
+
+### Private fast mutex data
+
+For private static data, `ntkrnl_sys::locks::FastMutex<T>` keeps the
+native event at a stable address. Startup claims initialization once and
+publishes the initialized data with release ordering. A premature access
+or a second initialization fails. A holder borrows the token and can
+borrow the data only inside the callback. Sharing requires `T: Send`.
+The UUID allocator keeps its last timestamp, sequence and two flags here.
+The public cache has independent readers, so the mutex grants no exclusive
+borrow of the cache. The device map and system lists are also foreign
+storage with other access paths. Keep their raw scopes until every accessor
+can subscribe to a single data ownership contract.
+
+The debug checks deliberately exercise both bad token entry paths. The
+private mutex shares the native Kani harness. The unsafe baseline grows
+by three in ntkrnl-sys (construction and two mutex methods) and three in
+the host tests. Review the separate `Sync` implementation as well.
 
 ### Proof boundary
 

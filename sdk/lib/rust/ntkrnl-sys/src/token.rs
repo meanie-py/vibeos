@@ -45,7 +45,9 @@ impl<'brand> InvariantLifetime<'brand> {
 }
 
 /// Typestate levels. Sealed: the set of execution-context classes is closed.
-pub trait Level: sealed::Sealed {}
+pub trait Level: sealed::Sealed {
+    fn allows(irql: KIRQL) -> bool;
+}
 /// A legacy thread entry guarantees IRQL <= APC_LEVEL, but the exact
 /// level is unknown. It cannot stand in for a Passive token.
 pub struct BelowDispatch;
@@ -54,21 +56,33 @@ pub struct BelowDispatch;
 pub struct AtMostDispatch;
 /// Thread context at PASSIVE_LEVEL.
 pub struct Passive;
-/// Thread context at APC_LEVEL (guarded region / special-APC-disabled) —
+/// Thread context at APC_LEVEL (independent of guarded-region nesting) —
 /// waits are still legal here (`KTHREAD.WaitIrql` encodes exactly this).
 pub struct Apc;
-/// Thread context at DISPATCH_LEVEL — no blocking waits (zero-timeout polls
+/// Execution at DISPATCH_LEVEL, including a DPC — no blocking waits (zero-timeout polls
 /// only; not modeled yet).
 pub struct Dispatch;
 /// ISR/DPC context — no wait API exists for this state, by construction.
 pub struct Interrupt;
 
-impl Level for BelowDispatch {}
-impl Level for AtMostDispatch {}
-impl Level for Passive {}
-impl Level for Apc {}
-impl Level for Dispatch {}
-impl Level for Interrupt {}
+impl Level for BelowDispatch {
+    fn allows(irql: KIRQL) -> bool { irql <= crate::base::APC_LEVEL }
+}
+impl Level for AtMostDispatch {
+    fn allows(irql: KIRQL) -> bool { irql <= crate::base::DISPATCH_LEVEL }
+}
+impl Level for Passive {
+    fn allows(irql: KIRQL) -> bool { irql == 0 }
+}
+impl Level for Apc {
+    fn allows(irql: KIRQL) -> bool { irql == crate::base::APC_LEVEL }
+}
+impl Level for Dispatch {
+    fn allows(irql: KIRQL) -> bool { irql == crate::base::DISPATCH_LEVEL }
+}
+impl Level for Interrupt {
+    fn allows(irql: KIRQL) -> bool { irql >= crate::base::DISPATCH_LEVEL }
+}
 
 /// Levels from which the ordinary raise-to-DISPATCH spin APIs are legal.
 pub trait CanSpin: Level {}
@@ -108,7 +122,10 @@ impl<'b, L: Level> RunToken<'b, L> {
     /// `with_token` (callee-bound brand) or `remint_at_ffi_entry` (unsafe FFI
     /// escape hatch with a documented contract).
     #[inline(always)]
-    pub(crate) fn conjure() -> Self {
+    unsafe fn conjure() -> Self {
+        // Both entry paths run in kernel context. A numeric check alone
+        // cannot distinguish a DPC from a thread running at DISPATCH.
+        debug_assert!(L::allows(crate::ke::KeGetCurrentIrql()), "incorrect RunToken IRQL");
         RunToken { _brand: InvariantLifetime::new(), _not_send: PhantomData, _level: PhantomData }
     }
 

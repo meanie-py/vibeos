@@ -459,6 +459,7 @@ fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
 
 #[test]
 fn native_lock_scopes_restore_nested_state() {
+    private_mutex_case(37);
     for kind in ddk::PUSH_SHARED..=ddk::QUEUED {
         for level in 0..=if kind == ddk::QUEUED { 2 } else { 1 } {
             if kind == ddk::RESOURCE_SHARED || kind == ddk::RESOURCE_EXCLUSIVE {
@@ -477,6 +478,7 @@ fn native_lock_scopes_restore_nested_state() {
 #[cfg(kani)]
 #[kani::proof]
 fn native_lock_scopes() {
+    private_mutex_case(kani::any());
     let kind = kani::any();
     let level = kani::any();
     kani::assume(kind >= ddk::PUSH_SHARED && kind <= ddk::QUEUED);
@@ -489,4 +491,40 @@ fn native_lock_scopes() {
         !resource || kani::any(),
         kani::any(),
     );
+}
+
+fn private_mutex_case(value: u32) {
+    use crate::native::locks::FastMutex;
+    use crate::token::{with_token, Passive};
+    static LOCK: FastMutex<u32> = FastMutex::new(0);
+    // SAFETY: one startup, followed by access at the modeled entry level.
+    unsafe {
+        LOCK.initialize(|data| *data = value);
+        with_token::<Passive, _>(|mut token| {
+            let previous = LOCK.with(&mut token, |data| {
+                ddk::inside();
+                core::mem::replace(data, 0)
+            });
+            assert!(previous == value);
+        });
+    }
+    ddk::finish();
+}
+
+#[cfg(all(test, debug_assertions, not(kani)))]
+#[test]
+#[should_panic(expected = "incorrect RunToken IRQL")]
+fn reject_incorrect_thread_level() {
+    ke::set_level(2);
+    // Intentionally pass a wrong claim to the debug assertion in the mock.
+    unsafe { token::with_token::<token::BelowDispatch, _>(|_| ()) }
+}
+
+#[cfg(all(test, debug_assertions, not(kani)))]
+#[test]
+#[should_panic(expected = "incorrect RunToken IRQL")]
+fn reject_incorrect_ffi_level() {
+    ke::set_level(1);
+    // Exercise the raw FFI path with a deliberately wrong exact level.
+    let _ = unsafe { token::remint_at_ffi_entry::<token::Passive>() };
 }
