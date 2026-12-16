@@ -131,11 +131,13 @@ impl<L: Waitable> RunToken<'_, L> {
             state: &state,
             data,
         };
-        let _join = Join {
+        let mut join = Join {
             state: &state,
             token: Some(self),
         };
-        issue(&batch)
+        let result = issue(&batch);
+        join.finish();
+        result
     }
 }
 
@@ -152,16 +154,21 @@ struct Join<'a, 'b, L: Waitable> {
 
 impl<L: Waitable> Drop for Join<'_, '_, L> {
     fn drop(&mut self) {
+        self.finish();
+    }
+}
+
+impl<L: Waitable> Join<'_, '_, L> {
+    fn finish(&mut self) {
+        // Completion and the unwind path share the same one-shot hold.
+        let Some(token) = self.token.take() else {
+            return;
+        };
         // Issuer holds one count so inline completion cannot signal early.
         if self.state.count.fetch_sub(1, Ordering::AcqRel) != 1 {
             // SAFETY: the event outlives this guard. Only the final report
             // signals. KE finishes its event accesses before wait returns.
-            unsafe {
-                self.token
-                    .take()
-                    .unwrap()
-                    .wait_event(self.state.event.get().cast(), |_| ())
-            }
+            unsafe { token.wait_event(self.state.event.get().cast(), |_| ()) }
         }
         assert!(self.state.count.load(Ordering::Acquire) == 0);
     }
@@ -177,18 +184,21 @@ impl<T: Sync> Batch<'_, T> {
         self.data
     }
 
+    /// Return None on count exhaustion. Never publish a callback without
+    /// first acquiring a report for it.
+    ///
     /// # Safety
     /// Drop exactly once by DISPATCH_LEVEL or below, including on queue
     /// refusal and rundown. Do not leave a report with the joining thread.
-    pub unsafe fn report(&self) -> Report<T> {
+    pub unsafe fn try_report(&self) -> Option<Report<T>> {
         self.state
             .count
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
-            .unwrap();
-        Report {
+            .ok()?;
+        Some(Report {
             state: self.state,
             data: self.data,
-        }
+        })
     }
 }
 

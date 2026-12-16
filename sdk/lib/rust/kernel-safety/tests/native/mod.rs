@@ -168,7 +168,7 @@ pub(crate) mod probe {
         ffi::c_void,
         sync::atomic::{AtomicUsize, Ordering::Relaxed},
     };
-    pub const STATUS_DATATYPE_MISALIGNMENT: i32 = -2;
+    pub const STATUS_DATATYPE_MISALIGNMENT: i32 = 0x80000002u32 as i32;
     pub static COPY_LIMIT: AtomicUsize = AtomicUsize::new(usize::MAX);
     pub fn probe_user_buffer_write(
         p: *const c_void,

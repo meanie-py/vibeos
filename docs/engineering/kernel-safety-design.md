@@ -423,8 +423,8 @@ and serialization, including the divisor latch protocol. Host tests use
 ordinary storage for volatile accesses and check port bounds without
 executing privileged instructions.
 
-`capture_bytes` returns initialized arrays only after a protected transfer.
-`return_bytes` preflights before consuming an ID and protects the store
+`probe_capture_bytes` returns initialized arrays only after a protected transfer.
+`probe_write_bytes` preflights before consuming an ID and protects the store
 itself. A fault can still leave a partially written output or a consumed ID.
 Use the real previous mode, process context and ABI alignment. Keep the
 array small and validate any higher-level representation separately.

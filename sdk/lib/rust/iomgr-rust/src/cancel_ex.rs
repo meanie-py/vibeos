@@ -154,7 +154,10 @@ unsafe fn cancel_in_thread(batch: &Batch<'_, CancelRequest>, thread: PETHREAD) {
     };
     // Take the hold before allocation. Exhaustion and queue refusal
     // both drop it locally. Only accepted packets transfer to the APC.
-    let Some(packet) = CancelApc::new(&pool, batch.report()) else {
+    let Some(report) = batch.try_report() else {
+        return;
+    };
+    let Some(packet) = CancelApc::new(&pool, report) else {
         return;
     };
     if let Err(refused) = packet.submit(|apc| {

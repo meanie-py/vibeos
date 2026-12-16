@@ -7,7 +7,7 @@ use crate::{
 use core::{cell::UnsafeCell, marker::PhantomPinned, mem::MaybeUninit, pin::pin};
 
 const MAPPED: i16 = 1; // MDL_MAPPED_TO_SYSTEM_VA
-const PENDING: i32 = 0x103;
+const STATUS_PENDING: i32 = 0x103;
 
 struct Completion {
     event: UnsafeCell<MaybeUninit<ddk::_KEVENT>>,
@@ -61,7 +61,7 @@ impl<L: Waitable> RunToken<'_, L> {
         // SAFETY: initialize the self-linked event at its final address.
         unsafe { ddk::KeInitializeEvent(event, ddk::_EVENT_TYPE_NotificationEvent, 0) };
         let mut status = submit(mdl, event, iosb);
-        if status == PENDING {
+        if status == STATUS_PENDING {
             // SAFETY: the non-alertable kernel wait joins the IRP before
             // reading the completed status or inspecting the MDL flags.
             status = unsafe { self.wait_event(event, |_| (*iosb).__bindgen_anon_1.Status) };

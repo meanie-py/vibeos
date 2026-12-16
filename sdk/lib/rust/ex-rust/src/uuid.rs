@@ -320,7 +320,7 @@ pub unsafe extern "system" fn NtAllocateLocallyUniqueId(LocallyUniqueId: *mut LU
     // A LUID is two little-endian ULONGs, aligned to four bytes.
     const _: () = assert!(core::mem::size_of::<LUID>() == 8);
     with_token::<BelowDispatch, _>(|mut token| {
-        token.return_bytes(LocallyUniqueId.cast(), core::mem::align_of::<ULONG>(), PreviousMode,
+        token.probe_write_bytes(LocallyUniqueId.cast(), core::mem::align_of::<ULONG>(), PreviousMode,
             || next_luid().to_le_bytes()).err().unwrap_or(STATUS_SUCCESS)
     })
 }
@@ -455,7 +455,7 @@ pub unsafe extern "system" fn NtSetUuidSeed(Seed: *const u8) -> NTSTATUS {
         // This API always probes Seed as a user address. Capture before
         // taking the allocator lock so a fault never publishes a prefix.
         with_token::<BelowDispatch, _>(|mut token| -> Result<(), NTSTATUS> {
-            let seed = token.capture_bytes::<SEED_BUFFER_SIZE>(Seed, 1, 1)?;
+            let seed = token.probe_capture_bytes::<SEED_BUFFER_SIZE>(Seed, 1, 1)?;
             UUID_ALLOCATOR.with(&mut token, |state| state.seed = seed);
             Ok(())
         })?;

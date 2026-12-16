@@ -15,7 +15,7 @@ impl<L: Waitable> RunToken<'_, L> {
     /// small stack-safe N and the ABI's required alignment. In KernelMode
     /// the source must be authorized, initialized and disjoint from this
     /// stack frame. User addresses are never converted to references.
-    pub unsafe fn capture_bytes<const N: usize>(
+    pub unsafe fn probe_capture_bytes<const N: usize>(
         &mut self,
         src: *const u8,
         align: usize,
@@ -38,10 +38,10 @@ impl<L: Waitable> RunToken<'_, L> {
     /// producer or of bytes already written by a partial transfer.
     ///
     /// # Safety
-    /// Same context and size rules as capture_bytes. For KernelMode, the
+    /// Same context and size rules as probe_capture_bytes. For KernelMode, the
     /// destination must be authorized for exclusive writes throughout.
     /// The producer must preserve the address space and IRQL.
-    pub unsafe fn return_bytes<const N: usize>(
+    pub unsafe fn probe_write_bytes<const N: usize>(
         &mut self,
         dst: *mut u8,
         align: usize,

@@ -801,15 +801,15 @@ fn dispatcher_scopes() {
         let data = AtomicUsize::new(0);
         with_token::<Passive, _>(|token| {
             token.with_reports(&data, |batch| {
-                drop(batch.report());
+                drop(batch.try_report().unwrap());
                 assert!(!ddk::WAITING.load(Ordering::Relaxed));
             })
         });
         assert!(!ddk::WAITING.load(Ordering::Relaxed));
         let worker = with_token::<Passive, _>(|token| {
             token.with_reports(&data, |batch| {
-                let report = batch.report();
-                drop(batch.report());
+                let report = batch.try_report().unwrap();
+                drop(batch.try_report().unwrap());
                 std::thread::spawn(move || {
                     while !ddk::WAITING.load(Ordering::Acquire) {
                         std::thread::yield_now();
@@ -921,25 +921,34 @@ fn user_bytes() {
     // only for empty transfers and the modeled preflight rejection.
     unsafe {
         token::with_token::<token::Passive, _>(|mut t| {
-            assert_eq!(t.capture_bytes::<0>(ptr::null(), 0, 1), Ok([]));
-            assert_eq!(t.capture_bytes::<6>(seed.as_ptr(), 3, 1), Err(-2));
+            assert_eq!(t.probe_capture_bytes::<0>(ptr::null(), 0, 1), Ok([]));
             assert_eq!(
-                t.return_bytes::<1>(ptr::null_mut(), 1, 1, || panic!("consumed ID")),
+                t.probe_capture_bytes::<6>(seed.as_ptr(), 3, 1),
+                Err(0x80000002u32 as i32)
+            );
+            assert_eq!(
+                t.probe_write_bytes::<1>(ptr::null_mut(), 1, 1, || panic!("consumed ID")),
                 Err(-1)
             );
             for i in 0..6 {
                 probe::COPY_LIMIT.store(i, Ordering::Relaxed);
-                assert_eq!(t.capture_bytes::<6>(seed.as_ptr(), 1, 1), Err(-1));
+                assert_eq!(t.probe_capture_bytes::<6>(seed.as_ptr(), 1, 1), Err(-1));
                 out.fill(0x5a);
-                assert_eq!(t.return_bytes(out.as_mut_ptr(), 1, 1, || seed), Err(-1));
+                assert_eq!(
+                    t.probe_write_bytes(out.as_mut_ptr(), 1, 1, || seed),
+                    Err(-1)
+                );
                 assert_eq!(&out[..i], &seed[..i]);
                 assert!(out[i..].iter().all(|v| *v == 0x5a));
             }
             probe::COPY_LIMIT.store(usize::MAX, Ordering::Relaxed);
-            let owned = t.capture_bytes::<6>(seed.as_ptr(), 1, 1).unwrap();
+            let owned = t.probe_capture_bytes::<6>(seed.as_ptr(), 1, 1).unwrap();
             seed.fill(0);
             assert_eq!(owned, [1, 2, 3, 4, 5, 6]);
-            assert_eq!(t.return_bytes(out.as_mut_ptr(), 1, 0, || owned), Ok(()));
+            assert_eq!(
+                t.probe_write_bytes(out.as_mut_ptr(), 1, 0, || owned),
+                Ok(())
+            );
             assert_eq!(out, [1, 2, 3, 4, 5, 6, 0x5a, 0x5a]);
         });
     }
