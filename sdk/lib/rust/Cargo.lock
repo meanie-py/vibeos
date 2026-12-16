@@ -5059,6 +5059,7 @@ name = "iomgr-rust"
 version = "0.1.0"
 dependencies = [
  "dbgprint-rust",
+ "kernel-safety",
  "ntkrnl-sys",
 ]
 
@@ -5426,6 +5427,14 @@ dependencies = [
 [[package]]
 name = "kernel-safety"
 version = "0.1.0"
+
+[[package]]
+name = "kernel-safety-loom"
+version = "0.1.0"
+dependencies = [
+ "kernel-safety",
+ "loom",
+]
 
 [[package]]
 name = "kernel32-cargo"
@@ -7884,6 +7893,7 @@ dependencies = [
 name = "npfs-rust"
 version = "0.1.0"
 dependencies = [
+ "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
 ]

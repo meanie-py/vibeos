@@ -5,6 +5,8 @@
 //! list satisfying matching waits. Faithful translation of the ReactOS C source.
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
 
+use kernel_safety::{Callback, TaggedPool};
+use ntkrnl_sys::token::{with_token, Dispatch};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
 use ntkrnl_sys::base::{NT_SUCCESS, InitializeListHead, InsertHeadList, InsertTailList, RemoveEntryList, RemoveHeadList, RemoveTailList, IsListEmpty};
@@ -36,6 +38,38 @@ type CancelFn = unsafe extern "system" fn(PDEVICE_OBJECT, PIRP);
 // sdk/include/xdk/iotypes.h:17: #define POOL_QUOTA_FAIL_INSTEAD_OF_RAISE 0x8
 const POOL_QUOTA_FAIL_INSTEAD_OF_RAISE: ntkrnl_sys::ddk::POOL_TYPE = 0x8;
 
+// The DPC or the successful canceller drops one reference and frees
+// the entry. Both operations happen after releasing the queue spin lock.
+struct WaitFile(PFILE_OBJECT);
+
+// SAFETY: the reference may be released on any CPU at up to DISPATCH.
+// It grants no access to the file's fields.
+unsafe impl Send for WaitFile {}
+
+impl Drop for WaitFile {
+    fn drop(&mut self) {
+        // SAFETY: NpAddWaiter takes this count before constructing WaitFile.
+        unsafe { ObDereferenceObject(self.0.cast()); }
+    }
+}
+
+type Waiter = Callback<NP_WAIT_QUEUE_ENTRY, WaitFile>;
+
+// Bindgen spells SIZE_T as a fixed-width integer on each target.
+unsafe extern "system" fn allocate_wait(kind: u32, bytes: usize, tag: u32) -> PVOID {
+    ExAllocatePoolWithQuotaTag(kind as _, bytes as _, tag)
+}
+
+// Hold WaitLock throughout. A losing canceller detaches the IRP while
+// the DPC is still excluded. Only a winner can take the entry home.
+unsafe fn cancel_timer(entry: PNP_WAIT_QUEUE_ENTRY) -> Option<Waiter> {
+    let owner = Waiter::cancel(entry, |p| KeCancelTimer(&raw mut (*p).Timer) != 0);
+    if owner.is_none() {
+        (*entry).Irp = null_mut();
+    }
+    owner
+}
+
 /// &Irp->Tail.Overlay.DriverContext[i] (bindgen anon-union path).
 #[inline(always)]
 unsafe fn irp_driver_context(Irp: PIRP, i: usize) -> *mut PVOID {
@@ -57,20 +91,16 @@ pub unsafe extern "system" fn NpCancelWaitQueueIrp(
     KeAcquireSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, addr_of_mut!(OldIrql));
 
     WaitEntry = *irp_driver_context(Irp, 1) as PNP_WAIT_QUEUE_ENTRY;
-    if !WaitEntry.is_null() {
+    let owner = if !WaitEntry.is_null() {
         RemoveEntryList(irp_list_entry(Irp));
-        if KeCancelTimer(addr_of_mut!((*WaitEntry).Timer)) == 0 {
-            (*WaitEntry).Irp = null_mut();
-            WaitEntry = null_mut();
-        }
-    }
+        *irp_driver_context(Irp, 1) = null_mut();
+        cancel_timer(WaitEntry)
+    } else {
+        None
+    };
 
     KeReleaseSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, OldIrql);
-
-    if !WaitEntry.is_null() {
-        ObDereferenceObject((*WaitEntry).FileObject as PVOID);
-        ExFreePool(WaitEntry as PVOID);
-    }
+    drop(owner);
 
     (*Irp).IoStatus.Information = 0 as _;
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
@@ -83,37 +113,29 @@ pub unsafe extern "system" fn NpTimerDispatch(
     Argument1: PVOID,
     Argument2: PVOID,
 ) {
-    let mut Irp: PIRP;
-    let mut OldIrql: KIRQL = 0;
-    let WaitEntry: PNP_WAIT_QUEUE_ENTRY = Context as PNP_WAIT_QUEUE_ENTRY;
-
-    KeAcquireSpinLock(
-        addr_of_mut!((*(*WaitEntry).WaitQueue).WaitLock) as *mut _,
-        addr_of_mut!(OldIrql),
-    );
-
-    Irp = (*WaitEntry).Irp;
-    if !Irp.is_null() {
-        RemoveEntryList(irp_list_entry(Irp));
-
-        if IoSetCancelRoutine(Irp, None).is_none() {
-            *irp_driver_context(Irp, 1) = null_mut();
-            Irp = null_mut();
-        }
+    let entry = Context as PNP_WAIT_QUEUE_ENTRY;
+    // Ke has expired a private, nonperiodic timer. Cancellation can
+    // detach the IRP but can no longer acquire ownership of the entry.
+    let queue = (*entry).WaitQueue;
+    let (owner, irp) = with_token::<Dispatch, _>(|mut token| {
+        token.with_spin_lock((&raw mut (*queue).WaitLock).cast(), || {
+            let owner = Waiter::reclaim(entry);
+            let mut irp = (*entry).Irp;
+            if !irp.is_null() {
+                RemoveEntryList(irp_list_entry(irp));
+                *irp_driver_context(irp, 1) = null_mut();
+                if IoSetCancelRoutine(irp, None).is_none() {
+                    irp = null_mut();
+                }
+            }
+            (owner, irp)
+        })
+    });
+    if !irp.is_null() {
+        (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_IO_TIMEOUT;
+        IoCompleteRequest(irp, IO_NAMED_PIPE_INCREMENT);
     }
-
-    KeReleaseSpinLock(
-        addr_of_mut!((*(*WaitEntry).WaitQueue).WaitLock) as *mut _,
-        OldIrql,
-    );
-
-    if !Irp.is_null() {
-        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_IO_TIMEOUT;
-        IoCompleteRequest(Irp, IO_NAMED_PIPE_INCREMENT);
-    }
-
-    ObDereferenceObject((*WaitEntry).FileObject as PVOID);
-    ExFreePool(WaitEntry as PVOID);
+    drop(owner);
 }
 
 pub unsafe extern "system" fn NpInitializeWaitQueue(WaitQueue: PNP_WAIT_QUEUE) {
@@ -201,20 +223,20 @@ pub unsafe extern "system" fn NpCancelWaiter(
         if NpEqualUnicodeString(addr_of!(WaitName), addr_of!(PipeName)) != FALSE {
             /* Found a matching wait. Cancel it */
             RemoveEntryList(irp_list_entry(WaitIrp));
-            if KeCancelTimer(addr_of_mut!((*WaitEntry).Timer)) != 0 {
-                (*WaitEntry).WaitQueue = Linkage as PNP_WAIT_QUEUE;
-                Linkage = WaitEntry;
-            } else {
-                (*WaitEntry).Irp = null_mut();
-                *irp_driver_context(WaitIrp, 1) = null_mut();
+            *irp_driver_context(WaitIrp, 1) = null_mut();
+            if let Some(owner) = cancel_timer(WaitEntry) {
+                // Transfer to the private deferred-free list. This single
+                // consumer drains it outside the spin lock.
+                owner.publish(|p| {
+                    (*p).WaitQueue = Linkage.cast();
+                    Linkage = p;
+                });
             }
 
             if IoSetCancelRoutine(WaitIrp, None).is_some() {
                 (*WaitIrp).IoStatus.Information = 0 as _;
                 (*WaitIrp).IoStatus.__bindgen_anon_1.Status = Status;
                 InsertTailList(List, irp_list_entry(WaitIrp));
-            } else {
-                *irp_driver_context(WaitIrp, 1) = null_mut();
             }
         }
     }
@@ -226,8 +248,7 @@ pub unsafe extern "system" fn NpCancelWaiter(
     while !Linkage.is_null() {
         WaitEntry = Linkage;
         Linkage = (*Linkage).WaitQueue as PNP_WAIT_QUEUE_ENTRY;
-        ObDereferenceObject((*WaitEntry).FileObject as PVOID);
-        ExFreePool(WaitEntry as PVOID);
+        drop(Waiter::reclaim(WaitEntry));
     }
 
     STATUS_SUCCESS
@@ -249,14 +270,18 @@ pub unsafe extern "system" fn NpAddWaiter(
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
 
-    WaitEntry = ExAllocatePoolWithQuotaTag(
-        NonPagedPool | POOL_QUOTA_FAIL_INSTEAD_OF_RAISE,
-        core::mem::size_of::<NP_WAIT_QUEUE_ENTRY>() as _,
-        NPFS_WRITE_BLOCK_TAG,
-    ) as PNP_WAIT_QUEUE_ENTRY;
-    if WaitEntry.is_null() {
+    let pool = TaggedPool {
+        kind: (NonPagedPool | POOL_QUOTA_FAIL_INSTEAD_OF_RAISE) as u32,
+        tag: NPFS_WRITE_BLOCK_TAG,
+        allocate: allocate_wait,
+        free: ExFreePoolWithTag,
+    };
+    let file = (*IoStack).FileObject;
+    ObReferenceObject(file.cast());
+    let Some(owner) = Waiter::new(&pool, WaitFile(file)) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
+    WaitEntry = owner.header();
 
     KeInitializeDpc(
         addr_of_mut!((*WaitEntry).Dpc),
@@ -307,22 +332,18 @@ pub unsafe extern "system" fn NpAddWaiter(
         IoMarkIrpPending(Irp);
         Status = STATUS_PENDING;
 
-        (*WaitEntry).FileObject = (*IoStack).FileObject;
-        ObReferenceObject((*WaitEntry).FileObject as PVOID);
-
-        KeSetTimer(
-            addr_of_mut!((*WaitEntry).Timer),
-            DueTime,
-            addr_of_mut!((*WaitEntry).Dpc),
-        );
-        WaitEntry = null_mut();
+        (*WaitEntry).FileObject = file;
+        owner.publish(|p| {
+            KeSetTimer(&raw mut (*p).Timer, DueTime, &raw mut (*p).Dpc);
+        });
+        KeReleaseSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, OldIrql);
+        return Status;
     }
 
+    // Cancelled before publication. Neither callback may use this entry.
+    *irp_driver_context(Irp, 1) = null_mut();
     KeReleaseSpinLock(addr_of_mut!((*WaitQueue).WaitLock) as *mut _, OldIrql);
-    if !WaitEntry.is_null() {
-        ExFreePool(WaitEntry as PVOID);
-    }
-
+    drop(owner);
     Status
 }
 

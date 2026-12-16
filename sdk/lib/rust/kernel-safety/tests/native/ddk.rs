@@ -5,6 +5,7 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering::Relaxed};
 
 pub type PEX_PUSH_LOCK = *mut usize;
 pub type PERESOURCE = *mut usize;
+pub type FAST_MUTEX = usize;
 pub type PFAST_MUTEX = *mut usize;
 pub type PKGUARDED_MUTEX = *mut usize;
 pub type PKSPIN_LOCK = *mut usize;
@@ -30,6 +31,7 @@ static ATTEMPTS: AtomicU8 = AtomicU8::new(0);
 static RELEASES: AtomicU8 = AtomicU8::new(0);
 
 pub fn start(kind: u8, lock: *mut usize, level: u8, wait: bool, grant: bool) {
+    super::ke::set_level(level);
     KIND.store(kind, Relaxed);
     ADDRESS.store(lock, Relaxed);
     PRIOR.store(level, Relaxed);
@@ -117,12 +119,18 @@ pub fn ExReleaseResourceLite(p: PERESOURCE) {
     release(p, kind);
 }
 
+pub fn ExInitializeFastMutex(p: PFAST_MUTEX) {
+    assert!(!p.is_null());
+    start(FAST, p, 0, false, true);
+}
 pub fn ExAcquireFastMutex(p: PFAST_MUTEX) {
     acquire(p, FAST);
+    super::ke::set_level(1);
     IRQL.store(1, Relaxed);
 }
 pub fn ExReleaseFastMutex(p: PFAST_MUTEX) {
     release(p, FAST);
+    super::ke::set_level(PRIOR.load(Relaxed));
     IRQL.store(PRIOR.load(Relaxed), Relaxed);
 }
 pub fn KeAcquireGuardedMutex(p: PKGUARDED_MUTEX) {
@@ -143,6 +151,7 @@ static NODE: AtomicPtr<KLOCK_QUEUE_HANDLE> = AtomicPtr::new(ptr::null_mut());
 pub unsafe fn KeAcquireInStackQueuedSpinLock(p: PKSPIN_LOCK, handle: *mut KLOCK_QUEUE_HANDLE) {
     acquire(p, QUEUED);
     assert!(NODE.swap(handle, Relaxed).is_null());
+    super::ke::set_level(2);
     let saved = IRQL.swap(2, Relaxed);
     // SAFETY: the adapter supplies writable stack space until release.
     unsafe { handle.write(KLOCK_QUEUE_HANDLE { lock: p, saved }) };
@@ -153,5 +162,27 @@ pub unsafe fn KeReleaseInStackQueuedSpinLock(handle: *mut KLOCK_QUEUE_HANDLE) {
     // SAFETY: the same live queue node initialized by acquire.
     let node = unsafe { handle.read() };
     release(node.lock, QUEUED);
+    super::ke::set_level(node.saved);
     IRQL.store(node.saved, Relaxed);
+}
+
+// Only the fields read by the shipping CPU adapter. The actual layouts
+// and architecture-specific field selection are compiled by the OS builds.
+pub struct _KPRCB {
+    pub IdleThread: *mut Idle,
+    pub KernelTime: u32,
+    pub UserTime: u32,
+    pub Number: u8,
+}
+pub struct Idle {
+    #[cfg(target_arch = "x86")]
+    pub __bindgen_anon_9: Overlay,
+    #[cfg(not(target_arch = "x86"))]
+    pub __bindgen_anon_7: Overlay,
+}
+pub struct Overlay {
+    pub __bindgen_anon_3: Ticks,
+}
+pub struct Ticks {
+    pub KernelTime: u32,
 }

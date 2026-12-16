@@ -9,6 +9,9 @@
 //! cancels its matching IRPs at APC_LEVEL in its own context, and the caller waits until
 //! every APC has reported. Like Windows, neither waits for the cancelled IRPs to complete.
 
+use core::{cell::UnsafeCell, marker::PhantomPinned, pin::pin};
+use kernel_safety::{Callback, TaggedPool};
+use ntkrnl_sys::token::{with_token, Apc};
 use core::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 
 use ntkrnl_sys::globals::*;
@@ -96,14 +99,33 @@ struct CancelRequest {
     found: AtomicU32,
     /// APCs not yet reported, plus one held by the caller while it queues them.
     outstanding: AtomicI32,
-    done: _KEVENT,
+    done: UnsafeCell<_KEVENT>,
+    pinned: PhantomPinned,
 }
 
-#[repr(C)]
-struct CancelApc {
-    apc: _KAPC,
-    req: *const CancelRequest,
+// One report per attempted submission. The issuer holds the pinned
+// request through finish(), including any remote event notification.
+struct Report(*const CancelRequest);
+
+// SAFETY: only the issue path below constructs a Report. The file and
+// IOSB are comparison keys, counters are atomic and NT owns event access.
+// The issuing thread does a non-alertable kernel wait before returning.
+unsafe impl Send for Report {}
+
+impl Drop for Report {
+    fn drop(&mut self) {
+        // SAFETY: this hold prevents the request from going out of scope.
+        // Never access the request after the final signal.
+        unsafe {
+            let req = &*self.0;
+            if req.outstanding.fetch_sub(1, Ordering::AcqRel) == 1 {
+                KeSetEvent(req.done.get(), 0, 0);
+            }
+        }
+    }
 }
+
+type CancelApc = Callback<_KAPC, Report>;
 
 /// Cancel the current thread's IRPs that `req` matches; the caller is at APC_LEVEL or
 /// in the thread's own APC, so the list cannot change underneath.
@@ -127,12 +149,6 @@ unsafe fn cancel_own_irps(req: &CancelRequest) -> u32 {
     n
 }
 
-unsafe fn report(req: &CancelRequest) {
-    if req.outstanding.fetch_sub(1, Ordering::AcqRel) == 1 {
-        KeSetEvent(&req.done as *const _ as *mut _KEVENT, 0, 0);
-    }
-}
-
 unsafe extern "system" fn cancel_apc_kernel(
     apc: PKAPC,
     _normal: *mut PKNORMAL_ROUTINE,
@@ -140,19 +156,18 @@ unsafe extern "system" fn cancel_apc_kernel(
     _a1: *mut PVOID,
     _a2: *mut PVOID,
 ) {
-    let c = apc as *mut CancelApc;
-    let req = &*(*c).req;
-    req.found.fetch_add(cancel_own_irps(req), Ordering::AcqRel);
-    ExFreePoolWithTag(c as PVOID, TAG_CANCEL);
-    report(req);
+    // The special APC is the sole consumer on delivery. Dropping its
+    // packet reports only after the list walk and result publication.
+    with_token::<Apc, _>(|_token| {
+        let packet = CancelApc::reclaim(apc);
+        let req = &*packet.payload().0;
+        req.found.fetch_add(cancel_own_irps(req), Ordering::AcqRel);
+    });
 }
 
-/// The thread exited with the APC still queued: it has no IRPs left to cancel.
+/// An undelivered APC has no work to report.
 unsafe extern "system" fn cancel_apc_rundown(apc: PKAPC) {
-    let c = apc as *mut CancelApc;
-    let req = &*(*c).req;
-    ExFreePoolWithTag(c as PVOID, TAG_CANCEL);
-    report(req);
+    drop(CancelApc::reclaim(apc));
 }
 
 /// Run `req` in `thread`: inline for the current thread, else by special kernel APC.
@@ -163,42 +178,50 @@ unsafe fn cancel_in_thread(req: &CancelRequest, thread: PETHREAD) {
         drop(guard);
         return;
     }
-    let c = ExAllocatePoolWithTag(NON_PAGED_POOL, core::mem::size_of::<CancelApc>(), TAG_CANCEL)
-        as *mut CancelApc;
-    if c.is_null() {
-        // Out of pool: that thread's I/O is not cancelled; the count says what was.
-        return;
-    }
-    (*c).req = req;
+    let pool = TaggedPool {
+        kind: NON_PAGED_POOL,
+        tag: TAG_CANCEL,
+        allocate: ExAllocatePoolWithTag,
+        free: ExFreePoolWithTag,
+    };
+    // Take the hold before allocation. Exhaustion and queue refusal
+    // both drop it locally. Only accepted packets transfer to the APC.
     req.outstanding.fetch_add(1, Ordering::AcqRel);
-    KeInitializeApc(
-        core::ptr::addr_of_mut!((*c).apc),
-        core::ptr::addr_of_mut!((*(thread as *mut _ETHREAD)).Tcb) as PKTHREAD,
-        ORIGINAL_APC_ENVIRONMENT,
-        Some(cancel_apc_kernel),
-        Some(cancel_apc_rundown),
-        None, // special kernel APC: runs even while the thread waits in the kernel
-        0,
-        core::ptr::null_mut(),
-    );
-    if KeInsertQueueApc(core::ptr::addr_of_mut!((*c).apc), core::ptr::null_mut(), core::ptr::null_mut(), 0) == 0 {
-        // The thread no longer takes APCs (it is exiting): nothing of its to cancel.
-        ExFreePoolWithTag(c as PVOID, TAG_CANCEL);
-        report(req);
+    let Some(packet) = CancelApc::new(&pool, Report(req)) else {
+        return;
+    };
+    if let Err(refused) = packet.submit(|apc| {
+        KeInitializeApc(
+            apc,
+            &raw mut (*(thread as *mut _ETHREAD)).Tcb as PKTHREAD,
+            ORIGINAL_APC_ENVIRONMENT,
+            Some(cancel_apc_kernel),
+            Some(cancel_apc_rundown),
+            None,
+            0,
+            core::ptr::null_mut(),
+        );
+        KeInsertQueueApc(apc, core::ptr::null_mut(), core::ptr::null_mut(), 0) != 0
+    }) {
+        drop(refused);
     }
 }
 
 unsafe fn finish(req: &CancelRequest, IoStatusBlock: PIO_STATUS_BLOCK, mode: i8) -> NTSTATUS {
     // Drop the caller's hold; wait for the APCs that are still out.
     if req.outstanding.fetch_sub(1, Ordering::AcqRel) != 1 {
-        KeWaitForSingleObject(
-            &req.done as *const _ as PVOID,
+        let joined = KeWaitForSingleObject(
+            req.done.get().cast(),
             EXECUTIVE,
             0,
             0,
             core::ptr::null_mut(),
         );
+        // No timeout, alert or user-mode interruption can end this wait.
+        // Continuing with a live stack borrower is never a valid fallback.
+        assert!(joined == STATUS_SUCCESS);
     }
+    assert!(req.outstanding.load(Ordering::Acquire) == 0);
     let status = if req.found.load(Ordering::Acquire) != 0 { STATUS_SUCCESS } else { STATUS_NOT_FOUND };
     let iosb = _IO_STATUS_BLOCK {
         __bindgen_anon_1: ntkrnl_sys::ddk::_IO_STATUS_BLOCK__bindgen_ty_1 { Status: status },
@@ -221,12 +244,13 @@ unsafe fn new_request(file: PFILE_OBJECT, iosb: PVOID, sync_only: bool) -> Cance
         sync_only,
         found: AtomicU32::new(0),
         outstanding: AtomicI32::new(1),
-        done: core::mem::zeroed(),
+        done: UnsafeCell::new(core::mem::zeroed()),
+        pinned: PhantomPinned,
     }
 }
 
-unsafe fn arm(req: &mut CancelRequest) {
-    KeInitializeEvent(&mut req.done, NOTIFICATION_EVENT, 0);
+unsafe fn arm(req: core::pin::Pin<&CancelRequest>) {
+    KeInitializeEvent(req.done.get(), NOTIFICATION_EVENT, 0);
 }
 
 /// Cancel every pending request on `FileHandle` issued by any thread of this process,
@@ -267,8 +291,8 @@ pub unsafe extern "system" fn NtCancelIoFileEx(
     }
 
     // Compared, never dereferenced: a user pointer needs no probe.
-    let mut req = new_request(FileObject, opaque_ptr_const(IoRequestToCancel) as PVOID, false);
-    arm(&mut req);
+    let req = pin!(new_request(FileObject, opaque_ptr_const(IoRequestToCancel) as PVOID, false));
+    arm(req.as_ref());
     let process = PsGetCurrentProcess() as PEPROCESS;
     let mut thread = PsGetNextProcessThread(process, core::ptr::null_mut());
     while !thread.is_null() {
@@ -318,8 +342,8 @@ pub unsafe extern "system" fn NtCancelSynchronousIoFile(
         return status;
     }
 
-    let mut req = new_request(core::ptr::null_mut(), opaque_ptr_const(IoRequestToCancel) as PVOID, true);
-    arm(&mut req);
+    let req = pin!(new_request(core::ptr::null_mut(), opaque_ptr_const(IoRequestToCancel) as PVOID, true));
+    arm(req.as_ref());
     cancel_in_thread(&req, Thread);
     let status = finish(&req, IoStatusBlock, mode);
 

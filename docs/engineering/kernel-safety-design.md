@@ -247,13 +247,122 @@ At an unsafe entry, claim only the context the caller guarantees.
 `BelowDispatch` represents a thread at PASSIVE_LEVEL or APC_LEVEL.
 `AtMostDispatch` also covers a DPC and permits only the spin pair of
 these six methods. An interrupt token cannot acquire either kind of spin
-lock. These bounds are compile-time restrictions. Minting a token does
-not sample IRQL. The caller must supply the correct class, a live
+lock. These bounds are compile-time restrictions. Both token constructors check the IRQL against the claimed class in
+debug builds. Release builds rely on the caller. A numeric level alone
+cannot establish thread context or APC delivery. The caller must supply the correct class, a live
 initialized lock with suitable residency, the same protocol used by
 other holders, legal lock order, and a body whose calls and destructors
 are legal while held. In particular, never mix queued and ordinary spin
 operations on one lock. Raw access to foreign data still needs independent
 lifetime and aliasing guarantees.
+
+### Private fast mutex data
+
+For private static data, `ntkrnl_sys::locks::FastMutex<T>` keeps the
+native event at a stable address. Startup claims initialization once and
+publishes the initialized data with release ordering. A premature access
+or a second initialization fails. A holder borrows the token and can
+borrow the data only inside the callback. Sharing requires `T: Send`.
+The UUID allocator keeps its last timestamp, sequence and two flags here.
+The public cache has independent readers, so the mutex grants no exclusive
+borrow of the cache. The device map and system lists are also foreign
+storage with other access paths. Keep their raw scopes until every accessor
+can subscribe to a single data ownership contract.
+
+The debug checks deliberately exercise both bad token entry paths. The
+private mutex shares the native Kani harness. The unsafe baseline grows
+by three in ntkrnl-sys (construction and two mutex methods) and three in
+the host tests. Review the separate `Sync` implementation as well.
+
+### Deferred ownership
+
+`kernel_safety::Callback<H, T>` allocates the opaque native header first
+in a tagged nonpaged packet. The allocation remains at one address. Only
+the private trailer is Rust data. A submitter moves the owner away before
+calling a native queue, since a different CPU can already have freed the
+packet by the time that call returns. An infallible publisher never gets it
+back. A rejecting queue must retain nothing and returns the original owner.
+The payload must be `Send + 'static`. The local box itself stays thread-local.
+A transfer also requires the caller to establish residency and legal drop
+and free on every destination CPU and at every possible IRQL.
+
+The unsafe boundary is the native protocol. It must synchronize publication,
+guarantee one terminal path, cease native header accesses before reclamation,
+and return the exact submitted address and concrete type. Neither a raw
+pointer nor the type of a callback proves those conditions. Double delivery
+is outside the contract. The adapters use the following rules.
+
+| Pilot | Who owns the last reference |
+|---|---|
+| I/O log retry | A fresh single-shot timer expires once. The DPC at DISPATCH_LEVEL transfers the packet to a private work item. Its worker copies the task, frees the packet, then runs at PASSIVE_LEVEL. The first submission still uses the static item. Ex snapshots callback and parameter before invoking any worker, including for later diagnostics. |
+| Named pipe waiter | The packet owns a file reference. Under WaitLock only a successful timer cancellation returns the owner. On a loss, detach the IRP and let the DPC reclaim the entry. A matching pipe can defer many drops through a private list. All file releases and frees occur outside the lock. Quota allocation now includes the private trailer. |
+| Passive interrupt | Each successful DPC insertion owes one completion. Reserve before publication, undo coalesced attempts, and release on callback exit or successful removal. Disconnect joins the worker and synchronizes the interrupt sources before closing the counter. Wait for all older invocations before freeing their common block. |
+| Special kernel APC | The cancel request is pinned through a non-alertable kernel wait. Each packet owns a report, including allocation failure, rejected insertion and rundown. The caller keeps the initial count through submission. Event storage uses interior mutability. The private Send implementation relies on that join and on the comparison-only use of saved addresses. |
+| Normal kernel APC | The hard-error APC frees the packet in its kernel routine after Ke copies its normal arguments. Refusal and rundown finish the pending request directly. Normal delivery still uses the original normal routine. |
+| User completion APC | The detached IRP already embeds a native APC. Queue refusal follows the existing rundown action, since no delivery will free the IRP. No added allocation. |
+
+An empty DPC queue is insufficient. Ke removes the node and decrements
+queue depth before invoking the routine. The current `KeFlushQueuedDpcs`
+checks those depths. The new rundown counter joins the last context access
+using acquire/release ordering even if a later delivery is cancelled.
+It assumes interrupt disconnect excludes further producer accesses. It
+does not join unrelated DPCs. Never rearm a one-shot packet or use these
+timer cancellation rules for a periodic timer.
+
+The host-only `kernel-safety-loom` package shares the shipping rundown
+source with Loom atomics. Tests race removal against delivery, cancel
+a second insertion while an earlier delivery runs, and exercise the real
+packet owner under a modeled wait lock with a timer that may expire before
+the DPC obtains that lock. They check visibility before joining and one
+final payload drop. Loom models neither hardware interrupts nor the NT
+scheduler. Stable and Miri tests exercise the concrete callbacks, including
+rejection, early completion and a second handoff. Kani separately checks
+packet ownership and sequential DPC accounting with bounded unwinding.
+Run Loom through `check-tooling` or with the following command.
+
+```sh
+cargo test --locked --offline --manifest-path sdk/lib/rust/Cargo.toml -p kernel-safety-loom --lib
+```
+
+This pilot adds eight production unsafe functions and three model sites
+in kernel-safety, four host-only Loom sites and a net three each in the
+I/O Manager and NPFS. Review the separate Send contracts for the pinned
+request report and the transferable file reference. Kernel APC rundown
+is a terminal hook when invoked. It cannot replace normal kernel APC
+delivery at thread exit, where this kernel checks for pending APCs.
+
+### Interlocked accounting and local CPU state
+
+The LUID counter uses a private AtomicU64 with sequentially consistent
+fetch-add. Only the counter requires eight-byte alignment. The output
+uses the caller's LUID layout. In contrast, the I/O error log needs a
+conditional update. A separate limit check and interlocked add could
+admit competing allocations into the last available space.
+
+A successful compare-exchange reserves the entire rounded allocation.
+`Charge<LogBytes>` replaces the private 16-bit entry size in place.
+It rolls back on pool failure, stays charged while queued or retrying,
+and drops at the common release point. Relaxed ordering suffices for
+quantity. The queue lock publishes the entry. The LPC envelope has its
+own smaller budget. The worker checks the dump and string boundary,
+reserves room for terminators and retires entries whose fixed part
+cannot fit. It copies the trailing strings only after placing the names.
+
+The two Ex processor queries use `RunToken::with_current_cpu`. A private
+guard saves and restores the local interrupt mask, even on entry with
+interrupts disabled. The scope exposes only copied fields through a
+thread-bound view. Compute percentages and write caller outputs after
+restoring the mask. Local clock exclusion requires an initialized PRCB,
+a resident idle thread and exclusively local updates. This gives no
+protection against remote writers, NMIs or a body that unmasks interrupts.
+
+Loom races two reservations for the last space. Kani checks sequential
+admission and rollback, plus counter arithmetic and interrupt restoration
+against a mock CPU. Both Miri models run the same host code. Compile tests
+reject retaining or sending the view. Real PRCB layout, interrupt
+instructions, LPC consumers and kernel scheduling remain outside those
+models. This step adds four ntkrnl-sys unsafe sites for the local scope,
+one shared I/O cleanup function and one host model site.
 
 ### Proof boundary
 

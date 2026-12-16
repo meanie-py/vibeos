@@ -744,12 +744,13 @@ unsafe fn IopCompleteRequestInner(
                 (*Irp).RequestorMode,
                 (*Irp).Overlay.AsynchronousParameters.UserApcContext,
             );
-            KeInsertQueueApc(
-                addr_of_mut!((*Irp).Tail.Apc),
-                (*Irp).UserIosb as PVOID,
-                null_mut(),
-                2,
-            );
+            // This freshly initialized APC is embedded in the detached IRP.
+            // Delivery and rundown both free the IRP. On refusal neither will
+            // run, so retire it here through the same rundown path.
+            let apc = addr_of_mut!((*Irp).Tail.Apc);
+            if KeInsertQueueApc(apc, (*Irp).UserIosb as PVOID, null_mut(), 2) == 0 {
+                IopAbortIrpKernelApc(apc);
+            }
         } else if !Port.is_null() && !(*Irp).Overlay.AsynchronousParameters.UserApcContext.is_null() {
             (*Irp).Tail.CompletionKey = Key;
             (*Irp).Tail.Overlay.__bindgen_anon_2.__bindgen_anon_1.PacketType = 0; // IopCompletionPacketIrp

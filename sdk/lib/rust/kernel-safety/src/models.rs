@@ -459,6 +459,7 @@ fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
 
 #[test]
 fn native_lock_scopes_restore_nested_state() {
+    private_mutex_case(37);
     for kind in ddk::PUSH_SHARED..=ddk::QUEUED {
         for level in 0..=if kind == ddk::QUEUED { 2 } else { 1 } {
             if kind == ddk::RESOURCE_SHARED || kind == ddk::RESOURCE_EXCLUSIVE {
@@ -477,6 +478,7 @@ fn native_lock_scopes_restore_nested_state() {
 #[cfg(kani)]
 #[kani::proof]
 fn native_lock_scopes() {
+    private_mutex_case(kani::any());
     let kind = kani::any();
     let level = kani::any();
     kani::assume(kind >= ddk::PUSH_SHARED && kind <= ddk::QUEUED);
@@ -487,6 +489,257 @@ fn native_lock_scopes() {
         level,
         kani::any(),
         !resource || kani::any(),
+        kani::any(),
+    );
+}
+
+fn private_mutex_case(value: u32) {
+    use crate::native::locks::FastMutex;
+    use crate::token::{with_token, Passive};
+    static LOCK: FastMutex<u32> = FastMutex::new(0);
+    // SAFETY: one startup, followed by access at the modeled entry level.
+    unsafe {
+        LOCK.initialize(|data| *data = value);
+        with_token::<Passive, _>(|mut token| {
+            let previous = LOCK.with(&mut token, |data| {
+                ddk::inside();
+                core::mem::replace(data, 0)
+            });
+            assert!(previous == value);
+        });
+    }
+    ddk::finish();
+}
+
+#[cfg(all(test, debug_assertions, not(kani)))]
+#[test]
+#[should_panic(expected = "incorrect RunToken IRQL")]
+fn reject_incorrect_thread_level() {
+    ke::set_level(2);
+    // Intentionally pass a wrong claim to the debug assertion in the mock.
+    unsafe { token::with_token::<token::BelowDispatch, _>(|_| ()) }
+}
+
+#[cfg(all(test, debug_assertions, not(kani)))]
+#[test]
+#[should_panic(expected = "incorrect RunToken IRQL")]
+fn reject_incorrect_ffi_level() {
+    ke::set_level(1);
+    // Exercise the raw FFI path with a deliberately wrong exact level.
+    let _ = unsafe { token::remint_at_ffi_entry::<token::Passive>() };
+}
+
+static PACKETS: AtomicUsize = AtomicUsize::new(0);
+extern "system" fn packet_alloc(kind: u32, bytes: usize, tag: u32) -> *mut c_void {
+    assert!(kind == 0 && tag == MODEL_NAME_TAG && bytes <= 64);
+    assert!(PACKETS.fetch_add(1, Ordering::Relaxed) == 0);
+    Box::into_raw(Box::new(core::mem::MaybeUninit::<[u64; 8]>::uninit())).cast()
+}
+unsafe extern "system" fn packet_free(p: *mut c_void, tag: u32) {
+    assert!(tag == MODEL_NAME_TAG);
+    assert!(PACKETS.fetch_sub(1, Ordering::Relaxed) == 1);
+    // SAFETY: packet_alloc supplies exactly this allocation. The native
+    // header may have uninitialized padding, so keep the storage opaque.
+    drop(unsafe { Box::from_raw(p.cast::<core::mem::MaybeUninit<[u64; 8]>>()) });
+}
+
+fn callback_case(fail: bool, reject: bool, inline: bool, payload: u32) {
+    type Item = Callback<u64, u32>;
+    let pool = TaggedPool {
+        kind: 0,
+        tag: MODEL_NAME_TAG,
+        allocate: if fail { refuse } else { packet_alloc },
+        free: packet_free,
+    };
+    // SAFETY: the model allocates one non-overlapping packet. Delivery
+    // consumes it exactly once, possibly even before submission returns.
+    unsafe {
+        let item = Item::new(&pool, payload);
+        assert!(item.is_none() == fail);
+        if let Some(item) = item {
+            let mut pending = ptr::null_mut();
+            let result = item.submit(|header| {
+                header.write(123);
+                if !reject {
+                    if inline {
+                        let run = Item::reclaim(header);
+                        assert!(*run.payload() == payload);
+                    } else {
+                        pending = header;
+                    }
+                }
+                !reject
+            });
+            assert!(result.is_err() == reject);
+            if let Err(owner) = result {
+                assert!(*owner.payload() == payload);
+                drop(owner);
+            } else if !inline {
+                // One-shot timer DPC transfers the same packet to a worker.
+                assert!(*pending == 123);
+                let dpc = Item::reclaim(pending);
+                dpc.publish(|header| {
+                    assert!(header == pending);
+                    header.write(321);
+                    let worker = Item::reclaim(header);
+                    assert!(*worker.payload() == payload);
+                });
+            }
+        }
+    }
+    assert!(PACKETS.load(Ordering::Relaxed) == 0);
+}
+
+#[test]
+fn callback_handoff() {
+    for bits in 0..8 {
+        callback_case(bits & 1 != 0, bits & 2 != 0, bits & 4 != 0, 55);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn callback_ownership() {
+    callback_case(kani::any(), kani::any(), kani::any(), kani::any());
+}
+
+fn dpc_case(cancel: bool, refuse: bool) {
+    let state = DpcRundown::new();
+    let mut delivered = false;
+    let mut freed = false;
+    // SAFETY: exactly one accepted operation, either dequeued to run
+    // before shutdown or removed during shutdown. Rejection owes nothing.
+    unsafe {
+        assert!(state.queue(|| !refuse) == !refuse);
+        if !refuse && !cancel {
+            state.run(|| delivered = true);
+        }
+        DpcRundown::retire(
+            &state,
+            || !refuse && cancel,
+            || panic!("unexpected outstanding delivery"),
+            || freed = true,
+        );
+        assert!(!state.queue(|| panic!("closed")));
+    }
+    assert!(freed && delivered == (!cancel && !refuse));
+}
+
+#[test]
+fn delivery_or_removal() {
+    for bits in 0..4 {
+        dpc_case(bits & 1 != 0, bits & 2 != 0);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(3)]
+fn dpc_accounting() {
+    // One submit and one close with no interference. An unwind failure
+    // would mean this sequential path retried or waited unexpectedly.
+    dpc_case(kani::any(), kani::any());
+}
+
+struct LogAccount;
+impl Account for LogAccount {
+    const LIMIT: i32 = 409_600;
+    fn total() -> &'static core::sync::atomic::AtomicI32 {
+        static TOTAL: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
+        &TOTAL
+    }
+}
+
+fn charge_case(used: i32, bytes: usize) {
+    let total = LogAccount::total();
+    total.store(used, Ordering::Relaxed);
+    let charge = Charge::<LogAccount>::reserve(bytes);
+    let valid = bytes != 0
+        && bytes <= usize::from(u16::MAX)
+        && bytes <= (LogAccount::LIMIT - used) as usize;
+    assert!(charge.is_some() == valid);
+    if let Some(owner) = charge {
+        assert!(usize::from(owner.bytes()) == bytes);
+        assert!(total.load(Ordering::Relaxed) == used + bytes as i32);
+        drop(owner);
+    }
+    assert!(total.load(Ordering::Relaxed) == used);
+    total.store(0, Ordering::Relaxed);
+}
+
+#[test]
+fn log_budget() {
+    assert!(core::mem::size_of::<Charge<LogAccount>>() == 2);
+    for used in [0, 409_599, LogAccount::LIMIT] {
+        for bytes in [0, 1, 65_535, 65_536, usize::MAX] {
+            charge_case(used, bytes);
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(3)]
+fn byte_admission() {
+    let used = kani::any();
+    kani::assume(used >= 0 && used <= LogAccount::LIMIT);
+    charge_case(used, kani::any());
+}
+
+fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number: u8) {
+    let overlay = ddk::Overlay {
+        __bindgen_anon_3: ddk::Ticks { KernelTime: idle },
+    };
+    let mut thread = ddk::Idle {
+        #[cfg(target_arch = "x86")]
+        __bindgen_anon_9: overlay,
+        #[cfg(not(target_arch = "x86"))]
+        __bindgen_anon_7: overlay,
+    };
+    let mut cpu = ddk::_KPRCB {
+        IdleThread: &raw mut thread,
+        KernelTime: kernel,
+        UserTime: user,
+        Number: number,
+    };
+    ke::set_level(level);
+    inline::ke::start(&raw mut cpu, enabled);
+    // SAFETY: the local mock PRCB and idle thread are exclusively held
+    // here. The model enforces mask, lookup and restoration in order.
+    let sample = unsafe { native::cpu::current_times() };
+    inline::ke::check(enabled);
+    assert!(sample.number == u32::from(number));
+    assert!(sample.idle == idle && sample.total == kernel.wrapping_add(user));
+}
+
+#[test]
+fn local_accounting() {
+    for level in [0, 1, 2, 13] {
+        for enabled in [false, true] {
+            cpu_case(level, enabled, 17, u32::MAX, 2, 5);
+        }
+    }
+    for (idle, total, expected) in [(0, 0, 0), (2, 8, 75), (21, 20, 0), (0, 9, 100)] {
+        let counts = native::cpu::CpuTimes {
+            number: 1,
+            idle,
+            total,
+        };
+        assert_eq!(counts.usage(), expected);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn local_sample() {
+    let level = kani::any();
+    kani::assume(level <= 15);
+    cpu_case(
+        level,
+        kani::any(),
+        kani::any(),
+        kani::any(),
+        kani::any(),
         kani::any(),
     );
 }

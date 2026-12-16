@@ -181,6 +181,111 @@ impl<T> Drop for PoolBox<T> {
     }
 }
 
+/// A single delivery owns a nonpaged allocation. The native header is
+/// opaque storage, never a Rust value or a Rust reference. Its address is
+/// also the allocation base, including when NT returns just a KAPC pointer.
+#[repr(C)]
+struct Packet<H, T> {
+    header: mem::MaybeUninit<H>,
+    tag: u32,
+    release: unsafe extern "system" fn(*mut c_void, u32),
+    payload: T,
+}
+
+/// A local owner. Publication consumes the owner before the queue can
+/// invoke a callback. Only the unique terminal callback may recover it.
+#[must_use]
+pub struct Callback<H: 'static, T: Send + 'static>(PoolBox<Packet<H, T>>);
+
+impl<H: 'static, T: Send + 'static> Callback<H, T> {
+    /// # Safety
+    /// Meet `TaggedPool::try_boxed`'s requirements. The allocator, payload,
+    /// destructor and free must work on every possible destination CPU and
+    /// IRQL. The native header must need no Rust destruction.
+    pub unsafe fn new(pool: &TaggedPool, payload: T) -> Option<Self> {
+        let packet = Packet {
+            header: mem::MaybeUninit::zeroed(),
+            tag: pool.tag,
+            release: pool.free,
+            payload,
+        };
+        // SAFETY: the caller supplies nonpaged storage and matching free.
+        unsafe { pool.try_boxed(packet) }.map(Self)
+    }
+
+    pub fn payload(&self) -> &T {
+        &self.0.payload
+    }
+
+    /// Access the uninitialized native header for in-place setup. A raw
+    /// pointer does not grant a right to access it after publication.
+    pub fn header(&self) -> *mut H {
+        self.0.allocation.base.as_ptr().cast()
+    }
+
+    /// Try to recover a published one-shot operation without waiting.
+    /// If native cancellation loses, delivery still owns the allocation.
+    ///
+    /// # Safety
+    /// The header must belong to this exact live submission. Serialize
+    /// cancellation against delivery and other cancellers. A true result
+    /// must exclude any pending, running or future callback and establish
+    /// all other prerequisites of `reclaim`. Never use for periodic timers.
+    pub unsafe fn cancel(header: *mut H, remove: impl FnOnce(*mut H) -> bool) -> Option<Self> {
+        if remove(header) {
+            // SAFETY: only the winning canceller can reclaim this header.
+            Some(unsafe { Self::reclaim(header) })
+        } else {
+            None
+        }
+    }
+
+    /// Publish to an infallible queue. No later access through the submitter.
+    ///
+    /// # Safety
+    /// Same requirements as `submit` with unconditional acceptance.
+    pub unsafe fn publish(self, publish: impl FnOnce(*mut H)) {
+        let raw = self.header();
+        mem::forget(self);
+        publish(raw);
+    }
+
+    /// Publish a single operation. On refusal the original owner returns.
+    /// On acceptance delivery may already have finished and freed the packet.
+    ///
+    /// # Safety
+    /// Initialize H in place. Access only the header through the supplied
+    /// pointer. On false, no callback or foreign access may remain. On true,
+    /// transfer to exactly one delivery or rundown path. Do not unwind or
+    /// access the packet after publishing it.
+    pub unsafe fn submit(self, publish: impl FnOnce(*mut H) -> bool) -> Result<(), Self> {
+        let raw = self.header();
+        let owner = mem::ManuallyDrop::new(self);
+        if publish(raw) {
+            Ok(())
+        } else {
+            Err(mem::ManuallyDrop::into_inner(owner))
+        }
+    }
+
+    /// # Safety
+    /// Pass the exact live header from one accepted submit of this concrete
+    /// type. NT must have stopped accessing the packet and synchronized with
+    /// publication. Exactly one terminal path can take this ownership.
+    pub unsafe fn reclaim(header: *mut H) -> Self {
+        // SAFETY: repr(C) puts the header at offset zero. The native
+        // subsystem never touches the private metadata beyond the header.
+        unsafe {
+            let base = NonNull::new_unchecked(header.cast::<Packet<H, T>>());
+            let tag = (*base.as_ptr()).tag;
+            let free = (*base.as_ptr()).release;
+            Self(PoolBox {
+                allocation: PoolAllocation { base, tag, free },
+            })
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum CaptureError {
     Invalid(UnicodeError),

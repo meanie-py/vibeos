@@ -1,3 +1,5 @@
+use kernel_safety::DpcRundown;
+use ntkrnl_sys::token::{with_token, Dispatch, Passive as PassiveLevel, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -31,7 +33,7 @@ use ntkrnl_sys::ddk::{
     KeInitializeDpc,
     KeInsertQueueDpc,
     KeRemoveQueueDpc,
-    KeFlushQueuedDpcs,
+    KeDelayExecutionThread,
     KeInitializeEvent,
     KeSetEvent,
     KeInitializeMutex,
@@ -494,6 +496,7 @@ struct Passive {
     lock: KMUTEX,
     wake: KEVENT,
     dpc: KDPC,
+    deliveries: DpcRundown,
     /// The worker's ETHREAD, referenced, so disconnecting can wait for it to exit.
     thread: PVOID,
     stop: AtomicBool,
@@ -531,12 +534,22 @@ unsafe extern "system" fn IopPassiveInterruptService(_Interrupt: PKINTERRUPT, Co
         HalDisableSystemInterrupt(vector, irql);
     }
     (*t).pending.store(true, Ordering::Release);
-    KeInsertQueueDpc(&mut (*p).dpc, core::ptr::null_mut(), core::ptr::null_mut());
+    // Reserve before publication. A coalesced interrupt rolls back its
+    // reservation, while the existing DPC still owns its delivery.
+    (*p).deliveries.queue(|| {
+        KeInsertQueueDpc(&raw mut (*p).dpc, core::ptr::null_mut(), core::ptr::null_mut()) != 0
+    });
     1
 }
 
 unsafe extern "system" fn IopPassiveDpc(_Dpc: *mut KDPC, Context: PVOID, _A: PVOID, _B: PVOID) {
-    KeSetEvent(&mut (*(Context as *mut Passive)).wake, 0, 0);
+    let p = Context as *mut Passive;
+    // One reservation for this non-threaded DPC. No context use after run.
+    (*p).deliveries.run(|| {
+        with_token::<Dispatch, _>(|_token| {
+            KeSetEvent(&raw mut (*p).wake, 0, 0);
+        });
+    });
 }
 
 /// LOW_REALTIME_PRIORITY, as Windows runs its passive-level interrupt threads: above
@@ -548,7 +561,7 @@ unsafe extern "system" fn IopPassiveWorker(Context: PVOID) {
     // An ETHREAD begins with its KTHREAD (Tcb); KeGetCurrentThread is inline-only on amd64.
     KeSetPriorityThread(PsGetCurrentThread().cast(), PASSIVE_INTERRUPT_PRIORITY as _);
     loop {
-        KeWaitForSingleObject(&mut (*p).wake as *mut KEVENT as PVOID, 0, 0, 0, core::ptr::null_mut());
+        KeWaitForSingleObject((&raw mut (*p).wake).cast(), 0, 0, 0, core::ptr::null_mut());
         if (*p).stop.load(Ordering::Acquire) {
             break;
         }
@@ -613,8 +626,9 @@ const NOT_PASSIVE: ULONG = u32::MAX;
 unsafe fn IopDisconnectPassive(p: *mut Passive) {
     if !(*p).thread.is_null() {
         (*p).stop.store(true, Ordering::Release);
-        KeSetEvent(&mut (*p).wake, 0, 0);
-        KeWaitForSingleObject((*p).thread, 0, 0, 0, core::ptr::null_mut());
+        KeSetEvent(&raw mut (*p).wake, 0, 0);
+        let joined = KeWaitForSingleObject((*p).thread, 0, 0, 0, core::ptr::null_mut());
+        assert!(joined == STATUS_SUCCESS);
         ObfDereferenceObject((*p).thread);
     }
     for id in 0..(*p).count {
@@ -623,9 +637,22 @@ unsafe fn IopDisconnectPassive(p: *mut Passive) {
             IoDisconnectInterrupt(object);
         }
     }
-    KeRemoveQueueDpc(&mut (*p).dpc);
-    KeFlushQueuedDpcs();
-    ExFreePoolWithTag((*p).block as PVOID, TAG_IO_MESSAGE);
+    with_token::<PassiveLevel, _>(|token| retire_passive(token, p));
+}
+
+unsafe fn retire_passive(_token: RunToken<'_, PassiveLevel>, p: *mut Passive) {
+    // The worker is joined and all interrupt sources disconnected. Removing
+    // a queued DPC cannot join an earlier invocation on another processor.
+    // KeFlushQueuedDpcs checks queue depths, which exclude running DPCs.
+    DpcRundown::retire(
+        &raw const (*p).deliveries,
+        || KeRemoveQueueDpc(&raw mut (*p).dpc) != 0,
+        || {
+            let mut interval = ntkrnl_sys::ddk::_LARGE_INTEGER { QuadPart: -10_000 };
+            KeDelayExecutionThread(0, 0, &raw mut interval);
+        },
+        || ExFreePoolWithTag((*p).block as PVOID, TAG_IO_MESSAGE),
+    );
 }
 
 /// One interrupt a passive connection takes: (vector, IRQL, affinity, mode, shared).
@@ -670,8 +697,9 @@ unsafe fn IopConnectPassive(
         (*p).line = sources.clone().next().map(|(vector, irql, _, mode, _)| (vector, irql, mode));
     }
     KeInitializeMutex(&mut (*p).lock, 0);
-    KeInitializeEvent(&mut (*p).wake, _EVENT_TYPE_SynchronizationEvent, 0);
-    KeInitializeDpc(&mut (*p).dpc, Some(IopPassiveDpc), p as PVOID);
+    KeInitializeEvent(&raw mut (*p).wake, _EVENT_TYPE_SynchronizationEvent, 0);
+    (&raw mut (*p).deliveries).write(DpcRundown::new());
+    KeInitializeDpc(&raw mut (*p).dpc, Some(IopPassiveDpc), p as PVOID);
     for id in 0..count {
         let t = (*p).trampolines.add(id);
         (*t).routine = message_routine;
@@ -698,14 +726,22 @@ unsafe fn IopConnectPassive(
         return Err(status);
     }
     let status = ObReferenceObjectByHandle(handle, 0, core::ptr::null_mut(), 0, &mut (*p).thread, core::ptr::null_mut());
-    ZwClose(handle);
     if status < 0 {
-        // Unreachable with a handle just made; but without the object the worker
-        // could not be waited for, so it is told to stop and left to exit.
+        // No interrupt has been connected. Keep the creation handle until
+        // the worker has stopped using the allocation, even on this path.
         (*p).stop.store(true, Ordering::Release);
-        KeSetEvent(&mut (*p).wake, 0, 0);
+        KeSetEvent(&raw mut (*p).wake, 0, 0);
+        let joined = ntkrnl_sys::ddk::ZwWaitForSingleObject(handle, 0, core::ptr::null_mut());
+        ZwClose(handle);
+        if joined == STATUS_SUCCESS {
+            ExFreePoolWithTag(block.cast(), TAG_IO_MESSAGE);
+        } else {
+            // Without a confirmed join the worker may still access the block.
+            return Err(joined);
+        }
         return Err(status);
     }
+    ZwClose(handle);
 
     for (id, (vector, irql, affinity, mode, shared)) in sources.enumerate() {
         let t = (*p).trampolines.add(id);

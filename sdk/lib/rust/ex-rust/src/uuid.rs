@@ -1,3 +1,4 @@
+use ntkrnl_sys::locks::FastMutex;
 use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -5,11 +6,10 @@ use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::ob::*;
 
 use ntkrnl_sys::ddk::{
-    FAST_MUTEX, LARGE_INTEGER, ULARGE_INTEGER, LUID, UUID,
+    LARGE_INTEGER, ULARGE_INTEGER, LUID, UUID,
     PACCESS_TOKEN, SECURITY_SUBJECT_CONTEXT,
     PKEY_VALUE_PARTIAL_INFORMATION,
     _OBJECT_ATTRIBUTES, _UNICODE_STRING, HANDLE,
-    ExInitializeFastMutex,
     KeQueryPerformanceCounter,
     ExGetPreviousMode,
     ZwOpenKey, ZwQueryValueKey, ZwSetValueKey, ZwClose,
@@ -25,7 +25,6 @@ extern "system" {
     fn RtlEqualLuid(L1: *const LUID, L2: *const LUID) -> BOOLEAN;
 }
 extern "C" {
-    fn InterlockedExchangeAdd64(Addend: *mut i64, Value: i64) -> i64;
     fn SeQuerySubjectContextToken(SubjectContext: *mut SECURITY_SUBJECT_CONTEXT) -> PACCESS_TOKEN;
 }
 extern "system" {
@@ -88,22 +87,33 @@ impl UUID_CACHED_VALUES_STRUCT {
     }
 }
 
-static mut ExpUuidLock: FAST_MUTEX = unsafe { core::mem::zeroed() };
-static mut ExpUuidLastTimeAllocated: LARGE_INTEGER = unsafe { core::mem::zeroed() };
-static mut ExpUuidSequenceNumber: ULONG = 0;
-static mut ExpUuidSequenceNumberValid: BOOLEAN = 0;
-static mut ExpUuidSequenceNumberNotSaved: BOOLEAN = 0;
+// Only the allocator state is exclusive. The published cache also has
+// lock-free readers and cannot be borrowed through this mutex.
+struct UuidAllocator {
+    last_time: i64,
+    sequence: ULONG,
+    valid: bool,
+    dirty: bool,
+}
+
+static UUID_ALLOCATOR: FastMutex<UuidAllocator> = FastMutex::new(UuidAllocator {
+    last_time: 0,
+    sequence: 0,
+    valid: false,
+    dirty: false,
+});
 static mut ExpUuidCachedValues: UUID_CACHED_VALUES_STRUCT = UUID_CACHED_VALUES_STRUCT::new();
 static mut ExpUuidCacheValid: BOOLEAN = 0;
-static mut ExpLuidIncrement: ULONG = 1;
-static mut ExpLuid: LARGE_INTEGER = unsafe { core::mem::transmute(0x3e9_u64) };
+static NEXT_LUID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0x3e9);
 
 // CODE_SEG("INIT")
 #[no_mangle]
 pub unsafe extern "system" fn ExpUuidInitialization() -> BOOLEAN {
-    ExInitializeFastMutex(core::ptr::addr_of_mut!(ExpUuidLock));
-    ExpUuidSequenceNumberValid = 0;
-    KeQuerySystemTime(core::ptr::addr_of_mut!(ExpUuidLastTimeAllocated));
+    UUID_ALLOCATOR.initialize(|state| {
+        let mut now: LARGE_INTEGER = core::mem::zeroed();
+        KeQuerySystemTime(&raw mut now);
+        state.last_time = now.QuadPart;
+    });
     1
 }
 
@@ -228,16 +238,17 @@ unsafe fn ExpUuidSaveSequenceNumber(Sequence: *const ULONG) -> NTSTATUS {
     Status
 }
 
-unsafe fn ExpUuidSaveSequenceNumberIf() {
-    if ExpUuidSequenceNumberNotSaved == 1 {
-        let Status = ExpUuidSaveSequenceNumber(core::ptr::addr_of!(ExpUuidSequenceNumber));
+unsafe fn ExpUuidSaveSequenceNumberIf(state: &mut UuidAllocator) {
+    if state.dirty {
+        let Status = ExpUuidSaveSequenceNumber(core::ptr::addr_of!(state.sequence));
         if Status >= 0 {
-            ExpUuidSequenceNumberNotSaved = 0;
+            state.dirty = false;
         }
     }
 }
 
 unsafe fn ExpAllocateUuids(
+    state: &mut UuidAllocator,
     Time: *mut ULARGE_INTEGER,
     Range: *mut ULONG,
     Sequence: *mut ULONG,
@@ -248,30 +259,30 @@ unsafe fn ExpAllocateUuids(
     let mut TimeDiff: LARGE_INTEGER = core::mem::zeroed();
     let mut ClockDiff: LARGE_INTEGER = core::mem::zeroed();
 
-    if ExpUuidSequenceNumberValid == 0 {
-        let Status = ExpUuidLoadSequenceNumber(core::ptr::addr_of_mut!(ExpUuidSequenceNumber));
+    if !state.valid {
+        let Status = ExpUuidLoadSequenceNumber(core::ptr::addr_of_mut!(state.sequence));
         if Status >= 0 {
-            ExpUuidSequenceNumber = ExpUuidSequenceNumber.wrapping_add(1);
+            state.sequence = state.sequence.wrapping_add(1);
         } else {
             Counter = KeQueryPerformanceCounter(core::ptr::addr_of_mut!(Frequency));
-            ExpUuidSequenceNumber ^= (&Status as *const _ as usize) as ULONG;
-            ExpUuidSequenceNumber ^= (Sequence as usize) as ULONG;
-            ExpUuidSequenceNumber ^= Counter.u.LowPart as ULONG;
-            ExpUuidSequenceNumber ^= Counter.u.HighPart as ULONG;
+            state.sequence ^= (&Status as *const _ as usize) as ULONG;
+            state.sequence ^= (Sequence as usize) as ULONG;
+            state.sequence ^= Counter.u.LowPart as ULONG;
+            state.sequence ^= Counter.u.HighPart as ULONG;
         }
 
-        ExpUuidSequenceNumberValid = 1;
-        ExpUuidSequenceNumberNotSaved = 1;
+        state.valid = true;
+        state.dirty = true;
     }
 
     KeQuerySystemTime(core::ptr::addr_of_mut!(CurrentTime));
-    TimeDiff.QuadPart = CurrentTime.QuadPart - ExpUuidLastTimeAllocated.QuadPart;
+    TimeDiff.QuadPart = CurrentTime.QuadPart - state.last_time;
 
     if TimeDiff.QuadPart < 0 {
-        ExpUuidSequenceNumber = ExpUuidSequenceNumber.wrapping_add(1);
+        state.sequence = state.sequence.wrapping_add(1);
         TimeDiff.QuadPart = 2 * TIME_FRAME;
-        ExpUuidSequenceNumberNotSaved = 1;
-        ExpUuidLastTimeAllocated.QuadPart = CurrentTime.QuadPart - 2 * TIME_FRAME;
+        state.dirty = true;
+        state.last_time = CurrentTime.QuadPart - 2 * TIME_FRAME;
     }
 
     if TimeDiff.QuadPart == 0 {
@@ -292,18 +303,19 @@ unsafe fn ExpAllocateUuids(
     }
 
     (*Time).QuadPart = (CurrentTime.QuadPart - (*Range as i64) - ClockDiff.QuadPart) as u64;
-    ExpUuidLastTimeAllocated.QuadPart = CurrentTime.QuadPart - ClockDiff.QuadPart;
-    *Sequence = ExpUuidSequenceNumber;
+    state.last_time = CurrentTime.QuadPart - ClockDiff.QuadPart;
+    *Sequence = state.sequence;
 
     STATUS_SUCCESS
 }
 
-unsafe fn ExpUuidGetValues(CachedValues: *mut UUID_CACHED_VALUES_STRUCT) -> NTSTATUS {
+unsafe fn ExpUuidGetValues(state: &mut UuidAllocator, CachedValues: *mut UUID_CACHED_VALUES_STRUCT) -> NTSTATUS {
     let mut Time: ULARGE_INTEGER = core::mem::zeroed();
     let mut Range: ULONG = 0;
     let mut Sequence: ULONG = 0;
 
     let Status = ExpAllocateUuids(
+        state,
         core::ptr::addr_of_mut!(Time),
         core::ptr::addr_of_mut!(Range),
         core::ptr::addr_of_mut!(Sequence),
@@ -337,10 +349,10 @@ pub unsafe extern "system" fn ExLuidInitialization() -> BOOLEAN {
 #[no_mangle]
 pub unsafe extern "system" fn ExAllocateLocallyUniqueId(LocallyUniqueId: *mut LUID) {
     let LocallyUniqueId = opaque_ptr(LocallyUniqueId);
-    *(LocallyUniqueId as *mut i64) = InterlockedExchangeAdd64(
-        core::ptr::addr_of_mut!(ExpLuid.QuadPart),
-        ExpLuidIncrement as i64,
-    );
+    // InterlockedExchangeAdd64 returns the pre-increment value. A LUID
+    // requires only 32-bit alignment, so store it through its declared type.
+    let value = NEXT_LUID.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+    LocallyUniqueId.write(LUID { LowPart: value as u32, HighPart: (value >> 32) as i32 });
 }
 
 #[no_mangle]
@@ -413,13 +425,13 @@ pub unsafe extern "system" fn ExUuidCreate(Uuid: *mut UUID) -> NTSTATUS {
         }
 
         // Recheck under the mutex. Another thread may have refilled the cache.
-        let refill = token.with_fast_mutex(&raw mut ExpUuidLock, || {
+        let refill = UUID_ALLOCATOR.with(&mut token, |state| {
             if Time.QuadPart != ExpUuidCachedValues.Time as i64 {
                 return STATUS_SUCCESS;
             }
-            let status = ExpUuidGetValues(&raw mut ExpUuidCachedValues);
+            let status = ExpUuidGetValues(state, &raw mut ExpUuidCachedValues);
             if status == STATUS_SUCCESS {
-                ExpUuidSaveSequenceNumberIf();
+                ExpUuidSaveSequenceNumberIf(state);
             }
             status
         });
@@ -461,10 +473,10 @@ pub unsafe extern "system" fn NtAllocateUuids(
     }
 
     let Status = with_token::<BelowDispatch, _>(|mut token| {
-        token.with_fast_mutex(&raw mut ExpUuidLock, || {
-            let status = ExpAllocateUuids(&raw mut IntTime, &raw mut IntRange, &raw mut IntSequence);
+        UUID_ALLOCATOR.with(&mut token, |state| {
+            let status = ExpAllocateUuids(state, &raw mut IntTime, &raw mut IntRange, &raw mut IntSequence);
             if status >= 0 {
-                ExpUuidSaveSequenceNumberIf();
+                ExpUuidSaveSequenceNumberIf(state);
             }
             status
         })

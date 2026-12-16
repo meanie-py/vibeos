@@ -186,3 +186,59 @@ impl<L: CanSpin> RunToken<'_, L> {
         }
     }
 }
+
+/// Private, address-stable fast mutex with data inaccessible outside its scope.
+/// NT embeds an event, so initialize in the final static location before use.
+pub struct FastMutex<T> {
+    native: core::cell::UnsafeCell<MaybeUninit<ddk::FAST_MUTEX>>,
+    data: core::cell::UnsafeCell<T>,
+    state: core::sync::atomic::AtomicU8,
+}
+
+// SAFETY: initialization has a single winner and publishes the value.
+// Subsequent exclusive access is serialized by the same native mutex.
+unsafe impl<T: Send> Sync for FastMutex<T> {}
+
+impl<T> FastMutex<T> {
+    pub const fn new(value: T) -> Self {
+        Self {
+            native: core::cell::UnsafeCell::new(MaybeUninit::zeroed()),
+            data: core::cell::UnsafeCell::new(value),
+            state: core::sync::atomic::AtomicU8::new(0),
+        }
+    }
+
+    /// Initialize once during subsystem startup.
+    ///
+    /// # Safety
+    /// Supply resident storage and a context that permits mutex initialization.
+    /// Do not retain pointers to the value or reenter from the initializer.
+    pub unsafe fn initialize(&'static self, initialize: impl FnOnce(&mut T)) {
+        use core::sync::atomic::Ordering;
+        assert!(self
+            .state
+            .compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok());
+        // SAFETY: only the winner can enter here. No lock access until publication.
+        unsafe {
+            ddk::ExInitializeFastMutex(self.native.get().cast());
+            initialize(&mut *self.data.get());
+        }
+        self.state.store(2, Ordering::Release);
+    }
+
+    /// # Safety
+    /// Follow the ordering and APC_LEVEL restrictions of `with_fast_mutex`.
+    /// No recursion or raw accesses that outlive the callback.
+    #[inline]
+    pub unsafe fn with<L: Waitable, R>(
+        &'static self,
+        token: &mut RunToken<'_, L>,
+        body: impl FnOnce(&mut T) -> R,
+    ) -> R {
+        assert!(self.state.load(core::sync::atomic::Ordering::Acquire) == 2);
+        // SAFETY: the native lock stays initialized at this address and
+        // serializes every access. The temporary borrow cannot appear in R.
+        unsafe { token.with_fast_mutex(self.native.get().cast(), || body(&mut *self.data.get())) }
+    }
+}

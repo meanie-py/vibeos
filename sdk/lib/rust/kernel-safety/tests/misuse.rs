@@ -38,6 +38,9 @@ fn public_ownership_and_view_contracts() {
         ("fn can_wait<L: native::token::Waitable>() {} can_wait::<native::token::Dispatch>();", Some("E0277")),
         ("fn shared<T: Sync>() {} shared::<kernel_safety::SpinLock<std::rc::Rc<()>>>();", Some("E0277")),
         ("unsafe { token.with_push_lock(word, Mode::Shared, || ()) }; ddk::finish();", None),
+        ("static LOCK: native::locks::FastMutex<u8> = native::locks::FastMutex::new(0); let mut saved = None; unsafe { LOCK.with(&mut token, |v| saved = Some(v)) }; drop(saved);", Some("E0521")),
+        ("fn shared<T: Sync>() {} shared::<native::locks::FastMutex<std::rc::Rc<()>>>();", Some("E0277")),
+        ("let local = native::locks::FastMutex::new(0); unsafe { local.initialize(|_| ()) };", Some("E0597")),
         ("token.with_fast_mutex(word, || ());", Some("E0133")),
         ("unsafe { token.with_push_lock(word, Mode::Exclusive, || drop(token)) };", Some("E0505")),
         ("unsafe { token.with_resource(word, Mode::Shared, false, || drop(token)) };", Some("E0505")),
@@ -52,6 +55,17 @@ fn public_ownership_and_view_contracts() {
         ("fn check(mut isr: RunToken<'_, token::Interrupt>, word: *mut usize) { unsafe { isr.acquire(word) }; }", Some("E0599")),
         ("fn check(mut isr: RunToken<'_, token::Interrupt>, word: *mut usize) { unsafe { isr.with_spin_lock(word, || ()) }; }", Some("E0599")),
         ("fn check(mut isr: RunToken<'_, token::Interrupt>, word: *mut usize) { unsafe { isr.with_queued_spin_lock(word, || ()) }; }", Some("E0599")),
+        ("let item = unsafe { kernel_safety::Callback::<usize, _>::new(&pool, 0u8) }.unwrap(); unsafe { item.publish(|_| ()) }; drop(item);", Some("E0382")),
+        ("let item = unsafe { kernel_safety::Callback::<usize, _>::new(&pool, 0u8) }.unwrap(); let data = item.payload(); drop(item); dbg!(data);", Some("E0505")),
+        ("let _ = unsafe { kernel_safety::Callback::<usize, _>::new(&pool, std::rc::Rc::new(0)) };", Some("E0277")),
+        ("let _ = unsafe { kernel_safety::Callback::<usize, _>::new(&pool, &cell) };", Some("E0597")),
+        ("let _ = kernel_safety::Callback::<usize, u8>::reclaim(word);", Some("E0133")),
+        ("fn duplicate<A: kernel_safety::Account>(entry: kernel_safety::Charge<A>) { drop(entry); drop(entry); }", Some("E0382")),
+        ("token.with_current_cpu(|cpu| cpu.times());", Some("E0133")),
+        ("let mut saved = None; unsafe { token.with_current_cpu(|cpu| saved = Some(cpu)) }; drop(saved);", Some("E0521")),
+        ("unsafe { token.with_current_cpu(|cpu| require_send(cpu)) };", Some("E0277")),
+        ("unsafe { token.with_current_cpu(|_| drop(token)) };", Some("E0505")),
+        ("unsafe { token.with_current_cpu(|cpu| cpu.prcb) };", Some("E0616")),
         ("let _ = objects.adopt(object);", Some("E0133")),
         ("let _ = objects.acquire(object);", Some("E0133")),
         ("let _ = pool.capture(p);", Some("E0133")),
@@ -80,7 +94,7 @@ fn public_ownership_and_view_contracts() {
         fs::write(dir.join("client.rs"), format!(r#"
             #[path = "{native}"]
             mod native;
-            use native::{{base, ddk, guards, ke, locks::Mode, token::{{self, Passive, RunToken}}}};
+            use native::{{base, ddk, guards, inline, ke, locks::Mode, token::{{self, Passive, RunToken}}}};
             use kernel_safety::{{ObjectReferences, TaggedPool}};
             use std::ffi::c_void;
             fn require_send<T: Send>(_: T) {{}}
