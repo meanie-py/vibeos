@@ -255,7 +255,7 @@ inseng-rust 485
 installfreeldr-rust 7
 interlck 7
 intl-rust 888
-iomgr-rust 527
+iomgr-rust 530
 ipconfig-rust 268
 iphlpapi-rust 553
 itss-rust 717
@@ -277,7 +277,7 @@ kdgdb-rust 80
 kdvm-rust 21
 ke-inlines 92
 ke-macros 50
-kernel-safety 84
+kernel-safety 87
 kernel-safety-loom 9
 kernel32-rust 1675
 kernel32-shared-rust 6
@@ -405,7 +405,7 @@ nt-rust 3
 ntdll-rust 329
 ntdll-sys 2645
 ntdsapi-rust 10
-ntkrnl-sys 26588
+ntkrnl-sys 26591
 ntlanman-rust 17
 ntmarta-rust 35
 ntobjshex-rust 6765

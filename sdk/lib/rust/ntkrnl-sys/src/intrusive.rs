@@ -111,3 +111,95 @@ impl<Role> List<'_, Role> {
         }
     }
 }
+
+use crate::{
+    ddk::LIST_ENTRY,
+    token::{CanSpin, RunToken},
+};
+use core::{cell::UnsafeCell, ptr::null_mut};
+
+/// A private, resident list and its bookkeeping under one ordinary spin lock.
+/// The self-referential sentinel lives separately from the replaceable data.
+/// There is no raw-head accessor and no choice of lock at the use site.
+pub struct SpinList<Role, T> {
+    word: UnsafeCell<usize>,
+    head: UnsafeCell<LIST_ENTRY>,
+    data: UnsafeCell<T>,
+    _role: Invariant<Role>,
+}
+
+// SAFETY: the only access is an exclusive callback under this object's
+// spin lock. Data and membership can cross CPUs between acquisitions.
+unsafe impl<Role: Send, T: Send> Sync for SpinList<Role, T> {}
+
+impl<Role, T> SpinList<Role, T> {
+    pub const fn new(data: T) -> Self {
+        Self {
+            word: UnsafeCell::new(0),
+            head: UnsafeCell::new(LIST_ENTRY {
+                Flink: null_mut(),
+                Blink: null_mut(),
+            }),
+            data: UnsafeCell::new(data),
+            _role: PhantomData,
+        }
+    }
+
+    /// # Safety
+    /// The static, records and all data touched must be resident and legal
+    /// at DISPATCH_LEVEL. Observe spin lock ordering and do not reenter.
+    /// The role must allow other CPUs to process the linked records.
+    /// Maintain the lifetime contract of Detached::adopt across calls.
+    pub unsafe fn with<L: CanSpin, R>(
+        &'static self,
+        token: &mut RunToken<'_, L>,
+        body: impl for<'a> FnOnce(&mut List<'a, Role>, &mut T) -> R,
+    ) -> R {
+        // SAFETY: only this method locks the private word. Initialize the
+        // sentinel at its final address under that same lock. Neither
+        // argument can escape, and replacing T cannot move the sentinel.
+        unsafe {
+            token.with_spin_lock(self.word.get(), || {
+                let head = self.head.get();
+                if (*head).Flink.is_null() {
+                    head.write(LIST_ENTRY {
+                        Flink: head,
+                        Blink: head,
+                    });
+                }
+                List::with_exclusive(head, |list| body(list, &mut *self.data.get()))
+            })
+        }
+    }
+}
+
+impl<Role> List<'_, Role> {
+    /// Visit members in order until the visitor returns false. A visitor
+    /// cannot mutate membership or retain a view for the next iteration.
+    pub fn visit_while(&self, mut visit: impl for<'a> FnMut(Linked<'a, Role>) -> bool) {
+        // SAFETY: the originating scope excludes concurrent link mutation.
+        unsafe {
+            let mut cursor = (*self.head).Flink;
+            while cursor != self.head && visit(Linked(cursor, PhantomData)) {
+                cursor = (*cursor).Flink;
+            }
+        }
+    }
+
+    /// Return the matching ticket, if present. Compare addresses only.
+    /// Follow and unlink the cursor obtained from the list itself.
+    pub fn remove(&mut self, target: PLIST_ENTRY) -> Option<Detached<Role>> {
+        // SAFETY: reaching this cursor from the sentinel establishes live
+        // membership under the exclusive borrow, even for a singleton.
+        unsafe {
+            let mut cursor = (*self.head).Flink;
+            while cursor != self.head {
+                if cursor == target {
+                    return Some(self.unlink_member(cursor));
+                }
+                cursor = (*cursor).Flink;
+            }
+        }
+        None
+    }
+}

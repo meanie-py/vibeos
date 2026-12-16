@@ -26,6 +26,16 @@ fn public_ownership_and_view_contracts() {
         String::from_utf8_lossy(&lib.stderr)
     );
     for (body, error) in [
+        ("static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); unsafe { Q.with(&mut token, |_, n| *n += 1) }; ke::check(0, false, 1);", None),
+        ("static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); Q.with(&mut token, |_, _| ());", Some("E0133")),
+        ("static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); let _ = Q.head;", Some("E0616")),
+        ("static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); let _ = Q.data;", Some("E0616")),
+        ("static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); let mut saved = None; unsafe { Q.with(&mut token, |_, n| saved = Some(n)) }; drop(saved);", Some("E0521")),
+        ("static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); let mut saved = None; unsafe { Q.with(&mut token, |l, _| saved = Some(l)) }; drop(saved);", Some("E0521")),
+        ("static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); unsafe { Q.with(&mut token, |_, _| drop(token)) };", Some("E0505")),
+        ("fn high(mut t: RunToken<'_,token::Interrupt>) { static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); unsafe { Q.with(&mut t, |_, _| ()) } }", Some("E0277")),
+        ("fn shared<T: Sync>() {} shared::<intrusive::SpinList<(),std::rc::Rc<()>>>();", Some("E0277")),
+        ("fn local() { let q = intrusive::SpinList::<(),_>::new(0); let mut t = unsafe { token::remint_at_ffi_entry::<Passive>() }; unsafe { q.with(&mut t, |_, _| ()) } }", Some("E0597")),
         ("fn twice(l: &mut intrusive::List<'_, ()>, n: intrusive::Detached<()>) { l.push_back(n); l.push_back(n); }", Some("E0382")),
         ("fn wrong(l: &mut intrusive::List<'_, u8>, n: intrusive::Detached<u16>) { l.push_back(n); }", Some("E0308")),
         ("fn escape(l: &mut intrusive::List<'_, ()>) { let mut saved = None; l.extract_if(|v| { saved = Some(v); false }, |_| ()); drop(saved); }", Some("E0521")),

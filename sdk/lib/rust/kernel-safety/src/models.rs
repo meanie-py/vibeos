@@ -402,6 +402,11 @@ fn foreign_spin_case(level: u8) {
 #[test]
 fn spin_scope_restores_entry_context() {
     // Share one test because these cases use the same modeled KE state.
+    for mask in 0..16 {
+        timer_case(mask);
+    }
+    #[cfg(not(kani))]
+    timer_publication();
     for level in 0..=2 {
         foreign_spin_case(level);
     }
@@ -1368,4 +1373,170 @@ fn cancel_queue_ownership() {
             });
         }
     }
+}
+
+unsafe extern "system" fn tick(device: ddk::PDEVICE_OBJECT, context: ddk::PVOID) {
+    assert!(ke::KeGetCurrentIrql() == 2);
+    // SAFETY: the model supplies a counter live through detach.
+    unsafe {
+        assert!(!(*device).Timer.is_null());
+        *context.cast::<u8>() += 1;
+    }
+}
+
+fn timer_case(mask: u8) {
+    use native::timer_queue::TimerQueue;
+    use token::{with_token, AtMostDispatch};
+    static Q: TimerQueue = TimerQueue::new();
+    let mut a = ddk::Device {
+        Timer: ptr::null_mut(),
+    };
+    let mut b = ddk::Device {
+        Timer: ptr::null_mut(),
+    };
+    let mut first = core::mem::MaybeUninit::<ddk::_IO_TIMER>::uninit();
+    let mut second = core::mem::MaybeUninit::<ddk::_IO_TIMER>::uninit();
+    let t1 = first.as_mut_ptr();
+    let t2 = second.as_mut_ptr();
+    let mut x = 0u8;
+    let mut y = 0u8;
+    let pa = &raw mut a;
+    let pb = &raw mut b;
+    let on_a = mask & 1 != 0;
+    let on_b = mask & 2 != 0;
+    let stop = mask & 4 != 0;
+    let remove_first = mask & 8 != 0;
+    ke::enter(2);
+    // SAFETY: one synchronous model owns both devices, both nonmoving
+    // allocations and both callback counters until the queue is empty.
+    unsafe {
+        with_token::<AtMostDispatch, _>(|mut token| {
+            assert!(Q.register(
+                &mut token,
+                pa,
+                tick,
+                (&raw mut x).cast(),
+                || t1,
+                |_| panic!("unused")
+            ));
+            assert!(Q.register(
+                &mut token,
+                pb,
+                tick,
+                (&raw mut y).cast(),
+                || t2,
+                |_| panic!("unused")
+            ));
+            Q.set_enabled(&mut token, pa, on_a);
+            Q.set_enabled(&mut token, pa, on_a);
+            Q.set_enabled(&mut token, pb, on_b);
+            if stop {
+                Q.set_enabled(&mut token, pa, false);
+                Q.set_enabled(&mut token, pa, false);
+            }
+            Q.dispatch(&mut token);
+            assert!(x == u8::from(on_a && !stop));
+            assert!(y == u8::from(on_b));
+            let (gone, live, old, current) = if remove_first {
+                (pa, pb, t1, t2)
+            } else {
+                (pb, pa, t2, t1)
+            };
+            assert!(Q.detach(&mut token, gone, Some(old)) == Some(old));
+            assert!((*gone).Timer.is_null() && (*old).TimerEnabled == 0);
+            assert!(Q.detach(&mut token, gone, None).is_none());
+            Q.dispatch(&mut token);
+            assert!(x == u8::from(on_a && !stop) * if remove_first { 1 } else { 2 });
+            assert!(y == u8::from(on_b) * if remove_first { 2 } else { 1 });
+            assert!(Q.detach(&mut token, live, None) == Some(current));
+            Q.dispatch(&mut token);
+        })
+    }
+    // Two registrations take two scopes each, three state updates,
+    // three dispatches and three removals. Stop adds two more scopes.
+    ke::check(2, false, if stop { 15 } else { 13 });
+}
+
+#[cfg(all(test, not(kani)))]
+fn timer_publication() {
+    use native::timer_queue::TimerQueue;
+    use token::{with_token, AtMostDispatch};
+    static Q: TimerQueue = TimerQueue::new();
+    let mut device = ddk::Device {
+        Timer: ptr::null_mut(),
+    };
+    let p = &raw mut device;
+    let mut calls = 0u8;
+    let mut stale = 0u8;
+    let mut freed = false;
+    let allocate = || Box::into_raw(Box::<ddk::_IO_TIMER>::new_uninit()).cast::<ddk::_IO_TIMER>();
+    ke::enter(0);
+    // SAFETY: model publication by a competing caller inside the unlocked
+    // allocation window. Every successful allocation is reclaimed once.
+    unsafe {
+        with_token::<AtMostDispatch, _>(|mut token| {
+            assert!(!Q.register(
+                &mut token,
+                p,
+                tick,
+                ptr::null_mut(),
+                ptr::null_mut,
+                |_| panic!("null free")
+            ));
+            assert!((*p).Timer.is_null());
+            assert!(Q.register(
+                &mut token,
+                p,
+                tick,
+                (&raw mut stale).cast(),
+                || {
+                    ke::check(0, false, 2);
+                    with_token::<AtMostDispatch, _>(|mut other| {
+                        assert!(Q.register(
+                            &mut other,
+                            p,
+                            tick,
+                            (&raw mut stale).cast(),
+                            allocate,
+                            |_| panic!("unused")
+                        ));
+                        Q.set_enabled(&mut other, p, true);
+                    });
+                    allocate()
+                },
+                |unused| {
+                    ke::check(0, false, 6);
+                    assert!(unused != (*p).Timer);
+                    drop(Box::from_raw(
+                        unused.cast::<core::mem::MaybeUninit<ddk::_IO_TIMER>>(),
+                    ));
+                    freed = true;
+                }
+            ));
+            assert!(freed);
+            assert!(Q.register(
+                &mut token,
+                p,
+                tick,
+                (&raw mut calls).cast(),
+                || panic!("duplicate"),
+                |_| panic!("unused")
+            ));
+            Q.dispatch(&mut token);
+            assert_eq!((calls, stale), (1, 0));
+            assert!(Q.detach(&mut token, p, Some(ptr::null_mut())).is_none());
+            let timer = Q.detach(&mut token, p, None).unwrap();
+            drop(Box::from_raw(timer));
+            Q.dispatch(&mut token);
+            assert_eq!((calls, stale), (1, 0));
+        })
+    }
+    ke::check(0, false, 11);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(4)]
+fn timer_membership() {
+    timer_case(kani::any());
 }
