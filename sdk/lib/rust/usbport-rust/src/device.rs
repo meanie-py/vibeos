@@ -1177,7 +1177,7 @@ pub unsafe extern "system" fn USBPORT_CreateDevice(
     (*PipeHandle).Flags = PIPE_HANDLE_FLAG_CLOSED;
 
     (*PipeHandle).EndpointDescriptor.bLength =
-        core::mem::size_of_val(&(*PipeHandle).EndpointDescriptor) as UCHAR;
+        core::mem::size_of::<_USB_ENDPOINT_DESCRIPTOR>() as UCHAR;
     (*PipeHandle).EndpointDescriptor.bDescriptorType = USB_ENDPOINT_DESCRIPTOR_TYPE;
 
     if (*DeviceHandle).DeviceSpeed == UsbLowSpeed {

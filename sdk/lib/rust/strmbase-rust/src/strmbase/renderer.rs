@@ -14,7 +14,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             renderer_get_pin
@@ -48,10 +48,9 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
         filter_wait_state: Some(
             renderer_wait_state as unsafe extern "C" fn(*mut strmbase_filter, DWORD) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut sink_ops: strmbase_sink_ops = unsafe {
+static mut sink_ops: strmbase_sink_ops =
     strmbase_sink_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -86,8 +85,7 @@ static mut sink_ops: strmbase_sink_ops = unsafe {
         ),
         sink_end_flush: Some(sink_end_flush as unsafe extern "C" fn(*mut strmbase_sink) -> HRESULT),
         sink_new_segment: None,
-    }
-};
+    };
 
 // No file-scope declarations to emit from this preamble.
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug-channel macro, handled by the crate's DPRINT macros.

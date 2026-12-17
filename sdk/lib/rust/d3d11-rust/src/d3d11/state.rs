@@ -5,37 +5,33 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d_blend_state_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_blend_state_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_blend_state_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d_depthstencil_state_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_depthstencil_state_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_depthstencil_state_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d_rasterizer_state_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_rasterizer_state_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_rasterizer_state_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d_sampler_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d_sampler_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d_sampler_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 unsafe extern "system" fn d3d11_blend_state_QueryInterface(
     iface: *mut ID3D11BlendState1,
@@ -1440,7 +1436,7 @@ pub static d3d10_depthstencil_state_vtbl: ID3D10DepthStencilStateVtbl = ID3D10De
     GetDesc: Some(d3d10_depthstencil_state_GetDesc),
 };
 
-static mut d3d11_rasterizer_state_vtbl: ID3D11RasterizerState2Vtbl = unsafe {
+static mut d3d11_rasterizer_state_vtbl: ID3D11RasterizerState2Vtbl =
     ID3D11RasterizerState2Vtbl {
         QueryInterface: Some(
             d3d11_rasterizer_state_QueryInterface
@@ -1509,8 +1505,7 @@ static mut d3d11_rasterizer_state_vtbl: ID3D11RasterizerState2Vtbl = unsafe {
                     *mut D3D11_RASTERIZER_DESC2,
                 ) -> (),
         ),
-    }
-};
+    };
 
 /// state.c:1129 `static const ID3D10RasterizerStateVtbl d3d10_rasterizer_state_vtbl`  (slot order: rust:types_amd64.rs)
 pub static d3d10_rasterizer_state_vtbl: ID3D10RasterizerStateVtbl = ID3D10RasterizerStateVtbl {

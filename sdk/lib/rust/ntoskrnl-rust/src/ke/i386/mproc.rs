@@ -209,9 +209,9 @@ pub unsafe extern "system" fn KeStartAllProcessors() {
         (*ProcessorState).ContextFrame.SegFs = KGDT_R0_PCR as ULONG;
 
         (*ProcessorState).SpecialRegisters.Gdtr.Base = core::ptr::addr_of_mut!((*APInfo).Gdt) as ULONG_PTR as ULONG;
-        (*ProcessorState).SpecialRegisters.Gdtr.Limit = (core::mem::size_of_val(&(*APInfo).Gdt) - 1) as USHORT;
+        (*ProcessorState).SpecialRegisters.Gdtr.Limit = (core::mem::size_of::<[ntkrnl_sys::ddk::_KGDTENTRY; 128]>() - 1) as USHORT;
         (*ProcessorState).SpecialRegisters.Idtr.Base = core::ptr::addr_of_mut!((*APInfo).Idt) as ULONG_PTR as ULONG;
-        (*ProcessorState).SpecialRegisters.Idtr.Limit = (core::mem::size_of_val(&(*APInfo).Idt) - 1) as USHORT;
+        (*ProcessorState).SpecialRegisters.Idtr.Limit = (core::mem::size_of::<[ntkrnl_sys::ddk::_KIDTENTRY; 256]>() - 1) as USHORT;
 
         (*ProcessorState).SpecialRegisters.Tr = KGDT_TSS;
 

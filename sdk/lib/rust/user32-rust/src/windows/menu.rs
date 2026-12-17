@@ -723,7 +723,7 @@ unsafe fn MENU_NormalizeMenuItemInfoStruct(pmii_in: *const MENUITEMINFOW, pmii_o
         || ((*pmii_in).cbSize != core::mem::size_of::<MENUITEMINFOW>() as u32
             && (*pmii_in).cbSize
                 != (core::mem::size_of::<MENUITEMINFOW>()
-                    - core::mem::size_of_val(&(*pmii_in).hbmpItem)) as u32)
+                    - core::mem::size_of::<HBITMAP>()) as u32)
     {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;

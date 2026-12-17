@@ -254,7 +254,7 @@ unsafe extern "C" fn emfdc_add_handle(emf: *mut emf, obj: HGDIOBJ) -> UINT {
             HEAP_ZERO_MEMORY as DWORD,
             (*emf).handles as LPVOID,
             ((*emf).handles_size as SIZE_T)
-                .wrapping_mul(core::mem::size_of_val(&*(*emf).handles.offset(0 as isize)) as SIZE_T),
+                .wrapping_mul(core::mem::size_of::<LPVOID>() as SIZE_T),
         ) as *mut HGDIOBJ;
     }
     *(*emf).handles.offset(index as isize) = get_full_gdi_handle(obj);
@@ -1713,7 +1713,7 @@ pub unsafe extern "C" fn EMFDC_GradientFill(
 
     size = ((FIELD_OFFSET!(EMRGRADIENTFILL, Ver[nvert as usize]) as usize) as ULONG)
         .wrapping_add(num_pts.wrapping_mul(
-            core::mem::size_of_val(&*pts.add(0 as usize)) as ULONG,
+            core::mem::size_of::<u32>() as ULONG,
         ));
 
     emr = HeapAlloc(
@@ -1759,16 +1759,12 @@ pub unsafe extern "C" fn EMFDC_GradientFill(
     memcpy(
         &raw mut (*emr).Ver as *mut TRIVERTEX as *mut ::core::ffi::c_void,
         vert_array as *const ::core::ffi::c_void,
-        (nvert as usize).wrapping_mul(core::mem::size_of_val(
-            &*vert_array.add(0 as usize),
-        )),
+        (nvert as usize).wrapping_mul(core::mem::size_of::<_TRIVERTEX>()),
     );
     memcpy(
         (&raw mut (*emr).Ver as *mut TRIVERTEX).offset(nvert as isize) as *mut ::core::ffi::c_void,
         pts as *const ::core::ffi::c_void,
-        (num_pts as usize).wrapping_mul(core::mem::size_of_val(
-            &*pts.add(0 as usize),
-        )),
+        (num_pts as usize).wrapping_mul(core::mem::size_of::<u32>()),
     );
 
     emfdc_update_bounds((*dc_attr).emf as *mut emf, &raw mut (*emr).rclBounds);

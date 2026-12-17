@@ -7,12 +7,11 @@ pub static DDRAW_WINDOW_CLASS_NAME: [::core::ffi::c_char; 20] = unsafe {
     ::core::mem::transmute::<[u8; 20], [::core::ffi::c_char; 20]>(*b"DirectDrawDeviceWnd\0")
 };
 
-static mut global_ddraw_list: list = unsafe {
+static mut global_ddraw_list: list =
     list {
         next: &raw const global_ddraw_list as *mut list,
         prev: &raw const global_ddraw_list as *mut list,
-    }
-};
+    };
 
 static mut instance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
@@ -27,7 +26,7 @@ pub static mut global_handle_table: ddraw_handle_table = ddraw_handle_table {
     entry_count: 0,
 };
 
-static mut object_creation: [object_creation_info; 3] = unsafe {
+static mut object_creation: [object_creation_info; 3] =
     [
         object_creation_info {
             clsid: &raw const CLSID_DirectDraw,
@@ -62,8 +61,7 @@ static mut object_creation: [object_creation_info; 3] = unsafe {
                     ) -> HRESULT,
             ),
         },
-    ]
-};
+    ];
 
 // #define DDRAW_INIT_GUID: flag-only macro, no Rust declaration needed.
 

@@ -100,28 +100,112 @@ fn visit(n: Node, s: &str, out: &mut Counts) {
         visit(x, s, out);
     }
 }
+// tree-sitter-rust 0.24 reads `v as T <= limit` as an assignment with a
+// stray '<'. For analysis only, reparse those exact operator spans with an
+// equal-width comparison of the same precedence. Consumers read token text
+// from the original source. Never use the substitute to emit Rust.
+pub(crate) fn parse(parser: &mut Parser, src: &str) -> Option<tree_sitter::Tree> {
+    fn ends_in_cast(mut node: Node) -> bool {
+        loop {
+            if node.kind() == "type_cast_expression" {
+                return true;
+            }
+            let Some(last) = node.named_child(node.named_child_count().saturating_sub(1)) else {
+                return false;
+            };
+            node = last;
+        }
+    }
+    fn collect(n: Node, src: &str, offsets: &mut Vec<usize>) {
+        if !n.has_error() {
+            return;
+        }
+        if n.is_error()
+            && &src[n.byte_range()] == "<"
+            && src[n.start_byte()..].starts_with("<=")
+            && n.parent()
+                .is_some_and(|p| p.kind() == "assignment_expression")
+        {
+            offsets.push(n.start_byte());
+        }
+        let mut cursor = n.walk();
+        for child in n.children(&mut cursor) {
+            collect(child, src, offsets);
+        }
+    }
+    let tree = parser.parse(src, None)?;
+    let mut offsets = Vec::new();
+    collect(tree.root_node(), src, &mut offsets);
+    if offsets.is_empty() {
+        return Some(tree);
+    }
+    let mut shadow = src.as_bytes().to_vec();
+    for &at in &offsets {
+        shadow[at] = b'>';
+    }
+    let retry = parser.parse(shadow, None)?;
+    if retry.root_node().has_error()
+        || !offsets.iter().all(|at| {
+            retry
+                .root_node()
+                .descendant_for_byte_range(*at, *at + 2)
+                .is_some_and(|n| {
+                    n.kind() == ">="
+                        && n.parent().is_some_and(|p| p.kind() == "binary_expression")
+                        && n.prev_named_sibling().is_some_and(ends_in_cast)
+                })
+        })
+    {
+        return Some(tree);
+    }
+    Some(retry)
+}
+
+#[test]
+fn cast_comparisons_preserve_offsets_and_real_errors() {
+    let mut p = Parser::new();
+    p.set_language(&tree_sitter_rust::LANGUAGE.into()).unwrap();
+    for src in [
+        "fn f(){if x as u32 <= n {}}",
+        "fn f(){if a + x as u32 <= n {}}",
+        "fn f(){if x as u32 <= y && y as u32 <= n {}}",
+    ] {
+        let tree = parse(&mut p, src).unwrap();
+        assert!(
+            !tree.root_node().has_error(),
+            "{}",
+            tree.root_node().to_sexp()
+        );
+        assert_eq!(tree.root_node().end_byte(), src.len());
+    }
+    assert!(parse(&mut p, "fn f(){goto exit;}")
+        .unwrap()
+        .root_node()
+        .has_error());
+}
 fn scan(
     parser: &mut Parser,
     dir: &Path,
     rows: &mut BTreeMap<String, Counts>,
     errors: &mut BTreeSet<String>,
     prefix: &str,
+    boundaries: &mut crate::unsafe_boundaries::Index,
 ) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;
         let p = entry.path();
         let name = format!("{prefix}/{}", entry.file_name().to_string_lossy());
         if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
-            scan(parser, &p, rows, errors, &name)?;
+            scan(parser, &p, rows, errors, &name, boundaries)?;
         } else if p.extension().is_some_and(|x| x == "rs") {
             let s = fs::read_to_string(&p).map_err(|e| format!("{name}: {e}"))?;
-            let tree = parser
-                .parse(&s, None)
-                .ok_or_else(|| format!("parser failed: {name}"))?;
+            let tree = parse(parser, &s).ok_or_else(|| format!("parser failed: {name}"))?;
             let row = rows
                 .entry(name.trim_end_matches(".rs").to_owned())
                 .or_insert_with(empty);
             inc_file(row, tree.root_node(), &s);
+            let (krate, path) = name.split_once('/').unwrap();
+            boundaries.add(tree.root_node(), &s, &format!("{krate}/src/{path}"));
             if tree.root_node().has_error() {
                 errors.insert(name);
             }
@@ -135,10 +219,17 @@ fn inc_file(out: &mut Counts, n: Node, s: &str) {
     visit(n, s, out);
 }
 pub fn cli(root: &Path, args: &[String]) -> Result<u8, String> {
+    if args.first().is_some_and(|a| a == "--boundaries") {
+        return crate::unsafe_boundaries::cli(root, &args[1..]);
+    }
     let json = match args {
         [] => false,
         [x] if x == "--json" => true,
-        _ => return Err("usage: tools/codegen unsafe-census [--json]".into()),
+        _ => {
+            return Err(
+                "usage: tools/codegen unsafe-census [--json | --boundaries FILE.rs ...]".into(),
+            )
+        }
     };
     let rust = root.join("sdk/lib/rust");
     let names = scope(&rust)?;
@@ -177,6 +268,7 @@ fn report(rust: &Path, names: BTreeSet<String>, json: bool) -> Result<u8, String
         .map_err(|e| e.to_string())?;
     let mut modules = BTreeMap::new();
     let mut errors = BTreeSet::new();
+    let mut boundaries = crate::unsafe_boundaries::Index::default();
     for name in &names {
         scan(
             &mut parser,
@@ -184,8 +276,10 @@ fn report(rust: &Path, names: BTreeSet<String>, json: bool) -> Result<u8, String
             &mut modules,
             &mut errors,
             name,
+            &mut boundaries,
         )?;
     }
+    let boundaries = boundaries.finish();
     let mut total = empty();
     let mut bodies = empty();
     let mut bindings = empty();
@@ -217,9 +311,10 @@ fn report(rust: &Path, names: BTreeSet<String>, json: bool) -> Result<u8, String
     if json {
         println!(
             "{}",
-            serde_json::json!({"total":total,"bodies":bodies,"bindings":bindings,"crates":crates,"subsystems":subsystems,"modules":modules,"parse_errors":errors})
+            serde_json::json!({"boundaries":boundaries,"total":total,"bodies":bodies,"bindings":bindings,"crates":crates,"subsystems":subsystems,"modules":modules,"parse_errors":errors})
         );
     } else {
+        boundaries.print_summary();
         println!("scope\t{}", KEYS.join("\t"));
         for (name, row) in std::iter::once(("total", &total))
             .chain([("bodies", &bodies), ("bindings", &bindings)])

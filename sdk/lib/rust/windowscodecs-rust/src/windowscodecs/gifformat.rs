@@ -2241,7 +2241,7 @@ unsafe extern "C" fn write_byte(mut out: *mut output_stream, mut byte: ::core::f
         if IStream_Write(
             (*out).out,
             core::ptr::addr_of_mut!((*out).gif_block) as *const ::core::ffi::c_void,
-            core::mem::size_of_val(&(*out).gif_block) as ULONG,
+            core::mem::size_of::<output_stream_gif_block>() as ULONG,
             core::ptr::null_mut(),
         ) != S_OK
         {

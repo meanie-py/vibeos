@@ -344,7 +344,7 @@ pub(crate) unsafe fn ReadChars(
     };
 
     if (*ReadConsoleRequest).InitialNumBytes == 0
-        && (*ReadConsoleRequest).ExeLength <= core::mem::size_of_val(&(*ReadConsoleRequest).StaticBuffer) as u16
+        && (*ReadConsoleRequest).ExeLength <= core::mem::size_of::<[i8; 80]>() as u16
     {
         ExeName = _UNICODE_STRING {
             Length: (*ReadConsoleRequest).ExeLength,
@@ -364,7 +364,7 @@ pub(crate) unsafe fn ReadChars(
     ReadControl.dwCtrlWakeupMask = (*ReadConsoleRequest).CtrlWakeupMask;
     ReadControl.dwControlKeyState = (*ReadConsoleRequest).ControlKeyState;
 
-    if (*ReadConsoleRequest).CaptureBufferSize <= core::mem::size_of_val(&(*ReadConsoleRequest).StaticBuffer) as ULONG {
+    if (*ReadConsoleRequest).CaptureBufferSize <= core::mem::size_of::<[i8; 80]>() as ULONG {
         Buffer = (*ReadConsoleRequest).StaticBuffer.as_mut_ptr() as PVOID;
     } else {
         Buffer = (*ReadConsoleRequest).Buffer;
@@ -441,7 +441,7 @@ pub(crate) unsafe fn ReadInputBuffer(
 
     let InputRecord: PINPUT_RECORD;
 
-    if (*GetInputRequest).NumRecords <= (core::mem::size_of_val(&(*GetInputRequest).RecordStaticBuffer) / core::mem::size_of::<INPUT_RECORD>()) as ULONG {
+    if (*GetInputRequest).NumRecords <= (core::mem::size_of::<[INPUT_RECORD; 5]>() / core::mem::size_of::<INPUT_RECORD>()) as ULONG {
         InputRecord = (*GetInputRequest).RecordStaticBuffer.as_mut_ptr();
     } else {
         InputRecord = (*GetInputRequest).RecordBufPtr;
@@ -503,7 +503,7 @@ unsafe fn SrvReadConsoleImpl(
         (*(ApiMessage as PCONSOLE_API_MESSAGE)).Data.ReadConsoleRequest
     );
 
-    if (*ReadConsoleRequest).CaptureBufferSize > core::mem::size_of_val(&(*ReadConsoleRequest).StaticBuffer) as ULONG {
+    if (*ReadConsoleRequest).CaptureBufferSize > core::mem::size_of::<[i8; 80]>() as ULONG {
         if CsrValidateMessageBuffer(
             ApiMessage,
             core::ptr::addr_of_mut!((*ReadConsoleRequest).Buffer) as *mut PVOID,
@@ -582,7 +582,7 @@ unsafe fn SrvGetConsoleInputImpl(
         return STATUS_INVALID_PARAMETER;
     }
 
-    if (*GetInputRequest).NumRecords > (core::mem::size_of_val(&(*GetInputRequest).RecordStaticBuffer) / core::mem::size_of::<INPUT_RECORD>()) as ULONG {
+    if (*GetInputRequest).NumRecords > (core::mem::size_of::<[INPUT_RECORD; 5]>() / core::mem::size_of::<INPUT_RECORD>()) as ULONG {
         if CsrValidateMessageBuffer(
             ApiMessage,
             core::ptr::addr_of_mut!((*GetInputRequest).RecordBufPtr) as *mut PVOID,
@@ -654,7 +654,7 @@ unsafe fn SrvWriteConsoleInputImpl(
 
     let InputRecord: PINPUT_RECORD;
 
-    if (*WriteInputRequest).NumRecords <= (core::mem::size_of_val(&(*WriteInputRequest).RecordStaticBuffer) / core::mem::size_of::<INPUT_RECORD>()) as ULONG {
+    if (*WriteInputRequest).NumRecords <= (core::mem::size_of::<[INPUT_RECORD; 5]>() / core::mem::size_of::<INPUT_RECORD>()) as ULONG {
         InputRecord = (*WriteInputRequest).RecordStaticBuffer.as_mut_ptr();
     } else {
         if CsrValidateMessageBuffer(

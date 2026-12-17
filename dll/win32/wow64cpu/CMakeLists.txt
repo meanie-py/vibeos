@@ -175,6 +175,15 @@ if(_wow64_guest_ok)
                 # (comctl32 -> msvfw32 for the Animate control). The livecd has
                 # room; see string_referenced in the tool for the measurement.
                 --library-literals
+                # An i386 twin of every Win32 program in system32, as Windows x64 ships.
+                # WoW64 redirects a 32-bit process's system32 to syswow64, so a program
+                # with no twin is "file not found" to it: vdmprobe measured a `.bat` from a
+                # 32-bit process failing with error 2 for want of cmd.exe, and reg, regsvr32,
+                # rundll32, msiexec, xcopy... had the same gap. Derived from the committed
+                # boot/media/{i386,amd64}.json, not named here, and the tool fails if an amd64
+                # system32 program has no i386 build at all. Cost, measured 2026-12-12:
+                # 127 programs + 18 DLLs, the staged set 194 -> 303 MB unstripped.
+                --system32-twins
                 # Every guest we STAGE is also a closure root. It was not always so:
                 # the roots were the stock applets, and a ladder guest's imports were
                 # covered only because some applet happened to import the same DLLs.
@@ -212,10 +221,12 @@ if(_wow64_guest_ok)
     list(LENGTH _wow64_lines _wow64_n)
     message(STATUS "WOW64 E4: staging ${_wow64_n} i386 SysWOW64 modules + hello32/gui32 onto livecd")
     set(_wow64_has_comctl32 FALSE)
+    set(_wow64_staged_names "")
     foreach(_line ${_wow64_lines})
         string(REPLACE "\t" ";" _kv "${_line}")
         list(GET _kv 0 _name)
         list(GET _kv 1 _path)
+        list(APPEND _wow64_staged_names ${_name})
         add_cd_file(FILE ${_path} DESTINATION reactos/syswow64 NAME_ON_CD ${_name} FOR livecd)
         if(_name STREQUAL "comctl32.dll")
             set(_wow64_has_comctl32 ${_path})
@@ -245,6 +256,12 @@ if(_wow64_guest_ok)
     # kbswitch, plus testgui and the stock four) -- only no longer all-or-nothing
     # with the guests.
     foreach(_f ${_wow64_extras_present})
+        # Most stock applets are system32 programs, so --system32-twins staged them already.
+        get_filename_component(_leaf ${_f} NAME)
+        string(TOLOWER ${_leaf} _leaf)
+        if(_leaf IN_LIST _wow64_staged_names)
+            continue()
+        endif()
         if("${_f}" MATCHES "doom-i386\\.exe$")
             # winlogon launches it by the name it expects, not the build's.
             add_cd_file(FILE ${_f} DESTINATION reactos/syswow64 NAME_ON_CD doom.exe FOR livecd)
@@ -258,6 +275,16 @@ if(_wow64_guest_ok)
         add_cd_file(FILE ${REACTOS_SOURCE_DIR}/tools/doom/doom1.wad DESTINATION reactos/syswow64 FOR livecd)
     endif()
 endif()
+
+# spawn32/spawn64 rung 16's DOS/16-bit images (build-hello-compute.sh), beside each guest:
+# the livecd is read-only, so the rung cannot write them. Not PEs, so not closure roots.
+foreach(_vdm vdmdos.com vdmmz.exe vdmne16.exe)
+    set(_vdm_file ${REACTOS_SOURCE_DIR}/build-fex-hello/${_vdm})
+    if(EXISTS ${_vdm_file} AND NOT VIBEOS_WOW64_NO_STAGE)
+        add_cd_file(FILE ${_vdm_file} DESTINATION reactos/syswow64 FOR livecd)
+        add_cd_file(FILE ${_vdm_file} DESTINATION reactos/system32 FOR livecd)
+    endif()
+endforeach()
 
 # hello64.exe — the BTCpu64 M1 guest (docs/engineering/wow64-x64-guest-design.md,
 # Fork B). On arm64 it runs under FEX; HERE it runs natively, and that is the

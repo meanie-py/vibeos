@@ -316,19 +316,17 @@ pub union C2RustUnnamed_6 {
     pub c2rust_unnamed: C2RustUnnamed_7,
 }
 
-static mut basicAuthorizationCache: list = unsafe {
+static mut basicAuthorizationCache: list =
     list {
         next: &raw const basicAuthorizationCache as *mut list,
         prev: &raw const basicAuthorizationCache as *mut list,
-    }
-};
+    };
 
-static mut authorizationCache: list = unsafe {
+static mut authorizationCache: list =
     list {
         next: &raw const authorizationCache as *mut list,
         prev: &raw const authorizationCache as *mut list,
-    }
-};
+    };
 
 static mut critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -343,7 +341,7 @@ static mut critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut authcache_cs: CRITICAL_SECTION = unsafe {
+static mut authcache_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const critsect_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -351,8 +349,7 @@ static mut authcache_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut connection_pool_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -367,7 +364,7 @@ static mut connection_pool_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICA
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut connection_pool_cs: CRITICAL_SECTION = unsafe {
+static mut connection_pool_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const connection_pool_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -375,19 +372,17 @@ static mut connection_pool_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut connection_pool: list = unsafe {
+static mut connection_pool: list =
     list {
         next: &raw const connection_pool as *mut list,
         prev: &raw const connection_pool as *mut list,
-    }
-};
+    };
 
 static mut collector_running: BOOL = 0;
 
-static mut gzip_stream_vtbl: data_stream_vtbl_t = unsafe {
+static mut gzip_stream_vtbl: data_stream_vtbl_t =
     data_stream_vtbl_t {
         end_of_data: Some(
             gzip_end_of_data
@@ -409,8 +404,7 @@ static mut gzip_stream_vtbl: data_stream_vtbl_t = unsafe {
                 as unsafe extern "C" fn(*mut data_stream_t, *mut http_request_t, BOOL) -> DWORD,
         ),
         destroy: Some(gzip_destroy as unsafe extern "C" fn(*mut data_stream_t) -> ()),
-    }
-};
+    };
 
 static mut HTTP_Base64Dec: [::core::ffi::c_schar; 128] = [
     -(1 as ::core::ffi::c_int) as ::core::ffi::c_schar,
@@ -543,7 +537,7 @@ static mut HTTP_Base64Dec: [::core::ffi::c_schar; 128] = [
     -(1 as ::core::ffi::c_int) as ::core::ffi::c_schar,
 ];
 
-static mut netconn_stream_vtbl: data_stream_vtbl_t = unsafe {
+static mut netconn_stream_vtbl: data_stream_vtbl_t =
     data_stream_vtbl_t {
         end_of_data: Some(
             netconn_end_of_data
@@ -565,10 +559,9 @@ static mut netconn_stream_vtbl: data_stream_vtbl_t = unsafe {
                 as unsafe extern "C" fn(*mut data_stream_t, *mut http_request_t, BOOL) -> DWORD,
         ),
         destroy: Some(netconn_destroy as unsafe extern "C" fn(*mut data_stream_t) -> ()),
-    }
-};
+    };
 
-static mut chunked_stream_vtbl: data_stream_vtbl_t = unsafe {
+static mut chunked_stream_vtbl: data_stream_vtbl_t =
     data_stream_vtbl_t {
         end_of_data: Some(
             chunked_end_of_data
@@ -590,10 +583,9 @@ static mut chunked_stream_vtbl: data_stream_vtbl_t = unsafe {
                 as unsafe extern "C" fn(*mut data_stream_t, *mut http_request_t, BOOL) -> DWORD,
         ),
         destroy: Some(chunked_destroy as unsafe extern "C" fn(*mut data_stream_t) -> ()),
-    }
-};
+    };
 
-static mut HTTPREQVtbl: object_vtbl_t = unsafe {
+static mut HTTPREQVtbl: object_vtbl_t =
     object_vtbl_t {
         Destroy: Some(HTTPREQ_Destroy as unsafe extern "C" fn(*mut object_header_t) -> ()),
         CloseConnection: Some(
@@ -656,10 +648,9 @@ static mut HTTPREQVtbl: object_vtbl_t = unsafe {
             HTTPREQ_LockRequestFile
                 as unsafe extern "C" fn(*mut object_header_t, *mut *mut req_file_t) -> DWORD,
         ),
-    }
-};
+    };
 
-static mut header_lookup: [LPCWSTR; 71] = unsafe {
+static mut header_lookup: [LPCWSTR; 71] =
     [
         RUSTCONV_C2R_WSTR_98EA7B6E3429.as_ptr(),
         RUSTCONV_C2R_WSTR_489D1155BA78.as_ptr(),
@@ -732,10 +723,9 @@ static mut header_lookup: [LPCWSTR; 71] = unsafe {
         RUSTCONV_C2R_WSTR_CFD57A0388F8.as_ptr(),
         RUSTCONV_C2R_WSTR_88A4A8D1971F.as_ptr(),
         RUSTCONV_C2R_WSTR_FD21E61185D8.as_ptr(),
-    ]
-};
+    ];
 
-static mut HTTPSESSIONVtbl: object_vtbl_t = unsafe {
+static mut HTTPSESSIONVtbl: object_vtbl_t =
     object_vtbl_t {
         Destroy: Some(HTTPSESSION_Destroy as unsafe extern "C" fn(*mut object_header_t) -> ()),
         CloseConnection: None,
@@ -764,8 +754,7 @@ static mut HTTPSESSIONVtbl: object_vtbl_t = unsafe {
         QueryDataAvailable: None,
         FindNextFileW: None,
         LockRequestFile: None,
-    }
-};
+    };
 
 pub const HTTP_ADDHDR_FLAG_REQ: u32 = 0x02000000;
 

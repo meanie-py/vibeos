@@ -160,7 +160,7 @@ static mut yellowW: [WCHAR; 7] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut keyword_table: [C2RustUnnamed_18; 16] = unsafe {
+static mut keyword_table: [C2RustUnnamed_18; 16] =
     [
         C2RustUnnamed_18 {
             keyword: &raw const aquaW as LPCWSTR,
@@ -226,8 +226,7 @@ static mut keyword_table: [C2RustUnnamed_18; 16] = unsafe {
             keyword: &raw const yellowW as LPCWSTR,
             rgb: 0xffff00 as ::core::ffi::c_int as DWORD,
         },
-    ]
-};
+    ];
 
 static mut autoW: [WCHAR; 5] = [
     'a' as i32 as WCHAR,
@@ -281,7 +280,7 @@ static mut noW: [WCHAR; 3] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut HTMLBodyElement_cpc: [cpc_entry_t; 4] = unsafe {
+static mut HTMLBodyElement_cpc: [cpc_entry_t; 4] =
     [
         cpc_entry_t {
             riid: &raw const DIID_HTMLTextContainerEvents,
@@ -299,8 +298,7 @@ static mut HTMLBodyElement_cpc: [cpc_entry_t; 4] = unsafe {
             riid: ::core::ptr::null::<IID>(),
             desc: ::core::ptr::null::<cp_static_data_t>() as *mut cp_static_data_t,
         },
-    ]
-};
+    ];
 
 static mut HTMLBodyElement_iface_tids: [tid_t; 11] = [
     IHTMLBodyElement_tid,
@@ -316,14 +314,13 @@ static mut HTMLBodyElement_iface_tids: [tid_t; 11] = [
     NULL_tid,
 ];
 
-static mut HTMLBodyElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLBodyElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLBody_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLBodyElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

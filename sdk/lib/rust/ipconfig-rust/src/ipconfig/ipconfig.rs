@@ -128,7 +128,7 @@ pub static mut ProcessHeap: HANDLE =
     ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void;
 
 #[no_mangle]
-pub static mut TypeArray: [RECORDTYPE; 55] = unsafe {
+pub static mut TypeArray: [RECORDTYPE; 55] =
     [
         _RECORDTYPE {
             wRecordType: DNS_TYPE_ZERO as WORD,
@@ -350,8 +350,7 @@ pub static mut TypeArray: [RECORDTYPE; 55] = unsafe {
             wRecordType: 0 as WORD,
             pszRecordName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 // WIN32_NO_STATUS (feature flag, no Rust declaration needed)
 

@@ -4,7 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut Performance_CF: IClassFactoryImpl = unsafe {
+static mut Performance_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -13,10 +13,9 @@ static mut Performance_CF: IClassFactoryImpl = unsafe {
             create_dmperformance
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut Segment_CF: IClassFactoryImpl = unsafe {
+static mut Segment_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -25,10 +24,9 @@ static mut Segment_CF: IClassFactoryImpl = unsafe {
             create_dmsegment
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut SegmentState_CF: IClassFactoryImpl = unsafe {
+static mut SegmentState_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -37,10 +35,9 @@ static mut SegmentState_CF: IClassFactoryImpl = unsafe {
             create_dmsegmentstate
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut Graph_CF: IClassFactoryImpl = unsafe {
+static mut Graph_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -49,10 +46,9 @@ static mut Graph_CF: IClassFactoryImpl = unsafe {
             create_dmgraph
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut TempoTrack_CF: IClassFactoryImpl = unsafe {
+static mut TempoTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -61,10 +57,9 @@ static mut TempoTrack_CF: IClassFactoryImpl = unsafe {
             create_dmtempotrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut SeqTrack_CF: IClassFactoryImpl = unsafe {
+static mut SeqTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -73,10 +68,9 @@ static mut SeqTrack_CF: IClassFactoryImpl = unsafe {
             create_dmseqtrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut SysExTrack_CF: IClassFactoryImpl = unsafe {
+static mut SysExTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -85,10 +79,9 @@ static mut SysExTrack_CF: IClassFactoryImpl = unsafe {
             create_dmsysextrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut TimeSigTrack_CF: IClassFactoryImpl = unsafe {
+static mut TimeSigTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -97,10 +90,9 @@ static mut TimeSigTrack_CF: IClassFactoryImpl = unsafe {
             create_dmtimesigtrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut ParamControlTrack_CF: IClassFactoryImpl = unsafe {
+static mut ParamControlTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -109,10 +101,9 @@ static mut ParamControlTrack_CF: IClassFactoryImpl = unsafe {
             create_dmparamcontroltrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut MarkerTrack_CF: IClassFactoryImpl = unsafe {
+static mut MarkerTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -121,10 +112,9 @@ static mut MarkerTrack_CF: IClassFactoryImpl = unsafe {
             create_dmmarkertrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut LyricsTrack_CF: IClassFactoryImpl = unsafe {
+static mut LyricsTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -133,10 +123,9 @@ static mut LyricsTrack_CF: IClassFactoryImpl = unsafe {
             create_dmlyricstrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut SegTriggerTrack_CF: IClassFactoryImpl = unsafe {
+static mut SegTriggerTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -145,10 +134,9 @@ static mut SegTriggerTrack_CF: IClassFactoryImpl = unsafe {
             create_dmsegtriggertrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut AudioPathConfig_CF: IClassFactoryImpl = unsafe {
+static mut AudioPathConfig_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -157,10 +145,9 @@ static mut AudioPathConfig_CF: IClassFactoryImpl = unsafe {
             create_dmaudiopath_config
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut WaveTrack_CF: IClassFactoryImpl = unsafe {
+static mut WaveTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -169,8 +156,7 @@ static mut WaveTrack_CF: IClassFactoryImpl = unsafe {
             create_dmwavetrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 // #define COBJMACROS (object-like macro with no value; no Rust declaration needed)
 

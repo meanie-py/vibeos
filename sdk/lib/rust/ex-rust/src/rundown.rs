@@ -198,7 +198,10 @@ unsafe fn ExfReleaseRundownProtectionEx_impl(
 }
 
 #[inline(always)]
-unsafe fn ExfWaitForRundownProtectionRelease_impl(RunRef: PEX_RUNDOWN_REF) {
+unsafe fn ExfWaitForRundownProtectionRelease_impl(
+    tok: ntkrnl_sys::token::RunToken<'_, ntkrnl_sys::token::BelowDispatch>,
+    RunRef: PEX_RUNDOWN_REF,
+) {
     let mut Value = ExpChangeRundown(RunRef, EX_RUNDOWN_ACTIVE, 0);
     if Value == 0 || Value == EX_RUNDOWN_ACTIVE {
         return;
@@ -234,19 +237,10 @@ unsafe fn ExfWaitForRundownProtectionRelease_impl(RunRef: PEX_RUNDOWN_REF) {
         return;
     }
 
-    // RunToken pilot (execution-context-ownership-model.md Layer 1): the CPS
-    // wait consumes the region's token — a guard borrowing it would not compile.
-    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
-        ntkrnl_sys::token::wait_for(
-            tok,
-            Event as PVOID,
-            0,
-            0i8,
-            0u8,
-            core::ptr::null_mut(),
-            |_tok, _status| (),
-        )
-    });
+    // Consume the entry token. A live guard would prevent this move.
+    ntkrnl_sys::token::wait_for(
+        tok, Event as PVOID, 0, 0i8, 0u8, core::ptr::null_mut(), |_, _| (),
+    );
 }
 
 #[inline(always)]
@@ -485,13 +479,17 @@ pub unsafe extern "fastcall" fn ExfReleaseRundownProtectionEx(
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn ExfWaitForRundownProtectionRelease(RunRef: PEX_RUNDOWN_REF) {
-    ExfWaitForRundownProtectionRelease_impl(RunRef)
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::BelowDispatch, _>(|token| {
+        ExfWaitForRundownProtectionRelease_impl(token, RunRef)
+    })
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn ExfWaitForRundownProtectionRelease(RunRef: PEX_RUNDOWN_REF) {
-    ExfWaitForRundownProtectionRelease_impl(RunRef)
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::BelowDispatch, _>(|token| {
+        ExfWaitForRundownProtectionRelease_impl(token, RunRef)
+    })
 }
 
 // --- ExfAcquireRundownProtectionCacheAware ---

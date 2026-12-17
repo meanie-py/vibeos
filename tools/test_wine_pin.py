@@ -286,3 +286,16 @@ def test_residue_names_a_dropped_function_and_a_table_out_of_order():
         "removed": [],
         "tables": [],
     }
+
+
+def test_c_tables_ignores_brackets_in_literals():
+    # msxml3 at wine-11.23: xpath.c's parser tables hold '{' and "}" and crashed residue.
+    text = (
+        'static const char *const toks[] = { "{", "}}", "\\"{" };\n'
+        "static const char open_[] = { '{', '\\'', '}' };\n"
+        'static const WCHAR *const urls[] = { L"http://x/{" }; // a } comment\n'
+    )
+    got = wine_pin.c_tables(text)
+    assert got["toks"] == '{ "{", "}}", "\\"{" }'
+    assert got["open_"] == "{ '{', '\\'', '}' }"
+    assert got["urls"] == '{ L"http://x/{" }'

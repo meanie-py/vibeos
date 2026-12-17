@@ -12,7 +12,7 @@ pub static CRYPT_OID_OPEN_STORE_PROV_FUNC: [::core::ffi::c_char; 21] = unsafe {
     ::core::mem::transmute::<[u8; 21], [::core::ffi::c_char; 21]>(*b"CertDllOpenStoreProv\0")
 };
 
-static mut ProvStoreVtbl: store_vtbl_t = unsafe {
+static mut ProvStoreVtbl: store_vtbl_t =
     store_vtbl_t {
         addref: Some(ProvStore_addref as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE) -> ()),
         release: Some(
@@ -100,8 +100,7 @@ static mut ProvStoreVtbl: store_vtbl_t = unsafe {
                     as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE, *mut context_t) -> BOOL,
             ),
         },
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(crypt): debug channel is provided by the DPRINT1!/ERR!/WARN! macros.
 

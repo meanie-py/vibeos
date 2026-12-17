@@ -2232,7 +2232,7 @@ pub unsafe extern "system" fn LdrpInitializeProcess(
             -1isize as HANDLE,
             ProcessAffinityMask,
             core::ptr::addr_of_mut!((*Peb).ImageProcessAffinityMask) as PVOID,
-            core::mem::size_of_val(&(*Peb).ImageProcessAffinityMask) as ULONG,
+            core::mem::size_of::<ULONG_PTR>() as ULONG,
         );
     }
 

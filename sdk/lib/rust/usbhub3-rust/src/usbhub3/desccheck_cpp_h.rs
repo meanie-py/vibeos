@@ -1528,7 +1528,7 @@ unsafe extern "system" fn CheckSuperSpeedPlusCap(Walk: *mut BosWalk, Cap: PUSB_D
     let Ctx: *const HubDescContext = (*Walk).Ctx;
     let Left: ULONG = BytesLeft((*Walk).Base, (*Walk).BufferLength, Cap as *const VOID);
     let Fixed: ULONG = core::mem::offset_of!(USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR, bmSublinkSpeedAttr) as ULONG;
-    let Entry: ULONG = core::mem::size_of_val(&(*(*Cap).bmSublinkSpeedAttr.as_ptr().add(0 as usize))) as ULONG;
+    let Entry: ULONG = core::mem::size_of::<_USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED>() as ULONG;
 
     StartCheck(Ctx, Result);
     if (((*Cap).bLength as usize) < core::mem::size_of::<USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB_DESCRIPTOR>())
@@ -1589,7 +1589,7 @@ unsafe extern "system" fn CheckContainerIdCap(Walk: *mut BosWalk, Cap: PUSB_DEVI
     }
 
     /* These devices still enumerate; only the ID is dropped */
-    if IsAllZero((*Cap).ContainerID.as_ptr() as *const VOID, core::mem::size_of_val(&(*Cap).ContainerID) as ULONG) != 0
+    if IsAllZero((*Cap).ContainerID.as_ptr() as *const VOID, core::mem::size_of::<[u8; 16]>() as ULONG) != 0
     {
         Note(Ctx, Result, HubDescCode_BosContainerIdZero, Gate_Warning);
         (*(*Walk).Info).DiscardContainerId = TRUE;
@@ -1752,7 +1752,7 @@ unsafe extern "system" fn CheckPowerDeliveryCap(Walk: *mut BosWalk, Cap: PUSB_DE
 unsafe extern "system" fn CheckBillboardCap(Walk: *mut BosWalk, Cap: PUSB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR, Advance: PULONG, Result: *mut Verdict) {
     let Ctx: *const HubDescContext = (*Walk).Ctx;
     let Left: ULONG = BytesLeft((*Walk).Base, (*Walk).BufferLength, (Cap).cast_const().cast());
-    let Mode: ULONG = core::mem::size_of_val(&(*Cap).AlternateMode[0]) as ULONG;
+    let Mode: ULONG = core::mem::size_of::<_USB_DEVICE_CAPABILITY_BILLBOARD_DESCRIPTOR__bindgen_ty_2>() as ULONG;
     let Modes: ULONG = (*Cap).bNumberOfAlternateModes as ULONG;
     let mut Expected: ULONG;
     let mut Repaired: BOOLEAN;

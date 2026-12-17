@@ -1571,7 +1571,7 @@ unsafe fn SubstituteFontRecurse(pLogFont: PLOGFONTW) -> BOOL {
 
         IntUnicodeStringToBuffer(
             (*pLogFont).lfFaceName.as_mut_ptr(),
-            core::mem::size_of_val(&(*pLogFont).lfFaceName),
+            core::mem::size_of::<[u16; 32]>(),
             &mut OutputNameW,
         );
         RtlInitUnicodeString(core::ptr::addr_of_mut!(InputNameW) as _ , (*pLogFont).lfFaceName.as_ptr());
@@ -5759,7 +5759,7 @@ unsafe fn IntGetRealGlyph(Cache: PFONT_CACHE_ENTRY) -> FT_BitmapGlyph {
 
     (*Cache).dwHash = IntGetHash(
         core::ptr::addr_of!((*Cache).Hashed) as LPCVOID,
-        (core::mem::size_of_val(&(*Cache).Hashed) / core::mem::size_of::<DWORD>()) as DWORD,
+        (core::mem::size_of::<_FONT_CACHE_HASHED>() / core::mem::size_of::<DWORD>()) as DWORD,
     );
 
     realglyph = IntFindGlyphCache(Cache);
@@ -6723,7 +6723,7 @@ unsafe fn IntPopulateTextObj(
         if NT_SUCCESS(Status) {
             IntUnicodeStringToBuffer(
                 (*TextObj).TextFace.as_mut_ptr(),
-                core::mem::size_of_val(&(*TextObj).TextFace),
+                core::mem::size_of::<[u16; 32]>(),
                 &mut Name,
             );
             RtlFreeUnicodeString(core::ptr::addr_of_mut!(Name) as _ );

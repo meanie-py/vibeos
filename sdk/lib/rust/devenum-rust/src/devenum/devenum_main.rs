@@ -45,23 +45,21 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut create_devenum_cf: class_factory = unsafe {
+static mut create_devenum_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactory_vtbl,
         },
         obj: &raw const devenum_factory as *mut ICreateDevEnum as *mut IUnknown,
-    }
-};
+    };
 
-static mut device_moniker_cf: class_factory = unsafe {
+static mut device_moniker_cf: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const ClassFactory_vtbl,
         },
         obj: &raw const devenum_parser as *mut IParseDisplayName as *mut IUnknown,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(devenum): debug channel declaration, handled by the crate's DPRINT/WARN/ERR macros; no Rust item emitted.
 #[repr(C)]

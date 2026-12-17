@@ -92,7 +92,7 @@ unsafe fn Arm64ReadTtbr0El1() -> ULONG_PTR {
 unsafe fn Arm64TraceImageName(prefix: PCSTR, process: PEPROCESS) {
     let mut buf = [0u8; 32];
     let image_name = (*(process as *mut _EPROCESS)).ImageFileName.as_ptr();
-    let len = core::mem::size_of_val(&(*(process as *mut _EPROCESS)).ImageFileName);
+    let len = core::mem::size_of::<[i8; 16]>();
     let mut i = 0usize;
 
     while i < len && i + 1 < buf.len() {

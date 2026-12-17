@@ -3295,7 +3295,7 @@ pub unsafe extern "system" fn KdbRegisterCliCallback(
     let mut i: ULONG;
 
     i = 0;
-    while i < (core::mem::size_of_val(&*(&raw const KdbCliCallbacks)) / core::mem::size_of::<PVOID>()) as ULONG {
+    while i < (core::mem::size_of::<[PVOID; 10]>() / core::mem::size_of::<PVOID>()) as ULONG {
         if Deregister != 0 {
             if KdbCliCallbacks[i as usize] == Callback {
                 KdbCliCallbacks[i as usize] = core::ptr::null_mut();
@@ -3322,7 +3322,7 @@ unsafe fn KdbpInvokeCliCallbacks(
 
     type KdbCliCallback = unsafe extern "C" fn(PCHAR, ULONG, *mut PCHAR) -> BOOLEAN;
     i = 0;
-    while i < (core::mem::size_of_val(&*(&raw const KdbCliCallbacks)) / core::mem::size_of::<PVOID>()) as ULONG {
+    while i < (core::mem::size_of::<[PVOID; 10]>() / core::mem::size_of::<PVOID>()) as ULONG {
         let cb_ptr = KdbCliCallbacks[i as usize];
         if !cb_ptr.is_null() {
             let callback: KdbCliCallback = core::mem::transmute(cb_ptr);
@@ -3347,7 +3347,7 @@ unsafe fn KdbpDoCommand(
     static mut Argv: [PCHAR; 256] = [core::ptr::null_mut(); 256];
     static mut OrigCommand: [CHAR; 1024] = [0; 1024];
 
-    RtlStringCbCopyA((*(&raw mut OrigCommand)).as_mut_ptr() as PSTR, core::mem::size_of_val(&*(&raw const OrigCommand)), Command as PCSTR);
+    RtlStringCbCopyA((*(&raw mut OrigCommand)).as_mut_ptr() as PSTR, core::mem::size_of::<[CHAR; 1024]>(), Command as PCSTR);
 
     Argc = 0;
     p = Command;
@@ -3441,7 +3441,7 @@ pub unsafe extern "C" fn KdbpCliMainLoop(
         let CmdLen: usize = KdbPrompt(
             b"\0".as_ptr() as PCSTR,
             (*(&raw mut Command)).as_mut_ptr(),
-            core::mem::size_of_val(&*(&raw const Command)),
+            core::mem::size_of::<[CHAR; 1024]>(),
         );
         if CmdLen == 0 {
             continue;
@@ -3449,7 +3449,7 @@ pub unsafe extern "C" fn KdbpCliMainLoop(
             KdbRepeatLastCommand = 1u8;
             RtlStringCbCopyA(
                 (*(&raw mut LastCommand)).as_mut_ptr() as PSTR,
-                core::mem::size_of_val(&*(&raw const LastCommand)),
+                core::mem::size_of::<[CHAR; 1024]>(),
                 (*(&raw const Command)).as_ptr() as PCSTR,
             );
 
@@ -3457,7 +3457,7 @@ pub unsafe extern "C" fn KdbpCliMainLoop(
         } else if KdbRepeatLastCommand != 0 {
             RtlStringCbCopyA(
                 (*(&raw mut Command)).as_mut_ptr() as PSTR,
-                core::mem::size_of_val(&*(&raw const Command)),
+                core::mem::size_of::<[CHAR; 1024]>(),
                 (*(&raw const LastCommand)).as_ptr() as PCSTR,
             );
         }

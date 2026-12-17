@@ -268,7 +268,10 @@ impl CNetworkConnections {
         let this_: *mut Self = self;
         const colcount: UINT = (NETCONNECTSHELLVIEWCOLUMNS as u32);
 
-        if ILGetNext(pidl1) != core::ptr::null_mut() || ILGetNext(pidl2) != core::ptr::null_mut() {
+        // Upstream c313d47f28b (#9724): ILGetNext is the item AFTER the first, non-null for any
+        // non-empty single-item pidl, so every comparison bailed with E_NOTIMPL. A child id has
+        // exactly one item.
+        if atl_rust::shellutils::ILIsSingle(pidl1) == 0 || atl_rust::shellutils::ILIsSingle(pidl2) == 0 {
             return E_NOTIMPL; // FIXME: Can the connection folder have subfolders?
         }
 

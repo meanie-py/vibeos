@@ -75,7 +75,7 @@ static mut S_VxdW: [WCHAR; 5] = [
     '\0' as i32 as WCHAR,
 ];
 
-static mut ext: [*const WCHAR; 7] = unsafe {
+static mut ext: [*const WCHAR; 7] =
     [
         &raw const S_AcmW as *const WCHAR,
         &raw const S_DllW as *const WCHAR,
@@ -84,11 +84,10 @@ static mut ext: [*const WCHAR; 7] = unsafe {
         &raw const S_OcxW as *const WCHAR,
         &raw const S_VxdW as *const WCHAR,
         ::core::ptr::null::<WCHAR>(),
-    ]
-};
+    ];
 
 #[no_mangle]
-pub static mut no_loader_ops: loader_ops = unsafe {
+pub static mut no_loader_ops: loader_ops =
     loader_ops {
         synchronize_module_list: Some(
             native_synchronize_module_list as unsafe extern "C" fn(*mut process) -> BOOL,
@@ -119,8 +118,7 @@ pub static mut no_loader_ops: loader_ops = unsafe {
                     *mut DWORD,
                 ) -> BOOL,
         ),
-    }
-};
+    };
 
 pub const NOTE_GNU_BUILD_ID: i32 = 3;
 
@@ -1594,7 +1592,7 @@ pub unsafe extern "system" fn EnumerateLoadedModulesW64(
         hProcess,
         hMods,
         (256 as usize)
-            .wrapping_mul(core::mem::size_of_val(&*hMods.offset(0 as isize)))
+            .wrapping_mul(core::mem::size_of::<HMODULE>())
             as DWORD,
         &raw mut sz,
     ) == 0

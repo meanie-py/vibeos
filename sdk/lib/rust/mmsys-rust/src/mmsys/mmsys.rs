@@ -150,7 +150,7 @@ pub static mut GUID_DEVCLASS_SOUND: GUID = _GUID {
     ],
 };
 
-static mut EventLabels: [EVENT_LABEL_ITEM; 3] = unsafe {
+static mut EventLabels: [EVENT_LABEL_ITEM; 3] =
     [
         EVENT_LABEL_ITEM {
             LabelName: RUSTCONV_C2R_WSTR_3CD466E0C91C.as_ptr() as LPWSTR,
@@ -170,10 +170,9 @@ static mut EventLabels: [EVENT_LABEL_ITEM; 3] = unsafe {
             LocalizedResId: 0 as UINT,
             FileName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
         },
-    ]
-};
+    ];
 
-static mut SystemSchemes: [SYSTEM_SCHEME_ITEM; 3] = unsafe {
+static mut SystemSchemes: [SYSTEM_SCHEME_ITEM; 3] =
     [
         SYSTEM_SCHEME_ITEM {
             LabelName: RUSTCONV_C2R_WSTR_002A542757EB.as_ptr() as LPWSTR,
@@ -190,8 +189,7 @@ static mut SystemSchemes: [SYSTEM_SCHEME_ITEM; 3] = unsafe {
             DefaultName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             IconId: 0,
         },
-    ]
-};
+    ];
 
 pub const UPDATEDRIVERFORPLUGANDPLAYDEVICES: [::core::ffi::c_char; 35] = unsafe {
     ::core::mem::transmute::<[u8; 35], [::core::ffi::c_char; 35]>(
@@ -203,14 +201,13 @@ pub const UPDATEDRIVERFORPLUGANDPLAYDEVICES: [::core::ffi::c_char; 35] = unsafe 
 pub static mut hApplet: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
 #[no_mangle]
-pub static mut Applets: [APPLET; 1] = unsafe {
+pub static mut Applets: [APPLET; 1] =
     [_APPLET {
         idIcon: IDI_CPLICON as UINT,
         idName: IDS_CPLNAME as UINT,
         idDescription: IDS_CPLDESCRIPTION as UINT,
         AppletProc: Some(MmSysApplet),
-    }]
-};
+    }];
 
 #[allow(non_camel_case_types)]
 pub type HWPAGE_DISPLAYMODE = i32;

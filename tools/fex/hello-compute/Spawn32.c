@@ -39,6 +39,14 @@
  *   6  CreateRemoteThread into the RUNNING child      (the other half of task #64)
  *   7  that injected thread runs to completion        (it was initialised, not just created)
  *   9  (x86-64 only) a 32-bit child runs to its exit code   (syswow64\hello32)
+ *  15  %windir%\system32\cmd.exe /c exit 7 returns 7         (a system program, by
+ *      its system32 path: from the 32-bit build WoW64 redirects that to syswow64, so
+ *      it fails with "file not found" unless cmd.exe has an i386 twin there. vdmprobe
+ *      found exactly that gap 2026-12-12; every `.bat` and system() call goes this way)
+ *  16  a DOS .COM, an MZ-only DOS exe and a 16-bit Windows NE exe (staged beside this
+ *      exe) each fail to start
+ *      with ERROR_BAD_EXE_FORMAT, as on x64 Windows: no NTVDM is carried (decision
+ *      2026-12-12). Before, the VDM path failed them with 2 (native) or 87 (WoW64).
  *
  * Rung 3 is worth its own code because it is a SECOND cross-process operation
  * on a different syscall (NtResumeThread, not NtCreateThread): if rung 1 is
@@ -68,6 +76,8 @@
 #define S64_FAIL_BAGGAGE   0xBAED /* x86-64 only: a native kernel32/msvcrt is mapped in this process */
 #define S64_FAIL_NATIVE    0xBAEE /* x86-64 only: native child xinject (threads INTO this process) failed */
 #define S64_FAIL_KILL      0xBAEF /* x86-64 only: TerminateProcess did not end a spinning guest child */
+#define S32_FAIL_CMD       0xBAE9 /* rung 15: system32\cmd.exe /c exit 7 did not return 7 */
+#define S32_FAIL_16BIT     0xBAD6 /* rung 16: a DOS/16-bit image did not fail with ERROR_BAD_EXE_FORMAT */
 #define S32_CHILD_MAGIC    0x0C41 /* child saw the remote thread's signal */
 #define S32_CHILD_NOSIGNAL 0x0C42 /* child ran but nothing ever signalled it */
 #define S32_REMOTE_MAGIC   0x0DEF /* what the injected thread returns */
@@ -272,7 +282,6 @@ static DWORD RunChild(void)
     return S32_CHILD_MAGIC;
 }
 
-#ifdef _WIN64
 /* Start <windir><Rel><Args>. FALSE (and said why) if it could not be. */
 static BOOL StartForeignChild(const WCHAR *Rel, const WCHAR *Args, PROCESS_INFORMATION *pi)
 {
@@ -327,6 +336,61 @@ static int RunForeignChild(const WCHAR *Rel, const WCHAR *Args, DWORD Want)
     }
     return 0;
 }
+
+/* Start <Name>, staged beside this exe, and expect ERROR_BAD_EXE_FORMAT. 0 = it was refused so.
+ * Staged, not written: the livecd is read-only (file32 skips its write rung for the same
+ * reason), so the images come from build-hello-compute.sh through wow64cpu's staging. */
+static int ExpectBadFormat(const WCHAR *Name)
+{
+    WCHAR path[MAX_PATH];
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    DWORD n, i, err;
+    BYTE *z = (BYTE *)&si;
+
+    n = GetModuleFileNameW(NULL, path, MAX_PATH - 40);
+    if (!n || n >= MAX_PATH - 40)
+        return -1;
+    while (n && path[n - 1] != L'\\')
+        n--;
+    if (!n)
+        return -1;
+    for (i = 0; Name[i]; i++)
+        path[n++] = Name[i];
+    path[n] = 0;
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
+        Say("[spawn32] rung16 image not staged beside this exe (build-hello-compute.sh)\n");
+        return -1;
+    }
+
+    for (i = 0; i < sizeof(si); i++)
+        z[i] = 0;
+    si.cb = sizeof(si);
+    SetLastError(0);
+    if (CreateProcessW(path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        Say("[spawn32] rung16 a DOS/16-bit image STARTED\n");
+        TerminateProcess(pi.hProcess, 1);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return -1;
+    }
+    err = GetLastError();
+    if (err != ERROR_BAD_EXE_FORMAT) {
+        SayHex("[spawn32] rung16 wrong error (want 193 ERROR_BAD_EXE_FORMAT)", err);
+        return -1;
+    }
+    return 0;
+}
+
+static int RunNo16Bit(void)
+{
+    if (ExpectBadFormat(L"vdmdos.com") != 0 || ExpectBadFormat(L"vdmmz.exe") != 0 ||
+        ExpectBadFormat(L"vdmne16.exe") != 0)
+        return -1;
+    return 0;
+}
+
+#ifdef _WIN64
 
 /* Rung 10: CreateRemoteThread from this x86-64 process into a RUNNING 32-bit
  * one -- the 32-bit build of this very file in its child role, whose
@@ -811,6 +875,14 @@ static DWORD RunParent(void)
     /* READY dies with its last handle, so a later child (rung 10) creates a
      * fresh, unsignalled one instead of finding this child's still set. */
     CloseHandle(hReady);
+    /* rung 15, both widths: a system program by its system32 path, as a `.bat`
+     * association or system() names it. */
+    if (RunForeignChild(L"\\system32\\cmd.exe", L" /c exit 7", 7) != 0)
+        return S32_FAIL_CMD;
+    Say("[spawn32] rung15 system32\\cmd.exe /c exit 7 returned 7 OK\n");
+    if (RunNo16Bit() != 0)
+        return S32_FAIL_16BIT;
+    Say("[spawn32] rung16 DOS .com, DOS MZ and Win16 NE images fail with ERROR_BAD_EXE_FORMAT OK\n");
 #ifdef _WIN64
     /* rungs 8-9, x86-64 only: children of the OTHER machines. Under FEX on
      * arm64 the x86-64 kernel32's initial-thread CONTEXT names its own x86-64

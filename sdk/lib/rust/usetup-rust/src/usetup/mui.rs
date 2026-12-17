@@ -664,7 +664,7 @@ pub static mut CharDoubleLowerLeftCorner: CHAR = 0xc8 as ::core::ffi::c_int as C
 pub static mut CharDoubleLowerRightCorner: CHAR = 0xbc as ::core::ffi::c_int as CHAR;
 
 #[no_mangle]
-pub static mut ResourceList: [MUI_LANGUAGE_RESOURCE; 141] = unsafe {
+pub static mut ResourceList: [MUI_LANGUAGE_RESOURCE; 141] =
     [
         MUI_LANGUAGE_RESOURCE {
             LanguageID: RUSTCONV_C2R_WSTR_AADCBFC4434D.as_ptr() as PCWSTR,
@@ -1653,8 +1653,7 @@ pub static mut ResourceList: [MUI_LANGUAGE_RESOURCE; 141] = unsafe {
             MuiErrors: ::core::ptr::null::<MUI_ERROR>(),
             MuiStrings: ::core::ptr::null::<MUI_STRING>(),
         },
-    ]
-};
+    ];
 
 unsafe extern "C" fn FindLanguageIndex() -> ULONG {
     let mut lngIndex: ULONG = 0;

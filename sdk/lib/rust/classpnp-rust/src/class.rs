@@ -1367,10 +1367,11 @@ pub unsafe extern "C" fn ClassPnpStartDevice(device_object: *mut _DEVICE_OBJECT)
             // that field is a bindgen __BindgenUnionField<[UCHAR;144]> ZST marker, so
             // size_of_val on it returns 0 and InitializeStorageRequestBlock rejects the
             // "0-byte" buffer (START then fails 0xC000000D; cost a USB-disk debug hunt).
+            let release_queue_bytes = size_of::<crate::types::_CLASS_PRIVATE_FDO_DATA__bindgen_ty_2>() as u32;
             status = InitializeStorageRequestBlock(
                 (*(*fdo_extension).PrivateFdoData).ReleaseQueueSrb.SrbEx.as_mut() as *mut _,
                 STORAGE_ADDRESS_TYPE_BTL8 as u16,
-                size_of::<crate::types::_CLASS_PRIVATE_FDO_DATA__bindgen_ty_2>() as u32,
+                release_queue_bytes,
                 0,
             );
             if !NT_SUCCESS(status) {
@@ -1379,7 +1380,7 @@ pub unsafe extern "C" fn ClassPnpStartDevice(device_object: *mut _DEVICE_OBJECT)
                         c"[CLASSPNP] InitSRB dbg: status=0x%x addrtype=%u bytesize=%u sizeof(SRB)=%u sizeof(BTL8)=%u\n".as_ptr(),
                         status as u32,
                         STORAGE_ADDRESS_TYPE_BTL8 as u32,
-                        size_of_val(&(*(*fdo_extension).PrivateFdoData).ReleaseQueueSrb.ReleaseQueueSrbBuffer) as u32,
+                        release_queue_bytes,
                         size_of::<crate::types::STORAGE_REQUEST_BLOCK>() as u32,
                         size_of::<crate::types::STOR_ADDR_BTL8>() as u32,
                     );

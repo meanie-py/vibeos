@@ -1605,7 +1605,7 @@ pub static mut DEVPKEY_Device_Driver: DEVPROPKEY = _DEVPROPKEY {
     pid: 11 as DEVPROPID,
 };
 
-static mut col_associator: [column; 3] = unsafe {
+static mut col_associator: [column; 3] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_84693FD0A0C8.as_ptr() as *const WCHAR,
@@ -1619,10 +1619,9 @@ static mut col_associator: [column; 3] = unsafe {
             name: RUSTCONV_C2R_WSTR_A49FF26D3AAE.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_baseboard: [column; 7] = unsafe {
+static mut col_baseboard: [column; 7] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9C20572E0B4D.as_ptr() as *const WCHAR,
@@ -1652,10 +1651,9 @@ static mut col_baseboard: [column; 7] = unsafe {
             name: RUSTCONV_C2R_WSTR_1F7A38F3D6FA.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_bios: [column; 16] = unsafe {
+static mut col_bios: [column; 16] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_8F71F2F157B6.as_ptr() as *const WCHAR,
@@ -1721,10 +1719,9 @@ static mut col_bios: [column; 16] = unsafe {
             name: RUSTCONV_C2R_WSTR_1F7A38F3D6FA.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_KEY as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_cache_memory: [column; 9] = unsafe {
+static mut col_cache_memory: [column; 9] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_801C400EDAD9.as_ptr() as *const WCHAR,
@@ -1762,10 +1759,9 @@ static mut col_cache_memory: [column; 9] = unsafe {
             name: RUSTCONV_C2R_WSTR_6DE973DF96C9.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_cdromdrive: [column; 5] = unsafe {
+static mut col_cdromdrive: [column; 5] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_F73578E3772E.as_ptr() as *const WCHAR,
@@ -1787,10 +1783,9 @@ static mut col_cdromdrive: [column; 5] = unsafe {
             name: RUSTCONV_C2R_WSTR_37C9B6DEC092.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_compsys: [column; 12] = unsafe {
+static mut col_compsys: [column; 12] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_6AC123285056.as_ptr() as *const WCHAR,
@@ -1840,10 +1835,9 @@ static mut col_compsys: [column; 12] = unsafe {
             name: RUSTCONV_C2R_WSTR_8768A314057C.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_compsysproduct: [column; 6] = unsafe {
+static mut col_compsysproduct: [column; 6] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_8B0CC6A2C0DE.as_ptr() as *const WCHAR,
@@ -1869,10 +1863,9 @@ static mut col_compsysproduct: [column; 6] = unsafe {
             name: RUSTCONV_C2R_WSTR_1F7A38F3D6FA.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32) | (COL_FLAG_KEY as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_datafile: [column; 2] = unsafe {
+static mut col_datafile: [column; 2] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_76E480513E2C.as_ptr() as *const WCHAR,
@@ -1882,10 +1875,9 @@ static mut col_datafile: [column; 2] = unsafe {
             name: RUSTCONV_C2R_WSTR_1F7A38F3D6FA.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_desktopmonitor: [column; 3] = unsafe {
+static mut col_desktopmonitor: [column; 3] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_76E480513E2C.as_ptr() as *const WCHAR,
@@ -1899,10 +1891,9 @@ static mut col_desktopmonitor: [column; 3] = unsafe {
             name: RUSTCONV_C2R_WSTR_6DE973DF96C9.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_directory: [column; 2] = unsafe {
+static mut col_directory: [column; 2] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_A0F815E65151.as_ptr() as *const WCHAR,
@@ -1912,10 +1903,9 @@ static mut col_directory: [column; 2] = unsafe {
             name: RUSTCONV_C2R_WSTR_76E480513E2C.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32) | (COL_FLAG_KEY as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_diskdrive: [column; 12] = unsafe {
+static mut col_diskdrive: [column; 12] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -1965,10 +1955,9 @@ static mut col_diskdrive: [column; 12] = unsafe {
             name: RUSTCONV_C2R_WSTR_E0B749C38F54.as_ptr() as *const WCHAR,
             type_: CIM_UINT32 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_diskdrivetodiskpartition: [column; 2] = unsafe {
+static mut col_diskdrivetodiskpartition: [column; 2] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_C47EC634686F.as_ptr() as *const WCHAR,
@@ -1978,10 +1967,9 @@ static mut col_diskdrivetodiskpartition: [column; 2] = unsafe {
             name: RUSTCONV_C2R_WSTR_43140D0C633A.as_ptr() as *const WCHAR,
             type_: (CIM_REFERENCE as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32) | (COL_FLAG_KEY as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_diskpartition: [column; 9] = unsafe {
+static mut col_diskpartition: [column; 9] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_4180C89F4D28.as_ptr() as *const WCHAR,
@@ -2019,10 +2007,9 @@ static mut col_diskpartition: [column; 9] = unsafe {
             name: RUSTCONV_C2R_WSTR_D47D43486FD2.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_displaycontrollerconfig: [column; 5] = unsafe {
+static mut col_displaycontrollerconfig: [column; 5] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_FE647C357213.as_ptr() as *const WCHAR,
@@ -2044,10 +2031,9 @@ static mut col_displaycontrollerconfig: [column; 5] = unsafe {
             name: RUSTCONV_C2R_WSTR_B070B7784D2A.as_ptr() as *const WCHAR,
             type_: CIM_UINT32 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_ip4routetable: [column; 3] = unsafe {
+static mut col_ip4routetable: [column; 3] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_6774EAE88736.as_ptr() as *const WCHAR,
@@ -2061,10 +2047,9 @@ static mut col_ip4routetable: [column; 3] = unsafe {
             name: RUSTCONV_C2R_WSTR_5527D0AF393B.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32) | (COL_FLAG_KEY as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_localtime: [column; 10] = unsafe {
+static mut col_localtime: [column; 10] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_DF4EFECCD644.as_ptr() as *const WCHAR,
@@ -2106,10 +2091,9 @@ static mut col_localtime: [column; 10] = unsafe {
             name: RUSTCONV_C2R_WSTR_D82CE258FDF3.as_ptr() as *const WCHAR,
             type_: CIM_UINT32 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_logicaldisk: [column; 9] = unsafe {
+static mut col_logicaldisk: [column; 9] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -2147,10 +2131,9 @@ static mut col_logicaldisk: [column; 9] = unsafe {
             name: RUSTCONV_C2R_WSTR_C5582708EF2E.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_logicaldisktopartition: [column; 2] = unsafe {
+static mut col_logicaldisktopartition: [column; 2] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_C47EC634686F.as_ptr() as *const WCHAR,
@@ -2160,10 +2143,9 @@ static mut col_logicaldisktopartition: [column; 2] = unsafe {
             name: RUSTCONV_C2R_WSTR_43140D0C633A.as_ptr() as *const WCHAR,
             type_: (CIM_REFERENCE as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32) | (COL_FLAG_KEY as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_msft_phys_disk: [column; 34] = unsafe {
+static mut col_msft_phys_disk: [column; 34] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_7669444ACBE7.as_ptr() as *const WCHAR,
@@ -2306,10 +2288,9 @@ static mut col_msft_phys_disk: [column; 34] = unsafe {
             name: RUSTCONV_C2R_WSTR_B561EA3F7ECA.as_ptr() as *const WCHAR,
             type_: CIM_UINT64 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_networkadapter: [column; 17] = unsafe {
+static mut col_networkadapter: [column; 17] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_10758CFBAC30.as_ptr() as *const WCHAR,
@@ -2379,10 +2360,9 @@ static mut col_networkadapter: [column; 17] = unsafe {
             name: RUSTCONV_C2R_WSTR_103AFE9943C0.as_ptr() as *const WCHAR,
             type_: CIM_UINT64 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_networkadapterconfig: [column; 13] = unsafe {
+static mut col_networkadapterconfig: [column; 13] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_A23452FA8BB2.as_ptr() as *const WCHAR,
@@ -2444,10 +2424,9 @@ static mut col_networkadapterconfig: [column; 13] = unsafe {
             name: RUSTCONV_C2R_WSTR_359E337FF092.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_operatingsystem: [column; 38] = unsafe {
+static mut col_operatingsystem: [column; 38] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_7F1D3B54A847.as_ptr() as *const WCHAR,
@@ -2601,17 +2580,15 @@ static mut col_operatingsystem: [column; 38] = unsafe {
             name: RUSTCONV_C2R_WSTR_329C9B1623A0.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_pagefileusage: [column; 1] = unsafe {
+static mut col_pagefileusage: [column; 1] =
     [column {
         name: RUSTCONV_C2R_WSTR_76E480513E2C.as_ptr() as *const WCHAR,
         type_: CIM_STRING as ::core::ffi::c_int as UINT,
-    }]
-};
+    }];
 
-static mut col_param: [column; 6] = unsafe {
+static mut col_param: [column; 6] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_6373E785AB3F.as_ptr() as *const WCHAR,
@@ -2637,10 +2614,9 @@ static mut col_param: [column; 6] = unsafe {
             name: RUSTCONV_C2R_WSTR_552CEDEDEFA1.as_ptr() as *const WCHAR,
             type_: CIM_UINT32 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_physicalmedia: [column; 2] = unsafe {
+static mut col_physicalmedia: [column; 2] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_91026A7A2C59.as_ptr() as *const WCHAR,
@@ -2650,10 +2626,9 @@ static mut col_physicalmedia: [column; 2] = unsafe {
             name: RUSTCONV_C2R_WSTR_D264E22AD5A6.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_physicalmemory: [column; 11] = unsafe {
+static mut col_physicalmemory: [column; 11] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_7969BE4919E1.as_ptr() as *const WCHAR,
@@ -2699,10 +2674,9 @@ static mut col_physicalmemory: [column; 11] = unsafe {
             name: RUSTCONV_C2R_WSTR_103AFE9943C0.as_ptr() as *const WCHAR,
             type_: CIM_UINT32 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_physicalmemoryarray: [column; 6] = unsafe {
+static mut col_physicalmemoryarray: [column; 6] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -2728,10 +2702,9 @@ static mut col_physicalmemoryarray: [column; 6] = unsafe {
             name: RUSTCONV_C2R_WSTR_6DE973DF96C9.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_pnpentity: [column; 6] = unsafe {
+static mut col_pnpentity: [column; 6] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -2757,10 +2730,9 @@ static mut col_pnpentity: [column; 6] = unsafe {
             name: RUSTCONV_C2R_WSTR_CF50DD39C387.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_printer: [column; 9] = unsafe {
+static mut col_printer: [column; 9] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_A38E93E48CB3.as_ptr() as *const WCHAR,
@@ -2798,10 +2770,9 @@ static mut col_printer: [column; 9] = unsafe {
             name: RUSTCONV_C2R_WSTR_C1D34563AF12.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_process: [column; 12] = unsafe {
+static mut col_process: [column; 12] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -2851,10 +2822,9 @@ static mut col_process: [column; 12] = unsafe {
             name: RUSTCONV_C2R_WSTR_79F5CB2D5A4D.as_ptr() as *const WCHAR,
             type_: (CIM_FLAG_ARRAY as ::core::ffi::c_int | (COL_FLAG_METHOD as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_processor: [column; 20] = unsafe {
+static mut col_processor: [column; 20] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_D924D9DA29A7.as_ptr() as *const WCHAR,
@@ -2936,10 +2906,9 @@ static mut col_processor: [column; 20] = unsafe {
             name: RUSTCONV_C2R_WSTR_1F7A38F3D6FA.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_qualifier: [column; 8] = unsafe {
+static mut col_qualifier: [column; 8] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_6373E785AB3F.as_ptr() as *const WCHAR,
@@ -2973,10 +2942,9 @@ static mut col_qualifier: [column; 8] = unsafe {
             name: RUSTCONV_C2R_WSTR_82A475F0508D.as_ptr() as *const WCHAR,
             type_: CIM_BOOLEAN as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_optionalfeature: [column; 6] = unsafe {
+static mut col_optionalfeature: [column; 6] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -3002,10 +2970,9 @@ static mut col_optionalfeature: [column; 6] = unsafe {
             name: RUSTCONV_C2R_WSTR_6DE973DF96C9.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_quickfixengineering: [column; 5] = unsafe {
+static mut col_quickfixengineering: [column; 5] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -3027,10 +2994,9 @@ static mut col_quickfixengineering: [column; 5] = unsafe {
             name: RUSTCONV_C2R_WSTR_96171B5A4485.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_rawsmbiostables: [column; 8] = unsafe {
+static mut col_rawsmbiostables: [column; 8] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_7D30E0F4123F.as_ptr() as *const WCHAR,
@@ -3066,10 +3032,9 @@ static mut col_rawsmbiostables: [column; 8] = unsafe {
             name: RUSTCONV_C2R_WSTR_4FADFDC5B24A.as_ptr() as *const WCHAR,
             type_: CIM_BOOLEAN as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_service: [column; 13] = unsafe {
+static mut col_service: [column; 13] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_E6CCCA587D17.as_ptr() as *const WCHAR,
@@ -3123,10 +3088,9 @@ static mut col_service: [column; 13] = unsafe {
             name: RUSTCONV_C2R_WSTR_69EF088F0869.as_ptr() as *const WCHAR,
             type_: (CIM_FLAG_ARRAY as ::core::ffi::c_int | (COL_FLAG_METHOD as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_sid: [column; 5] = unsafe {
+static mut col_sid: [column; 5] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_ACC06AFB1BFA.as_ptr() as *const WCHAR,
@@ -3150,10 +3114,9 @@ static mut col_sid: [column; 5] = unsafe {
             name: RUSTCONV_C2R_WSTR_3D408D3F0F1D.as_ptr() as *const WCHAR,
             type_: CIM_UINT32 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_softwarelicensingproduct: [column; 4] = unsafe {
+static mut col_softwarelicensingproduct: [column; 4] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_4B38E242A0EF.as_ptr() as *const WCHAR,
@@ -3171,10 +3134,9 @@ static mut col_softwarelicensingproduct: [column; 4] = unsafe {
             name: RUSTCONV_C2R_WSTR_4B516EB651DB.as_ptr() as *const WCHAR,
             type_: CIM_STRING as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_sounddevice: [column; 8] = unsafe {
+static mut col_sounddevice: [column; 8] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -3208,10 +3170,9 @@ static mut col_sounddevice: [column; 8] = unsafe {
             name: RUSTCONV_C2R_WSTR_F14047CD05C1.as_ptr() as *const WCHAR,
             type_: CIM_UINT16 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_stdregprov: [column; 8] = unsafe {
+static mut col_stdregprov: [column; 8] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_816E1048CD95.as_ptr() as *const WCHAR,
@@ -3245,10 +3206,9 @@ static mut col_stdregprov: [column; 8] = unsafe {
             name: RUSTCONV_C2R_WSTR_E6F0A91465C5.as_ptr() as *const WCHAR,
             type_: (CIM_FLAG_ARRAY as ::core::ffi::c_int | (COL_FLAG_METHOD as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_systemenclosure: [column; 8] = unsafe {
+static mut col_systemenclosure: [column; 8] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_9D834270145D.as_ptr() as *const WCHAR,
@@ -3284,10 +3244,9 @@ static mut col_systemenclosure: [column; 8] = unsafe {
             name: RUSTCONV_C2R_WSTR_D264E22AD5A6.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_KEY as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_systemsecurity: [column; 2] = unsafe {
+static mut col_systemsecurity: [column; 2] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_3F97C608C8F2.as_ptr() as *const WCHAR,
@@ -3297,10 +3256,9 @@ static mut col_systemsecurity: [column; 2] = unsafe {
             name: RUSTCONV_C2R_WSTR_DD77CFA1B632.as_ptr() as *const WCHAR,
             type_: (CIM_FLAG_ARRAY as ::core::ffi::c_int | (COL_FLAG_METHOD as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_sysrestore: [column; 10] = unsafe {
+static mut col_sysrestore: [column; 10] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_B36FD4E7D8D3.as_ptr() as *const WCHAR,
@@ -3342,10 +3300,9 @@ static mut col_sysrestore: [column; 10] = unsafe {
             name: RUSTCONV_C2R_WSTR_4F165AEF3BFF.as_ptr() as *const WCHAR,
             type_: (CIM_FLAG_ARRAY as ::core::ffi::c_int | (COL_FLAG_METHOD as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_videocontroller: [column; 58] = unsafe {
+static mut col_videocontroller: [column; 58] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_D604704397F9.as_ptr() as *const WCHAR,
@@ -3583,10 +3540,9 @@ static mut col_videocontroller: [column; 58] = unsafe {
             name: RUSTCONV_C2R_WSTR_801A613D04E1.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_volume: [column; 2] = unsafe {
+static mut col_volume: [column; 2] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_F73578E3772E.as_ptr() as *const WCHAR,
@@ -3596,10 +3552,9 @@ static mut col_volume: [column; 2] = unsafe {
             name: RUSTCONV_C2R_WSTR_4215FF1E7D81.as_ptr() as *const WCHAR,
             type_: (CIM_STRING as ::core::ffi::c_int | (COL_FLAG_DYNAMIC as i32)) as UINT,
         },
-    ]
-};
+    ];
 
-static mut col_winsat: [column; 8] = unsafe {
+static mut col_winsat: [column; 8] =
     [
         column {
             name: RUSTCONV_C2R_WSTR_977A2389E5A9.as_ptr() as *const WCHAR,
@@ -3633,10 +3588,9 @@ static mut col_winsat: [column; 8] = unsafe {
             name: RUSTCONV_C2R_WSTR_17E438532E87.as_ptr() as *const WCHAR,
             type_: CIM_REAL32 as ::core::ffi::c_int as UINT,
         },
-    ]
-};
+    ];
 
-static mut data_associator: [record_associator; 2] = unsafe {
+static mut data_associator: [record_associator; 2] =
     [
         record_associator {
             assocclass: RUSTCONV_C2R_WSTR_88AFA6479453.as_ptr() as *const WCHAR,
@@ -3648,16 +3602,14 @@ static mut data_associator: [record_associator; 2] = unsafe {
             class: RUSTCONV_C2R_WSTR_406144830854.as_ptr() as *const WCHAR,
             associator: RUSTCONV_C2R_WSTR_70EFF9ABB5BE.as_ptr() as *const WCHAR,
         },
-    ]
-};
+    ];
 
-static mut data_pagefileusage: [record_pagefileusage; 1] = unsafe {
+static mut data_pagefileusage: [record_pagefileusage; 1] =
     [record_pagefileusage {
         name: RUSTCONV_C2R_WSTR_1E7043E0C702.as_ptr() as *const WCHAR,
-    }]
-};
+    }];
 
-static mut data_param: [record_param; 54] = unsafe {
+static mut data_param: [record_param; 54] =
     [
         record_param {
             class: RUSTCONV_C2R_WSTR_4A09E0F2FFA1.as_ptr() as *const WCHAR,
@@ -4097,17 +4049,15 @@ static mut data_param: [record_param; 54] = unsafe {
             type_: CIM_UINT32 as ::core::ffi::c_int as UINT32,
             defaultvalue: 0,
         },
-    ]
-};
+    ];
 
-static mut data_physicalmedia: [record_physicalmedia; 1] = unsafe {
+static mut data_physicalmedia: [record_physicalmedia; 1] =
     [record_physicalmedia {
         serialnumber: RUSTCONV_C2R_WSTR_D7102F30C6C7.as_ptr() as *const WCHAR,
         tag: RUSTCONV_C2R_WSTR_47458734BDBF.as_ptr() as *const WCHAR,
-    }]
-};
+    }];
 
-static mut data_qualifier: [record_qualifier; 2] = unsafe {
+static mut data_qualifier: [record_qualifier; 2] =
     [
         record_qualifier {
             class: RUSTCONV_C2R_WSTR_F69156CD13C1.as_ptr() as *const WCHAR,
@@ -4133,10 +4083,9 @@ static mut data_qualifier: [record_qualifier; 2] = unsafe {
             strvalue: ::core::ptr::null::<WCHAR>(),
             boolvalue: 0,
         },
-    ]
-};
+    ];
 
-static mut data_quickfixengineering: [record_quickfixengineering; 2] = unsafe {
+static mut data_quickfixengineering: [record_quickfixengineering; 2] =
     [
         record_quickfixengineering {
             caption: RUSTCONV_C2R_WSTR_3505A16249CC.as_ptr() as *const WCHAR,
@@ -4152,10 +4101,9 @@ static mut data_quickfixengineering: [record_quickfixengineering; 2] = unsafe {
             installedby: RUSTCONV_C2R_WSTR_96A296D224F2.as_ptr() as *const WCHAR,
             installedon: RUSTCONV_C2R_WSTR_4FB16D19728B.as_ptr() as *const WCHAR,
         },
-    ]
-};
+    ];
 
-static mut data_softwarelicensingproduct: [record_softwarelicensingproduct; 1] = unsafe {
+static mut data_softwarelicensingproduct: [record_softwarelicensingproduct; 1] =
     [
         record_softwarelicensingproduct {
             application_id: RUSTCONV_C2R_WSTR_747AE3EE4E04.as_ptr() as *const WCHAR,
@@ -4163,10 +4111,9 @@ static mut data_softwarelicensingproduct: [record_softwarelicensingproduct; 1] =
             license_status: 1 as UINT32,
             partial_product_key: RUSTCONV_C2R_WSTR_89ABAAE64CD0.as_ptr() as *const WCHAR,
         },
-    ]
-};
+    ];
 
-static mut data_stdregprov: [record_stdregprov; 1] = unsafe {
+static mut data_stdregprov: [record_stdregprov; 1] =
     [record_stdregprov {
         createkey: Some(
             reg_create_key
@@ -4240,10 +4187,9 @@ static mut data_stdregprov: [record_stdregprov; 1] = unsafe {
                     *mut *mut IWbemClassObject,
                 ) -> HRESULT,
         ),
-    }]
-};
+    }];
 
-static mut data_sysrestore: [record_sysrestore; 1] = unsafe {
+static mut data_sysrestore: [record_sysrestore; 1] =
     [record_sysrestore {
         creation_time: ::core::ptr::null::<WCHAR>(),
         description: ::core::ptr::null::<WCHAR>(),
@@ -4295,8 +4241,7 @@ static mut data_sysrestore: [record_sysrestore; 1] = unsafe {
                     *mut *mut IWbemClassObject,
                 ) -> HRESULT,
         ),
-    }]
-};
+    }];
 
 static mut systemenclosure_chassistypes: [UINT16; 1] = [1 as ::core::ffi::c_int as UINT16];
 
@@ -4307,7 +4252,7 @@ static mut systemenclosure_chassistypes_array: array = array {
         ptr: &raw mut systemenclosure_chassistypes as *mut ::core::ffi::c_void,
     };
 
-static mut data_systemsecurity: [record_systemsecurity; 1] = unsafe {
+static mut data_systemsecurity: [record_systemsecurity; 1] =
     [record_systemsecurity {
         getsd: Some(
             security_get_sd
@@ -4327,10 +4272,9 @@ static mut data_systemsecurity: [record_systemsecurity; 1] = unsafe {
                     *mut *mut IWbemClassObject,
                 ) -> HRESULT,
         ),
-    }]
-};
+    }];
 
-static mut data_winsat: [record_winsat; 1] = unsafe {
+static mut data_winsat: [record_winsat; 1] =
     [record_winsat {
         cpuscore: 8.0f32,
         d3dscore: 8.0f32,
@@ -4340,8 +4284,7 @@ static mut data_winsat: [record_winsat; 1] = unsafe {
         timetaken: RUSTCONV_C2R_WSTR_AC8DA617FA5E.as_ptr() as *const WCHAR,
         winsatassessmentstate: 1 as UINT32,
         winsprlevel: 8.0f32,
-    }]
-};
+    }];
 
 static mut cimv2_builtin_classes: [table; 46] = [
         table {

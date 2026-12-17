@@ -120,8 +120,12 @@ pub unsafe extern "system" fn NtClearEvent(EventHandle: HANDLE) -> NTSTATUS {
     );
 
     if Status >= 0 {
-        KeClearEvent(Event as PVOID);
-        ObDereferenceObject(Event as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Event) = crate::HANDLE_REFS.adopt(Event) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        KeClearEvent(Event.as_ptr() as PVOID);
+        drop(Event);
     }
 
     Status
@@ -264,8 +268,12 @@ pub unsafe extern "system" fn NtPulseEvent(
     );
 
     if Status >= 0 {
-        let Prev = KePulseEvent(Event, EVENT_INCREMENT, 0u8);
-        ObDereferenceObject(Event as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Event) = crate::HANDLE_REFS.adopt(Event) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        let Prev = KePulseEvent(Event.as_ptr(), EVENT_INCREMENT, 0u8);
+        drop(Event);
 
         if !PreviousState.is_null() {
             if let Err(e) = write_user(PreviousState, Prev, PreviousMode) {
@@ -317,8 +325,12 @@ pub unsafe extern "system" fn NtQueryEvent(
     );
 
     if Status >= 0 {
-        let event_type = (*Event).Header.__bindgen_anon_1.__bindgen_anon_1.Type as EVENT_TYPE;
-        let event_state = KeReadStateEvent(Event);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Event) = crate::HANDLE_REFS.adopt(Event) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        let event_type = (*Event.as_ptr()).Header.__bindgen_anon_1.__bindgen_anon_1.Type as EVENT_TYPE;
+        let event_state = KeReadStateEvent(Event.as_ptr());
 
         if let Err(e) = write_user(
             core::ptr::addr_of_mut!((*BasicInfo).EventType),
@@ -342,7 +354,7 @@ pub unsafe extern "system" fn NtQueryEvent(
             }
         }
 
-        ObDereferenceObject(Event as PVOID);
+        drop(Event);
     }
 
     Status
@@ -379,8 +391,12 @@ pub unsafe extern "system" fn NtResetEvent(
     );
 
     if Status >= 0 {
-        let Prev = KeResetEvent(Event);
-        ObDereferenceObject(Event as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Event) = crate::HANDLE_REFS.adopt(Event) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        let Prev = KeResetEvent(Event.as_ptr());
+        drop(Event);
 
         if !PreviousState.is_null() {
             if let Err(e) = write_user(PreviousState, Prev, PreviousMode) {
@@ -422,8 +438,12 @@ pub unsafe extern "system" fn NtSetEvent(
         core::ptr::null_mut(),
     );
     if Status >= 0 {
-        let Prev = KeSetEvent(Event as PVOID, EVENT_INCREMENT, 0u8);
-        ObDereferenceObject(Event as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Event) = crate::HANDLE_REFS.adopt(Event) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        let Prev = KeSetEvent(Event.as_ptr() as PVOID, EVENT_INCREMENT, 0u8);
+        drop(Event);
 
         if !PreviousState.is_null() {
             if let Err(e) = write_user(PreviousState, Prev, PreviousMode) {
@@ -449,8 +469,12 @@ pub unsafe extern "system" fn NtSetEventBoostPriority(EventHandle: HANDLE) -> NT
         core::ptr::null_mut(),
     );
     if Status >= 0 {
-        KeSetEventBoostPriority(Event, core::ptr::null_mut());
-        ObDereferenceObject(Event as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Event) = crate::HANDLE_REFS.adopt(Event) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        KeSetEventBoostPriority(Event.as_ptr(), core::ptr::null_mut());
+        drop(Event);
     }
 
     Status

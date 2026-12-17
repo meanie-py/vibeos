@@ -8,7 +8,7 @@ static mut WINED3D_READ_ONLY_BIND_MASK: uint32_t = (WINED3D_BIND_VERTEX_BUFFER
     | WINED3D_BIND_CONSTANT_BUFFER
     | WINED3D_BIND_SHADER_RESOURCE
     | WINED3D_BIND_INDIRECT_BUFFER) as uint32_t;
-static mut buffer_resource_ops: wined3d_resource_ops = unsafe {
+static mut buffer_resource_ops: wined3d_resource_ops =
     wined3d_resource_ops {
         resource_incref: Some(
             buffer_resource_incref as unsafe extern "C" fn(*mut wined3d_resource) -> ULONG,
@@ -57,8 +57,7 @@ static mut buffer_resource_ops: wined3d_resource_ops = unsafe {
             buffer_resource_sub_resource_unmap
                 as unsafe extern "C" fn(*mut wined3d_resource, ::core::ffi::c_uint) -> HRESULT,
         ),
-    }
-};
+    };
 
 // buffer.c's own `struct wined3d_buffer_ops`: TU-private, so the header island carries only an
 // opaque shell of it, and `wined3d_buffer::buffer_ops` points at that shell -- cast across.
@@ -71,7 +70,7 @@ pub struct wined3d_buffer_ops {
         Option<unsafe extern "C" fn(*mut wined3d_buffer, *mut wined3d_context, ::core::ffi::c_uint)>,
 }
 
-static mut wined3d_buffer_no3d_ops: wined3d_buffer_ops = unsafe {
+static mut wined3d_buffer_no3d_ops: wined3d_buffer_ops =
     wined3d_buffer_ops {
         buffer_prepare_location: Some(
             wined3d_buffer_no3d_prepare_location
@@ -89,10 +88,9 @@ static mut wined3d_buffer_no3d_ops: wined3d_buffer_ops = unsafe {
                     ::core::ffi::c_uint,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut wined3d_buffer_gl_ops: wined3d_buffer_ops = unsafe {
+static mut wined3d_buffer_gl_ops: wined3d_buffer_ops =
     wined3d_buffer_ops {
         buffer_prepare_location: Some(
             wined3d_buffer_gl_prepare_location
@@ -110,10 +108,9 @@ static mut wined3d_buffer_gl_ops: wined3d_buffer_ops = unsafe {
                     ::core::ffi::c_uint,
                 ) -> (),
         ),
-    }
-};
+    };
 
-static mut wined3d_buffer_vk_ops: wined3d_buffer_ops = unsafe {
+static mut wined3d_buffer_vk_ops: wined3d_buffer_ops =
     wined3d_buffer_ops {
         buffer_prepare_location: Some(
             wined3d_buffer_vk_prepare_location
@@ -131,8 +128,7 @@ static mut wined3d_buffer_vk_ops: wined3d_buffer_ops = unsafe {
                     ::core::ffi::c_uint,
                 ) -> (),
         ),
-    }
-};
+    };
 
 pub const WINE_DEFAULT_DEBUG_CHANNEL_D3D: &str = "d3d"; // WINE_DEFAULT_DEBUG_CHANNEL(d3d)
 

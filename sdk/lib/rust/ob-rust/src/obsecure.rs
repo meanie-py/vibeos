@@ -831,14 +831,18 @@ pub unsafe extern "system" fn NtQuerySecurityObject(
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Object) = crate::HANDLE_REFS.adopt(Object) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    let Header = OBJECT_TO_OBJECT_HEADER(Object);
+    let Header = OBJECT_TO_OBJECT_HEADER(Object.as_ptr());
     let Type = (*Header).Type;
 
     let mut CallLength = Length;
     Status = ObpCallSecurityProcedure(
         (*Type).TypeInfo.SecurityProcedure,
-        Object,
+        Object.as_ptr(),
         QuerySecurityDescriptor,
         core::ptr::addr_of!(SecurityInformation) as *mut _,
         SecurityDescriptor,
@@ -848,7 +852,7 @@ pub unsafe extern "system" fn NtQuerySecurityObject(
         core::ptr::addr_of_mut!((*Type).TypeInfo.GenericMapping),
     );
 
-    ObDereferenceObject(Object);
+    drop(Object);
 
     // C: _SEH2_TRY { *ResultLength = Length; } _SEH2_EXCEPT { Status = code; }
     if let Err(s) = safe_copy_raw(
@@ -890,6 +894,10 @@ pub unsafe extern "system" fn NtSetSecurityObject(
     );
     
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Object) = crate::HANDLE_REFS.adopt(Object) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         let mut CapturedDescriptor: *mut SECURITY_DESCRIPTOR_RELATIVE = core::ptr::null_mut();
         Status = SeCaptureSecurityDescriptor(
             SecurityDescriptor,
@@ -900,7 +908,7 @@ pub unsafe extern "system" fn NtSetSecurityObject(
         );
         
         if Status < 0 {
-            ObDereferenceObject(Object);
+            drop(Object);
             return Status;
         }
 
@@ -911,7 +919,7 @@ pub unsafe extern "system" fn NtSetSecurityObject(
             Status = STATUS_INVALID_SECURITY_DESCR;
         } else {
             Status = ObSetSecurityObjectByPointer(
-                Object,
+                Object.as_ptr(),
                 SecurityInformation,
                 CapturedDescriptor as PSECURITY_DESCRIPTOR,
             );
@@ -923,7 +931,7 @@ pub unsafe extern "system" fn NtSetSecurityObject(
             1,
         );
 
-        ObDereferenceObject(Object);
+        drop(Object);
     }
 
     Status

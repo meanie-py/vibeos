@@ -21,14 +21,13 @@ static mut hrW: [WCHAR; 3] = [
 
 static mut HTMLTxtRange_iface_tids: [tid_t; 2] = [IHTMLTxtRange_tid, NULL_tid];
 
-static mut HTMLTxtRange_dispex: dispex_static_data_t = unsafe {
+static mut HTMLTxtRange_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IHTMLTxtRange_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLTxtRange_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

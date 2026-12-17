@@ -11,14 +11,13 @@ pub const WC_SCROLLBARW: [::core::ffi::c_ushort; 10] = unsafe {
     )
 };
 
-static mut subclasses: [ThemingSubclass; 1] = unsafe {
+static mut subclasses: [ThemingSubclass; 1] =
     [ThemingSubclass {
         className: WC_SCROLLBARW.as_ptr() as *const WCHAR,
         subclassProc: Some(
             THEMING_ScrollbarSubclassProc,
         ),
-    }]
-};
+    }];
 
 pub const NUM_SUBCLASSES: usize = (::core::mem::size_of::<[ThemingSubclass; 1]>() as usize)
     .wrapping_div(::core::mem::size_of::<ThemingSubclass>() as usize);

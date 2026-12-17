@@ -21,14 +21,13 @@ static mut HTMLTitleElement_iface_tids: [tid_t; 8] = [
     NULL_tid,
 ];
 
-static mut HTMLTitleElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLTitleElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLTitleElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLTitleElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLHeadElement_iface_tids: [tid_t; 8] = [
     IHTMLDOMNode_tid,
@@ -41,14 +40,13 @@ static mut HTMLHeadElement_iface_tids: [tid_t; 8] = [
     NULL_tid,
 ];
 
-static mut HTMLHeadElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLHeadElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLHeadElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLHeadElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

@@ -24,19 +24,18 @@ static mut HTMLImgElement_iface_tids: [tid_t; 8] = [
     NULL_tid,
 ];
 
-static mut HTMLImgElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLImgElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLImg_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLImgElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut HTMLImageElementFactory_iface_tids: [tid_t; 2] =
     [IHTMLImageElementFactory_tid, NULL_tid];
 
-static mut HTMLImageElementFactory_dispex_vtbl: dispex_static_data_vtbl_t = unsafe {
+static mut HTMLImageElementFactory_dispex_vtbl: dispex_static_data_vtbl_t =
     dispex_static_data_vtbl_t {
         value: Some(
             HTMLImageElementFactory_value
@@ -55,17 +54,15 @@ static mut HTMLImageElementFactory_dispex_vtbl: dispex_static_data_vtbl_t = unsa
         populate_props: None,
         get_event_target_ptr: None,
         bind_event: None,
-    }
-};
+    };
 
-static mut HTMLImageElementFactory_dispex: dispex_static_data_t = unsafe {
+static mut HTMLImageElementFactory_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: &raw const HTMLImageElementFactory_dispex_vtbl,
         disp_tid: IHTMLImageElementFactory_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLImageElementFactory_iface_tids as *const tid_t,
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

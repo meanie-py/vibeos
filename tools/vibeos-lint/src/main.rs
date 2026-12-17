@@ -131,6 +131,25 @@ fn run() -> Result<(), String> {
                 eprintln!("fixed {} file(s); refused {}", fixed.len(), refused.len());
                 return if refused.is_empty() { Ok(()) } else { Err("some files were refused".into()) };
             }
+            "--update-unsafe-counts" => {
+                // Rewrite scan_unsafe_surface's per-crate counts from the tree (tightens
+                // the ratchet after a burn-down; records a new crate's first entry).
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                let now = vibeos_lint::rules::unsafe_surface::current_counts(&root)?;
+                let path = root.join(vibeos_lint::rules::unsafe_surface::COUNTS);
+                let old = std::fs::read_to_string(&path).unwrap_or_default();
+                let was = vibeos_lint::rules::unsafe_surface::parse_counts(&old);
+                for (k, v) in &now {
+                    let w = was.get(k).copied().unwrap_or(0);
+                    if *v != w {
+                        println!("{k}: {w} -> {v}");
+                    }
+                }
+                std::fs::write(&path, vibeos_lint::rules::unsafe_surface::render_counts(&now))
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                eprintln!("wrote {}", path.display());
+                return Ok(());
+            }
             "--fix-const-assert" => {
                 // Lift inline `const { assert!(..) };` guards that name no generic to
                 // `const _: () = ..;` items, which `cargo check` evaluates. FILEs, or all of
@@ -156,6 +175,7 @@ fn run() -> Result<(), String> {
                 println!("vibeos-lint --root REPO --fix-cc-mismatch   (move mismatching decls to their definition's convention)");
                 println!("vibeos-lint --root REPO --fix-silent-unimplemented [FILE]...   (silent UNIMPLEMENTED preludes -> generator form)");
                 println!("vibeos-lint --root REPO --fix-const-assert [FILE]...   (inline const asserts -> checked `const _` items)");
+                println!("vibeos-lint --root REPO --update-unsafe-counts   (rewrite scan_unsafe_surface's per-crate counts)");
                 return Ok(());
             }
             _ => return Err(format!("unknown argument: {arg}")),

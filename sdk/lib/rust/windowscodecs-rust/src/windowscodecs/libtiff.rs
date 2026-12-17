@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut tiff_decoder_vtable: decoder_funcs = unsafe {
+static mut tiff_decoder_vtable: decoder_funcs =
     decoder_funcs {
         initialize: Some(
             tiff_decoder_initialize
@@ -44,10 +44,9 @@ static mut tiff_decoder_vtable: decoder_funcs = unsafe {
                 ) -> HRESULT,
         ),
         destroy: Some(tiff_decoder_destroy as unsafe extern "C" fn(*mut decoder) -> ()),
-    }
-};
+    };
 
-static mut formats: [tiff_encode_format; 14] = unsafe {
+static mut formats: [tiff_encode_format; 14] =
     [
         tiff_encode_format {
             guid: &raw const GUID_WICPixelFormat24bppBGR,
@@ -203,10 +202,9 @@ static mut formats: [tiff_encode_format; 14] = unsafe {
             reverse_bgr: 0,
             indexed: 0,
         },
-    ]
-};
+    ];
 
-static mut tiff_encoder_vtable: encoder_funcs = unsafe {
+static mut tiff_encoder_vtable: encoder_funcs =
     encoder_funcs {
         initialize: Some(
             tiff_encoder_initialize as unsafe extern "C" fn(*mut encoder, *mut IStream) -> HRESULT,
@@ -230,8 +228,7 @@ static mut tiff_encoder_vtable: encoder_funcs = unsafe {
             tiff_encoder_commit_file as unsafe extern "C" fn(*mut encoder) -> HRESULT,
         ),
         destroy: Some(tiff_encoder_destroy as unsafe extern "C" fn(*mut encoder) -> ()),
-    }
-};
+    };
 
 #[repr(C)]
 pub struct tiff_decode_info {

@@ -582,7 +582,7 @@ unsafe fn QTMfdi_initmodel(m: *mut QTMmodel, sym: *mut QTMmodelsym, n: i32, s: i
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*m).tabloc) as *mut u8,
         0xFF,
-        core::mem::size_of_val(&(*m).tabloc),
+        core::mem::size_of::<[u16; 256]>(),
     );
     for i in 0..n {
         (*m).tabloc[(i + s) as usize] = i as u16;

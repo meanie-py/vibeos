@@ -644,7 +644,7 @@ unsafe extern "C" fn UpdateDriverDlg(hwndDlg: HWND, dap: PDEVADVPROP_INFO) {
     if GetDriverProviderString(DeviceInfoSet,
                                 DeviceInfoData,
                                 (*dap).szTemp.as_mut_ptr(),
-                                (core::mem::size_of_val(&(*dap).szTemp) / core::mem::size_of_val(&(*dap).szTemp[0 as usize])) as DWORD) != 0
+                                (core::mem::size_of::<[WCHAR; 255]>() / core::mem::size_of::<WCHAR>()) as DWORD) != 0
     {
         SetDlgItemText(hwndDlg,
                        (IDC_DRVPROVIDER as i32),
@@ -655,7 +655,7 @@ unsafe extern "C" fn UpdateDriverDlg(hwndDlg: HWND, dap: PDEVADVPROP_INFO) {
     if GetDriverDateString(DeviceInfoSet,
                             DeviceInfoData,
                             (*dap).szTemp.as_mut_ptr(),
-                            (core::mem::size_of_val(&(*dap).szTemp) / core::mem::size_of_val(&(*dap).szTemp[0 as usize])) as DWORD) != 0
+                            (core::mem::size_of::<[WCHAR; 255]>() / core::mem::size_of::<WCHAR>()) as DWORD) != 0
     {
         SetDlgItemText(hwndDlg,
                        (IDC_DRVDATE as i32),
@@ -666,7 +666,7 @@ unsafe extern "C" fn UpdateDriverDlg(hwndDlg: HWND, dap: PDEVADVPROP_INFO) {
     if GetDriverVersionString(DeviceInfoSet,
                                DeviceInfoData,
                                (*dap).szTemp.as_mut_ptr(),
-                               (core::mem::size_of_val(&(*dap).szTemp) / core::mem::size_of_val(&(*dap).szTemp[0 as usize])) as DWORD) != 0
+                               (core::mem::size_of::<[WCHAR; 255]>() / core::mem::size_of::<WCHAR>()) as DWORD) != 0
     {
         SetDlgItemText(hwndDlg,
                        (IDC_DRVVERSION as i32),
@@ -826,8 +826,8 @@ unsafe extern "C" fn UpdateDetailsDlg(hwndDlg: HWND, dap: PDEVADVPROP_INFO) {
             hDllInstance,
             Properties[i as usize],
             (*dap).szTemp.as_mut_ptr(),
-            (core::mem::size_of_val(&(*dap).szTemp)
-                / core::mem::size_of_val(&(*dap).szTemp[0])) as i32,
+            (core::mem::size_of::<[WCHAR; 255]>()
+                / core::mem::size_of::<WCHAR>()) as i32,
         ) != 0
         {
             SendMessage(
@@ -2023,7 +2023,7 @@ unsafe extern "C" fn InitDevUsageActions(hwndDlg: HWND, hComboBox: HWND, dap: PD
             hDllInstance,
             Actions[i as usize],
             (*dap).szTemp.as_mut_ptr(),
-            (core::mem::size_of_val(&(*dap).szTemp) / core::mem::size_of_val(&(*dap).szTemp[0 as usize])) as i32,
+            (core::mem::size_of::<[WCHAR; 255]>() / core::mem::size_of::<WCHAR>()) as i32,
         ) != 0
         {
             Index = SendMessage(
@@ -2321,8 +2321,8 @@ unsafe extern "C" fn UpdateDevInfo(hwndDlg: HWND, dap: PDEVADVPROP_INFO, ReOpen:
         DeviceInfoSet,
         DeviceInfoData,
         (*dap).szDevName.as_mut_ptr(),
-        (core::mem::size_of_val(&(*dap).szDevName)
-            / core::mem::size_of_val(&(*dap).szDevName[0])) as DWORD,
+        (core::mem::size_of::<[WCHAR; 255]>()
+            / core::mem::size_of::<WCHAR>()) as DWORD,
     ) != 0
     {
         PropSheet_SetTitle!(
@@ -2352,8 +2352,8 @@ unsafe extern "C" fn UpdateDevInfo(hwndDlg: HWND, dap: PDEVADVPROP_INFO, ReOpen:
     if GetDeviceTypeString(
         DeviceInfoData,
         (*dap).szTemp.as_mut_ptr(),
-        (core::mem::size_of_val(&(*dap).szTemp)
-            / core::mem::size_of_val(&(*dap).szTemp[0])) as DWORD,
+        (core::mem::size_of::<[WCHAR; 255]>()
+            / core::mem::size_of::<WCHAR>()) as DWORD,
     ) != 0
     {
         SetDlgItemText(
@@ -2368,8 +2368,8 @@ unsafe extern "C" fn UpdateDevInfo(hwndDlg: HWND, dap: PDEVADVPROP_INFO, ReOpen:
         DeviceInfoSet,
         DeviceInfoData,
         (*dap).szTemp.as_mut_ptr(),
-        (core::mem::size_of_val(&(*dap).szTemp)
-            / core::mem::size_of_val(&(*dap).szTemp[0])) as DWORD,
+        (core::mem::size_of::<[WCHAR; 255]>()
+            / core::mem::size_of::<WCHAR>()) as DWORD,
     ) != 0
     {
         SetDlgItemText(
@@ -2385,8 +2385,8 @@ unsafe extern "C" fn UpdateDevInfo(hwndDlg: HWND, dap: PDEVADVPROP_INFO, ReOpen:
         DeviceInfoData,
         (*dap).ParentDevInst,
         (*dap).szTemp.as_mut_ptr(),
-        (core::mem::size_of_val(&(*dap).szTemp)
-            / core::mem::size_of_val(&(*dap).szTemp[0])) as DWORD,
+        (core::mem::size_of::<[WCHAR; 255]>()
+            / core::mem::size_of::<WCHAR>()) as DWORD,
     ) != 0
     {
         SetDlgItemText(
@@ -2401,8 +2401,8 @@ unsafe extern "C" fn UpdateDevInfo(hwndDlg: HWND, dap: PDEVADVPROP_INFO, ReOpen:
         (*DeviceInfoData).DevInst,
         (*dap).hMachine,
         (*dap).szTemp.as_mut_ptr(),
-        (core::mem::size_of_val(&(*dap).szTemp)
-            / core::mem::size_of_val(&(*dap).szTemp[0])) as DWORD,
+        (core::mem::size_of::<[WCHAR; 255]>()
+            / core::mem::size_of::<WCHAR>()) as DWORD,
     ) != 0
     {
         SetDlgItemText(
@@ -2517,8 +2517,8 @@ unsafe extern "C" fn UpdateDevInfo(hwndDlg: HWND, dap: PDEVADVPROP_INFO, ReOpen:
         hDllInstance,
         TroubleShootStrId,
         (*dap).szTemp.as_mut_ptr(),
-        ((core::mem::size_of_val(&(*dap).szTemp)
-            / core::mem::size_of_val(&(*dap).szTemp[0])) as DWORD) as i32,
+        ((core::mem::size_of::<[WCHAR; 255]>()
+            / core::mem::size_of::<WCHAR>()) as DWORD) as i32,
     ) != 0
     {
         SetWindowText(hDevProbBtn, (*dap).szTemp.as_mut_ptr());

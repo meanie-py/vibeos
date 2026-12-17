@@ -3,7 +3,7 @@ use win32k_sys::win32k::*;
 // The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
 // until 2026-12-10. They forward to the crate's single Rust port of each header inline.
 #[inline(always)] unsafe fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(pdc as _, ppt as _, count as _) as _ }
-#[inline(always)] unsafe fn w32r_RECTL_vSetRect(prcl: *mut RECTL, left: INT, top: INT, right: INT, bottom: INT) { crate::dib_helpers::RECTL_vSetRect(prcl as _, left as _, top as _, right as _, bottom as _); }
+use crate::rect::RECTL_vSetRect as w32r_RECTL_vSetRect;
 #[inline(always)] unsafe fn w32r_DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX { crate::coord::DC_pmxWorldToDevice(pdc as _) as _ }
 
 // Not in ntkrnl_sys::base; declared per-file, as the rest of the crate does.

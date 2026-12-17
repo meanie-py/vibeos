@@ -2563,7 +2563,7 @@ pub unsafe extern "system" fn GetCPInfoExA(
         CPInfo.CodePageName.as_ptr(),
         -1,
         (*lpCPInfoEx).CodePageName.as_mut_ptr(),
-        core::mem::size_of_val(&(*lpCPInfoEx).CodePageName) as i32,
+        core::mem::size_of::<[i8; 260]>() as i32,
         core::ptr::null(),
         core::ptr::null_mut(),
     );

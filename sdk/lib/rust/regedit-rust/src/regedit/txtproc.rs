@@ -41,7 +41,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut reg_class_keys: [HKEY; 6] = unsafe {
+static mut reg_class_keys: [HKEY; 6] =
     [
         HKEY_LOCAL_MACHINE,
         HKEY_USERS,
@@ -49,8 +49,7 @@ static mut reg_class_keys: [HKEY; 6] = unsafe {
         HKEY_CURRENT_CONFIG,
         HKEY_CURRENT_USER,
         HKEY_DYN_DATA,
-    ]
-};
+    ];
 
 unsafe extern "C" fn load_str(mut id: INT) -> LPWSTR {
     static mut s_asz: [[WCHAR; (MAX_PATH) as _]; 3] = [[0; (MAX_PATH) as _]; 3];

@@ -1,0 +1,20 @@
+# libxslt 1.1.42 -- our delta from pristine upstream.
+# Apply from vendor/libxslt/ with: patch -p1 < vendor-patches/libxslt.patch
+#
+# THE WINE EXTENSION (added 2026-12-10 for msxml3 at wine-11.23): Wine's bundled libxslt
+# (libs/xslt, 1.1.45) appends `void *userData` to struct _xsltTransformContext, marked
+# "Wine extension". libxslt never reads it; msxml3's node.c and selection.c keep their
+# processor object there. Appended last, so no existing offset moves.
+#
+--- a/include/libxslt/xsltInternals.h
++++ b/include/libxslt/xsltInternals.h
+@@ -1799,6 +1799,9 @@ struct _xsltTransformContext {
+     xsltNewLocaleFunc newLocale;
+     xsltFreeLocaleFunc freeLocale;
+     xsltGenSortKeyFunc genSortKey;
++
++    /* Wine extension: msxml3 hangs its processor object here (node.c, selection.c) */
++    void *userData;
+ };
+ 
+ /**

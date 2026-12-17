@@ -331,7 +331,7 @@ pub static mut __pfnDliFailureHook2: PfnDliHook = unsafe {
 #[no_mangle]
 pub static mut wpOrgPrshtProc: WNDPROC = None;
 
-static mut WizardPages: [C2RustUnnamed_21; 9] = unsafe {
+static mut WizardPages: [C2RustUnnamed_21; 9] =
     [
         C2RustUnnamed_21 {
             IncludeForUnattended: (FALSE as i32),
@@ -444,8 +444,7 @@ static mut WizardPages: [C2RustUnnamed_21; 9] = unsafe {
                 FinishDlgProc,
             ),
         },
-    ]
-};
+    ];
 
 pub static REACTOS_SETUP_MUTEX: [::core::ffi::c_ushort; 18] = unsafe {
     ::core::mem::transmute::<[u8; 36], [::core::ffi::c_ushort; 18]>(

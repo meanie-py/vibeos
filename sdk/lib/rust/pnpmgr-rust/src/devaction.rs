@@ -247,6 +247,7 @@ const REG_OPTION_VOLATILE: ULONG = 0x00000001;
 const REG_OPENED_EXISTING_KEY: ULONG = 0x00000002;
 const RTL_REGISTRY_HANDLE: ULONG = 0x40000000;
 const RTL_QUERY_REGISTRY_REQUIRED: ULONG = 0x00000004;
+const RTL_DUPLICATE_UNICODE_STRING_NULL_TERMINATE: ULONG = 0x00000001;
 const RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING: ULONG = 0x00000002;
 
 const TAG_IO: u32 = 0x20206F49;
@@ -489,15 +490,14 @@ struct DEVICE_ACTION_REQUEST {
 }
 type PDEVICE_ACTION_REQUEST = *mut DEVICE_ACTION_REQUEST;
 
-#[repr(C)]
-#[derive(Copy, Clone)]
-enum ADD_DEV_DRIVER_TYPE {
-    LowerFilter,
-    LowerClassFilter,
-    DeviceDriver,
-    UpperFilter,
-    UpperClassFilter,
-}
+// C's enum, so `int`: it lives in #[repr(C)] list entries, and as a Rust enum any value
+// it does not list would be UB for every reader (scan_foreign_enum burn-down).
+type ADD_DEV_DRIVER_TYPE = i32;
+const LowerFilter: ADD_DEV_DRIVER_TYPE = 0;
+const LowerClassFilter: ADD_DEV_DRIVER_TYPE = 1;
+const DeviceDriver: ADD_DEV_DRIVER_TYPE = 2;
+const UpperFilter: ADD_DEV_DRIVER_TYPE = 3;
+const UpperClassFilter: ADD_DEV_DRIVER_TYPE = 4;
 
 #[repr(C)]
 struct ADD_DEV_DRIVERS_LIST {
@@ -883,7 +883,7 @@ unsafe fn PiAttachFilterDrivers(
     routineContext.DriversListHead = DriversListHead;
     routineContext.DeviceNode = DeviceNode;
 
-    routineContext.DriverType = if Lower != 0 { ADD_DEV_DRIVER_TYPE::LowerFilter } else { ADD_DEV_DRIVER_TYPE::UpperFilter };
+    routineContext.DriverType = if Lower != 0 { LowerFilter } else { UpperFilter };
     QueryTable[0] = RTL_QUERY_REGISTRY_TABLE {
         QueryRoutine: Some(core::mem::transmute(PiAttachFilterDriversCallback as unsafe extern "system" fn(PWSTR, ULONG, PVOID, ULONG, PVOID, PVOID) -> NTSTATUS)),
         Name: if Lower != 0 { w!("LowerFilters").as_ptr() } else { w!("UpperFilters").as_ptr() },
@@ -903,7 +903,7 @@ unsafe fn PiAttachFilterDrivers(
         return Status;
     }
 
-    routineContext.DriverType = if Lower != 0 { ADD_DEV_DRIVER_TYPE::LowerClassFilter } else { ADD_DEV_DRIVER_TYPE::UpperClassFilter };
+    routineContext.DriverType = if Lower != 0 { LowerClassFilter } else { UpperClassFilter };
     QueryTable[0] = RTL_QUERY_REGISTRY_TABLE {
         QueryRoutine: Some(core::mem::transmute(PiAttachFilterDriversCallback as unsafe extern "system" fn(PWSTR, ULONG, PVOID, ULONG, PVOID, PVOID) -> NTSTATUS)),
         Name: if Lower != 0 { w!("LowerFilters").as_ptr() } else { w!("UpperFilters").as_ptr() },
@@ -1030,7 +1030,7 @@ unsafe fn PiCallDriverAddDevice(
 
     let mut routineContext = ATTACH_FILTER_DRIVERS_CONTEXT {
         DriversListHead: &mut drvListHead as *mut _,
-        DriverType: ADD_DEV_DRIVER_TYPE::DeviceDriver,
+        DriverType: DeviceDriver,
         DeviceNode,
     };
 
@@ -1057,7 +1057,7 @@ unsafe fn PiCallDriverAddDevice(
     if Status >= 0 {
     } else if Status == STATUS_OBJECT_NAME_NOT_FOUND && ((*DeviceNode).CapabilityFlags & 0x00000040) != 0 {
         let driverEntry = ExAllocatePoolZero(PagedPool, core::mem::size_of::<ADD_DEV_DRIVERS_LIST>() as _, TAG_PNP_DEVACTION) as PADD_DEV_DRIVERS_LIST;
-        (*driverEntry).DriverType = ADD_DEV_DRIVER_TYPE::DeviceDriver;
+        (*driverEntry).DriverType = DeviceDriver;
         InsertTailList(&mut drvListHead as *mut _, &mut (*driverEntry).ListEntry as *mut _);
     } else {
         if Status == STATUS_OBJECT_TYPE_MISMATCH && ((*DeviceNode).Flags & DNF_HAS_PROBLEM) == 0 {
@@ -1119,7 +1119,7 @@ unsafe fn PiCallDriverAddDevice(
             Status = STATUS_UNSUCCESSFUL;
         }
 
-        if matches!((*driverEntry).DriverType, ADD_DEV_DRIVER_TYPE::DeviceDriver) {
+        if (*driverEntry).DriverType == DeviceDriver {
             if Status >= 0 {
                 let fdo = IoGetAttachedDeviceReference((*DeviceNode).PhysicalDeviceObject);
 
@@ -1687,8 +1687,14 @@ unsafe fn IopSetServiceEnumData(
         return Status;
     }
 
+    // ALLOCATE_NULL_STRING alone is an invalid flag set (RtlDuplicateUnicodeString accepts 0,
+    // NULL_TERMINATE, or both, as Windows does) and the C passed it alone, so this returned
+    // STATUS_INVALID_PARAMETER for every device: no devnode got its ServiceName, no service
+    // its Enum key. A boot driver then never learnt of devices enumerated before it loaded:
+    // in setup (acpi.sys ahead of pci.sys) the PCI root waited, UNIATA connected the BIOS's
+    // 8259 Interrupt Line instead of the _PRT's GSI, and setup hung on the OptiPlex 9020.
     Status = RtlDuplicateUnicodeString(
-        RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING,
+        RTL_DUPLICATE_UNICODE_STRING_NULL_TERMINATE | RTL_DUPLICATE_UNICODE_STRING_ALLOCATE_NULL_STRING,
         &mut ServiceName as *mut _,
         &mut (*DeviceNode).ServiceName as *mut _,
     );

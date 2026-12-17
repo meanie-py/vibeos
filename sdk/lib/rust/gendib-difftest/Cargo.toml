@@ -1,0 +1,13 @@
+# Differential harness: win32k's generated BitBlt routines. The genuine C generator
+# (sdk/tools/gendib/gendib.c) is built and run for the host, its dib{8,16,32}gen.c are
+# compiled, and the shipping win32k-rust/src/dib{8,16,32}gen.rs (from `tools/codegen
+# gendib`) run beside them over the same surfaces, ROPs and rectangles. Host crate
+# (std, `cargo test`, no QEMU).
+[package]
+name = "gendib-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+cc = "1"

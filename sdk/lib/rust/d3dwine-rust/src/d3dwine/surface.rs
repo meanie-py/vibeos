@@ -13,7 +13,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut converters: [d3dfmt_converter_desc; 6] = unsafe {
+static mut converters: [d3dfmt_converter_desc; 6] =
     [
         d3dfmt_converter_desc {
             from: WINED3DFMT_R32_FLOAT,
@@ -105,10 +105,9 @@ static mut converters: [d3dfmt_converter_desc; 6] = unsafe {
                     ) -> (),
             ),
         },
-    ]
-};
+    ];
 
-static mut cpu_blitter_ops: wined3d_blitter_ops = unsafe {
+static mut cpu_blitter_ops: wined3d_blitter_ops =
     wined3d_blitter_ops {
         blitter_destroy: Some(
             cpu_blitter_destroy
@@ -149,8 +148,7 @@ static mut cpu_blitter_ops: wined3d_blitter_ops = unsafe {
                     *const wined3d_format,
                 ) -> DWORD,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d): debug channel declaration macro, handled by the crate's DPRINT macros.
 // WINE_DECLARE_DEBUG_CHANNEL(d3d_perf): debug channel declaration macro, handled by the crate's DPRINT macros.

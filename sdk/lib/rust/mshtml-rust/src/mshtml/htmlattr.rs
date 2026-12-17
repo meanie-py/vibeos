@@ -14,14 +14,13 @@ use core::ffi::c_void;
 static mut HTMLDOMAttribute_iface_tids: [tid_t; 3] =
     [IHTMLDOMAttribute_tid, IHTMLDOMAttribute2_tid, NULL_tid];
 
-static mut HTMLDOMAttribute_dispex: dispex_static_data_t = unsafe {
+static mut HTMLDOMAttribute_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLDOMAttribute_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLDOMAttribute_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static HTMLDOMATTRIBUTE_ADDREF_FILE: [u8; 0] = [];
 

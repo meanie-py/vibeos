@@ -165,7 +165,7 @@ pub static mut dll_instance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *
 #[no_mangle]
 pub static mut me_debug: BOOL = (FALSE as i32);
 
-static mut paste_formats: [paste_format; 4] = unsafe {
+static mut paste_formats: [paste_format; 4] =
     [
         paste_format {
             fmt: tagFORMATETC {
@@ -232,8 +232,7 @@ static mut paste_formats: [paste_format; 4] = unsafe {
             paste: None,
             name: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 pub const STACK_SIZE_DEFAULT: i32 = 100;
 

@@ -25,7 +25,7 @@ pub static RUSTCONV_C2R_WSTR_E62BD52B875C: [u16; 4] = [0x006Fu16, 0x0077, 0x006E
 pub static RUSTCONV_C2R_WSTR_E890E6A21D6A: [u16; 7] = [0x006Bu16, 0x0065, 0x0072, 0x006E, 0x0065, 0x006C, 0x0000];
 pub static RUSTCONV_C2R_WSTR_F7C4867ABD59: [u16; 7] = [0x006Eu16, 0x006F, 0x0072, 0x006D, 0x0061, 0x006C, 0x0000];
 
-static mut TypeOpts: [OPTION_INFO; 6] = unsafe {
+static mut TypeOpts: [OPTION_INFO; 6] =
     [
         OPTION_INFO {
             lpOption: RUSTCONV_C2R_WSTR_E62BD52B875C.as_ptr() as LPCTSTR,
@@ -51,10 +51,9 @@ static mut TypeOpts: [OPTION_INFO; 6] = unsafe {
             lpOption: RUSTCONV_C2R_WSTR_D0989A5D6F7D.as_ptr() as LPCTSTR,
             dwValue: SERVICE_RECOGNIZER_DRIVER as DWORD,
         },
-    ]
-};
+    ];
 
-static mut StartOpts: [OPTION_INFO; 5] = unsafe {
+static mut StartOpts: [OPTION_INFO; 5] =
     [
         OPTION_INFO {
             lpOption: RUSTCONV_C2R_WSTR_A47CD7311658.as_ptr() as LPCTSTR,
@@ -76,10 +75,9 @@ static mut StartOpts: [OPTION_INFO; 5] = unsafe {
             lpOption: RUSTCONV_C2R_WSTR_52B0C056F710.as_ptr() as LPCTSTR,
             dwValue: SERVICE_DISABLED as DWORD,
         },
-    ]
-};
+    ];
 
-static mut ErrorOpts: [OPTION_INFO; 4] = unsafe {
+static mut ErrorOpts: [OPTION_INFO; 4] =
     [
         OPTION_INFO {
             lpOption: RUSTCONV_C2R_WSTR_F7C4867ABD59.as_ptr() as LPCTSTR,
@@ -97,10 +95,9 @@ static mut ErrorOpts: [OPTION_INFO; 4] = unsafe {
             lpOption: RUSTCONV_C2R_WSTR_CE6938C51DB9.as_ptr() as LPCTSTR,
             dwValue: SERVICE_ERROR_IGNORE as DWORD,
         },
-    ]
-};
+    ];
 
-static mut TagOpts: [OPTION_INFO; 2] = unsafe {
+static mut TagOpts: [OPTION_INFO; 2] =
     [
         OPTION_INFO {
             lpOption: RUSTCONV_C2R_WSTR_6D1618CC9381.as_ptr() as LPCTSTR,
@@ -110,8 +107,7 @@ static mut TagOpts: [OPTION_INFO; 2] = unsafe {
             lpOption: RUSTCONV_C2R_WSTR_833AD7EF6992.as_ptr() as LPCTSTR,
             dwValue: FALSE as DWORD,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 pub struct OPTION_INFO {

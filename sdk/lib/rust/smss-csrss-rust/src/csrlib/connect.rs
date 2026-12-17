@@ -372,11 +372,11 @@ pub unsafe extern "system" fn CsrClientCallServer(
     // DataLength/TotalLength are CSHORT (i16) in PORT_MESSAGE.
     (*ApiMessage).Header.u1.s1.DataLength = ((DataLength as u16).wrapping_add(
         core::mem::offset_of!(CSR_API_MESSAGE, __bindgen_anon_1.__bindgen_anon_1.Data) as u16
-            - core::mem::size_of_val(&(*ApiMessage).Header) as u16,
+            - core::mem::size_of::<ntdll_sys::nt::_PORT_MESSAGE>() as u16,
     )) as i16;
     (*ApiMessage).Header.u1.s1.TotalLength = ((DataLength as u16).wrapping_add(
         core::mem::size_of::<CSR_API_MESSAGE>() as u16
-            - core::mem::size_of_val(&(*ApiMessage).__bindgen_anon_1.__bindgen_anon_1.Data) as u16,
+            - core::mem::size_of::<_CSR_API_MESSAGE__bindgen_ty_1__bindgen_ty_1__bindgen_ty_1>() as u16,
     )) as i16;
 
     (*ApiMessage).__bindgen_anon_1.__bindgen_anon_1.ApiNumber = ApiNumber;

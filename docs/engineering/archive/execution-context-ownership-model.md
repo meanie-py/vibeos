@@ -333,8 +333,8 @@ Nearly every migrated function is `#[no_mangle] extern "system"` called *from C*
 /// RunToken<Interrupt>), at the level L claims. The sanctioned FFI escape
 /// hatch; every use is greppable and Layer 3 verifies mint sites are entry
 /// points only.
-pub unsafe fn remint_at_ffi_entry<'b, L: Level>() -> RunToken<'b, L> { … }
-// idiom: with_token(|tok| { ... }) — scoped, keeps mint sites uniform.
+pub unsafe fn with_token<L: Level, R>(f: impl for<'b> FnOnce(RunToken<'b, L>) -> R) -> R { … }
+// scan_token_entries checks the ABI entry and explicit IRQL class.
 ```
 
 Consequence, stated plainly: while the C remnant exists, **linearity is
@@ -595,7 +595,7 @@ rather than duplicate.
    step; migrate the clean lexical sites (`ex/timer.rs`, `po/events.rs`). Proves
    the token model on real code without touching the split sites. Stable-safe.
 2. **`RunToken` typestates + the CPS `wait_for`/`wait_for_armed` API +
-   `Pcpu<T>` (affinity-split, raw-field-access-only) + `remint_at_ffi_entry`**
+   `Pcpu<T>` (affinity-split, raw-field-access-only) + `with_token`**
    — turns "no sleep with spinlock," "no stale per-CPU ref," and "no wait from
    ISR" into compile errors on the migrated paths. Stable-safe. Budget the
    closure-migration churn per-subsystem (~109 + ~128 wait sites total).

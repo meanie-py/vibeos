@@ -409,7 +409,7 @@ pub static mut verbosehelp: [::core::ffi::c_char; 20] = unsafe {
 };
 
 #[no_mangle]
-pub static mut cmdtab: [cmd; 73] = unsafe {
+pub static mut cmdtab: [cmd; 73] =
     [
         cmd {
             c_name: b"!\0" as *const u8 as *const ::core::ffi::c_char,
@@ -1397,8 +1397,7 @@ pub static mut cmdtab: [cmd; 73] = unsafe {
             c_proxy: 0,
             c_handler: None,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut NCMDS: ::core::ffi::c_int = (::core::mem::size_of::<[cmd; 73]>() as usize)

@@ -276,7 +276,7 @@ unsafe extern "C" fn PxeGetFileInformation(FileId: u32, Information: *mut FILEIN
     }
 
     (*Information).FileNameLength = strlen(FileName) as u32;
-    (*Information).FileNameLength = min((*Information).FileNameLength, (core::mem::size_of_val(&(*Information).FileName) - 1) as u32);
+    (*Information).FileNameLength = min((*Information).FileNameLength, (core::mem::size_of::<[i8; 32]>() - 1) as u32);
     core::ptr::copy_nonoverlapping(FileName as *const u8, (*Information).FileName.as_mut_ptr() as *mut u8 , (*Information).FileNameLength as usize);
     *core::ptr::addr_of_mut!((*Information).FileName).cast::<u8>().add((*Information).FileNameLength as usize) = 0;
 
@@ -305,7 +305,7 @@ unsafe extern "C" fn PxeOpen(Path: PCHAR, OpenMode: OPENMODE, FileId: *mut ULONG
     }
 
     PathLen = strlen(Path as *const i8);
-    let PathLen = min(PathLen, core::mem::size_of_val(&*&raw const _OpenFileName) - 1);
+    let PathLen = min(PathLen, core::mem::size_of::<[i8; 128]>() - 1);
 
     i = 0;
     while i < PathLen {
@@ -320,7 +320,7 @@ unsafe extern "C" fn PxeOpen(Path: PCHAR, OpenMode: OPENMODE, FileId: *mut ULONG
     core::ptr::write_bytes( // nolint: silent-failure (byte array — count==bytes)
         (*&raw mut _OpenFileName).as_mut_ptr().add(PathLen),
         0,
-        core::mem::size_of_val(&*&raw const _OpenFileName) - PathLen,
+        core::mem::size_of::<[i8; 128]>() - PathLen,
     );
 
     core::ptr::write_bytes(&mut sizeData as *mut _ as *mut u8, 0, core::mem::size_of::<t_PXENV_TFTP_GET_FSIZE>());
@@ -328,7 +328,7 @@ unsafe extern "C" fn PxeOpen(Path: PCHAR, OpenMode: OPENMODE, FileId: *mut ULONG
     core::ptr::copy_nonoverlapping(
         (*&raw const _OpenFileName).as_ptr(),
         sizeData.FileName.as_mut_ptr() as *mut i8 ,
-        core::mem::size_of_val(&*&raw const _OpenFileName),
+        core::mem::size_of::<[i8; 128]>(),
     );
     if CallPxe(PXENV_TFTP_GET_FSIZE, &mut sizeData as *mut _ as PVOID) == 0 {
         ERR!("Failed to get '%s' size\n", (Path) as usize);
@@ -343,9 +343,9 @@ unsafe extern "C" fn PxeOpen(Path: PCHAR, OpenMode: OPENMODE, FileId: *mut ULONG
     core::ptr::copy_nonoverlapping(
         (*&raw const _OpenFileName).as_ptr(),
         openData.FileName.as_mut_ptr() as *mut i8 ,
-        core::mem::size_of_val(&*&raw const _OpenFileName),
+        core::mem::size_of::<[i8; 128]>(),
     );
-    openData.PacketSize = core::mem::size_of_val(&*&raw const _Packet) as u16;
+    openData.PacketSize = core::mem::size_of::<[u8; 1024]>() as u16;
 
     if CallPxe(PXENV_TFTP_OPEN, &mut openData as *mut _ as PVOID) == 0 {
         return ENOENT;

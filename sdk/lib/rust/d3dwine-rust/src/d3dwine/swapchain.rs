@@ -23,7 +23,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut swapchain_gl_ops: wined3d_swapchain_ops = unsafe {
+static mut swapchain_gl_ops: wined3d_swapchain_ops =
     wined3d_swapchain_ops {
         swapchain_present: Some(
             swapchain_gl_present
@@ -38,10 +38,9 @@ static mut swapchain_gl_ops: wined3d_swapchain_ops = unsafe {
         swapchain_frontbuffer_updated: Some(
             swapchain_frontbuffer_updated as unsafe extern "C" fn(*mut wined3d_swapchain) -> (),
         ),
-    }
-};
+    };
 
-static mut swapchain_vk_ops: wined3d_swapchain_ops = unsafe {
+static mut swapchain_vk_ops: wined3d_swapchain_ops =
     wined3d_swapchain_ops {
         swapchain_present: Some(
             swapchain_vk_present
@@ -56,10 +55,9 @@ static mut swapchain_vk_ops: wined3d_swapchain_ops = unsafe {
         swapchain_frontbuffer_updated: Some(
             swapchain_frontbuffer_updated as unsafe extern "C" fn(*mut wined3d_swapchain) -> (),
         ),
-    }
-};
+    };
 
-static mut swapchain_no3d_ops: wined3d_swapchain_ops = unsafe {
+static mut swapchain_no3d_ops: wined3d_swapchain_ops =
     wined3d_swapchain_ops {
         swapchain_present: Some(
             swapchain_gdi_present
@@ -74,8 +72,7 @@ static mut swapchain_no3d_ops: wined3d_swapchain_ops = unsafe {
         swapchain_frontbuffer_updated: Some(
             swapchain_gdi_frontbuffer_updated as unsafe extern "C" fn(*mut wined3d_swapchain) -> (),
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d) / WINE_DECLARE_DEBUG_CHANNEL(d3d_perf):
 // debug-channel declarations, handled by the crate's logging macros.

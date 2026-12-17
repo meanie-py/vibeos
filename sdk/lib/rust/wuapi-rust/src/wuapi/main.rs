@@ -5,7 +5,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut sessioncf: wucf = unsafe {
+static mut sessioncf: wucf =
     _wucf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const wucf_vtbl,
@@ -13,10 +13,9 @@ static mut sessioncf: wucf = unsafe {
         pfnCreateInstance: Some(
             UpdateSession_create as unsafe extern "C" fn(*mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut updatescf: wucf = unsafe {
+static mut updatescf: wucf =
     _wucf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const wucf_vtbl,
@@ -24,10 +23,9 @@ static mut updatescf: wucf = unsafe {
         pfnCreateInstance: Some(
             AutomaticUpdates_create as unsafe extern "C" fn(*mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut sysinfocf: wucf = unsafe {
+static mut sysinfocf: wucf =
     _wucf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const wucf_vtbl,
@@ -35,10 +33,9 @@ static mut sysinfocf: wucf = unsafe {
         pfnCreateInstance: Some(
             SystemInformation_create as unsafe extern "C" fn(*mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut installercf: wucf = unsafe {
+static mut installercf: wucf =
     _wucf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const wucf_vtbl,
@@ -46,8 +43,7 @@ static mut installercf: wucf = unsafe {
         pfnCreateInstance: Some(
             UpdateInstaller_create as unsafe extern "C" fn(*mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(wuapi): debug channel declaration, handled by the DPRINT!/ERR!/WARN! macros.
 // COBJMACROS: preprocessor flag, no Rust equivalent.

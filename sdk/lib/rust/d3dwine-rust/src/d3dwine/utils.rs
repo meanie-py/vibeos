@@ -1969,7 +1969,7 @@ static mut format_base_flags: [wined3d_format_base_flags; 36] = [
     },
 ];
 
-static mut format_decompress_info: [wined3d_format_decompress_info; 9] = unsafe {
+static mut format_decompress_info: [wined3d_format_decompress_info; 9] =
     [
         wined3d_format_decompress_info {
             id: WINED3DFMT_DXT1,
@@ -2124,8 +2124,7 @@ static mut format_decompress_info: [wined3d_format_decompress_info; 9] = unsafe 
                     ) -> (),
             ),
         },
-    ]
-};
+    ];
 
 static mut format_block_info: [wined3d_format_block_info; 20] = [
     wined3d_format_block_info {
@@ -2514,7 +2513,7 @@ static mut format_vertex_info: [wined3d_format_vertex_info; 40] = [
         extension: WINED3D_GL_EXT_NONE,
     },
 ];
-static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
+static mut format_texture_info: [wined3d_format_texture_info; 125] =
     [
         wined3d_format_texture_info {
             id: WINED3DFMT_UYVY,
@@ -4736,8 +4735,7 @@ static mut format_texture_info: [wined3d_format_texture_info; 125] = unsafe {
             download: None,
             decompress: None,
         },
-    ]
-};
+    ];
 
 static mut format_srgb_info: [wined3d_format_srgb_info; 7] = [
     wined3d_format_srgb_info {

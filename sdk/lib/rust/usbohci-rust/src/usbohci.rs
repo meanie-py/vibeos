@@ -570,7 +570,7 @@ pub unsafe extern "system" fn OHCI_ReopenEndpoint(
     RtlCopyMemory(
         core::ptr::addr_of_mut!((*OhciEndpoint).EndpointProperties) as *mut core::ffi::c_void,
         EndpointProperties as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*OhciEndpoint).EndpointProperties),
+        core::mem::size_of::<_USBPORT_ENDPOINT_PROPERTIES>(),
     );
 
     (*ED).HwED.EndpointControl.set_FunctionAddress(

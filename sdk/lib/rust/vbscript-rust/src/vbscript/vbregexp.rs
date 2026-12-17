@@ -130,14 +130,13 @@ pub static mut IID_ISubMatches: GUID = _GUID {
     ],
 };
 
-static mut tid_ids: [*const IID; 4] = unsafe {
+static mut tid_ids: [*const IID; 4] =
     [
         &raw const IID_IRegExp2,
         &raw const IID_IMatch2,
         &raw const IID_IMatchCollection2,
         &raw const IID_ISubMatches,
-    ]
-};
+    ];
 
 static mut typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *mut ITypeLib;
 
@@ -426,11 +425,8 @@ unsafe extern "system" fn SubMatches_get_Count(iface: *mut ISubMatches, pCount: 
         return E_POINTER;
     }
 
-    if (*This).result.is_null() {
-        *pCount = 0;
-    } else {
-        *pCount = (*(*This).result).paren_count as LONG;
-    }
+    let result_count: LONG = if (*This).result.is_null() { 0 } else { (*(*This).result).paren_count as LONG };
+    unsafe { pCount.write(result_count) };
     return S_OK;
 }
 
@@ -638,11 +634,12 @@ unsafe extern "system" fn Match2_get_Length(iface: *mut IMatch2, pLength: *mut L
         return E_POINTER;
     }
 
-    if !(*(*This).sub_matches).result.is_null() {
-        *pLength = (*(*(*This).sub_matches).result).match_len as LONG;
+    let match_length: LONG = if !(*(*This).sub_matches).result.is_null() {
+        (*(*(*This).sub_matches).result).match_len as LONG
     } else {
-        *pLength = 0;
-    }
+        0
+    };
+    unsafe { pLength.write(match_length) };
     return S_OK;
 }
 

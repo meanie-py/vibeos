@@ -4,21 +4,19 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d9_surface_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_surface_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             surface_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
-static mut d3d9_view_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_view_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             view_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 
 unsafe extern "C" fn impl_from_IDirect3DSurface9(iface: *mut IDirect3DSurface9) -> *mut d3d9_surface {

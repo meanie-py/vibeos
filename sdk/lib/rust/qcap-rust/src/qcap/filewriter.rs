@@ -6,7 +6,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut sink_ops: strmbase_sink_ops = unsafe {
+static mut sink_ops: strmbase_sink_ops =
     strmbase_sink_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(file_writer_sink_query_accept),
@@ -22,10 +22,9 @@ static mut sink_ops: strmbase_sink_ops = unsafe {
         sink_begin_flush: None,
         sink_end_flush: None,
         sink_new_segment: None,
-    }
-};
+    };
 
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             file_writer_get_pin
@@ -43,8 +42,7 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
         filter_stop_stream: None,
         filter_cleanup_stream: Some(file_writer_cleanup_stream),
         filter_wait_state: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug-channel registration macro, handled by the crate's DPRINT/ERR/WARN macros.
 

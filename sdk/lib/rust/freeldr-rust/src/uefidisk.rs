@@ -1263,7 +1263,7 @@ unsafe fn UefiSetBootpath() -> BOOLEAN {
         FrldrBootPartition = 0xFF;
         RtlStringCbPrintfA(
             (*&raw mut FrLdrBootPath).as_mut_ptr() as PCHAR,
-            core::mem::size_of_val(&*&raw const FrLdrBootPath),
+            core::mem::size_of::<[CHAR; MAX_PATH]>(),
             b"multi(0)disk(0)cdrom(%u)\0".as_ptr() as PCHAR,
             ArcDriveIndex,
         );
@@ -1330,7 +1330,7 @@ unsafe fn UefiSetBootpath() -> BOOLEAN {
 
         RtlStringCbPrintfA(
             (*&raw mut FrLdrBootPath).as_mut_ptr() as PCHAR,
-            core::mem::size_of_val(&*&raw const FrLdrBootPath),
+            core::mem::size_of::<[CHAR; MAX_PATH]>(),
             b"multi(0)disk(0)rdisk(%u)partition(%lu)\0".as_ptr() as PCHAR,
             ArcDriveIndex,
             BootPartition,

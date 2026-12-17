@@ -266,8 +266,12 @@ pub unsafe extern "system" fn NtQuerySemaphore(
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Semaphore) = crate::HANDLE_REFS.adopt(Semaphore) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         let BasicInfo = SemaphoreInformation as PSEMAPHORE_BASIC_INFORMATION;
-        let Sem = Semaphore as PKSEMAPHORE;
+        let Sem = Semaphore.as_ptr() as PKSEMAPHORE;
 
         let current_count = KeReadStateSemaphore(Sem);
         let maximum_count = (*Sem).Limit;
@@ -294,7 +298,7 @@ pub unsafe extern "system" fn NtQuerySemaphore(
             }
         }
 
-        ObDereferenceObject(Semaphore);
+        drop(Semaphore);
     }
 
     Status

@@ -877,7 +877,7 @@ pub unsafe fn UCX_CONTROLLER_CONFIG_INIT(Config: PUCX_CONTROLLER_CONFIG, DeviceD
     (*Config).PciDeviceInfo.DeviceId = MAXLONG as _;
     UcxpCopyAnsiString(
         (*Config).DeviceDescription.as_mut_ptr() as PCHAR,
-        core::mem::size_of_val(&(*Config).DeviceDescription) as SIZE_T,
+        core::mem::size_of::<[u8; 40]>() as SIZE_T,
         DeviceDescription,
     );
 }

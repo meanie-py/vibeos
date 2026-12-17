@@ -83,12 +83,11 @@ static mut ddestr_iexplore: HSZ = ::core::ptr::null::<HSZ__>() as *mut HSZ__;
 
 static mut ddestr_openurl: HSZ = ::core::ptr::null::<HSZ__>() as *mut HSZ__;
 
-static mut ie_list: list = unsafe {
+static mut ie_list: list =
     list {
         next: &raw const ie_list as *mut list,
         prev: &raw const ie_list as *mut list,
-    }
-};
+    };
 
 pub const IDI_APPICON: u32 = 1;
 

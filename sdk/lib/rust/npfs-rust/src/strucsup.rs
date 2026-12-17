@@ -7,6 +7,7 @@
 use core::mem::{size_of, transmute};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
+use ntkrnl_sys::token::{AtMostDispatch, RunToken};
 use ntkrnl_sys::base::{
     BOOLEAN, InitializeListHead, InsertTailList, NTSTATUS, NT_SUCCESS, PCVOID, PVOID,
     RemoveEntryList, SIZE_T, UCHAR, ULONG, USHORT,
@@ -99,7 +100,11 @@ pub unsafe extern "system" fn NpDeleteEventTableEntry(
     RtlDeleteElementGenericTable(Table, Buffer)
 }
 
-pub unsafe extern "system" fn NpDeleteFcb(Fcb: PNP_FCB, ListEntry: *mut LIST_ENTRY) {
+pub(crate) unsafe fn NpDeleteFcb(
+    token: &mut RunToken<'_, AtMostDispatch>,
+    Fcb: PNP_FCB,
+    ListEntry: *mut LIST_ENTRY,
+) {
     let Dcb: PNP_DCB;
     // PAGED_CODE();
 
@@ -116,6 +121,7 @@ pub unsafe extern "system" fn NpDeleteFcb(Fcb: PNP_FCB, ListEntry: *mut LIST_ENT
     }
 
     NpCancelWaiter(
+        token,
         addr_of_mut!((*NpVcb).WaitQueue),
         addr_of_mut!((*Fcb).FullName),
         STATUS_OBJECT_NAME_NOT_FOUND,

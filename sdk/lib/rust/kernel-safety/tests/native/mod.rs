@@ -1,0 +1,268 @@
+//! Single-thread KE model. Compile the shipping token and guard against
+//! these callbacks so the tests exercise the actual saved-IRQL/drop path.
+#![allow(dead_code, non_snake_case, non_camel_case_types)]
+
+// The imported modules follow ntkrnl-sys's unsafe-op lint policy.
+#[allow(unsafe_op_in_unsafe_fn)]
+#[path = "../../../ntkrnl-sys/src/guards.rs"]
+pub(crate) mod guards;
+#[allow(unsafe_op_in_unsafe_fn)]
+#[path = "../../../ntkrnl-sys/src/token.rs"]
+pub(crate) mod token;
+
+pub(crate) mod ddk;
+// The stand-ins that only compare lock identities have no unsafe operations.
+// Keep the shipping module's unsafe blocks around the real native calls.
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/locks.rs"]
+pub(crate) mod locks;
+
+pub(crate) mod base {
+    pub type PVOID = *mut core::ffi::c_void;
+    pub type KIRQL = u8;
+    pub const APC_LEVEL: KIRQL = 1;
+    pub const DISPATCH_LEVEL: KIRQL = 2;
+}
+
+pub(crate) mod ke {
+    use super::base::*;
+    use core::ptr;
+    use core::sync::atomic::{AtomicPtr, AtomicU8, Ordering::Relaxed};
+
+    pub use super::ddk::{KeAcquireGuardedMutex, KeReleaseGuardedMutex, PKGUARDED_MUTEX};
+    pub type PKSPIN_LOCK = *mut usize;
+    static HELD: AtomicPtr<usize> = AtomicPtr::new(ptr::null_mut());
+    static IRQL: AtomicU8 = AtomicU8::new(0);
+    static RELEASES: AtomicU8 = AtomicU8::new(0);
+
+    #[cfg(not(kani))]
+    extern crate std;
+    #[cfg(not(kani))]
+    std::thread_local! {
+        static CURRENT: core::cell::Cell<KIRQL> = const { core::cell::Cell::new(0) };
+    }
+    #[cfg(kani)]
+    static CURRENT: AtomicU8 = AtomicU8::new(0);
+    pub fn set_level(level: KIRQL) {
+        #[cfg(not(kani))]
+        CURRENT.set(level);
+        #[cfg(kani)]
+        CURRENT.store(level, Relaxed);
+    }
+    pub fn KeGetCurrentIrql() -> KIRQL {
+        #[cfg(not(kani))]
+        return CURRENT.get();
+        #[cfg(kani)]
+        return CURRENT.load(Relaxed);
+    }
+    pub fn enter(level: KIRQL) {
+        set_level(level);
+        assert!(HELD.load(Relaxed).is_null());
+        IRQL.store(level, Relaxed);
+        RELEASES.store(0, Relaxed);
+    }
+
+    pub fn check(level: KIRQL, held: bool, releases: u8) {
+        assert!(IRQL.load(Relaxed) == level);
+        assert!(HELD.load(Relaxed).is_null() != held);
+        assert!(RELEASES.load(Relaxed) == releases);
+    }
+
+    pub unsafe fn KeAcquireSpinLock(word: PKSPIN_LOCK, saved: *mut KIRQL) {
+        let old = IRQL.swap(DISPATCH_LEVEL, Relaxed);
+        assert!(old <= DISPATCH_LEVEL);
+        assert!(HELD.swap(word, Relaxed).is_null());
+        // SAFETY: the guard passes a writable saved level and the lock's
+        // resident word. Only this sequential model accesses either.
+        unsafe {
+            assert!(*word == 0);
+            set_level(DISPATCH_LEVEL);
+            *word = 1;
+            *saved = old;
+        }
+    }
+
+    pub unsafe fn KeReleaseSpinLock(word: PKSPIN_LOCK, saved: KIRQL) {
+        assert!(HELD.swap(ptr::null_mut(), Relaxed) == word);
+        // SAFETY: the live guard kept this same word locked until now.
+        unsafe {
+            assert!(*word == 1);
+            *word = 0;
+        }
+        assert!(IRQL.swap(saved, Relaxed) == DISPATCH_LEVEL);
+        set_level(saved);
+        RELEASES.fetch_add(1, Relaxed);
+    }
+
+    // These other guard paths have no host implementation. Linking a
+    // test that uses one should fail until its contract is modeled.
+    unsafe extern "system" {
+        pub fn KeAcquireSpinLockAtDpcLevel(word: PKSPIN_LOCK);
+        pub fn KeReleaseSpinLockFromDpcLevel(word: PKSPIN_LOCK);
+    }
+}
+
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/cpu.rs"]
+pub(crate) mod cpu;
+
+pub(crate) mod inline {
+    pub(crate) mod tier1 {
+        pub use super::super::ddk::{IoGetCurrentIrpStackLocation, IoMarkIrpPending, IoSetCancelRoutine};
+    }
+    pub(crate) mod ke {
+        pub use super::super::ddk::KeInitializeSpinLock;
+        use super::super::ddk::_KPRCB;
+        use core::ptr;
+        use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering::Relaxed};
+
+        static LOCAL: AtomicPtr<_KPRCB> = AtomicPtr::new(ptr::null_mut());
+        static ENABLED: AtomicBool = AtomicBool::new(false);
+        static PHASE: AtomicU8 = AtomicU8::new(0);
+
+        pub fn KeSweepICache(address: *mut core::ffi::c_void, length: usize) {
+            assert!(!address.is_null() && length == 4096);
+            assert!(super::super::ddk::MAPPING.fetch_or(2, Relaxed) < 2);
+        }
+        pub fn start(local: *mut _KPRCB, enabled: bool) {
+            assert!(LOCAL.swap(local, Relaxed).is_null());
+            ENABLED.store(enabled, Relaxed);
+            PHASE.store(0, Relaxed);
+        }
+        pub fn KeDisableInterrupts() -> u8 {
+            assert!(PHASE.swap(1, Relaxed) == 0);
+            u8::from(ENABLED.swap(false, Relaxed))
+        }
+        pub fn KeGetCurrentPrcb() -> *mut _KPRCB {
+            assert!(PHASE.swap(2, Relaxed) == 1);
+            assert!(!ENABLED.load(Relaxed));
+            LOCAL.load(Relaxed)
+        }
+        pub fn KeRestoreInterrupts(saved: u8) {
+            assert!(PHASE.swap(3, Relaxed) == 2);
+            assert!(!ENABLED.swap(saved != 0, Relaxed));
+        }
+        pub fn check(enabled: bool) {
+            assert!(PHASE.load(Relaxed) == 3);
+            assert!(ENABLED.load(Relaxed) == enabled);
+            LOCAL.store(ptr::null_mut(), Relaxed);
+        }
+    }
+}
+
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/dispatcher.rs"]
+pub(crate) mod dispatcher;
+
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/paging.rs"]
+pub(crate) mod paging;
+
+#[path = "../../../ntkrnl-sys/src/pte.rs"]
+pub(crate) mod pte;
+
+#[path = "../../../cport-rust/src/uart.rs"]
+pub(crate) mod uart;
+#[allow(unused_unsafe)]
+#[path = "../../../ntkrnl-sys/src/user.rs"]
+pub(crate) mod user;
+
+pub(crate) mod probe {
+    use core::{
+        ffi::c_void,
+        sync::atomic::{AtomicUsize, Ordering::Relaxed},
+    };
+    pub const STATUS_DATATYPE_MISALIGNMENT: i32 = 0x80000002u32 as i32;
+    pub static COPY_LIMIT: AtomicUsize = AtomicUsize::new(usize::MAX);
+    pub fn probe_user_buffer_write(
+        p: *const c_void,
+        n: usize,
+        align: usize,
+        mode: i8,
+    ) -> Result<(), i32> {
+        if n == 0 || mode == 0 {
+            return Ok(());
+        }
+        if p.is_null() {
+            return Err(-1);
+        }
+        if p.addr() % align != 0 {
+            return Err(STATUS_DATATYPE_MISALIGNMENT);
+        }
+        Ok(())
+    }
+    pub unsafe fn safe_copy_raw(dst: *mut c_void, src: *const c_void, n: usize) -> Result<(), i32> {
+        if n == 0 {
+            return Ok(());
+        }
+        let copied = n.min(COPY_LIMIT.load(Relaxed));
+        // SAFETY: tests supply disjoint live arrays and inject a fault
+        // after a chosen prefix, without actually dereferencing bad memory.
+        unsafe { core::ptr::copy_nonoverlapping(src.cast::<u8>(), dst.cast::<u8>(), copied) };
+        if copied == n {
+            Ok(())
+        } else {
+            Err(-1)
+        }
+    }
+    pub unsafe fn safe_copy_from_user(
+        dst: *mut c_void,
+        src: *const c_void,
+        n: usize,
+        align: usize,
+        mode: i8,
+    ) -> Result<(), i32> {
+        probe_user_buffer_write(src, n, align, mode)?;
+        // SAFETY: same live test storage.
+        unsafe { safe_copy_raw(dst, src, n) }
+    }
+}
+
+pub(crate) mod driver;
+pub(crate) use driver::constants;
+pub(crate) mod driver_ddk {
+    pub use super::ddk::IoCompleteRequest;
+}
+#[path = "../../../ntkrnl-sys/src/intrusive.rs"]
+pub(crate) mod intrusive;
+#[path = "../../../ntkrnl-sys/src/irp.rs"]
+pub(crate) mod irp;
+#[path = "../../../iomgr-rust/src/iotimer/queue.rs"]
+pub(crate) mod timer_queue;
+
+#[path = "../../../ntoskrnl-rust/src/pnpmgr/pnpprop/saved.rs"]
+pub(crate) mod saved;
+
+extern crate std;
+use core::alloc::Layout;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+pub(crate) static FAIL_SAVED: AtomicBool = AtomicBool::new(false);
+// Like the real pool, remember the original layout independently of the
+// stored property. A duplicate or foreign free has no matching record.
+static SAVED_BLOCKS: std::sync::Mutex<std::vec::Vec<(usize, Layout)>> =
+    std::sync::Mutex::new(std::vec::Vec::new());
+
+pub(crate) fn live_saved() -> usize {
+    SAVED_BLOCKS.lock().unwrap().len()
+}
+
+unsafe fn allocate_saved(layout: Layout) -> *mut u8 {
+    ddk::outside();
+    if FAIL_SAVED.swap(false, Relaxed) {
+        return core::ptr::null_mut();
+    }
+    // SAFETY: the saved-property header guarantees a nonempty layout.
+    let p = unsafe { self::std::alloc::alloc(layout) };
+    assert!(!p.is_null());
+    SAVED_BLOCKS.lock().unwrap().push((p.addr(), layout));
+    p
+}
+
+unsafe fn free_saved(value: *mut u8) {
+    ddk::outside();
+    let mut blocks = SAVED_BLOCKS.lock().unwrap();
+    let i = blocks.iter().position(|(p, _)| *p == value.addr()).unwrap();
+    let (_, layout) = blocks.swap_remove(i);
+    // SAFETY: the pool ledger supplies the original layout for this base.
+    unsafe { self::std::alloc::dealloc(value, layout) };
+}

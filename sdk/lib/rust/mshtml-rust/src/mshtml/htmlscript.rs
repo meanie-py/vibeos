@@ -22,14 +22,13 @@ static mut HTMLScriptElement_iface_tids: [tid_t; 8] = [
     NULL_tid,
 ];
 
-static mut HTMLScriptElement_dispex: dispex_static_data_t = unsafe {
+static mut HTMLScriptElement_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: DispHTMLScriptElement_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const HTMLScriptElement_iface_tids as *const tid_t,
-    }
-};
+    };
 
 // No file-scope declarations to emit: both `static const` items are COM/vtable tables (`HTMLScriptElementVtbl`, `HTMLScriptElementImplVtbl`), which are generated from the bindgen structs, and the `HTMLScriptElement_iface_tids` and `HTMLScriptElement_dispex` data is defined by c2rust's file-scope output.
 
