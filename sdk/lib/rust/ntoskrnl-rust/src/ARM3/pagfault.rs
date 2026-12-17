@@ -1230,6 +1230,18 @@ unsafe fn MiResolveProtoPteFault(
         // both PTEs untouched, so propagate: MiDispatchFault drops the OutPfn lock
         // count, and MmArmAccessFault releases the working set and rebalances.
         if Status < 0 {
+            // One line per boot, so a soak can tell this path ran (kmtest MmMdl's
+            // TestProtoFaultOutOfMemory aims at it, but cannot force it).
+            static mut PROTO_DZ_OOM_REPORTED: bool = false;
+            if !PROTO_DZ_OOM_REPORTED {
+                PROTO_DZ_OOM_REPORTED = true;
+                ntkrnl_sys::driver_ddk::DbgPrint(
+                    b"[MM] prototype demand-zero fault out of pages: Address=%p status=0x%08lX, failing the fault to MmAccessFault\n\0"
+                        .as_ptr() as *const i8,
+                    Address,
+                    Status as u32,
+                );
+            }
             return Status;
         }
 

@@ -295,6 +295,7 @@ TestProtoFaultOutOfMemory(VOID)
     LARGE_INTEGER MaximumSize, Timeout;
     OOM_PROTO_FAULT_CONTEXT Ctx;
     PVOID SectionObject = NULL;
+    HANDLE SectionHandle;
     SIZE_T ViewSize = 0;
     PKTHREAD Thread;
     NTSTATUS Status;
@@ -307,16 +308,27 @@ TestProtoFaultOutOfMemory(VOID)
 
     InitializeObjectAttributes(&ObjectAttributes, NULL, OBJ_KERNEL_HANDLE, NULL, NULL);
     MaximumSize.QuadPart = 4 * PAGE_SIZE;
-    Status = MmCreateSection(&SectionObject,
+    /* Zw*, not MmCreateSection: the test runs with PreviousMode == UserMode, and
+     * MmCreateSection would probe our kernel-stack MaximumSize as a user pointer */
+    Status = ZwCreateSection(&SectionHandle,
                              SECTION_ALL_ACCESS,
                              &ObjectAttributes,
                              &MaximumSize,
                              PAGE_READWRITE,
                              SEC_COMMIT,
-                             NULL,
                              NULL);
     ok_eq_hex(Status, STATUS_SUCCESS);
     if (skip(NT_SUCCESS(Status), "No section\n"))
+        return;
+    Status = ObReferenceObjectByHandle(SectionHandle,
+                                       SECTION_ALL_ACCESS,
+                                       NULL,
+                                       KernelMode,
+                                       &SectionObject,
+                                       NULL);
+    ZwClose(SectionHandle);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (skip(NT_SUCCESS(Status), "No section object\n"))
         return;
 
     Ctx.View = NULL;
@@ -349,7 +361,12 @@ TestProtoFaultOutOfMemory(VOID)
             Count++;
         }
     }
-    trace("Drained memory into %lu MDLs\n", Count);
+    {
+        ULONG Pages = 0;
+        for (i = 0; i < Count; i++)
+            Pages += MmGetMdlByteCount(OomMdls[i]) >> PAGE_SHIFT;
+        trace("Drained %lu pages into %lu MDLs\n", Pages, Count);
+    }
 
     /* Fault the fresh section page with no page to give it */
     KeSetEvent(&Ctx.Go, IO_NO_INCREMENT, FALSE);
