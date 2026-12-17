@@ -547,6 +547,61 @@ VIBEOS_PAYLOAD=irpcheck ./vibeos-cli build --arch amd64
 ./vibeos-cli smoke --arch amd64 --payload irpcheck
 ```
 
+### Driver name ownership and synchronous system work
+
+`TerminatedUnicode` owns a counted name with no interior zero and a private
+final zero. `TaggedPool::try_name_with` lends only the counted prefix to a
+producer. Failed copies and incomplete fills return the allocation before
+a caller can obtain a name. `join_name` checks the sum and byte count before
+allocation. A 65,534-byte payload has a 65,536-byte allocation. The last
+zero is outside the representable capacity. Ordinary `CapturedUnicode`
+continues to support arbitrary counted text, including embedded zeros.
+
+The driver service calls copy the header once and copy exactly the counted
+bytes through the fault-tolerant path, even for a kernel caller. They reject
+empty names, odd byte counts, counts beyond capacity and interior zeros.
+The original mode and the privilege check stay at the entry point. The
+capture owns the service suffix until the image path is resolved. The
+unload path uses the same counted key open and typed value query as load.
+An absent optional unload value or an empty image string selects the
+service-based default. A missing load value still returns the query error.
+
+`with_scratch` owns raw query storage through a callback. Query sites
+check the second length against the allocation, then check header and
+payload bounds before lending any text. Successful native queries must
+initialize those fields. A string value may omit its trailing NUL.
+Registry errors other than missing ObjectName now propagate instead of
+silently selecting a generated driver name. The loader publishes both
+name buffers together. The driver extension owns a nonpaged service name
+and the driver object owns a paged name. Both keep TAG_IO. RegistryPath
+and DriverName expose capacity equal to length, with a private terminator.
+The extension includes its terminator in capacity.
+
+A handle lookup gives initialization one `ObRef`. Only success consumes
+it with `into_raw` to hand the lifetime count to the loaded driver.
+Unload holds a separate lookup count until the worker finishes, including
+early exits. Successful teardown returns the lifetime count explicitly.
+The guard establishes liveness only. The native unload protocol still
+governs device state, driver code lifetime and concurrent unload requests.
+The load resource scope also pairs its critical region on every exit.
+
+`RunToken<Passive>::join_delayed` pins the work item and notification
+event on the waiting stack. The queue must deliver once, snapshot the
+callback arguments before delivery and leave the item alone thereafter.
+The worker moves the task out once and writes its result before signaling.
+The kernel wait must keep the issuer resident and publish that result.
+The wait consumes the original token. There is no cancellation or timeout.
+Only the private driver command may lend the captured name or referenced
+object to that worker. The system-process fast path runs inline.
+
+Host tests exercise delivery on both sides of the wait and reject reused
+tokens, elevated callers, non-Send tasks and results, escaping fill borrows
+and reuse after a count transfer. Kani checks layout for any host usize
+and capture for lengths from zero through three units with a symbolic fill
+value, allocation refusal and partial copy failure. The reference proof
+also checks transfer to a modeled native owner. Queue scheduling and
+dispatcher ordering are native assumptions, outside those proofs.
+
 ### Proof boundary
 
 The stable host tests run the resource models on every tooling check.
