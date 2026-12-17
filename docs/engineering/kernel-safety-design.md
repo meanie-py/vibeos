@@ -276,6 +276,44 @@ private mutex shares the native Kani harness. The unsafe baseline grows
 by three in ntkrnl-sys (construction and two mutex methods) and three in
 the host tests. Review the separate `Sync` implementation as well.
 
+### Private job membership and saved properties
+
+`FastList<Role>` holds a private sentinel beside a `FastMutex<()>`.
+Initialization writes the circular links at the final address before
+publishing the mutex. Each access lends an exclusive branded list under
+the mutex at APC_LEVEL. The job manager publishes a detached
+`EJOB.JobLinks` ticket before handle insertion. Final deletion searches
+from the protected head and retires only a matching member. This costs
+a linear walk per deletion and tolerates teardown before publication.
+The object manager must keep the job pinned through that call.
+`EPROCESS.JobLinks` belongs to a separate list.
+
+`PushLock<T>` uses the native zero-initialized word and the existing
+critical-region adapter. Readers borrow `&T` and writers borrow `&mut T`.
+Cross-CPU sharing requires both Send and Sync. Neither the borrowed
+value nor a second mutable borrow of the token can cross the callback
+boundary. Acquisition still requires a waitable thread, proper ordering,
+resident lock storage and a body legal in a critical region.
+
+The PnP interrupt-property fallback owns a private chain behind this
+lock. Each paged-pool block owns one header and its checked byte tail.
+A PDO address is an identity key only. Device removal must retire that
+key before address reuse. Capture precedes exclusive acquisition so a
+failed allocation preserves the previous entry. Replacement splices
+in place and retires the old block after unlock. Shared lookup lends
+a slice of MaybeUninit bytes for the native copy, preserving any
+padding in binary inputs. No registry path or external layout changes.
+
+The compiler tests reject a write through a reader, escaping borrows,
+an attempted lock upgrade with the same token and DPC entry. Kani checks
+both legal entry levels, a symbolic value written then read, and either
+order of removal for two list members. Native exclusion is assumed.
+Miri exercises the shipping store with a host allocator, including
+empty values, failed replacement, two identities and repeated removal.
+The guest `PsJob` test exercises non-FIFO closes and a query of the
+survivor. `IoDeviceProperty` covers the public property API. The host
+model directly exercises the interrupt fallback that registry hits skip.
+
 ### Spin-locked lists and I/O timers
 
 `ntkrnl_sys::intrusive::SpinList<Role, T>` bundles the spin word, list

@@ -3759,6 +3759,13 @@ inside `with_current_cpu`, copy the fields, then write foreign outputs
 after the mask is restored. Other CPUs can still access that memory.
 See [local CPU state](kernel-safety-design.md#interlocked-accounting-and-local-cpu-state).
 
+Use [`PushLock<T>` and `FastList<Role>`](kernel-safety-design.md#private-job-membership-and-saved-properties)
+when the module controls all accesses. Require Sync as well as Send
+for shared readers. Keep an intrusive head at a permanent address
+outside any value that a writer can replace. Capture variable-size
+values before acquiring the lock, lend the bytes only during the
+read, and release detached storage after the write scope.
+
 If a one-second I/O timer registers successfully but never ticks, check
 the function pointer passed to `KeInitializeDpc`. A local empty
 `IopTimerDispatch` once shadowed the real routine in another Rust module.

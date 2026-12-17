@@ -475,8 +475,14 @@ fn lock_case(kind: u8, level: u8, wait: bool, grant: bool, result: u8) {
     ddk::finish();
 }
 
+// The mock DDK monitors one acquisition at a time, including when
+// developers run the library with cargo's parallel test defaults.
+#[cfg(test)]
+static LOCK_MODEL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn native_lock_scopes_restore_nested_state() {
+    let _model = LOCK_MODEL.lock().unwrap();
     private_mutex_case(37);
     for kind in ddk::PUSH_SHARED..=ddk::QUEUED {
         for level in 0..=if kind == ddk::QUEUED { 2 } else { 1 } {
@@ -1683,4 +1689,147 @@ fn joined_names() {
             Some(42)
         );
     }
+}
+
+fn protected_data_case(value: u32, level: u8, remove_first: bool) {
+    use crate::native::locks::{FastList, PushLock};
+    use intrusive::Detached;
+    static STATE: PushLock<u32> = PushLock::new(0);
+    static JOBS: FastList<()> = FastList::new();
+    let mut nodes = core::mem::MaybeUninit::<[ddk::LIST_ENTRY; 2]>::uninit();
+    let first = nodes.as_mut_ptr().cast::<ddk::LIST_ENTRY>();
+    // SAFETY: a single initialization, stable nodes until removal, and
+    // one modeled execution token at a legal waitable level.
+    unsafe {
+        ddk::start_private(ddk::PUSH_EXCLUSIVE, level, ptr::null_mut());
+        token::with_token::<token::BelowDispatch, _>(|mut t| {
+            STATE.write(&mut t, |data| {
+                ddk::inside();
+                *data = value;
+            });
+            let word = ddk::address();
+            ddk::finish();
+            ddk::start_private(ddk::PUSH_SHARED, level, word);
+            let observed = STATE.read(&mut t, |data| {
+                ddk::inside();
+                *data
+            });
+            assert!(observed == value);
+            ddk::finish();
+        });
+
+        JOBS.initialize();
+        let lock = ddk::address();
+        let second = first.add(1);
+        token::with_token::<token::Passive, _>(|mut t| {
+            JOBS.with(&mut t, |list| {
+                ddk::inside();
+                list.push_back(Detached::adopt(first));
+                list.push_back(Detached::adopt(second));
+            });
+        });
+        ddk::finish();
+        ddk::start_private(ddk::FAST, level, lock);
+        token::with_token::<token::BelowDispatch, _>(|mut t| {
+            JOBS.with(&mut t, |list| {
+                ddk::inside();
+                let (a, b) = if remove_first {
+                    (first, second)
+                } else {
+                    (second, first)
+                };
+                assert!(list.remove(a).unwrap().into_raw() == a);
+                assert!(list.remove(a).is_none());
+                assert!(list.remove(b).unwrap().into_raw() == b);
+                list.visit_while(|_| panic!("retired member"));
+            });
+        });
+        ddk::finish();
+    }
+}
+
+#[test]
+fn private_lock_modes_and_membership() {
+    let _model = LOCK_MODEL.lock().unwrap();
+    protected_data_case(42, 1, false);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(4)]
+fn protected_data() {
+    protected_data_case(kani::any(), u8::from(kani::any::<bool>()), kani::any());
+}
+
+#[test]
+fn property_ownership_and_replacement() {
+    use native::{live_saved, saved::SavedProperties, FAIL_SAVED};
+    let _model = LOCK_MODEL.lock().unwrap();
+    static STORE: SavedProperties = SavedProperties::new();
+
+    struct Probe<'a> {
+        token: token::RunToken<'a, token::BelowDispatch>,
+        word: *mut usize,
+    }
+    impl Probe<'_> {
+        fn replace(&mut self, device: usize, value: Option<(u32, &[u8])>) -> Option<bool> {
+            ddk::start_private(ddk::PUSH_EXCLUSIVE, 0, self.word);
+            let input = value.map(|(kind, bytes)| {
+                let data = if bytes.is_empty() {
+                    ptr::null()
+                } else {
+                    bytes.as_ptr()
+                };
+                (kind, data, bytes.len() as u32)
+            });
+            // SAFETY: each source stays live and unchanged through capture.
+            let result = unsafe { STORE.replace(&mut self.token, device, input) };
+            if result.is_some() {
+                self.word = ddk::address();
+                ddk::finish();
+            }
+            result
+        }
+
+        fn read(&mut self, device: usize) -> Option<(u32, std::vec::Vec<u8>)> {
+            ddk::start_private(ddk::PUSH_SHARED, 0, self.word);
+            // SAFETY: no reentry. All bytes in this test came from u8 slices.
+            let result = unsafe {
+                STORE.read(&mut self.token, device, |kind, bytes| {
+                    ddk::inside();
+                    (kind, bytes.iter().map(|b| b.assume_init()).collect())
+                })
+            };
+            self.word = ddk::address();
+            ddk::finish();
+            result
+        }
+    }
+
+    ke::set_level(0);
+    // SAFETY: serialized model at passive level throughout.
+    let token = unsafe { token::remint_at_ffi_entry::<token::BelowDispatch>() };
+    let mut store = Probe {
+        token,
+        word: ptr::null_mut(),
+    };
+    let mut data = [7u8, 8, 9];
+    assert_eq!(store.read(1), None);
+    assert_eq!(store.replace(1, Some((3, &data))), Some(false));
+    data[0] = 12;
+    assert_eq!(store.replace(2, Some((4, &[]))), Some(false));
+    assert_eq!(store.read(1), Some((3, std::vec![7, 8, 9])));
+    assert_eq!(store.read(2), Some((4, std::vec![])));
+    assert_eq!(store.replace(1, Some((5, &data[..1]))), Some(true));
+    assert_eq!(store.read(1), Some((5, std::vec![12])));
+    assert_eq!(store.read(2), Some((4, std::vec![])));
+    assert_eq!(store.replace(2, None), Some(true));
+    assert_eq!(store.replace(2, None), Some(false));
+    assert_eq!(live_saved(), 1);
+
+    FAIL_SAVED.store(true, Ordering::Relaxed);
+    assert_eq!(store.replace(1, Some((6, &data))), None);
+    assert_eq!(store.read(1), Some((5, std::vec![12])));
+    assert_eq!(store.replace(1, None), Some(true));
+    assert_eq!(live_saved(), 0);
 }

@@ -4,13 +4,14 @@
 //! These locks do not establish Rust aliasing rights over foreign data.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+use super::intrusive::List;
 use crate::{
-    ddk,
+    ddk::{self, LIST_ENTRY},
     guards::SpinLockGuard,
     ke,
     token::{CanSpin, RunToken, Waitable},
 };
-use core::{marker::PhantomData, mem::MaybeUninit, pin::pin};
+use core::{cell::UnsafeCell, marker::PhantomData, mem::MaybeUninit, pin::pin, ptr::null_mut};
 
 #[derive(Clone, Copy)]
 pub enum Mode {
@@ -190,8 +191,8 @@ impl<L: CanSpin> RunToken<'_, L> {
 /// Private, address-stable fast mutex with data inaccessible outside its scope.
 /// NT embeds an event, so initialize in the final static location before use.
 pub struct FastMutex<T> {
-    native: core::cell::UnsafeCell<MaybeUninit<ddk::FAST_MUTEX>>,
-    data: core::cell::UnsafeCell<T>,
+    native: UnsafeCell<MaybeUninit<ddk::FAST_MUTEX>>,
+    data: UnsafeCell<T>,
     state: core::sync::atomic::AtomicU8,
 }
 
@@ -202,8 +203,8 @@ unsafe impl<T: Send> Sync for FastMutex<T> {}
 impl<T> FastMutex<T> {
     pub const fn new(value: T) -> Self {
         Self {
-            native: core::cell::UnsafeCell::new(MaybeUninit::zeroed()),
-            data: core::cell::UnsafeCell::new(value),
+            native: UnsafeCell::new(MaybeUninit::zeroed()),
+            data: UnsafeCell::new(value),
             state: core::sync::atomic::AtomicU8::new(0),
         }
     }
@@ -240,5 +241,117 @@ impl<T> FastMutex<T> {
         // SAFETY: the native lock stays initialized at this address and
         // serializes every access. The temporary borrow cannot appear in R.
         unsafe { token.with_fast_mutex(self.native.get().cast(), || body(&mut *self.data.get())) }
+    }
+}
+
+/// An NT push lock and its private data. Unlike the foreign lock adapter,
+/// the acquisition mode fixes the kind of borrow available to the caller.
+pub struct PushLock<T> {
+    native: UnsafeCell<MaybeUninit<ddk::EX_PUSH_LOCK>>,
+    data: UnsafeCell<T>,
+}
+
+// SAFETY: writers can replace the value across CPUs (Send). Concurrent
+// readers can only share it (Sync). Both paths use the same private lock.
+unsafe impl<T: Send + Sync> Sync for PushLock<T> {}
+
+impl<T> PushLock<T> {
+    pub const fn new(value: T) -> Self {
+        Self {
+            // ExInitializePushLock sets the entire native word to zero.
+            native: UnsafeCell::new(MaybeUninit::zeroed()),
+            data: UnsafeCell::new(value),
+        }
+    }
+
+    /// # Safety
+    /// Keep the lock resident and obey push-lock ordering. No recursive
+    /// acquisition, upgrade, or callouts illegal in the critical region.
+    #[inline]
+    pub unsafe fn read<L: Waitable, R>(
+        &'static self,
+        token: &mut RunToken<'_, L>,
+        body: impl FnOnce(&T) -> R,
+    ) -> R {
+        // SAFETY: the stable initialized word excludes writers until the
+        // shared borrow ends. The result is independent of that borrow.
+        unsafe {
+            token.with_push_lock(self.native.get().cast(), Mode::Shared, || {
+                body(&*self.data.get())
+            })
+        }
+    }
+
+    /// # Safety
+    /// Same residency, ordering and critical-region rules as `read`.
+    #[inline]
+    pub unsafe fn write<L: Waitable, R>(
+        &'static self,
+        token: &mut RunToken<'_, L>,
+        body: impl FnOnce(&mut T) -> R,
+    ) -> R {
+        // SAFETY: no readers or other writers until the borrow ends.
+        unsafe {
+            token.with_push_lock(self.native.get().cast(), Mode::Exclusive, || {
+                body(&mut *self.data.get())
+            })
+        }
+    }
+}
+
+/// Fast-mutex counterpart of SpinList for waitable contexts. Keep the
+/// self-referential head separate from any replaceable Rust value.
+pub struct FastList<Role> {
+    lock: FastMutex<()>,
+    head: UnsafeCell<LIST_ENTRY>,
+    _role: PhantomData<fn(Role) -> Role>,
+}
+
+// SAFETY: initialization publishes the sentinel with the mutex. The only
+// access thereafter is serialized, and membership may travel across CPUs.
+unsafe impl<Role: Send> Sync for FastList<Role> {}
+
+impl<Role> FastList<Role> {
+    pub const fn new() -> Self {
+        Self {
+            lock: FastMutex::new(()),
+            head: UnsafeCell::new(LIST_ENTRY {
+                Flink: null_mut(),
+                Blink: null_mut(),
+            }),
+            _role: PhantomData,
+        }
+    }
+
+    /// # Safety
+    /// Initialize once during startup in permanent resident storage.
+    pub unsafe fn initialize(&'static self) {
+        // SAFETY: the mutex initializer excludes both a second initializer
+        // and any acquisition before the final head address is published.
+        unsafe {
+            self.lock.initialize(|_| {
+                let head = self.head.get();
+                head.write(LIST_ENTRY {
+                    Flink: head,
+                    Blink: head,
+                });
+            });
+        }
+    }
+
+    /// # Safety
+    /// Obey fast mutex ordering and APC_LEVEL restrictions, including
+    /// nonrecursion. Maintain Detached::adopt's contract across calls.
+    pub unsafe fn with<L: Waitable, R>(
+        &'static self,
+        token: &mut RunToken<'_, L>,
+        body: impl for<'a> FnOnce(&mut List<'a, Role>) -> R,
+    ) -> R {
+        // SAFETY: only this method grants access to the initialized head,
+        // and the exclusive list borrow ends before the mutex is released.
+        unsafe {
+            self.lock
+                .with(token, |_| List::with_exclusive(self.head.get(), body))
+        }
     }
 }

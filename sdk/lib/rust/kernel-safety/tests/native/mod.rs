@@ -229,3 +229,40 @@ pub(crate) mod intrusive;
 pub(crate) mod irp;
 #[path = "../../../iomgr-rust/src/iotimer/queue.rs"]
 pub(crate) mod timer_queue;
+
+#[path = "../../../ntoskrnl-rust/src/pnpmgr/pnpprop/saved.rs"]
+pub(crate) mod saved;
+
+extern crate std;
+use core::alloc::Layout;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+pub(crate) static FAIL_SAVED: AtomicBool = AtomicBool::new(false);
+// Like the real pool, remember the original layout independently of the
+// stored property. A duplicate or foreign free has no matching record.
+static SAVED_BLOCKS: std::sync::Mutex<std::vec::Vec<(usize, Layout)>> =
+    std::sync::Mutex::new(std::vec::Vec::new());
+
+pub(crate) fn live_saved() -> usize {
+    SAVED_BLOCKS.lock().unwrap().len()
+}
+
+unsafe fn allocate_saved(layout: Layout) -> *mut u8 {
+    ddk::outside();
+    if FAIL_SAVED.swap(false, Relaxed) {
+        return core::ptr::null_mut();
+    }
+    // SAFETY: the saved-property header guarantees a nonempty layout.
+    let p = unsafe { self::std::alloc::alloc(layout) };
+    assert!(!p.is_null());
+    SAVED_BLOCKS.lock().unwrap().push((p.addr(), layout));
+    p
+}
+
+unsafe fn free_saved(value: *mut u8) {
+    ddk::outside();
+    let mut blocks = SAVED_BLOCKS.lock().unwrap();
+    let i = blocks.iter().position(|(p, _)| *p == value.addr()).unwrap();
+    let (_, layout) = blocks.swap_remove(i);
+    // SAFETY: the pool ledger supplies the original layout for this base.
+    unsafe { self::std::alloc::dealloc(value, layout) };
+}

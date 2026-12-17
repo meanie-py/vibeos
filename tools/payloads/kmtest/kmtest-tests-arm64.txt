@@ -157,6 +157,7 @@ ObSecurity
 ObSymbolicLink
 ObType
 ObTypes
+PsJob
 PsNotify
 PsQuota
 RtlAvlTreeKM
