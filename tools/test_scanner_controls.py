@@ -4226,6 +4226,10 @@ UNCOVERED: dict[str, str] = {
         "under a comment saying atomic; an Atomic*/asm!/spin-locked body, a delegation and an "
         "extern declaration must not."
     ),
+    "scan_token_entries": (
+        "Native Rust controls in tools/vibeos-lint/src/rules/token_entries.rs exercise reviewed "
+        "entries and forwarded tokens, wrong ABI or level, helper mints, aliases and duplicates."
+    ),
     "scan_guard_drop_late": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

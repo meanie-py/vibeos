@@ -434,7 +434,7 @@ pub unsafe extern "system" fn NtSetUuidSeed(Seed: *const u8) -> NTSTATUS {
     // C: one _SEH2_TRY whose handler stores the exception code in Status. Its
     // RtlRaiseStatus calls are how it reaches that handler; with no SEH they are
     // `Err` returns (raising would be an unhandled exception).
-    let result = (|| -> Result<(), NTSTATUS> {
+    let result = with_token::<BelowDispatch, _>(|mut token| -> Result<(), NTSTATUS> {
         SeCaptureSubjectContext(core::ptr::addr_of_mut!(SubjectContext));
         GotContext = 1;
 
@@ -454,14 +454,10 @@ pub unsafe extern "system" fn NtSetUuidSeed(Seed: *const u8) -> NTSTATUS {
 
         // This API always probes Seed as a user address. Capture before
         // taking the allocator lock so a fault never publishes a prefix.
-        with_token::<BelowDispatch, _>(|mut token| -> Result<(), NTSTATUS> {
-            let seed = token.probe_capture_bytes::<SEED_BUFFER_SIZE>(Seed, 1, 1)?;
-            UUID_ALLOCATOR.with(&mut token, |state| state.seed = seed);
-            Ok(())
-        })?;
-
+        let seed = token.probe_capture_bytes::<SEED_BUFFER_SIZE>(Seed, 1, 1)?;
+        UUID_ALLOCATOR.with(&mut token, |state| state.seed = seed);
         Ok(())
-    })();
+    });
     let Status = match result {
         Ok(()) => STATUS_SUCCESS,
         Err(status) => status,

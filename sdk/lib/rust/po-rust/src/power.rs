@@ -337,8 +337,8 @@ pub unsafe extern "system" fn PopCleanupPowerState(PowerState: *mut POWER_STATE)
     let PowerState = opaque_ptr(PowerState);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PopSendQuerySystemPowerState(
+unsafe fn PopSendQuerySystemPowerState(
+    tok: ntkrnl_sys::token::RunToken<'_, ntkrnl_sys::token::Passive>,
     DeviceObject: PDEVICE_OBJECT,
     SystemState: SYSTEM_POWER_STATE,
     PowerAction: POWER_ACTION,
@@ -379,17 +379,15 @@ pub unsafe extern "C" fn PopSendQuerySystemPowerState(
     if status == STATUS_PENDING {
         // RunToken pilot: synchronous-IRP wait via the CPS token API; the
         // IOSB read runs in the continuation, after the re-brand.
-        Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
-            ntkrnl_sys::token::wait_for(
-                tok,
-                core::ptr::addr_of_mut!(Event) as PVOID,
-                _KWAIT_REASON_Executive as u32,
-                KernelMode as i8,
-                0,
-                core::ptr::null_mut(),
-                |_tok, _wait_status| IoStatusBlock.__bindgen_anon_1.Status,
-            )
-        });
+        Status = ntkrnl_sys::token::wait_for(
+            tok,
+            core::ptr::addr_of_mut!(Event) as PVOID,
+            _KWAIT_REASON_Executive as u32,
+            KernelMode as i8,
+            0,
+            core::ptr::null_mut(),
+            |_tok, _wait_status| IoStatusBlock.__bindgen_anon_1.Status,
+        );
     } else {
         Status = status;
     }
@@ -397,8 +395,8 @@ pub unsafe extern "C" fn PopSendQuerySystemPowerState(
     Status
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PopSendSetSystemPowerState(
+unsafe fn PopSendSetSystemPowerState(
+    tok: ntkrnl_sys::token::RunToken<'_, ntkrnl_sys::token::Passive>,
     DeviceObject: PDEVICE_OBJECT,
     SystemState: SYSTEM_POWER_STATE,
     PowerAction: POWER_ACTION,
@@ -439,17 +437,15 @@ pub unsafe extern "C" fn PopSendSetSystemPowerState(
     if status == STATUS_PENDING {
         // RunToken pilot: synchronous-IRP wait via the CPS token API; the
         // IOSB read runs in the continuation, after the re-brand.
-        Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
-            ntkrnl_sys::token::wait_for(
-                tok,
-                core::ptr::addr_of_mut!(Event) as PVOID,
-                _KWAIT_REASON_Executive as u32,
-                KernelMode as i8,
-                0,
-                core::ptr::null_mut(),
-                |_tok, _wait_status| IoStatusBlock.__bindgen_anon_1.Status,
-            )
-        });
+        Status = ntkrnl_sys::token::wait_for(
+            tok,
+            core::ptr::addr_of_mut!(Event) as PVOID,
+            _KWAIT_REASON_Executive as u32,
+            KernelMode as i8,
+            0,
+            core::ptr::null_mut(),
+            |_tok, _wait_status| IoStatusBlock.__bindgen_anon_1.Status,
+        );
     } else {
         Status = status;
     }
@@ -477,11 +473,14 @@ pub unsafe extern "C" fn PopQuerySystemPowerStateTraverse(
 
     TopDeviceObject = IoGetAttachedDeviceReference((*DeviceNode).PhysicalDeviceObject);
 
-    Status = PopSendQuerySystemPowerState(
-        TopDeviceObject,
-        (*PowerStateContext).SystemPowerState,
-        (*PowerStateContext).PowerAction,
-    );
+    Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
+        PopSendQuerySystemPowerState(
+            tok,
+            TopDeviceObject,
+            (*PowerStateContext).SystemPowerState,
+            (*PowerStateContext).PowerAction,
+        )
+    });
     if Status < 0 {
         DbgPrint(
             b"Device '%wZ' failed IRP_MN_QUERY_POWER: 0x%08lx\n\0".as_ptr() as *const i8,
@@ -534,11 +533,14 @@ pub unsafe extern "C" fn PopSetSystemPowerStateTraverse(
         ((*PowerStateContext).SystemPowerState as u32).wrapping_sub(1),
         core::ptr::addr_of!((*DeviceNode).InstancePath),
     );
-    Status = PopSendSetSystemPowerState(
-        TopDeviceObject,
-        (*PowerStateContext).SystemPowerState,
-        (*PowerStateContext).PowerAction,
-    );
+    Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
+        PopSendSetSystemPowerState(
+            tok,
+            TopDeviceObject,
+            (*PowerStateContext).SystemPowerState,
+            (*PowerStateContext).PowerAction,
+        )
+    });
     if Status < 0 {
         DbgPrint(
             b"Device '%wZ' failed IRP_MN_SET_POWER: 0x%08lx\n\0".as_ptr() as *const i8,
@@ -603,7 +605,9 @@ pub unsafe extern "system" fn PopSetSystemPowerState(
 
     if !Fdo.is_null() {
         if PowerAction != PowerActionShutdownReset {
-            PopSendSetSystemPowerState(Fdo, PowerState, PowerAction);
+            ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
+                PopSendSetSystemPowerState(tok, Fdo, PowerState, PowerAction)
+            });
         }
 
         ObDereferenceObject(Fdo as PVOID);

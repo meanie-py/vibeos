@@ -1192,7 +1192,9 @@ pub unsafe extern "system" fn IoDeleteDevice(DeviceObject: PDEVICE_OBJECT) {
         IoUnregisterShutdownNotification(DeviceObject);
     }
 
-    crate::iotimer::delete_device_timer(DeviceObject);
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::AtMostDispatch, _>(|mut token| {
+        crate::iotimer::delete_device_timer(&mut token, DeviceObject);
+    });
 
     if ((*DeviceObject).Flags & DO_DEVICE_HAS_NAME) != 0 {
         ObMakeTemporaryObject(DeviceObject as PVOID);

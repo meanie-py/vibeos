@@ -6,7 +6,7 @@ use crate::{
     constants::{STATUS_CANCELLED, STATUS_INVALID_PARAMETER},
     inline::tier1::{IoMarkIrpPending, IoSetCancelRoutine},
     intrusive::{Detached, List},
-    token::{with_token, AtMostDispatch, CanSpin, RunToken},
+    token::{AtMostDispatch, CanSpin, RunToken},
 };
 use core::{marker::PhantomData, mem::offset_of, ptr::null_mut};
 
@@ -138,7 +138,9 @@ impl<C: CancelContext> CancelQueue<C> {
     /// IoCancelIrp transferred the cancel lock and terminal right for a
     /// request submitted to this exact queue type. Meet with()'s callback
     /// rules. Stop every remaining context access to the IRP before return.
+    /// The upper bound holds both at entry and after cancel-lock release.
     pub unsafe fn cancelled<R>(
+        token: &mut RunToken<'_, AtMostDispatch>,
         irp: ddk::PIRP,
         cleanup: impl FnOnce(*mut C) -> R,
     ) -> (Completion, Option<R>) {
@@ -147,15 +149,13 @@ impl<C: CancelContext> CancelQueue<C> {
         unsafe {
             ddk::IoReleaseCancelSpinLock((*irp).CancelIrql);
             let queue = (*slots(irp)).cast::<Self>();
-            let result = with_token::<AtMostDispatch, _>(|mut token| {
-                Self::with(queue, &mut token, |locked| {
-                    let context = (*slots(irp).add(1)).cast::<C>();
-                    if context.is_null() {
-                        return None;
-                    }
-                    locked.detach(irp, context);
-                    Some(cleanup(context))
-                })
+            let result = Self::with(queue, token, |locked| {
+                let context = (*slots(irp).add(1)).cast::<C>();
+                if context.is_null() {
+                    return None;
+                }
+                locked.detach(irp, context);
+                Some(cleanup(context))
             });
             (Completion(irp), result)
         }

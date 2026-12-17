@@ -35,7 +35,7 @@ fn public_ownership_and_view_contracts() {
         ("static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); unsafe { Q.with(&mut token, |_, _| drop(token)) };", Some("E0505")),
         ("fn high(mut t: RunToken<'_,token::Interrupt>) { static Q: intrusive::SpinList<(),u32> = intrusive::SpinList::new(0); unsafe { Q.with(&mut t, |_, _| ()) } }", Some("E0277")),
         ("fn shared<T: Sync>() {} shared::<intrusive::SpinList<(),std::rc::Rc<()>>>();", Some("E0277")),
-        ("fn local() { let q = intrusive::SpinList::<(),_>::new(0); let mut t = unsafe { token::remint_at_ffi_entry::<Passive>() }; unsafe { q.with(&mut t, |_, _| ()) } }", Some("E0597")),
+        ("fn local(mut t: RunToken<'_, Passive>) { let q = intrusive::SpinList::<(),_>::new(0); unsafe { q.with(&mut t, |_, _| ()) } }", Some("E0597")),
         ("fn twice(l: &mut intrusive::List<'_, ()>, n: intrusive::Detached<()>) { l.push_back(n); l.push_back(n); }", Some("E0382")),
         ("fn wrong(l: &mut intrusive::List<'_, u8>, n: intrusive::Detached<u16>) { l.push_back(n); }", Some("E0308")),
         ("fn escape(l: &mut intrusive::List<'_, ()>) { let mut saved = None; l.extract_if(|v| { saved = Some(v); false }, |_| ()); drop(saved); }", Some("E0521")),
@@ -87,6 +87,15 @@ fn public_ownership_and_view_contracts() {
         ("static L: native::locks::FastList<()> = native::locks::FastList::new(); let mut saved = None; unsafe { L.with(&mut token, |l| saved = Some(l)) }; drop(saved);", Some("E0521")),
         ("fn check(mut dpc: RunToken<'_,token::Dispatch>) { static L: native::locks::FastList<()> = native::locks::FastList::new(); unsafe { L.with(&mut dpc, |_| ()) }; }", Some("E0277")),
         ("fn check(mut t: RunToken<'_,token::BelowDispatch>) { static S: native::saved::SavedProperties = native::saved::SavedProperties::new(); let mut saved = None; unsafe { S.read(&mut t, 0, |_, b| saved = Some(b)) }; drop(saved); }", Some("E0521")),
+        ("let mut steps = token.into_waits(); unsafe { steps.step(|_| steps.step(|_| ())) };", Some("E0499")),
+        ("let mut steps = token.into_waits(); let mut escaped = None; unsafe { steps.step(|t| escaped = Some(t)) }; drop(escaped);", Some("E0521")),
+        ("let steps = token.into_waits(); drop(token);", Some("E0382")),
+        ("fn passive(_: RunToken<'_, Passive>) {} fn upgrade(t: RunToken<'_, token::BelowDispatch>) { unsafe { t.into_waits().step(|u| passive(u)) } }", Some("E0308")),
+        ("require_send(token.into_waits());", Some("E0277")),
+        ("fn from_dpc(t: RunToken<'_, token::Dispatch>) { t.into_waits(); }", Some("E0599")),
+        ("fn sample(mut t: RunToken<'_, token::AnyIrql>, p: *mut usize) { unsafe { t.acquire(p) }; }", Some("E0599")),
+        ("fn sample(t: RunToken<'_, token::AnyIrql>) { unsafe { t.wait_event(std::ptr::null_mut(), |_| ()) }; }", Some("E0599")),
+        ("let _ = unsafe { token::remint_at_ffi_entry::<Passive>() };", Some("E0425")),
         ("token.with_fast_mutex(word, || ());", Some("E0133")),
         ("unsafe { token.with_push_lock(word, Mode::Exclusive, || drop(token)) };", Some("E0505")),
         ("unsafe { token.with_resource(word, Mode::Shared, false, || drop(token)) };", Some("E0505")),
@@ -168,6 +177,10 @@ fn public_ownership_and_view_contracts() {
                 drop(Box::from_raw(p.cast::<u16>()));
             }}
             fn main() {{
+                ke::enter(0);
+                unsafe {{ token::with_token::<Passive, _>(client) }}
+            }}
+            fn client(mut token: RunToken<'_, Passive>) {{
                 let data = [9u16];
                 let p = kernel_safety::UnicodeParts {{ buffer: data.as_ptr(), length: 2, maximum_length: 2 }};
                 let pool = TaggedPool {{ kind: 1, tag: 1, allocate, free }};
@@ -179,7 +192,6 @@ fn public_ownership_and_view_contracts() {
                 let guard = unsafe {{ objects.acquire(object) }}.unwrap();
                 ke::enter(0);
                 let lock = kernel_safety::SpinLock::new(0u8);
-                let mut token = unsafe {{ native::token::remint_at_ffi_entry::<Passive>() }};
                 let mut cell = 0usize;
                 let word = &raw mut cell;
                 ddk::start(ddk::PUSH_SHARED, word, 0, false, true);

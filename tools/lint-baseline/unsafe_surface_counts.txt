@@ -255,7 +255,7 @@ inseng-rust 485
 installfreeldr-rust 7
 interlck 7
 intl-rust 888
-iomgr-rust 537
+iomgr-rust 539
 ipconfig-rust 268
 iphlpapi-rust 553
 itss-rust 717
@@ -399,7 +399,7 @@ nlssort-rust 8
 nmidebug-rust 6
 normaliz-rust 9
 notepad-rust 883
-npfs-rust 126
+npfs-rust 127
 nslookup-rust 113
 nt-rust 3
 ntdll-rust 329

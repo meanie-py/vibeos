@@ -15,7 +15,7 @@ use ntkrnl_sys::ex::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::inline::common::RtlInitEmptyUnicodeString;
 use ntkrnl_sys::inline::tier1::IoGetCurrentIrpStackLocation;
 use ntkrnl_sys::ob::{ObDereferenceObject, ObReferenceObject};
-use ntkrnl_sys::token::{with_token, AtMostDispatch, Dispatch};
+use ntkrnl_sys::token::{with_token, AtMostDispatch, Dispatch, RunToken};
 
 type DpcFn = unsafe extern "system" fn(PKDPC, PVOID, PVOID, PVOID);
 // NpCancelWaitQueueIrp is a DRIVER_CANCEL (NTAPI); transmute to PDRIVER_CANCEL for
@@ -71,7 +71,9 @@ unsafe fn retired_link(entry: PNP_WAIT_QUEUE_ENTRY) -> *mut PNP_WAIT_QUEUE_ENTRY
 }
 
 pub unsafe extern "system" fn NpCancelWaitQueueIrp(_DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
-    let (completion, owner) = NP_WAIT_QUEUE::cancelled(Irp, |entry| cancel_timer(entry));
+    let (completion, owner) = with_token::<AtMostDispatch, _>(|mut token| {
+        NP_WAIT_QUEUE::cancelled(&mut token, Irp, |entry| cancel_timer(entry))
+    });
     drop(owner);
     completion.complete(STATUS_CANCELLED, IO_NAMED_PIPE_INCREMENT);
 }
@@ -121,7 +123,8 @@ unsafe fn NpEqualUnicodeString(
     (EqualLength == (*String1).Length as _) as BOOLEAN
 }
 
-pub unsafe extern "system" fn NpCancelWaiter(
+pub(crate) unsafe fn NpCancelWaiter(
+    token: &mut RunToken<'_, AtMostDispatch>,
     WaitQueue: PNP_WAIT_QUEUE,
     PipePath: *mut UNICODE_STRING,
     Status: NTSTATUS,
@@ -141,52 +144,51 @@ pub unsafe extern "system" fn NpCancelWaiter(
     // The stack outlives the spin scope. No release or pool free in the
     // scan, even if several matching timers were cancelled successfully.
     let mut retired = Retired::<NP_WAIT_QUEUE_ENTRY, WaitFile>::new(retired_link);
-    with_token::<AtMostDispatch, _>(|mut token| {
-        NP_WAIT_QUEUE::with(WaitQueue, &mut token, |locked| {
-            locked.extract_if(
-                |entry, buffer| {
-                    if (*entry).AliasName.Length != 0 {
-                        return NpEqualUnicodeString(
-                            &raw const (*entry).AliasName,
-                            &raw const PipePathUpper,
-                        ) != FALSE;
-                    }
-                    // NpWaitForNamedPipe checked the buffered request length.
-                    // The flexible array has no leading path separator.
-                    let wait = buffer as PFILE_PIPE_WAIT_FOR_BUFFER;
-                    let len = (*wait).NameLength as USHORT;
-                    let name = UNICODE_STRING {
-                        Buffer: (&raw mut (*wait).Name).cast(),
-                        Length: len,
-                        MaximumLength: len,
-                    };
-                    let Some(length) = PipePathUpper.Length.checked_sub(2) else {
-                        return false;
-                    };
-                    let pipe = UNICODE_STRING {
-                        Buffer: PipePathUpper.Buffer.add(1),
-                        Length: length,
-                        MaximumLength: length,
-                    };
-                    NpEqualUnicodeString(&name, &pipe) != FALSE
-                },
-                |entry, completion| {
-                    if let Some(owner) = cancel_timer(entry) {
-                        retired.push(owner);
-                    }
-                    if let Some(right) = completion {
-                        right.defer(List, Status);
-                    }
-                },
-            );
-        });
+    NP_WAIT_QUEUE::with(WaitQueue, token, |locked| {
+        locked.extract_if(
+            |entry, buffer| {
+                if (*entry).AliasName.Length != 0 {
+                    return NpEqualUnicodeString(
+                        &raw const (*entry).AliasName,
+                        &raw const PipePathUpper,
+                    ) != FALSE;
+                }
+                // NpWaitForNamedPipe checked the buffered request length.
+                // The flexible array has no leading path separator.
+                let wait = buffer as PFILE_PIPE_WAIT_FOR_BUFFER;
+                let len = (*wait).NameLength as USHORT;
+                let name = UNICODE_STRING {
+                    Buffer: (&raw mut (*wait).Name).cast(),
+                    Length: len,
+                    MaximumLength: len,
+                };
+                let Some(length) = PipePathUpper.Length.checked_sub(2) else {
+                    return false;
+                };
+                let pipe = UNICODE_STRING {
+                    Buffer: PipePathUpper.Buffer.add(1),
+                    Length: length,
+                    MaximumLength: length,
+                };
+                NpEqualUnicodeString(&name, &pipe) != FALSE
+            },
+            |entry, completion| {
+                if let Some(owner) = cancel_timer(entry) {
+                    retired.push(owner);
+                }
+                if let Some(right) = completion {
+                    right.defer(List, Status);
+                }
+            },
+        );
     });
     ExFreePoolWithTag(Buffer as PVOID, NPFS_WAIT_BLOCK_TAG);
     drop(retired);
     STATUS_SUCCESS
 }
 
-pub unsafe extern "system" fn NpAddWaiter(
+pub(crate) unsafe fn NpAddWaiter(
+    token: &mut RunToken<'_, AtMostDispatch>,
     WaitQueue: PNP_WAIT_QUEUE,
     WaitTime: LARGE_INTEGER,
     Irp: PIRP,
@@ -250,16 +252,14 @@ pub unsafe extern "system" fn NpAddWaiter(
     let cancel = transmute::<CancelFn, PDRIVER_CANCEL>(NpCancelWaitQueueIrp);
     // Keep the owner outside the lock on refusal. On success the callback
     // owns the packet before the lock can admit cancellation or expiry.
-    let result = with_token::<AtMostDispatch, _>(|mut token| {
-        NP_WAIT_QUEUE::with(WaitQueue, &mut token, |locked| {
-            if let Err(status) = locked.enqueue(Irp, WaitEntry, cancel) {
-                return Err((status, owner));
-            }
-            owner.publish(|p| {
-                KeSetTimer(&raw mut (*p).Timer, DueTime, &raw mut (*p).Dpc);
-            });
-            Ok(())
-        })
+    let result = NP_WAIT_QUEUE::with(WaitQueue, token, |locked| {
+        if let Err(status) = locked.enqueue(Irp, WaitEntry, cancel) {
+            return Err((status, owner));
+        }
+        owner.publish(|p| {
+            KeSetTimer(&raw mut (*p).Timer, DueTime, &raw mut (*p).Dpc);
+        });
+        Ok(())
     });
     match result {
         Ok(()) => STATUS_PENDING,

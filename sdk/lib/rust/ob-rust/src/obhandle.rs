@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -260,7 +261,11 @@ unsafe extern "system" fn ObpCloseHandleCallback(
 
 unsafe extern "system" fn ObpDuplicateHandleCallback(
     process: PEPROCESS, handle_table: PHANDLE_TABLE, old_entry: PHANDLE_TABLE_ENTRY, new_entry: PHANDLE_TABLE_ENTRY,
-) -> BOOLEAN { _ObpDuplicateHandleCallback(process, handle_table, old_entry, new_entry) }
+) -> BOOLEAN {
+    with_token::<BelowDispatch, _>(|mut token| {
+        _ObpDuplicateHandleCallback(&mut token, process, handle_table, old_entry, new_entry)
+    })
+}
 
 unsafe fn _ObpEnumFindHandleProcedure(
     handle_entry: PHANDLE_TABLE_ENTRY,
@@ -1484,6 +1489,7 @@ unsafe fn _ObpCloseHandleCallback(
 }
 
 unsafe fn _ObpDuplicateHandleCallback(
+    token: &mut RunToken<'_, BelowDispatch>,
     process: PEPROCESS,
     handle_table: PHANDLE_TABLE,
     old_entry: PHANDLE_TABLE_ENTRY,
@@ -1495,7 +1501,7 @@ unsafe fn _ObpDuplicateHandleCallback(
 
     ret = ((*handle_table_entry).__bindgen_anon_1.ObAttributes & OBJ_INHERIT as ObAttrType != 0) as u8;
     // PROC_THREAD_ATTRIBUTE_HANDLE_LIST (vibeos, inherit_list.rs): only the listed entries.
-    if ret != 0 && crate::inherit_list::allows(old_entry) == Some(false) {
+    if ret != 0 && crate::inherit_list::allows(token, old_entry) == Some(false) {
         ret = 0;
     }
     if ret != 0 {
@@ -1595,16 +1601,19 @@ pub unsafe extern "system" fn ObInitProcess(
         // A staged PROC_THREAD_ATTRIBUTE_HANDLE_LIST names entries of the table it was
         // resolved in: that of the parent this creation inherits from (the creator, or the
         // PROC_THREAD_ATTRIBUTE_PARENT_PROCESS process).
-        let filtering = crate::inherit_list::begin(parent);
-        object_table = ExDupHandleTable(
-            process,
-            parent_table,
-            Some(ObpDuplicateHandleCallback),
-            OBJ_INHERIT as _,
-        );
-        if filtering {
-            crate::inherit_list::end();
-        }
+        object_table = with_token::<BelowDispatch, _>(|mut token| {
+            let filtering = crate::inherit_list::begin(&mut token, parent);
+            let table = ExDupHandleTable(
+                process,
+                parent_table,
+                Some(ObpDuplicateHandleCallback),
+                OBJ_INHERIT as _,
+            );
+            if filtering {
+                crate::inherit_list::end(&mut token);
+            }
+            table
+        });
     } else {
         parent_table = core::ptr::null_mut();
         object_table = ExCreateHandleTable(process);

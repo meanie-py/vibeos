@@ -247,7 +247,8 @@ At an unsafe entry, claim only the context the caller guarantees.
 `BelowDispatch` represents a thread at PASSIVE_LEVEL or APC_LEVEL.
 `AtMostDispatch` also covers a DPC and permits only the spin pair of
 these six methods. An interrupt token cannot acquire either kind of spin
-lock. These bounds are compile-time restrictions. Both token constructors check the IRQL against the claimed class in
+lock. These bounds are compile-time restrictions. Token creation and
+renewal check the IRQL against the claimed class in
 debug builds. Release builds rely on the caller. A numeric level alone
 cannot establish thread context or APC delivery. The caller must supply the correct class, a live
 initialized lock with suitable residency, the same protocol used by
@@ -255,6 +256,42 @@ other holders, legal lock order, and a body whose calls and destructors
 are legal while held. In particular, never mix queued and ordinary spin
 operations on one lock. Raw access to foreign data still needs independent
 lifetime and aliasing guarantees.
+
+### Where execution tokens come from
+
+The only public entry constructor, `with_token`, lends the caller a
+`RunToken` with a lifetime chosen inside the constructor. An exported NT
+routine or registered native callback establishes the context once.
+For instance, the NPFS dispatch table, timer and cancellation callbacks
+each start a region. A helper such as `NpCancelWaiter` takes an exclusive
+borrow of the dispatch token. A worker scheduled to run later gets its
+own token from the worker trampoline. The two CPU accounting queries use
+`AnyIrql`, which grants neither spin-lock nor wait permission.
+
+`scan_token_entries` in `tools/vibeos-lint/src/rules/token_entries.rs`
+checks the source file, top-level function, ABI, export where applicable
+and explicit level. Review a new row against the actual call contract or
+callback registration. The rule rejects repeated assertions, calls inside
+loops and closures, and attempts to pass the constructor around. Three
+host model and misuse files exercise synthetic entry contexts. The rule
+reads syntax before macro expansion and name resolution. It cannot prove
+the runtime IRQL or rule out reentry through another ABI boundary.
+
+A blocking operation consumes the token. Continue with the new token
+from `wait_for` when possible. In a loop, `into_waits` consumes the original
+token and each `WaitSequence::step` requires exclusive access, lending a
+fresh lifetime at the **same** waitable level. A step requires the original
+thread and a restored IRQL class. The passive interrupt worker uses this
+for event and mutant waits. MM uses it for successive page reads, keeping
+the exact APC-level debug check inside the broader `BelowDispatch` class.
+Compile-fail clients cover overlap, escape, reuse, level escalation and
+thread transfer. The dispatcher model performs two successive operations
+and the protected-data proof checks a write and read in separate steps.
+
+This migration adds two unsafe helper signatures in the I/O manager
+(driver loading and the passive worker) and one in NPFS (named pipe
+creation). Their parameters carry the entry token. Count these as unsafe
+surface even though the helpers no longer select their own level.
 
 ### Private fast mutex data
 

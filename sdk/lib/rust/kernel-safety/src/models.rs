@@ -547,10 +547,16 @@ fn reject_incorrect_thread_level() {
 #[cfg(all(test, debug_assertions, not(kani)))]
 #[test]
 #[should_panic(expected = "incorrect RunToken IRQL")]
-fn reject_incorrect_ffi_level() {
-    ke::set_level(1);
-    // Exercise the raw FFI path with a deliberately wrong exact level.
-    let _ = unsafe { token::remint_at_ffi_entry::<token::Passive>() };
+fn reject_changed_wait_level() {
+    ke::set_level(0);
+    // Simulate a callback that failed to restore its entry IRQL.
+    unsafe {
+        token::with_token::<token::Passive, _>(|t| {
+            let mut steps = t.into_waits();
+            steps.step(|_| ke::set_level(1));
+            steps.step(|_| ());
+        });
+    }
 }
 
 static PACKETS: AtomicUsize = AtomicUsize::new(0);
@@ -732,7 +738,9 @@ fn cpu_case(level: u8, enabled: bool, idle: u32, kernel: u32, user: u32, number:
     inline::ke::start(&raw mut cpu, enabled);
     // SAFETY: the local mock PRCB and idle thread are exclusively held
     // here. The model enforces mask, lookup and restoration in order.
-    let sample = unsafe { native::cpu::current_times() };
+    let sample = unsafe {
+        token::with_token::<token::AnyIrql, _>(|t| native::cpu::current_times(t))
+    };
     inline::ke::check(enabled);
     #[cfg(not(kani))]
     {
@@ -806,20 +814,23 @@ fn dispatcher_scopes() {
     // SAFETY: these model objects are stable for the synchronous waits.
     unsafe {
         with_token::<Passive, _>(|token| {
-            token.with_permit(word, |token| {
-                token.with_mutant(word, |_, how| {
-                    assert!(how == Acquisition::Normal);
-                    assert!(ddk::RETURNS.load(Ordering::Relaxed) == 0);
+            let mut steps = token.into_waits();
+            steps.step(|token| {
+                token.with_permit(word, |token| {
+                    token.with_mutant(word, |_, how| {
+                        assert!(how == Acquisition::Normal);
+                        assert!(ddk::RETURNS.load(Ordering::Relaxed) == 0);
+                    });
+                    assert!(ddk::RETURNS.load(Ordering::Relaxed) == 1);
                 });
-                assert!(ddk::RETURNS.load(Ordering::Relaxed) == 1);
             });
-        });
-        assert!(ddk::RETURNS.load(Ordering::Relaxed) == 3);
-        ddk::ABANDONED.store(true, Ordering::Relaxed);
-        with_token::<Passive, _>(|token| {
-            token.with_mutant(word, |_, how| {
-                assert!(how == Acquisition::Abandoned);
-            })
+            assert!(ddk::RETURNS.load(Ordering::Relaxed) == 3);
+            ddk::ABANDONED.store(true, Ordering::Relaxed);
+            steps.step(|token| {
+                token.with_mutant(word, |_, how| {
+                    assert!(how == Acquisition::Abandoned);
+                })
+            });
         });
         assert!(ddk::RETURNS.load(Ordering::Relaxed) == 4);
         let data = AtomicUsize::new(0);
@@ -1314,7 +1325,7 @@ fn leaf_dispatch() {
 #[test]
 fn cancel_queue_ownership() {
     use native::irp::{CancelContext, CancelQueue, Completion, LockedQueue};
-    use token::{with_token, Passive};
+    use token::{with_token, AtMostDispatch};
     struct Timer(ddk::PIRP);
     // SAFETY: the queue has exclusive access to the sole attachment slot.
     unsafe impl CancelContext for Timer {
@@ -1353,7 +1364,7 @@ fn cancel_queue_ownership() {
             Queue::initialize(queue);
             let irp = ddk::Packet::initialize(&raw mut packet);
             (*irp).Cancel = u8::from(case == 0);
-            with_token::<Passive, _>(|mut token| {
+            with_token::<AtMostDispatch, _>(|mut token| {
                 let submitted =
                     Queue::with(queue, &mut token, |q| q.enqueue(irp, context, Some(|| {})));
                 if case == 0 {
@@ -1378,7 +1389,7 @@ fn cancel_queue_ownership() {
                 };
                 let right = if cancel {
                     assert!(result.is_none());
-                    let (right, cleanup) = Queue::cancelled(irp, |p| p);
+                    let (right, cleanup) = Queue::cancelled(&mut token, irp, |p| p);
                     assert_eq!(cleanup, (case == 1).then_some(context));
                     right
                 } else {
@@ -1702,17 +1713,22 @@ fn protected_data_case(value: u32, level: u8, remove_first: bool) {
     // one modeled execution token at a legal waitable level.
     unsafe {
         ddk::start_private(ddk::PUSH_EXCLUSIVE, level, ptr::null_mut());
-        token::with_token::<token::BelowDispatch, _>(|mut t| {
-            STATE.write(&mut t, |data| {
-                ddk::inside();
-                *data = value;
+        token::with_token::<token::BelowDispatch, _>(|t| {
+            let mut steps = t.into_waits();
+            steps.step(|mut t| {
+                STATE.write(&mut t, |data| {
+                    ddk::inside();
+                    *data = value;
+                });
             });
             let word = ddk::address();
             ddk::finish();
             ddk::start_private(ddk::PUSH_SHARED, level, word);
-            let observed = STATE.read(&mut t, |data| {
-                ddk::inside();
-                *data
+            let observed = steps.step(|mut t| {
+                STATE.read(&mut t, |data| {
+                    ddk::inside();
+                    *data
+                })
             });
             assert!(observed == value);
             ddk::finish();
@@ -1808,28 +1824,31 @@ fn property_ownership_and_replacement() {
 
     ke::set_level(0);
     // SAFETY: serialized model at passive level throughout.
-    let token = unsafe { token::remint_at_ffi_entry::<token::BelowDispatch>() };
-    let mut store = Probe {
-        token,
-        word: ptr::null_mut(),
-    };
-    let mut data = [7u8, 8, 9];
-    assert_eq!(store.read(1), None);
-    assert_eq!(store.replace(1, Some((3, &data))), Some(false));
-    data[0] = 12;
-    assert_eq!(store.replace(2, Some((4, &[]))), Some(false));
-    assert_eq!(store.read(1), Some((3, std::vec![7, 8, 9])));
-    assert_eq!(store.read(2), Some((4, std::vec![])));
-    assert_eq!(store.replace(1, Some((5, &data[..1]))), Some(true));
-    assert_eq!(store.read(1), Some((5, std::vec![12])));
-    assert_eq!(store.read(2), Some((4, std::vec![])));
-    assert_eq!(store.replace(2, None), Some(true));
-    assert_eq!(store.replace(2, None), Some(false));
-    assert_eq!(live_saved(), 1);
+    unsafe { token::with_token::<token::BelowDispatch, _>(exercise) }
 
-    FAIL_SAVED.store(true, Ordering::Relaxed);
-    assert_eq!(store.replace(1, Some((6, &data))), None);
-    assert_eq!(store.read(1), Some((5, std::vec![12])));
-    assert_eq!(store.replace(1, None), Some(true));
-    assert_eq!(live_saved(), 0);
+    fn exercise(token: token::RunToken<'_, token::BelowDispatch>) {
+        let mut store = Probe {
+            token,
+            word: ptr::null_mut(),
+        };
+        let mut data = [7u8, 8, 9];
+        assert_eq!(store.read(1), None);
+        assert_eq!(store.replace(1, Some((3, &data))), Some(false));
+        data[0] = 12;
+        assert_eq!(store.replace(2, Some((4, &[]))), Some(false));
+        assert_eq!(store.read(1), Some((3, std::vec![7, 8, 9])));
+        assert_eq!(store.read(2), Some((4, std::vec![])));
+        assert_eq!(store.replace(1, Some((5, &data[..1]))), Some(true));
+        assert_eq!(store.read(1), Some((5, std::vec![12])));
+        assert_eq!(store.read(2), Some((4, std::vec![])));
+        assert_eq!(store.replace(2, None), Some(true));
+        assert_eq!(store.replace(2, None), Some(false));
+        assert_eq!(live_saved(), 1);
+
+        FAIL_SAVED.store(true, Ordering::Relaxed);
+        assert_eq!(store.replace(1, Some((6, &data))), None);
+        assert_eq!(store.read(1), Some((5, std::vec![12])));
+        assert_eq!(store.replace(1, None), Some(true));
+        assert_eq!(live_saved(), 0);
+    }
 }

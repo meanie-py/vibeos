@@ -28,7 +28,7 @@ use ntkrnl_sys::ddk::{
 use ntkrnl_sys::ex::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::ke::KeGetCurrentIrql;
 use ntkrnl_sys::mm::NonPagedPool;
-use ntkrnl_sys::token::{with_token, Apc, Passive, RunToken, Waitable};
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 
 use ntkrnl_sys::ddk::ObReferenceObjectByHandle;
 use ntkrnl_sys::macros::PsProcessType;
@@ -67,27 +67,13 @@ static TABLE: SpinLock<Slots> = SpinLock::new([const { None }; INHERIT_LIST_SLOT
 /// The callback may only inspect resident data and move slots. In
 /// particular, release the process reference after the guard drops.
 #[inline]
-unsafe fn with_slots<R>(body: impl FnOnce(&mut Slots) -> R) -> R {
-    #[inline]
-    unsafe fn locked<L: Waitable, R>(
-        mut token: RunToken<'_, L>,
-        body: impl FnOnce(&mut Slots) -> R,
-    ) -> R {
-        // SAFETY: the static lock and its payload are resident. Every
-        // operation uses the same Ke spin lock via the native token guard.
-        TABLE.with(&mut token, RunToken::acquire, body)
-    }
-
-    // Mint only for this synchronous region, at the actual entry level.
-    // The <= APC precondition belongs to the unsafe caller. Never hand
-    // a waitable token to a DISPATCH_LEVEL caller, even in release builds.
-    let level = KeGetCurrentIrql();
-    if level == PASSIVE_LEVEL {
-        with_token::<Passive, _>(|token| locked(token, body))
-    } else {
-        assert!(level == APC_LEVEL);
-        with_token::<Apc, _>(|token| locked(token, body))
-    }
+unsafe fn with_slots<R>(
+    token: &mut RunToken<'_, BelowDispatch>,
+    body: impl FnOnce(&mut Slots) -> R,
+) -> R {
+    // Retain the release-build check at the lock, including callback entry.
+    assert!(KeGetCurrentIrql() <= APC_LEVEL);
+    TABLE.with(token, RunToken::acquire, body)
 }
 
 /// Resolve `handles` in `process`'s table into `entries`, refusing what CreateProcess refuses:
@@ -139,7 +125,16 @@ pub unsafe extern "system" fn ObVibeStageInheritList(
     length: ULONG,
     mode: KPROCESSOR_MODE,
 ) -> NTSTATUS {
-    end();
+    with_token::<BelowDispatch, _>(|mut token| stage(&mut token, buffer, length, mode))
+}
+
+unsafe fn stage(
+    token: &mut RunToken<'_, BelowDispatch>,
+    buffer: *const HANDLE,
+    length: ULONG,
+    mode: KPROCESSOR_MODE,
+) -> NTSTATUS {
+    end(token);
     let length = length as usize;
     if length == 0 {
         return STATUS_SUCCESS;
@@ -195,7 +190,7 @@ pub unsafe extern "system" fn ObVibeStageInheritList(
     }
 
     let thread = PsGetCurrentThread();
-    let status = with_slots(|table| {
+    let status = with_slots(token, |table| {
         let Some(free) = table.iter_mut().find(|s| s.is_none()) else {
             return STATUS_INSUFFICIENT_RESOURCES;
         };
@@ -217,9 +212,9 @@ pub unsafe extern "system" fn ObVibeStageInheritList(
 
 /// ObInitProcess, before inheriting from `parent`: start filtering if this thread staged a
 /// list resolved in `parent`'s table. Returns whether it did.
-pub(crate) unsafe fn begin(parent: PEPROCESS) -> bool {
+pub(crate) unsafe fn begin(token: &mut RunToken<'_, BelowDispatch>, parent: PEPROCESS) -> bool {
     let thread = PsGetCurrentThread();
-    with_slots(|table| {
+    with_slots(token, |table| {
         let Some(slot) = table
             .iter_mut()
             .flatten()
@@ -235,9 +230,9 @@ pub(crate) unsafe fn begin(parent: PEPROCESS) -> bool {
 /// Discard the current thread's list before restaging or after duplication.
 /// Only fully initialized slots are published. Take ownership under the
 /// lock, then release both resources after restoring the entry IRQL.
-pub(crate) unsafe fn end() {
+pub(crate) unsafe fn end(token: &mut RunToken<'_, BelowDispatch>) {
     let thread = PsGetCurrentThread();
-    let old = with_slots(|table| {
+    let old = with_slots(token, |table| {
         table
             .iter_mut()
             .find(|s| s.as_ref().is_some_and(|slot| slot.thread == thread))
@@ -251,9 +246,9 @@ pub(crate) unsafe fn end() {
 
 /// ObpDuplicateHandleCallback: `None` when no list is filtering this thread's inheritance,
 /// otherwise whether the parent's `entry` is on the list.
-pub(crate) unsafe fn allows(entry: PHANDLE_TABLE_ENTRY) -> Option<bool> {
+pub(crate) unsafe fn allows(token: &mut RunToken<'_, BelowDispatch>, entry: PHANDLE_TABLE_ENTRY) -> Option<bool> {
     let thread = PsGetCurrentThread();
-    with_slots(|table| {
+    with_slots(token, |table| {
         let slot = table
             .iter()
             .flatten()

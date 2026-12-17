@@ -1,4 +1,4 @@
-use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
+use ntkrnl_sys::{locks::Mode, token::{with_token, AnyIrql, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 // Cross-crate ke/mm/ARM3 globals+recorders as link symbols (all #[no_mangle]
 // in ntoskrnl-rust). crate-split Phase 1b.
@@ -977,7 +977,7 @@ unsafe fn ExpCopyLookasideInformation(
 #[no_mangle]
 pub unsafe extern "system" fn ExGetCurrentProcessorCpuUsage(CpuUsage: *mut ULONG) {
     let CpuUsage = opaque_ptr(CpuUsage);
-    let sample = ntkrnl_sys::cpu::current_times();
+    let sample = with_token::<AnyIrql, _>(|token| ntkrnl_sys::cpu::current_times(token));
     core::ptr::write_volatile(CpuUsage, sample.usage());
 }
 
@@ -991,7 +991,7 @@ pub unsafe extern "system" fn ExGetCurrentProcessorCounts(
     let KernelAndUserTime = opaque_ptr(KernelAndUserTime);
     let ProcessorNumber = opaque_ptr(ProcessorNumber);
     // Write through caller pointers only after restoring interrupt state.
-    let sample = ntkrnl_sys::cpu::current_times();
+    let sample = with_token::<AnyIrql, _>(|token| ntkrnl_sys::cpu::current_times(token));
     core::ptr::write_volatile(IdleTime, sample.idle);
     core::ptr::write_volatile(KernelAndUserTime, sample.total);
     core::ptr::write_volatile(ProcessorNumber, sample.number);

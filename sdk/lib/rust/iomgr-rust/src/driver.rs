@@ -10,7 +10,7 @@ use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
 use kernel_safety::{NameError, ObRef, ObjectReferences, TaggedPool, TerminatedUnicode, UnicodeParts};
-use ntkrnl_sys::token::{with_token, Passive};
+use ntkrnl_sys::token::{with_token, Passive, RunToken};
 use ntkrnl_sys::probe::{probe_user_buffer, safe_copy_from_user};
 
 use ntkrnl_sys::ddk::{
@@ -1275,7 +1275,8 @@ pub unsafe fn IopInitializeSystemDrivers() {
 }
 }
 
-unsafe extern "system" fn IopUnloadDriver(
+unsafe fn IopUnloadDriver(
+    token: RunToken<'_, Passive>,
     DriverServiceName: PUNICODE_STRING,
     UnloadPnpDrivers: BOOLEAN,
 ) -> NTSTATUS {
@@ -1368,7 +1369,7 @@ unsafe extern "system" fn IopUnloadDriver(
         }
 
         (*DriverObject).Flags |= DRVO_UNLOAD_INVOKED;
-        let status = DriverJob::Unload(&driver).run();
+        let status = DriverJob::Unload(&driver).run(token);
         ObMakeTemporaryObject(DriverObject as PVOID);
         // Release the driver's lifetime reference. The lookup count is
         // independent and is returned by ObRef on every exit.
@@ -2049,6 +2050,14 @@ unsafe fn iop_initialize_driver_module_tail(
 
 #[no_mangle]
 pub unsafe extern "C" fn IopLoadDriver(ServiceHandle: HANDLE, DriverObject: *mut PDRIVER_OBJECT) -> NTSTATUS {
+    with_token::<Passive, _>(|token| load_driver(token, ServiceHandle, DriverObject))
+}
+
+unsafe fn load_driver(
+    mut token: RunToken<'_, Passive>,
+    ServiceHandle: HANDLE,
+    DriverObject: *mut PDRIVER_OBJECT,
+) -> NTSTATUS {
     let ServiceHandle = opaque_ptr(ServiceHandle);
     let DriverObject = opaque_ptr(DriverObject);
     let image = match with_driver_text(ServiceHandle, &IMAGE_PATH_STR, true, |path| {
@@ -2064,44 +2073,42 @@ pub unsafe extern "C" fn IopLoadDriver(ServiceHandle: HANDLE, DriverObject: *mut
     };
 
     // Image loading and driver initialization run synchronously at PASSIVE_LEVEL.
-    with_token::<Passive, _>(|mut token| {
-        token
-            .with_resource(
-                &raw mut IopDriverLoadResource,
-                ntkrnl_sys::locks::Mode::Exclusive,
-                true,
-                || {
-                    let mut module: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
-                    let mut base = core::ptr::null_mut();
-                    let status = MmLoadSystemImage(
-                        &mut descriptor(image.parts()),
-                        core::ptr::null_mut(),
-                        core::ptr::null_mut(),
-                        0,
-                        (&raw mut module).cast(),
-                        &mut base,
-                    );
-                    drop(image);
-                    if status < 0 {
-                        return status;
-                    }
+    token
+        .with_resource(
+            &raw mut IopDriverLoadResource,
+            ntkrnl_sys::locks::Mode::Exclusive,
+            true,
+            || {
+                let mut module: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
+                let mut base = core::ptr::null_mut();
+                let status = MmLoadSystemImage(
+                    &mut descriptor(image.parts()),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    0,
+                    (&raw mut module).cast(),
+                    &mut base,
+                );
+                drop(image);
+                if status < 0 {
+                    return status;
+                }
 
-                    // Display remains best effort. The query owns the text during formatting.
-                    let _ = with_service_name(ServiceHandle, |text| {
-                        let length = core::mem::size_of_val(text) as u16;
-                        IopDisplayLoadingMessage(&descriptor(UnicodeParts {
-                            buffer: text.as_ptr(),
-                            length,
-                            maximum_length: length,
-                        }));
-                        Ok(())
-                    });
-                    let mut entry_status = STATUS_SUCCESS;
-                    IopInitializeDriverModule(module, ServiceHandle, DriverObject, &mut entry_status)
-                },
-            )
-            .unwrap_or(STATUS_UNSUCCESSFUL)
-    })
+                // Display remains best effort. The query owns the text during formatting.
+                let _ = with_service_name(ServiceHandle, |text| {
+                    let length = core::mem::size_of_val(text) as u16;
+                    IopDisplayLoadingMessage(&descriptor(UnicodeParts {
+                        buffer: text.as_ptr(),
+                        length,
+                        maximum_length: length,
+                    }));
+                    Ok(())
+                });
+                let mut entry_status = STATUS_SUCCESS;
+                IopInitializeDriverModule(module, ServiceHandle, DriverObject, &mut entry_status)
+            },
+        )
+        .unwrap_or(STATUS_UNSUCCESSFUL)
 }
 
 // Both service key users are synchronous. No handle escapes to the job issuer.
@@ -2135,7 +2142,7 @@ enum DriverJob<'a> {
 unsafe impl Send for DriverJob<'_> {}
 
 impl DriverJob<'_> {
-    unsafe fn execute(self) -> NTSTATUS {
+    unsafe fn execute(self, token: RunToken<'_, Passive>) -> NTSTATUS {
         match self {
             Self::Unload(driver) => {
                 let object = driver.as_ptr();
@@ -2147,18 +2154,18 @@ impl DriverJob<'_> {
             }
             Self::Load(path) => with_service_key(path, |key| {
                 let mut driver = core::ptr::null_mut();
-                IopLoadDriver(key, &mut driver)
+                load_driver(token, key, &mut driver)
             }),
         }
     }
 
     // Both entry points are synchronous PASSIVE_LEVEL calls. The delayed
     // queue snapshots its arguments, accepts once and cannot be cancelled.
-    unsafe fn run(self) -> NTSTATUS {
+    unsafe fn run(self, token: RunToken<'_, Passive>) -> NTSTATUS {
         if PsGetCurrentProcess() as PVOID == PsInitialSystemProcess {
-            self.execute()
+            self.execute(token)
         } else {
-            with_token::<Passive, _>(|token| token.join_delayed(move |_| self.execute()))
+            token.join_delayed(move |worker| self.execute(worker))
         }
     }
 }
@@ -2171,7 +2178,7 @@ pub unsafe extern "system" fn NtLoadDriver(DriverServiceName: PUNICODE_STRING) -
         return STATUS_PRIVILEGE_NOT_HELD;
     }
     match probe_and_capture_unicode_string(DriverServiceName, mode) {
-        Ok(name) => DriverJob::Load(&name).run(),
+        Ok(name) => with_token::<Passive, _>(|token| DriverJob::Load(&name).run(token)),
         Err(status) => status,
     }
 }
@@ -2179,7 +2186,7 @@ pub unsafe extern "system" fn NtLoadDriver(DriverServiceName: PUNICODE_STRING) -
 #[no_mangle]
 pub unsafe extern "system" fn NtUnloadDriver(DriverServiceName: PUNICODE_STRING) -> NTSTATUS {
     let DriverServiceName = opaque_ptr(DriverServiceName);
-    IopUnloadDriver(DriverServiceName, 0u8)
+    with_token::<Passive, _>(|token| IopUnloadDriver(token, DriverServiceName, 0u8))
 }
 
 // ============================================================================

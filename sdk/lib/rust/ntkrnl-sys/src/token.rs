@@ -1,6 +1,6 @@
 //! RunToken — the right-to-run capability (execution-context ownership, Layer 1).
 //!
-//! `docs/engineering/execution-context-ownership-model.md`. A kernel context
+//! `docs/engineering/archive/execution-context-ownership-model.md`. A kernel context
 //! switch is an `.await` point: everything valid only "while this frame is
 //! executing on this CPU" — a raised-IRQL token, a held spinlock, a per-CPU
 //! pointer — is the kernel's `!Send` and must not survive a voluntary wait.
@@ -19,12 +19,11 @@
 //!   moved into the (by-value, CPS) wait: "sleep with a spinlock held" is a
 //!   borrow-check error.
 //!
-//! The CPS wait API itself (`wait_for`) lives in `ntoskrnl-rust::ke::wait`
-//! next to `KeWaitForSingleObject` (it needs the kernel's own types); this
-//! module owns only the capability. While the C remnant exists, linearity is
-//! **per-region**: exported `extern "system"` functions re-mint at entry
-//! (`with_token` / `remint_at_ffi_entry`), so N live tokens per thread is the
-//! steady state and cswitchdep remains the runtime witness across the seams.
+//! `with_token` starts one region at a reviewed ABI entry. `wait_for`
+//! consumes a token and supplies a new brand to its continuation.
+//! `WaitSequence` supports repeated operations at the same level.
+//! Linearity is local to a region. Nested ABI entries can have their own
+//! token and cswitchdep remains the runtime witness across the seams.
 
 use core::marker::PhantomData;
 
@@ -48,6 +47,8 @@ impl<'brand> InvariantLifetime<'brand> {
 pub trait Level: sealed::Sealed {
     fn allows(irql: KIRQL) -> bool;
 }
+/// An entry callable at any IRQL. Grants neither spin nor wait rights.
+pub struct AnyIrql;
 /// A legacy thread entry guarantees IRQL <= APC_LEVEL, but the exact
 /// level is unknown. It cannot stand in for a Passive token.
 pub struct BelowDispatch;
@@ -65,6 +66,9 @@ pub struct Dispatch;
 /// ISR/DPC context — no wait API exists for this state, by construction.
 pub struct Interrupt;
 
+impl Level for AnyIrql {
+    fn allows(_: KIRQL) -> bool { true }
+}
 impl Level for BelowDispatch {
     fn allows(irql: KIRQL) -> bool { irql <= crate::base::APC_LEVEL }
 }
@@ -100,6 +104,7 @@ impl Waitable for Apc {}
 
 mod sealed {
     pub trait Sealed {}
+    impl Sealed for super::AnyIrql {}
     impl Sealed for super::BelowDispatch {}
     impl Sealed for super::AtMostDispatch {}
     impl Sealed for super::Passive {}
@@ -118,9 +123,8 @@ pub struct RunToken<'brand, L: Level = Passive> {
 }
 
 impl<'b, L: Level> RunToken<'b, L> {
-    /// Internal constructor — every public minting path goes through
-    /// `with_token` (callee-bound brand) or `remint_at_ffi_entry` (unsafe FFI
-    /// escape hatch with a documented contract).
+    /// Private constructor for ABI entry and renewal on the same thread.
+    /// Every caller must supply the brand through a higher-ranked callback.
     #[inline(always)]
     unsafe fn conjure() -> Self {
         // Both entry paths run in kernel context. A numeric check alone
@@ -199,6 +203,28 @@ impl Drop for TokenSpinLockGuard<'_> {
     fn drop(&mut self) {}
 }
 
+/// A worker or paging loop can wait more than once. Consume its original
+/// token and lend one fresh, nonescaping brand per operation. The sequence
+/// itself has no lock, CPU-local or wait methods and cannot cross threads.
+pub struct WaitSequence<'b, L: Waitable>(RunToken<'b, L>);
+
+impl<'b, L: Waitable> RunToken<'b, L> {
+    pub fn into_waits(self) -> WaitSequence<'b, L> {
+        WaitSequence(self)
+    }
+}
+
+impl<L: Waitable> WaitSequence<'_, L> {
+    /// # Safety
+    /// Still running on the original thread in the entry IRQL class.
+    /// Each operation must restore that class before the next step.
+    pub unsafe fn step<R>(&mut self, body: impl for<'a> FnOnce(RunToken<'a, L>) -> R) -> R {
+        // SAFETY: the only constructor consumes a waitable token. Exclusive
+        // access prevents overlapping steps, even during a continuation.
+        body(unsafe { RunToken::conjure() })
+    }
+}
+
 /// CPS wait — the RunToken-consuming form of `KeWaitForSingleObject`
 /// (Layer 1, `execution-context-ownership-model.md`). Lives HERE (not in
 /// ntoskrnl-rust) so every extracted kernel crate (po-rust, ex-rust, …) can
@@ -234,7 +260,7 @@ pub unsafe fn wait_for<L: Waitable, R>(
     // SAFETY: back in the same thread context at the same typestate level
     // (KeWaitForSingleObject restores the entry IRQL); the fresh brand is
     // callee-bound via the for<'new> closure bound.
-    with_token::<L, R>(|fresh| k(fresh, status))
+    k(RunToken::conjure(), status)
 }
 
 /// Run `f` with a freshly-minted, callee-bound-brand token. The higher-ranked
@@ -242,29 +268,16 @@ pub unsafe fn wait_for<L: Waitable, R>(
 /// unified with any other token's brand — this is the sound generativity shape
 /// (a plain `fn() -> RunToken<'new>` would let the caller pick `'new`).
 ///
-/// This is the sanctioned FFI-entry idiom: an exported `extern "system"`
-/// function called from C mints its region's token here, once, at the top.
+/// Use once at a reviewed ABI entry or native callback. Helpers take
+/// the existing token by value or by exclusive borrow.
 ///
 /// # Safety
 /// The context must satisfy the IRQL class `L` claims. Waitable levels
 /// require genuine thread context. A DPC may use `AtMostDispatch`, and
-/// higher interrupts require `Interrupt`. Every call site is greppable; the
-/// planned `irqlck` pass verifies mint sites are true entry points.
+/// higher interrupts require `Interrupt` or `AnyIrql`. The source rule
+/// `scan_token_entries` restricts the constructor to reviewed ABI entries
+/// and checks the level at each site. Pass the token down to helpers.
 #[inline]
 pub unsafe fn with_token<L: Level, R>(f: impl for<'new> FnOnce(RunToken<'new, L>) -> R) -> R {
     f(RunToken::conjure())
-}
-
-/// Raw FFI escape hatch: mint a token with a caller-chosen brand. Prefer
-/// [`with_token`] — with this form the caller can unify two tokens' brands,
-/// which weakens the stale-per-CPU-reference guarantee (never soundness of
-/// memory, but of the discipline). Exists for signatures where CPS cannot be
-/// threaded (deep C callback chains).
-///
-/// # Safety
-/// As [`with_token`], plus: the caller must not use the chosen `'brand` to
-/// outlive values across a wait.
-#[inline(always)]
-pub unsafe fn remint_at_ffi_entry<'b, L: Level>() -> RunToken<'b, L> {
-    RunToken::conjure()
 }
