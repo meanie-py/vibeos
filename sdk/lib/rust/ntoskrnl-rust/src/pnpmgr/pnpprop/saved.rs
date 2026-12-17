@@ -66,7 +66,7 @@ impl Value {
     }
 }
 
-pub(super) fn value_layout(len: u32) -> Option<Layout> {
+fn value_layout(len: u32) -> Option<Layout> {
     let header = Layout::new::<Header>();
     Layout::from_size_align(header.size().checked_add(len as usize)?, header.align()).ok()
 }
@@ -77,10 +77,9 @@ impl Drop for Value {
         // constant stack space, with no recursive driver-sized drops.
         loop {
             let next = self.header_mut().next.take();
-            let layout = value_layout(self.header().len).unwrap();
             // SAFETY: no outstanding readers or linked owners. The only
             // nontrivial field has been moved out before freeing.
-            unsafe { free_saved(self.0.as_ptr().cast(), layout) };
+            unsafe { free_saved(self.0.as_ptr().cast()) };
             let Some(next) = next else { break };
             self.0 = core::mem::ManuallyDrop::new(next).0;
         }
@@ -115,7 +114,8 @@ impl SavedProperties {
             self.0.write(token, |first| {
                 let mut slot = first;
                 while slot.as_ref().is_some_and(|v| v.header().device != device) {
-                    slot = &mut slot.as_mut().unwrap().header_mut().next;
+                    let Some(v) = slot else { break };
+                    slot = &mut v.header_mut().next;
                 }
                 let mut old = slot.take();
                 let tail = old.as_mut().and_then(|v| v.header_mut().next.take());

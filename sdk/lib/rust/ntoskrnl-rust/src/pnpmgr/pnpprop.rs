@@ -592,7 +592,7 @@ unsafe fn allocate_saved(layout: core::alloc::Layout) -> *mut u8 {
     ExAllocatePoolWithTag(PagedPool, layout.size() as SIZE_T, TAG_PNP_PROPERTY).cast()
 }
 
-unsafe fn free_saved(value: *mut u8, _: core::alloc::Layout) {
+unsafe fn free_saved(value: *mut u8) {
     ExFreePoolWithTag(value.cast(), TAG_PNP_PROPERTY);
 }
 

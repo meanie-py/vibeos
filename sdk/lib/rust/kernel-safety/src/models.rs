@@ -1763,7 +1763,7 @@ fn protected_data() {
 
 #[test]
 fn property_ownership_and_replacement() {
-    use native::{saved::SavedProperties, FAIL_SAVED, LIVE_SAVED};
+    use native::{live_saved, saved::SavedProperties, FAIL_SAVED};
     let _model = LOCK_MODEL.lock().unwrap();
     static STORE: SavedProperties = SavedProperties::new();
 
@@ -1825,11 +1825,11 @@ fn property_ownership_and_replacement() {
     assert_eq!(store.read(2), Some((4, std::vec![])));
     assert_eq!(store.replace(2, None), Some(true));
     assert_eq!(store.replace(2, None), Some(false));
-    assert_eq!(LIVE_SAVED.load(Ordering::Relaxed), 1);
+    assert_eq!(live_saved(), 1);
 
     FAIL_SAVED.store(true, Ordering::Relaxed);
     assert_eq!(store.replace(1, Some((6, &data))), None);
     assert_eq!(store.read(1), Some((5, std::vec![12])));
     assert_eq!(store.replace(1, None), Some(true));
-    assert_eq!(LIVE_SAVED.load(Ordering::Relaxed), 0);
+    assert_eq!(live_saved(), 0);
 }
