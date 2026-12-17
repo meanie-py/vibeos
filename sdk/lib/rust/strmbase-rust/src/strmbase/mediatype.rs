@@ -10,7 +10,7 @@ pub struct C2RustUnnamed_42 {
     pub name: *const ::core::ffi::c_char,
 }
 
-static mut strmbase_guids: [C2RustUnnamed_42; 472] = unsafe {
+static mut strmbase_guids: [C2RustUnnamed_42; 472] =
     [
         C2RustUnnamed_42 {
             guid: &raw const GUID_NULL,
@@ -1916,8 +1916,7 @@ static mut strmbase_guids: [C2RustUnnamed_42; 472] = unsafe {
             guid: &raw const AM_KSCATEGORY_VBICODEC_MI,
             name: b"AM_KSCATEGORY_VBICODEC_MI\0" as *const u8 as *const ::core::ffi::c_char,
         },
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz) is a debug-channel macro with no Rust declaration to emit here.
 // The anonymous `static const struct { const GUID *guid; const char *name; }` table is incomplete in the

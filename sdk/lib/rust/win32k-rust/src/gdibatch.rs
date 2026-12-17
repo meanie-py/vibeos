@@ -5,6 +5,7 @@
 use win32k_sys::win32k::*;
 use ntkrnl_sys::inline::ke::NtCurrentTeb;
 use ntkrnl_sys::base::STATUS_SUCCESS;
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 
 // ── Local constants not present in win32k_sys bindgen ─────────────────────
 
@@ -29,11 +30,7 @@ fn WIN32_ROP4_USES_SOURCE(rop: DWORD) -> bool {
     ((rop & 0xCCCC0000) >> 2) != (rop & 0x33330000)
 }
 
-// GDI_HANDLE_GET_TYPE(h) = ((ULONG_PTR)(h)) & GDI_HANDLE_TYPE_MASK  [ntgdihdl.h:93-94]
-#[inline(always)]
-fn GDI_HANDLE_GET_TYPE(h: HANDLE) -> ULONG_PTR {
-    (h as ULONG_PTR) & (GDI_HANDLE_TYPE_MASK as ULONG_PTR)
-}
+// (GDI_HANDLE_GET_TYPE(h) as ULONG_PTR) = ((ULONG_PTR)(h)) & GDI_HANDLE_TYPE_MASK  [ntgdihdl.h:93-94]
 
 // BRUSH_ShareLockBrush(h) = GDIOBJ_ShareLockObj(h, GDI_OBJECT_TYPE_BRUSH) [brush.h:117]
 #[inline(always)]
@@ -847,12 +844,12 @@ unsafe fn flush_guest_batch() {
     let batch = core::ptr::addr_of_mut!((*teb32).GdiTebBatch);
     let count = (*teb32).GdiBatchCount;
     let buf = (*batch).Buffer.as_ptr() as *const u8;
-    let buf_len = core::mem::size_of_val(&(*batch).Buffer);
+    let buf_len = core::mem::size_of::<[u32; 310]>();
 
     if count > 0 && count <= (GDIBATCHBUFSIZE / 4) {
         let hDC = guest_handle((*batch).HDC) as HDC;
         let mut pDC: PDC = core::ptr::null_mut();
-        if GDI_HANDLE_GET_TYPE(hDC as HANDLE) == GDILoObjType_GDILoObjType_LO_DC_TYPE as ULONG_PTR
+        if (GDI_HANDLE_GET_TYPE(hDC as HANDLE) as ULONG_PTR) == GDILoObjType_GDILoObjType_LO_DC_TYPE as ULONG_PTR
             && GreIsHandleValid(hDC as HGDIOBJ) != 0
         {
             pDC = DC_LockDc(hDC);
@@ -923,7 +920,7 @@ pub unsafe extern "system" fn NtGdiFlushUserBatch() -> NTSTATUS {
             let mut pHdr = (*pTeb).GdiTebBatch.Buffer.as_mut_ptr() as *mut u8;
             let mut pDC: PDC = core::ptr::null_mut();
 
-            if GDI_HANDLE_GET_TYPE(hDC as HANDLE)
+            if (GDI_HANDLE_GET_TYPE(hDC as HANDLE) as ULONG_PTR)
                 == GDILoObjType_GDILoObjType_LO_DC_TYPE as ULONG_PTR
                 && GreIsHandleValid(hDC as HGDIOBJ) != 0
             {

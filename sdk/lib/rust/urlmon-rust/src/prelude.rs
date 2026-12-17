@@ -644,7 +644,7 @@ pub static CLSID_CUri: GUID = GUID { Data1: 0xdf2fce13, Data2: 0x25ec, Data3: 0x
 // ==== end INITGUID storage ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! GetUrlPolicyPermissions { ($p0:expr $(,)?) => { ($p0 & 0x0f) }; } // gen:9327d8cae434
+#[macro_export] macro_rules! GetUrlPolicyPermissions { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0x0fi32)) }; } // gen:c4d805816b20
 #[macro_export] macro_rules! IsEqualCLSID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:f2d273a54bca
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a

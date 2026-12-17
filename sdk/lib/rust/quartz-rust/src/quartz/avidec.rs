@@ -9,7 +9,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut sink_ops: strmbase_sink_ops = unsafe {
+static mut sink_ops: strmbase_sink_ops =
     strmbase_sink_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -46,10 +46,9 @@ static mut sink_ops: strmbase_sink_ops = unsafe {
             avi_decompressor_sink_end_flush as unsafe extern "C" fn(*mut strmbase_sink) -> HRESULT,
         ),
         sink_new_segment: None,
-    }
-};
+    };
 
-static mut source_ops: strmbase_source_ops = unsafe {
+static mut source_ops: strmbase_source_ops =
     strmbase_source_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -85,10 +84,9 @@ static mut source_ops: strmbase_source_ops = unsafe {
         source_disconnect: Some(
             avi_decompressor_source_disconnect as unsafe extern "C" fn(*mut strmbase_source) -> (),
         ),
-    }
-};
+    };
 
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             avi_decompressor_get_pin
@@ -111,8 +109,7 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
                 as unsafe extern "C" fn(*mut strmbase_filter) -> HRESULT,
         ),
         filter_wait_state: None,
-    }
-};
+    };
 
 pub const WINE_DEFAULT_DEBUG_CHANNEL_NAME: &str = "quartz";
 

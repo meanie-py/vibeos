@@ -738,6 +738,16 @@ every other boot starts from the livecd. Drives `tests/qemu/test_install.py`; on
 stage fails within seconds, with the loader's debugcon tail and the serial attached. About an
 hour under TCG, so it is its own verb and not a gate stage.
 
+**The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
+boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
+disk on its own qemu-xhci (`usb` is amd64-bios only); `--input xhci` takes the i8042 away and
+gives the guest only a USB keyboard and tablet on a qemu-xhci, as on the OptiPlex 9020;
+`--memory 32G --smp 8` sizes the guest. `VIBEOS_INSTALL_DISK_SIZE` (default 4G) sizes the
+target. The CD stays on IDE: it is the installer's medium, not what is under test.
+SeaBIOS trap: an NVMe on the root bus of a guest with RAM above 4 GiB gets its 64-bit BAR
+mapped above 4 GiB, which SeaBIOS's NVMe driver refuses ("Can not map memory bar over
+4Gig"), so it boots nothing. A bridge's non-prefetchable window is 32-bit, which keeps it low.
+
 Iterating on the installed system (GUI setup, userenv, winlogon, ...) without replaying text
 setup: every run leaves the disk exactly as setup left it at `<basetemp>/install0/
 install.qcow2` (copy it before the next run). `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts

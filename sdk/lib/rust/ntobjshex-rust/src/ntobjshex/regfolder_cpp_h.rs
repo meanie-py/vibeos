@@ -353,7 +353,7 @@ impl CRegistryFolder {
         (*this_).__base1.m_shellPidl = ILClone(pidl);
         (*this_).m_hRoot = core::ptr::null_mut();
 
-        StringCbCopyW(core::ptr::addr_of_mut!((*this_).__base1.m_NtPath) as PWSTR, core::mem::size_of_val(&(*this_).__base1.m_NtPath), CPP_COM_WSTR_96A296D224F2.as_ptr());
+        StringCbCopyW(core::ptr::addr_of_mut!((*this_).__base1.m_NtPath) as PWSTR, core::mem::size_of::<[u16; 260]>(), CPP_COM_WSTR_96A296D224F2.as_ptr());
         return S_OK;
     }
     pub unsafe fn Initialize__1(&mut self, pidl: PCIDLIST_ABSOLUTE, ntPath: PCWSTR, hRoot: HKEY) -> HRESULT {
@@ -361,7 +361,7 @@ impl CRegistryFolder {
         (*this_).__base1.m_shellPidl = ILClone(pidl);
         (*this_).m_hRoot = hRoot;
 
-        StringCbCopyW((*this_).__base1.m_NtPath.as_mut_ptr(), core::mem::size_of_val(&*core::ptr::addr_of!((*this_).__base1.m_NtPath)), ntPath);
+        StringCbCopyW((*this_).__base1.m_NtPath.as_mut_ptr(), core::mem::size_of::<[u16; 260]>(), ntPath);
         return S_OK;
     }
     pub unsafe fn CompareIDs__body(&mut self, lParam: LPARAM, first: *const RegPidlEntry, second: *const RegPidlEntry) -> HRESULT {

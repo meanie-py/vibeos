@@ -29,7 +29,7 @@ static mut spirv_compile_options: [vkd3d_shader_compile_option; 2] = [
     },
 ];
 
-static mut spirv_shader_backend_vk: wined3d_shader_backend_ops = unsafe {
+static mut spirv_shader_backend_vk: wined3d_shader_backend_ops =
     wined3d_shader_backend_ops {
         shader_handle_instruction: Some(
             shader_spirv_handle_instruction
@@ -107,8 +107,7 @@ static mut spirv_shader_backend_vk: wined3d_shader_backend_ops = unsafe {
                     wined3d_shader_type,
                 ) -> uint64_t,
         ),
-    }
-};
+    };
 static mut spirv_vertex_pipe_vk_vp_states: [wined3d_state_entry_template; 2] = [
         wined3d_state_entry_template {
             state: (if WINED3D_SHADER_TYPE_VERTEX as ::core::ffi::c_int
@@ -207,7 +206,7 @@ static mut spirv_vertex_pipe_vk_vp_states: [wined3d_state_entry_template; 2] = [
         },
     ];
 
-static mut spirv_vertex_pipe_vk: wined3d_vertex_pipe_ops = unsafe {
+static mut spirv_vertex_pipe_vk: wined3d_vertex_pipe_ops =
     wined3d_vertex_pipe_ops {
         vp_apply_draw_state: Some(
             spirv_vertex_pipe_vk_vp_apply_draw_state
@@ -236,9 +235,8 @@ static mut spirv_vertex_pipe_vk: wined3d_vertex_pipe_ops = unsafe {
                 as unsafe extern "C" fn(*mut wined3d_device, *mut wined3d_context) -> (),
         ),
         vp_states: &raw const spirv_vertex_pipe_vk_vp_states as *const wined3d_state_entry_template,
-    }
-};
-static mut spirv_fragment_pipe_vk_fp_states: [wined3d_state_entry_template; 2] = unsafe {
+    };
+static mut spirv_fragment_pipe_vk_fp_states: [wined3d_state_entry_template; 2] =
     [
         wined3d_state_entry_template {
             state: WINED3D_RS_FOGVERTEXMODE as ::core::ffi::c_int as ::core::ffi::c_uint,
@@ -264,10 +262,9 @@ static mut spirv_fragment_pipe_vk_fp_states: [wined3d_state_entry_template; 2] =
             },
             extension: 0,
         },
-    ]
-};
+    ];
 
-static mut spirv_fragment_pipe_vk: wined3d_fragment_pipe_ops = unsafe {
+static mut spirv_fragment_pipe_vk: wined3d_fragment_pipe_ops =
     wined3d_fragment_pipe_ops {
         fp_apply_draw_state: Some(
             spirv_fragment_pipe_vk_fp_apply_draw_state
@@ -307,8 +304,7 @@ static mut spirv_fragment_pipe_vk: wined3d_fragment_pipe_ops = unsafe {
             shader_spirv_color_fixup_supported as unsafe extern "C" fn(color_fixup_desc) -> BOOL,
         ),
         states: &raw const spirv_fragment_pipe_vk_fp_states as *const wined3d_state_entry_template,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d_shader);  -- debug channel declaration; provided by the crate's debug macros
 #[derive(Copy, Clone)]

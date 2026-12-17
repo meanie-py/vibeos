@@ -61,26 +61,23 @@ pub union C2RustUnnamed_1 {
 static mut RpcObjTypeMaps: *mut RpcObjTypeMap =
     ::core::ptr::null::<RpcObjTypeMap>() as *mut RpcObjTypeMap;
 
-static mut protseqs: list = unsafe {
+static mut protseqs: list =
     list {
         next: &raw const protseqs as *mut list,
         prev: &raw const protseqs as *mut list,
-    }
-};
+    };
 
-static mut server_interfaces: list = unsafe {
+static mut server_interfaces: list =
     list {
         next: &raw const server_interfaces as *mut list,
         prev: &raw const server_interfaces as *mut list,
-    }
-};
+    };
 
-static mut server_registered_auth_info: list = unsafe {
+static mut server_registered_auth_info: list =
     list {
         next: &raw const server_registered_auth_info as *mut list,
         prev: &raw const server_registered_auth_info as *mut list,
-    }
-};
+    };
 
 static mut server_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -95,7 +92,7 @@ static mut server_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECT
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut server_cs: CRITICAL_SECTION = unsafe {
+static mut server_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const server_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -103,8 +100,7 @@ static mut server_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut listen_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -119,7 +115,7 @@ static mut listen_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECT
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut listen_cs: CRITICAL_SECTION = unsafe {
+static mut listen_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const listen_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -127,8 +123,7 @@ static mut listen_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut server_auth_info_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -143,7 +138,7 @@ static mut server_auth_info_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut server_auth_info_cs: CRITICAL_SECTION = unsafe {
+static mut server_auth_info_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const server_auth_info_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -151,8 +146,7 @@ static mut server_auth_info_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut std_listen: BOOL = 0;
 

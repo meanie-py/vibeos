@@ -55,7 +55,7 @@ pub static mut AdapterTypes_A: [PCSTR; 6] = [
     ::core::ptr::null::<CHAR>(),
 ];
 
-pub static mut AdapterTypes_U: [PCWSTR; 6] = unsafe {
+pub static mut AdapterTypes_U: [PCWSTR; 6] =
     [
         RUSTCONV_C2R_WSTR_A2458B8BF19F.as_ptr(),
         RUSTCONV_C2R_WSTR_6A5906DEFECB.as_ptr(),
@@ -63,8 +63,7 @@ pub static mut AdapterTypes_U: [PCWSTR; 6] = unsafe {
         RUSTCONV_C2R_WSTR_B4D2E732F061.as_ptr(),
         RUSTCONV_C2R_WSTR_433B71C45E79.as_ptr(),
         ::core::ptr::null::<WCHAR>(),
-    ]
-};
+    ];
 
 pub static mut ControllerTypes_A: [PCSTR; 3] = [
     b"disk\0" as *const u8 as *const ::core::ffi::c_char,
@@ -72,13 +71,12 @@ pub static mut ControllerTypes_A: [PCSTR; 3] = [
     ::core::ptr::null::<CHAR>(),
 ];
 
-pub static mut ControllerTypes_U: [PCWSTR; 3] = unsafe {
+pub static mut ControllerTypes_U: [PCWSTR; 3] =
     [
         RUSTCONV_C2R_WSTR_C34406FE9984.as_ptr(),
         RUSTCONV_C2R_WSTR_8443F98E8C2D.as_ptr(),
         ::core::ptr::null::<WCHAR>(),
-    ]
-};
+    ];
 
 pub static mut PeripheralTypes_A: [PCSTR; 4] = [
     b"rdisk\0" as *const u8 as *const ::core::ffi::c_char,
@@ -87,14 +85,13 @@ pub static mut PeripheralTypes_A: [PCSTR; 4] = [
     ::core::ptr::null::<CHAR>(),
 ];
 
-pub static mut PeripheralTypes_U: [PCWSTR; 4] = unsafe {
+pub static mut PeripheralTypes_U: [PCWSTR; 4] =
     [
         RUSTCONV_C2R_WSTR_97EA2F6038B7.as_ptr(),
         RUSTCONV_C2R_WSTR_C2498467770F.as_ptr(),
         RUSTCONV_C2R_WSTR_8443F98E8C2D.as_ptr(),
         ::core::ptr::null::<WCHAR>(),
-    ]
-};
+    ];
 
 // ADAPTER_TYPE / CONTROLLER_TYPE / PERIPHERAL_TYPE are arcname.c's OWN local enums
 // (base/setup/lib/utils/arcname.c:37-93), numbered from 0 and used as indexes into the

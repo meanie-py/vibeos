@@ -12,7 +12,7 @@ use ntkrnl_sys::base::{PVOID, UCHAR, ULONG, USHORT};
 use ntkrnl_sys::ddk::{
     ERESOURCE, HANDLE, KDPC, KTIMER, LARGE_INTEGER, LIST_ENTRY, PEPROCESS, PFILE_OBJECT, PIRP,
     PKEVENT, PSECURITY_CLIENT_CONTEXT, PSECURITY_DESCRIPTOR, RTL_GENERIC_TABLE,
-    SECURITY_QUALITY_OF_SERVICE, KSPIN_LOCK, UNICODE_PREFIX_TABLE,
+    SECURITY_QUALITY_OF_SERVICE, UNICODE_PREFIX_TABLE,
     UNICODE_PREFIX_TABLE_ENTRY, UNICODE_STRING,
 };
 
@@ -65,11 +65,10 @@ pub struct NP_DATA_QUEUE_ENTRY {
     pub DataSize: ULONG,
 }
 
-#[repr(C)]
-pub struct NP_WAIT_QUEUE {
-    pub WaitList: LIST_ENTRY,
-    pub WaitLock: KSPIN_LOCK,
-}
+// Same resident LIST_ENTRY and KSPIN_LOCK, with access private to the queue.
+pub type NP_WAIT_QUEUE = ntkrnl_sys::irp::CancelQueue<NP_WAIT_QUEUE_ENTRY>;
+const _: () = assert!(core::mem::size_of::<NP_WAIT_QUEUE>() ==
+    core::mem::size_of::<LIST_ENTRY>() + core::mem::size_of::<ntkrnl_sys::ddk::KSPIN_LOCK>());
 
 #[repr(C)]
 pub struct NP_WAIT_QUEUE_ENTRY {

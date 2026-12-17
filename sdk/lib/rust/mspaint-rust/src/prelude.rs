@@ -483,7 +483,7 @@ pub static Gdiplus_ImageFormatIcon: GUID = GUID { Data1: 0xb96b3cb5, Data2: 0x07
 #[macro_export] macro_rules! Edit_GetModify { ($p0:expr $(,)?) => { ((((SendMessageW((($p0) as _), ((184) as _), ((0) as _), ((0) as _))) as DWORD)) as BOOL) }; }
 #[macro_export] macro_rules! Edit_SetModify { ($p0:expr, $p1:expr $(,)?) => { { let _ = SendMessageW((($p0) as _), ((185) as _), (((($p1) as UINT)) as WPARAM), ((0) as _)); } }; }
 #[macro_export] macro_rules! MAKELPARAM { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p1) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG)) as DWORD)) as LPARAM) }; }
-#[macro_export] macro_rules! MAKEROP4 { ($p0:expr, $p1:expr $(,)?) => { ((((($p1 << 8) & 0xFF000000) | $p0)) as DWORD) }; }
+#[macro_export] macro_rules! MAKEROP4 { ($p0:expr, $p1:expr $(,)?) => { (((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shl($p1, 8i32)), 0xFF000000u32)), $p0))) as DWORD) }; }
 #[macro_export] macro_rules! MAKEWPARAM { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p1) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG)) as DWORD)) as WPARAM) }; }
 #[macro_export] macro_rules! SetWindowFont { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { { let _ = SendMessageW((($p0) as _), ((48) as _), (($p1) as WPARAM), (((($p2) as BOOL)) as LPARAM)); } }; }
 #[macro_export] macro_rules! va_end { ($p0:expr $(,)?) => { __builtin_va_end((($p0) as _)) }; }
@@ -530,7 +530,7 @@ pub(crate) use ENABLED_IF;
 #[allow(unused_macros)]
 macro_rules! RAD2DEG {
     ($radian:expr $(,)?) => {
-        ((((($radian) * 180.0) / M_PI)) as LONG)
+        (((::win32macros_rust::c_arith::c_div((::win32macros_rust::c_arith::c_mul(($radian), 180.0f64)), M_PI))) as LONG)
     };
 }
 #[allow(unused_imports)]
@@ -539,7 +539,7 @@ pub(crate) use RAD2DEG;
 #[allow(unused_macros)]
 macro_rules! ROUND {
     ($x:expr $(,)?) => {
-        ((($x) + 0.5) as INT)
+        ((::win32macros_rust::c_arith::c_add(($x), 0.5f64)) as INT)
     };
 }
 #[allow(unused_imports)]
@@ -548,7 +548,7 @@ pub(crate) use ROUND;
 #[allow(unused_macros)]
 macro_rules! WIDTHBYTES {
     ($i:expr $(,)?) => {
-        ((($i) + 31) / 32 * 4)
+        (::win32macros_rust::c_arith::c_mul(::win32macros_rust::c_arith::c_div((::win32macros_rust::c_arith::c_add(($i), 31i32)), 32i32), 4i32))
     };
 }
 #[allow(unused_imports)]

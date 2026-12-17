@@ -128,7 +128,7 @@ static mut audio_formats: [C2RustUnnamed_46; 22] = [
     },
 ];
 
-static mut source_ops: strmbase_source_ops = unsafe {
+static mut source_ops: strmbase_source_ops =
     strmbase_source_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(audio_record_source_query_accept),
@@ -143,10 +143,9 @@ static mut source_ops: strmbase_source_ops = unsafe {
         source_disconnect: Some(
             audio_record_source_disconnect as unsafe extern "C" fn(*mut strmbase_source) -> (),
         ),
-    }
-};
+    };
 
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             audio_record_get_pin
@@ -164,8 +163,7 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
         filter_stop_stream: Some(audio_record_stop_stream),
         filter_cleanup_stream: Some(audio_record_cleanup_stream),
         filter_wait_state: Some(audio_record_wait_state),
-    }
-};
+    };
 
 #[repr(C)]
 pub struct audio_record {

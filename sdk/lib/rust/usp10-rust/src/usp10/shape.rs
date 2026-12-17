@@ -731,7 +731,7 @@ static mut mongolian_features: [OPENTYPE_FEATURE_RECORD; 4] = [
     },
 ];
 
-static mut ShapingData: [ScriptShapeData; 82] = unsafe {
+static mut ShapingData: [ScriptShapeData; 82] =
     [
         ScriptShapeDataTag {
             defaultTextRange: tagTEXTRANGE_PROPERTIES {
@@ -3009,8 +3009,7 @@ static mut ShapingData: [ScriptShapeData; 82] = unsafe {
                     ) -> (),
             ),
         },
-    ]
-};
+    ];
 
 static mut Sinhala_vowels: [VowelComponents; 5] = [
     tagVowelComponents {

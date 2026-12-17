@@ -442,22 +442,22 @@ pub unsafe fn CExtractIcon_ctor_body(this: *mut CExtractIcon) -> () {
     memset(
         core::ptr::addr_of_mut!((*this).defaultIcon).cast(),
         0,
-        core::mem::size_of_val(&(*this).defaultIcon),
+        core::mem::size_of::<IconLocation>(),
     );
     memset(
         core::ptr::addr_of_mut!((*this).normalIcon).cast(),
         0,
-        core::mem::size_of_val(&(*this).normalIcon),
+        core::mem::size_of::<IconLocation>(),
     );
     memset(
         core::ptr::addr_of_mut!((*this).openIcon).cast(),
         0,
-        core::mem::size_of_val(&(*this).openIcon),
+        core::mem::size_of::<IconLocation>(),
     );
     memset(
         core::ptr::addr_of_mut!((*this).shortcutIcon).cast(),
         0,
-        core::mem::size_of_val(&(*this).shortcutIcon),
+        core::mem::size_of::<IconLocation>(),
     );
 }
 

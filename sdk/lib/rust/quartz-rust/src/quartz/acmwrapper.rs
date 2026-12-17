@@ -9,7 +9,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut sink_ops: strmbase_sink_ops = unsafe {
+static mut sink_ops: strmbase_sink_ops =
     strmbase_sink_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -44,10 +44,9 @@ static mut sink_ops: strmbase_sink_ops = unsafe {
         sink_begin_flush: None,
         sink_end_flush: None,
         sink_new_segment: None,
-    }
-};
+    };
 
-static mut source_ops: strmbase_source_ops = unsafe {
+static mut source_ops: strmbase_source_ops =
     strmbase_source_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -81,10 +80,9 @@ static mut source_ops: strmbase_source_ops = unsafe {
             BaseOutputPinImpl_DecideAllocator,
         ),
         source_disconnect: None,
-    }
-};
+    };
 
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             acm_wrapper_get_pin
@@ -106,8 +104,7 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
             acm_wrapper_cleanup_stream as unsafe extern "C" fn(*mut strmbase_filter) -> HRESULT,
         ),
         filter_wait_state: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz): debug channel is provided by the crate's DPRINT macros.
 

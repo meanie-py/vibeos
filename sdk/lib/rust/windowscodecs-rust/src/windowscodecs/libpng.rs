@@ -6,7 +6,7 @@ use core::ffi::c_void;
 pub static PNG_LIBPNG_VER_STRING: [::core::ffi::c_char; 7] =
     unsafe { ::core::mem::transmute::<[u8; 7], [::core::ffi::c_char; 7]>(*b"1.6.58\0") };
 
-static mut png_decoder_vtable: decoder_funcs = unsafe {
+static mut png_decoder_vtable: decoder_funcs =
     decoder_funcs {
         initialize: Some(
             png_decoder_initialize
@@ -47,10 +47,9 @@ static mut png_decoder_vtable: decoder_funcs = unsafe {
                 ) -> HRESULT,
         ),
         destroy: Some(png_decoder_destroy as unsafe extern "C" fn(*mut decoder) -> ()),
-    }
-};
+    };
 
-static mut formats: [png_pixelformat; 15] = unsafe {
+static mut formats: [png_pixelformat; 15] =
     [
         png_pixelformat {
             guid: &raw const GUID_WICPixelFormat32bppBGRA,
@@ -172,10 +171,9 @@ static mut formats: [png_pixelformat; 15] = unsafe {
             remove_filler: 0,
             swap_rgb: 0,
         },
-    ]
-};
+    ];
 
-static mut png_encoder_vtable: encoder_funcs = unsafe {
+static mut png_encoder_vtable: encoder_funcs =
     encoder_funcs {
         initialize: Some(
             png_encoder_initialize as unsafe extern "C" fn(*mut encoder, *mut IStream) -> HRESULT,
@@ -197,8 +195,7 @@ static mut png_encoder_vtable: encoder_funcs = unsafe {
         ),
         commit_file: Some(png_encoder_commit_file as unsafe extern "C" fn(*mut encoder) -> HRESULT),
         destroy: Some(png_encoder_destroy as unsafe extern "C" fn(*mut encoder) -> ()),
-    }
-};
+    };
 
 
 #[repr(C)]

@@ -9,8 +9,9 @@ use ntkrnl_sys::ps::PsGetCurrentProcess;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
-use ntkrnl_sys::inline::common::ProbeAndCaptureUnicodeString;
-use ntkrnl_sys::inline::common::ReleaseCapturedUnicodeString;
+use kernel_safety::{NameError, ObRef, ObjectReferences, TaggedPool, TerminatedUnicode, UnicodeParts};
+use ntkrnl_sys::token::{with_token, Passive, RunToken};
+use ntkrnl_sys::probe::{probe_user_buffer, safe_copy_from_user};
 
 use ntkrnl_sys::ddk::{
     _BOOT_DRIVER_LIST_ENTRY,
@@ -24,7 +25,6 @@ use ntkrnl_sys::ddk::{
     _EXTENDED_DEVOBJ_EXTENSION,
     _EXTENDED_DRIVER_EXTENSION,
     _IO_CLIENT_EXTENSION,
-    _KEVENT,
     _KPRCB,
     _LDR_DATA_TABLE_ENTRY,
     _LIST_ENTRY,
@@ -33,7 +33,6 @@ use ntkrnl_sys::ddk::{
     _UNICODE_STRING,
     _OBJECT_ATTRIBUTES,
     _LOADER_PARAMETER_BLOCK,
-    _WORK_QUEUE_ITEM,
     BOOT_DRIVER_LIST_ENTRY,
     DEVICE_OBJECT,
     DRIVER_INFORMATION,
@@ -54,7 +53,6 @@ use ntkrnl_sys::ddk::{
     PEXTENDED_DRIVER_EXTENSION,
     PIO_CLIENT_EXTENSION,
     PIRP,
-    PKEY_NAME_INFORMATION,
     PLDR_DATA_TABLE_ENTRY,
     PLIST_ENTRY,
     POBJECT_ATTRIBUTES,
@@ -67,23 +65,14 @@ use ntkrnl_sys::ddk::{
     PEPROCESS,
     LUID,
     OB_OPEN_REASON,
-    RTL_QUERY_REGISTRY_TABLE,
-    _EVENT_TYPE_NotificationEvent,
     _KWAIT_REASON_Executive,
-    _KWAIT_REASON_UserRequest,
     CmGetSystemDriverList,
-    ExAcquireResourceExclusiveLite,
     ExFreePool,
     ExGetPreviousMode,
-    ExQueueWorkItem,
-    ExReleaseResourceLite,
     HalDisplayString,
     InbvIndicateProgress,
     IopGetRegistryValue,
     IopOpenRegistryKeyEx,
-    KeEnterCriticalRegion,
-    KeInitializeEvent,
-    KeLeaveCriticalRegion,
     KeRaiseIrqlToDpcLevel,
     KeWaitForSingleObject,
     MmCallDllInitialize,
@@ -100,11 +89,9 @@ use ntkrnl_sys::ddk::{
     RtlCopyUnicodeString,
     RtlCreateUnicodeString,
     RtlEqualUnicodeString,
-    RtlFindCharInUnicodeString,
     RtlFreeUnicodeString,
     RtlImageNtHeader,
     RtlInitUnicodeString,
-    RtlQueryRegistryValues,
     RtlUpcaseUnicodeChar,
     SeSinglePrivilegeCheck,
     ZwClose,
@@ -184,7 +171,6 @@ extern "C" {
     fn PiQueueDeviceAction(DeviceObject: *mut DEVICE_OBJECT, Action: ULONG, Callback: PVOID, Context: PVOID);
     fn _snprintf(buf: PCHAR, count: usize, format: PCHAR, ...) -> i32;
     fn _snwprintf(buf: PWCHAR, count: usize, format: *const u16, ...) -> i32;
-    fn ExInitializeWorkItem(Item: *mut _WORK_QUEUE_ITEM, Routine: Option<unsafe extern "system" fn(PVOID)>, Context: PVOID);
 }
 extern "system" {
     // IopReadyDeviceObjects is defined in iomgr/device.rs as `extern "system"`
@@ -220,10 +206,6 @@ const DRVO_LEGACY_RESOURCES: ULONG = 0x00000040;
 const DOE_UNLOAD_PENDING: ULONG = 0x00000001;
 const IO_TYPE_DRIVER: USHORT = 4;
 const LDRP_DRIVER_DEPENDENT_DLL: ULONG = 0x04000000;
-const RTL_FIND_CHAR_IN_UNICODE_STRING_START_AT_END: ULONG = 1;
-const RTL_QUERY_REGISTRY_DIRECT: ULONG = 0x00000020;
-const RTL_REGISTRY_ABSOLUTE: ULONG = 0;
-const DelayedWorkQueue: u32 = 1;
 const PiActionEnumDeviceTree: ULONG = 0;
 const PiActionEnumRootDevices: ULONG = 1;
 const PiActionAddBootDevices: ULONG = 3;
@@ -281,9 +263,6 @@ static COUNT_STR: [u16; 6] = [
 ];
 static PERCENT_U_STR: [u16; 3] = [
     b'%' as u16, b'u' as u16, 0,
-];
-static BACKSLASH_STR: [u16; 2] = [
-    b'\\' as u16, 0,
 ];
 static IMAGE_PATH_STR: [u16; 10] = [
     b'I' as u16, b'm' as u16, b'a' as u16, b'g' as u16, b'e' as u16,
@@ -387,15 +366,6 @@ extern "system" {
 static mut IopGroupIndex: USHORT = 0;
 static mut IopGroupTable: PLIST_ENTRY = core::ptr::null_mut();
 
-struct LOAD_UNLOAD_PARAMS {
-    Status: NTSTATUS,
-    RegistryPath: PUNICODE_STRING,
-    WorkItem: _WORK_QUEUE_ITEM,
-    Event: KEVENT,
-    DriverObject: PDRIVER_OBJECT,
-    SetEvent: BOOLEAN,
-}
-
 #[no_mangle]
 pub unsafe extern "system" fn IopInvalidDeviceRequest(
     DeviceObject: *mut DEVICE_OBJECT,
@@ -436,6 +406,249 @@ pub unsafe extern "system" fn IopDeleteDriver(ObjectBody: PVOID) {
     }
 }
 
+const PAGED_NAMES: TaggedPool = TaggedPool {
+    kind: PagedPool,
+    tag: TAG_IO,
+    allocate: ntkrnl_sys::ex::ExAllocatePoolWithTag,
+    free: ntkrnl_sys::ex::ExFreePoolWithTag,
+};
+const DRIVER_NAMES: TaggedPool = TaggedPool {
+    kind: NonPagedPool,
+    ..PAGED_NAMES
+};
+const SERVICE_NAMES: TaggedPool = TaggedPool {
+    tag: u32::from_le_bytes(*b"USTR"),
+    ..PAGED_NAMES
+};
+const IMAGE_NAMES: TaggedPool = TaggedPool {
+    tag: TAG_RTLREGISTRY,
+    ..PAGED_NAMES
+};
+const DRIVER_REFS: ObjectReferences = crate::HANDLE_REFS;
+
+fn descriptor(parts: UnicodeParts) -> _UNICODE_STRING {
+    _UNICODE_STRING {
+        Length: parts.length,
+        MaximumLength: parts.maximum_length,
+        Buffer: parts.buffer.cast_mut(),
+    }
+}
+
+fn name_status(error: NameError) -> NTSTATUS {
+    match error {
+        NameError::Invalid => STATUS_ILL_FORMED_SERVICE_ENTRY,
+        NameError::TooLong => 0xc0000095u32 as NTSTATUS, // STATUS_INTEGER_OVERFLOW
+        NameError::NoMemory => STATUS_INSUFFICIENT_RESOURCES,
+        NameError::Copy(status) => status,
+    }
+}
+
+// At PASSIVE_LEVEL with the original caller mode. Never borrow caller text,
+// even for a kernel caller. One private copy serves both PWSTR and counted APIs.
+unsafe fn probe_and_capture_unicode_string(
+    src: PUNICODE_STRING,
+    mode: KPROCESSOR_MODE,
+) -> Result<TerminatedUnicode, NTSTATUS> {
+    let mut header: _UNICODE_STRING = core::mem::zeroed();
+    safe_copy_from_user(
+        (&raw mut header).cast(),
+        src.cast(),
+        core::mem::size_of::<_UNICODE_STRING>(),
+        1,
+        mode,
+    )?;
+    let bytes = usize::from(header.Length);
+    if bytes == 0 || bytes % 2 != 0 || header.Length > header.MaximumLength || header.Buffer.is_null() {
+        return Err(STATUS_INVALID_PARAMETER);
+    }
+    probe_user_buffer(header.Buffer.cast(), bytes, 2, mode)?;
+    SERVICE_NAMES
+        .try_name_with(bytes / 2, |text| {
+            safe_copy_from_user(text.as_mut_ptr().cast(), header.Buffer.cast(), bytes, 2, mode)
+        })
+        .map_err(|err| match err {
+            NameError::Invalid => STATUS_INVALID_PARAMETER,
+            other => name_status(other),
+        })
+}
+
+// Keep both the requested and returned byte counts. A failed second
+// query (including a growing value) never exposes a partial record.
+// The native query must initialize its header and declared payload on
+// success. The reader must check each variable field against the result.
+unsafe fn query_record<T, R>(
+    mut query: impl FnMut(PVOID, ULONG, *mut ULONG) -> NTSTATUS,
+    header: usize,
+    read: impl FnOnce(*const T, usize) -> Result<R, NTSTATUS>,
+) -> Result<R, NTSTATUS> {
+    let mut size = 0;
+    let status = query(core::ptr::null_mut(), 0, &mut size);
+    if status != STATUS_BUFFER_TOO_SMALL && status != STATUS_BUFFER_OVERFLOW {
+        return Err(if status < 0 { status } else { STATUS_UNSUCCESSFUL });
+    }
+    if (size as usize) < header {
+        return Err(STATUS_ILL_FORMED_SERVICE_ENTRY);
+    }
+    PAGED_NAMES
+        .with_scratch::<T, _>(size as usize, |record| {
+            let mut used = 0;
+            let status = query(record.cast(), size, &mut used);
+            if status < 0 {
+                return Err(status);
+            }
+            if used > size || (used as usize) < header {
+                return Err(STATUS_ILL_FORMED_SERVICE_ENTRY);
+            }
+            read(record, used as usize)
+        })
+        .ok_or(STATUS_INSUFFICIENT_RESOURCES)?
+}
+
+// Only for initialized, stable kernel query results. The slice cannot
+// outlive the query allocation. NT counts bytes, including for malformed data.
+unsafe fn with_query_text<R>(
+    data: *const u16,
+    bytes: usize,
+    f: impl FnOnce(&[u16]) -> Result<R, NTSTATUS>,
+) -> Result<R, NTSTATUS> {
+    let length = u16::try_from(bytes).map_err(|_| STATUS_ILL_FORMED_SERVICE_ENTRY)?;
+    UnicodeParts {
+        buffer: data,
+        length,
+        maximum_length: length,
+    }
+    .with_units(f)
+    .map_err(|_| STATUS_ILL_FORMED_SERVICE_ENTRY)?
+}
+
+unsafe fn with_service_name<R>(
+    handle: HANDLE,
+    f: impl FnOnce(&[u16]) -> Result<R, NTSTATUS>,
+) -> Result<R, NTSTATUS> {
+    let offset = core::mem::offset_of!(_KEY_BASIC_INFORMATION, Name);
+    query_record::<_KEY_BASIC_INFORMATION, _>(
+        |out, size, used| ZwQueryKey(handle, KeyBasicInformation, out, size, used),
+        offset,
+        |key, used| {
+            let bytes = (*key).NameLength as usize;
+            if bytes == 0 || bytes > used - offset {
+                return Err(STATUS_ILL_FORMED_SERVICE_ENTRY);
+            }
+            with_query_text(key.byte_add(offset).cast(), bytes, f)
+        },
+    )
+}
+
+unsafe fn with_driver_value<R>(
+    handle: HANDLE,
+    name: &[u16],
+    read: impl FnOnce(ULONG, *const u8, usize) -> Result<R, NTSTATUS>,
+) -> Result<R, NTSTATUS> {
+    use ntkrnl_sys::ddk::{ZwQueryValueKey, _KEY_VALUE_INFORMATION_CLASS_KeyValueFullInformation};
+    let Some(units) = name.strip_suffix(&[0]) else {
+        return Err(STATUS_INVALID_PARAMETER);
+    };
+    let length = u16::try_from(core::mem::size_of_val(units)).map_err(|_| STATUS_INVALID_PARAMETER)?;
+    let mut value = descriptor(UnicodeParts {
+        buffer: units.as_ptr(),
+        length,
+        maximum_length: length,
+    });
+    let header = core::mem::offset_of!(_KEY_VALUE_FULL_INFORMATION, Name);
+    query_record::<_KEY_VALUE_FULL_INFORMATION, _>(
+        |out, size, used| {
+            ZwQueryValueKey(
+                handle,
+                &mut value,
+                _KEY_VALUE_INFORMATION_CLASS_KeyValueFullInformation,
+                out,
+                size,
+                used,
+            )
+        },
+        header,
+        |info, used| {
+            let offset = (*info).DataOffset as usize;
+            let bytes = (*info).DataLength as usize;
+            if offset < header || offset > used || (*info).NameLength as usize > offset - header
+                || bytes > used - offset
+            {
+                return Err(STATUS_ILL_FORMED_SERVICE_ENTRY);
+            }
+            read((*info).Type, info.byte_add(offset).cast(), bytes)
+        },
+    )
+}
+
+unsafe fn with_driver_text<R>(
+    handle: HANDLE,
+    name: &[u16],
+    expand: bool,
+    f: impl FnOnce(&[u16]) -> Result<R, NTSTATUS>,
+) -> Result<R, NTSTATUS> {
+    with_driver_value(handle, name, |kind, data, bytes| {
+        if bytes < 2 || (kind != REG_SZ && !(expand && kind == REG_EXPAND_SZ)) {
+            return Err(STATUS_ILL_FORMED_SERVICE_ENTRY);
+        }
+        with_query_text(data.cast(), bytes, |text| {
+            // A counted REG_SZ can lack a final NUL. Never discard a real character.
+            let text = text.strip_suffix(&[0]).unwrap_or(text);
+            f(text)
+        })
+    })
+}
+
+unsafe fn driver_names(
+    handle: HANDLE,
+    need_service: bool,
+) -> Result<(TerminatedUnicode, Option<kernel_safety::CapturedUnicode>), NTSTATUS> {
+    let explicit = match with_driver_text(handle, &OBJECT_NAME_STR, false, |text| {
+        DRIVER_NAMES.join_name(&[text]).map_err(name_status)
+    }) {
+        Ok(name) if !need_service => return Ok((name, None)),
+        Ok(name) => Some(name),
+        Err(STATUS_OBJECT_NAME_NOT_FOUND | STATUS_OBJECT_PATH_NOT_FOUND) => None,
+        Err(status) => return Err(status),
+    };
+    with_service_name(handle, |service| {
+        let name = if let Some(name) = explicit {
+            name
+        } else {
+            let kind = with_driver_value(handle, &TYPE_STR, |kind, data, bytes| {
+                if kind != REG_DWORD || bytes != core::mem::size_of::<ULONG>() {
+                    return Err(STATUS_ILL_FORMED_SERVICE_ENTRY);
+                }
+                Ok(data.cast::<ULONG>().read_unaligned())
+            })?;
+            let root = if kind == SERVICE_RECOGNIZER_DRIVER || kind == SERVICE_FILE_SYSTEM_DRIVER {
+                FILESYSTEM_ROOT_NAME
+            } else {
+                DRIVER_ROOT_NAME
+            };
+            DRIVER_NAMES
+                .join_name(&[&root[..root.len() - 1], service])
+                .map_err(name_status)?
+        };
+        let key = if need_service {
+            // The checked key query limits this to an even USHORT.
+            let length = core::mem::size_of_val(service) as u16;
+            let parts = UnicodeParts {
+                buffer: service.as_ptr(),
+                length,
+                maximum_length: length,
+            };
+            Some(
+                PAGED_NAMES
+                    .capture(parts)
+                    .map_err(|_| STATUS_INSUFFICIENT_RESOURCES)?,
+            )
+        } else {
+            None
+        };
+        Ok((name, key))
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn IopGetDriverNames(
     ServiceHandle: HANDLE,
@@ -445,147 +658,17 @@ pub unsafe extern "C" fn IopGetDriverNames(
     let ServiceHandle = opaque_ptr(ServiceHandle);
     let DriverName = opaque_ptr(DriverName);
     let ServiceName = opaque_ptr(ServiceName);
-    let mut driverName = _UNICODE_STRING {
-        Buffer: core::ptr::null_mut(),
-        Length: 0,
-        MaximumLength: 0,
-    };
-    let mut serviceName = _UNICODE_STRING {
-        Buffer: core::ptr::null_mut(),
-        Length: 0,
-        MaximumLength: 0,
-    };
-    let mut kvInfo: *mut _KEY_VALUE_FULL_INFORMATION = core::ptr::null_mut();
-    let mut status: NTSTATUS;
-
-    status = IopGetRegistryValue(ServiceHandle, OBJECT_NAME_STR.as_ptr() as *mut u16, &mut kvInfo);
-    if status >= 0 {
-        if (*kvInfo).Type != REG_SZ
-            || (*kvInfo).DataLength < core::mem::size_of::<u16>() as ULONG
-            || (*kvInfo).DataLength > UNICODE_STRING_MAX_BYTES as ULONG
-            || ((*kvInfo).DataLength % core::mem::size_of::<u16>() as ULONG) != 0
-        {
-            ExFreePool(kvInfo as PVOID);
-            return STATUS_ILL_FORMED_SERVICE_ENTRY;
-        }
-
-        driverName.Length = ((*kvInfo).DataLength - core::mem::size_of::<u16>() as ULONG) as USHORT;
-        driverName.MaximumLength = (*kvInfo).DataLength as USHORT;
-        driverName.Buffer = ExAllocatePoolWithTag(NonPagedPool, driverName.MaximumLength as usize, TAG_IO) as *mut u16;
-        if driverName.Buffer.is_null() {
-            ExFreePool(kvInfo as PVOID);
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
-
-        core::ptr::copy(
-            ((kvInfo as ULONG_PTR) + (*kvInfo).DataOffset as ULONG_PTR) as *const u8,
-            driverName.Buffer as *mut u8,
-            driverName.Length as usize,
-        );
-        *driverName.Buffer.add(driverName.Length as usize / core::mem::size_of::<u16>()) = 0;
-        ExFreePool(kvInfo as PVOID);
-    }
-
-    let mut basicInfo: *mut _KEY_BASIC_INFORMATION = core::ptr::null_mut();
-    if status < 0 || !ServiceName.is_null() {
-        let mut infoLength: ULONG = 0;
-        status = ZwQueryKey(ServiceHandle, KeyBasicInformation, core::ptr::null_mut(), 0, &mut infoLength);
-        if status != STATUS_BUFFER_TOO_SMALL {
-            status = if status >= 0 { STATUS_UNSUCCESSFUL } else { status };
-            if !driverName.Buffer.is_null() {
-                ExFreePoolWithTag(driverName.Buffer as PVOID, TAG_IO);
+    match driver_names(ServiceHandle, !ServiceName.is_null()) {
+        Ok((driver, service)) => {
+            // Publish both only after the final fallible allocation.
+            if let Some(service) = service {
+                ServiceName.write(descriptor(service.into_parts()));
             }
-            return status;
+            DriverName.write(descriptor(driver.into_parts()));
+            STATUS_SUCCESS
         }
-
-        basicInfo = ExAllocatePoolWithTag(PagedPool, infoLength as usize, TAG_IO) as *mut _KEY_BASIC_INFORMATION;
-        if basicInfo.is_null() {
-            status = STATUS_INSUFFICIENT_RESOURCES;
-            if !driverName.Buffer.is_null() {
-                ExFreePoolWithTag(driverName.Buffer as PVOID, TAG_IO);
-            }
-            return status;
-        }
-
-        status = ZwQueryKey(ServiceHandle, KeyBasicInformation, basicInfo as PVOID, infoLength, &mut infoLength);
-        if status < 0 {
-            ExFreePoolWithTag(basicInfo as PVOID, TAG_IO);
-            if !driverName.Buffer.is_null() {
-                ExFreePoolWithTag(driverName.Buffer as PVOID, TAG_IO);
-            }
-            return status;
-        }
-
-        serviceName.Length = (*basicInfo).NameLength as USHORT;
-        serviceName.MaximumLength = (*basicInfo).NameLength as USHORT;
-        serviceName.Buffer = (*basicInfo).Name.as_mut_ptr();
+        Err(status) => status,
     }
-
-    if driverName.Buffer.is_null() {
-        let mut driverType: ULONG = 0;
-        status = IopGetRegistryValue(ServiceHandle, TYPE_STR.as_ptr() as *mut u16, &mut kvInfo);
-        if status < 0 {
-            ExFreePoolWithTag(basicInfo as PVOID, TAG_IO);
-            return status;
-        }
-        if (*kvInfo).Type != REG_DWORD || (*kvInfo).DataLength != core::mem::size_of::<ULONG>() as ULONG {
-            ExFreePool(kvInfo as PVOID);
-            ExFreePoolWithTag(basicInfo as PVOID, TAG_IO);
-            return STATUS_ILL_FORMED_SERVICE_ENTRY;
-        }
-
-        core::ptr::copy(
-            ((kvInfo as ULONG_PTR) + (*kvInfo).DataOffset as ULONG_PTR) as *const u8,
-            &mut driverType as *mut ULONG as *mut u8,
-            core::mem::size_of::<ULONG>(),
-        );
-        ExFreePool(kvInfo as PVOID);
-
-        if driverType == SERVICE_RECOGNIZER_DRIVER || driverType == SERVICE_FILE_SYSTEM_DRIVER {
-            driverName.MaximumLength = (FILESYSTEM_ROOT_NAME.len() * core::mem::size_of::<u16>() + serviceName.Length as usize) as USHORT;
-        } else {
-            driverName.MaximumLength = (DRIVER_ROOT_NAME.len() * core::mem::size_of::<u16>() + serviceName.Length as usize) as USHORT;
-        }
-
-        driverName.Length = 0;
-        driverName.Buffer = ExAllocatePoolWithTag(NonPagedPool, driverName.MaximumLength as usize, TAG_IO) as *mut u16;
-        if driverName.Buffer.is_null() {
-            ExFreePoolWithTag(basicInfo as PVOID, TAG_IO);
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
-
-        if driverType == SERVICE_RECOGNIZER_DRIVER || driverType == SERVICE_FILE_SYSTEM_DRIVER {
-            RtlAppendUnicodeToString(&mut driverName as *mut _UNICODE_STRING, FILESYSTEM_ROOT_NAME.as_ptr());
-        } else {
-            RtlAppendUnicodeToString(&mut driverName as *mut _UNICODE_STRING, DRIVER_ROOT_NAME.as_ptr());
-        }
-
-        RtlAppendUnicodeStringToString(&mut driverName as *mut _UNICODE_STRING, &mut serviceName as *mut _UNICODE_STRING);
-    }
-
-    if !ServiceName.is_null() {
-        let buf = ExAllocatePoolWithTag(PagedPool, serviceName.Length as usize, TAG_IO) as *mut u16;
-        if buf.is_null() {
-            ExFreePoolWithTag(basicInfo as PVOID, TAG_IO);
-            if !driverName.Buffer.is_null() {
-                ExFreePoolWithTag(driverName.Buffer as PVOID, TAG_IO);
-            }
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
-        core::ptr::copy(serviceName.Buffer as *const u8, buf as *mut u8, serviceName.Length as usize);
-        (*ServiceName).MaximumLength = serviceName.Length;
-        (*ServiceName).Length = serviceName.Length;
-        (*ServiceName).Buffer = buf;
-    }
-
-    *DriverName = driverName;
-    status = STATUS_SUCCESS;
-
-    if !basicInfo.is_null() {
-        ExFreePoolWithTag(basicInfo as PVOID, TAG_IO);
-    }
-
-    status
 }
 
 unsafe fn IopSuffixUnicodeString(
@@ -683,110 +766,23 @@ unsafe extern "C" fn IopDisplayLoadingMessage(ServiceName: *const _UNICODE_STRIN
     HalDisplayString(TextBuffer.as_ptr() as PCHAR);
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IopNormalizeImagePath(
-    ImagePath: *mut _UNICODE_STRING,
-    ServiceName: *mut _UNICODE_STRING,
-) -> NTSTATUS {
-    static mut SYSTEM_ROOT_STRING: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 24,
-        MaximumLength: 26,
-        Buffer: SYSTEM_ROOT_STR.as_ptr() as *mut u16,
+// The caller owns both inputs throughout construction, including when
+// the registry supplies an empty path and the service name is needed.
+unsafe fn normalized_image(path: &[u16], service: &[u16]) -> Result<TerminatedUnicode, NTSTATUS> {
+    let joined = match path.first() {
+        None if service.is_empty() => return Err(STATUS_ILL_FORMED_SERVICE_ENTRY),
+        None => DRIVER_NAMES.join_name(&[
+            &DRIVERS_PATH_STR[..DRIVERS_PATH_STR.len() - 1],
+            service,
+            &DOT_SYS_LOWER_STR[..DOT_SYS_LOWER_STR.len() - 1],
+        ]),
+        Some(&unit) if unit == b'\\' as u16 => IMAGE_NAMES.join_name(&[path]),
+        Some(_) => DRIVER_NAMES.join_name(&[&SYSTEM_ROOT_STR[..SYSTEM_ROOT_STR.len() - 1], path]),
     };
-    static mut DRIVERS_PATH_STRING: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 58,
-        MaximumLength: 60,
-        Buffer: DRIVERS_PATH_STR.as_ptr() as *mut u16,
-    };
-    static mut DOT_SYS_STRING: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 8,
-        MaximumLength: 10,
-        Buffer: DOT_SYS_LOWER_STR.as_ptr() as *mut u16,
-    };
-
-    let InputImagePath = *ImagePath;
-    if InputImagePath.Length == 0 {
-        (*ImagePath).Length = 0;
-        (*ImagePath).MaximumLength = DRIVERS_PATH_STRING.Length
-            + (*ServiceName).Length
-            + DOT_SYS_STRING.Length
-            + core::mem::size_of::<u16>() as USHORT;
-        (*ImagePath).Buffer = ExAllocatePoolWithTag(NonPagedPool, (*ImagePath).MaximumLength as usize, TAG_IO) as *mut u16;
-        if (*ImagePath).Buffer.is_null() {
-            return STATUS_NO_MEMORY;
-        }
-
-        RtlCopyUnicodeString(ImagePath, &raw const DRIVERS_PATH_STRING as *const _UNICODE_STRING as *mut _UNICODE_STRING);
-        RtlAppendUnicodeStringToString(ImagePath, ServiceName);
-        RtlAppendUnicodeStringToString(ImagePath, &raw const DOT_SYS_STRING as *const _UNICODE_STRING as *mut _UNICODE_STRING);
-    } else if *InputImagePath.Buffer != b'\\' as u16 {
-        (*ImagePath).Length = 0;
-        (*ImagePath).MaximumLength = SYSTEM_ROOT_STRING.Length + InputImagePath.Length + core::mem::size_of::<u16>() as USHORT;
-        (*ImagePath).Buffer = ExAllocatePoolWithTag(NonPagedPool, (*ImagePath).MaximumLength as usize, TAG_IO) as *mut u16;
-        if (*ImagePath).Buffer.is_null() {
-            return STATUS_NO_MEMORY;
-        }
-
-        RtlCopyUnicodeString(ImagePath, &raw const SYSTEM_ROOT_STRING as *const _UNICODE_STRING as *mut _UNICODE_STRING);
-        RtlAppendUnicodeStringToString(ImagePath, &InputImagePath as *const _UNICODE_STRING as *mut _UNICODE_STRING);
-
-        ExFreePoolWithTag(InputImagePath.Buffer as PVOID, TAG_RTLREGISTRY);
-    }
-
-    STATUS_SUCCESS
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IopNormalizeImagePath(
-    ImagePath: *mut _UNICODE_STRING,
-    ServiceName: *mut _UNICODE_STRING,
-) -> NTSTATUS {
-    static mut SYSTEM_ROOT_STRING: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 24,
-        MaximumLength: 26,
-        Buffer: SYSTEM_ROOT_STR.as_ptr() as *mut u16,
-    };
-    static mut DRIVERS_PATH_STRING: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 58,
-        MaximumLength: 60,
-        Buffer: DRIVERS_PATH_STR.as_ptr() as *mut u16,
-    };
-    static mut DOT_SYS_STRING: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 8,
-        MaximumLength: 10,
-        Buffer: DOT_SYS_LOWER_STR.as_ptr() as *mut u16,
-    };
-
-    let InputImagePath = *ImagePath;
-    if InputImagePath.Length == 0 {
-        (*ImagePath).Length = 0;
-        (*ImagePath).MaximumLength = DRIVERS_PATH_STRING.Length
-            + (*ServiceName).Length
-            + DOT_SYS_STRING.Length
-            + core::mem::size_of::<u16>() as USHORT;
-        (*ImagePath).Buffer = ExAllocatePoolWithTag(NonPagedPool, (*ImagePath).MaximumLength as usize, TAG_IO) as *mut u16;
-        if (*ImagePath).Buffer.is_null() {
-            return STATUS_NO_MEMORY;
-        }
-
-        RtlCopyUnicodeString(ImagePath, &raw const DRIVERS_PATH_STRING as *const _UNICODE_STRING as *mut _UNICODE_STRING);
-        RtlAppendUnicodeStringToString(ImagePath, ServiceName);
-        RtlAppendUnicodeStringToString(ImagePath, &raw const DOT_SYS_STRING as *const _UNICODE_STRING as *mut _UNICODE_STRING);
-    } else if *InputImagePath.Buffer != b'\\' as u16 {
-        (*ImagePath).Length = 0;
-        (*ImagePath).MaximumLength = SYSTEM_ROOT_STRING.Length + InputImagePath.Length + core::mem::size_of::<u16>() as USHORT;
-        (*ImagePath).Buffer = ExAllocatePoolWithTag(NonPagedPool, (*ImagePath).MaximumLength as usize, TAG_IO) as *mut u16;
-        if (*ImagePath).Buffer.is_null() {
-            return STATUS_NO_MEMORY;
-        }
-
-        RtlCopyUnicodeString(ImagePath, &raw const SYSTEM_ROOT_STRING as *const _UNICODE_STRING as *mut _UNICODE_STRING);
-        RtlAppendUnicodeStringToString(ImagePath, &InputImagePath as *const _UNICODE_STRING as *mut _UNICODE_STRING);
-
-        ExFreePoolWithTag(InputImagePath.Buffer as PVOID, TAG_RTLREGISTRY);
-    }
-
-    STATUS_SUCCESS
+    joined.map_err(|err| match err {
+        NameError::NoMemory => STATUS_NO_MEMORY,
+        other => name_status(other),
+    })
 }
 
 unsafe extern "system" fn LdrProcessDriverModule(
@@ -1276,173 +1272,79 @@ pub unsafe fn IopInitializeSystemDrivers() {
 }
 }
 
-unsafe extern "system" fn IopUnloadDriver(
+unsafe fn IopUnloadDriver(
+    token: RunToken<'_, Passive>,
     DriverServiceName: PUNICODE_STRING,
     UnloadPnpDrivers: BOOLEAN,
 ) -> NTSTATUS {
-    static mut BACKSLASH: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 2,
-        MaximumLength: 4,
-        Buffer: BACKSLASH_STR.as_ptr() as *mut u16,
-    };
-    let mut QueryTable: [RTL_QUERY_REGISTRY_TABLE; 2] = unsafe { core::mem::zeroed() };
-    let mut ImagePath = _UNICODE_STRING {
-        Buffer: core::ptr::null_mut(),
-        Length: 0,
-        MaximumLength: 0,
-    };
-    let mut ServiceName: _UNICODE_STRING = unsafe { core::mem::zeroed() };
-    let mut ObjectName = _UNICODE_STRING {
-        Buffer: core::ptr::null_mut(),
-        Length: 0,
-        MaximumLength: 0,
-    };
-    let mut DriverObject: PDRIVER_OBJECT = core::ptr::null_mut();
-    let mut DeviceObject: *mut DEVICE_OBJECT;
-    let mut DeviceExtension: PEXTENDED_DEVOBJ_EXTENSION;
-    let mut Status: NTSTATUS = 0;
-    let mut LastBackslash: USHORT = 0;
-    let mut SafeToUnload = 1u8;
-    let PreviousMode: KPROCESSOR_MODE;
-    let mut CapturedServiceName = _UNICODE_STRING {
-        Buffer: core::ptr::null_mut(),
-        Length: 0,
-        MaximumLength: 0,
-    };
-
-    PreviousMode = ExGetPreviousMode();
-
-    if SeSinglePrivilegeCheck(SeLoadDriverPrivilege, PreviousMode) == 0 {
+    let mode = ExGetPreviousMode();
+    if SeSinglePrivilegeCheck(SeLoadDriverPrivilege, mode) == 0 {
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 
-    Status = ProbeAndCaptureUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode, DriverServiceName);
-    if Status < 0 {
-        return Status;
-    }
-
-    if CapturedServiceName.Length == 0 || CapturedServiceName.Buffer.is_null() {
-        ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
+    let captured = match probe_and_capture_unicode_string(DriverServiceName, mode) {
+        Ok(name) => name,
+        Err(status) => return status,
+    };
+    let service = captured
+        .units()
+        .rsplit(|&c| c == b'\\' as u16)
+        .next()
+        .unwrap_or_default();
+    if service.is_empty() {
         return STATUS_INVALID_PARAMETER;
     }
-
-    Status = RtlFindCharInUnicodeString(
-        RTL_FIND_CHAR_IN_UNICODE_STRING_START_AT_END,
-        &mut CapturedServiceName as *mut _UNICODE_STRING,
-        &raw const BACKSLASH as *const _UNICODE_STRING as *mut _UNICODE_STRING,
-        &mut LastBackslash as *mut USHORT,
-    );
-    if Status >= 0 {
-        ServiceName.Buffer = CapturedServiceName.Buffer.add((LastBackslash / core::mem::size_of::<u16>() as USHORT + 1) as usize);
-        ServiceName.Length = CapturedServiceName.Length - LastBackslash - core::mem::size_of::<u16>() as USHORT;
-        ServiceName.MaximumLength = CapturedServiceName.MaximumLength - LastBackslash - core::mem::size_of::<u16>() as USHORT;
-    } else {
-        ServiceName = CapturedServiceName;
-    }
-
-    {
-        let a = (DRIVER_ROOT_NAME.len() * core::mem::size_of::<u16>()) as u32;
-        let b = ServiceName.Length as u32;
-        let sum = a + b;
-        if sum > u16::MAX as u32 {
-            Status = 0xC0000095_u32 as NTSTATUS; // STATUS_INTEGER_OVERFLOW
-        } else {
-            ObjectName.MaximumLength = sum as USHORT;
-            Status = STATUS_SUCCESS;
-        }
-    }
-    if Status < 0 {
-        ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
-        return Status;
-    }
-    ObjectName.Length = 0;
-    ObjectName.Buffer = ExAllocatePoolWithTag(PagedPool, ObjectName.MaximumLength as usize, TAG_IO) as *mut u16;
-    if ObjectName.Buffer.is_null() {
-        ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
-    RtlAppendUnicodeToString(&mut ObjectName as *mut _UNICODE_STRING, DRIVER_ROOT_NAME.as_ptr());
-    RtlAppendUnicodeStringToString(&mut ObjectName as *mut _UNICODE_STRING, &mut ServiceName as *mut _UNICODE_STRING);
-
-    Status = ObReferenceObjectByName(
-        &mut ObjectName as *mut _UNICODE_STRING,
+    let object = match PAGED_NAMES.join_name(&[&DRIVER_ROOT_NAME[..DRIVER_ROOT_NAME.len() - 1], service]) {
+        Ok(name) => name,
+        Err(error) => return name_status(error),
+    };
+    let mut raw: PDRIVER_OBJECT = core::ptr::null_mut();
+    let status = ObReferenceObjectByName(
+        &mut descriptor(object.parts()),
         0,
         core::ptr::null_mut(),
         0,
         IoDriverObjectType,
-        0i32 as i8,
+        0,
         core::ptr::null_mut(),
-        &mut DriverObject as *mut PDRIVER_OBJECT as *mut PVOID,
+        (&raw mut raw).cast(),
     );
-
-    if Status < 0 {
-        ExFreePoolWithTag(ObjectName.Buffer as PVOID, TAG_IO);
-        ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
-        return Status;
+    drop(object);
+    if status < 0 {
+        return status;
     }
-
-    ExFreePoolWithTag(ObjectName.Buffer as PVOID, TAG_IO);
-
+    // One lookup reference covers the checks, worker and teardown.
+    let Some(driver) = DRIVER_REFS.adopt(raw) else {
+        return STATUS_UNSUCCESSFUL;
+    };
+    let DriverObject = driver.as_ptr();
     if ((*DriverObject).Flags & DRVO_UNLOAD_INVOKED) != 0 {
-        ObDereferenceObject(DriverObject as PVOID);
-        ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
         return STATUS_DELETE_PENDING;
     }
 
-    core::ptr::write_bytes(&mut QueryTable as *mut _ as *mut u8, 0, core::mem::size_of_val(&QueryTable));
-
-    RtlInitUnicodeString(&mut ImagePath as *mut _UNICODE_STRING, core::ptr::null_mut());
-
-    QueryTable[0].Name = IMAGE_PATH_STR.as_ptr() as *mut u16;
-    QueryTable[0].Flags = RTL_QUERY_REGISTRY_DIRECT;
-    QueryTable[0].EntryContext = &mut ImagePath as *mut _UNICODE_STRING as PVOID;
-
-    // Divergence from the C, which passes CapturedServiceName.Buffer straight through:
-    // RTL_REGISTRY_ABSOLUTE takes a NUL-terminated PWSTR, but this is a COUNTED string.
-    // A driver unloading itself from DriverEntry passes its RegistryPath, which points
-    // into a KEY_NAME_INFORMATION block with no terminator, so the key name ran on into
-    // whatever pool bytes followed and the open failed STATUS_OBJECT_NAME_NOT_FOUND on
-    // about half of boots (kmtest IoDeviceObject_drv.c:300, caught by a gdb probe
-    // reading the path at NtOpenKey). Query through a terminated copy.
-    let TerminatedLength = CapturedServiceName.Length as usize + core::mem::size_of::<u16>();
-    let TerminatedName = ExAllocatePoolWithTag(PagedPool, TerminatedLength, TAG_IO) as *mut u16;
-    if TerminatedName.is_null() {
-        ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
-        ObDereferenceObject(DriverObject as PVOID);
-        return STATUS_INSUFFICIENT_RESOURCES;
+    // Use the same counted key open and typed query as load. A direct
+    // RTL query interprets the output layout according to the registry
+    // type. Only REG_SZ and REG_EXPAND_SZ here describe image paths.
+    let status = with_service_key(&captured, |key| {
+        let image = match with_driver_text(key, &IMAGE_PATH_STR, true, |path| normalized_image(path, service))
+        {
+            // The optional unload query defaults a missing value too.
+            Err(STATUS_OBJECT_NAME_NOT_FOUND) => normalized_image(&[], service),
+            result => result,
+        };
+        match image {
+            Ok(_) => STATUS_SUCCESS,
+            Err(status) => status,
+        }
+    });
+    if status < 0 {
+        return status;
     }
-    core::ptr::copy_nonoverlapping(
-        CapturedServiceName.Buffer,
-        TerminatedName,
-        CapturedServiceName.Length as usize / core::mem::size_of::<u16>(),
-    );
-    *TerminatedName.add(CapturedServiceName.Length as usize / core::mem::size_of::<u16>()) = 0;
+    drop(captured);
 
-    Status = RtlQueryRegistryValues(
-        RTL_REGISTRY_ABSOLUTE,
-        TerminatedName,
-        QueryTable.as_mut_ptr(),
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
-
-    ExFreePoolWithTag(TerminatedName as PVOID, TAG_IO);
-    ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
-
-    if Status < 0 {
-        ObDereferenceObject(DriverObject as PVOID);
-        return Status;
-    }
-
-    Status = IopNormalizeImagePath(&mut ImagePath as *mut _UNICODE_STRING, &mut ServiceName as *mut _UNICODE_STRING);
-
-    if Status < 0 {
-        ObDereferenceObject(DriverObject as PVOID);
-        return Status;
-    }
-
-    ExFreePool(ImagePath.Buffer as PVOID);
-
+    let mut DeviceObject: *mut DEVICE_OBJECT;
+    let mut DeviceExtension: PEXTENDED_DEVOBJ_EXTENSION;
+    let mut SafeToUnload = 1u8;
     if !(*DriverObject).DriverUnload.is_none()
         && !(*DriverObject).DriverSection.is_null()
         && (UnloadPnpDrivers != 0 || ((*DriverObject).Flags & DRVO_LEGACY_DRIVER) != 0)
@@ -1460,23 +1362,18 @@ unsafe extern "system" fn IopUnloadDriver(
         }
 
         if SafeToUnload == 0 {
-            ObDereferenceObject(DriverObject as PVOID);
             return STATUS_SUCCESS;
         }
 
         (*DriverObject).Flags |= DRVO_UNLOAD_INVOKED;
-        Status = IopDoLoadUnloadDriver(core::ptr::null_mut(), &mut DriverObject as *mut PDRIVER_OBJECT);
-
+        let status = DriverJob::Unload(&driver).run(token);
         ObMakeTemporaryObject(DriverObject as PVOID);
-
+        // Release the driver's lifetime reference. The lookup count is
+        // independent and is returned by ObRef on every exit.
         ObDereferenceObject(DriverObject as PVOID);
-        ObDereferenceObject(DriverObject as PVOID);
-
-        return Status;
+        status
     } else {
-        ObDereferenceObject(DriverObject as PVOID);
-
-        return STATUS_INVALID_DEVICE_REQUEST;
+        STATUS_INVALID_DEVICE_REQUEST
     }
 }
 
@@ -1839,7 +1736,7 @@ pub unsafe extern "system" fn IoGetDriverObjectExtension(
 /// `*DriverEntryStatus`; the function's own status is the load+init
 /// pipeline's status).
 ///
-/// Mirrors the C cleanup paths bit-for-bit. The major-function fixup loop
+/// Scoped owners release the temporary names and lookup count. The major-function fixup loop
 /// is preserved (Windows compatibility), and the legacy-flag clear when no
 /// device objects were created is preserved as the same HACK comment.
 ///
@@ -1865,83 +1762,47 @@ pub unsafe extern "C" fn IopInitializeDriverModule(
     let OutDriverObject = opaque_ptr(OutDriverObject);
     let DriverEntryStatus = opaque_ptr(DriverEntryStatus);
 
-    let mut DriverName: _UNICODE_STRING = core::mem::zeroed();
-    let mut ServiceName: _UNICODE_STRING = core::mem::zeroed();
-    let mut RegistryPath: _UNICODE_STRING = core::mem::zeroed();
+    let (driver_name, service) = match driver_names(ServiceHandle, true) {
+        Ok((name, Some(service))) => (name, service),
+        result => {
+            let status = result.err().unwrap_or(STATUS_UNSUCCESSFUL);
+            ntkrnl_sys::driver_ddk::DbgPrint(
+                b"IopInitializeDriverModule: IopGetDriverNames failed 0x%x\n\0".as_ptr() as *const i8,
+                status,
+            );
+            MmUnloadSystemImage(ModuleObject as PVOID);
+            return status;
+        }
+    };
+    let mut DriverName = descriptor(driver_name.parts());
     let mut Status: NTSTATUS;
-
-    Status = IopGetDriverNames(ServiceHandle, &mut DriverName, &mut ServiceName);
-    if Status < 0 {
-        ntkrnl_sys::driver_ddk::DbgPrint(
-            b"IopInitializeDriverModule: IopGetDriverNames failed 0x%x\n\0".as_ptr() as *const i8,
-            Status,
-        );
-        MmUnloadSystemImage(ModuleObject as PVOID);
-        return Status;
-    }
-
     let NtHeaders = RtlImageNtHeader((*ModuleObject).DllBase);
 
-    // Obtain the registry path for the DriverInit routine
-    let mut nameInfo: PKEY_NAME_INFORMATION = core::ptr::null_mut();
-    let mut infoLength: ULONG = 0;
-    Status = ZwQueryKey(
-        ServiceHandle,
-        KeyNameInformation,
-        core::ptr::null_mut(),
-        0,
-        &mut infoLength,
-    );
-    if Status == STATUS_BUFFER_TOO_SMALL {
-        // One WCHAR more than the key name needs: see the terminator below.
-        nameInfo = ExAllocatePoolWithTag(
-            NonPagedPool,
-            infoLength as usize + core::mem::size_of::<u16>(),
-            TAG_IO,
-        ) as PKEY_NAME_INFORMATION;
-        if !nameInfo.is_null() {
-            Status = ZwQueryKey(
-                ServiceHandle,
-                KeyNameInformation,
-                nameInfo as PVOID,
-                infoLength,
-                &mut infoLength,
-            );
-            if Status >= 0 {
-                RegistryPath.Length = (*nameInfo).NameLength as USHORT;
-                RegistryPath.MaximumLength = (*nameInfo).NameLength as USHORT;
-                // Bindgen renders Name as `[WCHAR; 1]`. Take the address of the
-                // base of the array (not an indexed slot) so we don't trip the
-                // bounds-check that fires when index >= 1.
-                RegistryPath.Buffer = core::ptr::addr_of_mut!((*nameInfo).Name) as *mut u16;
-                // Divergence from the C: NUL-terminate, in the WCHAR allocated past the
-                // name. KeyNameInformation is counted, but drivers hand
-                // RegistryPath->Buffer to RTL_REGISTRY_ABSOLUTE queries as a PWSTR
-                // (mountmgr, ramdisk, i8042prt here), and without this the key name ran
-                // on into pool garbage -- the open then failed
-                // STATUS_OBJECT_NAME_NOT_FOUND on about half of boots. The terminator
-                // stays OUTSIDE MaximumLength: Windows reports MaximumLength == Length
-                // (kmtest IoDeviceObject_drv.c:191).
-                *RegistryPath
-                    .Buffer
-                    .add((*nameInfo).NameLength as usize / core::mem::size_of::<u16>()) = 0;
-            } else {
-                ExFreePoolWithTag(nameInfo as PVOID, TAG_IO);
-                nameInfo = core::ptr::null_mut();
+    // KeyNameInformation is counted. Some drivers use the path as PWSTR,
+    // but Windows reports capacity equal to length (IoDeviceObject:191).
+    let offset = core::mem::offset_of!(ntkrnl_sys::ddk::_KEY_NAME_INFORMATION, Name);
+    let path = query_record::<ntkrnl_sys::ddk::_KEY_NAME_INFORMATION, _>(
+        |out, size, used| ZwQueryKey(ServiceHandle, KeyNameInformation, out, size, used),
+        offset,
+        |key, used| {
+            let bytes = (*key).NameLength as usize;
+            if bytes == 0 || bytes > used - offset {
+                return Err(STATUS_ILL_FORMED_SERVICE_ENTRY);
             }
-        } else {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
+            with_query_text(key.byte_add(offset).cast(), bytes, |text| {
+                DRIVER_NAMES.join_name(&[text]).map_err(name_status)
+            })
+        },
+    );
+    let registry = match path {
+        Ok(name) => name,
+        Err(status) => {
+            MmUnloadSystemImage(ModuleObject as PVOID);
+            return status;
         }
-    } else {
-        Status = if Status >= 0 { STATUS_UNSUCCESSFUL } else { Status };
-    }
-
-    if Status < 0 {
-        RtlFreeUnicodeString(&mut ServiceName);
-        RtlFreeUnicodeString(&mut DriverName);
-        MmUnloadSystemImage(ModuleObject as PVOID);
-        return Status;
-    }
+    };
+    let mut RegistryPath = descriptor(registry.parts());
+    RegistryPath.MaximumLength = RegistryPath.Length;
 
     // Create the driver object
     let ObjectSize = (core::mem::size_of::<DRIVER_OBJECT>()
@@ -1974,9 +1835,6 @@ pub unsafe extern "C" fn IopInitializeDriverModule(
             &mut DriverName as *mut _,
             Status,
         );
-        ExFreePoolWithTag(nameInfo as PVOID, TAG_IO);
-        RtlFreeUnicodeString(&mut ServiceName);
-        RtlFreeUnicodeString(&mut DriverName);
         MmUnloadSystemImage(ModuleObject as PVOID);
         return Status;
     }
@@ -2060,9 +1918,6 @@ pub unsafe extern "C" fn IopInitializeDriverModule(
         &mut hDriver,
     );
     if Status < 0 {
-        ExFreePoolWithTag(nameInfo as PVOID, TAG_IO);
-        RtlFreeUnicodeString(&mut ServiceName);
-        RtlFreeUnicodeString(&mut DriverName);
         return Status;
     }
 
@@ -2083,9 +1938,6 @@ pub unsafe extern "C" fn IopInitializeDriverModule(
     ZwClose(hDriver);
 
     if Status < 0 {
-        ExFreePoolWithTag(nameInfo as PVOID, TAG_IO);
-        RtlFreeUnicodeString(&mut ServiceName);
-        RtlFreeUnicodeString(&mut DriverName);
         return Status;
     }
     // Launder the freshly-referenced driverObject. (The C original re-uses
@@ -2094,51 +1946,41 @@ pub unsafe extern "C" fn IopInitializeDriverModule(
     // captures(none) firewall.)
     let driverObject: PDRIVER_OBJECT = opaque_ptr(refDriverObject);
 
-    // Set up the service key name buffer
-    let mut serviceKeyName: _UNICODE_STRING = core::mem::zeroed();
-    serviceKeyName.Length = 0;
-    serviceKeyName.MaximumLength = ServiceName.MaximumLength + core::mem::size_of::<u16>() as USHORT;
-    serviceKeyName.Buffer =
-        ExAllocatePoolWithTag(NonPagedPool, serviceKeyName.MaximumLength as usize, TAG_IO)
-            as *mut u16;
-    if serviceKeyName.Buffer.is_null() {
-        ObMakeTemporaryObject(driverObject as PVOID);
-        ObDereferenceObject(driverObject as PVOID);
-        ExFreePoolWithTag(nameInfo as PVOID, TAG_IO);
-        RtlFreeUnicodeString(&mut ServiceName);
-        RtlFreeUnicodeString(&mut DriverName);
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    // The handle lookup count becomes the lifetime reference only after
+    // successful initialization. An early return releases it automatically.
+    let Some(lifetime) = DRIVER_REFS.adopt(driverObject) else { return STATUS_UNSUCCESSFUL };
 
-    // Copy the name and set it in the driver extension
-    RtlCopyUnicodeString(&mut serviceKeyName, &mut ServiceName);
-    RtlFreeUnicodeString(&mut ServiceName);
-    (*(*driverObject).DriverExtension).ServiceKeyName = serviceKeyName;
+    // Allocate both private copies before publishing either to IopDeleteDriver.
+    let key = match DRIVER_NAMES.join_name(&[service.units()]) {
+        Ok(name) => name,
+        Err(error) => {
+            ObMakeTemporaryObject(driverObject.cast());
+            return name_status(error);
+        }
+    };
+    drop(service);
+    let paged = match PAGED_NAMES.join_name(&[driver_name.units()]) {
+        Ok(name) => name,
+        Err(error) => {
+            ObMakeTemporaryObject(driverObject.cast());
+            return name_status(error);
+        }
+    };
+    (*(*driverObject).DriverExtension).ServiceKeyName = descriptor(key.into_parts());
+    let mut published = descriptor(paged.into_parts());
+    // IoDeviceObject:207 requires exactly the counted length. The private
+    // terminator, like RegistryPath's, is outside the advertised capacity.
+    published.MaximumLength = published.Length;
+    (*driverObject).DriverName = published;
 
-    // Make a copy of the driver name to store in the driver object
-    let mut driverNamePaged: _UNICODE_STRING = core::mem::zeroed();
-    driverNamePaged.Length = 0;
-    driverNamePaged.MaximumLength = DriverName.MaximumLength + core::mem::size_of::<u16>() as USHORT;
-    driverNamePaged.Buffer =
-        ExAllocatePoolWithTag(PagedPool, driverNamePaged.MaximumLength as usize, TAG_IO)
-            as *mut u16;
-    if driverNamePaged.Buffer.is_null() {
-        ObMakeTemporaryObject(driverObject as PVOID);
-        ObDereferenceObject(driverObject as PVOID);
-        ExFreePoolWithTag(nameInfo as PVOID, TAG_IO);
-        RtlFreeUnicodeString(&mut DriverName);
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
-
-    RtlCopyUnicodeString(&mut driverNamePaged, &mut DriverName);
-    (*driverObject).DriverName = driverNamePaged;
-
-    // Finally, call its init function. Read DriverInit through read_volatile
-    // so LLVM doesn't fold the unwrap to the panic branch (captures(none)-driven
-    // "field is still in its zero-init state, so .unwrap() panics" deduction).
+    // Preserve the volatile read across the native reference handoff.
+    // A missing entry must follow the normal failed-initialization cleanup.
     let driverInit: ntkrnl_sys::ddk::PDRIVER_INITIALIZE =
         core::ptr::read_volatile(core::ptr::addr_of!((*driverObject).DriverInit));
-    Status = (driverInit.unwrap_unchecked())(driverObject, &mut RegistryPath);
+    Status = match driverInit {
+        Some(initialize) => initialize(driverObject, &mut RegistryPath),
+        None => STATUS_INVALID_DEVICE_REQUEST,
+    };
     core::ptr::write_volatile(DriverEntryStatus, Status);
     if Status < 0 {
         // A vendor driver whose DriverEntry fails is otherwise invisible: PnP just never
@@ -2171,16 +2013,14 @@ pub unsafe extern "C" fn IopInitializeDriverModule(
         }
     }
 
-    ExFreePoolWithTag(nameInfo as PVOID, TAG_IO);
-    RtlFreeUnicodeString(&mut DriverName);
-
+    drop(registry);
+    drop(driver_name);
     if Status < 0 {
         ObMakeTemporaryObject(driverObject as PVOID);
-        ObDereferenceObject(driverObject as PVOID);
         return Status;
     }
 
-    core::ptr::write_volatile(OutDriverObject, driverObject);
+    core::ptr::write_volatile(OutDriverObject, lifetime.into_raw());
 
     // The success-path tail calls (MmFreeDriverInitialization →
     // IopReadyDeviceObjects → IopReinitializeDrivers → return STATUS_SUCCESS)
@@ -2207,192 +2047,143 @@ unsafe fn iop_initialize_driver_module_tail(
 
 #[no_mangle]
 pub unsafe extern "C" fn IopLoadDriver(ServiceHandle: HANDLE, DriverObject: *mut PDRIVER_OBJECT) -> NTSTATUS {
-    let ServiceHandle = opaque_ptr(ServiceHandle);
-    let DriverObject = opaque_ptr(DriverObject);
-    let mut ImagePath = _UNICODE_STRING {
-        Buffer: core::ptr::null_mut(),
-        Length: 0,
-        MaximumLength: 0,
-    };
-    let mut Status: NTSTATUS = 0;
-    let mut ModuleObject: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
-    let mut BaseAddress: PVOID = core::ptr::null_mut();
-
-    let mut kvInfo: *mut _KEY_VALUE_FULL_INFORMATION = core::ptr::null_mut();
-    Status = IopGetRegistryValue(ServiceHandle, IMAGE_PATH_STR.as_ptr() as *mut u16, &mut kvInfo);
-    if Status >= 0 {
-        if ((*kvInfo).Type != REG_EXPAND_SZ && (*kvInfo).Type != REG_SZ)
-            || (*kvInfo).DataLength < core::mem::size_of::<u16>() as ULONG
-            || (*kvInfo).DataLength > UNICODE_STRING_MAX_BYTES as ULONG
-            || ((*kvInfo).DataLength % core::mem::size_of::<u16>() as ULONG) != 0
-        {
-            ExFreePool(kvInfo as PVOID);
-            return STATUS_ILL_FORMED_SERVICE_ENTRY;
-        }
-
-        ImagePath.Length = ((*kvInfo).DataLength - core::mem::size_of::<u16>() as ULONG) as USHORT;
-        ImagePath.MaximumLength = (*kvInfo).DataLength as USHORT;
-        ImagePath.Buffer = ExAllocatePoolWithTag(PagedPool, ImagePath.MaximumLength as usize, TAG_RTLREGISTRY) as *mut u16;
-        if ImagePath.Buffer.is_null() {
-            ExFreePool(kvInfo as PVOID);
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
-
-        core::ptr::copy(
-            ((kvInfo as ULONG_PTR) + (*kvInfo).DataOffset as ULONG_PTR) as *const u8,
-            ImagePath.Buffer as *mut u8,
-            ImagePath.Length as usize,
-        );
-        *ImagePath.Buffer.add(ImagePath.Length as usize / core::mem::size_of::<u16>()) = 0;
-        ExFreePool(kvInfo as PVOID);
-    } else {
-        return Status;
-    }
-
-    Status = IopNormalizeImagePath(&mut ImagePath as *mut _UNICODE_STRING, core::ptr::null_mut());
-    if Status < 0 {
-        return Status;
-    }
-
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(&raw mut IopDriverLoadResource as *mut ERESOURCE, 1u8);
-
-    Status = MmLoadSystemImage(
-        &mut ImagePath as *mut _UNICODE_STRING,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        0,
-        &mut ModuleObject as *mut PLDR_DATA_TABLE_ENTRY as *mut PVOID,
-        &mut BaseAddress as *mut PVOID,
-    );
-    RtlFreeUnicodeString(&mut ImagePath as *mut _UNICODE_STRING);
-
-    if Status < 0 {
-        ExReleaseResourceLite(&raw mut IopDriverLoadResource as *mut ERESOURCE);
-        KeLeaveCriticalRegion();
-        return Status;
-    }
-
-    let mut infoLength: ULONG = 0;
-    Status = ZwQueryKey(ServiceHandle, KeyBasicInformation, core::ptr::null_mut(), 0, &mut infoLength);
-    if Status == STATUS_BUFFER_TOO_SMALL {
-        let servName = ExAllocatePoolWithTag(PagedPool, infoLength as usize, TAG_IO) as *mut _KEY_BASIC_INFORMATION;
-        if !servName.is_null() {
-            Status = ZwQueryKey(ServiceHandle, KeyBasicInformation, servName as PVOID, infoLength, &mut infoLength);
-            if Status >= 0 {
-                let serviceName = _UNICODE_STRING {
-                    Length: (*servName).NameLength as USHORT,
-                    MaximumLength: (*servName).NameLength as USHORT,
-                    Buffer: (*servName).Name.as_mut_ptr(),
-                };
-
-                IopDisplayLoadingMessage(&serviceName as *const _UNICODE_STRING);
-            }
-            ExFreePoolWithTag(servName as PVOID, TAG_IO);
-        }
-    }
-
-    let mut driverEntryStatus: NTSTATUS = STATUS_SUCCESS;
-    Status = IopInitializeDriverModule(ModuleObject, ServiceHandle, DriverObject, &mut driverEntryStatus as *mut NTSTATUS);
-    if Status < 0 {
-    }
-
-    ExReleaseResourceLite(&raw mut IopDriverLoadResource as *mut ERESOURCE);
-    KeLeaveCriticalRegion();
-
-    Status
+    with_token::<Passive, _>(|token| load_driver(token, ServiceHandle, DriverObject))
 }
 
-unsafe extern "system" fn IopLoadUnloadDriverWorker(Parameter: PVOID) {
-    let LoadParams = Parameter as *mut LOAD_UNLOAD_PARAMS;
-
-    if !(*LoadParams).DriverObject.is_null() {
-        ((*(*LoadParams).DriverObject).DriverUnload.unwrap())((*LoadParams).DriverObject);
-        (*LoadParams).Status = STATUS_SUCCESS;
-    } else {
-        let mut serviceHandle: HANDLE = core::ptr::null_mut();
-        let status: NTSTATUS;
-        status = IopOpenRegistryKeyEx(&mut serviceHandle as *mut HANDLE, core::ptr::null_mut(), (*LoadParams).RegistryPath, KEY_READ);
-        if status < 0 {
-            (*LoadParams).Status = status;
-        } else {
-            (*LoadParams).Status = IopLoadDriver(serviceHandle, &mut (*LoadParams).DriverObject as *mut PDRIVER_OBJECT);
-            ZwClose(serviceHandle);
-        }
-    }
-
-    if (*LoadParams).SetEvent != 0 {
-        KeSetEvent(&mut (*LoadParams).Event as *mut KEVENT as PVOID, 0, 0u8);
-    }
-}
-
-unsafe fn IopDoLoadUnloadDriver(
-    RegistryPath: PUNICODE_STRING,
+unsafe fn load_driver(
+    mut token: RunToken<'_, Passive>,
+    ServiceHandle: HANDLE,
     DriverObject: *mut PDRIVER_OBJECT,
 ) -> NTSTATUS {
-    let mut LoadParams = LOAD_UNLOAD_PARAMS {
-        Status: STATUS_SUCCESS,
-        RegistryPath,
-        WorkItem: unsafe { core::mem::zeroed() },
-        Event: unsafe { core::mem::zeroed() },
-        DriverObject: *DriverObject,
-        SetEvent: 0u8,
+    let ServiceHandle = opaque_ptr(ServiceHandle);
+    let DriverObject = opaque_ptr(DriverObject);
+    let image = match with_driver_text(ServiceHandle, &IMAGE_PATH_STR, true, |path| {
+        if path.is_empty() {
+            // Empty ImagePath needs the actual key name to build the default.
+            with_service_name(ServiceHandle, |service| normalized_image(path, service))
+        } else {
+            normalized_image(path, &[])
+        }
+    }) {
+        Ok(image) => image,
+        Err(status) => return status,
     };
 
-    if PsGetCurrentProcess() as PVOID != PsInitialSystemProcess {
-        LoadParams.SetEvent = 1u8;
-        KeInitializeEvent(&mut LoadParams.Event as *mut KEVENT, _EVENT_TYPE_NotificationEvent, 0u8);
+    // Image loading and driver initialization run synchronously at PASSIVE_LEVEL.
+    token
+        .with_resource(
+            &raw mut IopDriverLoadResource,
+            ntkrnl_sys::locks::Mode::Exclusive,
+            true,
+            || {
+                let mut module: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
+                let mut base = core::ptr::null_mut();
+                let status = MmLoadSystemImage(
+                    &mut descriptor(image.parts()),
+                    core::ptr::null_mut(),
+                    core::ptr::null_mut(),
+                    0,
+                    (&raw mut module).cast(),
+                    &mut base,
+                );
+                drop(image);
+                if status < 0 {
+                    return status;
+                }
 
-        ExInitializeWorkItem(&mut LoadParams.WorkItem as *mut _WORK_QUEUE_ITEM, Some(IopLoadUnloadDriverWorker), &mut LoadParams as *mut LOAD_UNLOAD_PARAMS as PVOID);
-        ExQueueWorkItem(&mut LoadParams.WorkItem as *mut _WORK_QUEUE_ITEM, DelayedWorkQueue);
+                // Display remains best effort. The query owns the text during formatting.
+                let _ = with_service_name(ServiceHandle, |text| {
+                    let length = core::mem::size_of_val(text) as u16;
+                    IopDisplayLoadingMessage(&descriptor(UnicodeParts {
+                        buffer: text.as_ptr(),
+                        length,
+                        maximum_length: length,
+                    }));
+                    Ok(())
+                });
+                let mut entry_status = STATUS_SUCCESS;
+                IopInitializeDriverModule(module, ServiceHandle, DriverObject, &mut entry_status)
+            },
+        )
+        .unwrap_or(STATUS_UNSUCCESSFUL)
+}
 
-        KeWaitForSingleObject(&mut LoadParams.Event as *mut KEVENT as PVOID, _KWAIT_REASON_UserRequest, 0i32 as i8, 0u8, core::ptr::null_mut());
-    } else {
-        LoadParams.SetEvent = 0u8;
-        IopLoadUnloadDriverWorker(&mut LoadParams as *mut LOAD_UNLOAD_PARAMS as PVOID);
+// Both service key users are synchronous. No handle escapes to the job issuer.
+unsafe fn with_service_key(path: &TerminatedUnicode, body: impl FnOnce(HANDLE) -> NTSTATUS) -> NTSTATUS {
+    let mut key = core::ptr::null_mut();
+    let status = IopOpenRegistryKeyEx(
+        &mut key,
+        core::ptr::null_mut(),
+        &mut descriptor(path.parts()),
+        KEY_READ,
+    );
+    if status < 0 {
+        return status;
+    }
+    let status = body(key);
+    ZwClose(key);
+    status
+}
+
+// Only these two borrowed commands can cross to the system process.
+enum DriverJob<'a> {
+    Load(&'a TerminatedUnicode),
+    Unload(&'a ObRef<_DRIVER_OBJECT>),
+}
+
+// SAFETY: Load reads only the private paged capture at PASSIVE_LEVEL.
+// Unload invokes the selected driver's system-thread routine while the
+// issuer holds its lookup reference and has marked unload invoked.
+// No pool free or reference release moves to the worker. Neither owner
+// becomes Send or Sync and the issuer waits before either can be dropped.
+unsafe impl Send for DriverJob<'_> {}
+
+impl DriverJob<'_> {
+    unsafe fn execute(self, token: RunToken<'_, Passive>) -> NTSTATUS {
+        match self {
+            Self::Unload(driver) => {
+                let object = driver.as_ptr();
+                let Some(unload) = (*object).DriverUnload else {
+                    return STATUS_INVALID_DEVICE_REQUEST;
+                };
+                unload(object);
+                STATUS_SUCCESS
+            }
+            Self::Load(path) => with_service_key(path, |key| {
+                let mut driver = core::ptr::null_mut();
+                load_driver(token, key, &mut driver)
+            }),
+        }
     }
 
-    LoadParams.Status
+    // Both entry points are synchronous PASSIVE_LEVEL calls. The delayed
+    // queue snapshots its arguments, accepts once and cannot be cancelled.
+    unsafe fn run(self, token: RunToken<'_, Passive>) -> NTSTATUS {
+        if PsGetCurrentProcess() as PVOID == PsInitialSystemProcess {
+            self.execute(token)
+        } else {
+            token.join_delayed(move |worker| self.execute(worker))
+        }
+    }
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn NtLoadDriver(DriverServiceName: PUNICODE_STRING) -> NTSTATUS {
     let DriverServiceName = opaque_ptr(DriverServiceName);
-    let mut CapturedServiceName = _UNICODE_STRING {
-        Buffer: core::ptr::null_mut(),
-        Length: 0,
-        MaximumLength: 0,
-    };
-    let PreviousMode: KPROCESSOR_MODE;
-    let mut DriverObject: PDRIVER_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS = 0;
-
-    PreviousMode = KeGetPreviousMode();
-
-    if SeSinglePrivilegeCheck(SeLoadDriverPrivilege, PreviousMode) == 0 {
+    let mode = KeGetPreviousMode();
+    if SeSinglePrivilegeCheck(SeLoadDriverPrivilege, mode) == 0 {
         return STATUS_PRIVILEGE_NOT_HELD;
     }
-
-    Status = ProbeAndCaptureUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode, DriverServiceName);
-    if Status < 0 {
-        return Status;
+    match probe_and_capture_unicode_string(DriverServiceName, mode) {
+        Ok(name) => with_token::<Passive, _>(|token| DriverJob::Load(&name).run(token)),
+        Err(status) => status,
     }
-
-    if CapturedServiceName.Length == 0 || CapturedServiceName.Buffer.is_null() {
-        ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    Status = IopDoLoadUnloadDriver(&mut CapturedServiceName as *mut _UNICODE_STRING, &mut DriverObject as *mut PDRIVER_OBJECT);
-
-    ReleaseCapturedUnicodeString(&mut CapturedServiceName as *mut _UNICODE_STRING, PreviousMode);
-    Status
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn NtUnloadDriver(DriverServiceName: PUNICODE_STRING) -> NTSTATUS {
     let DriverServiceName = opaque_ptr(DriverServiceName);
-    IopUnloadDriver(DriverServiceName, 0u8)
+    with_token::<Passive, _>(|token| IopUnloadDriver(token, DriverServiceName, 0u8))
 }
 
 // ============================================================================

@@ -77,6 +77,8 @@ def main():
     ap.add_argument("--no-strip", action="store_true")
     ap.add_argument("--library-literals", action="store_true")
     ap.add_argument("--emit-roots", action="store_true")
+    # Stage an i386 twin of every Win32 program in system32 (derived from boot/media/*.json).
+    ap.add_argument("--system32-twins", action="store_true")
     args = ap.parse_args()
     try:
         result = _call("closure", vars(args))

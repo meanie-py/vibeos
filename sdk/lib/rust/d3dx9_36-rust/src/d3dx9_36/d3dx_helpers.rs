@@ -1125,7 +1125,7 @@ static mut formats: [pixel_format_desc; 59] = [
     },
 ];
 
-static mut wic_pixel_formats: [C2RustUnnamed_15; 12] = unsafe {
+static mut wic_pixel_formats: [C2RustUnnamed_15; 12] =
     [
         C2RustUnnamed_15 {
             wic_guid: &raw const GUID_WICPixelFormat8bppIndexed,
@@ -1175,8 +1175,7 @@ static mut wic_pixel_formats: [C2RustUnnamed_15; 12] = unsafe {
             wic_guid: &raw const GUID_WICPixelFormat64bppRGBA,
             d3dx_pixel_format: D3DX_PIXEL_FORMAT_R16G16B16A16_UNORM,
         },
-    ]
-};
+    ];
 
 static mut dds_pixel_formats: [C2RustUnnamed_3; 51] = [
     C2RustUnnamed_3 {
@@ -2022,7 +2021,7 @@ static mut wmp_v1_file_signature: [uint8_t; 4] = [
     0x1 as ::core::ffi::c_int as uint8_t,
 ];
 
-static mut file_format_signatures: [d3dx_file_format_signature; 15] = unsafe {
+static mut file_format_signatures: [d3dx_file_format_signature; 15] =
     [
         d3dx_file_format_signature {
             file_signature: &raw const bmp_file_signature as *const uint8_t,
@@ -2099,8 +2098,7 @@ static mut file_format_signatures: [d3dx_file_format_signature; 15] = unsafe {
             file_signature_len: ::core::mem::size_of::<[uint8_t; 4]>() as uint32_t,
             image_file_format: D3DX_IMAGE_FILE_FORMAT_WMP,
         },
-    ]
-};
+    ];
 
 pub const D3DERR_INVALIDCALL: HRESULT = 0x8876086c_u32 as HRESULT;
 
@@ -2953,6 +2951,7 @@ pub unsafe extern "C" fn d3dx_save_pixels_to_memory(src_pixels: *mut d3dx_pixels
                     if unimplemented_bmp_save_pixel_formats[i as usize] as core::ffi::c_uint
                         == dst_format as core::ffi::c_uint
                     {
+                        FIXME!("Saving pixel format %d to BMP files is currently unsupported.\n", dst_format);
                         return E_NOTIMPL;
                     }
                     i = i.wrapping_add(1);
@@ -2980,6 +2979,7 @@ pub unsafe extern "C" fn d3dx_save_pixels_to_memory(src_pixels: *mut d3dx_pixels
         if dst_format as core::ffi::c_uint != (*src_fmt_desc).format as core::ffi::c_uint
             && is_conversion_from_supported(src_fmt_desc) == 0
         {
+            FIXME!("Cannot convert d3dx pixel format %d, can't save.\n", (*src_fmt_desc).format);
             return E_NOTIMPL;
         }
 
@@ -5734,6 +5734,7 @@ pub unsafe extern "C" fn d3dx_pixels_init(data: *const ::core::ffi::c_void, mut 
 
     memset(pixels as *mut core::ffi::c_void, 0, core::mem::size_of::<d3dx_pixels>() as size_t);
     if is_unknown_format(fmt_desc) != 0 {
+        FIXME!("Unsupported format %#x.\n", format);
         return E_NOTIMPL;
     }
 

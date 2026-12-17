@@ -459,3 +459,14 @@ functions = [
     "CHString__op_add_assign_3",
     "CHString__op_add_assign_4",
 ]
+
+[groups.crypt32_rootstore_wine10]
+reason = """
+crypt32/rootstore.c, bought 2026-11-08 against the wine-10.0 C (banked in vibeos-smp, parked in
+~/vibeos-rust-staging/parked-responses/vibeos-smp-2026-12-13/). df26c920fd0 synced the C to
+wine-11.19, which replaced read_trusted_roots_from_known_locations with
+sync_trusted_roots_from_known_locations and dropped create_root_store; neither name exists in
+dll/win32/crypt32 any more. crypt32-rust's rootstore.rs ships all eight functions of today's
+rootstore.c. Superseded, not missing.
+"""
+functions = ["read_trusted_roots_from_known_locations", "create_root_store"]

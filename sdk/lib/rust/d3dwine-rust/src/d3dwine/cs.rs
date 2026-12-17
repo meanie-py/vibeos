@@ -14,10 +14,11 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut pNtAlertThreadByThreadId: Option<unsafe extern "C" fn(HANDLE) -> NTSTATUS> = None;
+// NTAPI exports (`NTSTATUS (WINAPI *)(..)` in cs.c): stdcall on i386, so `extern "system"`.
+static mut pNtAlertThreadByThreadId: Option<unsafe extern "system" fn(HANDLE) -> NTSTATUS> = None;
 
 static mut pNtWaitForAlertByThreadId: Option<
-    unsafe extern "C" fn(*mut ::core::ffi::c_void, *const LARGE_INTEGER) -> NTSTATUS,
+    unsafe extern "system" fn(*mut ::core::ffi::c_void, *const LARGE_INTEGER) -> NTSTATUS,
 > = None;
 
 static mut wined3d_cs_push_constant_info: [push_constant_info; 8] = [

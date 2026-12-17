@@ -268,10 +268,10 @@ pub unsafe extern "system" fn CopyAcceleratorTableA(
         if ((*lpAccelDst.offset(i as isize)).fVirt & FVIRTKEY as u8) == 0 {
             let nErrCode = RtlUnicodeToMultiByteN(
                 core::ptr::addr_of_mut!((*lpAccelDst.offset(i as isize)).key) as PCHAR,
-                core::mem::size_of_val(&(*lpAccelDst.offset(i as isize)).key) as ULONG,
+                core::mem::size_of::<u16>() as ULONG,
                 core::ptr::null_mut(),
                 core::ptr::addr_of_mut!((*lpAccelDst.offset(i as isize)).key) as PWCHAR,
-                core::mem::size_of_val(&(*lpAccelDst.offset(i as isize)).key) as ULONG,
+                core::mem::size_of::<u16>() as ULONG,
             );
 
             if !NT_SUCCESS(nErrCode) {
@@ -298,10 +298,10 @@ pub unsafe extern "system" fn CreateAcceleratorTableA(lpaccl: LPACCEL, cEntries:
         if (*entry).fVirt == 0 {
             let nErrCode = RtlMultiByteToUnicodeN(
                 core::ptr::addr_of_mut!((*entry).key) as *mut u16,
-                core::mem::size_of_val(&(*entry).key) as u32,
+                core::mem::size_of::<u16>() as u32,
                 core::ptr::null_mut(),
                 core::ptr::addr_of_mut!((*entry).key) as *mut i8,
-                core::mem::size_of_val(&(*entry).key) as u32,
+                core::mem::size_of::<u16>() as u32,
             );
 
             if !NT_SUCCESS(nErrCode) {

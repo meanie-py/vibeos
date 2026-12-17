@@ -86,7 +86,7 @@ static mut queues_critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICA
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut queues_section: CRITICAL_SECTION = unsafe {
+static mut queues_section: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const queues_critsect_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -94,8 +94,7 @@ static mut queues_section: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 static mut async_result_cache_critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -110,7 +109,7 @@ static mut async_result_cache_critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { 
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut async_result_cache_section: CRITICAL_SECTION = unsafe {
+static mut async_result_cache_section: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const async_result_cache_critsect_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -118,16 +117,14 @@ static mut async_result_cache_section: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 #[no_mangle]
-pub static mut async_result_cache: list = unsafe {
+pub static mut async_result_cache: list =
     list {
         next: &raw const async_result_cache as *mut list,
         prev: &raw const async_result_cache as *mut list,
-    }
-};
+    };
 
 static mut startup_count: LONG = 0;
 
@@ -178,25 +175,23 @@ static mut system_queues: [queue; 7] = [queue {
     target_queue: 0,
 }; 7];
 
-static mut pool_queue_ops: queue_ops = unsafe {
+static mut pool_queue_ops: queue_ops =
     queue_ops {
         init: Some(
             pool_queue_init as unsafe extern "C" fn(*const queue_desc, *mut queue) -> HRESULT,
         ),
         shutdown: Some(pool_queue_shutdown as unsafe extern "C" fn(*mut queue) -> BOOL),
         submit: Some(pool_queue_submit as unsafe extern "C" fn(*mut queue, *mut work_item) -> ()),
-    }
-};
+    };
 
-static mut serial_queue_ops: queue_ops = unsafe {
+static mut serial_queue_ops: queue_ops =
     queue_ops {
         init: Some(
             serial_queue_init as unsafe extern "C" fn(*const queue_desc, *mut queue) -> HRESULT,
         ),
         shutdown: Some(serial_queue_shutdown as unsafe extern "C" fn(*mut queue) -> BOOL),
         submit: Some(serial_queue_submit as unsafe extern "C" fn(*mut queue, *mut work_item) -> ()),
-    }
-};
+    };
 
 pub const FIRST_USER_QUEUE_HANDLE: i32 = 5;
 

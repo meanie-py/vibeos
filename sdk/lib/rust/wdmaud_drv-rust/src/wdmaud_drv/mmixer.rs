@@ -7,7 +7,7 @@ use core::ffi::c_void;
 pub static mut MMixerLibraryInitialized: BOOL = (FALSE as i32);
 
 #[no_mangle]
-pub static mut MixerContext: MIXER_CONTEXT = unsafe {
+pub static mut MixerContext: MIXER_CONTEXT =
     MIXER_CONTEXT {
         SizeOfStruct: ::core::mem::size_of::<MIXER_CONTEXT>() as ULONG,
         MixerContext: NULL,
@@ -40,8 +40,7 @@ pub static mut MixerContext: MIXER_CONTEXT = unsafe {
         FreeEventData: Some(FreeEventData as unsafe extern "C" fn(PVOID) -> ()),
         AcquireLock: Some(MixerEventListAcquire as unsafe extern "C" fn()),
         ReleaseLock: Some(MixerEventListRelease as unsafe extern "C" fn()),
-    }
-};
+    };
 
 /// Guards every mixer's EventList (MIXER_CONTEXT.AcquireLock/ReleaseLock; the C had no lock).
 /// A critical section, because mmixer holds it across the notify callbacks and a client's

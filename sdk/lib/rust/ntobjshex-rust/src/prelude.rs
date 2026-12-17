@@ -168,7 +168,7 @@ pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! HRESULT_FROM_NT { ($p0:expr $(,)?) => { ((($p0 | 0x10000000)) as HRESULT) }; } // gen:dd4ea9bfea29
+#[macro_export] macro_rules! HRESULT_FROM_NT { ($p0:expr $(,)?) => { (((::win32macros_rust::c_arith::c_or($p0, 0x10000000i32))) as HRESULT) }; } // gen:f2a13479a54e
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { IsEqualGUID!(($p0), ($p1)) }; } // gen:57475db97dfd
 #[macro_export] macro_rules! MAKE_COMPARE_HRESULT { ($p0:expr $(,)?) => { (if ((($p0 > 0) as c_int)) as isize != 0 { ((1) as HRESULT) } else { (if ((($p0 < 0) as c_int)) as isize != 0 { 0xffff } else { ((0) as HRESULT) }) }) }; } // gen:15072ba69188
 #[macro_export] macro_rules! V_BSTR { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.bstrVal }; } // gen:4066e24ecd24

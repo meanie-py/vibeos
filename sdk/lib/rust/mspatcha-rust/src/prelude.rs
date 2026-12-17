@@ -115,11 +115,11 @@ macro_rules! ENSURE_BITS {
 }
 #[allow(unused_imports)]
 pub(crate) use ENSURE_BITS;
-// dll/win32/mspatcha/lzx.c:278: #define PEEK_BITS(n) (bitbuf >> (ULONG_BITS - (n))) // gen:3f83c49363f7
+// dll/win32/mspatcha/lzx.c:278: #define PEEK_BITS(n) (bitbuf >> (ULONG_BITS - (n))) // gen:31dd174a5793
 #[allow(unused_macros)]
 macro_rules! PEEK_BITS {
     ($n:expr $(,)?) => {
-        (bitbuf >> (ULONG_BITS - ($n)))
+        (bitbuf >> (::win32macros_rust::c_arith::c_sub(ULONG_BITS, ($n))))
     };
 }
 #[allow(unused_imports)]

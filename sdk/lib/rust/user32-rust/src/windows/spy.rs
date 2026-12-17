@@ -2416,7 +2416,7 @@ unsafe fn SPY_GetClassName(sp_e: *mut SPY_INSTANCE) {
         GetClassNameW(
             (*sp_e).msg_hwnd,
             (*sp_e).wnd_class.as_mut_ptr(),
-            (core::mem::size_of_val(&(*sp_e).wnd_class) / core::mem::size_of::<WCHAR>()) as INT,
+            (core::mem::size_of::<[WCHAR; 60]>() / core::mem::size_of::<WCHAR>()) as INT,
         );
     }
 }
@@ -2438,7 +2438,7 @@ unsafe fn SPY_GetMsgStuff(sp_e: *mut SPY_INSTANCE) {
             if GlobalGetAtomNameA(
                 (*sp_e).msgnum as ATOM,
                 (*sp_e).msg_name.as_mut_ptr().add(1),
-                (core::mem::size_of_val(&(*sp_e).msg_name) - 2) as INT,
+                (core::mem::size_of::<[CHAR; 60]>() - 2) as INT,
             ) != 0
             {
                 (*sp_e).msg_name[0] = b'"' as c_char;
@@ -2467,7 +2467,7 @@ unsafe fn SPY_GetMsgStuff(sp_e: *mut SPY_INSTANCE) {
                 lstrcpynA(
                     (*sp_e).msg_name.as_mut_ptr(),
                     (*p).name,
-                    core::mem::size_of_val(&(*sp_e).msg_name) as INT,
+                    core::mem::size_of::<[CHAR; 60]>() as INT,
                 );
                 (*sp_e).data_len = (*p).len as INT;
                 return;
@@ -2486,7 +2486,7 @@ unsafe fn SPY_GetMsgStuff(sp_e: *mut SPY_INSTANCE) {
         lstrcpynA(
             (*sp_e).msg_name.as_mut_ptr(),
             msg_name,
-            core::mem::size_of_val(&(*sp_e).msg_name) as INT,
+            core::mem::size_of::<[CHAR; 60]>() as INT,
         );
     }
 }
@@ -2518,14 +2518,14 @@ unsafe fn SPY_GetWndName(sp_e: *mut SPY_INSTANCE) {
     len = InternalGetWindowText(
         (*sp_e).msg_hwnd,
         (*sp_e).wnd_name.as_mut_ptr(),
-        (core::mem::size_of_val(&(*sp_e).wnd_name) / core::mem::size_of::<WCHAR>()) as INT,
+        (core::mem::size_of::<[WCHAR; 16]>() / core::mem::size_of::<WCHAR>()) as INT,
     );
     if len == 0 {
         /* get class name */
         let mut dst: *mut WCHAR = (*sp_e).wnd_name.as_mut_ptr();
         let mut src: *mut WCHAR = (*sp_e).wnd_class.as_mut_ptr();
         let mut n: INT =
-            (core::mem::size_of_val(&(*sp_e).wnd_name) / core::mem::size_of::<WCHAR>()) as INT - 3;
+            (core::mem::size_of::<[WCHAR; 16]>() / core::mem::size_of::<WCHAR>()) as INT - 3;
         *dst = b'{' as WCHAR;
         dst = dst.add(1);
         while {

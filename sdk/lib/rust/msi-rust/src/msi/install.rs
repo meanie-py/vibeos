@@ -1790,19 +1790,21 @@ pub unsafe extern "C" fn MSI_GetComponentStateW(package: *mut MSIPACKAGE, szComp
     }
 
     if !piInstalled.is_null() {
-        if (*comp).Enabled != 0 {
-            *piInstalled = (*comp).Installed;
+        let installed_state: INSTALLSTATE = if (*comp).Enabled != 0 {
+            (*comp).Installed
         } else {
-            *piInstalled = INSTALLSTATE_UNKNOWN as INSTALLSTATE;
-        }
+            INSTALLSTATE_UNKNOWN as INSTALLSTATE
+        };
+        unsafe { piInstalled.write(installed_state) };
     }
 
     if !piAction.is_null() {
-        if (*comp).Enabled != 0 {
-            *piAction = (*comp).Action;
+        let action_state: INSTALLSTATE = if (*comp).Enabled != 0 {
+            (*comp).Action
         } else {
-            *piAction = INSTALLSTATE_UNKNOWN as INSTALLSTATE;
-        }
+            INSTALLSTATE_UNKNOWN as INSTALLSTATE
+        };
+        unsafe { piAction.write(action_state) };
     }
 
     return ERROR_SUCCESS as UINT;

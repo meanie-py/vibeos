@@ -251,7 +251,7 @@ unsafe extern "C" fn stabs_reset_includes() {
      * we start a new file. (at least the ones in filenr == 0)
      */
     cu_include_stk_idx = 0; /* keep 0 as index for the .c file itself */
-    memset(cu_vector as *mut core::ffi::c_void, 0, core::mem::size_of_val(&*cu_vector.add(0)) * (cu_nrofentries as usize));
+    memset(cu_vector as *mut core::ffi::c_void, 0, core::mem::size_of::<*mut symt>() * (cu_nrofentries as usize));
 }
 
 unsafe extern "C" fn stabs_free_includes() {

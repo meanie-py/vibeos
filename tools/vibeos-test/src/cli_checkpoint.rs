@@ -19,10 +19,11 @@ use vibeos_build::{build_policy::Environment, Error, Result};
 use crate::cli_run::{Run, Stage};
 
 const FAIL_PATTERN: &str = r"(?i)BUGCHECK|KeBugCheckEx|panicked at|RUST_PANIC";
-const REFUSED_ENV: [&str; 12] = [
+const REFUSED_ENV: [&str; 13] = [
     "VIBEOS_QEMU_RR", "VIBEOS_QEMU_GIC", "VIBEOS_QEMU_SMMU", "VIBEOS_QEMU_USB_DISK",
     "VIBEOS_QEMU_NVME", "VIBEOS_QEMU_NVME_BRIDGE", "VIBEOS_QEMU_XHCI", "VIBEOS_QEMU_XHCI_MSI",
     "VIBEOS_QEMU_CPU", "VIBEOS_QEMU_HEADLESS", "VIBEOS_QEMU_BOOT_NVME", "VIBEOS_QEMU_EXTRA_ARGS",
+    "VIBEOS_QEMU_NO_SCRATCH",
 ];
 
 fn err(m: impl Into<String>) -> Error {

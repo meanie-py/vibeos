@@ -71,7 +71,7 @@ pub static mut CLSID_WbemDefPath: GUID = _GUID {
     ],
 };
 
-static mut status_code_cf: wmiutils_cf = unsafe {
+static mut status_code_cf: wmiutils_cf =
     wmiutils_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const wmiutils_cf_vtbl,
@@ -79,17 +79,15 @@ static mut status_code_cf: wmiutils_cf = unsafe {
         pfnCreateInstance: Some(
             WbemStatusCodeText_create as unsafe extern "C" fn(*mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut path_cf: wmiutils_cf = unsafe {
+static mut path_cf: wmiutils_cf =
     wmiutils_cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const wmiutils_cf_vtbl,
         },
         pfnCreateInstance: Some(WbemPath_create as unsafe extern "C" fn(*mut LPVOID) -> HRESULT),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(wmiutils) -- debug channel, handled by the crate's DPRINT macros
 // #define COBJMACROS -- object-like macro with no value, nothing to emit

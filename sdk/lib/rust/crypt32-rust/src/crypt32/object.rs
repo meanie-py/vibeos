@@ -221,7 +221,7 @@ static mut operationCeased: [WCHAR; 128] = [0; 128];
 
 static mut certificateHold: [WCHAR; 128] = [0; 128];
 
-static mut reason_map: [reason_map_entry; 6] = unsafe {
+static mut reason_map: [reason_map_entry; 6] =
     [
         reason_map_entry {
             reasonBit: CRL_REASON_KEY_COMPROMISE_FLAG as BYTE,
@@ -253,8 +253,7 @@ static mut reason_map: [reason_map_entry; 6] = unsafe {
             reason: &raw const certificateHold as LPWSTR,
             id: (IDS_REASON_CERTIFICATE_HOLD as i32),
         },
-    ]
-};
+    ];
 
 static mut crlDistPoint: [WCHAR; 128] = [0; 128];
 

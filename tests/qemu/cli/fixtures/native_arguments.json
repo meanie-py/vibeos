@@ -12006,6 +12006,11 @@
     "arguments": {
       "cmd": "install-smoke",
       "arch": "i386",
+      "target": "ide",
+      "input": "ps2",
+      "decoy": "none",
+      "memory": "1G",
+      "smp": 0,
       "fn": {
         "callable": "tests.qemu.cli.installsmoke:install_smoke"
       }
@@ -12022,6 +12027,11 @@
     "arguments": {
       "cmd": "install-smoke",
       "arch": "i386",
+      "target": "ide",
+      "input": "ps2",
+      "decoy": "none",
+      "memory": "1G",
+      "smp": 0,
       "fn": {
         "callable": "tests.qemu.cli.installsmoke:install_smoke"
       }

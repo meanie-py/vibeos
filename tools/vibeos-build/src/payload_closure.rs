@@ -295,6 +295,11 @@ impl<'a> Pe<'a> {
             dirs,
         })
     }
+    /// IMAGE_OPTIONAL_HEADER.Subsystem (1 = native: smss, csrss, autochk, the kernel).
+    fn subsystem(&self) -> Option<u16> {
+        let p = u32at(self.data, 0x3c)? as usize;
+        u16at(self.data, p + 24 + 68)
+    }
     fn off(&self, r: u32) -> Option<usize> {
         for s in &self.secs {
             let delta = r.checked_sub(s.va);
@@ -576,6 +581,93 @@ impl Walker<'_> {
         Ok(())
     }
 }
+/// The system32 programs listed by a committed media manifest (`boot/media/<arch>.json`):
+/// lowercased name -> its manifest source (`build:`/`cell:`/`repo:` prefixed).
+fn system32_programs(root: &Path, arch: &str) -> Result<BTreeMap<String, String>> {
+    let path = root.join(format!("boot/media/{arch}.json"));
+    let v: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+    let entries = v
+        .pointer("/cds/livecd/entries")
+        .and_then(|x| x.as_array())
+        .ok_or_else(|| format!("{}: no cds.livecd.entries", path.display()))?;
+    let mut out = BTreeMap::new();
+    for e in entries {
+        let (Some(dst), Some(src)) = (
+            e.get(0).and_then(|x| x.as_str()),
+            e.get(1).and_then(|x| x.as_str()),
+        ) else {
+            continue;
+        };
+        let dst = dst.to_ascii_lowercase();
+        let Some(leaf) = dst.strip_prefix("reactos/system32/") else {
+            continue;
+        };
+        if !leaf.contains('/') && (leaf.ends_with(".exe") || leaf.ends_with(".com")) {
+            out.insert(leaf.to_owned(), src.to_owned());
+        }
+    }
+    Ok(out)
+}
+
+/// Every Win32 program in i386's system32, as an i386 build path: the SysWOW64 twins.
+///
+/// A 32-bit process that starts a system program (`cmd /c`, a `.bat`, reg, regsvr32,
+/// rundll32, msiexec, xcopy...) names it under system32, and WoW64 redirects that to
+/// syswow64, so a program staged only 64-bit is "file not found" to every 32-bit caller
+/// (vdmprobe measured it: a `.bat` from a 32-bit process failed with error 2 because cmd.exe
+/// had no twin). Windows x64 ships a 32-bit copy of its system32 programs for the same
+/// reason. The set is derived from the i386 media manifest rather than named, so a new
+/// program gets its twin without anyone remembering to; native images (smss, csrss,
+/// autochk, the kernel) run under no subsystem a WoW64 process could start, and are skipped.
+///
+/// Fails loudly if a program the amd64 media puts in system32 has no i386 counterpart:
+/// that program would exist only in system32, unreachable from every 32-bit process.
+fn system32_twins(root: &Path, build: &Path) -> Result<Vec<PathBuf>> {
+    let i386 = system32_programs(root, "i386")?;
+    let amd64 = system32_programs(root, "amd64")?;
+    let only64: Vec<&String> = amd64.keys().filter(|n| !i386.contains_key(*n)).collect();
+    if !only64.is_empty() {
+        return Err(format!(
+            "wow64-closure: {} system32 program(s) on the amd64 media have no i386 build, so a \
+             32-bit process could never start them (WoW64 redirects system32 to syswow64): {}. \
+             Build them for i386 too (an amd64-only tool belongs outside system32).",
+            only64.len(),
+            only64
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let mut out = Vec::new();
+    for (leaf, src) in &i386 {
+        let p = match src.split_once(':') {
+            Some(("build" | "cell", rel)) => build.join(rel),
+            Some(("repo", rel)) => root.join(rel),
+            _ => {
+                return Err(format!(
+                    "wow64-closure: {leaf}: unknown media source {src:?}"
+                ))
+            }
+        };
+        let data = fs::read(&p).map_err(|e| {
+            format!(
+                "wow64-closure: system32 twin {leaf}: {}: {e} (build i386 first)",
+                p.display()
+            )
+        })?;
+        let pe = Pe::parse(&data)
+            .ok_or_else(|| format!("wow64-closure: invalid PE: {}", p.display()))?;
+        if pe.subsystem() == Some(1) {
+            continue;
+        }
+        out.push(p);
+    }
+    Ok(out)
+}
+
 fn compute(
     root: &Path,
     build: &Path,
@@ -584,6 +676,7 @@ fn compute(
     emit_roots: bool,
     no_strip: bool,
     library_literals: bool,
+    twins: bool,
 ) -> Result<(Index, BTreeMap<String, String>)> {
     if !build.is_dir() {
         return Err(format!(
@@ -604,6 +697,15 @@ fn compute(
         dynamic: BTreeMap::new(),
     };
     w.run(roots, build, emit_roots, no_strip)?;
+    if twins {
+        // Staged by name like any other module: these are the programs themselves, so the
+        // output must carry them, unlike the guests, which the caller stages itself.
+        let progs: Vec<String> = system32_twins(root, build)?
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        w.run(&progs, build, true, no_strip)?;
+    }
     Ok((w.out, w.dynamic))
 }
 pub fn closure(
@@ -623,6 +725,7 @@ pub fn closure(
         emit_roots,
         no_strip,
         library_literals,
+        false,
     )
     .map(|x| x.0)
     .map_err(crate::Error::new)
@@ -734,6 +837,7 @@ pub fn dispatch(root: &Path, req: &serde_json::Value) -> crate::Result<serde_jso
                 flag("emit_roots"),
                 flag("no_strip"),
                 flag("library_literals"),
+                flag("system32_twins"),
             )?;
             Ok(serde_json::json!({"paths":paths,"dynamic":dynamic}))
         }
@@ -745,6 +849,80 @@ pub fn dispatch(root: &Path, req: &serde_json::Value) -> crate::Result<serde_jso
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A sectionless i386 PE with the given IMAGE_OPTIONAL_HEADER.Subsystem.
+    fn pe_with_subsystem(subsystem: u16) -> Vec<u8> {
+        let mut d = vec![0u8; 0x180];
+        d[0..2].copy_from_slice(b"MZ");
+        d[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        d[0x80..0x84].copy_from_slice(b"PE\0\0");
+        d[0x94..0x96].copy_from_slice(&0xe0u16.to_le_bytes());
+        d[0x98..0x9a].copy_from_slice(&0x10bu16.to_le_bytes());
+        d[0x80 + 24 + 68..0x80 + 24 + 70].copy_from_slice(&subsystem.to_le_bytes());
+        d
+    }
+    fn media(root: &Path, arch: &str, entries: &[(&str, &str)]) {
+        let e: Vec<_> = entries
+            .iter()
+            .map(|(d, s)| serde_json::json!([d, s]))
+            .collect();
+        fs::create_dir_all(root.join("boot/media")).unwrap();
+        fs::write(
+            root.join(format!("boot/media/{arch}.json")),
+            serde_json::json!({"cds": {"livecd": {"entries": e}}}).to_string(),
+        )
+        .unwrap();
+    }
+    #[test]
+    fn every_win32_system32_program_gets_a_syswow64_twin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        fs::create_dir_all(build.join("base/shell/cmd")).unwrap();
+        fs::create_dir_all(build.join("base/system/smss")).unwrap();
+        fs::write(build.join("base/shell/cmd/cmd.exe"), pe_with_subsystem(3)).unwrap();
+        fs::write(
+            build.join("base/system/smss/smss.exe"),
+            pe_with_subsystem(1),
+        )
+        .unwrap();
+        let i386 = [
+            ("reactos/system32/cmd.exe", "cell:base/shell/cmd/cmd.exe"),
+            (
+                "reactos/system32/smss.exe",
+                "build:base/system/smss/smss.exe",
+            ),
+            (
+                "reactos/system32/kernel32.dll",
+                "cell:dll/win32/kernel32/kernel32.dll",
+            ),
+            ("reactos/system32/drivers/x.exe", "build:nope/x.exe"),
+        ];
+        media(root, "i386", &i386);
+        media(root, "amd64", &i386[..2]);
+        let (out, _) = compute(root, &build, &[], false, false, true, false, true).unwrap();
+        // The console program is staged; the native image (smss) has no WoW64 caller.
+        assert_eq!(
+            out.keys().cloned().collect::<Vec<_>>(),
+            vec!["cmd.exe".to_string()]
+        );
+        assert_eq!(out["cmd.exe"], build.join("base/shell/cmd/cmd.exe"));
+
+        // A program only the amd64 media has could never be started by a 32-bit process.
+        media(
+            root,
+            "amd64",
+            &[
+                i386[0],
+                ("reactos/system32/only64.exe", "cell:o/only64.exe"),
+            ],
+        );
+        let err = compute(root, &build, &[], false, false, true, false, true).unwrap_err();
+        assert!(err.contains("only64.exe"), "{err}");
+        // Off by default: the payload closures do not stage twins.
+        assert!(compute(root, &build, &[], false, false, true, false, false)
+            .unwrap()
+            .0
+            .is_empty());
+    }
     #[test]
     fn a_module_is_its_own_output_not_a_copy_beside_another() {
         let tmp = tempfile::tempdir().unwrap();

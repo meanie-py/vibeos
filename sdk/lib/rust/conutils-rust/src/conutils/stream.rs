@@ -20,14 +20,22 @@ unsafe extern "C" {
 
 // ---- TYPE DEFINITIONS (from conutils headers) ----
 
-#[repr(i32)]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum CON_STREAM_MODE {
-    Binary = 0,
-    AnsiText = 1,
-    WideText = 2,
-    UTF16Text = 3,
-    UTF8Text = 4,
+// C's enum is an `int`, and so is this (conutils-h, which every caller sees, says the
+// same). `Mode` arrives from C console apps through ConStreamInit/ConStreamSetMode: as a
+// Rust enum an out-of-range value is UB, and rustc deleted the `Mode > UTF8Text` guard as
+// always-false (scan_foreign_enum, 2026-12-13).
+pub type CON_STREAM_MODE = i32;
+pub const Binary: CON_STREAM_MODE = 0;
+pub const AnsiText: CON_STREAM_MODE = 1;
+pub const WideText: CON_STREAM_MODE = 2;
+pub const UTF16Text: CON_STREAM_MODE = 3;
+pub const UTF8Text: CON_STREAM_MODE = 4;
+
+/// C's `Mode > UTF8Text` lets a negative mode through (an index before the `_O_*` table);
+/// a range test does not.
+#[inline]
+fn valid_mode(Mode: CON_STREAM_MODE) -> bool {
+    (Binary..=UTF8Text).contains(&Mode)
 }
 
 pub type CON_WRITE_FUNC = Option<unsafe extern "system" fn(Stream: *mut CON_STREAM, szStr: *const u16, len: u32) -> i32>;
@@ -92,7 +100,7 @@ pub unsafe extern "C" fn ConStreamInitEx(
     CacheCodePage: u32,
     WriteFunc: CON_WRITE_FUNC,
 ) -> i32 {
-    if Stream.is_null() || Handle.is_null() || (Mode as i32) > CON_STREAM_MODE::UTF8Text as i32 {
+    if Stream.is_null() || Handle.is_null() || !valid_mode(Mode) {
         return 0;
     }
 
@@ -119,9 +127,9 @@ pub unsafe extern "C" fn ConStreamInitEx(
         (*Stream).IsConsole = IsConsoleHandle((*Stream).hHandle);
 
         (*Stream).Mode = Mode;
-        if Mode == CON_STREAM_MODE::AnsiText {
+        if Mode == AnsiText {
             (*Stream).CodePage = CacheCodePage;
-        } else if Mode == CON_STREAM_MODE::UTF8Text {
+        } else if Mode == UTF8Text {
             (*Stream).CodePage = CP_UTF8;
         } else {
             (*Stream).CodePage = INVALID_CP;
@@ -153,7 +161,7 @@ pub unsafe extern "C" fn ConStreamSetMode(
     Mode: CON_STREAM_MODE,
     CacheCodePage: u32,
 ) -> i32 {
-    if Stream.is_null() || (Mode as i32) > CON_STREAM_MODE::UTF8Text as i32 {
+    if Stream.is_null() || !valid_mode(Mode) {
         return 0;
     }
 
@@ -168,9 +176,9 @@ pub unsafe extern "C" fn ConStreamSetMode(
     #[cfg(not(feature = "USE_CRT"))]
     {
         (*Stream).Mode = Mode;
-        if Mode == CON_STREAM_MODE::AnsiText {
+        if Mode == AnsiText {
             (*Stream).CodePage = CacheCodePage;
-        } else if Mode == CON_STREAM_MODE::UTF8Text {
+        } else if Mode == UTF8Text {
             (*Stream).CodePage = CP_UTF8;
         } else {
             (*Stream).CodePage = INVALID_CP;
@@ -190,9 +198,9 @@ pub unsafe extern "C" fn ConStreamSetCacheCodePage(
     }
 
     let mode = (*Stream).Mode;
-    if mode == CON_STREAM_MODE::AnsiText {
+    if mode == AnsiText {
         (*Stream).CodePage = CacheCodePage;
-    } else if mode == CON_STREAM_MODE::UTF8Text {
+    } else if mode == UTF8Text {
         (*Stream).CodePage = CP_UTF8;
     } else {
         (*Stream).CodePage = INVALID_CP;

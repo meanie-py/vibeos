@@ -2945,7 +2945,7 @@ static mut card_vendor_table: [C2RustUnnamed_52; 5] = [
                 as ::core::ffi::c_uint,
         },
     ];
-static mut wined3d_adapter_gl_ops: wined3d_adapter_ops = unsafe {
+static mut wined3d_adapter_gl_ops: wined3d_adapter_ops =
     wined3d_adapter_ops {
         adapter_destroy: Some(
             adapter_gl_destroy as unsafe extern "C" fn(*mut wined3d_adapter) -> (),
@@ -3209,8 +3209,7 @@ static mut wined3d_adapter_gl_ops: wined3d_adapter_ops = unsafe {
                     *mut wined3d_shader_resource_view,
                 ) -> (),
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d) / WINE_DECLARE_DEBUG_CHANNEL(...): function-like macros, emitted by the caller.
 
@@ -4640,7 +4639,7 @@ unsafe extern "C" fn fixup_extensions(
     let card_vendor: wined3d_pci_vendor = (*(*ctx).gpu_description).vendor;
     let device: wined3d_pci_device = (*(*ctx).gpu_description).device;
     let mut i: ::core::ffi::c_uint;
-    static mut quirk_table: [driver_quirk; 14] = unsafe {
+    static mut quirk_table: [driver_quirk; 14] =
         [
             driver_quirk {
                 match_: Some(match_amd_r300_to_500),
@@ -4712,8 +4711,7 @@ unsafe extern "C" fn fixup_extensions(
                 apply: Some(quirk_no_independent_bit_depths),
                 description: b"No support for MRT with independent bit depths\0".as_ptr() as *const ::core::ffi::c_char,
             },
-        ]
-    };
+        ];
 
     /*
     * WINE's timing here is completely broken,

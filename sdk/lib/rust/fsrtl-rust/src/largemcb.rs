@@ -391,11 +391,8 @@ pub unsafe extern "system" fn FsRtlLookupBaseMcbEntry(
 
         if Vbn < last_vbn + count {
             if !Lbn.is_null() {
-                if last_lbn == -1 {
-                    *Lbn = -1;
-                } else {
-                    *Lbn = last_lbn + (Vbn - last_vbn);
-                }
+                let lbn = if last_lbn == -1 { -1 } else { last_lbn + (Vbn - last_vbn) };
+                unsafe { Lbn.write(lbn) };
             }
 
             if !SectorCountFromLbn.is_null() {

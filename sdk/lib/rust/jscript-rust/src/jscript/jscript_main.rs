@@ -49,17 +49,15 @@ static mut jscript_tls: DWORD = 0;
 
 static mut dispatch_typeinfo: *mut ITypeInfo = ::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo;
 
-static mut JScriptFactory: IClassFactory = unsafe {
+static mut JScriptFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const JScriptFactoryVtbl,
-    }
-};
+    };
 
-static mut JScriptEncodeFactory: IClassFactory = unsafe {
+static mut JScriptEncodeFactory: IClassFactory =
     IClassFactory {
         lpVtbl: &raw const JScriptEncodeFactoryVtbl,
-    }
-};
+    };
 unsafe extern "C" fn weak_refs_compare(key: *const core::ffi::c_void, entry: *const rb_entry) -> core::ffi::c_int {
     let weak_refs_entry: *const weak_refs_entry = RB_ENTRY_VALUE!(entry, weak_refs_entry, entry);
     let a: ULONG_PTR = key as ULONG_PTR;

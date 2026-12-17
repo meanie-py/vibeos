@@ -360,9 +360,9 @@ impl PortMachine {
                         (*(*this_).m_Port).Number(),
                         core::ptr::addr_of_mut!((*(*this_).m_Port).m_Current) as PVOID,
                         if Extended != 0 {
-                            core::mem::size_of_val(&(*(*this_).m_Port).m_Current) as USHORT
+                            core::mem::size_of::<HubPortStatus>() as USHORT
                         } else {
-                            core::mem::size_of_val(&(*(*this_).m_Port).m_Current.StatusChange) as USHORT
+                            core::mem::size_of::<_USB_PORT_STATUS_AND_CHANGE>() as USHORT
                         });
     }
     pub unsafe fn SendAckChange(&mut self) {

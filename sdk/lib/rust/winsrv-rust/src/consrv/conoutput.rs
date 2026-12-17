@@ -114,7 +114,7 @@ pub(crate) unsafe fn DoWriteConsole(
     }
 
     if (*WriteConsoleRequest).UsingStaticBuffer != 0
-        && (*WriteConsoleRequest).NumBytes <= core::mem::size_of_val(&(*WriteConsoleRequest).StaticBuffer) as u32
+        && (*WriteConsoleRequest).NumBytes <= core::mem::size_of::<[i8; 80]>() as u32
     {
         Buffer = (*WriteConsoleRequest).StaticBuffer.as_mut_ptr() as *mut core::ffi::c_void;
     } else {
@@ -275,7 +275,7 @@ unsafe fn SrvSetConsolePaletteImpl(
     NtUserConsoleControl(
         ConsoleMakePalettePublic as CONSOLECONTROL,
         core::ptr::addr_of_mut!((*SetPaletteRequest).PaletteHandle) as PVOID,
-        core::mem::size_of_val(&(*SetPaletteRequest).PaletteHandle) as ULONG,
+        core::mem::size_of::<*mut winsrv_sys::winsrv::HPALETTE__>() as ULONG,
     );
 
     Status = ConDrvSetConsolePalette(
@@ -886,7 +886,7 @@ unsafe fn SrvWriteConsoleImpl(
     let Status: NTSTATUS;
 
     if (*WriteConsoleRequest).UsingStaticBuffer != 0
-        && (*WriteConsoleRequest).NumBytes <= core::mem::size_of_val(&(*WriteConsoleRequest).StaticBuffer) as ULONG
+        && (*WriteConsoleRequest).NumBytes <= core::mem::size_of::<[i8; 80]>() as ULONG
     {
         /* Adjust the internal pointer (static buffer in the original ApiMessage). */
     } else {
@@ -964,7 +964,7 @@ unsafe fn SrvReadConsoleOutputStringImpl(
     }
 
     if (*ReadOutputCodeRequest).NumCodes.wrapping_mul(CodeSize)
-        <= core::mem::size_of_val(&(*ReadOutputCodeRequest).CodeStaticBuffer) as ULONG
+        <= core::mem::size_of::<[i8; 80]>() as ULONG
     {
         pCode = (*ReadOutputCodeRequest).CodeStaticBuffer.as_mut_ptr() as PVOID;
     } else {
@@ -1059,7 +1059,7 @@ unsafe fn SrvWriteConsoleOutputStringImpl(
     }
 
     if (*WriteOutputCodeRequest).NumCodes.wrapping_mul(CodeSize)
-        <= core::mem::size_of_val(&(*WriteOutputCodeRequest).CodeStaticBuffer) as ULONG
+        <= core::mem::size_of::<[i8; 80]>() as ULONG
     {
         pCode = (*WriteOutputCodeRequest).CodeStaticBuffer.as_mut_ptr() as PVOID;
     } else {

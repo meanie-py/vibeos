@@ -4,7 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut Band_CF: IClassFactoryImpl = unsafe {
+static mut Band_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -13,10 +13,9 @@ static mut Band_CF: IClassFactoryImpl = unsafe {
             create_dmband
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut BandTrack_CF: IClassFactoryImpl = unsafe {
+static mut BandTrack_CF: IClassFactoryImpl =
     IClassFactoryImpl {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const classfactory_vtbl,
@@ -25,8 +24,7 @@ static mut BandTrack_CF: IClassFactoryImpl = unsafe {
             create_dmbandtrack
                 as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(dmband): debug channel declaration, emitted by the Wine debug macro; not reproduced here.
 

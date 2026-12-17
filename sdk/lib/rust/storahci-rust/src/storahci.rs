@@ -1175,7 +1175,7 @@ pub unsafe extern "C" fn AhciATA_CFIS(
 
     AhciZeroMemory(
         (*cmdTable).CFIS.as_mut_ptr() as PCHAR,
-        core::mem::size_of_val(&(*cmdTable).CFIS) as ULONG,
+        core::mem::size_of::<[UCHAR; 64]>() as ULONG,
     );
 
     (*cmdTable).CFIS[AHCI_ATA_CFIS_FisType as usize] = FIS_TYPE_REG_H2D as UCHAR;
@@ -1213,7 +1213,7 @@ pub unsafe extern "C" fn AhciATAPI_CFIS(
 
     AhciZeroMemory(
         (*cmdTable).CFIS.as_mut_ptr() as PCHAR,
-        core::mem::size_of_val(&(*cmdTable).CFIS) as ULONG,
+        core::mem::size_of::<[UCHAR; 64]>() as ULONG,
     );
 
     (*cmdTable).CFIS[AHCI_ATA_CFIS_FisType as usize] = FIS_TYPE_REG_H2D as UCHAR; // FIS Type
@@ -1666,24 +1666,24 @@ pub unsafe extern "C" fn InquiryCompletion(
         StorPortCopyMemory(
             (*PortExtension).DeviceParams.VendorId.as_mut_ptr() as PVOID,
             (*IdentifyDeviceData).ModelNumber.as_mut_ptr() as PVOID,
-            core::mem::size_of_val(&(*PortExtension).DeviceParams.VendorId) - 1,
+            core::mem::size_of::<[UCHAR; 41]>() - 1,
         );
         StorPortCopyMemory(
             (*PortExtension).DeviceParams.RevisionID.as_mut_ptr() as PVOID,
             (*IdentifyDeviceData).FirmwareRevision.as_mut_ptr() as PVOID,
-            core::mem::size_of_val(&(*PortExtension).DeviceParams.RevisionID) - 1,
+            core::mem::size_of::<[UCHAR; 9]>() - 1,
         );
         StorPortCopyMemory(
             (*PortExtension).DeviceParams.SerialNumber.as_mut_ptr() as PVOID,
             (*IdentifyDeviceData).SerialNumber.as_mut_ptr() as PVOID,
-            core::mem::size_of_val(&(*PortExtension).DeviceParams.SerialNumber) - 1,
+            core::mem::size_of::<[UCHAR; 21]>() - 1,
         );
 
-        let vidlen = core::mem::size_of_val(&(*PortExtension).DeviceParams.VendorId) - 1;
+        let vidlen = core::mem::size_of::<[UCHAR; 41]>() - 1;
         (*PortExtension).DeviceParams.VendorId[vidlen] = b'\0';
-        let revlen = core::mem::size_of_val(&(*PortExtension).DeviceParams.RevisionID) - 1;
+        let revlen = core::mem::size_of::<[UCHAR; 9]>() - 1;
         (*PortExtension).DeviceParams.RevisionID[revlen] = b'\0';
-        let serlen = core::mem::size_of_val(&(*PortExtension).DeviceParams.SerialNumber) - 1;
+        let serlen = core::mem::size_of::<[UCHAR; 21]>() - 1;
         (*PortExtension).DeviceParams.SerialNumber[serlen] = b'\0';
 
         // TODO: Add other device params
@@ -1721,24 +1721,24 @@ pub unsafe extern "C" fn InquiryCompletion(
     StorPortCopyMemory(
         (*InquiryData).VendorId.as_mut_ptr() as PVOID,
         (*PortExtension).DeviceParams.VendorId.as_mut_ptr() as PVOID,
-        core::mem::size_of_val(&(*InquiryData).VendorId) - 1,
+        core::mem::size_of::<[UCHAR; 8]>() - 1,
     );
     StorPortCopyMemory(
         (*InquiryData).ProductId.as_mut_ptr() as PVOID,
         (*PortExtension).DeviceParams.RevisionID.as_mut_ptr() as PVOID,
-        core::mem::size_of_val(&(*PortExtension).DeviceParams.RevisionID),
+        core::mem::size_of::<[UCHAR; 9]>(),
     );
     StorPortCopyMemory(
         (*InquiryData).ProductRevisionLevel.as_mut_ptr() as PVOID,
         (*PortExtension).DeviceParams.SerialNumber.as_mut_ptr() as PVOID,
-        core::mem::size_of_val(&(*InquiryData).ProductRevisionLevel) - 1,
+        core::mem::size_of::<[UCHAR; 4]>() - 1,
     );
 
-    let ividlen = core::mem::size_of_val(&(*InquiryData).VendorId) - 1;
+    let ividlen = core::mem::size_of::<[UCHAR; 8]>() - 1;
     (*InquiryData).VendorId[ividlen] = b'\0';
-    let ipidlen = core::mem::size_of_val(&(*InquiryData).ProductId) - 1;
+    let ipidlen = core::mem::size_of::<[UCHAR; 16]>() - 1;
     (*InquiryData).ProductId[ipidlen] = b'\0';
-    let iprllen = core::mem::size_of_val(&(*InquiryData).ProductRevisionLevel) - 1;
+    let iprllen = core::mem::size_of::<[UCHAR; 4]>() - 1;
     (*InquiryData).ProductRevisionLevel[iprllen] = b'\0';
 
     // send queue depth

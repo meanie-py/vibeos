@@ -4,13 +4,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d9_volume_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d9_volume_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             volume_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d9): debug channel declaration is provided by the crate's debug macros.
 

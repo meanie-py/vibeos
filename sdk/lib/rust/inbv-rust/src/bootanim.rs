@@ -128,19 +128,25 @@ extern "system" {
 const StorageServer: ULONG = 13; // header value; the hand copy said 0
 const ComputeServer: ULONG = 14; // header value; the hand copy said 1
 
-#[repr(u8)]
-enum BBLT_VERT_ALIGNMENT {
-    AL_VERTICAL_TOP = 0,
-    AL_VERTICAL_CENTER,
-    AL_VERTICAL_BOTTOM,
-}
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+type BBLT_VERT_ALIGNMENT = i32;
+#[allow(dead_code)]
+const AL_VERTICAL_TOP: BBLT_VERT_ALIGNMENT = 0;
+#[allow(dead_code)]
+const AL_VERTICAL_CENTER: BBLT_VERT_ALIGNMENT = 1;
+#[allow(dead_code)]
+const AL_VERTICAL_BOTTOM: BBLT_VERT_ALIGNMENT = 2;
 
-#[repr(u8)]
-enum BBLT_HORZ_ALIGNMENT {
-    AL_HORIZONTAL_LEFT = 0,
-    AL_HORIZONTAL_CENTER,
-    AL_HORIZONTAL_RIGHT,
-}
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+type BBLT_HORZ_ALIGNMENT = i32;
+#[allow(dead_code)]
+const AL_HORIZONTAL_LEFT: BBLT_HORZ_ALIGNMENT = 0;
+#[allow(dead_code)]
+const AL_HORIZONTAL_CENTER: BBLT_HORZ_ALIGNMENT = 1;
+#[allow(dead_code)]
+const AL_HORIZONTAL_RIGHT: BBLT_HORZ_ALIGNMENT = 2;
 
 #[repr(u8)]
 enum ROT_BAR_STATUS {
@@ -272,23 +278,27 @@ pub unsafe extern "system" fn BitBltAligned(
     let bitmap_info_header = image as *mut BITMAPINFOHEADER;
 
     let x = match horizontal_alignment {
-        BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_LEFT => margin_left.wrapping_sub(margin_right),
-        BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_CENTER => {
+        AL_HORIZONTAL_LEFT => margin_left.wrapping_sub(margin_right),
+        AL_HORIZONTAL_CENTER => {
             margin_left.wrapping_sub(margin_right).wrapping_add((SCREEN_WIDTH - (*bitmap_info_header).biWidth as ULONG + 1) / 2)
         }
-        BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_RIGHT => {
+        AL_HORIZONTAL_RIGHT => {
             margin_left.wrapping_sub(margin_right).wrapping_add(SCREEN_WIDTH - (*bitmap_info_header).biWidth as ULONG)
         }
+        // C: `default: /* Unknown */ return;` (lost while the type was a Rust enum).
+        _ => return,
     };
 
     let y = match vertical_alignment {
-        BBLT_VERT_ALIGNMENT::AL_VERTICAL_TOP => margin_top.wrapping_sub(margin_bottom),
-        BBLT_VERT_ALIGNMENT::AL_VERTICAL_CENTER => {
+        AL_VERTICAL_TOP => margin_top.wrapping_sub(margin_bottom),
+        AL_VERTICAL_CENTER => {
             margin_top.wrapping_sub(margin_bottom).wrapping_add((SCREEN_HEIGHT - (*bitmap_info_header).biHeight as ULONG + 1) / 2)
         }
-        BBLT_VERT_ALIGNMENT::AL_VERTICAL_BOTTOM => {
+        AL_VERTICAL_BOTTOM => {
             margin_top.wrapping_sub(margin_bottom).wrapping_add(SCREEN_HEIGHT - (*bitmap_info_header).biHeight as ULONG)
         }
+        // C: `default: /* Unknown */ return;` (lost while the type was a Rust enum).
+        _ => return,
     };
 
     BitBltPalette(image, no_palette, x, y);
@@ -529,8 +539,8 @@ pub unsafe extern "system" fn DisplayBootBitmap(text_mode: BOOLEAN) {
             BitBltAligned(
                 footer,
                 1u8,
-                BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_CENTER,
-                BBLT_VERT_ALIGNMENT::AL_VERTICAL_BOTTOM,
+                AL_HORIZONTAL_CENTER,
+                AL_VERTICAL_BOTTOM,
                 0,
                 0,
                 0,
@@ -539,8 +549,8 @@ pub unsafe extern "system" fn DisplayBootBitmap(text_mode: BOOLEAN) {
             BitBltAligned(
                 header,
                 0u8,
-                BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_CENTER,
-                BBLT_VERT_ALIGNMENT::AL_VERTICAL_TOP,
+                AL_HORIZONTAL_CENTER,
+                AL_VERTICAL_TOP,
                 0,
                 0,
                 0,
@@ -572,8 +582,8 @@ pub unsafe extern "system" fn DisplayBootBitmap(text_mode: BOOLEAN) {
             BitBltAligned(
                 boot_logo,
                 1u8,
-                BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_CENTER,
-                BBLT_VERT_ALIGNMENT::AL_VERTICAL_CENTER,
+                AL_HORIZONTAL_CENTER,
+                AL_VERTICAL_CENTER,
                 0,
                 0,
                 0,
@@ -589,8 +599,8 @@ pub unsafe extern "system" fn DisplayBootBitmap(text_mode: BOOLEAN) {
         BitBltAligned(
             boot_progress,
             1u8,
-            BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_CENTER,
-            BBLT_VERT_ALIGNMENT::AL_VERTICAL_CENTER,
+            AL_HORIZONTAL_CENTER,
+            AL_VERTICAL_CENTER,
             0,
             118,
             0,
@@ -601,8 +611,8 @@ pub unsafe extern "system" fn DisplayBootBitmap(text_mode: BOOLEAN) {
         BitBltAligned(
             boot_copy,
             1u8,
-            BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_LEFT,
-            BBLT_VERT_ALIGNMENT::AL_VERTICAL_BOTTOM,
+            AL_HORIZONTAL_LEFT,
+            AL_VERTICAL_BOTTOM,
             22,
             0,
             0,

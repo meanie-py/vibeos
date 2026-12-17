@@ -13,7 +13,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut sink_ops: strmbase_sink_ops = unsafe {
+static mut sink_ops: strmbase_sink_ops =
     strmbase_sink_ops {
         base: strmbase_pin_ops {
             pin_query_accept: Some(
@@ -54,10 +54,9 @@ static mut sink_ops: strmbase_sink_ops = unsafe {
             dsound_render_sink_end_flush as unsafe extern "C" fn(*mut strmbase_sink) -> HRESULT,
         ),
         sink_new_segment: None,
-    }
-};
+    };
 
-static mut filter_ops: strmbase_filter_ops = unsafe {
+static mut filter_ops: strmbase_filter_ops =
     strmbase_filter_ops {
         filter_get_pin: Some(
             dsound_render_get_pin
@@ -94,8 +93,7 @@ static mut filter_ops: strmbase_filter_ops = unsafe {
             dsound_render_wait_state
                 as unsafe extern "C" fn(*mut strmbase_filter, DWORD) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(quartz);
 

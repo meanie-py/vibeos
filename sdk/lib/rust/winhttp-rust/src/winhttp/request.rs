@@ -946,7 +946,7 @@ static mut attr_www_authenticate: [WCHAR; 17] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut attribute_table: [*const WCHAR; 75] = unsafe {
+static mut attribute_table: [*const WCHAR; 75] =
     [
         &raw const attr_mime_version as *const WCHAR,
         &raw const attr_content_type as *const WCHAR,
@@ -1023,8 +1023,7 @@ static mut attribute_table: [*const WCHAR; 75] = unsafe {
         ::core::ptr::null::<WCHAR>(),
         ::core::ptr::null::<WCHAR>(),
         ::core::ptr::null::<WCHAR>(),
-    ]
-};
+    ];
 
 static mut basicW: [WCHAR; 6] = [
     'B' as i32 as WCHAR,
@@ -1130,7 +1129,7 @@ static mut connection_pool_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICA
             Spare: [0; 1] },
     }};
 
-static mut connection_pool_cs: CRITICAL_SECTION = unsafe {
+static mut connection_pool_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const connection_pool_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -1138,15 +1137,13 @@ static mut connection_pool_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut connection_pool: list = unsafe {
+static mut connection_pool: list =
     list {
         next: &raw const connection_pool as *mut list,
         prev: &raw const connection_pool as *mut list,
-    }
-};
+    };
 
 static mut connection_collector_running: BOOL = 0;
 
@@ -1155,7 +1152,7 @@ static mut winhttp_typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *
 static mut winhttp_typeinfo: [*mut ITypeInfo; 1] =
     [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 1];
 
-static mut winhttp_tid_id: [*const IID; 1] = unsafe { [&raw const IID_IWinHttpRequest] };
+static mut winhttp_tid_id: [*const IID; 1] = [&raw const IID_IWinHttpRequest];
 
 pub const DEFAULT_KEEP_ALIVE_TIMEOUT: u32 = 30000;
 
@@ -4539,7 +4536,7 @@ unsafe extern "C" fn read_reply(request: *mut request) -> BOOL {
         }
         status_text = status_text.offset(1);
 
-        if !(memcmp(
+        if !(memcmp( // nolint: cmp-polarity-vs-c (the C `do { } while (!memcmp(..))` exit: break when NOT equal)
             status_code as *const core::ffi::c_void,
             b"100\0".as_ptr() as *const core::ffi::c_void,
             len as usize,

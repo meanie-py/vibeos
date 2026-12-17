@@ -16,7 +16,7 @@ pub static mut STORAGE: storage = storage {
     storage: ::core::ptr::null::<IStorage>() as *mut IStorage,
 };
 
-static mut storages_ops: MSIVIEWOPS = unsafe {
+static mut storages_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             STORAGES_fetch_int
@@ -81,8 +81,7 @@ static mut storages_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 pub const NUM_STORAGES_COLS: u32 = 2;
 

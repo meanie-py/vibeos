@@ -956,7 +956,7 @@ unsafe extern "system" fn builtin_factory_stub(effect_impl: *mut *mut IUnknown) 
 }
 #[no_mangle]
 pub unsafe extern "C" fn d2d_effects_init_builtins(mut factory: *mut d2d_factory) {
-    static mut builtin_effects: [builtin_description; 6] = unsafe {
+    static mut builtin_effects: [builtin_description; 6] =
         [
             builtin_description {
                 clsid: &raw const CLSID_D2D12DAffineTransform,
@@ -982,8 +982,7 @@ pub unsafe extern "C" fn d2d_effects_init_builtins(mut factory: *mut d2d_factory
                 clsid: &raw const CLSID_D2D1Grayscale,
                 description: &raw const grayscale_description as *const WCHAR,
             },
-        ]
-    };
+        ];
     let mut i: ::core::ffi::c_uint = 0;
     let mut hr: HRESULT = 0;
     i = 0;

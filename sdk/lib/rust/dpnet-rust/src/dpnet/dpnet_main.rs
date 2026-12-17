@@ -8,7 +8,7 @@ use core::ffi::c_void;
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut winsock_loaded: BOOL = (FALSE as i32);
 
-static mut DPNET_CFS: [IClassFactoryImpl; 8] = unsafe {
+static mut DPNET_CFS: [IClassFactoryImpl; 8] =
     [
         IClassFactoryImpl {
             IClassFactory_iface: IClassFactory {
@@ -130,8 +130,7 @@ static mut DPNET_CFS: [IClassFactoryImpl; 8] = unsafe {
             rclsid: ::core::ptr::null::<CLSID>(),
             pfnCreateInstanceFactory: None,
         },
-    ]
-};
+    ];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(dpnet): debug channel is provided by the crate's ERR!/WARN!/DPRINT1! macros.
 

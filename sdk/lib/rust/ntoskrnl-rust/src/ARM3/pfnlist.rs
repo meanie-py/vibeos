@@ -27,12 +27,12 @@ pub static mut MmMirroring: BOOLEAN = 0;
 // CmControlVector by config::cmdata. See docs/engineering/cmdata-chopping-plan.md.
 #[no_mangle]
 pub static PFNLIST_CONTROL_VECTOR: ntkrnl_sys::SubVector<2> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "DynamicMemory",
             core::ptr::addr_of_mut!(MmDynamicPfn)),
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "Mirroring",
             core::ptr::addr_of_mut!(MmMirroring)),
-    ] });
+    ]);
 #[no_mangle]
 pub static mut MmSystemPageColor: ULONG = 0;
 
@@ -110,7 +110,7 @@ pub static mut MmRomPageListHead: MMPFNLIST = MMPFNLIST {
 };
 
 #[no_mangle]
-pub static mut MmPageLocationList: [PMMPFNLIST; 8] = unsafe {[
+pub static mut MmPageLocationList: [PMMPFNLIST; 8] = [
     core::ptr::addr_of_mut!(MmZeroedPageListHead),
     core::ptr::addr_of_mut!(MmFreePageListHead),
     core::ptr::addr_of_mut!(MmStandbyPageListHead),
@@ -119,7 +119,7 @@ pub static mut MmPageLocationList: [PMMPFNLIST; 8] = unsafe {[
     core::ptr::addr_of_mut!(MmBadPageListHead),
     core::ptr::null_mut(),
     core::ptr::null_mut(),
-]};
+];
 
 #[inline]
 unsafe fn mi_pfn_corrupt(code: ULONG_PTR, p1: ULONG_PTR, p2: ULONG_PTR, p3: ULONG_PTR) {

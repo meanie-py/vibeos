@@ -10,7 +10,6 @@ function(add_host_module _module)
 endfunction()
 
 add_host_tool(bin2c bin2c.c)
-add_host_tool(gendib gendib/gendib.c)
 add_host_tool(geninc geninc/geninc.c)
 
 add_host_tool(obj2bin obj2bin/obj2bin.c)

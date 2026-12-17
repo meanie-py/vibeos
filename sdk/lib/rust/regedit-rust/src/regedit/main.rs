@@ -46,7 +46,7 @@ pub static RUSTCONV_C2R_WSTR_D0EE0F231465: [u16; 18] = [
 ];
 
 #[no_mangle]
-pub static mut reg_class_namesW: [*const WCHAR; 6] = unsafe {
+pub static mut reg_class_namesW: [*const WCHAR; 6] =
     [
         RUSTCONV_C2R_WSTR_50C930882486.as_ptr(),
         RUSTCONV_C2R_WSTR_9C98935C198E.as_ptr(),
@@ -54,8 +54,7 @@ pub static mut reg_class_namesW: [*const WCHAR; 6] = unsafe {
         RUSTCONV_C2R_WSTR_111FD57AB4CB.as_ptr(),
         RUSTCONV_C2R_WSTR_D0EE0F231465.as_ptr(),
         RUSTCONV_C2R_WSTR_5CDE252B65C7.as_ptr(),
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut hInst: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;

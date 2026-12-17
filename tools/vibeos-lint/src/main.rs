@@ -131,6 +131,42 @@ fn run() -> Result<(), String> {
                 eprintln!("fixed {} file(s); refused {}", fixed.len(), refused.len());
                 return if refused.is_empty() { Ok(()) } else { Err("some files were refused".into()) };
             }
+            "--update-unsafe-counts" => {
+                // Rewrite scan_unsafe_surface's per-crate counts from the tree (tightens
+                // the ratchet after a burn-down; records a new crate's first entry).
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                let now = vibeos_lint::rules::unsafe_surface::current_counts(&root)?;
+                let path = root.join(vibeos_lint::rules::unsafe_surface::COUNTS);
+                let old = std::fs::read_to_string(&path).unwrap_or_default();
+                let was = vibeos_lint::rules::unsafe_surface::parse_counts(&old);
+                for (k, v) in &now {
+                    let w = was.get(k).copied().unwrap_or(0);
+                    if *v != w {
+                        println!("{k}: {w} -> {v}");
+                    }
+                }
+                std::fs::write(&path, vibeos_lint::rules::unsafe_surface::render_counts(&now))
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                eprintln!("wrote {}", path.display());
+                return Ok(());
+            }
+            "--fix-const-assert" => {
+                // Lift inline `const { assert!(..) };` guards that name no generic to
+                // `const _: () = ..;` items, which `cargo check` evaluates. FILEs, or all of
+                // sdk/lib/rust.
+                let files: Vec<std::path::PathBuf> = args.by_ref().map(Into::into).collect();
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                let (fixed, left) =
+                    vibeos_lint::rules::unchecked_const_assert::fix_files(&root, &files)?;
+                for line in &fixed {
+                    println!("{line}");
+                }
+                eprintln!(
+                    "fixed {} file(s); {left} site(s) left that need a hand (generic, macro, value)",
+                    fixed.len()
+                );
+                return Ok(());
+            }
             "--help" | "-h" => {
                 println!("vibeos-lint [--root REPO] [--path SOURCE] (--rules a,b | --all-ported | --list-rules)");
                 println!("vibeos-lint --root REPO --diff-check RANGE [--patch-tree TREE]   (the integrator's content check, JSON)");
@@ -138,6 +174,8 @@ fn run() -> Result<(), String> {
                 println!("vibeos-lint --list-binary-rules");
                 println!("vibeos-lint --root REPO --fix-cc-mismatch   (move mismatching decls to their definition's convention)");
                 println!("vibeos-lint --root REPO --fix-silent-unimplemented [FILE]...   (silent UNIMPLEMENTED preludes -> generator form)");
+                println!("vibeos-lint --root REPO --fix-const-assert [FILE]...   (inline const asserts -> checked `const _` items)");
+                println!("vibeos-lint --root REPO --update-unsafe-counts   (rewrite scan_unsafe_surface's per-crate counts)");
                 return Ok(());
             }
             _ => return Err(format!("unknown argument: {arg}")),

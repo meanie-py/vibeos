@@ -555,14 +555,14 @@ pub unsafe extern "system" fn EnumColorProfilesW(
 ) -> i32 {
     const SPEC: [u16; 6] = [b'\\' as u16, b'*' as u16, b'i' as u16, b'c' as u16, b'm' as u16, 0];
     let mut ret: i32 = 0;
-    let mut match_: i32;
     let mut colordir: [u16; MAX_PATH] = [0u16; MAX_PATH];
     let mut glob: [u16; MAX_PATH] = [0u16; MAX_PATH];
     let mut profiles: *mut *mut u16 = core::ptr::null_mut();
     let mut i: u32;
     let mut len: u32 = core::mem::size_of_val(&colordir) as u32;
     let mut count: u32 = 0;
-    let mut totalsize: u32 = 0;
+    // The final WCHAR terminator also counts in bytes.
+    let mut totalsize = core::mem::size_of::<u16>() as u32;
     let mut header: PROFILEHEADER = core::mem::zeroed();
     let mut data: WIN32_FIND_DATAW = core::mem::zeroed();
     let mut find: *mut core::ffi::c_void;
@@ -592,104 +592,78 @@ pub unsafe extern "system" fn EnumColorProfilesW(
         return 0;
     }
 
-    profiles = HeapAlloc(
-        GetProcessHeap(),
-        HEAP_ZERO_MEMORY,
-        core::mem::size_of::<*mut u16>() + 1,
-    ) as *mut *mut u16;
-    if profiles.is_null() {
-        goto exit;
-    }
-
-    ret = header_from_file(data.cFileName.as_ptr(), &mut header);
-    if ret != 0 {
-        match_ = match_profile(record, &header);
-        if match_ != 0 {
-            len = core::mem::size_of::<u16>() as u32 * (lstrlenW(data.cFileName.as_ptr()) + 1);
-            *profiles.add(count as usize) = HeapAlloc(GetProcessHeap(), 0, len as usize) as *mut u16;
-
-            if (*profiles.add(count as usize)).is_null() {
-                goto exit;
-            } else {
-                TRACE!(b"matching profile: %s\n\0".as_ptr() as *const i8, debugstr_w(data.cFileName.as_ptr()));
-                lstrcpyW(*profiles.add(count as usize), data.cFileName.as_ptr());
-                totalsize += len;
+    // Allocation failures must return FALSE even if the last header read succeeded.
+    let result = 'enumerate: {
+        loop {
+            let name = data.cFileName.as_ptr();
+            if header_from_file(name, &mut header) != 0 && match_profile(record, &header) != 0 {
+                let bytes = (lstrlenW(name) as u32 + 1) * core::mem::size_of::<u16>() as u32;
+                let Some(total) = totalsize.checked_add(bytes) else { break 'enumerate 0 };
+                let Some(capacity) = (count as usize + 1).checked_mul(core::mem::size_of::<*mut u16>())
+                    else { break 'enumerate 0 };
+                let tmp = if profiles.is_null() {
+                    HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, capacity)
+                } else {
+                    HeapReAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, profiles.cast(), capacity)
+                };
+                if tmp.is_null() {
+                    break 'enumerate 0;
+                }
+                profiles = tmp.cast();
+                let copy = HeapAlloc(GetProcessHeap(), 0, bytes as usize) as *mut u16;
+                if copy.is_null() {
+                    break 'enumerate 0;
+                }
+                TRACE!(b"matching profile: %s\n\0".as_ptr() as *const i8, debugstr_w(name));
+                lstrcpyW(copy, name);
+                profiles.add(count as usize).write(copy);
+                totalsize = total;
                 count += 1;
             }
-        }
-    }
-
-    while FindNextFileW(find, &mut data) != 0 {
-        ret = header_from_file(data.cFileName.as_ptr(), &mut header);
-        if ret == 0 {
-            continue;
-        }
-
-        match_ = match_profile(record, &header);
-        if match_ != 0 {
-            let tmp = HeapReAlloc(
-                GetProcessHeap(),
-                HEAP_ZERO_MEMORY,
-                profiles as *mut core::ffi::c_void,
-                core::mem::size_of::<*mut u16>() * (count as usize + 1),
-            ) as *mut *mut u16;
-            if tmp.is_null() {
-                goto exit;
-            } else {
-                profiles = tmp;
-            }
-
-            len = core::mem::size_of::<u16>() as u32 * (lstrlenW(data.cFileName.as_ptr()) + 1);
-            *profiles.add(count as usize) = HeapAlloc(GetProcessHeap(), 0, len as usize) as *mut u16;
-
-            if (*profiles.add(count as usize)).is_null() {
-                goto exit;
-            } else {
-                TRACE!(b"matching profile: %s\n\0".as_ptr() as *const i8, debugstr_w(data.cFileName.as_ptr()));
-                lstrcpyW(*profiles.add(count as usize), data.cFileName.as_ptr());
-                totalsize += len;
-                count += 1;
+            if FindNextFileW(find, &mut data) == 0 {
+                break;
             }
         }
-    }
 
-    totalsize += 1;
-    if !buffer.is_null() && *size >= totalsize {
-        let mut p = buffer as *mut u16;
+        if !buffer.is_null() && *size >= totalsize {
+            let mut p = buffer as *mut u16;
 
-        i = 0;
-        while i < count {
-            lstrcpyW(p, *profiles.add(i as usize));
-            p = p.add(lstrlenW(*profiles.add(i as usize)) as usize + 1);
-            i += 1;
+            i = 0;
+            while i < count {
+                lstrcpyW(p, *profiles.add(i as usize));
+                p = p.add(lstrlenW(*profiles.add(i as usize)) as usize + 1);
+                i += 1;
+            }
+            *p = 0;
+            ret = 1;
+        } else {
+            SetLastError(ERROR_INSUFFICIENT_BUFFER);
+            ret = 0;
         }
-        *p = 0;
-        ret = 1;
-    } else {
-        SetLastError(ERROR_INSUFFICIENT_BUFFER);
-        ret = 0;
-    }
 
-    *size = totalsize;
-    if !number.is_null() {
-        *number = count;
-    }
-
-    'exit: {
-        i = 0;
-        while i < count {
-            HeapFree(
-                GetProcessHeap(),
-                0,
-                *profiles.add(i as usize) as *mut core::ffi::c_void,
-            );
-            i += 1;
+        *size = totalsize;
+        if !number.is_null() {
+            *number = count;
         }
+
+        ret
+    };
+
+    i = 0;
+    while i < count {
+        HeapFree(
+            GetProcessHeap(),
+            0,
+            *profiles.add(i as usize) as *mut core::ffi::c_void,
+        );
+        i += 1;
+    }
+    if !profiles.is_null() {
         HeapFree(GetProcessHeap(), 0, profiles as *mut core::ffi::c_void);
-        FindClose(find);
-
-        return ret;
     }
+    FindClose(find);
+
+    result
 }
 
 #[no_mangle]

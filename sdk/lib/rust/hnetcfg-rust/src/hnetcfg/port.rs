@@ -121,7 +121,7 @@ static mut upnp_gateway_connection_lock: SRWLOCK = _RTL_SRWLOCK {
 };
 
 const PORT_MAPPING_TEMPLATE_LEN: usize = 8;
-static mut port_mapping_template: [xml_value_desc; PORT_MAPPING_TEMPLATE_LEN] = unsafe {
+static mut port_mapping_template: [xml_value_desc; PORT_MAPPING_TEMPLATE_LEN] =
     [
         xml_value_desc {
             name: RUSTCONV_C2R_WSTR_3962173425C3.as_ptr() as *const WCHAR,
@@ -155,8 +155,7 @@ static mut port_mapping_template: [xml_value_desc; PORT_MAPPING_TEMPLATE_LEN] = 
             name: RUSTCONV_C2R_WSTR_D926F7F8196E.as_ptr() as *const WCHAR,
             value: ::core::ptr::null::<OLECHAR>() as *mut OLECHAR,
         },
-    ]
-};
+    ];
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -456,7 +455,7 @@ unsafe extern "C" fn parse_desc_xml(desc_xml: *const ::core::ffi::c_char) -> BOO
                         value,
                         urn_wanipconnection.as_ptr(),
                         (urn_wanipconnection.len() as usize - 1 as usize),
-                    ) == 0
+                    ) != 0
                     {
                         break;
                     }
@@ -786,7 +785,7 @@ unsafe extern "C" fn gateway_connection_cleanup() {
     memset(
         core::ptr::addr_of_mut!(upnp_gateway_connection) as *mut core::ffi::c_void,
         0 as i32,
-        core::mem::size_of_val(&*core::ptr::addr_of!(upnp_gateway_connection)),
+        core::mem::size_of::<C2RustUnnamed_20>(),
     );
 }
 

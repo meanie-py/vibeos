@@ -1,0 +1,11 @@
+name: irpcheck
+description: Null driver requests and simultaneous named-pipe wait, cancel, timeout and match
+build_hint: "tools/payloads/irpcheck/build.sh {arch}"
+binaries:
+  - src: tools/payloads/irpcheck/irpcheck-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/irpcheck.exe
+test:
+  launch_marker: "[IRPCHECK] done"
+  pass_marker: "[IRPCHECK] done VERDICT=PASS"
+  launch_drain_secs: 120

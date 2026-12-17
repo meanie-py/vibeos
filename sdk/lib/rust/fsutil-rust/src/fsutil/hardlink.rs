@@ -13,7 +13,7 @@ pub static RUSTCONV_C2R_WSTR_87CCDCA96087: [u16; 23] = [
     0x006E, 0x006B, 0x0000,
 ];
 
-static mut HandlersList: [HandlerItem; 1] = unsafe {
+static mut HandlersList: [HandlerItem; 1] =
     [HandlerItem {
         Handler: Some(
             CreateMain
@@ -24,8 +24,7 @@ static mut HandlersList: [HandlerItem; 1] = unsafe {
         ),
         Command: RUSTCONV_C2R_WSTR_675522AA76ED.as_ptr() as *const TCHAR,
         Desc: RUSTCONV_C2R_WSTR_87CCDCA96087.as_ptr() as *const TCHAR,
-    }]
-};
+    }];
 
 static CREATE_NAME: [TCHAR; 7] = [
     b'c' as TCHAR, b'r' as TCHAR, b'e' as TCHAR, b'a' as TCHAR, b't' as TCHAR, b'e' as TCHAR, 0 as TCHAR,
@@ -81,8 +80,8 @@ unsafe extern "C" fn PrintUsage(Command: *const TCHAR) {
         HlWide.as_ptr() as *const TCHAR,
         Command,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))
+        (core::mem::size_of::<[HandlerItem; 1]>()
+            / core::mem::size_of::<HandlerItem>())
             as core::ffi::c_int,
     );
 }
@@ -92,10 +91,8 @@ pub unsafe extern "C" fn HardLinkMain(mut argc: ::core::ffi::c_int, mut argv: *m
         argc,
         argv,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            .wrapping_div(core::mem::size_of_val(
-                &(*core::ptr::addr_of!(HandlersList))[0],
-            ))) as ::core::ffi::c_int,
+        (core::mem::size_of::<[HandlerItem; 1]>()
+            .wrapping_div(core::mem::size_of::<HandlerItem>())) as ::core::ffi::c_int,
         Some(PrintUsage as unsafe extern "C" fn(*const TCHAR) -> ()),
     );
 }

@@ -2712,7 +2712,7 @@ static mut global_props: [builtin_prop_t; 194] = [
         },
     ];
 
-static mut err_props: [builtin_prop_t; 8] = unsafe {
+static mut err_props: [builtin_prop_t; 8] =
     [
         _builtin_prop_t {
             name: ::core::ptr::null::<WCHAR>(),
@@ -2834,8 +2834,7 @@ static mut err_props: [builtin_prop_t; 8] = unsafe {
             min_args: 0,
             max_args: 0,
         },
-    ]
-};
+    ];
 
 
 pub const VB_E_CANNOT_CREATE_OBJ: HRESULT = 0x800a01ad_u32 as i32;

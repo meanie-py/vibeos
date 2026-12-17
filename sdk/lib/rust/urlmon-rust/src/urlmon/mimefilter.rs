@@ -85,7 +85,7 @@ static mut app_octetstreamW: [WCHAR; 25] = unsafe {
     )
 };
 
-static mut mime_filters: [C2RustUnnamed_16; 18] = unsafe {
+static mut mime_filters: [C2RustUnnamed_16; 18] =
     [
         C2RustUnnamed_16 {
             mime: RUSTCONV_C2R_WSTR_BA324C64D3F5.as_ptr() as *const WCHAR,
@@ -202,10 +202,9 @@ static mut mime_filters: [C2RustUnnamed_16; 18] = unsafe {
                     as unsafe extern "C" fn(*const BYTE, DWORD) -> BOOL,
             ),
         },
-    ]
-};
+    ];
 
-static mut mime_filters_any_pos: [C2RustUnnamed_16; 2] = unsafe {
+static mut mime_filters_any_pos: [C2RustUnnamed_16; 2] =
     [
         C2RustUnnamed_16 {
             mime: RUSTCONV_C2R_WSTR_DAC520962E01.as_ptr() as *const WCHAR,
@@ -215,8 +214,7 @@ static mut mime_filters_any_pos: [C2RustUnnamed_16; 2] = unsafe {
             mime: RUSTCONV_C2R_WSTR_EBF1AD9FDBC4.as_ptr() as *const WCHAR,
             filter: Some(text_xml_filter as unsafe extern "C" fn(*const BYTE, DWORD) -> BOOL),
         },
-    ]
-};
+    ];
 
 
 #[repr(C)]

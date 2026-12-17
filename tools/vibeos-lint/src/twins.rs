@@ -457,6 +457,10 @@ impl CIndex {
     pub fn file_text(&self, path: &Path) -> Option<&str> {
         self.blanked.get(path).map(String::as_str)
     }
+    /// Every indexed C file, as (path, blanked text).
+    pub fn files(&self) -> impl Iterator<Item = (&Path, &str)> {
+        self.blanked.iter().map(|(p, t)| (p.as_path(), t.as_str()))
+    }
     /// Match Python's local lookup: unlike global get, this intentionally has no
     /// defined_names gate, because its caller has already identified the C file.
     pub fn in_file(&self, path: &Path, name: &str) -> Vec<Function> {

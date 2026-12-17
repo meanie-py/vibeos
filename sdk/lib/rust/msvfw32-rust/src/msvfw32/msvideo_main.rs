@@ -11,12 +11,11 @@ pub static HKLM_DRIVERS32: [::core::ffi::c_char; 55] = unsafe {
 
 static mut MSVIDEO_FirstHic: *mut WINE_HIC = ::core::ptr::null::<WINE_HIC>() as *mut WINE_HIC;
 
-static mut reg_driver_list: list = unsafe {
+static mut reg_driver_list: list =
     list {
         next: &raw const reg_driver_list as *mut list,
         prev: &raw const reg_driver_list as *mut list,
-    }
-};
+    };
 
 #[no_mangle]
 pub static mut MSVFW32_hModule: HMODULE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;

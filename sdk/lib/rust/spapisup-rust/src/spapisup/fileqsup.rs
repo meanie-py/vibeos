@@ -17,7 +17,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut SpFileExports: SPFILE_EXPORTS = unsafe {
+pub static mut SpFileExports: SPFILE_EXPORTS =
     _SPFILE_EXPORTS {
         SpFileQueueOpen: Some(SetupOpenFileQueue),
         SpFileQueueClose: Some(SetupCloseFileQueue),
@@ -33,8 +33,7 @@ pub static mut SpFileExports: SPFILE_EXPORTS = unsafe {
         SpFileQueueCommit: Some(
             SetupCommitFileQueueW,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 pub struct _QUEUEENTRY {

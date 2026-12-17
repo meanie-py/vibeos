@@ -329,7 +329,7 @@ unsafe extern "C" fn copy_prop_ignore_ns(mut xdr_attr: xmlAttrPtr, mut node: xml
 }
 
 unsafe extern "C" fn XDR_A_default(xdr_attr: xmlAttrPtr, node: xmlNodePtr) -> xmlAttrPtr {
-    // TRACE("(%p, %p)\n", xdr_attr, node);
+    TRACE!("(%p, %p)\n", xdr_attr, node);
     copy_prop_ignore_ns(xdr_attr, node)
 }
 
@@ -370,12 +370,12 @@ unsafe extern "C" fn XDR_A_maxOccurs(xdr_attr: xmlAttrPtr, node: xmlNodePtr) -> 
 }
 
 unsafe extern "C" fn XDR_A_minOccurs(xdr_attr: xmlAttrPtr, node: xmlNodePtr) -> xmlAttrPtr {
-    // TRACE("(%p, %p)\n", xdr_attr, node);
+    TRACE!("(%p, %p)\n", xdr_attr, node);
     copy_prop_ignore_ns(xdr_attr, node)
 }
 
 unsafe extern "C" fn XDR_A_name(xdr_attr: xmlAttrPtr, node: xmlNodePtr) -> xmlAttrPtr {
-    // TRACE("(%p, %p)\n", xdr_attr, node);
+    TRACE!("(%p, %p)\n", xdr_attr, node);
     copy_prop_ignore_ns(xdr_attr, node)
 }
 

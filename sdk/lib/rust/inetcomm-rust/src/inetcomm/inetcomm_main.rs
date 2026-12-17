@@ -183,7 +183,7 @@ pub static mut CLSID_IIMAPTransport: GUID = _GUID {
     ],
 };
 
-static mut mime_body_cf: cf = unsafe {
+static mut mime_body_cf: cf =
     cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const cf_vtbl,
@@ -192,10 +192,9 @@ static mut mime_body_cf: cf = unsafe {
             MimeBody_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut mime_allocator_cf: cf = unsafe {
+static mut mime_allocator_cf: cf =
     cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const cf_vtbl,
@@ -204,10 +203,9 @@ static mut mime_allocator_cf: cf = unsafe {
             MimeAllocator_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut mime_message_cf: cf = unsafe {
+static mut mime_message_cf: cf =
     cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const cf_vtbl,
@@ -216,10 +214,9 @@ static mut mime_message_cf: cf = unsafe {
             MimeMessage_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut mime_security_cf: cf = unsafe {
+static mut mime_security_cf: cf =
     cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const cf_vtbl,
@@ -228,10 +225,9 @@ static mut mime_security_cf: cf = unsafe {
             MimeSecurity_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut virtual_stream_cf: cf = unsafe {
+static mut virtual_stream_cf: cf =
     cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const cf_vtbl,
@@ -240,10 +236,9 @@ static mut virtual_stream_cf: cf = unsafe {
             VirtualStream_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
-static mut mhtml_protocol_cf: cf = unsafe {
+static mut mhtml_protocol_cf: cf =
     cf {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const cf_vtbl,
@@ -252,8 +247,7 @@ static mut mhtml_protocol_cf: cf = unsafe {
             MimeHtmlProtocol_create
                 as unsafe extern "C" fn(*mut IUnknown, *mut *mut ::core::ffi::c_void) -> HRESULT,
         ),
-    }
-};
+    };
 
 #[repr(C)]
 #[derive(Copy, Clone)]

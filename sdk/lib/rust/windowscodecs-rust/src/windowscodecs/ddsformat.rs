@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut dds_format_table: [dds_format; 58] = unsafe {
+static mut dds_format_table: [dds_format; 58] =
     [
         dds_format {
             pixel_format: DDS_PIXELFORMAT {
@@ -917,8 +917,7 @@ static mut dds_format_table: [dds_format; 58] = unsafe {
             wic_format_bpp: 0 as UINT,
             dxgi_format: DXGI_FORMAT_UNKNOWN,
         },
-    ]
-};
+    ];
 
 static mut compressed_formats: [DXGI_FORMAT; 21] = [
     DXGI_FORMAT_BC1_TYPELESS,

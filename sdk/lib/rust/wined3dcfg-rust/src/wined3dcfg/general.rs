@@ -308,16 +308,16 @@ unsafe extern "C" fn InitSettings(hWndDlg: HWND) {
         return;
     }
 
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_GLSL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDisable) as _, IDC_GLSL as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsDisable)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_OFFSCREEN.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsOffscreen) as _, IDC_OFFSCREEN as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsOffscreen)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_VIDMEMSIZE.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsVidMem) as _, IDC_VIDMEMSIZE as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsVidMem)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_MULTISAMPLING.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDisable) as _, IDC_MULTISAMPLING as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsDisable)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_STRICTDRAWORDERING.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsEnable) as _, IDC_STRICTDRAWORDERING as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsEnable)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_ALWAYSOFFSCREEN.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsEnable) as _, IDC_ALWAYSOFFSCREEN as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsEnable)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_DDRENDERER.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDdRender) as _, IDC_DDRENDERER as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsDdRender)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_PSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_PSLEVEL as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsShaderLvl)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_VSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_VSLEVEL as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsShaderLvl)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_GSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_GSLEVEL as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsShaderLvl)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_GLSL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDisable) as _, IDC_GLSL as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_OFFSCREEN.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsOffscreen) as _, IDC_OFFSCREEN as _, (core::mem::size_of::<[WINED3D_SETTINGS; 3]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_VIDMEMSIZE.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsVidMem) as _, IDC_VIDMEMSIZE as _, (core::mem::size_of::<[WINED3D_SETTINGS; 8]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_MULTISAMPLING.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDisable) as _, IDC_MULTISAMPLING as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_STRICTDRAWORDERING.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsEnable) as _, IDC_STRICTDRAWORDERING as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_ALWAYSOFFSCREEN.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsEnable) as _, IDC_ALWAYSOFFSCREEN as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_DDRENDERER.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDdRender) as _, IDC_DDRENDERER as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_PSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_PSLEVEL as _, (core::mem::size_of::<[WINED3D_SETTINGS; 4]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_VSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_VSLEVEL as _, (core::mem::size_of::<[WINED3D_SETTINGS; 4]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* INIT_CONTROL */ InitControl(hWndDlg, hKey, KEY_GSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_GSLEVEL as _, (core::mem::size_of::<[WINED3D_SETTINGS; 4]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
 
     RegCloseKey(hKey);
 }
@@ -376,16 +376,16 @@ unsafe extern "C" fn WriteSettings(hWndDlg: HWND) {
         return;
     }
 
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_GLSL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDisable) as _, IDC_GLSL as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsDisable)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_OFFSCREEN.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsOffscreen) as _, IDC_OFFSCREEN as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsOffscreen)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_VIDMEMSIZE.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsVidMem) as _, IDC_VIDMEMSIZE as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsVidMem)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_MULTISAMPLING.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDisable) as _, IDC_MULTISAMPLING as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsDisable)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_STRICTDRAWORDERING.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsEnable) as _, IDC_STRICTDRAWORDERING as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsEnable)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_ALWAYSOFFSCREEN.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsEnable) as _, IDC_ALWAYSOFFSCREEN as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsEnable)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_DDRENDERER.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDdRender) as _, IDC_DDRENDERER as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsDdRender)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_PSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_PSLEVEL as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsShaderLvl)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_VSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_VSLEVEL as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsShaderLvl)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
-    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_GSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_GSLEVEL as _, (core::mem::size_of_val(&*core::ptr::addr_of!(gwd3dsShaderLvl)) / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_GLSL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDisable) as _, IDC_GLSL as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_OFFSCREEN.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsOffscreen) as _, IDC_OFFSCREEN as _, (core::mem::size_of::<[WINED3D_SETTINGS; 3]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_VIDMEMSIZE.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsVidMem) as _, IDC_VIDMEMSIZE as _, (core::mem::size_of::<[WINED3D_SETTINGS; 8]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_MULTISAMPLING.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDisable) as _, IDC_MULTISAMPLING as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_STRICTDRAWORDERING.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsEnable) as _, IDC_STRICTDRAWORDERING as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_ALWAYSOFFSCREEN.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsEnable) as _, IDC_ALWAYSOFFSCREEN as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_DDRENDERER.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsDdRender) as _, IDC_DDRENDERER as _, (core::mem::size_of::<[WINED3D_SETTINGS; 2]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_PSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_PSLEVEL as _, (core::mem::size_of::<[WINED3D_SETTINGS; 4]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_VSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_VSLEVEL as _, (core::mem::size_of::<[WINED3D_SETTINGS; 4]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
+    /* SAVE_CONTROL */ SaveSetting(hWndDlg, hKey, KEY_GSLEVEL.as_ptr() as _, core::ptr::addr_of_mut!(gwd3dsShaderLvl) as _, IDC_GSLEVEL as _, (core::mem::size_of::<[WINED3D_SETTINGS; 4]>() / core::mem::size_of::<WINED3D_SETTINGS>()) as _);
 
     RegCloseKey(hKey);
 }

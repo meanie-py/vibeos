@@ -1533,7 +1533,7 @@ pub unsafe extern "C" fn SetupModeSenseTransferPacket(
     SrbSetCdbLength(((*Pkt).Srb).cast(), 6u8);
     SrbSetOriginalRequest(((*Pkt).Srb).cast(), ((*Pkt).Irp).cast());
     SrbSetSenseInfoBuffer(((*Pkt).Srb).cast(), core::ptr::addr_of_mut!((*Pkt).SrbErrorSenseData) as _);
-    SrbSetSenseInfoBufferLength(((*Pkt).Srb).cast(), (core::mem::size_of_val(&(*Pkt).SrbErrorSenseData) as u32) as _);
+    SrbSetSenseInfoBufferLength(((*Pkt).Srb).cast(), (core::mem::size_of::<crate::types::_SENSE_DATA_EX>() as u32) as _);
     SrbSetTimeOutValue(((*Pkt).Srb).cast(), (*fdoExt).TimeOutValue);
     SrbSetDataBuffer(((*Pkt).Srb).cast(), ModeSenseBuffer);
     SrbSetDataTransferLength(((*Pkt).Srb).cast(), ModeSenseBufferLen as u32);
@@ -1868,7 +1868,7 @@ unsafe fn ClasspSetupReceiveWriteUsingTokenInformationTransferPacket(
     );
     SrbSetSenseInfoBufferLength(
         ((*Pkt).Srb).cast(),
-        (core::mem::size_of_val(&(*Pkt).SrbErrorSenseData) as u32) as _,
+        (core::mem::size_of::<crate::types::_SENSE_DATA_EX>() as u32) as _,
     );
     SrbSetTimeOutValue(((*Pkt).Srb).cast(), (*fdoExt).TimeOutValue);
     SrbSetDataBuffer(((*Pkt).Srb).cast(), (ReceiveWriteUsingTokenInformationBuffer).cast());

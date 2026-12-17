@@ -202,7 +202,7 @@ pub unsafe extern "C" fn CdDissectName(
 pub unsafe extern "C" fn CdIsLegalName(
     IrpContext: *mut core::ffi::c_void,
     FileName: *mut _UNICODE_STRING,
-) -> i32 {
+) -> BOOLEAN {
     // PAGED_CODE();
     let _ = &IrpContext; // UNREFERENCED_PARAMETER
 
@@ -227,7 +227,7 @@ pub unsafe extern "C" fn CdIsLegalName(
 pub unsafe extern "C" fn CdIs8dot3Name(
     irp_context: *mut core::ffi::c_void,
     mut file_name: _UNICODE_STRING,
-) -> i32 {
+) -> BOOLEAN {
     const BYTE_COUNT_8_DOT_3: usize = 24;
     let mut dbcs_name_buffer: [i8; BYTE_COUNT_8_DOT_3] = [0i8; BYTE_COUNT_8_DOT_3];
     let mut dbcs_name: STRING = core::mem::zeroed();
