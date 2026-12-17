@@ -2688,6 +2688,9 @@ impl Linker {
                 self.build_rust_crate_as("atan2-rust", &[], true, stem, false, flags, true)
             }
             "tzlib_rust" => self.engine_crate("tzlib-rust", &[], true),
+            // sdk/lib/drivers/sound/stdunk: CUnknown + pool operator new/delete for the C++
+            // audio drivers (ac97, cmipci).
+            "stdunk_rust" => self.engine_crate("stdunk-rust", &[], true),
             // dmusic's band/dmobject/wave bodies, which the six DirectMusic siblings (dmband,
             // dmime, dmcompos, dmloader, dmstyle, dmscript) compiled as C from ../dmusic. Built
             // with the flags dmusic-cargo gives its own body: +sse,+sse2 on i386.

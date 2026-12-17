@@ -10966,6 +10966,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stdunk-rust"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+]
+
+[[package]]
 name = "sti-cargo"
 version = "0.1.0"
 dependencies = [
