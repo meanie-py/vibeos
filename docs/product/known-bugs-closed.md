@@ -2,6 +2,19 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **kmtest MmMdl: BUGCHECK 0xBE ATTEMPTED_WRITE_TO_READONLY_MEMORY (FIXED 2026-12-17 on
+  `mm-protofault-oom`; found 2026-12-16 in batch 407's gate).** Not page-table corruption: P1
+  (`fffff67f…`) is a system-space section view. While `MmMdl` held all physical memory, a
+  kernel write faulted a fresh page of that view; `MiResolveDemandZeroFault` returned
+  STATUS_NO_MEMORY with the PFN lock released, and `MiResolveProtoPteFault` (like upstream's C)
+  only ASSERTed success, so `MiCompleteProtoPteFault` mapped the still-invalid prototype PTE and
+  released the PFN lock again. It now propagates the status and MmArmAccessFault's kernel path
+  rebalances and retries. kmtest `MmMdl` `TestProtoFaultOutOfMemory` reproduces it on demand
+  (pre-fix arm64: the same 0xBE, 1/1; post-fix: the `[MM] prototype demand-zero fault out of
+  pages` line plus a clean pass, 8/8 arm64 rounds and i386).
+  Gates: the lane's `/tmp/vibeos-cli/20261217-010938-NyruZ3-gate-i386+amd64+arm64` and the
+  integrator's batch 410. The integrator's earlier OPEN text named batch 402 as first suspect;
+  that was wrong (402 is clear: P1 is a section view, not a page-table page).
 - **test_cached_binary_findings_equal_uncached races the gate's own rebuild of
   `build-amd64/ntoskrnl.exe` (FIXED 2026-12-15 by the integrator, batch 395; found
   2026-12-15 in batch 391, hit again in 394; owner was lint-rs).** `tools/test_lint_findings_cache.py` runs scan_ud2 on the live `build-amd64`
