@@ -12,6 +12,23 @@ edge consumes it.
   `/tmp/vibeos-cli/20261214-040815-cwNpYb-gate-i386+amd64+arm64` all PASS).
   `CdIsLegalName` / `CdIs8dot3Name` now return `BOOLEAN`. (CRT's findings turned out to be
   shell32/shlwapi `IDS_ANY_FILE`, not cdfs.)
+- **TOP (Friday): reconcile mscms with master by hand, $0** (control-plane's call, 2026-12-17).
+  `git merge origin/master` in `vibeos-mscms` conflicts in profile.rs, transform.rs, stub.rs
+  and gen_driver_types.sh; it was aborted, and the branch is still at eea52792a4b. The merge
+  is still undone, and mscms stays unbuilt until then. Take the sealed re-bought bodies as the
+  base, then check each of master's three 12-13 hand fixes against the C and the new body.
+  Drop a fix the new body already makes, and port one it lacks. Never revert a file wholesale
+  to either side, and never re-buy:
+  - e3ea464a210: EnumColorProfilesW's staged failures go through cleanup, and the final
+    WCHAR counts in bytes (profile.rs).
+  - 2f218fde304: CreateMultiProfileTransform completed (it was truncated), releasing the
+    profiles on every exit (transform.rs).
+  - 961022793d4: color-transform diagnostics, and the Windows profile and transform handle
+    types (transform.rs).
+  Where a fix and the C disagree, follow what the C means and comment it. Add a test for the
+  byte count and the profile release if either can be tested. The merge request lists the
+  outcome for each of the three fixes. gen_driver_types.sh's conflict is two adjacent case
+  blocks: keep both.
 - **TOP: the ledger refresh after CRT's win32k-no-C (gating as 381) lands.** See OWED below.
 - **Unsubmitted on `rustconv-speedrun`:** a4e4a42785a, bank-audit counts a `va_entry!(Name =>`
   export (and a `<mod>_static_<Name>` one) as defining `Name`. usetup's ten C-variadics had
