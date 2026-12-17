@@ -134,3 +134,20 @@ pub unsafe fn KeInitializeSpinLock(lock: *mut usize) {
     // SAFETY: the model reserved the lock word.
     unsafe { lock.write(0) }
 }
+
+// Fields accessed by the shipping I/O timer queue. The real device
+// and callback layouts are exercised in the IoTimer guest test.
+pub type PDEVICE_OBJECT = *mut Device;
+pub type PIO_TIMER = *mut _IO_TIMER;
+pub struct Device {
+    pub Timer: PIO_TIMER,
+}
+#[repr(C)]
+pub struct _IO_TIMER {
+    pub Type: u16,
+    pub TimerEnabled: u16,
+    pub IoTimerList: LIST_ENTRY,
+    pub TimerRoutine: Option<unsafe extern "system" fn(PDEVICE_OBJECT, PVOID)>,
+    pub Context: PVOID,
+    pub DeviceObject: PDEVICE_OBJECT,
+}

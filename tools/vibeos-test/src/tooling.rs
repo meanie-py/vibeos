@@ -160,6 +160,7 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "--harness","models::worker_accounting",
                 "--harness","models::irp_frame_bounds",
                 "--harness","models::intrusive_membership",
+                "--harness","models::timer_membership",
                 "--harness","models::terminated_name_layout",
                 "--harness","models::terminated_name_capture",
                 "--harness","models::capture_balance_and_contents"]}));

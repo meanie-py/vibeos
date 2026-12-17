@@ -26,7 +26,7 @@ use ntkrnl_sys::ddk::{
     _DEVOBJ_EXTENSION,
     PACL,
     RtlCreateSecurityDescriptor, RtlSetDaclSecurityDescriptor,
-    IopGetDeviceNode, IopFreeDeviceNode, IopCreateVpb, IopRemoveTimerFromTimerList,
+    IopGetDeviceNode, IopFreeDeviceNode, IopCreateVpb,
     IopSynchronousCall, IopShutdownBaseFileSystems,
     RtlEqualSid, RtlGetAce, ExAcquireResourceExclusiveLite,
     ExFreePool, RtlInitUnicodeString,
@@ -153,7 +153,6 @@ extern "system" {
 const DACL_SET: ULONG = 4;
 
 const TAG_SHUTDOWN_ENTRY: ULONG = 0x54554853;
-const TAG_IO_TIMER: ULONG = 0x4D544F49;
 
 #[cfg(target_pointer_width = "64")]
 const MEMORY_ALLOCATION_ALIGNMENT: usize = 16;
@@ -1193,11 +1192,7 @@ pub unsafe extern "system" fn IoDeleteDevice(DeviceObject: PDEVICE_OBJECT) {
         IoUnregisterShutdownNotification(DeviceObject);
     }
 
-    let Timer = (*DeviceObject).Timer;
-    if !Timer.is_null() {
-        IopRemoveTimerFromTimerList(Timer);
-        ExFreePoolWithTag(Timer as PVOID, TAG_IO_TIMER);
-    }
+    crate::iotimer::delete_device_timer(DeviceObject);
 
     if ((*DeviceObject).Flags & DO_DEVICE_HAS_NAME) != 0 {
         ObMakeTemporaryObject(DeviceObject as PVOID);

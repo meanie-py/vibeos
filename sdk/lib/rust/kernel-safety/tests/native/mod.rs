@@ -227,3 +227,5 @@ pub(crate) mod driver_ddk {
 pub(crate) mod intrusive;
 #[path = "../../../ntkrnl-sys/src/irp.rs"]
 pub(crate) mod irp;
+#[path = "../../../iomgr-rust/src/iotimer/queue.rs"]
+pub(crate) mod timer_queue;

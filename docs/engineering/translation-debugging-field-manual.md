@@ -3759,6 +3759,14 @@ inside `with_current_cpu`, copy the fields, then write foreign outputs
 after the mask is restored. Other CPUs can still access that memory.
 See [local CPU state](kernel-safety-design.md#interlocked-accounting-and-local-cpu-state).
 
+If a one-second I/O timer registers successfully but never ticks, check
+the function pointer passed to `KeInitializeDpc`. A local empty
+`IopTimerDispatch` once shadowed the real routine in another Rust module.
+Use the qualified function with the DDK callback type. The `IoTimer`
+kmtest verifies delivery and stop. Keep the device slot, link and enabled
+count under the same [queue lock](kernel-safety-design.md#spin-locked-lists-and-io-timers).
+Re-registering an attached timer must never insert its link a second time.
+
 Initialize a stack KEVENT at its pinned address. A successful submission
 can finish inline. Keep an issuer count through the last submission and
 join outstanding callbacks before returning, even on errors. Use

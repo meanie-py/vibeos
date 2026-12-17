@@ -240,7 +240,7 @@ cleanup.
 | `with_resource` | Enter a critical region. An unsuccessful acquisition skips the body and release, leaves the region and returns `None`. Success releases before leaving. | The module query waits for exclusive access. Unexpected failure returns `STATUS_INSUFFICIENT_RESOURCES` without walking the lists. |
 | `with_fast_mutex` | The regular Ex pair raises to APC_LEVEL and restores IRQL. | UUID refill and allocation return status through the scope. Output writes follow release. |
 | `with_guarded_mutex` | The Ke pair handles special APC suppression and restoration. | Shadow directory lookup and DOS drive map updates. |
-| `with_spin_lock` | Reuse the native spin guard, including when already at DISPATCH_LEVEL. | Timer dispatch, removal, start and stop. Even an idle dispatch takes the lock to read the enabled count. Timer callbacks still run under the lock. |
+| `with_spin_lock` | Reuse the native spin guard, including when already at DISPATCH_LEVEL. | The private I/O timer queue uses this protocol inside `SpinList`. Even idle dispatch reads the count under the lock. |
 | `with_queued_spin_lock` | Pin one in-stack queue handle. Use its original address for release and restore the saved IRQL. | Insertion and removal on the global executive resource list. |
 
 At an unsafe entry, claim only the context the caller guarantees.
@@ -275,6 +275,48 @@ The debug checks deliberately exercise both bad token entry paths. The
 private mutex shares the native Kani harness. The unsafe baseline grows
 by three in ntkrnl-sys (construction and two mutex methods) and three in
 the host tests. Review the separate `Sync` implementation as well.
+
+### Spin-locked lists and I/O timers
+
+`ntkrnl_sys::intrusive::SpinList<Role, T>` bundles the spin word, list
+head and protected metadata in a single private static. The first locked
+access initializes the sentinel at its permanent address. It lives apart
+from `T`, so replacing the metadata cannot move a linked sentinel.
+`with` borrows a spin-capable token until release. Only the scoped body
+receives the list and mutable data, and neither borrow can escape.
+The role and data must be Send for cross-CPU sharing. Native exclusion,
+acquisition order, valid node storage and callback residency remain
+unsafe entry obligations.
+
+The I/O manager uses a private role for each device timer's embedded link.
+Registration, start, stop, dispatch and removal all use this queue. The
+device owns the nonpaged allocation. Its timer slot identifies the one
+registered timer or is null. An enabled member contributes one to the
+count. Re-registration changes the routine and context together without
+another insert or a change in position or enabled state. Allocation happens
+outside the lock. The second acquisition checks the slot again and an
+unused allocation goes back to the pool after unlock. Both paths use
+TAG_IO_TIMER (`IOTM` in memory).
+
+Dispatch visits in order and stops at the last enabled timer. The lock
+stays held during driver callouts. They must not wait or reenter this
+queue. Removal waits for any running callout, finds the link through
+the list, unlinks it, clears the device slot and adjusts the count before
+unlocking. The device deletion path frees only a returned allocation.
+The membership check costs a linear walk for a registered timer at
+teardown. Device lifetime and exclusion of new registrations during
+device deletion still belong to the I/O manager and driver.
+
+Host tests exercise the shipping timer queue with mock device records
+and KE callbacks. A competing registration is injected during allocation.
+Miri exercises both success and failure, re-registration, retirement
+and another dispatch after free. The compile-fail clients check private
+fields, residency at a static address, token restrictions, Send bounds
+and escaping borrows. Kani checks two devices with symbolic enable bits,
+optional repeated stop and either removal order. It assumes the native
+spin lock serializes operations. The queue adds no independent atomic
+protocol. The guest `IoTimer` test requires a real DPC at DISPATCH_LEVEL
+and a silent interval after stop on all three architectures.
 
 ### Deferred ownership
 
