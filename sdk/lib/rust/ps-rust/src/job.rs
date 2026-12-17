@@ -1317,6 +1317,10 @@ pub unsafe extern "system" fn NtAssignProcessToJobObject(job_handle: HANDLE, pro
     if !NT_SUCCESS(status) {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(job) = crate::HANDLE_REFS.adopt(job) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     // The process handle needs PROCESS_SET_QUOTA and PROCESS_TERMINATE.
     status = ObReferenceObjectByHandle(
@@ -1328,27 +1332,31 @@ pub unsafe extern "system" fn NtAssignProcessToJobObject(job_handle: HANDLE, pro
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(status) {
-        ObDereferenceObject(job as PVOID);
+        drop(job);
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     // The session must match the job creator's, and the process may not already be in a job.
-    let session_id = PsGetProcessSessionId(process);
-    if !(*process).Job.is_null() || session_id != (*job).SessionId {
-        ObDereferenceObject(job as PVOID);
-        ObDereferenceObject(process as PVOID);
+    let session_id = PsGetProcessSessionId(process.as_ptr());
+    if !(*process.as_ptr()).Job.is_null() || session_id != (*job.as_ptr()).SessionId {
+        drop(job);
+        drop(process);
         return STATUS_ACCESS_DENIED;
     }
 
-    status = PspAssignProcessToJob(process, job);
+    status = PspAssignProcessToJob(process.as_ptr(), job.as_ptr());
 
     if status == STATUS_QUOTA_EXCEEDED {
         // Preserve the assignment failure.
-        let _ = PsTerminateProcess(process, STATUS_QUOTA_EXCEEDED);
+        let _ = PsTerminateProcess(process.as_ptr(), STATUS_QUOTA_EXCEEDED);
     }
 
-    ObDereferenceObject(job as PVOID);
-    ObDereferenceObject(process as PVOID);
+    drop(job);
+    drop(process);
     status
 }
 
@@ -1429,8 +1437,12 @@ pub unsafe extern "system" fn NtTerminateJobObject(job_handle: HANDLE, exit_stat
         core::ptr::null_mut(),
     );
     if NT_SUCCESS(status) {
-        status = PspTerminateJobObject(job, exit_status);
-        ObDereferenceObject(job as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(job) = crate::HANDLE_REFS.adopt(job) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        status = PspTerminateJobObject(job.as_ptr(), exit_status);
+        drop(job);
     }
 
     status

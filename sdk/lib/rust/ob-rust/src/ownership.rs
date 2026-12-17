@@ -6,13 +6,9 @@ use ntkrnl_sys::{
     ddk::UNICODE_STRING,
     ex::{ExAllocatePoolWithTag, ExFreePoolWithTag},
     mm::{NonPagedPool, PagedPool},
-    ob::{ObDereferenceObject, ObReferenceObject},
 };
 
-pub(crate) const OBJECTS: ObjectReferences = ObjectReferences {
-    reference: ObReferenceObject,
-    dereference: ObDereferenceObject,
-};
+pub(crate) const OBJECTS: ObjectReferences = crate::HANDLE_REFS;
 
 // Only for ordinary paged name allocations. ObpFreeObjectNameBuffer also
 // supports lookaside storage and cannot be paired with this allocator.
