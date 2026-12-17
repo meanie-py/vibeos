@@ -142,6 +142,11 @@ fn public_ownership_and_view_contracts() {
         ("let _ = pool.capture(p);", Some("E0133")),
         ("*boxed += 1; let moved = boxed; assert_eq!(*moved, 10);", None),
         ("let _ = pool.try_boxed(9u16);", Some("E0133")),
+        ("let moved = buffer; assert_eq!(moved.as_ptr(), raw);", None),
+        ("let _ = kernel_safety::PoolBuffer::adopt(std::ptr::null_mut::<u8>(), 1, free);", Some("E0133")),
+        ("drop(buffer); let _ = buffer.as_ptr();", Some("E0382")),
+        ("let _ = *buffer;", Some("E0614")),
+        ("require_send(buffer);", Some("E0277")),
         ("drop(boxed); drop(boxed);", Some("E0382")),
         ("require_send(boxed);", Some("E0277")),
         ("let view = &*boxed; drop(boxed); assert_eq!(*view, 9);", Some("E0505")),
@@ -186,6 +191,8 @@ fn public_ownership_and_view_contracts() {
                 let pool = TaggedPool {{ kind: 1, tag: 1, allocate, free }};
                 let name = unsafe {{ pool.capture(p) }}.unwrap();
                 let mut boxed = unsafe {{ pool.try_boxed(9u16) }}.unwrap();
+                let raw = allocate(1, 2, 1).cast::<u16>();
+                let buffer = unsafe {{ kernel_safety::PoolBuffer::adopt(raw, 1, free) }}.unwrap();
                 let objects = ObjectReferences {{ reference: |_| {{}}, dereference: |_| {{}} }};
                 let mut value = 0u8;
                 let object = std::ptr::addr_of_mut!(value);

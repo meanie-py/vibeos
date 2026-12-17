@@ -28,6 +28,8 @@ pub mod marshal;
 pub mod messages;
 pub mod module_facts;
 pub mod obref_codemod;
+mod ownership_codemod;
+pub mod pool_codemod;
 pub mod payload;
 pub mod port_audit;
 pub mod probe;
