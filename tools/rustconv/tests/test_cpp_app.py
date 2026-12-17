@@ -2302,7 +2302,7 @@ def test_a_guid_member_of_a_static_initializer_is_the_headers_value():
     rs = cpp_app.render_classes(m)
     assert (
         "Cls: GUID { Data1: 0xE17D4FC0, Data2: 0x5564, Data3: 0x11D1, "
-        "Data4: [0x83, 0xF2, 0x00, 0xA0, 0xC9, 0x0D, 0xC8, 0x49] }"
+        "Data4: [0x83, 0xF2, 0x0, 0xA0, 0xC9, 0xD, 0xC8, 0x49] }"
     ) in rs
     assert "Id: (SPECIAL_BROWSE) as _" in rs
     # ...and its FIELD_OFFSET is `offset_of!`, not a call of the macro's name (E0423).
