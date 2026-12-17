@@ -1692,8 +1692,8 @@ fn joined_names() {
 }
 
 fn protected_data_case(value: u32, level: u8, remove_first: bool) {
-    use crate::native::locks::PushLock;
-    use intrusive::{Detached, FastList};
+    use crate::native::locks::{FastList, PushLock};
+    use intrusive::Detached;
     static STATE: PushLock<u32> = PushLock::new(0);
     static JOBS: FastList<()> = FastList::new();
     let mut nodes = core::mem::MaybeUninit::<[ddk::LIST_ENTRY; 2]>::uninit();

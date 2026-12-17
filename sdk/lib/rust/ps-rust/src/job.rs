@@ -22,7 +22,8 @@ use ntkrnl_sys::base::{FALSE, NT_SUCCESS, PAGE_SHIFT, STATUS_NOT_IMPLEMENTED, ST
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::interlocked::InterlockedCompareExchangePointer;
-use ntkrnl_sys::intrusive::{Detached, FastList};
+use ntkrnl_sys::intrusive::Detached;
+use ntkrnl_sys::locks::FastList;
 use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::macros::NtCurrentProcess;
