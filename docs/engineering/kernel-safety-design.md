@@ -344,6 +344,39 @@ private mutex shares the native Kani harness. The unsafe baseline grows
 by three in ntkrnl-sys (construction and two mutex methods) and three in
 the host tests. Review the separate `Sync` implementation as well.
 
+### Guarded data and native filter lists
+
+`GuardedMutex<T>` and `FastMutex<T>` share one-time initialization in
+permanent storage. A failed initializer cannot publish data. Only the
+guarded variant disables special kernel APCs without raising IRQL. Its
+caller must supply a waitable thread, resident lock storage, legal lock
+order and no reentry. The lock lends a mutable borrow to the callback.
+The lock and its value cannot be accessed independently.
+
+The security reference monitor keeps both logon database heads in one
+guarded value. The command thread uses a fresh wait-sequence step for each
+create or delete after LPC returns. Deletion splices the incoming link
+only after all checks and directory cleanup succeed. Final dereference
+copies the LUID and takes the device map under the mutex. Subsequent
+cleanup owns that map reference and needs no live session pointer.
+The session model exercises the shipping chain including failed removal,
+immediate free and a second lookup. It assumes serialized access and
+models neither the object manager nor LPC.
+
+Foreign locks retain their native layout. Large MCB operations take the
+mutex from the same MCB as the base passed to the operation. A caller
+that already serializes reset bypasses acquisition. Device-map operations
+serialize reference changes and hand off final destruction after unlock.
+
+The filter manager supplies separate list roles for file and stream
+contexts. The native protocol inserts at the front and removes only the
+first match. `take_first_native` leaves both link words unchanged for the
+recipient, unlike the self-linking removal used on private lists.
+Teardown detaches one node per acquisition, releases the mutex, then calls
+the filter. Lookups return raw addresses with no guarantee of continued
+membership after release. The `FsRtlContexts` guest test checks order,
+link preservation and mutex availability during the callbacks.
+
 ### Private job membership and saved properties
 
 `FastList<Role>` holds a private sentinel beside a `FastMutex<()>`.

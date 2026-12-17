@@ -219,6 +219,8 @@ pub(crate) mod probe {
 }
 
 pub(crate) mod driver;
+#[cfg(any(test, kani))]
+pub(crate) mod logon;
 pub(crate) use driver::constants;
 pub(crate) mod driver_ddk {
     pub use super::ddk::IoCompleteRequest;

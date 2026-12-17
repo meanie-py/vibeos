@@ -47,6 +47,33 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
             "NtAllocateLocallyUniqueId" | "ExUuidCreate" | "NtAllocateUuids" | "NtSetUuidSeed",
             "system",
         ) => "BelowDispatch",
+        // Fast and guarded mutex entry contracts require a thread at
+        // PASSIVE/APC. Self-synchronized reset bypasses acquisition.
+        (
+            "fsrtl-rust/src/filtrctx.rs",
+            "FsRtlLookupPerFileObjectContext"
+            | "FsRtlLookupPerStreamContextInternal"
+            | "FsRtlInsertPerFileObjectContext"
+            | "FsRtlInsertPerStreamContext"
+            | "FsRtlRemovePerFileObjectContext"
+            | "FsRtlRemovePerStreamContext"
+            | "FsRtlTeardownPerStreamContexts",
+            "system",
+        )
+        | (
+            "fsrtl-rust/src/largemcb.rs",
+            "FsRtlAddLargeMcbEntry"
+            | "FsRtlGetNextLargeMcbEntry"
+            | "FsRtlLookupLargeMcbEntry"
+            | "FsRtlLookupLastLargeMcbEntryAndIndex"
+            | "FsRtlLookupLastLargeMcbEntry"
+            | "FsRtlNumberOfRunsInLargeMcb"
+            | "FsRtlRemoveLargeMcbEntry"
+            | "FsRtlResetLargeMcb"
+            | "FsRtlSplitLargeMcb"
+            | "FsRtlTruncateLargeMcb",
+            "system",
+        ) => "BelowDispatch",
         (
             "fsrtl-rust/src/unc.rs",
             "FsRtlDeregisterUncProvider" | "FsRtlRegisterUncProvider",
@@ -90,7 +117,18 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
             | "IoGetDeviceInterfacePropertyData",
             "system",
         ) => "BelowDispatch",
-        ("ob-rust/src/inherit_list.rs", "ObVibeStageInheritList", "system")
+        (
+            "ob-rust/src/devicemap.rs",
+            "ObSetDeviceMap"
+            | "ObSetDirectoryDeviceMap"
+            | "ObpReferenceDeviceMap"
+            | "ObDereferenceDeviceMap"
+            | "ObInheritDeviceMap"
+            | "ObQueryDeviceMapInformation",
+            "system",
+        )
+        | ("ob-rust/src/devicemap.rs", "ObfDereferenceDeviceMap", "C" | "fastcall")
+        | ("ob-rust/src/inherit_list.rs", "ObVibeStageInheritList", "system")
         | ("ob-rust/src/obdir.rs", "ObpGetShadowDirectory", "system")
         | ("ob-rust/src/obhandle.rs", "ObInitProcess", "system")
         | (
@@ -98,6 +136,26 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
             "ObpDeleteSymbolicLinkName" | "ObpCreateSymbolicLinkName",
             "system",
         ) => "BelowDispatch",
+        (
+            "se-rust/src/srm.rs",
+            "SeRmInitPhase0"
+            | "SepRmInsertLogonSessionIntoToken"
+            | "SepRmRemoveLogonSessionFromToken"
+            | "SeGetLogonIdDeviceMap"
+            | "SeMarkLogonSessionForTerminationNotification"
+            | "SeRegisterLogonSessionTerminatedRoutine"
+            | "SeUnregisterLogonSessionTerminatedRoutine",
+            "system",
+        )
+        | (
+            "se-rust/src/srm.rs",
+            "SepRmReferenceLogonSession" | "SepRmDereferenceLogonSession",
+            "C",
+        ) => "BelowDispatch",
+        // PsCreateSystemThread starts the command loop in SeRmInitPhase1.
+        ("se-rust/src/srm.rs", "SepRmCommandServerThread", "system") => {
+            return Some(("Passive", false))
+        }
         ("po-rust/src/events.rs", "PopAddRemoveSysCapsCallback", "system")
         | (
             "po-rust/src/power.rs",
