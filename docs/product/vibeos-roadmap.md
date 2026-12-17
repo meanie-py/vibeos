@@ -848,17 +848,16 @@ Each bullet: idea, source, evidence it is still owed (checked against origin/mas
   (`/tmp/vibeos-cli/20261213-231558-4WLgbq-check-tooling-all`,
   `/tmp/vibeos-cli/20261214-004931-bRGXZi-check-tooling-all`); the same command re-run alone
   gives 0. A gate that hits it: re-run, don't bounce, and add the run dir here.
-- **arm64 kmtest MmMdl: BUGCHECK 0xBE ATTEMPTED_WRITE_TO_READONLY_MEMORY (OPEN, found
-  2026-12-16 by the integrator in batch 407's gate, 1 of 2 attempts; owner smp-bringup with the
-  MM teardown entry below).** The first arm64 conformance attempt of
-  `/tmp/vibeos-cli/20261216-232342-43aI8t-gate-i386+amd64+arm64` bugchecked inside `MmMdl`
-  (`0xBE (0xfffff67ffc50b000, 0x401, 0xffff8000043566d0, 0xc)`, LR `fffff800422bc09c`;
-  serial `/tmp/vibeos-cli/20261216-232956-oG6OYr-conformance-arm64/arm64_serial.log` line 4669),
-  so every later kmtest read "never launched"; the retry passed. P1 is a PTE-space address
-  (`fffff67f…`): a write through a read-only mapping of a page-table page. 407 changed no MM
-  code (pnpprop, ps job), but batch 402 (`61e3b92c4b2`) added the page_io MDL guard and
-  typed PTE inlines: check it first. Repro: `./vibeos-cli conformance --arch arm64 --repeat N`
-  (kmtest) and symbolize LR against that gate's arm64 ntoskrnl.
+- **kmtest MmMdl: BUGCHECK 0xBE ATTEMPTED_WRITE_TO_READONLY_MEMORY (FIXED 2026-12-17 on
+  `mm-protofault-oom`; found 2026-12-16 in batch 407's gate).** Not page-table corruption: P1
+  (`fffff67f…`) is a system-space section view. While `MmMdl` held all physical memory, a
+  kernel write faulted a fresh page of that view; `MiResolveDemandZeroFault` returned
+  STATUS_NO_MEMORY with the PFN lock released, and `MiResolveProtoPteFault` (like upstream's C)
+  only ASSERTed success, so `MiCompleteProtoPteFault` mapped the still-invalid prototype PTE and
+  released the PFN lock again. It now propagates the status and MmArmAccessFault's kernel path
+  rebalances and retries. kmtest `MmMdl` `TestProtoFaultOutOfMemory` reproduces it on demand
+  (pre-fix arm64: the same 0xBE, 1/1; post-fix: the `[MM] prototype demand-zero fault out of
+  pages` line plus a clean pass, 8/8 arm64 rounds and i386).
 - **amd64 pool corruption in process teardown: BUGCHECK 0x1E and 0x19 (OPEN, found
   2026-12-13 by fex; smp-bringup owns).** **2 of 6 boots** that ran the appstorm32 payload
   hit it; the 16 vdmprobe-only boots were all clean (22 payload-workload serial logs in all:
