@@ -9630,6 +9630,17 @@ once its IRQL drops). Don't filter the wake to CPUs in `KiTbLazyIdleSet`: the id
 set after its `NextThread` check, so a filtered wake races. A wake interrupt must be deliverable at
 the IRQL the sleeper sleeps at.
 
+### i386 stops with SET_OF_INVALID_CONTEXT during processor thaw
+
+If `KdSystemDebugControl` intermittently stops an SMP sweep with bugcheck
+`0x30`, symbolize the MP kernel. A user ESP as the first parameter and
+a kernel stack address as the second, with `KiRestoreProcessorState` above
+`KeContextToTrapFrame`, point to the interrupted mode. A freeze IPI can
+interrupt user code. Passing a constant KernelMode clears the privilege
+bits of CS before `KiEspToTrapFrame` chooses which stack to restore.
+Read the original trap's CS and V86 flag before restoring any registers.
+Keep the invalid-stack check intact. A single-CPU run misses this path.
+
 ### The machine keeps running after a BUGCHECK: the other CPUs were never frozen
 **Symptom** (MP, amd64 and arm64): serial carries thread exits, network self-tests and DLL loads
 *after* the `*** BUGCHECK` line, interleaved with the flight-recorder dump; the crash record
